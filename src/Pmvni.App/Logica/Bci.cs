@@ -109,7 +109,9 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
                 passo = "leitura da ficha";
                 await lerFicha(chave, token);
                 token.ThrowIfCancellationRequested();
-                ultimaLeitura = (chave, ficha.Ano, Environment.TickCount64);
+                // Duas leituras sem ano não confirmam que a ficha visível ainda é do mesmo exercício.
+                if (ficha.Ano is { Length: 4 } ano && ano.All(char.IsAsciiDigit) && ano != "0000")
+                    ultimaLeitura = (chave, ano, Environment.TickCount64);
                 return new(EstadoBci.Aberto, ficha.Ano, Passo: passo);
             }
             return await Emitir(ficha);

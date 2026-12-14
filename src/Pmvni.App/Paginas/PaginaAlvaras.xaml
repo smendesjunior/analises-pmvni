@@ -34,7 +34,7 @@
     </Grid>
 
     <StackPanel Grid.Row="1">
-      <Grid Margin="0,12,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Padding="8" Style="{StaticResource PmvniPainelLateral}">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Padding="8" Style="{StaticResource PmvniPainelLateral}">
         <Grid x:Name="CampoTexto">
           <TextBox x:Name="CaixaPesquisa" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
                    PlaceholderText="Pesquisar por processo, requerente, assunto ou endereço" AutomationProperties.Name="Pesquisar por processo, requerente, assunto ou endereço"/>

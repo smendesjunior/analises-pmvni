@@ -226,7 +226,7 @@
         : "Selecione antes as entidades (clique nelas ou arraste uma área).");
       return;
     }
-    api.cancelDraft(); api.setPicking(false);
+    api.cancelDraft(); api.pan = false;
     ferramenta = { tipo, ids, conj: new Set(ids), base: null };
     cursor = null; marca = null;
     atualizarBarra(); api.report(); api.draw(); api.canvas.focus();
@@ -337,7 +337,7 @@
     try { if (api.canvas.hasPointerCapture(ev.pointerId)) api.canvas.releasePointerCapture(ev.pointerId); } catch { /* sem captura */ }
   }
   function aoApertar(ev) {
-    if (!api?.doc() || ev.button !== 0) return;
+    if (!api?.doc() || ev.button !== 0 || globalThis.CadAssistente?.marcando) return;
     if (ferramenta) {
       if (api.pan) return; // com Mover vista ligado, o arrasto continua movendo a vista
       toque = { x: ev.offsetX, y: ev.offsetY };
@@ -542,7 +542,7 @@
     api.report(true);
   }
 
-  globalThis.CadEdicao = { iniciar, comando, estado, pintar };
+  globalThis.CadEdicao = { iniciar, comando, estado, pintar, encerrar };
   globalThis.cadEncaixe = {
     ponto, achar, limpar,
     get ativo() { return encaixe; },

@@ -112,6 +112,24 @@ public class StreetViewVisorTestes : IDisposable
     }
 
     [Theory]
+    [InlineData(115, 1, false)]  // câmera dentro do lote 4, apontada para o lote 12
+    [InlineData(190, 180, true)] // câmera livre ao norte do lote 12
+    public void Sem_eixo_proximo_descarta_camera_do_3d_dentro_de_outro_lote(int y, int rumo, bool aceita)
+    {
+        var b = BaseQgis.Carregar(pasta);
+        var (lat, lon) = Utm.ParaGraus(300115, 7750000 + y);
+        var referencia = new object[] { BaseFicticia.Lote12, 115, -160, Array.Empty<int>(), new[] { lat, lon, rumo } };
+        var indice = StreetViewVisor.Ler(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            ox = 300000, oy = 7750000, lotBuildings = new[] { referencia }
+        }));
+
+        var destino = indice.ParaSelecao(b, FichaVisor.Montar(b, 3)!);
+        if (aceita) Assert.True(Assert.IsType<VistaDaRua>(destino).Referencia3d);
+        else Assert.Null(destino);
+    }
+
+    [Theory]
     [InlineData("https://www.google.com.evil.test/maps/@?api=1&map_action=pano&viewpoint=-20,-41")]
     [InlineData("https://www.google.com:8443/maps/@?api=1&map_action=pano&viewpoint=-20,-41")]
     [InlineData("file:///C:/dados")]

@@ -32,6 +32,25 @@ public sealed class CartoesDoKitTestes
     }
 
     [Fact]
+    public void Campos_inesperados_nao_impedem_a_leitura_da_tarefa_e_do_evento_final()
+    {
+        Assert.Contains("concluída sem pendências",
+            ComponentesDoKit.TextoDaTarefa("""{"tarefa":"PMVNI","situacao":"CONCLUIDO"}""", true));
+        using var pasta = Ambiente.PastaDeTeste("andamento-kit-tipos");
+        var arquivo = Path.Combine(pasta, "eventos.jsonl");
+        File.WriteAllLines(arquivo, new[]
+        {
+            """{"t":"passo","n":"2","total":{},"titulo":"Instalação"}""",
+            """{"t":"passo","n":[],"total":3,"titulo":"Incompleto"}""",
+            """{"t":"fim","codigo":10}"""
+        });
+        var andamento = new AndamentoDoKit(arquivo);
+        Assert.True(andamento.Ler());
+        Assert.Equal("Etapa 2 de 2 · Instalação", andamento.Texto);
+        Assert.Equal(10, andamento.CodigoFinal);
+    }
+
+    [Fact]
     public async Task Correio_compara_programa_e_extensao_dentro_do_pacote_da_fonte()
     {
         using var pasta = Ambiente.PastaDeTeste("versoes-correio");
@@ -77,6 +96,13 @@ public sealed class CartoesDoKitTestes
         var local = Indice("local", "2026-12-01T12:00:00");
         var fonte = Indice("fonte", "2026-12-02T12:00:00");
         Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, ComponentesDoKit.LerModelos(local, fonte, true).Situacao);
+        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.LerModelos(fonte, local, true).Situacao);
+        var segundosDepois = Indice("nova", "2026-12-01T12:00:35");
+        var nova = ComponentesDoKit.LerModelos(local, segundosDepois, true);
+        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, nova.Situacao);
+        Assert.NotEqual(nova.Instalada, nova.Disponivel);
+        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.LerModelos(
+            Indice("brasil", "2026-12-01T12:00:35-03:00"), Indice("utc", "2026-12-01T15:00:35Z"), true).Situacao);
         Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.LerModelos(local, local, true).Situacao);
         Assert.Equal(SituacaoComponente.NaoVerificado, ComponentesDoKit.LerModelos(local, fonte, false).Situacao);
         Assert.Equal(SituacaoComponente.Ausente, ComponentesDoKit.LerModelos(pasta, fonte, true).Situacao);

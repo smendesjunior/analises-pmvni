@@ -492,8 +492,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         }
     }
 
-    /// <summary>Exporta o PDF das folhas que a tela mostra, a partir dos bytes efetivos. Recusa (sem gravar nada): erros finais
-    /// (<see cref="ConferenciaFinalException"/>), pacote em conflito ou mudado no disco desde a abertura/última gravação
+    /// <summary>Exporta o PDF das folhas que a tela mostra, a partir dos bytes efetivos. Recusa pacote em conflito ou mudado no disco desde a abertura/última gravação
     /// (<see cref="ExportacaoDivergenteException.ArquivoMudou"/>); estouro e folhas diferentes, pelo <see cref="Exportador"/>. O recibo leva
     /// o sha256 do pacote. Os avisos de exportação (citações a excluídos) já foram confirmados por quem chamou.</summary>
     public async Task<ResultadoExportacao> ExportarAsync(string pdf)
@@ -509,7 +508,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var caminho = Caminho;
         var agora = await Task.Run(() => EstadoDisco.Ler(caminho));
         if (!agora.MesmoConteudo(Disco)) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
-        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256);
+        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256, planoTela: r.Composicao.Plano);
     }
 
     /// <summary>Gravado: num arquivo novo (Salvar como), solta a trava do antigo e tenta a do novo (sem ela, somente leitura); o diário

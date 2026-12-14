@@ -36,7 +36,7 @@
       </Grid>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
+    <Grid Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
@@ -47,7 +47,8 @@
         <TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}"/>
         <TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
       </Grid>
-      <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Padding="4" Style="{StaticResource PmvniPainelLateral}">
+      <!-- O intervalo acompanha a lista para o leitor ocupar toda a largura ao ocultá-la. -->
+      <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Margin="0,0,12,0" Padding="4" Style="{StaticResource PmvniPainelLateral}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
@@ -177,9 +178,9 @@
       </Button>
       <TextBlock x:Name="TextoEscala" x:FieldModifier="internal" Grid.Column="7" MinWidth="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
     </Grid>
-    <!-- O portal cobre o rodapé inteiro e conserva o recuo das páginas sem barra de zoom. -->
-    <Grid x:Name="Consulta" Grid.RowSpan="3" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
-      <Border Margin="8,2,8,6" Padding="6" CornerRadius="8" BorderThickness="1"
+    <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
+    <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
+      <Border Margin="0,6,0,6" Padding="6" CornerRadius="8" BorderThickness="1"
               Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsDynamicOverflowEnabled="True">
         <AppBarButton x:Name="VoltarPortal" Label="Voltar" IsEnabled="False" AutomationProperties.Name="Voltar" Click="VoltarNaConsulta">

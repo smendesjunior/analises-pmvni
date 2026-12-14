@@ -81,6 +81,30 @@ public class AmbienteNovoTestes
     }
 
     [Fact]
+    public void desfazer_remocao_preserva_veredito_manual_e_motivo_inclusive_no_diario()
+    {
+        var s = Sessao();
+        var id = TabelasRevisao.ProximoAmbiente(s.Projeto)!;
+        s.Aplicar(new AcrescentarAmbiente(id, "Lavabo", 2m, 8m, ""));
+        s.Aplicar(new DefinirVeredito(id, Veredito.Divergente, "Conferir medida em vistoria."));
+        s.Aplicar(new DefinirJustificativa(id, "Projeto revisto."));
+        var antes = ProjetoJson.Escrever(s.Projeto);
+
+        s.Aplicar(new RemoverAcrescimo(id));
+        s.Desfazer();
+        Assert.Equal(antes, ProjetoJson.Escrever(s.Projeto));
+        s.Refazer();
+        Assert.False(TabelasRevisao.Existe(s.Projeto, id));
+        s.Desfazer();
+
+        var recuperada = Sessao();
+        recuperada.Reaplicar(HistoricoJsonl.Ler(HistoricoJsonl.Escrever(s.Pendentes)));
+        Assert.Equal(Veredito.Divergente, recuperada.Projeto.Linhas[id].VereditoManual);
+        Assert.Equal("Conferir medida em vistoria.", recuperada.Projeto.Linhas[id].MotivoManual);
+        Assert.False(TabelasRevisao.SituacaoLivreParaIa(recuperada.Projeto, id));
+    }
+
+    [Fact]
     public void ambiente_novo_recusa_dados_invalidos()
     {
         var s = Sessao();

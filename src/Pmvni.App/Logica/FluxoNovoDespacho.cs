@@ -226,16 +226,27 @@ public static class FluxoNovoDespacho
         return r.Faltando().Count == 0;
     }
 
-    /// <summary>"Gravar na pasta do processo": sem erros e, com PDF, com cada página (1..N, nenhuma a mais) conferida; sem PDF, o DOCX.</summary>
+    static bool PdfValido(Preparacao? p) => p is { Erros.Count: 0, Pdf.Length: > 0, Paginas: > 0 };
+
+    /// <summary>A conferência só está pronta quando a prévia mostra todas as páginas do PDF gerado.</summary>
+    public static bool ConferenciaPronta(Preparacao? p, int paginasExibidas) =>
+        PdfValido(p) && p?.Paginas == paginasExibidas;
+
+    /// <summary>"Gravar na pasta do processo" exige um PDF sem erros e cada página (1..N, nenhuma a mais) conferida.</summary>
     public static bool PodeGravar(Preparacao p, IReadOnlyCollection<int> conferidas)
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(conferidas);
-        if (p.Erros.Count > 0) return false;
-        // 2026-12-07: sem PDF, nada é gravado (o despacho falha com o motivo à vista; não sai mais só o DOCX).
-        if (p.Pdf is null) return false;
-        var n = p.Paginas ?? 0;
-        return n > 0 && conferidas.Distinct().Order().SequenceEqual(Enumerable.Range(1, n));
+        return PdfValido(p) && conferidas.Distinct().Order().SequenceEqual(Enumerable.Range(1, p.Paginas.GetValueOrDefault()));
+    }
+
+    /// <summary>Na troca de modelo, o protocolo e o requerente editados no destino têm prioridade.</summary>
+    public static void TransferirIdentificacao(RascunhoDespacho de, RascunhoDespacho para)
+    {
+        ArgumentNullException.ThrowIfNull(de);
+        ArgumentNullException.ThrowIfNull(para);
+        if (de.ProtocoloEditado && !para.ProtocoloEditado) para.DefinirCabecalho("protocolo", de.Protocolo);
+        if (de.RequerenteEditado && !para.RequerenteEditado) para.DefinirCabecalho("requerente", de.Requerente);
     }
 
     /// <summary>Trocar a pasta da etapa (outra data) monta um rascunho novo; o que o usuário já editou passa para ele: cabeçalho, exigências
@@ -246,9 +257,8 @@ public static class FluxoNovoDespacho
         ArgumentNullException.ThrowIfNull(para);
         if (de.Tipo != para.Tipo) return;
         foreach (var (chave, valor) in de.TextosDoCorpo) para.EditarTrechoDoCorpo(chave, valor);
-        para.DefinirCabecalho("protocolo", de.Protocolo);
-        para.DefinirCabecalho("requerente", de.Requerente);
-        para.DefinirCabecalho("assunto", de.Assunto);
+        TransferirIdentificacao(de, para);
+        if (de.AssuntoEditado) para.DefinirCabecalho("assunto", de.Assunto);
         if (de.CamposEditados.Contains("cabecalho:data")) para.DefinirCabecalho("data", de.DataPorExtenso);
         foreach (var i in Enum.GetValues<Intervencao>()) para.DefinirIntervencao(i, de.Intervencoes.Contains(i));
         para.DefinirIntervencaoManual(de.IntervencaoManual);

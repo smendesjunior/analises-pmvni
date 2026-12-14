@@ -81,14 +81,14 @@
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
-    <Grid x:Name="CorpoRelatorio" Grid.Row="2" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
+    <Grid x:Name="CorpoRelatorio" Grid.Row="2">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
       <!-- Painel lateral (recolhível por Exibir › Painel lateral): abas Seções, Excluídos (n) e Histórico. -->
-      <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Style="{StaticResource PmvniPainelLateral}" Padding="0,4,0,4">
+      <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Style="{StaticResource PmvniPainelLateral}" Padding="0,4,0,4" Margin="0,0,12,0">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
@@ -151,17 +151,20 @@
                   <FontIcon Glyph="{x:Bind GlifoChevron, Mode=OneWay}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
                 </Button>
                 <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                    <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Titulo}" Style="{x:Bind local:PaginaRelatorios.EstiloDoTitulo(Secao)}" MaxLines="{x:Bind LinhasTitulo}"
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <local:EtiquetaSituacao Compacta="True" Mostrar="{x:Bind MostrarBolinha}" Situacao="{x:Bind Situacao}" Tag="{x:Bind}" Click="AoClicarEtiqueta" Margin="0,0,4,0"/>
+                    <TextBlock Grid.Column="1" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Titulo}" Style="{x:Bind local:PaginaRelatorios.EstiloDoTitulo(Secao)}" MaxLines="{x:Bind LinhasTitulo}"
                                TextWrapping="{x:Bind QuebraTitulo}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    <Border Grid.Column="1" Visibility="{x:Bind ContagemVisivel, Mode=OneWay}" CornerRadius="9" Padding="7,0,7,1" VerticalAlignment="Center"
+                    <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Alterados}" FontSize="16" Margin="4,0,0,0" Visibility="{x:Bind AlteradoCompactoVisivel}"
+                              ToolTipService.ToolTip="O resultado original deste item foi alterado na revisão."/>
+                    <Border Grid.Column="2" Visibility="{x:Bind ContagemVisivel, Mode=OneWay}" Margin="4,0,0,0" CornerRadius="9" Padding="7,0,7,1" VerticalAlignment="Center"
                             Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                       <TextBlock Text="{x:Bind ContagemTexto, Mode=OneWay}" Style="{StaticResource PmvniSecondaryTextStyle}"/>
                     </Border>
                   </Grid>
                   <!-- 2026-11-17 (pedido do usuário): embaixo do título, a etiqueta da situação no visual do relatório e, se o item mudou,
                        "RESULTADO ORIGINAL ALTERADO" (cor de destaque do app, não vermelho: vermelho é só da situação). -->
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Visibility="{x:Bind LinhaSituacaoVisivel}">
                     <local:EtiquetaSituacao Situacao="{x:Bind Situacao}" Tag="{x:Bind}" Click="AoClicarEtiqueta" HorizontalAlignment="Left"/>
                     <TextBlock Grid.Column="1" Text="Resultado original alterado" Visibility="{x:Bind AlteradoVisivel}" Style="{StaticResource PmvniTextoDestaqueStyle}" TextAlignment="Left" TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                ToolTipService.ToolTip="O resultado original deste item foi alterado na revisão."/>

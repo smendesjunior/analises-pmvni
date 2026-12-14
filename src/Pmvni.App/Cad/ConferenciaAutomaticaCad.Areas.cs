@@ -68,27 +68,39 @@ internal static partial class ConferenciaAutomaticaCad
         return new("outra", false, DaPrancha);
     }
 
-    /// <summary>"TO = 0,20" sem "%" pode ser 0,2 % ou 20 %: devolve null. O coeficiente de aproveitamento não tem unidade e passa.</summary>
-    internal static double? SemTaxaAmbigua(TipoDeArea tipo, double? numero, string texto) =>
-        tipo.Chave is "to" or "tp" && numero is > 0 and <= 1 && !texto.Contains('%') ? null : numero;
+    /// <summary>O coeficiente é adimensional. "TO = 0,20" sem "%" pode ser 0,2 % ou 20 %.</summary>
+    internal static double? SemTaxaAmbigua(TipoDeArea tipo, double? numero, string texto) => tipo.Chave switch
+    {
+        "ca" when texto.Contains('%') => null,
+        "to" or "tp" when numero is > 0 and <= 1 && !texto.Contains('%') => null,
+        _ => numero,
+    };
+
+    // "2º PAVIMENTO", "2O PAV." e "BLOCO 3A" são rótulos, não medidas.
+    static bool OrdinalDaArea(string normal, Match m)
+    {
+        if (m.Groups["u"].Length > 0 || m.Groups["n"].Length > 2 || !m.Groups["n"].Value.All(char.IsAsciiDigit)) return false;
+        var fim = m.Groups["n"].Index + m.Groups["n"].Length;
+        return fim < normal.Length && (char.IsLetter(normal[fim]) || normal[fim] is 'º' or '°' or 'ª');
+    }
+
+    /// <summary>Uma medida ambígua ou incompatível não pode ser substituída pelo valor de outra linha.</summary>
+    internal static bool RotuloSemMedida(string normal) => NumeroNaLinha.Matches(normal).All(m => OrdinalDaArea(normal, m));
 
     /// <summary>Prioriza uma única medida com unidade compatível. Sem unidade aceita só um valor inequívoco, exceto ordinais.</summary>
     internal static double? NumeroDaArea(string normal, bool indice)
     {
         if (Regex.IsMatch(normal, @"(?<![A-Z0-9])[-−]\d")) return null;
+        // Não tome o último termo de uma conta ou faixa como a área declarada.
+        if (Regex.IsMatch(normal, @"\d\s*[X×*+–−-]\s*\d")) return null;
+        foreach (Match valor in Regex.Matches(normal, @"\d+(?:[.,]\d+){2,}"))
+            if (LerNumero(valor.Value) is null) return null;
         // "1 234,56 M²" é milhar quando o número abre a linha, segue ":" ou "=", ou vem depois de um rótulo de área.
         // "PAVIMENTO 2 120,00 M²" continua sendo o pavimento 2.
         normal = Regex.Replace(normal,
             @"(?<=(?:^|[:=]|AREA|TOTAL|TERRENO|CONSTRUIDA|PERMEAVEL|COMPUTAVEL|PROJECAO|OCUPADA)\s?)(?<![\d.,])\d{1,3}(?:[   ]\d{3})+(?=(?:,\d+)?\s*(?:M²|M2|M\^2))",
             m => Regex.Replace(m.Value, @"\D", ""));
-        // "2º PAVIMENTO", "2O PAV." e "BLOCO 3A" não declaram área: número sem unidade colado a uma letra ou a um ordinal não vale.
-        bool Ordinal(Match m)
-        {
-            if (m.Groups["u"].Length > 0 || m.Groups["n"].Length > 2 || !m.Groups["n"].Value.All(char.IsAsciiDigit)) return false;
-            var fim = m.Groups["n"].Index + m.Groups["n"].Length;
-            return fim < normal.Length && (char.IsLetter(normal[fim]) || normal[fim] is 'º' or '°' or 'ª');
-        }
-        var achados = NumeroNaLinha.Matches(normal).Where(m => LerNumero(m.Groups["n"].Value) is not null && !Ordinal(m)).ToList();
+        var achados = NumeroNaLinha.Matches(normal).Where(m => LerNumero(m.Groups["n"].Value) is not null && !OrdinalDaArea(normal, m)).ToList();
         if (achados.Count == 0) return null;
         var compativeis = achados.Where(m => indice ? m.Groups["u"].Value == "%" : m.Groups["u"].Value is "M²" or "M2" or "M^2").ToList();
         if (compativeis.Count == 1) return LerNumero(compativeis[0].Groups["n"].Value);

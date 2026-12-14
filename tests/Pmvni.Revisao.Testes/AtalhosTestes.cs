@@ -128,7 +128,7 @@ public class AtalhosTestes
     public void atalhos_da_janela_e_dicas_correspondem_ao_modulo_visivel()
     {
         var conhecidos = IdsConhecidos();
-        var registradas = Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys).ToHashSet();
+        var registradas = Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys).Union(Atalhos.MapaDe(Modulo.Cad).Keys).ToHashSet();
         foreach (var modulo in Faixas.Disponiveis)
         {
             var mapa = Atalhos.MapaDe(modulo);
@@ -162,6 +162,18 @@ public class AtalhosTestes
         Assert.Equal("Ctrl+O", DicasComandos.Atalho(esperado, Modulo.Processos));
         Assert.Equal(ComandosApp.ProcessosImportarAnalise, Atalhos.Comando("Ctrl+I", Modulo.Processos, entrada: tipo));
         Assert.Equal(ComandosApp.ArquivoAbrir, Atalhos.Comando("Ctrl+O", Modulo.Relatorios, entrada: tipo));
+    }
+
+    [Fact]
+    public void encaixe_e_ortogonal_do_cad_nao_interferem_na_busca_de_leis()
+    {
+        Assert.Equal(ComandosApp.CadEditarEncaixe, Atalhos.Comando("F3", Modulo.Cad));
+        Assert.Equal(ComandosApp.CadEditarOrtogonal, Atalhos.Comando("F8", Modulo.Cad));
+        Assert.Equal(ComandosApp.LegislacaoOcorrenciaProxima, Atalhos.Comando("F3", Modulo.Legislacao));
+        Assert.Equal(ComandosApp.LegislacaoOcorrenciaAnterior, Atalhos.Comando("Shift+F3", Modulo.Legislacao));
+        Assert.Null(Atalhos.Comando("Shift+F3", Modulo.Cad));
+        foreach (var modulo in Faixas.Disponiveis.Where(m => m != Modulo.Cad))
+            Assert.Null(Atalhos.Comando("F8", modulo));
     }
 
     [Fact]

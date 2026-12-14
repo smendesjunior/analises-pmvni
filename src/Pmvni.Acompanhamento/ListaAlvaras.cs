@@ -11,6 +11,9 @@ public sealed record Alvara(int Ano, string Nome, string Protocolo, string Tipo,
 {
     /// <summary>O texto em que a pesquisa procura (sem acentos, minúsculo).</summary>
     internal string Chave { get; init; } = "";
+    /// <summary>O protocolo exibido pode ter ano diferente da aba de origem.</summary>
+    internal (int Numero, int Ano)? Identificacao { get; } = IndiceAlfresco.IdentificarProtocolo(Protocolo, Ano);
+    internal int AnoProcesso => Identificacao?.Ano ?? Ano;
 }
 
 /// <summary>Consulta de alvarás (2026-12-02): lê a planilha "LISTA DE ALVARÁ" do cadastro (uma aba por ano, 1978 em diante, cabeçalho NOME |
@@ -51,7 +54,7 @@ public static class ListaAlvaras
             if (p.Ler(parte)?.Root?.Element(S + "sheetData") is not { } dados) continue;
             lista.AddRange(LerAba(p, dados, ano));
         }
-        return lista.OrderByDescending(a => a.Ano).ThenByDescending(a => NumeroDoProtocolo(a.Protocolo)).ToList();
+        return lista.OrderByDescending(a => a.AnoProcesso).ThenByDescending(a => a.Identificacao?.Numero ?? 0).ToList();
     }
 
     /// <summary>As linhas de uma aba: acha o cabeçalho (a linha com NOME e PROTOCOLO nas 15 primeiras) e as colunas pelo título; sem
@@ -107,7 +110,8 @@ public static class ListaAlvaras
             var n = Normalizar(nome);
             if (n == "nome" || n.StartsWith("alvaras expedidos", StringComparison.Ordinal) || n.StartsWith("prefeitura municipal", StringComparison.Ordinal)) continue;
             var a = new Alvara(ano, nome, prot, Em(l, cTipo), Em(l, cArea), Em(l, cEnd), string.Join(" · ", cObs.Select(c => Em(l, c)).Where(t => t.Length > 0)));
-            yield return a with { Chave = Normalizar(string.Join(" ", ano, a.Nome, a.Protocolo, a.Tipo, a.Area, a.Endereco, a.Obs)) };
+            var exibido = a.Identificacao is { } id ? $"{id.Numero}/{id.Ano}" : "";
+            yield return a with { Chave = Normalizar(string.Join(" ", a.AnoProcesso, a.Nome, a.Protocolo, exibido, a.Tipo, a.Area, a.Endereco, a.Obs)) };
         }
     }
 
@@ -116,17 +120,11 @@ public static class ListaAlvaras
     {
         ArgumentNullException.ThrowIfNull(todos);
         var termos = Normalizar(pesquisa ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return todos.Where(a => (ano is null || a.Ano == ano) && termos.All(t => a.Chave.Contains(t, StringComparison.Ordinal))).ToList();
+        return todos.Where(a => (ano is null || a.AnoProcesso == ano) && termos.All(t => a.Chave.Contains(t, StringComparison.Ordinal))).ToList();
     }
 
     /// <summary>Os anos da lista, do mais recente ao mais antigo.</summary>
-    public static IReadOnlyList<int> Anos(IReadOnlyList<Alvara> todos) => todos.Select(a => a.Ano).Distinct().OrderByDescending(a => a).ToList();
-
-    static int NumeroDoProtocolo(string protocolo)
-    {
-        var digitos = new string(protocolo.TakeWhile(char.IsDigit).ToArray());
-        return int.TryParse(digitos, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
-    }
+    public static IReadOnlyList<int> Anos(IReadOnlyList<Alvara> todos) => todos.Select(a => a.AnoProcesso).Distinct().OrderByDescending(a => a).ToList();
 
     static string Numero(double n) =>
         Math.Abs(n - Math.Round(n)) < 1e-9 ? ((long)Math.Round(n)).ToString(CultureInfo.InvariantCulture) : n.ToString("0.##", Br);

@@ -52,6 +52,24 @@ public class ConferenciaRevisaoTestes
     }
 
     [Fact]
+    public void citar_em_campo_oculto_nao_bloqueia_nem_avisa_ate_mostrar_de_novo()
+    {
+        var s = Sessao();
+        var id = Id(s, 1);
+        s.Aplicar(new DefinirCampo(id, "verificacao", "Ver item 02. Conferir itens 02 a 03."));
+        s.Aplicar(new Excluir(Id(s, 2)));
+        Assert.Single(ConferenciaRevisao.Erros(s.Projeto));
+        Assert.Single(ConferenciaRevisao.Avisos(s.Projeto));
+        s.Aplicar(new DefinirVisibilidadeDoCampo(id, "verificacao", false));
+        Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
+        Assert.Empty(ConferenciaRevisao.Avisos(s.Projeto));
+        Assert.Empty(ConferenciaRevisao.CitacoesAExcluidos(s.Projeto));
+        s.Desfazer();
+        Assert.Single(ConferenciaRevisao.Erros(s.Projeto));
+        Assert.Single(ConferenciaRevisao.CitacoesAExcluidos(s.Projeto));
+    }
+
+    [Fact]
     public void citacao_a_excluido_so_conta_para_itens_incluidos()
     {
         var s = Sessao();

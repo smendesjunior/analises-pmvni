@@ -104,7 +104,13 @@ public sealed partial class MainWindow
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    Task PedirAcaoContextualAsync(string id) => EnviarAcaoDoCorreioAsync(id, contextoDoCorreio);
+    Task PedirAcaoContextualAsync(string id)
+    {
+        // O clique já inverteu o botão. Só a confirmação da extensão deve mudar a marca.
+        if (acoesDoContexto.FirstOrDefault(a => a.Id == id) is { Botao.Tipo: TipoComando.Alternar } acao)
+            Faixa.Ligar(acao.Botao.Id, acao.Marcada);
+        return EnviarAcaoDoCorreioAsync(id, contextoDoCorreio);
+    }
 
     Task EnviarAcaoDoCorreioAsync(string id, string contexto, string? termo = null)
     {

@@ -88,7 +88,12 @@ public sealed partial class MainWindow
         };
         manipuladores[ComandosApp.WhatsAppVoltar] = () => { if (NucleoWhatsApp is { CanGoBack: true } c) c.GoBack(); return Task.CompletedTask; };
         manipuladores[ComandosApp.WhatsAppAvancar] = () => { if (NucleoWhatsApp is { CanGoForward: true } c) c.GoForward(); return Task.CompletedTask; };
-        manipuladores[ComandosApp.WhatsAppAtualizar] = () => { NucleoWhatsApp?.Reload(); return Task.CompletedTask; };
+        manipuladores[ComandosApp.WhatsAppAtualizar] = () =>
+        {
+            if (NucleoWhatsApp is not { } core) return EntrarNoWhatsAppAsync();
+            core.Reload();
+            return Task.CompletedTask;
+        };
         manipuladores[ComandosApp.WhatsAppInicio] = () => { NucleoWhatsApp?.Navigate(EnderecoWhatsApp); return Task.CompletedTask; };
         manipuladores[ComandosApp.WhatsAppNavegador] = () =>
         {
@@ -100,14 +105,14 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.WhatsAppExtensoes] = GerenciarExtensoesWhatsAppAsync;
     }
 
-    void HabilitarFaixaWhatsApp()
+    void HabilitarFaixaWhatsApp(bool permitirNovaTentativa = false)
     {
         if (fechada || moduloAtual != Modulo.WhatsApp) return;
         var core = NucleoWhatsApp;
         var pronto = core is not null;
         Faixa.Habilitar(ComandosApp.WhatsAppVoltar, core?.CanGoBack == true);
         Faixa.Habilitar(ComandosApp.WhatsAppAvancar, core?.CanGoForward == true);
-        Faixa.Habilitar(ComandosApp.WhatsAppAtualizar, pronto);
+        Faixa.Habilitar(ComandosApp.WhatsAppAtualizar, pronto || permitirNovaTentativa);
         Faixa.Habilitar(ComandosApp.WhatsAppInicio, pronto);
         Faixa.Habilitar(ComandosApp.WhatsAppExtensaoAdicionar, pronto);
         Faixa.Habilitar(ComandosApp.WhatsAppExtensaoImportar, pronto);
@@ -121,16 +126,21 @@ public sealed partial class MainWindow
         // Como nos sistemas da Prefeitura: no roteiro (programas travados) nenhum site é aberto.
         if (fechada || Autoteste.Ativo || Argumentos.Atual.Captura is not null || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
         if (NucleoWhatsApp is not null) { await AtualizarRxAsync(); return; }
-        try { await (iniciandoWhatsApp ??= PrepararWhatsAppAsync()); }
+        try
+        {
+            await (iniciandoWhatsApp ??= PrepararWhatsAppAsync());
+            if (!fechada && avisoWhatsApp is { Severity: InfoBarSeverity.Error, Title: "O WhatsApp não abriu" } aviso)
+                aviso.IsOpen = false;
+        }
         catch (Exception e)
         {
             RegistroErros.Gravar("whatsapp", e);
-            AvisarWhatsApp(InfoBarSeverity.Error, "O WhatsApp não abriu", e.Message);
+            AvisarWhatsApp(InfoBarSeverity.Error, "O WhatsApp não abriu", $"{e.Message} Use Atualizar para tentar novamente.");
         }
         finally
         {
             iniciandoWhatsApp = null;
-            HabilitarFaixaWhatsApp();
+            HabilitarFaixaWhatsApp(permitirNovaTentativa: true);
         }
     }
 
@@ -153,6 +163,7 @@ public sealed partial class MainWindow
         if (fechada) return;
         MontarAreaWhatsApp();
         var aviso = avisoWhatsApp!;
+        aviso.ActionButton = null;
         aviso.Severity = severidade;
         aviso.Title = titulo;
         aviso.Message = mensagem;
@@ -224,6 +235,10 @@ public sealed partial class MainWindow
         PaginaSites.EncaixarNaMoldura(AreaWhatsApp, web);
         try
         {
+            // O perfil mantém as extensões após a atualização do Editor. Corrija a cópia incluída
+            // antes de iniciar o navegador, sem reinstalar, reativar ou mudar a versão importada.
+            await Task.Run(AtualizarScriptRxIncluido);
+            if (fechada) { web.Close(); return; }
             await web.EnsureCoreWebView2Async(await AmbienteWhatsApp());
             var core = web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
@@ -455,6 +470,26 @@ public sealed partial class MainWindow
         }
     }
 
+    static void AtualizarScriptRxIncluido()
+    {
+        if (File.Exists(RxRemovida) || !Directory.Exists(PastaRxIncluida) ||
+            !LerExtensoesWhatsApp().Any(g => string.Equals(g.Pasta, PastaRxIncluida, StringComparison.OrdinalIgnoreCase))) return;
+        var destino = Path.Combine(PastaRxIncluida, "content.js");
+        using var origem = typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App.RXAssistente.content.js")
+            ?? throw new IOException("Script ausente do RX Assistente.");
+        using var fluxo = new MemoryStream();
+        origem.CopyTo(fluxo);
+        var script = fluxo.ToArray();
+        if (File.Exists(destino) && File.ReadAllBytes(destino).AsSpan().SequenceEqual(script)) return;
+        var temporario = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporario, script);
+            File.Move(temporario, destino, overwrite: true);
+        }
+        finally { if (File.Exists(temporario)) File.Delete(temporario); }
+    }
+
     // A cópia incluída tem pasta própria. O WebView2 mantém login e dados no perfil, fora desta pasta.
     static void ExtrairRxIncluida()
     {
@@ -463,6 +498,13 @@ public sealed partial class MainWindow
         Directory.CreateDirectory(PastaRxIncluida);
         foreach (var recurso in assembly.GetManifestResourceNames().Where(n => n.StartsWith(prefixo, StringComparison.Ordinal)))
         {
+            if (Autoteste.Ativo && recurso == prefixo + "background.js")
+            {
+                // No perfil descartável, a página de opções não deve consultar a conta Google.
+                File.WriteAllText(Path.Combine(PastaRxIncluida, "background.js"),
+                    "chrome.runtime.onMessage.addListener((msg, sender, reply) => reply({configured:true,connected:false}));");
+                continue;
+            }
             using var origem = assembly.GetManifestResourceStream(recurso) ?? throw new IOException("Recurso ausente do RX Assistente.");
             using var destino = File.Create(Path.Combine(PastaRxIncluida, recurso[prefixo.Length..]));
             origem.CopyTo(destino);
@@ -616,7 +658,7 @@ public sealed partial class MainWindow
     async Task InstalarExtensaoWhatsAppAsync(string pasta, Func<ExtensaoWhatsApp, bool> substitui)
     {
         if (NucleoWhatsApp is not { } core) return;
-        var guardadas = LerExtensoesWhatsApp();
+        var guardadas = LerExtensoesWhatsApp(exigirLeitura: true);
         var antigas = guardadas.Where(substitui).ToList();
         if (antigas.Count > 0)
         {
@@ -629,7 +671,14 @@ public sealed partial class MainWindow
         var nome = NomeDaExtensao(pasta) ?? nova.Name;
         guardadas.RemoveAll(g => string.Equals(g.Id, nova.Id, StringComparison.OrdinalIgnoreCase));
         guardadas.Add(new ExtensaoWhatsApp(nova.Id, nome, pasta, true));
-        GravarExtensoesWhatsApp(guardadas);
+        try { GravarExtensoesWhatsApp(guardadas, exigirGravacao: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            core.Reload();
+            AvisarWhatsApp(InfoBarSeverity.Warning, "Extensão instalada sem salvar a configuração",
+                $"A instalação de {nome} pode não persistir na próxima abertura. {e.Message}");
+            return;
+        }
         if (EhRxAssistente(nova.Id)) File.Delete(RxRemovida);
         foreach (var antiga in antigas)
             if (!string.Equals(antiga.Pasta, pasta, StringComparison.OrdinalIgnoreCase) && DentroDasCopiasWhatsApp(antiga.Pasta))
@@ -769,14 +818,14 @@ public sealed partial class MainWindow
     async Task RemoverExtensoesWhatsAppAsync(Func<ExtensaoWhatsApp, bool> quais)
     {
         if (NucleoWhatsApp is not { } core) return;
-        var guardadas = LerExtensoesWhatsApp();
+        var guardadas = LerExtensoesWhatsApp(exigirLeitura: true);
         var saem = guardadas.Where(quais).ToList();
         if (saem.Count == 0) return;
         foreach (var instalada in await core.Profile.GetBrowserExtensionsAsync())
             if (saem.Any(s => string.Equals(s.Id, instalada.Id, StringComparison.OrdinalIgnoreCase)))
                 await instalada.RemoveAsync();
         guardadas.RemoveAll(g => saem.Contains(g));
-        GravarExtensoesWhatsApp(guardadas);
+        GravarExtensoesWhatsApp(guardadas, exigirGravacao: true);
     }
 
     /// <summary>"Extensões": as instaladas no perfil do WhatsApp, cada uma com ligar/desligar, opções (se o manifesto tem página) e remover.</summary>
@@ -786,7 +835,7 @@ public sealed partial class MainWindow
         try
         {
             var instaladas = (await core.Profile.GetBrowserExtensionsAsync()).ToList();
-            var guardadas = LerExtensoesWhatsApp();
+            var guardadas = LerExtensoesWhatsApp(exigirLeitura: true);
             var estiloAjuda = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
             var painel = new StackPanel { Spacing = 12, MinWidth = 460 };
             painel.Children.Add(new TextBlock { Text = AjudaExtensoesWhatsApp, TextWrapping = TextWrapping.Wrap, Style = estiloAjuda });
@@ -796,11 +845,22 @@ public sealed partial class MainWindow
                 Visibility = instaladas.Count == 0 ? Visibility.Visible : Visibility.Collapsed,
             };
             painel.Children.Add(vazio);
+            var conteudo = new ScrollViewer { MaxHeight = 480, Content = painel };
             var dialogo = new ContentDialog
             {
                 XamlRoot = Raiz.XamlRoot, Title = "Extensões do WhatsApp", CloseButtonText = "Fechar",
-                Content = new ScrollViewer { MaxHeight = 480, Content = painel },
+                Content = conteudo,
             };
+            // Fechar ou usar Esc pode terminar o diálogo antes de o WebView confirmar a alteração.
+            // A lista só aceita uma ação de cada vez. Antes de recarregar, aguardamos a última.
+            Task alteracao = Task.CompletedTask;
+            async Task AlterarAsync(Func<Task> aplicar)
+            {
+                if (!conteudo.IsEnabled) return;
+                conteudo.IsEnabled = false;
+                try { await (alteracao = aplicar()); }
+                finally { conteudo.IsEnabled = true; }
+            }
             var mudou = false;
             var restantes = instaladas.Count;
             string? abrir = null;
@@ -837,17 +897,17 @@ public sealed partial class MainWindow
                 var chave = new ToggleSwitch { IsOn = ext.IsEnabled, OnContent = "Ligada", OffContent = "Desligada", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(chave, "Ligar ou desligar " + nome);
                 var ajustando = false;
-                chave.Toggled += async (_, _) =>
+                chave.Toggled += async (_, _) => await AlterarAsync(async () =>
                 {
                     if (ajustando) return;
                     var ligar = chave.IsOn;
                     try
                     {
+                        var lista = LerExtensoesWhatsApp(exigirLeitura: true);
                         await ext.EnableAsync(ligar);
-                        var lista = LerExtensoesWhatsApp();
+                        mudou = true;
                         var i = lista.FindIndex(g => string.Equals(g.Id, ext.Id, StringComparison.OrdinalIgnoreCase));
                         if (i >= 0) { lista[i] = lista[i] with { Ligada = ligar }; GravarExtensoesWhatsApp(lista, exigirGravacao: true); }
-                        mudou = true;
                     }
                     catch (Exception e)
                     {
@@ -857,7 +917,7 @@ public sealed partial class MainWindow
                         ajustando = false;
                         rotulo.Text = nome + " (não foi possível salvar a alteração)";
                     }
-                };
+                });
                 Grid.SetColumn(chave, 1);
                 linha.Children.Add(chave);
 
@@ -875,11 +935,11 @@ public sealed partial class MainWindow
                 var remover = new Button { Content = "Remover", VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(remover, "Remover " + nome);
                 ToolTipService.SetToolTip(remover, "Tira a extensão do WhatsApp deste app. A do Chrome ou do Edge não é alterada.");
-                remover.Click += async (_, _) =>
+                remover.Click += async (_, _) => await AlterarAsync(async () =>
                 {
-                    remover.IsEnabled = false;
                     try
                     {
+                        var lista = LerExtensoesWhatsApp(exigirLeitura: true);
                         bool rx = idsRx.Contains(ext.Id);
                         if (rx) File.WriteAllText(RxRemovida, VersaoRxAssistente);
                         try { await ext.RemoveAsync(); }
@@ -888,30 +948,29 @@ public sealed partial class MainWindow
                             if (rx) File.Delete(RxRemovida);
                             throw;
                         }
+                        mudou = true;
                         if (rx) reinstalar.Visibility = Visibility.Visible;
-                        var lista = LerExtensoesWhatsApp();
                         var saiu = lista.Where(g => string.Equals(g.Id, ext.Id, StringComparison.OrdinalIgnoreCase)).ToList();
                         lista.RemoveAll(g => saiu.Contains(g));
-                        GravarExtensoesWhatsApp(lista);
+                        GravarExtensoesWhatsApp(lista, exigirGravacao: true);
                         foreach (var s in saiu)
                             if (DentroDasCopiasWhatsApp(s.Pasta))
                                 try { Directory.Delete(s.Pasta, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                         linha.Visibility = Visibility.Collapsed;
                         if (--restantes == 0) vazio.Visibility = Visibility.Visible;
-                        mudou = true;
                     }
                     catch (Exception e)
                     {
                         RegistroErros.Gravar("whatsapp.extensao.remover", e);
                         rotulo.Text = nome + " (não foi possível remover: " + e.Message + ")";
-                        remover.IsEnabled = true;
                     }
-                };
+                });
                 Grid.SetColumn(remover, 3);
                 linha.Children.Add(remover);
                 painel.Children.Add(linha);
             }
             await filaDialogos.MostrarAsync(dialogo);
+            await alteracao;
             if (fechada || NucleoWhatsApp is not { } agora) return;
             if (reinstalarRx) mudou |= await InstalarRxIncluidaAsync(agora.Profile, reinstalar: true);
             if (abrir is not null && Uri.TryCreate(abrir, UriKind.Absolute, out var configuracao) &&

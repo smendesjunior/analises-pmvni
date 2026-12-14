@@ -153,7 +153,8 @@ public static class Pacote
             var ext = Importador.ExtensaoPelaAssinatura(bytes);
             if (ext is null || ext != m.Groups["ext"].Value)
                 throw new PacoteInvalidoException(nome + ": a assinatura da imagem não confere com a extensão (só PNG, JPEG, WebP ou GIF).");
-            if (!string.Equals(m.Groups["sha"].Value, Sha(bytes), StringComparison.Ordinal))
+            // Parte já conferiu o hash do conteúdo. Não recalcule o SHA-256 da imagem inteira.
+            if (!string.Equals(m.Groups["sha"].Value, manifesto.Partes[nome], StringComparison.OrdinalIgnoreCase))
                 throw new PacoteInvalidoException(nome + ": o nome da imagem não é o sha256 do seu conteúdo.");
             imagens[nome] = bytes;
         }
@@ -185,9 +186,14 @@ public static class Pacote
             if (!TabelasRevisao.Existe(projeto, id))
                 throw new PacoteInvalidoException("O pacote revisa a linha de tabela " + id + ", que não existe no relatório.");
 
-        if (!maior && VersaoDe(projeto.VersaoEsquema) > atual) maior = true;
+        var esquema = manifesto.VersaoEsquema;
+        if (!maior && VersaoDe(projeto.VersaoEsquema) > atual)
+        {
+            maior = true;
+            esquema = projeto.VersaoEsquema;
+        }
         string? motivo = maior
-            ? "Este pacote é de uma versão mais nova do editor (esquema " + manifesto.VersaoEsquema + "; este editor conhece o " + Manifesto.VersaoEsquemaAtual
+            ? "Este pacote é de uma versão mais nova do editor (esquema " + esquema + "; este editor conhece o " + Manifesto.VersaoEsquemaAtual
               + "). Ele só pode ser aberto para leitura."
             : null;
         return new PacoteAberto(new ConteudoPacote(manifesto, recebido, projeto, historico, imagens), disco, maior, motivo) { MapaCompletado = mapaCompletado };
@@ -235,10 +241,13 @@ public static class Pacote
         || nome.Contains(':') || nome.Contains('\\')
         || nome.Any(char.IsControl);
 
+    private static bool RazaoExcessiva(long tamanho, long comprimido, LimitesPacote limites) =>
+        tamanho > PisoDaRazao && tamanho / (double)Math.Max(1, comprimido) > limites.RazaoMaxima;
+
     /// <summary>O tamanho vale pelo que foi LIDO (o cabeçalho do ZIP pode mentir) e a leitura para no limite.</summary>
     private static byte[] LerEntrada(ZipArchiveEntry e, LimitesPacote limites, ref long total)
     {
-        var comprimido = Math.Max(1, e.CompressedLength);
+        var comprimido = e.CompressedLength;
         using var s = e.Open();
         using var memoria = new MemoryStream();
         var buffer = new byte[81920];
@@ -251,7 +260,7 @@ public static class Pacote
                 throw new PacoteInvalidoException(e.FullName + " passa do limite de " + limites.PorEntrada + " bytes por entrada.");
             if (total > limites.Total)
                 throw new PacoteInvalidoException("O pacote passa do limite de " + limites.Total + " bytes descomprimidos.");
-            if (memoria.Length > PisoDaRazao && memoria.Length / (double)comprimido > limites.RazaoMaxima)
+            if (RazaoExcessiva(memoria.Length, comprimido, limites))
                 throw new PacoteInvalidoException(e.FullName + " tem razão de compressão acima de " + limites.RazaoMaxima + " (possível bomba de compressão).");
         }
         return memoria.ToArray();
@@ -259,7 +268,7 @@ public static class Pacote
 
     /// <summary>Grava o pacote sem nunca deixar o arquivo antigo pela metade: escreve <c>nome.rpmvni.tmp</c> (oculto) ao lado, confere relendo, e só
     /// então troca (<c>File.Replace</c>, guardando <c>nome.rpmvni.bak</c>) ou move. Se o destino existe, ele tem de estar igual a
-    /// <paramref name="esperado"/>, senão <see cref="ConflitoNoDiscoException"/> e nada é trocado. Em qualquer exceção o <c>.tmp</c> é apagado.
+    /// <paramref name="esperado"/>, senão <see cref="ConflitoNoDiscoException"/> e nada é trocado. Um temporário anterior é preservado.
     /// <paramref name="antesDeTrocar"/> e <paramref name="depoisDeTrocar"/> são ganchos de teste (depois da conferência e antes da troca; logo
     /// depois da troca). A conferência de conflito compara o conteúdo (sha256 e tamanho), não a data. Depois da troca nada mais pode falhar: o
     /// disco já tem a versão nova. Devolve o novo estado do disco.</summary>
@@ -272,15 +281,14 @@ public static class Pacote
         ArgumentNullException.ThrowIfNull(caminho);
         ArgumentNullException.ThrowIfNull(c);
         var destino = Path.GetFullPath(caminho);
-        var tmp = destino + ".tmp";
+        string? tmp = null;
         var bak = destino + ".bak";
         var trocando = false;
 
         try
         {
-            ApagarSePreciso(tmp);
-            var partes = Escrever(tmp, c, limites);
-            var relido = Ler(tmp);
+            var partes = Escrever(destino, c, limites, out tmp);
+            var relido = Ler(tmp, limites);
             var gravado = relido.Disco; // os bytes que vão para o destino: sha256 e tamanho conhecidos
             var lidas = relido.Conteudo.Manifesto.Partes;
             if (lidas.Count != partes.Count || partes.Any(p => !lidas.TryGetValue(p.Key, out var sha) || sha != p.Value))
@@ -301,20 +309,21 @@ public static class Pacote
                 File.Move(tmp, ArquivoGerado.Caminho(destino));
             }
 
+            tmp = null;
             depoisDeTrocar?.Invoke();
             return DepoisDaTroca(destino, gravado);
         }
         catch
         {
             // Se a troca falhou e o destino sumiu, o .tmp é a única cópia da versão nova: fica (o .bak guarda a antiga).
-            if (!(trocando && !File.Exists(destino))) ApagarSePreciso(tmp);
+            if (tmp is not null && !(trocando && !File.Exists(destino))) ApagarSePreciso(tmp);
             throw;
         }
     }
 
     /// <summary>Acabamento depois da troca, que não pode derrubar a gravação (o disco já tem a versão nova; o OneDrive ou o antivírus podem segurar
-    /// o arquivo por um instante): tira o atributo oculto e relê o estado, com poucas tentativas curtas; se não conseguir, devolve o estado dos bytes
-    /// que acabaram de ser gravados.</summary>
+    /// o arquivo por um instante). O hash e o tamanho são sempre os dos bytes conferidos no temporário. Se outra janela já alterou o
+    /// destino, assumir o hash dela como nosso faria a gravação seguinte sobrescrever a alteração sem acusar conflito.</summary>
     private static EstadoDisco DepoisDaTroca(string destino, EstadoDisco gravado)
     {
         const int tentativas = 5;
@@ -324,13 +333,8 @@ public static class Pacote
             {
                 var atributos = File.GetAttributes(destino) & ~FileAttributes.Hidden;
                 File.SetAttributes(destino, atributos == 0 ? FileAttributes.Normal : atributos);
-                break;
+                return gravado with { GravadoUtc = File.GetLastWriteTimeUtc(destino) };
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
-        }
-        for (var i = 0; i < tentativas; i++)
-        {
-            try { return EstadoDisco.Ler(destino); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
         }
         return gravado;
@@ -349,7 +353,7 @@ public static class Pacote
     }
 
     /// <summary>Escreve o ZIP em <paramref name="tmp"/> (oculto) e devolve as partes (nome → sha256) que o manifesto gravado lista.</summary>
-    private static Dictionary<string, string> Escrever(string tmp, ConteudoPacote c, LimitesPacote limites)
+    private static Dictionary<string, string> Escrever(string destino, ConteudoPacote c, LimitesPacote limites, out string tmp)
     {
         var recebido = c.Recebido;
         var projeto = ProjetoJson.Escrever(c.Projeto);
@@ -363,27 +367,72 @@ public static class Pacote
         };
         foreach (var (nome, bytes) in c.Assets.OrderBy(a => a.Key, StringComparer.Ordinal)) partes[nome] = Sha(bytes);
         var manifesto = (c.Manifesto with { Partes = partes }).Escrever();
-        // 2026-11-28 (auditoria LIB-06): o pacote que passa do total que a leitura aceita nunca chega ao .tmp (a releitura o recusaria e
-        // toda gravação falharia com uma mensagem sem explicação).
-        if (MotivoDoTotal(Descomprimido(manifesto, recebido, projeto, historico, c.Assets.Values), limites) is { } motivo) throw new IOException(motivo);
+        var entradas = Entradas(manifesto, recebido, projeto, historico, c.Assets).ToList();
+        if (MotivoDoTamanho(entradas, limites) is { } motivo) throw new IOException(motivo);
 
-        using var fs = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        // Um .tmp já existente pode ser a única cópia recuperável ou pertencer a outra janela.
+        // Só entregue o caminho à limpeza depois que CreateNew tiver criado o nosso arquivo.
+        var caminho = destino + ".tmp";
+        if (File.Exists(caminho)) caminho = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        using var fs = new FileStream(ArquivoGerado.Caminho(caminho), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        tmp = fs.Name;
         File.SetAttributes(tmp, FileAttributes.Hidden);
-        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create, leaveOpen: true))
+        void CriarZip(HashSet<string>? semCompressao = null)
         {
-            Adicionar(zip, NomeManifesto, manifesto);
-            Adicionar(zip, NomeRecebido, recebido);
-            Adicionar(zip, NomeProjeto, projeto);
-            Adicionar(zip, NomeHistorico, historico);
-            foreach (var (nome, bytes) in c.Assets.OrderBy(a => a.Key, StringComparer.Ordinal)) Adicionar(zip, nome, bytes);
+            using var zip = new ZipArchive(fs, ZipArchiveMode.Create, leaveOpen: true);
+            foreach (var (nome, bytes) in entradas)
+            {
+                var nivel = semCompressao?.Contains(nome) == true ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
+                using var s = zip.CreateEntry(nome, nivel).Open();
+                s.Write(bytes);
+            }
+        }
+        CriarZip();
+        // Textos longos e repetidos podem comprimir mais que o limite de leitura. Guarde só essas
+        // partes sem compressão e mantenha as mesmas proteções na conferência e na abertura.
+        if (entradas.Any(e => e.Bytes.LongLength > PisoDaRazao))
+        {
+            fs.Position = 0;
+            HashSet<string> repetitivas;
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Read, leaveOpen: true))
+                repetitivas = zip.Entries.Where(e => RazaoExcessiva(e.Length, e.CompressedLength, limites))
+                    .Select(e => e.FullName).ToHashSet(StringComparer.Ordinal);
+            if (repetitivas.Count > 0)
+            {
+                fs.SetLength(0);
+                fs.Position = 0;
+                CriarZip(repetitivas);
+            }
         }
         fs.Flush(true);
         return partes;
     }
 
-    /// <summary>Os bytes descomprimidos de todas as entradas do pacote (o que <see cref="LimitesPacote.Total"/> limita na leitura).</summary>
-    internal static long Descomprimido(byte[] manifesto, byte[] recebido, byte[] projeto, byte[] historico, IEnumerable<byte[]> assets) =>
-        manifesto.LongLength + recebido.LongLength + projeto.LongLength + historico.LongLength + assets.Sum(a => a.LongLength);
+    private static IEnumerable<(string Nome, byte[] Bytes)> Entradas(byte[] manifesto, byte[] recebido, byte[] projeto,
+        byte[] historico, IReadOnlyDictionary<string, byte[]> assets)
+    {
+        yield return (NomeManifesto, manifesto);
+        yield return (NomeRecebido, recebido);
+        yield return (NomeProjeto, projeto);
+        yield return (NomeHistorico, historico);
+        foreach (var (nome, bytes) in assets.OrderBy(a => a.Key, StringComparer.Ordinal)) yield return (nome, bytes);
+    }
+
+    /// <summary>Na importação e antes de criar o temporário, verifique os mesmos limites de tamanho da leitura.</summary>
+    internal static string? MotivoDoTamanho(byte[] manifesto, byte[] recebido, byte[] projeto, byte[] historico,
+        IReadOnlyDictionary<string, byte[]> assets, LimitesPacote limites) =>
+        MotivoDoTamanho(Entradas(manifesto, recebido, projeto, historico, assets), limites);
+
+    private static string? MotivoDoTamanho(IEnumerable<(string Nome, byte[] Bytes)> entradas, LimitesPacote limites)
+    {
+        long total = 0;
+        foreach (var (nome, bytes) in entradas)
+        {
+            if (bytes.LongLength > limites.PorEntrada) return nome + " passa do limite de " + limites.PorEntrada + " bytes por entrada.";
+            total += bytes.LongLength;
+        }
+        return MotivoDoTotal(total, limites);
+    }
 
     /// <summary>O motivo, em português, de um pacote com <paramref name="total"/> bytes descomprimidos não caber no limite da leitura; null se cabe.</summary>
     internal static string? MotivoDoTotal(long total, LimitesPacote? limites = null)
@@ -392,13 +441,6 @@ public static class Pacote
         return total <= limite ? null
             : "O pacote ficaria com " + (total + 1_048_575) / 1_048_576 + " MB descomprimidos, acima do limite de " + limite / 1_048_576
               + " MB; reduza ou tire imagens (localização, figuras) antes de gravar.";
-    }
-
-    private static void Adicionar(ZipArchive zip, string nome, byte[] bytes)
-    {
-        var entrada = zip.CreateEntry(nome, CompressionLevel.Optimal);
-        using var s = entrada.Open();
-        s.Write(bytes, 0, bytes.Length);
     }
 
     private static string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();

@@ -15,6 +15,9 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
     /// <summary>Casas de uma área (m²) escrita pelo editor.</summary>
     public const int CasasDeArea = 2;
 
+    internal static string FormatarArea(decimal area) =>
+        RecalculoLinha.Formatar(area, Math.Max(CasasDeArea, (int)area.Scale), "");
+
     const string Num = @"[0-9]+(?:[.,][0-9]+)*";
 
     [GeneratedRegex(@"(?<a>" + Num + @")\s*(?:m²|m2)?\s*[÷/]\s*(?<b>" + Num + @")\s*(?:m²|m2)?\s*(?:(?<x>[×xX*])\s*100\s*)?=\s*(?<r>" + Num + @")\s*(?<pct>%)?",
@@ -43,8 +46,12 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
             || RecalculoLinha.LerNumero(m.Groups["r"].Value) is not var (r, cr) || (b == 0 && !multiplicacao)) return null;
         var percentual = multiplicacao ? m.Groups["pct"].Success : m.Groups["x"].Success || m.Groups["pct"].Success;
         static Range Pos(Group g) => new(g.Index, g.Index + g.Length);
-        return new ContaIndice(new Medida(a, "m²", ca), new Medida(b, "m²", cb), percentual, new Medida(r, percentual ? "%" : "", cr),
+        var conta = new ContaIndice(new Medida(a, "m²", ca), new Medida(b, "m²", cb), percentual, new Medida(r, percentual ? "%" : "", cr),
             Pos(m.Groups["a"]), Pos(m.Groups["b"]), Pos(m.Groups["r"])) { Operador = multiplicacao ? OperadorConta.Multiplicacao : OperadorConta.Divisao };
+        // Mesmo com operandos legíveis, a conta inteira pode exceder o intervalo de decimal.
+        try { _ = conta.Calcular(); }
+        catch (OverflowException) { return null; }
+        return conta;
     }
 
     /// <summary>O resultado exato da conta (sem arredondar).</summary>
@@ -77,7 +84,7 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
     public string TrocarDivisor(string texto, decimal novo)
     {
         ArgumentNullException.ThrowIfNull(texto);
-        var t = Trocar(texto, PosDivisor, RecalculoLinha.Formatar(novo, CasasDeArea, ""));
+        var t = Trocar(texto, PosDivisor, FormatarArea(novo));
         return Ler(t) is { } c ? c.Refazer(t) : t;
     }
 

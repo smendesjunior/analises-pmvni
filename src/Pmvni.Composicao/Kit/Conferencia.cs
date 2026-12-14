@@ -148,8 +148,7 @@ public static class Conferencia
             if (!EmSet(sit, Situacoes.SitIndice))
                 erros.Add("Ambiente \"" + Dados.Txt(Dados.Obter(a, "nome")) + "\": situação inválida " + PythonTexto.Repr(sit));
             foreach (var vao in Dados.Lista(Dados.Obter(a, "vaos", new List<object?>())))
-                if (string.IsNullOrWhiteSpace(Dados.Txt(Dados.Obter(vao, "area", "")))
-                    && string.IsNullOrWhiteSpace(Dados.Txt(Dados.Obter(vao, "sem_area", ""))))
+                if (!TextoPreenchido(Dados.Obter(vao, "area")) && !TextoPreenchido(Dados.Obter(vao, "sem_area")))
                     erros.Add("Ambiente \"" + Dados.Txt(Dados.Obter(a, "nome")) + "\": abertura sem área e sem justificativa.");
         }
 
@@ -203,7 +202,7 @@ public static class Conferencia
                 erros.Add("Localização: mapa não encontrado (" + Dados.Txt(Dados.Obter(loc, "imagem")) + ")");
             if (Dados.Len(Dados.Obter(loc, "dados", new List<object?>())) < 3)
                 erros.Add("Localização: a ficha precisa de ao menos 3 dados (inscrição, lote, ruas…)");
-            if (sit is string ss && ss == "A_CONFIRMAR" && Dados.Txt(Dados.Obter(loc, "texto", "")).Trim().Length == 0)
+            if (sit is "A_CONFIRMAR" && !TextoPreenchido(Dados.Obter(loc, "texto")))
                 erros.Add("Localização a confirmar: explique em \"texto\" o que falta");
         }
 
@@ -213,7 +212,8 @@ public static class Conferencia
             var pendencias = Dados.Obter(SeVerdadeiro(Dados.Obter(d, "historico_reanalise")), "pendencias") as List<object?>;
             if (pontos is "sem pendências" or "sem pendências registradas" or "nenhuma pendência" &&
                 (Dados.Lista(Dados.Obter(d, "itens", new List<object?>())).Any(Pendente) || linhas.Any(Pendente) || ambientes.Any(Pendente)
-                 || Tem(Dados.Obter(d, "indices"), "sem_calculo") || Dados.Obter(SeVerdadeiro(loc), "situacao") is "A_CONFIRMAR"
+                 || Tem(Dados.Obter(d, "indices"), "sem_calculo") || (ambientes.Count == 0 && temLacunaIluminacao)
+                 || Dados.Obter(SeVerdadeiro(loc), "situacao") is "A_CONFIRMAR"
                  || pendencias?.Any(p => Dados.Obter(p, "situacao") is not ("SANADA" or "ATENDIDA" or "RESOLVIDA")) == true))
                 erros.Add("Capa: a declaração de ausência de pendências contradiz os itens ou quadros.");
             (string Caminho, string Campos)[] opcionais =

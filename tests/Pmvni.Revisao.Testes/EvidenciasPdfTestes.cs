@@ -7,6 +7,17 @@ namespace Pmvni.Revisao.Testes;
 public class EvidenciasPdfTestes
 {
     const string Imagem = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+    [Fact]
+    public void Anexos_homonimos_preservam_ordem_sem_expor_pastas_ou_duplicar_o_mesmo_arquivo()
+    {
+        var nomes = EvidenciasPdf.RotularAnexos(
+            ["pasta-a/Memorial.pdf", "pasta-b/memorial.pdf", "pasta-a/Memorial.pdf", "pasta-c/Planta.pdf"],
+            ["Memorial.pdf"]);
+        Assert.Equal(new[] { "Memorial.pdf (2)", "memorial.pdf (3)", "Planta.pdf" }, nomes.Select(p => p.Nome));
+        Assert.Equal("pasta-b/memorial.pdf", nomes[1].Caminho);
+    }
+
     static JsonElement Regiao(string tipo = "Distância", int pagina = 1, string? arquivo = null) =>
         JsonSerializer.SerializeToElement(new { page = pagina, reference = arquivo, kind = tipo, pts = new[] { new[] { 1, 2 }, new[] { 1, 30 } } });
 

@@ -303,8 +303,7 @@ public static class PreenchimentoDocx
     /// protocolo ("INFORMAÇÕES GERAIS").</summary>
     static void RemoverCabecalho(XElement protocolo, XElement requerente, XElement assunto)
     {
-        if (protocolo.ElementsBeforeSelf(W + "p").LastOrDefault() is { } titulo && Texto(titulo).Trim().Length > 0
-            && ReferenceEquals(protocolo.PreviousNode is XElement anterior ? anterior : null, titulo))
+        if (protocolo.ElementsBeforeSelf().LastOrDefault() is { } titulo && titulo.Name == W + "p" && Texto(titulo).Trim().Length > 0)
             titulo.Remove();
         foreach (var p in new[] { protocolo, requerente, assunto }) p.Remove();
     }
@@ -355,7 +354,7 @@ public static class PreenchimentoDocx
             return achados[0];
         }
 
-        // Rótulos, assunto e grupo são trocados run a run: todo o texto deles tem de estar em runs diretos do parágrafo.
+        // Rótulos, assunto, destinatário e grupo são trocados run a run: todo o texto deles tem de estar em runs diretos do parágrafo.
         int Rotulo(string rotulo)
         {
             var i = Unico(x => x.StartsWith(rotulo, StringComparison.Ordinal), rotulo);
@@ -366,6 +365,7 @@ public static class PreenchimentoDocx
         papeis[Rotulo(RotuloRequerente)] = PapelParagrafo.Requerente;
         papeis[Rotulo(RotuloAssunto)] = PapelParagrafo.Assunto;
         var destinatario = Unico(x => x.StartsWith("AO ", StringComparison.Ordinal) && x.EndsWith(':'), AncoraDestinatario);
+        if (!SoRunsDiretos(ps[destinatario])) throw new ModeloForaDoPadraoException(AncoraDestinatario);
         papeis[destinatario] = PapelParagrafo.Destinatario;
 
         var i = destinatario + 1;

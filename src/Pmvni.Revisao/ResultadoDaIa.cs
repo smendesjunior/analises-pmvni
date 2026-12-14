@@ -14,7 +14,13 @@ public static class ResultadoDaIa
 {
     public sealed record Mescla(Lote? Lote, int Alterados, IReadOnlyList<string> Preservados, int SemCorrespondencia);
 
-    static string? IdDaIa(ItemRevisao it) => it.Outros["id"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null;
+    static string? IdDaIa(ItemRevisao it) => it.Outros["id"] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    // A importação preserva os itens de origem repetida. Só uma correspondência única nos dois
+    // relatórios permite aplicar uma alteração ou religar uma citação sem escolher o item errado.
+    static Dictionary<string, ItemRevisao> ItensUnicos(Projeto projeto) =>
+        projeto.Itens.Where(i => IdDaIa(i) is not null).GroupBy(i => IdDaIa(i)!, StringComparer.Ordinal)
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
 
     static string? Texto(JsonNode? no) => no is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
@@ -73,12 +79,12 @@ public static class ResultadoDaIa
         ArgumentNullException.ThrowIfNull(aberto);
         ArgumentNullException.ThrowIfNull(novo);
         var filtro = idsDaIa is { Count: > 0 } ? idsDaIa.ToHashSet(StringComparer.Ordinal) : null;
-        var abertos = aberto.Itens.Where(i => IdDaIa(i) is not null).GroupBy(i => IdDaIa(i)!, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var abertos = ItensUnicos(aberto);
+        var novos = ItensUnicos(novo);
         // As citações do pacote novo apontam para os ids do editor dele: passam para os do relatório aberto.
-        var ids = novo.Itens.Where(i => IdDaIa(i) is { } x && abertos.ContainsKey(x))
-            .ToDictionary(i => i.Id, i => abertos[IdDaIa(i)!].Id, StringComparer.Ordinal);
-        string Religar(string texto) => Ref.Replace(texto, m => ids.TryGetValue(m.Groups[1].Value, out var antigo) ? "{{ref:" + antigo + ":" + m.Groups[2].Value + "}}" : m.Value);
+        var ids = novos.Where(par => abertos.ContainsKey(par.Key))
+            .ToDictionary(par => par.Value.Id, par => abertos[par.Key].Id, StringComparer.Ordinal);
+        string Religar(string texto) => Ref.Replace(texto, m => "{{ref:" + ids[m.Groups[1].Value] + ":" + m.Groups[2].Value + "}}");
         string Imprimir(string texto) => Citacoes.Imprimir(texto, aberto.NumeroAtual, id => aberto.Item(id)?.NumeroOriginal);
 
         var comandos = new List<Comando>();
@@ -88,7 +94,13 @@ public static class ResultadoDaIa
         foreach (var n in novo.Itens.Where(i => i.Incluido))
         {
             if (IdDaIa(n) is not { } idIa || filtro is not null && !filtro.Contains(idIa)) continue;
-            if (!abertos.TryGetValue(idIa, out var a)) { semCorrespondencia++; continue; }
+            if (!novos.ContainsKey(idIa) || !abertos.TryGetValue(idIa, out var a) ||
+                n.Campos.Any(c => Campos.Editaveis.Contains(c.Key) && Texto(c.Value.Original) is { } texto &&
+                    Ref.Matches(texto).Any(m => !ids.ContainsKey(m.Groups[1].Value))))
+            {
+                semCorrespondencia++;
+                continue;
+            }
             var rotulo = "item " + (aberto.NumeroAtual(a.Id) ?? a.NumeroOriginal).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
             var sitNova = Texto(n.Situacao.Original);
             if (sitNova is not null && sitNova != (DaIa(a.Id, "situacao", a.Situacao.Revisada) ? a.Situacao.Revisada : Texto(a.Situacao.Original)))
@@ -135,11 +147,12 @@ public static class ResultadoDaIa
         var preservados = new List<string>();
         var alterados = new HashSet<string>(StringComparer.Ordinal);
         var semCorrespondencia = 0;
-        var doNovo = TabelasRevisao.Ids(novo).Where(id => !novo.Acrescimos.ContainsKey(id)
-            && TabelasRevisao.TentarLer(id, out var b, out _) && blocos.Contains(b)).ToList();
-        foreach (var id in doNovo)
+        IEnumerable<string> Recebidas(Projeto p) => TabelasRevisao.Ids(p).Where(id => !p.Acrescimos.ContainsKey(id)
+            && TabelasRevisao.TentarLer(id, out var b, out _) && blocos.Contains(b));
+        var semParNoAberto = Recebidas(aberto).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in Recebidas(novo))
         {
-            if (!TabelasRevisao.Existe(aberto, id) || aberto.Acrescimos.ContainsKey(id) || TabelasRevisao.Original(novo, id) is not { } linhaNova)
+            if (!semParNoAberto.Remove(id) || TabelasRevisao.Original(novo, id) is not { } linhaNova)
             { semCorrespondencia++; continue; }
             aberto.Linhas.TryGetValue(id, out var rev);
             var rotulo = TabelasRevisao.Rotulo(id);
@@ -163,8 +176,7 @@ public static class ResultadoDaIa
                 else preservados.Add(rotulo + " (situação)");
             }
         }
-        if (TabelasRevisao.Ids(aberto).Count(id => !aberto.Acrescimos.ContainsKey(id) && TabelasRevisao.TentarLer(id, out var b, out _) && blocos.Contains(b)) > doNovo.Count)
-            semCorrespondencia++;
+        semCorrespondencia += semParNoAberto.Count;
         var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, DescricaoDoLote);
         return new Mescla(lote, alterados.Count, preservados, semCorrespondencia);
     }

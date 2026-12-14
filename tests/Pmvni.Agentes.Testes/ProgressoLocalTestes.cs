@@ -80,17 +80,24 @@ public class ProgressoLocalTestes
     {
         using var pasta = Ambiente.PastaDeTeste("progresso-truncado");
         var controle = Controle(pasta);
+        var arquivo = Path.Combine(controle, "manifesto.json");
+        var medicao = new DateTimeOffset(2026, 11, 21, 12, 2, 0, TimeSpan.Zero);
         Gravar(controle, "manifesto.json", Manifesto(10, ("AT-01", 6, "ATENDE")));
+        File.SetLastWriteTimeUtc(arquivo, medicao.UtcDateTime);
         Gravar(controle, "engine_state.json", Estado(("prepare", Feita(1000, 1600))));
+        File.SetLastWriteTimeUtc(Path.Combine(controle, "engine_state.json"), medicao.UtcDateTime);
         var valido = ProgressoLocal.Ler(controle);
         Assert.Equal(10, valido.SecoesComResultado);
+        Assert.Equal(medicao, valido.InstanteDaMedicao);
 
         // O kit está gravando: o JSON chega pela metade (os dois arquivos). Fica o último progresso válido, sem exceção.
         var texto = Manifesto(12, ("AT-01", 6, "ATENDE"), ("AT-02", 7, "ATENDE")).ToJsonString();
-        File.WriteAllText(Path.Combine(controle, "manifesto.json"), texto[..(texto.Length / 2)], Utf8);
+        File.WriteAllText(arquivo, texto[..(texto.Length / 2)], Utf8);
+        File.SetLastWriteTimeUtc(arquivo, medicao.AddMinutes(1).UtcDateTime);
         File.WriteAllText(Path.Combine(controle, "engine_state.json"), "{\"version\":1,\"stages\":{\"prepare\":{\"stat", Utf8);
         var p = ProgressoLocal.Ler(controle);
         Assert.Equal((10, "analyze", 1), (p.SecoesComResultado, p.Etapa, p.EtapasConcluidas));
+        Assert.Equal(medicao, p.InstanteDaMedicao);
         Assert.Single(p.Achados);
 
         // Sem nada válido ainda (pasta nova com JSON pela metade): progresso vazio, sem exceção. A pasta da antiga rota Gemini não tem provedor.
@@ -101,8 +108,14 @@ public class ProgressoLocalTestes
         Assert.Empty(vazio.Achados);
 
         // Arquivos de antes desta análise (a anterior, já entregue) não contam.
-        var p2 = ProgressoLocal.Ler(controle, desdeUtc: DateTime.UtcNow.AddMinutes(5));
+        var p2 = ProgressoLocal.Ler(controle, desdeUtc: medicao.AddMinutes(5).UtcDateTime);
         Assert.Equal((0, null, 0), (p2.SecoesComResultado, p2.Etapa, p2.EtapasConcluidas));
+
+        File.WriteAllText(arquivo, texto, Utf8);
+        File.SetLastWriteTimeUtc(arquivo, medicao.AddMinutes(2).UtcDateTime);
+        var atualizado = ProgressoLocal.Ler(controle);
+        Assert.Equal(12, atualizado.SecoesComResultado);
+        Assert.Equal(medicao.AddMinutes(2), atualizado.InstanteDaMedicao);
     }
 
     [Fact]
@@ -132,6 +145,15 @@ public class ProgressoLocalTestes
 
         Gravar(controle, "engine_state.json", Estado(("audit", new JsonObject { ["status"] = "RUNNING" })));
         File.SetLastWriteTimeUtc(Path.Combine(controle, "engine_state.json"), desde.AddSeconds(1));
+        Assert.Null(ProgressoLocal.Ler(controle, desde).SinalDaEtapa);
+
+        // A gravação parcial não traz as seções da auditoria anterior para uma nova tentativa.
+        var nova = new DateTimeOffset(desde).AddMinutes(1);
+        Gravar(controle, "engine_state.json", Estado(("technical_audit",
+            new JsonObject { ["status"] = "RUNNING", ["started"] = nova.ToUnixTimeSeconds() })));
+        File.SetLastWriteTimeUtc(Path.Combine(controle, "engine_state.json"), nova.UtcDateTime);
+        File.WriteAllText(arquivo, "{", Utf8);
+        File.SetLastWriteTimeUtc(arquivo, nova.AddSeconds(1).UtcDateTime);
         Assert.Null(ProgressoLocal.Ler(controle, desde).SinalDaEtapa);
     }
 
@@ -414,6 +436,51 @@ public class ProgressoLocalTestes
         Assert.Null(uso.CotaSemana);
         Assert.Equal(new[] { "Tokens de entrada", "Tokens de saída", "Cache lido", "Custo equivalente (USD)", "Variação da cota de 5 h" },
             TextoConsumo.Metricas(uso).Select(m => m.Rotulo));
+    }
+
+    [Theory]
+    [InlineData(10080, 0)]
+    [InlineData(10080, 300)]
+    [InlineData(0, 300)]
+    [InlineData(1440, 0)]
+    public void CotasDoEstadoEDaSessaoSeguemADuracaoDaJanela(int primaria, int secundaria)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cotas-duracao");
+        var controle = Controle(pasta);
+        JsonObject Janelas(int leitura)
+        {
+            JsonObject? Janela(int minutos) => minutos == 0 ? null : new JsonObject
+            {
+                ["window_minutes"] = minutos, ["resets_at"] = 2000 + minutos,
+                ["used_percent"] = minutos == 300 ? 10 + leitura * 7 : 30 + leitura * 5
+            };
+            return new JsonObject { ["primary"] = Janela(primaria), ["secondary"] = Janela(secundaria) };
+        }
+        var etapa = Feita(1000, 1100);
+        etapa["quota_before"] = new JsonObject { ["windows"] = Janelas(0) };
+        etapa["quota_after"] = new JsonObject { ["windows"] = Janelas(1) };
+        Gravar(controle, "engine_state.json", Estado(("analyze", etapa)));
+        var uso = Assert.Single(UsoDasIas.Ler(controle));
+        Assert.Equal(secundaria == 300 ? 17d : (double?)null, uso.Usada5h);
+        Assert.Equal(secundaria == 300 ? 7d : (double?)null, uso.Cota5h);
+        Assert.Equal(primaria == 10080 ? 35d : (double?)null, uso.UsadaSemana);
+        Assert.Equal(primaria == 10080 ? 5d : (double?)null, uso.CotaSemana);
+
+        var dia = DateTimeOffset.FromUnixTimeSeconds(1000).LocalDateTime.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture);
+        var dir = Directory.CreateDirectory(Path.Combine(pasta, "sessions", dia));
+        var id = Guid.NewGuid();
+        string Evento(int leitura)
+        {
+            var limites = Janelas(leitura);
+            limites["account_id"] = "conta-teste";
+            return System.Text.Json.JsonSerializer.Serialize(new { type = "event_msg",
+                payload = new { type = "token_count", rate_limits = limites } });
+        }
+        File.WriteAllLines(Path.Combine(dir.FullName, $"rollout-teste-{id:D}.jsonl"), [Evento(0), Evento(1)], Utf8);
+        var sessao = System.Text.Json.JsonSerializer.SerializeToElement(new { id, inicio = 1000 });
+        var medidas = new ConsumoSessaoCodex(pasta).Ler(sessao)!;
+        Assert.Equal((uso.Usada5h, uso.Cota5h, uso.UsadaSemana, uso.CotaSemana),
+            (medidas.Usada5h, medidas.Cota5h, medidas.UsadaSemana, medidas.CotaSemana));
     }
 
     [Fact]

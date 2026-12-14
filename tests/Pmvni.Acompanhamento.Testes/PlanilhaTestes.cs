@@ -30,6 +30,14 @@ public sealed class PlanilhaTestes : IDisposable
     }
 
     [Fact]
+    public void Deslocar_formula_respeita_nomes_e_limites_da_planilha()
+    {
+        Assert.Equal("ID202612140001+XFE1+Nome.A1+a3", GravadorPlanilha.Deslocar("ID202612140001+XFE1+Nome.A1+a2", 2, 3));
+        Assert.Equal("#REF!+$A$1+#REF!", GravadorPlanilha.Deslocar("A1+$A$1+A2", 3, 2, colunas: -1));
+        Assert.Equal("#REF!+B$2+#REF!", GravadorPlanilha.Deslocar("XFD2+A$2+C1048576", 2, 3, colunas: 1));
+    }
+
+    [Fact]
     public void Copiar_formula_preserva_nomes_de_abas_e_colunas_de_tabela()
     {
         var formula = "'2026 A1'!B9+ABC1!C9+Tabela1[A1]";
@@ -139,6 +147,31 @@ public sealed class PlanilhaTestes : IDisposable
         GravadorPlanilha.Gravar(arquivo, [new Alteracao(a.Linha, a.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)]);
         Assert.DoesNotContain(LeitorPlanilha.Ler(arquivo).Linhas, x => x.Linha == a.Linha);
     }
+
+    [Fact]
+    public void Selecao_preserva_linha_e_nao_migra_para_outro_processo_apos_releitura()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var alvo = p.Linhas[1];
+        var numero = p.Coluna(ChaveColuna.Processo)!.Indice;
+        var relida = LeitorPlanilha.Ler(arquivo);
+        Assert.Same(relida.Linhas[1], relida.Reencontrar(alvo));
+        GravadorPlanilha.Gravar(arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [numero] = new(Texto: alvo.Processo) })]);
+        var repetida = LeitorPlanilha.Ler(arquivo);
+        Assert.Null(repetida.Reencontrar(alvo));
+        Assert.Same(repetida.Linhas[1], repetida.Reencontrar(repetida.Linhas[1]));
+        Assert.Same(repetida.Linhas[^1], repetida.Reencontrar(repetida.Linhas[^1]));
+        Assert.Null(relida.Reencontrar(repetida.Linhas[^1]));
+    }
+
+    [Theory]
+    [InlineData("um\rdois", ';', "\"um\rdois\"")]
+    [InlineData("um;\"dois\"", ';', "\"um;\"\"dois\"\"\"")]
+    [InlineData("um\r\ndois", ';', "\"um\r\ndois\"")]
+    [InlineData("um\r\ndois\ttrês\rquatro", '\t', "um dois três quatro")]
+    [InlineData("um\tdois", ';', "um\tdois")]
+    public void Exporta_sem_partir_o_processo_em_mais_linhas(string texto, char separador, string esperado) =>
+        Assert.Equal(esperado, Planilha.CampoExportado(texto, separador));
 
     [Fact]
     public void Linha_movida_com_dois_protocolos_iguais_exige_recarregar()

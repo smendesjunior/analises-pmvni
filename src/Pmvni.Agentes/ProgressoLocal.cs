@@ -67,7 +67,7 @@ public static class ProgressoLocal
         var ordem = (ordemDoKit ?? OrdemDasEtapas.Padrao).Para(provedor);
         var estado = ArquivoJsonDoKit.Ler(Path.Combine(pastaControle, "engine_state.json"), desdeUtc);
         var arquivoManifesto = Path.Combine(pastaControle, "manifesto.json");
-        var manifesto = ArquivoJsonDoKit.Ler(arquivoManifesto, desdeUtc);
+        var manifesto = ArquivoJsonDoKit.Ler(arquivoManifesto, out var escritaManifesto, desdeUtc);
         DateTimeOffset? instanteDaMedicao = null;
 
         string? etapa = null;
@@ -108,11 +108,11 @@ public static class ProgressoLocal
                     && PastaDaTentativa(pastaControle, Texto(preparo, "run")) is { } tentativa)
                 {
                     var contador = Path.Combine(tentativa, "preparo", "andamento.json");
-                    if (ArquivoJsonDoKit.Ler(contador, inicioEtapa?.UtcDateTime ?? desdeUtc) is { ValueKind: JsonValueKind.Object } leitura
+                    if (ArquivoJsonDoKit.Ler(contador, out var escritaContador, inicioEtapa?.UtcDateTime ?? desdeUtc) is { ValueKind: JsonValueKind.Object } leitura
                         && Inteiro(leitura, "feitos") is int feitos && Inteiro(leitura, "total") is > 0 and int total && feitos >= 0 && feitos <= total)
                     {
                         sinal = (feitos, total);
-                        instanteDaMedicao = File.GetLastWriteTimeUtc(contador);
+                        instanteDaMedicao = escritaContador;
                     }
                 }
                 if (etapa == "produce" && situacao == EmAndamento && registro is { } producao && Instante(producao, "started") is { } inicioProducao)
@@ -137,7 +137,7 @@ public static class ProgressoLocal
                 secoes = Math.Min(comResultado.Count, TotalSecoesDoKit);
                 if (etapa == "analyze") sinal = (secoes, TotalSecoesDoKit);
             }
-            if (etapa == "technical_audit" && (inicioEtapa is null || File.GetLastWriteTimeUtc(arquivoManifesto) >= inicioEtapa.Value.UtcDateTime)
+            if (etapa == "technical_audit" && (inicioEtapa is null || escritaManifesto >= inicioEtapa.Value.UtcDateTime)
                 && m.TryGetProperty("section_audit", out var auditoria) && auditoria.ValueKind == JsonValueKind.Array)
             {
                 var auditadas = new HashSet<int>();
@@ -147,7 +147,7 @@ public static class ProgressoLocal
                 sinal = (auditadas.Count, TotalSecoesDoKit);
             }
             if (sinal is { Feitos: > 0 } && etapa is "analyze" or "technical_audit")
-                instanteDaMedicao = File.GetLastWriteTimeUtc(arquivoManifesto);
+                instanteDaMedicao = escritaManifesto;
             var verificados = concluidas.Contains("technical_audit");
             var porId = new Dictionary<string, int>(StringComparer.Ordinal);
             if (m.TryGetProperty("findings", out var lista) && lista.ValueKind == JsonValueKind.Array)
@@ -187,13 +187,13 @@ public static class ProgressoLocal
     {
         if (inicio is null) return null;
         var arquivo = Path.Combine(controle, "monitor-unidades.json");
-        if (ArquivoJsonDoKit.Ler(arquivo) is not { ValueKind: JsonValueKind.Object } leitura
+        if (ArquivoJsonDoKit.Ler(arquivo, out var escrita) is not { ValueKind: JsonValueKind.Object } leitura
             || Texto(leitura, "etapa") != etapa || Instante(leitura, "inicio") != inicio
             || !leitura.TryGetProperty("secoes", out var secoes) || secoes.ValueKind != JsonValueKind.Array) return null;
         var ids = new HashSet<int>();
         foreach (var item in secoes.EnumerateArray())
             if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var n) && n is >= 1 and <= TotalSecoesDoKit) ids.Add(n);
-        return (ids, File.GetLastWriteTimeUtc(arquivo));
+        return (ids, escrita);
     }
 
     // O kit pode registrar o UNC enquanto o Editor abriu a mesma pasta por uma letra mapeada.
@@ -297,8 +297,13 @@ internal static class ArquivoJsonDoKit
     static readonly object trava = new();
 
     /// <summary>null se o arquivo não existe, nunca foi válido ou o último conteúdo válido é de antes de <paramref name="desdeUtc"/>.</summary>
-    public static JsonElement? Ler(string arquivo, DateTime desdeUtc = default, bool reler = false)
+    public static JsonElement? Ler(string arquivo, DateTime desdeUtc = default, bool reler = false) =>
+        Ler(arquivo, out _, desdeUtc, reler);
+
+    /// <summary>A data acompanha o conteúdo válido, mesmo durante uma nova gravação incompleta.</summary>
+    public static JsonElement? Ler(string arquivo, out DateTime escritaValida, DateTime desdeUtc = default, bool reler = false)
     {
+        escritaValida = default;
         string caminho;
         FileInfo info;
         try
@@ -315,28 +320,29 @@ internal static class ArquivoJsonDoKit
 
         Lido? anterior;
         lock (trava) cache.TryGetValue(caminho, out anterior);
+        escritaValida = anterior?.EscritaDoValido ?? default;
         var escrita = info.LastWriteTimeUtc;
         var tamanho = info.Length;
         if (reler || anterior is null || anterior.Escrita != escrita || anterior.Tamanho != tamanho)
         {
             JsonElement? valido = anterior?.Valido;
-            var escritaDoValido = anterior?.EscritaDoValido ?? default;
             try
             {
                 using var fs = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var doc = JsonDocument.Parse(fs, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
                 valido = doc.RootElement.Clone();
-                escritaDoValido = escrita;
+                escritaValida = escrita;
             }
             catch (JsonException) { /* o kit está gravando: fica o último válido até o arquivo mudar de novo */ }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // Arquivo preso naquele instante: nada muda no cache, para a próxima chamada tentar de novo.
-                return anterior?.Valido is { } antes && anterior.EscritaDoValido >= desdeUtc ? antes : null;
+                escritaValida = anterior?.EscritaDoValido ?? default;
+                return anterior?.Valido is { } antes && escritaValida >= desdeUtc ? antes : null;
             }
-            anterior = new Lido(escrita, tamanho, valido, escritaDoValido);
+            anterior = new Lido(escrita, tamanho, valido, escritaValida);
             lock (trava) cache[caminho] = anterior;
         }
-        return anterior.Valido is { } v && anterior.EscritaDoValido >= desdeUtc ? v : null;
+        return anterior.Valido is { } v && escritaValida >= desdeUtc ? v : null;
     }
 }

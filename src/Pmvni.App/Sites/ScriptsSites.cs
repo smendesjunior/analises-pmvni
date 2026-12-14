@@ -264,15 +264,16 @@ static class ScriptsSites
               const abas = locaisDaFicha(inscricoes[0], links.filter(e => /^\d+\s*-\s*\S/.test(txt(e))));
               if (abas.length) window.__pmvniAbasBci = { campo: inscricoes[0], abas };
               // O clique na ficha pode ocultar o cadastro. Devolva os rótulos enquanto ainda estão visíveis.
-              const ficha = links.find(e => txt(e) === 'Ficha do Contribuinte');
-              if (!abas.length && (!ficha || a.aba)) return {};
+              const fichas = locaisDaFicha(inscricoes[0], links.filter(e => txt(e) === 'Ficha do Contribuinte'));
+              if (!abas.length && (fichas.length !== 1 || a.aba)) return {};
+              // A página pode conter outros cadastros e painéis com os mesmos rótulos.
+              // Delimite tanto o cabeçalho quanto as abas pela inscrição conferida.
+              let raiz = inscricoes[0].parentElement;
+              while (raiz.parentElement && !raiz.contains(abas[0] ?? fichas[0])) raiz = raiz.parentElement;
               if (!a.aba) {
                 // 2026-12-02: os campos do cadastro fora das abas numeradas (contribuinte, endereço, bairro, distrito/setor/quadra/lote,
                 // loteamento, estado do cadastro) têm o atributo tid do GPI ("TrbContribuinteCadastro.…"): vão juntos, tid → valor.
                 const cabecalho = { 'TrbContribuinteCadastro.inscricaoMunicipal': inscricoes[0].value };
-                // Limita a coleta ao trecho que contém a inscrição e as abas desta ficha.
-                let raiz = inscricoes[0].parentElement;
-                while (raiz.parentElement && !raiz.contains(abas[0] ?? ficha)) raiz = raiz.parentElement;
                 const navegacao = el => el.closest('nav, [role="navigation"], [role="menu"], [role="menubar"], [tid^="acesso_navegacao_" i]');
                 const controle = el => el.matches('input, select, textarea');
                 const valorDe = el => {
@@ -318,7 +319,7 @@ static class ScriptsSites
                   if (v) cabecalho['Rótulo - ' + r] = v;
                 }
                 if (!abas.length) {
-                  clicar(ficha);
+                  clicar(fichas[0]);
                   return { cabecalho };
                 }
                 return { abas: [...new Set(abas.map(txt))], cabecalho };
@@ -326,12 +327,21 @@ static class ScriptsSites
               const alvo = abas.find(e => txt(e) === a.aba);
               if (!alvo) return {};
               const prefixo = a.aba.match(/^\d+/)[0] + '.';
+              // A barra de abas e a inscrição podem estar juntas no cabeçalho,
+              // com o painel de campos logo abaixo, dentro da mesma janela.
+              const ficha = raiz.closest('main, [role=dialog], .modal-content') || raiz;
               // Filtre o prefixo antes de pedir layout e innerText de cada elemento da página.
-              const lerRotulos = () => [...document.querySelectorAll('label, strong, b, span, div')].filter(e =>
+              const lerRotulos = () => [...ficha.querySelectorAll('label, strong, b, span, div')].filter(e =>
                 e.textContent.includes(prefixo) && vis(e) && txt(e).startsWith(prefixo) && /^\d+\.\d+\s*-/.test(txt(e)) &&
                 ![...e.children].some(c => txt(c).startsWith(prefixo)) && !e.querySelector('input, select, textarea'));
               let rotulos = lerRotulos();
               if (!rotulos.length) {
+                // LerAba consulta a cada 150 ms. Repetir o clique reinicia a carga
+                // em abas lentas. Uma nova tentativa do adaptador permite outro clique.
+                const anterior = window.__pmvniCliqueAbaBci;
+                if (anterior?.campo === inscricoes[0] && anterior.insc === a.insc &&
+                    anterior.alvo === alvo && anterior.aba === a.aba && anterior.tentativa === a.tentativa) return {};
+                window.__pmvniCliqueAbaBci = { campo: inscricoes[0], insc: a.insc, alvo, aba: a.aba, tentativa: a.tentativa };
                 clicar(alvo);
                 // Abas já carregadas podem trocar na própria chamada. Se o GPI redesenhou
                 // a ficha, volte à conferência de identidade antes de retirar qualquer campo.
@@ -340,11 +350,12 @@ static class ScriptsSites
                 rotulos = lerRotulos();
                 if (!rotulos.length) return {};
               }
+              delete window.__pmvniCliqueAbaBci;
               const campos = {};
               for (const rotulo of rotulos) {
                 let bloco = rotulo;
-                while (bloco && !bloco.querySelector('input:not([type=hidden]), select, textarea')) bloco = bloco.parentElement;
-                if (!bloco || rotulos.some(r => r !== rotulo && bloco.contains(r))) return {};
+                while (bloco && bloco !== ficha && !bloco.querySelector('input:not([type=hidden]), select, textarea')) bloco = bloco.parentElement;
+                if (!bloco || bloco === ficha || rotulos.some(r => r !== rotulo && bloco.contains(r))) return {};
                 const valores = [];
                 for (const el of todos('input:not([type=hidden]), select, textarea', bloco)) {
                   if (/^(radio|checkbox)$/.test(el.type)) {

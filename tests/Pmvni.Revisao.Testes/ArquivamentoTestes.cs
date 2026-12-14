@@ -263,6 +263,45 @@ public class ArquivamentoTestes
     }
 
     [Fact]
+    public void a_previa_e_a_copia_respeitam_pastas_homonimas_e_o_limite_do_nome()
+    {
+        using var t = Ambiente.PastaDeTeste("arq-nome-longo");
+        var p = NovoProcesso(t);
+        var nome = new string('A', 251) + ".PDF";
+        var origem = Origem(t, nome, "planta");
+        var documentos = Path.Combine(p, "DOCUMENTOS");
+        Directory.CreateDirectory(Path.Combine(documentos, nome));
+        var plano = Arquivamento.Planejar(p, [(origem, DestinoAnexo.Documento)]);
+        Assert.Equal(new string('A', 247) + " (2).PDF", Path.GetFileName(Assert.Single(plano).Relativo));
+        Directory.CreateDirectory(Path.Combine(p, plano[0].Relativo!)); // surgiu entre a prévia e a cópia
+
+        var feito = Assert.Single(Arquivamento.Arquivar(p, plano, CancellationToken.None));
+        Assert.Equal(new string('A', 247) + " (3).PDF", Path.GetFileName(feito.Relativo));
+        Assert.Equal("planta", File.ReadAllText(Path.Combine(p, feito.Relativo)));
+        Assert.Equal(2, Directory.GetDirectories(documentos).Length);
+    }
+
+    [Fact]
+    public void conteudo_alterado_apos_previa_nao_e_descartado_como_duplicata()
+    {
+        using var t = Ambiente.PastaDeTeste("arq-previa-mudou");
+        var p = NovoProcesso(t);
+        var origem = Origem(t, "planta.pdf", "original");
+        var existente = Path.Combine(p, "DOCUMENTOS", "PLANTA.PDF");
+        File.Copy(origem, existente);
+        var plano = Arquivamento.Planejar(p, [(origem, DestinoAnexo.Documento)]);
+        Assert.True(Assert.Single(plano).JaEstava);
+        File.WriteAllText(existente, "outra versão");
+
+        var feito = Assert.Single(Arquivamento.Arquivar(p, plano, CancellationToken.None));
+
+        Assert.False(feito.JaEstava);
+        Assert.Equal(@"DOCUMENTOS\PLANTA (2).PDF", feito.Relativo);
+        Assert.Equal("outra versão", File.ReadAllText(existente));
+        Assert.Equal(Sha(origem), Sha(Path.Combine(p, feito.Relativo)));
+    }
+
+    [Fact]
     public void cancelar_antes_de_copiar_nao_deixa_nada()
     {
         using var t = Ambiente.PastaDeTeste("arq-cancelar");

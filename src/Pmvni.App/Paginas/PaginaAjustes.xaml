@@ -95,7 +95,7 @@
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
             <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
-                <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"/>
+                <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
               </Border>
           </Grid>
           <Grid x:Name="Paginas">
@@ -241,7 +241,7 @@
                     <local:LinhaComAcoes>
                       <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock TextAlignment="Left" Text="Pasta de processos" Style="{StaticResource PmvniAjusteTitulo}"/>
-                        <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="É a pasta que os módulos Processos e Despachos leem (uma subpasta por ano, e dentro dela uma pasta por processo). O editor só lê essa pasta: nunca move, renomeia nem apaga nada nela."/>
+                        <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Processos e Despachos usam uma pasta por ano e uma subpasta por processo. Alterar o local não move arquivos. Em Novo relatório, o Editor pode criar pastas e copiar os anexos para o processo."/>
                       </StackPanel>
                       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoEscolherPasta" x:FieldModifier="internal" Content="Alterar…" AutomationProperties.Name="Escolher a pasta de processos"
@@ -403,7 +403,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <ComboBox x:Name="CaixaRecuperacao" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteEscolha}" Header="Guardar por" AutomationProperties.Name="Guardar a recuperação por"/>
-                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoAbrirRecuperacao" x:FieldModifier="internal" Content="Abrir pasta" HorizontalAlignment="Right" AutomationProperties.Name="Abrir a pasta de recuperação"
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoAbrirRecuperacao" x:FieldModifier="internal" Content="Abrir pasta" VerticalAlignment="Bottom" HorizontalAlignment="Right" AutomationProperties.Name="Abrir a pasta de recuperação"
                           local:Dicas.Titulo="Abrir pasta" local:Dicas.Descricao="Abre no Explorador a pasta onde ficam as cópias de recuperação."/>
                 </StackPanel>
               </local:LinhaComAcoes>
@@ -641,14 +641,14 @@
                     </local:LinhaComAcoes>
                   </StackPanel>
                   <StackPanel Padding="16,12" Spacing="6">
-                    <local:LinhaComAcoes>
+                    <local:GradeAdaptavel MaxColunas="2" LarguraMinima="270" Espaco="8">
                       <StackPanel VerticalAlignment="Center" Spacing="4">
                         <TextBlock TextAlignment="Left" Text="Pedido padrão" Style="{StaticResource PmvniAjusteTitulo}"/>
                         <TextBlock TextAlignment="Left" Text="Texto que já vem na caixa do Novo relatório (até 2000 caracteres). Vazio: a caixa começa vazia, com a dica de sempre." Style="{StaticResource PmvniAjusteAjuda}"/>
                       </StackPanel>
-                      <TextBox x:Name="CaixaPedidoPadrao" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap" Width="360" MinHeight="72" MaxHeight="200"
+                      <TextBox x:Name="CaixaPedidoPadrao" x:FieldModifier="internal" AcceptsReturn="True" TextWrapping="Wrap" HorizontalAlignment="Stretch" MinHeight="72" MaxHeight="200"
                                 MaxLength="2000" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Pedido padrão para a IA"/>
-                    </local:LinhaComAcoes>
+                    </local:GradeAdaptavel>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -819,24 +819,25 @@
             <!-- 2026-12-06: um resumo do kit e um cartão por módulo, cada um com a situação, o andamento e o próprio botão
                  (MainWindow.Ajustes.cs, MostrarComponentes). -->
             <Border Style="{StaticResource PmvniAjusteGrupo}">
-              <Grid Padding="18" ColumnSpacing="16">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Border x:Name="SeloResumoKit" x:FieldModifier="internal" Width="48" Height="48" CornerRadius="24" VerticalAlignment="Center"
-                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                  <FontIcon x:Name="IconeResumoKit" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Sincronizar}" FontSize="22"/>
-                </Border>
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock x:Name="TituloResumoKit" x:FieldModifier="internal" Text="Verificando o kit…" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
-                  <TextBlock x:Name="TextoResumoKit" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
-                  <ProgressBar x:Name="BarraKit" x:FieldModifier="internal" IsIndeterminate="True" Visibility="Collapsed" Margin="0,8,0,0"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <local:LinhaComAcoes Margin="18" LarguraMinimaDoTexto="304">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                  <Border x:Name="SeloResumoKit" x:FieldModifier="internal" Width="48" Height="48" CornerRadius="24" VerticalAlignment="Center"
+                          Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <FontIcon x:Name="IconeResumoKit" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Sincronizar}" FontSize="22"/>
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock x:Name="TituloResumoKit" x:FieldModifier="internal" Text="Verificando o kit…" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TextoResumoKit" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
+                    <ProgressBar x:Name="BarraKit" x:FieldModifier="internal" IsIndeterminate="True" Visibility="Collapsed" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar" AutomationProperties.Name="Verificar as versões dos módulos do kit"
                             local:Dicas.Titulo="Verificar" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sincronizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar tudo" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Atualizar todos os módulos do kit"
                             local:Dicas.Titulo="Atualizar tudo" local:Dicas.Descricao="Abre o instalador do kit para atualizar este computador. Feche a janela ao terminar para o Editor conferir os módulos e atualizar o e-mail."/>
                 </StackPanel>
-              </Grid>
+              </local:LinhaComAcoes>
             </Border>
             <Grid x:Name="ListaComponentesKit" x:FieldModifier="internal" ColumnSpacing="12" RowSpacing="12" AutomationProperties.Name="Módulos do kit"/>
             <Expander Header="Fontes e última execução" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -1093,11 +1094,10 @@
       </Grid>
     </NavigationView>
 
-    <!-- Barra inferior (como o WinStatusBar): tudo grava na hora. -->
-    <Border Grid.Row="1" Padding="24,8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <!-- O topo já confirma a gravação. Reserve o rodapé para falhas, sem cortar o motivo. -->
+    <Border x:Name="AvisoDeGravacao" Grid.Row="1" Visibility="Collapsed" Padding="24,8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-        <FontIcon x:Name="IconeSalvo" Glyph="{x:Bind local:Glifos.Marca}" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
-        <FontIcon x:Name="IconeFalha" Glyph="{x:Bind local:Glifos.Avisos}" FontSize="14" VerticalAlignment="Center" Visibility="Collapsed" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Avisos}" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
         <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoSalvo" x:FieldModifier="internal" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniAjusteAjuda}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       </Grid>
     </Border>

@@ -6,6 +6,19 @@ internal static class EvidenciasPdf
 {
     internal static bool ExigeSelecao(string alcance) => alcance is "Somente seleção" or "Seleção e entorno";
 
+    // O pedido e o histórico precisam distinguir anexos homônimos sem expor o caminho local.
+    internal static (string Caminho, string Nome)[] RotularAnexos(IEnumerable<string> arquivos, IEnumerable<string> reservados)
+    {
+        var nomes = new HashSet<string>(reservados, StringComparer.OrdinalIgnoreCase);
+        return arquivos.Distinct(StringComparer.OrdinalIgnoreCase).Select(caminho =>
+        {
+            var arquivo = Path.GetFileName(caminho);
+            var nome = arquivo;
+            for (int i = 2; !nomes.Add(nome); i++) nome = $"{arquivo} ({i})";
+            return (caminho, nome);
+        }).ToArray();
+    }
+
     // Uma consulta só segue se cada região tiver sua própria imagem, na ordem da captura.
     internal static JsonElement[] Conferir(string alcance, JsonElement[] regioes, IReadOnlyList<string> imagens, bool comparar)
     {

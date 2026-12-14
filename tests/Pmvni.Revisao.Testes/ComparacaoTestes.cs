@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Pmvni.Composicao;
+using Pmvni.Composicao.Figuras;
 using Xunit;
 
 namespace Pmvni.Revisao.Testes;
@@ -111,6 +112,53 @@ public class ComparacaoTestes
         s.Aplicar(new RestaurarCampo(id, "titulo"));
 
         Assert.Empty(Comparacao.Diferencas(s.Projeto, s.HistoricoCompleto));
+    }
+
+    [Fact]
+    public void compara_textos_do_recorte_e_da_marcacao_sem_vinculo()
+    {
+        var c = Importar("curto");
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        s.Aplicar(new IncluirFigura("recorte", "assets/nova.png", "ARQ 04", "Detalhe", "Fonte de teste"));
+        s.Aplicar(new DefinirTextoFigura("recorte", "texto", "Detalhe da fachada."));
+        s.Aplicar(new IncluirMarcacao("recorte", "mk_manual", TiposMarcacao.Seta, Alvo: [.4, .6], Texto: "Conferir a cota."));
+        var texto = ComparacaoFiguras.Texto(s.Projeto);
+        Assert.Contains("Detalhe da fachada.", texto);
+        Assert.Contains("Fonte de teste", texto);
+        Assert.Contains("Conferir a cota.", texto);
+        s.Desfazer();
+        Assert.DoesNotContain("Conferir a cota.", ComparacaoFiguras.Texto(s.Projeto));
+    }
+
+    [Fact]
+    public void citacao_da_conclusao_mostra_o_alvo_renumerado_sem_inventar_item_de_origem()
+    {
+        var caminho = Ambiente.Corpus("curto.json");
+        var dados = JsonFiel.Ler(File.ReadAllBytes(caminho));
+        dados["conclusao"] = dados["conclusao"]!.GetValue<string>() + " Ver item 03.";
+        var c = Importador.Importar(JsonFiel.Escrever(dados), caminho, Modelo, Ambiente.Contexto());
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        s.Aplicar(new Excluir(s.Projeto.Incluidos[0].Id));
+        var citacoes = Comparacao.CitacoesImportadas(s.Projeto, s.HistoricoCompleto);
+        var citacao = Assert.Single(citacoes);
+        Assert.Null(citacao.Item);
+        Assert.Equal(2, citacao.NumeroDoAlvo);
+        Assert.Contains("\n  Conclusão: «item 03» → ITEM 02", Comparacao.Texto([], citacoes));
+    }
+
+    [Fact]
+    public void decisao_manual_mostra_o_motivo_mesmo_quando_mantem_a_situacao()
+    {
+        var c = Importar("longo");
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        s.Aplicar(new DefinirVeredito("indices/02", Veredito.NaoAtende, "Conferido na prancha."));
+        var linhas = Comparacao.DiferencasLinhas(s.Projeto);
+        Assert.Null(Assert.Single(linhas).SituacaoRevisada);
+        var texto = Comparacao.Texto([], [], linhas);
+        Assert.Contains("Veredito manual: NÃO ATENDE", texto);
+        Assert.Contains("Motivo: Conferido na prancha.", texto);
+        s.Desfazer();
+        Assert.Empty(Comparacao.DiferencasLinhas(s.Projeto));
     }
 
     [Fact]

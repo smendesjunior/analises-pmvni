@@ -8,6 +8,9 @@ public class CriacaoProcessoTestes
     [Theory]
     [InlineData("001AB", "001AB/2026")]
     [InlineData("../../001:A", "../../001:A/2026")]
+    [InlineData("PROC123", "PROC123/2026")]
+    [InlineData("procc.123", "procc.123/2026")]
+    [InlineData("FINALIZADO-123", "FINALIZADO-123/2026")]
     public void Identificador_reabre_e_identifica_a_prancha(string id, string protocolo)
     {
         using var t = Ambiente.PastaDeTeste("proc-identificador");
@@ -17,6 +20,22 @@ public class CriacaoProcessoTestes
         Assert.True(Processos.Filtrar(relido, id));
         Assert.Equal(protocolo, PeticaoDaPrancha.Identificar(Path.Combine(p.Pasta, "DOCUMENTOS", "Folha.pdf")));
         Assert.Equal(p.Pasta, CriacaoProcesso.Criar(t, id, 2026, "Outro").Processo.Pasta);
+    }
+
+    [Fact]
+    public void protocolo_com_prefixo_literal_nao_se_confunde_com_numero_e_reabre_o_marcador_antigo()
+    {
+        using var t = Ambiente.PastaDeTeste("proc-prefixo-literal");
+        var (p, _) = CriacaoProcesso.Criar(t, "PROC123", 2026, "Teste");
+        var marcador = Assert.Single(Directory.GetFiles(p.Pasta));
+        Assert.Equal(".PMVNI-IDENTIFICADOR.TXT", Path.GetFileName(marcador));
+        var temporario = Path.Combine(p.Pasta, "mudar-caixa.tmp");
+        File.Move(marcador, temporario);
+        File.Move(temporario, Path.Combine(p.Pasta, ".pmvni-identificador.txt"));
+
+        Assert.Equal("PROC123/2026", Processos.DaPasta(p.Pasta).Protocolo);
+        Assert.True(CriacaoProcesso.Criar(t, 123, 2026, "Teste").Criado);
+        Assert.Equal(p.Pasta, Assert.Single(CriacaoProcesso.Localizar(t, "PROC123", 2026)).Pasta);
     }
 
     [Fact]

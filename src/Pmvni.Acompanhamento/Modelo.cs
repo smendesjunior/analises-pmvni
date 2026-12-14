@@ -96,18 +96,33 @@ public sealed class PlanilhaLida
 {
     public required string Caminho { get; init; }
     public required string Aba { get; init; }
-    /// <summary>Todas as abas da pasta de trabalho, na ordem do arquivo.</summary>
+    /// <summary>As abas de processos da pasta de trabalho, na ordem do arquivo.</summary>
     public IReadOnlyList<string> Abas { get; init; } = [];
-    /// <summary>A aba pedida não existe mais (renomeada ou apagada no Excel): esta é a primeira, só para mostrar.</summary>
+    /// <summary>A aba pedida foi renomeada, apagada ou deixou de seguir o modelo. A primeira aba compatível serve apenas para consulta.</summary>
     public bool AbaPedidaAusente { get; init; }
     public string Titulo { get; init; } = "";
     public string Subtitulo { get; init; } = "";
     public required IReadOnlyList<Coluna> Colunas { get; init; }
     public required IReadOnlyList<LinhaProcesso> Linhas { get; init; }
     public required int LinhaCabecalho { get; init; }
+    internal int InicioProximaTabela { get; init; } = int.MaxValue;
     public DateTime LidoEm { get; init; } = DateTime.Now;
 
     public Coluna? Coluna(ChaveColuna k) => k == ChaveColuna.Outra ? null : Colunas.FirstOrDefault(c => c.Chave == k);
+
+    /// <summary>Ao filtrar ou ordenar, preserva a linha, mesmo com processos repetidos. Depois de uma
+    /// releitura, só restaura a seleção se o número ainda identificar uma única linha na mesma aba.</summary>
+    public LinhaProcesso? Reencontrar(LinhaProcesso? anterior)
+    {
+        if (anterior is null) return null;
+        if (ReferenceEquals(anterior.Dono, this)) return anterior;
+        if (anterior.Dono is not { } origem || !string.Equals(origem.Caminho, Caminho, StringComparison.OrdinalIgnoreCase)
+            || origem.Aba != Aba || anterior.ProcessoNormalizado.Length == 0) return null;
+        var numero = anterior.ProcessoNormalizado;
+        bool MesmoProcesso(LinhaProcesso l) => string.Equals(l.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase);
+        if (origem.Linhas.Count(MesmoProcesso) != 1) return null;
+        return Linhas.Where(MesmoProcesso).Take(2).ToList() is [var unica] ? unica : null;
+    }
 
     public string TextoDe(LinhaProcesso l, Coluna c)
     {
@@ -124,16 +139,24 @@ public sealed class PlanilhaLida
         var c = Coluna(k);
         if (c is null) return [];
         if (c.Opcoes.Count > 0) return c.Opcoes;
-        return Linhas.Select(l => l.Texto(k)).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return Planilha.OpcoesUnicas(Linhas.Select(l => TextoDe(l, c)));
+    }
+
+    /// <summary>O filtro inclui os valores antigos ainda presentes, mesmo se tiverem saído da lista de edição.</summary>
+    public IReadOnlyList<string> OpcoesDeFiltro(ChaveColuna k)
+    {
+        var c = Coluna(k);
+        if (c is null) return [];
+        return Planilha.OpcoesUnicas(c.Opcoes.Concat(Linhas.Select(l => TextoDe(l, c))));
     }
 
     /// <summary>Quantos processos em cada opção da coluna (todas as opções da lista aparecem, mesmo com zero).</summary>
     public IReadOnlyList<(string Valor, int Quantidade)> Contagem(ChaveColuna k)
     {
-        var ops = Opcoes(k);
-        if (ops.Count == 0) return [];
-        var totais = Linhas.CountBy(l => Planilha.Normal(l.Texto(k)), StringComparer.Ordinal).ToDictionary();
-        return ops.Select(o => (o, totais.GetValueOrDefault(Planilha.Normal(o)))).ToList();
+        var c = Coluna(k);
+        if (c is null) return [];
+        var totais = Linhas.CountBy(l => Planilha.Normal(TextoDe(l, c)), StringComparer.Ordinal).ToDictionary();
+        return OpcoesDeFiltro(k).Select(o => (o, totais.GetValueOrDefault(Planilha.Normal(o)))).ToList();
     }
 }
 
@@ -183,6 +206,31 @@ public static class Planilha
     }
 
     public static string ProcessoNormal(string s) => new(s.Where(ch => !char.IsWhiteSpace(ch) && ch != ' ').ToArray());
+
+    /// <summary>O CSV preserva quebras dentro de aspas. Na cópia tabulada cada processo cabe em uma linha.</summary>
+    public static string CampoExportado(string valor, char separador)
+    {
+        if (separador == '\t') return valor.Replace('\t', ' ').ReplaceLineEndings(" ");
+        return valor.Contains(separador) || valor.IndexOfAny(['"', '\r', '\n']) >= 0
+            ? "\"" + valor.Replace("\"", "\"\"") + "\""
+            : valor;
+    }
+
+    /// <summary>Uma opção por chave do filtro, na ordem e grafia da primeira ocorrência.</summary>
+    public static IReadOnlyList<string> OpcoesUnicas(IEnumerable<string> valores) =>
+        valores.Where(v => !string.IsNullOrWhiteSpace(v)).DistinctBy(Normal, StringComparer.Ordinal).ToList();
+
+    /// <summary>Ordena primeiro pelo ano e depois pelo número, sem impor um limite de seis dígitos por ano.
+    /// Números inválidos ficam no fim da ordem crescente.</summary>
+    public static (int Ano, long Numero) OrdemProcesso(string processoNormalizado)
+    {
+        var barra = processoNormalizado.IndexOf('/');
+        if (barra > 0 && processoNormalizado.Length - barra >= 5
+            && int.TryParse(processoNormalizado.AsSpan(barra + 1, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var ano)
+            && long.TryParse(processoNormalizado.AsSpan(0, barra), NumberStyles.None, CultureInfo.InvariantCulture, out var numero))
+            return (ano, numero);
+        return (int.MaxValue, long.MaxValue);
+    }
 
     public static DateTime? ComoData(Celula c)
     {

@@ -50,6 +50,9 @@ public sealed partial class PaginaAjustes
                             TextBox texto => texto.Header,
                             CheckBox marca => marca.Content,
                             Expander expansor => expansor.Header,
+                            // A pesquisa só leva ao botão. As ações temporárias não entram no catálogo permanente.
+                            Button botao when botao != BotaoCancelarLegislacao && botao != BotaoReiniciarAtualizacao
+                                && botao.Visibility == Visibility.Visible => Dicas.GetTitulo(botao) ?? botao.Content as string ?? AutomationProperties.GetName(botao),
                             _ => null,
                         };
                         if (rotulo is string { Length: > 0 } nome)
@@ -84,7 +87,10 @@ public sealed partial class PaginaAjustes
         for (var i = 0; i < 4 && atual.Parent is FrameworkElement pai; i++)
         {
             if (pai is LinhaComAcoes) return pai;
+            if (pai is GradeAdaptavel campos && campos.Children.OfType<TextBox>().Any()) return campos;
             if (pai is Grid grade && (estiloLinha is null || ReferenceEquals(grade.Style, estiloLinha))) return grade;
+            // Nos cartões PDF e CAD, os seletores ficam abaixo do painel de ícone e título.
+            if (pai is StackPanel { Parent: Border } cartao && cartao.Children.OfType<ComboBox>().Any()) return cartao;
             atual = pai;
         }
         return titulo.Parent as FrameworkElement ?? titulo;

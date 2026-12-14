@@ -16,6 +16,7 @@ public sealed partial class MainWindow
             I.Visibility = Visibility.Visible;
             I.VistaPesquisa.Visibility = Visibility.Collapsed;
             I.VistaVisor.Visibility = Visibility.Visible;
+            ConferirDisposicaoDoVisor();
             relatorioAberto = "Ensaio";
             registroAberto = new RegistroCadastro(1, new Dictionary<string, string?>());
             MostrarVistaDoRelatorioDeImoveis();
@@ -41,6 +42,50 @@ public sealed partial class MainWindow
             I.VistaVisor.Visibility = mapa;
             I.VistaPesquisa.Visibility = pesquisa;
             I.Visibility = visibilidade;
+        }
+    }
+
+    // Mede o XAML já disposto pelo WinUI, inclusive a volta da janela baixa para a alta.
+    void ConferirDisposicaoDoVisor()
+    {
+        var mapa = I.SuperficieMapaVisor;
+        var ficha = I.PainelFichaVisor;
+        var anterior = (mapa.Width, mapa.Height, ficha.Visibility, visorPronto);
+        try
+        {
+            visorPronto = true;
+            ficha.Visibility = Visibility.Visible;
+            foreach (var (largura, altura) in new[] { (1120, 820), (740, 320), (560, 475), (1320, 940) })
+            {
+                mapa.Width = largura;
+                mapa.Height = altura;
+                Raiz.UpdateLayout();
+                DisporPaineisDoVisor();
+                Raiz.UpdateLayout();
+                var layout = new DisposicaoVisor(mapa.ActualWidth, mapa.ActualHeight, true);
+                var origem = new Windows.Foundation.Point();
+                var topo = ficha.TransformToVisual(mapa).TransformPoint(origem).Y;
+                if (Math.Abs(mapa.ActualHeight - altura) > 1 || Math.Abs(topo - 10) > 1 ||
+                    Math.Abs(mapa.ActualHeight - topo - ficha.ActualHeight - 10) > 1 ||
+                    !ReferenceEquals(I.AcoesFichaVisor.Parent, layout.RodapeFixo ? ficha : (FrameworkElement)I.ConteudoFichaVisor))
+                    throw new InvalidOperationException($"Ficha fora da superfície {largura} × {altura}. Topo {topo}, altura {ficha.ActualHeight}.");
+                double esquerda = 10;
+                foreach (var botao in new FrameworkElement[] { I.AlternarCamadasVisor, I.AlternarSateliteVisor, I.AbrirStreetViewVisor })
+                {
+                    var p = botao.TransformToVisual(mapa).TransformPoint(origem);
+                    if (Math.Abs(botao.ActualHeight - 32) > 1 || Math.Abs(p.Y - layout.Topo) > 1 || Math.Abs(p.X - esquerda) > 1)
+                        throw new InvalidOperationException($"Botão {botao.Name} fora da faixa em {largura} × {altura}. Posição {p}, altura {botao.ActualHeight}.");
+                    esquerda = p.X + botao.ActualWidth + 8;
+                }
+                if (Math.Abs(esquerda - layout.RecuoBusca - DisposicaoVisor.Borda) > 1)
+                    throw new InvalidOperationException("A busca do visor não acompanha o último botão.");
+            }
+        }
+        finally
+        {
+            (mapa.Width, mapa.Height, ficha.Visibility, visorPronto) = anterior;
+            Raiz.UpdateLayout();
+            DisporPaineisDoVisor();
         }
     }
 }

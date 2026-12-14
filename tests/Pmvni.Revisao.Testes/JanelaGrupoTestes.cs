@@ -66,16 +66,19 @@ public class JanelaGrupoTestes
         Assert.Equal(0, p.Quantidade);
         Assert.Equal(1, p.Guardadas("it_01"));
         Assert.Equal(0, p.Guardadas("it_02"));
+        Assert.Equal("it_01", Assert.Single(p.GruposGuardados));
         // Volta comparando com o gravado de agora: se o gravado já é o texto digitado, não volta.
         Assert.Equal(1, p.Retomar("it_01", _ => "Antigo"));
         Assert.Equal("Novo", p.Texto("titulo"));
         Assert.Equal(0, p.Guardadas("it_01"));
+        Assert.Empty(p.GruposGuardados);
         p.Guardar("it_01");
         Assert.Equal(0, p.Retomar("it_01", _ => "Novo"));
         p.Digitado("x", "y", "z");
         p.Guardar("g");
         p.EsquecerGuardadas();
         Assert.Equal(0, p.Guardadas("g"));
+        Assert.Empty(p.GruposGuardados);
     }
 
     [Theory]

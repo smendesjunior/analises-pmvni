@@ -82,9 +82,11 @@
     </StackPanel>
 
     <ScrollViewer x:Name="PainelFormulario" x:FieldModifier="internal" Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        Margin="{StaticResource PmvniRecuoPaginaModulo}" HorizontalContentAlignment="Stretch"
         HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-      <Grid x:Name="ColunaFormulario" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Top"
-          Margin="0,16" RowSpacing="16" RowDefinitions="Auto,Auto,*">
+      <Grid x:Name="ColunaFormulario" x:FieldModifier="internal" VerticalAlignment="Top"
+          RowSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="Auto,*">
+        <!-- A faixa recebe estes controles. Não reservar uma linha e um intervalo para o cabeçalho vazio. -->
         <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
           <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
           <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}"/>
@@ -96,14 +98,15 @@
                 local:Dicas.Descricao="Fecha esta tela e volta ao relatório que estava aberto."/>
           </local:PainelQuebra>
         </Grid>
-        <Border x:Name="CartaoProcesso" Grid.Row="1" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
+        <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
           <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
               <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
             </StackPanel>
-            <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="2*,4*,Auto" ColumnSpacing="16">
+            <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="3*,4*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
               <AutoSuggestBox x:Name="CaixaFiltro" x:FieldModifier="internal" Header="Pesquisar processo" PlaceholderText="Número ou requerente"
+                  MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                   AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False"
                   ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
                 <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
@@ -113,7 +116,7 @@
                   </DataTemplate>
                 </AutoSuggestBox.ItemTemplate>
               </AutoSuggestBox>
-              <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="0" Header="Processo selecionado" PlaceholderText="Escolha o processo"
+              <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" MinWidth="0" Header="Processo selecionado" PlaceholderText="Escolha o processo"
                   AutomationProperties.Name="Processo"/>
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoCriarProcesso" x:FieldModifier="internal" Grid.Column="2" VerticalAlignment="Bottom" Content="Criar processo…"
                   local:Dicas.Descricao="Cria a pasta de um processo novo na pasta de processos."/>
@@ -124,7 +127,7 @@
 
           </StackPanel>
         </Border>
-        <Grid Grid.Row="2" x:Name="GradeEtapas" ColumnSpacing="20" RowDefinitions="*,Auto" ColumnDefinitions="2*,*">
+        <Grid Grid.Row="1" x:Name="GradeEtapas" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="*,Auto" ColumnDefinitions="2*,*">
           <ScrollViewer x:Name="RolagemAnexos" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
               <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">

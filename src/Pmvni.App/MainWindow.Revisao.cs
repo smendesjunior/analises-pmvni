@@ -32,6 +32,7 @@ public sealed partial class MainWindow
     IReadOnlyList<ItemNavegacao> navegacaoCompleta = [];
     FiltroSituacao filtroSituacao = FiltroSituacao.Todos;
     readonly HashSet<string> secoesRecolhidas = new(StringComparer.Ordinal);
+    readonly List<Button> botoesRestaurarExcluidos = [];
     readonly List<string> ultimosErros = [];
     (string Item, string Campo, string Texto)? edicaoRecusada; // o campo que a última conclusão da edição no A4 teve recusado pela conferência
 
@@ -192,6 +193,7 @@ public sealed partial class MainWindow
     void AtualizarComandosRevisao(bool temRelatorio)
     {
         var editavel = temRelatorio && Editavel;
+        AtualizarRestauracaoDosExcluidos(editavel);
         var it = temRelatorio ? ItemSelecionado : null;
         var linha = temRelatorio ? LinhaSelecionada : null;
         // Uma linha de tabela se revisa como um item incluído (situação, texto, original), mas não se exclui.
@@ -259,7 +261,7 @@ public sealed partial class MainWindow
     /// vem de <see cref="ComandoDeEdicao"/>: a edição do valor (ou do limite) de um índice leva junto o recálculo da situação. Devolve
     /// se a edição entrou (veja <see cref="AplicarAsync"/>).</summary>
     internal Task<bool> EditarTextoAsync(string itemId, string campo, string texto) =>
-        NaFilaAsync(() => AplicarAsync(sessao?.Revisao.Projeto is { } pj ? ComandoDeEdicao(pj, itemId, campo, texto) : new DefinirCampo(itemId, campo, texto)));
+        NaFilaDaRevisaoAsync(() => AplicarAsync(sessao?.Revisao.Projeto is { } pj ? ComandoDeEdicao(pj, itemId, campo, texto) : new DefinirCampo(itemId, campo, texto)));
 
     /// <summary>O que a última edição manual de uma linha de tabela recalculou (ou não conseguiu recalcular): vira o aviso ao fim do comando.</summary>
     EdicaoDeLinha? avisoRecalculo;
@@ -364,6 +366,21 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Comando indisponível", $"«{rotulo}» não está disponível agora: {MotivoIndisponivelDasPastas(id)}.");
             return;
         }
+        if (moduloAtual != Modulo.Relatorios)
+        {
+            var dica = Faixa.Dica(id).Trim();
+            var explicacao = dica.Length > 0 ? dica : moduloAtual switch
+            {
+                Modulo.Correio when !exibindoCorreio => "Aguarde a abertura do painel de e-mail e tente novamente.",
+                Modulo.Correio => "Confira a pasta e a mensagem selecionadas.",
+                Modulo.WhatsApp when NucleoWhatsApp is null => "Confira se o WhatsApp abriu e use Atualizar para tentar novamente.",
+                _ => ""
+            };
+            MostrarMensagem(InfoBarSeverity.Informational, "Comando indisponível",
+                $"«{rotulo}» não está disponível em {Modulos.Rotulo(moduloAtual)} neste momento." +
+                (explicacao.Length == 0 ? "" : " " + explicacao));
+            return;
+        }
         if (documento is null) motivo = "a visualização ainda não está pronta";
         else if (ocupado) motivo = "aguarde a operação em andamento terminar";
         else if (sessao?.Atual is null) motivo = "abra ou importe um relatório";
@@ -410,11 +427,25 @@ public sealed partial class MainWindow
         [ComandosApp.DespachosAbrirPdf] = "Abrir PDF",
     };
 
+    // Ao abrir outro relatório, a gravação do anterior pode ainda estar na fila.
+    // Os dois podem ter campos com os mesmos identificadores, como capa/01.
+    Task<bool> NaFilaDaRevisaoAsync(Func<Task<bool>> acao)
+    {
+        var origem = sessao;
+        return NaFilaAsync(() =>
+        {
+            if (ReferenceEquals(origem, sessao)) return acao();
+            ultimosErros.Clear();
+            Recusar(["O relatório mudou antes da aplicação da edição. Confira o relatório aberto."]);
+            return Task.FromResult(false);
+        });
+    }
+
     /// <summary><paramref name="testar"/>: o projeto como ficaria (null = não precisa testar: desfazer e refazer voltam a estados que já
     /// foram compostos); <paramref name="aplicar"/>: aplica e devolve o registro (null = nada mudou). Entra na fila: um comando que chega
     /// durante outro espera a vez e é testado contra o projeto de então.</summary>
     Task<bool> ExecutarRevisaoAsync(Func<SessaoEdicao, Projeto>? testar, Func<SessaoEdicao, RegistroHistorico?> aplicar) =>
-        NaFilaAsync(() => ExecutarNaVezAsync(testar, aplicar));
+        NaFilaDaRevisaoAsync(() => ExecutarNaVezAsync(testar, aplicar));
 
     /// <summary>Devolve se o comando correu até o fim sem recusa (6.1.0). As saídas cedo (sem relatório, outra operação em andamento)
     /// registram o motivo em <see cref="ultimosErros"/>, para quem só confere a lista também não as tomar por sucesso.</summary>
@@ -678,8 +709,8 @@ public sealed partial class MainWindow
         await TentarAsync(() => SelecionarAsync(id));
         AbrirJanelaGrupo("titulo");
         MostrarMensagem(InfoBarSeverity.Success, "Novo item",
-            $"ITEM {p.NumeroAtual(id):00} criado{(depois is null ? " no fim do relatório" : "")}. Preencha o título, a situação e os textos na janela do item; "
-            + "enquanto algum estiver por preencher, o PDF não é exportado. Desfazer tira o item.");
+            $"ITEM {p.NumeroAtual(id):00} criado{(depois is null ? " no fim do relatório" : "")}. Preencha o título, a situação e os textos na janela do item. "
+            + "Enquanto houver campos por preencher, o relatório fica em rascunho. Desfazer tira o item.");
     }
 
     // ---------- edição: só na janela do grupo (28/11/2026) ----------
@@ -998,8 +1029,7 @@ public sealed partial class MainWindow
         if (sessao is { Atual: not null } s) await s.EnviarEstadoAsync();
     }
 
-    /// <summary>A Conferência: erros finais (bloqueiam a exportação, inclusive referências quebradas e situações contraditórias) e citações
-    /// literais que a numeração pode ter mudado (só avisam).</summary>
+    /// <summary>A Conferência mostra as pendências do rascunho e os avisos sobre citações literais.</summary>
     internal string TextoConferencia()
     {
         if (sessao?.Atual is not { } r) return "Nenhum relatório aberto.";
@@ -1008,13 +1038,13 @@ public sealed partial class MainWindow
         // Tarefa 16: as citações a itens excluídos agora estão nos erros (ReferenciasCruzadas); aqui ficam só os avisos.
         var avisos = ConferenciaRevisao.Avisos(p).Distinct().ToList();
         var sb = new StringBuilder();
-        if (erros.Count == 0 && avisos.Count == 0) return "Nada a conferir: o relatório pode ser exportado.";
-        sb.AppendLine(erros.Count == 0 ? "Nenhum erro: o relatório pode ser exportado." : $"Erros que bloqueiam a exportação ({erros.Count}):");
+        if (erros.Count == 0 && avisos.Count == 0) return "A conferência não encontrou pendências nem avisos.";
+        sb.AppendLine(erros.Count == 0 ? "Nenhuma pendência encontrada." : $"Pendências do rascunho ({erros.Count})");
         foreach (var e in erros) sb.AppendLine("• " + e);
         if (avisos.Count > 0)
         {
             sb.AppendLine();
-            sb.AppendLine($"Avisos ({avisos.Count}):");
+            sb.AppendLine($"Avisos ({avisos.Count})");
             foreach (var a in avisos) sb.AppendLine("• " + a);
         }
         return sb.ToString().TrimEnd();
@@ -1069,6 +1099,11 @@ public sealed partial class MainWindow
         textoModeloSelecionado = null;
         mostrarOriginal = false;
         navegacaoCompleta = [];
+        somenteAlterados = false;
+        filtroSituacao = FiltroSituacao.Todos;
+        secoesRecolhidas.Clear();
+        R.CaixaFiltroSecoes.Text = "";
+        R.AbasPainel.SelectedItem = R.AbaSecoes;
         pendentes.Limpar(); // Impede que a troca do grupo guarde novamente uma edição do relatório anterior.
         pendentes.EsquecerGuardadas();
         AtualizarPaineis();
@@ -1174,11 +1209,26 @@ public sealed partial class MainWindow
         }
     }
 
+    // A lista é criada com o relatório ainda ocupado. Liberar e as mudanças de trava
+    // devem atualizar tanto o botão quanto a explicação de indisponibilidade.
+    void AtualizarRestauracaoDosExcluidos(bool editavel)
+    {
+        if (botoesRestaurarExcluidos.Count == 0) return;
+        var dica = DicasComandos.Livre("Restaurar item", "Traz este item excluído de volta para o relatório.",
+            motivo: editavel ? null : MotivoRevisaoIndisponivel());
+        foreach (var botao in botoesRestaurarExcluidos)
+        {
+            if (botao.IsEnabled != editavel) botao.IsEnabled = editavel;
+            if (Dicas.De(botao) != dica) Dicas.Aplicar(botao, dica);
+        }
+    }
+
     void MontarExcluidos()
     {
         var p = sessao?.Revisao.Projeto;
         var excluidos = p is null ? [] : p.Itens.Where(i => !i.Incluido).OrderBy(i => i.Ordem).ToList();
         R.AbaExcluidos.Text = $"Excluídos ({excluidos.Count})";
+        botoesRestaurarExcluidos.Clear();
         R.ListaExcluidos.Items.Clear();
         foreach (var x in excluidos)
         {
@@ -1192,16 +1242,17 @@ public sealed partial class MainWindow
             linha.Children.Add(texto);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(linha, $"Item excluído {numero}, {DadosEfetivos.TextoEfetivo(p!, x, "titulo") ?? ""}");
             // B6: botão pequeno com borda (sem borda, parecia texto).
-            var restaurar = new Button { Content = "Restaurar item", IsEnabled = Editavel, Style = (Style)Application.Current.Resources["PmvniPainelBotaoPequeno"] };
+            var restaurar = new Button { Content = "Restaurar item", Style = (Style)Application.Current.Resources["PmvniPainelBotaoPequeno"] };
             IconeDeAcao.SetGlifo(restaurar, Glifos.Restaurar);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restaurar, $"Restaurar o item {numero}");
-            Dicas.Aplicar(restaurar, "Restaurar item", "Traz este item excluído de volta para o relatório.", motivo: Editavel ? null : MotivoRevisaoIndisponivel());
+            botoesRestaurarExcluidos.Add(restaurar);
             var id = x.Id;
             restaurar.Click += async (_, _) => await TentarAsync(() => AplicarAsync(new Restaurar(id)));
             Grid.SetColumn(restaurar, 1);
             linha.Children.Add(restaurar);
             R.ListaExcluidos.Items.Add(linha);
         }
+        AtualizarRestauracaoDosExcluidos(Editavel);
         MostrarAbaDoPainel();
     }
 

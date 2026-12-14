@@ -26,6 +26,23 @@ public sealed class RecomposicaoTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task previa_textual_com_bom_e_imagem_ausente_abre_e_compoe_no_webview()
+    {
+        byte[] dados = [.. System.Text.Encoding.UTF8.GetPreamble(), .. """
+            {"config":{"orgao":"Secretaria"},"itens":[],"figuras":[{"imagem":"ausente.png"}],"conclusao":"Conferir o mapa."}
+            """u8];
+        var caminho = Path.Combine(comp.Documento.PastaSessao, "dados.json");
+        var previa = RelatorioRenderer.PreviaParaRevisao(dados, caminho, new(false, true), Modelo);
+        var config = ConfigFolhas.PadraoDeBytes(Modelo, dados);
+        Assert.Equal(ConfigFolhas.Padrao(Modelo, "Secretaria"), config);
+        await comp.Documento.CarregarAsync(previa, config);
+        await comp.Documento.ComporDetalhadoAsync();
+        var texto = string.Join(" ", await comp.Documento.TextoPorFolhaAsync());
+        Assert.Contains("Prévia em texto", texto);
+        Assert.Contains("Conferir o mapa.", texto);
+    }
+
+    [Fact]
     public async Task pacote_importado_compoe_o_mesmo_plano_que_o_dados_json()
     {
         var caminho = CaminhoCorpus("longo");

@@ -42,6 +42,44 @@ public sealed class CondicionantesVisorTestes : IDisposable
     }
 
     [Fact]
+    public void numero_sobre_a_borda_externa_nao_confirma_lote_sem_vizinho()
+    {
+        BaseFicticia.Gravar(Path.Combine(pasta, "SHAPE_LOTEAMENTOS", "NUMERO DO LOTE.shp"), 1, ["LOTE"],
+            ([(X + 115, Y + 100)], ["9"]));
+        var b = BaseQgis.Carregar(pasta);
+        Assert.Null(b.Analisar(b.Cadastro.RegistroUnico(BaseFicticia.Lote4)!).NumeroLoteDesenho);
+        Assert.Empty(MapaLocalizacao.PorInscricao(b, BaseFicticia.Lote4).Lote);
+        using var doc = JsonDocument.Parse(DadosVisor.Gerar(b));
+        var numeros = doc.RootElement.GetProperty("camadas").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetString() == "numeros").GetProperty("f");
+        Assert.Equal(JsonValueKind.Null, numeros[0].GetProperty("loteConfirmado").ValueKind);
+        Assert.False(numeros[0].TryGetProperty("inscricao", out _));
+    }
+
+    [Fact]
+    public void contato_so_no_canto_nao_cria_confrontante()
+    {
+        var b = BaseQgis.Carregar(pasta);
+        // O lote 3 divide o lado leste com o 4, mas só toca o 12 no vértice nordeste.
+        var a = b.Analisar(b.Cadastro.RegistroUnico(BaseFicticia.Lote3)!);
+        Assert.Equal(BaseFicticia.Lote4, Assert.Single(a.Confrontantes).Inscricao);
+        Assert.Equal(BaseFicticia.Lote4, Assert.Single(MapaLocalizacao.DaAnalise(b, a)!.Confrontantes).Inscricao);
+    }
+
+    [Fact]
+    public void mantem_divisa_imprecisa_com_um_contato_exato_e_outros_vertices_proximos()
+    {
+        BaseFicticia.Gravar(Shape("Lotes"), 5, ["InscImob"],
+            (Caixa(100, 130), [BaseFicticia.Lote4]),
+            ([(X + 70, Y + 70), (X + 70, Y + 200), (X + 99.7, Y + 200),
+              (X + 99.8, Y + 150), (X + 100, Y + 70), (X + 70, Y + 70)], [BaseFicticia.Lote3]));
+        var b = BaseQgis.Carregar(pasta);
+        var a = b.Analisar(b.Cadastro.RegistroUnico(BaseFicticia.Lote4)!);
+        Assert.Equal(BaseFicticia.Lote3, Assert.Single(a.Confrontantes).Inscricao);
+        Assert.Equal(BaseFicticia.Lote3, Assert.Single(MapaLocalizacao.DaAnalise(b, a)!.Confrontantes).Inscricao);
+    }
+
+    [Fact]
     public void rio_e_canalizacao_simultaneos_exigem_ambas_as_conferencias()
     {
         Hidro((2, "5", "Canalizado"), (4, "30", "Rio"));

@@ -19,8 +19,9 @@ public static class ObsAConferir
         if (Texto(it) is { } motivo) return motivo;
         if ((it.Situacao.Revisada ?? it.Situacao.Original?.ToString()) != "DECISAO_DO_ANALISTA") return null;
         return it.Outros["id"]?.ToString() is { } id
-            && p.Documento["notas_pendencias_normativas"]?[id]?.ToString() is { Length: > 0 } nota
-            ? nota
+            && p.Documento["notas_pendencias_normativas"] is JsonObject notas
+            && notas[id] is JsonValue v && v.TryGetValue<string>(out var nota) && !string.IsNullOrWhiteSpace(nota)
+            ? nota.Trim()
             : "Conferir a verificação técnica e a base legal do item.";
     }
 
@@ -48,7 +49,10 @@ public static class ObsAConferir
         foreach (var it in alvos)
         {
             var atual = Texto(it);
-            if (atual is not null && atual.Split("; ").Any(m => string.Equals(m.Trim().TrimEnd('.'), motivo, StringComparison.Ordinal))) continue;
+            // O próprio aviso do mapa pode conter "; ". Compare o aviso completo entre delimitadores.
+            if (atual is not null && (motivo.Contains("; ", StringComparison.Ordinal)
+                ? ("; " + atual.TrimEnd('.') + "; ").Contains("; " + motivo + "; ", StringComparison.Ordinal)
+                : atual.Split("; ").Any(m => string.Equals(m.Trim().TrimEnd('.'), motivo, StringComparison.Ordinal)))) continue;
             it.Outros[Campo] = atual is null ? motivo : atual.TrimEnd('.', ' ') + "; " + motivo;
             if (!it.Chaves.Contains(Campo)) it.Chaves.Add(Campo);
         }

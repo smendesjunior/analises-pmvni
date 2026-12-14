@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
@@ -52,6 +53,9 @@ public sealed class ItemNavegacao(string rotulo, int folha, string? @ref, bool s
     /// situação como bolinha antes do título; confortável = título em até duas linhas e a etiqueta da situação embaixo (como antes).
     /// A lista é remontada a cada filtro ou troca do ajuste, e os itens leem o valor na hora.</summary>
     public static bool Compacta { get; set; } = true;
+    public bool MostrarBolinha => Compacta;
+    public Visibility AlteradoCompactoVisivel => Compacta && Alterado ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LinhaSituacaoVisivel => !Compacta && (Situacao is not null || Alterado) ? Visibility.Visible : Visibility.Collapsed;
     public int OrdemNoFiltro { get; set; }
     public int LinhasTitulo => Compacta ? 1 : 2;
     public TextWrapping QuebraTitulo => Compacta ? TextWrapping.NoWrap : TextWrapping.WrapWholeWords;
@@ -136,7 +140,10 @@ internal sealed record DadosRelatorio(string Titulo, string? Processo, string? R
     /// processo nem requerente.</summary>
     public static DadosRelatorio DeBytes(byte[] json, string nomeArquivo)
     {
-        using var doc = JsonDocument.Parse(json);
+        // Aceitar o mesmo BOM UTF-8 e a mesma profundidade de JsonFiel ao ler a capa e os títulos.
+        var bom = Encoding.UTF8.Preamble;
+        var inicio = json.AsSpan().StartsWith(bom) ? bom.Length : 0;
+        using var doc = JsonDocument.Parse(json.AsMemory(inicio), new JsonDocumentOptions { MaxDepth = 1000 });
         var raiz = doc.RootElement;
         string? Texto(JsonElement e, string nome) =>
             e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

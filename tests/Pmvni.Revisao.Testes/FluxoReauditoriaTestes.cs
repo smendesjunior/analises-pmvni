@@ -56,5 +56,7 @@ public sealed class FluxoReauditoriaTestes
         Assert.Equal(FluxoReauditoria.TituloItem, FluxoReauditoria.TituloDa(EtapaRefeita.Auditoria, 1));
         Assert.Contains("o que você já editou fica como está", FluxoReauditoria.Nota(EtapaRefeita.Auditoria));
         Assert.Contains("Ficaram como você editou: item 02 (verificacao)", FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, 1, ["item 02 (verificacao)"], 0));
+        Assert.Contains("Um item ou linha ficou de fora", FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, 0, [], 1));
+        Assert.Contains("3 itens ou linhas ficaram de fora", FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, 0, [], 3));
     }
 }

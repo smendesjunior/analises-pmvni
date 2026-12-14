@@ -239,11 +239,13 @@ public sealed partial class MainWindow
         {
             if (termo.Length < PesquisaGeral.MinimoDoTermo || fechada) { FecharPesquisaGeral(); return; }
             GarantirFontesDaPesquisaGeral();
+            // As leituras podem terminar durante a primeira busca, depois da cópia dos itens.
+            var lendoFontes = !leituraGeral.IsCompleted || !leituraDasLeisGeral.IsCompleted;
             var itens = ItensEmMemoriaGeral();
             var grupos = await Task.Run(() => PesquisaGeral.Pesquisar(termo, itens, ct), ct);
             if (ct.IsCancellationRequested || fechada) return;
             var comTexto = PesquisaGeral.Normalizar(termo).Length >= 3 && legislacao is not null;
-            var pendente = !leituraGeral.IsCompleted || !leituraDasLeisGeral.IsCompleted || comTexto;
+            var pendente = lendoFontes || comTexto;
             MostrarResultadosGerais(termo, grupos, pendente, selecionarPrimeiro);
             // 2026-11-28 (APP-26): sem leitura em curso nem texto de lei a procurar, a etapa 2 só remontava a mesma lista.
             if (!pendente) return;
@@ -398,6 +400,7 @@ public sealed partial class MainWindow
         var indice = chaveAntes is null ? -1 : linhasGeral.FindIndex(l => l.Item.Chave == chaveAntes);
         if (indice < 0 && linhasGeral.Count > 0 && (selecionarPrimeiro || !pesquisaDoModuloHabilitada)) indice = 0;
         AbrirListaGeral();
+        if (!mesmoTermo) rolagemGeral.ChangeView(null, 0, null, disableAnimation: true);
         SelecionarGeral(indice, anunciar: false);
         if (!mesmoTermo || !pendente)
             Anunciar(linhasGeral.Count == 0 ? (pendente ? "Procurando" : "Nenhum resultado")
@@ -410,7 +413,6 @@ public sealed partial class MainWindow
         PosicionarListaGeral();
         if (!ListaGeralAberta)
         {
-            rolagemGeral.ChangeView(null, 0, null, disableAnimation: true);
             molduraGeral.Visibility = Visibility.Visible;
             Movimento.Suspenso(molduraGeral);
             // A janela embutida do e-mail (uma janela do Windows por cima do Editor) cobriria a lista: fica escondida até a lista fechar.
@@ -548,8 +550,7 @@ public sealed partial class MainWindow
                 await ExecutarComandoAsync(id);
                 break;
             case TipoResultadoGeral.Ajuste when item.Dado is OpcaoAjusteTela opcao:
-                await MudarModuloAsync(Modulo.Ajustes);
-                if (moduloAtual == Modulo.Ajustes) PaginaDeAjustes.MostrarOpcao(opcao);
+                await MudarModuloAsync(Modulo.Ajustes, () => PaginaDeAjustes.MostrarOpcao(opcao));
                 break;
             case TipoResultadoGeral.Processo when item.Dado is Processo p:
                 await IrAoProcessoPelaPesquisaAsync(p);
@@ -579,6 +580,8 @@ public sealed partial class MainWindow
     /// <summary>Como "Ir ao processo" dos Despachos: o processo à vista na lista (sem filtro de ano nem de termo), escolhido, com o detalhe lido.</summary>
     async Task IrAoProcessoPelaPesquisaAsync(Processo p)
     {
+        if (moduloAtual != Modulo.Processos && !await SairDoNovoDespachoAsync()) return;
+        if (fechada) return;
         anoProcessos = null;
         termosPesquisa[Modulo.Processos] = "";
         processoEscolhido = p;
@@ -593,10 +596,18 @@ public sealed partial class MainWindow
     async Task IrAoAcompanhamentoPelaPesquisaAsync(string chave)
     {
         await MudarModuloAsync(Modulo.Acompanhamento);
-        if (moduloAtual != Modulo.Acompanhamento) return;
+        if (fechada || moduloAtual != Modulo.Acompanhamento) return;
         // A planilha pode estar sendo lida (entrar no módulo relê se mudou): espera um pouco por ela.
-        for (var i = 0; i < 40 && (planilha is null || Ac.Progresso.Visibility == Visibility.Visible); i++) await Task.Delay(75);
-        if (planilha is null || moduloAtual != Modulo.Acompanhamento) return;
+        var termoInicial = CaixaPesquisa.Text;
+        for (var i = 0; i < 40 && (planilha is null || Ac.Progresso.Visibility == Visibility.Visible); i++)
+        {
+            await Task.Delay(75);
+            if (fechada || moduloAtual != Modulo.Acompanhamento || CaixaPesquisa.Text != termoInicial) return;
+        }
+        if (planilha is null) return;
+        // A pesquisa geral inclui a planilha inteira. Preserve os filtros compatíveis com o destino.
+        var destino = planilha.Linhas.FirstOrDefault(l => l.ProcessoNormalizado == chave);
+        if (destino is not null && !PassaNoFiltro(destino, "")) LimparFiltrosAcompanhamento();
         definindoPesquisa = true;
         try { CaixaPesquisa.Text = chave; }
         finally { definindoPesquisa = false; }

@@ -10,7 +10,13 @@ namespace Pmvni.App;
 
 internal static class TextoPdfAlvara
 {
-    internal sealed record Entrada(string Relativo, long Tamanho, long ModificadoUtc, string Texto, bool Incompleto, int PaginasOcr);
+    internal sealed record Entrada(string Relativo, long Tamanho, long ModificadoUtc, string Texto, bool Incompleto, int PaginasOcr)
+    {
+        internal bool ValidaPara(string relativo, long tamanho, long modificadoUtc) =>
+            !Incompleto && !string.IsNullOrWhiteSpace(Texto) &&
+            string.Equals(Relativo, relativo, StringComparison.OrdinalIgnoreCase) &&
+            Tamanho == tamanho && ModificadoUtc == modificadoUtc;
+    }
 
     internal static string PastaIndice => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "IndiceAlfresco", "v1");
     internal static string NomeEntrada(string relativo) =>
@@ -31,7 +37,7 @@ internal static class TextoPdfAlvara
             try
             {
                 var existente = System.Text.Json.JsonSerializer.Deserialize<Entrada>(await File.ReadAllTextAsync(destino));
-                if (existente is { Incompleto: false } && existente.Tamanho == tamanho && existente.ModificadoUtc == modificado)
+                if (existente?.ValidaPara(relativo, tamanho, modificado) == true)
                     return existente;
             }
             // Outra leitura pode estar trocando a entrada (File.Move) neste instante: vale como cache ausente.
@@ -51,8 +57,7 @@ internal static class TextoPdfAlvara
                     {
                         using var fluxo = item.Open();
                         var compartilhada = await System.Text.Json.JsonSerializer.DeserializeAsync<Entrada>(fluxo);
-                        if (compartilhada is not null && compartilhada.Tamanho == tamanho &&
-                            compartilhada.ModificadoUtc == modificado && compartilhada.Relativo.Equals(relativo, StringComparison.OrdinalIgnoreCase))
+                        if (compartilhada?.ValidaPara(relativo, tamanho, modificado) == true)
                             return compartilhada;
                     }
                 }
@@ -63,7 +68,9 @@ internal static class TextoPdfAlvara
             }
         }
         var resultado = await ExtrairAsync(arquivo);
-        var entrada = new Entrada(relativo, tamanho, modificado, resultado.Texto, resultado.Incompleto, resultado.PaginasOcr);
+        var entrada = new Entrada(relativo, tamanho, modificado, resultado.Texto,
+            resultado.Incompleto || string.IsNullOrWhiteSpace(resultado.Texto), resultado.PaginasOcr);
+        if (entrada.Incompleto) return entrada;
         var tmp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

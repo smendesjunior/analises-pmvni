@@ -114,16 +114,18 @@ public static partial class RecalculoLinha
             if (ContaIndice.Ler(novo) is not { } digitada) return simples;   // um cálculo sem conta é texto livre
             var anterior = ContaIndice.Ler(antes);
             var final = novo;
-            // Mudou um operando e o resultado ficou como estava: o resultado é refeito. Se o usuário escreveu outro resultado, vale o dele.
+            // Mudou a conta e o resultado ficou como estava: o resultado é refeito. Se o usuário escreveu outro resultado, vale o dele.
             if (anterior is not null && antes![anterior.PosResultado] == novo[digitada.PosResultado]
-                && (anterior.Dividendo.Valor != digitada.Dividendo.Valor || anterior.Divisor.Valor != digitada.Divisor.Valor))
+                && (anterior.Dividendo.Valor != digitada.Dividendo.Valor || anterior.Divisor.Valor != digitada.Divisor.Valor
+                    || anterior.Operador != digitada.Operador || anterior.Percentual != digitada.Percentual))
             {
                 final = digitada.Refazer(novo);
                 pl.Definir(linha, CampoCalculo, final);
             }
             var depois = ContaIndice.Ler(final)!;
             SeguirResultado(pl, linha, anterior, depois);
-            if (anterior is not null && anterior.Divisor.Valor != depois.Divisor.Valor && UsaAreaDoLote(p, linha))
+            if (anterior is { Operador: OperadorConta.Divisao } && depois.Operador == OperadorConta.Divisao
+                && anterior.Divisor.Valor != depois.Divisor.Valor && UsaAreaDoLote(p, linha))
             {
                 PropagarArea(pl, anterior.Divisor.Valor, depois.Divisor.Valor, linha, exigeVinculo: true);
                 areaNova = depois.Divisor.Valor;
@@ -134,7 +136,12 @@ public static partial class RecalculoLinha
         {
             if (campo == CampoValor && EhTerreno(p, linha) && LerMedida(antes) is { Unidade: "m²" } a && LerMedida(novo) is { Unidade: "m²" } n && a.Valor != n.Valor)
             {
-                PropagarArea(pl, a.Valor, n.Valor, linha, exigeVinculo: false);
+                if (n.Valor <= 0)
+                    return new EdicaoDeLinha(simples.Comando, false, true,
+                        rotulo + ": a área do terreno precisa ser maior que zero. As contas e a situação ficaram como estavam.");
+                if (a.Valor > 0) PropagarArea(pl, a.Valor, n.Valor, linha, exigeVinculo: false);
+                else if (DivisorComumDoLote(p) is { } divisor)
+                    PropagarArea(pl, divisor, n.Valor, linha, exigeVinculo: true);
                 areaNova = n.Valor;
             }
             propria = Reavaliar(pl, linha, direta: true);
@@ -171,7 +178,7 @@ public static partial class RecalculoLinha
             if (DescreverLinha(p, pl, l, null) is { Length: > 0 } t) partes.Add(TabelasRevisao.Rotulo(l) + ": " + t);
         if (areaNova is { } area && TemSubtituloComArea(p))
             partes.Add("o subtítulo da tabela não é editável e continua com a área antiga; corrija-o na análise se precisar (área nova: "
-                       + Formatar(area, ContaIndice.CasasDeArea, "m²") + ")");
+                       + ContaIndice.FormatarArea(area) + " m²)");
         var mensagem = rotulo + " recalculado pelo editor (sem IA): " + string.Join("; ", partes) + ". Um Desfazer volta tudo.";
         var resumo = campo != CampoCalculo && propria.Estado == Estado.Calculada
             ? ResumoDaComparacao(propria)
@@ -304,15 +311,14 @@ public static partial class RecalculoLinha
         }
         var mudaSituacao = novaSituacao != situacao;
         if (mudaSituacao) pl.DefinirSituacao(linha, novaSituacao);
-        if (mudaSituacao || mudaTexto)
+        var justificativa = TabelasRevisao.Justificativa(p, linha);
+        var automatica = justificativa?.StartsWith(MarcaJustificativa, StringComparison.Ordinal) == true;
+        if (automatica || (mudaSituacao || mudaTexto) && string.IsNullOrWhiteSpace(justificativa))
         {
-            // A conferência final exige justificativa quando a situação difere da original: o editor escreve a dele, se o usuário não escreveu.
-            var justificativa = TabelasRevisao.Justificativa(p, linha);
-            if (string.IsNullOrWhiteSpace(justificativa) || justificativa!.StartsWith(MarcaJustificativa, StringComparison.Ordinal))
-            {
-                var volta = novaSituacao == TabelasRevisao.SituacaoOriginal(p, linha);
-                pl.DefinirJustificativa(linha, volta ? null : MarcaJustificativa + " no projeto " + textoValor + "; exigido " + textoLimite + ".");
-            }
+            // Valor ou limite podem ter mudado sem alterar o veredito. Só a justificativa do editor acompanha a nova comparação.
+            var volta = novaSituacao == TabelasRevisao.SituacaoOriginal(p, linha);
+            var nova = volta ? null : MarcaJustificativa + " no projeto " + textoValor + "; exigido " + textoLimite + ".";
+            if (nova != justificativa) pl.DefinirJustificativa(linha, nova);
         }
         return new Avaliacao(Estado.Calculada, textoValor, textoLimite, atende, diferenca, novaSituacao, mudaSituacao, mudaTexto, divergente);
     }
@@ -344,7 +350,7 @@ public static partial class RecalculoLinha
             if (EhTerreno(p, id))
             {
                 if (LerMedida(pl.Texto(id, CampoValor)) is { Unidade: "m²" } m && m.Valor == antiga
-                    && TrocarNumero(pl.Texto(id, CampoValor), antiga, null, null, Formatar(nova, ContaIndice.CasasDeArea, "")) is { } t)
+                    && TrocarNumero(pl.Texto(id, CampoValor), antiga, null, "m²", ContaIndice.FormatarArea(nova)) is { } t)
                 {
                     pl.Definir(id, CampoValor, t);
                     Reavaliar(pl, id, direta: false);
@@ -352,10 +358,11 @@ public static partial class RecalculoLinha
                 continue;
             }
             var calculo = pl.Texto(id, CampoCalculo);
-            if (ContaIndice.Ler(calculo) is not { } conta || conta.Divisor.Valor != antiga || exigeVinculo && !UsaAreaDoLote(p, id)) continue;
+            if (ContaIndice.Ler(calculo) is not { Operador: OperadorConta.Divisao } conta
+                || conta.Divisor.Valor != antiga || exigeVinculo && !UsaAreaDoLote(p, id)) continue;
             var novoCalculo = conta.TrocarDivisor(calculo!, nova);
-            if (!pl.Definir(id, CampoCalculo, novoCalculo)) continue;
-            SeguirResultado(pl, id, conta, ContaIndice.Ler(novoCalculo)!);
+            if (ContaIndice.Ler(novoCalculo) is not { } depois || !pl.Definir(id, CampoCalculo, novoCalculo)) continue;
+            SeguirResultado(pl, id, conta, depois);
             Reavaliar(pl, id, direta: false);
         }
     }
@@ -374,7 +381,7 @@ public static partial class RecalculoLinha
             if (unidade is not null)
             {
                 var depois = texto[(m.Index + bruto.Length)..].TrimStart();
-                var ok = unidade == "m²" ? depois.StartsWith("m²", StringComparison.Ordinal) || depois.StartsWith("m2", StringComparison.OrdinalIgnoreCase) : depois.StartsWith(unidade, StringComparison.Ordinal);
+                var ok = unidade == "m²" ? depois.StartsWith("m²", StringComparison.OrdinalIgnoreCase) || depois.StartsWith("m2", StringComparison.OrdinalIgnoreCase) : depois.StartsWith(unidade, StringComparison.Ordinal);
                 if (!ok) continue;
             }
             achados.Add(m);
@@ -430,7 +437,22 @@ public static partial class RecalculoLinha
 
     /// <summary>A conta da linha, como veio no relatório, divide pela área do lote (é uma taxa ou coeficiente sobre o terreno).</summary>
     static bool UsaAreaDoLote(Projeto p, string linha) =>
-        AreaDoLoteOriginal(p) is { } area && ContaIndice.Ler(TabelasRevisao.TextoOriginal(p, linha, CampoCalculo)) is { } c && c.Divisor.Valor == area;
+        AreaDoLoteOriginal(p) is { } area && ContaIndice.Ler(TabelasRevisao.TextoOriginal(p, linha, CampoCalculo))
+            is { Operador: OperadorConta.Divisao } c && c.Divisor.Valor == area;
+
+    // Ao corrigir uma área inválida, só retome o vínculo se todas as divisões do lote usarem a mesma área.
+    static decimal? DivisorComumDoLote(Projeto p)
+    {
+        decimal? comum = null;
+        foreach (var id in TabelasRevisao.Ids(p))
+        {
+            if (!TabelasRevisao.TentarLer(id, out var bloco, out _) || bloco != TabelasRevisao.Indices || !UsaAreaDoLote(p, id)) continue;
+            if (ContaIndice.Ler(TabelasRevisao.TextoEfetivo(p, id, CampoCalculo)) is not { Operador: OperadorConta.Divisao } conta) continue;
+            if (comum is not null && comum != conta.Divisor.Valor) return null;
+            comum = conta.Divisor.Valor;
+        }
+        return comum;
+    }
 }
 
 /// <summary>Uma mudança do "Rever" sem IA: a linha, o nome do que mudou ("No projeto", "situação") e o valor de antes e o de agora.</summary>

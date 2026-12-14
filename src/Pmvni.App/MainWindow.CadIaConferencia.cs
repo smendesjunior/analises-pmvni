@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NetTopologySuite.Geometries;
@@ -20,8 +21,7 @@ public sealed partial class MainWindow
 {
     /// <summary>A consulta à IA em andamento nas funções de conferência automática (uma por vez); null = nenhuma.</summary>
     CancellationTokenSource? consultaIaConferencia;
-    /// <summary>Termina quando a consulta de <see cref="consultaIaConferencia"/> se encerra (respondida, com erro ou cancelada).</summary>
-    Task? fimDaConsultaIaConferencia;
+    readonly SemaphoreSlim envioIaConferencia = new(1, 1);
 
     static string? TextoDaMensagemCad(JsonElement m, string nome) =>
         m.ValueKind == JsonValueKind.Object && m.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -42,6 +42,19 @@ public sealed partial class MainWindow
 
         if (acao == "cancelar") { consultaIaConferencia?.Cancel(); return; }
         if (documentoCad is null) { Falhar("Abra um desenho antes."); return; }
+        // O cancelamento já vale enquanto o carimbo e as leis estão sendo lidos, antes de enviar à IA.
+        using var consulta = acao is "prancha" or "reconhecer" or "carimbo" or "zonaExtrair"
+            ? CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token) : null;
+        if (consulta != null)
+        {
+            if (consultaIaConferencia is { IsCancellationRequested: false })
+            {
+                Falhar("Há uma consulta à IA em andamento. Aguarde a resposta ou cancele a consulta.");
+                return;
+            }
+            consultaIaConferencia = consulta;
+        }
+        var ct = consulta?.Token ?? CancellationToken.None;
         try
         {
             switch (acao)
@@ -58,7 +71,7 @@ public sealed partial class MainWindow
                     var (json, enviado) = ConferenciaAutomaticaCad.Enxugar(contexto);
                     var prancha = acao == "prancha";
                     var resposta = await PerguntarIaDaConferenciaAsync(
-                        prancha ? ConferenciaAutomaticaCad.InstrucoesPrancha : ConferenciaAutomaticaCad.InstrucoesReconhecer, json);
+                        prancha ? ConferenciaAutomaticaCad.InstrucoesPrancha : ConferenciaAutomaticaCad.InstrucoesReconhecer, json, ct);
                     var aproveitado = prancha
                         ? ConferenciaAutomaticaCad.LerRespostaPrancha(resposta.Texto, enviado)
                         : ConferenciaAutomaticaCad.LerRespostaReconhecer(resposta.Texto, enviado);
@@ -73,13 +86,14 @@ public sealed partial class MainWindow
                 {
                     var textos = TextosDaPranchaCad(msg);
                     if (textos.Count == 0) { Falhar("O desenho não tem textos para a leitura do carimbo."); return; }
-                    var leitura = await Task.Run(() => ConferenciaAutomaticaCad.LerCarimbo(textos));
+                    var leitura = await Task.Run(() => ConferenciaAutomaticaCad.LerCarimbo(textos), ct);
+                    ct.ThrowIfCancellationRequested();
                     var processo = ProcessoParaOCarimboCad();
                     var comIa = msg.TryGetProperty("ia", out var pedirIa) && pedirIa.ValueKind == JsonValueKind.True;
                     var contexto = comIa ? ConferenciaAutomaticaCad.ContextoCarimbo(leitura) : null;
                     if (contexto is null) { Responder(DadosDoCarimboCad(leitura, processo)); return; }
                     EnviarCad(new { tipo = "iaConfParcial", pedido, acao, dados = DadosDoCarimboCad(leitura, processo) });
-                    var resposta = await PerguntarIaDaConferenciaAsync(ConferenciaAutomaticaCad.InstrucoesCarimbo, contexto.ToJsonString(IaCad.OpcoesJson));
+                    var resposta = await PerguntarIaDaConferenciaAsync(ConferenciaAutomaticaCad.InstrucoesCarimbo, contexto.ToJsonString(IaCad.OpcoesJson), ct);
                     var completa = ConferenciaAutomaticaCad.CompletarCarimbo(leitura, resposta.Texto, contexto);
                     var acrescentou = completa.Campos.Count > leitura.Campos.Count || completa.Areas.Count > leitura.Areas.Count;
                     Responder(DadosDoCarimboCad(completa, processo), resposta.Ia,
@@ -114,15 +128,20 @@ public sealed partial class MainWindow
                     var acervo = legislacao.Acervo;
                     var contexto = await Task.Run(() => ConferenciaAutomaticaCad.ContextoZona(zona, acervo.Listar()
                         .Where(a => a.TemTexto)
-                        .Select(a => (Lei: a.Titulo, Paginas: acervo.TextoPorPagina(a.Id)))
+                        .Select(a =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            return (Lei: a.Titulo, Paginas: acervo.TextoPorPagina(a.Id));
+                        })
                         .Where(x => x.Paginas is not null)
-                        .Select(x => (x.Lei, Paginas: x.Paginas!))));
+                        .Select(x => (x.Lei, Paginas: x.Paginas!))), ct);
+                    ct.ThrowIfCancellationRequested();
                     if (contexto is null)
                     {
                         Falhar("Nenhuma lei anexada em Legislação cita a zona " + zona + " junto com os parâmetros urbanísticos. Anexe a lei ou preencha os valores na caixa.");
                         return;
                     }
-                    var resposta = await PerguntarIaDaConferenciaAsync(ConferenciaAutomaticaCad.InstrucoesZona, contexto.ToJsonString(IaCad.OpcoesJson));
+                    var resposta = await PerguntarIaDaConferenciaAsync(ConferenciaAutomaticaCad.InstrucoesZona, contexto.ToJsonString(IaCad.OpcoesJson), ct);
                     var extraidos = ParametrosZonaCad.DaIa(zona, resposta.Texto, resposta.Ia, contexto);
                     if (extraidos is null)
                         Falhar(resposta.Ia + " não achou, nos trechos das leis anexadas, valores que conferissem com o texto. Preencha os valores na caixa.");
@@ -159,30 +178,31 @@ public sealed partial class MainWindow
             RegistroErros.Gravar("cad", ex);
             Falhar(ex.Message);
         }
+        finally
+        {
+            if (ReferenceEquals(consultaIaConferencia, consulta)) consultaIaConferencia = null;
+        }
     }
 
     /// <summary>Pergunta à IA configurada (<see cref="IaCad"/>), uma consulta por vez, cancelável pela página e encerrada com a janela
     /// (<see cref="vidaCad"/>).</summary>
-    async Task<RespostaIaCad> PerguntarIaDaConferenciaAsync(string instrucoes, string contextoJson)
+    async Task<RespostaIaCad> PerguntarIaDaConferenciaAsync(string instrucoes, string contextoJson, CancellationToken ct)
     {
-        // A página cancela a consulta anterior ao começar outra função: espera ela terminar de encerrar (no máximo 10 s).
-        if (consultaIaConferencia is { IsCancellationRequested: true } && fimDaConsultaIaConferencia is { } anterior)
-            await Task.WhenAny(anterior, Task.Delay(TimeSpan.FromSeconds(10)));
-        if (consultaIaConferencia != null)
+        // A consulta anterior pode ainda estar encerrando. A espera também é cancelável.
+        if (!await envioIaConferencia.WaitAsync(TimeSpan.FromSeconds(10), ct))
             throw new InvalidOperationException("Há uma consulta à IA em andamento. Aguarde a resposta ou cancele a consulta.");
-        var consulta = CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
-        consultaIaConferencia = consulta;
-        var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        fimDaConsultaIaConferencia = fim.Task;
         try
         {
-            return await ConsultarCadEscolhidoAsync(ModeloPrancha.Ler(ajustes.ModeloCad), await LerPecasAsync(), instrucoes, contextoJson, consulta.Token);
+            var modelo = ModeloPrancha.Ler(ajustes.ModeloCad);
+            var pecas = await LerPecasAsync();
+            ct.ThrowIfCancellationRequested();
+            var resposta = await ConsultarCadEscolhidoAsync(modelo, pecas, instrucoes, contextoJson, ct);
+            ct.ThrowIfCancellationRequested();
+            return resposta;
         }
         finally
         {
-            consultaIaConferencia = null;
-            consulta.Dispose();
-            fim.TrySetResult();
+            envioIaConferencia.Release();
         }
     }
 
@@ -206,11 +226,16 @@ public sealed partial class MainWindow
     /// <summary>A linha do processo escolhido no Acompanhamento, como está na planilha lida agora; null = nenhum processo escolhido.</summary>
     (PlanilhaLida Planilha, Pmvni.Acompanhamento.LinhaProcesso Linha)? ProcessoEscolhidoNoAcompanhamento()
     {
-        if (planilha is not { } p || linhaEscolhida is not { } escolhida) return null;
+        if (planilha is not { } p || !PodeEditarPlanilha(p) || linhaEscolhida is not { } escolhida) return null;
         var atual = p.Linhas.FirstOrDefault(l => l.Linha == escolhida.Linha && l.ProcessoNormalizado == escolhida.ProcessoNormalizado)
             ?? p.Linhas.FirstOrDefault(l => string.Equals(l.ProcessoNormalizado, escolhida.ProcessoNormalizado, StringComparison.OrdinalIgnoreCase));
         return atual is null || string.IsNullOrWhiteSpace(atual.Processo) ? null : (p, atual);
     }
+
+    // Vincula a confirmação à linha oferecida pelo botão sem enviar à página o caminho da planilha.
+    static string DestinoDoCarimboCad(PlanilhaLida p, Pmvni.Acompanhamento.LinhaProcesso linha) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new { p.Caminho, p.Aba, linha.Linha, linha.ProcessoNormalizado })));
 
     /// <summary>O processo escolhido no Acompanhamento e quais dos campos do carimbo estão vazios nele (só esses podem ser preenchidos).</summary>
     object? ProcessoParaOCarimboCad()
@@ -221,6 +246,7 @@ public sealed partial class MainWindow
         return new
         {
             numero = linha.Processo,
+            destino = DestinoDoCarimboCad(p, linha),
             vazios = new
             {
                 endereco = Vazio(ChaveColuna.Local),
@@ -237,10 +263,15 @@ public sealed partial class MainWindow
     {
         if (ProcessoEscolhidoNoAcompanhamento() is not { } escolhido)
         {
-            falhar("Escolha um processo em Acompanhamento antes de preencher.", false, false);
+            falhar("Escolha um processo em uma planilha editável no Acompanhamento antes de preencher.", false, false);
             return;
         }
         var (p, linha) = escolhido;
+        if (TextoDaMensagemCad(msg, "destino") != DestinoDoCarimboCad(p, linha))
+        {
+            falhar("O processo selecionado ou a planilha mudou. Confira a seleção no Acompanhamento e leia o carimbo novamente.", false, false);
+            return;
+        }
         if (!msg.TryGetProperty("dados", out var dados) || dados.ValueKind != JsonValueKind.Object)
         {
             falhar("Não há dados do carimbo para preencher.", false, false);
@@ -266,9 +297,9 @@ public sealed partial class MainWindow
             return;
         }
         var gravadas = await GravarNaPlanilhaAsync([new Alteracao(linha.Linha, linha.Processo, valores, SomenteSeVazias: true)],
-            "Dados do carimbo preenchidos no processo " + linha.Processo);
+            "Dados do carimbo preenchidos no processo " + linha.Processo, origem: p);
         responder(new { processo = linha.Processo, preenchidos }, null,
-            gravadas is null ? "A planilha não pôde ser gravada agora; a alteração ficou na fila de pendentes do Acompanhamento." : null);
+            gravadas is null ? "A gravação não foi confirmada. Confira o aviso no Acompanhamento antes de tentar novamente." : null);
     }
 
     /// <summary>A zona do lote e os parâmetros dela para a página conferir. O lote é o escolhido em Imóveis (Visualizador QGIS) ou, sem

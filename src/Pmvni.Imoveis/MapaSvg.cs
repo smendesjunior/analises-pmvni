@@ -83,6 +83,30 @@ public static class MapaSvg
 
     static string N(double v) => Math.Round(v, 1).ToString("0.#", Inv);
 
+    // O sentido de cada anel define o exterior mesmo em reentrâncias e lotes com partes
+    // separadas. O meio de uma cota que reúne vários trechos pode já estar dentro do lote.
+    internal static IEnumerable<(P A, P C, string Texto, int Fora)> LadosDoLote(Geometry lote, Func<Coordinate, P> tela)
+    {
+        for (var i = 0; i < lote.NumGeometries; i++)
+        {
+            if (lote.GetGeometryN(i) is not Polygon pg || pg.IsEmpty) continue;
+            var anel = pg.ExteriorRing;
+            // A tela inverte o eixo Y. Para um anel anti-horário na base, (-dy, dx) aponta para fora na tela.
+            var fora = NetTopologySuite.Algorithm.Orientation.IsCCW(anel.CoordinateSequence) ? 1 : -1;
+            foreach (var lado in Cotas.Lados(anel.Coordinates))
+            {
+                var a = tela(lado.A);
+                var c = tela(lado.B);
+                double dx = c.X - a.X, dy = c.Y - a.Y;
+                var comprimento = Dist(dx, dy);
+                if (comprimento == 0) continue;
+                var deslocamento = fora * 6 * S / comprimento;
+                P Afastar(P p) => new(p.X - dy * deslocamento, p.Y + dx * deslocamento);
+                yield return (Afastar(a), Afastar(c), $"{MapaLocalizacao.Num(lado.Comprimento)} m", fora);
+            }
+        }
+    }
+
     internal static (string Svg, List<string> Ruas, List<ItemLegenda> Legenda, int NotasNoMapa) Desenhar(BaseQgis b, Envelope ext, Fe alvo, string modo,
         string tLote, string cabecalhoLote, IReadOnlyList<(string Rotulo, string Valor)> dadosLote, IReadOnlyList<string> observacoes,
         IReadOnlyList<(Fe Lote, string Nome)> rotulosVizinhos, CursoDagua? rio, string nomeRio, FaixaBr262? dnit,
@@ -105,7 +129,7 @@ public static class MapaSvg
             try { return g.Intersection(Shapefile.Fabrica.ToGeometry(e)); }
             catch (TopologyException) { return g; }
         }
-        string Caminho(Geometry g, bool soCascas = false)
+        string Caminho(Geometry g)
         {
             if (g.IsEmpty) return "";
             var sb = new StringBuilder();
@@ -119,10 +143,10 @@ public static class MapaSvg
                 {
                     case Polygon p:
                         Anel(p.ExteriorRing.Coordinates, true);
-                        if (!soCascas) foreach (var furo in p.InteriorRings) Anel(furo.Coordinates, true);
+                        foreach (var furo in p.InteriorRings) Anel(furo.Coordinates, true);
                         break;
                     case LineString l: Anel(l.Coordinates, false); break;
-                    case GeometryCollection colecao: sb.Append(Caminho(colecao, soCascas)); break;
+                    case GeometryCollection colecao: sb.Append(Caminho(colecao)); break;
                 }
             return sb.ToString();
         }
@@ -277,7 +301,7 @@ public static class MapaSvg
 
         // lote do projeto
         var contorno = Caminho(alvo.G);
-        s.Append($"<path d=\"{Caminho(alvo.G, soCascas: true)}\" fill=\"{Vermelho}\" fill-opacity=\".10\"/>");
+        s.Append($"<path d=\"{contorno}\" fill=\"{Vermelho}\" fill-opacity=\".10\" fill-rule=\"evenodd\"/>");
         s.Append($"<path d=\"{contorno}\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"{9 * S / 2 + 4}\" stroke-linejoin=\"round\"/>");
         s.Append($"<path d=\"{contorno}\" fill=\"none\" stroke=\"{Vermelho}\" stroke-width=\"{(modo == "VERIFIED_LOT" ? 4 * S : 3 * S)}\" stroke-linejoin=\"round\"/>");
         foreach (var e in edifLote)
@@ -447,29 +471,11 @@ public static class MapaSvg
 
         // Cotas dos lados do lote do projeto: só com o lote a 100 px ou mais na imagem (200 na grade do desenho), lados juntados (trechos
         // menores que 0,5 m ou quase alinhados), linha 6 px fora do lote, valor do lado de fora.
-        var poligonoLote = alvo.G;
-        var ladosLote = new List<(P A, P C, string Texto)>();
-        if (cotas && Math.Max(cl.Largura, cl.Altura) >= 50 * S)
-            for (var i = 0; i < poligonoLote.NumGeometries; i++)
-                if (poligonoLote.GetGeometryN(i) is Polygon pg)
-                    foreach (var lado in Cotas.Lados(pg.ExteriorRing.Coordinates))
-                    {
-                        var (nxm, nym) = Cotas.NormalParaFora(lado, pg);
-                        var off = 6 * S / sx; // em metros
-                        var a = T(new Coordinate(lado.A.X + nxm * off, lado.A.Y + nym * off));
-                        var c = T(new Coordinate(lado.B.X + nxm * off, lado.B.Y + nym * off));
-                        ladosLote.Add((a, c, $"{MapaLocalizacao.Num(lado.Comprimento)} m"));
-                    }
-        int LadoDeFora(P a, P c)
-        {
-            // +1 se a normal (−uy, ux) da linha aponta para longe do centro do lote
-            double ux = c.X - a.X, uy = c.Y - a.Y, mx = (a.X + c.X) / 2 - centroLote.X, my = (a.Y + c.Y) / 2 - centroLote.Y;
-            return -uy * mx + ux * my >= 0 ? 1 : -1;
-        }
+        var ladosLote = cotas && Math.Max(cl.Largura, cl.Altura) >= 50 * S ? LadosDoLote(alvo.G, T).ToList() : [];
         void CotasDoLote(QuadroRotulos q, StringBuilder? saida)
         {
-            foreach (var (a, c, texto) in ladosLote)
-                Cota(q, saida, a, c, Vermelho, "#B0201C", "#F3B4B1", texto, "Lado do lote medido no desenho da base (não substitui o levantamento).", LadoDeFora(a, c), soDeUmLado: true);
+            foreach (var (a, c, texto, fora) in ladosLote)
+                Cota(q, saida, a, c, Vermelho, "#B0201C", "#F3B4B1", texto, "Lado do lote medido no desenho da base (não substitui o levantamento).", fora, soDeUmLado: true);
         }
 
         // Cotas da BR-262, como o kit: o domínio do DNIT medido do eixo (FaixaDominioBr262, a confirmar com o DNIT para o trecho) e a
@@ -548,7 +554,7 @@ public static class MapaSvg
         // delas; a pílula de cada cota fica ao lado da linha, sem cobri-la.
         var linhasFixas = new List<P[]>();
         void Linha(P a, P c) { var comp = Dist(c.X - a.X, c.Y - a.Y); if (comp > 0) linhasFixas.Add(Rotulagem.CaixaGirada(new P((a.X + c.X) / 2, (a.Y + c.Y) / 2), comp, 2.5 * S, Cotas.AnguloLegivel(a, c))); }
-        foreach (var (a, c, _) in ladosLote) Linha(a, c);
+        foreach (var (a, c, _, _) in ladosLote) Linha(a, c);
         if (cotaRio is { } cr0) Linha(cr0.A, cr0.C);
         foreach (var (a, c, _, _, _) in cotasDnitLinhas) Linha(a, c);
         if (largura is { } lr0) Linha(T(lr0.Inicio), T(lr0.Fim));

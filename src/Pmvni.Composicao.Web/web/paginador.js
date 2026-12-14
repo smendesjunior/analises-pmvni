@@ -134,10 +134,11 @@ var Paginador = (() => {
       }
     };
     visitar(fluxo, null);
-    direita = Math.max(direita, q.left + fluxo.scrollWidth - 1);
-    const largura = direita - q.left;
+    const fimRolavel = q.left + fluxo.scrollWidth - 1;
+    const largura = Math.max(direita, fimRolavel) - q.left;
     const pedida = largura <= q.width + EPS_PX ? 1 : largura / q.width;
-    if (pedida > 1 && largos.length === 0) {
+    if (pedida > 1 && fimRolavel > direita) {
+      const porElemento = new Map(largos.map((l) => [l.el, l]));
       const procurar = (el) => {
         for (const f of Array.from(el.children)) {
           const cs = estilo(f);
@@ -145,8 +146,11 @@ var Paginador = (() => {
           const h = f;
           const r = f.getBoundingClientRect();
           const fim = r.left + h.scrollWidth * escalaVisual(f);
-          if (h.scrollWidth > h.clientWidth + 1 && fim > q.right + EPS_PX) largos.push({ el: f, direita: fim });
-          else procurar(f);
+          if (h.scrollWidth > h.clientWidth + 1 && fim > q.right + EPS_PX) {
+            const existente = porElemento.get(f);
+            if (existente) existente.direita = Math.max(existente.direita, fim);
+            else largos.push({ el: f, direita: fim });
+          } else procurar(f);
         }
       };
       procurar(fluxo);
@@ -399,14 +403,14 @@ var Paginador = (() => {
     const escala = escalaVisual(el);
     const c = caixa(cs, escala);
     let topo = quebra === "clone" ? c.bt + c.pt : 0;
-    const base2 = quebra === "clone" ? c.bb + c.pb : 0;
+    const base = quebra === "clone" ? c.bb + c.pb : 0;
     if (cs.display === "table") {
       const t = el;
       if (t.tHead && estilo(t.tHead).display === "table-header-group") {
         topo += t.tHead.getBoundingClientRect().height + num(cs.borderSpacing.split(" ").pop()) * escala;
       }
     }
-    return { topo, base: base2 };
+    return { topo, base };
   }
   var soma = (a, k) => a.reduce((s, x) => s + x[k], 0);
   function enumerarPontos(fluxo) {
@@ -854,13 +858,14 @@ var Paginador = (() => {
       if (folha === 0) folha = 1;
       registrar2({ folha, ref, escala: (l.direita - largura.esquerda) / largura.area, larguraMm: mm(l.direita - largura.esquerda) });
     });
-    if (largura.largos.length === 0 && largura.pedida > 1) {
+    const excede = (escala) => escala > ENCOLHIMENTO_MAXIMO + 1e-9;
+    if (avisos.size === 0 && largura.pedida > 1 || excede(largura.pedida) && ![...avisos.values()].some((a) => excede(a.escala))) {
       registrar2({ folha: 1, ref: null, escala: largura.pedida, larguraMm: mm(largura.pedida * largura.area) });
     }
     const avisosLargura = [...avisos.values()].sort((a, b) => a.folha - b.folha || b.escala - a.escala);
     const estouros = [];
     for (const a of avisosLargura) {
-      if (a.escala > ENCOLHIMENTO_MAXIMO + 1e-9) {
+      if (excede(a.escala)) {
         const area = areas[a.folha - 1];
         estouros.push({ folha: a.folha, ref: a.ref, alturaMm: area ? mm(alturaConteudo(area)) : 0, larguraMm: a.larguraMm });
       }
@@ -1174,7 +1179,7 @@ var Paginador = (() => {
       marcar(situacao.querySelector(":scope > .vres > .vrc"), "resultado/conta");
       marcar(situacao.querySelector(":scope > .vres > .vrm"), "resultado/comparacao");
       marcar(situacao.querySelector(":scope > .st.sb"), "situacao_titulo");
-      situacao.querySelectorAll(":scope > .st:not(.sb)").forEach((s, i) => marcar(s, `textos/${i}`));
+      situacao.querySelectorAll(":scope > .st:not(.sb):not(.pendencia-nominal)").forEach((s, i) => marcar(s, `textos/${i}`));
     }
   }
   function marcarCamposLinhas() {
@@ -1477,7 +1482,7 @@ var Paginador = (() => {
         aplicarZoom(zoomDoAjuste(ajustar, maximo));
       } else {
         if (pedido !== void 0) ajusteVigente = null;
-        aplicarZoom(limitar(pedido ?? zoom, ZOOM_MIN));
+        aplicarZoom(pedido === void 0 ? zoom : limitar(pedido));
       }
       observar(enviar2);
       return { tipo: "folhaVisivel", dados: estado() };
@@ -1827,6 +1832,7 @@ ${CSS_MARCAS}`;
       tecla = "Minus";
       shift = false;
     } else tecla = e.key;
+    if (e.ctrlKey && !e.altKey && !shift && tecla === "K") return "Ctrl+F";
     return [e.ctrlKey ? "Ctrl" : "", e.altKey ? "Alt" : "", shift ? "Shift" : "", tecla].filter((p) => p !== "").join("+");
   }
   function registrarEdicao(registrar2, enviar2) {
@@ -1971,14 +1977,19 @@ ${CSS_MARCAS}`;
   var termoAtual = "";
   var indice = 0;
   var ocorrencias = [];
-  function base(c) {
-    const minusculo = c.normalize("NFD").toLowerCase();
-    return minusculo.length > 0 ? minusculo.charAt(0) : c;
-  }
   function normalizarBusca(s) {
-    let r = "";
-    for (let i = 0; i < s.length; i++) r += base(s.charAt(i));
-    return r;
+    return s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
+  }
+  function posicoesOriginais(s) {
+    const posicoes = [];
+    let inicio = 0;
+    for (const c of s) {
+      const tamanho = normalizarBusca(c).length;
+      for (let j = 0; j < tamanho; j++) posicoes.push(inicio);
+      inicio += c.length;
+    }
+    posicoes.push(inicio);
+    return posicoes;
   }
   function garantirCss2() {
     if (document.getElementById(ID_CSS4)) return;
@@ -2015,10 +2026,14 @@ ${CSS_MARCAS}`;
     if (alvo === "") return achadas;
     for (const no of nosDeTexto2()) {
       const texto2 = normalizarBusca(no.data);
-      for (let i = texto2.indexOf(alvo); i >= 0; i = texto2.indexOf(alvo, i + alvo.length)) {
+      const primeira = texto2.indexOf(alvo);
+      if (primeira < 0) continue;
+      if (no.parentElement?.closest("pmvni-texto")?.style.display === "none") continue;
+      const posicoes = texto2.length !== no.length || new RegExp("\\p{M}", "u").test(no.data) ? posicoesOriginais(no.data) : void 0;
+      for (let i = primeira; i >= 0; i = texto2.indexOf(alvo, i + alvo.length)) {
         const r = document.createRange();
-        r.setStart(no, i);
-        r.setEnd(no, i + alvo.length);
+        r.setStart(no, posicoes?.[i] ?? i);
+        r.setEnd(no, posicoes?.[i + alvo.length] ?? i + alvo.length);
         achadas.push(r);
       }
     }
@@ -2027,7 +2042,8 @@ ${CSS_MARCAS}`;
   function pintar() {
     const h = api();
     if (!h) throw new ErroComposicao("pesquisa_indisponivel", "O navegador não tem a CSS Custom Highlight API.");
-    const todas = new Highlight(...ocorrencias);
+    const todas = new Highlight();
+    for (const ocorrencia of ocorrencias) todas.add(ocorrencia);
     todas.priority = 0;
     h.set(NOME_BUSCA, todas);
     const marcada = ocorrencias[indice];
@@ -2039,8 +2055,13 @@ ${CSS_MARCAS}`;
     const r = ocorrencias[indice];
     if (!r) return;
     const caixa2 = r.getBoundingClientRect();
-    const alturaJanela = document.documentElement.clientHeight;
-    window.scrollTo({ top: Math.max(0, window.scrollY + caixa2.top - alturaJanela / 2 + caixa2.height / 2), behavior: "instant" });
+    const { clientHeight, clientWidth } = document.documentElement;
+    const fora = caixa2.left < 0 || caixa2.right > clientWidth;
+    window.scrollTo({
+      top: Math.max(0, window.scrollY + caixa2.top + (caixa2.height - clientHeight) / 2),
+      left: fora ? Math.max(0, window.scrollX + caixa2.left - Math.max(0, (clientWidth - caixa2.width) / 2)) : window.scrollX,
+      behavior: "instant"
+    });
   }
   function refDaAtual() {
     const no = ocorrencias[indice]?.startContainer;

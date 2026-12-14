@@ -57,6 +57,10 @@ public class FontesDoRelatorioTestes
         Assert.False(DadosBci.BoletimConfere($"{texto}\nInscrição Municipal: {BaseFicticia.Lote5}", chave));
         Assert.False(DadosBci.BoletimConfere(texto + "2", chave));
         Assert.False(DadosBci.BoletimConfere(texto + "/2", chave));
+        Assert.False(DadosBci.BoletimConfere(texto + "XX", chave));
+        Assert.False(DadosBci.BoletimConfere(texto + "/A", chave));
+        Assert.False(DadosBci.PaginaDoBoletimConfere(texto + "XX", chave, exigirInscricao: false));
+        Assert.True(DadosBci.PaginaDoBoletimConfere($"Inscrição Anterior: {BaseFicticia.Lote5}", chave, exigirInscricao: false));
     }
 
     [Fact]

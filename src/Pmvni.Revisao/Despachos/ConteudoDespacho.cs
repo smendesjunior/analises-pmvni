@@ -209,6 +209,10 @@ public sealed class RascunhoDespacho
     public string DataPorExtenso => _dataEditada ?? Etapas.DataPorExtenso(Data);
     string? _dataEditada;
 
+    public bool ProtocoloEditado => Protocolo != _protocoloOriginal;
+    public bool RequerenteEditado => Requerente != _requerenteOriginal;
+    public bool AssuntoEditado => Assunto != _assuntoOriginal;
+
     /// <summary>Os campos que diferem do que veio do relatório e do modelo: <c>cabecalho:protocolo|requerente|assunto</c> e
     /// <c>exigencia:&lt;id&gt;:texto|fundamento|grupo</c>.</summary>
     public IReadOnlySet<string> CamposEditados
@@ -216,10 +220,10 @@ public sealed class RascunhoDespacho
         get
         {
             var s = new SortedSet<string>(StringComparer.Ordinal);
-            if (Protocolo != _protocoloOriginal) s.Add("cabecalho:protocolo");
-            if (Requerente != _requerenteOriginal) s.Add("cabecalho:requerente");
+            if (ProtocoloEditado) s.Add("cabecalho:protocolo");
+            if (RequerenteEditado) s.Add("cabecalho:requerente");
             if (Destinatario is not null) s.Add("cabecalho:destinatario");
-            if (Assunto != _assuntoOriginal) s.Add("cabecalho:assunto");
+            if (AssuntoEditado) s.Add("cabecalho:assunto");
             s.UnionWith(textosDoCorpo.Keys);
             if (_dataEditada is not null) s.Add("cabecalho:data");
             foreach (var p in _pendencias)
@@ -412,6 +416,7 @@ public sealed class RascunhoDespacho
     public sealed class Estado
     {
         internal string Protocolo = "", Requerente = "", Assunto = "", Area = "", IntervencaoManual = "";
+        internal bool ProtocoloEditado, RequerenteEditado, AssuntoEditado;
         internal string? Destinatario, Data;
         internal List<PendenciaDespacho> Pendencias = [];
         internal HashSet<Intervencao> Intervencoes = [];
@@ -452,6 +457,7 @@ public sealed class RascunhoDespacho
             var o = new JsonObject
             {
                 ["protocolo"] = Protocolo, ["requerente"] = Requerente, ["assunto"] = Assunto, ["area"] = Area,
+                ["protocolo_editado"] = ProtocoloEditado, ["requerente_editado"] = RequerenteEditado, ["assunto_editado"] = AssuntoEditado,
                 ["intervencao_manual"] = IntervencaoManual, ["destinatario"] = Destinatario, ["data"] = Data, ["cabecalho"] = Cabecalho,
                 ["intervencoes"] = new JsonArray(Intervencoes.Order().Select(i => (JsonNode)JsonValue.Create(i.ToString())).ToArray()),
                 ["ocultos"] = new JsonArray(Ocultos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
@@ -478,16 +484,19 @@ public sealed class RascunhoDespacho
             ArgumentNullException.ThrowIfNull(o);
             static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
             static string? N(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+            // Rascunhos antigos não distinguiam campos herdados de edições manuais. Preserve os valores deles.
+            bool Editado(string chave) => o[chave] is not JsonValue v || !v.TryGetValue<bool>(out var editado) || editado;
             var e = new Estado
             {
                 Protocolo = S(o["protocolo"]), Requerente = S(o["requerente"]), Assunto = S(o["assunto"]), Area = S(o["area"]),
+                ProtocoloEditado = Editado("protocolo_editado"), RequerenteEditado = Editado("requerente_editado"), AssuntoEditado = Editado("assunto_editado"),
                 IntervencaoManual = S(o["intervencao_manual"]), Destinatario = N(o["destinatario"]), Data = N(o["data"]),
                 Cabecalho = o["cabecalho"] is not JsonValue c || !c.TryGetValue<bool>(out var cab) || cab,
                 ResumoIa = o["resumo_ia"] is JsonValue ri && ri.TryGetValue<bool>(out var resumo) && resumo,
             };
             foreach (var x in (o["substituidos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Substituidos.Add(x);
             foreach (var i in (o["intervencoes"] as JsonArray ?? []).Select(S))
-                if (Enum.TryParse<Intervencao>(i, out var iv)) e.Intervencoes.Add(iv);
+                if (Enum.TryParse<Intervencao>(i, out var iv) && Enum.IsDefined(iv)) e.Intervencoes.Add(iv);
             foreach (var x in (o["ocultos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Ocultos.Add(x);
             foreach (var (k, v) in o["corpo"] as JsonObject ?? []) e.Corpo[k] = S(v);
             foreach (var (k, v) in o["ricos"] as JsonObject ?? [])
@@ -521,10 +530,20 @@ public sealed class RascunhoDespacho
     public Estado Salvar() => new()
     {
         Protocolo = Protocolo, Requerente = Requerente, Assunto = Assunto, Area = AreaTotal, IntervencaoManual = IntervencaoManual,
+        ProtocoloEditado = ProtocoloEditado, RequerenteEditado = RequerenteEditado, AssuntoEditado = AssuntoEditado,
         Destinatario = Destinatario, Data = _dataEditada, Pendencias = _pendencias.Select(Copia).ToList(), Intervencoes = [.. _intervencoes],
         Corpo = new(textosDoCorpo, StringComparer.Ordinal), Ricos = new(ricos, StringComparer.Ordinal), Cabecalho = CabecalhoVisivel,
         Ocultos = new(ocultos, StringComparer.Ordinal), ResumoIa = ResumoIaAplicado, Substituidos = new(substituidos, StringComparer.Ordinal),
     };
+
+    /// <summary>Ao reabrir, preserva o cabeçalho da origem atual nos campos que o usuário não editou.</summary>
+    public void RecuperarEdicoes(Estado e)
+    {
+        Restaurar(e);
+        if (!e.ProtocoloEditado) Protocolo = _protocoloOriginal;
+        if (!e.RequerenteEditado) Requerente = _requerenteOriginal;
+        if (!e.AssuntoEditado) Assunto = _assuntoOriginal;
+    }
 
     /// <summary>Volta o rascunho à foto (no lugar: quem guarda o rascunho continua com o mesmo objeto).</summary>
     public void Restaurar(Estado e)
@@ -543,6 +562,22 @@ public sealed class RascunhoDespacho
 
     /// <summary>O grupo das exigências novas (o título do grupo do modelo).</summary>
     public string GrupoPadrao { get; init; } = "";
+
+    /// <summary>Na remontagem com relatório, mantém o id das exigências manuais para recuperar a posição e a formatação.
+    /// A numeração interna começa depois dos itens do relatório atual, que pode ter recebido novos itens.</summary>
+    public void CopiarExigenciasManuais(RascunhoDespacho de)
+    {
+        ArgumentNullException.ThrowIfNull(de);
+        var ids = _pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
+        var numero = _pendencias.Count == 0 ? 0 : _pendencias.Max(p => p.Numero);
+        foreach (var p in de.Pendencias)
+        {
+            if (!p.ItemId.StartsWith("manual-", StringComparison.Ordinal) || !ids.Add(p.ItemId)) continue;
+            var copia = Copia(p);
+            copia.Numero = ++numero;
+            _pendencias.Add(copia);
+        }
+    }
 
     /// <summary>Exigência escrita à mão ou pela IA (sem item do relatório). Devolve o id.</summary>
     public string AdicionarExigencia(string texto = "", string fundamento = "", string? grupo = null, string? depoisDe = null)

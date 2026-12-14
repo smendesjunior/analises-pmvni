@@ -242,6 +242,45 @@ public sealed class IndiceTestes : IDisposable
     }
 
     [Fact]
+    public void atualizar_rele_o_indice_regravado_e_retira_o_que_sumiu_sem_troca_do_pdf()
+    {
+        var lei = Lei();
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        Assert.Equal(3, indice.Pesquisar("afastamento").Total);
+
+        var outra = c.Novo();
+        Assert.True(outra.GravarIndice(lei.Id, new ResultadoExtracao(["Artigo reindexado"]), lei.Sha256));
+        indice.Atualizar(c.Acervo);
+        Assert.Empty(indice.Pesquisar("afastamento").Resultados);
+        Assert.Equal(lei.Id, Assert.Single(indice.Pesquisar("reindexado").Resultados).AnexoId);
+
+        File.Delete(Path.Combine(c.Dados, lei.Sha256 + ".texto.json.gz"));
+        indice.Atualizar(c.Acervo);
+        Assert.Empty(indice.LeisComTexto("reindexado"));
+        Assert.Empty(indice.TrechosPorLei("reindexado"));
+    }
+
+    [Fact]
+    public void extracao_atrasada_nao_grava_texto_paginas_ou_figuras_na_nova_versao()
+    {
+        var lei = Lei();
+        var shaLido = Path.GetFileNameWithoutExtension(c.Acervo.CaminhoPdf(lei.Id)!);
+        var outra = c.Novo();
+        var entrada = outra.Preparar(c.Original(Cenario.Lei2), lei.Id);
+        var extraido = c.Extrair(entrada.Caminho);
+        var nova = outra.ConfirmarSubstituicao(lei.Id, entrada, extraido);
+        Assert.NotEqual(shaLido, nova.Sha256);
+
+        Assert.False(c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["texto antigo"]), shaLido));
+        Assert.False(c.Acervo.GravarFiguras(lei.Id, [], shaLido));
+        Assert.Equal(nova.Paginas, Assert.Single(outra.Listar()).Paginas);
+        Assert.Equal(extraido.TextoPorPagina, outra.TextoPorPagina(lei.Id));
+        Assert.Null(outra.Figuras(lei.Id));
+        Assert.True(outra.GravarFiguras(nova.Id, [], nova.Sha256));
+        Assert.Empty(outra.Figuras(nova.Id)!);
+    }
+
+    [Fact]
     public void carregar_respeita_o_cancelamento()
     {
         Lei();

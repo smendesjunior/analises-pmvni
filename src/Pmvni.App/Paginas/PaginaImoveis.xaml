@@ -25,7 +25,7 @@
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <!-- ===== Cabeçalho comum à Pesquisa e ao Visualizador QGIS (2026-11-28) ===== -->
-    <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}" Spacing="{StaticResource PmvniEspacoModulo}">
+    <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal">
       <!-- 2026-12-04: os botões ficam num PainelQuebra, como no Acompanhamento: na janela estreita descem para a linha de baixo e quebram
            (antes, a linha única empurrava "Configurar pasta QGIS" para fora do cartão). -->
       <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
@@ -59,7 +59,7 @@
     </local:AreaDeAvisos>
 
     <!-- ===== Pesquisa ===== -->
-    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="2" Padding="0,12,0,0" RowSpacing="12">
+    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="2" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowSpacing="{StaticResource PmvniEspacoModulo}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
@@ -147,7 +147,7 @@
 
     <!-- ===== Visualizador QGIS (2026-11-28) ===== -->
     <!-- ===== Google Maps (dentro do app, 28/11/2026) ===== -->
-    <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="2" Padding="0,12,0,0" Visibility="Collapsed">
+    <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="2" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
       <!-- 2026-12-04: raio 8 como os outros cartões; o navegador é recortado por CantosArredondados (PaginaImoveis.xaml.cs), porque o
            CornerRadius do Border não recorta o WebView2. -->
       <Border CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
@@ -157,7 +157,7 @@
 
     <!-- O mapa navegável da base já lida: o WebView2 é criado por código na primeira abertura, com a vista já visível. A página
          (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
-    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="2" Padding="0,12,0,0" Visibility="Collapsed">
+    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="2" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
       <Grid x:Name="SuperficieMapaVisor" x:FieldModifier="internal">
         <Border Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
           <Grid>
@@ -171,26 +171,26 @@
         </Border>
 
         <ToggleButton x:Name="AlternarCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="32" MinWidth="72" Padding="8,3"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="32" MinWidth="36" Padding="8,3"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Camadas do mapa"
                       ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" Translation="0,0,12">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="15"/><TextBlock Text="Camadas"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="15"/><TextBlock x:Name="RotuloCamadasVisor" x:FieldModifier="internal" Text="Camadas"/>
           </StackPanel>
         </ToggleButton>
         <!-- 2026-12-02: vista de satélite (imagem do Google, a mesma camada "Imagem de satélite" da lista), na altura da busca do mapa. -->
         <ToggleButton x:Name="AlternarSateliteVisor" x:FieldModifier="internal" Visibility="Collapsed"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="32" Width="96" Padding="8,3"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="32" MinWidth="36" Width="96" Padding="8,3"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Vista de satélite"
                       ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" Translation="0,0,12">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <FontIcon Glyph="{x:Bind local:Glifos.Globo}" FontSize="15"/><TextBlock Text="Satélite"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Globo}" FontSize="15"/><TextBlock x:Name="RotuloSateliteVisor" x:FieldModifier="internal" Text="Satélite"/>
           </StackPanel>
         </ToggleButton>
         <Button x:Name="AbrirStreetViewVisor" x:FieldModifier="internal" Visibility="Collapsed" IsEnabled="False"
-                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="32" Width="120" Padding="6,3"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="32" MinWidth="36" Width="120" Padding="6,3"
                 Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Abrir Street View no navegador"
                 ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" Translation="0,0,12">
           <Button.Shadow><ThemeShadow/></Button.Shadow>
@@ -200,7 +200,7 @@
           </StackPanel>
         </Button>
         <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
-        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,54,10,38" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,50,10,38" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
           <Grid Margin="16,0,16,8">
             <TextBox x:Name="FiltroCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
                      PlaceholderText="Filtrar camadas" AutomationProperties.Name="Filtrar camadas" MaxLength="80"/>
@@ -216,7 +216,7 @@
         </Grid>
 
         <!-- Ficha do lote clicado: preenchida pela janela (FichaVisor), com as ações do lote. -->
-        <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="300" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="300" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="10" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="16,0,8,8">
             <StackPanel Spacing="2">
               <TextBlock x:Name="RotuloFichaVisor" x:FieldModifier="internal" Text="Lote selecionado" Style="{StaticResource PmvniPainelRotulo}"/>
@@ -245,26 +245,27 @@
                            Text="Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base."/>
                 <ProgressRing x:Name="ProgressoFichaVisor" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>
               </StackPanel>
-              <StackPanel x:Name="AcoesFichaVisor" x:FieldModifier="internal" Grid.Row="2" Margin="0,12,0,0" Spacing="8" Visibility="Collapsed">
-                <Button x:Name="RelatorioVia" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" local:Brilho.Ativo="False"
-                        AutomationProperties.Name="Abrir o relatório da rua" local:Dicas.Descricao="Mostra o mapa e os dados de mobilidade (SQLink) do trecho selecionado.">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16"/><TextBlock Text="Abrir relatório da rua"/></StackPanel>
-                </Button>
-                <Button x:Name="BotaoRelatorioFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch" local:Brilho.Ativo="False"
-                        AutomationProperties.Name="Abrir o relatório do lote" local:Dicas.Descricao="Mostra os dados cadastrais e territoriais do imóvel.">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16"/><TextBlock Text="Abrir relatório"/></StackPanel>
-                </Button>
-                <Button x:Name="BotaoGoogleFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Ver o lote no Google Maps" local:Dicas.Descricao="Abre a aba Google Maps, com o marcador neste lote.">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><local:IconeMarca Marca="GoogleMaps"/><TextBlock Text="Ver no Google Maps"/></StackPanel>
-                </Button>
-                <Button x:Name="BotaoCopiarFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Copiar as coordenadas do lote" local:Dicas.Descricao="Copia as coordenadas UTM (SIRGAS 2000 / UTM 24S) e a latitude e longitude do lote.">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/><TextBlock Text="Copiar coordenadas"/></StackPanel>
-                </Button>
-              </StackPanel>
             </StackPanel>
           </ScrollViewer>
+          <!-- Nas janelas baixas, DisporPaineisDoVisor move estas ações para o fim do conteúdo rolável. -->
+          <StackPanel x:Name="AcoesFichaVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,12,16,0" Spacing="8" Visibility="Collapsed">
+            <Button x:Name="RelatorioVia" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed" local:Brilho.Ativo="False"
+                    AutomationProperties.Name="Abrir o relatório da rua" local:Dicas.Descricao="Mostra o mapa e os dados de mobilidade (SQLink) do trecho selecionado.">
+              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16"/><TextBlock Text="Abrir relatório da rua"/></StackPanel>
+            </Button>
+            <Button x:Name="BotaoRelatorioFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch" local:Brilho.Ativo="False"
+                    AutomationProperties.Name="Abrir o relatório do lote" local:Dicas.Descricao="Mostra os dados cadastrais e territoriais do imóvel.">
+              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16"/><TextBlock Text="Abrir relatório"/></StackPanel>
+            </Button>
+            <Button x:Name="BotaoGoogleFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Ver o lote no Google Maps" local:Dicas.Descricao="Abre a aba Google Maps, com o marcador neste lote.">
+              <StackPanel Orientation="Horizontal" Spacing="8"><local:IconeMarca Marca="GoogleMaps"/><TextBlock Text="Ver no Google Maps"/></StackPanel>
+            </Button>
+            <Button x:Name="BotaoCopiarFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Copiar as coordenadas do lote" local:Dicas.Descricao="Copia as coordenadas UTM (SIRGAS 2000 / UTM 24S) e a latitude e longitude do lote.">
+              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/><TextBlock Text="Copiar coordenadas"/></StackPanel>
+            </Button>
+          </StackPanel>
         </Grid>
       </Grid>
     </Grid>

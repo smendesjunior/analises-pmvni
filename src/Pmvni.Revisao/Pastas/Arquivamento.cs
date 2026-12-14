@@ -126,11 +126,19 @@ public static class Arquivamento
         }
     }
 
-    static string NomeComSufixo(string nome, int k)
+    /// <summary>O sufixo também conta nos 255 caracteres do componente no Windows. Preserva a extensão
+    /// quando couber e nunca separa o par UTF-16 de um caractere no ponto de corte.</summary>
+    internal static string NomeComSufixo(string nome, int k)
     {
-        if (k <= 1) return nome;
-        var raiz = Path.GetFileNameWithoutExtension(nome);
-        return string.Create(CultureInfo.InvariantCulture, $"{raiz} ({k}){Path.GetExtension(nome)}");
+        const int maximo = 255;
+        if (k <= 1 && nome.Length <= maximo) return nome;
+        var sufixo = k <= 1 ? "" : string.Create(CultureInfo.InvariantCulture, $" ({k})");
+        var extensao = Path.GetExtension(nome);
+        if (extensao.Length == nome.Length || extensao.Length + sufixo.Length > maximo - 2) extensao = "";
+        var corte = Math.Min(nome.Length - extensao.Length, maximo - sufixo.Length - extensao.Length);
+        if (corte > 0 && char.IsHighSurrogate(nome[corte - 1])) corte--;
+        var resultado = nome[..corte] + sufixo + extensao;
+        return resultado.EndsWith('.') || resultado.EndsWith(' ') ? resultado[..^1] + "_" : resultado;
     }
 
     static string? Recusar(string origem)
@@ -195,8 +203,10 @@ public static class Arquivamento
                     continue;
                 }
                 var caminho = Path.Combine(pastaProcesso, relativo);
+                if (Directory.Exists(caminho)) continue;
                 if (File.Exists(caminho))
                 {
+                    if (EhLinkSimbolico(caminho)) continue;
                     var igual = false;
                     try { igual = Sha(caminho) == sha; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     if (igual)
@@ -220,44 +230,42 @@ public static class Arquivamento
     public static IReadOnlyList<ArquivoArquivado> Arquivar(string pastaProcesso, IReadOnlyList<PlanoAnexo> plano, CancellationToken ct)
     {
         var feitos = new List<ArquivoArquivado>();
-        var copiadosNestaRemessa = new Dictionary<string, (string Sha, long Tamanho)>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in plano)
         {
             ct.ThrowIfCancellationRequested();
             if (item.Recusa is not null || item.Relativo is null) continue;
 
-            var destinoPasta = Path.GetDirectoryName(Path.Combine(pastaProcesso, item.Relativo))!;
             var existente = Path.Combine(pastaProcesso, item.Relativo);
-            if (item.JaEstava && (copiadosNestaRemessa.ContainsKey(item.Relativo) || File.Exists(existente)))
-            {
-                // O mesmo conteúdo já está no destino (de antes ou copiado neste mesmo lote): nada a copiar.
-                if (copiadosNestaRemessa.TryGetValue(item.Relativo, out var info))
-                    feitos.Add(new ArquivoArquivado(item.Origem, item.Relativo, info.Sha, info.Tamanho, true) { Categoria = Categoria(item.Destino) });
-                else
-                    feitos.Add(new ArquivoArquivado(item.Origem, item.Relativo, Sha(existente), new FileInfo(existente).Length, true) { Categoria = Categoria(item.Destino) });
-                continue;
-            }
-
+            var destinoPasta = Path.GetDirectoryName(existente)!;
             // O plano pode ser velho: de novo, nada é gravado através de um atalho (junção ou link simbólico) posto no lugar de uma pasta do processo.
             if (LinkNoCaminho(pastaProcesso, Path.GetRelativePath(pastaProcesso, destinoPasta)) is { } link)
                 throw new IOException(string.Format(CultureInfo.InvariantCulture, MsgLinkDestino, link));
+            // Uma das versões pode ter mudado desde a prévia, inclusive em duplicatas da mesma remessa.
+            if (item.JaEstava && File.Exists(existente) && !EhLinkSimbolico(existente))
+            {
+                var sha = Sha(existente);
+                if (sha == Sha(item.Origem))
+                {
+                    feitos.Add(new ArquivoArquivado(item.Origem, item.Relativo, sha, new FileInfo(existente).Length, true) { Categoria = Categoria(item.Destino) });
+                    continue;
+                }
+            }
             Directory.CreateDirectory(destinoPasta);
-            feitos.Add(Copiar(pastaProcesso, item, destinoPasta, copiadosNestaRemessa, ct));
+            feitos.Add(Copiar(pastaProcesso, item, destinoPasta, ct));
         }
         return feitos;
     }
 
-    static ArquivoArquivado Copiar(string pastaProcesso, PlanoAnexo item, string destinoPasta,
-        Dictionary<string, (string Sha, long Tamanho)> copiados, CancellationToken ct)
+    static ArquivoArquivado Copiar(string pastaProcesso, PlanoAnexo item, string destinoPasta, CancellationToken ct)
     {
-        var tmp = Path.Combine(destinoPasta, "." + Guid.NewGuid().ToString("N") + ".tmp");
+        var tmp = ArquivoGerado.Caminho(Path.Combine(destinoPasta, "." + Guid.NewGuid().ToString("N") + ".tmp"));
         try
         {
             string shaOrigem;
             long tamanho;
             DateTime escritaUtc;
             using (var entrada = new FileStream(item.Origem, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var saida = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 File.SetAttributes(tmp, FileAttributes.Hidden);
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -285,22 +293,21 @@ public static class Arquivamento
                 ct.ThrowIfCancellationRequested();
                 var nomeAlvo = k == 1 ? nomePlanejado : NomeComSufixo(nomeOrigem, k);
                 if (k > 1 && nomeAlvo.Equals(nomePlanejado, StringComparison.OrdinalIgnoreCase)) continue;
-                var alvo = Path.Combine(destinoPasta, nomeAlvo);
+                var alvo = ArquivoGerado.Caminho(Path.Combine(destinoPasta, nomeAlvo));
+                if (Directory.Exists(alvo)) continue;
                 try
                 {
-                    File.Move(tmp, ArquivoGerado.Caminho(alvo), overwrite: false);
+                    File.Move(tmp, alvo, overwrite: false);
                     File.SetAttributes(alvo, FileAttributes.Normal);
                     File.SetLastWriteTimeUtc(alvo, escritaUtc);
                     var relativo = Path.GetRelativePath(pastaProcesso, alvo);
-                    copiados[relativo] = (shaOrigem, tamanho);
                     return new ArquivoArquivado(item.Origem, relativo, shaOrigem, tamanho, false) { Categoria = Categoria(item.Destino) };
                 }
                 catch (IOException) when (File.Exists(alvo))
                 {
-                    if (Sha(alvo) == shaOrigem)
+                    if (!EhLinkSimbolico(alvo) && Sha(alvo) == shaOrigem)
                     {
                         var relativo = Path.GetRelativePath(pastaProcesso, alvo);
-                        copiados[relativo] = (shaOrigem, tamanho);
                         return new ArquivoArquivado(item.Origem, relativo, shaOrigem, tamanho, true) { Categoria = Categoria(item.Destino) };
                     }
                 }

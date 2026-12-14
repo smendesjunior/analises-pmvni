@@ -333,7 +333,7 @@ internal static partial class ConferenciaAutomaticaCad
                 var numero = NumeroDaArea(normais[i], tipo.Indice);
                 var ids = linhas[i].Ids.ToList();
                 var texto = linhas[i].Texto;
-                if (numero is null && Vizinho(i) is { } j && !EhRotulo(j) && NumeroDaArea(normais[j], tipo.Indice) is { } abaixo)
+                if (numero is null && RotuloSemMedida(normais[i]) && Vizinho(i) is { } j && !EhRotulo(j) && NumeroDaArea(normais[j], tipo.Indice) is { } abaixo)
                 {
                     numero = abaixo;
                     ids.AddRange(linhas[j].Ids);

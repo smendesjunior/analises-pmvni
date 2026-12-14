@@ -58,7 +58,8 @@ public sealed record PlanoQuebras(int Versao, IReadOnlyList<PosicaoFluxo> Inicio
     public string ParaJson() => JsonSerializer.Serialize(this, Mensagens.Opcoes);
 
     /// <summary>Lê e valida o plano como o <c>lerPlano</c> do paginador: versão suportada, escala finita em [1; 1,5], listas
-    /// presentes, ao menos uma folha, caminhos não vazios de índices ≥ 0 e deslocamento/linha ≥ 0 (ou nulos).</summary>
+    /// presentes, ao menos uma folha, caminhos não vazios de índices ≥ 0, deslocamento/linha ≥ 0 (ou nulos)
+    /// e alturas de figuras positivas e finitas.</summary>
     public static PlanoQuebras DeJson(JsonElement json)
     {
         var p = json.Deserialize<PlanoQuebras>(Mensagens.Opcoes) ?? throw new InvalidDataException("Plano de quebras vazio.");
@@ -74,6 +75,15 @@ public sealed record PlanoQuebras(int Versao, IReadOnlyList<PosicaoFluxo> Inicio
             if (i.Caminho.Length == 0 || i.Caminho.Any(x => x < 0) || i.DeslocamentoTexto < 0 || i.Linha < 0)
                 throw new InvalidDataException($"Plano de quebras inválido: inicioDasFolhas[{n}].");
         }
+        if (p.Figuras is { } figuras)
+        {
+            for (var n = 0; n < figuras.Count; n++)
+            {
+                var f = figuras[n];
+                if (f?.Caminho is not { Length: > 0 } || f.Caminho.Any(x => x < 0) || !double.IsFinite(f.AlturaPx) || f.AlturaPx <= 0)
+                    throw new InvalidDataException($"Plano de quebras inválido: figuras[{n}].");
+            }
+        }
         return p;
     }
 
@@ -82,7 +92,19 @@ public sealed record PlanoQuebras(int Versao, IReadOnlyList<PosicaoFluxo> Inicio
 }
 
 /// <summary>Altura máxima (px CSS) da imagem (.fi img) da figura (.fig) no <see cref="Caminho"/> do fluxo.</summary>
-public sealed record AjusteFigura(int[] Caminho, double AlturaPx);
+public sealed record AjusteFigura(int[] Caminho, double AlturaPx)
+{
+    public bool Equals(AjusteFigura? outra) =>
+        outra is not null && Caminho.AsSpan().SequenceEqual(outra.Caminho) && AlturaPx.Equals(outra.AlturaPx);
+
+    public override int GetHashCode()
+    {
+        var h = new HashCode();
+        foreach (var i in Caminho) h.Add(i);
+        h.Add(AlturaPx);
+        return h.ToHashCode();
+    }
+}
 
 /// <summary>Resposta de <c>compor</c>: o plano, o número de folhas e os data-ref visíveis em cada folha, na ordem.</summary>
 public sealed record ResultadoComposicao(PlanoQuebras Plano, int Folhas, IReadOnlyList<IReadOnlyList<string>> RefsPorFolha);

@@ -124,20 +124,6 @@ public sealed partial class MobilidadePmu
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MalformedLineException)
             { avisos.Add($"Leitura incompleta de SQLink PMU/{nome}.csv."); }
         }
-        foreach (var nome in new[] { "Pesquisa ciclistas", "Pesquisa logistica urbana" })
-        {
-            var caminho = Path.Combine(pasta, "SQLink PMU", nome + ".geojson");
-            if (!File.Exists(caminho)) continue;
-            try
-            {
-                using var arquivo = File.OpenRead(caminho);
-                using var doc = System.Text.Json.JsonDocument.Parse(arquivo);
-                if (doc.RootElement.TryGetProperty("features", out var itens) && itens.ValueKind == System.Text.Json.JsonValueKind.Array)
-                    resultado.Totais[nome + " (pontos no GeoJSON)"] = itens.GetArrayLength();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            { avisos.Add($"Inventário indisponível para {nome}.geojson."); }
-        }
         resultado.CarregarGeometrias(Path.Combine(pasta, "SQLink PMU"), avisos, ct);
         resultado.TemDadosViarios = resultado.feicoes.Any(f => f.Tema is "Via" or "Calçada")
             || resultado.vias.Values.Any(grupo => grupo.Any(r => r.Tabela is "Calcadas" or "Infraestrutura viaria"));

@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         a.BotaoEscolherQgisAlternativa.Click += async (_, _) => await EscolherOrigemAsync(qgis: true, rede: false);
         a.BotaoEscolherAlfrescoRede.Click += async (_, _) => await EscolherOrigemAsync(qgis: false, rede: true);
         a.BotaoEscolherAlfrescoAlternativa.Click += async (_, _) => await EscolherOrigemAsync(qgis: false, rede: false);
-        a.BotaoVerificarQgis.Click += async (_, _) => await VerificarPastaQgisAsync();
+        a.BotaoVerificarQgis.Click += async (_, _) => await ConferirOrigemAsync(true);
         a.BotaoVerificarAlfresco.Click += async (_, _) => await ConferirOrigemAsync(false);
         a.BotaoAbrirQgis.Click += async (_, _) => await ConferirOrigemAsync(true, abrir: true);
         a.BotaoAbrirAlfresco.Click += async (_, _) => await ConferirOrigemAsync(false, abrir: true);
@@ -143,11 +143,14 @@ public sealed partial class MainWindow
     {
         AtualizarComandosDeImoveis();
         var pasta = await PastaQgisEmUsoAsync();
+        if (fechada) return;
         I.TextoPasta.Text = string.IsNullOrWhiteSpace(pasta) ? "A base QGIS está indisponível." : "Fonte de dados: pasta QGIS configurada";
         ToolTipService.SetToolTip(I.TextoPasta, pasta);
         if (string.IsNullOrWhiteSpace(pasta))
         {
-            MostrarVazioImoveis("Confira a pasta prioritária e a alternativa em Ajustes › Pastas e fontes de dados.", configurar: true);
+            const string aviso = "Confira a pasta prioritária e a alternativa em Ajustes › Pastas e fontes de dados.";
+            MostrarVazioImoveis(aviso, configurar: true);
+            if (VisorAtivo) MostrarVazioVisor(aviso, false);
             return;
         }
         if (await CarregarBaseAsync(pasta) is not null) MostrarResultadosOuVazio();
@@ -157,8 +160,19 @@ public sealed partial class MainWindow
     /// <summary>A pasta QGIS da base já lida; só sonda a rede (até 3 s por pasta) quando ainda não há base. 2026-12-03: antes a pasta era
     /// resolvida a cada pesquisa, página e clique, e uma queda da rede relia a base inteira e fechava o relatório aberto, embora a base
     /// em memória servisse. Trocar de pasta continua valendo por "Ler a base de novo" e pelos Ajustes, que invalidam a base.</summary>
-    Task<string?> PastaQgisEmUsoAsync() =>
-        baseImoveis is not null && pastaDaBaseImoveis is { } emUso ? Task.FromResult<string?>(emUso) : ajustes.ResolverPastaQgisAsync();
+    async Task<string?> PastaQgisEmUsoAsync()
+    {
+        // Uma troca de origem enquanto a rede responde invalida também a sondagem anterior.
+        while (!fechada)
+        {
+            if (baseImoveis is not null && pastaDaBaseImoveis is { } emUso) return emUso;
+            var origens = ajustes.PastasQgis;
+            var caminho = await ajustes.ResolverPastaQgisAsync();
+            if (fechada) return null;
+            if (origens == ajustes.PastasQgis) return baseImoveis is null ? caminho : pastaDaBaseImoveis ?? caminho;
+        }
+        return null;
+    }
 
     Task<BaseQgis?> CarregarBaseAsync(string pasta)
     {
@@ -254,6 +268,7 @@ public sealed partial class MainWindow
     /// <summary>A pasta mudou (ou "Ler a base de novo"): cancela leitura e pesquisa em curso e esquece a base, a consulta e os resultados.</summary>
     void InvalidarBaseImoveis()
     {
+        geracaoPesquisaImoveis++;
         CacheBaseQgis.Sessao.Invalidar();
         cancelarBase?.Cancel();
         cancelarBase = null;
@@ -1048,11 +1063,7 @@ public sealed partial class MainWindow
 
     // ---------- Ajustes › Pastas e fontes de dados ----------
 
-    async Task ConfigurarPastaQgisAsync()
-    {
-        await MudarModuloAsync(Modulo.Ajustes);
-        PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Pastas);
-    }
+    Task ConfigurarPastaQgisAsync() => IrParaCategoriaAsync(CategoriasAjustes.Pastas);
 
     void AtualizarAjustesDasBases()
     {
@@ -1088,33 +1099,42 @@ public sealed partial class MainWindow
         }
         if (qgis) InvalidarBaseImoveis();
         AtualizarAjustesDasBases();
-        if (qgis) await VerificarPastaQgisAsync();
-        else await ConferirOrigemAsync(false);
+        await ConferirOrigemAsync(qgis);
     }
 
-    async Task<string?> ConferirOrigemAsync(bool qgis, bool abrir = false)
-    {
-        var pastas = qgis ? ajustes.PastasQgis : ajustes.PastasAlfresco;
-        var caminho = qgis ? await ajustes.ResolverPastaQgisAsync() : await pastas.ResolverAsync();
-        var resultado = qgis ? PaginaDeAjustes.ResultadoQgis : PaginaDeAjustes.ResultadoAlfresco;
-        resultado.Severity = caminho is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
-        resultado.Title = caminho is null ? "As duas pastas estão indisponíveis"
-            : caminho == pastas.Rede ? "Usando a pasta prioritária" : "Usando a pasta alternativa";
-        resultado.Message = caminho ?? "Confira os endereços e o acesso às pastas.";
-        resultado.IsOpen = true;
-        if (abrir && caminho is not null) AbrirPastaDosAjustes(caminho);
-        return caminho;
-    }
+    int verificacaoQgis, verificacaoAlfresco;
 
-    async Task VerificarPastaQgisAsync()
+    async Task ConferirOrigemAsync(bool qgis, bool abrir = false)
     {
-        var pasta = await ConferirOrigemAsync(true);
-        if (pasta is null) return;
         var a = PaginaDeAjustes;
-        a.ProgressoQgis.Visibility = Visibility.Visible;
+        var pedido = qgis ? ++verificacaoQgis : ++verificacaoAlfresco;
+        var pastas = qgis ? ajustes.PastasQgis : ajustes.PastasAlfresco;
+        bool Atual() => !fechada && pedido == (qgis ? verificacaoQgis : verificacaoAlfresco) &&
+            pastas == (qgis ? ajustes.PastasQgis : ajustes.PastasAlfresco);
+        var resultado = qgis ? a.ResultadoQgis : a.ResultadoAlfresco;
+        if (qgis) a.ProgressoQgis.Visibility = Visibility.Visible;
         try
         {
+            var pasta = qgis ? await ajustes.ResolverPastaQgisAsync() : await pastas.ResolverAsync();
+            if (!Atual()) return;
+            resultado.Severity = pasta is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
+            resultado.Title = pasta is null ? "As duas pastas estão indisponíveis"
+                : pasta == pastas.Rede ? "Usando a pasta prioritária" : "Usando a pasta alternativa";
+            resultado.Message = pasta ?? "Confira os endereços e o acesso às pastas.";
+            resultado.IsOpen = true;
+            if (pasta is null) return;
+            if (abrir)
+            {
+                if (!AberturaExterna.AbrirPasta(pasta))
+                {
+                    resultado.Severity = InfoBarSeverity.Warning;
+                    resultado.Title = "O Windows não conseguiu abrir a pasta";
+                }
+                return;
+            }
+            if (!qgis) return;
             var inv = await Task.Run(() => FontesQgis.Verificar(pasta));
+            if (!Atual()) return;
             var avisos = inv.Avisos.Where(x => !x.StartsWith("Camada não encontrada", StringComparison.Ordinal)).Take(6).ToList();
             var texto = pasta + "\n" + FontesQgis.Resumo(inv) + (avisos.Count > 0 ? "\n" + string.Join("\n", avisos) : "");
             if (!inv.Utilizavel) MostrarResultadoQgis(InfoBarSeverity.Warning, "Pasta salva, mas sem fontes QGIS reconhecidas", texto);
@@ -1124,9 +1144,16 @@ public sealed partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            MostrarResultadoQgis(InfoBarSeverity.Error, "A pasta não está acessível", e.Message + " Tente de novo quando ela estiver disponível.");
+            if (!Atual()) return;
+            resultado.Severity = InfoBarSeverity.Error;
+            resultado.Title = "A pasta não está acessível";
+            resultado.Message = e.Message + " Tente de novo quando ela estiver disponível.";
+            resultado.IsOpen = true;
         }
-        finally { a.ProgressoQgis.Visibility = Visibility.Collapsed; }
+        finally
+        {
+            if (qgis && !fechada && pedido == verificacaoQgis) a.ProgressoQgis.Visibility = Visibility.Collapsed;
+        }
     }
 
     void MostrarResultadoQgis(InfoBarSeverity s, string titulo, string mensagem)

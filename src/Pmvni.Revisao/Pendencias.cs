@@ -3,8 +3,8 @@ namespace Pmvni.Revisao;
 /// <summary>"Próximo pendente": o item a olhar em seguida na revisão.</summary>
 public static class Pendencias
 {
-    /// <summary>O id do próximo item incluído, depois de <paramref name="atual"/>, com situação efetiva diferente de ATENDE ou com a
-    /// justificativa faltando; a busca é circular (volta ao primeiro) e pode devolver o próprio <paramref name="atual"/> se for o único.
+    /// <summary>O id do próximo item incluído, depois de <paramref name="atual"/>, com situação efetiva diferente de ATENDE.
+    /// A busca é circular (volta ao primeiro) e pode devolver o próprio <paramref name="atual"/> se for o único.
     /// Sem <paramref name="atual"/> (ou se ele não está entre os incluídos) começa do primeiro. Null se nada estiver pendente.</summary>
     public static string? Proximo(Projeto p, string? atual)
     {

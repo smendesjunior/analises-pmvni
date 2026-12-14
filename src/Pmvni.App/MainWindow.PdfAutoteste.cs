@@ -7,11 +7,43 @@ namespace Pmvni.App;
 
 public sealed partial class MainWindow
 {
+    void ConferirLeituraDoHistoricoPdf()
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-teste-historico-pdf-");
+        var arquivo = Path.Combine(pasta.FullName, "teste.json");
+        var aviso = StatusPdf.Text;
+        try
+        {
+            const string valido = """{"turnos":[{"pergunta":"A","resposta":"B","modelo":"C","data":"2026-01-01T12:00:00Z","conversa":0,"regioes":[{"page":1}],"fontes":[]}]}""";
+            File.WriteAllText(arquivo, valido);
+            if (LerDadosPdf<HistoricoPdf>(arquivo).Turnos.Count != 1)
+                throw new InvalidOperationException("O histórico PDF válido sem nome de referência foi recusado.");
+            foreach (var invalido in new[] {
+                valido.Replace("""{"page":1}""", "{}"),
+                valido.Replace("""{"page":1}""", """{"page":1,"filename":12}"""),
+                valido.Replace("\"fontes\":[]", "\"fontes\":[null]") })
+            {
+                File.WriteAllText(arquivo, invalido);
+                var recuperado = LerDadosPdf<HistoricoPdf>(arquivo);
+                var copia = pasta.GetFiles("teste.json.*.bak").SingleOrDefault();
+                if (recuperado.Turnos.Count != 0 || copia is null || File.ReadAllText(copia.FullName) != invalido)
+                    throw new InvalidOperationException("O histórico PDF incompleto não foi isolado com cópia de segurança.");
+                copia.Delete();
+            }
+        }
+        finally
+        {
+            StatusPdf.Text = aviso;
+            pasta.Delete(recursive: true);
+        }
+    }
+
     // Exercita a ponte, o PDF.js, o recorte e todas as abas no executável empacotado.
     // Só usa o recurso institucional já embutido. Nunca consulta o provedor nem grava histórico.
     async Task ConferirPaginaPdfAsync()
     {
         if (!Autoteste.Ativo) return;
+        ConferirLeituraDoHistoricoPdf();
         foreach (var largura in new[] { 280, 320, 480, 699, 700, 1024, 1366, 1920, 3840 })
         foreach (var preferencia in new[] { 0, 300, 390, 820, 4096 })
         {
@@ -183,6 +215,10 @@ public sealed partial class MainWindow
         consultarModeloPdf=async (_,_,_,_,ct)=>{await Task.Delay(Timeout.Infinite,ct);throw new InvalidOperationException();};
         await ComandoPdfAsync(new("IA","Modelo","Repetir"));
         if(consultaPdf==null)throw new InvalidOperationException("Repetir não iniciou a captura.");
+        var conversaInicial=historicoPdf.Conversa;
+        TrocarConversaPdf(conversaInicial+1);
+        if(historicoPdf.Conversa!=conversaInicial)
+            throw new InvalidOperationException("Foi possível trocar a conversa com uma consulta pendente.");
         await ComandoPdfAsync(new("IA","Modelo","Cancelar"));
         await EsperarResposta();
         if(!StatusPdf.Text.Contains("cancelada") || historicoPdf.Turnos.Count!=total || !EnviarPdf.IsEnabled)
@@ -240,5 +276,27 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("A conversa PDF perdeu alinhamento, seleção, negrito ou o texto original.");
         historicoPdf.Turnos.RemoveAt(historicoPdf.Turnos.Count - 1);
         ExibirConversaPdf();
+
+        // Uma escolha pendente só pode ser aplicada ao documento e à conversa em que começou.
+        var outraConversa=conversaInicial+1;
+        TrocarConversaPdf(outraConversa,nova:true);
+        if(!PodeAplicarEscolhaPdf(historicoPdf,outraConversa) || PodeAplicarEscolhaPdf(new HistoricoPdf {Conversa=outraConversa},outraConversa))
+            throw new InvalidOperationException("O seletor de anexos confundiu documentos distintos.");
+        PedidoPdf.Text=rascunho;
+        documentosPdf["Cadastro"]="teste.pdf";
+        fontesPdf.Add("QGIS");
+        compararModeloPdf="teste";
+        modoPdf="Comparar IAs";
+        alcancePdf="Processo completo";
+        VistaPdf.SelectedIndex=2;
+        TrocarConversaPdf(conversaInicial);
+        if(PodeAplicarEscolhaPdf(historicoPdf,outraConversa) || historicoPdf.Conversa!=conversaInicial ||
+            documentosPdf.Count!=0 || fontesPdf.Count!=0 || compararModeloPdf!=null || modoPdf!="Técnico" ||
+            alcancePdf!="Automático" || VistaPdf.SelectedIndex!=0 || PedidoPdf.Text!=rascunho)
+            throw new InvalidOperationException("Retomar a conversa reutilizou fontes, anexos ou modelo secundário, ou perdeu o rascunho.");
+        alcancePdf="Somente seleção";
+        TrocarConversaPdf(outraConversa);
+        TrocarConversaPdf(conversaInicial);
+        if(alcancePdf!="Somente seleção")throw new InvalidOperationException("Retomar a conversa ampliou a seleção estrita.");
     }
 }

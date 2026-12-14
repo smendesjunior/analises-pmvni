@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pmvni.Agentes;
 using Xunit;
 
@@ -54,6 +55,45 @@ public sealed class MonitorPluginTestes
     }
 
     [Fact]
+    public void Matriz_ignora_grupos_antigos_e_nao_confirma_duplicatas_da_execucao_atual()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-matriz");
+        Plano(pasta, "teste", 15);
+        var arquivo = Path.Combine(pasta, "matriz-evidencias.json");
+        var matriz = JsonNode.Parse(File.ReadAllText(arquivo))!.AsObject();
+        matriz["id_execucao"] = "atual";
+        var grupos = matriz["grupos"]!.AsArray();
+        var atual = grupos[14]!.AsObject();
+        var antigo = atual.DeepClone().AsObject();
+        antigo["id_execucao"] = "anterior";
+        void Conferir(bool completo)
+        {
+            File.WriteAllText(arquivo, matriz.ToJsonString());
+            var monitor = OrquestradorAnalise.LerMonitorChatGpt(pasta);
+            Assert.Equal(completo ? 15 : 14, monitor.GruposConcluidos);
+            Assert.Equal(completo ? 28 : 27, monitor.VerificacoesInformadas);
+            Assert.Equal(completo ? "auditar_relatorio" : "analisar_grupos", monitor.EtapaAtual("analisar_grupos"));
+        }
+
+        grupos.Insert(0, antigo);
+        Conferir(true);
+        grupos.RemoveAt(0);
+        grupos.Add(antigo);
+        Conferir(true);
+        atual["secoes"] = new JsonArray();
+        atual["auditoria"] = "pendente";
+        Conferir(false);
+        antigo["id_execucao"] = "atual";
+        Conferir(false);
+        var resumo = OrquestradorAnalise.ResumoDaRetomada(matriz, "atual");
+        Assert.Contains("13, 14.", resumo);
+        Assert.DoesNotContain("14, 15.", resumo);
+        matriz["id_execucao"] = "anterior";
+        File.WriteAllText(arquivo, matriz.ToJsonString());
+        Assert.Equal(0, OrquestradorAnalise.LerMonitorChatGpt(pasta).VerificacoesInformadas);
+    }
+
+    [Fact]
     public void Auditoria_descarta_duplicatas_reabertos_e_outras_execucoes()
     {
         using var pasta = Ambiente.PastaDeTeste("monitor-auditoria");
@@ -79,6 +119,24 @@ public sealed class MonitorPluginTestes
         var atual = OrquestradorAnalise.LerMonitorChatGpt(pasta, ["b"], inicio.AddMinutes(-1));
         Assert.Equal(new ProgressoAuditoria(1, 1, true), atual.Auditoria);
         Assert.Equal(200d / 3, atual.PercentualDoFluxo(true, false));
+    }
+
+    [Fact]
+    public void Auditoria_nao_certifica_itens_ausentes_ou_ambiguos_no_relatorio()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-auditoria-ids");
+        Plano(pasta, "modelo", 15);
+        File.WriteAllText(Path.Combine(pasta, "dados.json"), """{"itens":[{"id":"a"},{"id":"b"},{"id":"b"},{}]}""");
+        File.WriteAllText(Path.Combine(pasta, "auditoria-final.json"), """
+            {"id_execucao":"atual","situacao":"concluida","itens":[
+              {"id":"a","auditado":true,"evidencia":"Folha A"},
+              {"id":"b","auditado":true,"evidencia":"Folha B"},
+              {"id":"c","auditado":true,"evidencia":"Folha C"}
+            ]}
+            """);
+        Assert.Equal(new ProgressoAuditoria(1, 4, false), OrquestradorAnalise.LerMonitorChatGpt(pasta).Auditoria);
+        Assert.Equal(new ProgressoAuditoria(0, 2, false), OrquestradorAnalise.LerMonitorChatGpt(pasta, ["b", "c"]).Auditoria);
+        Assert.Equal(new ProgressoAuditoria(1, 1, true), OrquestradorAnalise.LerMonitorChatGpt(pasta, ["a"]).Auditoria);
     }
 
     [Fact]

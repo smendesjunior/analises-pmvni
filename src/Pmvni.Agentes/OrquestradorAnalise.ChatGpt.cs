@@ -499,8 +499,8 @@ public sealed partial class OrquestradorAnalise
     internal static string ResumoDaRetomada(JsonObject? matriz, string idExecucao)
     {
         if (matriz?["id_execucao"]?.ToString() != idExecucao || matriz["grupos"] is not JsonArray grupos) return "";
-        var registrados = grupos.OfType<JsonObject>().Where(g => g["id_execucao"]?.ToString() == idExecucao &&
-            g["auditoria"]?.ToString() == "conferida").Select(g => g["id"]);
+        var registrados = GruposUnicosDaExecucao(grupos, idExecucao).Values
+            .Where(g => g["auditoria"]?.ToString() == "conferida").Select(g => g["id"]);
         var reabertos = (matriz["auditoria_reaberta"] as JsonObject)?["grupos"] as JsonArray;
         static string Numeros(IEnumerable<JsonNode?> ids) => string.Join(", ", ids.OfType<JsonValue>()
             .Select(id => id.TryGetValue<int>(out var n) ? n : 0).Where(n => n is >= 1 and <= 15).Distinct().Order());
@@ -622,6 +622,21 @@ public sealed partial class OrquestradorAnalise
         finally { File.Delete(temporario); }
     }
 
+    internal static bool ConferenciaCobreTodosOsGrupos(JsonObject? conferencia, string idExecucao)
+    {
+        if (string.IsNullOrWhiteSpace(idExecucao) || conferencia?["grupos"] is not JsonArray { Count: 15 } grupos ||
+            (conferencia["auditoria"] as JsonObject)?["id_execucao"]?.ToString() != idExecucao)
+            return false;
+
+        var vistos = new HashSet<int>();
+        foreach (var grupo in grupos)
+            if (grupo is not JsonObject g || g["id_execucao"]?.ToString() != idExecucao ||
+                g["id"] is not JsonValue id || !id.TryGetValue<int>(out var numero) ||
+                numero is < 1 or > 15 || !vistos.Add(numero))
+                return false;
+        return true;
+    }
+
     // C1 (29/11/2026): só bloqueia (e pede nova tentativa) o que impede de abrir o relatório: pacote ilegível, modelo incompatível,
     // processo claramente errado na capa, ou um relatório que não renderiza no modelo. O resto o Editor aceita e registra no campo
     // conferir do item afetado para a janela de revisão, com o aviso também no manifesto (rastreio).
@@ -646,9 +661,7 @@ public sealed partial class OrquestradorAnalise
         }
         if (avisoEtapa is not null) Obs(avisoEtapa);
         if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
-        if (conferenciaAtual?["grupos"] is not JsonArray { Count: 15 } gruposAtuais ||
-            gruposAtuais.Any(g => (g as JsonObject)?["id_execucao"]?.ToString() != idExecucao) ||
-            (conferenciaAtual["auditoria"] as JsonObject)?["id_execucao"]?.ToString() != idExecucao)
+        if (!ConferenciaCobreTodosOsGrupos(conferenciaAtual, idExecucao))
             Obs("a auditoria integral desta análise não ficou confirmada para todos os grupos");
         var perfilGrafico = LerPerfilGrafico(plugin);
         foreach (var motivo in ConferirVistasGraficas(conteudo, conferenciaAtual ?? new JsonObject(), pasta, perfilGrafico, claude))
@@ -733,9 +746,9 @@ public sealed partial class OrquestradorAnalise
 
     internal const string SemContaClaude = "Entre no Claude Code com sua conta Claude e tente novamente. Esta análise usa a cota da conta Claude.";
 
-    static async Task<bool> ContaClaudeConfirmadaAsync(string executavel, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
+    internal static async Task<bool> ContaClaudeConfirmadaAsync(string executavel, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
     {
-        var r = await ExecucaoProcesso.RodarAsync(executavel, ["auth", "status", "--json"], pasta, ambiente, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
+        var r = await ExecucaoProcesso.RodarSeparadoAsync(executavel, ["auth", "status", "--json"], pasta, ambiente, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
         if (r.Codigo != 0) return false;
         try
         {
@@ -816,7 +829,7 @@ public sealed partial class OrquestradorAnalise
     {
         var script = Path.Combine(pecas.SkillDoPlugin(provedor)!, "scripts", "resolver-kit.mjs");
         IReadOnlyList<string> args = string.IsNullOrWhiteSpace(pastaKit) ? [script] : [script, "--kit", pastaKit];
-        var resolucao = await ExecucaoProcesso.RodarAsync(pecas.Node!, args, Path.GetDirectoryName(script)!,
+        var resolucao = await ExecucaoProcesso.RodarSeparadoAsync(pecas.Node!, args, Path.GetDirectoryName(script)!,
             env => { ambiente?.Invoke(env); env.Remove("PMVNI_KIT_ROOT"); }, TimeSpan.FromSeconds(35), ct).ConfigureAwait(false);
         if (resolucao.Codigo is not (0 or 1) || string.IsNullOrWhiteSpace(resolucao.Saida))
             throw new InvalidDataException("O kit PMVNI não pôde ser consultado. Confira a pasta do kit em Configurações.");
@@ -847,7 +860,7 @@ public sealed partial class OrquestradorAnalise
         finally { File.Delete(temporario); }
     }
 
-    static bool MatrizConfirmaGrupo(JsonArray grupos, GrupoChatGpt esperado) => grupos.OfType<JsonObject>().Count(grupo =>
+    static bool MatrizConfirmaGrupo(JsonObject grupo, GrupoChatGpt esperado) =>
             grupo["id"] is JsonValue id && id.TryGetValue<int>(out var numero) && numero == esperado.Id &&
             grupo["modelo"]?.ToString() == esperado.Modelo && grupo["esforco"]?.ToString() == esperado.Esforco &&
             grupo["auditoria"]?.ToString() == "conferida" && grupo["secoes"] is JsonArray secoes &&
@@ -855,7 +868,7 @@ public sealed partial class OrquestradorAnalise
             esperado.Secoes.All(codigo => secoes.OfType<JsonObject>().Count(secao =>
                 secao["numero"] is JsonValue n && n.TryGetValue<int>(out var valor) && valor == codigo &&
                 secao["estado"]?.ToString() is "ANALISADO" or "NÃO APLICÁVEL" or "NÃO VERIFICÁVEL" &&
-                !string.IsNullOrWhiteSpace(secao["evidencia"]?.ToString())) == 1)) == 1;
+                !string.IsNullOrWhiteSpace(secao["evidencia"]?.ToString())) == 1);
 
     static string RaizDosAnexos(PedidoExecucao pe)
     {
@@ -1199,24 +1212,23 @@ public sealed partial class OrquestradorAnalise
             if (!MapaDoRelatorio.NotaGerada(linha) && !dados.Any(d => d?["rotulo"]?.ToString() == linha["rotulo"]?.ToString() && d?["valor"]?.ToString() == linha["valor"]?.ToString()))
                 dados.Add(linha.DeepClone());
         loc["dados"] = dados;
-        // 2026-12-07 (usuário): as edificações existentes do lote (blocos da base com a inscrição e o cadastro de cada um, e os totais);
-        // a edificação do BCI que a análise registrou em edificacoes.bci fica.
-        var bciDaAnalise = (loc["edificacoes"] as JsonObject)?["bci"]?.DeepClone();
-        if (mapa.QuadroEdificacoes is { } quadro)
-        {
-            var linhas = new JsonArray();
-            foreach (var l in quadro.Linhas)
-                linhas.Add(new JsonObject { ["numero"] = l.Numero, ["inscricao"] = l.Inscricao, ["cadastro"] = l.Cadastro,
-                    ["area_unidade"] = l.AreaUnidade, ["projecao"] = l.Projecao, ["esta"] = l.Consultada });
-            loc["edificacoes"] = new JsonObject { ["linhas"] = linhas, ["total"] = quadro.Total,
-                ["total_area_unidades"] = quadro.TotalAreaUnidades, ["total_projecao"] = quadro.TotalProjecao, ["bci"] = bciDaAnalise };
-        }
-        else if (bciDaAnalise is null) loc.Remove("edificacoes");
-        else loc["edificacoes"] = new JsonObject { ["bci"] = bciDaAnalise };
+        MapaDoRelatorio.AplicarEdificacoes(loc, QuadroDoMapa(mapa.QuadroEdificacoes));
         var fontesMapa = $"Base municipal: {string.Join(", ", mapa.Camadas)}. {MapaLocalizacao.Crs}.";
         var fonteAnterior = loc["fonte"]?.ToString() ?? "";
         if (!fonteAnterior.Contains(fontesMapa, StringComparison.Ordinal))
             loc["fonte"] = (fonteAnterior + " " + fontesMapa).Trim();
+    }
+
+    /// <summary>Linhas e totais da base no formato usado tanto na importação como na atualização pela janela do mapa.</summary>
+    public static JsonObject? QuadroDoMapa(QuadroEdificacoes? quadro)
+    {
+        if (quadro is null) return null;
+        var linhas = new JsonArray();
+        foreach (var l in quadro.Linhas)
+            linhas.Add(new JsonObject { ["numero"] = l.Numero, ["inscricao"] = l.Inscricao, ["cadastro"] = l.Cadastro,
+                ["area_unidade"] = l.AreaUnidade, ["projecao"] = l.Projecao, ["esta"] = l.Consultada });
+        return new JsonObject { ["linhas"] = linhas, ["total"] = quadro.Total,
+            ["total_area_unidades"] = quadro.TotalAreaUnidades, ["total_projecao"] = quadro.TotalProjecao };
     }
 
     /// <summary>O gerador do mapa nativo para a abertura de um pacote (<see cref="Pacote.Ler"/>, 29/11/2026): a base QGIS dos Ajustes

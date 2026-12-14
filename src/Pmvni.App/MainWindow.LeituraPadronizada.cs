@@ -47,6 +47,7 @@ public sealed partial class MainWindow
         }
     }
     readonly List<TrechoLei> blocosDoLeitor = [];
+    List<(TrechoLei Alvo, int Inicio, int Tamanho, int Pagina, int UltimaPagina)> ocorrenciasLeitor = [];
     RichTextBlock? documentoLei;
     TrechoLei? trechoAtivo;
     string buscaLeitor = "";
@@ -81,8 +82,10 @@ public sealed partial class MainWindow
     ProcuraLei BuscarNaLeitura(string termo, int passo, int pagina, bool navegar = true)
     {
         var chave = Pmvni.Legislacao.TextoPesquisa.Normalizar(termo);
-        var ocorrencias = new List<(TrechoLei Alvo, int Inicio, int Tamanho, int Pagina, int UltimaPagina)>();
-        if (chave.Length > 0)
+        // F3 e Shift+F3 só movem o destaque entre os resultados da mesma leitura.
+        if (chave != buscaLeitor || chave.Length == 0) ocorrenciasLeitor = [];
+        var ocorrencias = ocorrenciasLeitor;
+        if (chave.Length > 0 && ocorrencias.Count == 0)
         {
             foreach (var trecho in blocosDoLeitor)
             {
@@ -195,6 +198,7 @@ public sealed partial class MainWindow
         documentoLei = null;
         LimparRealce();
         blocosDoLeitor.Clear();
+        ocorrenciasLeitor = [];
         topicosLei.Clear();
         resumosNaTela.Clear();
         AtualizarTopicosNaLista();
@@ -214,18 +218,23 @@ public sealed partial class MainWindow
         t.Children.Clear();
         LimparRealce();
         blocosDoLeitor.Clear();
+        ocorrenciasLeitor = [];
         topicosLei.Clear();
         resumosNaTela.Clear();
         t.Children.Add(CabecalhoDaFolha());
         // Selos de cima: a esfera, o aviso de que é a leitura do texto do PDF e o andamento das imagens.
-        var selos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 6) };
+        var selos = new PainelQuebra { Espaco = 8, EspacoLinhas = 6, CentrarNaLinha = true, Margin = new Thickness(0, 0, 0, 6) };
         selos.Children.Add(Selo(Esferas.Rotulo(anexo.Esfera)));
         selos.Children.Add(Selo("Leitura padronizada do texto do PDF"));
         if (estado == EstadoFiguras.Preparando)
         {
-            var andamento = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var andamento = new Grid { ColumnSpacing = 8 };
+            andamento.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            andamento.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             andamento.Children.Add(new ProgressRing { IsActive = true, Width = 14, Height = 14 });
-            andamento.Children.Add(CartoesDePainel.Apoio("Preparando as imagens do PDF…"));
+            var aviso = CartoesDePainel.Apoio("Preparando as imagens do PDF…");
+            Grid.SetColumn(aviso, 1);
+            andamento.Children.Add(aviso);
             selos.Children.Add(new Border { Style = EstiloLeitura("PmvniSeloNeutro"), Padding = new Thickness(12, 4, 14, 5), Child = andamento });
         }
         if (estado == EstadoFiguras.Falharam)
@@ -259,7 +268,7 @@ public sealed partial class MainWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             var linha = new Grid { ColumnSpacing = 8 };
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 52 });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(resumo, 1);
             linha.Children.Add(rotulo);
@@ -278,7 +287,7 @@ public sealed partial class MainWindow
         }
         var botao = new Button
         {
-            Content = conteudo, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+            Content = conteudo, Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(6 + recuo, 3, 6, 3), Margin = new Thickness(0, b.Tipo == TipoBlocoLei.Artigo ? 0 : 4, 0, 0),
             Style = EstiloLeitura("PmvniBarraButtonStyle"),
         };
@@ -306,22 +315,15 @@ public sealed partial class MainWindow
 
     static FrameworkElement CabecalhoDaFolha()
     {
-        var topo = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 0, 0, 10) };
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        // Correção 2026-11-16: as leis não levam o brasão de Venda Nova (nem a linha que o separava).
-        var textos = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 2 };
+        var textos = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Spacing = 2, Margin = new Thickness(0, 0, 0, 10) };
         textos.Children.Add(new TextBlock
         {
             Text = Pmvni.Composicao.Kit.Cabecalho.OrgaoPadrao, Style = EstiloLeitura("PmvniAjusteTitulo"), TextAlignment = TextAlignment.Right,
         });
         textos.Children.Add(new TextBlock
         {
-            Text = "Leitura padronizada da legislação", Style = EstiloLeitura("PmvniSecondaryTextStyle"), TextAlignment = TextAlignment.Right,
+            Text = "Leitura padronizada da legislação", Style = EstiloLeitura("PmvniSecondaryTextStyle"), TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap,
         });
-        Grid.SetColumn(textos, 2);
-        topo.Children.Add(textos);
         var faixas = new Grid { Height = 4 };
         foreach (var (peso, estilo) in new[] { (48, "PmvniDivisoriaVerticalStyle"), (28, "PmvniSeloSucesso"), (24, "PmvniSeloAtencao") })
         {
@@ -330,7 +332,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(r, faixas.ColumnDefinitions.Count - 1);
             faixas.Children.Add(r);
         }
-        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { topo, faixas } };
+        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { textos, faixas } };
     }
 
     static BitmapImage ImagemDe(Stream origem)
@@ -397,7 +399,7 @@ public sealed partial class MainWindow
     void AtualizarSelecaoDaLei()
     {
         var tem = NaLeituraPadronizada
-            ? documentoLei is { } texto && texto.SelectionStart.Offset != texto.SelectionEnd.Offset
+            ? IntervalosDaLei().Any(i => !blocosDoLeitor[i.Bloco].Texto.AsSpan(i.De, i.Ate - i.De).IsWhiteSpace())
             : selecaoPdfDaLei;
         if (tem == selecaoNaLei) return;
         selecaoNaLei = tem;
@@ -410,11 +412,18 @@ public sealed partial class MainWindow
         var inicio = texto.SelectionStart.Offset;
         var fim = texto.SelectionEnd.Offset;
         if (inicio == fim) yield break;
-        for (int i = 0; i < blocosDoLeitor.Count; i++)
+        // A seleção muda a cada movimento do ponteiro. Pule os artigos anteriores ao início.
+        int primeiro = 0, limite = blocosDoLeitor.Count;
+        while (primeiro < limite)
+        {
+            int meio = primeiro + (limite - primeiro) / 2;
+            if (blocosDoLeitor[meio].Paragrafo.ContentEnd.Offset <= inicio) primeiro = meio + 1;
+            else limite = meio;
+        }
+        for (int i = primeiro; i < blocosDoLeitor.Count; i++)
         {
             var trecho = blocosDoLeitor[i];
             if (trecho.Paragrafo.ContentStart.Offset >= fim) break;
-            if (trecho.Paragrafo.ContentEnd.Offset <= inicio) continue;
             int de = trecho.Indice(inicio), ate = trecho.Indice(fim);
             if (ate > de) yield return (i, de, ate);
         }
@@ -555,7 +564,9 @@ public sealed partial class MainWindow
         };
         Dicas.Aplicar(lapis, "Escrever o resumo", "Troca o resumo automático deste artigo por um escrito por você.");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(lapis, "Escrever o resumo do " + b.Rotulo);
-        lapis.Flyout = FlyoutDoResumo(anexo, b);
+        // Leis longas podem ter centenas de artigos. Monte o editor apenas no primeiro uso.
+        Flyout? editor = null;
+        lapis.Click += (_, _) => (editor ??= FlyoutDoResumo(anexo, b)).ShowAt(lapis);
         Grid.SetColumn(lapis, 1);
         topo.Children.Add(lapis);
         resumosNaTela[b.Chave] = (resumo, resumo, b.Resumo);
@@ -599,7 +610,7 @@ public sealed partial class MainWindow
         };
         var flyout = new Flyout
         {
-            Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { salvar, automatico } } } },
+            Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new PainelQuebra { Espaco = 8, Children = { salvar, automatico } } } },
         };
         flyout.Opening += (_, _) =>
         {
@@ -611,14 +622,19 @@ public sealed partial class MainWindow
         async void Gravar(string? texto)
         {
             flyout.Hide();
-            var t = (texto ?? "").Trim();
+            var t = System.Text.RegularExpressions.Regex.Replace(texto ?? "", @"\s+", " ").Trim();
             if (t == b.Resumo) t = ""; // igual ao automático: não precisa guardar
             try
             {
-                await Task.Run(() => legislacao.Acervo.DefinirResumo(anexo.Id, b.Chave, t));
-                if (t.Length == 0) resumosEditados.Remove(b.Chave);
-                else resumosEditados[b.Chave] = t.Length > AcervoLegislacao.MaximoResumo ? t[..AcervoLegislacao.MaximoResumo].TrimEnd() : t;
-                AplicarResumo(b.Chave);
+                await NaFilaAsync(async () =>
+                {
+                    await Task.Run(() => legislacao.Acervo.DefinirResumo(anexo.Id, b.Chave, t));
+                    // A mesma chave (por exemplo, "Art. 1º") pode existir na próxima lei aberta.
+                    if (fechada || leiAberta is not { } atual || atual.Id != anexo.Id || atual.Sha256 != anexo.Sha256) return;
+                    if (t.Length == 0) resumosEditados.Remove(b.Chave);
+                    else resumosEditados[b.Chave] = t.Length > AcervoLegislacao.MaximoResumo ? t[..AcervoLegislacao.MaximoResumo].TrimEnd() : t;
+                    AplicarResumo(b.Chave);
+                });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException or ArgumentException)
             {

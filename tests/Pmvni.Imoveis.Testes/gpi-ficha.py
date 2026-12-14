@@ -54,6 +54,52 @@ with sync_playwright() as p:
     assert not op()
     assert not op("fecharFicha")["ok"], "Duas fichas não autorizam escolher uma delas"
 
+    vizinho = """<aside>
+        <input tid="Pessoa.nome" value="OUTRO CONTRIBUINTE">
+        <a role="tab" onclick="this.remove()">Ficha do Contribuinte</a>
+        <div><label>9.1 - VIZINHO</label><input value="OUTRO IMÓVEL"></div>
+    </aside>"""
+    page.set_content(vizinho + html)
+    assert "Pessoa.nome" not in op()["cabecalho"]
+    assert page.locator("aside a").count() == 1, "O link fora da ficha não deve ser clicado"
+    assert op(aba="9 - TERRENO")["campos"] == {"9.25 - OCUPAÇÃO": "CONSTRUÍDO"}
+    page.set_content(vizinho + html.replace("9.25 - OCUPAÇÃO", "8.25 - OCUPAÇÃO"))
+    op()
+    assert not op(aba="9 - TERRENO"), "Rótulo externo não indica que a aba carregou"
+    page.set_content(html.replace("</main>", '<a role="tab">Ficha do Contribuinte</a></main>'))
+    assert not op(), "Não escolha entre dois links da ficha"
+    page.set_content(vizinho + """<main>
+        <header>
+            <input tid="TrbContribuinteCadastro.inscricaoMunicipal" value="01.01.111.1111.001" readonly>
+            <a role="tab">9 - TERRENO</a>
+        </header>
+        <section><label>9.25 - OCUPAÇÃO</label><input value="CONSTRUÍDO"></section>
+    </main>""")
+    assert op(aba="9 - TERRENO")["campos"] == {"9.25 - OCUPAÇÃO": "CONSTRUÍDO"}
+    print("OK - links e campos restritos à ficha consultada")
+
+    # A atualização da aba só termina quando o teste libera a resposta.
+    for pedido in ({}, {"tentativa": "primeira"}):
+        page.set_content(html.replace("9.25 - OCUPAÇÃO", "8.25 - OCUPAÇÃO"))
+        op()
+        page.evaluate("""() => {
+            window.cliques = 0;
+            document.querySelector('#detalhes a').onclick = () => {
+                window.cliques++;
+                new Promise(resolve => window.liberar = resolve).then(() => {
+                    document.querySelector('#detalhes label').textContent = '9.25 - OCUPAÇÃO';
+                });
+            };
+        }""")
+        for _ in range(5):
+            assert not op(aba="9 - TERRENO", **pedido)
+        assert page.evaluate("() => cliques") == 1, "A consulta de andamento não deve reiniciar a carga"
+        assert not op(aba="9 - TERRENO", tentativa="segunda")
+        assert page.evaluate("() => cliques") == 2, "A segunda tentativa deve poder abrir a aba"
+        page.evaluate("() => liberar()")
+        assert op(aba="9 - TERRENO", tentativa="segunda")["campos"] == {"9.25 - OCUPAÇÃO": "CONSTRUÍDO"}
+    print("OK - aba lenta abre uma vez por tentativa")
+
     # O fechamento precisa funcionar ao sair da aba numerada, ainda que haja outro "Fechar"
     # na janela. A folha simulada contém também uma grade de pesquisa pronta na volta.
     fora = '<button id="outro" onclick="this.remove()">Fechar</button>'

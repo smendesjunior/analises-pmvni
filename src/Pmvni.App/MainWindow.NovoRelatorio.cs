@@ -57,7 +57,9 @@ public sealed partial class MainWindow
     List<AnexoNovo> anexosNR = [];
     readonly Dictionary<string, List<AnexoNovo>> rascunhosAnexos = new(StringComparer.OrdinalIgnoreCase);
     bool importandoAnexos, iniciandoAnalise;
-    bool FormularioOcupado => importandoAnexos || iniciandoAnalise || partindoNR;
+    int carregamentosProcessosNR, leiturasDestinoNR;
+    bool SelecaoProcessoBloqueada => importandoAnexos || iniciandoAnalise || partindoNR || carregamentosProcessosNR > 0;
+    bool FormularioOcupado => SelecaoProcessoBloqueada || leiturasDestinoNR > 0;
     readonly List<string> recusasNR = [];
     /// <summary>A pasta temporária desta janela onde os compactados anexados são abertos (apagada ao fechar; sobras de mais de 1 dia, ao abrir outro).</summary>
     string? pastaCompactadosNR;
@@ -137,20 +139,23 @@ public sealed partial class MainWindow
         };
         n.CaixaFiltro.TextChanged += (_, e) =>
         {
-            PreencherProcessosNR();
-            n.CaixaFiltro.IsSuggestionListOpen = e.Reason == AutoSuggestionBoxTextChangeReason.UserInput
+            if (SelecaoProcessoBloqueada) return;
+            var digitando = e.Reason == AutoSuggestionBoxTextChangeReason.UserInput;
+            PreencherProcessosNR(processoNR, digitando);
+            n.CaixaFiltro.IsSuggestionListOpen = digitando
                 && n.CaixaFiltro.ItemsSource is SugestaoProcesso[] { Length: > 0 } && n.CaixaFiltro.Text.Trim().Length > 0;
         };
         n.CaixaFiltro.QuerySubmitted += async (_, e) =>
         {
-            if (e.ChosenSuggestion is SugestaoProcesso selecionada)
-                await TentarAsync(() => EscolherProcessoNovoRelatorioAsync(selecionada.Processo));
+            if (!SelecaoProcessoBloqueada && e.ChosenSuggestion is SugestaoProcesso selecionada && Mesmo(selecionada.Processo) is { } p)
+                await TentarAsync(() => EscolherProcessoNovoRelatorioAsync(p));
         };
         n.CaixaProcesso.SelectionChanged += (_, _) =>
         {
-            if (!preenchendoNR && n.CaixaProcesso.SelectedItem is ComboBoxItem { Tag: Processo p }) _ = TentarAsync(() => EscolherProcessoNovoRelatorioAsync(p));
+            if (!preenchendoNR && !SelecaoProcessoBloqueada && n.CaixaProcesso.SelectedItem is ComboBoxItem { Tag: Processo p })
+                _ = TentarAsync(() => EscolherProcessoNovoRelatorioAsync(p));
         };
-        n.BotaoCriarProcesso.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await CriarProcessoNaVezAsync()));
+        n.BotaoCriarProcesso.Click += async (_, _) => await DuranteCargaDeProcessosNRAsync(() => NaFilaAsync(() => TentarAsync(CriarProcessoNaVezAsync)));
         MontarCategoriasDeAnexos();
         n.CaixaPedido.BeforeTextChanging += (_, e) =>
         {
@@ -251,13 +256,20 @@ public sealed partial class MainWindow
         AtualizarPaginasDeRelatorios();
         RegistrarPaginaVisitada();
         AtualizarComandos();
+        // Ao voltar, mantenha o destino da importação e o acesso ao botão de cancelamento.
+        if (importandoAnexos)
+        {
+            MostrarFormularioNR();
+            MostrarMensagem(InfoBarSeverity.Informational, "Importação em andamento", "Aguarde a importação dos anexos antes de trocar de processo.");
+            return true;
+        }
         // Com execução em andamento, a página abre na vista dela (a do processo sugerido, se houver; senão a mais antiga).
         var emCurso = sessaoNR.Execucoes.Where(e => !e.Abandonada).ToList();
         if (execucaoMostrada is null && emCurso.Count > 0) MostrarExecucaoNR(emCurso[0]);
         else if (execucaoMostrada is null) NR.MostrarExecucao(false);
         // Ajustes › Inteligência artificial › Pedido padrão: o texto que já vem na caixa (só se ela estiver vazia; nada digitado se perde).
         MostrarPedidoDoProcesso(processoNR?.Pasta);
-        tarefaListaNR = CarregarProcessosNRAsync(origem, selecionado, aberto);
+        tarefaListaNR = DuranteCargaDeProcessosNRAsync(() => CarregarProcessosNRAsync(origem, selecionado, aberto));
         await tarefaListaNR;
         await LerPecasAsync();
         AtualizarBotoesNR();
@@ -292,6 +304,21 @@ public sealed partial class MainWindow
 
     // ---------- processo ----------
 
+    async Task DuranteCargaDeProcessosNRAsync(Func<Task> carregar)
+    {
+        carregamentosProcessosNR++;
+        try
+        {
+            AtualizarBotoesNR();
+            await carregar();
+        }
+        finally
+        {
+            carregamentosProcessosNR--;
+            AtualizarBotoesNR();
+        }
+    }
+
     async Task CarregarProcessosNRAsync(Modulo origem, Processo? selecionado, string? aberto)
     {
         var raiz = ajustes.PastaProcessosEfetiva;
@@ -305,21 +332,24 @@ public sealed partial class MainWindow
         if (fechada) return;
         processosNR = lista;
         var sugerido = FluxoNovoRelatorio.Sugerir(origem, selecionado, aberto, lista);
-        var escolher = Mesmo(sugerido) ?? Mesmo(processoNR);
+        // Se a pasta indicada por Processos sumiu, não reutilize o rascunho de outra pasta.
+        var escolher = Mesmo(sugerido ?? processoNR);
         PreencherProcessosNR(escolher);
+        await EscolherProcessoNovoRelatorioAsync(escolher);
+        if (fechada) return;
         if (lista.Count == 0)
             MostrarMensagem(InfoBarSeverity.Informational, "Nenhum processo", "Nenhum processo foi encontrado na pasta de processos (" + raiz + "). Use Criar processo….");
-        await EscolherProcessoNovoRelatorioAsync(escolher);
+        else if (sugerido is not null && escolher is null)
+            MostrarMensagem(InfoBarSeverity.Warning, "Processo indisponível", "O processo selecionado não está mais na lista. Escolha o processo novamente.");
     }
 
     /// <summary>O processo da lista lida com a mesma pasta (a lista de Processos é de outra leitura).</summary>
     Processo? Mesmo(Processo? p) =>
         p is null ? null : processosNR.FirstOrDefault(x => string.Equals(Path.GetFullPath(x.Pasta), Path.GetFullPath(p.Pasta), StringComparison.OrdinalIgnoreCase));
 
-    void PreencherProcessosNR(Processo? escolher = null)
+    void PreencherProcessosNR(Processo? escolher, bool digitando = false)
     {
         if (fechada) return;
-        escolher ??= processoNR;
         var n = NR;
         // 1.0.0: filtro por número, ano e requerente (Processos.Filtrar), com o resultado à vista. O processo escolhido fica sempre na lista,
         // mesmo fora do filtro (marcado), porque o Analisar parte para ele; limpar o filtro devolve a lista inteira.
@@ -339,11 +369,12 @@ public sealed partial class MainWindow
                         + (fora ? "  (escolhido)" : ""),
                     Tag = processo,
                 });
-            n.CaixaProcesso.SelectedItem = n.CaixaProcesso.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is Processo p && escolher is not null && p.Pasta == escolher.Pasta);
+            n.CaixaProcesso.SelectedItem = n.CaixaProcesso.Items.OfType<ComboBoxItem>().FirstOrDefault(i =>
+                i.Tag is Processo p && escolher is not null && string.Equals(p.Pasta, escolher.Pasta, StringComparison.OrdinalIgnoreCase));
         }
         finally { preenchendoNR = false; }
         // Um único processo achado pelo filtro e nenhum escolhido: passa a ser o escolhido, como se clicado na lista.
-        if (unico is not null && n.CaixaFiltro.FocusState != FocusState.Unfocused)
+        if (digitando && unico is not null && n.CaixaFiltro.FocusState != FocusState.Unfocused)
             n.CaixaProcesso.SelectedItem = n.CaixaProcesso.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ReferenceEquals(i.Tag, unico));
     }
 
@@ -371,19 +402,29 @@ public sealed partial class MainWindow
         NR.TextoPastaProcesso.Text = p?.Pasta ?? "";
         NR.TextoPastaProcesso.Visibility = string.IsNullOrEmpty(NR.TextoPastaProcesso.Text) ? Visibility.Collapsed : Visibility.Visible;
         var mostrado = (NR.CaixaProcesso.SelectedItem as ComboBoxItem)?.Tag as Processo;
-        if (p is not null && mostrado?.Pasta != p.Pasta) PreencherProcessosNR(p);
+        if (p is not null && !string.Equals(mostrado?.Pasta, p.Pasta, StringComparison.OrdinalIgnoreCase)) PreencherProcessosNR(p);
         else if (p is null && mostrado is not null) NR.CaixaProcesso.SelectedItem = null;
         if (p is not null)
         {
-            var (padrao, revisao) = await Task.Run(() => (Arquivamento.Padrao(p.Pasta), Arquivamento.RevisaoAtual(p.Pasta)));
-            if (!ReferenceEquals(processoNR, p)) return;
-            foreach (var a in anexosNR)
+            // A pesquisa deve manter o foco se o usuário continuar digitando enquanto a pasta é lida.
+            leiturasDestinoNR++;
+            try
             {
-                if (!a.Escolhido) a.Destino = padrao;
-                if (a.Destino == DestinoAnexo.ReapresentacaoAtual && revisao is null) a.Destino = DestinoAnexo.ReapresentacaoNova;
+                AtualizarBotoesNR();
+                var (padrao, revisao) = await Task.Run(() => (Arquivamento.Padrao(p.Pasta), Arquivamento.RevisaoAtual(p.Pasta)));
+                if (fechada || !ReferenceEquals(processoNR, p)) return;
+                foreach (var a in anexosNR)
+                {
+                    if (!a.Escolhido) a.Destino = padrao;
+                    if (a.Destino == DestinoAnexo.ReapresentacaoAtual && revisao is null) a.Destino = DestinoAnexo.ReapresentacaoNova;
+                }
+            }
+            finally
+            {
+                leiturasDestinoNR--;
+                AtualizarBotoesNR();
             }
         }
-        AtualizarBotoesNR();
         await AtualizarPreviaNRAsync();
     }
 
@@ -408,17 +449,27 @@ public sealed partial class MainWindow
         return p;
     }
 
-    async Task<Processo?> CriarProcessoNaVezAsync()
+    async Task CriarProcessoNaVezAsync()
     {
-        if (await CriarPastaProcessoAsync() is not { } p) return null;
+        if (await CriarPastaProcessoAsync() is not { } p || fechada) return;
         var raiz = ajustes.PastaProcessosEfetiva;
-        var lista = await Task.Run(() => Processos.Listar(raiz, CancellationToken.None).Itens);
+        IReadOnlyList<Processo> lista;
+        string? falha = null;
+        try { lista = await Task.Run(() => Processos.Listar(raiz, CancellationToken.None).Itens); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A pasta já foi confirmada. Uma falha na releitura não pode deixar outro processo selecionado.
+            lista = [p];
+            falha = Erro(e);
+        }
+        if (fechada) return;
         processosNR = lista.Any(x => string.Equals(x.Pasta, p.Pasta, StringComparison.OrdinalIgnoreCase)) ? lista : lista.Append(p).ToList();
         var escolhido = Mesmo(p) ?? p;
         NR.CaixaFiltro.Text = "";
         PreencherProcessosNR(escolhido);
         await EscolherProcessoNovoRelatorioAsync(escolhido);
-        return escolhido;
+        if (!fechada && falha is not null)
+            MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível atualizar a lista completa de processos", falha);
     }
 
     // ---------- anexos ----------
@@ -516,6 +567,7 @@ public sealed partial class MainWindow
         {
             pastaCompactadosNR ??= Path.Combine(Compactados.PastaTemporaria(), Guid.NewGuid().ToString("N"));
             var lista = new List<string>();
+            var limparAntigos = true;
             foreach (var c in caminhos)
             {
                 if (!Compactados.EhCompactado(c) || !File.Exists(c)) { lista.Add(c); continue; }
@@ -528,10 +580,23 @@ public sealed partial class MainWindow
                 NR.BotaoCancelarAbertura.Visibility = Visibility.Visible;
                 try
                 {
-                    var sessaoNR = pastaCompactadosNR;
+                    var pastaExtracao = pastaCompactadosNR;
                     var token = cancelar.Token;
-                    var r = await Task.Run(() => { Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: sessaoNR); return Compactados.Extrair(c, sessaoNR, token); });
-                    foreach (var a in r.Arquivos) { lista.Add(a.Caminho); deCompactado[Path.GetFullPath(a.Caminho)] = (Path.GetFullPath(c), a); }
+                    var r = await Task.Run(() =>
+                    {
+                        if (limparAntigos)
+                        {
+                            Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: pastaExtracao);
+                            limparAntigos = false;
+                        }
+                        token.ThrowIfCancellationRequested();
+                        return Compactados.Extrair(c, pastaExtracao, token);
+                    }, token);
+                    // O clique pode ter chegado enquanto a continuação aguardava a fila da janela.
+                    token.ThrowIfCancellationRequested();
+                    if (fechada || pasta != processoNR?.Pasta) return;
+                    var origemCompactado = Path.GetFullPath(c);
+                    foreach (var a in r.Arquivos) { lista.Add(a.Caminho); deCompactado[Path.GetFullPath(a.Caminho)] = (origemCompactado, a); }
                     avisosCompactados.AddRange(r.Avisos);
                     if (r.Arquivos.Count > 0) abertos.Add($"{Path.GetFileName(c)} ({r.Arquivos.Count} {(r.Arquivos.Count == 1 ? "arquivo" : "arquivos")})");
                 }
@@ -548,21 +613,22 @@ public sealed partial class MainWindow
                 {
                     NR.BotaoCancelarAbertura.Click -= AoCancelar;
                     NR.BotaoCancelarAbertura.Visibility = Visibility.Collapsed;
+                    NR.TextoArraste.Text = "";
+                    NR.TextoArraste.Visibility = Visibility.Collapsed;
                 }
             }
-            NR.TextoArraste.Text = "";
-            NR.TextoArraste.Visibility = Visibility.Collapsed;
             caminhos = lista;
             recusasDeFora = [.. recusasDeFora, .. avisosCompactados];
         }
         var recusasEntrada = recusasDeFora.ToList();
-        var novos = new List<string>();
+        var novos = new List<string>(caminhos.Count);
+        var selecionados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in caminhos)
         {
             string completo;
             try { completo = Path.GetFullPath(c); }
             catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { recusasEntrada.Add("Caminho inválido: " + c); continue; }
-            if (novos.Contains(completo, StringComparer.OrdinalIgnoreCase))
+            if (!selecionados.Add(completo))
             {
                 recusasEntrada.Add(Path.GetFileName(completo) + " foi selecionado mais de uma vez.");
                 continue;
@@ -595,6 +661,12 @@ public sealed partial class MainWindow
         if (fechada || pasta != processoNR?.Pasta) return;
         recusasNR.Clear();
         recusasNR.AddRange(recusasEntrada);
+        // NUL não ocorre em caminhos. A identidade usa o compactado original e o caminho interno,
+        // pois cada nova extração recebe uma pasta temporária diferente.
+        static string ChaveAnexo(DestinoAnexo destino, string origem, string? interno) =>
+            $"{(int)CategoriaDoDestino(destino)}\0{origem}\0{interno}";
+        var presentes = anexosNR.Select(a => ChaveAnexo(a.Destino, a.OrigemDaSelecao, a.Interno))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var adicionados = 0;
         foreach (var (origem, recusa, tamanho, padrao) in conferidos)
         {
@@ -608,9 +680,7 @@ public sealed partial class MainWindow
                 { } escolhido => escolhido,
                 _ => extraido is null ? padrao : Compactados.SugerirDestino(extraido.Interno, padrao)
             };
-            if (anexosNR.Any(a => CategoriaDoDestino(a.Destino) == CategoriaDoDestino(destino) &&
-                string.Equals(a.OrigemDaSelecao, origemDaSelecao, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(a.Interno, extraido?.Interno, StringComparison.OrdinalIgnoreCase)))
+            if (!presentes.Add(ChaveAnexo(destino, origemDaSelecao, extraido?.Interno)))
             {
                 recusasNR.Add(Path.GetFileName(origem) + " já está nesta categoria.");
                 continue;
@@ -666,13 +736,10 @@ public sealed partial class MainWindow
         {
             var categoria = CategoriaDoDestino(a.Destino);
             var lista = linhasDeAnexos[categoria].Lista;
-            var grade = new Grid { ColumnSpacing = 6, RowSpacing = 2 };
+            var grade = new Grid { ColumnSpacing = 6 };
             grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
             grade.Children.Add(new FontIcon { Glyph = Glifos.Relatorio, FontSize = 16 });
             var nome = new StackPanel();
             nome.Children.Add(new TextBlock { Text = a.Nome, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap });
@@ -712,14 +779,16 @@ public sealed partial class MainWindow
     void AtualizarBotoesNR()
     {
         if (fechada) return;
-        NR.CaixaFiltro.IsEnabled = NR.CaixaProcesso.IsEnabled = NR.BotaoCriarProcesso.IsEnabled = !FormularioOcupado;
+        NR.CaixaFiltro.IsEnabled = NR.CaixaProcesso.IsEnabled = !SelecaoProcessoBloqueada;
+        NR.BotaoCriarProcesso.IsEnabled = !FormularioOcupado;
         NR.CaixaPedido.IsEnabled = !FormularioOcupado && !ProcessoEmExecucao;
         foreach (var linha in linhasDeAnexos.Values) linha.IsEnabled = !FormularioOcupado && !ProcessoEmExecucao;
         foreach (var p in Provedores.DaAnalise)
         {
             var botao = BotaoDoProvedor(p);
             var texto = p switch { Provedor.Claude => NR.TextoMotivoClaude, Provedor.Antigravity => NR.TextoMotivoAntigravity, _ => NR.TextoMotivoChatGpt };
-            var motivo = MotivoBotao(p) ?? (importandoAnexos ? "Aguarde a importação dos anexos." : FormularioOcupado ? "Uma análise está sendo iniciada." : null);
+            var motivo = carregamentosProcessosNR > 0 || leiturasDestinoNR > 0 ? "Aguarde a leitura do processo."
+                : MotivoBotao(p) ?? (importandoAnexos ? "Aguarde a importação dos anexos." : FormularioOcupado ? "Uma análise está sendo iniciada." : null);
             var servico = Provedores.Nome(p);
             var dica = DicasComandos.Livre("Analisar com o " + servico, $"Manda o processo, os anexos e o pedido para o {servico} analisar e montar o relatório.", motivo: motivo);
             AtualizarDicaDeDisponibilidade(botao, dica);
@@ -752,16 +821,25 @@ public sealed partial class MainWindow
     internal async Task<ExecucaoEmCurso?> AnalisarAsync(Provedor p)
     {
         if (FormularioOcupado) return null;
+        var pastaSolicitada = processoNR?.Pasta;
         iniciandoAnalise = true;
-        AtualizarBotoesNR();
-        try { return await NaFilaAsync(() => AnalisarNaVezAsync(p)); }
+        try
+        {
+            AtualizarBotoesNR();
+            return await NaFilaAsync(() => AnalisarNaVezAsync(p, pastaSolicitada));
+        }
         finally { iniciandoAnalise = false; AtualizarBotoesNR(); }
     }
 
-    async Task<ExecucaoEmCurso?> AnalisarNaVezAsync(Provedor p)
+    async Task<ExecucaoEmCurso?> AnalisarNaVezAsync(Provedor p, string? pastaSolicitada)
     {
         NR.AvisoMensagem.IsOpen = false;
         NR.AvisoResultado.IsOpen = false;
+        if (!string.Equals(pastaSolicitada, processoNR?.Pasta, StringComparison.OrdinalIgnoreCase))
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "A seleção mudou", "Confira o processo e os anexos antes de iniciar a análise novamente.");
+            return null;
+        }
         await LerPecasAsync();    // as peças do disco, como estão agora
         if (MotivoBotao(p) is { } motivo)
         {
@@ -780,6 +858,12 @@ public sealed partial class MainWindow
             MostrarAgentes();
         }
         var processo = processoNR!;
+        if (!await Task.Run(() => Directory.Exists(processo.Pasta)))
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "Processo indisponível", "Não foi possível acessar a pasta do processo. Confira a seleção e tente novamente.");
+            return null;
+        }
+        if (fechada) return null;
         var instantaneo = anexosNR.ToList();      // o que foi enviado: um anexo posto durante a cópia fica na lista para a próxima
         var anexos = instantaneo.Select(x => (x.Origem, x.Destino)).ToList();
         return await AnalisarComPerfilAsync(p, processo, anexos, PedidoTexto, instantaneo);
@@ -831,10 +915,8 @@ public sealed partial class MainWindow
             // Os anexos enviados já estão na pasta do processo: saem da lista (o processo, o pedido e o que foi posto durante a cópia ficam).
             foreach (var a in enviados) anexosNR.Remove(a);
             recusasNR.Clear();
-            // Um anexo que ficou ilegível entre a prévia e o clique não foi enviado: o motivo fica à vista.
-            recusasNR.AddRange(e.Recusas);
-            NR.TextoRecusas.Text = string.Join(Environment.NewLine, recusasNR);
-            NR.TextoRecusas.Visibility = recusasNR.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            NR.TextoRecusas.Text = "";
+            NR.TextoRecusas.Visibility = Visibility.Collapsed;
             RenderizarAnexos();
         }
         if (fechada) return e;
@@ -856,10 +938,8 @@ public sealed partial class MainWindow
         }
         var (escolha, _) = await PerguntarRetomadaAsync(processo, registro, original.Value);
         if (escolha is null) return;
-        var iniciada = escolha == original && (continuarChatGpt is not null || Provedores.PeloKit(original.Value))
-            ? await ContinuarAnaliseAsync()
-            : await ContinuarComOutraIaAsync(escolha.Value, processo, registro);
-        if (iniciada is not null) retomadaNoAviso = false;
+        // Outra análise pode terminar e substituir o aviso enquanto a pergunta fica aberta.
+        await ContinuarComOutraIaAsync(escolha.Value, processo, registro);
     }
 
     async Task<bool> ConfirmarDescarteAsync(Processo processo, string registro) =>
@@ -910,23 +990,6 @@ public sealed partial class MainWindow
         MostrarMensagem(InfoBarSeverity.Success, "Análise descartada", $"{IdentificacaoDescarte(item)} saiu da lista de retomada.");
         return true;
     }
-
-    internal Task<ExecucaoEmCurso?> ContinuarAnaliseAsync() => NaFilaAsync(async () =>
-    {
-        if (continuarChatGpt is { } cg)
-        {
-            // A análise continua no mesmo registro, com o mesmo plugin, a partir das rodadas já confirmadas.
-            NR.AvisoResultado.IsOpen = false;
-            await LerPecasAsync();
-            var iniciada = await AnalisarComPerfilAsync(cg.Provedor, cg.Processo, [], pedidosNR.ParaRetomar(cg.Processo.Pasta), null, cg.Registro);
-            if (iniciada is not null) continuarChatGpt = null;
-            return iniciada;
-        }
-        if (ultimoResultadoNR is not { } anterior || !Provedores.PeloKit(anterior.Provedor)) return null;
-        NR.AvisoResultado.IsOpen = false;
-        await LerPecasAsync();
-        return await AnalisarComPerfilAsync(anterior.Provedor, anterior.Processo, [], pedidosNR.ParaRetomar(anterior.Processo.Pasta), enviados: null, registroAnterior: anterior.Registro.Pasta);
-    });
 
     // ---------- vista da execução ----------
 
@@ -1010,6 +1073,8 @@ public sealed partial class MainWindow
                 NR.ConsumoDoPlugin = resumo.Consumo;
                 NR.ArquivoDoDiario = resumo.Arquivo;
                 if (monitor.Rodadas.Count > 0) NR.MonitorChatGpt = monitor;
+                else if (NR.MonitorChatGpt is { } anterior && anterior.PerfilAtivo != monitor.PerfilAtivo)
+                    NR.MonitorChatGpt = anterior with { PerfilAtivo = monitor.PerfilAtivo };
                 RenderizarExecucao(e);
             }
         }
@@ -1129,11 +1194,9 @@ public sealed partial class MainWindow
     /// <summary>"Cancelar análise", com a confirmação do provedor. true = cancelou (o Codex foi encerrado, ou o processo do kit).</summary>
     internal async Task<bool> CancelarAnaliseAsync(ExecucaoEmCurso e)
     {
-        var chatgpt = e.Provedor == Provedor.ChatGpt;
         // Ajustes › Inteligência artificial › "Confirmar antes de cancelar uma análise" (padrão: ligado, como sempre).
-        if (ajustes.ConfirmarCancelar && !await Perguntas.Atual.ConfirmarAsync(chatgpt ? FluxoNovoRelatorio.CancelarChatGptTitulo
-                : FluxoNovoRelatorio.CancelarClaudeTitulo,
-                chatgpt ? FluxoNovoRelatorio.CancelarChatGptTexto : FluxoNovoRelatorio.CancelarClaudeTexto, FluxoNovoRelatorio.CancelarAnalise, FluxoNovoRelatorio.Voltar))
+        if (ajustes.ConfirmarCancelar && !await Perguntas.Atual.ConfirmarAsync(FluxoNovoRelatorio.CancelarTitulo(e.Provedor),
+                FluxoNovoRelatorio.CancelarTexto(e.Provedor), FluxoNovoRelatorio.CancelarAnalise, FluxoNovoRelatorio.Voltar))
             return false;
         var ok = await sessaoNR.CancelarAsync(e);
         if (!ok) MostrarMensagem(InfoBarSeverity.Warning, "A análise não foi cancelada", "O processo da análise do kit não foi encontrado (ele pode já ter terminado).");
@@ -1157,40 +1220,50 @@ public sealed partial class MainWindow
                 // 2026-11-28: tentativas limitadas; a espera pela outra janela (até 3 min) fica fora da fila de comandos.
                 const int maximoTentativas = 8;
                 var tentativas = 0;
-                string? destinoSalvo = null;
+                var destinoSalvo = fim.Documento;
                 while (!fechada && !e.Abandonada)
                 {
                     e.Cancelamento.Token.ThrowIfCancellationRequested();
                     if (++tentativas > maximoTentativas)
                     {
-                        fim = fim with { Mensagem = "O relatório foi salvo" + (destinoSalvo is null ? "" : " em " + destinoSalvo)
-                            + ", mas o Editor não confirmou a abertura. Abra o arquivo pelo processo ou retome a análise para tentar de novo." };
+                        fim = fim with { Mensagem = $"O Editor não confirmou a abertura do relatório. Confira o arquivo em {destinoSalvo}." };
                         break;
                     }
                     try
                     {
-                        var destino = await Task.Run(() => OrquestradorAnalise.PublicarPacoteChatGpt(e.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true));
+                        // Uma reauditoria que diverge da capa só pode ser conferida na sessão.
+                        var destino = e.Reauditoria is not null ? fim.Documento!
+                            : await Task.Run(() => OrquestradorAnalise.PublicarPacoteChatGpt(e.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true));
                         destinoSalvo = destino;
-                        var hash = await Task.Run(() => EstadoDisco.Ler(pacote).Sha256);
+                        var paraRevisao = e.Reauditoria is not null || MesmoRegistro(destino, pacote);
+                        var hash = await Task.Run(() => EstadoDisco.Ler(paraRevisao ? destino : pacote).Sha256);
                         var naJanela = await NaFilaAsync<bool?>(async () =>
                         {
+                            e.Cancelamento.Token.ThrowIfCancellationRequested();
                             if (sessao is not null && MesmoRegistro(sessao.Caminho, destino) && sessao.Disco.Sha256 == hash) return true;
                             if (sessao is not null || novo is { Passo: PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia } or { Preparando: true } or { Gravando: true })
                                 return null;
                             return await AbrirPacoteAsync(destino) && sessao is not null &&
                                 MesmoRegistro(sessao.Caminho, destino) && sessao.Disco.Sha256 == hash;
                         });
+                        e.Cancelamento.Token.ThrowIfCancellationRequested();
                         var abriu = naJanela ?? await JanelaEntrega.AbrirAsync(destino, hash, e.Cancelamento.Token);
                         if (!abriu) throw new IOException("O Editor ainda não confirmou a abertura do relatório.");
                         await Task.Run(() => DiarioAnaliseChatGpt.ConfirmarAbertura(trabalho, destino));
                         using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
-                        registro.Atualizar(o => { o["situacao"] = "concluida"; o["pmvrel"] = destino; o["document"] = destino; o["fim"] = DateTimeOffset.UtcNow.ToString("o"); });
-                        fim = fim with { Situacao = "concluida", Documento = destino };
-                        EsquecerPendenteChatGpt(e.Registro.Pasta);
+                        var situacao = paraRevisao ? "para_revisao" : "concluida";
+                        if (e.Reauditoria is { } revisao) RegistrarSituacaoDaReauditoria(registro, revisao, situacao);
+                        else
+                        {
+                            registro.Atualizar(o => { o["situacao"] = situacao; o["pmvrel"] = destino; o["document"] = destino; o["fim"] = DateTimeOffset.UtcNow.ToString("o"); });
+                            EsquecerPendenteChatGpt(e.Registro.Pasta);
+                        }
+                        fim = fim with { Situacao = situacao, Documento = destino };
                         break;
                     }
-                    catch (Exception ex) when (!e.Cancelamento.IsCancellationRequested && ex is not OutOfMemoryException)
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
                     {
+                        e.Cancelamento.Token.ThrowIfCancellationRequested();
                         RegistroErros.Gravar("entrega.abrir", ex);
                         await Task.Delay(TimeSpan.FromSeconds(espera), e.Cancelamento.Token);
                         espera = Math.Min(60, espera * 2);
@@ -1221,12 +1294,12 @@ public sealed partial class MainWindow
                 else if (await aplicacao)
                 {
                     using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
-                    registro.Atualizar(o => { if (o["reauditorias"] is System.Text.Json.Nodes.JsonArray l && l.LastOrDefault() is System.Text.Json.Nodes.JsonObject u) u["situacao"] = "aplicada"; });
+                    RegistrarSituacaoDaReauditoria(registro, e.Reauditoria, "aplicada");
                     fim = fim with { Situacao = "concluida", Documento = e.Reauditoria.RelatorioOriginal };
                 }
                 else fim = fim with { Mensagem = "O resultado está pronto na pasta da execução, mas o relatório não pôde ser aberto para recebê-lo. Abra o relatório e peça de novo." };
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or PacoteInvalidoException or ComandoRecusadoException)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 RegistroErros.Gravar("reauditar.aplicar", ex);
                 fim = fim with { Situacao = "falhou", Mensagem = "O resultado não pôde entrar no relatório: " + Erro(ex) };
@@ -1249,15 +1322,18 @@ public sealed partial class MainWindow
             // 2026-12-03: a reauditoria (ou as vistas refeitas) que falha, para ou é cancelada não é uma análise a retomar nem a descartar: a
             // análise já foi entregue e a lista de análises a continuar fica como estava.
             var reauditoria = e.Reauditoria is not null;
-            var continuavel = !reauditoria && fim.Situacao is "cota_esgotada" or "falhou" or "cancelada" or "sem_resultado" or "interrompida"
+            var continuavel = !reauditoria && fim.Situacao is "cota_esgotada" or "falhou" or "cancelada" or "sem_resultado" or "interrompida" or "aguardando_abertura"
                 && await Task.Run(() => ContinuavelChatGpt(e.Processo.Pasta, e.Registro.Pasta));
             if (!reauditoria && !comRelatorio && !continuavel && !e.PausaSolicitada && fim.Situacao is not ("sem_resultado" or "aguardando_abertura")) EsquecerPendenteChatGpt(e.Registro.Pasta);
             if (ReferenceEquals(execucaoMostrada, e)) MostrarFormularioNR();
             // O relatório do plugin já foi aberto pela publicação acima (na janela ou na janela de entrega); aqui só o aviso.
             if (comRelatorio)
             {
+                if (paraRevisao)
+                    MostrarMensagem(InfoBarSeverity.Warning, "Confira a identificação do processo",
+                        fim.Mensagem ?? "A capa indica outro processo. O relatório está disponível para conferência e não foi publicado na pasta do processo escolhido.");
                 NotificacoesWindows.Mostrar(AssuntoAviso.Analise,
-                    reauditoria ? "Reauditoria concluída" : paraRevisao ? "Relatório para revisão" : "Análise concluída",
+                    paraRevisao ? "Relatório para revisão" : reauditoria ? "Reauditoria concluída" : "Análise concluída",
                     Provedores.Nome(e.Provedor) + (paraRevisao ? " · Confira as ressalvas antes de prosseguir."
                         : reauditoria ? " · Confira o resultado da revisão no relatório." : " · Relatório pronto para revisão."),
                     e.Processo.Protocolo);
@@ -1276,7 +1352,7 @@ public sealed partial class MainWindow
                         _ => "A análise não gerou relatório",
                     };
                     var proximo = reauditoria ? "O relatório não foi alterado. Consulte o registro da revisão."
-                        : fim.Situacao == "aguardando_abertura" ? "O Editor ainda não confirmou a abertura. Confira o relatório na pasta do processo."
+                        : fim.Situacao == "aguardando_abertura" ? "Confira no Editor o local do relatório salvo."
                         : continuavel ? "Use Retomar análise para continuar o trabalho salvo."
                         : "Confira o registro da análise em Relatórios.";
                     NotificacoesWindows.Mostrar(AssuntoAviso.Analise, titulo,
@@ -1306,6 +1382,17 @@ public sealed partial class MainWindow
         try { await CarregarHistoricoAsync(); }
         catch (Exception x) when (x is not OutOfMemoryException) { RegistroErros.Gravar("analise.historico", x); }
         return fim;
+    }
+
+    static void RegistrarSituacaoDaReauditoria(RegistroExecucao registro, PedidoReauditoria revisao, string situacao)
+    {
+        if (revisao.EntradaNoRegistro is not { } inicio) return;
+        registro.Atualizar(o =>
+        {
+            if (o["reauditorias"] is System.Text.Json.Nodes.JsonArray lista &&
+                lista.OfType<System.Text.Json.Nodes.JsonObject>().LastOrDefault(x => x["inicio"]?.ToString() == inicio) is { } entrada)
+                entrada["situacao"] = situacao;
+        });
     }
 
     /// <summary>A análise do ChatGPT a continuar com "Continuar a análise" (fim com falha, cancelamento ou decisão sem resposta, ou achada na reabertura).</summary>
@@ -1350,7 +1437,7 @@ public sealed partial class MainWindow
             if (sessaoNR.EmAndamento(pend.Processo)) continue;
             var historico = historicoAnalises.FirstOrDefault(h => MesmoRegistro(h.Registro, pend.Registro));
             if (historico is null) continue;
-            if (historico is { Situacao: "descartada" } or { Situacao: "concluida", Pacote: not null })
+            if (historico is { Situacao: "descartada" } or { Situacao: "concluida" or "para_revisao", Pacote: not null })
             {
                 EsquecerPendenteChatGpt(pend.Registro);
                 continue;
@@ -1369,9 +1456,9 @@ public sealed partial class MainWindow
             var processo = await ProcessoDaPastaAsync(pend.Processo);
             var ia = OrquestradorAnalise.ProvedorDoRegistro(pend.Registro) ?? Provedor.ChatGpt;
             if (await MostrarRecusaGuardadaAsync(ia, processo, pend.Registro)) break;
-            if (historico?.Situacao == "concluida")
+            if (historico.Situacao is "concluida" or "para_revisao")
             {
-                var entrega = new ImportacaoPendente(ia, processo, pend.Registro, null, null);
+                var entrega = new ImportacaoPendente(ia, processo, pend.Registro, historico.Documento, historico.Pdf, historico.Situacao == "para_revisao");
                 if (!importacoesPendentes.Any(i => MesmoRegistro(i.Registro, pend.Registro))) importacoesPendentes.Add(entrega);
                 MostrarImportacaoPendente(entrega, FluxoNovoRelatorio.TextoKitTerminou(ia, processo), InfoBarSeverity.Success);
                 break;
@@ -1422,11 +1509,12 @@ public sealed partial class MainWindow
         aviso.Title = fim.Situacao switch
         {
             "cancelada" => $"A análise com o {nome} foi cancelada",
+            "aguardando_abertura" => "Abertura do relatório pendente",
             "interrompida" => $"A análise com o {nome} parou",
             "cota_esgotada" => $"A cota do {nome} acabou",
             _ => $"A análise com o {nome} não gerou relatório",
         };
-        if (fim.Situacao == "cota_esgotada") aviso.Severity = InfoBarSeverity.Warning;
+        if (fim.Situacao is "cota_esgotada" or "aguardando_abertura") aviso.Severity = InfoBarSeverity.Warning;
         aviso.Message = (fim.Mensagem ?? fim.Situacao)
             + (fim.Situacao == "falhou" && continuavelChatGpt ? " Use \"Retomar análise\" para seguir de onde parou." : "");
         retomadaNoAviso = e.PausaSolicitada || (Provedores.PeloKit(e.Provedor) && fim.Situacao is "falhou" or "interrompida" or "cota_esgotada" or "cancelada") || continuavelChatGpt;
@@ -1524,7 +1612,7 @@ public sealed partial class MainWindow
         {
             "concluida" when fim.Documento is not null => EstadoPilulaAnalise.Concluida,
             "concluida" => EstadoPilulaAnalise.Erro,   // terminou sem relatório para importar (o motivo fica no Novo relatório)
-            "interrompida" or "cota_esgotada" => EstadoPilulaAnalise.Pausada,
+            "interrompida" or "cota_esgotada" or "aguardando_abertura" => EstadoPilulaAnalise.Pausada,
             "falhou" or "sem_resultado" => EstadoPilulaAnalise.Erro,
             _ => null,
         };
@@ -1643,9 +1731,21 @@ public sealed partial class MainWindow
     /// <summary>Continua a análise do registro (sem anexos novos); a retomada só vale com o plugin que fez a análise.</summary>
     Task<ExecucaoEmCurso?> ContinuarComOutraIaAsync(Provedor p, Processo processo, string pastaRegistro, bool usarPedidoDoFormulario = true) => NaFilaAsync(async () =>
     {
-        NR.AvisoResultado.IsOpen = false;
         await LerPecasAsync();
-        return await AnalisarComPerfilAsync(p, processo, [], usarPedidoDoFormulario ? pedidosNR.ParaRetomar(processo.Pasta) : null, enviados: null, registroAnterior: pastaRegistro);
+        var iniciada = await AnalisarComPerfilAsync(p, processo, [], usarPedidoDoFormulario ? pedidosNR.ParaRetomar(processo.Pasta) : null, enviados: null, registroAnterior: pastaRegistro);
+        if (iniciada is not null)
+        {
+            var alvo = continuarChatGpt?.Registro ?? ultimoResultadoNR?.Registro.Pasta;
+            if (retomadaNoAviso && alvo is not null && MesmoRegistro(alvo, pastaRegistro))
+            {
+                continuarChatGpt = null;
+                retomadaNoAviso = false;
+                NR.AvisoResultado.IsOpen = false;
+            }
+            else if (!retomadaNoAviso && NR.BotaoImportarPendente.Tag is AcaoEntrega entrega && MesmoRegistro(entrega.Pendente.Registro, pastaRegistro))
+                NR.AvisoResultado.IsOpen = false;
+        }
+        return iniciada;
     });
 
     async Task AtualizarReferenciasDeRegistroAsync(List<ExecucaoClaudePendente> pendentes)
@@ -1720,13 +1820,14 @@ public sealed partial class MainWindow
         if (!PaginaNovoRelatorioVisivel)
         {
             var modulo = AvisoDoModulo;
-            if (!(modulo.IsOpen && modulo.Severity == InfoBarSeverity.Error)) MostrarMensagem(severidade, aviso.Title, mensagem);
+            if (modulo.IsOpen && modulo.Severity == InfoBarSeverity.Error) return;
+            MostrarMensagem(severidade, aviso.Title, mensagem);
             var botao = new Button { Content = acao };
             IconeDeAcao.SetGlifo(botao, Glifos.ImportarAnalise);
             AutomationPropertiesNome(botao, acao);
             Dicas.Aplicar(botao, acao, mensagem);
             botao.Click += async (_, _) => await TentarAsync(() => ResolverEntregaPendenteAsync(alvo));
-            AvisoDoModulo.ActionButton = botao;
+            modulo.ActionButton = botao;
         }
     }
 
@@ -1767,21 +1868,21 @@ public sealed partial class MainWindow
     {
         var abriu = false;
         ImportacaoRecusadaException? recusa = null;
-        var criado = await NaFilaAsync(async () =>
+        var pmvrel = await NaFilaAsync(async () =>
         {
             abriu = abrirDireto?.Invoke() ?? true;
             if (string.Equals(Path.GetExtension(imp.Documento), ".rpmvni", StringComparison.OrdinalIgnoreCase))
             {
                 var pacote = imp.Documento!;
                 if (!File.Exists(pacote)) return null;
+                // A abertura já registra o recente. Recusa ou cancelamento mantém a entrega pendente.
+                if (abriu) return await AbrirPacoteAsync(pacote) ? sessao?.Caminho : null;
                 RegistrarRecente(pacote);
-                if (abriu) abriu = await AbrirPacoteAsync(pacote);
                 return pacote;
             }
             return await ImportarAnaliseParaAsync(imp.Processo, imp.Documento!, abriu, e => recusa = e);
         });
-        var s = abriu ? sessao : null;
-        if (criado is null || (abriu && s is null))
+        if (pmvrel is null)
         {
             if (!importacoesPendentes.Any(i => MesmoRegistro(i.Registro, imp.Registro))) importacoesPendentes.Add(imp);
             else importacoesPendentes[importacoesPendentes.FindIndex(i => MesmoRegistro(i.Registro, imp.Registro))] = imp;
@@ -1810,8 +1911,7 @@ public sealed partial class MainWindow
             return false;
         }
         EsquecerImportacaoPendente(imp.Registro);
-        if (imp.Provedor == Provedor.ChatGpt) EsquecerPendenteChatGpt(imp.Registro);
-        var pmvrel = s?.Caminho ?? criado;
+        EsquecerPendenteChatGpt(imp.Registro);
         try
         {
             using var registro = RegistroExecucao.Abrir(imp.Registro, imp.Processo.Pasta);

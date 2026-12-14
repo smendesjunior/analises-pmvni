@@ -47,6 +47,59 @@ public class LeitorBoletimBciTestes
         return doc.Build();
     }
 
+    static byte[] PdfComPaginas(params string[][] paginas)
+    {
+        using var doc = new PdfDocumentBuilder();
+        var fonte = doc.AddStandard14Font(Standard14Font.Helvetica);
+        foreach (var linhas in paginas)
+        {
+            var p = doc.AddPage(600, 840);
+            for (var i = 0; i < linhas.Length; i++)
+                p.AddText(linhas[i], 10, new PdfPoint(35, 760 - 20 * i), fonte);
+        }
+        return doc.Build();
+    }
+
+    [Fact]
+    public void inscricao_divergente_no_fim_recusa_o_pdf_inteiro_antes_de_completar_a_ficha()
+    {
+        var pdf = PdfComPaginas(
+            [$"Inscricao Municipal: {Inscricao}", Aba, "AREA DA UNIDADE : 51,60"],
+            ["MEMORIAL", "Historico do cadastro"],
+            ["INFORMACOES DA INSCRICAO", $"Inscricao Municipal: {Outra}", "Bairro: OUTRO"]);
+        Assert.False(LeitorBoletimBci.ConferirInscricao(pdf, Inscricao));
+        var dados = Ficha();
+        Assert.Throws<BciIncompletoException>(() => LeitorBoletimBci.Completar(pdf, Inscricao, dados));
+        Assert.Equal("Sem preenchimento", dados[Aba][Unidade]);
+        Assert.DoesNotContain("GPI - Rótulo - Bairro", dados[DadosBci.AbaCadastro].Keys);
+    }
+
+    [Fact]
+    public void permite_continuacoes_e_preserva_inscricao_citada_no_memorial_sem_confundi_la_com_cadastro()
+    {
+        var pdf = PdfComPaginas(
+            [$"Inscricao Municipal: {Inscricao}", Aba],
+            ["AREA DA UNIDADE : 51,60", "MEMORIAL:"],
+            [$"Inscricao Municipal: {Outra}", "INFORMACOES DA INSCRICAO", $"Inscricao Municipal: {Inscricao}"]);
+        Assert.True(LeitorBoletimBci.ConferirInscricao(pdf, Inscricao));
+        var dados = Ficha();
+        var secoes = LeitorBoletimBci.Completar(pdf, Inscricao, dados);
+        Assert.Equal("51,60", dados[Aba][Unidade]);
+        Assert.Contains(Outra, secoes["MEMORIAL"]);
+    }
+
+    [Theory]
+    [InlineData("AREA DA UNIDADE ANTERIOR : 80,00")]
+    [InlineData("13.66 - AREA DA UNIDADE ANTERIOR: 80,00")]
+    public void rotulo_mais_longo_nao_preenche_o_campo_de_mesmo_inicio(string outroCampo)
+    {
+        var pdf = PdfComPaginas(
+            [$"Inscricao Municipal: {Inscricao}", Aba, outroCampo, "AREA DA UNIDADE : 51,60"]);
+        var dados = Ficha();
+        LeitorBoletimBci.Completar(pdf, Inscricao, dados);
+        Assert.Equal("51,60", dados[Aba][Unidade]);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

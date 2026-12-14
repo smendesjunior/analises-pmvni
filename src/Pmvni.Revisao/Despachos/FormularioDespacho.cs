@@ -276,6 +276,7 @@ public sealed class FormularioDespacho
             }
             foreach (var t in xml.Descendants(W + "t").Where(t => Campo.IsMatch(t.Value)).ToList())
             {
+                AjustarPontoSeparado(t, valores, ricos);
                 if (ricos is { Count: > 0 } && Campo.Matches(t.Value).Any(m => ricos.ContainsKey(NomeCampo(m))))
                 {
                     PreencherRico(t, valores, ricos, largura);
@@ -327,6 +328,28 @@ public sealed class FormularioDespacho
             xml.Save(destino, SaveOptions.DisableFormatting);
         }
         return saida.ToArray();
+    }
+
+    // O Word pode guardar o ponto final em outro w:t. A prévia considera a frase inteira.
+    // Se o campo ocupa o parágrafo, o ponto restante deve acompanhar o último bloco formatado.
+    static void AjustarPontoSeparado(XElement t, IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos)
+    {
+        if (!t.Value.EndsWith(']') || t.Parent?.Parent is not { } p || p.Name != W + "p") return;
+        var nos = p.Descendants().Where(e => e.Name == W + "t" || e.Name == W + "br" || e.Name == W + "tab").ToList();
+        if (nos.Count < 2 || nos[^2] != t || nos[^1].Name != W + "t" || nos[^1].Value != ".") return;
+        var marcas = Campo.Matches(t.Value);
+        var marca = marcas[^1];
+        if (marca.Index + marca.Length != t.Value.Length) return;
+
+        var campo = NomeCampo(marca);
+        var rico = ricos?.GetValueOrDefault(campo);
+        if (valores[campo].TrimEnd().EndsWith('.') || rico?.Paragrafos[^1].Tabela is not null)
+            nos[^1].Remove();
+        else if (rico is not null && nos.Count == 2 && marcas.Count == 1)
+        {
+            t.Value += ".";
+            nos[^1].Remove();
+        }
     }
 
     /// <summary>Troca o run do <paramref name="t"/> pelos runs do texto: literais e campos puros com o formato do run do modelo; campos

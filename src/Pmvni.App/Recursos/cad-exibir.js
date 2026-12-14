@@ -162,11 +162,22 @@
   const coord = (p) => num(p[0], 0, 4) + "; " + num(p[1], 0, 4);
 
   // ---------- Camadas ----------
+  const visivel = e => !hidden.has(chave(e.camada));
+  // O enquadramento inicial já precisa usar as camadas do novo arquivo.
+  function limparCamadas() {
+    hidden.clear();
+    versao++;
+    cache = { src: null, len: 0, versao: -1, out: null };
+    infoCamadas = new Map();
+    filtroCamadas = "";
+    if (secCamadas) secCamadas.querySelector("[data-filtro] input").value = "";
+    enviarEstado();
+  }
   /** As entidades sem as das camadas desligadas. A página desenha, seleciona e enquadra só o que sai daqui. */
   function filtrar(es) {
     if (!hidden.size || !Array.isArray(es)) return es;
     if (cache.src !== es || cache.len !== es.length || cache.versao !== versao)
-      cache = { src: es, len: es.length, versao, out: es.filter((e) => !hidden.has(chave(e.camada))) };
+      cache = { src: es, len: es.length, versao, out: es.filter(visivel) };
     return cache.out;
   }
   /** Os nomes (em maiúsculas) das camadas desligadas: a página os soma às camadas congeladas de cada janela de layout. */
@@ -272,6 +283,7 @@
 
   function aplicarCamadas() {
     versao++;
+    globalThis.cadEncaixe?.limpar();
     const d = api.doc(), selecao = api.selected;
     let mudou = false;
     if (d && hidden.size && selecao) for (const id of [...selecao]) {
@@ -865,14 +877,14 @@
   function aoReceber(m) {
     if (!m || typeof m !== "object") return;
     if (m.tipo === "documento") {
-      if (!m.atualizacao) { hidden.clear(); versao++; infoCamadas = new Map(); if (medida) novaMedida(); }
+      if (!m.atualizacao && medida) novaMedida();
       api.send("exibirCamadas");
       sujo.camadas = sujo.props = true;
     } else if (m.tipo === "exibirCamadas") {
       infoCamadas = new Map((Array.isArray(m.camadas) ? m.camadas : []).filter((c) => c && typeof c.nome === "string").map((c) => [chave(c.nome), c]));
       sujo.camadas = true;
     } else if (m.tipo === "fechado") {
-      hidden.clear(); versao++; infoCamadas = new Map();
+      limparCamadas();
       medida = null; cursor = null; toque = null;
       sujo.camadas = sujo.props = sujo.barra = true;
     } else if (m.tipo === "revisao") sujo.camadas = true;
@@ -1015,6 +1027,6 @@
     enviarEstado(true);
   }
 
-  globalThis.CadExibir = { iniciar, filtrar, ocultas, pintar, comando, geometria: { comprimento, areaPoligono, areaAneis, medirEntidade } };
+  globalThis.CadExibir = { iniciar, filtrar, visivel, ocultas, limparCamadas, pintar, comando, geometria: { comprimento, areaPoligono, areaAneis, medirEntidade } };
   if (typeof module !== "undefined" && module.exports) module.exports = globalThis.CadExibir;
 })();

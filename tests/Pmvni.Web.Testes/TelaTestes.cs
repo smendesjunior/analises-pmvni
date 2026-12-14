@@ -177,6 +177,28 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task atualizar_faixas_preserva_o_ajuste_abaixo_do_minimo_manual()
+    {
+        await AbrirAsync("curto");
+        try
+        {
+            await tela.CdpAsync("Emulation.setDeviceMetricsOverride", """{"width":360,"height":800,"deviceScaleFactor":1,"mobile":false}""");
+            var limite = TimeSpan.FromSeconds(10);
+            var ajuste = await tela.Documento.ChamarAsync("definirZoom", new { ajustar = "largura" }, limite);
+            var zoom = ajuste.GetProperty("zoom").GetDouble();
+            Assert.InRange(zoom, 0.25, 0.49);
+            var faixa = await tela.Documento.ChamarAsync("definirZoom", new { transbordam = new[] { 1 } }, limite);
+            Assert.Equal(zoom, faixa.GetProperty("zoom").GetDouble());
+            var manual = await tela.Documento.ChamarAsync("definirZoom", new { zoom = 0.3 }, limite);
+            Assert.Equal(0.5, manual.GetProperty("zoom").GetDouble());
+        }
+        finally
+        {
+            await tela.CdpAsync("Emulation.setDeviceMetricsOverride", """{"width":0,"height":0,"deviceScaleFactor":1,"mobile":false}""");
+        }
+    }
+
+    [Fact]
     public async Task folha_que_transborda_ganha_faixa_vermelha_fora_da_folha()
     {
         var (_, c, _) = await AbrirAsync("longo");

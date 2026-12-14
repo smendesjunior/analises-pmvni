@@ -77,6 +77,8 @@ public class DependenciasIndicesTestes
         Assert.NotNull(ContaIndice.Ler("126,40 m² / 360,00 m² x 100 = 35,1%"));
         Assert.Null(ContaIndice.Ler("cotado 2,80 m"));
         Assert.Null(ContaIndice.Ler("1 ÷ 0 = 0"));
+        Assert.Null(ContaIndice.Ler("79228162514264337593543950335 × 2 = 0"));
+        Assert.Null(ContaIndice.Ler("1 ÷ 0,0000000000000000000000000001 × 100 = 0%"));
         Assert.Null(ContaIndice.Ler("10 ÷ 2 = 5; 20 ÷ 4 = 5"));   // duas contas: qual vale?
     }
 
@@ -215,6 +217,50 @@ public class DependenciasIndicesTestes
         Editar(t, CA, "calculo", "162,00 ÷ 380,00 = 0,45");
         Assert.Equal("380,00 m²", T(t, Terreno, "projeto"));
         Assert.Equal("126,40 ÷ 380,00 × 100 = 33,3%.", T(t, TO, "calculo"));
+    }
+
+    [Theory]
+    [InlineData("0,00 m²")]
+    [InlineData("-1,00 m²")]
+    public void area_nao_positiva_avisa_sem_invalidar_as_divisoes(string area)
+    {
+        var s = Relatorio(comTerreno: true);
+        var antes = ProjetoJson.Escrever(s.Projeto);
+        var e = Editar(s, Terreno, "projeto", area);
+        Assert.True(e.NaoInterpretado);
+        Assert.Contains("maior que zero", e.Mensagem);
+        Assert.Equal("126,40 ÷ 360,00 × 100 = 35,1%.", T(s, TO, "calculo"));
+        Assert.Equal("35,1%", T(s, TO, "projeto"));
+        Editar(s, Terreno, "projeto", "400,00 m²");
+        Assert.Equal("126,40 ÷ 400,00 × 100 = 31,6%.", T(s, TO, "calculo"));
+        s.Desfazer();
+        s.Desfazer();
+        Assert.Equal(antes, ProjetoJson.Escrever(s.Projeto));
+    }
+
+    [Fact]
+    public void area_fracionaria_mantem_a_precisao_e_continua_vinculada()
+    {
+        var s = Relatorio(comTerreno: true);
+        Editar(s, Terreno, "projeto", "400,125 m²");
+        Assert.Equal(400.125m, ContaIndice.Ler(T(s, CA, "calculo"))!.Divisor.Valor);
+        Editar(s, CA, "calculo", "162,00 ÷ 380,125 = 0,40");
+        Assert.Equal("380,125 m²", T(s, Terreno, "projeto"));
+        Assert.Equal(380.125m, ContaIndice.Ler(T(s, TO, "calculo"))!.Divisor.Valor);
+    }
+
+    [Fact]
+    public void multiplicador_nao_se_confunde_com_area_do_terreno()
+    {
+        var s = Relatorio(comTerreno: true);
+        Editar(s, CA, "calculo", "162,00 × 360,00 = 0,45");
+        Assert.Equal("162,00 × 360,00 = 58.320,00", T(s, CA, "calculo"));
+        Editar(s, CA, "calculo", "162,00 × 400,00 = 58.320,00");
+        Assert.Equal("360,00 m²", T(s, Terreno, "projeto"));
+        Assert.Equal("126,40 ÷ 360,00 × 100 = 35,1%.", T(s, TO, "calculo"));
+        Editar(s, Terreno, "projeto", "400,00 m²");
+        Editar(s, Terreno, "projeto", "500,00 m²");
+        Assert.Equal("162,00 × 400,00 = 64.800,00", T(s, CA, "calculo"));
     }
 
     // ---------- valor no projeto × conta: INFORMAÇÕES DIVERGENTES ----------

@@ -177,7 +177,9 @@ public sealed class OrquestradorComparativo
         JsonNode? comparacao = null;
         try
         {
+            ct.ThrowIfCancellationRequested();
             (comparacao, motivo) = await CompararAsync(pc, dados, perfil, pasta, progresso, registro, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             situacao = comparacao is null ? "sem_resultado" : "concluida";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -266,7 +268,7 @@ public sealed class OrquestradorComparativo
 
         Anunciar(progresso, claude ? "Conferindo a conta Claude." : "Conferindo a conta ChatGPT.");
         var conta = claude
-            ? await ContaClaudeAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false)
+            ? await OrquestradorAnalise.ContaClaudeConfirmadaAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false)
             : await ContaChatGptAsync(executavel, rota, pasta, Ambiente, ct).ConfigureAwait(false);
         if (!conta) return (null, claude ? "a conta Claude não está conectada no Claude Code" : "a conta ChatGPT não está conectada no Codex");
 
@@ -427,18 +429,6 @@ public sealed class OrquestradorComparativo
             }
         }
         return skillCopia;
-    }
-
-    static async Task<bool> ContaClaudeAsync(string exe, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
-    {
-        var r = await ExecucaoProcesso.RodarAsync(exe, ["auth", "status", "--json"], pasta, ambiente, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-        if (r.Codigo != 0) return false;
-        try
-        {
-            var conta = JsonNode.Parse(r.Saida);
-            return conta?["loggedIn"]?.GetValue<bool>() == true && conta["authMethod"]?.ToString() is "claude.ai" or "oauth" or "oauth_token";
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
     }
 
     static async Task<bool> ContaChatGptAsync(string exe, string rota, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)

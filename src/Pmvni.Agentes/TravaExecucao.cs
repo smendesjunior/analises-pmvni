@@ -33,7 +33,7 @@ public sealed class TravaExecucao : IDisposable
     static bool LegadaViva(string processo)
     {
         var antiga = Path.Combine(ControlesDoProcesso.Legado(processo, "editor"), "execucao.lock");
-        return File.Exists(antiga) && Viva(antiga);
+        return File.Exists(antiga) && Viva(antiga, legada: true);
     }
 
     /// <summary>Pega a trava do processo, ou null se já há uma execução viva nele.</summary>
@@ -80,8 +80,8 @@ public sealed class TravaExecucao : IDisposable
         return File.Exists(caminho) && Viva(caminho) || LegadaViva(pastaProcesso);
     }
 
-    /// <summary>A trava é de um processo que ainda vive? Arquivo ilegível só é abandonado depois de 30 s (pode estar sendo gravado agora).</summary>
-    static bool Viva(string caminho)
+    /// <summary>Confere a guarda da análise ou o PID nas travas antigas. Arquivo ilegível só é abandonado depois de 30 s.</summary>
+    static bool Viva(string caminho, bool legada = false)
     {
         try
         {
@@ -89,13 +89,18 @@ public sealed class TravaExecucao : IDisposable
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("pid", out var p) || p.ValueKind != JsonValueKind.Number
                 || !p.TryGetInt32(out var pid) || pid <= 0) return Recente(caminho);
-            if (r.TryGetProperty("maquina", out var maquina) && maquina.ValueKind == JsonValueKind.String
-                && !string.Equals(maquina.GetString(), Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+            if (r.TryGetProperty("maquina", out var maquina) && maquina.ValueKind == JsonValueKind.String)
             {
-                if (!r.TryGetProperty("handle_compartilhado", out var h) || h.ValueKind != JsonValueKind.True || !EmVolumeDeRede(caminho)) return true;
-                // O servidor SMB só concede a abertura exclusiva depois que o dono liberou o arquivo.
-                using var livre = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                return false;
+                var outraEstacao = !string.Equals(maquina.GetString(), Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+                var temGuarda = r.TryGetProperty("handle_compartilhado", out var h) && h.ValueKind == JsonValueKind.True;
+                if (outraEstacao && (!temGuarda || !EmVolumeDeRede(caminho))) return true;
+                if (temGuarda && (!legada || outraEstacao))
+                {
+                    // Um leitor pode ter impedido a exclusão mesmo depois do fim da análise.
+                    // A guarda impede a abertura exclusiva enquanto o trabalho estiver ativo.
+                    using var livre = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    return false;
+                }
             }
             using var processo = Process.GetProcessById(pid);
             if (processo.HasExited) return false;

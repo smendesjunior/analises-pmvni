@@ -118,12 +118,12 @@
                   local:Dicas.Descricao="Usa a chave de API cadastrada neste computador para enviar os pedidos à IA."/>
           <TextBlock TextAlignment="Left" x:Name="TextoDicaChave" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
           <StackPanel x:Name="PainelChave" x:FieldModifier="internal" Spacing="6" Visibility="Collapsed" Margin="0,4,0,0">
-            <PasswordBox x:Name="CaixaChave" x:FieldModifier="internal" PlaceholderText="Cole a chave de API aqui" MaxWidth="420" HorizontalAlignment="Left" MinWidth="280"/>
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Background="{ThemeResource SubtleFillColorTransparentBrush}">
+            <PasswordBox x:Name="CaixaChave" x:FieldModifier="internal" PlaceholderText="Cole a chave de API aqui" MaxWidth="420" HorizontalAlignment="Stretch"/>
+            <local:PainelQuebra Espaco="8" EspacoLinhas="8" HorizontalAlignment="Right" Background="{ThemeResource SubtleFillColorTransparentBrush}">
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" x:Name="BotaoGuardarChave" x:FieldModifier="internal" Style="{StaticResource PmvniPainelBotaoPequeno}" Content="Guardar chave"
                       local:Dicas.Descricao="Guarda a chave de API protegida pelo Windows, só para este usuário."/>
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" x:Name="BotaoRemoverChave" x:FieldModifier="internal" Style="{StaticResource PmvniPainelBotaoPequeno}" Content="Remover chave"/>
-            </StackPanel>
+            </local:PainelQuebra>
           </StackPanel>
         </StackPanel>
       </Grid>

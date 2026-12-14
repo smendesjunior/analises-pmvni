@@ -71,6 +71,8 @@ public sealed class StreetViewVisor
                 if (!terreno.Covers(new Point(vista.Interior)) || terreno.Covers(local) ||
                     terreno.Distance(local) > 40 || (frente is { } f && (f.Eixo.Distance(local) > 7 ||
                     vista.Camera.Distance(f.Camera) > 18 || !MesmoLado(f.Camera, vista.Camera, f.Testada)))) continue;
+                // Uma câmera antiga pode estar dentro de um lote vizinho na base atual, mesmo com o rumo correto.
+                if (b[Camada.Lotes]?.Perto(local.EnvelopeInternal).Any(vizinho => vizinho.Geometria!.Covers(local)) == true) continue;
                 var rumo = Rumo(vista.Camera, alvo);
                 if (frente is null && Math.Abs(Math.IEEERemainder(rumo - vista.Rumo, 360)) > 40) continue;
                 // A câmera registrada pode servir a vários prédios no mesmo lote.

@@ -403,7 +403,7 @@ public static class MapaLocalizacao
             var bl = Bordas(l.Partes).ToList();
             var perto = l.Partes.SelectMany(a => a).Count(q => ba.Min(s => DistPontoSegmento(q, s.A, s.B)) < tol)
                       + pa.Count(q => bl.Min(s => DistPontoSegmento(q, s.A, s.B)) < tol);
-            if (perto >= 2) r.Add(l);
+            if (perto >= 2 && !AnaliseImovel.ContatoEmVerticeIsolado(alvo.G, l.G, tol)) r.Add(l);
         }
         return r;
     }

@@ -207,8 +207,9 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
 
     public async Task RenomearAsync(string id, string titulo)
     {
-        await Task.Run(() => Acervo.Renomear(id, titulo));
+        var anexo = await Task.Run(() => Acervo.Renomear(id, titulo));
         await AvisarMudancaAsync();
+        await PublicarIndiceAsync(anexo);
     }
 
     public async Task DefinirEsferaAsync(string id, Esfera e)
@@ -247,10 +248,12 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
                 try
                 {
                     var caminho = await Task.Run(() => Acervo.CaminhoPdf(a.Id), ct);
-                    if (caminho is null) continue;
-                    var r = await Extrator.ExtrairAsync(caminho, null, ct);
-                    await Task.Run(() => Acervo.GravarIndice(a.Id, r), CancellationToken.None);
-                    await PublicarIndiceAsync(a);
+                    if (caminho is not null && Path.GetFileNameWithoutExtension(caminho) == a.Sha256)
+                    {
+                        var r = await Extrator.ExtrairAsync(caminho, null, ct);
+                        if (await Task.Run(() => Acervo.GravarIndice(a.Id, r, a.Sha256), CancellationToken.None))
+                            await PublicarIndiceAsync(a);
+                    }
                 }
                 catch (Exception e) when (e is ExtracaoRecusadaException or AnexoRecusadoException or IOException or UnauthorizedAccessException
                     or KeyNotFoundException or InvalidOperationException) { System.Diagnostics.Debug.WriteLine("[legislacao] índice de " + a.Id + ": " + e.Message); }
@@ -309,7 +312,11 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
                 return null;
             }
             propria.Token.ThrowIfCancellationRequested(); // excluída ou substituída no fim da leitura: nada é gravado
-            try { await Task.Run(() => Acervo.GravarFiguras(id, figuras), CancellationToken.None); }
+            try
+            {
+                var shaLido = Path.GetFileNameWithoutExtension(caminho);
+                if (!await Task.Run(() => Acervo.GravarFiguras(id, figuras, shaLido), CancellationToken.None)) return null;
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
             {
                 RegistroErros.Gravar("legislacao.figuras", e); // mostra agora; na próxima vez lê de novo

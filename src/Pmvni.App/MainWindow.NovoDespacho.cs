@@ -391,13 +391,30 @@ public sealed partial class MainWindow
     /// aprovação pede confirmação; senão, o rascunho (passo 2).</summary>
     async Task<bool> CarregarPacoteAsync(SessaoNovoDespacho s, string caminho, bool substituir = false)
     {
+        void FalhaNaLeitura(string motivo)
+        {
+            if (!ReferenceEquals(novo, s)) return;
+            // A caixa muda antes da leitura. Volte à origem do rascunho que continua na tela.
+            PreencherOrigem(s);
+            if (s.Rascunho is not null && iaDoResumo is not null)
+                MostrarMensagem(InfoBarSeverity.Warning, "O relatório não foi trocado", motivo);
+            else if (s.Rascunho is not null)
+                N.MostrarAviso(InfoBarSeverity.Warning, "O relatório não foi trocado", motivo);
+            else
+            {
+                N.CaixaRelatorio.SelectedIndex = -1;
+                N.MostrarBloqueios([motivo]);
+                MostrarPassoAtual(s);
+            }
+        }
+
         N.MostrarBloqueios([]);
         if (sessao is { } aberta && string.Equals(Path.GetFullPath(aberta.Caminho), Path.GetFullPath(caminho), StringComparison.OrdinalIgnoreCase)
             && aberta.Estado != EstadoGravacao.Salvo && !(aberta.Estado == EstadoGravacao.SomenteLeitura && !aberta.TemAlteracoesNaoGravadas))
         {
             if (!await GravarAgoraAsync())
             {
-                if (ReferenceEquals(novo, s)) N.MostrarBloqueios([FluxoNovoDespacho.NaoSalvou]);
+                FalhaNaLeitura(FluxoNovoDespacho.NaoSalvou);
                 return false;
             }
         }
@@ -416,7 +433,7 @@ public sealed partial class MainWindow
         }
         catch (Exception e) when (e is PacoteInvalidoException or IOException or UnauthorizedAccessException)
         {
-            if (ReferenceEquals(novo, s)) N.MostrarBloqueios(["O relatório " + Path.GetFileName(caminho) + " não pôde ser lido: " + Erro(e)]);
+            FalhaNaLeitura("O relatório " + Path.GetFileName(caminho) + " não pôde ser lido: " + Erro(e));
             return false;
         }
         if (!await ResolverJanelaDoDespachoAsync(s)) return false;
@@ -444,6 +461,7 @@ public sealed partial class MainWindow
         {
             if (!await Perguntas.Atual.ConfirmarAsync("Emitir a aprovação?", aviso, "Emitir mesmo assim", "Voltar", destrutiva: false))
             {
+                if (ReferenceEquals(novo, s)) N.CaixaRelatorio.SelectedIndex = -1;
                 MostrarPassoAtual(s);
                 return false;
             }
@@ -502,7 +520,10 @@ public sealed partial class MainWindow
 
     void EncerrarConsultasDoDespacho()
     {
-        if (iaDoResumo is not null && N.AvisoMensagem.Title == FluxoNovoDespacho.TituloResumindo) N.AvisoMensagem.IsOpen = false;
+        // O aviso e a ação de tentar novamente pertencem ao rascunho que está saindo.
+        N.AvisoMensagem.IsOpen = false;
+        N.AvisoMensagem.ActionButton = null;
+        if (novo is { } s) s.MotivoSemResumo = null;
         CancelarResumo();
         CancelarInstrucaoDoDespacho();
         N.OcultarDocumento();
@@ -581,7 +602,7 @@ public sealed partial class MainWindow
         N.MostrarAviso(InfoBarSeverity.Warning, FluxoNovoDespacho.TituloExigenciasSemIa, FluxoNovoDespacho.ExigenciasSemIa(r, motivo),
             FluxoNovoDespacho.RotuloTentarResumo, () =>
             {
-                if (ReferenceEquals(novo, s) && s.Rascunho is { } atual && atual.Pendencias.Any(p => p.Incluida)) _ = ResumirComIaAsync(s);
+                if (ReferenceEquals(novo, s) && ReferenceEquals(s.Rascunho, r) && r.Pendencias.Any(p => p.Incluida)) _ = ResumirComIaAsync(s);
             });
     }
 
@@ -636,12 +657,13 @@ public sealed partial class MainWindow
         {
             await GerarEConferirNaVezAsync();
             // Não gerou (erro ou cancelado): a mensagem do preparo fica; nada de "despacho criado".
-            if (!ReferenceEquals(novo, s) || s.Passo != PassoNovoDespacho.Conferencia) return false;
+            if (!ReferenceEquals(novo, s) || s.Passo != PassoNovoDespacho.Conferencia
+                || !FluxoNovoDespacho.ConferenciaPronta(s.Preparacao, N.CaixasDasPaginas.Count)) return false;
         }
         // 2026-12-07: o resumo da IA que não entrou é dito junto com o resultado (as exigências saíram como estão no relatório).
         var semResumo = s.MotivoSemResumo is { } m ? " As exigências entraram sem o resumo da IA: " + m.TrimEnd('.') + "." : "";
         N.MostrarAviso(plano.Destino == DestinoAutomatico.Conferir ? InfoBarSeverity.Success : InfoBarSeverity.Warning, plano.Titulo, plano.Mensagem + semResumo);
-        return plano.Destino == DestinoAutomatico.Conferir && s.Preparacao is { Erros.Count: 0 };
+        return plano.Destino == DestinoAutomatico.Conferir;
     }
 
     // ---------- trocas na origem ----------
@@ -667,6 +689,7 @@ public sealed partial class MainWindow
         if (!await ResolverJanelaDoDespachoAsync(s)) return;
         EncerrarConsultasDoDespacho();
         s.DefinirModelo(modelo);
+        RegistrarPaginaVisitada();
         if (s.CaminhoPacote is { } c) await CarregarPacoteAsync(s, c);
         else if (s.Etapa is not null) MontarSemRelatorio(s);
         else { PreencherOrigem(s); MostrarPassoAtual(s); }
@@ -710,6 +733,7 @@ public sealed partial class MainWindow
     {
         EncerrarConsultasDoDespacho();
         s.SemRelatorio();
+        N.MostrarBloqueios([]);
         if (s.Etapa is null) return false;
         s.Montar();
         PreencherOrigem(s);
@@ -723,10 +747,11 @@ public sealed partial class MainWindow
     {
         if (caminho.Length == 0)
         {
-            if (novo is { SoPdf: false } s0 && s0.Pacote is not null && await ResolverJanelaDoDespachoAsync(s0)) MontarSemRelatorio(s0);
+            if (novo is { SoPdf: false, Etapa: not null } s0 && (s0.Pacote is not null || s0.Rascunho is null)
+                && await ResolverJanelaDoDespachoAsync(s0)) MontarSemRelatorio(s0);
             return;
         }
-        if (novo is not { SoPdf: false } s || string.Equals(s.CaminhoPacote, caminho, StringComparison.OrdinalIgnoreCase) && s.Pacote is not null) return;
+        if (novo is not { SoPdf: false } s || string.Equals(s.CaminhoPacote, caminho, StringComparison.OrdinalIgnoreCase) && s.Rascunho is not null) return;
         await CarregarPacoteAsync(s, caminho);
     }
 
@@ -799,13 +824,15 @@ public sealed partial class MainWindow
                                   : escolhido ? "  (escolhido)" : ""),
                     Tag = caminho,
                 });
-            n.CaixaRelatorio.SelectedItem = n.CaixaRelatorio.Items.OfType<ComboBoxItem>()
+            n.CaixaRelatorio.SelectedItem = s.CaminhoPacote is null && s.Rascunho is null ? null : n.CaixaRelatorio.Items.OfType<ComboBoxItem>()
                 .FirstOrDefault(i => i.Tag is string c && string.Equals(c, s.CaminhoPacote ?? "", StringComparison.OrdinalIgnoreCase));
             n.CaixaEtapa.Items.Clear();
             foreach (var e in s.Etapas)
                 n.CaixaEtapa.Items.Add(new ComboBoxItem { Content = e.Nome + (e.Nova ? "  (nova)" : ""), Tag = e });
             n.CaixaEtapa.SelectedItem = n.CaixaEtapa.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is EtapaDespacho e && e.Nome == s.Etapa?.Nome);
-            n.CaixaBuscaProcesso.IsEnabled = n.CaixaProcesso.IsEnabled = n.CaixaRelatorio.IsEnabled = n.CaixaEtapa.IsEnabled = n.BotaoEscolherRelatorio.IsEnabled = !s.SoPdf;
+            n.CaixaBuscaProcesso.IsEnabled = n.CaixaProcesso.IsEnabled = !s.SoPdf;
+            n.CaixaRelatorio.IsEnabled = n.CaixaEtapa.IsEnabled = n.BotaoEscolherRelatorio.IsEnabled =
+                n.BotaoNovaPasta.IsEnabled = !s.SoPdf && s.Processo is not null;
             n.BotaoAutomatico.Visibility = !s.SoPdf && s.Tipo == TipoDespacho.Correcao ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { preenchendoNovo = false; }
@@ -932,30 +959,32 @@ public sealed partial class MainWindow
     {
         if (novo is not { SoPdf: false, Processo: { } processo } s) return;
         var sugestao = Pmvni.Revisao.Etapas.Nova(processo.Pasta, Hoje()).Nome;
-        var nome = await Perguntas.Atual.PedirTextoAsync("Criar pasta da etapa", "Nome da pasta dentro do processo", sugestao);
-        if (string.IsNullOrWhiteSpace(nome) || !ReferenceEquals(novo, s)) return;
-        nome = string.Concat(nome.Trim().Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.', ' ');
-        // "." e ".." (e um nome que só tinha caracteres proibidos) apontariam para a pasta do processo ou para fora dela.
-        var raizProcesso = Path.GetFullPath(processo.Pasta).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var pasta = nome.Length == 0 ? "" : Path.GetFullPath(Path.Combine(processo.Pasta, nome));
-        if (nome.Length == 0 || nome.Trim('.').Length == 0 || !pasta.StartsWith(raizProcesso, StringComparison.OrdinalIgnoreCase))
+        var entrada = await Perguntas.Atual.PedirTextoAsync("Criar pasta da etapa",
+            "Informe o nome completo da etapa ou uma descrição para acrescentar a " + sugestao + ".", sugestao);
+        if (string.IsNullOrWhiteSpace(entrada) || !ReferenceEquals(novo, s)) return;
+        if (Pmvni.Revisao.Etapas.NomeParaCriar(entrada, sugestao) is not { } nome)
         {
-            MostrarMensagem(InfoBarSeverity.Warning, "Nome de pasta inválido", "Escreva um nome de pasta (por exemplo, a data do despacho); ele não pode ser vazio, \".\" nem \"..\".");
+            MostrarMensagem(InfoBarSeverity.Warning, "Nome de pasta inválido", "Use uma descrição sem caracteres proibidos ou uma etapa com data válida, como " + sugestao + ".");
             return;
         }
         if (!await ResolverJanelaDoDespachoAsync(s)) return;
+        var pasta = Path.Combine(processo.Pasta, nome);
         try { Directory.CreateDirectory(pasta); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             MostrarMensagem(InfoBarSeverity.Error, "A pasta não foi criada", Erro(e));
             return;
         }
-        var etapa = new EtapaDespacho(pasta, nome, s.Etapa?.Numero ?? 1, Hoje(), false);
-        var (relatorios, etapas, _) = await Task.Run(() => SessaoNovoDespacho.LerProcesso(processo, Hoje()));
-        var lista = etapas.Any(e => e.Nome == nome) ? etapas : etapas.Append(etapa).ToList();
+        var (_, etapas, _) = await Task.Run(() => SessaoNovoDespacho.LerProcesso(processo, Hoje()));
+        if (!ReferenceEquals(novo, s)) return;
+        if (etapas.FirstOrDefault(e => !e.Nova && string.Equals(e.Nome, nome, StringComparison.OrdinalIgnoreCase)) is not { } etapa)
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "A etapa não foi selecionada", "Confira se a pasta está acessível dentro do processo.");
+            return;
+        }
         EncerrarConsultasDoDespacho();
-        s.DefinirEtapa(lista.First(e => e.Nome == nome));
-        s.AtualizarEtapas(lista);
+        s.DefinirEtapa(etapa);
+        s.AtualizarEtapas(etapas);
         PreencherOrigem(s);
         if (s.Rascunho is not null) PreencherConteudo(s);
     }
@@ -1179,7 +1208,7 @@ public sealed partial class MainWindow
     async Task<Entrega?> GravarDespachoNaVezAsync()
     {
         if (novo is not { Passo: PassoNovoDespacho.Conferencia, Preparacao: { } p } s) return null;
-        if (!FluxoNovoDespacho.PodeGravar(p, s.Conferidas)) return null;
+        if (!FluxoNovoDespacho.ConferenciaPronta(p, N.CaixasDasPaginas.Count) || !FluxoNovoDespacho.PodeGravar(p, s.Conferidas)) return null;
         N.MostrarEspera("Gravando na pasta do processo…", interromper: false);
         Entrega e;
         try
@@ -1271,7 +1300,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(novo, s)) { s.Descartar(); return false; }
         N.MostrarEspera(null, false);
         await MostrarConferenciaAsync(s);
-        return s.Preparacao is { Pdf: not null, Erros.Count: 0 };
+        return ReferenceEquals(novo, s) && FluxoNovoDespacho.ConferenciaPronta(s.Preparacao, N.CaixasDasPaginas.Count);
     }
 
     // ---------- fechar ----------

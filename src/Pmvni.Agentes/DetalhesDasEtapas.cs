@@ -164,7 +164,7 @@ public sealed record DetalhesDasEtapas(IReadOnlyDictionary<string, DetalheEtapa>
             && manifesto.TryGetProperty("section_coverage", out var cobertura) && cobertura.ValueKind == JsonValueKind.Array)
             foreach (var secao in cobertura.EnumerateArray())
                 if (secao.ValueKind == JsonValueKind.Object && ProgressoLocal.Inteiro(secao, "section") is int n
-                    && ProgressoLocal.Texto(secao, "status") is "ANALISADO" or "NÃO APLICÁVEL" or "NÃO VERIFICÁVEL")
+                    && ProgressoLocal.Normalizar(ProgressoLocal.Texto(secao, "status")) is "ANALISADO" or "NAO APLICAVEL" or "NAO VERIFICAVEL")
                     prontas.Add(n);
         var resultado = new List<GrupoAnalise>();
         var cobertas = new HashSet<int>();
@@ -293,7 +293,9 @@ public sealed record DetalhesDasEtapas(IReadOnlyDictionary<string, DetalheEtapa>
             foreach (var f in registradas.EnumerateArray())
                 if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("secoes", out var secoes) && secoes.ValueKind == JsonValueKind.Array
                     && secoes.GetArrayLength() == 2 && secoes[0].ValueKind == JsonValueKind.Number && secoes[1].ValueKind == JsonValueKind.Number
-                    && secoes[0].TryGetInt32(out var a) && secoes[1].TryGetInt32(out var b) && a >= 1 && b >= a)
+                    && secoes[0].TryGetInt32(out var a) && secoes[1].TryGetInt32(out var b)
+                    && a >= 1 && b >= a && b <= ProgressoLocal.TotalSecoesDoKit
+                    && !lista.Any(anterior => anterior.Inicio <= b && anterior.Fim >= a))
                     lista.Add(new FrenteAnalise(a, b, b - a + 1, true, true));
             return lista;
         }

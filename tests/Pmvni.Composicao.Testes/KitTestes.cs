@@ -166,6 +166,44 @@ public class KitTestes
         Assert.Empty(Conferencia.Conferir(D(caso["dados"]), n => n is "fig1.png" or "mapa.png", false));
     }
 
+    private static Dictionary<string, object?> Editavel(object? valor) => Assert.IsType<Dictionary<string, object?>>(valor);
+
+    [Fact]
+    public void iluminacao_sem_calculo_contradiz_capa_sem_pendencias()
+    {
+        var dados = Editavel(D(Referencias.Json("conferir_valido.json"))["dados"]);
+        dados.Remove("indices");
+        dados["itens"] = new List<object?> { L(dados["itens"])[0] };
+        dados["iluminacao"] = JsonModelo.Ler("""
+            {"fonte":"Prancha 01","ambientes":[],"sem_calculo":{"motivo":"Faltam cotas.","evidencia":"Janela J1 sem altura."}}
+            """);
+        Assert.Empty(Conferencia.Conferir(dados, _ => true, false));
+
+        Editavel(dados["capa"])["pontos_confirmar"] = "Sem pendências.";
+        var erro = Assert.Single(Conferencia.Conferir(dados, _ => true, false));
+        Assert.Contains("Capa: a declaração de ausência de pendências", erro);
+    }
+
+    [Fact]
+    public void nulos_nao_suprem_area_nem_justificativa_da_localizacao()
+    {
+        var dados = D(D(Referencias.Json("conferir_valido.json"))["dados"]);
+        var ambiente = D(L(D(dados["iluminacao"])["ambientes"])[0]);
+        var vao = Editavel(L(ambiente["vaos"])[0]);
+        vao["area"] = vao["sem_area"] = null;
+        var local = Editavel(dados["localizacao"]);
+        local["situacao"] = "A_CONFIRMAR";
+        local["texto"] = null;
+
+        var erros = Conferencia.Conferir(dados, _ => true, false);
+        Assert.Contains("Ambiente \"Sala\": abertura sem área e sem justificativa.", erros);
+        Assert.Contains("Localização a confirmar: explique em \"texto\" o que falta", erros);
+
+        vao["sem_area"] = "A prancha não traz a altura.";
+        local["texto"] = "Falta confirmar a inscrição.";
+        Assert.Empty(Conferencia.Conferir(dados, _ => true, false));
+    }
+
     // ---------- localização ----------
 
     [Fact]

@@ -35,12 +35,12 @@ public sealed partial class PaginaSites : Grid
     readonly Dictionary<Modulo, HashSet<string>> hostsVistos = new();
     Modulo? atual;
     Task? restauracaoCookies;
-    readonly HashSet<Modulo> carregando = [];
+    readonly Dictionary<Modulo, NavegacaoSite> navegacoes = [];
 
     /// <summary>O quadro "Carregando a página…" só aparece se o site À VISTA está carregando.</summary>
     void MostrarProgresso()
     {
-        var carregandoSite = atual is { } a && carregando.Contains(a);
+        var carregandoSite = atual is { } a && navegacoes.GetValueOrDefault(a)?.Carregando == true;
         var estavaVisivel = progresso.Visibility == Visibility.Visible;
         progresso.Visibility = carregandoSite ? Visibility.Visible : Visibility.Collapsed;
         if (carregandoSite && !estavaVisivel && textoProgresso is not null
@@ -48,6 +48,17 @@ public sealed partial class PaginaSites : Grid
         {
             FrameworkElementAutomationPeer.CreatePeerForElement(textoProgresso)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
+    }
+
+    void MostrarErroDeNavegacao(Modulo m)
+    {
+        if (atual != m) return;
+        aviso.ActionButton = null;
+        var erro = navegacoes.GetValueOrDefault(m)?.Erro;
+        if (erro is null) { aviso.IsOpen = false; return; }
+        aviso.Title = "A página não abriu";
+        aviso.Message = erro;
+        aviso.IsOpen = true;
     }
 
     /// <summary>Muda quando a navegação do site à vista muda (voltar/avançar disponíveis).</summary>
@@ -113,6 +124,8 @@ public sealed partial class PaginaSites : Grid
             try { web.Close(); } catch (Exception e) { RegistroErros.Gravar("sites.fechar", e); }
         criando.Clear();
         navegadores.Clear();
+        navegacoes.Clear();
+        atual = null;
     }
 
     HashSet<string> Hosts(Modulo m)
@@ -184,15 +197,20 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Mostra o site do módulo (cria o navegador na primeira vez).</summary>
     public async Task MostrarAsync(Modulo m)
     {
+        if (Argumentos.Atual is not { Captura: null, AnexarLeis: null }) return;
         atual = m;
         AjustarMemoria();
         foreach (var (mod, w) in navegadores) w.Visibility = mod == m ? Visibility.Visible : Visibility.Collapsed;
         MostrarProgresso();
-        aviso.IsOpen = false;
+        MostrarErroDeNavegacao(m);
         try { await ObterAsync(m); }
         catch (Exception e)
         {
             RegistroErros.Gravar("sites", e);
+            if (atual != m) return;
+            var tentar = new Button { Content = "Tentar novamente" };
+            tentar.Click += async (_, _) => { if (atual == m) await MostrarAsync(m); };
+            aviso.ActionButton = tentar;
             aviso.Title = "O navegador não abriu";
             aviso.Message = e.Message;
             aviso.IsOpen = true;
@@ -242,6 +260,7 @@ public sealed partial class PaginaSites : Grid
         var web = new WebView2 { AllowDrop = true, Visibility = atual == m ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         navegadores[m] = web;
+        var navegacao = navegacoes[m] = new NavegacaoSite();
         EncaixarNaMoldura(this, web);
         try
         {
@@ -258,24 +277,23 @@ public sealed partial class PaginaSites : Grid
             await LimparPreenchimentoAntigoAsync(core.Profile);
             // 1.0.0: o quadro "Carregando" acompanha o site à vista; antes, uma página que terminava de carregar com outro site à vista
             // deixava o quadro (e o brilho dele) aceso para sempre.
-            core.NavigationStarting += (_, _) => { carregando.Add(m); MostrarProgresso(); };
+            core.NavigationStarting += (_, e) =>
+            {
+                navegacao.Iniciar(e.NavigationId);
+                MostrarProgresso();
+                MostrarErroDeNavegacao(m);
+            };
             core.NavigationCompleted += async (_, e) =>
             {
-                carregando.Remove(m);
+                string? erro = null;
+                if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                    erro = e.WebErrorStatus == CoreWebView2WebErrorStatus.HostNameNotResolved
+                        ? $"Este computador não encontrou o endereço {new Uri(Modulos.Endereco(m)).Host}: ele só existe na rede da Prefeitura (ou pela VPN). Conecte-se a ela e use Atualizar."
+                        : $"{Modulos.Endereco(m)} não respondeu ({e.WebErrorStatus}). Confira a conexão e use Atualizar.";
+                if (navegacoes.GetValueOrDefault(m) != navegacao || !navegacao.Concluir(e.NavigationId, erro)) return;
                 MostrarProgresso();
-                if (atual == m)
-                {
-                    if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                    {
-                        aviso.Title = "A página não abriu";
-                        aviso.Message = e.WebErrorStatus == CoreWebView2WebErrorStatus.HostNameNotResolved
-                            ? $"Este computador não encontrou o endereço {new Uri(Modulos.Endereco(m)).Host}: ele só existe na rede da Prefeitura (ou pela VPN). Conecte-se a ela e use Atualizar."
-                            : $"{Modulos.Endereco(m)} não respondeu ({e.WebErrorStatus}). Confira a conexão e use Atualizar.";
-                        aviso.IsOpen = true;
-                    }
-                    else aviso.IsOpen = false;
-                    EstadoMudou?.Invoke();
-                }
+                MostrarErroDeNavegacao(m);
+                if (atual == m) EstadoMudou?.Invoke();
                 if (e.IsSuccess) await AposMudancaAsync(m, core);
             };
             core.HistoryChanged += (_, _) => { if (atual == m) EstadoMudou?.Invoke(); };
@@ -292,7 +310,7 @@ public sealed partial class PaginaSites : Grid
         }
         catch
         {
-            carregando.Remove(m);
+            navegacoes.Remove(m);
             MostrarProgresso();
             navegadores.Remove(m);
             Children.Remove(web);
@@ -474,14 +492,24 @@ public sealed partial class PaginaSites : Grid
         try
         {
             CoreWebView2? core = navegadores.TryGetValue(m, out var w) ? w.CoreWebView2 : null;
-            if (core is null && navegadores.Count > 0) core = navegadores.Values.First().CoreWebView2;
-            if (core is null) return;
+            if (core is not null) tentativasLogin.Remove(core);
+            core ??= navegadores.Values.Select(web => web.CoreWebView2).FirstOrDefault(c => c is not null);
+            if (core is null && criando.TryGetValue(m, out var criacao)) core = await criacao;
+            if (core is null)
+            {
+                if (Directory.Exists(Path.Combine(Raiz, "Sites")))
+                    throw new InvalidOperationException("O navegador dos sites ainda não abriu.");
+                return;
+            }
             var hosts = Hosts(m).ToList();
             foreach (var c in await core.CookieManager.GetCookiesAsync(null))
                 if (hosts.Any(h => CofreSites.DoSite(c.Domain, h))) core.CookieManager.DeleteCookie(c);
             if (navegadores.TryGetValue(m, out var web) && web.CoreWebView2 is { } dele) dele.Navigate(Modulos.Endereco(m));
         }
-        catch (Exception e) { RegistroErros.Gravar("sites.sair", e); }
+        catch (Exception e)
+        {
+            throw new InvalidOperationException("O login guardado foi apagado. Não foi possível confirmar a saída no navegador. Tente sair novamente.", e);
+        }
     }
 
     /// <summary>Situação para Ajustes: "Conectado (lembrado)", "Saiu" ou "Ainda não entrou".</summary>

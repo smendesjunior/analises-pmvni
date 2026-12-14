@@ -64,6 +64,29 @@ public class CategoriasAjustesTestes
     }
 
     [Fact]
+    public void acoes_e_campos_dos_ajustes_se_adaptam_a_largura_do_cartao()
+    {
+        string Pasta(string nome) => Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", nome);
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace local = "using:Pmvni.App";
+        var pagina = XDocument.Load(Path.Combine(Pasta("Paginas"), "PaginaAjustes.xaml"));
+        XElement Campo(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == nome);
+        var resumo = Assert.Single(Campo("BarraKit").Ancestors(local + "LinhaComAcoes"));
+        Assert.Equal(new[] { "BotaoVerificarComponentes", "BotaoAtualizarTodosComponentes" },
+            resumo.Elements().Last().Elements().Select(b => (string?)b.Attribute(x + "Name")));
+        Assert.Equal("Bottom", (string?)Campo("BotaoAbrirRecuperacao").Attribute("VerticalAlignment"));
+        var pedido = Campo("CaixaPedidoPadrao");
+        Assert.Null(pedido.Attribute("Width"));
+        Assert.Equal(local + "GradeAdaptavel", pedido.Parent!.Name);
+        Assert.Equal("Collapsed", (string?)Campo("AvisoDeGravacao").Attribute("Visibility"));
+
+        var agente = XDocument.Load(Path.Combine(Pasta("Controles"), "CartaoAgente.xaml"));
+        var chave = agente.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CaixaChave");
+        Assert.Null(chave.Attribute("MinWidth"));
+        Assert.Single(chave.Parent!.Elements(local + "PainelQuebra"));
+    }
+
+    [Fact]
     public void pdf_e_cad_tem_cartoes_responsivos_com_seletores_independentes()
     {
         var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));

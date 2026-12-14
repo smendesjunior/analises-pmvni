@@ -113,7 +113,6 @@ static class ConsultaGed
       const clickable = (r=d) => all(ctl,r);
       const click = e => { e.click(); return {}; };
       const hasProto = t => new RegExp('(?:^|\\b)protocolo\\s*[-:#]?\\s*0*'+a.numero+'\\s*/\\s*'+a.ano+'(?!\\d)','i').test(t);
-      const stale = () => { s.listas.delete(chave); return atualizar(); };
       if (all('input[type=password]').length) return {login:true};
       const tab = all('a,button,li,[role=tab],md-tab-item,span').find(e=>/^documentos\s*[-(]?\s*\d+\)?$/i.test(txt(e)));
       const protocoloNoDetalhe = tab && all('span,label,b,strong,div,dt,p,td,th,h1,h2,h3,h4,h5,small').some(e=>{
@@ -194,6 +193,8 @@ static class ConsultaGed
         docs.push({titulo,id:JSON.stringify([titulo,id,vez]),botao,arquivo});
       }
       const ids=docs.map(x=>x.id);
+      // Só uma nova consulta troca a lista do menu. Perder os IDs após um erro
+      // permitiria abrir outro arquivo de mesmo título ao repetir o clique.
       if(a.indice<0){
         s.listas.set(chave,ids);
         return {ok:true,titulos:docs.map(x=>x.titulo)};
@@ -202,15 +203,14 @@ static class ConsultaGed
       let alvo;
       if(anteriores){
         const esperado=anteriores[a.indice];
-        if(!esperado || ids.filter(id=>id===esperado).length!==1)return stale();
+        if(!esperado || ids.filter(id=>id===esperado).length!==1)return atualizar();
         alvo=docs[ids.indexOf(esperado)];
       } else {
-        // Página refeita depois da listagem: vale o documento da mesma posição, se o título confere.
+        // A página foi refeita. Um título único na mesma posição só confirma esse item.
+        if(docs.filter(x=>x.titulo===a.titulo).length!==1)return atualizar();
         alvo=docs[a.indice];
-        if(!alvo || alvo.titulo!==a.titulo)return stale();
-        s.listas.set(chave,ids);
       }
-      if(!alvo.botao.isConnected || !vis(alvo.botao))return stale();
+      if(!alvo || alvo.titulo!==a.titulo || !alvo.botao.isConnected || !vis(alvo.botao))return atualizar();
       alvo.botao.click();return {ok:true};
     }
     """;

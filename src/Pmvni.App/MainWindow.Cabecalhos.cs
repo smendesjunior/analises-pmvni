@@ -77,10 +77,11 @@ public sealed partial class MainWindow
             await Task.Delay(350);
             foreach (var m in Faixas.Disponiveis)
             {
-                await MudarModuloAsync(m);
+                var origem = DestinoAtual();
+                if (m == Modulo.Ajustes) await IrParaCategoriaAsync(CategoriasAjustes.Modelos);
+                else await MudarModuloAsync(m);
                 if (m == Modulo.WhatsApp) Faixa.EstadoRx(true, true, "Atendimento · Equipe de teste");
                 else Faixa.EstadoRx(false);
-                if (m == Modulo.Ajustes) PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Modelos);
                 await Task.Delay(350);
                 var medida = MedirCabecalhoDoModulo();
                 // A mensagem precisa pertencer a uma vista ativa, inclusive quando há um mapa ou um navegador aberto.
@@ -95,11 +96,24 @@ public sealed partial class MainWindow
                 if (m == Modulo.Ajustes)
                 {
                     var pagina = PaginaDeAjustes;
+                    if (origem.Modulo != m && (paginaVisitada < 1 || paginasVisitadas[paginaVisitada - 1] != origem ||
+                        pagina.CategoriaAtual != CategoriasAjustes.Modelos))
+                        throw new InvalidOperationException("O atalho de Ajustes criou uma página intermediária no histórico.");
                     medida["seletor"] = (pagina.CaixaPreDefinicao.SelectedItem as ComboBoxItem)?.Content?.ToString();
                     medida["salvar"] = pagina.SalvarPreDefinicao.IsEnabled && salvarPreDefinicao is not null;
                 }
                 medidas.Add(medida);
                 await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{m}.png"));
+                if (m == Modulo.Pdf)
+                {
+                    var inicial = Faixa.Compacta;
+                    foreach (var esperado in new[] { !inicial, inicial })
+                    {
+                        await ComandoPdfAsync(CatalogoPdf.Acoes[IdRecolherFaixaPdf]);
+                        if (Faixa.Compacta != esperado || Faixa.Rotulo(IdRecolherFaixaPdf) != (esperado ? "Expandir faixa" : "Recolher faixa"))
+                            throw new InvalidOperationException("O comando de expandir ou recolher a faixa do PDF não alternou o modo.");
+                    }
+                }
                 if (m == Modulo.WhatsApp)
                 {
                     if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não apareceu na faixa do WhatsApp.");
@@ -129,6 +143,13 @@ public sealed partial class MainWindow
                 if (m == Modulo.Ajustes) await SeletoresPerfilPlugin.CapturarRealcesAsync(PaginaDeAjustes, pasta, largura);
                 if (m == Modulo.Relatorios)
                 {
+                    var resultado = TextoPesquisa.Text;
+                    TextoPesquisa.Text = "Este PDF não tem texto pesquisável.";
+                    Raiz.UpdateLayout();
+                    medida["largura_digitacao"] = CaixaPesquisa.ActualWidth;
+                    if (CaixaPesquisa.ActualWidth < 90)
+                        throw new InvalidOperationException("O resultado ocupou o espaço de digitação da pesquisa.");
+                    TextoPesquisa.Text = resultado;
                     R.AvisoBloqueio.Message = "Revise o nome e o cargo na assinatura antes de publicar.";
                     R.AvisoMensagem.Title = "Consulta à IA cancelada";
                     R.AvisoMensagem.Message = "Nada mudou no item.";

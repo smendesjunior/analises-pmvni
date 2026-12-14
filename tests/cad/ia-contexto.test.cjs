@@ -124,6 +124,30 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     const frontal = painel.locator("article").filter({hasText:"Afastamento frontal"});
     assert.match((await frontal.allTextContents()).join(), /5 m/);
   });
+  await t.test("Desligar a camada do lote também oculta a classificação e as divisas reconhecidas", async () => {
+    await abrir(doc(lote,casa,texto("T","RUA PRINCIPAL",10,-2)));
+    await comando("ia.reconhecer");
+    await painel.locator("select[aria-label='Classe do contorno B']").waitFor({timeout:3000});
+    const pintura = () => pagina.evaluate(() => {
+      const ctx = document.createElement("canvas").getContext("2d");
+      let preenchimentos = 0, linhas = 0, rotulos = 0;
+      ctx.fill = () => preenchimentos++;
+      ctx.stroke = () => linhas++;
+      ctx.fillText = () => rotulos++;
+      CadIaConferencia.pintar(ctx);
+      return {preenchimentos, linhas, rotulos};
+    });
+    const antes = await pintura();
+    assert.equal(antes.preenchimentos, 2);
+    assert.ok(antes.linhas > 2);
+    await comando("exibir.camadas");
+    const camada = pagina.getByRole("checkbox", {name:"Exibir a camada LOTE", exact:true});
+    await camada.uncheck({timeout:3000});
+    assert.deepEqual(await pintura(), {preenchimentos:1, linhas:1, rotulos:0});
+    await camada.check({timeout:3000});
+    assert.deepEqual(await pintura(), antes);
+    await comando("exibir.camadas");
+  });
   await t.test("Palpite do app não vira índice confirmado, e a correção manual prevalece sobre IA tardia", async () => {
     await abrir(doc(lote,{...casa,camada:"Área"}));
     await comando("ia.reconhecer");
@@ -144,6 +168,27 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     assert.match(conteudo, /20(?:,00)?\s*%/);
     assert.match(conteudo, /15(?:,00)?\s*%/);
     assert.equal((await enviado("iaConf")).acao, "zona");
+  });
+  await t.test("Trocar a zona do lote ou editar um parâmetro descarta a extração em andamento", async () => {
+    await abrir();
+    await comando("ia.zona");
+    const {pedido} = await enviado("iaConf");
+    const parametros = (zona, valor) => ({zona,origem:"nenhuma",itens:[{chave:"to_max",rotulo:"Ocupação",valor,unidade:"%"}]});
+    const zonas = ["Z1","Z2"].map((zona,i) => ({zona,parte:0.5,parametros:parametros(zona,15+i)}));
+    await receber({tipo:"iaConfResposta",pedido,dados:{zonas}});
+    const extrair = painel.getByRole("button", {name:"Extrair da legislação com a IA"});
+    const campo = painel.getByLabel("Ocupação", {exact:true});
+    for (const [indice,valor] of [[0,"16"],[1,"45"]]) {
+      await extrair.click({timeout:3000});
+      const consulta = await enviado("iaConf");
+      assert.equal(consulta.acao,"zonaExtrair");
+      if (indice === 0) await painel.locator("select").selectOption("lote:1");
+      else await campo.fill(valor);
+      assert.equal((await enviado("iaConf")).acao,"cancelar");
+      await receber({tipo:"iaConfResposta",pedido:consulta.pedido,dados:{parametros:parametros(consulta.zona,95)}});
+      assert.equal(await campo.inputValue(),valor);
+      assert.match(await painel.innerText(), /Parâmetros da zona Z2/);
+    }
   });
   await t.test("Prancha mostra medida antes da IA e preserva seu resultado se a consulta falhar", async () => {
     await abrir(doc(lote,texto("T","Área do lote 590,00 m²",4,15)));
@@ -178,6 +223,23 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     await receber({tipo:"iaConfResposta",pedido,dados:{campos:[{rotulo:"NOME",valor:"Obsoleto"}]}});
     assert.doesNotMatch(await painel.textContent(), /Obsoleto/);
     assert.match(leitura, /Conforme/);
+  });
+  await t.test("O carimbo vincula o preenchimento à linha exibida e permite tentar de novo se a seleção mudou", async () => {
+    await abrir(doc(lote,texto("T","Autor: Teste", 22, 10)));
+    await comando("ia.carimbo");
+    const {pedido} = await enviado("iaConf");
+    const processo = {numero:"123/2026", destino:"chave-da-linha", vazios:{autor:true}};
+    const campos = [{chave:"autor",rotulo:"Autor",valor:"Teste",ids:["T"]}];
+    await receber({tipo:"iaConfResposta",pedido,dados:{campos,areas:[],processo}});
+    const botao = painel.getByRole("button", {name:"Preencher o processo 123/2026"});
+    await botao.click({timeout:3000});
+    const pedidoDeGravacao = await enviado("iaConf");
+    assert.equal(pedidoDeGravacao.acao, "preencherProcesso");
+    assert.equal(pedidoDeGravacao.destino, processo.destino);
+    assert.deepEqual(pedidoDeGravacao.dados, {autor:"Teste"});
+    await receber({tipo:"iaConfFalha",pedido:pedidoDeGravacao.pedido,mensagem:"O processo selecionado mudou."});
+    assert.match(await painel.innerText(), /O processo selecionado mudou/);
+    assert.equal(await botao.isEnabled(), true);
   });
   await t.test("O novo documento ignora a resposta da pergunta feita ao anterior", async () => {
     await abrir();

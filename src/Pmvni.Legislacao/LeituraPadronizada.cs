@@ -49,10 +49,11 @@ public static partial class LeituraPadronizada
     [GeneratedRegex(@"^(T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O)\s+([IVXLCDM]+|[ÚU]NIC[OA])\b\s*[-–—.:]?\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Divisao();
 
-    [GeneratedRegex(@"^(Art(?:igo)?\.?\s*\d+(?:\s*[º°o]|\.)?(?:-[A-Z])?)\s*[-–—.]?\s*(.*)$", RegexOptions.CultureInvariant)]
+    // O "o" usado como ordinal vem junto do número. Em "§ 10 Os lotes" e "Art. 10-Os lotes", o O já é do texto.
+    [GeneratedRegex(@"^((?:Art(?:igo)?|ART(?:IGO)?)\.?\s*\d+(?:\.\d{3}(?!\d))*(?:\s*[º°]|o\b|\.)?(?:-[A-Z](?!\p{L}))?)\s*[-–—.]?\s*(.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex Artigo();
 
-    [GeneratedRegex(@"^((?:§\s*\d+\s*[º°o]?(?:-[A-Z])?)|Par[áa]grafo\s+[úu]nico)\s*[-–—.:]?\s*(.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^((?:§\s*\d+(?:\s*[º°]|o\b)?(?:-[A-Z](?!\p{L}))?)|Par[áa]grafo\s+[úu]nico)\s*[-–—.:]?\s*(.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Paragrafo();
 
     [GeneratedRegex(@"^([IVXLCDM]+)\s*[-–—)]\s*(.+)$", RegexOptions.CultureInvariant)]
@@ -69,7 +70,7 @@ public static partial class LeituraPadronizada
 
     /// <summary>Monta os blocos a partir do texto de cada página (a 1ª página é a 1). Com <paramref name="figuras"/>, cada figura entra
     /// logo depois do bloco em que está a linha dela (<see cref="FiguraPdf.Linha"/>): entre dois artigos, fica entre eles; no meio de um
-    /// parágrafo, logo depois dele. Figuras repetidas no mesmo lugar em mais da metade das páginas (brasão do cabeçalho, por exemplo) saem.</summary>
+    /// parágrafo, logo depois dele. Figuras idênticas repetidas nas margens em mais da metade das páginas (como um brasão) saem.</summary>
     public static IReadOnlyList<BlocoLei> Estruturar(IReadOnlyList<string> paginas, IReadOnlyList<FiguraPdf>? figuras = null)
     {
         ArgumentNullException.ThrowIfNull(paginas);
@@ -197,18 +198,20 @@ public static partial class LeituraPadronizada
         f.Origem is OrigemFigura.Pagina or OrigemFigura.Falhou ? $"Conteúdo gráfico da página {f.Pagina}" : $"Figura da página {f.Pagina}",
         "", f.Pagina, f);
 
-    /// <summary>As figuras de cada página, na ordem da linha e da altura, sem as que se repetem no mesmo lugar em mais da metade das páginas
-    /// (com 3 ou mais): cabeçalho ou rodapé gráfico (brasão, faixa), como as linhas de texto repetidas.</summary>
+    /// <summary>Mantém a ordem da linha e da altura. Descarta apenas cabeçalhos e rodapés repetidos.
+    /// Páginas inteiras digitalizadas costumam ter as mesmas coordenadas, assim como quadros e mapas de anexos.</summary>
     static Dictionary<int, Queue<FiguraPdf>> FigurasPorPagina(IReadOnlyList<FiguraPdf> figuras, int totalPaginas)
     {
         static (int, int, int, int) Lugar(FiguraPdf f) =>
             ((int)Math.Round(f.X * 50), (int)Math.Round(f.Y * 50), (int)Math.Round(f.W * 50), (int)Math.Round(f.H * 50));
-        var repetidas = new HashSet<(int, int, int, int)>();
+        static bool NaMargem(FiguraPdf f) => (f.Origem is OrigemFigura.Imagem or OrigemFigura.Desenho)
+            && (f.Y + f.H <= 0.2 || f.Y >= 0.8);
+        var repetidas = new HashSet<FiguraPdf>();
         if (totalPaginas >= 3)
-            foreach (var g in figuras.Where(f => f.Origem is OrigemFigura.Imagem or OrigemFigura.Desenho).GroupBy(Lugar))
-                if (g.Select(f => f.Pagina).Distinct().Count() * 2 > totalPaginas) repetidas.Add(g.Key);
+            foreach (var g in figuras.Where(NaMargem).GroupBy(f => (Lugar(f), Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f.Dados)))))
+                if (g.Select(f => f.Pagina).Distinct().Count() * 2 > totalPaginas) repetidas.UnionWith(g);
         return figuras
-            .Where(f => !(f.Origem is OrigemFigura.Imagem or OrigemFigura.Desenho && repetidas.Contains(Lugar(f))))
+            .Where(f => !repetidas.Contains(f))
             .GroupBy(f => f.Pagina)
             .ToDictionary(g => g.Key, g => new Queue<FiguraPdf>(g.OrderBy(f => f.Linha).ThenBy(f => f.Y)));
     }

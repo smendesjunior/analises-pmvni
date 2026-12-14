@@ -30,7 +30,9 @@ public static class JsonFiel
 
         using var doc = JsonDocument.Parse(texto, new JsonDocumentOptions { MaxDepth = 1000 });
         if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException("A raiz do JSON precisa ser um objeto.");
-        return (JsonObject)Converter(doc.RootElement)!;
+        // JsonDocument só valida os pares de substitutos UTF-16 quando se lê o nome ou o valor.
+        try { return (JsonObject)Converter(doc.RootElement)!; }
+        catch (InvalidOperationException e) { throw new JsonException("O JSON contém uma sequência Unicode inválida.", e); }
     }
 
     /// <summary>UTF-8 sem BOM, compacto, sem escapar o que o JSON não exige (acentos, &lt; &gt; &amp; e emoji ficam como estão).</summary>

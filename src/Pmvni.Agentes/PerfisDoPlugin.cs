@@ -203,7 +203,7 @@ internal static class PerfisDoPlugin
                     if (claude)
                     {
                         var nome = $"grupo-{id:00}";
-                        ConfigurarAgenteClaude(tmp.FullName, "grupo", nome, PerfilDoPlugin.Ler(grupo));
+                        PrepararAgenteClaude(tmp.FullName, "grupo", nome, PerfilDoPlugin.Ler(grupo)).Gravar();
                         grupo["subagente"] = $"{NomeCopiaClaude}:{nome}";
                     }
                 }
@@ -229,7 +229,7 @@ internal static class PerfisDoPlugin
             if (claude)
             {
                 var arquivo = Path.Combine(SkillEm(tmp.FullName), "references", "perfil-auditoria.json");
-                ConfigurarAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!));
+                PrepararAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!)).Gravar();
                 RenomearCopiaClaude(tmp.FullName, SkillEm(tmp.FullName));
             }
             // A troca falha por instantes quando o OneDrive ou o antivírus ainda seguram a pasta recém-escrita: tenta de novo.
@@ -265,9 +265,12 @@ internal static class PerfisDoPlugin
         var arquivo = Path.Combine(skillDaCopia, "references", nomeArquivo);
         var registro = File.Exists(arquivo) && JsonNode.Parse(File.ReadAllBytes(arquivo)) is JsonObject atual ? atual : new JsonObject();
         perfil.Aplicar(registro);
+        // Valide também o modelo, o esforço e o cabeçalho Claude antes de alterar a cópia da execução.
+        var agenteClaude = provedor == Provedor.Claude
+            ? PrepararAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, agente, agente, perfil)
+            : null;
         File.WriteAllText(arquivo, registro.ToJsonString(Opcoes));
-        if (provedor == Provedor.Claude)
-            ConfigurarAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, agente, agente, perfil);
+        agenteClaude?.Gravar();
     }
 
     // Nome do plugin da cópia, usado como prefixo dos subagent_type. Cópias gravadas antes de 2026-11-28 mantêm "analise-claude".
@@ -299,15 +302,20 @@ internal static class PerfisDoPlugin
         }
     }
 
-    static void ConfigurarAgenteClaude(string pacote, string baseAgente, string nome, PerfilDoPlugin perfil)
+    sealed record AgenteClaude(string Arquivo, string[] Linhas)
+    {
+        public void Gravar() => File.WriteAllLines(Arquivo, Linhas);
+    }
+
+    static AgenteClaude PrepararAgenteClaude(string pacote, string baseAgente, string nome, PerfilDoPlugin perfil)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(perfil.Modelo, @"^claude-[a-z0-9][a-z0-9.-]*$")
             || perfil.Esforco is not ("low" or "medium" or "high" or "xhigh" or "max"))
             throw new InvalidDataException($"Perfil Claude inválido para {nome}.");
         var agentes = Path.Combine(pacote, "agents");
         var linhas = File.ReadAllLines(Path.Combine(agentes, baseAgente + ".md"));
-        int fim = Array.IndexOf(linhas, "---", 1);
-        if (linhas.FirstOrDefault() != "---" || fim < 1) throw new InvalidDataException("Cabeçalho do agente Claude inválido.");
+        int fim = linhas.FirstOrDefault() == "---" ? Array.IndexOf(linhas, "---", 1) : -1;
+        if (fim < 1) throw new InvalidDataException("Cabeçalho do agente Claude inválido.");
         void Definir(string campo, string valor)
         {
             var i = Array.FindIndex(linhas, 1, fim - 1, l => l.StartsWith(campo + ":", StringComparison.Ordinal));
@@ -317,6 +325,6 @@ internal static class PerfisDoPlugin
         Definir("name", nome);
         Definir("model", perfil.Modelo);
         Definir("effort", perfil.Esforco);
-        File.WriteAllLines(Path.Combine(agentes, nome + ".md"), linhas);
+        return new(Path.Combine(agentes, nome + ".md"), linhas);
     }
 }

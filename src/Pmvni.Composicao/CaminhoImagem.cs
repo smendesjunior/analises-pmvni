@@ -113,6 +113,16 @@ public static class CaminhoImagem
         return null;
     }
 
+    /// <summary>O tipo usado nas URIs do relatório vem dos bytes, mesmo se a extensão do arquivo for outra.</summary>
+    public static string? MimePelaAssinatura(ReadOnlySpan<byte> b) => ExtensaoPelaAssinatura(b) switch
+    {
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => null,
+    };
+
     /// <summary>Imagem aceita pelo renderizador: extensão permitida, o arquivo existe e a assinatura (lida do início) confere.</summary>
     public static bool ImagemAceita(string relativo, string caminho)
     {

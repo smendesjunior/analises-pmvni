@@ -24,8 +24,10 @@ public sealed record Descoberta(string? Local, string? FonteLocal, string? Autor
 /// uma consulta QGIS, do nome do PDF do BCI ou do carimbo da prancha.</summary>
 public static class DadosDoProcesso
 {
+    static readonly Regex TituloAutor = new(@"\b(?:autor(?:a|ia|es|as)?|responsavel tecnico)\b", RegexOptions.CultureInvariant);
+
     /// <summary>Valores que não identificam nada ("a confirmar", "não informado"…): não entram na planilha.</summary>
-    static bool Util(string? s)
+    public static bool ValorIdentificado(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return false;
         var n = Planilha.Normal(s);
@@ -36,7 +38,7 @@ public static class DadosDoProcesso
     public static Descoberta DaCapa(ReadOnlySpan<byte> json, string fonte)
     {
         JsonObject? raiz;
-        try { raiz = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) as JsonObject; }
+        try { raiz = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) as JsonObject; }
         catch (JsonException) { return Descoberta.Nada; }
         if (raiz is null) return Descoberta.Nada;
         var quadros = (raiz["capa"] as JsonObject)?["quadros"] as JsonArray;
@@ -45,9 +47,9 @@ public static class DadosDoProcesso
         {
             var titulo = Planilha.Normal(q["titulo"]?.GetValueKind() == JsonValueKind.String ? q["titulo"]!.GetValue<string>() : "");
             var destaque = q["destaque"]?.GetValueKind() == JsonValueKind.String ? q["destaque"]!.GetValue<string>().Trim() : null;
-            if (!Util(destaque)) continue;
+            if (!ValorIdentificado(destaque)) continue;
             if (local is null && (titulo.StartsWith("localiza", StringComparison.Ordinal) || titulo.StartsWith("endereco", StringComparison.Ordinal))) local = destaque;
-            else if (autor is null && (titulo.Contains("autor", StringComparison.Ordinal) || titulo.Contains("responsavel tecnico", StringComparison.Ordinal))) autor = destaque;
+            else if (autor is null && TituloAutor.IsMatch(titulo)) autor = destaque;
         }
         var inscricao = InscricaoDoRelatorio(raiz, quadros);
         return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte, inscricao, inscricao is null ? null : fonte);
@@ -71,15 +73,17 @@ public static class DadosDoProcesso
         return null;
     }
 
-    static readonly Regex NumeroInscricao = new(@"(?<!\d)(\d{2})[.\s-]?(\d{2})[.\s-]?(\d{3})[.\s-]?(\d{3,5})[.\s-]?(\d{3})(?!\d)", RegexOptions.CultureInvariant);
-    static readonly Regex RotuloInscricao = new(@"INSCRI[ÇC][ÃA]O|INSC\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    const string PrefixoInscricao = @"[0-9]{2}[.\s-]?[0-9]{2}[.\s-]?[0-9]{3}[.\s-]?";
+    static readonly Regex NumeroInscricao = new(@"(?<!\d)" + PrefixoInscricao + @"[0-9]{3,5}[.\s-]?[0-9]{3}(?!\d)", RegexOptions.CultureInvariant);
+    static readonly Regex RotuloInscricao = new(@"\b(?:INSCRI[ÇC][ÃA]O\b|INSC\.)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>O valor de um campo que é só a inscrição ("01.01.118.0077.001", "01011180077001"): os algarismos, de 13 a 15; null se não for.</summary>
     public static string? SoInscricao(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
+        s = s.Trim();
         var m = NumeroInscricao.Match(s);
-        return m.Success ? string.Concat(m.Value.Where(char.IsAsciiDigit)) : null;
+        return m.Success && m.Length == s.Length ? string.Concat(s.Where(char.IsAsciiDigit)) : null;
     }
 
     /// <summary>A inscrição num texto corrido (carimbo da prancha, capa): o número de 13 a 15 algarismos (com ou sem pontos) que vem depois do
@@ -92,7 +96,7 @@ public static class DadosDoProcesso
             var rot = RotuloInscricao.Match(linhas[i]);
             if (!rot.Success) continue;
             var resto = linhas[i][(rot.Index + rot.Length)..];
-            if (SoInscricao(resto) is { } a) return a;
+            if (NumeroInscricao.Match(resto) is { Success: true } a) return string.Concat(a.Value.Where(char.IsAsciiDigit));
             if (i + 1 < linhas.Length && SoInscricao(linhas[i + 1]) is { } b) return b;
         }
         return null;
@@ -107,17 +111,38 @@ public static class DadosDoProcesso
         return m.Success ? m.Groups[1].Value : null;
     }
 
+    // Admite a chave do terreno sem unidade e as variações documentadas em Pmvni.Imoveis.Inscricoes.
+    // A consulta precisa identificar uma única chave, sem extrair números de uma frase ou lista.
+    static readonly Regex ChaveConsulta = new(@"\A" + PrefixoInscricao + @"[0-9]{3,5}(?:[.\s-]?[0-9]{3}){0,2}(?:m|\(D\.A\))?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    static string? ChaveDaConsulta(JsonNode? valor)
+    {
+        if (valor is not JsonValue v || v.GetValueKind() != JsonValueKind.String) return null;
+        var s = v.GetValue<string>().Trim();
+        if (!ChaveConsulta.IsMatch(s)) return null;
+        var d = string.Concat(s.Where(char.IsAsciiDigit));
+        return d.Length switch
+        {
+            11 or 14 => d,
+            13 => d[..7] + "0" + d[7..],
+            15 when d[7] == '0' => d[..7] + d[8..],
+            17 when d[11..14] == d[14..] => d[..14],
+            _ => null,
+        };
+    }
+
     /// <summary>A inscrição do lote de uma evidência QGIS (<c>lote_candidato</c>, <c>inscricao</c>…); null se não houver.</summary>
     public static string? InscricaoDaConsulta(ReadOnlySpan<byte> json)
     {
         try
         {
-            if (JsonNode.Parse(json) is not JsonObject o) return null;
+            if (JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject o) return null;
             foreach (var k in new[] { "inscricao", "inscricao_municipal", "lote_candidato", "inscricao_imobiliaria" })
-                if (o[k] is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.GetValue<string>() is { Length: >= 11 } s && s.All(char.IsAsciiDigit)) return s;
+                if (ChaveDaConsulta(o[k]) is { } chave) return chave;
             if (o["candidate"] is JsonObject c)
-                foreach (var k in new[] { "InscImob", "inscricao", "inscricao_municipal" })
-                    if (c[k] is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.GetValue<string>() is { Length: >= 11 } s && s.All(char.IsAsciiDigit)) return s;
+                foreach (var k in new[] { "InscImob", "inscricao", "inscricao_municipal", "inscricao_imobiliaria" })
+                    if (ChaveDaConsulta(c[k]) is { } chave) return chave;
         }
         catch (JsonException) { }
         return null;
@@ -126,8 +151,7 @@ public static class DadosDoProcesso
     /// <summary>A inscrição para a planilha: 01.01.118.0077.001 (distrito.setor.quadra.lote.unidade) quando tem os 14 algarismos; senão como veio.</summary>
     public static string InscricaoParaPlanilha(string s)
     {
-        var d = string.Concat(s.Where(char.IsAsciiDigit));
-        return d.Length == 14 ? $"{d[..2]}.{d[2..4]}.{d[4..7]}.{d[7..11]}.{d[11..]}" : s.Trim();
+        return SoInscricao(s) is { Length: 14 } d ? $"{d[..2]}.{d[2..4]}.{d[4..7]}.{d[7..11]}.{d[11..]}" : s.Trim();
     }
 
     /// <summary>"Av. Prefeito Nicolau Falchetto, nº 1890, Bananeiras" → em maiúsculas, como a planilha usa.</summary>

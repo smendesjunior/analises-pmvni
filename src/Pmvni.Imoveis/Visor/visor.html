@@ -25,7 +25,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 #mapa.em3d #ferramentas button:not(#modo3d,#abrirLugares),#mapa.em3d :is(#norte,#rodape,#medida,#atribuicao){display:none!important}
 #mapa.em3d #ferramentas{flex-direction:row}
 #mapa.em3d #ferramentas button{border-bottom:0}
-#painelLugares,#lugarAtual{z-index:3;left:10px;bottom:46px;width:min(322px,calc(100% - var(--ficha-direita) - 68px));max-height:calc(100% - 112px);overflow:auto;padding:12px;overflow-wrap:anywhere}
+#painelLugares,#lugarAtual{z-index:3;left:var(--margem);bottom:46px;width:min(322px,calc(100% - var(--ficha-direita) - 2 * var(--margem) - var(--largura-ferramentas) - 8px));max-height:calc(100% - 112px);overflow:auto;padding:12px;overflow-wrap:anywhere}
+#mapa.visor-estreito.com-camadas-nativas :is(#painelLugares,#lugarAtual){max-height:calc(100% - 136px)}
 #mapa.em3d :is(#painelLugares,#lugarAtual){top:60px;bottom:auto;max-height:calc(100% - 218px)}
 #mapa.visor-estreito.em3d :is(#painelLugares,#lugarAtual){top:98px}
 #mapa :is(#painelLugares,#lugarAtual) button{border:0;color:var(--texto);background:transparent;font:inherit;cursor:pointer;text-align:left;border-radius:4px}
@@ -48,14 +49,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:gra
 canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
 .flutua{position:absolute;background:var(--cartao);border:1px solid var(--borda2);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
-#busca{z-index:1;top:10px;padding:0}
-#busca input{width:100%;height:36px;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:6px}
+#busca{z-index:4;top:var(--margem);padding:0;height:var(--altura-controle)}
+#busca input{display:block;width:100%;height:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:6px}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
-#busca svg{position:absolute;left:10px;top:12px;width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2}
-#sugestoes{border-top:1px solid var(--borda);max-height:min(280px,calc(100vh - 60px));overflow:auto;display:none;overflow-wrap:anywhere}
+#busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2;pointer-events:none}
+#sugestoes{top:calc(100% + 9px);left:-1px;right:-1px;max-height:min(280px,calc(100vh - 64px));overflow:auto;display:none;overflow-wrap:anywhere}
 #sugestoes button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--texto);font:inherit;padding:6px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
-#ferramentas{top:10px;bottom:auto;display:flex;flex-direction:column;max-height:calc(100% - 56px);overflow:auto;scrollbar-width:thin}
+#ferramentas{top:var(--topo-ferramentas);display:flex;flex-direction:column;max-height:calc(100% - var(--topo-ferramentas) - var(--rodape));overflow:auto;scrollbar-width:thin}
 #ferramentas button{width:36px;height:36px;flex:none;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);font:600 13px "Segoe UI",sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
 #ferramentas button[hidden]{display:none}
 #ferramentas button:disabled{opacity:.5;cursor:default}
@@ -70,30 +71,40 @@ canvas.medindo{cursor:crosshair}
 #norte{position:absolute;left:14px;top:58px;width:22px;text-align:center;font-size:11px;font-weight:600;color:#2C2C30;pointer-events:none;filter:drop-shadow(0 0 2px white)}
 #medida{position:absolute;padding:3px 8px;font-size:12px;font-weight:600;pointer-events:none;display:none;background:var(--cartao);border:1px solid var(--acento);border-radius:4px;color:var(--acento)}
 #aviso{position:absolute;inset:0;display:grid;place-items:center;color:var(--texto2);font-size:14px;text-align:center;padding:24px;background:var(--mapa)}
-#mapa{--recuo-busca:10px;--ficha-direita:0px}
+/* O WebView começa dentro da borda nativa. A busca, os botões e a ficha compartilham
+   margem de 10 DIP, altura da linha de 32 e intervalo de 8 em coordenadas da superfície. */
+#mapa{
+  --margem:10px;--altura-controle:32px;--linha:calc(var(--altura-controle) + 8px);
+  --recuo-busca:var(--margem);--ficha-direita:0px;
+  --topo-ferramentas:var(--margem);--largura-ferramentas:38px;--rodape:46px;
+}
 #mapa.com-camadas-nativas{--recuo-busca:var(--barra-nativa,222px)}
-#busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 60px))}
-#ferramentas,#atribuicao{right:calc(10px + var(--ficha-direita))}
+#mapa.em3d{--largura-ferramentas:74px}
+#busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - var(--margem) - var(--largura-ferramentas) - 8px))}
+#ferramentas,#atribuicao{right:calc(var(--margem) + var(--ficha-direita))}
 #rodape{max-width:calc(100% - var(--ficha-direita) - 20px)}
-#mapa.visor-estreito{--recuo-busca:10px}
-#mapa.visor-estreito #busca{width:min(340px,calc(100% - var(--ficha-direita) - 20px))}
-#mapa.visor-estreito #ferramentas{top:54px;max-height:calc(100% - 100px)}
-#mapa.muito-estreito.com-camadas-nativas #ferramentas{top:98px;max-height:calc(100% - 144px)}
-#mapa.visor-estreito.em3d #ferramentas{left:10px;right:auto}
-#mapa.visor-estreito #norte{top:98px}
+#mapa.visor-estreito{--recuo-busca:var(--margem);--topo-ferramentas:calc(var(--margem) + var(--linha))}
+#mapa.visor-estreito #busca{width:min(340px,calc(100% - var(--ficha-direita) - 2 * var(--margem)))}
+#mapa.visor-estreito.com-camadas-nativas #sugestoes{
+  top:calc(100% + var(--linha) + 9px);max-height:min(280px,calc(100vh - 100px));
+  max-width:calc(100vw - var(--ficha-direita) - 2 * var(--margem) - var(--largura-ferramentas) - 8px);
+}
+#mapa.muito-estreito.com-camadas-nativas{--topo-ferramentas:calc(var(--margem) + 2 * var(--linha))}
+#mapa.visor-estreito.em3d #ferramentas{left:var(--margem);right:auto}
+#mapa.visor-estreito #norte{top:calc(var(--margem) + 2 * var(--linha))}
 #mapa.visor-estreito #rodape span.sistema,#mapa.muito-estreito #cursor{display:none}
 #mapa.sobre-foto #atribuicao{max-width:calc(100% - var(--ficha-direita) - 20px);bottom:40px;pointer-events:none}
-#mapa.sobre-foto #ferramentas{max-height:calc(100% - 80px)}
-#mapa.sobre-foto.visor-estreito #ferramentas{max-height:calc(100% - 124px)}
-#mapa.sobre-foto.muito-estreito #ferramentas{max-height:calc(100% - 168px)}
+#mapa.sobre-foto{--rodape:70px}
+#mapa:has(#creditoLugares:not([hidden])):not(.em3d){--rodape:64px}
+#mapa.sobre-foto:has(#creditoLugares:not([hidden])):not(.em3d){--rodape:88px}
 @media(max-height:425px){
   #ferramentas button{height:28px}
 }
 @media(max-height:355px){
   #mapa:not(.em3d) #ferramentas{display:grid;grid-template-columns:repeat(2,32px)}
   #mapa:not(.em3d) #ferramentas button{width:32px;border:1px solid var(--borda)}
-  #mapa:not(.em3d):not(.visor-estreito) #busca{width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 88px))}
-  #mapa.visor-estreito.com-camadas-nativas #ferramentas{top:98px;max-height:calc(100% - 144px)}
+  #mapa:not(.em3d){--largura-ferramentas:66px}
+  #mapa.visor-estreito.com-camadas-nativas{--topo-ferramentas:calc(var(--margem) + 2 * var(--linha))}
 }
 </style>
 </head>
@@ -105,7 +116,7 @@ canvas.medindo{cursor:crosshair}
     <div id="busca" class="flutua">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
       <input id="campoBusca" role="combobox" aria-controls="sugestoes" aria-expanded="false" aria-autocomplete="list" placeholder="CPF, nome, inscrição ou endereço" aria-label="Pesquisar no cadastro de imóveis" maxlength="512" autocomplete="off" spellcheck="false">
-      <div id="sugestoes" role="listbox" aria-label="Resultados da busca"></div>
+      <div id="sugestoes" class="flutua" role="listbox" aria-label="Resultados da busca"></div>
     </div>
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
     <div id="ferramentas" class="flutua" role="group" aria-label="Controles do mapa">
@@ -336,9 +347,14 @@ function zoomEm(px, py, fator, movendo = false){
   vis.cx = wx - (px - W/2)/s; vis.cy = wy + (py - H/2)/s; vis.s = s;
   if (movendo) desenharMovendo(); else desenhar();
 }
+function posicionarFerramentas(){
+  // A mensagem do WinUI e o ResizeObserver da WebView podem chegar em qualquer ordem.
+  $("mapa").classList.toggle("muito-estreito",larguraLivre()<recuoNativo+50);
+}
 function redimensionar(){
   const r = tela.getBoundingClientRect();
   W = r.width; H = r.height; dpr = window.devicePixelRatio || 1;
+  posicionarFerramentas();
   if (tela.width !== Math.round(W*dpr)) tela.width = Math.round(W*dpr);
   if (tela.height !== Math.round(H*dpr)) tela.height = Math.round(H*dpr);
   // A vista inicial (o município inteiro) só com a tela já medida: antes disso a escala sairia de uma largura zero.
@@ -973,10 +989,11 @@ function desenharRotulos(visiveis){
   // Como o MapaSvg (Etiqueta): cada rótulo só entra se não cobrir outro já posto, por prioridade; letra Segoe UI, halo branco .92.
   const largura = larguraLivre(), colunas = Math.ceil(largura/80) + 1, celulas = new Map();
   // Reservar espaço para a busca, os botões do host, a barra e a ficha nativa.
-  const obstaculos = ["busca","norte","ferramentas","rodape","atribuicao","painelLugares","lugarAtual","creditoLugares"].map(id => $(id).getBoundingClientRect()).filter(r => r.width);
+  const obstaculos = ["busca","sugestoes","norte","ferramentas","rodape","atribuicao","painelLugares","lugarAtual","creditoLugares"].map(id => $(id).getBoundingClientRect()).filter(r => r.width);
   if ($("mapa").classList.contains("com-camadas-nativas")){
-    const top = $("mapa").classList.contains("visor-estreito") ? 54 : 10;
-    obstaculos.push({left:10,top,right:recuoNativo-8,bottom:top+38});
+    const busca = $("busca").getBoundingClientRect();
+    const top = $("mapa").classList.contains("visor-estreito") ? busca.bottom + 8 : busca.top;
+    obstaculos.push({left:busca.top,top,right:recuoNativo-8,bottom:top+busca.height});
   }
   const livre = (x0, y0, x1, y1) => {
     if (x0 < 0 || y0 < 0 || x1 > largura || y1 > H) return false;
@@ -1696,6 +1713,7 @@ function buscarNoDesenho(valor){
   if (q.length < 3 || !f) return [];
   const prefixos = [], trechos = [];
   for (let i = 0; i < f.length && prefixos.length < 12; i++){
+    if (!f[i].b) continue;
     const d = f[i].d;
     if (d?.startsWith(q)) prefixos.push({ indice:i, rotulo:formatarInsc(d) });
     else if (trechos.length < 12 && d?.includes(q)) trechos.push({ indice:i, rotulo:formatarInsc(d) });
@@ -1797,8 +1815,9 @@ if (web) web.addEventListener("message", e => {
     if (direita && (enquadrarComFicha || coberto) && !$("cena3d")) irAoLote();
     enquadrarComFicha = false;
     recuoNativo = Number.isFinite(m.recuo) ? Math.max(10,m.recuo) : 222;
+    $("mapa").style.setProperty("--margem",m.borda === 1 ? "9px" : "10px");
     $("mapa").style.setProperty("--barra-nativa",recuoNativo+"px");
-    $("mapa").classList.toggle("muito-estreito",larguraLivre()<recuoNativo+50);
+    posicionarFerramentas();
     $("mapa").style.setProperty("--ficha-direita",larguraFicha+"px");
     disporControles3d();
     desenhar();

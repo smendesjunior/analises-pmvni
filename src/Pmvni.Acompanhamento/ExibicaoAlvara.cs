@@ -6,7 +6,7 @@ namespace Pmvni.Acompanhamento;
 /// <summary>Separa as anotações de situação que algumas abas gravam no assunto ou no campo de metragem.</summary>
 public sealed partial record ExibicaoAlvara(string Assunto, string Area, string Situacao, string Observacao, string Endereco = "")
 {
-    [GeneratedRegex(@"(?:^|[\s;:–—-]+)(?<situacao>alvar[áa] n[ãa]o concedido|anulad[oa]|indeferid[oa]|cancelad[oa])[.!]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[\s;:–—-]+)(?<situacao>(?:alvar[áa] n[ãa]o concedido|anulad[oa]|indeferid[oa]|cancelad[oa])(?:\s+em\s+(?:\d{1,2}[/.-]\d{1,2}[/.-])?\d{4})?)[.!]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SituacaoNoFim();
 
     [GeneratedRegex(@"^(?<situacao>cancelad[oa]|indeferid[oa]|anulad[oa])\s*[-–—:]\s*(?<area>\d.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -53,6 +53,19 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
         {
             situacao = fim.Groups["situacao"].Value;
             assunto = assunto[..fim.Index].TrimEnd();
+        }
+        // O cancelamento também pode vir depois da metragem ou sozinho na coluna de observações.
+        var fimArea = SituacaoNoFim().Match(area);
+        if (fimArea.Success && (fimArea.Index == 0 || area[..fimArea.Index].Any(char.IsDigit)))
+        {
+            situacao = Juntar(situacao, fimArea.Groups["situacao"].Value);
+            area = area[..fimArea.Index].TrimEnd();
+        }
+        var fimObs = SituacaoNoFim().Match(obs);
+        if (fimObs.Success && fimObs.Index == 0)
+        {
+            situacao = Juntar(situacao, fimObs.Groups["situacao"].Value);
+            obs = "";
         }
         var mista = SituacaoComArea().Match(area);
         if (mista.Success)

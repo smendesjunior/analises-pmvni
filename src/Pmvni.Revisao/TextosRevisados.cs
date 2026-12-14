@@ -26,9 +26,6 @@ public static class TextosRevisados
             throw new ComandoRecusadoException("O texto da localização se edita na janela do mapa.");
         var antes = projeto.TextosDoModelo[comando.Chave];
         var texto = comando.Texto is null ? null : TextoEditado.Normalizar(comando.Texto);
-        if (comando.Chave == "rodape-direita" && texto is not null &&
-            (!texto.Contains("{n}", StringComparison.Ordinal) || !texto.Contains("{t}", StringComparison.Ordinal)))
-            throw new ComandoRecusadoException("O texto da paginação precisa incluir {n} para a página atual e {t} para o total.");
         JsonObject? depois = texto is not null || !comando.Visivel
             ? new JsonObject { ["texto"] = texto, ["visivel"] = comando.Visivel }
             : null;
@@ -90,7 +87,8 @@ public static class TextosRevisados
 
     internal static void Definir(Projeto projeto, string chave, JsonNode? valor)
     {
-        if (valor is null) projeto.TextosDoModelo.Remove(chave);
+        // O diário de recuperação também pode conter alterações anteriores ao modelo fixo.
+        if (valor is null || CabecalhoOuRodape(chave)) projeto.TextosDoModelo.Remove(chave);
         // Idem para o texto da localização, migrado para a linha localizacao/01.
         else if (LocalizacaoDoModelo.Texto(chave)) projeto.TextosDoModelo.Remove(chave);
         // Desfazer ou refazer um registro antigo sobre um texto da capa não traz de volta a alteração pelo modelo (ela foi migrada).

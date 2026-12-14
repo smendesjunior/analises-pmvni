@@ -10,8 +10,13 @@ public sealed partial class MainWindow
     int paginaVisitada = -1;
     bool percorrendoPaginas;
 
+    Task IrParaCategoriaAsync(string categoria) =>
+        MudarModuloAsync(Modulo.Ajustes, () => PaginaDeAjustes.MostrarCategoria(categoria));
+
+    // A conversão de um DOCX em PDF é transitória, sem modelo para reabrir como Novo despacho.
     PaginaVisitada DestinoAtual() => new(moduloAtual, moduloAtual == Modulo.Relatorios && novoRelatorioAberto,
-        moduloAtual == Modulo.Despachos ? novo?.Tipo : null, moduloAtual == Modulo.Ajustes ? PaginaDeAjustes.CategoriaAtual : null);
+        moduloAtual == Modulo.Despachos && novo is { SoPdf: false } despacho ? despacho.Tipo : null,
+        moduloAtual == Modulo.Ajustes ? PaginaDeAjustes.CategoriaAtual : null);
 
     void RegistrarPaginaVisitada()
     {
@@ -57,7 +62,8 @@ public sealed partial class MainWindow
         AtualizarSetasNavegacao();
         try
         {
-            await MudarModuloAsync(destino.Modulo);
+            if (destino.Categoria is { } categoria) await IrParaCategoriaAsync(categoria);
+            else await MudarModuloAsync(destino.Modulo);
             if (moduloAtual != destino.Modulo) return;
             if (destino.Modulo == Modulo.Relatorios && destino.NovoRelatorio != novoRelatorioAberto)
             {
@@ -69,7 +75,6 @@ public sealed partial class MainWindow
                 if (destino.Despacho is { } tipo) await NovoDespachoAsync(tipo);
                 else await SairDoNovoDespachoAsync();
             }
-            if (destino.Categoria is { } categoria) PaginaDeAjustes.MostrarCategoria(categoria);
             if (DestinoAtual() == destino) paginaVisitada = indice;
         }
         finally

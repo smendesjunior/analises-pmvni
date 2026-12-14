@@ -27,7 +27,9 @@ public static class ComparacaoFiguras
             {
                 var antes = ini?.TextoBase(campo) ?? "";
                 var depois = f.TextoBase(campo);
-                if (ini is not null && antes != depois) detalhes.Add(Nome(campo) + ": «" + antes + "» → «" + depois + "»");
+                if (antes == depois) continue;
+                if (ini is not null) detalhes.Add(Nome(campo) + ": «" + antes + "» → «" + depois + "»");
+                else if (campo != "titulo") detalhes.Add(Nome(campo) + ": «" + depois + "»"); // O título já aparece no cabeçalho.
             }
             var numeros = CamadaFiguras.Numeradas(f).ToDictionary(x => x.Marcacao.Id, x => x.Numero, StringComparer.Ordinal);
             string Rot(Marcacao m, LegendaFigura l) => m.Numerada
@@ -40,7 +42,9 @@ public static class ComparacaoFiguras
                 var rot = Rot(m, legenda);
                 if (velha is null)
                 {
-                    detalhes.Add(rot + " incluída." + (m.Numerada && m.Itens.Length > 0 ? $" {legenda.Texto} ({legenda.Itens})" : ""));
+                    var texto = m.Numerada && legenda.Texto.Length > 0 ? " " + legenda.Texto : "";
+                    var itens = m.Numerada && m.Itens.Length > 0 ? " (" + legenda.Itens + ")" : "";
+                    detalhes.Add(rot + " incluída." + texto + itens);
                     continue;
                 }
                 if (!Igual(velha.Alvo, m.Alvo) || !Igual(velha.Caixa, m.Caixa) || !Igual(velha.Posicao, m.Posicao) || velha.Lado != m.Lado

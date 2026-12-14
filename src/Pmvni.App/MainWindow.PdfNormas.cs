@@ -15,7 +15,7 @@ public sealed partial class MainWindow
         if (pecas.Node is null || !File.Exists(script)) throw new InvalidOperationException("Para consultar a legislação, confira o Node e o kit PMVNI em Ajustes.");
         async Task<JsonElement> Consultar(string modo,string termo)
         {
-            var (codigo,saida)=await ExecucaoProcesso.RodarAsync(pecas.Node,[script,"--kit",kit,modo,termo],
+            var (codigo,saida,_)=await ExecucaoProcesso.RodarSeparadoAsync(pecas.Node,[script,"--kit",kit,modo,termo],
                 Path.GetDirectoryName(script)!,_=>{},TimeSpan.FromSeconds(40),ct);
             if(codigo!=0)throw new InvalidOperationException("Não foi possível consultar o catálogo legislativo do kit.");
             using var d=JsonDocument.Parse(saida);

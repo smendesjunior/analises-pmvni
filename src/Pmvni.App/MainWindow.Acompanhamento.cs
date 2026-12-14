@@ -110,7 +110,12 @@ public sealed partial class MainWindow
         Ac.BotaoEscolherVazio.Click += async (_, _) => await ImportarPlanilhaAsync();
         Ac.BotaoAjustesVazio.Click += async (_, _) => await ConfigurarPlanilhaAsync();
         Ac.MenuExportarCsv.Click += async (_, _) => await ExportarCsvAsync();
-        Ac.MenuCopiarLista.Click += (_, _) => { AreaTransferencia.Copiar(TextoDaLista('\t')); MostrarAvisoAcompanhamento(InfoBarSeverity.Success, "Lista copiada", "Cole no Excel ou no e-mail."); };
+        Ac.MenuCopiarLista.Click += (_, _) =>
+        {
+            if (AreaTransferencia.Copiar(TextoDaLista('\t')))
+                MostrarAvisoAcompanhamento(InfoBarSeverity.Success, "Lista copiada", "Cole no Excel ou no e-mail.");
+            else MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A lista não foi copiada", "A área de transferência está ocupada. Tente novamente.");
+        };
         Ac.BotaoEditar.Click += async (_, _) => { if (linhaEscolhida is { } l) await EditarProcessoAsync(l); };
         Ac.BotaoFecharPainel.Click += (_, _) => { Ac.Lista.SelectedItem = null; MostrarPainel(null); };
         Ac.BotaoAbrirPasta.Click += (_, _) => AbrirPastaDoProcesso(linhaEscolhida);
@@ -138,8 +143,8 @@ public sealed partial class MainWindow
         Ac.BotaoResumo.IsChecked = ajustes.AcompanhamentoResumo;
         Ac.BotaoResumo.Click += (_, _) =>
         {
-            resumoRecolhidoSozinho = false;
             ajustes.AcompanhamentoResumo = Ac.BotaoResumo.IsChecked == true;
+            resumoAbertoEmTelaBaixa = ajustes.AcompanhamentoResumo && TelaBaixaAcompanhamento;
             SalvarAjustes();
             AjustarResumo();
         };
@@ -171,7 +176,7 @@ public sealed partial class MainWindow
         Ac.CaixaAba.SelectionChanged += async (_, _) =>
         {
             if (preenchendoAba || Ac.CaixaAba.SelectedItem is not string aba || aba == ajustes.PlanilhaAba && planilha is { AbaPedidaAusente: false }) return;
-            if (pendentesPlanilha.Count > 0)
+            if (HaGravacoesDaPlanilha)
             {
                 MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Há alterações ainda não gravadas", "Feche a planilha no Excel para o app gravar as alterações pendentes e depois troque de aba.");
                 MostrarPlanilha();
@@ -179,6 +184,7 @@ public sealed partial class MainWindow
             }
             ajustes.PlanilhaAba = aba;
             SalvarAjustes();
+            LimparContextoDaPlanilha();
             LimparFiltros();
             await CarregarPlanilhaAsync();
         };
@@ -262,13 +268,13 @@ public sealed partial class MainWindow
             var aba = ajustes.PlanilhaAba;
             var carimbo = Carimbo(caminho);
             var lida = await Task.Run(() => LeitorPlanilha.Ler(caminho, aba));
-            if (versao != versaoPlanilha || !string.Equals(caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase)) return;
+            if (versao != versaoPlanilha || ajustes.PlanilhaAba != aba || !string.Equals(caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase)) return;
             planilha = lida;
             carimboPlanilha = carimbo;
             Ac.Aviso.IsOpen = Ac.Aviso.Severity == InfoBarSeverity.Error ? false : Ac.Aviso.IsOpen;
             VigiarPlanilha(caminho);
             if (planilha.AbaPedidaAusente)
-                MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, $"A aba \"{aba}\" não está mais na planilha",
+                MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, $"A aba \"{aba}\" não está disponível para acompanhamento",
                     $"Mostrando a aba \"{planilha.Aba}\" só para leitura. Escolha a aba certa ao lado do título; até lá, nada é gravado.");
             else if (aba is null) { ajustes.PlanilhaAba = planilha.Aba; SalvarAjustes(); }
             MostrarPlanilha();
@@ -341,6 +347,12 @@ public sealed partial class MainWindow
     void MostrarVazioAcompanhamento(string texto)
     {
         Ac.BarraBusca.Visibility = Visibility.Collapsed;
+        Ac.SemResultado.Visibility = Visibility.Collapsed;
+        Ac.CaixaAba.Visibility = Visibility.Collapsed;
+        Ac.CaixaAba.ItemsSource = null;
+        Ac.MenuColunas.Items.Clear();
+        Ac.TextoColunas.Text = "Colunas";
+        Ac.TextoFiltrar.Text = "Filtrar";
         Ac.Vazio.Visibility = Visibility.Visible;
         Ac.RolagemTabela.Visibility = Visibility.Collapsed;
         Ac.Resumo.Visibility = Visibility.Collapsed;
@@ -491,7 +503,7 @@ public sealed partial class MainWindow
 
     void MostrarResumo()
     {
-        var p = planilha!;
+        if (planilha is not { } p) return;
         var compacto = ResumoCompacto;
         resumoCompactoMostrado = compacto;
         Ac.CartaoAprovacao.Visibility = p.Coluna(ChaveColuna.Aprovacao) is null ? Visibility.Collapsed : Visibility.Visible;
@@ -522,10 +534,18 @@ public sealed partial class MainWindow
             FrameworkElement conteudo;
             if (compacto)
             {
-                var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                var linha = new Grid { ColumnSpacing = 6 };
+                linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                linha.ColumnDefinitions.Add(new ColumnDefinition());
+                linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var nome = new TextBlock { Text = Titulo(valor), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"],
+                    TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                var numero = new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] };
+                Grid.SetColumn(nome, 1);
+                Grid.SetColumn(numero, 2);
                 linha.Children.Add(bolinha);
-                linha.Children.Add(new TextBlock { Text = Titulo(valor), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"] });
-                linha.Children.Add(new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
+                linha.Children.Add(nome);
+                linha.Children.Add(numero);
                 conteudo = linha;
             }
             else
@@ -622,16 +642,16 @@ public sealed partial class MainWindow
     bool ResumoCompacto => Ac.ActualHeight is > 0 and < 720;
     bool? resumoCompactoMostrado;
 
-    /// <summary>O app recolheu o resumo sozinho (página baixa demais); volta sozinho quando a página crescer, se o usuário não mexeu.</summary>
-    bool resumoRecolhidoSozinho;
+    bool TelaBaixaAcompanhamento => Ac.ActualHeight is > 0 and < 560;
+    bool resumoAbertoEmTelaBaixa;
 
     void AjustarResumo()
     {
         if (planilha is null) return;
-        // Página muito baixa (notebook com avisos abertos): sem o resumo, para a tabela ter pelo menos algumas linhas.
-        var baixa = Ac.ActualHeight is > 0 and < 560;
-        if (baixa && Ac.BotaoResumo.IsChecked == true && ajustes.AcompanhamentoResumo) { Ac.BotaoResumo.IsChecked = false; resumoRecolhidoSozinho = true; }
-        else if (!baixa && resumoRecolhidoSozinho) { Ac.BotaoResumo.IsChecked = true; resumoRecolhidoSozinho = false; }
+        // Em tela baixa o resumo começa recolhido. Se o usuário abrir, respeitar até a página crescer.
+        var baixa = TelaBaixaAcompanhamento;
+        if (!baixa) resumoAbertoEmTelaBaixa = false;
+        Ac.BotaoResumo.IsChecked = ajustes.AcompanhamentoResumo && (!baixa || resumoAbertoEmTelaBaixa);
         Ac.Resumo.Visibility = Ac.BotaoResumo.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (resumoCompactoMostrado != ResumoCompacto) MostrarResumo();
     }
@@ -1001,11 +1021,7 @@ public sealed partial class MainWindow
     {
         var c = ordemChave is { } k ? planilha!.Coluna(k) : planilha!.Colunas.FirstOrDefault(x => x.Indice == ordemIndice);
         if (c is null) return l.Linha;
-        if (c.Chave == ChaveColuna.Processo)
-        {
-            var m = Regex.Match(l.ProcessoNormalizado, @"^(\d+)/(\d{4})");
-            return m.Success ? long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) * 1_000_000 + long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : long.MaxValue;
-        }
+        if (c.Chave == ChaveColuna.Processo) return Planilha.OrdemProcesso(l.ProcessoNormalizado);
         if (c.Chave == ChaveColuna.DiasSemAtualizacao) return l.Dias(DateTime.Today) ?? int.MinValue;
         if (c.Tipo == TipoColuna.Data) return Planilha.ComoData(l.Celula(c.Indice)) ?? DateTime.MinValue;
         if (c.Tipo == TipoColuna.Numero) return l.Celula(c.Indice).Numero ?? double.MinValue;
@@ -1024,7 +1040,7 @@ public sealed partial class MainWindow
         var busca = Planilha.Normal(Ac.CaixaBusca.Text);
         var filtrados = p.Linhas.Where(l => PassaNoFiltro(l, busca));
         processosNaTela = (ordemDecrescente ? filtrados.OrderByDescending(Chave) : filtrados.OrderBy(Chave)).ThenBy(l => l.Linha).ToList();
-        var escolhido = linhaEscolhida?.ProcessoNormalizado;
+        var escolhido = p.Reencontrar(linhaEscolhida);
         celulasFixas.RemoveAll(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela));
         Ac.Lista.Items.Clear();
         FrameworkElement? reescolher = null;
@@ -1032,7 +1048,7 @@ public sealed partial class MainWindow
         {
             var linha = LinhaDaTabela(l);
             Ac.Lista.Items.Add(linha);
-            if (escolhido is not null && string.Equals(l.ProcessoNormalizado, escolhido, StringComparison.OrdinalIgnoreCase)) reescolher = linha;
+            if (ReferenceEquals(l, escolhido)) reescolher = linha;
         }
         if (reescolher is not null) Ac.Lista.SelectedItem = reescolher;
         else MostrarPainel(null);
@@ -1040,7 +1056,7 @@ public sealed partial class MainWindow
         Ac.StatusRapido.Content = filtroStatus.Count switch
         {
             0 => "Todos os status",
-            1 => Titulo(p.Opcoes(ChaveColuna.Status).FirstOrDefault(v => filtroStatus.Contains(Planilha.Normal(v))) ?? filtroStatus.First()),
+            1 => Titulo(p.OpcoesDeFiltro(ChaveColuna.Status).FirstOrDefault(v => filtroStatus.Contains(Planilha.Normal(v))) ?? filtroStatus.First()),
             _ => $"{filtroStatus.Count} status",
         };
         foreach (var item in Ac.MenuStatusRapido.Items.OfType<ToggleMenuFlyoutItem>())
@@ -1116,6 +1132,7 @@ public sealed partial class MainWindow
     /// <summary>O menu da linha (botão '…' e botão direito) é montado só quando é pedido: antes, cada redesenho montava dois menus completos por linha.</summary>
     void MontarMenuDoProcesso(MenuFlyout m, LinhaAc l)
     {
+        var podeEditar = planilha is { } p && PodeEditarPlanilha(p) && p.Linhas.Contains(l);
         var pasta = new MenuFlyoutItem { Text = "Abrir pasta", Icon = new FontIcon { Glyph = Glifos.AbrirPasta, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
         Dicas.Aplicar(pasta, pasta.Text, "Abre a pasta deste processo no Explorador.");
         pasta.Click += (_, _) => AbrirPastaDoProcesso(l);
@@ -1124,6 +1141,7 @@ public sealed partial class MainWindow
         var editar = new MenuFlyoutItem { Text = "Editar processo…", Icon = new FontIcon { Glyph = Glifos.Editar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
             KeyboardAcceleratorTextOverride = "Enter" };
         Dicas.Aplicar(editar, editar.Text, "Abre o formulário para alterar os dados deste processo.", "Enter");
+        editar.IsEnabled = podeEditar;
         editar.Click += async (_, _) => await EditarProcessoAsync(l);
         m.Items.Add(editar);
         void Submenu(ChaveColuna k, string titulo, string glifo)
@@ -1139,6 +1157,7 @@ public sealed partial class MainWindow
                 item.Click += async (_, _) => await MudarCampoAsync(l, c, valor);
                 sub.Items.Add(item);
             }
+            sub.IsEnabled = podeEditar && sub.Items.Count > 0;
             m.Items.Add(sub);
         }
         Submenu(ChaveColuna.Status, "Alterar status", Glifos.Situacao);
@@ -1147,12 +1166,17 @@ public sealed partial class MainWindow
         m.Items.Add(new MenuFlyoutSeparator());
         var copiar = new MenuFlyoutItem { Text = "Copiar número", Icon = new FontIcon { Glyph = Glifos.Copiar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
         Dicas.Aplicar(copiar, copiar.Text, "Copia o número do processo para a área de transferência.");
-        copiar.Click += (_, _) => AreaTransferencia.Copiar(l.ProcessoNormalizado);
+        copiar.Click += (_, _) =>
+        {
+            if (!AreaTransferencia.Copiar(l.ProcessoNormalizado))
+                MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "O número não foi copiado", "A área de transferência está ocupada. Tente novamente.");
+        };
         m.Items.Add(copiar);
         m.Items.Add(new MenuFlyoutSeparator());
         var excluir = new MenuFlyoutItem { Text = "Excluir da planilha…", Icon = new FontIcon { Glyph = Glifos.Excluir, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
             KeyboardAcceleratorTextOverride = "Del" };
         Dicas.Aplicar(excluir, excluir.Text, "Pede confirmação para remover este processo da planilha.", "Del");
+        excluir.IsEnabled = podeEditar;
         excluir.Click += async (_, _) => await ExcluirProcessoAsync(l);
         m.Items.Add(excluir);
     }
@@ -1164,7 +1188,7 @@ public sealed partial class MainWindow
         painel.Children.Clear();
         void Grupo(string titulo, IEnumerable<string> opcoes, HashSet<string> marcados)
         {
-            var lista = opcoes.Where(o => o.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var lista = Planilha.OpcoesUnicas(opcoes);
             if (lista.Count == 0) return;
             painel.Children.Add(new TextBlock { Text = titulo, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"], Margin = new Thickness(0, painel.Children.Count == 0 ? 0 : 10, 0, 2) });
             foreach (var o in lista)
@@ -1189,16 +1213,17 @@ public sealed partial class MainWindow
         Dicas.Aplicar(todos, todos.Text, "Remove o filtro de status e mantém os outros filtros.");
         todos.Click += (_, _) => SelecionarStatus(null);
         Ac.MenuStatusRapido.Items.Add(todos);
-        foreach (var valor in p.Opcoes(ChaveColuna.Status))
+        var status = p.OpcoesDeFiltro(ChaveColuna.Status);
+        foreach (var valor in status)
         {
             var opcao = new ToggleMenuFlyoutItem { Text = Titulo(valor), IsChecked = filtroStatus.Contains(Planilha.Normal(valor)) };
             Dicas.Aplicar(opcao, opcao.Text, "Mostra apenas os processos com este status.");
             opcao.Click += (_, _) => SelecionarStatus(valor);
             Ac.MenuStatusRapido.Items.Add(opcao);
         }
-        Grupo("Status", p.Opcoes(ChaveColuna.Status), filtroStatus);
-        Grupo("Prioridade", p.Opcoes(ChaveColuna.Prioridade), filtroPrioridade);
-        Grupo("Aprovação", p.Opcoes(ChaveColuna.Aprovacao), filtroAprovacao);
+        Grupo("Status", status, filtroStatus);
+        Grupo("Prioridade", p.OpcoesDeFiltro(ChaveColuna.Prioridade), filtroPrioridade);
+        Grupo("Aprovação", p.OpcoesDeFiltro(ChaveColuna.Aprovacao), filtroAprovacao);
         Grupo("Profissional", p.Linhas.Select(l => l.Texto(ChaveColuna.Profissional)).OrderBy(x => x, StringComparer.OrdinalIgnoreCase), filtroProfissional);
         var limpar = new Button { Content = "Limpar filtros", Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
         IconeDeAcao.SetGlifo(limpar, Glifos.Limpar);
@@ -1272,6 +1297,9 @@ public sealed partial class MainWindow
             : "Preenche local, profissional e inscrição em branco com dados dos relatórios, da consulta QGIS, do BCI e das pranchas.");
         Ac.BotaoExportar.IsEnabled = lida;
         Ac.BotaoFiltrar.IsEnabled = lida;
+        Ac.BotaoColunas.IsEnabled = lida;
+        Ac.BotaoResumo.IsEnabled = lida;
+        Ac.BotaoEditar.IsEnabled = linhaEscolhida is not null && planilha is { } p && PodeEditarPlanilha(p);
         const string semPlanilha = "Abra uma planilha de acompanhamento.";
         Dicas.Aplicar(Ac.BotaoExportar, "Exportar", "Abre as opções de exportação e cópia da lista filtrada.",
             motivo: lida ? null : semPlanilha);
@@ -1294,22 +1322,59 @@ public sealed partial class MainWindow
     /// <summary>Uma alteração que ainda não entrou na planilha (presa no Excel, ou um erro passageiro de disco/OneDrive): fica numa fila
     /// guardada em disco, com aviso fixo, e é gravada quando der (releitura, a cada 15 s ou no "Tentar de novo"). <see cref="Aba"/> é a aba
     /// em que foi feita (trocar de aba depois não a leva para outra). <see cref="NovaColuna"/>: o título da coluna a criar antes (a da inscrição).</summary>
-    sealed record PendentePlanilha(IReadOnlyList<Alteracao> Alteracoes, string Descricao, string? Aba, string? NovaColuna = null);
+    sealed record PendentePlanilha(IReadOnlyList<Alteracao> Alteracoes, string Descricao, string? Aba, string? NovaColuna,
+        IReadOnlyDictionary<int, string>? CabecalhosOriginais);
 
     readonly List<PendentePlanilha> pendentesPlanilha = [];
     readonly SemaphoreSlim filaPlanilha = new(1, 1);
+    readonly SemaphoreSlim filaAlteracoesPlanilha = new(1, 1);
+    int gravacoesSolicitadas;
+    bool HaGravacoesDaPlanilha => gravacoesSolicitadas > 0 || pendentesPlanilha.Count > 0;
+    bool pendenciasSemCopia;
     DispatcherTimer? tentarPendentes;
     string? motivoPendentes;
 
     static string ArquivoPendentes => Path.Combine(PastaDados.Raiz, "acompanhamento", "pendentes.json");
 
+    bool PodeEditarPlanilha(PlanilhaLida p) =>
+        !fechada && !p.AbaPedidaAusente && planilha is { AbaPedidaAusente: false } atual &&
+        p.Aba == atual.Aba && p.Aba == ajustes.PlanilhaAba &&
+        string.Equals(p.Caminho, atual.Caminho, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(p.Caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase);
+
+    void LimparContextoDaPlanilha()
+    {
+        detectados.Clear();
+        notasAguardando.Clear();
+        Ac.Lista.SelectedItem = null;
+        MostrarPainel(null);
+    }
+
     /// <summary>Grava na planilha (uma gravação por vez) e relê. Presa no Excel ou com erro passageiro: a alteração vai para a fila de
     /// pendentes (nunca se perde por fechar um aviso). Só um conflito (a linha ou a aba sumiu da planilha) descarta, com aviso. Devolve as
     /// linhas gravadas ou null.</summary>
-    async Task<IReadOnlyList<int>?> GravarNaPlanilhaAsync(IReadOnlyList<Alteracao> alteracoes, string sucesso, string? novaColuna = null)
+    async Task<IReadOnlyList<int>?> GravarNaPlanilhaAsync(IReadOnlyList<Alteracao> alteracoes, string sucesso, string? novaColuna = null,
+        PlanilhaLida? origem = null)
     {
-        if (ajustes.PlanilhaAcompanhamento is null || alteracoes.Count == 0) return null;
-        var pendente = new PendentePlanilha(alteracoes, sucesso, ajustes.PlanilhaAba, novaColuna);
+        if (alteracoes.Count == 0 || fechada) return null;
+        origem ??= planilha;
+        if (origem is null || !PodeEditarPlanilha(origem))
+        {
+            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A alteração não foi gravada", "A planilha ou a aba mudou. Confira a seleção e tente de novo.");
+            return null;
+        }
+        var pendente = new PendentePlanilha(alteracoes, sucesso, origem.Aba, novaColuna,
+            origem.Colunas.ToDictionary(c => c.Indice, c => c.Titulo));
+        // Decidir entre gravar e enfileirar faz parte da mesma operação. Se o Excel estiver aberto,
+        // uma segunda edição deve aguardar a primeira entrar na fila antes de tentar gravar.
+        gravacoesSolicitadas++;
+        await filaAlteracoesPlanilha.WaitAsync();
+        try { return await EnviarAlteracaoAsync(pendente); }
+        finally { gravacoesSolicitadas--; filaAlteracoesPlanilha.Release(); }
+    }
+
+    async Task<IReadOnlyList<int>?> EnviarAlteracaoAsync(PendentePlanilha pendente)
+    {
         // Com algo na fila, a ordem importa: a nova entra atrás e a fila é tentada inteira.
         if (pendentesPlanilha.Count > 0)
         {
@@ -1347,7 +1412,8 @@ public sealed partial class MainWindow
             IReadOnlyList<int> linhas;
             try
             {
-                linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba, novaColuna: p.NovaColuna));
+                linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba,
+                    novaColuna: p.NovaColuna, cabecalhosOriginais: p.CabecalhosOriginais));
                 gravouPlanilhaEm = DateTime.UtcNow;
             }
             catch (PlanilhaEmUsoException) // o aviso fixo já explica "aberta no Excel"
@@ -1460,7 +1526,10 @@ public sealed partial class MainWindow
         b.Message = (motivoPendentes is { } motivo
                 ? "A planilha não pôde ser gravada (" + motivo.TrimEnd('.') + "). O app tenta de novo a cada 15 segundos com o Acompanhamento em foco."
                 : "A planilha está aberta em outro programa (provavelmente o Excel). Feche-a e volte ao Acompanhamento para gravar automaticamente.")
-            + " As alterações estão guardadas; até lá a tabela mostra os valores de antes. Aguardando: "
+            + (pendenciasSemCopia
+                ? " Não foi possível salvar a fila em disco. Mantenha o Editor aberto até gravar as alterações."
+                : " As alterações estão guardadas. Até lá a tabela mostra os valores de antes.")
+            + " Aguardando: "
             + string.Join("; ", pendentesPlanilha.Select(x => x.Descricao).Take(3)) + (n > 3 ? "…" : ".");
         var tentar = new Button { Content = "Gravar agora" };
         IconeDeAcao.SetGlifo(tentar, Glifos.Salvar);
@@ -1479,6 +1548,7 @@ public sealed partial class MainWindow
     /// <summary>A fila de pendentes vai para o disco (sobrevive a fechar o editor), com a planilha e a aba de cada uma.</summary>
     void GuardarPendentes()
     {
+        pendenciasSemCopia = false;
         try
         {
             if (pendentesPlanilha.Count == 0) { if (File.Exists(ArquivoPendentes)) File.Delete(ArquivoPendentes); return; }
@@ -1493,7 +1563,14 @@ public sealed partial class MainWindow
                         vals[c.ToString(CultureInfo.InvariantCulture)] = new System.Text.Json.Nodes.JsonObject { ["t"] = v.Texto, ["d"] = v.Data?.ToString("O", CultureInfo.InvariantCulture), ["n"] = v.Numero };
                     alts.Add(new System.Text.Json.Nodes.JsonObject { ["linha"] = a.Linha, ["processo"] = a.ProcessoEsperado, ["excluir"] = a.Excluir, ["vazias"] = a.SomenteSeVazias, ["valores"] = vals });
                 }
-                lista.Add(new System.Text.Json.Nodes.JsonObject { ["descricao"] = p.Descricao, ["aba"] = p.Aba, ["coluna_nova"] = p.NovaColuna, ["alteracoes"] = alts });
+                var titulos = new System.Text.Json.Nodes.JsonObject();
+                if (p.CabecalhosOriginais is not null)
+                    foreach (var (i, titulo) in p.CabecalhosOriginais) titulos[i.ToString(CultureInfo.InvariantCulture)] = titulo;
+                lista.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["descricao"] = p.Descricao, ["aba"] = p.Aba, ["coluna_nova"] = p.NovaColuna, ["alteracoes"] = alts,
+                    ["cabecalhos"] = p.CabecalhosOriginais is null ? null : titulos
+                });
             }
             var raiz = new System.Text.Json.Nodes.JsonObject { ["planilha"] = ajustes.PlanilhaAcompanhamento, ["pendentes"] = lista };
             Directory.CreateDirectory(Path.GetDirectoryName(ArquivoPendentes)!);
@@ -1503,7 +1580,11 @@ public sealed partial class MainWindow
             File.WriteAllText(tmp, raiz.ToJsonString(), new UTF8Encoding(false));
             File.Move(tmp, ArquivoPendentes, overwrite: true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("acompanhamento.pendentes", e); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            pendenciasSemCopia = true;
+            RegistroErros.Gravar("acompanhamento.pendentes", e);
+        }
     }
 
     /// <summary>Na abertura: as pendentes guardadas da mesma planilha voltam para a fila (e o aviso aparece). Entrada que não se lê é pulada.</summary>
@@ -1545,13 +1626,24 @@ public sealed partial class MainWindow
                 alts.Add(new Alteracao(ao["linha"]?.GetValue<int>(), ao["processo"]?.GetValue<string>(), vals,
                     ao["excluir"]?.GetValue<bool>() ?? false, ao["vazias"]?.GetValue<bool>() ?? false));
             }
-            if (alts.Count > 0) pendentesPlanilha.Add(new PendentePlanilha(alts, po["descricao"]?.GetValue<string>() ?? "alteração", po["aba"]?.GetValue<string>(), po["coluna_nova"]?.GetValue<string>()));
+            Dictionary<int, string>? cabecalhos = null;
+            if (po["cabecalhos"] is System.Text.Json.Nodes.JsonObject titulos)
+            {
+                cabecalhos = [];
+                foreach (var (k, v) in titulos)
+                    if (int.TryParse(k, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && v?.GetValue<string>() is { } titulo)
+                        cabecalhos[i] = titulo;
+            }
+            if (alts.Count > 0) pendentesPlanilha.Add(new PendentePlanilha(alts, po["descricao"]?.GetValue<string>() ?? "alteração",
+                po["aba"]?.GetValue<string>(), po["coluna_nova"]?.GetValue<string>(), cabecalhos));
         }
     }
 
     /// <summary>Mudar status, aprovação ou prioridade pelo menu: a data de atualização vira hoje.</summary>
     async Task MudarCampoAsync(LinhaAc l, Coluna c, string valor)
     {
+        if (planilha is not { } p || !PodeEditarPlanilha(p) || !p.Linhas.Contains(l) || !p.Colunas.Contains(c)) return;
+        if (string.Equals(l.Texto(c.Chave), valor, StringComparison.Ordinal)) return;
         var valores = new Dictionary<int, ValorNovo> { [c.Indice] = valor.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: valor) };
         if (c.Chave != ChaveColuna.Prioridade && planilha?.Coluna(ChaveColuna.Atualizacao) is { } at) valores[at.Indice] = new ValorNovo(Data: DateTime.Today);
         await GravarNaPlanilhaAsync([new Alteracao(l.Linha, l.Processo, valores)], $"{c.Titulo} de {l.Processo}: {(valor.Length == 0 ? "sem decisão" : valor)}");
@@ -1559,13 +1651,13 @@ public sealed partial class MainWindow
 
     async Task ExcluirProcessoAsync(LinhaAc? l)
     {
-        if (l is null) return;
+        if (l is null || planilha is not { } p || !PodeEditarPlanilha(p) || !p.Linhas.Contains(l)) return;
         if (!await Perguntas.Atual.ConfirmarAsync($"Excluir o processo {l.Processo} da planilha?", $"A linha de {Titulo(l.Texto(ChaveColuna.Requerente))} será apagada da planilha de acompanhamento. Antes, o app guarda uma cópia da planilha na pasta de dados.", "Excluir processo", "Manter")) return;
         // 2026-11-28 (auditoria APP-13): zerar só linhaEscolhida deixava o painel aberto e a faixa habilitada; "Editar" então abria
         // "Novo processo". Fecha o painel e atualiza os comandos, como o X do painel.
         Ac.Lista.SelectedItem = null;
         MostrarPainel(null);
-        await GravarNaPlanilhaAsync([new Alteracao(l.Linha, l.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)], $"Processo {l.Processo} excluído da planilha");
+        await GravarNaPlanilhaAsync([new Alteracao(l.Linha, l.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)], $"Processo {l.Processo} excluído da planilha", origem: p);
     }
 
     async Task NovoProcessoNaPlanilhaAsync()
@@ -1580,21 +1672,23 @@ public sealed partial class MainWindow
 
     async Task ConfigurarPlanilhaAsync()
     {
-        await MudarModuloAsync(Modulo.Ajustes);
-        PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Pastas);
+        await IrParaCategoriaAsync(CategoriasAjustes.Pastas);
     }
 
     async Task ImportarPlanilhaAsync() => await EscolherPlanilhaAsync(depoisAbrir: true);
 
     async Task EscolherPlanilhaAsync(bool depoisAbrir)
     {
-        if (pendentesPlanilha.Count > 0)
+        bool TrocaBloqueada()
         {
-            // As pendentes são da planilha atual: trocar agora as gravaria na outra.
-            MostrarResultadoPlanilha(InfoBarSeverity.Warning, "Há alterações ainda não gravadas", "Feche a planilha atual no Excel para o app gravar as alterações pendentes e depois troque de planilha.");
-            if (depoisAbrir) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Há alterações ainda não gravadas", "Feche a planilha atual no Excel para o app gravar as alterações pendentes e depois troque de planilha.");
-            return;
+            if (fechada) return true;
+            if (!HaGravacoesDaPlanilha) return false;
+            const string mensagem = "Aguarde a gravação das alterações antes de trocar de planilha. Se a planilha estiver aberta no Excel, feche-a.";
+            if (depoisAbrir) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Há alterações ainda não gravadas", mensagem);
+            else MostrarResultadoPlanilha(InfoBarSeverity.Warning, "Há alterações ainda não gravadas", mensagem);
+            return true;
         }
+        if (TrocaBloqueada()) return;
         var arquivo = await Perguntas.Atual.AbrirArquivoAsync(".xlsx;.xlsm");
         if (arquivo is null) return;
         PlanilhaLida lida;
@@ -1606,6 +1700,8 @@ public sealed partial class MainWindow
             if (depoisAbrir) MostrarAvisoAcompanhamento(InfoBarSeverity.Error, "Essa planilha não segue o modelo padrão", Erro(e));
             return;
         }
+        // Uma detecção iniciada antes de abrir o seletor pode ter solicitado uma gravação nesse intervalo.
+        if (TrocaBloqueada()) return;
         var anterior = ajustes.PlanilhaAcompanhamento;
         var abaAnterior = ajustes.PlanilhaAba;
         ajustes.PlanilhaAcompanhamento = arquivo;
@@ -1615,13 +1711,14 @@ public sealed partial class MainWindow
         {
             ajustes.PlanilhaAcompanhamento = anterior;
             ajustes.PlanilhaAba = abaAnterior;
-            MostrarResultadoPlanilha(InfoBarSeverity.Error, "A escolha não foi salva", Erro(e));
+            if (depoisAbrir) MostrarAvisoAcompanhamento(InfoBarSeverity.Error, "A escolha não foi salva", Erro(e));
+            else MostrarResultadoPlanilha(InfoBarSeverity.Error, "A escolha não foi salva", Erro(e));
             return;
         }
         planilha = lida;
         carimboPlanilha = carimbo;
         versaoPlanilha++; // uma releitura da planilha anterior ainda em curso é descartada
-        detectados.Clear();
+        LimparContextoDaPlanilha();
         LimparFiltros();
         VigiarPlanilha(arquivo);
         AtualizarAjustesPlanilha();
@@ -1641,16 +1738,18 @@ public sealed partial class MainWindow
     async Task VerificarPlanilhaAsync()
     {
         if (ajustes.PlanilhaAcompanhamento is not { } arquivo) return;
+        var aba = ajustes.PlanilhaAba;
+        bool Atual() => !fechada && arquivo == ajustes.PlanilhaAcompanhamento && aba == ajustes.PlanilhaAba;
         try
         {
-            var aba = ajustes.PlanilhaAba;
             var lida = await Task.Run(() => LeitorPlanilha.Ler(arquivo, aba));
+            if (!Atual()) return;
             MostrarResultadoPlanilha(lida.AbaPedidaAusente ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
-                lida.AbaPedidaAusente ? $"A aba \"{aba}\" não está mais na planilha" : "Planilha acessível", ResumoDaPlanilha(lida));
+                lida.AbaPedidaAusente ? $"A aba \"{aba}\" não está disponível para acompanhamento" : "Planilha acessível", ResumoDaPlanilha(lida));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
         {
-            MostrarResultadoPlanilha(InfoBarSeverity.Error, "A planilha não pôde ser lida", Erro(e));
+            if (Atual()) MostrarResultadoPlanilha(InfoBarSeverity.Error, "A planilha não pôde ser lida", Erro(e));
         }
     }
 
@@ -1673,15 +1772,16 @@ public sealed partial class MainWindow
     void AbrirPlanilhaNoExcel()
     {
         if (ajustes.PlanilhaAcompanhamento is not { } arquivo) return;
-        if (!AberturaExterna.Abrir(arquivo, out var motivo))
-            MostrarAvisoAcompanhamento(InfoBarSeverity.Error, "A planilha não abriu", motivo ?? arquivo);
+        if (AberturaExterna.Abrir(arquivo, out var motivo)) return;
+        if (moduloAtual == Modulo.Ajustes) MostrarResultadoPlanilha(InfoBarSeverity.Error, "A planilha não abriu", motivo ?? arquivo);
+        else MostrarAvisoAcompanhamento(InfoBarSeverity.Error, "A planilha não abriu", motivo ?? arquivo);
     }
 
     string TextoDaLista(char separador)
     {
         if (planilha is not { } p) return "";
         var sb = new StringBuilder();
-        string Campo(string s) => separador == ';' && (s.Contains(';') || s.Contains('"') || s.Contains('\n')) ? "\"" + s.Replace("\"", "\"\"") + "\"" : s.Replace('\t', ' ').Replace('\n', ' ');
+        string Campo(string s) => Planilha.CampoExportado(s, separador);
         sb.AppendLine(string.Join(separador, p.Colunas.Select(c => Campo(c.Titulo))));
         foreach (var l in processosNaTela) sb.AppendLine(string.Join(separador, p.Colunas.Select(c => Campo(p.TextoDe(l, c)))));
         return sb.ToString();
@@ -1726,7 +1826,7 @@ public sealed partial class MainWindow
 
     static (int Numero, int Ano)? NumeroAno(string processo)
     {
-        var m = Regex.Match(Planilha.ProcessoNormal(processo), @"^0*(\d{1,6})/(\d{4})");
+        var m = Regex.Match(Planilha.ProcessoNormal(processo), @"^0*([0-9]{1,6})/([0-9]{4})(?!\d)");
         return m.Success ? (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)) : null;
     }
 
@@ -1829,7 +1929,7 @@ public sealed partial class MainWindow
             foreach (var (proc, campo, fonte) in notas)
                 notasAguardando.Add((proc, campo, valoresDetectados.GetValueOrDefault((proc, campo)) ?? "", fonte));
             var novaColuna = alteracoes.Any(a => a.Valores.ContainsKey(colInsc.Indice)) && p.Coluna(ChaveColuna.Inscricao) is null ? colInsc.Titulo : null;
-            await GravarNaPlanilhaAsync(alteracoes, $"Local, autor e inscrição preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}", novaColuna);
+            await GravarNaPlanilhaAsync(alteracoes, $"Local, autor e inscrição preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}", novaColuna, origem: p);
             ConferirNotasAguardando();
         }
         finally { Ac.Progresso.Visibility = Visibility.Collapsed; }

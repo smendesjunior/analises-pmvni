@@ -20,6 +20,8 @@ public sealed partial class MainWindow
 
     async Task PrepararSitesAoAbrirAsync()
     {
+        if (Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
+            || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
         await Task.WhenAll(SitesDaPrefeitura.Select(PrepararAsync));
 
         async Task PrepararAsync(Modulo site)
@@ -92,18 +94,30 @@ public sealed partial class MainWindow
                 try { await PaginaDeSites.EntrarAgoraAsync(m); }
                 catch (Exception e) { RegistroErros.Gravar("sites.entrar", e); }
             };
-            abrir.Click += async (_, _) => { CofreSites.Voltou(PastaDados.Raiz, m); await MudarModuloAsync(m); };
+            abrir.Click += async (_, _) =>
+            {
+                try
+                {
+                    CofreSites.Voltou(PastaDados.Raiz, m);
+                    situacao.Text = PaginaSites.Situacao(m);
+                    await MudarModuloAsync(m);
+                }
+                catch (Exception e) { RegistroErros.Gravar("sites.abrir", e); situacao.Text = e.Message; }
+            };
             sair.Click += async (_, _) =>
             {
                 if (!await Perguntas.Atual.ConfirmarAsync("Sair do " + Modulos.Rotulo(m) + "?", "O login lembrado e o guardado deste site serão apagados deste computador.", "Sair", "Cancelar"))
                     return;
+                senha.Password = "";
+                guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = false;
                 try
                 {
                     if (m == Modulo.Essencial) LimparConsultaGed();
                     if (m == Modulo.Gpi) cancelarBci?.Cancel();
-                    await PaginaDeSites.SairAsync(m);   // apagar o login guardado pode falhar no disco (fora do try de lá)
+                    await PaginaDeSites.SairAsync(m);
                 }
-                catch (Exception e) { RegistroErros.Gravar("sites.sair", e); situacao.Text = e.Message; return; }
+                catch (Exception e) { RegistroErros.Gravar("sites.sair", e); Atualizar(); situacao.Text = e.Message; return; }
+                finally { guardar.IsEnabled = abrir.IsEnabled = sair.IsEnabled = true; }
                 Atualizar();
             };
             var acoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { abrir, sair } };

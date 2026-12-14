@@ -204,12 +204,15 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
 
     public void Registrar(string tipo, string titulo, string detalhe = "")
     {
+        // Também chegam diagnósticos e retornos diretos que não passam por Linha.
+        tipo = Limpar(tipo);
+        titulo = Limpar(titulo);
         lock (trava)
         {
             var hora = DateTimeOffset.UtcNow;
             if (!logCheio || tipo is "etapa" or "entrega" or "fim")
             {
-                var linha = JsonSerializer.Serialize(new EventoDoPlugin(hora,tipo,titulo,DetalheLimitado(detalhe)), Json);
+                var linha = JsonSerializer.Serialize(new EventoDoPlugin(hora, tipo, titulo, DetalheLimitado(Limpar(detalhe))), Json);
                 var bytes = Encoding.UTF8.GetByteCount(linha) + 2;
                 if (!logCheio && bytesDoLog + bytes > LimiteLogBytes)
                 {
@@ -269,7 +272,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     }
 
     // O registro técnico fica em AppData. Mascara credenciais que um comando poderia imprimir.
-    static readonly Regex Segredos = new("""(?i)(Bearer\s+)[\w.~/+=-]+|(\b(?:access_token|refresh_token|id_token|api[_-]?key|authorization|password)\b["']?\s*[:=]\s*["']?)[^\s,"'\\}]+|\b(?:sk-(?:proj-)?|gh[pousr]_)[A-Za-z0-9_-]{16,}""",
+    static readonly Regex Segredos = new("""(?i)(Bearer\s+)[\w.~/+=-]+|(\b(?:access_token|refresh_token|id_token|api[_-]?key|authorization|password)\b["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic)\s+)?)[^\s,"'\\}]+|\b(?:sk-(?:proj-)?|gh[pousr]_)[A-Za-z0-9_-]{16,}""",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     static string Limpar(string texto) => Segredos.Replace(texto, "$1$2***");
 
@@ -378,9 +381,8 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
             mensagem.Contains("you have reached your usage limit", StringComparison.OrdinalIgnoreCase);
     }
 
-    public void Linha(string original, bool erro)
+    public void Linha(string linha, bool erro)
     {
-        var linha = Limpar(original);
         if (erro) { Registrar("stderr", "Diagnóstico do agente", linha); return; }
         JsonObject? obj;
         try { obj = JsonNode.Parse(linha) as JsonObject; }
@@ -437,7 +439,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
                 if (versoes.TryGetValue(nome, out var anterior) && versao == anterior) continue;
                 using var fs = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var doc = JsonDocument.Parse(fs);
-                Registrar("arquivo", "Registro da análise · " + nome, Limpar(doc.RootElement.GetRawText()));
+                Registrar("arquivo", "Registro da análise · " + nome, doc.RootElement.GetRawText());
                 versoes[nome] = versao;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
@@ -485,9 +487,13 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         try
         {
             var estado = Path.ChangeExtension(arquivoConsumo, ".sessoes.json");
-            var resultado = await ExecucaoProcesso.RodarAsync(node, [script, "diario", estado, consumo.Inicio.ToString("O")],
+            var resultado = await ExecucaoProcesso.RodarSeparadoAsync(node, [script, "diario", estado, consumo.Inicio.ToString("O")],
                 pasta, ambiente, TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
-            if (resultado.Codigo != 0) { Registrar("diagnostico", "Telemetria parcial das sessões", resultado.Saida); return; }
+            if (resultado.Codigo != 0)
+            {
+                Registrar("diagnostico", "Telemetria parcial das sessões", (resultado.Erro + "\n" + resultado.Saida).Trim());
+                return;
+            }
             var resumo = JsonNode.Parse(resultado.Saida);
             var opcoes = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
             lock (trava)

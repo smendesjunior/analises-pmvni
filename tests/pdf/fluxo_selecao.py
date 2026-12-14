@@ -50,6 +50,8 @@ def conferir_pixel(m, indice, ponto, esperado):
 
 def conferir(page):
     pdf = prancha()
+    erros = []
+    page.on("pageerror", lambda e: erros.append(str(e)))
     arquivos = {"doc/principal": colorido("PRINCIPAL", (1, 0, 0)), "ref/"+"c"*64: colorido("ANEXO", (0, 0, 1)),
                 "doc/novo": colorido("NOVO", (0, 0, 1))}
     def recurso(route):
@@ -64,6 +66,11 @@ def conferir(page):
     page.route("**/*", recurso)
     page.add_init_script("""
         window.out=[];
+        window.botoesPdf=new Set();
+        document.addEventListener('click',e=>{
+            const b=e.target.closest('button');
+            if(b) botoesPdf.add(b.id||b.value);
+        },true);
         const channel=new EventTarget();
         channel.postMessage=m=>out.push(structuredClone(m));
         window.chrome.webview=channel;
@@ -82,6 +89,9 @@ def conferir(page):
         page.evaluate("m=>{out.length=0;enviar(m)}", dict(type=tipo, **campos))
         return receber(resposta)
     receber("ready")
+    page.keyboard.press("Escape")
+    page.locator("#find").press("Enter")
+    assert not erros, erros
     comando("open", "opened", filename="Fictício.pdf")
     def selecionar(pts, **dados):
         return comando("goto","items",item={"page":1,"pts":pts,"closed":True,"kind":"Retângulo","measure":"",**dados})
@@ -131,7 +141,14 @@ def conferir(page):
     page.wait_for_function("()=>out.some(m=>m.type==='items'&&m.items.length===1)")
     busca = captura(scope="Somente seleção")["refs"][0]
     assert busca["measure"]=="" and "reduced" not in busca
+    page.locator("#find").fill("folha")
+    assert page.locator("#hits").inner_text()=="" and not page.locator("#forward").is_visible()
+    assert receber("matchesRestored")["items"]==[]
     comando("tool","items",name="Limpar seleção")
+    page.evaluate("""()=>{out.length=0;enviar({type:"search",text:"folha"});
+        enviar({type:"tool",name:"Limpar seleção"});enviar({type:"capture",local:true,request:"apagar"});}""")
+    receber("capture")
+    assert not page.evaluate("()=>out.some(m=>m.type==='matches' || (m.type==='items' && m.items.length))")
     # Um clique sobre a cota cria a região e a amplia até conter o texto inteiro.
     comando("tool","note",name="Retângulo")
     marcas = page.evaluate("()=>{const r=document.getElementById('marks').getBoundingClientRect();return [r.left,r.top,r.width/500]}")
@@ -140,6 +157,33 @@ def conferir(page):
     assert len(receber("items")["items"])==1
     apontada = captura(local=True)["refs"][0]
     assert "Desnível 60 cm" in apontada["text"] and "99 m" not in apontada["text"], apontada
+    # Com a alça pressionada, Backspace não pode apagar vértices de uma região já salva.
+    comando("tool","note",name="Área poligonal")
+    alca = page.locator("#marks rect[data-move]").bounding_box()
+    page.mouse.move(alca["x"]+alca["width"]/2,alca["y"]+alca["height"]/2)
+    page.mouse.down()
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    assert captura(local=True)["refs"][0]["pts"]==apontada["pts"], "Cancelar a movimentação mudou a região original"
+    comando("tool","items",name="Limpar seleção")
+    # Obtenha o protótipo pela prancha sintética. Atrase só a próxima leitura, sem depender de temporizadores.
+    page.evaluate("""async()=>{
+        const tarefa=pdfjsLib.getDocument({url:location.origin+'/doc/teste'});
+        const doc=await tarefa.promise;
+        const proto=Object.getPrototypeOf(await doc.getPage(1));
+        await tarefa.destroy();
+        const ler=proto.getTextContent;
+        proto.getTextContent=function(){
+            proto.getTextContent=ler;
+            return new Promise(resolve=>{window.liberarClique=()=>resolve({items:[]})});
+        };
+    }""")
+    page.mouse.click(marcas[0]+60*marcas[2],marcas[1]+72*marcas[2])
+    page.wait_for_function("()=>typeof window.liberarClique==='function'",timeout=5000)
+    comando("tool","items",name="Limpar seleção")
+    page.evaluate("()=>{liberarClique();delete window.liberarClique}")
+    assert page.evaluate("()=>out.findLast(m=>m.type==='items').items")==[], "Uma leitura atrasada desfez Limpar seleção"
     comando("tool","items",name="Limpar seleção")
     selecionar([[50,50],[3300,50],[3300,2300],[50,2300]],page=3)
     assert captura(scope="Somente seleção")["refs"][0]["reduced"], "Recorte abaixo de 108 ppp deve ser sinalizado"
@@ -164,9 +208,23 @@ def conferir(page):
     arrastar(200,200,200,0)
     base = receber("calibrate")
     comando("calibrated","note",scale={"page":1,"k":10/base["length"],"area":base["area"]})
+    for escolha,comprimento in [("cancel",20),("replace",20),("replace",10)]:
+        instrumento("Calibrar escala por desenho")
+        arrastar(200,200,200,0)
+        base=receber("calibrate")
+        page.evaluate("scale=>enviar({type:'calibrated',scale})",
+                      {"page":1,"k":comprimento/base["length"],"area":base["area"]})
+        page.locator(f"#warning button[value='{escolha}']").click()
+        if escolha=="replace":
+            assert str(comprimento) in receber("note")["text"]
+        else:
+            assert "10 m" in page.locator("#scale").text_content()
     instrumento("Distância")
     arrastar(240,250,60,80)
     assert abs(proximo_item()["lengthM"]-5)<1e-5
+    page.locator("#unit").select_option("cm")
+    assert items_atuais()["measure"]=="500 cm"
+    page.locator("#unit").select_option("m")
     assert abs(captura(local=True)["refs"][0]["lengthM"]-5)<1e-5
     instrumento("Retângulo",measure=True)
     arrastar(240,310,60,80)
@@ -178,6 +236,16 @@ def conferir(page):
             page.mouse.click(x,y)
         page.keyboard.press("Enter")
         assert abs(proximo_item()[campo]-esperado)<1e-5
+    for nome,pontos,motivo in [
+        ("Área poligonal",[(460,270),(540,350),(460,350),(500,270)],"cruza"),
+        ("Perímetro",[(460,270),(500,270),(540,270)],"nula"),
+    ]:
+        instrumento(nome)
+        for x,y in pontos:
+            page.mouse.click(x,y)
+        page.keyboard.press("Enter")
+        assert motivo in receber("note")["text"]
+        assert not page.evaluate("()=>out.some(m=>m.type==='items')")
     instrumento("Ângulo")
     for x,y in [(600,300),(600,370),(700,370)]:
         page.mouse.click(x,y)
@@ -185,6 +253,21 @@ def conferir(page):
     instrumento("Círculo")
     arrastar(370,330,40,0)
     assert abs(proximo_item()["diameterM"]-4)<1e-5
+    # Na interseção de duas regiões de mesma área, a primeira escala tem precedência.
+    def linha_pdf(x,y,dx,dy):
+        r=page.locator("#marks").bounding_box()
+        k=r["width"]/500
+        arrastar(r["x"]+x*k,r["y"]+(500-y)*k,dx*k,-dy*k)
+    for (x,y,w,h),k in [((174,335,20,80),.1),((144,395,80,20),.2)]:
+        comando("tool","items",name="Limpar seleção")
+        selecionar([[x,y],[x+w,y],[x+w,y+h],[x,y+h]])
+        instrumento("Calibrar escala por desenho")
+        linha_pdf(x+2,y+10,10,0)
+        base = receber("calibrate")
+        comando("calibrated","note",scale={"page":1,"k":k,"area":base["area"]})
+    instrumento("Distância")
+    linha_pdf(145,405,78,0)
+    assert "mesma região" in receber("note")["text"]
     comando("tool","items",name="Limpar seleção")
     selecionar([[12,380],[190,380],[190,488],[12,488]])
     ref = "b"*64
@@ -193,6 +276,45 @@ def conferir(page):
     ambas = captura(scope="Somente seleção")
     assert len(ambas["data"])==2 and "reference" not in ambas["refs"][0]
     assert ambas["refs"][1]["reference"]==ref and "text" not in ambas["refs"][1]
+    # A sobreposição deve continuar visível e preservar o ajuste manual ao reduzir a janela.
+    tamanho=page.viewport_size
+    page.locator("#overlay").click()
+    page.wait_for_function("()=>document.querySelectorAll('#stage canvas').length===2")
+    page.locator("#stage").press("Shift+ArrowRight")
+    def proporcao():
+        return page.evaluate("""()=>{
+            const [a,b]=[...document.querySelectorAll('#stage canvas')].map(c=>c.getBoundingClientRect());
+            return (b.x+b.width/2-a.x-a.width/2)/a.width;
+        }""")
+    deslocamento=proporcao()
+    assert deslocamento>0
+    page.set_viewport_size({"width":420,"height":500})
+    page.wait_for_function("""()=>{
+        const s=document.getElementById("stage").getBoundingClientRect();
+        return s.height>0 && [...document.querySelectorAll('#stage canvas')].every(c=>{
+            const r=c.getBoundingClientRect();
+            return r.width>0 && r.width<=s.width && r.height<=s.height;
+        });
+    }""",timeout=5000)
+    assert abs(proporcao()-deslocamento)<1e-5
+    page.set_viewport_size({"width":340,"height":300})
+    assert page.locator("#scroll").bounding_box()["height"]>=96
+    assert page.locator("#stage").bounding_box()["height"]>=96
+    assert page.evaluate("""()=>[...document.querySelectorAll('header button,header input,footer button,footer select')]
+        .every(b=>b.hidden || b.getBoundingClientRect().height===32)""")
+    page.locator("#reset").click()
+    page.locator("#align").click()
+    assert page.locator("#factor").is_disabled() and page.locator("#angle").is_disabled()
+    for _ in range(2):
+        for x in (100,160):
+            page.locator("#stage").click(position={"x":x,"y":40})
+    assert "Alinhamento por dois pontos" in page.locator("#quality").text_content()
+    assert page.locator("#factor").is_enabled()
+    transformacao=page.locator("#stage canvas").last.evaluate("c=>c.style.transform")
+    page.locator("#factor").fill("-100")
+    assert page.locator("#stage canvas").last.evaluate("c=>c.style.transform")==transformacao
+    page.locator("#close").click()
+    page.set_viewport_size(tamanho)
     atual = captura(scope="Prancha atual")
     assert len(atual["refs"])==2 and all(i["reference"]==ref for i in atual["refs"])
     assert atual["refs"][1]["kind"]=="Página"
@@ -291,6 +413,14 @@ def conferir(page):
     ref_completa=captura(scope="PDF completo")
     assert len(ref_completa["texts"])==2 and all("ANEXO" in p["text"] for p in ref_completa["texts"])
     assert all(i["reference"]==ref for i in ref_completa["refs"])
+    # Cada documento restaura os próprios resultados na barra e no painel nativo.
+    assert comando("search","matches",text="ANEXO")["items"][0]["reference"]==ref
+    botao("primary")
+    assert receber("matchesRestored")["items"]==[]
+    assert "reference" not in comando("search","matches",text="PRINCIPAL")["items"][0]
+    botao("ref")
+    assert page.locator("#find").input_value()=="ANEXO"
+    assert receber("matchesRestored")["items"][0]["reference"]==ref
     print("PDF.js OK · ordem das imagens, duas páginas, orientação nativa e referência distinta")
 
     # Trocar de PDF cancela uma captura em andamento e descarta referências e seleções anteriores.
@@ -318,6 +448,35 @@ def conferir(page):
             rejeitar(alcance)
         rejeitar("Automático",local=True)
     print("PDF.js OK · troca de arquivo, sem duplicar página, sem ampliar região inválida ou seleção ausente")
+    botao("clear")
+    botao("add")
+    assert page.locator("#add").get_attribute("aria-pressed")=="true"
+    botao("snap")
+    assert page.locator("#snap").get_attribute("aria-pressed")=="true"
+    botao("thumb")
+    page.locator("#thumbs button").last.click()
+    page.wait_for_function("()=>document.getElementById('num').value==='2'")
+    botao("prev")
+    assert page.locator("#num").input_value()=="1"
+    botao("next")
+    assert page.locator("#num").input_value()=="2"
+    page.locator("#num").fill("1")
+    page.locator("#num").press("Enter")
+    page.wait_for_function("()=>document.getElementById('next').disabled===false")
+    botao("thumb")
+    botao("fit")
+    page.locator("#find").fill("NOVO")
+    botao("search")
+    page.wait_for_function("()=>document.getElementById('hits').textContent==='1 / 2'")
+    botao("forward")
+    assert page.locator("#num").input_value()=="2"
+    botao("back")
+    assert page.locator("#num").input_value()=="1"
+    sem_clique=page.evaluate("""()=>[...document.querySelectorAll('button')].map(b=>b.id||b.value)
+        .filter(id=>id && !botoesPdf.has(id))""")
+    assert not sem_clique, sem_clique
+    print("PDF.js OK · todos os botões HTML, painel compacto, teclas, busca, comparação e troca de calibração")
+    assert not erros, erros
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

@@ -175,6 +175,68 @@ public class RecuperacaoAnaliseLocalTestes
         Assert.False(Directory.Exists(Em(b, ".pmvni-ai")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Novo_checkpoint_repara_objeto_corrompido_antes_de_avancar_a_geracao(bool mesmoTamanho)
+    {
+        using var tmp = Ambiente.PastaDeTeste("checkpoint-reparo");
+        var origem = Em(tmp, "servidor");
+        var a = Em(tmp, "A");
+        var b = Em(tmp, "B");
+        Iniciar(a);
+        var prova = Em(Controle(a), "prova.txt");
+        Gravar(prova, "íntegra");
+        RecuperacaoAnaliseLocal.Salvar(origem, a, Id, "analise");
+        var pasta = ControlesDoProcesso.Execucao(origem, "retomadas-locais", Id);
+        var ponteiro = Em(pasta, "ATUAL.JSON");
+        var anterior = Sha(ponteiro);
+        var sha = Sha(prova);
+        var blob = Em(pasta, Path.Combine("objetos", sha[..2], sha));
+        File.WriteAllBytes(blob, new byte[mesmoTamanho ? new FileInfo(blob).Length : 1]);
+        Gravar(Em(Controle(a), "nova.txt"), "nova etapa");
+
+        if (mesmoTamanho)
+        {
+            using (File.Open(blob, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.ThrowsAny<IOException>(() => RecuperacaoAnaliseLocal.Salvar(origem, a, Id, "analise"));
+            Assert.Equal(anterior, Sha(ponteiro));
+        }
+        RecuperacaoAnaliseLocal.Salvar(origem, a, Id, "analise");
+        Assert.NotEqual(anterior, Sha(ponteiro));
+        Assert.Equal(sha, Sha(blob));
+        Assert.Equal(a, RecuperacaoAnaliseLocal.Restaurar(origem, b, Id, "analise"));
+        Assert.Equal("íntegra", File.ReadAllText(Em(Controle(b), "prova.txt")));
+        Assert.Equal("nova etapa", File.ReadAllText(Em(Controle(b), "nova.txt")));
+    }
+
+    [Fact]
+    public void Checkpoint_recusa_objeto_redirecionado_sem_alterar_o_alvo()
+    {
+        using var tmp = Ambiente.PastaDeTeste("checkpoint-redirecionado");
+        var origem = Em(tmp, "servidor");
+        var a = Em(tmp, "A");
+        Iniciar(a);
+        var prova = Em(Controle(a), "prova.txt");
+        Gravar(prova, "íntegra");
+        RecuperacaoAnaliseLocal.Salvar(origem, a, Id, "analise");
+        var pasta = ControlesDoProcesso.Execucao(origem, "retomadas-locais", Id);
+        var ponteiro = Em(pasta, "ATUAL.JSON");
+        var anterior = Sha(ponteiro);
+        var sha = Sha(prova);
+        var blob = Em(pasta, Path.Combine("objetos", sha[..2], sha));
+        var alvo = Em(tmp, "alvo.txt");
+        Gravar(alvo, "preservar");
+        File.Delete(blob);
+        try { File.CreateSymbolicLink(blob, alvo); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        Gravar(Em(Controle(a), "nova.txt"), "nova etapa");
+        Assert.Throws<InvalidDataException>(() => RecuperacaoAnaliseLocal.Salvar(origem, a, Id, "analise"));
+        Assert.Equal(anterior, Sha(ponteiro));
+        Assert.Equal("preservar", File.ReadAllText(alvo));
+        Assert.NotNull(new FileInfo(blob).LinkTarget);
+    }
+
     [Fact]
     public void Cache_declarado_indisponivel_preserva_ultima_geracao()
     {

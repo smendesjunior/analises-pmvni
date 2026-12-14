@@ -37,9 +37,12 @@ public static class GravadorPlanilha
     /// <summary>Aplica as alterações na aba <paramref name="aba"/> (null = a primeira) e devolve a linha de cada uma (na ordem recebida).
     /// <paramref name="novaColuna"/>: o título de uma coluna que ainda não existe (ex.: "INSCRIÇÃO IMOBILIÁRIA"); se já há uma coluna
     /// equivalente (mesmo ao lado da tabela do Excel, fora dela), ela é usada; senão é criada na primeira coluna livre à direita da última,
-    /// dentro da tabela, antes das alterações. Os valores postos em <see cref="IndiceDaNovaColuna"/> vão para onde a coluna ficou.</summary>
+    /// dentro da tabela, antes das alterações. Os valores postos em <see cref="IndiceDaNovaColuna"/> vão para onde a coluna ficou.
+    /// <paramref name="cabecalhosOriginais"/> guarda os índices e títulos lidos ao editar, sem a coluna virtual, para conferir o destino
+    /// das alterações mesmo quando outra gravação mudou a tabela enquanto elas aguardavam. Nessas edições do app, a verificação
+    /// de processo repetido é refeita com os dados em disco.</summary>
     public static IReadOnlyList<int> Gravar(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null, DateTime? hoje = null, string? aba = null,
-        string? novaColuna = null)
+        string? novaColuna = null, IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
     {
         FileStream fs;
         try { fs = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
@@ -62,7 +65,7 @@ public static class GravadorPlanilha
                 ms.Write(original);
                 ms.Position = 0;
                 using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
-                    linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba, novaColuna);
+                    linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba, novaColuna, cabecalhosOriginais);
                 // A cópia só depois de as alterações caberem na planilha: uma gravação que falha (e é tentada de novo a cada 15 s) não
                 // enche a pasta das cópias com o mesmo arquivo nem empurra o histórico bom para fora das 15.
                 if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
@@ -140,19 +143,39 @@ public static class GravadorPlanilha
     static Coluna? ColunaDeTitulo(PlanilhaLida lida, string titulo) =>
         Planilha.ChaveDe(titulo) is var k && k != ChaveColuna.Outra ? lida.Coluna(k) : lida.Colunas.FirstOrDefault(c => Planilha.MesmoTitulo(c.Titulo, titulo));
 
-    internal static List<int> Aplicar(PacoteXlsx p, IReadOnlyList<Alteracao> alteracoes, DateTime hoje, string? aba = null, string? novaColuna = null)
+    static void ConferirCabecalhos(PlanilhaLida lida, IReadOnlyList<Alteracao> alteracoes, IReadOnlyDictionary<int, string> originais, string? novaColuna)
+    {
+        var atuais = lida.Colunas.ToDictionary(c => c.Indice, c => c.Titulo);
+        var indices = alteracoes.SelectMany(a => a.Valores.Keys).ToHashSet();
+        if (alteracoes.Any(a => a.Excluir))
+        {
+            // Excluir limpa a linha inteira, inclusive células de colunas que possam ter surgido no Excel.
+            if (atuais.Count != originais.Count)
+                throw new ConflitoPlanilhaException("As colunas da planilha mudaram. Confira a linha antes de excluí-la.");
+            indices.UnionWith(originais.Keys);
+        }
+        var virtualNova = string.IsNullOrWhiteSpace(novaColuna) ? (int?)null : originais.Keys.DefaultIfEmpty(-1).Max() + 1;
+        foreach (var i in indices)
+        {
+            if (i == virtualNova) continue;
+            if (!originais.TryGetValue(i, out var antes) || !atuais.TryGetValue(i, out var agora) || Planilha.Normal(antes) != Planilha.Normal(agora))
+                throw new ConflitoPlanilhaException($"O cabeçalho da coluna {Planilha.Letra(i)} mudou. Recarregue a planilha e confira os campos antes de tentar de novo.");
+        }
+    }
+
+    internal static List<int> Aplicar(PacoteXlsx p, IReadOnlyList<Alteracao> alteracoes, DateTime hoje, string? aba = null, string? novaColuna = null,
+        IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
     {
         var lida = LeitorPlanilha.Ler(p, "", aba);
         if (aba is not null && lida.AbaPedidaAusente)
             throw new ConflitoPlanilhaException($"A aba \"{aba}\" não está mais na planilha (ela mudou fora do app). Recarregue e tente de novo.");
+        if (cabecalhosOriginais is not null) ConferirCabecalhos(lida, alteracoes, cabecalhosOriginais, novaColuna);
         var parte = p.Abas.First(a => a.Nome == lida.Aba).Caminho;
         var doc = p.Ler(parte)!;
         if (novaColuna?.Trim() is { Length: > 0 } titulo)
         {
-            // Quem pediu a coluna pôs o valor dela no índice seguinte à última coluna que lia (IndiceDaNovaColuna). A coluna pode acabar em
-            // outra posição (já existia ao lado da tabela, ou havia títulos e valores no caminho): o valor de um índice que não era coluna
-            // antes desta gravação vai para ela.
-            var indices = lida.Colunas.Select(c => c.Indice).ToHashSet();
+            // O índice virtual é o da edição. Uma gravação anterior da fila pode ter incorporado outra coluna nessa posição.
+            var indices = (cabecalhosOriginais?.Keys ?? lida.Colunas.Select(c => c.Indice)).ToHashSet();
             if (ColunaDeTitulo(lida, titulo) is null)
             {
                 AdicionarColuna(p, parte, doc, lida, titulo);
@@ -168,11 +191,14 @@ public static class GravadorPlanilha
             }).ToList();
         }
         var dados = doc.Root!.Element(S + "sheetData")!;
-        var (_, _, fimTabela) = LeitorPlanilha.IntervaloDaTabela(p, parte, lida.LinhaCabecalho);
+        var colunaProcesso = lida.Coluna(ChaveColuna.Processo);
+        var (_, _, fimTabela) = LeitorPlanilha.IntervaloDaTabela(p, parte, lida.LinhaCabecalho, colunaProcesso?.Indice);
+        var ultimaInserida = fimTabela;
         var colunas = lida.Colunas.Select(c => c.Indice).ToList();
         var ocupadas = lida.Linhas.Select(l => l.Linha).ToHashSet();
         var modelo = lida.Linhas.Count > 0 ? lida.Linhas[0].Linha : lida.LinhaCabecalho + 1;
         var resultado = new List<int>();
+        HashSet<string>? protocolos = null;
 
         foreach (var a in alteracoes)
         {
@@ -200,6 +226,22 @@ public static class GravadorPlanilha
                 linha = lida.LinhaCabecalho + 1;
                 while (ocupadas.Contains(linha)) linha++;
                 ocupadas.Add(linha);
+                ultimaInserida = Math.Max(ultimaInserida, linha);
+            }
+            if (linha >= lida.InicioProximaTabela)
+                throw new ConflitoPlanilhaException($"Outra tabela começa na linha {lida.InicioProximaTabela}. Libere espaço acima dela no Excel para gravar o processo.");
+
+            // O formulário só conhece os processos da última leitura. A fila ou o Excel podem ter incluído o mesmo número.
+            if (cabecalhosOriginais is not null && !a.Excluir && colunaProcesso is not null && a.Valores.TryGetValue(colunaProcesso.Indice, out var valor))
+            {
+                var numero = Planilha.ProcessoNormal(valor.Texto ?? valor.Numero?.ToString(CultureInfo.InvariantCulture) ?? "");
+                var anterior = a.Linha is null ? null : lida.Linhas.FirstOrDefault(x => x.Linha == linha)?.ProcessoNormalizado;
+                if (numero.Length == 0) throw new ConflitoPlanilhaException("Informe o número do processo antes de gravar.");
+                if (!string.Equals(numero, anterior, StringComparison.OrdinalIgnoreCase))
+                {
+                    protocolos ??= lida.Linhas.Select(x => x.ProcessoNormalizado).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (!protocolos.Add(numero)) throw new ConflitoPlanilhaException($"O processo {numero} já está na planilha. Confira os dados e tente de novo.");
+                }
             }
 
             var row = Linha(dados, linha, Linha(dados, modelo, null));
@@ -220,10 +262,10 @@ public static class GravadorPlanilha
                     DesfazerMestra(dados, atual);
                     Escrever(p, row, linha, c, v, Celula(Linha(dados, modelo, null), modelo, c));
                 }
-                // Linha nova: as fórmulas da linha-modelo (ex.: dias sem atualização) vêm junto, com as referências na linha nova.
+                // Linha reutilizada pode conter a mestra de uma fórmula compartilhada. Só copie as fórmulas ausentes.
                 if (a.Linha is null)
                     foreach (var c in colunas.Where(c => !a.Valores.ContainsKey(c)))
-                        if (FormulaDe(dados, modelo, c) is { } f)
+                        if (Celula(row, linha, c)?.Element(S + "f") is null && FormulaDe(dados, modelo, c) is { } f)
                         {
                             var cel = Celula(row, linha, c, Celula(Linha(dados, modelo, null), modelo, c));
                             cel.Elements().Remove();
@@ -234,8 +276,8 @@ public static class GravadorPlanilha
             resultado.Add(linha);
         }
 
-        var ultimaUsada = ocupadas.DefaultIfEmpty(lida.LinhaCabecalho + 1).Max();
-        if (fimTabela > 0 && ultimaUsada > fimTabela) EstenderAte(p, parte, doc, fimTabela, ultimaUsada);
+        // Textos de apoio abaixo da tabela não aumentam seu intervalo ao editar um processo.
+        if (fimTabela > 0 && ultimaInserida > fimTabela) EstenderAte(p, parte, doc, lida, fimTabela, ultimaInserida);
         AtualizarDimensao(doc);
         p.Gravar(parte, doc);
         RecalcularAoAbrir(p);
@@ -310,12 +352,17 @@ public static class GravadorPlanilha
     /// <summary>As referências relativas à linha <paramref name="de"/> passam para a linha <paramref name="para"/> e andam
     /// <paramref name="colunas"/> colunas (as partes com $ ficam). Nomes de função como LOG10( e DEC2BIN( não são referências.</summary>
     internal static string Deslocar(string formula, int de, int para, int colunas = 0) =>
-        Regex.Replace(formula, @"""[^""]*""|'(?:[^']|'')*'|\[[^\]]*\]|(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(!])", m =>
+        Regex.Replace(formula, @"""[^""]*""|'(?:[^']|'')*'|\[[^\]]*\]|(?<![\p{L}\d_.])(\$?)([A-Za-z]{1,3})(\$?)([0-9]+)(?![\p{L}\d_(!.])", m =>
         {
             if (!m.Groups[2].Success) return m.Value;
-            var col = m.Groups[1].Value == "$" || colunas == 0 ? m.Groups[2].Value : Planilha.Letra(Planilha.Indice(m.Groups[2].Value) + colunas);
-            var linha = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
+            // Nomes como XFE1 ou ID202612140001 não são endereços de célula. Mantenha-os intactos.
+            var indice = Planilha.Indice(m.Groups[2].Value);
+            if (indice >= 16384 || !int.TryParse(m.Groups[4].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var linha)
+                || linha is < 1 or > 1048576) return m.Value;
+            var novaColuna = m.Groups[1].Value == "$" ? indice : indice + colunas;
             var novaLinha = m.Groups[3].Value == "$" ? linha : linha + para - de;
+            if (novaColuna is < 0 or >= 16384 || novaLinha is < 1 or > 1048576) return "#REF!";
+            var col = novaColuna == indice ? m.Groups[2].Value : Planilha.Letra(novaColuna);
             return m.Groups[1].Value + col + m.Groups[3].Value + novaLinha.ToString(CultureInfo.InvariantCulture);
         });
 
@@ -334,42 +381,52 @@ public static class GravadorPlanilha
     }
 
     /// <summary>A tabela, a formatação condicional e as validações que terminavam na última linha da tabela passam a ir até a nova.</summary>
-    static void EstenderAte(PacoteXlsx p, string parte, XDocument doc, int fimAntigo, int fimNovo)
+    static void EstenderAte(PacoteXlsx p, string parte, XDocument doc, PlanilhaLida lida, int fimAntigo, int fimNovo)
     {
+        var primeira = lida.Colunas[0].Indice;
+        var ultima = lida.Colunas[^1].Indice;
         string Ajustar(string refs) => string.Join(' ', refs.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(r =>
         {
             var ab = r.Split(':');
-            if (ab.Length != 2) return r;
-            var (c2, l2) = Planilha.Referencia(ab[1]);
-            return l2 == fimAntigo ? ab[0] + ":" + Planilha.Letra(c2) + fimNovo.ToString(CultureInfo.InvariantCulture) : r;
+            if (ab.Length > 2) return r;
+            var (c1, l1) = Planilha.Referencia(ab[0]);
+            var (c2, l2) = Planilha.Referencia(ab[^1]);
+            if (l2 != fimAntigo || l1 < lida.LinhaCabecalho || c1 < primeira || c2 > ultima) return r;
+            return ab[0] + ":" + Regex.Replace(ab[^1], @"\d+$", fimNovo.ToString(CultureInfo.InvariantCulture));
         }));
         foreach (var (tipo, caminho) in p.Relacoes(parte).Values)
         {
             if (!tipo.EndsWith("/table", StringComparison.Ordinal)) continue;
             var t = p.Ler(caminho);
-            if (t?.Root is not { } raiz || (string?)raiz.Attribute("ref") is not { } r) continue;
+            if (t?.Root is not { } raiz || (string?)raiz.Attribute("ref") is not { } r || !r.Contains(':')) continue;
+            // Outra tabela pode terminar na mesma linha.
+            var (a, b) = (Planilha.Referencia(r.Split(':')[0]), Planilha.Referencia(r.Split(':')[1]));
+            if (a != (primeira, lida.LinhaCabecalho) || b != (ultima, fimAntigo)) continue;
             raiz.SetAttributeValue("ref", Ajustar(r));
             if (raiz.Element(S + "autoFilter") is { } af && (string?)af.Attribute("ref") is { } ar) af.SetAttributeValue("ref", Ajustar(ar));
             p.Gravar(caminho, t);
+            break;
         }
         foreach (var cf in doc.Root!.Elements(S + "conditionalFormatting"))
             if ((string?)cf.Attribute("sqref") is { } sq) cf.SetAttributeValue("sqref", Ajustar(sq));
         foreach (var dv in doc.Root!.Element(S + "dataValidations")?.Elements(S + "dataValidation") ?? [])
             if ((string?)dv.Attribute("sqref") is { } sq) dv.SetAttributeValue("sqref", Ajustar(sq));
+        foreach (var sq in doc.Descendants(PacoteXlsx.X14 + "dataValidation").Elements(PacoteXlsx.XM + "sqref"))
+            sq.Value = Ajustar(sq.Value);
     }
 
     /// <summary>Garante a coluna <paramref name="titulo"/> à direita da última. Com tabela do Excel, as colunas que têm título logo à direita
     /// dela (digitadas no Excel sem a tabela crescer, e por isso fora da leitura) entram na tabela; se uma delas já é a coluna pedida, nada
     /// é criado. Senão o título vai para a primeira coluna livre de verdade (sem título nem valores), com o estilo do título vizinho. A
     /// tabela (intervalo, filtro e colunas, com nomes únicos), o filtro da aba, a formatação condicional da tabela inteira, a dimensão e a
-    /// largura acompanham. Só falha (<see cref="ConflitoPlanilhaException"/>, nada muda) quando criar a coluna cobriria valores sem título.</summary>
+    /// largura acompanham. Criar a coluna não pode cobrir valores sem título nem outra tabela.</summary>
     static void AdicionarColuna(PacoteXlsx p, string parte, XDocument doc, PlanilhaLida lida, string titulo)
     {
         var cab = lida.LinhaCabecalho;
         var dados = doc.Root!.Element(S + "sheetData")!;
         var row = Linha(dados, cab, null);
         var ultima = IndiceDaNovaColuna(lida) - 1;
-        var (tabIni, tabFim, _) = LeitorPlanilha.IntervaloDaTabela(p, parte, cab);
+        var (tabIni, tabFim, ultimaLinha) = LeitorPlanilha.IntervaloDaTabela(p, parte, cab, lida.Coluna(ChaveColuna.Processo)?.Indice);
         var comTabela = tabIni >= 0;
         global::Pmvni.Acompanhamento.Celula Titulo(int col) => Celula(row, cab, col) is { } x ? p.Valor(x) : global::Pmvni.Acompanhamento.Celula.Vazia;
 
@@ -397,6 +454,7 @@ public static class GravadorPlanilha
         }
         if (!jaExiste) Escrever(p, row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
 
+        var fimDados = comTabela ? ultimaLinha : lida.Linhas.LastOrDefault()?.Linha ?? cab;
         var letraNova = Planilha.Letra(c);
         string Ate(string refs) => refs.Split(':')[0] + ":" + letraNova + Planilha.Referencia(refs.Split(':')[1]).Linha.ToString(CultureInfo.InvariantCulture);
         foreach (var (tipo, caminho) in p.Relacoes(parte).Values)
@@ -405,8 +463,9 @@ public static class GravadorPlanilha
             var t = p.Ler(caminho);
             if (t?.Root is not { } raiz || (string?)raiz.Attribute("ref") is not { } r || !r.Contains(':')) continue;
             var (a, b) = (Planilha.Referencia(r.Split(':')[0]), Planilha.Referencia(r.Split(':')[1]));
-            if (a.Linha != cab) continue;
-            if (b.Coluna >= c) break;
+            if (a.Coluna <= c && b.Coluna > ultima && a.Linha <= fimDados && b.Linha >= cab)
+                throw new ConflitoPlanilhaException($"A coluna \"{titulo}\" alcançaria outra tabela ({r}). Libere espaço à direita da tabela de processos no Excel.");
+            if (a != (tabIni, cab) || b != (tabFim, ultimaLinha)) continue;
             raiz.SetAttributeValue("ref", Ate(r));
             if (raiz.Element(S + "autoFilter") is { } af && (string?)af.Attribute("ref") is { } ar && ar.Contains(':')) af.SetAttributeValue("ref", Ate(ar));
             if (raiz.Element(S + "tableColumns") is { } tcs)
@@ -429,7 +488,6 @@ public static class GravadorPlanilha
                 tcs.SetAttributeValue("count", tcs.Elements(S + "tableColumn").Count());
             }
             p.Gravar(caminho, t);
-            break; // a tabela do cabeçalho é uma só (a mesma que a leitura usa)
         }
 
         // O filtro da própria aba (planilha sem tabela) que ia até a última coluna passa a incluir a nova.

@@ -106,6 +106,59 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task pesquisa_com_acentos_decompostos_realca_os_intervalos_originais()
+    {
+        using var a = await AbrirAsync("curto");
+        await Js("""
+            (() => {
+              const area = document.querySelector('section.folha > .area');
+              area.append('📍 A\u0301rea QZX Ac\u0327a\u0303o A\u0301 | QZX Ação Á');
+              const oculto = document.createElement('pmvni-texto');
+              oculto.style.display = 'none';
+              oculto.textContent = 'QZX Ação Á';
+              area.append(oculto);
+            })()
+            """);
+        var r = await PesquisarAsync("qzx acao a", 0);
+        Assert.Equal(2, r.GetProperty("total").GetInt32());
+        var realces = await Js("[...CSS.highlights.get('pmvni-busca')].map(r => r.toString())");
+        Assert.Equal("QZX Ac\u0327a\u0303o A\u0301", realces[0].GetString());
+        Assert.Equal("QZX Ação Á", realces[1].GetString());
+        var decomposto = await PesquisarAsync("QZX Ac\u0327a\u0303o A\u0301", 0);
+        Assert.Equal(2, decomposto.GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task pesquisa_com_zoom_traz_para_a_tela_as_ocorrencias_dos_dois_lados()
+    {
+        using var a = await AbrirAsync("curto");
+        await tela.Documento.ChamarAsync("definirZoom", new { zoom = 3.0 }, Limite);
+        await Js("""
+            (() => {
+              const area = document.querySelector('section.folha > .area');
+              for (const lado of ['right', 'left']) {
+                const span = document.createElement('span');
+                span.style.cssText = 'position:absolute;top:50px;' + lado + ':0';
+                span.textContent = 'QZX321';
+                area.append(span);
+              }
+              window.scrollTo(0, 0);
+            })()
+            """);
+        foreach (var passo in new[] { 0, 1 })
+        {
+            var r = await PesquisarAsync("QZX321", passo);
+            Assert.Equal(2, r.GetProperty("total").GetInt32());
+            Assert.True((await Js("""
+                (() => {
+                  const r = [...CSS.highlights.get('pmvni-busca-atual')][0].getBoundingClientRect();
+                  return r.width > 0 && r.left >= 0 && r.right <= document.documentElement.clientWidth;
+                })()
+                """)).GetBoolean());
+        }
+    }
+
+    [Fact]
     public async Task pesquisa_refeita_depois_de_recompor_mantem_a_ocorrencia_sem_rolar()
     {
         using var a = await AbrirAsync("longo");

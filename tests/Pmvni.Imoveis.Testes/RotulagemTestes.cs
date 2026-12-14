@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Xml.Linq;
+using NetTopologySuite.Geometries;
 using Pmvni.Imoveis;
 using Xunit;
 
@@ -196,6 +198,33 @@ public class VinculoTestes : IDisposable
     }
 }
 
+public class PreenchimentoMapaTestes
+{
+    [Fact]
+    public void destaque_do_lote_respeita_o_furo_mesmo_com_aneis_no_mesmo_sentido()
+    {
+        var pasta = BaseFicticia.Criar();
+        try
+        {
+            var fabrica = GeometryFactory.Default;
+            LinearRing Anel(double a, double b) => fabrica.CreateLinearRing(
+                [new(a, a), new(a, b), new(b, b), new(b, a), new(a, a)]);
+            var lote = fabrica.CreatePolygon(Anel(0, 30), [Anel(10, 20)]);
+            var feicao = new Feicao(-1, lote, new Dictionary<string, string?>());
+            var mapa = MapaLocalizacao.Gerar(BaseQgis.Carregar(pasta), lote, [feicao], new OpcoesMapa { Cotas = false });
+            var svg = XElement.Parse(mapa.Svg);
+            var caminhos = svg.Elements(svg.Name.Namespace + "path");
+            var contorno = Assert.Single(caminhos, p => (string?)p.Attribute("stroke") == "#E22D28");
+            var destaque = Assert.Single(caminhos, p => (string?)p.Attribute("fill") == "#E22D28" && p.Attribute("fill-opacity") != null);
+            var desenho = destaque.Attribute("d")!.Value;
+            Assert.Equal(2, desenho.Count(c => c == 'M'));
+            Assert.Equal(contorno.Attribute("d")!.Value, desenho);
+            Assert.Equal("evenodd", (string?)destaque.Attribute("fill-rule"));
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+}
+
 public class NomesDoMapaTestes
 {
     [Fact]
@@ -224,6 +253,26 @@ public class CotasTestes
         Assert.Equal(4, lados.Count);
         Assert.Equal([30.0, 30.0, 40.0, 40.0], lados.Select(l => Math.Round(l.Comprimento, 0)).OrderBy(x => x));
         Assert.Equal(140, lados.Sum(l => l.Comprimento), 0);
+    }
+
+    [Fact]
+    public void cotas_e_rotulos_ficam_fora_de_cada_parte_mesmo_com_trechos_juntados()
+    {
+        var fabrica = NetTopologySuite.Geometries.GeometryFactory.Default;
+        // A base da primeira parte se projeta 20 cm para fora, mas o giro é menor que 3°.
+        // A segunda parte tem sentido inverso e seu lado esquerdo aponta para a primeira.
+        var primeira = fabrica.CreatePolygon([K(0, 0), K(15, -.2), K(30, 0), K(30, 20), K(0, 20), K(0, 0)]);
+        var segunda = fabrica.CreatePolygon([K(50, 0), K(50, 20), K(70, 20), K(70, 0), K(50, 0)]);
+        var lote = fabrica.CreateMultiPolygon([primeira, segunda]);
+        var lados = MapaSvg.LadosDoLote(lote, p => new PontoTela(10 * p.X, -10 * p.Y)).ToList();
+        Assert.Equal(8, lados.Count);
+        // O SVG usa a grade dobrada. 6 px na imagem correspondem a 12 unidades de deslocamento.
+        Assert.Equal(new PontoTela(0, 12), lados[0].A);
+        Assert.Equal(new PontoTela(300, 12), lados[0].C);
+        Assert.Equal(1, lados[0].Fora);
+        Assert.Equal(new PontoTela(488, 0), lados[4].A);
+        Assert.Equal(new PontoTela(488, -200), lados[4].C);
+        Assert.Equal(-1, lados[4].Fora);
     }
 
     [Fact]

@@ -35,6 +35,13 @@ public sealed class IaDespachoExecucaoTestes : IDisposable
     }
 
     [Fact]
+    public async Task Aviso_de_diagnostico_nao_contamina_o_catalogo_mcp()
+    {
+        var resposta = await Perguntar("""{"aviso_mcp":"Aviso fictício","ultima_mensagem":"Conferido.","delivery":"ausente"}""");
+        Assert.Equal("Conferido.", resposta);
+    }
+
+    [Fact]
     public async Task Entrega_mensagem_final_em_utf8_com_pasta_extra_e_remove_temporario()
     {
         var resposta = await Perguntar("""{"ultima_mensagem":"Confirme a área.","eventos":["diagnóstico"],"delivery":"ausente"}""");

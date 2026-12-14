@@ -463,9 +463,9 @@ public static class DadosVisor
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(nome)
             ?? throw new InvalidOperationException("A página do Visualizador QGIS não está no programa.");
-        using var ms = new MemoryStream();
-        s.CopyTo(ms);
-        return ms.ToArray();
+        var dados = new byte[checked((int)s.Length)];
+        s.ReadExactly(dados);
+        return dados;
     }
 }
 

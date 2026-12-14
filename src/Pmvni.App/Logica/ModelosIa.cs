@@ -98,6 +98,12 @@ public static class CatalogoIa
 
     public static bool NivelValido(string? n) => n is not null && NiveisConhecidos.Contains(n);
 
+    static JsonObject? LerObjeto(string json)
+    {
+        try { return JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject; }
+        catch (JsonException) { return null; }
+    }
+
     // ---------- Codex (app ChatGPT) ----------
 
     /// <summary>O catálogo do Codex (<c>models_cache.json</c>, o <c>model_catalog_json</c> do config ou a saída de <c>codex debug models</c>):
@@ -107,10 +113,7 @@ public static class CatalogoIa
     public static IReadOnlyList<ModeloIa> LerCodex(string json)
     {
         var lista = new List<ModeloIa>();
-        JsonNode? raiz;
-        try { raiz = JsonNode.Parse(json); }
-        catch (JsonException) { return lista; }
-        if (raiz?["models"] is not JsonArray modelos) return lista;
+        if (LerObjeto(json)?["models"] is not JsonArray modelos) return lista;
         foreach (var m in modelos.OfType<JsonObject>())
         {
             if (Texto(m["slug"]) is not { } slug || !ModeloValido(slug)) continue;
@@ -140,10 +143,8 @@ public static class CatalogoIa
     /// "default" não vira opção (é o "Padrão do app"), mas diz qual modelo ele é; apelidos ("opus") viram o modelo de verdade.</summary>
     public static ListaModelos? LerClaudeInitialize(string json, DateTimeOffset? lidaEm = null)
     {
-        JsonNode? raiz;
-        try { raiz = JsonNode.Parse(json); }
-        catch (JsonException) { return null; }
-        var corpo = raiz?["response"]?["response"] as JsonObject ?? raiz as JsonObject;
+        var raiz = LerObjeto(json);
+        var corpo = (raiz?["response"] as JsonObject)?["response"] as JsonObject ?? raiz;
         if (corpo?["models"] is not JsonArray modelos) return null;
         var lista = new List<ModeloIa>();
         string? doApp = null;
@@ -167,6 +168,26 @@ public static class CatalogoIa
             lista.Insert(0, new ModeloIa(doApp, NomeClaude(doApp), Ordenar(niveis), niveis.Contains("medium") ? "medium" : niveis.FirstOrDefault()));
         }
         return lista.Count == 0 ? null : new ListaModelos(lista, "app", lidaEm, doApp);
+    }
+
+    /// <summary>Uma entrada do Claude Code sem níveis utilizáveis não oculta o mesmo modelo da API.</summary>
+    internal static IReadOnlyList<ModeloIa> ModelosClaudeDoPlugin(IEnumerable<ModeloIa> app, IEnumerable<ModeloIa> api)
+    {
+        var lista = new List<ModeloIa>();
+        var vistos = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in app.Concat(api))
+        {
+            if (!m.Id.StartsWith("claude-", StringComparison.Ordinal)) continue;
+            var niveis = m.Niveis.Where(n => NiveisPadrao.Contains(n)).Distinct().ToArray();
+            if (niveis.Length == 0 || !vistos.Add(m.Id)) continue;
+            lista.Add(m with
+            {
+                Nome = m.Nome.Replace("Claude ", "", StringComparison.Ordinal),
+                Niveis = niveis,
+                NivelPadrao = m.NivelPadrao is { } padrao && niveis.Contains(padrao) ? padrao : null,
+            });
+        }
+        return lista;
     }
 
     /// <summary>"claude-opus-5-5" → "Opus 5.5".</summary>
@@ -230,10 +251,7 @@ public static class CatalogoIa
     /// conhece, do catálogo do Codex (<paramref name="codex"/>), sem "ultra" (nível do Codex, não da API).</summary>
     public static IReadOnlyList<ModeloIa> LerOpenAiApi(string json, IReadOnlyList<ModeloIa>? codex = null)
     {
-        JsonNode? raiz;
-        try { raiz = JsonNode.Parse(json); }
-        catch (JsonException) { return []; }
-        if (raiz?["data"] is not JsonArray dados) return [];
+        if (LerObjeto(json)?["data"] is not JsonArray dados) return [];
         string[] fora = ["image", "audio", "tts", "transcribe", "realtime", "search", "embedding", "moderation", "instruct", "codex"];
         var ids = dados.OfType<JsonObject>().Select(m => Texto(m["id"])).OfType<string>().Distinct()
             .Where(id => ModeloValido(id) && Regex.IsMatch(id, @"^gpt-\d", RegexOptions.CultureInvariant)
@@ -277,17 +295,14 @@ public static class CatalogoIa
     /// "low":{"supported"},…}}}]}</c>. Os níveis são os que a API diz que o modelo aceita; sem a informação, nenhum (vale o padrão).</summary>
     public static IReadOnlyList<ModeloIa> LerAnthropicApi(string json)
     {
-        JsonNode? raiz;
-        try { raiz = JsonNode.Parse(json); }
-        catch (JsonException) { return []; }
-        if (raiz?["data"] is not JsonArray dados) return [];
+        if (LerObjeto(json)?["data"] is not JsonArray dados) return [];
         var lista = new List<ModeloIa>();
         foreach (var m in dados.OfType<JsonObject>())
         {
             if (Texto(m["id"]) is not { } id || !ModeloValido(id) || lista.Any(x => x.Id == id)) continue;
-            var esforco = m["capabilities"]?["effort"] as JsonObject;
+            var esforco = (m["capabilities"] as JsonObject)?["effort"] as JsonObject;
             var niveis = esforco is not null && Logico(esforco["supported"])
-                ? new[] { "low", "medium", "high", "xhigh", "max" }.Where(n => Logico(esforco[n]?["supported"])).ToList()
+                ? NiveisPadrao.Where(n => Logico((esforco[n] as JsonObject)?["supported"])).ToList()
                 : [];
             lista.Add(new ModeloIa(id, Texto(m["display_name"]) is { Length: > 0 } nome ? nome : NomeClaude(id), niveis, null));
         }
@@ -365,10 +380,7 @@ public static class CatalogoIa
     {
         var r = new Dictionary<FonteIa, ListaModelos>();
         if (string.IsNullOrWhiteSpace(json)) return r;
-        JsonNode? raiz;
-        try { raiz = JsonNode.Parse(json); }
-        catch (JsonException) { return r; }
-        if (raiz?["listas"] is not JsonObject listas) return r;
+        if (LerObjeto(json)?["listas"] is not JsonObject listas) return r;
         foreach (var f in FontesIa.Todas)
         {
             if (listas[FontesIa.Valor(f)] is not JsonObject l || l["modelos"] is not JsonArray ms) continue;

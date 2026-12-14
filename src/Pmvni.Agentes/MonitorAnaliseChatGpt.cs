@@ -62,6 +62,16 @@ internal sealed record ProgressoAuditoria(int Feitos, int Total, bool Concluida)
 
 public sealed partial class OrquestradorAnalise
 {
+    static bool RegistroDaExecucao(JsonObject? item, string? idAtual) => item is not null &&
+        (idAtual is null || item["id_execucao"]?.ToString() == idAtual) &&
+        !(item["auditoria"]?.ToString().Contains("sujeita a reconferência", StringComparison.OrdinalIgnoreCase) ?? false);
+
+    // O monitor e a retomada usam o mesmo registro. Uma cópia antiga não confirma um grupo parcial
+    // e duas versões do mesmo grupo nesta execução não permitem decidir qual está valendo.
+    static Dictionary<string, JsonObject> GruposUnicosDaExecucao(JsonArray? grupos, string? idAtual) =>
+        (grupos ?? []).OfType<JsonObject>().Where(g => RegistroDaExecucao(g, idAtual))
+            .GroupBy(g => g["id"]?.ToString()).Where(g => g.Key is not null && g.Count() == 1)
+            .ToDictionary(g => g.Key!, g => g.Single());
 
     internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta, IReadOnlyList<string>? reauditar = null, DateTime? desdeUtc = null)
     {
@@ -75,24 +85,21 @@ public sealed partial class OrquestradorAnalise
             var qgis = LerRegistroParcial(consulta);
             var rodadas = new List<RodadaDoMonitorChatGpt>();
             var caminho = Path.Combine(pasta, "matriz-evidencias.json");
-            var matriz = LerRegistroParcial(caminho)?["grupos"] as JsonArray;
+            var matriz = LerRegistroParcial(caminho);
             var marca = Path.Combine(pasta, "id-execucao.txt");
             var idAtual = File.Exists(marca) ? LerJsonChatGpt(marca).Trim() : null;
-            bool DaExecucao(JsonObject? item) => item is not null &&
-                (idAtual is null || item["id_execucao"]?.ToString() == idAtual) &&
-                !(item["auditoria"]?.ToString().Contains("sujeita a reconferência", StringComparison.OrdinalIgnoreCase) ?? false);
+            if (idAtual is not null && matriz?["id_execucao"] is { } origem && origem.ToString() != idAtual) matriz = null;
+            var registros = GruposUnicosDaExecucao(matriz?["grupos"] as JsonArray, idAtual);
             foreach (var grupo in grupos.OrderBy(g => g.Id))
             {
-
-                var registro = matriz?.OfType<JsonObject>().FirstOrDefault(g => g["id"]?.ToString() == grupo.Id.ToString());
-                if (!DaExecucao(registro)) registro = null;
-                var confirmado = registro is not null && MatrizConfirmaGrupo(matriz!, grupo);
+                var registro = registros.GetValueOrDefault(grupo.Id.ToString());
+                var confirmado = registro is not null && MatrizConfirmaGrupo(registro, grupo);
                 var resultado = registro?["resultado"] as JsonObject;
                 var realizadas = SecoesComEvidencia(registro).Concat(SecoesComEvidencia(resultado)).ToHashSet();
                 if (!confirmado && realizadas.Count < grupo.Secoes.Length)
                 {
                     var individual = LerRegistroParcial(Path.Combine(pasta, $"grupo-{grupo.Id:00}.json"));
-                    if (DaExecucao(individual) && (individual?["id"] ?? individual?["grupo"])?.ToString() == grupo.Id.ToString())
+                    if (RegistroDaExecucao(individual, idAtual) && (individual?["id"] ?? individual?["grupo"])?.ToString() == grupo.Id.ToString())
                     {
                         resultado = individual;
                         realizadas.UnionWith(SecoesComEvidencia(resultado));
@@ -112,7 +119,7 @@ public sealed partial class OrquestradorAnalise
                     Plano = grupo.Secoes.Select(s => new PassoDoPlanoChatGpt(s, confirmado || realizadas.Contains(s) ? "concluida" : "pendente")).ToArray()
                 });
             }
-            if (qgis?["id_execucao"] is not null && !DaExecucao(qgis)) qgis = null;
+            if (qgis?["id_execucao"] is not null && !RegistroDaExecucao(qgis, idAtual)) qgis = null;
             return new(rodadas, qgis?["modalidade"]?.ToString() == "RELATORIO_PDF" && qgis["situacao"]?.ToString() == "CONSULTADA" ? "RELATORIO_PDF" : qgis?["situacao"]?.ToString(), (qgis?["candidatos"] as JsonArray)?.Count)
             {
                 Reauditoria = reauditar is not null,
@@ -128,16 +135,20 @@ public sealed partial class OrquestradorAnalise
     static ProgressoAuditoria LerProgressoAuditoria(string pasta, string? id, IReadOnlyList<string>? reauditar, DateTime? desdeUtc)
     {
         var dados = LerRegistroParcial(Path.Combine(pasta, "dados.json"));
-        var ids = reauditar is { Count: > 0 } ? reauditar.ToHashSet(StringComparer.Ordinal)
-            : (dados?["itens"] as JsonArray ?? []).OfType<JsonObject>().Select(i => i["id"]?.ToString())
-                .OfType<string>().Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.Ordinal);
         if (dados?["id_execucao"] is { } origem && id is not null && origem.ToString() != id) return new(0, 0, false);
+        // A lista define o total. Um ID repetido ou ausente não permite associar a evidência a um item.
+        var itens = dados?["itens"] as JsonArray;
+        var solicitados = reauditar is { Count: > 0 } ? reauditar.ToHashSet(StringComparer.Ordinal) : null;
+        var total = solicitados?.Count ?? itens?.Count ?? 0;
+        var ids = (itens ?? []).OfType<JsonObject>().Select(i => i["id"]?.ToString())
+            .OfType<string>().Where(s => !string.IsNullOrWhiteSpace(s) && (solicitados is null || solicitados.Contains(s)))
+            .GroupBy(s => s, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         var arquivo = Path.Combine(pasta, "auditoria-final.json");
         if (reauditar is not null && desdeUtc is { } inicio && File.GetLastWriteTimeUtc(arquivo) < inicio)
-            return new(0, ids.Count, false);
+            return new(0, total, false);
         var auditoria = LerRegistroParcial(arquivo);
         if (auditoria is null || id is not null && auditoria["id_execucao"]?.ToString() != id)
-            return new(0, ids.Count, false);
+            return new(0, total, false);
         var reabertos = auditoria["situacao"]?.ToString() == "reaberta" &&
             (auditoria["reabrir"] as JsonObject)?["itens"] is JsonArray pendentes
             ? pendentes.Select(i => i?.ToString()).ToHashSet() : null;
@@ -145,8 +156,8 @@ public sealed partial class OrquestradorAnalise
             .GroupBy(i => i["id"]?.ToString()).Count(g => g.Key is { } chave && ids.Contains(chave)
                 && reabertos?.Contains(chave) != true && g.Count() == 1 && g.First()["auditado"] is JsonValue v &&
                 v.TryGetValue<bool>(out var ok) && ok && !string.IsNullOrWhiteSpace(g.First()["evidencia"]?.ToString()));
-        var fechou = auditoria["situacao"]?.ToString() == "concluida" && ids.Count == confirmados && dados?["itens"] is JsonArray;
-        return new(confirmados, ids.Count, fechou);
+        var fechou = auditoria["situacao"]?.ToString() == "concluida" && total == confirmados && itens is not null;
+        return new(confirmados, total, fechou);
     }
 
     static IEnumerable<int> SecoesComEvidencia(JsonObject? grupo)

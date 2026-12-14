@@ -67,7 +67,7 @@ public sealed partial class PaginaAjustes : UserControl
         AreaPreferenciasCorreio.Visibility = correio ? Visibility.Visible : Visibility.Collapsed;
         Rolagem.Visibility = correio ? Visibility.Collapsed : Visibility.Visible;
         TrilhaModelos.Visibility = tag == CategoriasAjustes.Modelos ? Visibility.Visible : Visibility.Collapsed;
-        EstadoSalvoCategoria.Visibility = tag == CategoriasAjustes.Modelos || falhaGravacao ? Visibility.Collapsed : Visibility.Visible;
+        AtualizarEstadoSalvo();
         foreach (var (t, pagina) in categorias) pagina.Visibility = t == tag ? Visibility.Visible : Visibility.Collapsed;
         Rolagem.ChangeView(null, 0, null, disableAnimation: true);
         if (mudou && !correio) Movimento.Painel(Rolagem);
@@ -75,14 +75,19 @@ public sealed partial class PaginaAjustes : UserControl
     }
 
     bool falhaGravacao;
+    void AtualizarEstadoSalvo()
+    {
+        EstadoSalvoCategoria.Visibility = falhaGravacao || CategoriaAtual is CategoriasAjustes.Modelos or CategoriasAjustes.Correio
+            ? Visibility.Collapsed : Visibility.Visible;
+        AvisoDeGravacao.Visibility = falhaGravacao ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     internal void InformarGravacao(string? erro)
     {
-        if (falhaGravacao == (erro is not null)) return;
+        if (falhaGravacao == (erro is not null) && (erro is null || TextoSalvo.Text == erro)) return;
         falhaGravacao = erro is not null;
         TextoSalvo.Text = erro ?? "Alterações salvas automaticamente";
-        IconeSalvo.Visibility = falhaGravacao ? Visibility.Collapsed : Visibility.Visible;
-        IconeFalha.Visibility = falhaGravacao ? Visibility.Visible : Visibility.Collapsed;
-        EstadoSalvoCategoria.Visibility = falhaGravacao || CategoriaAtual == CategoriasAjustes.Modelos ? Visibility.Collapsed : Visibility.Visible;
+        AtualizarEstadoSalvo();
     }
 
     /// <summary>Uma categoria passou a ser vista (a de Inteligência artificial consulta os agentes sozinha).</summary>

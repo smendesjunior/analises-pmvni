@@ -22,7 +22,9 @@ public sealed record ConfigFolhas(string CabecalhoUri, string RodapeEsquerda, st
     public static ConfigFolhas PadraoDeBytes(ModeloCarregado m, byte[] dados, IDictionary<string, TextoDoModelo>? textos = null)
     {
         ArgumentNullException.ThrowIfNull(dados);
-        using var doc = JsonDocument.Parse(dados);
+        ReadOnlyMemory<byte> json = dados;
+        if (json.Span.StartsWith(System.Text.Encoding.UTF8.Preamble)) json = json[System.Text.Encoding.UTF8.Preamble.Length..];
+        using var doc = JsonDocument.Parse(json, new() { MaxDepth = 1000 });
         var orgao = Cabecalho.OrgaoPadrao;
         if (doc.RootElement.ValueKind == JsonValueKind.Object
             && doc.RootElement.TryGetProperty("config", out var config) && config.ValueKind == JsonValueKind.Object

@@ -34,8 +34,8 @@ internal sealed partial class DocumentoCad
     // ---------- Histórico ----------
 
     volatile bool haDesfazer, haRefazer, noPontoGravado = true;
-    /// <summary>O passo do topo do histórico quando o desenho foi aberto ou gravado (null = histórico vazio). O desenho está como foi
-    /// gravado quando o topo volta a ser este passo; <see cref="pontoGravadoPerdido"/> marca o histórico esvaziado por uma falha.</summary>
+    /// <summary>Passo do desenho gravado, ou null se a gravação corresponde à base do histórico.
+    /// <see cref="pontoGravadoPerdido"/> impede que a base seja considerada gravada após uma falha ou descarte.</summary>
     PassoCad? passoGravado;
     bool pontoGravadoPerdido;
 
@@ -100,7 +100,14 @@ internal sealed partial class DocumentoCad
     void RegistrarPasso(PassoCad passo)
     {
         passosDesfazer.Add(passo);
-        if (passosDesfazer.Count > LimiteHistorico) passosDesfazer.RemoveAt(0);
+        if (passosDesfazer.Count > LimiteHistorico)
+        {
+            // Desfazer todos os passos restantes volta ao estado logo após o passo descartado.
+            // A base anterior deixa de ser alcançável e a gravação nesse passo vira a nova base.
+            if (passoGravado is null) pontoGravadoPerdido = true;
+            else if (ReferenceEquals(passoGravado, passosDesfazer[0])) passoGravado = null;
+            passosDesfazer.RemoveAt(0);
+        }
         passosRefazer.Clear();
         ResumirHistorico();
     }

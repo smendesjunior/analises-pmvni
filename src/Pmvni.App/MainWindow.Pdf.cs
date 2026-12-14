@@ -57,14 +57,24 @@ public sealed partial class MainWindow
 
     T LerDadosPdf<T>(string arquivo) where T:new()
     {
+        // Regiões são JSON livre. Verifique os campos usados ao montar os botões de evidência
+        // antes de devolver a sessão, para um histórico inválido não impedir a abertura do PDF.
+        static bool RegiaoValida(JsonElement regiao) =>
+            regiao.ValueKind == JsonValueKind.Object &&
+            regiao.TryGetProperty("page", out var pagina) && pagina.ValueKind == JsonValueKind.Number &&
+            pagina.TryGetInt32(out var numero) && numero > 0 &&
+            (!regiao.TryGetProperty("filename", out var nome) || nome.ValueKind is JsonValueKind.String or JsonValueKind.Null);
+
         try
         {
             if (!File.Exists(arquivo)) return new();
             var valor = JsonSerializer.Deserialize<T>(File.ReadAllText(arquivo), jsonPdf);
             if (valor is null ||
                 valor is PreferenciasDaPrancha p && (p.Ocultas is null || p.Recentes is null || p.Favoritos is null) ||
-                valor is HistoricoPdf h && (h.Turnos is null || h.Turnos.Any(t => t is null || t.Pergunta is null ||
-                    t.Resposta is null || t.Modelo is null || t.Regioes is null || t.Fontes is null || t.Arquivos is null)))
+                valor is HistoricoPdf h && (h.Rascunho is null || h.Turnos is null || h.Turnos.Any(t =>
+                    t is null || t.Pergunta is null || t.Resposta is null || t.Modelo is null || t.Estado is null ||
+                    t.Regioes is null || !t.Regioes.All(RegiaoValida) || t.Arquivos is null ||
+                    t.Fontes is null || t.Fontes.Any(f => f is null || f.Id is null))))
                 throw new JsonException("Dados incompletos da página PDF.");
             return valor;
         }
@@ -119,7 +129,8 @@ public sealed partial class MainWindow
     {
         if(compararModeloPdf==ajustes.ModeloPdf){compararModeloPdf=null;modoPdf="Técnico";}
         NomeModeloPdf.Text = ModeloPrancha.Ler(ajustes.ModeloPdf).Nome;
-        ContextoPdf.Text = alcancePdf+" · "+modoPdf + string.Concat(fontesPdf.Concat(documentosPdf.Values.Select(Path.GetFileName)).Select(s=>" · "+s)) + (compararModeloPdf==null?"":" · "+compararModeloPdf);
+        var anexos = EvidenciasPdf.RotularAnexos(documentosPdf.Values, [Path.GetFileName(caminhoPdf)]);
+        ContextoPdf.Text = alcancePdf+" · "+modoPdf + string.Concat(fontesPdf.Concat(anexos.Select(a=>a.Nome)).Select(s=>" · "+s)) + (compararModeloPdf==null?"":" · "+compararModeloPdf);
         ToolTipService.SetToolTip(ContextoPdf, ContextoPdf.Text);
         EnviarPdf.IsEnabled = prontoPdf && consultaPdf is null && aberturaReferenciaPdf is null;
         HabilitarFaixaPdf();
@@ -151,6 +162,7 @@ public sealed partial class MainWindow
     {
         consultarModeloPdf = PerguntarPranchaAsync;
         preferenciasPdf = LerDadosPdf<PreferenciasDaPrancha>(PreferenciasPdf);
+        preferenciasPdf.Favoritos = preferenciasPdf.Favoritos.Where(t=>!string.IsNullOrWhiteSpace(t)).Distinct().ToList();
         larguraPdf = Math.Clamp(preferenciasPdf.Largura, 300, 820);
         preferenciasPdf.Ocultas = preferenciasPdf.Ocultas.Intersect(CatalogoPdf.Faixa.Abas
             .Skip(1).SkipLast(1).Select(a => a.Nome)).ToList();
@@ -179,22 +191,8 @@ public sealed partial class MainWindow
             await EnviarPedidoPdfAsync();
         };
         VistaPdf.SelectionChanged += (_,_) => { ExibirConversaPdf(); Movimento.Painel(MensagensPdf); };
-        NovaPdf.Click += (_,_) =>
-        {
-            historicoPdf.Conversa = historicoPdf.Turnos.Select(t=>t.Conversa).Append(historicoPdf.Conversa).Max()+1;
-            PedidoPdf.Text = "";
-            documentosPdf.Clear();
-            fontesPdf.Clear();
-            compararModeloPdf=null;
-            modoPdf="Técnico";
-            alcancePdf="Automático";
-            FerramentaPdf("Limpar seleção");
-            AtualizarModeloPdf();
-            VistaPdf.SelectedIndex = 0;
-            ExibirConversaPdf();
-            HabilitarFaixaPdf();
-            SalvarPdf();
-        };
+        NovaPdf.Click += (_,_) => TrocarConversaPdf(
+            historicoPdf.Turnos.Select(t=>t.Conversa).Append(historicoPdf.Conversa).Max()+1, nova:true);
         Raiz.ActualThemeChanged += (_,_) => TemaPdf();
     }
     void TemaPdf()
@@ -415,10 +413,11 @@ public sealed partial class MainWindow
                     }
                     break;
                 case "matches":
-                    MostrarLateralPdf();
+                case "matchesRestored":
+                    if (tipo=="matches") MostrarLateralPdf();
                     resultadosBuscaPdf=m.GetProperty("items").EnumerateArray().Select(a=>a.Clone()).ToArray();
                     if (VistaPdf.SelectedIndex == 4) ExibirConversaPdf();
-                    else VistaPdf.SelectedIndex = 4;
+                    else if (tipo=="matches") VistaPdf.SelectedIndex = 4;
                     break;
                 case "capture":
                     if (m.GetProperty("request").GetString()==requisicaoPdf) capturaPdf?.TrySetResult(m.Clone());

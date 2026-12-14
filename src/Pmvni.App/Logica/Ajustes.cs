@@ -437,18 +437,29 @@ public sealed class Ajustes
         if (Texto(j, "tema") is { } t && Temas.Contains(t)) a.Tema = t;
         if (j["intervalo_autosave_s"] is JsonValue iv && iv.TryGetValue<int>(out var s) && Intervalos.Contains(s)) a.IntervaloAutosaveS = s;
         if (j["marcas_revisao"] is JsonValue mv && mv.TryGetValue<bool>(out var marcas)) a.MarcasRevisao = marcas;
-        if (j["recentes_limpos_utc"] is JsonValue corte && corte.TryGetValue<long>(out var instante)) a.RecentesLimposEmUtc = instante;
+        if (j["recentes_limpos_utc"] is JsonValue corte && corte.TryGetValue<long>(out var instante)
+            && instante >= 0 && instante <= DateTime.MaxValue.Ticks) a.RecentesLimposEmUtc = instante;
         if (j["recentes_max"] is JsonValue rm && rm.TryGetValue<int>(out var max) && OpcoesRecentes.Contains(max)) a.recentesMax = max;
         if (j["recentes"] is JsonArray rec)
             foreach (var r in rec)
-                if (r is JsonValue rv && rv.TryGetValue<string>(out var c) && !string.IsNullOrWhiteSpace(c) && a.Recentes.Count < a.recentesMax) a.Recentes.Add(c);
+            {
+                if (a.Recentes.Count == a.recentesMax) break;
+                if (r is JsonValue rv && rv.TryGetValue<string>(out var c) && !string.IsNullOrWhiteSpace(c)
+                    && !a.Recentes.Contains(c, StringComparer.OrdinalIgnoreCase)) a.Recentes.Add(c);
+            }
         LerOpcoes(j, a);
         a.PastaProcessos = Texto(j, "pasta_processos");
         a.PastaKit = Texto(j, "pasta_kit");
-        a.PastaQgis = Texto(j, "pasta_qgis");
-        a.PastaQgisRede = Texto(j, "pasta_qgis_rede");
-        a.PastaAlfrescoRede = Texto(j, "pasta_alfresco_rede");
-        a.PastaAlfrescoAlternativa = Texto(j, "pasta_alfresco_alternativa");
+        // Uma origem vazia deve usar a pasta padrão, sem resolver arquivos na pasta de trabalho.
+        string? PastaDaBase(string chave)
+        {
+            var pasta = Texto(j, chave);
+            return string.IsNullOrWhiteSpace(pasta) ? null : pasta;
+        }
+        a.PastaQgis = PastaDaBase("pasta_qgis");
+        a.PastaQgisRede = PastaDaBase("pasta_qgis_rede");
+        a.PastaAlfrescoRede = PastaDaBase("pasta_alfresco_rede");
+        a.PastaAlfrescoAlternativa = PastaDaBase("pasta_alfresco_alternativa");
         if (!j.ContainsKey("pasta_qgis_rede") && a.PastaQgis is { } antiga &&
             CaminhoCompartilhado.Obter(antiga) is { } rede)
         {

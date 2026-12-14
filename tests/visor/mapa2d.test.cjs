@@ -76,7 +76,7 @@ function executarCenarios(){
   const camada=(id,tipo,...f)=>({id,tipo,f,nome:id,visivel:true});
   const dados={origem:[270000,7750000],extensao:[0,0,800,600],bairros:[],camadas:[
     camada('limite','poligono',{g:[caixa(0,0,800,600)]}),
-    camada('zoneamento','poligono',{g:[caixa(0,0,270,600)]}),
+    camada('zoneamento','poligono',{r:'Z1',g:[caixa(0,0,270,600)]}),
     camada('bairros','poligono',{r:'Centro',l:[40,150],g:[caixa(0,0,100,200)]}),
     camada('lotes','poligono',{g:[],r:'1234'},{g:[caixa(50,50,700,500)],r:'12345'},
       {g:[caixa(350,240,110,120)],r:'12346'}),
@@ -115,6 +115,45 @@ function executarCenarios(){
       post('paineis',{direita:240,camadas:true,estreita:false});
       verificar($('busca').getBoundingClientRect().left===222,'preservar hospedeiro sem botão de rua');
       verificar(Math.abs(telaX(400)-larguraLivre()/2)<.1,'seleção centralizada fora da ficha');
+      const rect=id=>$(id).getBoundingClientRect();
+      post('paineis',{direita:310,camadas:true,estreita:false,recuo:349,borda:1});
+      verificar(rect('busca').top===9 && rect('busca').height===32 && rect('busca').left===349,
+        'alinhar a busca com os três botões XAML, descontando a borda do host');
+      verificar(rect('ferramentas').top===9 && rect('mapa').right-rect('ferramentas').right===319,
+        'mesmo recuo superior e distância de 10 DIP da ficha');
+      verificar(rect('busca').right+8<=rect('ferramentas').left,'folga entre busca e ferramentas');
+      verificar(rect('busca').top+16===rect('campoBusca').top+rect('campoBusca').height/2,'centralizar texto');
+      post('paineis',{direita:310,camadas:true,estreita:true,recuo:349,borda:1});
+      const busca=$('campoBusca');
+      busca.focus(); busca.value='123'; busca.dispatchEvent(new Event('input'));
+      verificar(rect('sugestoes').top===89,'resultados não podem ficar sob a segunda linha nativa');
+      post('lotesDaBusca',{busca:1,lotes:[{indice:0,rotulo:'vazio'},{indice:2,rotulo:'Lote 2'}]});
+      verificar(![...$('sugestoes').children].some(b=>['vazio','1234'].includes(b.textContent)),
+        'não sugerir lote sem geometria');
+      verificar($('sugestoes').children.length===2,'busca local só inclui os dois lotes visíveis');
+      busca.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      verificar(busca.getAttribute('aria-expanded')==='false','Escape fecha a busca');
+      busca.blur();
+      const escala=vis.s;
+      $('mais').click();
+      verificar(vis.s>escala,'aproximar');
+      $('menos').click();
+      verificar(Math.abs(escala-vis.s)<1e-8,'afastar sem deslocar');
+      quadro(); // o quadro atualiza os comandos que dependem da seleção
+      $('aoLote').click();
+      verificar(Math.abs(telaX(400)-larguraLivre()/2)<.1,'recentralizar o lote na parte livre');
+      for(const id of ['colorirZonas','colorirBairros','medir']){
+        $(id).click();
+        verificar($(id).getAttribute('aria-pressed')==='true','ligar '+id);
+        $(id).click();
+        verificar($(id).getAttribute('aria-pressed')==='false','desligar '+id);
+      }
+      $('mapa').style.width='560px';
+      window.dispatchEvent(new Event('resize'));
+      verificar(rect('ferramentas').top===89,'afastar ferramentas dos botões ao diminuir o mapa');
+      $('mapa').style.width='';
+      window.dispatchEvent(new Event('resize'));
+      verificar(rect('ferramentas').top===49,'liberar a terceira linha quando voltar a caber');
       post('paineis',{direita:0,camadas:true,estreita:false});
       $('tudo').click();
       post('fecharFicha');

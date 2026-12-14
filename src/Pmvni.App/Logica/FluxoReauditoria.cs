@@ -57,7 +57,9 @@ public static class FluxoReauditoria
         if (preservados.Count > 0)
             texto += " Ficaram como você editou: " + string.Join(", ", preservados.Take(6)) + (preservados.Count > 6 ? $" e mais {preservados.Count - 6}" : "") + ".";
         if (semCorrespondencia > 0)
-            texto += $" {semCorrespondencia} item(ns) da IA não têm correspondente neste relatório e não entraram.";
+            texto += semCorrespondencia == 1
+                ? " Um item ou linha ficou de fora por falta de correspondência única entre os relatórios."
+                : $" {semCorrespondencia} itens ou linhas ficaram de fora por falta de correspondência única entre os relatórios.";
         return texto + (alterados > 0 ? " Desfazer volta tudo." : "");
     }
 

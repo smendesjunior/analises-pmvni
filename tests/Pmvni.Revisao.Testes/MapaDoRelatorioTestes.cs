@@ -69,6 +69,19 @@ public class MapaDoRelatorioTestes
     }
 
     [Fact]
+    public void caminho_incompleto_e_linha_invalida_nao_interrompem_a_leitura_da_ficha()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        p.Documento["localizacao"] = JsonNode.Parse("""{"dados":["linha sem campos",{"rotulo":"Lote","grupo":"Cadastro","valor":"A"}]}""");
+        Assert.Null(MapaDoRelatorio.IndiceDoValor("dados/valor"));
+        Assert.Null(MapaDoRelatorio.IndiceDoValor("dados//valor"));
+        Assert.Null(MapaDoRelatorio.RotuloDoValor(p, "dados/0/valor"));
+        Assert.Equal("", MapaDoRelatorio.GrupoDoValor(p, "dados/0/valor"));
+        Assert.Equal("Lote", MapaDoRelatorio.RotuloDoValor(p, "dados/1/valor"));
+        Assert.Equal("Cadastro", MapaDoRelatorio.GrupoDoValor(p, "dados/1/valor"));
+    }
+
+    [Fact]
     public void valores_da_ficha_se_editam_e_seguem_o_mapa_refeito()
     {
         // 6.1.0 ("Dados do imóvel"): o valor de cada linha da ficha é texto editável (dados/N/valor) com o DefinirCampo de sempre.

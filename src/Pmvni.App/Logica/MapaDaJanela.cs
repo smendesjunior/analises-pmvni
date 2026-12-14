@@ -57,7 +57,15 @@ public sealed class VersoesDoMapa
     }
 
     /// <summary>O Lote que aplica a versão escolhida (só a troca do mapa; a situação tem menu próprio); null sem versão pendente.</summary>
-    public Lote? Lote(string rotulo) => Pendente ? new Lote(MapaDoRelatorio.Linha, [new TrocarMapa(MapaDoRelatorio.Linha, Escolhida.Mapa)], "Mapa · " + rotulo) : null;
+    public Lote? Lote(string rotulo, EdicoesPendentes? pendentes = null)
+    {
+        if (!Pendente) return null;
+        var troca = new TrocarMapa(MapaDoRelatorio.Linha, Escolhida.Mapa)
+        {
+            CamposDaJanela = pendentes?.Todas().Select(t => t.Campo).ToArray() ?? []
+        };
+        return new Lote(MapaDoRelatorio.Linha, [troca], "Mapa · " + rotulo);
+    }
 
     /// <summary>As imagens que alguma versão guarda (as sessões não gravam as das versões descartadas).</summary>
     public IEnumerable<string> Imagens => todas.Select(v => v.Mapa?["imagem"]?.GetValue<string>()).OfType<string>();
@@ -241,7 +249,9 @@ public static class MapaDaJanela
         var ficha = MapaDoRelatorio.Mesclar(dados, MapaDoRelatorio.Dados(p));
         if (indicacao is not null) ficha = TerrenoNoMapa.ComIndicacao(ficha, indicacao);
         else ficha = new JsonArray(ficha.Where(d => d?["rotulo"]?.ToString() != TerrenoNoMapa.RotuloDaFicha).Select(d => d?.DeepClone()).ToArray());
-        return MapaDoRelatorio.Novo(imagem, legenda, ficha, Gravar(escolhas), fonte, indicacao);
+        var valor = MapaDoRelatorio.Novo(imagem, legenda, ficha, Gravar(escolhas), fonte, indicacao);
+        valor["edificacoes"] = Pmvni.Agentes.OrquestradorAnalise.QuadroDoMapa(mapa.QuadroEdificacoes);
+        return valor;
     }
 
     /// <summary>"13 dados do QGIS" e os rótulos que saem no relatório (para a linha recolhida da lista).</summary>

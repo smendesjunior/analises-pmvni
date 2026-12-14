@@ -105,7 +105,9 @@ try {
     $desativar = @('DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO', 'DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE')
     foreach ($variavel in $limpar + $desativar) {
         $ambiente[$variavel] = [Environment]::GetEnvironmentVariable($variavel)
-        [Environment]::SetEnvironmentVariable($variavel, $null)
+        # No PowerShell 7.5+, $null pode virar texto vazio. Os testes opcionais distinguem
+        # um caminho definido de uma variável ausente.
+        [Environment]::SetEnvironmentVariable($variavel, [NullString]::Value)
         if ($variavel -in $desativar) { [Environment]::SetEnvironmentVariable($variavel, '1') }
     }
     if ($Plano.bundles.Count) {
@@ -130,7 +132,10 @@ try {
     if ($Plano.node.Count) { Testar-ArquivosNode }
     foreach ($item in $Plano.dotnet) { Testar-ProjetoDotNet $item }
 } finally {
-    foreach ($variavel in $ambiente.Keys) { [Environment]::SetEnvironmentVariable($variavel, $ambiente[$variavel]) }
+    foreach ($variavel in $ambiente.Keys) {
+        if ($null -eq $ambiente[$variavel]) { [Environment]::SetEnvironmentVariable($variavel, [NullString]::Value) }
+        else { [Environment]::SetEnvironmentVariable($variavel, $ambiente[$variavel]) }
+    }
     Pop-Location
 }
 return $contagem

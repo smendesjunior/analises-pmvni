@@ -87,14 +87,8 @@ public static class SvgFigura
         ArgumentNullException.ThrowIfNull(imagem);
         ArgumentNullException.ThrowIfNull(marcas);
         var tam = TamanhoImagem.Ler(imagem) ?? throw new InvalidOperationException("Não foi possível ler o tamanho da imagem da figura.");
-        var mime = CaminhoImagem.ExtensaoPelaAssinatura(imagem) switch
-        {
-            "png" => "image/png",
-            "jpg" => "image/jpeg",
-            "gif" => "image/gif",
-            "webp" => "image/webp",
-            _ => throw new InvalidOperationException("Imagem da figura em formato não aceito."),
-        };
+        var mime = CaminhoImagem.MimePelaAssinatura(imagem)
+            ?? throw new InvalidOperationException("Imagem da figura em formato não aceito.");
         var m = MedidasFigura.De(tam.Largura, tam.Altura);
         var formas = GeometriaFigura.Calcular(m, marcas);
         var n = GeometriaFigura.N;
@@ -165,8 +159,27 @@ public static class SvgFigura
     public static string DataUri(byte[] imagem, IReadOnlyList<MarcaDesenho> marcas) =>
         "data:image/svg+xml;base64," + Convert.ToBase64String(new UTF8Encoding(false).GetBytes(Compor(imagem, marcas)));
 
-    static string Escapar(string s) => s.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal)
-        .Replace(">", "&gt;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal);
+    static string Escapar(string s)
+    {
+        // Controles colados de outros documentos podem invalidar todo o SVG. Preserve os pares Unicode.
+        var texto = new StringBuilder(s.Length);
+        foreach (var rune in s.EnumerateRunes())
+        {
+            switch (rune.Value)
+            {
+                case '&': texto.Append("&amp;"); break;
+                case '<': texto.Append("&lt;"); break;
+                case '>': texto.Append("&gt;"); break;
+                case '"': texto.Append("&quot;"); break;
+                case > 0xFFFF: texto.Append(rune.ToString()); break;
+                default:
+                    var c = (char)rune.Value;
+                    texto.Append(System.Xml.XmlConvert.IsXmlChar(c) ? c : ' ');
+                    break;
+            }
+        }
+        return texto.ToString();
+    }
 
     /// <summary>As marcações de uma figura do dados.json (chave <c>marcacoes</c>, lista de objetos), no modelo do molde. Itens inválidos
     /// são ignorados (o relatório nunca quebra por uma marcação malformada).</summary>

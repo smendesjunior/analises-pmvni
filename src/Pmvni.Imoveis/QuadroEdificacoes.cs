@@ -31,7 +31,8 @@ public sealed record QuadroEdificacoes(IReadOnlyList<LinhaEdificacao> Linhas, st
             .Select(g => (Inscricao: g.First().Inscricao, Chave: g.Key, Projecao: g.Sum(x => x.Projecao), Blocos: g.Count()))
             .OrderBy(g => g.Chave.StartsWith('￿') ? 1 : 0).ThenBy(g => g.Chave, StringComparer.Ordinal).ToList();
         var linhas = new List<LinhaEdificacao>();
-        double somaUnidades = 0, somaConstruida = 0;
+        double somaUnidades = 0;
+        string totalConstruida = "—"; // O BCI fornece a área construída só da inscrição consultada.
         var comArea = 0;
         foreach (var (inscricao, chave, projecao, n) in grupos)
         {
@@ -46,25 +47,26 @@ public sealed record QuadroEdificacoes(IReadOnlyList<LinhaEdificacao> Linhas, st
                 _ => string.Join(" • ", new[] { cad.Campo("ultilizacao_do_imovel"), cad.Campo("ocupacao"), cad.Endereco }
                     .Where(p => !string.IsNullOrWhiteSpace(p))),
             };
-            var area = esta && areaUnidadeConsultada is > 0 ? areaUnidadeConsultada : AnaliseImovel.Numero(cad?.Campo("area_unidade_m2") ?? cad?.Campo("area_da_unidade"));
-            if (area is > 0) { somaUnidades += area.Value; comArea++; }
+            var consolidada = esta && areaUnidadeConsultada is >= 0;
+            var area = consolidada ? areaUnidadeConsultada : AnaliseImovel.Numero(cad?.Campo("area_unidade_m2") ?? cad?.Campo("area_da_unidade"));
+            var temArea = consolidada || area is > 0;
+            if (temArea) { somaUnidades += area!.Value; comArea++; }
             var construida = esta ? areaConstruidaConsultada : null;
-            if (construida is > 0) somaConstruida += construida.Value;
-            linhas.Add(new(linhas.Count + 1, inscricao is { Length: > 0 } ? inscricao : "—", cadastro, area is > 0 ? M2(area.Value) : "—",
-                M2(projecao), esta, n, construida is > 0 ? M2(construida.Value) : "—"));
+            if (construida is >= 0) totalConstruida = M2(construida.Value);
+            linhas.Add(new(linhas.Count + 1, inscricao is { Length: > 0 } ? inscricao : "—", cadastro, temArea ? M2(area!.Value) : "—",
+                M2(projecao), esta, n, esta ? totalConstruida : "—"));
         }
         // O lote pode conter blocos de outras inscrições sem desenho da unidade consultada.
         // A linha cadastral entra nos totais, sem atribuir a ela a projeção de outro bloco.
-        if (chaveConsultada is not null && !linhas.Any(l => l.Consultada) && (areaUnidadeConsultada is > 0 || areaConstruidaConsultada is > 0))
+        if (chaveConsultada is not null && !linhas.Any(l => l.Consultada) && (areaUnidadeConsultada is >= 0 || areaConstruidaConsultada is >= 0))
         {
-            if (areaUnidadeConsultada is > 0) { somaUnidades += areaUnidadeConsultada.Value; comArea++; }
-            if (areaConstruidaConsultada is > 0) somaConstruida += areaConstruidaConsultada.Value;
+            if (areaUnidadeConsultada is >= 0) { somaUnidades += areaUnidadeConsultada.Value; comArea++; }
+            if (areaConstruidaConsultada is >= 0) totalConstruida = M2(areaConstruidaConsultada.Value);
             linhas.Add(new(linhas.Count + 1, consultada!, "Sem bloco com esta inscrição no lote",
-                areaUnidadeConsultada is > 0 ? M2(areaUnidadeConsultada.Value) : "—", "—", true, 0,
-                areaConstruidaConsultada is > 0 ? M2(areaConstruidaConsultada.Value) : "—"));
+                areaUnidadeConsultada is >= 0 ? M2(areaUnidadeConsultada.Value) : "—", "—", true, 0, totalConstruida));
         }
         var total = $"Total ({lista.Count} {(lista.Count == 1 ? "bloco" : "blocos")}; {linhas.Count} {(linhas.Count == 1 ? "inscrição" : "inscrições")}" +
             (comArea > 0 ? $"; {comArea} {(comArea == 1 ? "unidade" : "unidades")} com área no cadastro" : "") + ")";
-        return new(linhas, total, comArea > 0 ? M2(somaUnidades) : "—", M2(lista.Sum(x => x.Projecao)), somaConstruida > 0 ? M2(somaConstruida) : "—");
+        return new(linhas, total, comArea > 0 ? M2(somaUnidades) : "—", M2(lista.Sum(x => x.Projecao)), totalConstruida);
     }
 }

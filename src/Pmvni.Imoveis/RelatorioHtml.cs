@@ -42,7 +42,7 @@ public static partial class RelatorioHtml
         .folha { width: 210mm; max-width: 100%; margin: 16px auto; background: #fff; padding: 12mm 14mm; box-shadow: 0 2px 10px rgba(20,45,71,.15); overflow-wrap: anywhere; }
         .cabp { display: block; width: 100%; height: auto; margin-bottom: 4mm; }
         .cabp, .sec, .bci-legenda, .folha table thead { break-after: avoid; }
-        .ttl-row, .band, .ic, .confirm, .note, .rodape { break-inside: avoid; }
+        .sec, .ttl-row, .band, .ic, .confirm, .note, .rodape { break-inside: avoid; }
         .band .name { min-width: 0; padding: 5px 10px; }
         .band .proc { flex: none; }
         .ic > .lchip { vertical-align: 1px; margin-right: 5px; }
@@ -152,9 +152,10 @@ public static partial class RelatorioHtml
 
         var mapa = MapaLocalizacao.DaAnalise(b, a, new OpcoesMapa
         {
-            Endereco = c.EnderecoCompleto,
+            Endereco = SemDocumentos(c.EnderecoCompleto),
             Proprietario = SemDocumentos(DadosBci.Texto(c.Contribuinte)).Trim(),
             Cotas = cotas,
+            ManterEnquadramento = true,
         });
 
         var vinculoTexto = a.Vinculo switch
@@ -235,7 +236,7 @@ public static partial class RelatorioHtml
         s.Append("</section>");
         if (r.Campo("status_cruzamento_pessoas") is "AMBIGUA")
             s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>VÍNCULO AMBÍGUO</b><em></em><span>O vínculo com a tabela Pessoas é ambíguo (mais de uma pessoa candidata pelo par código e documento): nenhuma foi escolhida.</span></div>");
-        Secao(s, "MOBILIDADE URBANA", $"Inscrição {r.InscricaoMunicipal} · {c.EnderecoCompleto} · SQLink PMU: só o trecho da via (e a calçada) em que o imóvel faz frente.");
+        Secao(s, "MOBILIDADE URBANA", $"Inscrição {r.InscricaoMunicipal} · {SemDocumentos(c.EnderecoCompleto)} · SQLink PMU: só o trecho da via (e a calçada) em que o imóvel faz frente.");
         var via = DadosBci.DoBci(c.Endereco)
             ? DadosBci.Texto(c.Endereco).Split(',', 2)[0].Trim()
             : string.Join(" ", new[] { r.Campo("tipo_do_logradouro"), r.Campo("logradouro") }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -384,7 +385,7 @@ public static partial class RelatorioHtml
     {
         var lote = ficha.LoteSelecionado ?? throw new InvalidOperationException("Selecione um lote do mapa.");
         if (!ficha.PodeGerarRelatorio) throw new InvalidOperationException("Confira a correspondência entre o cadastro e o terreno.");
-        var mapa = MapaLocalizacao.Gerar(b, lote.Geometria!, [lote], new OpcoesMapa { ComDonos = false, Cotas = cotas });
+        var mapa = MapaLocalizacao.Gerar(b, lote.Geometria!, [lote], new OpcoesMapa { ComDonos = false, Cotas = cotas, ManterEnquadramento = true });
         var s = Iniciar("Relatório territorial do lote", brasao);
         s.Append("<h1>Relatório territorial do lote</h1>");
         Secao(s, "LOTE SELECIONADO NO MAPA", bciIndisponivel
@@ -459,13 +460,12 @@ public static partial class RelatorioHtml
         if (dados is null) yield break;
         foreach (var campo in dados.Values.SelectMany(aba => aba))
         {
-            var nome = campo.Key.Split(" - ", 2).Last().Trim().ToUpper(Br);
-            var rotulo = nome switch
+            var rotulo = ChaveDoCampoBci(campo.Key) switch
             {
-                "AREA DO TERRENO" or "ÁREA DO TERRENO" => "Área do terreno",
-                "TESTADA DO IMOVEL" or "TESTADA DO IMÓVEL" => "Testada",
-                "AREA DA UNIDADE" or "ÁREA DA UNIDADE" => "Área da unidade",
-                "AREA TOTAL DA EDIFICACAO" or "ÁREA TOTAL DA EDIFICAÇÃO" => "Área construída",
+                "AREA DO TERRENO" => "Área do terreno",
+                "TESTADA DO IMOVEL" => "Testada",
+                "AREA DA UNIDADE" => "Área da unidade",
+                "AREA TOTAL DA EDIFICACAO" => "Área construída",
                 _ => null
             };
             if (rotulo is not null && decimal.TryParse(campo.Value, NumberStyles.Number, Br, out var valor))
@@ -564,9 +564,12 @@ public static partial class RelatorioHtml
         if (bci is null) return null;
         var alvos = nomes.Select(ChaveBci).ToHashSet(StringComparer.Ordinal);
         return bci.Where(a => a.Key != DadosBci.AbaCadastro).SelectMany(a => a.Value)
-            .Where(p => alvos.Contains(ChaveBci(p.Key.Split(" - ", 2).Last())) && Preenchido(p.Value))
+            .Where(p => alvos.Contains(ChaveDoCampoBci(p.Key)) && Preenchido(p.Value))
             .Select(p => p.Value.Trim()).FirstOrDefault();
     }
+
+    // O GPI pode omitir os espaços ao redor do hífen no prefixo aba.campo.
+    static string ChaveDoCampoBci(string campo) => ChaveBci(Regex.Replace(campo, @"^\s*[0-9]+\.[0-9]+\s*-\s*", ""));
 
     /// <summary>Os campos do cadastro QGIS que a ficha consolidada já mostra (com o BCI por cima): não se repetem no quadro do cadastro completo.</summary>
     static readonly HashSet<string> JaNaFicha = new(StringComparer.OrdinalIgnoreCase)
@@ -596,7 +599,7 @@ public static partial class RelatorioHtml
         var doBci = new List<(string Rotulo, string Valor)>();
         void Bci(string rotulo, Func<string, string> formato, params string[] nomes)
         {
-            if (CampoBci(bci, nomes) is { } v && !string.IsNullOrWhiteSpace(v)) doBci.Add((rotulo, formato(v)));
+            if (CampoBci(bci, nomes) is { } v && !string.IsNullOrWhiteSpace(v)) doBci.Add((rotulo, SemDocumentos(formato(v))));
             usados.UnionWith(nomes.Select(ChaveBci));
         }
         string Contagem(string v) => decimal.TryParse(v, NumberStyles.Number, Br, out var n) ? n.ToString("0.##", Br) : v;   // "1,000000" → "1"
@@ -625,18 +628,18 @@ public static partial class RelatorioHtml
         {
             foreach (var l in quadro.Linhas)
             {
-                var cadastro = l.Consultada ? "Imóvel consultado (dados na ficha acima)" : l.Cadastro;
+                var cadastro = l.Consultada ? "Imóvel consultado (dados na ficha acima)" : SemDocumentos(l.Cadastro);
                 s.Append($"<tr{(l.Numero % 2 == 0 ? " class=\"z\"" : "")}><td>{l.Numero}</td><td>{Html.E(l.Inscricao)}{(l.Consultada ? " <i class=\"lchip g\">ESTA</i>" : "")}</td>" +
-                    $"<td>{Html.E(cadastro)}</td><td class=\"n\">{l.Blocos}</td><td class=\"n\">{ValorComFonte(l.Consultada && l.AreaUnidade != "—" ? (DadosBci.DoBci(c.AreaUnidade) ? "(BCI) " : "(QGis) ") + l.AreaUnidade : l.AreaUnidade)}</td>" +
+                    $"<td>{Html.E(cadastro)}</td><td class=\"n\">{l.Blocos}</td><td class=\"n\">{ValorComFonte(l.Consultada && l.AreaUnidade != "—" ? (areaUnidade.HasValue && DadosBci.DoBci(c.AreaUnidade) ? "(BCI) " : "(QGis) ") + l.AreaUnidade : l.AreaUnidade)}</td>" +
                     $"<td class=\"n\">{(l.AreaConstruida == "—" ? "—" : ValorComFonte("(BCI) " + l.AreaConstruida))}</td><td class=\"n\">{l.Projecao}</td></tr>");
             }
             s.Append($"<tr class=\"z\"><td colspan=\"3\"><b>{Html.E(quadro.Total)}</b></td><td class=\"n\"><b>{a.Edificacoes.Count}</b></td><td class=\"n\"><b>{quadro.TotalAreaUnidades}</b></td><td class=\"n\"><b>{quadro.TotalAreaConstruida}</b></td><td class=\"n\"><b>{quadro.TotalProjecao}</b></td></tr>");
             var chave = Inscricoes.Normalizar(r.InscricaoMunicipal);
             projecaoDaInscricao = a.Edificacoes.Where(e => chave is not null && Inscricoes.Normalizar(e.Inscricao) == chave).Sum(e => e.AreaNoLote);
         }
-        else if (construida is > 0 || areaUnidade is > 0)
+        else if (construida.HasValue || areaUnidade.HasValue)
             s.Append($"<tr><td>1</td><td>{Html.E(r.InscricaoMunicipal)} <i class=\"lchip g\">ESTA</i></td><td>Imóvel consultado (dados na ficha acima)</td><td class=\"n\">0</td>" +
-                $"<td class=\"n\">{(areaUnidade is > 0 ? ValorComFonte(c.AreaUnidade!) : "—")}</td><td class=\"n\">{(construida is > 0 ? ValorComFonte(c.AreaConstruida!) : "—")}</td><td class=\"n\">—</td></tr>");
+                $"<td class=\"n\">{(areaUnidade.HasValue ? ValorComFonte(c.AreaUnidade!) : "—")}</td><td class=\"n\">{(construida.HasValue ? ValorComFonte(c.AreaConstruida!) : "—")}</td><td class=\"n\">—</td></tr>");
         else
             s.Append($"<tr><td colspan=\"7\">{(a.Lote is null ? "Sem lote desenhado: nenhuma edificação a cruzar." : semCamada ? "Camada de edificações indisponível na base consultada." : "Nenhuma edificação desenhada no lote na base.")}</td></tr>");
         s.Append("</tbody></table></div>");
@@ -663,9 +666,10 @@ public static partial class RelatorioHtml
         return usados;
     }
 
-    /// <summary>"(BCI) 346,00 m²" → 346; null sem número.</summary>
+    /// <summary>O zero informado pelo BCI é uma medida explícita e prevalece sobre a área do QGIS.</summary>
     static double? Medida(string? valor) =>
-        valor is not null && double.TryParse(DadosBci.Texto(valor).Replace(" m²", "").Replace(" m", ""), NumberStyles.Number, Br, out var n) && n > 0 ? n : null;
+        valor is not null && double.TryParse(DadosBci.Texto(valor).Replace(" m²", "").Replace(" m", ""), NumberStyles.Number, Br, out var n)
+        && (n > 0 || n == 0 && DadosBci.DoBci(valor)) ? n : null;
 
     static void CadastroBci(StringBuilder s, IReadOnlyDictionary<string, Dictionary<string, string>>? bci, IReadOnlyDictionary<string, string>? complemento, IReadOnlySet<string> camposUsados)
     {
@@ -687,19 +691,23 @@ public static partial class RelatorioHtml
                     ? DadosBci.Linhas(bci).Where(l => l.Rotulo is "Loteamento")
                         .Select(l => KeyValuePair.Create(l.Rotulo, l.Valor.StartsWith("(BCI) ", StringComparison.Ordinal) ? l.Valor[6..] : l.Valor)).ToArray()
                     : campos.Where(p => Preenchido(p.Value) && !CampoDocumento().IsMatch(p.Key)
-                        && !camposUsados.Contains(ChaveBci(p.Key.Split(" - ", 2).Last()))).ToArray();
+                        && !camposUsados.Contains(ChaveDoCampoBci(p.Key))).ToArray();
                 if (doCadastro)
                 {
                     // Os campos lidos pelo rótulo da tela ("GPI - Rótulo - Observação") já têm nome legível: entram com ele, sem repetir
                     // o que as linhas reconhecidas já mostram. Os identificadores internos (tid) ficam fora.
                     const string prefixo = "GPI - Rótulo - ";
-                    var mostrados = itens.Select(i => i.Value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    // O mesmo valor pode responder a campos distintos. Elimine duplicatas pelo rótulo.
+                    var mostrados = new HashSet<string>(StringComparer.Ordinal)
+                    {
+                        "NOME", "CONTRIBUINTE", "NOME DO CONTRIBUINTE", "PROPRIETARIO", "NOME/RAZAO SOCIAL", "RAZAO SOCIAL",
+                        "LOGRADOURO", "ENDERECO", "ENDERECO DO IMOVEL", "NUMERO", "Nº", "COMPLEMENTO", "BAIRRO",
+                        "SITUACAO", "SITUACAO DO CADASTRO", "ESTADO", "ESTADO DO CADASTRO", "LOTEAMENTO"
+                    };
                     itens = [.. itens, .. campos.Where(p => p.Key.StartsWith(prefixo, StringComparison.Ordinal) && p.Key.Length > prefixo.Length
                             && Preenchido(p.Value) && DadosBci.CampoDoCadastro(p.Key)
                             && !CampoDocumento().IsMatch(p.Key)
-                            && !System.Text.RegularExpressions.Regex.IsMatch(p.Key, @"^GPI - Rótulo - (Nome|Contribuinte|Nome do Contribuinte|Proprietário|Logradouro|Endereço|Número|Nº|Numero|Complemento|Bairro|Situação|Estado)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)   // já na ficha consolidada
-                            && !itens.Any(i => i.Value.Contains(p.Value.Trim(), StringComparison.OrdinalIgnoreCase))
-                            && mostrados.Add(p.Value.Trim()))
+                            && mostrados.Add(ChaveBci(p.Key[prefixo.Length..])))
                         .Select(p => KeyValuePair.Create(p.Key[prefixo.Length..].Trim(), p.Value))];
                 }
                 if (itens.Length == 0) continue;
@@ -825,6 +833,7 @@ public static partial class RelatorioHtml
 
     static string ValorComFonte(string texto)
     {
+        texto = SemDocumentos(texto);
         var fonte = texto.StartsWith("(BCI) ", StringComparison.Ordinal) ? "BCI"
             : texto.StartsWith("(QGis) ", StringComparison.OrdinalIgnoreCase) ? "QGIS" : null;
         if (fonte is null) return $"<b>{Html.E(texto)}</b>";
@@ -857,7 +866,7 @@ public static partial class RelatorioHtml
     }
 
     static void Quadro(StringBuilder s, string cor, string titulo, string destaque, string? apoio) =>
-        s.Append($"<div class=\"ic {cor}\"><h4>{RotuloIlustrado(titulo)}</h4>{ValorComFonte(destaque)}<span>{Html.E(apoio)}</span></div>");
+        s.Append($"<div class=\"ic {cor}\"><h4>{RotuloIlustrado(titulo)}</h4>{ValorComFonte(destaque)}<span>{Html.E(SemDocumentos(apoio))}</span></div>");
 
     static void Secao(StringBuilder s, string titulo, string texto) =>
         s.Append($"<div class=\"sec brk\"><div><h2>{RotuloIlustrado(titulo)}</h2><p>{Html.E(texto)}</p></div></div>");

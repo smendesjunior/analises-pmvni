@@ -7,7 +7,11 @@ namespace Pmvni.Revisao;
 /// <summary>Troca o mapa da LOCALIZAÇÃO NA BASE MUNICIPAL (janela do mapa, 28/11/2026, docs/esbocos-janela/10-mapa.png) pelo que o QGIS
 /// gerou de novo: <c>{imagem, legenda, dados, opcoes?, fonte?}</c> (a imagem já entre os assets do pacote). <see cref="Item"/> é
 /// <see cref="MapaDoRelatorio.Linha"/>. <see cref="Mapa"/> null volta ao mapa recebido.</summary>
-public sealed record TrocarMapa(string Item, JsonObject? Mapa) : Comando(Item);
+public sealed record TrocarMapa(string Item, JsonObject? Mapa) : Comando(Item)
+{
+    /// <summary>Na validação da janela, manter as posições dos valores já revisados e dos campos ainda em edição.</summary>
+    public IReadOnlyList<string>? CamposDaJanela { get; init; }
+}
 
 /// <summary>A camada de revisão do mapa da localização. O <see cref="Projeto.Documento"/> nunca muda: o mapa novo fica em
 /// <see cref="Projeto.Mapa"/> (null = o recebido) e entra só no dados.json efetivo, com as linhas da ficha que o usuário tirou do relatório
@@ -61,26 +65,24 @@ public static class MapaDoRelatorio
     /// <summary>A posição na ficha de um campo <c>dados/N/valor</c>; null se o campo não é um valor da ficha.</summary>
     public static int? IndiceDoValor(string? campo)
     {
-        if (campo is null || !campo.StartsWith(PrefixoDado, StringComparison.Ordinal) || !campo.EndsWith("/valor", StringComparison.Ordinal)) return null;
-        var meio = campo[PrefixoDado.Length..^"/valor".Length];
-        return meio.Length > 0 && meio.All(char.IsAsciiDigit) && int.TryParse(meio, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
+        const string sufixo = "/valor";
+        if (campo is null || campo.Length <= PrefixoDado.Length + sufixo.Length
+            || !campo.StartsWith(PrefixoDado, StringComparison.Ordinal) || !campo.EndsWith(sufixo, StringComparison.Ordinal)) return null;
+        var meio = campo.AsSpan(PrefixoDado.Length, campo.Length - PrefixoDado.Length - sufixo.Length);
+        return !meio.ContainsAnyExceptInRange('0', '9') && int.TryParse(meio, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
     }
+
+    // A janela consulta cada campo várias vezes. Leia a linha sem clonar toda a ficha a cada consulta.
+    static JsonObject? LinhaDoValor(Projeto p, string campo) =>
+        IndiceDoValor(campo) is { } i && Efetivo(p, "dados") is JsonArray dados && i < dados.Count ? dados[i] as JsonObject : null;
 
     /// <summary>O rótulo da linha da ficha a que o campo <c>dados/N/valor</c> pertence (a chave da visibilidade); null fora da ficha.</summary>
-    public static string? RotuloDoValor(Projeto p, string campo)
-    {
-        if (IndiceDoValor(campo) is not { } i) return null;
-        var dados = Dados(p);
-        return i < dados.Count ? Rotulo(dados[i]) : null;
-    }
+    public static string? RotuloDoValor(Projeto p, string campo) =>
+        LinhaDoValor(p, campo) is { } linha ? Rotulo(linha) : null;
 
     /// <summary>O grupo da ficha ("Identificação", "Zona e condicionantes"…) da linha do campo <c>dados/N/valor</c>; "" sem grupo.</summary>
-    public static string GrupoDoValor(Projeto p, string campo)
-    {
-        if (IndiceDoValor(campo) is not { } i) return "";
-        var dados = Dados(p);
-        return i < dados.Count && dados[i]?["grupo"] is JsonValue v && v.TryGetValue<string>(out var g) ? g : "";
-    }
+    public static string GrupoDoValor(Projeto p, string campo) =>
+        LinhaDoValor(p, campo)?["grupo"] is JsonValue v && v.TryGetValue<string>(out var g) ? g : "";
 
     static JsonObject? Recebida(Projeto p) => p.Documento["localizacao"] as JsonObject;
 
@@ -152,7 +154,7 @@ public static class MapaDoRelatorio
         return a.Contains(daBase, StringComparison.Ordinal) ? a : (a + " " + daBase).Trim();
     }
 
-    static string Rotulo(JsonNode? d) => d?["rotulo"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+    static string Rotulo(JsonNode? d) => d is JsonObject o && o["rotulo"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
     /// <summary>"Restaurar original" da janela: o mapa recebido, a situação e o texto originais e as linhas da ficha de volta, num Lote.</summary>
     public static Lote Restaurar(Projeto p)
@@ -181,11 +183,50 @@ public static class MapaDoRelatorio
                 || ind["modo"]?.ToString() is not ("LOTE" or "REGIAO")))
                 throw new ComandoRecusadoException("A indicação do terreno no mapa é inválida.");
         }
-        return JsonNode.DeepEquals(p.Mapa, c.Mapa) ? null
-            : new Efeito(nameof(TrocarMapa), Linha, null, p.Mapa?.DeepClone(), c.Mapa?.DeepClone());
+        var novo = c.Mapa?.DeepClone().AsObject();
+        if (c.CamposDaJanela is { } campos && novo?["dados"] is JsonArray ficha)
+            PreservarPosicoes(p, ficha, campos);
+        return JsonNode.DeepEquals(p.Mapa, novo) ? null
+            : new Efeito(nameof(TrocarMapa), Linha, null, p.Mapa?.DeepClone(), novo);
+    }
+
+    // As correções usam dados/N/valor. Se o QGIS acrescentar linhas antes da área, por exemplo,
+    // o valor corrigido deve continuar na área. Só reordenamos as linhas que têm edição.
+    static void PreservarPosicoes(Projeto p, JsonArray ficha, IReadOnlyList<string> pendentes)
+    {
+        var campos = p.Linhas.TryGetValue(Linha, out var revisao) ? pendentes.Concat(revisao.Campos.Keys) : pendentes;
+        var posicoes = campos.Select(IndiceDoValor).OfType<int>().Distinct().Order();
+        var reservadas = new List<(int Posicao, JsonObject Dado)>();
+        foreach (var i in posicoes)
+        {
+            var original = LinhaDoValor(p, CampoDoValor(i));
+            var rotulo = Rotulo(original);
+            var candidatas = ficha.OfType<JsonObject>().Where(d => Rotulo(d) == rotulo).ToList();
+            if (candidatas.Count > 1)
+                candidatas.RemoveAll(d => !JsonNode.DeepEquals(d["valor"], original?["valor"]));
+            if (i >= ficha.Count + reservadas.Count || candidatas.Count != 1)
+                throw new ComandoRecusadoException($"A nova ficha não permite identificar o campo editado «{rotulo}». Confira a edição antes de atualizar o mapa.");
+            ficha.Remove(candidatas[0]);
+            reservadas.Add((i, candidatas[0]));
+        }
+        foreach (var (i, dado) in reservadas) ficha.Insert(i, dado);
     }
 
     internal static void Definir(Projeto p, JsonNode? valor) => p.Mapa = valor?.DeepClone().AsObject();
+
+    /// <summary>Atualiza as edificações da base sem substituir o BCI registrado pela análise.</summary>
+    public static void AplicarEdificacoes(JsonObject loc, JsonObject? quadro)
+    {
+        var bci = (loc["edificacoes"] as JsonObject)?["bci"]?.DeepClone();
+        if (quadro is null && bci is null)
+        {
+            loc.Remove("edificacoes");
+            return;
+        }
+        var atualizado = quadro?.DeepClone().AsObject() ?? new JsonObject();
+        atualizado["bci"] = bci;
+        loc["edificacoes"] = atualizado;
+    }
 
     /// <summary>Põe o mapa revisado e tira as linhas ocultas no documento efetivo; "No relatório" desligado tira a seção.</summary>
     internal static void Aplicar(Projeto p, JsonObject documento)
@@ -201,6 +242,9 @@ public static class MapaDoRelatorio
         {
             foreach (var chave in new[] { "imagem", "legenda", "dados", "fonte" })
                 if (m[chave] is { } valor) loc[chave] = valor.DeepClone();
+            // A ausência da chave identifica versões antigas. Null explícito significa que a base não trouxe blocos.
+            if (m.TryGetPropertyValue("edificacoes", out var quadro) && quadro is null or JsonObject)
+                AplicarEdificacoes(loc, quadro as JsonObject);
             // O quadro de observações posto sobre a imagem recebida (em % dela) e a marca de legenda dentro da imagem não valem para o
             // mapa novo: o QGIS põe as observações no quadro do terreno e a legenda sai da lista.
             loc.Remove("obs_mapa");

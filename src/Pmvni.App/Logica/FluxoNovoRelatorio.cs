@@ -46,10 +46,10 @@ public static class FluxoNovoRelatorio
     public const string DicaPedido = "Ex.: Analise a reapresentação do projeto e confira as pendências do despacho anterior.";
 
     // Confirmações e avisos da vista da execução e do fechamento (desenho §12.5–§12.7).
-    public const string CancelarChatGptTitulo = "Cancelar a análise com o ChatGPT?";
-    public const string CancelarChatGptTexto = "O Codex será encerrado; o que ele já gravou na pasta do processo fica como está.";
-    public const string CancelarClaudeTitulo = "Cancelar a análise com o Claude?";
-    public const string CancelarClaudeTexto = "O kit guarda o que já foi feito; Continuar a análise retoma de onde parou.";
+    public static string CancelarTitulo(Provedor p) => $"Cancelar a análise com o {Provedores.Nome(p)}?";
+    public static string CancelarTexto(Provedor p) => p == Provedor.ChatGpt
+        ? "O Codex será encerrado. Os arquivos já gravados na pasta do processo serão mantidos."
+        : "O kit guarda o progresso da análise. Use Retomar análise para continuar de onde parou.";
     public const string CancelarAnalise = "Cancelar análise";
     public const string Voltar = "Voltar";
     public const string RetomarTitulo = "Retomar a análise?";

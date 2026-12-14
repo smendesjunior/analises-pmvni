@@ -36,10 +36,9 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     {
         var largura = PainelFormulario.ActualWidth;
         if (largura <= 0) return;
-        var util = Math.Min(1440, Math.Max(0, largura - (largura < 720 ? 32 : 64)));
-        ColunaFormulario.Width = util;
-        bool compacta = util < 700;
-        CamposProcesso.ColumnSpacing = compacta ? 0 : 16;
+        var espaco = ColunaFormulario.RowSpacing;
+        bool compacta = largura < 700;
+        CamposProcesso.ColumnSpacing = compacta ? 0 : espaco;
         CamposProcesso.RowSpacing = compacta ? 8 : 0;
         foreach (var campo in new FrameworkElement[] { CaixaFiltro, CaixaProcesso, BotaoCriarProcesso })
         {
@@ -48,11 +47,11 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             Grid.SetRow(campo, compacta ? indice : 0);
             Grid.SetColumnSpan(campo, compacta ? 3 : 1);
         }
-        bool ampla = util >= 940;
-        bool fixar = ampla && PainelFormulario.ActualHeight - CartaoProcesso.ActualHeight > 260;
-        ColunaFormulario.Height = fixar ? PainelFormulario.ActualHeight - 32 : double.NaN;
-        GradeEtapas.ColumnSpacing = ampla ? 20 : 0;
-        GradeEtapas.RowSpacing = ampla ? 0 : 16;
+        bool ampla = largura >= 940;
+        bool fixar = ampla && PainelFormulario.ActualHeight - CartaoProcesso.ActualHeight - espaco > 260;
+        ColunaFormulario.Height = fixar ? PainelFormulario.ActualHeight : double.NaN;
+        GradeEtapas.ColumnSpacing = ampla ? espaco : 0;
+        GradeEtapas.RowSpacing = ampla ? 0 : espaco;
         Grid.SetColumnSpan(RolagemAnexos, ampla ? 1 : 2);
         Grid.SetColumnSpan(RolagemAgentes, ampla ? 1 : 2);
         Grid.SetRow(RolagemAgentes, ampla ? 0 : 1);
@@ -183,6 +182,10 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         if (origem is not null) origem.CollectionChanged -= LinhasMudaram;
         MostrarLogCompleto(true);
         execucaoHtml++;
+        // Uma nova execução volta à etapa em curso e à prévia de todas as classificações.
+        etapaAberta = null;
+        filtroAchados = null;
+        todasEvidencias = false;
         origem = linhas;
         atividades.Clear();
         if (linhas is not null)

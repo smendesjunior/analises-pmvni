@@ -65,7 +65,18 @@ public static class ModeloComparativo
         // Conserve também uma posição ilegível: ignorá-la poderia transformar uma comparação
         // incompleta em "IGUAIS" apenas com base nas outras pranchas.
         var pares = (c?["pares"] as JsonArray)?.Select(p => p as JsonObject ?? new JsonObject()).ToList() ?? [];
-        var diferencas = (c?["diferencas"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        var diferencas = new List<JsonObject>();
+        var ilegiveis = 0;
+        if (c?["diferencas"] is JsonArray registros)
+        {
+            foreach (var registro in registros)
+            {
+                if (registro is JsonObject dif && (Texto(dif["titulo"]) is not null || Texto(dif["descricao"]) is not null))
+                    diferencas.Add(dif);
+                else ilegiveis++;
+            }
+        }
+        else if (c?.ContainsKey("diferencas") == true) ilegiveis++;
         if (c is not null && c["pares"] is not JsonArray) avisos.Add("a IA não listou os pares comparados");
 
         // Os pares: ids estáveis (P01…), a situação normalizada.
@@ -82,9 +93,11 @@ public static class ModeloComparativo
             var sit = SituacaoDoPar(Texto(p["situacao"]));
             var a = Folha(p["a"]);
             var b = Folha(p["b"]);
+            var folhasValidas = sit == "SEM_CORRESPONDENTE"
+                ? (p["a"] is null && b is not null) || (p["b"] is null && a is not null)
+                : a is not null && b is not null;
             var problema = repetidos.Contains(id) ? $"Identificador de par repetido ({id}). Confira a correspondência das folhas."
-                : (sit == "SEM_CORRESPONDENTE" ? (a is null) == (b is null) : a is null || b is null)
-                ? "As folhas informadas não correspondem à situação do par. Confira a identificação dos dois lados." : null;
+                : !folhasValidas ? "As folhas informadas não correspondem à situação do par. Confira a identificação dos dois lados." : null;
             if (problema is not null) sit = "NAO_VERIFICADO";
             else if (sit == "IGUAL" && comDiferenca.Contains(id))
             {
@@ -113,12 +126,12 @@ public static class ModeloComparativo
         {
             var categoria = Categoria(Texto(dif["categoria"]));
             var par = Texto(dif["par"]);
-            var vinculoIncerto = par is not null && (!situacaoDoPar.ContainsKey(par) || repetidos.Contains(par));
+            var vinculoIncerto = dif["par"] is not null && (par is null || !situacaoDoPar.TryGetValue(par, out var sit) || sit == "NAO_VERIFICADO");
             if (par is not null && !vinculoIncerto) paresComDiferenca.Add(par);
             if (!vinculoIncerto) contagem[categoria]++;
             var titulo = Texto(dif["titulo"]) ?? "Diferença sem título";
             var conferir = new List<string>();
-            if (vinculoIncerto) conferir.Add($"a diferença indica o par {par}, ausente ou repetido. Confira as folhas antes de concluir");
+            if (vinculoIncerto) conferir.Add($"a diferença indica um par ausente, repetido ou não verificado ({par ?? "sem identificação"}). Confira as folhas antes de concluir");
             if (Texto(dif["conferir"]) is { } cf) conferir.Add(cf);
             var descricao = Texto(dif["descricao"]);
             if (descricao is null) conferir.Add("a IA não descreveu a diferença");
@@ -135,6 +148,19 @@ public static class ModeloComparativo
             if (par is not null && !vinculoIncerto) item["par"] = par;
             if (conferir.Count > 0) item["conferir"] = Obs(conferir);
             itens.Add(item);
+        }
+        if (ilegiveis > 0)
+        {
+            itens.Add(new JsonObject
+            {
+                ["titulo"] = "Diferenças a conferir",
+                ["situacao"] = "NAO_COMPROVADO",
+                ["verificacao"] = $"A lista de diferenças contém {Contar(ilegiveis, "registro ilegível ou sem conteúdo", "registros ilegíveis ou sem conteúdo")}.",
+                ["providencia"] = "Repetir a comparação ou comparar as pranchas manualmente.",
+                ["base_legal"] = Lista(d.A),
+                ["referencia"] = Lista(d.B),
+                ["conferir"] = Obs(["não foi possível verificar todas as diferenças informadas pela IA"]),
+            });
         }
         foreach (var p in paresSaida.OfType<JsonObject>())
         {
@@ -325,8 +351,12 @@ public static class ModeloComparativo
         var arquivo = Texto(f["arquivo"]);
         if (arquivo is null) return null;
         var texto = Path.GetFileName(arquivo);
-        if (f["pagina"] is JsonValue v && (v.TryGetValue<int>(out var pg) || int.TryParse(v.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out pg)))
+        if (string.IsNullOrWhiteSpace(texto)) return null;
+        if (f["pagina"] is { } pagina)
+        {
+            if (!int.TryParse(Texto(pagina), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pg) || pg <= 0) return null;
             texto += ", p. " + pg.ToString(CultureInfo.InvariantCulture);
+        }
         var detalhe = string.Join(" ", new[] { Texto(f["titulo"]), Texto(f["prancha"]) is { } pr ? "(" + pr + ")" : null }.OfType<string>());
         return detalhe.Length > 0 ? texto + " — " + detalhe : texto;
     }
@@ -357,7 +387,7 @@ public static class ModeloComparativo
     /// <summary>O texto não vazio do nó (string ou número); null para o resto.</summary>
     static string? Texto(JsonNode? no)
     {
-        if (no is not JsonValue v) return null;
+        if (no is not JsonValue v || v.TryGetValue<bool>(out _)) return null;
         var s = v.TryGetValue<string>(out var t) ? t : v.ToJsonString();
         s = s.Trim();
         return s.Length == 0 || s == "null" ? null : s;

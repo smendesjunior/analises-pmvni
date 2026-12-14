@@ -106,6 +106,10 @@ public sealed partial class PaginaNovoDespacho : UserControl
     internal void Reiniciar(string titulo)
     {
         TextoTitulo.Text = titulo;
+        // A lista de processos será relida. As sugestões anteriores pertencem à sessão encerrada.
+        CaixaBuscaProcesso.IsSuggestionListOpen = false;
+        CaixaBuscaProcesso.Text = "";
+        CaixaBuscaProcesso.ItemsSource = null;
         SeloConferencia.Visibility = Visibility.Visible;
         TextoTituloConferencia.Text = "Conferência";
         AvisoBloqueio.IsOpen = false;
@@ -160,7 +164,12 @@ public sealed partial class PaginaNovoDespacho : UserControl
             ListaPaginas.Children.Add(bloco);
         }
         BotaoMarcarTodas.Visibility = paginas.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        TextoPaginas.Text = paginas.Count == 1 ? "Confira a página do PDF antes de gravar." : $"Confira as {paginas.Count} páginas do PDF antes de gravar.";
+        TextoPaginas.Text = paginas.Count switch
+        {
+            0 => "As páginas do PDF não estão disponíveis para conferência.",
+            1 => "Confira a página do PDF antes de gravar.",
+            _ => $"Confira as {paginas.Count} páginas do PDF antes de gravar.",
+        };
     }
 
     internal void MostrarEspera(string? texto, bool interromper)
@@ -179,7 +188,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
     {
         const string aguardar = "Aguarde a operação em andamento.";
         DicasDeBotoesDoDespacho.Atualizar(BotaoGerar, Espera.Visibility == Visibility.Visible ? aguardar
-            : LinhasFaltando.Count > 0 ? "Complete os campos indicados no rodapé." : "Defina a origem do despacho primeiro.");
+            : LinhasFaltando.Count > 0 ? "Complete os campos indicados em “Falta preencher” no painel lateral." : "Defina a origem do despacho primeiro.");
         DicasDeBotoesDoDespacho.Atualizar(BotaoVoltar, aguardar);
         DicasDeBotoesDoDespacho.Atualizar(BotaoCancelar, aguardar);
         DicasDeBotoesDoDespacho.Atualizar(FecharOrigem, aguardar);

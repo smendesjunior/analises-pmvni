@@ -53,7 +53,7 @@ public sealed partial class MainWindow
     async Task EscolherHistoricoPendenteAsync()
     {
         await CarregarHistoricoAsync();
-        var itens = historicoAnalises.Where(h => h.Situacao is not ("concluida" or "descartada") &&
+        var itens = historicoAnalises.Where(h => h.Situacao is not ("concluida" or "para_revisao" or "descartada") &&
             OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro)).ToList();
         if (itens.Count == 0)
         {
@@ -86,7 +86,10 @@ public sealed partial class MainWindow
         var conferencia = await Task.Run(() => ConferenciaNumerica.Ler(item.Processo.Pasta, provedor, item.Registro));
         if (item.Situacao is "concluida" or "para_revisao")
         {
-            if (item.Pacote is { } pacote) await NaFilaAsync(async () => { await AbrirPacoteAsync(pacote); });
+            if (item.Pacote is { } pacote)
+            {
+                if (!await NaFilaAsync(() => AbrirPacoteAsync(pacote))) return;
+            }
             else if (item.Documento is { } doc)
             {
                 if (!await ImportarPendenteAsync(new(provedor, item.Processo, item.Registro, doc, item.Pdf, item.Situacao == "para_revisao"))) return;
@@ -110,12 +113,7 @@ public sealed partial class MainWindow
         if (conferencia is not null) MostrarConferenciaDoHistorico(conferencia, item.Processo.Pasta, item.Registro);
         var (escolha, _) = await PerguntarRetomadaAsync(item.Processo, item.Registro, provedor, item.Situacao.Replace('_', ' '));
         if (escolha is null) return;
-        if (escolha == Provedor.ChatGpt && provedor == Provedor.ChatGpt)
-        {
-            continuarChatGpt = new(item.Processo, item.Registro);
-            await ContinuarAnaliseAsync();
-        }
-        else await ContinuarComOutraIaAsync(escolha.Value, item.Processo, item.Registro);
+        await ContinuarComOutraIaAsync(escolha.Value, item.Processo, item.Registro);
     }
 
     async void ExibirEvidenciaDaParcela(string origem, string registro, ConferenciaNumerica.Evidencia evidencia, bool recorte)

@@ -45,9 +45,9 @@ public sealed partial class MobilidadePmu
         {
             var caminho = Path.Combine(pasta,arquivo+".geojson");
             if (!File.Exists(caminho)) return;
+            var pesquisa = tabela.Length == 0;
             try
             {
-                var pesquisa = tabela.Length == 0;
                 var campos = chaves.Split(' ',StringSplitOptions.RemoveEmptyEntries);
                 // O GeoJSON pode estar disponível sem o CSV de apoio. Evite mostrar as chaves internas na ficha.
                 var rotulos = campos.Select(c => c switch
@@ -63,22 +63,32 @@ public sealed partial class MobilidadePmu
                 }).ToArray();
                 var dominios = campos.Select(_=>new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)).ToArray();
                 var csv = Path.Combine(pasta,tabela+".csv");
-                if (!pesquisa && File.Exists(csv))
+                // Se o inventário já detectou erro no CSV, mantenha os rótulos padrão do GeoJSON.
+                if (!pesquisa && Totais.ContainsKey(tabela) && File.Exists(csv))
                 {
-                    using var leitor = new TextFieldParser(csv, System.Text.Encoding.UTF8);
-                    leitor.SetDelimiters(";");
-                    var titulos = leitor.ReadFields() ?? [];
-                    for(int i=0;i<campos.Length && inicio+i<titulos.Length;i++) rotulos[i]=titulos[inicio+i];
-                    while(!leitor.EndOfData)
+                    try
                     {
-                        string[] linha;
-                        try { linha = leitor.ReadFields() ?? []; }
-                        catch (MalformedLineException) { avisos.Add($"Linha SQLink inválida: {leitor.ErrorLineNumber}."); continue; }
-                        for(int i=0;i<campos.Length && inicio+i<linha.Length;i++)
+                        using var leitor = new TextFieldParser(csv, System.Text.Encoding.UTF8);
+                        leitor.SetDelimiters(";");
+                        var titulos = leitor.ReadFields() ?? [];
+                        while (!leitor.EndOfData)
                         {
-                            var par=linha[inicio+i].Split(':',2);
-                            if(par.Length==2) dominios[i].TryAdd(par[0].Trim(),par[1].Trim());
+                            ct.ThrowIfCancellationRequested();
+                            string[] linha;
+                            try { linha = leitor.ReadFields() ?? []; }
+                            catch (MalformedLineException) { avisos.Add($"Linha SQLink inválida: {leitor.ErrorLineNumber}."); continue; }
+                            for (int i = 0; i < campos.Length && inicio + i < linha.Length; i++)
+                            {
+                                var par = linha[inicio + i].Split(':', 2);
+                                if (par.Length == 2) dominios[i].TryAdd(par[0].Trim(), par[1].Trim());
+                            }
                         }
+                        for (int i = 0; i < campos.Length && inicio + i < titulos.Length; i++) rotulos[i] = titulos[inicio + i];
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MalformedLineException)
+                    {
+                        foreach (var dominio in dominios) dominio.Clear();
+                        avisos.Add($"Leitura incompleta de SQLink PMU/{tabela}.csv.");
                     }
                 }
                 using var stream=File.OpenRead(caminho);
@@ -86,7 +96,10 @@ public sealed partial class MobilidadePmu
                 if(!pesquisa && !doc.RootElement.GetProperty("crs").ToString().Contains("31984",StringComparison.Ordinal))
                     throw new InvalidDataException("Sistema de coordenadas diferente de EPSG:31984.");
                 var pontosPesquisa=new HashSet<Coordinate>();
-                foreach(var f in doc.RootElement.GetProperty("features").EnumerateArray())
+                // O inventário conta os registros originais, antes de descartar pontos repetidos.
+                var itens = doc.RootElement.GetProperty("features");
+                if (pesquisa) Totais[arquivo + " (pontos no GeoJSON)"] = itens.GetArrayLength();
+                foreach(var f in itens.EnumerateArray())
                 {
                     ct.ThrowIfCancellationRequested();
                     try
@@ -150,7 +163,10 @@ public sealed partial class MobilidadePmu
                 }
             }
             catch(Exception e) when(e is IOException or JsonException or InvalidDataException or KeyNotFoundException or UnauthorizedAccessException or InvalidOperationException)
-            { avisos.Add($"Falha na camada SQLink {arquivo}: {e.Message}"); }
+            {
+                if (pesquisa) avisos.Add($"Inventário indisponível para {arquivo}.geojson.");
+                avisos.Add($"Falha na camada SQLink {arquivo}: {e.Message}");
+            }
         }
     }
 

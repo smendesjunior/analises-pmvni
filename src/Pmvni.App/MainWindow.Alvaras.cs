@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     (string Raiz, DateTime LidoUtc, Task<Leitura<Processo>> Leitura)? pastasExplorerAlvaras;
     bool abrindoExplorerAlvara;
     CancellationTokenSource? leituraDoIndice;
+    PastasDaBase? pastasDoIndice;
     TaskCompletionSource? nomesAlfrescoPendentes;
     bool escolhendoFiltrosAlvaras;
     readonly Dictionary<(int Numero, int Ano), IReadOnlyList<string>> titulosGedAlvaras = [];
@@ -71,7 +72,11 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.AlvarasRecarregar] = () => AtualizarConsultaAlvarasAsync(forcar: true);
         manipuladores[ComandosApp.AlvarasAbrirExcel] = () =>
         {
-            if (arquivoAlvaras is { } f && !AberturaExterna.Abrir(f, out var motivo))
+            if (arquivoAlvaras is null && lendoAlvaras)
+                AvisarAlvaras(InfoBarSeverity.Informational, "Lendo a lista de alvarás", "Aguarde o fim da leitura antes de abrir a planilha no Excel.");
+            else if (arquivoAlvaras is not { } f)
+                AvisarAlvaras(InfoBarSeverity.Warning, "Nenhuma planilha carregada", "Confira a pasta do kit em Ajustes e use “Ler a lista de novo”.");
+            else if (!AberturaExterna.Abrir(f, out var motivo))
                 AvisarAlvaras(InfoBarSeverity.Error, "A lista não abriu", motivo ?? f);
             return Task.CompletedTask;
         };
@@ -107,16 +112,24 @@ public sealed partial class MainWindow
 
     async Task AtualizarIndiceAlfrescoAsync(bool forcar)
     {
-        // Entrar de novo no módulo não recomeça uma indexação em curso (em rede lenta ela nunca terminava).
-        if (!forcar && leituraDoIndice is not null) return;
+        // Reaproveite a leitura em curso apenas se as pastas de origem continuam as mesmas.
+        var pastas = ajustes.PastasAlfresco;
+        if (!forcar && leituraDoIndice is not null && pastasDoIndice == pastas) return;
         leituraDoIndice?.Cancel();
+        if (pastasDoIndice != pastas)
+        {
+            pastasDoIndice = pastas;
+            dadosPdfAlvaras = new(StringComparer.OrdinalIgnoreCase);
+            indiceAlfresco = null;
+            raizDoIndiceAlfresco = null;
+            if (alvaras.Count > 0) FiltrarAlvaras();
+        }
         using var leitura = new CancellationTokenSource();
         leituraDoIndice = leitura;
         var nomes = nomesAlfrescoPendentes = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var token = leitura.Token;
         try
         {
-            var pastas = ajustes.PastasAlfresco;
             var raiz = await pastas.ResolverAsync();
             token.ThrowIfCancellationRequested();
             if (!forcar && indiceAlfresco is not null && string.Equals(raiz, raizDoIndiceAlfresco, StringComparison.OrdinalIgnoreCase)) return;
@@ -263,43 +276,32 @@ public sealed partial class MainWindow
         // A pasta do kit pode estar na rede: procurar a planilha e ler a data dela fora da thread da janela.
         var pastaKit = ajustes.PastaKitEfetiva;
         lendoAlvaras = true;
-        string? arquivo;
-        DateTime marca;
+        string? arquivo = null;
         try
         {
+            DateTime marca;
             (arquivo, marca) = await Task.Run(() =>
             {
                 var achado = ListaAlvaras.Localizar(pastaKit);
                 return (achado, achado is null ? default : File.GetLastWriteTimeUtc(achado));
             });
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // A pasta do kit na rede caiu no meio da procura: aviso, em vez de a exceção sair da entrada no módulo.
             if (fechada) return;
-            RegistroErros.Gravar("alvaras.localizar", e);
-            AvisarAlvaras(InfoBarSeverity.Error, "A lista de alvarás não pôde ser lida", e.Message);
-            return;
-        }
-        finally { lendoAlvaras = false; }
-        if (fechada) return;
-        if (arquivo is null)
-        {
-            alvaras = [];
-            arquivoAlvaras = null;
-            MostrarAlvaras([]);
-            p.Vazio.Definir(Modulo.Alvaras, "A lista de alvarás não foi encontrada",
-                $"Coloque a planilha \"LISTA DE ALVARÁ…\" em {ListaAlvaras.PastaNoKit}, dentro do kit, e leia a lista de novo.", null, null);
-            p.Vazio.Visibility = Visibility.Visible;
-            p.Lista.Visibility = Visibility.Collapsed;
-            return;
-        }
-        if (!forcar && arquivo == arquivoAlvaras && marca == marcaAlvaras && alvaras.Count > 0) return;
-        lendoAlvaras = true;
-        p.Anel.IsActive = true;
-        p.TextoContagem.Text = "Lendo a lista…";
-        try
-        {
+            if (arquivo is null)
+            {
+                alvaras = [];
+                arquivoAlvaras = null;
+                MontarAnosDosAlvaras();
+                MostrarAlvaras([]);
+                p.Aviso.IsOpen = false;
+                p.Vazio.Definir(Modulo.Alvaras, "A lista de alvarás não foi encontrada",
+                    $"Coloque a planilha \"LISTA DE ALVARÁ…\" em {ListaAlvaras.PastaNoKit}, dentro do kit, e leia a lista de novo.", null, null);
+                p.Vazio.Visibility = Visibility.Visible;
+                p.Lista.Visibility = Visibility.Collapsed;
+                return;
+            }
+            if (!forcar && arquivo == arquivoAlvaras && marca == marcaAlvaras && alvaras.Count > 0) return;
+            p.Anel.IsActive = true;
+            p.TextoContagem.Text = "Lendo a lista…";
             var lidos = await Task.Run(() => ListaAlvaras.Ler(arquivo));
             if (fechada) return;
             alvaras = lidos;
@@ -307,18 +309,29 @@ public sealed partial class MainWindow
             marcaAlvaras = marca;
             MontarAnosDosAlvaras();
             p.Aviso.IsOpen = false;
-            FiltrarAlvaras();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException or FormatException or OverflowException)
         {
-            RegistroErros.Gravar("alvaras.ler", e);
-            AvisarAlvaras(InfoBarSeverity.Error, "A lista de alvarás não pôde ser lida", e.Message);
+            if (fechada) return;
+            RegistroErros.Gravar(arquivo is null ? "alvaras.localizar" : "alvaras.ler", e);
+            var mensagem = Erro(e);
+            if (arquivoAlvaras is null)
+            {
+                MontarAnosDosAlvaras();
+                p.Vazio.Definir(Modulo.Alvaras, "Lista indisponível", "Confira a planilha no kit e use “Ler a lista de novo”.", null, null);
+                p.Vazio.Visibility = Visibility.Visible;
+                p.Lista.Visibility = Visibility.Collapsed;
+            }
+            else mensagem += " A consulta mantém a última lista carregada.";
+            AvisarAlvaras(InfoBarSeverity.Error, "A lista de alvarás não pôde ser lida", mensagem);
         }
         finally
         {
             lendoAlvaras = false;
-            p.Anel.IsActive = false;
+            if (!fechada) p.Anel.IsActive = false;
         }
+        // O filtro ignora a lista vazia enquanto a leitura está em curso.
+        FiltrarAlvaras();
     }
 
     void MontarAnosDosAlvaras()
@@ -376,7 +389,9 @@ public sealed partial class MainWindow
         if (arquivoAlvaras is null) return;
         if (linhas.Count == 0)
         {
-            if (filtroPdf is 1 or 2 && indiceAlfresco is null)
+            if (alvaras.Count == 0)
+                p.Vazio.Definir(Modulo.Alvaras, "Lista sem registros", "Confira as abas de ano e os cabeçalhos da planilha de alvarás.", null, null);
+            else if (filtroPdf is 1 or 2 && indiceAlfresco is null)
                 p.Vazio.Definir(Modulo.Alvaras, "Nenhum resultado confirmado", "Consulte os documentos do GED ou releia o índice do Alfresco.", null, null);
             else
                 p.Vazio.Definir(Modulo.Alvaras, "Nenhum processo encontrado", "Confira o número do processo, o requerente ou os filtros da consulta.", null, null);
@@ -436,8 +451,9 @@ public sealed partial class MainWindow
                         if (complemento is null && raizDoIndiceAlfresco is { } raiz)
                             complemento = await Task.Run(() => ComplementoImovelAlfresco.Carregar(raiz));
                         var leitura = await Task.Run(() => TextoPdfAlvara.LerAsync(arquivo, relativo));
-                        cache[relativo] = await Task.Run(() => complemento?.Extrair(relativo, leitura.Texto) ?? DadosImovelAlfresco.Extrair(leitura.Texto));
-                        pistas.Add(cache[relativo]);
+                        var dados = await Task.Run(() => complemento?.Extrair(relativo, leitura.Texto) ?? DadosImovelAlfresco.Extrair(leitura.Texto));
+                        if (!leitura.Incompleto) cache[relativo] = dados;
+                        pistas.Add(dados);
                         incompletos |= leitura.Incompleto;
                     }
                     catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -577,14 +593,16 @@ public sealed partial class MainWindow
             candidatos = registros.Where(r => Pesquisa.Corresponde(SemLetrasDobradas(Rua(r.Campo("logradouro") ?? "")), Condicao.Igual, variante)).ToList();
         }
         var segundo = partes.ElementAtOrDefault(1) ?? "";
-        bool segundoEhBairro = segundo.StartsWith("Bairro ", StringComparison.OrdinalIgnoreCase);
-        if (!segundoEhBairro && segundo.Length > 0)
+        // A planilha também traz “Rua, Bairro” e “Rua, S/N, Bairro”. Sem número
+        // confirmado, a escolha do imóvel permanece com quem consulta o mapa.
+        var numero = Regex.Match(segundo, @"^(?:n\.?[º°o.]?\s*)?(?<numero>\d+[a-z]?)$", RegexOptions.IgnoreCase);
+        var semNumero = Regex.IsMatch(segundo, @"^(?:s\.?\s*/?\s*n\.?|sem\s+n[úu]mero)$", RegexOptions.IgnoreCase);
+        if (numero.Success)
         {
-            var numero = Regex.Replace(segundo, @"^n[º°o.]?\s*", "", RegexOptions.IgnoreCase);
-            exato = ruaExata && Regex.IsMatch(numero, @"^\d+[A-Za-z]?$");
-            candidatos = candidatos.Where(r => Pesquisa.Corresponde(r.Campo("n_metrico"), Condicao.Igual, numero)).ToList();
+            exato = ruaExata;
+            candidatos = candidatos.Where(r => Pesquisa.Corresponde(r.Campo("n_metrico"), Condicao.Igual, numero.Groups["numero"].Value)).ToList();
         }
-        var bairro = segundoEhBairro ? segundo : partes.ElementAtOrDefault(2);
+        var bairro = numero.Success || semNumero || segundo.Length == 0 ? partes.ElementAtOrDefault(2) : segundo;
         if (!string.IsNullOrWhiteSpace(bairro))
         {
             bairro = Regex.Replace(bairro, @"^bairro\s+", "", RegexOptions.IgnoreCase);
@@ -596,6 +614,7 @@ public sealed partial class MainWindow
     void AvisarAlvaras(InfoBarSeverity severidade, string titulo, string mensagem)
     {
         var aviso = Al.Aviso;
+        aviso.ActionButton = null;
         aviso.Severity = severidade;
         aviso.Title = titulo;
         aviso.Message = mensagem;

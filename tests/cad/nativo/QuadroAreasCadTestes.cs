@@ -36,6 +36,12 @@ public sealed class QuadroAreasCadTestes
     [InlineData("Área do terreno 45 m")]
     [InlineData("Área do terreno 900 cm²")]
     [InlineData("Área do terreno -12,50 m²")]
+    [InlineData("Área total 3 × 150,00 m²")]
+    [InlineData("Área total 1,5 x 80m2")]
+    [InlineData("Área do terreno 50 + 120 m²")]
+    [InlineData("Área do terreno 50-120 m²")]
+    [InlineData("Área do terreno 1.45.50 m²")]
+    [InlineData("Área do terreno 100,5.0 m²")]
     public void NaoAssumeUnidadeErradaOuAmbigua(string texto)
     {
         var normal = ConferenciaAutomaticaCad.Normal(texto);
@@ -43,6 +49,15 @@ public sealed class QuadroAreasCadTestes
         Assert.NotNull(tipo);
         Assert.Null(ConferenciaAutomaticaCad.NumeroDaArea(normal, tipo.Indice));
     }
+
+    [Theory]
+    [InlineData("Área do terreno (m2)", true)]
+    [InlineData("Área do 2º pavimento", true)]
+    [InlineData("Área de projeção 2 × 100 m²", false)]
+    [InlineData("Área do terreno 80 m² ou 120 m²", false)]
+    [InlineData("Área do terreno 15 m", false)]
+    public void BuscaValorNaCelulaVizinhaApenasParaRotuloSemMedida(string texto, bool esperado) =>
+        Assert.Equal(esperado, ConferenciaAutomaticaCad.RotuloSemMedida(ConferenciaAutomaticaCad.Normal(texto)));
 
     [Fact]
     public void TaxaSemPorcentagemNaoEntraComoValorDeclarado()
@@ -59,5 +74,6 @@ public sealed class QuadroAreasCadTestes
         Assert.Equal(0.5, Ler("T.O. = 0,5 %"));
         Assert.Equal(45, Ler("T.O. = 45"));
         Assert.Equal(0.8, Ler("C.A. = 0,8"));
+        Assert.Null(Ler("C.A. = 80%"));
     }
 }

@@ -25,7 +25,7 @@ public sealed partial class MainWindow
 
     /// <summary>O que a página informa a cada mudança (mensagem <c>estado</c>): é o que habilita, liga e rotula os comandos da faixa.</summary>
     readonly record struct EstadoCad(bool Documento, bool Ocupado, bool Principal, bool Revisao, bool Pan, string? Desenho,
-        string Layout, string[] Layouts, int Selecao, bool Editavel, bool Movel);
+        string Layout, string[] Layouts, int Selecao, bool Editavel, bool Movel, bool AreaVazia = false);
 
     readonly TaskCompletionSource paginaCadPronta = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly CancellationTokenSource vidaCad = new();
@@ -100,7 +100,7 @@ public sealed partial class MainWindow
                 ComandosApp.CadSalvar or ComandosApp.CadFechar or ComandosApp.CadRevisoes => (true, ""),
                 ComandosApp.CadLayout => (e.Layouts.Length > 0, "O desenho não tem layouts."),
                 ComandosApp.CadVerRevisao => (e.Revisao, "Carregue antes a revisão de referência em Conferências › Revisões."),
-                ComandosApp.CadLimparSelecao => (e.Selecao > 0, "Nada selecionado."),
+                ComandosApp.CadLimparSelecao => (e.Selecao > 0 || e.AreaVazia, "Nada selecionado."),
                 // Editar, mover, desenhar e a IA valem só no desenho atual; as conferências voltam a ele sozinhas.
                 _ when !e.Principal && (c.Id is ComandosApp.CadEditarTexto or ComandosApp.CadMoverEntidade or ComandosApp.CadTerra || DesenhosCad.Contains(c.Id))
                     => (false, "Volte ao desenho atual (Página Inicial › Ver revisão)."),
@@ -193,7 +193,7 @@ public sealed partial class MainWindow
             {
                 if (fechada) return;
                 cadPronto = false;
-                estadoCad = estadoCad with { Documento = false, Ocupado = false, Pan = false, Desenho = null, Selecao = 0, Editavel = false, Movel = false };
+                estadoCad = estadoCad with { Documento = false, Ocupado = false, Pan = false, Desenho = null, Selecao = 0, Editavel = false, Movel = false, AreaVazia = false };
                 AtualizarTelaCad();
                 try { remetente.Reload(); } catch (Exception ex) { RegistroErros.Gravar("cad", ex); }
             };
@@ -218,7 +218,7 @@ public sealed partial class MainWindow
             : Array.Empty<string>();
         var selecao = m.TryGetProperty("selecao", out var n) && n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var q) ? q : 0;
         estadoCad = new(Sim(m, "documento"), Sim(m, "ocupado"), Sim(m, "principal"), Sim(m, "revisao"), Sim(m, "pan"), Texto(m, "desenho"),
-            Texto(m, "layout") ?? "", layouts, selecao, Sim(m, "editavel"), Sim(m, "movel"));
+            Texto(m, "layout") ?? "", layouts, selecao, Sim(m, "editavel"), Sim(m, "movel"), Sim(m, "areaVazia"));
         AplicarEstadoEdicaoCad(m);
         AtualizarTelaCad();
     }

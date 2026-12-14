@@ -166,6 +166,10 @@ public sealed class AreaAnaliseLocalTestes
         GravarDados([dado]);
         var fonte = Assert.Single(Painel().Evidencias);
         Assert.Equal(("to", "area_projecao", "DOC-04", 2, "400 m²"), (fonte.Indice, fonte.Parcela, fonte.Peca, fonte.Pagina, fonte.Valor));
+        GravarDados([dado with { valor = "400 m²" }]);
+        var comUnidade = Painel();
+        Assert.Equal("400 m²", Assert.Single(comUnidade.Declaracoes).Valor);
+        Assert.Equal(fonte, Assert.Single(comUnidade.Evidencias));
         using (var pdf = area.AbrirEvidencia(fonte, false)) Assert.Equal(File.ReadAllBytes(original), LerTudo(pdf));
         using (var png = area.AbrirEvidencia(fonte, true)) Assert.Equal(File.ReadAllBytes(imagem), LerTudo(png));
         using (var legado = area.AbrirEvidencia(fonte with { Arquivo = "" }, false)) Assert.Equal(File.ReadAllBytes(original), LerTudo(legado));

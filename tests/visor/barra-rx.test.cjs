@@ -104,7 +104,15 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         assert.deepEqual(await executar(p,"atalhos"),estado("","Teste A",false));
         assert.deepEqual(await p.evaluate(()=>acoes),[]);
         await barra.evaluate(b=>b.remove());
+        await quadro(p);
+        assert.deepEqual(await executar(p,"atalhos"),estado("","Teste A",false));
+        assert.ok(await barra.isHidden());
+        assert.deepEqual(await p.evaluate(()=>acoes),[]);
         await p.evaluate(()=>ativar(true));
+        await barra.evaluate(b=>b.remove());
+        await quadro(p);
+        assert.deepEqual(await executar(p,"atendente"),estado("atendente"));
+        assert.deepEqual(await executar(p,"fechar"),estado());
         assert.ok(await barra.isHidden());
         for(let i=0;i<3;i++){
             assert.deepEqual(await executar(p,"estado"),estado());
@@ -178,6 +186,95 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         for(let i=0;i<5;i++)assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
         assert.deepEqual(await p.evaluate(()=>avisos),Array(3).fill("pmvni-rx-alterado"));
         assert.ok(!(await p.evaluate(()=>acoes)).includes("indevida"));
+    });
+    async function prepararConversa(texto) {
+        const p=await pagina();
+        await montar(p);
+        await p.evaluate(texto=>{
+            const rodape=document.querySelector("footer");
+            const principal=document.createElement("div");
+            principal.id="main";
+            principal.innerHTML='<header><span title="Alfa">Alfa</span></header>';
+            document.body.append(principal);
+            principal.append(rodape);
+            rodape.querySelector("[contenteditable]").innerText=texto;
+            rodape.insertAdjacentHTML("beforeend",'<button aria-label="Enviar">Alfa</button>');
+            window.cliques=[];
+            document.addEventListener("click",e=>{
+                if(e.target.matches('[aria-label="Enviar"]'))
+                    cliques.push([e.target.textContent,document.querySelector("[contenteditable]").innerText]);
+            });
+        },texto);
+        return p;
+    }
+    await t.test("conserva a citação da assinatura no corpo da mensagem e assina só no fim",async()=>{
+        const texto="Digite Atendimento: Teste A | Prefeitura para buscar.";
+        const p=await prepararConversa(texto);
+        await p.locator("[contenteditable]").press("Enter");
+        await p.waitForFunction(()=>cliques.length>0);
+        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",texto+"\nAtendimento: Teste A |"]]);
+        await p.close();
+    });
+    await t.test("preserva parágrafos e evita o envio duplicado enquanto prepara a assinatura",async()=>{
+        const p=await prepararConversa("Proposta");
+        await p.locator("[contenteditable]").evaluate(el=>{
+            el.innerHTML='<p dir="auto"><strong>Proposta</strong></p>';
+            const botao=document.querySelector('footer button');
+            botao.click();
+            botao.click();
+        });
+        await p.waitForFunction(()=>cliques.length>0);
+        const cliques=await p.evaluate(()=>window.cliques);
+        assert.equal(cliques.length,1);
+        assert.match(cliques[0][1],/^Proposta\n{1,2}Atendimento: Teste A \|$/);
+        assert.equal(await p.locator("[contenteditable] strong").first().innerText(),"Proposta");
+        await p.close();
+    });
+    await t.test("mantém um atalho exato e não duplica o sufixo em uma nova tentativa",async()=>{
+        for(const texto of ["Não inserir","Resposta\nAtendimento: Teste A |"]){
+            const p=await prepararConversa(texto);
+            await p.locator("[contenteditable]").press("Enter");
+            await p.waitForFunction(()=>cliques.length>0);
+            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa",texto]]);
+            await p.close();
+        }
+    });
+    await t.test("não aciona Enviar de outro painel ou Enviar áudio ao faltar o botão da mensagem",async()=>{
+        const p=await prepararConversa("Mensagem");
+        await p.evaluate(()=>{
+            const botao=document.querySelector('footer button');
+            document.body.append(botao);
+            const audio=document.createElement("button");
+            audio.setAttribute("aria-label","Enviar áudio");
+            audio.textContent="Áudio";
+            audio.addEventListener("click",()=>cliques.push("áudio"));
+            document.querySelector("footer").append(audio);
+        });
+        await p.locator("[contenteditable]").press("Enter");
+        await p.waitForFunction(()=>cliques.length>0 || document.querySelector("#rxwa-toast[data-kind=error]"));
+        assert.deepEqual(await p.evaluate(()=>cliques),[]);
+        await p.close();
+    });
+    await t.test("interrompe o envio se a conversa mudar durante o preparo da assinatura",async()=>{
+        for(const trocarCaixa of [false,true]){
+            const p=await prepararConversa("Mensagem de Alfa");
+            await p.evaluate(trocar=>{
+                document.querySelector("[contenteditable]").addEventListener("input",()=>{
+                    setTimeout(()=>{
+                        const principal=document.querySelector("#main");
+                        if(trocar) principal.innerHTML=principal.innerHTML;
+                        principal.querySelector("header").innerHTML='<span title="Beta">Beta</span>';
+                        principal.querySelector("button").textContent="Beta";
+                        principal.querySelector("[contenteditable]").innerText="Rascunho de Beta";
+                    },180);
+                },{once:true});
+            },trocarCaixa);
+            await p.locator("[contenteditable]").press("Enter");
+            await p.waitForFunction(()=>cliques.length>0 || document.querySelector("#rxwa-toast[data-kind=error]"));
+            assert.deepEqual(await p.evaluate(()=>cliques),[]);
+            assert.equal(await p.locator("[contenteditable]").innerText(),"Rascunho de Beta");
+            await p.close();
+        }
     });
     assert.deepEqual(erros,[]);
 });

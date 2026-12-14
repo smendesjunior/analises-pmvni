@@ -77,14 +77,25 @@ public static class ModelosInstalados
     /// <summary>Os slugs de uma resposta no formato do catálogo do Codex (objeto com <c>models</c> ou lista).</summary>
     internal static IReadOnlyList<string> Slugs(string json)
     {
-        try
+        // O CLI pode escrever avisos como "[WARN] ..." antes do catálogo, que pode ocupar várias linhas.
+        var posicao = 0;
+        while (posicao < json.Length)
         {
-            var inicio = json.IndexOfAny(['{', '[']);
+            var inicio = json.IndexOfAny(['{', '['], posicao);
             if (inicio < 0) return [];
-            using var doc = JsonDocument.Parse(json[inicio..]);
-            return Slugs(doc.RootElement);
+            try
+            {
+                using var doc = JsonDocument.Parse(json.AsMemory(inicio));
+                return Slugs(doc.RootElement);
+            }
+            catch (JsonException)
+            {
+                var fimDaLinha = json.IndexOf('\n', inicio);
+                if (fimDaLinha < 0) return [];
+                posicao = fimDaLinha + 1;
+            }
         }
-        catch (JsonException) { return []; }
+        return [];
     }
 
     static IReadOnlyList<string> Slugs(JsonElement raiz)

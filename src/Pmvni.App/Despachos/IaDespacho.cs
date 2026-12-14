@@ -264,7 +264,7 @@ internal static class IaDespacho
         foreach (var a in comando.Argumentos) si.ArgumentList.Add(a);
         if (comando.Codex)
         {
-            var (codigo, catalogo) = await Pmvni.Agentes.ExecucaoProcesso.RodarAsync(comando.Programa,
+            var (codigo, catalogo, _) = await Pmvni.Agentes.ExecucaoProcesso.RodarSeparadoAsync(comando.Programa,
                 ["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"], dir,
                 env => opcoes?.Ambiente?.Invoke(env), TimeSpan.FromSeconds(20), ct);
             if (codigo != 0) throw new InvalidOperationException("O Codex não conseguiu listar os servidores MCP para esta consulta.");

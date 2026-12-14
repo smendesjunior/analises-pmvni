@@ -53,7 +53,7 @@ public static class RegrasAtualizacao
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? build = Texto(r, "Build"), sha = Texto(r, "Sha256");
-            if (build is null || sha is null || !r.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var tamanho)) return null;
+            if (build is null || !CompilacaoValida(build) || sha is null || !r.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var tamanho)) return null;
             ComponentesDaEntrega? componentes = null;
             if (r.TryGetProperty("Components", out var c))
             {

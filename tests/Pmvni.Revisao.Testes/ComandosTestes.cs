@@ -305,6 +305,42 @@ public class ComandosTestes
     }
 
     [Fact]
+    public void excluir_em_lote_limpa_referencia_uma_vez_e_desfaz_todo_o_lote()
+    {
+        var s = Sessao(Importar("curto"));
+        var id1 = Id(s, 1);
+        var id2 = Id(s, 2);
+        var id3 = Id(s, 3);
+        s.Aplicar(new DefinirCampo(id1, "referencia", "Prancha A. Item 02. Item 03."));
+        var antes = Bytes(s.Projeto);
+
+        var registro = s.Aplicar(new Lote(id1, [new Excluir(id2), new Excluir(id3)], "Exclusões"))!;
+        Assert.Equal("Prancha A.", DadosEfetivos.TextoEfetivo(s.Projeto, s.Projeto.Item(id1)!, "referencia"));
+        Assert.Equal(3, Motor.ResumoDoLote(registro.Depois).Passos);
+        s.Desfazer();
+        Assert.Equal(antes, Bytes(s.Projeto));
+        s.Refazer();
+        Assert.Equal("Prancha A.", DadosEfetivos.TextoEfetivo(s.Projeto, s.Projeto.Item(id1)!, "referencia"));
+    }
+
+    [Fact]
+    public void excluir_unica_referencia_indica_o_item_antes_da_renumeracao_sem_alterar_o_relatorio()
+    {
+        var s = Sessao(Importar("curto"));
+        var id1 = Id(s, 1);
+        var id3 = Id(s, 3);
+        s.Aplicar(new DefinirCampo(id3, "referencia", "Item 01."));
+        var antes = Bytes(s.Projeto);
+        var registros = s.HistoricoCompleto.Count;
+
+        var erro = Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new Excluir(id1)));
+
+        Assert.Contains("Referência do ITEM 03", erro.Message);
+        Assert.Equal(antes, Bytes(s.Projeto));
+        Assert.Equal(registros, s.HistoricoCompleto.Count);
+    }
+
+    [Fact]
     public void excluir_o_ultimo_incluido_e_recusado()
     {
         var s = Sessao(Importar("curto"));

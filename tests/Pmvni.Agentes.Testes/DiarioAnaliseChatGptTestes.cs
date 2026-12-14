@@ -13,6 +13,24 @@ public sealed class DiarioAnaliseChatGptTestes
             .Select(l => JsonSerializer.Deserialize<EventoDoPlugin>(l)!).ToList();
 
     [Fact]
+    public void Diario_mascara_o_valor_completo_do_cabecalho_em_texto_json_e_diagnosticos()
+    {
+        using var t = Ambiente.PastaDeTeste("diario-mascara");
+        using (var diario = new DiarioAnaliseChatGpt(t, "0001-2099", _ => { }))
+        {
+            diario.Linha("Authorization: Bearer VALOR_TESTE_1", true);
+            diario.Linha("""{"type":"item.completed","item":{"command":"Authorization: Bearer VALOR_TESTE_2"},"Authorization":"Basic VALOR_TESTE_3"}""", false);
+            diario.Registrar("diagnostico", "Authorization: Basic VALOR_TESTE_4", "api_key=VALOR_TESTE_5");
+        }
+        var log = Ler(t);
+        Assert.Equal(3, log.Count);
+        Assert.All(log, evento => Assert.DoesNotContain("VALOR_TESTE", evento.Titulo + evento.Detalhe));
+        Assert.Equal("Authorization: Bearer ***", log[0].Detalhe);
+        Assert.Equal("Basic ***", JsonNode.Parse(log[1].Detalhe)!["Authorization"]!.ToString());
+        Assert.Equal("api_key=***", log[2].Detalhe);
+    }
+
+    [Fact]
     public void detalhe_longo_e_cortado_e_o_evento_em_json_continua_valido()
     {
         Assert.Equal("curto", DiarioAnaliseChatGpt.DetalheLimitado("curto"));

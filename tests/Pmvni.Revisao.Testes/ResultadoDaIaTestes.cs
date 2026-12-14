@@ -27,6 +27,71 @@ public class ResultadoDaIaTestes
 
     static string Efetivo(Projeto p, string id, string campo) => DadosEfetivos.TextoEfetivo(p, DaIa(p, id), campo)!;
 
+    static ItemRevisao Item(string id, string origem, string texto) => new()
+    {
+        Id = id,
+        Outros = new JsonObject { ["id"] = origem },
+        Campos = { ["verificacao"] = new CampoTexto { Original = texto } },
+    };
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public void ReauditoriaIgnoraIdentificadorAmbiguoEmQualquerDosRelatorios(bool duplicadoNoAberto, int semPar)
+    {
+        var aberto = new Projeto { Itens = [Item("a", "x", "Anterior."), Item("b", "y", "Original.")] };
+        var novo = new Projeto { Itens = [Item("c", "x", "Indeterminado."), Item("d", "y", "Novo.")] };
+        (duplicadoNoAberto ? aberto : novo).Itens.Add(Item("e", "x", "Duplicado."));
+
+        var mescla = ResultadoDaIa.Mesclar(aberto, novo);
+
+        Assert.Equal(semPar, mescla.SemCorrespondencia);
+        Assert.Equal(1, mescla.Alterados);
+        var comando = Assert.Single(Assert.IsType<Lote>(mescla.Lote).Comandos);
+        Assert.Equal(new DefinirCampo("b", "verificacao", "Novo."), comando);
+    }
+
+    [Fact]
+    public void ReauditoriaNaoTransfereTokenSemAlvoMesmoQuandoFiltrada()
+    {
+        var aberto = new Projeto { Itens = [Item("a", "x", "Anterior.")] };
+        var novo = new Projeto { Itens = [Item("b", "x", "Ver item {{ref:c:2}}."), Item("c", "y", "Outro.")] };
+
+        var mescla = ResultadoDaIa.Mesclar(aberto, novo, ["x"]);
+
+        Assert.Null(mescla.Lote);
+        Assert.Equal(1, mescla.SemCorrespondencia);
+        aberto.Itens.Add(Item("d", "y", "Outro."));
+        var resolvida = ResultadoDaIa.Mesclar(aberto, novo, ["x"]);
+        Assert.Equal(0, resolvida.SemCorrespondencia);
+        var comando = Assert.Single(Assert.IsType<Lote>(resolvida.Lote).Comandos);
+        Assert.Equal(new DefinirCampo("a", "verificacao", "Ver item 02."), comando);
+    }
+
+    [Fact]
+    public void ReauditoriaContaCadaLinhaSemParPorTabelaNosDoisSentidos()
+    {
+        static Projeto Tabelas(int indices, int ambientes)
+        {
+            static JsonArray Linhas(int n) => new(Enumerable.Range(0, n).Select(_ => new JsonObject()).ToArray());
+            return new Projeto
+            {
+                Documento = new JsonObject
+                {
+                    ["indices"] = new JsonObject { ["linhas"] = Linhas(indices) },
+                    ["iluminacao"] = new JsonObject { ["ambientes"] = Linhas(ambientes) },
+                }
+            };
+        }
+
+        var aberto = Tabelas(3, 1);
+        var novo = Tabelas(1, 3);
+        var mescla = ResultadoDaIa.MesclarTabelas(aberto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        Assert.Null(mescla.Lote);
+        Assert.Equal(4, mescla.SemCorrespondencia);
+        Assert.Equal(2, ResultadoDaIa.MesclarTabelas(aberto, novo, [TabelasRevisao.Indices]).SemCorrespondencia);
+    }
+
     [Fact]
     public void reauditoria_muda_so_o_que_o_analista_nao_revisou_num_so_desfazer()
     {

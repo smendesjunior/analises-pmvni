@@ -172,9 +172,10 @@ public sealed class ConsumoSessaoCodex(string codexHome)
             if (cotas is { } limites && ProgressoLocal.Texto(limites, "limit_id") is { } limite && limite != "codex") cotas = null;
             var conta = UsoDasIas.Identificador(cotas, "account_id") ?? leitura.ContaDireta;
             // A conta do criador de uma conversa do LB pode diferir da conta que atendeu cada pedido.
-            var cincoHoras = UsoDasIas.Objeto(cotas, "primary");
-            var semanal = UsoDasIas.Objeto(cotas, "secondary");
-            if (cincoHoras.HasValue || semanal.HasValue)
+            var cincoHoras = UsoDasIas.JanelaDeCota(cotas, 300);
+            var semanal = UsoDasIas.JanelaDeCota(cotas, 10080);
+            if (cincoHoras.HasValue || semanal.HasValue || UsoDasIas.Objeto(cotas, "primary").HasValue
+                || UsoDasIas.Objeto(cotas, "secondary").HasValue)
             {
                 leitura.ContaIndeterminada |= conta is null || leitura.ContaMedida is not null && leitura.ContaMedida != conta;
                 leitura.ContaMedida = conta;

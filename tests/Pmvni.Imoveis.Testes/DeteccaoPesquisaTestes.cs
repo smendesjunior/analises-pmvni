@@ -77,6 +77,29 @@ public class DeteccaoPesquisaTestes
     static RegistroCadastro R(long l, params (string K, string? V)[] c) =>
         new(l, c.ToDictionary(x => x.K, x => x.V, StringComparer.OrdinalIgnoreCase));
 
+    [Theory]
+    [InlineData("inscricao_municipal", "01011180077001")]
+    [InlineData("inscricao_municipal", "01.01.118.0077.001")]
+    [InlineData("inscricao_municipal_anterior", "01011180077001")]
+    public void inscricao_com_mascara_na_base_e_normalizada_apenas_na_pesquisa_automatica(string campo, string valor)
+    {
+        var registro = R(1, (campo, "01.01.118.0077.001"));
+        var resultado = Pesquisa.Aplicar([registro], Campos, new Consulta(DeteccaoPesquisa.Automatico, Condicao.Igual, valor));
+        Assert.Same(registro, Assert.Single(resultado.Itens));
+        Assert.Empty(Pesquisa.Aplicar([registro], Campos, new Consulta(campo, Condicao.Igual, "01011180077001")).Itens);
+    }
+
+    [Theory]
+    [InlineData(Condicao.Diferente)]
+    [InlineData(Condicao.NaoContem)]
+    public void exclusao_que_esvazia_o_resultado_nao_reintroduz_o_bairro_por_outro_campo(Condicao condicao)
+    {
+        var registro = R(1, ("bairro", "CENTRO"), ("nome_do_contribuinte", "JOÃO"));
+        var resultado = Pesquisa.Aplicar([registro], Campos, new Consulta(DeteccaoPesquisa.Automatico, condicao, "centro"));
+        Assert.Empty(resultado.Itens);
+        Assert.Equal("Buscando por Bairro", resultado.Deteccao);
+    }
+
     [Fact]
     public void pesquisa_automatica_filtra_pelos_campos_detectados_e_cai_na_reserva()
     {

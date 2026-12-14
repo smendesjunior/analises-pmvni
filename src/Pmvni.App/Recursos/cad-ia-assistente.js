@@ -358,9 +358,10 @@
     conversa = [], // [{pergunta, resposta}] para o histórico curto da função 6
     escopoDaConversa = null,
     atual = null, // o último apontamento com que o analista mexeu (os comandos da faixa agem nele)
-    envio = null, // o diálogo de envio aberto: {destino, apontamento, imagem, editado, sugestao, enviando}
+    envio = null, // o diálogo de envio aberto: {destino, imagem, editado, sugestao, pedido}
     plano = null, // {operacoes, formas, layout, aplicando}
     aqui = null, // o ponto "aqui" do comando por frase
+    layoutDoPonto = null,
     marcando = false,
     resumo = null; // {dados, texto, ia}
 
@@ -537,6 +538,9 @@
         if (envio) envio.editado = true;
       };
     dialogo = novoElemento("dialog", { id: "iaEnviar" }, formEnvio);
+    dialogo.oncancel = e => {
+      if (envio?.pedido) e.preventDefault();
+    };
     dialogo.onclose = () => {
       if (consulta?.tipo === "redigir") cancelarConsulta();
       envio = null;
@@ -584,7 +588,18 @@
     return { ids, layout, areaVazia, misto: ids.length !== selecionadas.length, chave: JSON.stringify([source, layout, areaVazia, selecionadas.map(e => e.id).sort()]) };
   }
   function atualizarEscopo() {
-    if (!api || !painel || painel.hidden) return;
+    if (!api || !painel) return;
+    const vista = st();
+    if ((marcando || aqui) && (vista.source !== "main" || vista.layout !== layoutDoPonto)) {
+      aqui = null;
+      marcando = false;
+      atualizarMarcacao();
+      api.draw();
+    } else if (marcando && aba !== "comando") {
+      marcando = false;
+      atualizarMarcacao();
+    }
+    if (painel.hidden) return;
     const { ids, layout, misto, areaVazia, chave } = escopoAtual();
     el.escopo.hidden = aba === "alteracoes" || (aba === "comando" && !areaVazia && !misto);
     el.usarLayout.hidden = !areaVazia || aba === "alteracoes";
@@ -762,14 +777,14 @@
     }
     if (documento !== api.docs.main || dialogo.open || ocupadoComIa()) return;
     const relatorio = destino === "relatorio";
-    envio = { destino, imagem, editado: false, sugestao: null, enviando: false, situacao: fonte.apontamento?.situacao || "review", layout: st().layout, desenho };
+    envio = { destino, imagem, editado: false, sugestao: null, pedido: null, situacao: fonte.apontamento?.situacao || "review", layout: st().layout, desenho };
     el.envioTitulo.textContent = relatorio ? "Enviar ao relatório" : "Enviar ao despacho";
     el.envioDestino.textContent = relatorio
       ? "O texto entra como item novo no relatório aberto. Sem relatório aberto, o texto e a figura são copiados."
       : "O texto entra como exigência nova no despacho de correção em edição. Sem despacho em edição, o texto e a figura são copiados.";
     el.campoTitulo.hidden = el.campoVerificacao.hidden = !relatorio;
     el.confirmar.textContent = relatorio ? "Enviar ao relatório" : "Enviar ao despacho";
-    el.confirmar.disabled = false;
+    bloquearEnvio(false);
     el.usarIa.hidden = true;
     el.blocoFigura.hidden = !imagem;
     el.comFigura.checked = !!imagem;
@@ -811,19 +826,23 @@
       el.envioEstadoTexto.textContent = "Texto redigido por " + envio.ia + ". Reveja antes de enviar." + (m.aviso ? " " + m.aviso : "");
     }
   }
+  function bloquearEnvio(bloqueado) {
+    for (const campo of [el.titulo, el.verificacao, el.exigencia, el.comFigura, el.usarIa, el.confirmar, el.fecharEnvio])
+      campo.disabled = bloqueado;
+  }
   function confirmarEnvio() {
-    if (!envio || envio.enviando) return;
+    if (!envio || envio.pedido) return;
     const relatorio = envio.destino === "relatorio";
     const dados = { titulo: el.titulo.value.trim(), verificacao: el.verificacao.value.trim(), exigencia: el.exigencia.value.trim() };
     if (!dados.exigencia) return el.exigencia.focus();
     if (relatorio && (!dados.titulo || !dados.verificacao)) return (dados.titulo ? el.verificacao : el.titulo).focus();
     if (consulta?.tipo === "redigir") cancelarConsulta();
-    envio.enviando = true;
-    el.confirmar.disabled = true;
+    envio.pedido = ++seq;
+    bloquearEnvio(true);
     el.envioEstadoTexto.textContent = "Enviando…";
     el.envioCancelarIa.hidden = true;
     api.send("assistente.enviar", {
-      pedido: ++seq,
+      pedido: envio.pedido,
       destino: envio.destino,
       ...dados,
       situacao: envio.situacao,
@@ -832,13 +851,13 @@
     });
   }
   function aoEnviado(m) {
-    if (!envio) return api.message(m.mensagem || "");
+    if (!envio?.pedido || m.pedido !== envio.pedido) return;
+    envio.pedido = null;
     if (m.ok) {
       dialogo.close();
       api.message(m.mensagem || "Enviado.");
     } else {
-      envio.enviando = false;
-      el.confirmar.disabled = false;
+      bloquearEnvio(false);
       el.envioEstadoTexto.textContent = m.mensagem || "Não foi possível enviar.";
     }
   }
@@ -968,6 +987,7 @@
   function alternarMarcacao() {
     if (!principal()) return;
     marcando = !marcando;
+    if (marcando) layoutDoPonto = st().layout;
     atualizarMarcacao();
     if (marcando) api.message("Clique no desenho para marcar o ponto “aqui” · Esc cancela");
   }
@@ -1212,7 +1232,7 @@
     if (!m.tipo.startsWith("assistente.")) return;
     if (consulta?.escopo) atualizarEscopo();
     const c = consulta;
-    if (m.tipo === "assistente.enviado") return aoEnviado(m);
+    if (m.tipo === "assistente.enviado" || (m.tipo === "assistente.falha" && envio?.pedido === m.pedido)) return aoEnviado(m);
     if (m.tipo === "assistente.planoAplicado") return aoAplicarPlano(m);
     if (m.tipo === "assistente.planoDesfeito") {
       el.plano.replaceChildren(novoElemento("p", { class: m.ok ? "ok" : "review", text: m.mensagem || "" }));
@@ -1253,7 +1273,7 @@
     return publico;
   }
 
-  const publico = { ligar, pintar, acoes, atualizarEscopo, textoModelo, dadosDoApontamento, resumoDasRevisoes, formasDoPlano, clarear };
+  const publico = { ligar, pintar, acoes, atualizarEscopo, get marcando() { return marcando; }, textoModelo, dadosDoApontamento, resumoDasRevisoes, formasDoPlano, clarear };
   if (typeof window !== "undefined") window.CadAssistente = publico;
   if (typeof module !== "undefined" && module.exports) module.exports = publico;
 })();

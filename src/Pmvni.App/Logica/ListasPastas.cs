@@ -165,7 +165,8 @@ public static class ListasPastas
     /// primeiro; Requerente: A–Z sem acento (nome fora do padrão usa o nome da pasta). Empates mantêm a ordem de entrada.</summary>
     public static IReadOnlyList<LinhaProcesso> FiltrarProcessos(IEnumerable<LinhaProcesso> todos, string termo, int? ano, OrdemProcessos ordem)
     {
-        var lista = todos.Where(l => (ano is null || l.Processo.Ano == ano) && Revisao.Processos.Filtrar(l.Processo, termo));
+        var atende = Revisao.Processos.CriarFiltro(termo);
+        var lista = todos.Where(l => (ano is null || l.Processo.Ano == ano) && atende(l.Processo));
         return ordem switch
         {
             OrdemProcessos.Data => lista.OrderByDescending(l => l.AlteradoUtc).ToList(),
@@ -229,7 +230,7 @@ public static class ListasPastas
         var posicao = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < ordemProcessos.Count; i++) posicao.TryAdd(ordemProcessos[i].Pasta, i);
         int Posicao(Despacho d) => d.Processo is { } p && posicao.TryGetValue(p.Pasta, out var i) ? i : int.MaxValue;
-        var grupos = lista.GroupBy(d => d.Processo?.Pasta ?? "").Select(g => (Chave: Posicao(g.First()), Itens: g.ToList()));
+        var grupos = lista.GroupBy(d => d.Processo?.Pasta ?? "", StringComparer.OrdinalIgnoreCase).Select(g => (Chave: Posicao(g.First()), Itens: g.ToList()));
         grupos = recentesPrimeiro ? grupos.OrderBy(g => g.Chave) : grupos.OrderByDescending(g => g.Chave);
         return grupos
             .Select(g => new GrupoDespachos(TituloDoProcesso(g.Itens[0].Processo), Ordenar(g.Itens).Select(d => new LinhaDespacho(d)).ToList()))
@@ -287,7 +288,7 @@ public static class ListasPastas
     public static string PastaRelativa(string pastaDoProcesso, string caminho)
     {
         var relativo = Path.GetRelativePath(pastaDoProcesso, caminho);
-        if (Path.IsPathRooted(relativo) || relativo.StartsWith("..", StringComparison.Ordinal)) return "";
+        if (Path.IsPathRooted(relativo) || relativo == ".." || relativo.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return "";
         return Path.GetDirectoryName(relativo) ?? "";
     }
 

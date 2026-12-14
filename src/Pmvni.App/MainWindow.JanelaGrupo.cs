@@ -47,28 +47,10 @@ public sealed partial class MainWindow
 
     internal bool JanelaGrupoAberta => R.JanelaGrupo.Visibility == Visibility.Visible;
 
-    /// <summary>A largura da lista de seções antes de o app a estreitar (null = não estreitou): volta quando a janela fica larga de novo.</summary>
-    double? larguraNavegacaoAntes;
-
-    /// <summary>Auditoria de interface (2026-11-17): em janelas estreitas (notebook 1366 px) a lista de seções estreita (no máximo 30% da
-    /// janela) e volta à largura de antes quando a janela fica larga. A janela do grupo continua dentro da área das folhas.</summary>
+    /// <summary>A alça controla a largura da lista de seções. A janela do grupo continua dentro da área das folhas.</summary>
     void AjustarPropriedadesALargura()
     {
-        var largura = Raiz.ActualWidth;
-        if (largura <= 0) return;
-        var estreita = largura < 1400;
-        var teto = Math.Max(280, Math.Round(largura * 0.3));
-        if (estreita && R.PainelNavegacao.Width > teto)
-        {
-            larguraNavegacaoAntes ??= R.PainelNavegacao.Width;
-            R.PainelNavegacao.Width = teto;
-        }
-        else if (!estreita && larguraNavegacaoAntes is { } antes)
-        {
-            R.PainelNavegacao.Width = antes;
-            larguraNavegacaoAntes = null;
-        }
-        if (JanelaGrupoAberta) PosicionarJanelaGrupo();
+        if (Raiz.ActualWidth > 0 && JanelaGrupoAberta) PosicionarJanelaGrupo();
     }
 
     // ---------- a janela flutuante do grupo (28/11/2026, docs/esbocos-janela) ----------
@@ -149,17 +131,25 @@ public sealed partial class MainWindow
         grupoMudouNaAtualizacao = true;
         if (grupoNaJanela is { } antigo && pendentes.Quantidade > 0)
         {
+            // As versões geradas existem só enquanto a janela do mapa está montada.
+            // Não prometa restaurar um número de versão que já não terá um desenho.
+            if (antigo == MapaDoRelatorio.Linha && pendentes.Pendente(VersoesDoMapa.Campo))
+            {
+                pendentes.Validado(VersoesDoMapa.Campo);
+                MostrarMensagem(InfoBarSeverity.Warning, "Prévia do mapa encerrada", "A versão não validada saiu da janela. O mapa do relatório foi mantido.");
+            }
             var guardadas = pendentes.Guardar(antigo);
             if (guardadas > 0)
                 MostrarMensagem(InfoBarSeverity.Informational, "Edições não validadas guardadas",
                     (guardadas == 1 ? "1 edição não validada de " : guardadas + " edições não validadas de ") + NomeDoGrupo(antigo)
-                    + " ficou guardada e volta quando o grupo for selecionado de novo. Valide no ✓ ou descarte com Esc.");
+                    + (guardadas == 1 ? " ficou guardada e volta" : " ficaram guardadas e voltam")
+                    + " quando o grupo for selecionado de novo. Valide no ✓ ou descarte com Esc.");
         }
         pendentes.Limpar();
         grupoNaJanela = id;
     }
 
-    /// <summary>Depois de montar o grupo: as pendências guardadas dele voltam (comparadas com o gravado de agora).</summary>
+    /// <summary>Antes de preencher os controles, retoma as pendências e compara com o que está gravado agora.</summary>
     void RetomarPendenciasGuardadas(string id, Func<string, string> gravado)
     {
         if (pendentes.Guardadas(id) == 0) return;
@@ -171,6 +161,11 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Edições não validadas de volta",
                 (voltaram == 1 ? "1 edição não validada voltou" : voltaram + " edições não validadas voltaram") + " para as caixas de " + NomeDoGrupo(id) + ". Valide no ✓ ou descarte com Esc.");
     }
+
+    // Contas e esquadrias são preenchidas antes das caixas de texto comuns.
+    void RetomarPendenciasDaTabela(Projeto p, string linha) =>
+        RetomarPendenciasGuardadas(linha, c => c == VereditoDaLinha.Campo
+            ? VereditoGravado(p, linha) : TabelasRevisao.TextoEfetivo(p, linha, c) ?? "");
 
     string NomeDoGrupo(string id) =>
         id == TabelasRevisao.ProtocoloCapa ? "capa" : id == MapaDoRelatorio.Linha ? "localização"
@@ -216,42 +211,67 @@ public sealed partial class MainWindow
         return true;
     }
 
+    // Uma resposta da IA pode alterar as caixas enquanto a pergunta está aberta.
+    async Task<RespostaFechamento> PerguntarPendenciasDoGrupoAsync()
+    {
+        var versao = versaoJanelaGrupo;
+        var origem = sessao;
+        var textos = pendentes.Todas();
+        var ilegiveis = pendentes.Ilegiveis();
+        var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
+        if (resposta == RespostaFechamento.Voltar || versao != versaoJanelaGrupo || !ReferenceEquals(sessao, origem))
+            return RespostaFechamento.Voltar;
+        if (!textos.SequenceEqual(pendentes.Todas()) || !ilegiveis.SequenceEqual(pendentes.Ilegiveis()))
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "Edições alteradas", "As edições mudaram enquanto a pergunta estava aberta. Confira o grupo e tente de novo.");
+            return RespostaFechamento.Voltar;
+        }
+        return resposta == RespostaFechamento.Validar && !PendenciasLegiveis() ? RespostaFechamento.Voltar : resposta;
+    }
+
+    // A validação pode recompor as folhas enquanto o usuário continua digitando.
+    // Só a mesma edição é consumida. As demais permanecem visíveis para nova conferência.
+    void FinalizarPendenciaDoGrupo(string campo, string texto)
+    {
+        if (pendentes.Texto(campo) != texto) return;
+        pendentes.Validado(campo);
+        if (campo == VersoesDoMapa.Campo) versoesDoMapa?.Limpar();
+    }
+
     /// <summary>Antes de fechar ou trocar de grupo: sem pendências, segue; com elas, pergunta. Validar aplica cada uma pela rota de sempre.</summary>
     internal async Task<bool> ResolverPendenciasAsync()
     {
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return true;
-        var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
+        var versao = versaoJanelaGrupo;
+        var resposta = await PerguntarPendenciasDoGrupoAsync();
         if (resposta == RespostaFechamento.Voltar) return false;
-        if (resposta == RespostaFechamento.Validar && !PendenciasLegiveis()) return false;
         // A escolha de veredito entra depois dos valores (o recálculo do valor respeita o veredito manual já dado).
         var todas = pendentes.Todas().OrderBy(t => OrdemDaPendencia(t.Campo)).ToList();
-        var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
-        pendentes.Limpar();
-        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(descartadas);
+        if (resposta == RespostaFechamento.Descartar) DescartarPendenciasDoGrupo(todas);
         var recusada = false;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
             {
-                var gravado = GravadoNaJanela(grupo, campo) ?? "";
+                if (pendentes.Texto(campo) != texto) continue;
                 var aplicou = false;
-                await TentarAsync(async () => aplicou = campo == VereditoDaLinha.Campo
-                    ? await NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(grupo, texto)))
-                    : campo == VersoesDoMapa.Campo
-                    ? await NaFilaAsync(() => ComandoDaVersaoDoMapa() is { } loteMapa ? AplicarAsync(loteMapa) : Task.FromResult(false))
-                    : campo == CampoJustificativa
-                    ? await NaFilaAsync(() => AplicarAsync(new DefinirJustificativa(grupo, texto)))
-                    : await EditarTextoAsync(grupo, campo, texto));
-                // Recusada pela conferência (ou não aplicada, 6.1.0): a edição volta a ficar pendente e a janela fica neste grupo (nada se perde).
+                await TentarAsync(async () => aplicou = await NaFilaDaRevisaoAsync(() =>
+                {
+                    if (versao != versaoJanelaGrupo || pendentes.Texto(campo) != texto) return Task.FromResult(false);
+                    if (campo == VereditoDaLinha.Campo) return AplicarAsync(ComandoDoVereditoPendente(grupo, texto));
+                    if (campo == VersoesDoMapa.Campo) return ValidarVersaoDoMapaAsync();
+                    if (campo == CampoJustificativa) return AplicarAsync(new DefinirJustificativa(grupo, texto));
+                    return EditarTextoAsync(grupo, campo, texto);
+                }));
+                if (versao != versaoJanelaGrupo) return false;
                 if (!ValidacaoDaJanela.LimparPendencia(ValidacaoDaJanela.Decidir(aplicou, ultimosErros.Count > 0)))
                 {
-                    pendentes.Digitado(campo, texto, GravadoNaJanela(grupo, campo) ?? gravado);
                     recusada = true;
                     if (ultimosErros.Count == 0) MostrarMensagem(InfoBarSeverity.Warning, ValidacaoDaJanela.TituloDoAviso, ValidacaoDaJanela.Aviso(Editavel ? null : MotivoRevisaoIndisponivel()));
                 }
-                else if (campo == VersoesDoMapa.Campo) versoesDoMapa?.Limpar();
+                else FinalizarPendenciaDoGrupo(campo, texto);
             }
         AtualizarPropriedades();
-        return !recusada;
+        return !recusada && pendentes.Quantidade == 0;
     }
 
     /// <summary>O fim de uma validação de caixa (6.1.0): a pendência sai só se a edição entrou; recusada, o aviso já está na tela; não
@@ -276,8 +296,10 @@ public sealed partial class MainWindow
     }
 
     /// <summary>"Descartar": as caixas voltam ao texto gravado, inclusive a que está com o cursor (a remontagem não mexe nela).</summary>
-    void DescartarNasCaixas(IEnumerable<(string Campo, string Texto)> descartadas)
+    void DescartarPendenciasDoGrupo(IEnumerable<(string Campo, string Texto)> todas)
     {
+        var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
+        pendentes.Limpar();
         foreach (var (campo, _) in descartadas)
             if (campo == VersoesDoMapa.Campo) DescartarVersaoDoMapa();
             else if (campo == CampoJustificativa)
@@ -323,18 +345,6 @@ public sealed partial class MainWindow
     /// <summary>A caixa de um campo na janela (o roteiro digita nela).</summary>
     internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : caixasDosQuadros.GetValueOrDefault(campo);
 
-    /// <summary>O texto gravado de um campo da janela (o que as pendências comparam): o da caixa, o do índice ou o do veredito.</summary>
-    string? GravadoNaJanela(string grupo, string campo)
-    {
-        if (CaixaDaJanela(campo)?.Tag is string t) return t;
-        if (sessao?.Revisao.Projeto is not { } p) return null;
-        if (campo == VereditoDaLinha.Campo) return VereditoGravado(p, grupo);
-        if (campo == CampoJustificativa) return JustificativaGravada(p, grupo);
-        if (grupo == TabelasRevisao.ProtocoloCapa) return TabelasRevisao.TextoEfetivo(p, grupo, campo);
-        return contasNoPainel.ContainsKey(campo) || ambienteDasEsquadrias == grupo && camposDoAmbiente.Contains(campo)
-            ? TabelasRevisao.TextoEfetivo(p, grupo, campo) : null;
-    }
-
     /// <summary>Salvar, Exportar e Fechar com edições não validadas na janela: pergunta (Validar tudo, Descartar, Voltar). Validar aplica
     /// cada uma já dentro da vez do comando (sem a fila). Uma edição recusada pela conferência volta a ficar pendente e vira a recusa que
     /// quem fecha o relatório pergunta antes de deixar para trás. Devolve se o projeto mudou e a primeira recusa.</summary>
@@ -342,38 +352,46 @@ public sealed partial class MainWindow
     {
         VoltouNasPendencias = false;
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
-        var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
-        if (resposta == RespostaFechamento.Voltar || resposta == RespostaFechamento.Validar && !PendenciasLegiveis()) { VoltouNasPendencias = true; return (false, null); }
+        var versao = versaoJanelaGrupo;
+        var resposta = await PerguntarPendenciasDoGrupoAsync();
+        if (resposta == RespostaFechamento.Voltar || !ReferenceEquals(sessao, s)) { VoltouNasPendencias = true; return (false, null); }
         var todas = pendentes.Todas().OrderBy(t => OrdemDaPendencia(t.Campo)).ToList();
-        var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
-        pendentes.Limpar();
-        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(descartadas);
+        if (resposta == RespostaFechamento.Descartar) DescartarPendenciasDoGrupo(todas);
         var mudou = false;
         RecusaDeEdicao? recusa = null;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
             {
+                if (pendentes.Texto(campo) != texto) continue;
                 var c = campo == VereditoDaLinha.Campo ? ComandoDoVereditoPendente(grupo, texto)
                     : campo == VersoesDoMapa.Campo ? ComandoDaVersaoDoMapa()
                     : campo == CampoJustificativa ? new DefinirJustificativa(grupo, texto)
                     : ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
-                if (c is null) continue;
+                if (c is null) { VoltouNasPendencias = true; break; }
                 var erros = new List<string>();
                 try
                 {
                     var candidato = s.Revisao.Testar(c);
                     await Task.Run(() => s.Recompositor.Preparar(candidato));
+                    if (versao != versaoJanelaGrupo || !ReferenceEquals(sessao, s)) { VoltouNasPendencias = true; break; }
+                    if (pendentes.Texto(campo) != texto) continue;
                     mudou |= s.Revisao.Aplicar(c) is not null;
-                    if (campo == VersoesDoMapa.Campo) versoesDoMapa?.Limpar();
+                    FinalizarPendenciaDoGrupo(campo, texto);
                     continue;
                 }
                 catch (ComandoRecusadoException e) { erros.Add(e.Message); }
                 catch (RecomposicaoRecusadaException e) { erros.AddRange(e.Erros); }
+                if (versao != versaoJanelaGrupo || !ReferenceEquals(sessao, s)) { VoltouNasPendencias = true; break; }
+                if (pendentes.Texto(campo) != texto) continue;
                 ultimosErros.AddRange(erros);
-                pendentes.Digitado(campo, texto, GravadoNaJanela(grupo, campo) ?? "");
                 recusa ??= new RecusaDeEdicao(grupo, campo, texto, string.Join(" ", erros.Distinct().Take(3)));
             }
         AtualizarPropriedades();
+        if (pendentes.Ilegiveis().Count > 0 || pendentes.Todas().Except(todas).Any())
+        {
+            VoltouNasPendencias = true;
+            MostrarMensagem(InfoBarSeverity.Warning, "Edição em andamento", "O grupo mudou durante a validação. Confira as edições pendentes antes de continuar.");
+        }
         return (mudou, recusa);
     }
 
@@ -813,8 +831,11 @@ public sealed partial class MainWindow
         }
         if (TextoEditado.Normalizar(texto) != TextoEditado.Normalizar(gravado))
         {
+            var origem = sessao;
+            var versao = versaoJanelaGrupo;
             var aplicou = false;
             await TentarAsync(async () => aplicou = await EditarTextoAsync(id, campo, texto));
+            if (!ReferenceEquals(sessao, origem) || versao != versaoJanelaGrupo) return;
             if (grupoNaJanela != id || !camposNoPainel.TryGetValue(campo, out var atual)) return;
             linha = atual.Linha;
             if (linha.Caixa.Text != texto && pendentes.Pendente(campo)) return;
@@ -898,6 +919,7 @@ public sealed partial class MainWindow
     {
         valoresNaJanela = true;
         TrocarGrupoNaJanela(linha);
+        RetomarPendenciasDaTabela(p, linha);
         var presentes = CamposDeConta.Where(caminhos.Contains).ToList();
         var legiveis = presentes.Where(c => ContaLegivel(c, TabelasRevisao.TextoEfetivo(p, linha, c))).ToHashSet();
         var assinatura = linha + "|" + editavel + "|" + string.Join(",", presentes) + "|" + string.Join(",", legiveis);
@@ -1041,25 +1063,32 @@ public sealed partial class MainWindow
             if (versao != versaoJanelaGrupo || pendentes.Pendente(campo) && pendentes.Texto(campo) != texto) return;
             if (ConcluirValidacao(campo, aplicou) != DesfechoDaValidacao.Aplicada) { AtualizarPropriedades(); return; }
         }
-        if (campo != "calculo" && pendentes.Texto(VereditoDaLinha.Campo) is { } escolha)
-        {
-            var aplicou = false;
-            await TentarAsync(async () => aplicou = await NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(linha, escolha))));
-            ConcluirValidacao(VereditoDaLinha.Campo, aplicou);
-        }
+        if (campo != "calculo") await AplicarVereditoPendenteAsync(linha);
         AtualizarPropriedades();
+    }
+
+    async Task AplicarVereditoPendenteAsync(string linha)
+    {
+        if (grupoNaJanela != linha || pendentes.Texto(VereditoDaLinha.Campo) is not { } escolha) return;
+        var versao = versaoJanelaGrupo;
+        var aplicou = false;
+        await TentarAsync(async () => aplicou = await NaFilaDaRevisaoAsync(() =>
+            versao == versaoJanelaGrupo && pendentes.Texto(VereditoDaLinha.Campo) == escolha
+                ? AplicarAsync(ComandoDoVereditoPendente(linha, escolha)) : Task.FromResult(false)));
+        if (versao != versaoJanelaGrupo || pendentes.Texto(VereditoDaLinha.Campo) != escolha) return;
+        ConcluirValidacao(VereditoDaLinha.Campo, aplicou);
     }
 
     /// <summary>Uma escolha no menu do chip: "Automático" vale na hora (volta ao cálculo); as outras ficam pendentes até o ✓, com o motivo
     /// na caixa logo abaixo do chip.</summary>
     async Task EscolherVereditoNaJanelaAsync(string linha, Veredito v)
     {
-        if (atualizandoPropriedades || !Editavel || sessao?.Revisao.Projeto is not { } p) return;
+        if (atualizandoPropriedades || !Editavel || grupoNaJanela != linha || sessao?.Revisao.Projeto is not { } p) return;
         p.Linhas.TryGetValue(linha, out var rev);
         if (v == Veredito.Automatico)
         {
             pendentes.Validado(VereditoDaLinha.Campo);
-            if (rev?.VereditoManual is not null) await TentarAsync(() => NaFilaAsync(() => AplicarAsync(new DefinirVeredito(linha, Veredito.Automatico, null))));
+            if (rev?.VereditoManual is not null) await TentarAsync(() => NaFilaDaRevisaoAsync(() => AplicarAsync(new DefinirVeredito(linha, Veredito.Automatico, null))));
             AtualizarPropriedades();
             return;
         }
@@ -1113,6 +1142,7 @@ public sealed partial class MainWindow
         if (Esquadrias.Calcular(p, linha) is not { } conta || TabelasRevisao.Original(p, linha) is not { } original) return false;
         ambienteNaJanela = true;
         TrocarGrupoNaJanela(linha);
+        RetomarPendenciasDaTabela(p, linha);
         R.PropEsquadrias.Visibility = Visibility.Visible;
         ambienteDasEsquadrias = linha;
         string Texto(string caminho) => TabelasRevisao.TextoEfetivo(p, linha, caminho) ?? "";
@@ -1344,12 +1374,7 @@ public sealed partial class MainWindow
     async Task ValidarVereditoDoAmbienteAsync(string linha)
     {
         if (atualizandoPropriedades || !Editavel) return;
-        if (pendentes.Texto(VereditoDaLinha.Campo) is { } escolha)
-        {
-            var aplicou = false;
-            await TentarAsync(async () => aplicou = await NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(linha, escolha))));
-            ConcluirValidacao(VereditoDaLinha.Campo, aplicou);
-        }
+        await AplicarVereditoPendenteAsync(linha);
         AtualizarPropriedades();
     }
 

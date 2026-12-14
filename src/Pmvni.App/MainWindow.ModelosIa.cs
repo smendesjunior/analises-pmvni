@@ -42,11 +42,8 @@ public sealed partial class MainWindow
     {
         if (p == Provedor.Antigravity) return CatalogoIa.ModelosAntigravity;
         if (p != Provedor.Claude) return CatalogoDeModelos.Lista(FonteIa.Codex).Modelos;
-        var lista = CatalogoDeModelos.Lista(FonteIa.ClaudeCode).Modelos.Where(m => m.Id.StartsWith("claude-", StringComparison.Ordinal)).ToList();
-        foreach (var m in CatalogoDeModelos.Lista(FonteIa.AnthropicApi).Modelos)
-            if (m.Id.StartsWith("claude-", StringComparison.Ordinal) && m.Niveis.Count > 0 && lista.All(x => x.Id != m.Id))
-                lista.Add(m with { Nome = m.Nome.Replace("Claude ", "", StringComparison.Ordinal) });
-        return lista.Where(m => m.Niveis.Count > 0).ToList();
+        return CatalogoIa.ModelosClaudeDoPlugin(CatalogoDeModelos.Lista(FonteIa.ClaudeCode).Modelos,
+            CatalogoDeModelos.Lista(FonteIa.AnthropicApi).Modelos);
     }
 
     /// <summary>A fonte está disponível: o programa foi achado e, nas APIs, há chave guardada (o programa roda com ela).</summary>

@@ -333,10 +333,12 @@
       n = Math.round((n + Number.EPSILON) * 10 ** precision) / 10 ** precision;
     return (n * scale) / factor;
   }
+  // No DWG, o texto vazio usa a medida automática e o texto só de espaços a oculta.
+  const suppressedDimension = e => /^\s+$/.test(e.texto ?? "");
   function printedMeasure(e, scale) {
     const txt = (e.texto ?? "").trim(),
       factor = e.fatorCota ?? 1;
-    if (!positive(factor) || e.unidadeCotaLocal) return null;
+    if (!positive(factor) || e.unidadeCotaLocal || suppressedDimension(e)) return null;
     if (!txt || txt.includes("<>")) return roundedMeasurement(e, scale);
     return readValue(txt, "length", scale / factor);
   }
@@ -358,7 +360,7 @@
     if (!k) return review("Unidade angular desconhecida", "Confirme o formato declarado da cota angular.", [e]);
     const tol =
       Number.isInteger(e.precisao) && e.precisao >= 0
-        ? 0.5 * 10 ** -e.precisao * (fromName[e.formatoCota] || k)
+        ? 0.5 * 10 ** -e.precisao * k
         : 0;
     return compare("Cota angular escrita", actual, numeric(match[1]) * k, tol, "°", [e]);
   }
@@ -380,7 +382,7 @@
         : result(title, actual, "m", fmt(actual) + " m. Selecione um único texto numérico para comparar.", used, extra));
     }
     for (const e of dims) {
-      if (e.texto && /^\s+$/.test(e.texto)) {
+      if (suppressedDimension(e)) {
         items.push(review("Cota com texto suprimido", "O valor numérico não aparece na prancha.", [e]));
         continue;
       }
@@ -859,11 +861,11 @@
       limit = numeric(c.params.limite),
       list = [];
     const used = [lot,...parts];
-    if (unit && numeric(c.params.declarado) === null && ref && !ref.unit && ref.value > 0 && ref.value <= 1)
-      return [result(label, v, unit, `Índice calculado: ${fmt(v)} %. O texto “${String(ref.e.texto).trim()}” não traz “%” e pode indicar ${fmt(ref.value)} % ou ${fmt(ref.value * 100)} %. Informe o índice declarado em % para comparar.`, [...used,ref.e])];
     if ((n !== null && n < 0) || (limit !== null && limit < 0))
       return [review("Índice negativo", "Confira o índice declarado e o limite informado.", used)];
-    if (n !== null) list.push(compare(label + " × quadro declarado", v, n, eps, unit, ref ? [...used,ref.e] : used));
+    if (unit && numeric(c.params.declarado) === null && ref && !ref.unit && ref.value > 0 && ref.value <= 1)
+      list.push(result(label, v, unit, `Índice calculado: ${fmt(v)} %. O texto “${String(ref.e.texto).trim()}” não traz “%” e pode indicar ${fmt(ref.value)} % ou ${fmt(ref.value * 100)} %. Informe o índice declarado em % para comparar.`, [...used,ref.e]));
+    else if (n !== null) list.push(compare(label + " × quadro declarado", v, n, eps, unit, ref ? [...used,ref.e] : used));
     if (limit !== null)
       list.push(
         compare(

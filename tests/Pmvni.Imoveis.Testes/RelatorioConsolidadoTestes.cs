@@ -75,6 +75,38 @@ public class RelatorioConsolidadoTestes : IDisposable
     }
 
     [Fact]
+    public void documento_no_endereco_e_na_caracterizacao_nao_aparece_no_relatorio()
+    {
+        var b = BaseQgis.Carregar(pasta);
+        var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var ficha = FichaCompleta();
+        ficha[DadosBci.AbaCadastro]["GPI - Rótulo - Complemento"] = "BLOCO B CPF: 00000000001";
+        ficha["10 - INFORMACOES GERAIS DA EDIFICACAO"]["10.35 - CARACTERIZACAO"] = "CASA RG: 000000002";
+        var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: ficha);
+        Assert.Contains("BLOCO B [documento omitido]", html);
+        Assert.Contains("CASA [documento omitido]", html);
+        Assert.DoesNotContain("00000000001", html);
+        Assert.DoesNotContain("000000002", html);
+    }
+
+    [Fact]
+    public void area_zerada_do_bci_nao_assume_o_valor_do_qgis_na_linha_ou_no_total()
+    {
+        var b = BaseQgis.Carregar(pasta);
+        var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var ficha = FichaCompleta();
+        var medidas = ficha["13 - DIMENSOES DA UNIDADE"];
+        medidas["13.66 - AREA DA UNIDADE"] = "0,000000";
+        medidas["13.67 - AREA TOTAL DA EDIFICACAO"] = "0,000000";
+        var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: ficha);
+        Assert.DoesNotContain(">150,00 m²<", html);
+        Assert.Equal(2, Regex.Count(html, """<i class="lchip fonte">BCI</i><b>0,00 m²</b>"""));
+        var quadro = QuadroEdificacoes.Montar(b, [(BaseFicticia.Lote4, 300)], BaseFicticia.Lote4, 0, 0)!;
+        Assert.Equal("0,00 m²", quadro.TotalAreaUnidades);
+        Assert.Equal("0,00 m²", quadro.TotalAreaConstruida);
+    }
+
+    [Fact]
     public void cada_dado_aparece_uma_vez()
     {
         var b = BaseQgis.Carregar(pasta);

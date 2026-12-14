@@ -82,6 +82,9 @@ public sealed class EdicoesPendentes
     /// <summary>Quantas pendências estão guardadas para o grupo.</summary>
     public int Guardadas(string grupo) => guardadas.TryGetValue(grupo, out var g) ? g.Count : 0;
 
+    /// <summary>Grupos fora da janela com edições que só existem na memória desta sessão.</summary>
+    public IReadOnlyList<string> GruposGuardados => guardadas.Keys.ToArray();
+
     /// <summary>Devolve às pendências o que estava guardado para o grupo (comparando com o texto gravado de agora: o que já é igual ao
     /// gravado não volta); devolve quantas voltaram.</summary>
     public int Retomar(string grupo, Func<string, string> gravado)

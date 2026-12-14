@@ -69,6 +69,7 @@ static class Program
             if (args[0] == "exec" || args is ["-a", "never", "exec", ..]) return Exec(args);
             if (args.TakeLast(3).SequenceEqual(new[] { "mcp", "list", "--json" }))
             {
+                if (cenario["aviso_mcp"] is JsonValue avisoMcp) Console.Error.WriteLine(avisoMcp.GetValue<string>());
                 saida.WriteLine("[]");
                 return 0;
             }

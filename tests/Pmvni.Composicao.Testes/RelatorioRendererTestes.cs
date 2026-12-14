@@ -150,6 +150,33 @@ public class RelatorioRendererTestes : IDisposable
         Assert.Contains("overflow-wrap: anywhere; word-break: break-word", r.Html);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void iluminacao_sem_calculo_mostra_justificativa_e_preserva_textos_seguintes(bool editar)
+    {
+        var opcoes = new OpcoesRender(false, true, EditarTextos: editar);
+        var original = RelatorioRenderer.Renderizar(GravarModelo(), opcoes, _modelo);
+        var caminho = GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            dados["iluminacao"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                {"fonte":"Projeto","ambientes":[],"sem_calculo":{"motivo":"Não há cotas <úteis>","evidencia":"Folha A01 & A02"}}
+                """);
+            return dados.ToJsonString();
+        });
+        var r = RelatorioRenderer.Renderizar(caminho, opcoes, _modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        Assert.Contains("Não há cotas &lt;úteis&gt;", r.Html);
+        Assert.Contains("Folha A01 &amp; A02", r.Html);
+        Assert.DoesNotContain("<table class=\"tb ilu\">", r.Html);
+        if (editar)
+        {
+            var chave = Assert.Single(original.Textos, p => p.Value.Original == "CONCLUSÃO").Key;
+            Assert.Equal("CONCLUSÃO", r.Textos[chave].Original);
+        }
+    }
+
     [Fact]
     public void refs_por_ordem_com_id_ausente()
     {

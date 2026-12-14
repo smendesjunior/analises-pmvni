@@ -88,6 +88,7 @@ public class PesquisaGeralTestes
     {
         var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace local = "using:Pmvni.App";
         var categorias = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "Paginas");
         var lista = new List<OpcaoAjusteTela>();
         foreach (var painel in categorias.Elements())
@@ -102,7 +103,13 @@ public class PesquisaGeralTestes
                     if (estilo == $"{{StaticResource {OpcoesCategoriaAjustes.EstiloGrupo}}}") opcoes.Grupo(texto.Value, e);
                     if (estilo == $"{{StaticResource {OpcoesCategoriaAjustes.EstiloTitulo}}}") opcoes.Linha(texto.Value, e);
                 }
-                var rotulo = e.Attribute(e.Name.LocalName == "CheckBox" ? "Content" : "Header");
+                var rotulo = e.Name.LocalName switch
+                {
+                    "CheckBox" => e.Attribute("Content"),
+                    "Button" when !e.AncestorsAndSelf().TakeWhile(p => p != painel).Any(p => (string?)p.Attribute("Visibility") == "Collapsed")
+                        => e.Attribute(local + "Dicas.Titulo") ?? e.Attribute("Content") ?? e.Attribute("AutomationProperties.Name"),
+                    _ => e.Attribute("Header"),
+                };
                 if (rotulo is not null) opcoes.Campo(rotulo.Value, (string?)e.Attribute("AutomationProperties.Name"), e);
             }
         }
@@ -121,6 +128,13 @@ public class PesquisaGeralTestes
         XElement Alvo(string termo) => Assert.IsType<XElement>(Assert.IsType<OpcaoAjusteTela>(Achados(termo, itens).First().Dado).Alvo);
         Assert.Equal("NivelPaginaCad", (string?)Alvo("esforco cad").Attribute(x + "Name"));
         Assert.Equal("NivelPaginaPdf", (string?)Alvo("esforco pdf").Attribute(x + "Name"));
+        Assert.Equal("SalvarPreDefinicao", (string?)Alvo("salvar atual").Attribute(x + "Name"));
+        Assert.Equal("BotaoAtualizarTodosComponentes", (string?)Alvo("atualizar tudo").Attribute(x + "Name"));
+        Assert.Equal("BotaoVerificarQgis", (string?)Alvo("verificar qgis").Attribute(x + "Name"));
+        Assert.Equal("BotaoVerificarQgis", (string?)Alvo("verificar acesso qgis").Attribute(x + "Name"));
+        Assert.Equal("BotaoCriarCertificado", (string?)Alvo("criar certificado").Attribute(x + "Name"));
+        Assert.DoesNotContain(itens, i => i.Dado is OpcaoAjusteTela { Alvo: XElement e }
+            && (string?)e.Attribute(x + "Name") is "BotaoCancelarLegislacao" or "BotaoReiniciarAtualizacao");
         Assert.Equal("CaixaProfissionalMatricula", (string?)Alvo("matricula").Attribute(x + "Name"));
         Assert.Equal("ExibirNoCarimbo", (string?)Alvo("assinatura carimbo").Attribute(x + "Name"));
         Assert.Equal("Expander", Alvo("perfil do libreoffice").Name.LocalName);

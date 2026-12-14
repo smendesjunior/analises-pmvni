@@ -103,7 +103,8 @@ public sealed record LimiteEditavel(SentidoDoLimite Comparacao, decimal Valor, s
     /// <summary>O limite do texto; null se não é um mínimo ou um máximo legível.</summary>
     public static LimiteEditavel? De(string? limite)
     {
-        if (RecalculoLinha.LerCriterio(limite) is not { } c || (c.Minimo is null) == (c.Maximo is null)) return null;
+        // Os dois botões do editor são inclusivos. Preserve os limites estritos no campo de texto livre.
+        if (RecalculoLinha.LerCriterio(limite) is not { Estrito: false } c || (c.Minimo is null) == (c.Maximo is null)) return null;
         return c.Minimo is { } min ? new LimiteEditavel(SentidoDoLimite.NoMinimo, min.Valor, min.Unidade)
             : new LimiteEditavel(SentidoDoLimite.NoMaximo, c.Maximo!.Valor, c.Maximo!.Unidade);
     }

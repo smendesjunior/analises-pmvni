@@ -70,8 +70,7 @@ public sealed partial class Trilho : UserControl
                 AjustarConteudo(i, m == atual);
             }
             AjustarBotoes();
-            if (atual is { } ativo && Botao(ativo) is { IsLoaded: true } botao)
-                botao.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            MostrarModuloAtivo();
             // Uma única mudança de largura. As duas pilhas entram juntas, sem animar a medida de cada linha.
             Movimento.Trilho(Cima, value);
             Movimento.Trilho(Baixo, value);
@@ -185,6 +184,7 @@ public sealed partial class Trilho : UserControl
             if (Pmvni.App.Modulos.TemAtalho(m))
                 AutomationProperties.SetAcceleratorKey(botao, "Ctrl+" + Pmvni.App.Modulos.Numero(m));
             Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m), m);
+            botao.Loaded += (_, _) => { if (atual == m) MostrarModuloAtivo(); };
             botao.Click += (_, _) => ModuloEscolhido?.Invoke(m);
             botao.GotFocus += (_, _) => Pintar(m);
             botao.LostFocus += (_, _) => Pintar(m);
@@ -248,7 +248,15 @@ public sealed partial class Trilho : UserControl
             AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
             Pintar(m);
         }
+        MostrarModuloAtivo();
         PosicionarDestaque(animar);
+    }
+
+    // A busca, o histórico e os atalhos podem selecionar um botão fora da área rolada.
+    void MostrarModuloAtivo()
+    {
+        if (atual is { } ativo && !Pmvni.App.Modulos.Embaixo(ativo) && Botao(ativo) is { IsLoaded: true } botao)
+            botao.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     void PosicionarDestaque(bool animar)

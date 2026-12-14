@@ -47,6 +47,30 @@ public sealed class EdicaoCadTestes
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DesfazerAteOLimiteConsideraSeANovaBaseFoiGravada(bool gravouCriacao)
+    {
+        var doc = DocumentoCad.Novo();
+        var linha = doc.Criar("linha", "Model", [[0, 0], [4, 0]]);
+        if (gravouCriacao) doc.MarcarGravado();
+
+        // A criação sai da pilha, mas a linha permanece no desenho ao desfazer os 100 movimentos.
+        for (int i = 0; i < 100; i++) doc.Transladar([linha], 1, 0);
+        for (int i = 0; i < 100; i++) doc.Desfazer();
+        Assert.Equal((false, true), doc.Historico());
+        Assert.Equal(new[] { 0d, 0 }, Entidade(doc, linha).GetProperty("pontos")[0].Deserialize<double[]>());
+        Assert.Equal(gravouCriacao, doc.NoPontoGravado);
+
+        doc.Refazer();
+        Assert.False(doc.NoPontoGravado);
+        doc.Desfazer();
+        Assert.Equal(gravouCriacao, doc.NoPontoGravado);
+        doc.MarcarGravado();
+        Assert.True(doc.NoPontoGravado);
+    }
+
+    [Theory]
     [InlineData(".dwg")]
     [InlineData(".dxf")]
     public void MoveCopiaGiraExcluiDesfazRefazEGrava(string ext)

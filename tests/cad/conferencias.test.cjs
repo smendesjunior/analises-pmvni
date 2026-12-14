@@ -202,6 +202,14 @@ test("cotas respeitam arredondamento do estilo e detectam total escrito incompat
   assert.equal(chain[0].status, "ok");
   assert.equal(chain[1].status, "alert");
 });
+test("cota suprimida preserva a conferência geométrica e impede validar a soma escrita", () => {
+  const chain = [dim("total", 0, 8), dim("a", 0, 3, "<>"), dim("b", 3, 8, "5")];
+  assert.equal(check("cadeia", chain)[1].status, "ok");
+  for (const item of chain) {
+    const hidden = chain.map(e => e === item ? { ...e, texto: " " } : e);
+    assert.deepEqual(check("cadeia", hidden).map(r => r.status), ["ok", "review"]);
+  }
+});
 test("ângulos independem das unidades lineares e aceitam formato explícito", () => {
   const a = {
     ...dim("a", 0, 1),
@@ -212,6 +220,14 @@ test("ângulos independem das unidades lineares e aceitam formato explícito", (
   };
   assert.equal(check("cotas", [a], {}, { doc: doc([a], null) })[0].status, "alert");
   assert.equal(check("cotas", [{ ...a, texto: "100 gon" }])[0].status, "ok");
+});
+test("a tolerância angular acompanha a unidade escrita mesmo quando difere do estilo", () => {
+  const a = { ...dim("a", 0, 1), tipoCota: "angular", medida: Math.PI / 2 };
+  const graus = { ...a, formatoCota: "Radians", precisao: 0, texto: "110°" };
+  const radianos = { ...a, formatoCota: "DecimalDegrees", precisao: 2, texto: "1,57 rad" };
+  assert.equal(check("cotas", [graus])[0].status, "alert");
+  assert.equal(check("cotas", [radianos])[0].status, "ok");
+  assert.equal(check("cotas", [{ ...radianos, texto: "1,56 rad" }])[0].status, "alert");
 });
 test("medição manual no papel e índice com projeção fora do terreno exigem confirmação", () => {
   assert.equal(

@@ -131,6 +131,10 @@ public static class DeteccaoPesquisa
         foreach (var a in d.Alternativas)
         {
             var conteudo = r.Campo(a.CampoId);
+            // A detecção já removeu a máscara da inscrição completa digitada. A base pode conservá-la.
+            if (a.CampoId is "inscricao_municipal" or "inscricao_municipal_anterior" &&
+                a.Valor.Length == Inscricoes.Digitos && a.Valor.All(char.IsAsciiDigit))
+                conteudo = Inscricoes.Normalizar(conteudo) ?? conteudo;
             if (negativa)
             {
                 if (string.IsNullOrWhiteSpace(conteudo)) continue;

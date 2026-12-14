@@ -52,11 +52,13 @@ public sealed partial class MainWindow
         var d = new Dictionary<string, object?>();
         try
         {
-            var botoes = Provedores.Ativos.ToDictionary(p => Provedores.Sufixo(p), p => BotaoDoProvedor(p));
-            var rotulos = Provedores.Ativos.ToDictionary(p => Provedores.Sufixo(p), p =>
+            var botoes = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p => BotaoDoProvedor(p));
+            var rotulos = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p =>
                 (BotaoDoProvedor(p).Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text);
             d["botoes"] = rotulos;
-            var botoesOk = botoes.Count == 2 && rotulos.All(r => r.Value == "Analisar com o " + Provedores.Nome(Provedores.Ativos.Single(p => Provedores.Sufixo(p) == r.Key)));
+            var botoesOk = botoes.Values.Distinct().Count() == 3 && Provedores.DaAnalise.All(p =>
+                rotulos[Provedores.Sufixo(p)] == "Analisar com o " + Provedores.Nome(p)
+                && FluxoNovoRelatorio.CancelarTitulo(p) == $"Cancelar a análise com o {Provedores.Nome(p)}?");
             var cartoes = Provedores.Ativos.Select(CartaoDoAgente).ToList();
             d["cartoes"] = cartoes.Count;
             const string etapaAnalise = "analisar_grupos";
@@ -101,11 +103,19 @@ public sealed partial class MainWindow
                 && acoesDoAviso.Any(b => b is { Content: "Retomar análise", IsEnabled: true, Visibility: Visibility.Visible })
                 && acoesDoAviso.Any(b => b is { Content: "Descartar", IsEnabled: true, Visibility: Visibility.Visible });
             d["retomar_no_aviso"] = acaoVisivel;
+            var avisoOriginal = AvisoDoModulo.ActionButton;
+            AvisoDoModulo.Severity = InfoBarSeverity.Error;
+            MostrarImportacaoPendente(new(Provedor.ChatGpt, new Pmvni.Revisao.Processo("teste", "teste", 1, 2099, null), "registro-teste", null, null),
+                "Importação de teste", InfoBarSeverity.Warning);
+            var preservouAcao = ReferenceEquals(AvisoDoModulo.ActionButton, avisoOriginal);
+            d["preservou_acao_do_erro"] = preservouAcao;
+            NR.AvisoResultado.IsOpen = false;
+            AvisoDoModulo.Severity = InfoBarSeverity.Warning;
             var descarteNaFaixa = ReferenceEquals(Faixa.VagaExtra.Content, NR.AcoesRetomadaFormulario)
                 && NR.AcoesRetomadaFormulario.Children.OfType<Button>().SequenceEqual([NR.BotaoContinuar, NR.BotaoDescartar])
                 && NR.BotaoDescartar is { Content: "Descartar análise…", IsEnabled: true, Visibility: Visibility.Visible };
             d["descarte_na_faixa"] = descarteNaFaixa;
-            d["ok"] = acaoVisivel && descarteNaFaixa && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
+            d["ok"] = acaoVisivel && preservouAcao && descarteNaFaixa && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
             if (!(bool)d["ok"]!) d["erro"] = "Confira as rotas de análise disponíveis em Novo relatório e Ajustes.";
         }
         catch (Exception e)

@@ -272,6 +272,18 @@ public sealed class PaginadorTestes : IClassFixture<PaginadorFixture>
     }
 
     [Fact]
+    public async Task caixa_larga_nao_mascara_estouro_de_texto_sem_quebra()
+    {
+        var html = Caso("texto_largo").Replace("<body>", "<body><div class='extra' style='width:800px'>Extra</div>");
+        await host.Documento.CarregarAsync(new ResultadoRender(html, [],
+            [new RefElemento(".extra", 0, "extra", null), new RefElemento(".moldura", 0, "texto-largo", null)]), Ambiente.Cfg);
+        var c = await host.Documento.ComporDetalhadoAsync();
+        Assert.Equal(PlanoQuebras.EscalaMaxima, c.Plano.Escala);
+        Assert.Contains(c.Plano.AvisosLargura, a => a.Ref == "extra" && a.Escala < PlanoQuebras.EscalaMaxima);
+        Assert.Equal("texto-largo", Assert.Single(c.Plano.Estouros).Ref);
+    }
+
+    [Fact]
     public async Task bloco_largo_sem_folha_achada_ainda_gera_estouro()
     {
         // Se o marcador do bloco largo não for achado em nenhuma folha, o estouro de largura não pode sumir (a
@@ -287,11 +299,12 @@ public sealed class PaginadorTestes : IClassFixture<PaginadorFixture>
               const comRef = Paginador.larguraNoPlano({ pedida: 1.6, largos, area: 687.87, esquerda: 0 }, areas, fluxo);
               const semFolhas = Paginador.larguraNoPlano({ pedida: 1.6, largos, area: 687.87, esquerda: 0 }, [], fluxo);
               const soScroll = Paginador.larguraNoPlano({ pedida: 1.6, largos: [], area: 687.87, esquerda: 0 }, areas, fluxo);
+              const misto = Paginador.larguraNoPlano({ pedida: 1.6, largos: [{ el: solto, direita: 800 }], area: 687.87, esquerda: 0 }, areas, fluxo);
               solto.remove();
-              return { comRef: comRef.estouros, semFolhas: semFolhas.estouros, soScroll: soScroll.estouros, avisos: soScroll.avisosLargura };
+              return { comRef: comRef.estouros, semFolhas: semFolhas.estouros, soScroll: soScroll.estouros, misto: misto.estouros, avisos: soScroll.avisosLargura };
             })()
             """);
-        foreach (var nome in new[] { "comRef", "semFolhas", "soScroll" })
+        foreach (var nome in new[] { "comRef", "semFolhas", "soScroll", "misto" })
         {
             var e = Assert.Single(r.GetProperty(nome).EnumerateArray());
             Assert.Equal(1, e.GetProperty("folha").GetInt32());

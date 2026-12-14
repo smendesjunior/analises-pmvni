@@ -166,6 +166,40 @@ public sealed class EmissaoDespachoTestes
     }
 
     [Fact]
+    public void gerar_pdf_preserva_edicao_do_docx_feita_antes_da_troca_do_recibo()
+    {
+        using var c = new Cena("emissao-pdf-edicao-tardia");
+        var e = c.Gravar(c.Preparar(new ConversorAusente()), null);
+        var reciboAntes = File.ReadAllBytes(e.Recibo);
+        var p = EmissaoDespacho.PrepararPdf(e.Docx, Path.Combine(c.Pasta, "trabalho-pdf"), ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+        var editado = p.Docx.ToArray();
+        editado[^1] ^= 1;
+
+        var erro = Assert.Throws<InvalidOperationException>(() => EmissaoDespacho.GravarPdf(p, e.Docx, [1, 2], "teste", Ambiente.Contexto(),
+            _ => File.WriteAllBytes(e.Docx, editado)));
+
+        Assert.Contains("O DOCX mudou", erro.Message, StringComparison.Ordinal);
+        Assert.Equal(editado, File.ReadAllBytes(e.Docx));
+        Assert.Equal(reciboAntes, File.ReadAllBytes(e.Recibo));
+        Assert.Equal(2, Directory.GetFiles(e.Pasta).Length);
+    }
+
+    [Fact]
+    public void gerar_pdf_nao_apaga_pdf_que_surgiu_durante_a_conferencia()
+    {
+        using var c = new Cena("emissao-pdf-ocupado");
+        var e = c.Gravar(c.Preparar(new ConversorAusente()), null);
+        var p = EmissaoDespacho.PrepararPdf(e.Docx, Path.Combine(c.Pasta, "trabalho-pdf"), ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+        File.WriteAllBytes(Path.ChangeExtension(e.Docx, ".PDF"), PdfFicticio.Criar(1, "Verdana"));
+        var antes = RelatorioFicticio.Retrato(e.Pasta);
+
+        var erro = Assert.Throws<IOException>(() => EmissaoDespacho.GravarPdf(p, e.Docx, [1, 2], "teste", Ambiente.Contexto()));
+
+        Assert.Contains("Já existe um PDF", erro.Message, StringComparison.Ordinal);
+        Assert.Equal(antes, RelatorioFicticio.Retrato(e.Pasta));
+    }
+
+    [Fact]
     public void gerar_pdf_que_falha_na_troca_do_recibo_apaga_o_pdf()
     {
         using var c = new Cena("emissao-pdf-troca");

@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Pmvni.Composicao.Figuras;
 using Xunit;
 
@@ -5,6 +6,44 @@ namespace Pmvni.Composicao.Testes;
 
 public sealed class FiguraWebpTestes
 {
+    // WebP sem perda de um pixel transparente.
+    const string Original = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==";
+
+    [Theory]
+    [InlineData("89504E470D0A1A0A", "image/png")]
+    [InlineData("FFD8FF", "image/jpeg")]
+    [InlineData("474946383961", "image/gif")]
+    [InlineData("524946461A00000057454250", "image/webp")]
+    [InlineData("00000000", null)]
+    public void identifica_o_tipo_pela_assinatura(string assinatura, string? mime) =>
+        Assert.Equal(mime, CaminhoImagem.MimePelaAssinatura(Convert.FromHexString(assinatura)));
+
+    [Fact]
+    public void mapa_e_figura_sem_marcacoes_usam_o_tipo_real_dos_bytes()
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-webp-");
+        try
+        {
+            var bytes = Convert.FromBase64String(Original);
+            File.WriteAllBytes(Path.Combine(pasta.FullName, "exemplo_mapa.png"), bytes);
+            File.WriteAllBytes(Path.Combine(pasta.FullName, "exemplo_figura.png"), bytes);
+            var resultado = RelatorioRenderer.Renderizar(ModeloOficial.LerArquivo("dados_modelo.json"),
+                Path.Combine(pasta.FullName, "dados.json"), new(false, true, ImagensSoNaPasta: true), ModeloOficial.Carregar());
+            Assert.True(resultado.Ok, string.Join(", ", resultado.Erros));
+            Assert.Equal(2, resultado.Html.Split("data:image/webp;base64," + Original).Length - 1);
+        }
+        finally { pasta.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void texto_com_controles_nao_invalida_o_svg_e_preserva_unicode()
+    {
+        var marca = new MarcaDesenho(TiposMarcacao.Texto, null, null, null, "esquerda", .5, [.5, .5],
+            "Nível\u000Bexterno & <cota>\uFFFF\U0001F4CF");
+        var svg = XElement.Parse(SvgFigura.Compor(Convert.FromBase64String(Original), [marca]));
+        Assert.Equal("Nível externo & <cota> \U0001F4CF", Assert.Single(svg.Elements(svg.Name.Namespace + "text")).Value);
+    }
+
     [Theory]
     [InlineData("524946461600000057454250565038200A0000001000009D012A20035802")] // VP8
     [InlineData("5249464612000000574542505650384C050000002F1FC3951000")]         // VP8L, com alfa
@@ -20,12 +59,10 @@ public sealed class FiguraWebpTestes
     [Fact]
     public void preserva_o_webp_original_no_svg_com_marcacao()
     {
-        // WebP sem perda de um pixel transparente.
-        const string original = "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==";
-        var bytes = Convert.FromBase64String(original);
+        var bytes = Convert.FromBase64String(Original);
         Assert.Equal((1, 1), TamanhoImagem.Ler(bytes));
         var svg = SvgFigura.Compor(bytes, [new MarcaDesenho(TiposMarcacao.Seta, 1, [.5, .5], null, "direita", .5, null, null)]);
-        Assert.Contains("data:image/webp;base64," + original, svg);
+        Assert.Contains("data:image/webp;base64," + Original, svg);
         Assert.Contains(">1</text>", svg);
     }
 

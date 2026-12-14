@@ -105,6 +105,11 @@ public class RecalculoLinhaTestes
     [InlineData("1,50 a 3,00 m", "3,20 m", false, "Excede em 0,20 m.")]
     [InlineData("de 1,50 m a 3,00 m", "1 m", false, "Faltam 0,50 m.")]
     [InlineData(">= 3 m", "3 m", true, "Dentro do limite.")]
+    [InlineData("a   partir de 3 m", "2 m", false, "Falta 1 m.")]
+    [InlineData("> 3 m", "3 m", false, "Deve ser maior que 3 m.")]
+    [InlineData("< 3 m", "300 cm", false, "Deve ser menor que 3 m.")]
+    [InlineData("> 3 m", "3,01 m", true, "Dentro do limite.")]
+    [InlineData("< 3 m", "2,99 m", true, "Dentro do limite.")]
     public void maximo_minimo_faixa_e_unidades(string limite, string valor, bool atende, string texto)
     {
         var s = ComRecuo("0", limite, "PENDENTE", "Faltam 9 m.");
@@ -185,6 +190,18 @@ public class RecalculoLinhaTestes
     }
 
     [Fact]
+    public void justificativa_automatica_acompanha_valor_e_limite_mesmo_sem_trocar_situacao()
+    {
+        var s = ComRecuo();
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, L, "projeto", "3 m").Comando);
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, L, "projeto", "4 m").Comando);
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, L, "limite", "≥ 3,50 m").Comando);
+        Assert.Equal("Recalculado pelo editor: no projeto 4 m; exigido ≥ 3,50 m.", TabelasRevisao.Justificativa(s.Projeto, L));
+        s.Desfazer();
+        Assert.Equal("Recalculado pelo editor: no projeto 4 m; exigido ≥ 3,00 m.", TabelasRevisao.Justificativa(s.Projeto, L));
+    }
+
+    [Fact]
     public void justificativa_do_usuario_fica_e_a_do_editor_acompanha_a_situacao()
     {
         var s = ComRecuo();
@@ -225,7 +242,7 @@ public class RecalculoLinhaTestes
     [Fact]
     public void numeros_ambiguos_nao_sao_lidos()
     {
-        foreach (var t in new[] { "", "abc", "1,2,3", "1,234.5", "1.2.3", "3 m" }) Assert.Null(RecalculoLinha.LerNumero(t));
+        foreach (var t in new[] { "", "abc", "1,2,3", "1,234.5", "1.2.3", "1.2,3", "1.234,5.6", "3 m" }) Assert.Null(RecalculoLinha.LerNumero(t));
         Assert.Equal(new Medida(360m, "m²", 2), RecalculoLinha.LerMedida("360,00 m²"));
         Assert.Equal(new Medida(52m, "%", 0), RecalculoLinha.LerMedida("52%"));
         Assert.Equal(new Medida(2.8m, "m", 2), RecalculoLinha.LerMedida("cotado 2,80 m"));

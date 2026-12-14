@@ -81,7 +81,7 @@ public static partial class OrganizacaoArquivos
         "Anteriormente neste ano", "Há muito tempo", SemData,
     ];
 
-    [GeneratedRegex(@"^DESPACHO\s+(\d{1,3})\s+-\s+(\d{4})-(\d{2})-(\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^DESPACHO\s+([0-9]{1,9})\s+-\s+([0-9]{4})-([0-9]{2})-([0-9]{2})(?:\s+-\s+(.+))?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex PastaDeDespacho();
 
     /// <summary>Ordem natural, como a do Explorador: os números contam pelo valor ("2" antes de "10"), sem diferenciar maiúsculas nem
@@ -149,10 +149,15 @@ public static partial class OrganizacaoArquivos
         if (PastaDeDespacho().Match(partes[0]) is { Success: true } m)
         {
             var etapa = $"Despacho {int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture):D2} · {m.Groups[4].Value}/{m.Groups[3].Value}/{m.Groups[2].Value}";
+            if (m.Groups[5].Success) etapa += " · " + m.Groups[5].Value;
             return partes.Length == 1 ? etapa : etapa + " · " + string.Join('\\', partes.Skip(1));
         }
         if (string.Equals(partes[0], ".pmvni-ai", StringComparison.OrdinalIgnoreCase)) return "Análises da IA";
-        if (string.Equals(partes[0], "PROJETO", StringComparison.OrdinalIgnoreCase) && partes.Length > 1) return string.Join('\\', partes.Skip(1));
+        // Não fundir PROJETO\DOCUMENTOS com DOCUMENTOS nem PROJETO\PROJETO com a pasta PROJETO.
+        if (string.Equals(partes[0], "PROJETO", StringComparison.OrdinalIgnoreCase) && partes.Length > 1
+            && !string.Equals(partes[1], "DOCUMENTOS", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(partes[1], "PROJETO", StringComparison.OrdinalIgnoreCase))
+            return string.Join('\\', partes.Skip(1));
         return p;
     }
 

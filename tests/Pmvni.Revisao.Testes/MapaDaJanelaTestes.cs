@@ -22,9 +22,10 @@ public class MapaDaJanelaTestes
 
     const string Imagem = "assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
 
-    static MapaGerado Gerado() => new()
+    static MapaGerado Gerado(QuadroEdificacoes? quadro = null) => new()
     {
         Svg = "<svg/>", Modo = "VERIFIED_LOT", Extensao = new Envelope(0, 1, 0, 1), Ruas = [], Ficha = [],
+        QuadroEdificacoes = quadro,
         Legenda = [new ItemLegenda("lote", "Lote do projeto"), new ItemLegenda("zona", "Zonas do PDM")],
         Dados =
         [
@@ -264,6 +265,79 @@ public class MapaDaJanelaTestes
         Assert.Equal(1.5, valor["opcoes"]!["aproximacao"]!.GetValue<double>());
         s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, valor));
         Assert.Equal(escolhas, MapaDaJanela.Opcoes(MapaDoRelatorio.Opcoes(s.Projeto)));
+    }
+
+    [Fact]
+    public void validar_mapa_nao_desloca_valores_editados_ou_pendentes_para_outros_rotulos()
+    {
+        var s = Sessao();
+        var p = s.Projeto;
+        const string linha = MapaDoRelatorio.Linha;
+        var area = MapaDoRelatorio.CampoDoValor(1);
+        var endereco = MapaDoRelatorio.CampoDoValor(5);
+        var dados = p.Documento["localizacao"]!["dados"]!;
+        dados[1]!["rotulo"] = "Área do terreno";
+        dados[5]!["rotulo"] = "Endereço da peça";
+        s.Aplicar(new DefinirCampo(linha, area, "1.000,00 m²"));
+        var antes = DadosEfetivos.Gerar(p).Json;
+        var pendentes = new EdicoesPendentes();
+        pendentes.Digitado(endereco, "Rua de exemplo", "");
+        var versoes = new VersoesDoMapa();
+        var novo = MapaDaJanela.Valor(p, Gerado(), Imagem, MapaDaJanela.Opcoes(null));
+        versoes.Adicionar("Atualizar", novo, [1]);
+        s.Aplicar(versoes.Lote("Atualizar", pendentes)!);
+        s.Aplicar(new DefinirCampo(linha, endereco, "Rua de exemplo"));
+        var ficha = JsonFiel.Ler(DadosEfetivos.Gerar(p).Json)["localizacao"]!["dados"]!.AsArray();
+        Assert.Equal("Área do terreno", ficha[1]!["rotulo"]!.ToString());
+        Assert.Equal("1.000,00 m²", ficha[1]!["valor"]!.ToString());
+        Assert.Equal("Endereço da peça", ficha[5]!["rotulo"]!.ToString());
+        Assert.Equal("Rua de exemplo", ficha[5]!["valor"]!.ToString());
+        Assert.Equal("18-A / 07", Assert.Single(ficha, d => d!["rotulo"]!.ToString() == "Lote / quadra")!["valor"]!.ToString());
+        Assert.Equal("Lote / quadra", versoes.Escolhida.Mapa!["dados"]![1]!["rotulo"]!.ToString());
+        s.Desfazer();
+        s.Desfazer();
+        Assert.Equal(antes, DadosEfetivos.Gerar(p).Json);
+
+        var fichaIncompleta = novo["dados"]!.AsArray();
+        fichaIncompleta.Remove(Assert.Single(fichaIncompleta, d => d!["rotulo"]!.ToString() == "Área do terreno"));
+        versoes.Adicionar("Sem área", novo, [2]);
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(versoes.Lote("Sem área", pendentes)!));
+        Assert.Equal(antes, DadosEfetivos.Gerar(p).Json);
+    }
+
+    [Fact]
+    public void atualizar_mapa_troca_edificacoes_sem_apagar_bci_e_desfazer_recupera_o_quadro_anterior()
+    {
+        var s = Sessao();
+        var p = s.Projeto;
+        p.Documento["localizacao"]!["edificacoes"] = JsonNode.Parse("""{"total":"anterior","bci":[{"valor":"2"}]}""");
+        JsonNode? Edificacoes(Projeto projeto) => JsonFiel.Ler(DadosEfetivos.Gerar(projeto).Json)["localizacao"]!["edificacoes"];
+        var quadro = new QuadroEdificacoes(
+            [new LinhaEdificacao(1, "01050280146001", "Residencial", "90 m²", "60 m²", true)],
+            "Atual", "90 m²", "60 m²");
+        var atual = MapaDaJanela.Opcoes(null);
+        var novo = MapaDaJanela.Valor(p, Gerado(quadro), Imagem, atual);
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, novo));
+        var efetivo = Edificacoes(p)!;
+        Assert.Equal("Atual", efetivo["total"]!.ToString());
+        Assert.Equal("60 m²", efetivo["linhas"]![0]!["projecao"]!.ToString());
+        Assert.Equal("2", efetivo["bci"]![0]!["valor"]!.ToString());
+        Assert.Null(p.Mapa!["edificacoes"]!["bci"]);
+
+        var semBlocos = MapaDaJanela.Valor(p, Gerado(), Imagem, atual);
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, semBlocos));
+        var soBci = Edificacoes(ProjetoJson.Ler(ProjetoJson.Escrever(p)))!;
+        Assert.Null(soBci["total"]);
+        Assert.Equal("2", soBci["bci"]![0]!["valor"]!.ToString());
+        s.Desfazer();
+        Assert.Equal("Atual", Edificacoes(p)!["total"]!.ToString());
+        s.Desfazer();
+        Assert.Equal("anterior", Edificacoes(p)!["total"]!.ToString());
+
+        // A revisão de uma versão anterior não registrava o resultado da consulta às edificações.
+        semBlocos.Remove("edificacoes");
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, semBlocos));
+        Assert.Equal("anterior", Edificacoes(p)!["total"]!.ToString());
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public sealed class IndiceLegislacao
     const int MinimoDoTermo = 2;
     const string Reticencias = "…";
 
-    sealed record Texto(string[] Originais, string[] Normalizados);
+    sealed record Texto((long Tamanho, long Ticks) Marca, string[] Originais, string[] Normalizados);
     sealed record Item(Anexo Anexo, Texto Texto);
 
     readonly Dictionary<string, Texto> porSha = new(StringComparer.Ordinal);
@@ -45,12 +45,13 @@ public sealed class IndiceLegislacao
             foreach (var anexo in a.Listar())
             {
                 ct.ThrowIfCancellationRequested();
-                if (!porSha.TryGetValue(anexo.Sha256, out var texto))
+                if (a.MarcaIndice(anexo.Sha256) is not { } marca) continue;
+                if (!porSha.TryGetValue(anexo.Sha256, out var texto) || texto.Marca != marca)
                 {
                     // Pelo sha da lista já lida: TextoPorPagina relia o catálogo inteiro a cada anexo e, com outra janela trocando o arquivo no
                     // meio, guardava o texto do sha novo sob o sha antigo.
                     if (a.TextoPorSha(anexo.Sha256) is not { } paginas) continue; // sem índice (ainda): fora da pesquisa
-                    texto = new Texto([.. paginas], [.. paginas.Select(TextoPesquisa.Normalizar)]);
+                    texto = new Texto(marca, [.. paginas], [.. paginas.Select(TextoPesquisa.Normalizar)]);
                     porSha[anexo.Sha256] = texto;
                 }
                 vivos.Add(anexo.Sha256);

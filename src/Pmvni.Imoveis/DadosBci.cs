@@ -149,11 +149,16 @@ public static partial class DadosBci
             ? string.Concat(valor.Where(char.IsAsciiDigit)) : null;
 
     /// <summary>A inscrição anterior e os números escritos no memorial não identificam o boletim.</summary>
-    public static bool BoletimConfere(string primeiraPagina, string inscricao)
+    public static bool BoletimConfere(string primeiraPagina, string inscricao) =>
+        PaginaDoBoletimConfere(primeiraPagina, inscricao, exigirInscricao: true);
+
+    /// <summary>Uma continuação pode omitir a inscrição. Se o GPI repetir o campo, ele deve continuar identificando o mesmo imóvel.</summary>
+    public static bool PaginaDoBoletimConfere(string pagina, string inscricao, bool exigirInscricao)
     {
-        var memorial = Regex.Match(primeiraPagina, @"\bMEMORIAL\b", RegexOptions.IgnoreCase);
-        var cabecalho = (memorial.Success ? primeiraPagina[..memorial.Index] : primeiraPagina).Normalize();
+        var memorial = Regex.Match(pagina, @"\bMEMORIAL\b", RegexOptions.IgnoreCase);
+        var cabecalho = (memorial.Success ? pagina[..memorial.Index] : pagina).Normalize();
         var campos = InscricaoNoBoletim().Matches(cabecalho);
+        if (!exigirInscricao && campos.Count == 0) return true;
         return ConfereComTodas(campos.Select(c => c.Groups[1].Value), inscricao);
     }
 
@@ -245,7 +250,7 @@ public static partial class DadosBci
 
     // No texto do PDF do GPI o título pode vir colado a "Inscrição", sem espaço ou quebra entre as duas palavras.
     // Vírgulas, barras e algarismos adicionais não são parte de uma inscrição válida. Não normalizar como chave de mapa.
-    [GeneratedRegex(@"Inscri[cç][aã]o(?:\s*(?:Municipal|Imobili[aá]ria))?\s*:\s*([0-9]+(?:[ \t\u00a0]*[.,/-][ \t\u00a0]*[0-9]+|[ \t\u00a0]+[0-9]+)*)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"Inscri[cç][aã]o(?:\s*(?:Municipal|Imobili[aá]ria))?\s*:\s*([0-9]+(?:[ \t\u00a0]*[.,/-][ \t\u00a0]*[0-9]+|[ \t\u00a0]+[0-9]+)*\S*)", RegexOptions.IgnoreCase)]
     private static partial Regex InscricaoNoBoletim();
     [GeneratedRegex(@"^(cod|codigo|id|tipo|cd)[A-Z_]|^(cod|codigo|id)$|Codigo|Cod$|^seq", RegexOptions.IgnoreCase)] private static partial Regex Codigo();
     [GeneratedRegex(@"^(nome|nomeContribuinte|nomeProprietario|razaoSocial|nomeRazaoSocial|contribuinte|proprietario)$", RegexOptions.IgnoreCase)] private static partial Regex Contribuinte();

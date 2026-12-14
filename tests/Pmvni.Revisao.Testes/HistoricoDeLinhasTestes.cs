@@ -29,6 +29,23 @@ public sealed class HistoricoDeLinhasTestes
     }
 
     [Fact]
+    public void desfazer_e_refazer_descrevem_a_mesma_acao_original_no_historico()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        var s = new SessaoRevisao(p, [], Ambiente.Contexto());
+        var id = p.Incluidos.First().Id;
+        s.Aplicar(new DefinirJustificativa(id, "Motivo da alteração."));
+        s.Desfazer();
+        s.Refazer();
+
+        var registros = HistoricoJsonl.Ler(HistoricoJsonl.Escrever(s.Pendentes));
+        var acao = DescricaoHistorico.Texto(registros[0], p);
+        Assert.Contains("definida", acao);
+        Assert.Equal("Desfeito: " + acao, DescricaoHistorico.Texto(registros[1], p));
+        Assert.Equal("Refeito: " + acao, DescricaoHistorico.Texto(registros[2], p));
+    }
+
+    [Fact]
     public void Historico_diferencia_retirada_e_reinclusao_de_esquadria_e_restauracao_da_linha()
     {
         var p = RelatorioFicticio.Curto().Projeto;

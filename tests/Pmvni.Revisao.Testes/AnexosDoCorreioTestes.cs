@@ -33,15 +33,22 @@ public sealed class AnexosDoCorreioTestes : IDisposable
     [InlineData("Processo 123/2026 - análise", 123, 2026)]
     [InlineData("RE: ENC: proc. 0045 / 2025", 45, 2025)]
     [InlineData("Protocolo 999999/2099", 999999, 2099)]
+    [InlineData("Vistoria 14/12/2026 do processo 321/2026", 321, 2026)]
+    [InlineData("Processo 12/2026 em 07 / 02 / 2026", 12, 2026)]
+    [InlineData("Re: 00321/2026 - retorno do processo 321 / 2026", 321, 2026)]
     public void numero_e_ano_do_assunto(string assunto, int numero, int ano) =>
         Assert.Equal((numero, ano), AnexosDoCorreio.DoAssunto(assunto));
 
     [Theory]
     [InlineData("Reunião de segunda")]
     [InlineData("Data 12/1999")]
+    [InlineData("Reunião em 14/12/2026")]
+    [InlineData("Vistoria 7 / 2 / 2026")]
+    [InlineData("Processos 222/2026 e 333/2026")]
+    [InlineData("Processos 222/2025 / 222/2026")]
     [InlineData("1234567/2026")]
     [InlineData(null)]
-    public void assunto_sem_processo(string? assunto) => Assert.Null(AnexosDoCorreio.DoAssunto(assunto));
+    public void assunto_sem_processo_unico(string? assunto) => Assert.Null(AnexosDoCorreio.DoAssunto(assunto));
 
     [Fact]
     public void localiza_por_numero_e_ano_com_zeros_finalizado_e_varias()

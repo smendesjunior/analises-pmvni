@@ -197,10 +197,11 @@ public sealed class LeitorLegislacaoTestes : IAsyncLifetime
         await Tecla("F3", "F3", 114, 0);
         await Tecla("ArrowDown", "ArrowDown", 40, 1);
         await Tecla("p", "KeyP", 80, 2); // Imprimir (2026-11-17): o host imprime o PDF inteiro da lei
-        Assert.True(await Esperar(() => Task.FromResult(Eventos("atalho").Count >= 4)), "os atalhos não chegaram");
-        Assert.Equal(["Ctrl+Shift+C", "F3", "Alt+ArrowDown", "Ctrl+P"], Eventos("atalho").Select(e => e.Dados.GetProperty("tecla").GetString()));
-        var antes = Eventos("atalho").Count;
         await Tecla("k", "KeyK", 75, 2);
+        Assert.True(await Esperar(() => Task.FromResult(Eventos("atalho").Count >= 5)), "os atalhos não chegaram");
+        Assert.Equal(["Ctrl+Shift+C", "F3", "Alt+ArrowDown", "Ctrl+P", "Ctrl+F"], Eventos("atalho").Select(e => e.Dados.GetProperty("tecla").GetString()));
+        var antes = Eventos("atalho").Count;
+        await Tecla("k", "KeyK", 75, 0); // sem Ctrl, fica no leitor
         await Task.Delay(1000);
         Assert.Equal(antes, Eventos("atalho").Count);
         var zoom = Eventos("zoomMudou").Count;

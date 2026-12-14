@@ -32,11 +32,13 @@ public sealed record DiferencaLinha(
     string? SituacaoOriginal,
     string? SituacaoRevisada,
     IReadOnlyList<DiferencaCampo> Campos,
-    string? Justificativa);
+    string? Justificativa,
+    Veredito? VereditoManual = null,
+    string? MotivoManual = null);
 
 /// <summary>Uma citação "item NN" que a importação converteu em token (desenho §8.5): onde estava, o trecho como veio e o item citado
-/// com a numeração de hoje.</summary>
-public sealed record CitacaoImportada(string Item, int? NumeroDoItem, int NumeroOriginalDoItem, string Campo, string Trecho, string Alvo,
+/// com a numeração de hoje. Na conclusão não há item de origem.</summary>
+public sealed record CitacaoImportada(string? Item, int? NumeroDoItem, int? NumeroOriginalDoItem, string Campo, string Trecho, string Alvo,
     int? NumeroDoAlvo, int NumeroOriginalDoAlvo, bool AlvoExcluido)
 {
     /// <summary><c>Verificação técnica: «item 07» → ITEM 07</c> (ou <c>→ ITEM 03 (excluído)</c>).</summary>
@@ -99,7 +101,7 @@ public static class Comparacao
                 .Select(c => new DiferencaCampo(c, Novo(c) ? "" : TabelasRevisao.TextoOriginal(p, id, c) ?? "", TabelasRevisao.TextoEfetivo(p, id, c) ?? "")).ToList();
             lista.Add(new DiferencaLinha(id, TabelasRevisao.Descricao(p, id),
                 l?.Situacao is null ? null : TabelasRevisao.SituacaoOriginal(p, id), l?.Situacao, campos,
-                string.IsNullOrWhiteSpace(l?.Justificativa) ? null : l!.Justificativa));
+                string.IsNullOrWhiteSpace(l?.Justificativa) ? null : l!.Justificativa, l?.VereditoManual, l?.MotivoManual));
         }
         return lista;
     }
@@ -120,9 +122,10 @@ public static class Comparacao
                 var campo = Texto(o, "campo");
                 var trecho = Texto(o, "trecho");
                 var alvo = Texto(o, "alvo");
-                if (item is null || campo is null || trecho is null || alvo is null) continue;
-                if (p.Item(item) is not { } dono || p.Item(alvo) is not { } cit) continue;
-                lista.Add(new CitacaoImportada(item, p.NumeroAtual(item), dono.NumeroOriginal, campo, trecho, alvo,
+                if (campo is null || trecho is null || alvo is null || p.Item(alvo) is not { } cit) continue;
+                var dono = item is null ? null : p.Item(item);
+                if (dono is null && !(item is null && campo == "conclusao")) continue;
+                lista.Add(new CitacaoImportada(item, item is null ? null : p.NumeroAtual(item), dono?.NumeroOriginal, campo, trecho, alvo,
                     p.NumeroAtual(alvo), cit.NumeroOriginal, !cit.Incluido));
             }
         }
@@ -169,6 +172,11 @@ public static class Comparacao
                 linhas.Add(d.Descricao);
                 if (d.SituacaoRevisada is not null)
                     linhas.Add("  Situação: " + ConferenciaRevisao.TextoSituacao(d.SituacaoOriginal) + " → " + ConferenciaRevisao.TextoSituacao(d.SituacaoRevisada));
+                if (d.VereditoManual is { } veredito)
+                {
+                    linhas.Add("  Veredito manual: " + ConferenciaRevisao.TextoSituacao(TabelasRevisao.SituacaoDe(veredito)));
+                    if (!string.IsNullOrWhiteSpace(d.MotivoManual)) linhas.Add("  Motivo: " + d.MotivoManual);
+                }
                 if (d.Justificativa is not null) linhas.Add("  Justificativa: " + d.Justificativa);
                 foreach (var c in d.Campos)
                 {
@@ -183,10 +191,10 @@ public static class Comparacao
         if (citacoes.Count == 0) linhas.Add("  Nenhuma.");
         foreach (var c in citacoes)
         {
-            var dono = c.NumeroDoItem is { } n
-                ? "ITEM " + n.ToString("D2", CultureInfo.InvariantCulture)
-                : "item excluído (era o " + c.NumeroOriginalDoItem.ToString("D2", CultureInfo.InvariantCulture) + ")";
-            linhas.Add("  " + dono + " · " + c.Texto);
+            var dono = c.NumeroDoItem is { } n ? "ITEM " + n.ToString("D2", CultureInfo.InvariantCulture) + " · "
+                : c.NumeroOriginalDoItem is { } original ? "item excluído (era o " + original.ToString("D2", CultureInfo.InvariantCulture) + ") · "
+                : "";
+            linhas.Add("  " + dono + c.Texto);
         }
         return string.Join("\n", linhas);
     }
@@ -199,6 +207,7 @@ public static class Comparacao
         "providencia" => "Providência",
         "base_legal" => "Base legal",
         "referencia" => "Referência",
+        "conclusao" => "Conclusão",
         _ => campo,
     };
 

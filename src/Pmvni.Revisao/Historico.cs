@@ -96,8 +96,15 @@ public static class DescricaoHistorico
         ArgumentNullException.ThrowIfNull(p);
         if ((r.Tipo == "desfeito" || r.Tipo == "refeito") && r.Depois is JsonObject o && o["tipo"] is JsonValue t && t.TryGetValue<string>(out var tipo))
         {
-            var original = r with { Tipo = tipo, Antes = Valor(r.Antes), Depois = Valor(r.Depois) };
-            return (r.Tipo == "desfeito" ? "Desfeito: " : "Refeito: ") + Texto(original, p);
+            // O diário registra o efeito inverso ao desfazer. O histórico descreve a ação que foi desfeita.
+            var desfeito = r.Tipo == "desfeito";
+            var original = r with
+            {
+                Tipo = tipo,
+                Antes = Valor(desfeito ? r.Depois : r.Antes),
+                Depois = Valor(desfeito ? r.Antes : r.Depois),
+            };
+            return (desfeito ? "Desfeito: " : "Refeito: ") + Texto(original, p);
         }
 
         if (r.Tipo == nameof(Lote)) return TextoDoLote(r, p);

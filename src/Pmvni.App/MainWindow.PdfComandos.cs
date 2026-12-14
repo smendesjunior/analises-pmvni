@@ -12,7 +12,8 @@ public sealed partial class MainWindow
     string? aberturaReferenciaPdf;
     readonly Dictionary<string,string> documentosPdf=new();
     string? compararModeloPdf;
-    bool compactoPdf;
+    bool? compactoPdf;
+    static readonly string IdRecolherFaixaPdf = CatalogoPdf.Acoes.Single(par => par.Value.Nome == "Recolher faixa").Key;
     AppWindowPresenter? apresentadorAntesDoPdf;
     bool maximizadaAntesDoPdf;
 
@@ -70,11 +71,13 @@ public sealed partial class MainWindow
     async Task<bool> ReferenciaPdfAsync()
     {
         var chave=chavePdf;
+        var sessao=historicoPdf;
+        var conversa=sessao.Conversa;
         var caminho=await Perguntas.Atual.AbrirArquivoAsync(".pdf");
-        if(caminho is null)return false;
+        if(caminho is null || !PodeAplicarEscolhaPdf(sessao,conversa))return false;
         var dados=await File.ReadAllBytesAsync(caminho);
         var hash=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(dados)));
-        if(chave!=chavePdf || !prontoPdf)return false;
+        if(chave!=chavePdf || !PodeAplicarEscolhaPdf(sessao,conversa))return false;
         if(hash==chave)throw new InvalidOperationException("Escolha um PDF diferente da prancha principal.");
         // O leitor precisa dos bytes para abrir o arquivo. Só a confirmação do PDF.js libera a consulta.
         hashReferenciaPdf=hash;
@@ -84,7 +87,9 @@ public sealed partial class MainWindow
         StatusPdf.Text="Abrindo referência…";
         try
         {
-            PostPdf(new {type="reference",key=chave,request=aberturaReferenciaPdf,url=HostPdf+"ref/"+hash,filename=Path.GetFileName(caminho)});
+            var nome=Path.GetFileName(caminho);
+            if(string.Equals(nome,Path.GetFileName(caminhoPdf),StringComparison.OrdinalIgnoreCase))nome+=" (referência)";
+            PostPdf(new {type="reference",key=chave,request=aberturaReferenciaPdf,url=HostPdf+"ref/"+hash,filename=nome});
         }
         catch
         {
@@ -143,10 +148,10 @@ public sealed partial class MainWindow
                     else VistaPdf.SelectedIndex=2;
                     StatusPdf.Text=nome=="Arquivos consultados"?"Os arquivos estão indicados em cada consulta.":"Tempo indicado em cada resposta. As contas podem não informar consumo.";return;
                 }
-                await MudarModuloAsync(Modulo.Ajustes);PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Modelos);return;
+                await IrParaCategoriaAsync(CategoriasAjustes.Modelos);return;
             }
             if(nome=="Mostrar lateral"){MostrarLateralPdf(LateralPdf.Visibility!=Visibility.Visible);return;}
-            if(nome=="Recolher faixa"){compactoPdf=!compactoPdf;AplicarLargura(Raiz.ActualWidth);return;}
+            if(nome=="Recolher faixa"){compactoPdf=!Faixa.Compacta;AplicarLargura(Raiz.ActualWidth);return;}
             if(nome=="Tela cheia"){AlternarTelaCheiaPdf();return;}
             if(grupo=="Calculadora"||grupo=="Instrumentos"&&nome=="Inclinação")
             {
@@ -196,13 +201,17 @@ public sealed partial class MainWindow
             {
                 if(nome=="Comparar IAs")
                 {
+                    var sessao=historicoPdf;
+                    var conversa=sessao.Conversa;
                     await AtualizarAgyPranchasAsync(await LerPecasAsync());
+                    if(!PodeAplicarEscolhaPdf(sessao,conversa))return;
                     MostrarModelosPrancha();
                     var lista=new ComboBox { Header="Segunda opinião nesta consulta, sem histórico",HorizontalAlignment=HorizontalAlignment.Stretch };
                     foreach(var m in opcoesPrancha.Where(x=>x.Chave!=ajustes.ModeloPdf))
                         lista.Items.Add(new ComboBoxItem {Content=m.Nome,Tag=m.Chave});
                     var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title="Comparar com "+NomeModeloPdf.Text,Content=lista,PrimaryButtonText="Comparar ao enviar",CloseButtonText="Cancelar"};
-                    if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary||lista.SelectedItem is not ComboBoxItem {Tag:string outro})return;
+                    if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || !PodeAplicarEscolhaPdf(sessao,conversa) ||
+                        lista.SelectedItem is not ComboBoxItem {Tag:string outro})return;
                     compararModeloPdf=outro;
                 }
                 else compararModeloPdf=null;
@@ -225,7 +234,7 @@ public sealed partial class MainWindow
                 }
                 else if(nome=="Outras pranchas"){await ReferenciaPdfAsync();return;}
                 else if(documentosPdf.ContainsKey(nome))documentosPdf.Remove(nome);
-                else if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is {} arquivo)documentosPdf[nome]=arquivo;
+                else if(!await AnexarDocumentoPdfAsync(nome))return;
                 AtualizarModeloPdf();return;
             }
             if(grupo=="Varredura"&&nome=="Escolher verificações"){await EscolherVarreduraPdfAsync();return;}
@@ -250,6 +259,16 @@ public sealed partial class MainWindow
         return true;
     }
 
+    async Task<bool> AnexarDocumentoPdfAsync(string nome)
+    {
+        var sessao=historicoPdf;
+        var conversa=sessao.Conversa;
+        if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is not {} arquivo ||
+            !PodeAplicarEscolhaPdf(sessao,conversa) || FontesBloqueadasPdf())return false;
+        documentosPdf[nome]=arquivo;
+        return true;
+    }
+
     // Repetir preserva o texto do histórico, mas usa o alcance atual e exige novamente os anexos de uso único.
     async Task PerguntarPelaFaixaPdfAsync(AcaoPdf acao,string pergunta)
     {
@@ -265,13 +284,8 @@ public sealed partial class MainWindow
         if(grupo=="Documentos"&&nome=="QGIS"){fontesPdf.Add("QGIS");AtualizarModeloPdf();}
         if(grupo=="Documentos"&&nome!="QGIS"&&!documentosPdf.ContainsKey(nome))
         {
-            var sessao=historicoPdf;
-            var conversa=sessao.Conversa;
             StatusPdf.Text="Selecione o PDF de "+nome+" para anexar o texto ao pedido.";
-            if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is not {} arquivo)return;
-            if(fechada || moduloAtual!=Modulo.Pdf || sessao!=historicoPdf || conversa!=sessao.Conversa ||
-                !PodeConsultarPdf() || FontesBloqueadasPdf())return;
-            documentosPdf[nome]=arquivo;
+            if(!await AnexarDocumentoPdfAsync(nome))return;
             AtualizarModeloPdf();
         }
         IniciarPerguntaPdf(pergunta,acao);
@@ -279,10 +293,12 @@ public sealed partial class MainWindow
 
     async Task EscolherVarreduraPdfAsync()
     {
+        var sessao=historicoPdf;
+        var conversa=sessao.Conversa;
         var itens=CatalogoPdf.Acoes.Values.Where(a=>a.Grupo=="Varredura").Skip(1).SkipLast(2).ToList();
         var lista=new ListView { SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=350,ItemsSource=itens.Select(a=>a.Nome).ToList() };
         var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Verificações da prancha",Content=lista,PrimaryButtonText="Verificar agora",CloseButtonText="Cancelar" };
-        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary||lista.SelectedItems.Count==0)return;
+        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || !PodeAplicarEscolhaPdf(sessao,conversa) || lista.SelectedItems.Count==0)return;
         IniciarPerguntaPdf("Verifique por tema dentro do alcance escolhido e indique a localização e a evidência de cada ocorrência.\n"+string.Join("\n",itens.Where(a=>lista.SelectedItems.Contains(a.Nome)).Select(PerguntasPdf.Criar)));
     }
     async Task PersonalizarPdfAsync()

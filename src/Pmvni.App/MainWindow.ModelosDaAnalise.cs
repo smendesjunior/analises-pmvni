@@ -30,14 +30,23 @@ public sealed partial class MainWindow
             // A escolha atualiza apenas os valores dos cartões, sem remover o item em uso pelo WinUI.
             aplicarPreDefinicao?.Invoke(id);
         };
-        p.CaixaPluginDoComparativo.SelectionChanged += (_, _) =>
+        p.CaixaPluginDoComparativo.SelectionChanged += (_, e) =>
         {
-            if (montandoComparativo || p.CaixaPluginDoComparativo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+            if (montandoComparativo || p.CaixaPluginDoComparativo.SelectedItem is not ComboBoxItem { Tag: string tag } item) return;
             var provedor = tag == "claude" ? Provedor.Claude : Provedor.ChatGpt;
             try { AjustesDoComparativo.EscolherPlugin(PastaDados.Raiz, provedor); }
             catch (Exception erro) when (erro is IOException or UnauthorizedAccessException)
             {
                 p.ResumoComparativo.Text = "Não foi possível salvar o plugin do comparativo. " + erro.Message;
+                // O cartão continua com o provedor anterior. Desfaça a seleção após o fechamento do menu.
+                if (e.RemovedItems.OfType<ComboBoxItem>().FirstOrDefault() is { } anterior)
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                    {
+                        if (fechada || !ReferenceEquals(p.CaixaPluginDoComparativo.SelectedItem, item)) return;
+                        montandoComparativo = true;
+                        try { p.CaixaPluginDoComparativo.SelectedItem = anterior; }
+                        finally { montandoComparativo = false; }
+                    });
                 return;
             }
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -297,6 +306,12 @@ public sealed partial class MainWindow
             salvarPreDefinicao = async () =>
             {
                 if (fechada || provedor != ProvedorDaAnalise) return;
+                // Não substitua a cópia por um perfil que o próprio seletor recusará restaurar.
+                if (PreDefinicoesModelos.Impedimento(Valores(atuais), catalogo, Valores(padroes)) is { } motivo)
+                {
+                    pagina.ResumoGrupos.Text = "Não foi possível salvar a pré-definição. " + motivo;
+                    return;
+                }
                 var salvar = salvarPreDefinicao;
                 if ((salva.Count > 0 || erroLeitura is not null) && !await Perguntas.Atual.ConfirmarAsync("Substituir a configuração salva?",
                     $"Os modelos e níveis atuais dos 15 grupos e da auditoria substituirão a configuração salva do {Provedores.Nome(provedor)}.",

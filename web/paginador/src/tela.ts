@@ -191,7 +191,8 @@ export function registrarTela(registrar: Registrar, enviar: Enviar): void {
       aplicarZoom(zoomDoAjuste(ajustar, maximo));
     } else {
       if (pedido !== undefined) ajusteVigente = null;
-      aplicarZoom(limitar(pedido ?? zoom, ZOOM_MIN));
+      // Atualizar só a faixa de transbordamento preserva ajustes abaixo do mínimo manual.
+      aplicarZoom(pedido === undefined ? zoom : limitar(pedido));
     }
     observar(enviar);
     return { tipo: 'folhaVisivel', dados: estado() };

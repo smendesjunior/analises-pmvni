@@ -115,13 +115,8 @@ internal static class Motor
         // (ReferenciasCruzadas.LimparReferencias); dentro de um lote (seguirIndice false) o comando vai sozinho.
         if (seguirIndice && c is ExcluirFigura or Excluir && !TabelasRevisao.EhLinha(c.Item))
         {
-            if (Calcular(p, c, seguirIndice: false) is not { } proprio) return null;
-            var depois = p.Clonar();
-            Definir(depois, proprio.Tipo, proprio.Item, proprio.Campo, proprio.Depois);
-            var limpezas = ReferenciasCruzadas.LimparReferencias(depois);
-            if (limpezas.Count == 0) return proprio;
             var oQue = c is ExcluirFigura ? "Figura excluída" : "Item excluído";
-            return CalcularLote(p, new Lote(c.Item, [c, .. limpezas], oQue + "; citações removidas do campo Referência"));
+            return CalcularLote(p, new Lote(c.Item, [c], oQue + "; citações removidas do campo Referência"), exclusaoIsolada: true);
         }
         if (c is DefinirObsAConferir obs) return ResultadoDaIa.CalcularObs(p, obs);   // 2026-11-30: Obs. da reauditoria
         if (c is DefinirTextoDoModelo texto) return TextosRevisados.Calcular(p, texto);
@@ -239,18 +234,33 @@ internal static class Motor
 
     /// <summary>O efeito do lote: <c>Antes</c>/<c>Depois</c> = <c>{descricao, passos[{tipo, item, campo, valor}]}</c>; os passos do
     /// <c>Antes</c> ficam na ordem inversa (desfazer é aplicá-los como estão). Calculado numa cópia: o projeto não muda.</summary>
-    private static Efeito? CalcularLote(Projeto p, Lote l)
+    private static Efeito? CalcularLote(Projeto p, Lote l, bool exclusaoIsolada = false)
     {
         if (l.Comandos.Any(c => c is Lote)) throw new ComandoRecusadoException("Um lote não pode conter outro lote.");
         var copia = p.Clonar();
         var efeitos = new List<Efeito>();
-        foreach (var c in l.Comandos)
+        var houveExclusao = false;
+        void AplicarPasso(Comando c)
         {
-            if (Calcular(copia, c, seguirIndice: false) is not { } ef) continue;
+            if (Calcular(copia, c, seguirIndice: false) is not { } ef) return;
             Definir(copia, ef.Tipo, ef.Item, ef.Campo, ef.Depois);
             efeitos.Add(ef);
+            if (c is Excluir or ExcluirFigura) houveExclusao = true;
+        }
+        foreach (var c in l.Comandos) AplicarPasso(c);
+        // O lote pode restaurar um item que acabou de excluir. Só o estado final decide quais citações saem.
+        if (houveExclusao)
+        {
+            foreach (var limpeza in ReferenciasCruzadas.LimparReferencias(copia))
+            {
+                if (limpeza is DefinirCampo campo && string.IsNullOrWhiteSpace(campo.Texto) && p.Item(campo.Item) is { } item)
+                    throw new ComandoRecusadoException("A exclusão deixaria a Referência do " + ConferenciaRevisao.Rotulo(p, item)
+                        + " vazia. Edite essa referência antes de excluir.");
+                AplicarPasso(limpeza);
+            }
         }
         if (efeitos.Count == 0) return null;
+        if (exclusaoIsolada && efeitos.Count == 1) return efeitos[0];
         static JsonNode Passo(Efeito e, JsonNode? valor) =>
             new JsonObject { ["tipo"] = e.Tipo, ["item"] = e.Item, ["campo"] = e.Campo, ["valor"] = valor?.DeepClone() };
         var antes = new JsonObject { ["descricao"] = l.Descricao, ["passos"] = new JsonArray(Enumerable.Reverse(efeitos).Select(e => (JsonNode?)Passo(e, e.Antes)).ToArray()) };

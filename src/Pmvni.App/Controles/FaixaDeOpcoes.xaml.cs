@@ -325,6 +325,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 icone.Glyph = texto == "Restaurar item" ? Glifos.Restaurar : Glifos.Excluir;
         }
         if (alternaveis.TryGetValue(id, out var t)) { t.Label = texto; AutomationProperties.SetName(t, texto); }
+        if (itensMenu.TryGetValue(id, out var item)) { item.Text = texto; AutomationProperties.SetName(item, texto); }
         AtualizarDicas(id);
     }
 
@@ -604,13 +605,13 @@ public sealed partial class FaixaDeOpcoes : UserControl
         MenuFlyoutItem item = escolha
             ? new ToggleMenuFlyoutItem { IsChecked = Marcado(comando.Id) }
             : new MenuFlyoutItem();
-        item.Text = comando.Rotulo;
+        item.Text = rotulos.GetValueOrDefault(comando.Id, comando.Rotulo);
         item.Tag = comando.Id;
         item.IsEnabled = Habilitado(comando.Id);
         if (comando.Glifo.Length > 0) item.Icon = Icone(GlifoDoComando(comando.Id, comando.Glifo));
         if (AtalhoLegivel(comando.Id) is { } atalho) item.KeyboardAcceleratorTextOverride = atalho;
-        AutomationProperties.SetName(item, comando.Rotulo);
-        Dicas.Aplicar(item, TextoDaDica(comando.Id, comando.Rotulo));
+        AutomationProperties.SetName(item, item.Text);
+        Dicas.Aplicar(item, TextoDaDica(comando.Id, item.Text));
         item.Click += (_, _) =>
         {
             // A escolha é atualizada pelo módulo quando ele aceita o comando.

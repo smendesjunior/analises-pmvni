@@ -310,6 +310,13 @@ function label(e){
   }
   return e.texto||"";
 }
+// A área clicável deve acompanhar a mesma fonte, rotação e entrelinha usadas no desenho.
+function textLayout(e,force){
+  const text=label(e), size=e.alturaTexto>0 ? e.alturaTexto*view.s : 11;
+  if(!text || (size<3 && !force))return null;
+  const height=Math.min(256,Math.max(force?10:3,size));
+  return {lines:text.split(/\\P|\r?\n/),font:height+'px "Segoe UI",sans-serif',height,step:Math.min(280,Math.max(12,size*1.15))};
+}
 function paintEntity(e,color,weight,force){
   const pts=e.pontos||[];
   ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=weight;
@@ -341,13 +348,11 @@ function paintEntity(e,color,weight,force){
   if(e.tipo!=="texto" && e.tipo!=="cota") return;
   const anchor=e.posicaoTexto || (e.tipo==="texto"?pts[0]:pts[Math.floor(pts.length/2)]);
   if(!pt(anchor))return;
-  const text=label(e); if(!text)return;
-  const size=e.alturaTexto>0 ? e.alturaTexto*view.s : 11;
-  if(size<3 && !force) return;
+  const text=textLayout(e,force); if(!text)return;
   const [x,y]=screen(anchor);
   ctx.save(); ctx.translate(x,y); ctx.rotate(-(e.rotacao || 0));
-  ctx.font=Math.min(256,Math.max(force?10:3,size))+'px "Segoe UI",sans-serif';
-  text.split(/\\P|\r?\n/).forEach((line,i)=>ctx.fillText(line,0,i*Math.min(280,Math.max(12,size*1.15))));
+  ctx.font=text.font;
+  text.lines.forEach((line,i)=>ctx.fillText(line,0,i*text.step));
   ctx.restore();
 }
 function drawGrid(){
@@ -405,6 +410,7 @@ function paintGis(){
 function paint(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=palette.canvas;ctx.fillRect(0,0,W,H);drawGrid();
   const low=world(-100,H+100), high=world(W+100,-100), box=[...low,...high];
+  let realceOculto=false;
   if(doc()){
     for(const e of contents()){
       if(!intersects(box,doc().boxes.get(e.id))) continue;
@@ -413,11 +419,15 @@ function paint(){
     }
     for(const id of new Set([...selected,...highlighted])){
       const e=doc().byId.get(id); if(!e || e.layout!==layout) continue;
+      if(window.CadExibir?.visivel(e)===false){
+        if(highlighted.has(id))realceOculto=true;
+        continue;
+      }
       paintEntity(e,highlighted.has(id)?palette.mark:palette.sel,2.5,true);
     }
   }
   paintGis();ctx.strokeStyle=palette.mark;ctx.fillStyle=palette.mark;ctx.lineWidth=2;ctx.setLineDash([6,4]);
-  for(const s of segments){stroke(s);for(const p of s)dot(p,3);}
+  if(!realceOculto)for(const s of segments){stroke(s);for(const p of s)dot(p,3);}
   stroke(picked);for(const p of picked)dot(p,3);ctx.setLineDash([]);
   if(draft)paintDraft();
   if(drag?.moved && !drag.pan && !draft){
@@ -532,9 +542,14 @@ function pickAt(x,y,snap){
     if(!snap && e.tipo==="texto" && pt(ps[0])){
       const [tx,ty]=screen(ps[0]), angle=e.rotacao||0, dx=x-tx,dy=y-ty;
       const u=dx*Math.cos(angle)-dy*Math.sin(angle), v=dx*Math.sin(angle)+dy*Math.cos(angle);
-      const sz=Math.max(3,Math.min(256,e.alturaTexto>0?e.alturaTexto*view.s:11));
-      ctx.font=sz+'px "Segoe UI",sans-serif';
-      if(u>=-3 && u<=ctx.measureText(label(e)).width+3 && v>=-sz-2 && v<=3){best=e;closest=0;}
+      const text=u>=-3 && textLayout(e,selected.has(e.id)||highlighted.has(e.id));
+      if(text){
+        const first=Math.max(0,Math.ceil((v-3)/text.step));
+        for(let i=first;i<text.lines.length && i*text.step<=v+text.height+2;i++){
+          ctx.font=text.font;
+          if(text.lines[i] && u<=ctx.measureText(text.lines[i]).width+3){best=e;closest=0;break;}
+        }
+      }
     }
     if(!intersects(q,bounds))continue;
     let inside=false;
@@ -608,6 +623,8 @@ function updateSelection(){
   if(es.length)areaVazia=false;
   const next=contextKey(), changed=next!==selectionContext;
   if(changed){
+    // Uma transformação iniciada com a seleção anterior não pode atingir peças já retiradas.
+    window.CadEdicao?.encerrar();
     $("interpretation").hidden=$("copyAi").hidden=true;
     if(tool && selectionContext && JSON.parse(selectionContext)[3].length){
       // A referência digitada para outra seleção não vale para o novo elemento.
@@ -640,7 +657,7 @@ function movable(){
 // O estado que a faixa do app usa para habilitar, ligar e rotular os botões. Só é enviado quando muda.
 function report(force=false){
   const estado={documento:!!docs.main,ocupado:busy,principal:source==="main",revisao:!!docs.revision,pan,desenho:draft?.kind||null,
-    layout,layouts:doc()?.layouts||[],selecao:idsHere().length,editavel:!!editable(),movel:!!movable(),
+    layout,layouts:doc()?.layouts||[],selecao:idsHere().length,areaVazia,editavel:!!editable(),movel:!!movable(),
     edicao:window.CadEdicao?.estado()||null}; // Editar (cad-edicao.js): Encaixe, Ortogonal e o que a seleção permite
   const texto=JSON.stringify(estado);
   if(!force&&texto===lastState)return;
@@ -721,9 +738,10 @@ $("moveForm").onsubmit=e=>{
   if(dx===0 && dy===0){$("dx").setCustomValidity("Informe um deslocamento diferente de zero.");$("dx").reportValidity();return;}
   $("moveDialog").close();action("mover","Movendo entidade…",{id:ent.id,dx,dy});
 };
-function setLayout(name,reset=true){
+function setLayout(name){
+  drag=null;window.cadEncaixe?.limpar();
   layout=name;highlighted.clear();segments=[];cancelDraft();setPicking(false);picked=[];
-  if(reset){areaVazia=false;selected.clear();updateSelection();}
+  areaVazia=false;selected.clear();updateSelection();
   fitLayout();showDeps();report();
 }
 function showSource(name,preferLayout=null){
@@ -844,14 +862,16 @@ function locate(r){
   if(source!==target)showSource(target);
   const es=refs.map(id=>doc()?.byId.get(id)).filter(Boolean);
   const next=es.find(e=>e.layout===layout)?.layout||es[0]?.layout;
-  if(next&&next!==layout)setLayout(next,false);
+  if(next&&next!==layout)setLayout(next);
   highlighted=new Set(es.map(e=>e.id));segments=r.segments||[];
   let box=null;for(const e of es)if(e.layout===layout)box=mergeBox(box,doc().boxes.get(e.id));
   for(const s of segments)box=mergeBox(box,spanBox(s));
   if(box){
     const minSpan=Math.max(64/view.s,1e-7);
     if(box[2]-box[0]<minSpan&&box[3]-box[1]<minSpan){box=[box[0]-minSpan,box[1]-minSpan,box[2]+minSpan,box[3]+minSpan];}
-    fit(box);message("Apontamento localizado · "+layout);
+    fit(box);
+    message(es.some(e=>e.layout===layout&&window.CadExibir?.visivel(e)===false)
+      ?"Apontamento em camada desligada. Confira Exibir › Camadas.":"Apontamento localizado · "+layout);
   }else message("Este resultado não tem uma posição disponível no desenho.");
 }
 const statuses={ok:"Conforme",alert:"Divergência",review:"Precisa de confirmação"};
@@ -902,6 +922,7 @@ function handle(m){
     docs.main=wrap(m.dados);dirty=!!m.atualizacao;
     cancelarTerra();areaVazia=false;
     if(!update){
+      window.CadExibir?.limparCamadas();
       docs.revision=null;gis=null;tool=null;values.clear();$("toolPanel").hidden=true;
     }
     results=[];showResults();
@@ -910,7 +931,8 @@ function handle(m){
     if(update){selected=new Set(m.selecionado?[m.selecionado]:previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;updateSelection();draw();}
     message(update?"Alteração aplicada. Use Salvar cópia… para gravar.":docs.main.data.nome+" · "+docs.main.byId.size+" entidade(s).");
   }else if(m.tipo==="revisao"){
-    docs.revision=wrap(m.dados);setBusy(false);showDeps();
+    docs.revision=wrap(m.dados);
+    if(source==="revision")showSource("main");else {setBusy(false);showDeps();}
     // Com a conferência de revisões aberta, a comparação roda sozinha ao carregar a revisão.
     if(tool?.id==="revisoes")run();else message("Revisão de referência carregada.");
   }else if(m.tipo==="qgis"){
@@ -919,7 +941,7 @@ function handle(m){
   }else if(m.tipo==="salvo"){
     dirty=false;setBusy(false);message(m.mensagem||"Cópia salva.");
   }else if(m.tipo==="fechado"){
-    docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;
+    docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;drag=null;
     cancelDraft();setPicking(false);picked=[];segments=[];selected.clear();highlighted.clear();results=[];values.clear();showResults();
     cancelarTerra();areaVazia=false;
     $("interpretation").hidden=$("copyAi").hidden=true;$("empty").hidden=false;
@@ -940,7 +962,7 @@ function receive(m){
 bridge?.addEventListener("message",e=>receive(e.data));
 document.addEventListener("keydown",e=>{
   if(e.target.matches("input,select,textarea")||document.querySelector("dialog[open]"))return;
-  if(e.key==="Escape"){const hadPoints=picked.length||picking;cancelDraft();picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();if(hadPoints)run(false);draw();}
+  if(e.key==="Escape"){const hadPoints=picked.length||picking;drag=null;cancelDraft();picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();if(hadPoints)run(false);draw();}
   if(e.key==="Enter" && draft && ["polilinha","poligono"].includes(draft.kind) && !$("finishDraft").disabled){e.preventDefault();finishDraft();}
   if(e.key==="Home" && doc()){e.preventDefault();fitLayout();}
   if(e.ctrlKey && !e.shiftKey && e.key.toLowerCase()==="o"){e.preventDefault();chooseFile();}
@@ -959,7 +981,8 @@ try{
 try{
   window.CadEdicao?.iniciar({send,message,world,screen,doc,contents,draw,pickAt,action,updateSelection,cancelDraft,setPicking,report,canvas,bridge,palette,
     get layout(){return layout;},get source(){return source;},get view(){return view;},get selected(){return selected;},
-    get busy(){return busy;},get draft(){return draft;},get picking(){return picking;},get pan(){return pan;}});
+    get busy(){return busy;},get draft(){return draft;},get picking(){return picking;},
+    get pan(){return pan;},set pan(v){pan=!!v;setPicking(false);report();}});
 }catch(error){message("Falha ao iniciar as funções de edição do CAD · "+error.message);}
 // IA › conferência automática (cad-ia-conferencia.js): painel lateral, apontamentos clicáveis e as cores da classificação.
 try{

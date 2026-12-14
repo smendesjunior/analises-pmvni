@@ -313,26 +313,38 @@ public static class EmissaoDespacho
         ExigirPaginas(p.Paginas ?? 0, paginasConferidas);
         var atual = File.ReadAllBytes(docxGravado);
         if (!ConfereComRecibo(recibo, docxGravado, atual)) throw new InvalidOperationException(DocxNaoConfere);
-        if (RegistroModelos.Sha(atual) != RegistroModelos.Sha(p.Docx)) throw new InvalidOperationException(DocxMudou);
+        var shaPreparado = RegistroModelos.Sha(p.Docx);
+        if (RegistroModelos.Sha(atual) != shaPreparado) throw new InvalidOperationException(DocxMudou);
 
         var pasta = Path.GetDirectoryName(Path.GetFullPath(docxGravado))!;
         var caminhoPdf = Path.Combine(pasta, Path.GetFileNameWithoutExtension(docxGravado).ToUpperInvariant() + ".PDF");
         var caminhoRecibo = ReciboDespacho.CaminhoDe(Path.GetFullPath(docxGravado));
         var criados = new List<string>();
-        try { Mover(pasta, p.Pdf, caminhoPdf, criados); }
-        catch (NomeOcupadoException) { throw new IOException("Já existe um PDF com o nome do despacho: " + Path.GetFileName(caminhoPdf)); }
-
-        var tmp = Path.Combine(pasta, Path.GetFileName(caminhoRecibo) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+        var tmp = ArquivoGerado.Caminho(Path.Combine(pasta, Path.GetFileName(caminhoRecibo) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
+        var criouTmp = false;
         try
         {
-            // Dentro do try: uma falha ao montar o recibo (relógio, fontes) também tira o PDF movido agora.
+            // Mover pode falhar depois de registrar o PDF, ao retirar o atributo oculto.
+            try { Mover(pasta, p.Pdf, caminhoPdf, criados); }
+            catch (NomeOcupadoException) { throw new IOException("Já existe um PDF com o nome do despacho: " + Path.GetFileName(caminhoPdf)); }
+
             recibo["pdf"] = ReciboDespacho.Pdf(caminhoPdf, p.Pdf, p.Paginas!.Value, p.Fontes, motorPdf, p.Assinatura);
             recibo["sem_pdf_motivo"] = null;
             recibo["paginas_conferidas"] = ReciboDespacho.Conferidas(paginasConferidas, u);
-            File.WriteAllBytes(ArquivoGerado.Caminho(tmp), ReciboDespacho.Escrever(recibo));
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                criouTmp = true;
+                fs.Write(ReciboDespacho.Escrever(recibo));
+                fs.Flush(true);
+            }
             File.SetAttributes(tmp, File.GetAttributes(tmp) | FileAttributes.Hidden);
             antesDaTroca?.Invoke(caminhoRecibo);
+            // Confira novamente e mantenha o DOCX aberto somente para leitura até a troca do recibo.
+            using var docx = File.OpenRead(docxGravado);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(docx)) != shaPreparado)
+                throw new InvalidOperationException(DocxMudou);
             File.Move(tmp, ArquivoGerado.Caminho(caminhoRecibo), overwrite: true);
+            criouTmp = false;
         }
         catch
         {
@@ -342,7 +354,7 @@ public static class EmissaoDespacho
         }
         finally
         {
-            if (File.Exists(tmp)) ApagarSeguro(tmp);
+            if (criouTmp) ApagarSeguro(tmp);
         }
         try { File.SetAttributes(caminhoRecibo, File.GetAttributes(caminhoRecibo) & ~FileAttributes.Hidden); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* o recibo já foi trocado; o atributo é só cosmético */ }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pmvni.Composicao;
 using Xunit;
 
@@ -31,6 +32,51 @@ public class MoldeTestes
         var ctx = Ctx(("xs", new List<object?> { "a", "b", "c" }));
         var r = Render("{% for x in xs %}{{ loop.index }}{{ loop.n2 }}{{ loop.even }}{{ loop.first }}{{ loop.last }},{% endfor %}", ctx);
         Assert.Equal("101FalseTrueFalse,202TrueFalseFalse,303FalseFalseTrue,", r);
+    }
+
+    [Fact]
+    public void revisao_de_fontes_com_ids_repetidos_ou_vazios_so_muda_a_ocorrencia_escolhida()
+    {
+        var dados = JsonNode.Parse(ModeloOficial.LerArquivo("dados_modelo.json"))!.AsObject();
+        dados.Remove("localizacao");
+        dados.Remove("figuras");
+        dados["fontes"] = JsonNode.Parse("""
+            [
+              {"id":"A","rotulo":"Primeira","texto":"Original A"},
+              {"id":"A","rotulo":"Segunda","texto":"Original B"},
+              {"id":"1","rotulo":"Terceira","texto":"Original C"},
+              {"id":"","rotulo":"Quarta","texto":"Original D"},
+              {"id":"1-2","rotulo":"Quinta","texto":"Original E"},
+              {"rotulo":"Sexta","texto":"Original F"},
+              {"id":"5","rotulo":"Sétima","texto":"Original G"}
+            ]
+            """);
+        var modelo = ModeloOficial.Carregar();
+        ResultadoRender Compor() => RelatorioRenderer.Renderizar(JsonSerializer.SerializeToUtf8Bytes(dados),
+            "dados.json", new(false, true, UsarProfissionalLocal: false, EditarTextos: true), modelo);
+        var inicial = Compor();
+        Assert.True(inicial.Ok, string.Join(", ", inicial.Erros));
+        string Chave(string original) => Assert.Single(inicial.Textos, t => t.Value.Original == original).Key;
+        Assert.EndsWith("/A", Chave("Primeira"));
+        Assert.EndsWith("/1", Chave("Terceira"));
+        Assert.EndsWith("/3", Chave("Quarta"));
+        Assert.EndsWith("/1-2", Chave("Quinta"));
+        Assert.EndsWith("/5", Chave("Sétima"));
+        var segunda = Chave("Segunda");
+        var sexta = Chave("Sexta");
+        dados["_textos_da_revisao"] = new JsonObject
+        {
+            [segunda] = new JsonObject { ["texto"] = "Segunda revisada" },
+            [sexta] = new JsonObject { ["texto"] = "Sexta revisada" }
+        };
+        dados["_campos_ocultos"] = JsonNode.Parse("""["fontes/0"]""");
+        var revisado = Compor();
+        Assert.True(revisado.Ok, string.Join(", ", revisado.Erros));
+        Assert.Equal("Segunda revisada", revisado.Textos[segunda].Atual);
+        Assert.Equal("Sexta revisada", revisado.Textos[sexta].Atual);
+        Assert.Contains(">Terceira</pmvni-texto>", revisado.Html);
+        Assert.Contains(">Quinta</pmvni-texto>", revisado.Html);
+        Assert.Contains(">Sétima</pmvni-texto>", revisado.Html);
     }
 
     [Fact]

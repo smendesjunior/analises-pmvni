@@ -21,7 +21,10 @@ internal static partial class CalculadoraPdf
             (valor != 0 || !texto.Any(c => c is >= '1' and <= '9'));
     }
 
-    const string Numero = @"(?:[+±-] ?)?(?:[0-9]+(?:[.,][0-9]+)*|[.,][0-9]+)";
+    // O PDF pode separar milhares com espaços, inclusive espaços inseparáveis já normalizados.
+    // Não leia só o último grupo de uma cota inválida. O 1 de "P1 1250 mm" faz parte do código.
+    const string InicioMedida = @"(?<![\w.,+±-]|\b[0-9]+ )";
+    const string Numero = @"(?:[+±-] ?)?(?:[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]+)?|[0-9]+(?:[.,][0-9]+)*|[.,][0-9]+)(?! [0-9])";
     const string Linear = @"(?:mm|cm|m)";
     const string Quadrada = Linear + @"\s*(?:²|\^?2)";
     const string FimUnidade = @"(?![\p{L}\d²³^%]|\s*(?:[²³^/]|[23](?!\w|[.,]\d)))";
@@ -116,14 +119,14 @@ internal static partial class CalculadoraPdf
                     break;
                 case "Unidades":
                     if (Regex.IsMatch(s, @"[0-9]\s*(?:mm|cm|m)?\s*[×x]\s*[0-9]")) break;
-                    foreach (Match m in Regex.Matches(s, @"(?<![\w.,+-])(?<n>" + Numero + @")\s*(?<u>" + Linear + @")" + FimUnidade))
+                    foreach (Match m in Regex.Matches(s, InicioMedida + @"(?<n>" + Numero + @")\s*(?<u>" + Linear + @")" + FimUnidade))
                         if (LerMedida(m.Groups["n"].Value, m.Groups["u"].Value, out var valor))
                             candidatos[0].TryAdd(valor, Fonte(m));
                     break;
                 case "Áreas":
                     Campo(0, @"largura(?: do retangulo)?");
                     Campo(1, @"comprimento(?: do retangulo)?");
-                    foreach (Match m in Regex.Matches(s, @"(?<![\w.,+-]|[x×] ?)(?<a>" + Numero + @")\s*(?<u>" + Linear +
+                    foreach (Match m in Regex.Matches(s, InicioMedida + @"(?<![x×] ?)(?<a>" + Numero + @")\s*(?<u>" + Linear +
                         @")?\s*[×x]\s*(?<b>" + Numero + @")\s*(?<v>" + Linear + @")" + FimUnidade + @"(?!\s*[×x]\s*\d)"))
                     {
                         string ua = m.Groups["u"].Success ? m.Groups["u"].Value : m.Groups["v"].Value;
@@ -140,7 +143,7 @@ internal static partial class CalculadoraPdf
                 case "Vagas":
                     Campo(0, @"area (?:considerada|de calculo|computavel para vagas)", Quadrada);
                     Campo(1, @"area por vaga|1 vaga (?:a cada|por)|1 vaga\s*/\s*(?=\d)", Quadrada);
-                    foreach (Match m in Regex.Matches(s, @"(?<![\w.,+-])(?<n>" + Numero + @")\s*(?<u>" + Quadrada + @")\s*/\s*vaga\b"))
+                    foreach (Match m in Regex.Matches(s, InicioMedida + @"(?<n>" + Numero + @")\s*(?<u>" + Quadrada + @")\s*/\s*vaga\b"))
                         if (LerMedida(m.Groups["n"].Value, m.Groups["u"].Value, out var area))
                             candidatos[1].TryAdd(area, Fonte(m));
                     break;

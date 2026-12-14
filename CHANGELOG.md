@@ -2,6 +2,19 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.15.1
+
+- Em Imóveis, a ficha do lote acompanha a altura do mapa. Camadas, Satélite, Street View e a busca têm a mesma altura. As sugestões ficam abaixo dos botões em janelas estreitas e as ferramentas acompanham o redimensionamento.
+- As faixas e os avisos usam recuos uniformes. A busca mantém espaço para digitar e descarta respostas de uma tela anterior. O menu lateral acompanha o módulo ativo.
+- Relatórios preserva edições ao recuperar o histórico. Salvar, imprimir e exportar aguardam a validação dos campos. O Editor confere as páginas do PDF com a prévia e sinaliza textos cortados. Ajustamos também as imagens, as citações, os cálculos de esquadrias e a troca do mapa.
+- Novo relatório verifica os anexos e o processo escolhido. O monitor distingue grupos repetidos e resultados incompletos. A retomada e o comparativo avisam sobre divergências de identificação.
+- Despachos preserva rascunhos e a ordem das exigências ao mudar de tipo. A conferência informa falhas na preparação das páginas. A gravação protege o documento e o recibo em caso de erro.
+- Acompanhamento preserva campos sem edição, fórmulas e tabelas vizinhas. A gravação pendente confere a posição das colunas. Processos atualiza a seleção ao filtrar e avisa se um compactado não puder ser extraído por inteiro.
+- Ajustamos a identificação de imóveis e endereços, a leitura dos boletins do GPI, a seleção de ruas e a apresentação das cotas e áreas nos relatórios.
+- No PDF, a comparação mantém o alinhamento ao redimensionar e a seleção respeita a folha ativa. No CAD, corrigimos o histórico de desenhos longos, as camadas ocultas, o encaixe e a seleção de entidades para mover, copiar e girar.
+- Legislação atualiza o índice e a navegação entre artigos. Alvarás identifica cancelamentos e indeferimentos junto a datas e metragens.
+- Corrigimos a restauração de perfis em Ajustes, o acesso a arquivos recentes, a recuperação do e-mail, a consulta ao GED e o envio pelo RX quando a conversa muda.
+
 ## 6.15.0
 
 - Em Imóveis, se o GPI não entregar o boletim completo, o relatório continua aberto com o motivo e a opção de tentar novamente. Quando o lote é inequívoco, é possível abrir só o relatório territorial, identificado como tal.

@@ -68,8 +68,10 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         var favoritas = ajustes.LeisFavoritas.ToHashSet(StringComparer.Ordinal);
-        var filtro = P.FiltroLeis.Text;
-        var conteudo = string.IsNullOrWhiteSpace(filtro) ? null : indiceDaLista?.LeisComTexto(filtro);
+        var filtro = P.FiltroLeis.Text ?? "";
+        var termo = filtro.Trim();
+        var trechos = termo.Length == 0 ? null : indiceDaLista?.TrechosPorLei(termo);
+        var conteudo = trechos?.Keys.ToHashSet(StringComparer.Ordinal);
         var linhas = ListaLegislacao.Filtrar(linhasLegislacao, filtro, esferaDaLista, tipoDaLista, favoritas, conteudo);
         LeisMostradas = ListaLegislacao.Agrupar(linhas, null);
         MontarCartoesEsferas(filtro, conteudo);
@@ -80,8 +82,6 @@ public sealed partial class MainWindow
         topicosNoCartao = null;
         topicosNoCartaoId = null;
         FrameworkElement? aberta = null;
-        var termo = (filtro ?? "").Trim();
-        var trechos = conteudo is null ? null : indiceDaLista?.TrechosPorLei(termo);
         foreach (var l in linhas)
         {
             var cartao = CartaoDaLei(l, favoritas.Contains(l.Id), l.Id == leiAberta?.Id, trechos?.GetValueOrDefault(l.Id), termo);

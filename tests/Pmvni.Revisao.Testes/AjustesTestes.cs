@@ -228,6 +228,32 @@ public class AjustesTestes
     }
 
     [Fact]
+    public void carregar_recentes_remove_repetidos_antes_de_aplicar_o_limite()
+    {
+        using var pasta = Ambiente.PastaDeTeste("recentes-duplicados");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo),
+            """{"recentes_max":5,"recentes":["a","A","b","b","c","d","e","f"]}""");
+
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.Equal(new[] { "a", "b", "c", "d", "e" }, ajustes.Recentes);
+        ajustes.Salvar(pasta);
+        Assert.Equal(ajustes.Recentes, Ajustes.Carregar(pasta).Recentes);
+    }
+
+    [Theory]
+    [InlineData(-1L, 0L)]
+    [InlineData(long.MaxValue, 0L)]
+    [InlineData(638700000000000000L, 638700000000000000L)]
+    public void carregar_ignora_instante_invalido_da_limpeza_de_recentes(long gravado, long esperado)
+    {
+        using var pasta = Ambiente.PastaDeTeste("recentes-limpeza");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo),
+            new JsonObject { ["recentes_limpos_utc"] = gravado }.ToJsonString());
+
+        Assert.Equal(esperado, Ajustes.Carregar(pasta).RecentesLimposEmUtc);
+    }
+
+    [Fact]
     public void recentes_somem_quando_o_arquivo_some()
     {
         using var pasta = Ambiente.PastaDeTeste("recentes-somem");

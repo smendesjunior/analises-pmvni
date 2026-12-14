@@ -18,7 +18,7 @@ const note = text => send('note',{text});
 const fail = e => note(e.message||String(e));
 const run = f => (...args) => Promise.resolve().then(()=>f(...args)).catch(fail);
 const pressed = (id,on) => $(id).setAttribute('aria-pressed',String(on));
-const onClick = (id,f) => $(id).onclick=run(f);
+const onClick = (id,f) => $(id).onclick=run(()=>active?.doc && f());
 const canvas = () => document.createElement('canvas');
 const release = c => { c.width=c.height=0; };
 function swap(id,c){
@@ -157,6 +157,7 @@ async function activate(d,n=d.page){
   $('ref').title=reference?.filename||'';
   $('find').value=d.query;
   showHits();
+  send('matchesRestored',{items:d.matches});
   if (reference?.doc) multi=true;
   thumbnails();
   await render(n,d.fit,n===d.page?d.position:null);
@@ -417,10 +418,12 @@ function draw(pts,text,color,closed,index){
   }
 }
 const pageScales = () => active.scales.filter(s=>s.page===active.page);
-function scaleAt(p){
-  return pageScales().filter(s=>inside(p,s.area)).sort((a,b)=>size(a.area)-size(b.area))[0];
-}
 const size = a => (a[2]-a[0])*(a[3]-a[1]);
+// A menor região prevalece. Em empate a ordenação estável preserva a ordem de calibração.
+const orderedScales = () => pageScales().sort((a,b)=>size(a.area)-size(b.area));
+function scaleAt(p,scales=orderedScales()){
+  return scales.find(s=>inside(p,s.area));
+}
 // A caixa de uma diagonal ou de um contorno côncavo pode alcançar outra escala sem tocá-la.
 function crossesScale(pts,area,edgesOnly=false){
   const cx=(area[0]+area[2])/2, cy=(area[1]+area[3])/2;
@@ -448,11 +451,11 @@ function crossesScale(pts,area,edgesOnly=false){
   return !edgesOnly && containsCenter;
 }
 function scaleFor(pts){
-  const scale=scaleAt(pts[0]);
-  if (!scale || !pts.every(p=>scaleAt(p)===scale)) return;
+  const scales=orderedScales(), scale=scaleAt(pts[0],scales);
+  if (!scale || !pts.every(p=>scaleAt(p,scales)===scale)) return;
   const [x,y,r,b]=bounds(pts);
-  // Não atravesse uma região calibrada em outra escala.
-  if (pageScales().some(s=>s!==scale && s.k!==scale.k && size(s.area)<size(scale.area) &&
+  // Uma região de maior prioridade pode atravessar o traço sem conter seus vértices.
+  if (scales.slice(0,scales.indexOf(scale)).some(s=>s.k!==scale.k &&
       x<s.area[2] && r>s.area[0] && y<s.area[3] && b>s.area[1] && crossesScale(pts,s.area))) return;
   return scale;
 }
@@ -562,8 +565,26 @@ function polygonArea(a){
     return v+(u-x)*(b-y)-(w-y)*(r-x);
   },0)/2;
 }
+function selfIntersects(pts){
+  const side=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x);
+  const n=pts.length;
+  for (let i=0;i<n-2;i++){
+    const a=pts[i], b=pts[i+1];
+    const left=Math.min(a[0],b[0]), right=Math.max(a[0],b[0]);
+    const low=Math.min(a[1],b[1]), high=Math.max(a[1],b[1]);
+    for (let j=i+2;j<n;j++){
+      if (i===0 && j===n-1) continue; // A primeira e a última aresta são vizinhas.
+      const c=pts[j], d=pts[(j+1)%n];
+      if (Math.max(c[0],d[0])<left || Math.min(c[0],d[0])>right ||
+          Math.max(c[1],d[1])<low || Math.min(c[1],d[1])>high) continue;
+      if (side(a,b,c)*side(a,b,d)<=0 && side(c,d,a)*side(c,d,b)<=0) return true;
+    }
+  }
+  return false;
+}
 function calculate(){
-  const a=points;
+  const contour=tool==='Área poligonal' || tool==='Perímetro';
+  const a=contour && points.length>3 && dist(points[0],points.at(-1))<1e-8 ? points.slice(0,-1) : points;
   if (poly() && a.length<3) {note('Marque pelo menos três pontos.');return;}
   if (a.length<2 || a.some((p,i)=>i>0 && dist(a[i-1],p)<1e-8))
     throw Error('Use pontos distintos para medir.');
@@ -576,11 +597,11 @@ function calculate(){
   const scale=scaleFor(a);
   if (!scale) throw Error('Calibre uma dimensão conhecida e mantenha todos os pontos na mesma região calibrada.');
   const k=scale.k;
-  if (tool==='Área poligonal'){
+  if (contour){
+    if (selfIntersects(a)) throw Error('O contorno se cruza. Revise a ordem dos pontos.');
     const areaM2=Math.abs(polygonArea(a))*k*k;
     if (!areaM2) throw Error('Área nula. Revise o contorno.');
-    finish(a,{scale,areaM2});
-  }else if (tool==='Perímetro'){
+    if (tool==='Área poligonal') return finish(a,{scale,areaM2});
     const lengthM=a.reduce((s,p,i)=>s+dist(p,a[(i+1)%a.length])*k,0);
     finish(a,{scale,lengthM});
   }else if (tool==='Medir retângulo'){
@@ -641,11 +662,13 @@ function completeGesture(p){
     const r=82/pageScale(), [x,y,u,v]=pg.view, p=pg, add=gesture.add;
     const base=[Math.max(x,a[0]-r),Math.max(y,a[1]-r),Math.min(u,a[0]+r),Math.min(v,a[1]+r)];
     cancelGesture();
+    // Limpar, trocar de ferramenta ou começar outra seleção substitui este vetor.
+    const pendingPoints=points;
     // O clique aponta um elemento. A região cresce até conter por inteiro os textos que tocou, para a cota não ficar cortada.
     return run(async()=>{
       let area=base;
       try{ area=wholeTexts(await p.getTextContent(),base,3*r,p.view); }catch{}
-      if (pg!==p || gesture || points.length) return;
+      if (pg!==p || gesture || points!==pendingPoints || points.length) return;
       gesture={add};
       finish(box(area));
     })();
@@ -681,7 +704,7 @@ svg.onpointerdown=e=>guardGesture(()=>{
   const p=pointer(e);
   if (index!=null && !e.ctrlKey && !e.shiftKey && tool!=='Calibrar escala por desenho'){
     gesture={id:e.pointerId,index:+index,start:p};
-    points=items[index].pts;
+    points=items[index].pts.slice();
     return;
   }
   if (poly()){
@@ -739,20 +762,28 @@ const synonyms = {
   'area construida':['area de construcao','area edificada']
 };
 function showHits(){
-  const n=active.matches.length;
+  const n=active?.matches.length||0;
   $('hits').textContent=n?(active.hit+1)+' / '+n:'';
   $('back').hidden=$('forward').hidden=!n;
 }
-async function locate(text){
-  const query=String(text||'').trim(), d=active;
-  if (!d || !query) return note('Informe o texto ou código a localizar.');
-  const id=++searchId, term=normalize(query);
-  if (!term) return note('Informe um termo de busca válido.');
-  const terms=[term,...(synonyms[term]||[])].map(q=>q.replaceAll(' ',''));
-  d.query=$('find').value=query;
+function resetSearch(query){
+  searchId++;
+  const d=active;
+  d.query=query;
+  if (d.matches.length) send('matchesRestored',{items:[]});
   d.matches=[];
   d.hit=-1;
   showHits();
+}
+async function locate(text){
+  const query=String(text||'').trim(), d=active;
+  if (!d) return;
+  resetSearch(query);
+  if (!query) return note('Informe o texto ou código a localizar.');
+  const id=searchId, term=normalize(query);
+  if (!term) return note('Informe um termo de busca válido.');
+  const terms=[term,...(synonyms[term]||[])].map(q=>q.replaceAll(' ',''));
+  $('find').value=query;
   const matches=[];
   try{
     for (let n=1;n<=d.doc.numPages && matches.length<250;n++){
@@ -797,7 +828,7 @@ async function step(direction){
   if (!n) return note('Faça uma busca de texto primeiro.');
   d.hit=(d.hit+direction+n)%n;
   showHits();
-  await go(d.matches[d.hit]);
+  await go(d.matches[d.hit],searchId);
 }
 function validate(i,d){
   if (!Number.isInteger(i.page) || i.page<1 || i.page>d.doc.numPages ||
@@ -805,9 +836,10 @@ function validate(i,d){
       i.pts.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))
     throw Error('A região não é válida para esta versão do PDF.');
 }
-async function go(i){
+async function go(i,search){
   const d=source(i);
   validate(i,d);
+  cancelGesture();
   let changed=false;
   if ([0,90,180,270].includes(i.rotation)){
     const p=await getPage(d,i.page);
@@ -819,7 +851,7 @@ async function go(i){
   }
   if (d!==active) await activate(d,i.page);
   else if (changed || i.page!==d.page || !vp) await render(i.page,d.fit);
-  if (d!==active || !here(i) || !vp) return;
+  if (d!==active || !here(i) || !vp || (search!=null && search!==searchId)) return;
   const index=items.findIndex(a=>here(a) && JSON.stringify(a.pts)===JSON.stringify(i.pts));
   if (index<0){
     if (i.kind==='Busca') items=items.filter(a=>a.kind!=='Busca' || a.reference!==i.reference);
@@ -1031,10 +1063,16 @@ const stage=$('stage');
 function updateComparison(){
   const s=comparison;
   if (!s?.b) return;
-  const factor=s.scale*(+$('factor').value||100)/100;
-  const angle=(+$('angle').value||0);
+  // Durante a digitação, mantenha a última transformação válida de B.
+  for (const id of ['factor','angle']){
+    const field=$(id), value=field.valueAsNumber;
+    if (value>=+field.min && value<=+field.max) s[id]=value;
+  }
+  const factor=s.scale*s.factor/100, angle=s.angle;
   const placing=s.anchors?.length;
   const modeA=placing<2;
+  // Os quatro pontos precisam ser marcados sem alterar a transformação de B.
+  for (const id of ['opacity','factor','angle']) $(id).disabled=!!s.anchors;
   s.a.style.transform='translate('+s.left+'px,'+s.top+'px) scale('+s.scale+')';
   s.b.style.transform='translate('+s.x+'px,'+s.y+'px) rotate('+angle+'deg) scale('+factor+') translate(-50%,-50%)';
   s.a.style.opacity=placing>=2?'0':'1';
@@ -1043,18 +1081,36 @@ function updateComparison(){
   $('quality').textContent=s.anchors?'Marque o ponto '+(placing%2+1)+' em '+(modeA?'A':'B')+'. Use os mesmos dois pontos na mesma ordem.':
     (s.summary||'Alinhamento inicial pelo centro. Arraste B ou use as setas para ajustar. Confira um terceiro ponto antes de comparar.');
 }
+function fitComparison(){
+  const s=comparison;
+  if (!s?.b || !stage.clientWidth || !stage.clientHeight) return;
+  const cx=stage.clientWidth/2, cy=stage.clientHeight/2;
+  const scale=Math.min(stage.clientWidth/Math.max(s.a.width,s.b.width),stage.clientHeight/Math.max(s.a.height,s.b.height))*.92;
+  // Conserve o deslocamento de B e os pontos já marcados no referencial de A.
+  if (s.scale){
+    const ratio=scale/s.scale;
+    const project=([x,y])=>[cx+(x-s.cx)*ratio,cy+(y-s.cy)*ratio];
+    [s.x,s.y]=project([s.x,s.y]);
+    if (s.anchors) s.anchors=s.anchors.map(project);
+  }else{
+    s.x=cx; s.y=cy;
+  }
+  s.cx=cx; s.cy=cy; s.scale=scale;
+  s.left=cx-s.a.width*scale/2;
+  s.top=cy-s.a.height*scale/2;
+  s.offset=null;
+  updateComparison();
+}
+new ResizeObserver(fitComparison).observe(stage);
 function resetComparison(){
   const s=comparison;
   if (!s?.b) return;
-  s.scale=Math.min(stage.clientWidth/Math.max(s.a.width,s.b.width),stage.clientHeight/Math.max(s.a.height,s.b.height))*.92;
-  s.x=stage.clientWidth/2; s.y=stage.clientHeight/2;
-  s.left=s.x-s.a.width*s.scale/2;
-  s.top=s.y-s.a.height*s.scale/2;
+  s.scale=0;
   s.anchors=s.summary=null;
   $('angle').value=0;
   $('factor').value=100;
   $('opacity').value=50;
-  updateComparison();
+  fitComparison();
 }
 function stopComparison(){
   comparison?.job.abort();
@@ -1089,6 +1145,10 @@ function alignPoint(s,p){
     return;
   }
   const k=dist(a,b)/dist(c,d), angle=Math.atan2(b[1]-a[1],b[0]-a[0])-Math.atan2(d[1]-c[1],d[0]-c[0]);
+  if (100*k<+$('factor').min || 100*k>+$('factor').max){
+    s.summary='Escala fora do intervalo permitido. Confira os dois pontos em cada desenho.';
+    return;
+  }
   const dx=s.x-c[0],dy=s.y-c[1];
   s.x=a[0]+k*(dx*Math.cos(angle)-dy*Math.sin(angle));
   s.y=a[1]+k*(dx*Math.sin(angle)+dy*Math.cos(angle));
@@ -1127,6 +1187,9 @@ $('close').onclick=()=>$('compare').close();
 $('reset').onclick=resetComparison;
 $('align').onclick=()=>{if(comparison?.b){resetComparison();comparison.anchors=[];updateComparison();}};
 $('opacity').oninput=$('factor').oninput=$('angle').oninput=updateComparison;
+for (const id of ['factor','angle']){
+  $(id).onchange=()=>{if (comparison?.b) $(id).value=comparison[id];};
+}
 
 async function selectTool(m){
   if (!active) return;
@@ -1144,6 +1207,7 @@ async function selectTool(m){
       thumbnails();
       return render(d.page,d.fit);
     case 'Limpar seleção':
+      searchId++; showHits();
       items=[]; multi=false; tool='Retângulo'; cancelGesture(); return sync();
     case 'Adicionar seleção':multi=true;return paint();
     case 'Ocorrência anterior':return step(-1);
@@ -1182,10 +1246,11 @@ onClick('next',()=>render(active.page+1,active.fit));
 onClick('out',()=>magnify(.8));
 onClick('add',()=>{multi=!multi;paint();});
 onClick('search',()=>locate($('find').value));
-$('num').onchange=run(e=>render(+e.target.value,active.fit));
+$('num').onchange=run(e=>active?.doc && render(+e.target.value,active.fit));
 $('num').onkeydown=e=>{if (e.key==='Enter') e.target.blur();};
+$('find').oninput=e=>{if (active?.doc) resetSearch(e.target.value);};
 $('find').onkeydown=e=>{
-  if (e.key==='Enter'){
+  if (e.key==='Enter' && active?.doc){
     if (active.matches.length && active.query===e.target.value.trim()) run(step)(e.shiftKey?-1:1);
     else $('search').click();
   }
@@ -1211,13 +1276,13 @@ new ResizeObserver(()=>{
 }).observe(scroll);
 document.onkeydown=e=>{
   if(e.ctrlKey && !e.shiftKey && e.key.toLowerCase()==="o"){e.preventDefault();send("choose");return;}
-  if ($('compare').open || $('warning').open) return;
+  if (!active?.doc || $('compare').open || $('warning').open) return;
   if (e.ctrlKey && e.key.toLowerCase()==='f') {e.preventDefault();$('find').focus();$('find').select();return;}
   if (e.target.matches('input,select,button')) return;
   if (e.key===' ') {space=true;e.preventDefault();svg.style.cursor='grab';}
   if (e.key==='Escape') {cancelGesture();searchId++;showHits();}
-  if (e.key==='Enter' && poly() && tool!=='Ângulo') guardGesture(calculate);
-  if (e.key==='Backspace' && poly()) {e.preventDefault();points.pop();paint();}
+  if (e.key==='Enter' && !gesture && poly() && tool!=='Ângulo') guardGesture(calculate);
+  if (e.key==='Backspace' && poly()) {e.preventDefault();if (!gesture) {points.pop();paint();}}
 };
 document.onkeyup=e=>{if (e.key===' ') {space=false;svg.style.cursor='';}};
 window.onblur=()=>{space=false;svg.style.cursor='';if (gesture) cancelGesture();};

@@ -80,8 +80,10 @@ public sealed partial class MainWindow
         {
             foreach (var item in marcacoes)
             {
+                // A revisão pode levar tempo. Confira a validade e date cada assinatura no momento de assinar.
+                var quando = AgoraDaAssinatura();
                 var bytes = await Task.Run(() =>
-                    CarimboAprovado.Assinar(item.Desenhada, item.Pagina, signatario, agora).Pdf);
+                    CarimboAprovado.Assinar(item.Desenhada, item.Pagina, signatario, quando).Pdf);
                 var temporario = Path.Combine(pasta, $".PMVNI-{Guid.NewGuid():N}.TMP");
                 preparadas.Add((temporario, item.Destino, item.Substituir));
                 await File.WriteAllBytesAsync(temporario, bytes);

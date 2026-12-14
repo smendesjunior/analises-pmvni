@@ -286,6 +286,34 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         Assert.Equal("edicao_invalida", ex.Codigo);
     }
 
+    [Fact]
+    public async Task pendencia_nominal_nao_desloca_os_textos_editaveis_do_ambiente()
+    {
+        using var a = await AbrirAsync("longo", p =>
+        {
+            var ambiente = p.Documento["iluminacao"]!["ambientes"]![2]!;
+            foreach (var minimo in ambiente["minimo"]!.AsArray()) minimo!["texto"] = "A confirmar";
+            ambiente["textos"] = new System.Text.Json.Nodes.JsonArray("Primeira observação", "Segunda observação");
+        });
+        using var ev = new Eventos(tela.Documento);
+        await EstadoAsync(null, true);
+        await Js("""
+            (() => {
+                const linha = [...document.querySelectorAll('section.folha tr[data-pmvni-linha="ambientes/03"]')]
+                    .find(e => !e.closest('[data-pmvni-oculto]'));
+                const avisos = [...linha.cells[3].querySelectorAll('.st')];
+                avisos.find(e => e.textContent.startsWith('Conta nominal pendente')).click();
+                avisos.find(e => e.textContent === 'Primeira observação').click();
+                avisos.find(e => e.textContent === 'Segunda observação').click();
+            })()
+            """);
+        var aviso = await ev.ProximoAsync("selecionado");
+        Assert.Equal("ambientes/03", aviso.Dados.GetProperty("ref").GetString());
+        Assert.Equal(JsonValueKind.Null, aviso.Dados.GetProperty("campo").ValueKind);
+        Assert.Equal("textos/0", (await ev.ProximoAsync("selecionado")).Dados.GetProperty("campo").GetString());
+        Assert.Equal("textos/1", (await ev.ProximoAsync("selecionado")).Dados.GetProperty("campo").GetString());
+    }
+
     // ---------- indicação de clique e de edição ----------
 
     [Fact]
@@ -762,6 +790,7 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
             ("Ctrl+O", "o", "KeyO", 79, 2), ("Ctrl+I", "i", "KeyI", 73, 2), ("Ctrl+S", "s", "KeyS", 83, 2),
             ("Ctrl+Shift+S", "S", "KeyS", 83, 10), ("Ctrl+E", "e", "KeyE", 69, 2), ("Ctrl+Z", "z", "KeyZ", 90, 2),
             ("Ctrl+Y", "y", "KeyY", 89, 2), ("Ctrl+F", "f", "KeyF", 70, 2), ("Ctrl+P", "p", "KeyP", 80, 2),
+            ("Ctrl+F", "k", "KeyK", 75, 2),
             ("Alt+ArrowUp", "ArrowUp", "ArrowUp", 38, 1), ("Alt+ArrowDown", "ArrowDown", "ArrowDown", 40, 1),
             ("Delete", "Delete", "Delete", 46, 0), ("F2", "F2", "F2", 113, 0), ("F6", "F6", "F6", 117, 0),
             ("Ctrl+0", "0", "Digit0", 48, 2), ("Ctrl+Plus", "=", "Equal", 187, 2), ("Ctrl+Plus", "+", "Equal", 187, 10),
@@ -780,11 +809,12 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
 
         // Fora da lista: nada vai ao host e o navegador segue seu caminho.
         ev.Descartar();
-        await TeclaAsync("k", "KeyK", 75, 2);
+        await TeclaAsync("K", "KeyK", 75, 10); // Ctrl+Shift+K
+        await TeclaAsync("k", "KeyK", 75, 4);  // Meta+K
         await TeclaAsync("a", "KeyA", 65, 0);
         await TeclaAsync("Delete", "Delete", 46, 2);
         Assert.False(await ev.HouveAsync("atalho", 1000));
-        var ultimos = await Js("window.__dp.slice(-3)");
+        var ultimos = await Js("window.__dp.slice(-4)");
         Assert.All(ultimos.EnumerateArray(), v => Assert.False(v[4].GetBoolean()));
 
         // Durante a edição, Ctrl+Z / Ctrl+Y e os demais atalhos são do campo: nada vai ao host.
@@ -793,6 +823,7 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         await TeclaAsync("z", "KeyZ", 90, 2);
         await TeclaAsync("y", "KeyY", 89, 2);
         await TeclaAsync("s", "KeyS", 83, 2);
+        await TeclaAsync("k", "KeyK", 75, 2);
         await TeclaAsync("Delete", "Delete", 46, 0);
         await TeclaAsync("F2", "F2", 113, 0);
         Assert.False(await ev.HouveAsync("atalho", 1000));
@@ -888,9 +919,10 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         public void Dispose() => doc.Recebida -= Ouvir;
     }
 
-    async Task<Aberto> AbrirAsync(string caso)
+    async Task<Aberto> AbrirAsync(string caso, Action<Projeto>? preparar = null)
     {
         var pacote = Importar(caso);
+        preparar?.Invoke(pacote.Projeto);
         var rec = new Recompositor(pacote, Modelo);
         try
         {

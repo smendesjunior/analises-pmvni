@@ -40,7 +40,7 @@ public static class VinculoBci
         if (p.TextoPdfs is { Length: > 0 } texto)
         {
             if (alvo is not null && InscricaoNoTexto(texto, alvo)) Somar(InscricaoNoPdf, "inscrição nos documentos");
-            else if (nomes.Any(n => NomeNoTexto(texto, n))) Somar(NomeNoPdf, "nome nos documentos");
+            else if (AlgumNomeNoTexto(texto, nomes)) Somar(NomeNoPdf, "nome nos documentos");
         }
         return new NotaProcesso(p.Processo, nota, string.Join(", ", motivos));
     }
@@ -116,15 +116,26 @@ public static class VinculoBci
     /// <summary>A inscrição no texto, com ou sem a máscara (01.01.118.0077.001, 01011180077001), sem pegar um pedaço de número maior.</summary>
     public static bool InscricaoNoTexto(string texto, string inscricao14)
     {
-        var padrao = @"(?<!\d)" + string.Join(@"[\s.\-/]?", inscricao14.Select(c => c.ToString())) + @"(?!\d)";
+        var padrao = @"(?<!\d)" + string.Join(@"[ \t\r\n\u00a0.\-/]?", inscricao14.Select(c => c.ToString())) + @"(?!\d)";
         return Regex.IsMatch(texto, padrao);
     }
 
     /// <summary>O nome do contribuinte (sem "E SÓCIOS"…) no texto, com pelo menos duas palavras seguidas.</summary>
-    public static bool NomeNoTexto(string texto, string? contribuinte)
+    public static bool NomeNoTexto(string texto, string? contribuinte) => AlgumNomeNoTexto(texto, [contribuinte]);
+
+    static bool AlgumNomeNoTexto(string texto, IEnumerable<string?> nomes)
     {
-        var p = Palavras(contribuinte);
-        if (p.Count < 2) return false;
-        return Normal(texto).Contains(string.Join(' ', p), StringComparison.Ordinal);
+        // A mesma normalização nos dois lados ignora "da", "de" etc. Os espaços impedem que "Ana" case com "Mariana".
+        static string Delimitar(List<string> palavras) => " " + string.Join(' ', palavras) + " ";
+        var alvos = nomes.Select(Palavras).Where(p => p.Count >= 2).Select(Delimitar).ToArray();
+        if (alvos.Length == 0) return false;
+
+        // A quebra de linha pode dividir um nome. A quebra de página separa páginas e arquivos.
+        foreach (var pagina in texto.Split('\f', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trecho = Delimitar(Palavras(pagina));
+            if (alvos.Any(nome => trecho.Contains(nome, StringComparison.Ordinal))) return true;
+        }
+        return false;
     }
 }

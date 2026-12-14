@@ -10,6 +10,46 @@ namespace Pmvni.Agentes.Testes;
 public partial class OrquestradorTestes
 {
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task ComandoComJson_PreservaOObjetoEOAvisoEmCanaisDistintos(int codigo, bool muitosAvisos)
+    {
+        using var pasta = Ambiente.PastaDeTeste("canais-json");
+        const string json = """{"loggedIn":true,"authMethod":"claude.ai"}""";
+        const string aviso = "aviso do programa";
+        var cenario = Ambiente.CenarioAjustado(pasta, "ok", o =>
+        {
+            o["eventos"] = new JsonArray(json);
+            o["erro"] = new JsonArray(aviso);
+            o["delivery"] = "ausente";
+            o["codigo"] = codigo;
+            if (muitosAvisos) o["inundacao_erro_mb"] = 1;
+        });
+        void Configurar(IDictionary<string, string?> env)
+        {
+            AmbienteFilho.Aplicar(env, Provedor.ChatGpt, ModoAcesso.Conta, null);
+            env["AGENTE_FALSO_CENARIO"] = cenario;
+        }
+
+        var canais = await ExecucaoProcesso.RodarSeparadoAsync(Ambiente.AgenteFalso, ["exec"], pasta, Configurar, Limite, CancellationToken.None);
+        Assert.Equal(codigo, canais.Codigo);
+        Assert.Equal(json, canais.Saida);
+        if (muitosAvisos)
+        {
+            Assert.StartsWith(aviso, canais.Erro);
+            Assert.InRange(canais.Erro.Length, 250 * 1024, 256 * 1024);
+            return;
+        }
+        Assert.Equal(aviso, canais.Erro);
+
+        var conjunto = await ExecucaoProcesso.RodarAsync(Ambiente.AgenteFalso, ["exec"], pasta, Configurar, Limite, CancellationToken.None);
+        Assert.Equal(codigo, conjunto.Codigo);
+        Assert.Contains(json, conjunto.Saida);
+        Assert.Contains(aviso, conjunto.Saida);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AnaliseChatGpt_GeradorEncontraManifestoDaCopiaSemPerderPlanoDaRetomada(bool antiga)
@@ -429,6 +469,30 @@ public partial class OrquestradorTestes
         matriz.Remove("auditoria_reaberta");
         File.WriteAllText(caminho, matriz.ToJsonString());
         Assert.False(OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, 0));
+    }
+
+    [Fact]
+    public void Conferencia_ExigeOsQuinzeGruposDistintosDaMesmaExecucaoEmQualquerOrdem()
+    {
+        var grupos = Enumerable.Range(1, 15).Reverse().Select(id => new { id, id_execucao = "atual" });
+        var conferencia = JsonSerializer.SerializeToNode(new { grupos, auditoria = new { id_execucao = "atual" } })!.AsObject();
+        bool Completa() => OrquestradorAnalise.ConferenciaCobreTodosOsGrupos(conferencia, "atual");
+        Assert.True(Completa());
+
+        var primeiro = conferencia["grupos"]![0]!.AsObject();
+        primeiro["id"] = 14; // Mantém 15 registros, mas falta o grupo 15.
+        Assert.False(Completa());
+        primeiro["id"] = 16;
+        Assert.False(Completa());
+        primeiro.Remove("id");
+        Assert.False(Completa());
+        primeiro["id"] = 15;
+        primeiro["id_execucao"] = "outra";
+        Assert.False(Completa());
+        primeiro["id_execucao"] = "atual";
+        Assert.True(Completa());
+        conferencia["auditoria"]!["id_execucao"] = "outra";
+        Assert.False(Completa());
     }
 
     [Fact]

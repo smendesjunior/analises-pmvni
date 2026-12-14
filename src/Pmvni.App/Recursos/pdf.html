@@ -9,49 +9,50 @@
 [hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:Canvas;color:CanvasText}
 header,footer,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px}
+header,footer,nav{padding-block:4px}
 button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:4px;padding:4px 8px;background:Canvas;min-height:32px}
 button:hover:not(:disabled),button[aria-pressed=true],button[aria-current=page]{background:color-mix(in srgb,var(--accent) 13%,Canvas);border-color:var(--accent)}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-width:32px}
-button:has(>svg:only-child){padding:0}
+header button:has(>svg:only-child){padding:0}
 button svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
 header{border-bottom:1px solid var(--line)}
 .tools{display:flex;align-items:center;gap:4px}
 .tools button{white-space:nowrap;flex:none}
 footer .tools{flex-wrap:wrap}
 footer .tools button{flex:1 0 auto}
-.query{flex:1;min-width:min(225px,100%);flex-wrap:wrap}
+.query{flex:auto;min-width:min(225px,100%);flex-wrap:wrap}
 #hits:empty{display:none}
 #num{width:54px}
 #fit{min-width:66px}
-#scale{margin-left:auto}
+#scale{flex:1 1 96px;text-align:right}
 #warning .row{padding:8px 0 0}
 #warning button{flex:1 1 auto}
-@media(max-width:670px){
+@media(max-width:600px){
  header,footer{gap:6px}
- .query{flex-basis:100%}
  footer .tools{order:1;flex-basis:100%;gap:8px}
  #tool{max-width:42%;overflow-wrap:anywhere}
 }
 @media(max-width:420px){
- header{padding:6px;justify-content:space-between}
+ header,footer,nav{padding-inline:4px;gap:4px}
+ header{justify-content:space-between}
  header>.tools{gap:2px}
  header button:has(>svg:only-child){min-width:28px}
- #num{width:42px}
+ #num{width:38px;padding-inline:3px}
+ #num::-webkit-inner-spin-button{display:none}
  #fit{min-width:54px;padding-inline:4px}
- #scale{flex:1 1 80px;text-align:right}
-}
-@media(max-width:340px){
- header>.tools:not(.query){flex:1 0 100%;justify-content:space-between}
- footer .tools button{flex-basis:40%}
+ footer .tools{gap:4px}
+ #scale{flex-basis:80px}
 }
 button:disabled{cursor:default;opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 input{width:58px;min-width:0}
 #find{flex:1;min-width:80px}
 #fit,#total,#hits{font-variant-numeric:tabular-nums}
-nav{padding-block:8px}nav button{flex:1;min-width:0}
+nav button{flex:1;min-width:0}
 #ref{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%}
-main{display:flex;min-height:0;flex:1;position:relative}
+/* Mesmo com as barras em mais de uma linha, mantenha a prancha utilizável. */
+main,#stage{min-height:96px}
+main{display:flex;flex:1;position:relative}
 aside{width:min(118px,30%);overflow:auto;padding:4px}
 aside button{width:100%;height:136px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:4px}
 aside canvas{max-width:100%;max-height:102px;display:block;box-shadow:0 1px 3px #0002}
@@ -68,12 +69,19 @@ footer{border-top:1px solid var(--line);font-size:13px}
 dialog{padding:8px;border:1px solid var(--line);border-radius:7px;background:Canvas;color:CanvasText}
 dialog::backdrop{background:#151a1f66}
 #compare:not([open]){display:none}#compare[open]{width:96vw;height:96vh;display:flex;flex-direction:column}
-#stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#8882;touch-action:none;cursor:move}
+#stage{flex:1;position:relative;overflow:hidden;background:#8882;touch-action:none;cursor:move}
 #stage canvas{position:absolute;transform-origin:0 0;pointer-events:none}
 #opacity{width:87px}
 #compare label{display:flex;gap:4px;align-items:center}
 #close{margin-left:auto}
 #warning{max-width:360px}
+@media(max-height:440px){
+ #compare[open]{inset:0;max-width:100vw;max-height:100vh;width:100vw;height:100vh;padding:4px}
+ #compare .row{padding:4px;gap:4px;font-size:13px}
+ #compare label{gap:2px}
+ #compare input{padding-inline:3px}
+ #opacity{width:66px}
+}
 @media(forced-colors:active){
  button[aria-pressed=true],button[aria-current=page]{outline:2px solid Highlight;outline-offset:-3px}
  #marks{forced-color-adjust:none}

@@ -35,6 +35,20 @@ public class CalculadoraPdfTestes
     }
 
     [Theory]
+    [InlineData("1 234,56 m", 1234.56)]
+    [InlineData("1 000 mm", 1)]
+    [InlineData("1\u00a0000\u202f000 mm", 1000)]
+    public void Preserva_todos_os_grupos_de_milhar_da_cota(string texto, double esperado)
+    {
+        var dados = CalculadoraPdf.Detectar("Unidades", texto, out var fontes);
+        Assert.Equal(esperado, Assert.Single(dados));
+        Assert.Equal(texto.Replace('\u00a0', ' ').Replace('\u202f', ' '), Assert.Single(fontes));
+    }
+
+    [Theory]
+    [InlineData("Ocupação", "Terreno 1 250,00 m² Projeção 375 m²", 375, 1250)]
+    [InlineData("Áreas", "1 250 × 2 000 mm", 1.25, 2)]
+    [InlineData("Vagas", "Área considerada 2 500m² e 1 000 m²/vaga", 2500, 1000)]
     [InlineData("Rampa", "Nível de partida +1,10 m\nNível de chegada +0,50 m\nComprimento em planta 10m", .6, 10)]
     [InlineData("Rampa", "Desnível: 0,60 m\nProjeção horizontal 12,00 m", .6, 12)]
     [InlineData("Rampa", "Δh=60 cm\nComprimento horizontal: 1.200,00 cm", .6, 12)]
@@ -55,6 +69,9 @@ public class CalculadoraPdfTestes
         Assert.Equal(new double?[] { a, b }, CalculadoraPdf.Detectar(nome, texto));
 
     [Theory]
+    [InlineData("Ocupação", "Terreno (m²) 1 25,00", null, null)]
+    [InlineData("Áreas", "1 25 × 2 000 mm", null, null)]
+    [InlineData("Vagas", "1 00 m²/vaga", null, null)]
     [InlineData("Ocupação", "Área construída 500m² Taxa de ocupação 45% Terreno 300m²", null, 300d)]
     [InlineData("Ocupação", "Área do lote 1.500 m²  Área de projeção 120m²", 120d, null)]
     [InlineData("Ocupação", "Área do lote 200m²\nÁrea do lote 230m² Área de projeção 100m²", 100d, null)]
@@ -88,6 +105,8 @@ public class CalculadoraPdfTestes
     }
 
     [Theory]
+    [InlineData("1 25,00 m")]
+    [InlineData("1 234 56 mm")]
     [InlineData("3 x 4 m")]
     [InlineData("Vento 3 m/s")]
     [InlineData("50m ²")]

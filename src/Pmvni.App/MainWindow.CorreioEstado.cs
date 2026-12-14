@@ -41,11 +41,27 @@ public sealed partial class MainWindow
         LimparEstadoDoCorreio();
     }
 
+    bool PrepararComandoCorreio(string id, bool mostrarPainel)
+    {
+        if (moduloAtual != Modulo.Correio) return false;
+        LerEstadoDoCorreio();
+        // A pesquisa geral pode mudar de módulo e executar um comando antes do próximo
+        // tique do Thunderbird. Operações sobre uma mensagem exigem a seleção já visível.
+        if (mostrarPainel && !exibindoCorreio && janelaCorreio != 0 && interfaceCorreioPronta)
+        {
+            AreaDeLeituraCorreio.UpdateLayout();
+            AjustarGeometriaCorreio();
+        }
+        if (exibindoCorreio && janelaCorreio != 0 && interfaceCorreioPronta && Faixa.Habilitado(id)) return true;
+        AvisarIndisponivel(id);
+        return false;
+    }
+
     void ExecutarAcaoDoCorreio(int indice)
     {
-        if (moduloAtual != Modulo.Correio || janelaCorreio == 0 || !exibindoCorreio) return;
-        LerEstadoDoCorreio();
-        if (acoesCorreioDisponiveis[indice]) SelecionarDestinoCorreio(6 + indice);
+        var id = "correio." + AcoesCorreio[indice];
+        if (PrepararComandoCorreio(id, id is ComandosApp.CorreioNovo or ComandosApp.CorreioAtualizar)
+            && acoesCorreioDisponiveis[indice]) SelecionarDestinoCorreio(6 + indice);
     }
 
     void AtualizarBuscaDoCorreio(bool disponivel)
@@ -59,8 +75,7 @@ public sealed partial class MainWindow
 
     void AbrirBuscaDoCorreio()
     {
-        LerEstadoDoCorreio();
-        if (!buscaGlobalDisponivel || moduloAtual != Modulo.Correio || !exibindoCorreio)
+        if (!PrepararComandoCorreio(ComandosApp.CorreioPesquisar, mostrarPainel: true) || !buscaGlobalDisponivel)
         {
             FecharBuscaDoCorreio();
             return;

@@ -27,6 +27,7 @@
 
   let settings = {...DEFAULTS};
   let sendingNow = false;
+  let clickingSend = null;
   let editingNow = false;
   let shortcutSending = false;
   let lastShortcutAction = { key: "", at: 0 };
@@ -162,18 +163,6 @@
     return normalizeText(el?.innerText || el?.textContent || "");
   }
 
-  function selectAllIn(el) {
-    const sel = window.getSelection();
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    sel.removeAllRanges();
-    sel.addRange(range);
-  }
-
-  function canonicalForCompare(text) {
-    return String(text || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-  }
-
   function placeCaretAtEnd(el) {
     if (!el) return;
     const sel = window.getSelection();
@@ -192,109 +181,45 @@
     }
   }
 
-  function htmlForComposer(text) {
-    return String(text ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\r/g, "")
-      .replace(/\n/g, "<br>");
-  }
-
-  async function replaceComposerText(el, text) {
-    if (!el) return false;
-    const desired = normalizeText(text);
-    editingNow = true;
-    try {
-      el.focus();
-      selectAllIn(el);
-      let ok = desired ? document.execCommand("insertText", false, desired) : document.execCommand("delete", false, null);
-      if (ok) {
-        dispatchComposerInput(el, desired, desired ? "insertText" : "deleteContentBackward");
-        await sleep(140);
-        if (canonicalForCompare(getText(el)) === canonicalForCompare(desired)) {
-          placeCaretAtEnd(el);
-          return true;
-        }
-      }
-
-      el.focus();
-      selectAllIn(el);
-      ok = desired ? document.execCommand("insertHTML", false, htmlForComposer(desired)) : document.execCommand("delete", false, null);
-      if (ok) {
-        dispatchComposerInput(el, desired, desired ? "insertText" : "deleteContentBackward");
-        await sleep(160);
-        if (canonicalForCompare(getText(el)) === canonicalForCompare(desired)) {
-          placeCaretAtEnd(el);
-          return true;
-        }
-      }
-
-      try {
-        el.focus();
-        selectAllIn(el);
-        const dt = new DataTransfer();
-        dt.setData("text/plain", desired);
-        el.dispatchEvent(new ClipboardEvent("paste", {bubbles:true, cancelable:true, clipboardData:dt}));
-        await sleep(180);
-        if (canonicalForCompare(getText(el)) === canonicalForCompare(desired)) {
-          placeCaretAtEnd(el);
-          return true;
-        }
-      } catch (_) {}
-      return false;
-    } finally {
-      setTimeout(() => { editingNow = false; }, 120);
-    }
-  }
-
-  async function appendBlock(el, text) {
-    if (!el) return false;
-    const block = normalizeText(text);
-    if (!block) return false;
-    const before = getText(el);
-    editingNow = true;
-    try {
-      el.focus();
-      placeCaretAtEnd(el);
-      const insertion = `${before ? "\n" : ""}${block}`;
-      const ok = document.execCommand("insertText", false, insertion);
-      if (!ok) return false;
-      dispatchComposerInput(el, insertion, "insertText");
-      await sleep(80);
-      return canonicalForCompare(getText(el)).endsWith(canonicalForCompare(block));
-    } finally {
-      setTimeout(() => { editingNow = false; }, 100);
-    }
+  // Acrescente somente o sufixo. Reescrever todo o compositor perde menções,
+  // formatação e trechos legítimos que coincidam com o modelo da assinatura.
+  async function appendSignature(composer, suffix) {
+    composer.focus();
+    placeCaretAtEnd(composer);
+    if (!document.execCommand("insertText", false, suffix)) return false;
+    dispatchComposerInput(composer, suffix);
+    await sleep(140);
+    return true;
   }
 
   function isSendButton(btn) {
     if (!btn || !visible(btn)) return false;
     if (btn.querySelector?.('[data-icon="send"]')) return true;
     if (btn.matches?.('[data-icon="send"]')) return true;
-    const label = `${btn.getAttribute?.("aria-label") || ""} ${btn.getAttribute?.("title") || ""}`;
-    return /\b(enviar|send)\b/i.test(label);
+    return ["aria-label", "title"].some(attr =>
+      /^(?:enviar(?: mensagem)?|send(?: message)?)(?:\s*\(enter\))?$/i.test(btn.getAttribute(attr)?.trim() || ""));
   }
 
-  function findSendButton() {
-    const roots = [document.querySelector("#main"), document.querySelector("[role='main']"), document.body].filter(Boolean);
-    for (const root of roots) {
-      const icon = [...root.querySelectorAll('[data-icon="send"]')].find(visible);
-      if (icon) {
-        const btn = icon.closest('button,[role="button"]');
-        if (btn && visible(btn)) return btn;
-      }
-      const found = [...root.querySelectorAll('button,[role="button"]')].find(isSendButton);
-      if (found) return found;
-    }
-    return null;
+  function sendTarget(composer) {
+    const main = composer.closest("#main") || composer.closest('[role="main"]');
+    const root = composer.closest("footer") || main;
+    const header = headerConversationLabel(main);
+    const selection = lastSidebarConversationAt;
+    // O WhatsApp pode trocar a conversa reutilizando o mesmo editor.
+    const current = () => settings.enabled && composer.isConnected && root?.contains(composer) &&
+      looksLikeComposer(composer) && (!main || main.contains(composer)) &&
+      lastSidebarConversationAt === selection && headerConversationLabel(main) === header;
+    return {root, current};
   }
 
-  async function waitForSendButton(timeout = 700) {
+  async function waitForSendButton(root, current, timeout = 1100) {
     const started = Date.now();
-    while (Date.now() - started < timeout) {
-      const btn = findSendButton();
-      if (btn) return btn;
+    while (Date.now() - started < timeout && current()) {
+      const buttons = [...root.querySelectorAll('button,[role="button"]')].filter(btn =>
+        !btn.disabled && btn.getAttribute("aria-disabled") !== "true" && isSendButton(btn));
+      const button = buttons.find(btn => btn.querySelector('[data-icon="send"]')) ||
+        (buttons.length === 1 ? buttons[0] : null);
+      if (button) return button;
       await sleep(40);
     }
     return null;
@@ -317,83 +242,6 @@
     const leadingBreaks = (leading.match(/\n/g) || []).length;
     return leadingBreaks > 0 ? "\n\n" : "\n";
   }
-
-  function escapeRegExp(s) {
-    return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-  function flexibleRegexForText(text) {
-    const escaped = escapeRegExp(normalizeText(text));
-    return escaped.replace(/\s+/g, "\\s*");
-  }
-
-  function stripSignatureArtifacts(text) {
-    let base = String(text || "").replace(/\u00a0/g, " ").replace(/\r/g, "");
-    const sig = formatSignature();
-    if (sig) {
-      try { base = base.replace(new RegExp(flexibleRegexForText(sig), "gi"), " "); } catch (_) {}
-    }
-
-    const name = String(settings.attendantName || "").trim();
-    if (name) {
-      const n = escapeRegExp(name);
-      const generic = new RegExp(`\\*?\\s*(?:Atendente|Atendimento)\\s*:\\s*${n}(?:\\s*\\|\\s*[^\\n*]+)?\\s*\\*?`, "gi");
-      base = base.replace(generic, " ");
-    }
-
-    return normalizeText(base)
-      .replace(/[ \t]{2,}/g, " ")
-      .replace(/\n[ \t]+/g, "\n")
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-  }
-
-  function withSignature(text) {
-    const base = stripSignatureArtifacts(text);
-    if (!settings.signatureEnabled) return base;
-    const sig = formatSignature();
-    if (!sig) return base;
-    return base ? `${base}${signatureSeparator()}${sig}` : sig;
-  }
-
-  async function prepareComposerForSend(composer, requestedText, useSignature = true) {
-    if (!composer) return false;
-    const baseText = stripSignatureArtifacts(requestedText);
-    if (!baseText) return false;
-    const originalBase = stripSignatureArtifacts(getText(composer));
-    const finalText = useSignature ? withSignature(baseText) : baseText;
-    const ok = await replaceComposerText(composer, finalText);
-    if (ok && canonicalForCompare(getText(composer)) === canonicalForCompare(finalText)) return true;
-    await replaceComposerText(composer, originalBase || baseText);
-    return false;
-  }
-
-  async function actuallySend(composer, text, options = {}) {
-    if (!composer) return false;
-    const baseText = stripSignatureArtifacts(text);
-    const useSignature = options.useSignature !== false;
-    sendingNow = true;
-    try {
-      const prepared = await prepareComposerForSend(composer, baseText, useSignature);
-      if (!prepared) {
-        toast(useSignature ? "Não consegui inserir a assinatura no editor do WhatsApp. Mantive sua mensagem e bloqueei o envio." : "Não consegui preparar a mensagem no editor do WhatsApp. O envio foi bloqueado.", "error");
-        return false;
-      }
-      await sleep(120);
-      const btn = await waitForSendButton(1100);
-      if (!btn) {
-        toast("Não encontrei o botão Enviar. O envio foi bloqueado.", "error");
-        return false;
-      }
-      btn.click();
-      await sleep(220);
-      return true;
-    } finally {
-      setTimeout(() => { sendingNow = false; }, 220);
-    }
-  }
-
 
   // Inserção dedicada aos atalhos.
   // v1.0.205: o WhatsApp Web atual pode achatar \n quando usamos execCommand.
@@ -509,55 +357,6 @@
       return false;
     } finally {
       setTimeout(() => { editingNow = false; }, 140);
-    }
-  }
-
-  async function sendComposerExactlyAsDisplayed(composer) {
-    if (!composer) return false;
-    sendingNow = true;
-    try {
-      composer.focus();
-      placeCaretAtEnd(composer);
-      const btn = await waitForSendButton(1100);
-      if (!btn) {
-        toast("Não encontrei o botão Enviar. O envio foi bloqueado.", "error");
-        return false;
-      }
-      // Não reescreve o editor: isso mantém exatamente as linhas e linhas em
-      // branco do atalho que o usuário está vendo antes de enviar.
-      btn.click();
-      await sleep(220);
-      return true;
-    } finally {
-      setTimeout(() => { sendingNow = false; }, 220);
-    }
-  }
-
-  async function actuallySendShortcut(composer, text) {
-    if (!composer) return false;
-    const baseText = stripSignatureArtifacts(text);
-    if (!baseText) return false;
-
-    sendingNow = true;
-    try {
-      const prepared = await replaceComposerTextForShortcut(composer, baseText);
-      if (!prepared) {
-        toast("Não consegui preparar o atalho no editor do WhatsApp. O envio foi bloqueado.", "error");
-        return false;
-      }
-
-      await sleep(90);
-      const btn = await waitForSendButton(1100);
-      if (!btn) {
-        toast("Não encontrei o botão Enviar. O envio foi bloqueado.", "error");
-        return false;
-      }
-
-      btn.click();
-      await sleep(220);
-      return true;
-    } finally {
-      setTimeout(() => { sendingNow = false; }, 220);
     }
   }
 
@@ -946,34 +745,56 @@
   }
 
   async function handleSendAttempt(composer) {
-    if (sendingNow || !settings.enabled) return false;
+    if (sendingNow || editingNow || !settings.enabled) return;
     if (!settings.attendantName?.trim()) {
       toast("Configure o nome do atendente na extensão antes de enviar.", "error");
-      return true;
+      return;
     }
-    const rawOriginal = composerDomLayoutText(composer) || getTextPreserveBreaks(composer);
-    const original = stripSignatureArtifacts(rawOriginal);
-    if (!original) return false;
+    const target = sendTarget(composer);
+    const before = getTextPreserveBreaks(composer);
+    const rawOriginal = composerDomLayoutText(composer) || before;
+    if (!normalizeText(rawOriginal)) return;
 
-    const conversation = await resolveConversationIdentity();
+    const changed = () => toast("A conversa ou a mensagem mudou. Confira o rascunho antes de enviar.", "error");
+    sendingNow = true;
+    try {
+      const conversation = await resolveConversationIdentity();
+      if (!target.current() || getTextPreserveBreaks(composer) !== before) return changed();
 
-    // Atalho exato: envia o conteúdo COMO ESTÁ no editor. Não passa por
-    // replaceComposerText, porque reescrever o texto podia achatar as quebras
-    // de linha cadastradas. Continua sem assinatura e conta como mensagem.
-    if (isExactShortcutMessage(rawOriginal)) {
-      const sent = await sendComposerExactlyAsDisplayed(composer);
-      if (sent) await recordConversationSend(conversation, false);
-      return true;
+      // Um atalho exato é enviado como está. Em uma nova tentativa após falha,
+      // reconheça apenas a assinatura completa em linha própria no fim.
+      const useSignature = !isExactShortcutMessage(rawOriginal) && shouldUseSignatureForConversation(conversation);
+      const sig = formatSignature();
+      const original = normalizeText(before);
+      if (useSignature && original !== sig && !original.endsWith("\n" + sig)) {
+        const suffix = signatureSeparator() + sig;
+        if (!await appendSignature(composer, suffix)) {
+          toast("Não consegui inserir a assinatura. Confira a mensagem antes de enviar.", "error");
+          return;
+        }
+        // Parágrafos do WhatsApp podem inserir uma linha extra antes do sufixo.
+        const after = getText(composer);
+        if (!target.current() || !after.endsWith("\n" + sig) ||
+            normalizeText(after.slice(0, -sig.length)) !== original) return changed();
+      }
+      const prepared = getTextPreserveBreaks(composer);
+      const current = () => target.current() && getTextPreserveBreaks(composer) === prepared;
+      if (useSignature) await sleep(120);
+      const btn = await waitForSendButton(target.root, current);
+      if (!current()) return changed();
+      if (!btn || !target.root.contains(btn)) {
+        toast("Não encontrei o botão Enviar desta conversa. O envio foi bloqueado.", "error");
+        return;
+      }
+      // Só o clique neste botão pode prosseguir durante a operação.
+      clickingSend = btn;
+      try { btn.click(); }
+      finally { clickingSend = null; }
+      await sleep(220);
+      await recordConversationSend(conversation, useSignature);
+    } finally {
+      sendingNow = false;
     }
-
-    // Controle inteligente de assinatura POR CONTATO:
-    // 1) primeira mensagem para contato realmente novo / reiniciado por inatividade => assina;
-    // 2) trocar A -> B -> A NÃO reinicia A nem B; cada um continua seu próprio contador/tempo;
-    // 3) depois, as regras de X mensagens e X minutos são avaliadas separadamente por contato.
-    const useSignature = shouldUseSignatureForConversation(conversation);
-    const sent = await actuallySend(composer, original, {useSignature});
-    if (sent) await recordConversationSend(conversation, useSignature);
-    return true;
   }
 
   function clampToolbarPosition(left, top, bar) {
@@ -1267,7 +1088,7 @@
   }, true);
 
   document.addEventListener("keydown", async e => {
-    if (sendingNow || editingNow || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
     if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const composer = composerFromTarget(e.target);
     if (!composer || !settings.enabled) return;
@@ -1278,21 +1099,20 @@
   }, true);
 
   document.addEventListener("click", async e => {
-    if (sendingNow || editingNow) return;
     if (e.target.closest?.('#rxwa-toolbar, #rxwa-shortcut-panel, #rxwa-attendant-panel, #rxwa-toast')) return;
     const btn = e.target.closest?.('button,[role="button"]');
-    if (!btn || !isSendButton(btn)) return;
+    if (!btn || btn === clickingSend || !isSendButton(btn)) return;
     if (!btn.closest?.('#main, [role="main"], footer')) return;
     if (!settings.enabled) return;
     const composer = findComposer();
-    if (!composer) return;
+    if (!composer || !getText(composer) || !sendTarget(composer).root?.contains(btn)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     await handleSendAttempt(composer);
   }, true);
 
   const observer = new MutationObserver(() => {
-    buildToolbar();
+    if (!document.getElementById("rxwa-toolbar")) updateToolbarState();
     const c = findComposer();
     if (c && c !== activeComposer) activeComposer = c;
   });

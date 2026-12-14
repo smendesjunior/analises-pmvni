@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         };
         P.ListaResultados.ItemClick += async (_, e) =>
         {
-            if (e.ClickedItem is FrameworkElement { Tag: ResultadoPesquisa r }) await AbrirResultadoAsync(r, CaixaPesquisa.Text);
+            if (e.ClickedItem is FrameworkElement { Tag: TrechoAchado t }) await AbrirResultadoAsync(t.Resultado, t.Termo);
         };
         P.BotaoAnexar.Click += async (_, _) => await AnexarLegislacaoAsync();
         P.BotaoAbrirAjustes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(GerenciarAnexosAsync));
@@ -86,7 +86,8 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.LegislacaoPaginaInteira] = () => ZoomLeiNaVezAsync("pagina");
         manipuladores[ComandosApp.LegislacaoMarcadores] = () =>
         {
-            SelecionarAba(P.AbasPainel.SelectedItem == P.AbaMarcadores ? P.AbaLeis : P.AbaMarcadores);
+            var visiveis = P.Painel.Visibility == Visibility.Visible && P.AbasPainel.SelectedItem == P.AbaMarcadores;
+            MostrarAbaDaLegislacao(visiveis ? P.AbaLeis : P.AbaMarcadores);
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.LegislacaoLista] = () =>
@@ -107,16 +108,20 @@ public sealed partial class MainWindow
             if (reindexacao.IsCompleted && !legislacao.Acervo.SomenteLeitura)
                 reindexacao = legislacao.ReindexarPendentesAsync(cancelarReindexacao.Token);
             await GarantirLeitorAsync();
-            if (reabrirAoEntrar is { } r)
-            {
-                reabrirAoEntrar = null;
-                await NaFilaAsync(() => TentarAsync(async () => { if (leiAberta?.Id == r.Id && moduloAtual == Modulo.Legislacao) await AbrirLeiNaVezAsync(r.Id, r.Pagina, null); }));
-            }
+            await ReabrirLeiPendenteAsync();
         });
     }
 
     /// <summary>A lei aberta foi substituída com outro módulo à frente: reabre com o arquivo novo quando o usuário voltar à Legislação.</summary>
     (string Id, int Pagina)? reabrirAoEntrar;
+
+    async Task ReabrirLeiPendenteAsync()
+    {
+        // O usuário pode ter saído enquanto a atualização aguardava a fila. Nesse caso o pedido continua pendente.
+        if (fechada || moduloAtual != Modulo.Legislacao || reabrirAoEntrar is not { } r) return;
+        reabrirAoEntrar = null;
+        if (leiAberta?.Id == r.Id) await AbrirLeiNaVezAsync(r.Id, r.Pagina, null);
+    }
 
     /// <summary>O leitor sobre o WebView2 da página (criado uma vez, InPrivate pela mesma fábrica e no mesmo ambiente da tela).</summary>
     Task<LeitorPdfJs> GarantirLeitorAsync()
@@ -220,8 +225,9 @@ public sealed partial class MainWindow
                 if (!NaLeituraPadronizada) AtualizarSelecaoDaLei();
                 break;
             case "atalho":
-                if (m.Dados.TryGetProperty("tecla", out var k) && k.ValueKind == JsonValueKind.String && Atalhos.Comando(k.GetString()!, Modulo.Legislacao) is { } id)
-                    _ = ExecutarComandoAsync(id);
+                if (moduloAtual == Modulo.Legislacao && m.Dados.TryGetProperty("tecla", out var k) && k.ValueKind == JsonValueKind.String
+                    && Atalhos.Comando(k.GetString()!, Modulo.Legislacao) is { } id)
+                    _ = NaFilaAsync(() => !fechada && moduloAtual == Modulo.Legislacao ? ExecutarComandoAsync(id) : Task.CompletedTask);
                 break;
         }
     }
@@ -247,11 +253,26 @@ public sealed partial class MainWindow
         else if (atual.Sha256 != aberta.Sha256)
         {
             // Substituída (em Ajustes, por exemplo): reabre sem trocar de módulo; fora da Legislação, reabre ao voltar a ela.
-            if (moduloAtual == Modulo.Legislacao)
-                _ = NaFilaAsync(() => TentarAsync(async () => { if (leiAberta?.Id == aberta.Id) await AbrirLeiNaVezAsync(aberta.Id, paginaLei, null); }));
-            else reabrirAoEntrar = (aberta.Id, paginaLei);
+            reabrirAoEntrar = (aberta.Id, paginaLei);
+            if (moduloAtual == Modulo.Legislacao) _ = NaFilaAsync(() => TentarAsync(ReabrirLeiPendenteAsync));
         }
-        else leiAberta = atual; // título e esfera novos (a citação usa o título da linha)
+        else
+        {
+            reabrirAoEntrar = null;
+            leiAberta = atual; // título e esfera novos (a citação usa o título da linha)
+        }
+    }
+
+    void MostrarAbaDaLegislacao(SelectorBarItem aba)
+    {
+        if (!aba.IsEnabled) return;
+        if (P.Painel.Visibility != Visibility.Visible)
+        {
+            P.Painel.Visibility = Visibility.Visible;
+            Movimento.Lateral(P.Painel, esquerda: true);
+            Faixa.Ligar(ComandosApp.LegislacaoLista, true);
+        }
+        SelecionarAba(aba);
     }
 
     void SelecionarAba(SelectorBarItem aba)
@@ -270,7 +291,7 @@ public sealed partial class MainWindow
         P.ArvoreMarcadores.Visibility = aba == P.AbaMarcadores ? Visibility.Visible : Visibility.Collapsed;
         P.VistaResultados.Visibility = aba == P.AbaResultados ? Visibility.Visible : Visibility.Collapsed;
         if (mudou && P.Painel.Visibility == Visibility.Visible) Movimento.Faixa(vista);
-        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, aba == P.AbaMarcadores);
+        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, P.Painel.Visibility == Visibility.Visible && aba == P.AbaMarcadores);
     }
 
     void MontarMarcadores()
@@ -295,13 +316,18 @@ public sealed partial class MainWindow
 
     /// <summary>Abre a lei no leitor (o PDF é registrado no servidor com um token novo; a anterior é fechada e sai do servidor), na
     /// página pedida e, com termo, já com a pesquisa "Nesta lei" a partir dessa página. Na fila de comandos.</summary>
-    internal Task<bool> AbrirLeiAsync(string id, int? pagina = null, string? termo = null) => NaFilaAsync(() => AbrirLeiNaVezAsync(id, pagina, termo));
+    internal Task<bool> AbrirLeiAsync(string id, int? pagina = null, string? termo = null)
+    {
+        var origem = moduloAtual;
+        return NaFilaAsync(() => !fechada && moduloAtual == origem ? AbrirLeiNaVezAsync(id, pagina, termo) : Task.FromResult(false));
+    }
 
     async Task<bool> AbrirLeiNaVezAsync(string id, int? pagina, string? termo)
     {
-        if (moduloAtual != Modulo.Legislacao) MontarModulo(Modulo.Legislacao);
         try
         {
+            if (moduloAtual != Modulo.Legislacao) await MudarModuloAsync(Modulo.Legislacao);
+            if (fechada || moduloAtual != Modulo.Legislacao) return false;
             var anexo = (await Task.Run(legislacao.Acervo.Listar)).FirstOrDefault(a => a.Id == id);
             if (anexo is null) { MostrarMensagem(InfoBarSeverity.Warning, "Lei não encontrada", "Esta lei não está mais anexada."); return false; }
             var l = await GarantirLeitorAsync();
@@ -330,6 +356,7 @@ public sealed partial class MainWindow
             }
             if (fechada) return false;
             if (leiAberta?.Id != anexo.Id) SelecionarAbaInicialDe(Modulo.Legislacao);
+            reabrirAoEntrar = null;
             leiAberta = anexo;
             totalPaginasLei = aberta.Paginas;
             paginaLei = pagina is { } p ? Math.Clamp(p, 1, Math.Max(1, aberta.Paginas)) : 1;
@@ -342,18 +369,21 @@ public sealed partial class MainWindow
             MontarMarcadores();
             await MostrarLeituraPadronizadaAsync(anexo);
             if ((pagina is not null && termo is null) && leituraPadronizadaLigada) P.ModoLeitura.SelectedItem = P.ModoPdf;
-            // Ajustes › Legislação › Pesquisar em define o escopo inicial do leitor.
-            escopoTodas = ajustes.LegislacaoEscopo == "todas";
+            // Ao seguir um resultado, as setas de ocorrência e F3 percorrem a lei escolhida.
+            escopoTodas = termo is null && ajustes.LegislacaoEscopo == "todas";
             AtualizarDicaDaPesquisaLegislacao();
             if (termo is not null)
             {
-                definindoPesquisa = true;
-                try { CaixaPesquisa.Text = termo; }
-                finally { definindoPesquisa = false; }
                 termosPesquisa[Modulo.Legislacao] = termo;
+                if (moduloAtual == Modulo.Legislacao)
+                {
+                    definindoPesquisa = true;
+                    try { CaixaPesquisa.Text = termo; }
+                    finally { definindoPesquisa = false; }
+                }
                 MostrarContadorDaLei(termo, leituraPadronizadaLigada ? BuscarNaLeitura(termo, 0, paginaLei) : aberta.Procurado ?? new ProcuraLei(0, 0, null));
             }
-            else TextoPesquisa.Text = "";
+            else if (moduloAtual == Modulo.Legislacao) TextoPesquisa.Text = "";
             MontarListaDeLeis();
             AtualizarRodapeLegislacao();
             AtualizarComandos();
@@ -379,6 +409,7 @@ public sealed partial class MainWindow
     {
         var l = leitorPdf;
         var estavaAberta = leiAberta is not null;
+        reabrirAoEntrar = null;
         leiAberta = null;
         marcadoresLei = [];
         selecaoPdfDaLei = selecaoNaLei = false;
@@ -405,9 +436,18 @@ public sealed partial class MainWindow
 
     internal Task IrPaginaLegislacaoAsync(int pagina) => NaFilaAsync(() => TentarAsync(() => IrPaginaNaVezAsync(pagina)));
 
+    // Página, marcadores e escala são comandos do PDF original. O leitor precisa ficar visível antes de navegar.
+    void ExibirPdfDaLei()
+    {
+        if (!NaLeituraPadronizada) return;
+        P.ModoLeitura.SelectedItem = P.ModoPdf;
+        P.Leitor.UpdateLayout();
+    }
+
     async Task IrPaginaNaVezAsync(int pagina)
     {
         if (leiAberta is null || leitorPdf is null) return;
+        ExibirPdfDaLei();
         (paginaLei, totalPaginasLei) = await leitorPdf.IrPaginaAsync(pagina);
         AtualizarRodapeLegislacao();
         AtualizarComandos();
@@ -416,6 +456,7 @@ public sealed partial class MainWindow
     internal Task<bool> IrMarcadorLegislacaoAsync(IReadOnlyList<int> caminho) => NaFilaAsync(async () =>
     {
         if (leiAberta is null || leitorPdf is null) return false;
+        ExibirPdfDaLei();
         (paginaLei, totalPaginasLei) = await leitorPdf.IrMarcadorAsync(caminho);
         AtualizarRodapeLegislacao();
         AtualizarComandos();
@@ -424,8 +465,10 @@ public sealed partial class MainWindow
 
     async Task ZoomLeiNaVezAsync(string acao)
     {
-        if (leiAberta is null || leitorPdf is null) return;
-        escalaLei = await leitorPdf.ZoomAsync(acao);
+        if (leiAberta is null || leitorPdf is not { } leitor) return;
+        if (NaLeituraPadronizada) await IrPaginaNaVezAsync(paginaLei);
+        if (!ReferenceEquals(leitorPdf, leitor)) return;
+        escalaLei = await leitor.ZoomAsync(acao);
         AtualizarRodapeLegislacao();
     }
 
@@ -493,7 +536,8 @@ public sealed partial class MainWindow
     void MostrarContadorDaLei(string termo, ProcuraLei r)
     {
         if (fechada) return;
-        if (r.Pagina is { } p) { paginaLei = p; AtualizarRodapeLegislacao(); }
+        if (r.Pagina is { } p && p != paginaLei) { paginaLei = p; AtualizarRodapeLegislacao(); AtualizarComandos(); }
+        if (moduloAtual != Modulo.Legislacao) return;
         TextoPesquisa.Text = termo.Length == 0 ? "" : r.Total == 0 ? "Nenhuma ocorrência"
             : $"{r.Atual.ToString(CultureInfo.InvariantCulture)} de {r.Total.ToString(CultureInfo.InvariantCulture)}";
     }
@@ -507,13 +551,13 @@ public sealed partial class MainWindow
         var normalizado = Pmvni.Legislacao.TextoPesquisa.Normalizar(termo);
         if (normalizado.Length == 0)
         {
-            MostrarResultados(vazia, "", []);
+            MostrarResultados(vazia, "", termo);
             if (P.AbasPainel.SelectedItem == P.AbaResultados) SelecionarAba(P.AbaLeis);
             return vazia;
         }
         if (normalizado.Length < 2)
         {
-            MostrarResultados(vazia, "Digite ao menos 2 caracteres.", []);
+            MostrarResultados(vazia, "Digite ao menos 2 caracteres.", termo);
             return vazia;
         }
         var indice = await legislacao.IndiceAsync();
@@ -521,14 +565,14 @@ public sealed partial class MainWindow
         var cabecalho = p.Total == 0 ? "Nenhum resultado"
             : (p.Total == 1 ? "1 resultado" : $"{p.Total.ToString(CultureInfo.InvariantCulture)} resultados")
               + (p.Leis == 1 ? " em 1 lei" : $" em {p.Leis.ToString(CultureInfo.InvariantCulture)} leis");
-        MostrarResultados(p, cabecalho, p.Resultados);
+        MostrarResultados(p, cabecalho, termo);
         return p;
     }
 
-    void MostrarResultados(Pesquisa p, string cabecalho, IReadOnlyList<ResultadoPesquisa> resultados)
+    void MostrarResultados(Pesquisa p, string cabecalho, string termo)
     {
         if (fechada) return;
-        ResultadosDaPesquisa = resultados;
+        ResultadosDaPesquisa = p.Resultados;
         P.TextoResultados.Text = cabecalho;
         var cortado = p.Total > p.Resultados.Count;
         P.AvisoResultados.Text = cortado ? $"Mostrando os {p.Resultados.Count.ToString(CultureInfo.InvariantCulture)} primeiros de {p.Total.ToString(CultureInfo.InvariantCulture)} resultados." : "";
@@ -536,7 +580,7 @@ public sealed partial class MainWindow
         var lista = P.ListaResultados;
         lista.Items.Clear();
         var grupos = new List<(string, IReadOnlyList<string>)>();
-        foreach (var g in resultados.GroupBy(r => r.AnexoId))
+        foreach (var g in p.Resultados.GroupBy(r => r.AnexoId))
         {
             var titulo = anexosDoModulo.FirstOrDefault(a => a.Id == g.Key)?.Titulo ?? g.Key;
             lista.Items.Add(new TextBlock
@@ -549,7 +593,7 @@ public sealed partial class MainWindow
             {
                 var texto = $"p. {r.Pagina.ToString(CultureInfo.InvariantCulture)} — {r.Trecho}";
                 linhas.Add(texto);
-                var item = new TextBlock { Text = texto, Tag = r, Style = (Style)Application.Current.Resources["PmvniPainelValor"],
+                var item = new TextBlock { Text = texto, Tag = new TrechoAchado(r, termo), Style = (Style)Application.Current.Resources["PmvniPainelValor"],
                     IsTextSelectionEnabled = false, Padding = new Thickness(4, 3, 4, 5) };
                 lista.Items.Add(item);
             }
@@ -557,16 +601,12 @@ public sealed partial class MainWindow
         }
         ResultadosMostrados = grupos;
         P.AbaResultados.IsEnabled = cabecalho.Length > 0;
-        if (cabecalho.Length > 0) SelecionarAba(P.AbaResultados);
+        if (cabecalho.Length > 0) MostrarAbaDaLegislacao(P.AbaResultados);
     }
 
     /// <summary>Clicar num resultado: abre a lei naquela página e passa a pesquisa para "Nesta lei" com o mesmo termo, a partir dessa
     /// página (a ocorrência selecionada é a dessa página).</summary>
-    internal Task<bool> AbrirResultadoAsync(ResultadoPesquisa r, string termo) => NaFilaAsync(async () =>
-    {
-        escopoTodas = false;
-        return await AbrirLeiNaVezAsync(r.AnexoId, r.Pagina, termo);
-    });
+    internal Task<bool> AbrirResultadoAsync(ResultadoPesquisa r, string termo) => AbrirLeiAsync(r.AnexoId, r.Pagina, termo);
 
     // ---------- copiar e citar (desenho §11.7) ----------
 
@@ -589,9 +629,8 @@ public sealed partial class MainWindow
     /// <summary>Gerenciar anexos abre Ajustes › Legislação na seção Leis anexadas.</summary>
     async Task GerenciarAnexosAsync()
     {
-        await MudarModuloAsync(Modulo.Ajustes);
-        if (moduloAtual == Modulo.Ajustes)
-            PaginaDeAjustes.MostrarSecao(CategoriasAjustes.Legislacao, PaginaDeAjustes.SecaoLegislacao);
+        await MudarModuloAsync(Modulo.Ajustes, () =>
+            PaginaDeAjustes.MostrarSecao(CategoriasAjustes.Legislacao, PaginaDeAjustes.SecaoLegislacao));
     }
 
     void AtualizarComandosLegislacao()
@@ -608,7 +647,7 @@ public sealed partial class MainWindow
         Faixa.MarcarItem(ComandosApp.LegislacaoEscopoLei, !escopoTodas);
         Faixa.MarcarItem(ComandosApp.LegislacaoEscopoTodas, escopoTodas);
         Faixa.Ligar(ComandosApp.LegislacaoLista, P.Painel.Visibility == Visibility.Visible);
-        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, P.AbasPainel.SelectedItem == P.AbaMarcadores);
+        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, P.Painel.Visibility == Visibility.Visible && P.AbasPainel.SelectedItem == P.AbaMarcadores);
         P.BotaoPaginaAnterior.IsEnabled = lei && paginaLei > 1;
         P.BotaoPaginaProxima.IsEnabled = lei && paginaLei < totalPaginasLei;
         P.BotaoZoomMenos.IsEnabled = Faixa.Habilitado(ComandosApp.LegislacaoZoomMenos);

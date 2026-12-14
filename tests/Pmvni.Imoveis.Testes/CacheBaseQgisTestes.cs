@@ -88,6 +88,53 @@ public sealed class CacheBaseQgisTestes : IDisposable
         Assert.Same(recuperada, cache.Obter(pasta));
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("{\"features\":{}}")]
+    public void pesquisa_invalida_mantem_lotes_e_recupera_o_inventario_quando_corrigida(string conteudo)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(pasta, "SQLink PMU")).FullName;
+        var arquivo = Path.Combine(dir, "Pesquisa ciclistas.geojson");
+        const string total = "Pesquisa ciclistas (pontos no GeoJSON)";
+        File.WriteAllText(arquivo, conteudo);
+        var parcial = cache.Obter(pasta);
+        Assert.True(parcial.LeituraIncompleta);
+        Assert.NotNull(parcial[Camada.Lotes]);
+        Assert.Contains("Inventário indisponível para Pesquisa ciclistas.geojson.", parcial.Avisos);
+        Assert.DoesNotContain(total, parcial.Mobilidade.Totais.Keys);
+
+        File.WriteAllText(arquivo, """
+            {"features":[
+                {"geometry":{"type":"Point","coordinates":[-41.1,-20.3]},"properties":{}},
+                {"geometry":{"type":"Point","coordinates":[-41.1,-20.3]},"properties":{}}
+            ]}
+            """);
+        var recuperada = cache.Obter(pasta);
+        Assert.False(recuperada.LeituraIncompleta);
+        Assert.Equal(2, recuperada.Mobilidade.Totais[total]);
+        Assert.Single(recuperada.Mobilidade.FeicoesDoVisor());
+    }
+
+    [Fact]
+    public void cabecalho_csv_invalido_preserva_a_geometria_e_os_rotulos_da_calcada()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(pasta, "SQLink PMU")).FullName;
+        File.WriteAllText(Path.Combine(dir, "Calcadas.csv"), "ID;\"NOME DA VIA");
+        File.WriteAllText(Path.Combine(dir, "dpgis_calcadas_vni.geojson"), """
+            {"crs":"EPSG:31984","features":[{
+                "geometry":{"type":"LineString","coordinates":[[300070,7750091],[300160,7750091]]},
+                "properties":{"nm_via":"Rua A","pav_calcad":2}
+            }]}
+            """);
+        var parcial = cache.Obter(pasta);
+        Assert.True(parcial.LeituraIncompleta);
+        Assert.NotNull(parcial[Camada.Lotes]);
+        Assert.Contains("Leitura incompleta de SQLink PMU/Calcadas.csv.", parcial.Avisos);
+        var calcada = Assert.Single(parcial.Mobilidade.RegistrosDoLogradouro("Rua A"));
+        Assert.Equal("2", calcada.Atributos["Pavimentação da calçada"]);
+    }
+
     [Fact]
     public void aviso_persistente_do_sqlink_nao_invalida_a_selecao_mas_dados_diferentes_invalidam()
     {

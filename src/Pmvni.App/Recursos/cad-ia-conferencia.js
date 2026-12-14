@@ -289,11 +289,14 @@
       api.send("iaConf", { acao, pedido, ...dados });
     });
   }
-  function cancelarPendentes() {
-    if (!pendentes.size) return;
+  function cancelarPendentes(acao) {
+    const pedidos = [...pendentes].filter(([, p]) => !acao || p.acao === acao);
+    if (!pedidos.length) return;
     api.send("iaConf", { acao: "cancelar" });
-    for (const p of pendentes.values()) p.resolve({ ok: false, mensagem: "Consulta à IA cancelada.", cancelada: true, semIa: false });
-    pendentes.clear();
+    for (const [pedido, p] of pedidos) {
+      pendentes.delete(pedido);
+      p.resolve({ ok: false, mensagem: "Consulta à IA cancelada.", cancelada: true, semIa: false });
+    }
   }
   /** Chamado pela página (command, em cad.html) para todo comando da faixa. Devolve true quando o comando é desta parte. */
   function comando(id) {
@@ -1301,11 +1304,13 @@
     };
     ctx.save();
     ctx.setLineDash([]);
+    let exibirDivisas = false;
     for (const x of st.itens.values()) {
       const e = porId.get(x.id);
-      if (!e || !CLASSES[x.classe]) continue;
+      if (!e || !CLASSES[x.classe] || window.CadExibir?.visivel?.(e) === false) continue;
       const pts = (e.pontos || []).filter(ponto);
       if (pts.length < 3) continue;
+      if (x.classe === "lote" && e.id === st.loteDasDivisas) exibirDivisas = true;
       const cor = corDe(CLASSES[x.classe].cor);
       caminho(pts);
       ctx.closePath();
@@ -1316,7 +1321,7 @@
       ctx.lineWidth = x.classe === "lote" ? 2.5 : 2;
       ctx.stroke();
     }
-    if (lote()?.id === st.loteDasDivisas) {
+    if (exibirDivisas) {
       const cor = corDe("--accent");
       ctx.font = "600 11px " + FONTE;
       ctx.textAlign = "center";
@@ -1480,14 +1485,14 @@
     const paraPreencher = {};
     for (const [campo, chave] of [["endereco", "endereco"], ["autor", "autor"], ["inscricao", "inscricao"], ["proprietario", "proprietario"]])
       if (vazios[campo] && valor(chave)) paraPreencher[campo] = valor(chave);
-    if (processo?.numero && Object.keys(paraPreencher).length) {
+    if (processo?.numero && processo.destino && Object.keys(paraPreencher).length) {
       const nomes = { endereco: "local", autor: "profissional", inscricao: "inscrição", proprietario: "requerente" };
       const preencher = api.button(
         "Preencher o processo " + processo.numero,
         "Gravar na planilha do Acompanhamento só os campos vazios deste processo: " + Object.keys(paraPreencher).map((k) => nomes[k]).join(", "),
         async () => {
           preencher.disabled = true;
-          const r = await pedir("preencherProcesso", { dados: paraPreencher });
+          const r = await pedir("preencherProcesso", { destino: processo.destino, dados: paraPreencher });
           if (r.ok) {
             const feitos = r.dados?.preenchidos || [];
             api.message(r.aviso || "Processo " + processo.numero + " · preenchido: " + feitos.join(", ") + ".");
@@ -1582,6 +1587,13 @@
     const z = st.zona,
       dados = z.dados,
       zonas = dados.zonas || [];
+    const extraindo = () => [...pendentes.values()].some(p => p.acao === "zonaExtrair");
+    function cancelarExtracao() {
+      if (!extraindo()) return;
+      st.tarefa++;
+      cancelarPendentes("zonaExtrair");
+      fimDoAndamento();
+    }
     el.corpo.replaceChildren();
     for (const aviso of dados.avisos || []) el.corpo.append(api.make("p", aviso, "review"));
     // A consulta não grava parâmetros. Valores extraídos pela IA ficam fora da comparação até a confirmação.
@@ -1618,6 +1630,9 @@
       escolha.onchange = () => {
         const [tipo, valor] = [escolha.value.slice(0, escolha.value.indexOf(":")), escolha.value.slice(escolha.value.indexOf(":") + 1)];
         if (tipo === "lote") {
+          cancelarExtracao();
+          avisar("");
+          respondidoPor("");
           Object.assign(z, { indice: Number(valor), parametros: zonas[Number(valor)].parametros, achados: null });
           mostrarZona();
         } else if (tipo === "outra") conferirZona(valor);
@@ -1640,6 +1655,7 @@
     const p = z.parametros,
       caixa = api.make("form");
     caixa.oninput = () => {
+      cancelarExtracao();
       previa.hidden = true;
       if (z.achados) {
         z.achados = null;
@@ -1680,6 +1696,7 @@
     if (p.origem === "nenhuma" || p.origem === "ia")
       acoes.append(
         api.button("Extrair da legislação com a IA", "Enviar à IA os trechos das leis anexadas em Legislação que citam a zona e trazer os valores para esta caixa", async () => {
+          if (extraindo()) return;
           const tarefa = ++st.tarefa;
           andamento("Consultando a IA (parâmetros da zona " + p.zona + ")…", null);
           const r = await pedir("zonaExtrair", { zona: p.zona });
@@ -1696,15 +1713,17 @@
     caixa.append(acoes);
     caixa.onsubmit = (ev) => {
       ev.preventDefault();
+      cancelarExtracao();
       const itens = (p.itens || []).map((item) => {
         const n = entradas.get(item.chave).valueAsNumber;
         return { ...item, valor: Number.isFinite(n) && n >= 0 ? n : null };
       });
       z.abertura = !!abertura?.checked;
       z.parametros = { ...p, itens };
+      const enviados = z.parametros;
       // Os valores conferidos ficam guardados para a zona; a comparação não espera a gravação.
       pedir("zonaConfirmar", { zona: p.zona, nome: p.nome, fonte: p.fonte, itens: itens.map(({ chave, valor, texto, dispositivo, observacao, condicao }) => ({ chave, valor, texto, dispositivo, observacao, condicao })) }).then((r) => {
-        if (st.zona !== z) return;
+        if (st.zona !== z || z.parametros !== enviados) return;
         if (r.ok && r.dados?.parametros) {
           z.parametros = { ...r.dados.parametros, itens: r.dados.parametros.itens };
           api.message("Parâmetros da zona " + p.zona + " guardados para as próximas conferências.");

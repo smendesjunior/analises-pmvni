@@ -278,6 +278,27 @@ public sealed class PreenchimentoDocxTestes
     }
 
     [Fact]
+    public void ocultar_cabecalho_remove_titulo_mesmo_com_xml_indentado()
+    {
+        var modelo = ValidacaoDespachoTestes.TrocarXml(DocxFicticio.Correcao(), "</w:p><w:p ", "</w:p>\r\n  <w:p ");
+        var final = Final(TipoDespacho.Correcao) with { CabecalhoOculto = true };
+        var textos = Paragrafos(Documento(PreenchimentoDocx.Preencher(modelo, final))).Select(Texto).ToList();
+
+        Assert.DoesNotContain("TITULO FICTICIO", textos);
+        Assert.Contains("AO DESTINATARIO FICTICIO:", textos);
+    }
+
+    [Fact]
+    public void destinatario_fora_de_run_direto_e_recusado_ao_ler_modelo()
+    {
+        const string run = """<w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">AO DESTINATARIO FICTICIO:</w:t></w:r>""";
+        var modelo = ValidacaoDespachoTestes.TrocarXml(DocxFicticio.Correcao(), run, "<w:hyperlink>" + run + "</w:hyperlink>");
+
+        var erro = Assert.Throws<ModeloForaDoPadraoException>(() => PreenchimentoDocx.LerModelo(modelo, TipoDespacho.Correcao));
+        Assert.Equal("AO …:", erro.Ancora);
+    }
+
+    [Fact]
     public void rotulo_fora_de_run_direto_lanca()
     {
         const string run = "<w:r><w:rPr><w:sz w:val=\"24\"/></w:rPr><w:t xml:space=\"preserve\">Requerente: </w:t></w:r>";

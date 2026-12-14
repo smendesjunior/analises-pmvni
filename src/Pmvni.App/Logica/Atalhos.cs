@@ -106,6 +106,8 @@ public static class Atalhos
         ["Ctrl+Z"] = ComandosApp.CadEditarDesfazer,
         ["Ctrl+Y"] = ComandosApp.CadEditarRefazer,
         ["Delete"] = ComandosApp.CadEditarExcluir,
+        ["F3"] = ComandosApp.CadEditarEncaixe,
+        ["F8"] = ComandosApp.CadEditarOrtogonal,
     };
 
     // A janela marca como tratada toda tecla que retorna um comando. Remover aqui os que seriam

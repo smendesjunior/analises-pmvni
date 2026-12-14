@@ -14,7 +14,9 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
     const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const string PR = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    void Criar(string linhas, string extras = "", string propriedades = "", string colunaB = "Local")
+    const string Tabelas = $"""<tableParts xmlns:r="{R}" count="2"><tablePart r:id="principal"/><tablePart r:id="apoio"/></tableParts>""";
+
+    void Criar(string linhas, string extras = "", string propriedades = "", string colunaB = "Local", string? apoio = null, string outrosTitulos = "")
     {
         using var zip = ZipFile.Open(Arquivo, ZipArchiveMode.Create);
         void Parte(string nome, string xml)
@@ -27,12 +29,21 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
         Parte("xl/worksheets/p.xml", $"""
             <worksheet xmlns="{S}">
               <sheetData>
-                <row r="1"><c r="A1" t="str"><v>Processo</v></c><c r="B1" t="str"><v>{colunaB}</v></c><c r="C1" t="str"><v>Autor</v></c></row>
+                <row r="1"><c r="A1" t="str"><v>Processo</v></c><c r="B1" t="str"><v>{colunaB}</v></c><c r="C1" t="str"><v>Autor</v></c>{outrosTitulos}</row>
                 {linhas}
               </sheetData>
               {extras}
             </worksheet>
             """);
+        if (apoio is null) return;
+        Parte("xl/worksheets/_rels/p.xml.rels", $"""
+            <Relationships xmlns="{PR}">
+              <Relationship Id="principal" Type="{R}/table" Target="../tables/processos.xml"/>
+              <Relationship Id="apoio" Type="{R}/table" Target="../tables/apoio.xml"/>
+            </Relationships>
+            """);
+        Parte("xl/tables/processos.xml", $"""<table xmlns="{S}" ref="A1:C3"><autoFilter ref="A1:C3"/></table>""");
+        Parte("xl/tables/apoio.xml", $"""<table xmlns="{S}" ref="{apoio}"><autoFilter ref="{apoio}"/></table>""");
     }
 
     [Theory]
@@ -76,6 +87,95 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
         var linha = Assert.Single(LeitorPlanilha.Ler(Arquivo).Linhas);
         Assert.Equal("Digitado", linha.Celula(1).Texto);
         Assert.Equal("A2", linha.Celula(2).Formula);
+    }
+
+    [Fact]
+    public void Reutilizar_linha_com_formula_mestra_mantem_as_formulas_compartilhadas()
+    {
+        Criar("""
+            <row r="2"><c r="B2"><f t="shared" si="7" ref="B2:B3">A2</f></c></row>
+            <row r="3"><c r="A3" t="str"><v>01/2026</v></c><c r="B3"><f t="shared" si="7"/></c></row>
+            """);
+
+        var novas = GravadorPlanilha.Gravar(Arquivo, [new(null, null, new Dictionary<int, ValorNovo> { [0] = new("02/2026") })]);
+
+        Assert.Equal(2, Assert.Single(novas));
+        var linhas = LeitorPlanilha.Ler(Arquivo).Linhas;
+        Assert.Equal("A2", linhas[0].Celula(1).Formula);
+        Assert.Equal("A3", linhas[1].Celula(1).Formula);
+        using var zip = ZipFile.OpenRead(Arquivo);
+        using var folha = zip.GetEntry("xl/worksheets/p.xml")!.Open();
+        XNamespace ns = S;
+        var mestra = XDocument.Load(folha).Descendants(ns + "f").First();
+        Assert.Equal("shared", (string?)mestra.Attribute("t"));
+        Assert.Equal("B2:B3", (string?)mestra.Attribute("ref"));
+    }
+
+    [Fact]
+    public void Inserir_processo_estende_validacoes_sem_ampliar_a_tabela_vizinha()
+    {
+        const string xm = "http://schemas.microsoft.com/office/excel/2006/main";
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2026</v></c></row>
+            <row r="3"><c r="A3" t="str"><v>02/2026</v></c></row>
+            """, $"""
+            <conditionalFormatting sqref="A2:C3 E2:F3"/>
+            <dataValidations><dataValidation type="list" sqref="C2:C3 F2:F3"><formula1>"A,B"</formula1></dataValidation></dataValidations>
+            {Tabelas}
+            <extLst><ext uri="validacao" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="{xm}">
+              <x14:dataValidations><x14:dataValidation type="list">
+                <x14:formula1><xm:f>$E$2:$E$3</xm:f></x14:formula1><xm:sqref>B2:B3 E2:E3</xm:sqref>
+              </x14:dataValidation></x14:dataValidations>
+            </ext></extLst>
+            """, apoio: "E1:F3");
+
+        var novas = GravadorPlanilha.Gravar(Arquivo, [new(null, null, new Dictionary<int, ValorNovo> { [0] = new("03/2026") })]);
+
+        Assert.Equal(4, Assert.Single(novas));
+        using var zip = ZipFile.OpenRead(Arquivo);
+        XElement Ler(string nome) { using var s = zip.GetEntry(nome)!.Open(); return XElement.Load(s); }
+        XNamespace ns = S;
+        XNamespace matriz = xm;
+        var folha = Ler("xl/worksheets/p.xml");
+        Assert.Equal("A2:C4 E2:F3", (string?)folha.Element(ns + "conditionalFormatting")!.Attribute("sqref"));
+        Assert.Equal("C2:C4 F2:F3", (string?)folha.Descendants(ns + "dataValidation").Single().Attribute("sqref"));
+        Assert.Equal("B2:B4 E2:E3", folha.Descendants(matriz + "sqref").Single().Value);
+        Assert.Equal("$E$2:$E$3", folha.Descendants(matriz + "f").Single().Value);
+        var tabela = Ler("xl/tables/processos.xml");
+        Assert.Equal("A1:C4", (string?)tabela.Attribute("ref"));
+        Assert.Equal("A1:C4", (string?)tabela.Element(ns + "autoFilter")!.Attribute("ref"));
+        var apoio = Ler("xl/tables/apoio.xml");
+        Assert.Equal("E1:F3", (string?)apoio.Attribute("ref"));
+        Assert.Equal("E1:F3", (string?)apoio.Element(ns + "autoFilter")!.Attribute("ref"));
+    }
+
+    [Fact]
+    public void Criar_coluna_nao_anexa_tabela_encostada_a_direita()
+    {
+        Criar("""<row r="2"><c r="A2" t="str"><v>01/2026</v></c></row>""", Tabelas, apoio: "D1:E3",
+            outrosTitulos: """<c r="D1" t="str"><v>Bairro</v></c><c r="E1" t="str"><v>Rua</v></c>""");
+        var antes = File.ReadAllBytes(Arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo, [
+            new(2, "01/2026", new Dictionary<int, ValorNovo> { [3] = new("Texto") })
+        ], novaColuna: "Complemento"));
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+    }
+
+    [Fact]
+    public void Editar_preserva_a_tabela_inferior_e_inserir_recusa_sobreposicao()
+    {
+        Criar("""
+            <row r="2"><c r="A2" t="str"><v>01/2026</v></c></row>
+            <row r="3"><c r="A3" t="str"><v>02/2026</v></c></row>
+            <row r="4"><c r="A4" t="str"><v>Bairro</v></c><c r="B4" t="str"><v>Rua</v></c></row>
+            """, Tabelas, apoio: "A4:B6");
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2026", new Dictionary<int, ValorNovo> { [1] = new("Centro") })]);
+        Assert.Equal("Centro", LeitorPlanilha.Ler(Arquivo).Linhas[0].Celula(1).Texto);
+        var antes = File.ReadAllBytes(Arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo, [
+            new(null, null, new Dictionary<int, ValorNovo> { [0] = new("03/2026") })
+        ]));
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
     }
 
     [Fact]

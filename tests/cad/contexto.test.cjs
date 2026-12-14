@@ -218,6 +218,8 @@ test("rampa com desnível ou projeção nulos e taxa sem % não geram conclusão
   assert.match(r.detail,/0,2\s?% ou 20\s?%/);
   assert.equal(check("indices",[lot,building,txt("t","T.O.: 20")],{indice:"ocupacao"})[0].status,"ok");
   assert.equal(check("indices",[lot,building,txt("t","T.O.: 0,20")],{indice:"ocupacao",declarado:20})[0].status,"ok");
+  const comLimite = check("indices",[lot,building,txt("t","T.O.: 0,20")],{indice:"ocupacao",limite:15});
+  assert.deepEqual(comLimite.map(r=>[r.status,r.actual,r.expected]),[["review",20,undefined],["alert",20,15]]);
 });
 // Usar PLAYWRIGHT_PATH se o Playwright para Node estiver fora do caminho padrão.
 let chromium;

@@ -54,6 +54,32 @@ public sealed partial class MainWindow
             Conferir(!JanelaGrupoAberta, "Fechar janela pelo comando de propriedades");
             await ExecutarComandoAsync(ComandosApp.InicioEditarTexto);
             Conferir(JanelaGrupoAberta && grupoNaJanela == item && camposNoPainel.Count > 0, "Editar texto do item");
+            // Um título vazio é recusado pelo motor. Nenhum comando pode usar o título antigo em silêncio.
+            var titulo = camposNoPainel["titulo"].Caixa.Text;
+            var pdfRecusado = Path.Combine(pasta, $"recusado-{Guid.NewGuid():N}.pdf");
+            simulado.Fechamento = RespostaFechamento.Validar;
+            try
+            {
+                camposNoPainel["titulo"].Caixa.Text = "";
+                Conferir(pendentes.Pendente("titulo") && !await GravarAgoraAsync() && pendentes.Pendente("titulo"),
+                    "Salvar mantém o título recusado para correção");
+                await ExecutarComandoAsync(ComandosApp.ArquivoSalvarComo);
+                Conferir(simulado.Ultimo != ".rpmvni" && pendentes.Pendente("titulo"), "Salvar como para antes do seletor");
+                foreach (var imprimir in new[] { false, true })
+                {
+                    var resultado = await ExportarParaAsync(pdfRecusado, paraImprimir: imprimir);
+                    Conferir(!resultado.Ok && !File.Exists(pdfRecusado) && pendentes.Pendente("titulo"),
+                        imprimir ? "Impressão aguarda a correção do título" : "PDF aguarda a correção do título");
+                }
+                Conferir(!await RecarregarAsync() && !await SalvarCopiaDeConflitoAsync(), "Ignorar ações sem conflito");
+            }
+            finally
+            {
+                simulado.Fechamento = RespostaFechamento.Voltar;
+                camposNoPainel["titulo"].Caixa.Text = titulo;
+            }
+            Conferir(pendentes.Quantidade == 0 && ProjetoJson.Escrever(projeto).SequenceEqual(original),
+                "Repor o título sem alterar o projeto");
             await Alternar(ComandosApp.ExibirPainel, () => PainelVisivel);
             await Alternar(ComandosApp.RevisaoSomenteAlterados, () => somenteAlterados);
             await Alternar(ComandosApp.RevisaoMarcas, () => ajustes.MarcasRevisao);
@@ -176,6 +202,7 @@ public sealed partial class MainWindow
         public Task<RespostaRecuperacao> RecuperarAsync(DateTimeOffset ultimo, int comandos) => throw new InvalidOperationException("Recuperação inesperada.");
         public Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito) => Task.FromResult(RespostaFechar.Cancelar);
         public Task<bool> FecharSemOTextoAsync(string motivo) => Task.FromResult(false);
-        public Task<RespostaFechamento> PerguntarFechamentoAsync(int pendentes) => Task.FromResult(RespostaFechamento.Voltar);
+        public RespostaFechamento Fechamento { get; set; } = RespostaFechamento.Voltar;
+        public Task<RespostaFechamento> PerguntarFechamentoAsync(int pendentes) => Task.FromResult(Fechamento);
     }
 }

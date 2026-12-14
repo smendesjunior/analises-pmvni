@@ -178,4 +178,23 @@ public sealed class ReauditoriaTestes
         Assert.Contains("corpo", agente);
         Assert.Throws<InvalidDataException>(() => PerfisDoPlugin.DefinirAuditoria(skill, Provedor.ChatGpt, new PerfilDoPlugin("x y", "high")));
     }
+
+    [Theory]
+    [InlineData("modelo-invalido", "---\nname: auditor\nmodel: claude-opus-5-5\neffort: medium\n---")]
+    [InlineData("claude-sonnet-5-5", "---\nname: auditor\nmodel: claude-opus-5-5\n---")]
+    [InlineData("claude-sonnet-5-5", "")]
+    public void ReauditoriaClaudeRecusadaPreservaPerfilEAgente(string modelo, string cabecalho)
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-perfil-recusado");
+        var skill = Path.Combine(t, "skills", "analise-claude");
+        var perfil = Path.Combine(Directory.CreateDirectory(Path.Combine(skill, "references")).FullName, "perfil-auditoria.json");
+        var agente = Path.Combine(Directory.CreateDirectory(Path.Combine(t, "agents")).FullName, "auditor.md");
+        const string anterior = """{"modelo":"claude-opus-5-5","esforco":"medium"}""";
+        File.WriteAllText(perfil, anterior);
+        File.WriteAllText(agente, cabecalho);
+
+        Assert.Throws<InvalidDataException>(() => PerfisDoPlugin.DefinirAuditoria(skill, Provedor.Claude, new(modelo, "high")));
+        Assert.Equal(anterior, File.ReadAllText(perfil));
+        Assert.Equal(cabecalho, File.ReadAllText(agente));
+    }
 }

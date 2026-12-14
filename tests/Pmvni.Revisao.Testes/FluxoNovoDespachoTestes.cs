@@ -120,6 +120,21 @@ public sealed class FluxoNovoDespachoTestes
     }
 
     [Fact]
+    public void conferencia_so_fica_pronta_com_todas_as_paginas_do_pdf_visiveis_e_sem_erros()
+    {
+        var p = new Preparacao("trabalho", [1], PdfFicticio.Criar(2, "BAAAAA+Verdana"), 2, ["Verdana"], null, null, []);
+        Assert.True(FluxoNovoDespacho.ConferenciaPronta(p, 2));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(null, 0));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p with { Erros = ["Falha de validação."] }, 2));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p with { Pdf = null, Paginas = null }, 0));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p with { Pdf = [] }, 2));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p with { Paginas = 0 }, 0));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p, 0));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p, 1));
+        Assert.False(FluxoNovoDespacho.ConferenciaPronta(p, 3));
+    }
+
+    [Fact]
     public void pode_gravar_so_com_todas_as_paginas()
     {
         var docx = new byte[] { 1, 2, 3 };
@@ -138,6 +153,7 @@ public sealed class FluxoNovoDespachoTestes
         var comErro = new Preparacao("trabalho", [], null, null, [], null, null, ["O modelo do kit mudou depois de aberto; abra o Novo despacho de novo."]);
         Assert.False(FluxoNovoDespacho.PodeGravar(comErro, Array.Empty<int>()));
         Assert.False(FluxoNovoDespacho.PodeGravar(comPdf with { Erros = ["x"] }, new[] { 1, 2 }));
+        Assert.False(FluxoNovoDespacho.PodeGravar(comPdf with { Pdf = [] }, new[] { 1, 2 }));
     }
 
     [Fact]
@@ -153,6 +169,76 @@ public sealed class FluxoNovoDespachoTestes
         Assert.False(FluxoNovoDespacho.PodeGerar(r));
         r.DefinirArea("210,52");
         Assert.True(FluxoNovoDespacho.PodeGerar(r));
+    }
+
+    [Fact]
+    public void anexar_relatorio_mantem_a_capa_revisada_nos_campos_nao_editados()
+    {
+        var modelo = new InfoModelo(TipoDespacho.Correcao, "Assunto do relatório", "Itens", 1, []);
+        var antes = ConteudoDespacho.MontarEmBranco(TipoDespacho.Correcao,
+            new InfoModelo(TipoDespacho.Correcao, "Assunto anterior", "Itens", 1, []), Hoje, "", "Nome da pasta");
+        var depois = ConteudoDespacho.Montar(TipoDespacho.Correcao, RelatorioFicticio.Curto().Projeto, modelo, EtapaNova);
+        var capa = (depois.Protocolo, depois.Requerente, depois.Assunto);
+
+        FluxoNovoDespacho.TransferirEdicoes(antes, depois);
+
+        Assert.Equal(capa, (depois.Protocolo, depois.Requerente, depois.Assunto));
+        Assert.Empty(depois.CamposEditados);
+    }
+
+    [Fact]
+    public void recuperacao_respeita_campo_apagado_e_atualiza_o_restante_sem_afetar_desfazer()
+    {
+        var modelo = new InfoModelo(TipoDespacho.Aprovacao, "Assunto", "Itens", 1, []);
+        var antes = ConteudoDespacho.MontarEmBranco(TipoDespacho.Aprovacao, modelo, Hoje, "001", "Antigo");
+        antes.DefinirCabecalho("protocolo", "");
+        antes.DefinirCabecalho("assunto", "Personalizado");
+        var salvo = RascunhoDespacho.Estado.DeJson(antes.Salvar().ParaJson());
+        RascunhoDespacho Novo() => ConteudoDespacho.MontarEmBranco(TipoDespacho.Aprovacao, modelo, Hoje, "002", "Atualizado");
+        var recuperado = Novo();
+        recuperado.RecuperarEdicoes(salvo);
+        var novo = Novo();
+        FluxoNovoDespacho.TransferirEdicoes(recuperado, novo);
+
+        Assert.Equal("", novo.Protocolo);
+        Assert.Equal("Atualizado", novo.Requerente);
+        Assert.Equal("Personalizado", novo.Assunto);
+        Assert.Contains("cabecalho:protocolo", novo.CamposEditados);
+        novo.RestaurarCampo("cabecalho:protocolo");
+        Assert.Equal("002", novo.Protocolo);
+        novo.Restaurar(salvo);
+        Assert.Equal("Antigo", novo.Requerente);
+    }
+
+    [Fact]
+    public void rascunho_antigo_sem_indicadores_de_edicao_preserva_o_cabecalho_salvo()
+    {
+        var modelo = new InfoModelo(TipoDespacho.Aprovacao, "Assunto", "Itens", 1, []);
+        var novo = ConteudoDespacho.MontarEmBranco(TipoDespacho.Aprovacao, modelo, Hoje, "002", "Atualizado");
+        var legado = new System.Text.Json.Nodes.JsonObject
+        {
+            ["protocolo"] = "001", ["requerente"] = "", ["assunto"] = "Personalizado",
+        };
+        novo.RecuperarEdicoes(RascunhoDespacho.Estado.DeJson(legado));
+        Assert.Equal(("001", "", "Personalizado"), (novo.Protocolo, novo.Requerente, novo.Assunto));
+    }
+
+    [Fact]
+    public void trocar_modelo_respeita_edicao_no_destino_e_traz_apenas_identificacao()
+    {
+        RascunhoDespacho Novo(TipoDespacho tipo) => ConteudoDespacho.MontarEmBranco(tipo,
+            new InfoModelo(tipo, tipo.ToString(), "Itens", 1, []), Hoje, "001", "Original");
+        var de = Novo(TipoDespacho.Correcao);
+        de.DefinirCabecalho("protocolo", "002");
+        de.DefinirCabecalho("requerente", "Edição da correção");
+        var para = Novo(TipoDespacho.Aprovacao);
+        para.DefinirCabecalho("requerente", "Edição da aprovação");
+
+        FluxoNovoDespacho.TransferirIdentificacao(de, para);
+
+        Assert.Equal("002", para.Protocolo);
+        Assert.Equal("Edição da aprovação", para.Requerente);
+        Assert.Equal(TipoDespacho.Aprovacao.ToString(), para.Assunto);
     }
 
     [Fact]

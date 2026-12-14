@@ -75,6 +75,48 @@ public class ModelosIaTestes
     }
 
     [Fact]
+    public void OPluginClaudeAproveitaOsNiveisDaApiSomenteQuandoOAppNaoTemOpcaoValida()
+    {
+        var lista = CatalogoIa.ModelosClaudeDoPlugin(
+            [new("claude-opus-5-5", "Opus", [], null), new("claude-sonnet-5-5", "Sonnet", ["low", "ultra"], "ultra"),
+             new("claude-fable-5-2", "Fable", ["none", "minimal"], "none")],
+            [new("claude-opus-5-5", "Claude Opus 5.5", ["medium", "high"], "medium"),
+             new("claude-sonnet-5-5", "Claude Sonnet 5.5", ["high"], "high"), new("outro", "Outro", ["high"], "high")]);
+        Assert.Equal(new[] { "claude-sonnet-5-5", "claude-opus-5-5" }, lista.Select(m => m.Id));
+        Assert.Equal(new[] { "low" }, lista[0].Niveis);
+        Assert.Null(lista[0].NivelPadrao);
+        Assert.Equal("Opus 5.5", lista[1].Nome);
+        Assert.Equal(new[] { "medium", "high" }, lista[1].Niveis);
+        Assert.Equal("medium", lista[1].NivelPadrao);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("42")]
+    [InlineData("""{"response":false}""")]
+    [InlineData("""{"listas":{},"listas":{},"models":[],"models":[]}""")]
+    public void CatalogosComFormatoInesperadoPermitemUsarAListaDeReserva(string json)
+    {
+        Assert.Empty(CatalogoIa.LerCache(json));
+        Assert.Empty(CatalogoIa.LerCodex(json));
+        Assert.Null(CatalogoIa.LerClaudeInitialize(json));
+        Assert.Empty(CatalogoIa.LerOpenAiApi(json));
+        Assert.Empty(CatalogoIa.LerAnthropicApi(json));
+    }
+
+    [Fact]
+    public void CapacidadesIncompletasDaApiNaoDescartamOsDemaisModelos()
+    {
+        var lista = CatalogoIa.LerAnthropicApi("""
+            {"data":[{"id":"claude-a","capabilities":[]},
+              {"id":"claude-b","capabilities":{"effort":{"supported":true,"low":false,"high":{"supported":true}}}}]}
+            """);
+        Assert.Equal(2, lista.Count);
+        Assert.Empty(lista[0].Niveis);
+        Assert.Equal(new[] { "high" }, lista[1].Niveis);
+    }
+
+    [Fact]
     public void as_listas_aparecem_como_no_app_de_origem_mesmo_vindas_do_cache_antigo()
     {
         // Codex: a ordem do app ChatGPT (versão mais nova; Astra, Sol, Terra, Luna) e os nomes "GPT-6.2 Sol", vindo na ordem de prioridade.

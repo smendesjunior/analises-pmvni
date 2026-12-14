@@ -98,11 +98,30 @@ public sealed partial class MainWindow
             MostrarAvisoBci(InfoBarSeverity.Warning, ChaveBci.Texto(new ResultadoBci(EstadoBci.InscricaoInvalida)), emCurso: false);
             return;
         }
-        // Antes de ir ao GPI: a pasta do processo deste imóvel (o BCI sempre vai para DOCUMENTOS do processo; sem processo, não gera).
+        // O botão Cancelar vale desde a procura da pasta. Um novo pedido substitui o anterior
+        // sem deixar que o retorno dele retire o botão ou mostre outro diálogo.
+        using var pedido = new CancellationTokenSource();
+        var anterior = cancelarBci;
+        cancelarBci = pedido;
+        anterior?.Cancel();
+        try { await GerarBoletimAsync(reg, pedido.Token); }
+        catch (OperationCanceledException) when (pedido.IsCancellationRequested)
+        {
+            if (!fechada && cancelarBci == pedido)
+                MostrarAvisoBci(InfoBarSeverity.Informational, ChaveBci.Texto(new(EstadoBci.Cancelado)), emCurso: false);
+        }
+        finally { if (cancelarBci == pedido) cancelarBci = null; }
+    }
+
+    async Task GerarBoletimAsync(RegistroCadastro reg, CancellationToken ct)
+    {
         MostrarAvisoBci(InfoBarSeverity.Informational, "Procurando o processo deste imóvel…", emCurso: true);
-        var (seguir, documentos) = await PastaDoProcessoDoImovelAsync(reg);
-        if (!seguir) return;
-        var r = await ExecutarBciAsync(reg.InscricaoMunicipal, m => MostrarAvisoBci(InfoBarSeverity.Informational, m, emCurso: true));
+        var (seguir, documentos) = await PastaDoProcessoDoImovelAsync(reg, ct);
+        ct.ThrowIfCancellationRequested();
+        if (!seguir || fechada) return;
+        var r = await ExecutarBciNaFilaAsync(reg.InscricaoMunicipal, m => MostrarAvisoBci(InfoBarSeverity.Informational, m, emCurso: true), ct);
+        ct.ThrowIfCancellationRequested();
+        if (fechada) return;
         if (r.Estado == EstadoBci.Aberto && r.Pdf is { } pdf)
         {
             // Sem processo ("Só abrir, sem salvar"): o PDF vai para uma pasta temporária do app e só é aberto.
@@ -119,25 +138,29 @@ public sealed partial class MainWindow
 
     async Task<ResultadoBci> ExecutarBciAsync(string inscricao, Action<string> andamento)
     {
-        cancelarBci?.Cancel();
+        // Testar o GPI pelos Ajustes não deve interromper um boletim em curso no módulo Imóveis.
+        if (cancelarBci is not null) return new(EstadoBci.Ocupado);
         using var cts = new CancellationTokenSource();
         cancelarBci = cts;
-        coordenadorBci ??= new CoordenadorBci(AdaptadorBci, e => RegistroErros.Gravar("sites.bci", e));
-        andamento("Gerando o boletim cadastral de " + inscricao + " no GPI…");
-        try
-        {
-            // O preparo usa o mesmo navegador do boletim. Ele cede a vez antes da emissão.
-            cancelaPreparo?.Cancel();
-            await filaFicha.WaitAsync(cts.Token);
-            ResultadoBci r;
-            try { r = await EmitirBoletimConferidoAsync(inscricao, cts.Token); }
-            finally { filaFicha.Release(); }
-            if (r.Estado != EstadoBci.Aberto)
-                RegistroErros.Gravar("sites.bci.passo", new InvalidOperationException("BCI " + r.Estado + " no passo " + (r.Passo ?? "?") + ": " + (r.Detalhe ?? "")));
-            return r;
-        }
+        try { return await ExecutarBciNaFilaAsync(inscricao, andamento, cts.Token); }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { return new(EstadoBci.Cancelado); }
         finally { if (cancelarBci == cts) cancelarBci = null; }
+    }
+
+    async Task<ResultadoBci> ExecutarBciNaFilaAsync(string inscricao, Action<string> andamento, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        coordenadorBci ??= new CoordenadorBci(AdaptadorBci, e => RegistroErros.Gravar("sites.bci", e));
+        andamento("Gerando o boletim cadastral de " + inscricao + " no GPI…");
+        // O preparo usa o mesmo navegador do boletim. Ele cede a vez antes da emissão.
+        cancelaPreparo?.Cancel();
+        await filaFicha.WaitAsync(ct);
+        ResultadoBci r;
+        try { r = await EmitirBoletimConferidoAsync(inscricao, ct); }
+        finally { filaFicha.Release(); }
+        if (r.Estado != EstadoBci.Aberto)
+            RegistroErros.Gravar("sites.bci.passo", new InvalidOperationException("BCI " + r.Estado + " no passo " + (r.Passo ?? "?") + ": " + (r.Detalhe ?? "")));
+        return r;
     }
 
     async Task<ResultadoBci> EmitirBoletimConferidoAsync(string inscricao, CancellationToken ct, bool conferirNoRelatorio = false)
@@ -189,7 +212,8 @@ public sealed partial class MainWindow
             botao = new Button { Content = "Cancelar" };
             IconeDeAcao.SetGlifo(botao, Glifos.NaoConfigurado);
             Dicas.Aplicar(botao, "Cancelar", "Interrompe a geração do boletim.");
-            botao.Click += (_, _) => cancelarBci?.Cancel();
+            var pedido = cancelarBci;
+            botao.Click += (_, _) => { if (pedido == cancelarBci) pedido?.Cancel(); };
         }
         else if (planoB)
         {
@@ -202,34 +226,63 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A pasta DOCUMENTOS do processo do imóvel (<see cref="VinculoBci"/>): pistas rápidas primeiro (inscrição da consulta QGIS da
-    /// análise, requerente da pasta); sem inscrição exata, lê também os PDFs de DOCUMENTOS e PROJETO (escritura, matrícula, projeto). Empate:
-    /// o usuário escolhe. Nenhuma pista: aviso para criar a pasta do processo, e (false, null): nada é gerado.
-    /// 2026-11-17: devolve (seguir, pasta); "Só abrir, sem salvar em processo" = (true, null).</summary>
-    async Task<(bool Seguir, string? Documentos)> PastaDoProcessoDoImovelAsync(RegistroCadastro reg)
+    /// análise, requerente da pasta). Sem inscrição exata, lê também os PDFs de DOCUMENTOS e PROJETO.
+    /// Confirma o destino antes de emitir. "Só abrir, sem salvar em processo" devolve (true, null).</summary>
+    async Task<(bool Seguir, string? Documentos)> PastaDoProcessoDoImovelAsync(RegistroCadastro reg, CancellationToken ct)
     {
         void Aviso(string m) => MostrarAvisoBci(InfoBarSeverity.Warning, m, emCurso: false, irParaProcessos: true);
         var raiz = ajustes.PastaProcessosEfetiva;
-        var existe = await Task.Run(() => Directory.Exists(raiz));
-        if (fechada || raiz != ajustes.PastaProcessosEfetiva) return (false, null);
+        bool Interromper()
+        {
+            ct.ThrowIfCancellationRequested();
+            if (fechada) return true;
+            if (raiz == ajustes.PastaProcessosEfetiva) return false;
+            Aviso("A pasta de processos mudou durante a busca. Gere o boletim novamente.");
+            return true;
+        }
+
+        var existe = await Task.Run(() => Directory.Exists(raiz), ct).WaitAsync(ct);
+        if (Interromper()) return (false, null);
         if (!existe)
         {
             Aviso($"Confira o acesso à pasta de processos {raiz} em Ajustes antes de gerar o boletim.");
             return (false, null);
         }
-        var processos = await PastasDeProcessoAsync();
+        IReadOnlyList<Processo> processos;
+        try { processos = await Task.Run(() => Processos.Listar(raiz, ct).Itens, ct).WaitAsync(ct); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { processos = []; }
+        if (Interromper()) return (false, null);
         var insc = reg.InscricaoMunicipal;
         var socios = VinculoBci.Socios(reg.Campos, reg.Contribuinte);
-        var pistas = await Task.Run(() => processos.Select(p => new PistasProcesso(p, DetectorProcesso.Inscricao(p.Pasta), null)).ToList());
-        var notas = pistas.Select(p => VinculoBci.Pontuar(insc, reg.Contribuinte, socios, p)).ToList();
+        var pistas = await Task.Run(() => processos.Select(p =>
+        {
+            ct.ThrowIfCancellationRequested();
+            return new PistasProcesso(p, DetectorProcesso.Inscricao(p.Pasta), null);
+        }).ToList(), ct).WaitAsync(ct);
+        if (Interromper()) return (false, null);
+        // Pontuar também percorre o texto dos PDFs. Faça isso fora da UI, um processo por
+        // vez, sem reter uma segunda cópia de todos os documentos até o fim da busca.
+        Task<List<NotaProcesso>> PontuarAsync(bool lerPdfs) => Task.Run(() => pistas.Select(p =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (lerPdfs) p = p with { TextoPdfs = TextoDosPdfs(p.Processo.Pasta, ct) };
+            ct.ThrowIfCancellationRequested();
+            return VinculoBci.Pontuar(insc, reg.Contribuinte, socios, p);
+        }).ToList(), ct).WaitAsync(ct);
+        var notas = await PontuarAsync(false);
+        if (Interromper()) return (false, null);
         var (escolhido, _) = VinculoBci.Escolher(notas);
-        if (escolhido is not { Nota: >= VinculoBci.InscricaoExata })
+        // Mesmo lote (60) e mesmo requerente (50) somam mais que a inscrição exata (100).
+        // Só dispense a leitura dos documentos quando a unidade do vencedor for a solicitada.
+        var chave = ChaveBci.Estrita(insc);
+        if (escolhido is null || chave is null ||
+            !pistas.Any(p => p.Processo == escolhido.Processo && Inscricoes.Normalizar(p.InscricaoAnalise) == chave))
         {
             MostrarAvisoBci(InfoBarSeverity.Informational, "Procurando o processo deste imóvel nos documentos (escritura, matrícula, projeto)…", emCurso: true);
-            pistas = await Task.Run(() => pistas.Select(p => p with { TextoPdfs = TextoDosPdfs(p.Processo.Pasta) }).ToList());
-            notas = pistas.Select(p => VinculoBci.Pontuar(insc, reg.Contribuinte, socios, p)).ToList();
+            notas = await PontuarAsync(true);
+            if (Interromper()) return (false, null);
         }
 
-        if (fechada || raiz != ajustes.PastaProcessosEfetiva) return (false, null);
         // Sempre confirma onde salvar (2026-11-17, pedido do usuário): o processo achado (marcado), os outros prováveis, outra pasta ou um processo novo.
         var candidatos = notas.Where(n => n.Nota > 0).OrderByDescending(n => n.Nota).ThenBy(n => n.Processo.NomePasta, StringComparer.CurrentCultureIgnoreCase).Take(6).ToList();
         var itens = candidatos.Select(n => n.Processo.NomePasta + "  (" + n.Motivo + ")").ToList();
@@ -241,11 +294,13 @@ public sealed partial class MainWindow
             ? "Processo achado para " + ChaveBci.Estrita(insc) + " (" + quem + "). Confirme onde salvar o boletim, na pasta DOCUMENTOS."
             : "Nenhum processo achado para " + ChaveBci.Estrita(insc) + " (" + quem + "). Escolha uma pasta de processo ou crie um processo novo.";
         var escolha = await Perguntas.Atual.EscolherNaListaAsync("Onde salvar o boletim?", texto, itens, -1, "");
+        if (Interromper()) return (false, null);
         string? pasta = null;
         if (escolha is { } k && k < candidatos.Count) pasta = candidatos[k].Processo.Pasta;
         else if (escolha == iOutro) pasta = await Perguntas.Atual.EscolherPastaAsync();
         else if (escolha == iNovo) pasta = (await CriarPastaProcessoAsync(reg.Contribuinte))?.Pasta;
         else if (escolha == iSoAbrir) return (true, null);
+        if (Interromper()) return (false, null);
         if (pasta is null)
         {
             MostrarAvisoBci(InfoBarSeverity.Informational, "Boletim não gerado: nenhuma pasta escolhida.", emCurso: false);
@@ -259,23 +314,30 @@ public sealed partial class MainWindow
     static readonly Dictionary<(string, DateTime), string> textosLidos = new();
 
     /// <summary>O texto das 3 primeiras páginas dos PDFs de DOCUMENTOS e PROJETO (até 2 níveis, 40 arquivos, 60 MB cada), guardado por arquivo.</summary>
-    static string TextoDosPdfs(string pasta)
+    static string TextoDosPdfs(string pasta, CancellationToken ct)
     {
         var sb = new System.Text.StringBuilder();
         var arquivos = new List<FileInfo>();
         foreach (var sub in new[] { "DOCUMENTOS", "PROJETO" })
         {
+            ct.ThrowIfCancellationRequested();
             var d = new DirectoryInfo(Path.Combine(pasta, sub));
             if (!d.Exists) continue;
             try
             {
-                arquivos.AddRange(d.EnumerateFiles("*.pdf", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true })
-                    .Where(f => f.Length <= 60L * 1024 * 1024 && !f.Name.StartsWith("BCI - ", StringComparison.OrdinalIgnoreCase)));
+                foreach (var f in d.EnumerateFiles("*.pdf", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true }))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (f.Length <= 60L * 1024 * 1024 && !f.Name.StartsWith("BCI - ", StringComparison.OrdinalIgnoreCase)) arquivos.Add(f);
+                    if (arquivos.Count == 40) break;
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (arquivos.Count == 40) break;
         }
-        foreach (var f in arquivos.Take(40))
+        foreach (var f in arquivos)
         {
+            ct.ThrowIfCancellationRequested();
             var chave = (f.FullName, f.LastWriteTimeUtc);
             string? texto;
             lock (textosLidos) textosLidos.TryGetValue(chave, out texto);
@@ -286,14 +348,18 @@ public sealed partial class MainWindow
                     using var doc = UglyToad.PdfPig.PdfDocument.Open(f.FullName);
                     var partes = new List<string>();
                     for (var n = 1; n <= Math.Min(3, doc.NumberOfPages); n++)
+                    {
+                        ct.ThrowIfCancellationRequested();
                         partes.Add(UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(doc.GetPage(n)));
-                    texto = string.Join("\n", partes);
+                    }
+                    texto = string.Join("\f", partes);
                 }
-                catch (Exception e) when (e is not OutOfMemoryException) { texto = ""; }
+                // Um PDF temporariamente indisponível volta a ser lido no próximo pedido.
+                catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException)) { continue; }
                 // Teto do guardado (o texto de 3 páginas por PDF, a sessão inteira): passou disso, recomeça do zero.
                 lock (textosLidos) { if (textosLidos.Count >= 2000) textosLidos.Clear(); textosLidos[chave] = texto; }
             }
-            sb.AppendLine(texto);
+            sb.Append(texto).Append('\f');
         }
         return sb.ToString();
     }
@@ -582,8 +648,10 @@ public sealed partial class MainWindow
 
             async Task<bool> LerAba(string aba, int segundos)
             {
+                // As sondagens da mesma tentativa devem aguardar a aba, sem reabrir o painel a cada leitura.
+                var tentativa = Guid.NewGuid().ToString("N");
                 var painel = await EsperarAsync(async t => {
-                    var x = await Op(new { op = "dadosFicha", insc = inscricao, aba }, t);
+                    var x = await Op(new { op = "dadosFicha", insc = inscricao, aba, tentativa }, t);
                     return x.ValueKind == JsonValueKind.Object && x.TryGetProperty("campos", out var campos) &&
                         campos.ValueKind == JsonValueKind.Object ? x : null;
                 }, TimeSpan.FromSeconds(segundos), ct);

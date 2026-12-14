@@ -28,7 +28,6 @@ public sealed partial class MainWindow
         {
             OcultarPainelCorreio();
             destinoCorreioPendente = null;
-            inicioEsperaPreferencias = DateTime.UtcNow;
             tentativaPreferencias = default;
             mostrandoPreferencias = aguardandoPreferencias = true;
             PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Collapsed;
@@ -48,15 +47,16 @@ public sealed partial class MainWindow
             if (janelaCorreio != 0 && relogioCorreio is { } vigia) { vigia.Interval = TimeSpan.FromMilliseconds(400); vigia.Start(); }
             return;
         }
-        if (TravaDeProgramas.Permitidos != null) return;
+        if (TravaDeProgramas.Permitidos != null || Argumentos.Atual is not { Captura: null, AnexarLeis: null }) return;
         if (processoCorreio == null || processoCorreio.HasExited) _ = IniciarCorreioAsync();
         else
         {
+            AbrirCorreio.Visibility = Visibility.Collapsed;
             if (!interfaceCorreioPronta)
             {
+                tempoDoCorreioEsgotado = false;
                 inicioCorreio = DateTime.UtcNow;
                 EstadoDoCorreio.Text = "Aguardando a interface do e-mail…";
-                AbrirCorreio.Visibility = Visibility.Collapsed;
             }
             IniciarRelogioCorreio();
         }
@@ -130,10 +130,19 @@ public sealed partial class MainWindow
 
     async Task IniciarCorreioAsync()
     {
-        if (preparandoCorreio || encerrandoCorreio || fechada) return;
+        if (preparandoCorreio || encerrandoCorreio || fechada || processoCorreio is { HasExited: false }) return;
         preparandoCorreio = true;
         try
         {
+            // Desvincule a sessão encerrada antes da primeira espera. Uma falha no arranque
+            // não pode deixar o botão de tentar de novo consultando um Process já descartado.
+            relogioCorreio?.Stop();
+            janelaCorreio = 0;
+            exibindoCorreio = tempoDoCorreioEsgotado = sessaoDoCorreioJaExibida = false;
+            inicioSessaoCorreio = default;
+            var anterior = processoCorreio;
+            processoCorreio = null;
+            anterior?.Dispose();
             EstadoDoCorreio.Text = "Preparando o e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
             // 2026-12-11: Ajustes › Kit pode estar preparando o e-mail agora; o instalador do tema abre um Thunderbird oculto com este
@@ -142,11 +151,7 @@ public sealed partial class MainWindow
             if (fechada || encerrandoCorreio) return;
             // Uma saída inesperada pode deixar a janela incorporada invisível e o perfil travado.
             // Reassociar essa sessão antes de preparar o pacote evita atualizar arquivos em uso.
-            if (RecuperarCorreioOculto())
-            {
-                IniciarRelogioCorreio();
-                return;
-            }
+            if (RecuperarCorreioOculto()) return;
             var perfil = Path.Combine(RaizCorreio, "Perfil");
             // Um Thunderbird do módulo que o Editor não abriu (ou que ainda está saindo) segura o perfil e não está no modo do Editor.
             await FecharCorreioAvulsoAsync(perfil);
@@ -171,7 +176,6 @@ public sealed partial class MainWindow
                 return preparado;
             });
             if (fechada || encerrandoCorreio) return;
-            processoCorreio?.Dispose();
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exe)! };
             info.Environment["LOCALAPPDATA"] = DadosLocaisCorreio;
             Directory.CreateDirectory(ponteProcessos);
@@ -183,7 +187,6 @@ public sealed partial class MainWindow
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);
-            tempoDoCorreioEsgotado = sessaoDoCorreioJaExibida = false;
             ReiniciarEstadoDoCorreio();
             processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o e-mail.");
             inicioSessaoCorreio = processoCorreio.StartTime.ToUniversalTime();
@@ -332,11 +335,11 @@ public sealed partial class MainWindow
                     if (h == 0) h = CorreioWin.Principal(candidato.Id);
                     if (h == 0) continue;
                     InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
-                    processoCorreio?.Dispose();
+                    var inicio = candidato.StartTime.ToUniversalTime();
                     processoCorreio = Process.GetProcessById(candidato.Id);
                     // O complemento só regrava quando o conteúdo muda. O estado deste processo continua válido.
                     LimparEstadoDoCorreio();
-                    inicioSessaoCorreio = candidato.StartTime.ToUniversalTime();
+                    inicioSessaoCorreio = inicio;
                     PublicarTemaCorreio();
                     inicioCorreio = DateTime.UtcNow;
                     IniciarRelogioCorreio();
@@ -357,6 +360,11 @@ public sealed partial class MainWindow
         relogioCorreio?.Stop();
         OcultarPainelCorreio();
         LimparEstadoDoCorreio();
+        OferecerReaberturaDoCorreio(mensagem);
+    }
+
+    void OferecerReaberturaDoCorreio(string mensagem)
+    {
         PaginaDeAjustes.EstadoPreferencias.Text = mensagem;
         PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Visible;
         EstadoDoCorreio.Text = mensagem;
@@ -389,8 +397,14 @@ public sealed partial class MainWindow
                 nint h = recuperada != 0 ? recuperada : CorreioWin.Principal(processoCorreio.Id);
                 if (h == 0)
                 {
-                    if (DateTime.UtcNow - inicioCorreio > TimeSpan.FromSeconds(60))
-                        EstadoDoCorreio.Text = "Aguardando a janela principal. Confira se o e-mail está solicitando uma confirmação.";
+                    if (!tempoDoCorreioEsgotado && DateTime.UtcNow - inicioCorreio > TimeSpan.FromSeconds(60))
+                    {
+                        // Sem uma janela principal identificada não há o que fechar com segurança.
+                        // Continue procurando devagar para incorporar a janela se ela aparecer tarde.
+                        tempoDoCorreioEsgotado = true;
+                        relogioCorreio!.Interval = TimeSpan.FromSeconds(1);
+                        OferecerReaberturaDoCorreio("A janela do e-mail ainda não abriu. Confira se há uma confirmação pendente e tente novamente.");
+                    }
                     return;
                 }
                 // Não restaurar com SW_RESTORE: exibiria a moldura original antes de recortar a janela.
@@ -409,7 +423,13 @@ public sealed partial class MainWindow
                 janelaCorreio = h;
                 inicioCorreio = DateTime.UtcNow;
                 limitesCorreio = null;
+                tempoDoCorreioEsgotado = false;
+                AbrirCorreio.Visibility = Visibility.Collapsed;
+                PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Collapsed;
+                EstadoDoCorreio.Text = "Aguardando a interface do e-mail…";
+                PaginaDeAjustes.EstadoPreferencias.Text = "Abrindo as preferências do Thunderbird…";
                 if (!UsandoCorreio) { AlternarCorreio(false); return; }
+                IniciarRelogioCorreio();
             }
             if (!UsandoCorreio)
             {
@@ -439,6 +459,8 @@ public sealed partial class MainWindow
             AjustarGeometriaCorreio();
             if (PreferenciasCorreio && aguardandoPreferencias)
             {
+                // O tempo da instalação e da espera pela janela não consome o prazo do pedido.
+                if (tentativaPreferencias == default) inicioEsperaPreferencias = DateTime.UtcNow;
                 if (DateTime.UtcNow - inicioEsperaPreferencias > TimeSpan.FromSeconds(60))
                 {
                     MostrarFalhaCorreio("O Thunderbird ainda não confirmou a abertura das preferências.");

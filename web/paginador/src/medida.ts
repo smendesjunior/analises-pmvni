@@ -75,12 +75,13 @@ export function medirLargura(fluxo: HTMLElement): Largura {
     }
   };
   visitar(fluxo, null);
-  direita = Math.max(direita, q.left + fluxo.scrollWidth - 1);
-  const largura = direita - q.left;
+  const fimRolavel = q.left + fluxo.scrollWidth - 1;
+  const largura = Math.max(direita, fimRolavel) - q.left;
   const pedida = largura <= q.width + EPS_PX ? 1 : largura / q.width;
-  // Largura vinda só do scrollWidth (texto que transborda a própria caixa, ex.: nowrap): procura o bloco responsável
-  // (o mais externo de cada ramo cujo transbordamento passa da área), para o aviso/estouro sair com folha e ref.
-  if (pedida > 1 && largos.length === 0) {
+  // O texto sem quebra pode ultrapassar até a caixa mais larga. Preserve o marcador de cada caixa já
+  // encontrada e amplie a medição dela se o texto ultrapassar a própria borda.
+  if (pedida > 1 && fimRolavel > direita) {
+    const porElemento = new Map(largos.map((l) => [l.el, l]));
     const procurar = (el: Element) => {
       for (const f of Array.from(el.children)) {
         const cs = estilo(f);
@@ -88,8 +89,11 @@ export function medirLargura(fluxo: HTMLElement): Largura {
         const h = f as HTMLElement;
         const r = f.getBoundingClientRect();
         const fim = r.left + h.scrollWidth * escalaVisual(f);
-        if (h.scrollWidth > h.clientWidth + 1 && fim > q.right + EPS_PX) largos.push({ el: f, direita: fim });
-        else procurar(f);
+        if (h.scrollWidth > h.clientWidth + 1 && fim > q.right + EPS_PX) {
+          const existente = porElemento.get(f);
+          if (existente) existente.direita = Math.max(existente.direita, fim);
+          else largos.push({ el: f, direita: fim });
+        } else procurar(f);
       }
     };
     procurar(fluxo);

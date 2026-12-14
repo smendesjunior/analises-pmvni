@@ -7,6 +7,35 @@ namespace Pmvni.Revisao.Testes;
 public class PastasDaBaseTestes
 {
     [Fact]
+    public async Task resolver_ignora_origens_em_branco_antes_de_consultar_o_disco()
+    {
+        var consultadas = new List<string>();
+        var pastas = new PastasDaBase(" ", "alternativa");
+        Assert.Equal("alternativa", await pastas.ResolverAsync(caminho => { consultadas.Add(caminho); return true; }));
+        Assert.Equal(new[] { "alternativa" }, consultadas);
+        Assert.Null(await new PastasDaBase("", " ").ResolverAsync(_ => true));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  \t ")]
+    public void origens_em_branco_voltam_ao_padrao_sem_usar_a_pasta_de_trabalho(string vazia)
+    {
+        using var pasta = Ambiente.PastaDeTeste("origens-em-branco");
+        var ajustes = new Ajustes
+        {
+            PastaQgisRede = vazia, PastaQgis = vazia,
+            PastaAlfrescoRede = vazia, PastaAlfrescoAlternativa = vazia
+        };
+        ajustes.Salvar(pasta);
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.Null(reaberto.PastaQgisRede);
+        Assert.Null(reaberto.PastaQgis);
+        Assert.Null(reaberto.PastaAlfrescoRede);
+        Assert.Null(reaberto.PastaAlfrescoAlternativa);
+    }
+
+    [Fact]
     public async Task qgis_usa_a_rede_quando_a_base_esta_disponivel_e_preserva_as_escolhas()
     {
         using var pasta = Ambiente.PastaDeTeste("qgis-origens");

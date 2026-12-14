@@ -34,6 +34,23 @@ public sealed class LeituraPadronizadaTestes
     [Fact]
     public void Texto_vazio_nao_gera_blocos() => Assert.Empty(LeituraPadronizada.Estruturar(["", "  "]));
 
+    [Theory]
+    [InlineData("Art. 11 obras permitidas.", "Art. 11", "obras permitidas.")]
+    [InlineData("Art. 10-Os lotes.", "Art. 10", "Os lotes.")]
+    [InlineData("ART. 1.234. O Município.", "Art. 1234", "O Município.")]
+    [InlineData("ARTIGO 1º-B Os limites.", "Art. 1º-B", "Os limites.")]
+    [InlineData("Art. 2o O imóvel.", "Art. 2º", "O imóvel.")]
+    [InlineData("§ 10 O Município.", "§ 10", "O Município.")]
+    [InlineData("§ 11 Os imóveis.", "§ 11", "Os imóveis.")]
+    [InlineData("§ 1º-A Obras.", "§ 1º-A", "Obras.")]
+    public void Separa_o_numero_do_dispositivo_sem_perder_o_inicio_do_texto(string linha, string rotulo, string corpo)
+    {
+        var blocos = LeituraPadronizada.Estruturar(["Art. 1º Primeiro.\n" + linha]);
+        Assert.Equal(2, blocos.Count);
+        Assert.Equal(rotulo, blocos[1].Rotulo);
+        Assert.Equal(corpo, blocos[1].Texto);
+    }
+
     [Fact]
     public void Bloco_que_continua_na_pagina_seguinte_guarda_a_ultima_pagina()
     {
@@ -156,6 +173,19 @@ public sealed class LeituraPadronizadaTestes
         var b = LeituraPadronizada.Estruturar(paginas, [.. brasao, Figura(3, 1, 0.5, x: 0.4)]);
         Assert.Single(b, x => x.Tipo == TipoBlocoLei.Figura);
         Assert.Equal(3, b.Single(x => x.Tipo == TipoBlocoLei.Figura).Pagina);
+    }
+
+    [Fact]
+    public void Mantem_paginas_digitalizadas_e_figuras_distintas_na_mesma_posicao()
+    {
+        var figuras = Enumerable.Range(1, 3).SelectMany(p => new[]
+        {
+            Figura(p, 0, y: 0, x: 0) with { W = 1, H = 1 },
+            Figura(p, 1, y: 0.02) with { Dados = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, (byte)p] },
+            Figura(p, 2, y: 0.88),
+        }).ToArray();
+        var blocos = LeituraPadronizada.Estruturar(["", "", ""], figuras);
+        Assert.Equal(figuras.Where(f => f.Linha != 2), blocos.Select(b => b.Figura));
     }
 }
 

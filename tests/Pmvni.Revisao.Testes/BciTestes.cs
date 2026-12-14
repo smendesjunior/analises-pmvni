@@ -111,6 +111,26 @@ public class BciTestes
         Assert.Equal(pesquisas + 1, g.Pesquisas);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("    ")]
+    [InlineData("0000")]
+    [InlineData("202")]
+    [InlineData("20260")]
+    [InlineData("20X6")]
+    public async Task ano_ilegivel_nas_duas_leituras_exige_nova_pesquisa(string ano)
+    {
+        const string id = "01020390100002";
+        var ficha = new FichaGpi(id, ano, true);
+        var g = new GpiFalso { Ficha = ficha, Visivel = ficha };
+        var c = new CoordenadorBci(g, _ => { });
+
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync(id, default, (_, _) => Task.CompletedTask)).Estado);
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync(id, default)).Estado);
+        Assert.Equal(2, g.Pesquisas);
+        Assert.Equal(1, g.Emissoes);
+    }
+
     [Fact]
     public async Task emitir_apos_ler_confere_sessao_e_nao_reaproveita_para_outro_imovel()
     {
@@ -169,6 +189,29 @@ public class BciTestes
         Assert.Equal(VinculoBci.InscricaoNoPdf, VinculoBci.Pontuar(I, C, P("d", "X Y", texto: "Inscrição: 01.01.118.0077.002 matrícula")).Nota);
         Assert.Equal(VinculoBci.NomeNoPdf, VinculoBci.Pontuar(I, C, P("e", "X Y", texto: "outorgante JOANILSON GALAVOTE MOREIRA, brasileiro")).Nota);
         Assert.Equal(0, VinculoBci.Pontuar(I, C, P("f", "OUTRA PESSOA", texto: "inscrição 010111800770021 x")).Nota);   // número maior não vale
+    }
+
+    [Theory]
+    [InlineData("Outorgada: Ana da Lima, brasileira.", "ANA LIMA", true)]
+    [InlineData("JOSE LIMA", "José de Lima e Sócios", true)]
+    [InlineData("MARIANA LIMA", "ANA LIMA", false)]
+    [InlineData("ANA LIMARES", "ANA LIMA", false)]
+    [InlineData("ANA MARIA LIMA", "ANA LIMA", false)]
+    [InlineData("ANA\nLIMA", "ANA LIMA", true)]
+    [InlineData("ANA\r\nLIMA", "ANA LIMA", true)]
+    [InlineData("ANA\fLIMA", "ANA LIMA", false)]
+    [InlineData("ANA LIMA", "ANA E SOCIOS", false)]
+    public void vinculo_por_nome_exige_palavras_inteiras_na_mesma_pagina(string texto, string nome, bool esperado)
+    {
+        var nota = VinculoBci.Pontuar("01011180077002", nome, P("a", null, texto: texto));
+        Assert.Equal(esperado ? VinculoBci.NomeNoPdf : 0, nota.Nota);
+    }
+
+    [Fact]
+    public void inscricao_nao_combina_numeros_de_paginas_ou_arquivos_diferentes()
+    {
+        Assert.True(VinculoBci.InscricaoNoTexto("0101118\n0077002", "01011180077002"));
+        Assert.False(VinculoBci.InscricaoNoTexto("0101118\f0077002", "01011180077002"));
     }
 
     [Fact]

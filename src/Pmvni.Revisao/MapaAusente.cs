@@ -48,7 +48,7 @@ public static class MapaAusente
     public static string Chave(byte[] png) => "assets/" + Convert.ToHexStringLower(SHA256.HashData(png)) + ".png";
 
     /// <summary>Os bytes começam pela assinatura PNG.</summary>
-    public static bool EhPng(byte[]? b) => b is { Length: > 8 } && b[0] == 0x89 && b[1] == (byte)'P' && b[2] == (byte)'N' && b[3] == (byte)'G';
+    public static bool EhPng(byte[]? b) => b is [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, _, ..];
 
     /// <summary>O item que recebe a Obs. do mapa: o da localização ou do território (os mesmos termos da importação); sem nenhum,
     /// <see cref="ObsAConferir.Acrescentar"/> usa o último incluído.</summary>
@@ -124,6 +124,8 @@ public static class MapaAusente
                             copia["dados"] = ficha;
                         }
                         foreach (var (k, v) in copia) if (k != "imagem") loc[k] = v?.DeepClone();
+                        // O gerador remove o quadro antigo quando a base já não traz edificações e não há BCI.
+                        if (!copia.ContainsKey("edificacoes")) loc.Remove("edificacoes");
                         loc["imagem"] = chave;
                         loc.Remove("sem_mapa");
                         loc.Remove("legenda_na_imagem");

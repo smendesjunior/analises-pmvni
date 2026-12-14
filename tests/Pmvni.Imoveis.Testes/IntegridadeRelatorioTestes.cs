@@ -76,6 +76,51 @@ public sealed class IntegridadeRelatorioTestes : IDisposable
     }
 
     [Fact]
+    public void campos_numerados_sem_espacos_ou_com_acentos_parciais_entram_uma_vez_na_ficha()
+    {
+        var ficha = Ficha();
+        ficha["9 - TERRENO"] = new() { ["9.27-UTILIZAÇÃO DO IMÓVEL"] = "USO ATUAL" };
+        ficha["13 - DIMENSÕES"] = new()
+        {
+            ["13.66- ÁREA DA UNIDADE"] = "172,00",
+            ["13.67 - ÁREA TOTAL DA EDIFICACAO"] = "344,00",
+            ["13.68 -TESTADA DO IMÓVEL"] = "31,00"
+        };
+        Assert.Null(DadosBci.MotivoIncompleto(ficha));
+        var html = Relatorio(ficha);
+        Assert.DoesNotContain(">Residencial<", html);
+        Assert.Contains("<i class=\"lchip fonte\">BCI</i><b>USO ATUAL</b>", html);
+        Assert.Contains("<i class=\"lchip fonte\">BCI</i><b>172,00 m²</b>", html);
+        Assert.Contains("<i class=\"lchip fonte\">BCI</i><b>344,00 m²</b>", html);
+        Assert.Contains("<i class=\"lchip fonte\">BCI</i><b>31,00 m</b>", html);
+        var inicio = html.IndexOf("CADASTRO IMOBILIÁRIO - BCI", StringComparison.Ordinal);
+        Assert.True(inicio >= 0);
+        Assert.Contains("Sem outros campos preenchidos para exibir.", html[inicio..html.IndexOf("</section>", inicio, StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public void cadastro_distingue_rotulos_com_valores_iguais_sem_repetir_campos_consolidados()
+    {
+        var ficha = Ficha();
+        var cadastro = ficha[DadosBci.AbaCadastro];
+        cadastro["GPI - Rótulo - Energia"] = "REDE LOCAL";
+        cadastro["GPI - Rótulo - Água"] = "REDE LOCAL";
+        cadastro["GPI - Rótulo - Loteamento"] = "JARDIM MODELO";
+        cadastro["GPI - Rótulo - Observação"] = "MODELO";
+        cadastro["GPI - Rótulo - Estado do Cadastro"] = "Ativo";
+        var html = Relatorio(ficha);
+        var inicio = html.IndexOf("Cadastro no GPI", StringComparison.Ordinal);
+        Assert.True(inicio >= 0);
+        var quadro = html[inicio..html.IndexOf("</table>", inicio, StringComparison.Ordinal)];
+        Assert.Contains(">Energia<", quadro);
+        Assert.Contains(">Água<", quadro);
+        Assert.Contains(">Observação<", quadro);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(quadro, ">REDE LOCAL<"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(quadro, ">JARDIM MODELO<"));
+        Assert.DoesNotContain(">Estado do Cadastro<", quadro);
+    }
+
+    [Fact]
     public void documento_anexado_ao_nome_nao_vaza_na_capa_mapa_ou_ficha()
     {
         var ficha = Ficha();

@@ -1040,9 +1040,8 @@
   <Style x:Key="PmvniFundoJanelaStyle" TargetType="Grid">
     <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
   </Style>
-  <!-- 2026-12-02 (padrão das páginas de módulo): o cabeçalho e os blocos abaixo dele ocupam a largura da barra de botões (bordas laterais
-       alinhadas a ela) e ficam separados por PmvniEspacoModulo (12): da barra ao cabeçalho (6 da faixa + 6 da página), do cabeçalho ao
-       primeiro bloco e entre blocos, na vertical e na horizontal. Mesma altura em todos os módulos (MinHeight). -->
+  <!-- Os blocos acompanham as bordas da faixa. Do cartão ao conteúdo são 8 DIPs (2 da faixa e 6 da página).
+       Entre blocos da página, o espaçamento horizontal e vertical é de 12 DIPs. -->
   <x:Double x:Key="PmvniEspacoModulo">12</x:Double>
   <Thickness x:Key="PmvniRecuoPaginaModulo">0,6,0,0</Thickness>
   <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">

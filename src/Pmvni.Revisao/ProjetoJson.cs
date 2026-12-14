@@ -21,7 +21,15 @@ public static class ProjetoJson
                 VersaoEsquema = j["versao_esquema"]!.GetValue<string>(),
                 Documento = ((JsonObject)j["documento"]!).DeepClone().AsObject(),
             };
-            foreach (var x in j["itens"]!.AsArray()) p.Itens.Add(LerItem(x!.AsObject()));
+            // Os comandos e as citações usam o id do editor, distinto do id de origem em "outros".
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var x in j["itens"]!.AsArray())
+            {
+                var item = LerItem(x!.AsObject());
+                if (string.IsNullOrWhiteSpace(item.Id)) throw new JsonException("projeto.json inválido: item sem identificador interno.");
+                if (!ids.Add(item.Id)) throw new JsonException("projeto.json inválido: identificador interno repetido: " + item.Id);
+                p.Itens.Add(item);
+            }
             // Os acréscimos entram antes das linhas: uma linha revisada pode ser uma linha acrescentada.
             if (j["acrescimos"] is JsonObject acrescimos)
                 foreach (var (chave, valor) in acrescimos)

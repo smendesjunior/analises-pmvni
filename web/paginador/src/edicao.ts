@@ -400,6 +400,7 @@ function nomeDoAtalho(e: KeyboardEvent): string | null {
   else if (e.key === '+' || e.key === '=') { tecla = 'Plus'; shift = false; }
   else if (e.key === '-' || e.key === '_') { tecla = 'Minus'; shift = false; }
   else tecla = e.key;
+  if (e.ctrlKey && !e.altKey && !shift && tecla === 'K') return 'Ctrl+F';
   return [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', shift ? 'Shift' : '', tecla].filter((p) => p !== '').join('+');
 }
 

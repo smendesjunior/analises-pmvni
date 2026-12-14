@@ -184,8 +184,8 @@ internal sealed class SessaoNovoDespacho
         var deOutroTipo = anterior is not null && anterior.Tipo != Tipo ? anterior : null;
         if (anterior?.Tipo != Tipo && !ignorarGuardado && Processo is { } processo && LerGuardado?.Invoke(processo, Tipo) is { } guardado)
         {
-            anterior = ConteudoDespacho.MontarEmBranco(Tipo, Info, Etapa.Data, "", "");
-            anterior.Restaurar(guardado.Estado);
+            anterior = ConteudoDespacho.MontarEmBranco(Tipo, Info, Etapa.Data, novo.Protocolo, novo.Requerente);
+            anterior.RecuperarEdicoes(guardado.Estado);
             Recuperado = guardado;
         }
         ignorarGuardado = false;
@@ -194,12 +194,7 @@ internal sealed class SessaoNovoDespacho
             TrouxeEdicoes = FluxoNovoDespacho.TemEdicoes(antes);
             if (antes.Tipo == novo.Tipo) TrazerDoAnterior(antes, novo);
         }
-        if (deOutroTipo is { } origem)
-        {
-            // O cabeçalho acompanha a troca de tipo. Os demais campos pertencem ao rascunho de destino.
-            novo.DefinirCabecalho("protocolo", origem.Protocolo);
-            novo.DefinirCabecalho("requerente", origem.Requerente);
-        }
+        if (deOutroTipo is { } origem) FluxoNovoDespacho.TransferirIdentificacao(origem, novo);
         rascunhoAnterior = null;
         Rascunho = novo;
         Passo = PassoNovoDespacho.Conteudo;
@@ -211,13 +206,16 @@ internal sealed class SessaoNovoDespacho
     /// elas passavam); agora Montar e DefinirEtapa usam a mesma regra.</summary>
     void TrazerDoAnterior(RascunhoDespacho antes, RascunhoDespacho novo)
     {
-        var ids = novo.Pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
-        foreach (var p in antes.Pendencias.Where(p => !ids.Contains(p.ItemId) && (Pacote is null || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))))
+        if (Pacote is not null) novo.CopiarExigenciasManuais(antes);
+        else
         {
-            var id = novo.AdicionarExigencia(p.Texto, p.Fundamento, p.Grupo);
-            novo.Marcar(id, p.Incluida);
-            // A formatação do editor segue a exigência (a chave muda com o id novo).
-            novo.DefinirRico("exigencia:" + id + ":texto", antes.Rico("exigencia:" + p.ItemId + ":texto", p.Texto));
+            // Sem relatório, todas as exigências passam a ser manuais, na ordem do rascunho.
+            foreach (var p in antes.Pendencias)
+            {
+                var id = novo.AdicionarExigencia(p.Texto, p.Fundamento, p.Grupo);
+                novo.Marcar(id, p.Incluida);
+                novo.DefinirRico("exigencia:" + id + ":texto", antes.Rico("exigencia:" + p.ItemId + ":texto", p.Texto));
+            }
         }
         FluxoNovoDespacho.TransferirEdicoes(antes, novo);
     }
@@ -228,7 +226,7 @@ internal sealed class SessaoNovoDespacho
         Etapa = etapa;
         if (Rascunho is not { } antes || Info is null) return;
         var novo = Pacote is null
-            ? ConteudoDespacho.MontarEmBranco(Tipo, Info, etapa.Data, antes.Protocolo, antes.Requerente)
+            ? ConteudoDespacho.MontarEmBranco(Tipo, Info, etapa.Data, ProtocoloDoProcesso(), Processo?.Requerente ?? "")
             : ConteudoDespacho.Montar(Tipo, Pacote.Conteudo.Projeto, Info, etapa);
         TrazerDoAnterior(antes, novo);
         Rascunho = novo;
@@ -265,6 +263,7 @@ internal sealed class SessaoNovoDespacho
         CaminhoPacote = null;
         Pacote = null;
         Bloqueios = [];
+        AvisosConfirmados.Clear();
     }
 
     string NovaPastaDeTrabalho() => pastaTrabalho = Path.Combine(RaizTrabalho, Guid.NewGuid().ToString("N"));

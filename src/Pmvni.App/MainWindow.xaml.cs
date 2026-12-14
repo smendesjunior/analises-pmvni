@@ -290,9 +290,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (ajustes.LembrarJanela && ajustes.Janela is { Valida: true } g)
         {
             var retangulo = new Windows.Graphics.RectInt32(g.X, g.Y, g.Largura, g.Altura);
-            if (DisplayArea.GetFromRect(retangulo, DisplayAreaFallback.None) is not null)
+            if (DisplayArea.GetFromRect(retangulo, DisplayAreaFallback.None) is { } monitor)
             {
+                var util = monitor.WorkArea;
+                var ajustada = LayoutDaJanela.Restaurar(g, util.X, util.Y, util.Width, util.Height);
+                retangulo = new RectInt32(ajustada.X, ajustada.Y, ajustada.Largura, ajustada.Altura);
                 AppWindow.MoveAndResize(retangulo);
+                ultimoRetangulo = retangulo;
                 if (g.Maximizada && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
                 return;
             }
@@ -331,11 +335,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("[janela] " + e.Message); }
     }
 
-    /// <summary>Ajustes › Geral › Aparência › "Rótulos da faixa" (automático: só ícones abaixo de 1000 px) e a pesquisa entre 180 e 320 px (M8).</summary>
+    /// <summary>Aplica os rótulos da faixa e reparte a largura entre os controles do cabeçalho.</summary>
     void AplicarLargura(double largura)
     {
         if (double.IsNaN(largura) || largura <= 0) largura = Raiz.ActualWidth;
-        Faixa.Compacta = moduloAtual == Modulo.Pdf && compactoPdf || (ajustes.FaixaRotulos switch { "sempre" => false, "icones" => true, _ => largura < 1000 });
+        Faixa.Compacta = LayoutDaJanela.FaixaCompacta(largura, ajustes.FaixaRotulos, moduloAtual, compactoPdf);
+        if (moduloAtual == Modulo.Pdf)
+            Faixa.DefinirRotulo(IdRecolherFaixaPdf, Faixa.Compacta ? "Expandir faixa" : "Recolher faixa");
         TextosAnalise.Visibility = Visibility.Visible;
         BlocoProcesso.MaxWidth = BlocoCad.MaxWidth = largura < 1250 ? 180 : 300;
         TextoRequerente.Visibility = largura < 1300 || string.IsNullOrEmpty(TextoRequerente.Text)
@@ -392,6 +398,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         regioesInterativas = regioes.ToArray();
         InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
             .SetRegionRects(NonClientRegionKind.Passthrough, regioesInterativas);
+        // O cabeçalho também muda ao abrir uma análise ou processo, sem redimensionar a janela.
+        if (ListaGeralAberta) PosicionarListaGeral();
     }
 
     void AjustarPesquisa(double largura)
@@ -434,6 +442,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             ArteCabecalho.Height = marca * 80 / 492;
         }
         var nova = Math.Round(Math.Clamp(sobra, 140, 640));
+        TextoPesquisa.MaxWidth = LayoutDaJanela.LimiteResultado(nova);
         CaixaPesquisa.PlaceholderText = nova >= 460 ? PesquisaGeral.Placeholder : "Pesquisar…";
         // 5.5.1: o resultado da pesquisa ocupa o lugar do "Ctrl + K" dentro da caixa.
         AtalhoPesquisa.Visibility = nova >= 300 && TextoPesquisa.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
@@ -937,7 +946,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     // ---------- módulos e faixa ----------
 
-    internal async Task MudarModuloAsync(Modulo m)
+    internal Task MudarModuloAsync(Modulo m) => MudarModuloAsync(m, null);
+
+    // O atalho para uma categoria deve registrar somente o destino final, depois de aceitar a saída do módulo.
+    async Task MudarModuloAsync(Modulo m, Action? selecionarAjuste)
     {
         if (!Faixas.Disponiveis.Contains(m)) throw new ArgumentOutOfRangeException(nameof(m), m, "Módulo indisponível.");
         // Sair de Despachos com um despacho em edição (passo 2 ou 3) pergunta antes de descartar; "Continuar editando" fica onde está.
@@ -949,7 +961,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Trocar de módulo grava o que falta (na fila de comandos, como todo Salvar). Seguro sem await: GravarNaVezAsync trata toda
         // exceção (InfoBar de erro ou de conflito) e devolve false.
         if (m != moduloAtual && sessao is { Estado: EstadoGravacao.NaoSalvo }) _ = GravarAgoraAsync();
-        if (m != moduloAtual || Faixa.Definicao?.Modulo != m) MontarModulo(m);
+        if (m != moduloAtual || Faixa.Definicao?.Modulo != m) MontarModulo(m, selecionarAjuste);
+        else if (m == Modulo.Ajustes) selecionarAjuste?.Invoke();
     }
 
     bool janelaAtiva;
@@ -961,10 +974,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.Visibility = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    void MontarModulo(Modulo m)
+    void MontarModulo(Modulo m, Action? selecionarAjuste = null)
     {
         var anterior = moduloAtual;
-        if (anterior == Modulo.Pdf && m != Modulo.Pdf) RestaurarJanelaDoPdf();
+        if (anterior == Modulo.Pdf && m != Modulo.Pdf)
+        {
+            RestaurarJanelaDoPdf();
+            compactoPdf = null;
+        }
         if (anterior != m && AvisoDaPagina.IsOpen) AvisoDaPagina.IsOpen = false;
         moduloAtual = m;
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
@@ -986,10 +1003,15 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (Modulos.EhSite(m) && TravaDeProgramas.Permitidos is null) Soltar(() => PaginaDeSites.MostrarAsync(m));
         if (m == Modulo.Ajustes)
         {
-            if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Sobre) PaginaDeAjustes.TextoVersoes.Text = RelatorioDiagnostico();
             AtualizarPaginaDePastas();
-            if (IaVisivel) AtualizarAgentes();
-            if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Legislacao) Soltar(EntrarNaLegislacaoDosAjustesAsync);
+            // A seleção explícita já dispara CategoriaMostrada com as consultas da categoria de destino.
+            if (selecionarAjuste != null) selecionarAjuste();
+            else
+            {
+                if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Sobre) PaginaDeAjustes.TextoVersoes.Text = RelatorioDiagnostico();
+                if (IaVisivel) AtualizarAgentes();
+                if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Legislacao) Soltar(EntrarNaLegislacaoDosAjustesAsync);
+            }
         }
         AlternarCorreio(UsandoCorreio);
         SelecionarCabecalho();
@@ -1119,7 +1141,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             RestaurarJanelaDoPdf();
             return Task.CompletedTask;
         });
-        foreach (var atalho in Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys, StringComparer.Ordinal).Append("Ctrl+K"))
+        foreach (var atalho in Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys, StringComparer.Ordinal)
+                     .Union(Atalhos.MapaDe(Modulo.Cad).Keys, StringComparer.Ordinal).Append("Ctrl+K"))
         {
             foreach (var (mods, tecla) in Teclas(atalho))
             {
@@ -1144,8 +1167,17 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             mods |= p switch { "Ctrl" => VirtualKeyModifiers.Control, "Shift" => VirtualKeyModifiers.Shift, "Alt" => VirtualKeyModifiers.Menu, _ => VirtualKeyModifiers.None };
         switch (partes[^1])
         {
-            case "Plus": yield return (mods, (VirtualKey)187); yield return (mods, VirtualKey.Add); break;
-            case "Minus": yield return (mods, (VirtualKey)189); yield return (mods, VirtualKey.Subtract); break;
+            // No teclado principal o sinal pode exigir Shift, como nas folhas e no leitor de leis.
+            case "Plus":
+                yield return (mods, (VirtualKey)187);
+                yield return (mods | VirtualKeyModifiers.Shift, (VirtualKey)187);
+                yield return (mods, VirtualKey.Add);
+                break;
+            case "Minus":
+                yield return (mods, (VirtualKey)189);
+                yield return (mods | VirtualKeyModifiers.Shift, (VirtualKey)189);
+                yield return (mods, VirtualKey.Subtract);
+                break;
             case "0": yield return (mods, VirtualKey.Number0); yield return (mods, VirtualKey.NumberPad0); break;
             // Ctrl+1 … Ctrl+5 (trilho): "1" não pode ir para Enum.TryParse (viraria o valor numérico 1, o botão esquerdo do mouse).
             case [var d] when d is >= '1' and <= '9':
@@ -1324,7 +1356,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         string? processo = null;
         try { processo = DadosRelatorio.DeBytes(await File.ReadAllBytesAsync(json), "").Processo; }
-        catch (Exception e) when (e is JsonException or IOException) { /* a importação diz o que há de errado */ }
+        catch (JsonException) { /* a importação diz o que há de errado */ }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MostrarMensagem(InfoBarSeverity.Error, "Não foi possível ler o dados.json", Erro(e));
+            return;
+        }
         var (n, a) = NomesArquivo.DoProcessoDaCapa(processo);
         var pmvrel = await Perguntas.Atual.SalvarArquivoAsync(NomesArquivo.Importacao(n, a), ".rpmvni");
         if (pmvrel is null || !DestinoNovo(pmvrel)) return;
@@ -1407,7 +1444,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             zoom = 1;
             modoZoom = "manual";
             var r = await nova.RecomporAsync();
-            if (fechada) { await nova.DisposeAsync(); return false; }
+            if (fechada) return false;
             sessao = nova;
             nova = null;
             selecionado = ultimoCampo = itemNasPropriedades = null;
@@ -1428,19 +1465,24 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             RegistrarRecente(sessao.Caminho);
             // 2026-11-30: relatório gravado antes da limpeza automática do campo Referência: tira as citações mortas depois de liberar a janela.
             if (!sessao.SomenteLeitura && ReferenciasCruzadas.LimparReferencias(sessao.Revisao.Projeto).Count > 0)
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () => await LimparReferenciasMortasAsync());
+            {
+                var origem = sessao;
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
+                {
+                    if (ReferenceEquals(sessao, origem)) await LimparReferenciasMortasAsync();
+                });
+            }
             return true;
-        }
-        catch (PacoteInvalidoException e)
-        {
-            Reiniciar();
-            MostrarMensagem(InfoBarSeverity.Error, "O arquivo não é um relatório válido", e.Message);
-            return false;
         }
         catch (Exception e)
         {
-            Reiniciar();
-            MostrarMensagem(InfoBarSeverity.Error, "Não foi possível abrir o relatório", e is RecomposicaoRecusadaException rr ? string.Join(Environment.NewLine, rr.Erros.Take(8)) : Erro(e));
+            // A montagem dos painéis também pode falhar depois de a janela assumir a sessão.
+            if (sessao is { } incompleta) await DescartarSessaoAsync(incompleta);
+            else Reiniciar();
+            if (e is PacoteInvalidoException)
+                MostrarMensagem(InfoBarSeverity.Error, "O arquivo não é um relatório válido", e.Message);
+            else
+                MostrarMensagem(InfoBarSeverity.Error, "Não foi possível abrir o relatório", e is RecomposicaoRecusadaException rr ? string.Join(Environment.NewLine, rr.Erros.Take(8)) : Erro(e));
             return false;
         }
         finally
@@ -1513,24 +1555,26 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     async Task SalvarComoAsync()
     {
-        if (sessao is null) return;
-        await ConcluirEdicaoAntesAsync(sessao); // o texto digitado entra na cópia
-        if (sessao is null || VoltouNasPendencias) return;
-        var destino = await Perguntas.Atual.SalvarArquivoAsync(Path.GetFileName(sessao.Caminho), ".rpmvni");
-        if (destino is null) return;
-        if (sessao.RecusaSalvarComo(destino) is { } recusa)
+        if (sessao is not { } s || !await ConcluirParaGravarAsync(s, salvarComo: true)) return;
+        var destino = await Perguntas.Atual.SalvarArquivoAsync(Path.GetFileName(s.Caminho), ".rpmvni");
+        if (destino is null || !ReferenceEquals(sessao, s)) return;
+        if (s.RecusaSalvarComo(destino) is { } recusa)
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível salvar", recusa);
             return;
         }
-        if (!string.Equals(Path.GetFullPath(destino), sessao.Caminho, StringComparison.OrdinalIgnoreCase) && !DestinoNovo(destino)) return;
+        if (!string.Equals(Path.GetFullPath(destino), s.Caminho, StringComparison.OrdinalIgnoreCase) && !DestinoNovo(destino)) return;
         try
         {
-            await sessao.GravarComoAsync(destino);
-            RegistrarRecente(sessao.Caminho);
+            await s.GravarComoAsync(destino);
+            if (!ReferenceEquals(sessao, s)) return;
+            R.AvisoConflito.IsOpen = false;
+            falhaSalvamentoNotificada = null;
+            RegistrarRecente(s.Caminho);
             AtualizarBarra();
-            MostrarMensagem(InfoBarSeverity.Success, "Relatório salvo", sessao.Caminho);
+            MostrarMensagem(InfoBarSeverity.Success, "Relatório salvo", s.Caminho);
         }
+        catch (ConflitoNoDiscoException) { MostrarConflito(); }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível salvar", Erro(e)); }
     }
 
@@ -1721,8 +1765,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         else AberturaExterna.MostrarNoExplorador(arquivo);
     }
 
-    /// <summary>Exporta o relatório aberto para <paramref name="caminhoPdf"/>: bloqueado com erros finais; avisos (citações a itens
-    /// excluídos) pedem confirmação; recusa se o pacote mudou no disco. Devolve o resultado ou o motivo da recusa (também num InfoBar).
+    /// <summary>Exporta o relatório aberto para <paramref name="caminhoPdf"/>. Avisos pedem confirmação inclusive no rascunho.
+    /// Recusa se o pacote mudou no disco. Devolve o resultado ou o motivo da recusa (também num InfoBar).
     /// <paramref name="paraImprimir"/> (Imprimir, 2026-11-17): o mesmo PDF, num arquivo temporário; os textos falam de impressão e não há
     /// aviso de "PDF exportado" (a janela de impressão abre em seguida).</summary>
     internal async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> ExportarParaAsync(string caminhoPdf, bool paraImprimir = false)
@@ -1734,9 +1778,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
         if (sessao?.Atual is null) return (false, null, "Nenhum relatório aberto.", null);
         if (ocupado || aplicando) { AvisarOcupado(); return (false, null, "A janela está ocupada.", null); }
-        // O campo em edição no A4 entra antes (como o Enter): o PDF sai com o texto digitado.
-        await ConcluirEdicaoAntesAsync(sessao);
-        if (VoltouNasPendencias) return (false, null, "Há edições não validadas na janela do grupo.", null);
+        if (!await ConcluirParaGravarAsync(sessao))
+            return (false, null, "Há edições pendentes no relatório.", null);
         if (sessao?.Atual is not { } r) return (false, null, "Nenhum relatório aberto.", null);
         if (sessao.Desatualizada)
         {
@@ -1756,7 +1799,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             return (false, null, semGravar.Message, semGravar);
         }
         var avisos = r.Preparado.AvisosExportacao;
-        if (r.Preparado.ErrosFinais.Count == 0 && avisos.Count > 0
+        if (avisos.Count > 0
             && !await Perguntas.Atual.ConfirmarAsync(paraImprimir ? "Imprimir com avisos?" : "Exportar com avisos?", string.Join(Environment.NewLine, avisos),
                 paraImprimir ? "Imprimir" : "Exportar", "Cancelar", destrutiva: false))
             return (false, null, paraImprimir ? "Impressão cancelada." : "Exportação cancelada.", null);
@@ -2005,8 +2048,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// <summary>Ajuda › Sobre: leva a Ajustes › Sistema (2026-11-17, como o WinStatusBar).</summary>
     async Task MostrarSobreAsync()
     {
-        await MudarModuloAsync(Modulo.Ajustes);
-        PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Sobre);
+        await IrParaCategoriaAsync(CategoriasAjustes.Sobre);
     }
 
     /// <summary>As perguntas da janela: os diálogos montados aqui passam pela mesma fila (o WinUI recusa dois ContentDialog abertos).</summary>

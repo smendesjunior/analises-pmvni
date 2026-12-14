@@ -75,7 +75,8 @@ public static class RelatorioRenderer
                 "<div class='sec'><div><h2>" + System.Net.WebUtility.HtmlEncode(campo.Name) +
                 "</h2></div></div><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>" +
                 System.Net.WebUtility.HtmlEncode(campo.Value.ToString()) + "</pre>");
-            return new ResultadoRender("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><body><h1>Relatório para revisão</h1>" +
+            // O WebView injeta o paginador no <head> antes de carregar a prévia.
+            return new ResultadoRender("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'></head><body><h1>Relatório para revisão</h1>" +
                 "<p>Prévia em texto. Confira a estrutura dos campos e as imagens antes de exportar.</p>" +
                 string.Concat(campos) + "</body></html>", [], []);
         }
@@ -122,7 +123,7 @@ public static class RelatorioRenderer
             if (!l.ContainsKey("origem_grafica") && PythonTexto.Verdadeiro(Dados.Obter(loc, "grafica_brilliant")))
                 l["origem_grafica"] = "legado";
             var imagem = LerImagem(baseDir, Dados.Exigir(loc, "imagem"), estrito);
-            l["imagem_uri"] = new Seguro("data:image/png;base64," + Convert.ToBase64String(imagem));
+            l["imagem_uri"] = DataUriImagem(imagem);
             // Os pacotes antigos deste recorte já traziam a legenda no PNG e também nos dados.
             // Só reconhecer o conteúdo conferido: outros mapas vetoriais requerem a legenda do JSON.
             if (!l.ContainsKey("legenda_na_imagem") && Equals(Dados.Obter(l, "origem_grafica"), "terra_vetorial"))
@@ -145,7 +146,7 @@ public static class RelatorioRenderer
                 try { nova["imagem_uri"] = new Seguro(Figuras.SvgFigura.DataUri(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito), marcas)); }
                 catch (InvalidOperationException e) { throw new MoldeErro(e.Message); }
             }
-            else nova["imagem_uri"] = DataUriPng(baseDir, Dados.Exigir(f, "imagem"), estrito);
+            else nova["imagem_uri"] = DataUriImagem(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito));
             return (object?)nova;
         }).ToList();
 
@@ -161,9 +162,20 @@ public static class RelatorioRenderer
         if (loc is not null && Equals(Dados.Obter(loc, "estilo_zoneamento"), "neutro"))
             fonte = fonte.Replace(".mapa-composto .lk.zona { background:#CEB0EF; border:1px dashed #674395; }",
                 ".mapa-composto .lk.zona { background:#EFF2EE; border:1px dashed #89988E; }", StringComparison.Ordinal);
+        if (Dados.Obter(ctx, "iluminacao") is IReadOnlyDictionary<string, object?> iluminacao &&
+            !PythonTexto.Verdadeiro(Dados.Obter(iluminacao, "ambientes")) &&
+            Dados.Obter(iluminacao, "sem_calculo") is IReadOnlyDictionary<string, object?>)
+        {
+            // Conserve a tabela no molde para manter os identificadores dos textos já revisados.
+            fonte = fonte.Replace("<table class=\"tb ilu\">", "{% if iluminacao.ambientes %}<table class=\"tb ilu\">", StringComparison.Ordinal)
+                .Replace("</tbody></table>\n<div class=\"obs\">{% if iluminacao.abrangencia %}", """
+                    </tbody></table>{% else %}<!--sem-slot--><div class="obs"><b>Cálculo não realizado</b><p>{{ iluminacao.sem_calculo.motivo }}</p><p><b>Evidência:</b> {{ iluminacao.sem_calculo.evidencia }}</p></div><!--/sem-slot-->{% endif %}
+                    <div class="obs">{% if iluminacao.abrangencia %}
+                    """, StringComparison.Ordinal);
+        }
         if (editarTextos)
             fonte = fonte.Replace("{{ a.situacao|pill_vao }}", """
-                {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st">{{ a._pendencia_nominal }}</div>{% endif %}
+                {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st pendencia-nominal">{{ a._pendencia_nominal }}</div>{% endif %}
                 """, StringComparison.Ordinal);
         if (textos is not null) fonte = TextosDoModelo.Instrumentar(fonte);
         var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : FiltrosDeAnalise, textos);
@@ -257,8 +269,8 @@ public static class RelatorioRenderer
     /// <summary><c>Path.read_text()</c> do Python converte \r\n e \r em \n; o gerador do kit lê o molde e o CSS assim.</summary>
     internal static string NovasLinhas(string s) => s.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
-    private static Seguro DataUriPng(string baseDir, object? imagem, bool estrito) =>
-        new("data:image/png;base64," + Convert.ToBase64String(LerImagem(baseDir, imagem, estrito)));
+    private static Seguro DataUriImagem(byte[] imagem) =>
+        new("data:" + CaminhoImagem.MimePelaAssinatura(imagem) + ";base64," + Convert.ToBase64String(imagem));
 
     private static byte[] LerImagem(string baseDir, object? imagem, bool estrito)
     {

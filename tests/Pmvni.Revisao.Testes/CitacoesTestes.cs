@@ -45,6 +45,15 @@ public class CitacoesTestes
     public void token_com_largura_fora_de_1_a_3_fica_literal(string texto)
     {
         Assert.Equal(texto, Citacoes.Imprimir(texto, _ => 1, _ => 1));
+        Assert.Empty(Citacoes.Alvos(texto));
+    }
+
+    [Fact]
+    public void conferencia_e_impressao_consideram_as_mesmas_citacoes()
+    {
+        const string texto = "item {{ref:A:02}} e {{ref:B:12}}";
+        Assert.Equal("item 03 e {{ref:B:12}}", Citacoes.Imprimir(texto, _ => 3, _ => null));
+        Assert.Equal("A", Assert.Single(Citacoes.Alvos(texto)));
     }
 
     [Fact]
@@ -72,6 +81,9 @@ public class CitacoesTestes
 
     [Theory]
     [InlineData("item 3 do art. 5")]
+    [InlineData("ITEM 3 DO ART. 5")]
+    [InlineData("ITEM 3, DA NBR 9050")]
+    [InlineData("Item 3 Dos Anexos")]
     [InlineData("itens 03 a 07")]
     [InlineData("item 99")]
     [InlineData("subitem 2")]

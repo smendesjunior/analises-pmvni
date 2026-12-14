@@ -23,7 +23,7 @@ public static class Importador
     public static ConteudoPacote Importar(byte[] dadosJson, string caminhoDados, ModeloCarregado m, ContextoUsuario u, bool entrega = false) =>
         Importar(dadosJson, caminhoDados, m, u, entrega, new LimitesPacote());
 
-    /// <summary><see cref="Importar(byte[], string, ModeloCarregado, ContextoUsuario, bool)"/> com outro limite de total (só os testes usam).</summary>
+    /// <summary><see cref="Importar(byte[], string, ModeloCarregado, ContextoUsuario, bool)"/> com outros limites de tamanho (só os testes usam).</summary>
     internal static ConteudoPacote Importar(byte[] dadosJson, string caminhoDados, ModeloCarregado m, ContextoUsuario u, bool entrega, LimitesPacote limites)
     {
         ArgumentNullException.ThrowIfNull(dadosJson);
@@ -63,7 +63,7 @@ public static class Importador
         }
 
         var shaRecebido = Sha(dadosJson);
-        var assets = CopiarImagens(projeto.Documento, Path.GetDirectoryName(Path.GetFullPath(caminhoDados))!, shaRecebido);
+        var assets = CopiarImagens(projeto.Documento, Path.GetDirectoryName(Path.GetFullPath(caminhoDados))!, shaRecebido, limites.PorEntrada);
 
         var historico = new[]
         {
@@ -94,9 +94,8 @@ public static class Importador
             agora,
             partes) { Avisos = avisos };
 
-        // 2026-11-28 (auditoria LIB-06): cada imagem cabia nos 50 MB por entrada, mas a soma podia passar dos 500 MB do pacote; a importação
-        // "dava certo" e depois toda gravação falhava. Recusa aqui, com o motivo.
-        if (Pacote.MotivoDoTotal(Pacote.Descomprimido(manifesto.Escrever(), dadosJson, bytesProjeto, bytesHistorico, assets.Values), limites) is { } motivo)
+        // A revisão acrescenta campos e pode ultrapassar o limite por entrada mesmo que o original caiba.
+        if (Pacote.MotivoDoTamanho(manifesto.Escrever(), dadosJson, bytesProjeto, bytesHistorico, assets, limites) is { } motivo)
             throw new ImportacaoRecusadaException([motivo]) { Sha256 = shaRecebido };
 
         return new ConteudoPacote(manifesto, dadosJson, projeto, historico, assets);
@@ -154,7 +153,7 @@ public static class Importador
     }
 
     /// <summary>Copia a imagem da localização e as das figuras para <c>assets/&lt;sha256&gt;.&lt;ext&gt;</c> e reescreve o caminho no documento.</summary>
-    private static Dictionary<string, byte[]> CopiarImagens(JsonObject documento, string pastaDados, string shaRecebido)
+    private static Dictionary<string, byte[]> CopiarImagens(JsonObject documento, string pastaDados, string shaRecebido, long limite)
     {
         var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var jaCopiadas = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -171,14 +170,25 @@ public static class Importador
                     erros.Add("Caminho de imagem recusado (absoluto, de rede ou fora da pasta do processo): " + rel + ".");
                     return;
                 }
-                // O limite de uma entrada do pacote (50 MB): uma imagem maior nunca entraria no .rpmvni, e não é lida inteira na memória.
-                var limite = new LimitesPacote().PorEntrada;
-                if (new FileInfo(arquivo).Length > limite)
+                byte[] bytes;
+                try
                 {
-                    erros.Add("Imagem maior que o limite de " + limite / (1024 * 1024) + " MB: " + rel + ".");
+                    // Verifica o tamanho e lê pelo mesmo arquivo aberto, antes que ele possa mudar.
+                    using var imagem = File.OpenRead(arquivo);
+                    if (imagem.Length > limite)
+                    {
+                        var tamanho = limite % 1_048_576 == 0 ? limite / 1_048_576 + " MB" : limite + " bytes";
+                        erros.Add("Imagem maior que o limite de " + tamanho + ": " + rel + ".");
+                        return;
+                    }
+                    bytes = new byte[imagem.Length];
+                    imagem.ReadExactly(bytes);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    erros.Add("Não foi possível ler a imagem " + rel + ". Confira se o arquivo existe e está acessível.");
                     return;
                 }
-                var bytes = File.ReadAllBytes(arquivo);
                 var ext = ExtensaoPelaAssinatura(bytes);
                 if (ext is null)
                 {

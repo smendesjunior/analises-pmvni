@@ -91,13 +91,14 @@ public static class ComponentesDoKit
     /// <summary>Os modelos e a legislação: a data do índice do kit deste computador e a da fonte (<c>gerado_em</c> do <c>indice_do_kit.json</c>).</summary>
     internal static LinhaComponente LerModelos(string kitLocal, string? fonte, bool fonteAcessivel)
     {
-        static string? Data(string kit) => Texto(LerJson(Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json")), "gerado_em") is { } g
-            && DateTime.TryParse(g, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d) ? d.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : null;
+        static DateTimeOffset? Data(string kit) => Texto(LerJson(Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json")), "gerado_em") is { } g
+            && DateTimeOffset.TryParse(g, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d) ? d : null;
+        static string? Exibir(DateTimeOffset? data) => data?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
         var local = Data(kitLocal);
         var disponivel = fonteAcessivel && fonte is not null ? Data(fonte) : null;
         var situacao = local is null ? SituacaoComponente.Ausente : disponivel is null ? SituacaoComponente.NaoVerificado
-            : string.Equals(local, disponivel, StringComparison.Ordinal) ? SituacaoComponente.EmDia : SituacaoComponente.AtualizacaoDisponivel;
-        return new LinhaComponente(Modelos, local, disponivel, situacao, Modelos.Ajuda, false);
+            : local.Value >= disponivel.Value ? SituacaoComponente.EmDia : SituacaoComponente.AtualizacaoDisponivel;
+        return new LinhaComponente(Modelos, Exibir(local), Exibir(disponivel), situacao, Modelos.Ajuda, false);
     }
 
     /// <summary>O e-mail num cartão só: o Thunderbird e a extensão Fluent vêm no mesmo pacote do kit e se atualizam juntos, pelo próprio Editor.</summary>
@@ -285,7 +286,7 @@ public static class ComponentesDoKit
         try { e = estadoJson is null ? null : JsonNode.Parse(estadoJson) as JsonObject; }
         catch (JsonException) { }
         var desativada = tarefaAtiva == false || e?["tarefa_ativa"] is JsonValue ta && ta.TryGetValue<bool>(out var a1) && !a1
-            || e?["tarefa"]?["ativa"] is JsonValue tb && tb.TryGetValue<bool>(out var a2) && !a2;
+            || e?["tarefa"] is JsonObject tarefa && tarefa["ativa"] is JsonValue tb && tb.TryGetValue<bool>(out var a2) && !a2;
         var terminou = Texto(e, "situacao") is "CONCLUIDO" or "CONCLUIDO_COM_PENDENCIAS" or "ADIADO";
         var Rodape = tarefaExiste switch
         {
@@ -535,7 +536,9 @@ public sealed class AndamentoDoKit(string arquivo)
                     if (o["codigo"] is JsonValue v && int.TryParse(v.ToString(), out var codigo)) CodigoFinal = codigo;
                     break;
                 case "passo":
-                    passo = $"Etapa {o["n"]} de {Math.Max((int?)o["total"] ?? 0, (int?)o["n"] ?? 0)} · {o["titulo"]}";
+                    if (!int.TryParse(o["n"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var numero) || numero <= 0) continue;
+                    int.TryParse(o["total"]?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var total);
+                    passo = $"Etapa {numero} de {Math.Max(total, numero)} · {o["titulo"]}";
                     etapa = null;
                     break;
                 case "etapa":

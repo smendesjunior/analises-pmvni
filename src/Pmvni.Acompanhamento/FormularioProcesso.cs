@@ -111,8 +111,9 @@ public static partial class FormularioProcesso
         return valores.Count > 0 && valores.All(v => Marcas.Contains(v));
     }
 
-    /// <summary>A marca que a coluna usa (a mais comum, como está na planilha; "x" se nenhuma).</summary>
-    public static string MarcaDe(PlanilhaLida p, Coluna c) =>
+    /// <summary>Preserva a marca da célula. Uma célula vazia recebe a marca mais comum da coluna ou "x".</summary>
+    public static string MarcaDe(PlanilhaLida p, Coluna c, string? atual = null) =>
+        !string.IsNullOrWhiteSpace(atual) ? atual :
         p.Linhas.Select(l => l.Celula(c.Indice).Texto.Trim()).Where(t => t.Length > 0).CountBy(t => t).OrderByDescending(x => x.Value).Select(x => x.Key).FirstOrDefault() ?? "x";
 
     public static bool Marcado(string? texto) => Planilha.Normal(texto).Length > 0;
@@ -215,6 +216,19 @@ public static partial class FormularioProcesso
         return double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)
             ? new ValorNovo(Numero: v) : new ValorNovo(Texto: s);
     }
+
+    /// <summary>Converte apenas o texto editado. Preserva, por exemplo, um Nº guardado como texto com zeros à esquerda.</summary>
+    public static ValorNovo ValorDaCaixa(Coluna c, ValorNovo antes, string inicial, string texto)
+    {
+        if (texto == inicial) return antes;
+        if (c.Chave == ChaveColuna.Inscricao) return ValorDeTexto(DadosDoProcesso.InscricaoParaPlanilha(texto), false);
+        if (c.Tipo == TipoColuna.Numero && c.Chave != ChaveColuna.Processo) return ValorDeNumero(texto);
+        return ValorDeTexto(texto, EmMaiusculas(c));
+    }
+
+    /// <summary>O identificador pode vir de uma lista, de uma caixa ou de uma célula numérica.</summary>
+    public static string NumeroDoProcesso(ValorNovo valor) =>
+        Planilha.ProcessoNormal(valor.Texto ?? valor.Numero?.ToString(CultureInfo.InvariantCulture) ?? "");
 
     /// <summary>O valor de uma célula como o formulário o lê (para comparar com o que sai do campo).</summary>
     public static ValorNovo ValorAtual(PlanilhaLida p, LinhaProcesso? l, Coluna c)

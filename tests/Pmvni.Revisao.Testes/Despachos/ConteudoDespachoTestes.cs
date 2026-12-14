@@ -499,6 +499,44 @@ public sealed class ConteudoDespachoTestes
         Fundamento = "", Incluida = incluida,
     };
 
+    [Fact]
+    public void remontagem_preserva_exigencia_manual_entre_itens_do_relatorio()
+    {
+        static RascunhoDespacho Novo() => new(TipoDespacho.Correcao, "0001/2099", "FULANO", "ASSUNTO", Hoje,
+            [Pendencia("a", 1, true), Pendencia("b", 2, true)]);
+        var antes = Novo();
+        var id = antes.AdicionarExigencia("Manual.", depoisDe: "a");
+        antes.Marcar(id, false);
+        var chave = "exigencia:" + id + ":texto";
+        antes.DefinirRico(chave, new TextoRico([new ParagrafoRico([new TrechoRico("Manual.", Negrito: true)])]));
+        var recuperado = Novo();
+        recuperado.Restaurar(RascunhoDespacho.Estado.DeJson(antes.Salvar().ParaJson()));
+        var depois = Novo();
+
+        depois.CopiarExigenciasManuais(recuperado);
+        FluxoNovoDespacho.TransferirEdicoes(recuperado, depois);
+
+        Assert.Equal(new[] { "a", id, "b" }, depois.Pendencias.Select(p => p.ItemId));
+        Assert.False(depois.Pendencias[1].Incluida);
+        Assert.NotNull(depois.Rico(chave, "Manual."));
+        depois.DefinirTexto(id, "Alterada.");
+        Assert.Equal("Manual.", recuperado.Pendencias[1].Texto);
+    }
+
+    [Fact]
+    public void rascunho_ignora_codigo_desconhecido_de_intervencao_sem_perder_o_valido()
+    {
+        var r = new RascunhoDespacho(TipoDespacho.Aprovacao, "0001/2099", "FULANO", "ASSUNTO", Hoje, []);
+        var json = r.Salvar().ParaJson();
+        json["intervencoes"] = new System.Text.Json.Nodes.JsonArray("99", "ObraNova", "-1");
+        r.Restaurar(RascunhoDespacho.Estado.DeJson(json));
+        Assert.Equal("obra nova", r.TextoIntervencao);
+        json["intervencoes"] = new System.Text.Json.Nodes.JsonArray("99");
+        r.Restaurar(RascunhoDespacho.Estado.DeJson(json));
+        Assert.Empty(r.Intervencoes);
+        Assert.Contains(ConteudoDespacho.FaltaIntervencao, r.Faltando());
+    }
+
     /// <summary>Auditoria 2026-11-28 (APP-11): a resposta da IA troca só as exigências incluídas (as que foram no pedido); as desmarcadas
     /// ficam onde estavam, com o vínculo ao item do relatório, e as novas entram juntas, na ordem da resposta, no lugar da primeira incluída.</summary>
     [Fact]

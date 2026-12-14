@@ -67,7 +67,7 @@ public sealed partial class MainWindow
                     if (pedido == 0 || pedido == pedidoIaAssistente) consultaIaAssistente?.Cancel();
                     return;
                 case "assistente.enviar":
-                    await EnviarApontamentoCadAsync(msg);
+                    await EnviarApontamentoCadAsync(msg, pedido);
                     return;
                 case "assistente.aplicarPlano":
                     await AplicarPlanoCadAsync(msg);
@@ -375,9 +375,9 @@ public sealed partial class MainWindow
 
     /// <summary>"Enviar" da caixa de revisão: relatório aberto e editável → item novo (com a figura do trecho, se marcada), num só
     /// passo do Desfazer do relatório; despacho de correção em edição → exigência nova; sem destino → área de transferência.</summary>
-    async Task EnviarApontamentoCadAsync(JsonElement msg)
+    async Task EnviarApontamentoCadAsync(JsonElement msg, int pedido)
     {
-        void Responder(bool ok, string mensagem) => EnviarCad(new { tipo = "assistente.enviado", ok, mensagem });
+        void Responder(bool ok, string mensagem) => EnviarCad(new { tipo = "assistente.enviado", pedido, ok, mensagem });
         var relatorio = TextoIaCad(msg, "destino") != "despacho";
         var titulo = CortarIaCad(TextoIaCad(msg, "titulo"), 160);
         var verificacao = LimparIaCad(TextoIaCad(msg, "verificacao"), 2000);
@@ -401,6 +401,7 @@ public sealed partial class MainWindow
             if (sessao is { Atual: not null } s && Editavel)
             {
                 if (!await ResolverPendenciasAsync()) { Responder(false, "Valide ou descarte antes as edições pendentes da janela do item no relatório."); return; }
+                if (!ReferenceEquals(sessao, s) || !Editavel) { Responder(false, "O relatório de destino mudou. Confira o relatório aberto antes de enviar novamente."); return; }
                 var (ok, mensagem) = await IncluirItemDoCadAsync(s, titulo, verificacao, exigencia, TextoIaCad(msg, "situacao"), imagem, desenho, layout);
                 Responder(ok, mensagem);
                 return;
@@ -417,7 +418,17 @@ public sealed partial class MainWindow
             // No grupo da última exigência (ou no grupo padrão do modelo), como "Adicionar exigência"; o fundamento fica para o analista.
             MudarPeloGrupo(r => id = r.AdicionarExigencia(exigencia, "", r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao));
             if (id is null) { Responder(false, "O despacho em edição não aceitou a exigência agora. Tente de novo."); return; }
-            if (imagem is not null) CopiarParaForaCad(null, imagem);
+            if (imagem is not null)
+            {
+                try { CopiarImagemDaVistaCad(imagem); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // A exigência já foi incluída. Não ofereça reenviar o mesmo apontamento.
+                    RegistroErros.Gravar("cad.ia.figura", ex);
+                    Responder(true, "Exigência acrescentada ao despacho. Não foi possível copiar a figura. Copie a vista pelo menu Exibir.");
+                    return;
+                }
+            }
             Responder(true, "Exigência acrescentada ao despacho de correção em edição (Despachos); confira o grupo e o fundamento lá. Desfazer, no despacho, a retira."
                 + (imagem is null ? "" : " A figura do trecho foi copiada para a área de transferência."));
             return;
@@ -460,23 +471,26 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Texto e imagem juntos na área de transferência (um campo de texto cola o texto; um editor de imagem ou o Word, a figura).</summary>
-    static void CopiarParaForaCad(string? texto, byte[]? imagem)
+    static void CopiarParaForaCad(string texto, byte[]? imagem)
     {
-        if (imagem is null) { if (texto is not null) AreaTransferencia.Copiar(texto); return; }
-        if (texto is null) { CopiarImagemDaVistaCad(imagem); return; }
         AreaTransferencia.Copiados.Add(texto);
-        AreaTransferencia.Copiados.Add($"[imagem do trecho do CAD: {imagem.Length} bytes]");
+        if (imagem is not null) AreaTransferencia.Copiados.Add($"[imagem do trecho do CAD: {imagem.Length} bytes]");
         if (AreaTransferencia.Simular) return;
         var pacote = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
         pacote.SetText(texto);
-        pacote.SetBitmap(RandomAccessStreamReference.CreateFromStream(new MemoryStream(imagem, writable: false).AsRandomAccessStream()));
-        pacote.SetData("PNG", new MemoryStream(imagem, writable: false).AsRandomAccessStream());
-        try { Clipboard.SetContent(pacote); Clipboard.Flush(); }
+        if (imagem is not null)
+        {
+            pacote.SetBitmap(RandomAccessStreamReference.CreateFromStream(new MemoryStream(imagem, writable: false).AsRandomAccessStream()));
+            pacote.SetData("PNG", new MemoryStream(imagem, writable: false).AsRandomAccessStream());
+        }
+        try { Clipboard.SetContent(pacote); }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {
             RegistroErros.Gravar("area-transferencia", e);
             throw new InvalidOperationException("A área de transferência está em uso por outro programa. Tente de novo.", e);
         }
+        try { Clipboard.Flush(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { RegistroErros.Gravar("area-transferencia", e); }
     }
 
     // ---------- leitura conferida do que a página manda ----------

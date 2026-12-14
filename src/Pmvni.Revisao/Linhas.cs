@@ -629,7 +629,7 @@ public static class TabelasRevisao
 internal static class MotorLinhas
 {
     /// <summary>O tipo do registro de um acréscimo ou da remoção dele. <c>Antes</c>/<c>Depois</c>: null (não existe) ou
-    /// <c>{modelo, revisao?{situacao, justificativa, campos}}</c> (o que foi criado e, na remoção, o que estava revisado nele).</summary>
+    /// <c>{modelo, revisao?{situacao, justificativa, veredito, motivo, campos}}</c> (o que foi criado e, na remoção, o que estava revisado nele).</summary>
     public const string TipoAcrescimo = "Acrescimo";
 
     public static Efeito? Calcular(Projeto p, Comando c)
@@ -732,7 +732,7 @@ internal static class MotorLinhas
         if (a.Piso <= 0) throw new ComandoRecusadoException("A área do piso tem de ser maior que zero.");
         if (a.Divisor <= 0) throw new ComandoRecusadoException("O divisor do mínimo tem de ser maior que zero.");
         var nome = Limpo(a.Nome, "Nome do ambiente");
-        var detalhes = new JsonArray { "piso " + Esquadrias.TextoArea(a.Piso) };
+        var detalhes = new JsonArray { "piso " + Esquadrias.TextoDoNumero(a.Piso) + " m²" };
         if (TextoEditado.Normalizar(a.Pavimento ?? "") is { Length: > 0 } pav) detalhes.Add(pav);
         var modelo = new JsonObject
         {
@@ -780,6 +780,11 @@ internal static class MotorLinhas
             {
                 revisao["situacao"] = rev.Situacao;
                 revisao["justificativa"] = rev.Justificativa;
+                if (rev.VereditoManual is { } veredito)
+                {
+                    revisao["veredito"] = veredito.ToString();
+                    revisao["motivo"] = rev.MotivoManual;
+                }
                 var campos = new JsonObject();
                 foreach (var (caminho, texto) in rev.Campos) campos[caminho] = texto;
                 revisao["campos"] = campos;
@@ -823,6 +828,8 @@ internal static class MotorLinhas
         {
             r.Situacao = revisao["situacao"]?.GetValue<string>();
             r.Justificativa = revisao["justificativa"]?.GetValue<string>();
+            r.VereditoManual = revisao["veredito"]?.GetValue<string>() is { } v ? Enum.Parse<Veredito>(v) : null;
+            r.MotivoManual = revisao["motivo"]?.GetValue<string>();
         }
         if (revisao["campos"] is JsonObject revisados)
             foreach (var (caminho, texto) in revisados)
@@ -879,7 +886,7 @@ internal static class MotorLinhas
         if (d.Veredito == Veredito.Automatico) throw new InvalidOperationException("O veredito automático é calculado como lote.");
         var motivo = TextoEditado.Normalizar(d.Motivo ?? "");
         if (motivo.Length == 0) throw new ComandoRecusadoException("Escreva o motivo da decisão manual.");
-        var situacao = TabelasRevisao.SituacaoDe(d.Veredito)!;
+        var situacao = TabelasRevisao.SituacaoDe(d.Veredito) ?? throw new ComandoRecusadoException("Veredito manual inválido.");
         // Igual à situação original: sem revisão de situação (o veredito fica registrado do mesmo jeito).
         var guardada = situacao == TabelasRevisao.SituacaoOriginal(p, d.Item) ? null : situacao;
         if (r?.VereditoManual == d.Veredito && r.MotivoManual == motivo && r.Situacao == guardada) return null;

@@ -120,6 +120,88 @@ public sealed class ColunaNovaTestes : IDisposable
         Assert.Equal("A1:E4", (string?)aba.Root!.Element(N + "dimension")!.Attribute("ref"));
     }
 
+    [Fact]
+    public void Duas_inscricoes_pendentes_usam_a_mesma_coluna_mesmo_quando_ela_fica_depois_de_anotacoes()
+    {
+        Criar("""<c r="D2" t="str"><v>Anotações</v></c>""");
+        var p = LeitorPlanilha.Ler(Arquivo);
+        var originais = p.Colunas.ToDictionary(c => c.Indice, c => c.Titulo);
+        var nova = FormularioProcesso.ColunaDeInscricaoNova(p)!;
+        Assert.Equal(3, nova.Indice);
+        // As duas pendências vieram da mesma leitura, quando D ainda ficava fora da tabela.
+        foreach (var l in p.Linhas)
+        {
+            var valores = new Dictionary<int, ValorNovo> { [nova.Indice] = new(Texto: $"Inscrição {l.Linha}"), [2] = new(Texto: $"Local {l.Linha}") };
+            GravadorPlanilha.Gravar(Arquivo, [new Alteracao(l.Linha, l.Processo, valores, SomenteSeVazias: true)],
+                novaColuna: nova.Titulo, cabecalhosOriginais: originais);
+        }
+        var relida = LeitorPlanilha.Ler(Arquivo);
+        Assert.Equal(2, relida.Linhas.Count);
+        Assert.Equal(4, relida.Coluna(ChaveColuna.Inscricao)!.Indice);
+        Assert.All(relida.Linhas, l =>
+        {
+            Assert.Equal($"Local {l.Linha}", l.Celula(2).Texto);
+            Assert.True(l.Celula(3).EhVazia);
+            Assert.Equal($"Inscrição {l.Linha}", l.Celula(4).Texto);
+        });
+    }
+
+    [Fact]
+    public void Coluna_movida_entre_edicao_e_gravacao_recusa_o_lote_inteiro()
+    {
+        Criar();
+        var antes = File.ReadAllBytes(Arquivo);
+        var originais = new Dictionary<int, string> { [0] = "Processo", [1] = "Local", [2] = "Status" };
+        var erro = Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo, [
+            new Alteracao(4, "02/2026", new Dictionary<int, ValorNovo> { [0] = new(Texto: "04/2026") }),
+            new Alteracao(3, "01/2026", new Dictionary<int, ValorNovo> { [1] = new(Texto: "Rua A") }),
+        ], cabecalhosOriginais: originais));
+        Assert.Contains("coluna B", erro.Message);
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(4, "02/2026")]
+    public void Processo_incluido_durante_a_espera_nao_pode_ser_duplicado_pelo_formulario(int? linha, string? processo)
+    {
+        Criar();
+        var originais = LeitorPlanilha.Ler(Arquivo).Colunas.ToDictionary(c => c.Indice, c => c.Titulo);
+        GravadorPlanilha.Gravar(Arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [0] = new(Texto: "03/2026") })],
+            cabecalhosOriginais: originais);
+        var antes = File.ReadAllBytes(Arquivo);
+        var erro = Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new Alteracao(linha, processo, new Dictionary<int, ValorNovo> { [0] = new(Texto: "03/ 2026") })], cabecalhosOriginais: originais));
+        Assert.Contains("03/2026", erro.Message);
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+    }
+
+    [Fact]
+    public void Numero_ja_repetido_na_origem_nao_impede_editar_outro_campo_da_linha_escolhida()
+    {
+        Criar();
+        GravadorPlanilha.Gravar(Arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [0] = new(Texto: "01/2026") })]);
+        var originais = LeitorPlanilha.Ler(Arquivo).Colunas.ToDictionary(c => c.Indice, c => c.Titulo);
+        GravadorPlanilha.Gravar(Arquivo, [new Alteracao(3, "01/2026", new Dictionary<int, ValorNovo> { [2] = new(Texto: "Rua A") })],
+            cabecalhosOriginais: originais);
+        var repetidas = LeitorPlanilha.Ler(Arquivo).Linhas.Where(l => l.Processo == "01/2026").ToList();
+        Assert.Equal(2, repetidas.Count);
+        Assert.Equal("Rua A", repetidas.Single(l => l.Linha == 3).Celula(2).Texto);
+        Assert.True(repetidas.Single(l => l.Linha != 3).Celula(2).EhVazia);
+    }
+
+    [Fact]
+    public void Exclusao_pendente_nao_apaga_coluna_acrescentada_depois_do_pedido()
+    {
+        Criar();
+        var originais = LeitorPlanilha.Ler(Arquivo).Colunas.ToDictionary(c => c.Indice, c => c.Titulo);
+        GravarInscricao();
+        var antes = File.ReadAllBytes(Arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new Alteracao(3, "01/2026", new Dictionary<int, ValorNovo>(), Excluir: true)], cabecalhosOriginais: originais));
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+    }
+
     [Theory]
     [InlineData("INSCRIÇÃO IMOBILIÁRIA")]
     [InlineData("Inscrição   imobiliaria")]

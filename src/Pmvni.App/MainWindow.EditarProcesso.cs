@@ -58,13 +58,16 @@ public sealed partial class MainWindow
     /// <summary>O formulário do processo (todas as colunas, menos as calculadas). <paramref name="l"/> null = processo novo.</summary>
     async Task EditarProcessoAsync(LinhaAc? l)
     {
-        if (planilha is not { } p) return;
+        if (planilha is not { AbaPedidaAusente: false } p || !PodeEditarPlanilha(p)) return;
+        if (l is not null && !p.Linhas.Contains(l)) return;
         var novo = l is null;
         var hoje = DateTime.Today;
         var campos = new List<CampoDoProcesso>();
         Action atualizar = () => { };
         void Mudou() => atualizar();
-        TextBox? caixaProcesso = null;
+        CampoDoProcesso? campoProcesso = null;
+        string NumeroNoFormulario() => campoProcesso is null ? l?.ProcessoNormalizado ?? ""
+            : FormularioProcesso.NumeroDoProcesso(campoProcesso.Ler() ?? ValorNovo.Vazio);
         Control? focoInicial = null;
         CheckBox? atualizarHoje = null;
         var colAtualizacao = p.Coluna(ChaveColuna.Atualizacao);
@@ -137,31 +140,29 @@ public sealed partial class MainWindow
                 painel.Children.Add(aviso);
                 return painel;
             }
-            var multilinha = c.Chave == ChaveColuna.Observacao;
+            var multilinha = c.Chave == ChaveColuna.Observacao || textoAtual.Contains('\n') || textoAtual.Contains('\r');
             // AcceptsReturn antes do texto: com ele desligado, a caixa corta o texto na primeira quebra de linha.
             var tb = new TextBox { AcceptsReturn = multilinha, TextWrapping = multilinha || c.Chave is ChaveColuna.Local or ChaveColuna.Requerente ? TextWrapping.Wrap : TextWrapping.NoWrap };
             tb.Text = multilinha ? FormularioProcesso.TextoParaCaixa(textoAtual) : textoAtual;
+            var textoInicial = tb.Text; // antes de sugerir o próximo Nº no formulário de inclusão
             if (multilinha)
             {
                 tb.MinHeight = 64;
                 tb.VerticalAlignment = VerticalAlignment.Stretch;
                 tb.MaxHeight = 140;
-                tb.PlaceholderText = "Anotações do andamento (Enter quebra a linha)";
+                if (c.Chave == ChaveColuna.Observacao) tb.PlaceholderText = "Anotações do andamento (Enter quebra a linha)";
                 ScrollViewer.SetVerticalScrollBarVisibility(tb, ScrollBarVisibility.Auto);
             }
-            if (c.Chave == ChaveColuna.Processo) { tb.PlaceholderText = "00000/" + hoje.Year; caixaProcesso = tb; }
-            if (c.Tipo == TipoColuna.Numero)
+            if (c.Chave == ChaveColuna.Processo) tb.PlaceholderText = "00000/" + hoje.Year;
+            if (c.Tipo == TipoColuna.Numero && c.Chave is not (ChaveColuna.Processo or ChaveColuna.Inscricao))
             {
                 tb.InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } };
                 if (novo && c.Chave == ChaveColuna.Numero)
                     tb.Text = ((int)(p.Linhas.Select(x => x.Celula(c.Indice).Numero ?? 0).DefaultIfEmpty(0).Max() + 1)).ToString(CultureInfo.InvariantCulture);
             }
             tb.TextChanged += (_, _) => Mudou();
-            var maiusculas = FormularioProcesso.EmMaiusculas(c);
             var inscricao = c.Chave == ChaveColuna.Inscricao;
-            campos.Add(new(c, antes, () => c.Tipo == TipoColuna.Numero ? FormularioProcesso.ValorDeNumero(tb.Text)
-                : inscricao ? FormularioProcesso.ValorDeTexto(tb.Text.Trim().Length == 0 ? "" : DadosDoProcesso.InscricaoParaPlanilha(tb.Text), false)
-                : FormularioProcesso.ValorDeTexto(tb.Text, maiusculas), tb, lapis));
+            campos.Add(new(c, antes, () => FormularioProcesso.ValorDaCaixa(c, antes, textoInicial, tb.Text), tb, lapis));
             var painelTexto = ComRotulo(rotulo, GlifoDoCampo(c.Chave), lapis, tb);
             if (c.Chave is ChaveColuna.Local or ChaveColuna.Profissional or ChaveColuna.Inscricao)
             {
@@ -189,7 +190,7 @@ public sealed partial class MainWindow
                 tb.PlaceholderText = "00.00.000.0000.000";
                 tb.LostFocus += (_, _) =>
                 {
-                    if (tb.Text.Trim().Length > 0 && DadosDoProcesso.SoInscricao(tb.Text) is { } d) tb.Text = DadosDoProcesso.InscricaoParaPlanilha(d);
+                    if (tb.Text != textoInicial && DadosDoProcesso.SoInscricao(tb.Text) is { } d) tb.Text = DadosDoProcesso.InscricaoParaPlanilha(d);
                 };
                 tb.TextChanged += (_, _) =>
                 {
@@ -230,7 +231,8 @@ public sealed partial class MainWindow
             Descoberta d;
             try { d = await Task.Run(() => DetectorProcesso.Descobrir(pasta, b)); }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("acompanhamento.detectar-dialogo", e); return; }
-            if (fechado || !ajustes.AcompanhamentoDetectar) return;
+            if (fechado || !ajustes.AcompanhamentoDetectar ||
+                !string.Equals(NumeroNoFormulario(), l.ProcessoNormalizado, StringComparison.OrdinalIgnoreCase)) return;
             void Por(ChaveColuna k, string? valor, string? fonte)
             {
                 if (string.IsNullOrWhiteSpace(valor) || !automaticos.TryGetValue(k, out var a) || a.Caixa.Text.Trim().Length > 0) return;
@@ -245,7 +247,8 @@ public sealed partial class MainWindow
 
         FrameworkElement Marcador(Coluna c)
         {
-            var marca = FormularioProcesso.MarcaDe(p, c);
+            var antes = FormularioProcesso.ValorAtual(p, l, c);
+            var marca = FormularioProcesso.MarcaDe(p, c, antes.Texto);
             var rotulo = FormularioProcesso.Rotulo(c);
             var conteudo = new Grid { ColumnSpacing = 8 };
             conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -254,12 +257,12 @@ public sealed partial class MainWindow
             var t = new TextBlock { Text = rotulo, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(t, 1);
             conteudo.Children.Add(t);
-            var b = new ToggleButton { Content = conteudo, IsChecked = l is not null && FormularioProcesso.Marcado(p.TextoDe(l, c)) };
+            var b = new ToggleButton { Content = conteudo, IsChecked = FormularioProcesso.Marcado(antes.Texto) };
             AutomationProperties.SetName(b, rotulo);
             Dicas.Aplicar(b, rotulo, $"Grava “{marca}” na coluna {c.Titulo}. Desmarque para deixar a célula em branco.");
             b.Checked += (_, _) => Mudou();
             b.Unchecked += (_, _) => Mudou();
-            campos.Add(new(c, FormularioProcesso.ValorAtual(p, l, c), () => FormularioProcesso.ValorDoMarcador(b.IsChecked == true, marca), b, null));
+            campos.Add(new(c, antes, () => FormularioProcesso.ValorDoMarcador(b.IsChecked == true, marca), b, null));
             return b;
         }
 
@@ -289,6 +292,7 @@ public sealed partial class MainWindow
             .OrderBy(c => c.Chave switch { ChaveColuna.Processo => 0, ChaveColuna.Numero => 1, ChaveColuna.Inscricao => 2, _ => 3 }).ToList();
         var corpoIdent = new StackPanel { Spacing = 12 };
         corpoIdent.Children.Add(Grade(6, ident.Select(c => (Campo(c), c.Chave switch { ChaveColuna.Processo => 2, ChaveColuna.Numero => 1, ChaveColuna.Inscricao => 3, _ => 6 }))));
+        campoProcesso = campos.FirstOrDefault(x => x.Coluna.Chave == ChaveColuna.Processo);
         corpoIdent.Children.Add(resumoOrigens.Nota);
         var cartaoIdent = ident.Count == 0 ? null : CartaoDeSecao(Glifos.Cadastro, "Identificação", corpoIdent);
 
@@ -403,7 +407,7 @@ public sealed partial class MainWindow
             var mud = Calcular(out var invalido);
             contador.Text = novo ? "Processo novo" : alterados switch { 0 => "Sem alterações", 1 => "1 campo alterado", _ => $"{alterados} campos alterados" };
             // Novo: grava quando há número de processo. Edição: só com alguma mudança (um processo apagado mostra o aviso ao gravar).
-            dlg.IsPrimaryButtonEnabled = !invalido && (novo ? (caixaProcesso?.Text.Trim().Length ?? 0) > 0 : mud.Count > 0);
+            dlg.IsPrimaryButtonEnabled = !invalido && (novo ? NumeroNoFormulario().Length > 0 : mud.Count > 0);
             erro.IsOpen = false;
         };
 
@@ -411,7 +415,7 @@ public sealed partial class MainWindow
         dlg.PrimaryButtonClick += (_, e) =>
         {
             var mud = Calcular(out var invalido);
-            var numero = Planilha.ProcessoNormal(caixaProcesso?.Text ?? "");
+            var numero = NumeroNoFormulario();
             string? problema = null;
             if (invalido) problema = "Há uma data inválida. Use dd/mm/aaaa (ou deixe em branco).";
             else if (numero.Length == 0) problema = "Informe o número do processo (ex.: 00123/" + hoje.Year + ").";
@@ -421,7 +425,7 @@ public sealed partial class MainWindow
                 erro.Title = "Não dá para gravar ainda";
                 erro.Message = problema;
                 erro.IsOpen = true;
-                if (!invalido) caixaProcesso?.Focus(FocusState.Programmatic); // o foco volta ao campo do problema
+                if (!invalido) campoProcesso?.Controle.Focus(FocusState.Programmatic); // o foco volta ao campo do problema
                 e.Cancel = true;
                 return;
             }
@@ -433,15 +437,17 @@ public sealed partial class MainWindow
             atualizar();
             _ = DetectarNoDialogoAsync();
             // Na edição, o foco vai para o Status (o que mais se muda); no novo, para o número do processo.
-            if (novo) caixaProcesso?.Focus(FocusState.Programmatic);
-            else (focoInicial ?? caixaProcesso)?.Focus(FocusState.Programmatic);
+            if (novo) campoProcesso?.Controle.Focus(FocusState.Programmatic);
+            else (focoInicial ?? campoProcesso?.Controle)?.Focus(FocusState.Programmatic);
         };
         if (await dlg.ShowAsync() != ContentDialogResult.Primary || mudancas is null) return;
         if (mudancas.Count == 0) { MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada mudou", "A planilha ficou como estava."); return; }
         var numeroFinal = mudancas.TryGetValue(p.Coluna(ChaveColuna.Processo)!.Indice, out var np) ? np.Texto : l?.Processo;
-        await GravarNaPlanilhaAsync([new Alteracao(l?.Linha, l?.Processo, mudancas)], novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado",
-            FormularioProcesso.NovaColunaPara(p, mudancas));
-        if (novo && planilha?.Linhas.FirstOrDefault(x => string.Equals(x.ProcessoNormalizado, Planilha.ProcessoNormal(numeroFinal ?? ""), StringComparison.OrdinalIgnoreCase)) is { } criado)
+        var gravadas = await GravarNaPlanilhaAsync([new Alteracao(l?.Linha, l?.Processo, mudancas)], novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado",
+            FormularioProcesso.NovaColunaPara(p, mudancas), origem: p);
+        if (novo && gravadas is { Count: 1 } && planilha is { } relida && PodeEditarPlanilha(relida) &&
+            string.Equals(relida.Caminho, p.Caminho, StringComparison.OrdinalIgnoreCase) && relida.Aba == p.Aba &&
+            relida.Linhas.FirstOrDefault(x => x.Linha == gravadas[0] && string.Equals(x.ProcessoNormalizado, Planilha.ProcessoNormal(numeroFinal ?? ""), StringComparison.OrdinalIgnoreCase)) is { } criado)
         {
             linhaEscolhida = criado;
             PreencherLista();

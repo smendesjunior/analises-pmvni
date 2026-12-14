@@ -395,10 +395,12 @@ internal static partial class RecuperacaoAnaliseLocal
                 ct.ThrowIfCancellationRequested();
                 if (existentes.TryGetValue(a.Sha256, out var blob))
                 {
-                    if (blob.Length != a.Bytes || blob.Attributes.HasFlag(FileAttributes.ReparsePoint) && blob.LinkTarget != null)
-                        throw new InvalidDataException("Objeto corrompido no checkpoint: " + a.Nome);
+                    if (blob.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                        throw new InvalidDataException("Objeto redirecionado no checkpoint: " + a.Nome);
+                    if (blob.Length == a.Bytes && Hash(blob.FullName) == a.Sha256) continue;
                 }
-                else InstalarArquivo(Path.Combine(prefixo, a.Sha256), tmp => Copiar(monitor.Obter(a.Nome), tmp, a, ct), false);
+                // A cópia temporária é conferida antes de reparar o objeto compartilhado entre gerações.
+                InstalarArquivo(Path.Combine(prefixo, a.Sha256), tmp => Copiar(monitor.Obter(a.Nome), tmp, a, ct), substituir: blob is not null);
             }
         }
         ConferirEstabilidade(local, execucao, rota, false, arquivos, ct);

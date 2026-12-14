@@ -476,7 +476,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O Lote da versão escolhida; null sem versão pendente.</summary>
-    Comando? ComandoDaVersaoDoMapa() => versoesDoMapa?.Lote(versoesDoMapa.Escolhida.Rotulo);
+    Comando? ComandoDaVersaoDoMapa() => versoesDoMapa?.Lote(versoesDoMapa.Escolhida.Rotulo, pendentes);
 
     /// <summary>"Atualizar do QGIS" (e o fim do ajuste pela IA): refaz o mapa pela base dos Ajustes com <paramref name="escolhas"/>, fora da
     /// thread da interface (com Cancelar); o mapa novo vira uma versão escolhida, sem mudar o relatório.</summary>
@@ -656,7 +656,7 @@ public sealed partial class MainWindow
         await TentarAsync(() => NaFilaAsync(async () =>
         {
             if (!ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, v) || !ReferenceEquals(escolhida, v.Escolhida) ||
-                janela != versaoJanelaGrupo || v.Lote(escolhida.Rotulo) is not { } lote) return;
+                janela != versaoJanelaGrupo || v.Lote(escolhida.Rotulo, pendentes) is not { } lote) return;
             aplicou = await AplicarResultadoDaRevisaoAsync(s, lote, () => janela == versaoJanelaGrupo &&
                 ReferenceEquals(versoesDoMapa, v) && ReferenceEquals(escolhida, v.Escolhida));
         }));

@@ -70,7 +70,7 @@ public sealed class BaseQgis
         foreach (var f in lotes.Perto(ponto.EnvelopeInternal))
         {
             if (!f.Geometria!.Covers(ponto)) continue;
-            if (unico is not null) return null;
+            if (unico is not null || !f.Geometria.Contains(ponto)) return null;
             unico = f;
         }
         return unico;
@@ -378,6 +378,20 @@ public sealed class AnaliseImovel
     const double ToleranciaDivisa = 0.5;   // m: lotes a menos disso dividem a mesma linha
     const double RaioRua = 40;              // m: logradouros candidatos à frente
 
+    // Um canto isolado é contado nas duas bordas e ganha comprimento artificial com o buffer.
+    // Mesmo com um único contato exato, outros vértices próximos podem indicar uma divisa imprecisa.
+    internal static bool ContatoEmVerticeIsolado(Geometry a, Geometry b, double tolerancia)
+    {
+        try
+        {
+            if (!a.Relate(b, "F***0****")) return false;
+            IEnumerable<Coordinate> Proximos(Geometry origem, Geometry destino) =>
+                origem.Coordinates.Where(p => destino.IsWithinDistance(origem.Factory.CreatePoint(p), tolerancia));
+            return Proximos(a, b).Concat(Proximos(b, a)).Distinct().Take(2).Count() == 1;
+        }
+        catch (TopologyException) { return false; }
+    }
+
     internal static AnaliseImovel Montar(BaseQgis b, RegistroCadastro r, (VinculoMapa, IReadOnlyList<Feicao>) selecao, CancellationToken ct)
     {
         var insc = r.InscricaoMunicipal;
@@ -404,7 +418,9 @@ public sealed class AnaliseImovel
             env.ExpandBy(ToleranciaDivisa);
             var borda = lote.Boundary;
             var centro = lote.Centroid.Coordinate;
-            var vizinhos = camLotes.Perto(env).Where(f => !lotes.Contains(f) && f.Geometria!.IsWithinDistance(lote, ToleranciaDivisa))
+            var vizinhos = camLotes.Perto(env)
+                .Where(f => !lotes.Contains(f) && f.Geometria is { } g && g.IsWithinDistance(lote, ToleranciaDivisa)
+                    && !ContatoEmVerticeIsolado(lote, g, ToleranciaDivisa))
                 .Select(f =>
                 {
                     Geometry comum;

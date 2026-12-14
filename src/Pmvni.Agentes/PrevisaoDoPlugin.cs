@@ -87,6 +87,9 @@ internal sealed class PrevisaoDoPlugin
                 fimProjetado = ativo.TotalSeconds + (ativo - inicio).TotalSeconds * (previstos - feitos) / novas;
         }
 
+        if (fechamento && previstos > 0 && feitos == previstos)
+            return new("Aguardando fechamento", "Todos os itens foram conferidos. Falta o registro de conclusão da auditoria.");
+
         if (monitor.Reauditoria) historico = null;
         var mediana = fechamento ? historico?.Fechamento : historico?.Plano;
         var estimativa = fimProjetado - ativo.TotalSeconds;

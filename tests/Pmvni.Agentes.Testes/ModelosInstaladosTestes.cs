@@ -60,4 +60,13 @@ public class ModelosInstaladosTestes
         Assert.Equal("gpt-6.1-terra", ModelosInstalados.MaisNovo(lidos, "terra"));
         Assert.Empty(ModelosInstalados.Slugs("sem json"));
     }
+
+    [Theory]
+    [InlineData("[WARN] aviso\r\n{\"models\":[{\"slug\":\"gpt-6.2-terra\"}]}")]
+    [InlineData("[INFO] aguarde\n[WARN] aviso\n[\n{\"slug\":\"gpt-6.2-terra\"}\n]")]
+    public void AvisosComColchetesNaoEscondemCatalogo(string saida)
+    {
+        Assert.Equal("gpt-6.2-terra", Assert.Single(ModelosInstalados.Slugs(saida)));
+        Assert.Empty(ModelosInstalados.Slugs("[WARN] sem catálogo"));
+    }
 }

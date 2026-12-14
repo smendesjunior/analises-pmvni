@@ -141,6 +141,39 @@ public sealed class MapaAusenteTestes
     }
 
     [Fact]
+    public void mapa_nativo_nao_reaproveita_edificacoes_retiradas_pelo_gerador()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        p.Documento["localizacao"] = JsonNode.Parse("""{"origem_grafica":"mapa_nativo","edificacoes":{"total":"2"}}""");
+        var ajuste = MapaAusente.Completar(p, new Dictionary<string, byte[]>(), (JsonObject _, JsonObject loc, out string motivo) =>
+        {
+            motivo = "";
+            loc.Remove("edificacoes");
+            return ModeloOficial.LerArquivo("exemplo_mapa.png");
+        });
+        Assert.True(ajuste?.MapaGerado);
+        Assert.Null(p.Documento["localizacao"]!["edificacoes"]);
+    }
+
+    [Fact]
+    public void assinatura_png_corrompida_nao_confirma_a_geracao_do_mapa()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        p.Documento["localizacao"] = JsonNode.Parse("""{"origem_grafica":"mapa_nativo","edificacoes":{"total":"2"}}""");
+        var imagens = new Dictionary<string, byte[]>();
+        var ajuste = MapaAusente.Completar(p, imagens, (JsonObject _, JsonObject loc, out string motivo) =>
+        {
+            motivo = "";
+            loc.Remove("edificacoes");
+            return [0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 1];
+        });
+        Assert.False(ajuste?.MapaGerado);
+        Assert.Equal(MapaAusente.ChaveDoAviso, MapaDoRelatorio.Imagem(p));
+        Assert.Equal("2", p.Documento["localizacao"]!["edificacoes"]!["total"]!.ToString());
+        Assert.Equal(MapaAusente.AvisoPng, Assert.Single(imagens).Value);
+    }
+
+    [Fact]
     public void gerador_que_lanca_cai_no_aviso_e_o_que_gera_poe_o_mapa()
     {
         using var pasta = Ambiente.PastaDeTeste("mapa-ausente-gerador");

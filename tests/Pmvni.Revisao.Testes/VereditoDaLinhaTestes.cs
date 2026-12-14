@@ -37,6 +37,25 @@ public class VereditoDaLinhaTestes
     }
 
     [Fact]
+    public void limites_estritos_nao_viram_inclusivos_ao_editar()
+    {
+        foreach (var sinal in new[] { "<", ">" })
+        {
+            var limite = sinal + " 3 m";
+            Assert.Null(LimiteEditavel.De(limite));
+            Assert.Equal(new ChipDeVeredito("3 " + sinal + " 3 · não atende", TomDoChip.NaoAtende, false),
+                VereditoDaLinha.DoLimite(null, "3 m", limite, null));
+        }
+        foreach (var sinal in new[] { "≤", "≥" })
+        {
+            var limite = sinal + " 3 m";
+            Assert.Equal(limite, LimiteEditavel.De(limite)!.Texto());
+            Assert.Equal(new ChipDeVeredito("3 " + sinal + " 3 · atende", TomDoChip.Atende, false),
+                VereditoDaLinha.DoLimite(null, "3 m", limite, null));
+        }
+    }
+
+    [Fact]
     public void projeto_que_difere_da_conta()
     {
         var chip = VereditoDaLinha.DoProjeto(Taxa, "98,74%", null);

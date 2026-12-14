@@ -59,6 +59,35 @@ public class ObsAConferirTestes
     }
 
     [Fact]
+    public void nota_normativa_invalida_preserva_o_aviso_na_janela()
+    {
+        var it = new ItemRevisao { Id = "it_a", Situacao = new() { Original = "DECISAO_DO_ANALISTA" } };
+        it.Outros["id"] = "CI-01";
+        var p = new Projeto { Itens = [it] };
+        const string padrao = "Conferir a verificação técnica e a base legal do item.";
+        p.Documento["notas_pendencias_normativas"] = new JsonArray();
+        Assert.Equal(padrao, ObsAConferir.TextoNaJanela(p, it));
+        var notas = new JsonObject { ["CI-01"] = "  " };
+        p.Documento["notas_pendencias_normativas"] = notas;
+        Assert.Equal(padrao, ObsAConferir.TextoNaJanela(p, it));
+        notas["CI-01"] = "Conferir a altura.";
+        Assert.Equal("Conferir a altura.", ObsAConferir.TextoNaJanela(p, it));
+    }
+
+    [Fact]
+    public void motivo_composto_do_mapa_nao_se_repete_entre_outros_avisos()
+    {
+        var it = new ItemRevisao { Id = "it_a" };
+        var p = new Projeto { Itens = [it] };
+        const string mapa = "mapa de localização ainda não gerado (base indisponível); gere pela janela do mapa";
+        ObsAConferir.Acrescentar(p, null, "primeiro");
+        ObsAConferir.Acrescentar(p, null, mapa);
+        ObsAConferir.Acrescentar(p, null, "último");
+        ObsAConferir.Acrescentar(p, null, mapa + ".");
+        Assert.Equal("primeiro; " + mapa + "; último", ObsAConferir.Texto(it));
+    }
+
+    [Fact]
     public void editor_acrescenta_motivos_sem_repetir_e_no_item_certo()
     {
         var c = Importar(d =>

@@ -26,6 +26,8 @@ public sealed class LayoutRelatorioTestes : IDisposable
             Assert.Contains("<meta name=\"viewport\"", html);
             Assert.Contains(RelatorioHtml.CssOficial, html);
             Assert.Contains("@media screen and", html);
+            // O título e a descrição da seção precisam ir juntos para a próxima página.
+            Assert.Matches(@"\.sec\b[^{}]*\{[^{}]*break-inside:\s*avoid", html);
             Assert.Contains(".lmapa { break-inside: avoid;", html);
             Assert.Equal(1, Regex.Count(html, "<div class=\"lmapa\"><div class=\"lmap\"><img "));
             Assert.DoesNotContain("<img style=", html);

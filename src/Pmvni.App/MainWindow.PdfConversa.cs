@@ -132,6 +132,35 @@ public sealed partial class MainWindow
     }
     string filtroDoHistoricoPdf="";
     JsonElement[] resultadosBuscaPdf = [];
+    void TrocarConversaPdf(int conversa, bool nova=false)
+    {
+        if (historicoPdf.Conversa != conversa)
+        {
+            if (consultaPdf != null)
+            {
+                StatusPdf.Text="Aguarde a consulta ou use Cancelar antes de trocar de conversa.";
+                return;
+            }
+            historicoPdf.Conversa=conversa;
+            documentosPdf.Clear();
+            fontesPdf.Clear();
+            compararModeloPdf=null;
+            modoPdf="Técnico";
+            // Ao retomar, preserve o rascunho e o recorte, inclusive a restrição Somente seleção.
+            if (nova || alcancePdf is "Projeto completo" or "Processo completo") alcancePdf="Automático";
+            if (nova)
+            {
+                PedidoPdf.Text="";
+                FerramentaPdf("Limpar seleção");
+            }
+            StatusPdf.Text="";
+            AtualizarModeloPdf();
+            SalvarPdf();
+        }
+        if (VistaPdf.SelectedIndex==0) ExibirConversaPdf();
+        else VistaPdf.SelectedIndex=0;
+    }
+
     void ExibirConversaPdf()
     {
         calculoAguardandoSelecaoPdf=null;
@@ -159,6 +188,13 @@ public sealed partial class MainWindow
                 {
                     var entrada=new TextBox { Text=texto, TextWrapping=TextWrapping.Wrap, AcceptsReturn=true, MaxHeight=260 };
                     var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Editar pergunta",Content=entrada,PrimaryButtonText="Salvar",CloseButtonText="Cancelar" };
+                    entrada.TextChanged+=(_,_)=>
+                    {
+                        var nova=entrada.Text.Trim();
+                        bool repetida=nova!=texto && preferenciasPdf.Favoritos.Contains(nova);
+                        entrada.Description=repetida?"Esta pergunta já está nos favoritos.":null;
+                        d.IsPrimaryButtonEnabled=nova.Length>0 && !repetida;
+                    };
                     if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || string.IsNullOrWhiteSpace(entrada.Text))return;
                     int i=preferenciasPdf.Favoritos.IndexOf(texto);
                     if(i>=0)preferenciasPdf.Favoritos[i]=entrada.Text.Trim();
@@ -234,7 +270,7 @@ public sealed partial class MainWindow
                 }
                 if(vista!=0)
                 {
-                    BotaoDaPrancha(bloco,"Retomar conversa",()=>{historicoPdf.Conversa=t.Conversa;VistaPdf.SelectedIndex=0;HabilitarFaixaPdf();});
+                    BotaoDaPrancha(bloco,"Retomar conversa",()=>TrocarConversaPdf(t.Conversa));
                     BotaoDaPrancha(bloco,"Excluir do histórico",()=>{historicoPdf.Turnos.Remove(t);SalvarPdf();ExibirConversaPdf();HabilitarFaixaPdf();});
                 }
                 painel.Children.Add(new Border
@@ -307,7 +343,7 @@ public sealed partial class MainWindow
         var scope=alcancePdf;
         var modo=modoPdf;
         var fontes=scope=="Somente seleção"?Array.Empty<string>():fontesPdf.ToArray();
-        var arquivos=scope=="Somente seleção"?Array.Empty<string>():documentosPdf.Values.Distinct().ToArray();
+        var arquivos=scope=="Somente seleção"?Array.Empty<string>():documentosPdf.Values.ToArray();
         var segundo=compararModeloPdf;
         var ficha=fichaVisorAtual;
         var visor=baseDoVisor;
@@ -347,7 +383,9 @@ public sealed partial class MainWindow
             var pecas=await LerPecasAsync();
             ct.ThrowIfCancellationRequested();
             var zona=fontes.Contains("QGIS")?await Task.Run(()=>DadosDaZonaCad(pecas,null,null,ficha,visor,cadastro),ct):null;
-            var documentos=await ExtrairAnexosPdfAsync(arquivos,ct);
+            var pranchas=ArquivosDasRegioesPdf(refs,principal);
+            var rotulados=EvidenciasPdf.RotularAnexos(arquivos,pranchas.Append(principal));
+            var documentos=await ExtrairAnexosPdfAsync(rotulados,ct);
             var assunto=string.Join(" ",(selecionadas.Length>0?selecionadas:refs).Select(r=>r.TryGetProperty("text",out var t)?t.GetString():""));
             var busca=assunto.Length>0?assunto[..Math.Min(assunto.Length,500)]+" "+texto:texto;
             ct.ThrowIfCancellationRequested();
@@ -385,11 +423,10 @@ public sealed partial class MainWindow
             var resumo=$"{resposta.Ia} · {tempo.TotalSeconds:N0} s · {imagens.Count} {(imagens.Count == 1 ? "imagem" : "imagens")} · {scope}";
             if(scope.Contains("completo"))resumo+=$" · texto de {m.GetProperty("texts").GetArrayLength()}/{m.GetProperty("pages")} páginas (limite de 52 mil caracteres)";
             if(refs.Any(r=>r.TryGetProperty("reduced",out _)))resumo+=" · recorte reduzido, selecione uma área menor para ler letras pequenas";
-            if(arquivos.Length>0)resumo+=" · "+string.Join(", ",arquivos.Select(Path.GetFileName));
-            var usados=ArquivosDasRegioesPdf(refs,principal).Concat(arquivos.Select(a=>Path.GetFileName(a)))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if(rotulados.Length>0)resumo+=" · "+string.Join(", ",rotulados.Select(a=>a.Nome));
+            var usados=pranchas.Concat(rotulados.Select(a=>a.Nome)).ToArray();
             // Só consuma a escolha deste envio depois que houver resposta. Falhas permitem tentar de novo.
-            if(arquivos.Length>0 && alcancePdf==scope && documentosPdf.Values.Distinct().SequenceEqual(arquivos))
+            if(arquivos.Length>0 && alcancePdf==scope && documentosPdf.Values.SequenceEqual(arquivos))
             {
                 documentosPdf.Clear();
                 if(alcancePdf is "Projeto completo" or "Processo completo")alcancePdf="Automático";

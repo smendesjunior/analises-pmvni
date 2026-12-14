@@ -15,6 +15,61 @@ public sealed class FatoComWordAttribute : FactAttribute
 
 public sealed class ConversorWordTestes(ITestOutputHelper saida)
 {
+    [Theory]
+    [InlineData(12, 12, "WINWORD", true)]
+    [InlineData(12, 13, "WINWORD", false)] // o usuário abriu outra janela em paralelo
+    [InlineData(11, 11, "WINWORD", false)] // já estava aberto
+    [InlineData(0, 0, "WINWORD", false)]
+    [InlineData(12, 12, "outro", false)]
+    public void So_pode_encerrar_o_Word_novo_dono_da_janela_da_copia(int dono, int pid, string nome, bool esperado)
+    {
+        Assert.Equal(esperado, ConversorWord.DaConversao(dono, pid, nome, new HashSet<int> { 11 }));
+    }
+
+    [Fact]
+    public void Cancelamento_previo_nao_inicia_nenhum_conversor()
+    {
+        var principal = ConversorFalso.Com([1]);
+        var reserva = ConversorFalso.Com([2]);
+        var ct = new CancellationToken(canceled: true);
+        IConversorPdf[] conversores = [new ConversorPreferido(principal, reserva), new ConversorWord(), new ConversorLibreOffice(null)];
+        foreach (var conversor in conversores)
+            Assert.Throws<OperationCanceledException>(() => conversor.Converter("a.docx", "t", ct));
+        Assert.Equal(0, principal.Chamadas);
+        Assert.Equal(0, reserva.Chamadas);
+    }
+
+    [Fact]
+    public void Cancelamento_durante_falha_do_Word_nao_inicia_reserva()
+    {
+        using var parar = new CancellationTokenSource();
+        var principal = new ConversorFalso(_ =>
+        {
+            parar.Cancel();
+            return new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word encerrado");
+        });
+        var reserva = ConversorFalso.Com([2]);
+        var preferido = new ConversorPreferido(principal, reserva);
+        Assert.Throws<OperationCanceledException>(() => preferido.Converter("a.docx", "t", parar.Token));
+        Assert.Equal(1, principal.Chamadas);
+        Assert.Equal(0, reserva.Chamadas);
+        Assert.Null(preferido.Usado);
+    }
+
+    [Fact]
+    public void Cancelamento_descarta_resultado_tardio_da_reserva()
+    {
+        using var parar = new CancellationTokenSource();
+        var reserva = new ConversorFalso(_ =>
+        {
+            parar.Cancel();
+            return new ResultadoConversao([2], null, null);
+        });
+        var preferido = new ConversorPreferido(new ConversorAusente(), reserva);
+        Assert.Throws<OperationCanceledException>(() => preferido.Converter("a.docx", "t", parar.Token));
+        Assert.Null(preferido.Usado);
+    }
+
     [FatoComWord]
     public void Word_converte_o_modelo_do_kit_em_PDF_com_Verdana()
     {
