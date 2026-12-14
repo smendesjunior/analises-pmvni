@@ -22,6 +22,10 @@
 - Abrir a calculadora antes de selecionar. Se faltarem dados, desenhar a seleção ou completar os campos na lateral. Em digitalizações sem texto, é possível pedir a leitura visual pelo botão “Ler com IA”.
 - Manter um rascunho e escolher uma pergunta pronta, um favorito ou “Repetir”. Cada clique deve iniciar uma consulta com o modelo e o alcance escolhidos. A consulta deve ser cancelável. Os comandos que precisam de código, valor, anexo ou segunda seleção devem indicar essa dependência.
 - Conferir “Somente seleção” sem região e depois com duas regiões. O primeiro caso deve interromper o envio. O segundo deve usar os recortes mascarados, sem incluir o entorno ou a conversa anterior.
+- Desenhar a seleção rente às letras de uma cota. O texto deve ser lido. Cortar a cota ao meio com a borda deve deixá-la fora da leitura e mostrar o aviso para ampliar a região.
+- Selecionar em página girada, em página com caixa de recorte deslocada e depois de usar Girar. O recorte e o texto devem corresponder ao trecho visível.
+- Selecionar mais da metade de uma folha A0 ou A1. O resumo da resposta deve indicar o recorte reduzido.
+- Trocar de página, de arquivo ou cancelar durante a captura. A resposta antiga não deve chegar à nova consulta.
 
 ## Como repetir
 

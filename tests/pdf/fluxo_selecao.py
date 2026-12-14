@@ -16,6 +16,7 @@ def prancha():
         pag.insert_text((192, 75), "Desnível 99 m", fontsize=5)
         pag.insert_text((25, 250), "Área do terreno 200 m²")
         doc.new_page(width=500, height=500).insert_text((25, 45), "Outra prancha")
+        doc.new_page(width=3370, height=2384).insert_text((100, 100), "Folha A0")
         return doc.tobytes()
 
 def conferir(page):
@@ -48,7 +49,9 @@ def conferir(page):
     receber("ready")
     comando("open", "opened", filename="Fictício.pdf")
     def selecionar(pts, **dados):
-        return comando("goto","items",item=dict(page=1,pts=pts,closed=True,kind="Retângulo",measure="",**dados))
+        return comando("goto","items",item={"page":1,"pts":pts,"closed":True,"kind":"Retângulo","measure":"",**dados})
+    def items_atuais():
+        return page.evaluate("()=>out.findLast(m=>m.type==='items').items[0]")
     def captura(**campos):
         return comando("capture","capture",request="1",**campos)
     selecionar([[12,380],[190,380],[190,488],[12,488]])
@@ -75,7 +78,31 @@ def conferir(page):
     inteira = captura(scope="Automático")
     assert inteira["refs"][0]["kind"]=="Página" and "200 m²" in inteira["refs"][0]["text"]
     completo = captura(scope="PDF completo")
-    assert len(completo["texts"])==2 and "Outra prancha" in completo["texts"][1]["text"]
+    assert len(completo["texts"])==3 and "Outra prancha" in completo["texts"][1]["text"]
+    # Seleção justa às letras, texto cortado pela borda, região antiga sem "closed", busca e folha grande.
+    selecionar([[22,421],[110,421],[110,434],[22,434]])
+    justa = captura(local=True)["refs"][0]
+    assert "60 cm" in justa["text"] and "textCut" not in justa, "Uma seleção justa às letras deve ser lida"
+    comando("tool","items",name="Limpar seleção")
+    selecionar([[22,415],[70,415],[70,440],[22,440]])
+    cortada = captura(local=True)["refs"][0]
+    assert cortada["text"]=="" and cortada["textCut"], "Texto cortado não vira dado e fica sinalizado"
+    comando("tool","items",name="Limpar seleção")
+    comando("goto","items",item=dict(page=1,pts=[[12,380],[190,380],[190,488],[12,488]],kind="Retângulo",measure=""))
+    assert "60 cm" in captura(local=True)["refs"][0]["text"], "Região sem o campo closed deve ser lida como área"
+    comando("tool","items",name="Limpar seleção")
+    achados = comando("search","matches",text="projecao horizontal")["items"]
+    assert len(achados)==1 and achados[0]["page"]==1 and achados[0]["kind"]=="Busca"
+    page.wait_for_function("()=>out.some(m=>m.type==='items'&&m.items.length===1)")
+    busca = captura(scope="Somente seleção")["refs"][0]
+    assert busca["measure"]=="" and "reduced" not in busca
+    comando("tool","items",name="Limpar seleção")
+    selecionar([[50,50],[3300,50],[3300,2300],[50,2300]],page=3)
+    assert captura(scope="Somente seleção")["refs"][0]["reduced"], "Recorte abaixo de 108 ppp deve ser sinalizado"
+    comando("tool","items",name="Limpar seleção")
+    selecionar([[12,380],[190,380],[190,488],[12,488]])
+    assert "textCut" not in items_atuais(), "Avisos de uma captura não acompanham a seleção"
+    comando("tool","items",name="Limpar seleção")
     # Interações reais no SVG. A cota de referência de 200 pixels representa 10 m.
     def instrumento(nome, **args):
         comando("tool","note",name=nome,**args)
@@ -131,6 +158,7 @@ def conferir(page):
     print("PDF.js OK · referência, comparação A/B, filtro por arquivo ativo")
     print("PDF.js OK · calibração, distância, retângulo, área, perímetro, ângulo e círculo")
     print("PDF.js OK · cálculo local, seleção estrita, entorno, contorno côncavo, duas regiões, página e PDF completo")
+    print("PDF.js OK · seleção justa, texto cortado, região antiga, busca e recorte reduzido")
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

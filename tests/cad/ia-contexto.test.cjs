@@ -45,6 +45,15 @@ test("Uma medida ainda não confirmada pede comprovação na redação local", (
   assert.match(redacao.verificacao,/Recuos/);
 });
 
+test("Lote com vértice repetido continua reconhecido", () => {
+  const terreno = {...lote, pontos: [[0,0],[0,0],[20,0],[20,30],[0,30],[0,0]]};
+  assert.deepEqual(IA.reconhecerPorRegras(doc(casa, terreno)).itens.map(it => it.classe), ["lote", "construcao"]);
+});
+test("Pedaço de um número em outra notação não vira área declarada", () => {
+  assert.equal(IA.areaDeclaradaNoTexto("Área 1,234.5 m²"), null);
+  assert.equal(IA.areaDeclaradaNoTexto("Área 1.234 m²"), 1234);
+  assert.equal(IA.areaDeclaradaNoTexto("QUARTO 2\\P12,50 m²"), 12.5);
+});
 // Página real e WebView simulada. Use PLAYWRIGHT_PATH para o módulo Node do Playwright da instalação local.
 let chromium;
 try { ({ chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright")); }
@@ -138,6 +147,17 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     await receber({tipo:"iaConfFalha",pedido,mensagem:"Serviço indisponível"});
     assert.match(await painel.innerText(), /590 m²/);
     assert.match(await painel.innerText(), /Serviço indisponível/);
+  });
+  await t.test("Prancha aceita o denominador com separador de milhar no título da janela", async () => {
+    const janela = {id:"V", tipo:"viewport", layout:"Folha", camada:"0", fechada:true, pontos:[[0,0],[100,0],[100,80],[0,80]], escalaViewport:1000};
+    await abrir({...doc(lote, janela, {...texto("E","IMPLANTAÇÃO ESC. 1:1.000",10,-5), layout:"Folha"}), layouts:["Model","Folha"]});
+    const consultas = () => pagina.evaluate(() => window.saidas.filter(m => m.tipo==="iaConf" && m.acao==="prancha").length);
+    const antes = await consultas();
+    await comando("ia.conferirPrancha");
+    await painel.getByText("Denominador da escala impressa").waitFor({timeout:3000});
+    const escala = painel.locator("article").filter({hasText:"Denominador da escala impressa"});
+    assert.match(await escala.innerText(), /Conforme/);
+    assert.equal(await consultas(), antes, "prancha sem pendência não consulta a IA");
   });
   await t.test("Leitura parcial do carimbo já mede a área e ignora resposta antiga após edição", async () => {
     const original = doc(lote,casa,texto("T","Área do terreno 600 m²", 22, 10));

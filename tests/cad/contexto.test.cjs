@@ -170,6 +170,48 @@ test("medidas inválidas, ambíguas e além da capacidade numérica pedem confir
   const r=check("rampas",[txt("h","Desnível 20 cm"),line("l",0,4),txt("p","RAMPA i=5%")])[0];
   assert.equal(r.expected,5);
 });
+test("vértice repetido no contorno não invalida a área, o índice nem o recuo", () => {
+  const dup={...building,camada:"PROJEÇÃO",pontos:[[2,3],[2,3],[7,3],[7,7],[7,7],[2,7],[2,3]]};
+  assert.equal(check("areas",[dup])[0].actual,20);
+  assert.equal(check("indices",[{...lot,camada:"LOTE"},dup])[0].actual,20);
+  assert.deepEqual(check("recuos",[{...lot,camada:"LOTE"},dup]).map(r=>r.actual),[40,2]);
+  assert.equal(check("areas",[{...building,pontos:[[2,3],[7,7],[7,3],[2,7]]}])[0].actual,undefined);
+  const old={...building,pontos:building.pontos.slice()};
+  assert.equal(check("revisoes",[],{},{doc:{metrosPorUnidade:1,entidades:[{...dup,camada:"base"}]},revision:{metrosPorUnidade:1,entidades:[old]}})[0].status,"alert");
+});
+test("separador de milhar na escala e na área declarada não cria divergência falsa", () => {
+  const vp=n=>({tipo:"viewport",id:"v",layout:"P",escalaViewport:n}), title=s=>({...txt("t",s),layout:"P"});
+  for (const [n,s] of [[1000,"IMPLANTAÇÃO ESC. 1:1.000"],[2500,"SITUAÇÃO 1 : 2.500"],[12.5,"DETALHE 1:12,5"],[12.5,"DETALHE 1:12.5"]]) {
+    const r=check("escala",[vp(n),title(s)])[0];
+    assert.equal(r.expected,n,s); assert.equal(r.status,"ok",s);
+  }
+  assert.equal(check("escala",[vp(1),title("1:1.000")])[0].status,"alert");
+  const big=rect("g",0,0,20,61.7);
+  assert.equal(check("areas",[big,txt("a","Área do lote = 1.234 m²")])[0].expected,1234);
+  assert.equal(check("areas",[big,txt("a","Área = 1.234,00 m²")])[0].status,"ok");
+  assert.equal(check("areas",[big,txt("a","Área = 12.5 m²")])[0].expected,12.5);
+  // Em comprimentos, o ponto continua decimal: cotas com três casas são comuns.
+  assert.equal(check("cotas",[{...dim("d",0,1.25),texto:"1.250"}])[0].status,"ok");
+});
+test("escada não confunde a altura do espelho com a quantidade de espelhos", () => {
+  assert.equal(check("rampas",[txt("h","Espelho = 0.18")])[0].actual,undefined);
+  assert.equal(check("rampas",[txt("h","Espelho: 18")])[0].actual,undefined);
+  const r=check("rampas",[txt("h","Espelho = 0.18"),txt("n","Nº de espelhos: 16"),txt("d","Desnível: 2,88 m")])[0];
+  assert.ok(Math.abs(r.actual-2.88)<1e-12); assert.equal(r.status,"ok");
+  const um=check("rampas",[txt("n","1 espelho"),txt("h","Espelho = 18 cm"),txt("d","Desnível: 0,18 m")])[0];
+  assert.equal(um.status,"ok"); assert.match(um.title,/1 espelho ×/);
+  assert.equal(check("rampas",[txt("n","15 espelhos"),txt("m","16 espelhos"),txt("h","Espelho = 18 cm")])[0].actual,undefined);
+});
+test("rampa com desnível ou projeção nulos e taxa sem % não geram conclusão", () => {
+  assert.equal(check("rampas",[txt("h","Desnível: 0 m"),line("p",0,6)])[0].actual,undefined);
+  assert.equal(check("rampas",[txt("h","Desnível: 0,5 m"),txt("r","Projeção horizontal: 0 m")])[0].actual,undefined);
+  assert.equal(check("rampas",[txt("h","Desnível: 0,5 m"),line("p",3,3)])[0].actual,undefined);
+  const r=check("indices",[lot,building,txt("t","T.O.: 0,20")],{indice:"ocupacao"})[0];
+  assert.equal(r.actual,20); assert.equal(r.expected,undefined); assert.equal(r.status,"review");
+  assert.match(r.detail,/0,2\s?% ou 20\s?%/);
+  assert.equal(check("indices",[lot,building,txt("t","T.O.: 20")],{indice:"ocupacao"})[0].status,"ok");
+  assert.equal(check("indices",[lot,building,txt("t","T.O.: 0,20")],{indice:"ocupacao",declarado:20})[0].status,"ok");
+});
 // Usar PLAYWRIGHT_PATH se o Playwright para Node estiver fora do caminho padrão.
 let chromium;
 try { ({chromium} = require(process.env.PLAYWRIGHT_PATH || "playwright")); }

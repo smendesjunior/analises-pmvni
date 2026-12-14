@@ -335,8 +335,13 @@ public sealed partial class MainWindow
                 if(dados.Valores.All(v=>v.HasValue))
                 {
                     var valores=dados.Valores.Select(v=>v!.Value).ToArray();
-                    memoria=CalculadoraPdf.Calcular(operacao,valores);
-                    GravarCalculoPdf(operacao,valores,baseCalculo,dados.Origens);
+                    // Uma conta local inviável não impede a consulta. A IA recebe as evidências sem esse apoio.
+                    try
+                    {
+                        memoria=CalculadoraPdf.Calcular(operacao,valores);
+                        GravarCalculoPdf(operacao,valores,baseCalculo,dados.Origens);
+                    }
+                    catch(ArgumentException){ memoria=null; }
                 }
             }
             var pecas=await LerPecasAsync();
@@ -384,6 +389,7 @@ public sealed partial class MainWindow
             var tempo=DateTimeOffset.Now-inicio;
             var resumo=$"{resposta.Ia} · {tempo.TotalSeconds:N0} s · {imagens.Count} {(imagens.Count == 1 ? "imagem" : "imagens")} · {scope}";
             if(scope.Contains("completo"))resumo+=$" · texto de {m.GetProperty("texts").GetArrayLength()}/{m.GetProperty("pages")} páginas (limite de 52 mil caracteres)";
+            if(refs.Any(r=>r.TryGetProperty("reduced",out _)))resumo+=" · recorte reduzido, selecione uma área menor para ler letras pequenas";
             if(arquivos.Length>0)resumo+=" · "+string.Join(", ",arquivos.Select(Path.GetFileName));
             var usados=ArquivosDasRegioesPdf(refs,principal).Concat(arquivos.Select(a=>Path.GetFileName(a)))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

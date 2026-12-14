@@ -80,7 +80,7 @@
   /** A área que o texto declara, em m², quando ele traz um único número com m². */
   function areaDeclaradaNoTexto(texto) {
     if (/(?:^|[^A-Z0-9])[-−]\d/i.test(limpo(texto))) return null;
-    const achados = [...limpo(texto).matchAll(/(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(?:m²|m2|m\^2)(?![a-z0-9])/gi)];
+    const achados = [...limpo(texto).matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(?:m²|m2|m\^2)(?![a-z0-9])/gi)];
     if (achados.length !== 1) return null;
     const n = numeroPt(achados[0][1]);
     return n !== null && n > 0 ? n : null;

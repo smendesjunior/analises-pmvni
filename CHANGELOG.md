@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.13.2
+
+- No PDF, uma seleção desenhada rente às letras de uma cota passa a ser lida pela calculadora e pelas consultas. Se a borda cortar um texto, a calculadora avisa e pede para ampliar a região.
+- Em folhas grandes, o resumo da resposta indica quando o recorte foi reduzido. Selecione uma área menor para a IA ler letras pequenas.
+- Uma conta local fora da faixa da calculadora não interrompe mais a consulta à IA.
+- No DWG, um vértice repetido no contorno não impede mais o cálculo de áreas, índices e recuos nem o reconhecimento do lote.
+- As escalas “1:1.000” e as áreas “1.234 m²” são lidas com o ponto como separador de milhar. Em cotas de comprimento, o ponto continua decimal.
+- Na escada, “Espelho = 0,18” é lido como altura, e não como quantidade de espelhos. “Nº de espelhos: 16” é aceito como contagem.
+- Uma taxa escrita como “T.O.: 0,20”, sem “%”, mostra o índice calculado e pede o valor em porcentagem antes de comparar.
+
 ## 6.13.1
 
 - O selo do WhatsApp também consulta o botão Conversas e os marcadores de mensagens não lidas. A contagem é conferida a cada quatro segundos, mesmo sem mudança no título da página.

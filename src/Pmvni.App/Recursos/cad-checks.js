@@ -154,8 +154,11 @@
     const m = String(s ?? "").trim().replace(/\s+/g," ").replace(/[−–]/g, "-").replace(/±\s*(?=0(?:[.,]0+)?\s*(?:m|$))/i, "")
       .match(/^(?:([^\d+\-:=]+?)(?:\s*[:=]\s*|\s+))?([+-]?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?|[.,]\d+))\s*(mm²?|cm²?|m²?|m2|cm2|mm2|%)?$/i);
     if (!m || (!contextual && m[1] && !/[:=]/.test(m[0]))) return null;
-    const value = numeric(m[2].includes(",") ? m[2].replaceAll(".", "") : m[2]);
-    return value === null ? null : { value, role: normalize(m[1]), unit: (m[3] || "").toLowerCase().replace("2", "²") };
+    const unit = (m[3] || "").toLowerCase().replace("2", "²");
+    // Em área, “1.234 m²” segue a leitura do quadro de áreas (milhar). Em comprimento, o ponto pode ser o decimal da cota.
+    const thousands = m[2].includes(",") || (areaUnit(unit) && /^[+-]?\d{1,3}(\.\d{3})+$/.test(m[2]));
+    const value = numeric(thousands ? m[2].replaceAll(".", "") : m[2]);
+    return value === null ? null : { value, role: normalize(m[1]), unit };
   }
   const normalize = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replaceAll(".", "").replace(/[_-]/g, " ").replace(/\s+/g, " ").trim();
@@ -243,8 +246,10 @@
     requireModel(c, es);
     return getScale(c);
   }
-  function rawRing(e) {
+  function rawRing(e, exact = false) {
     let p = points(e);
+    // Vértices repetidos em sequência criam lados nulos, que não são cruzamentos do contorno.
+    if (!exact) p = p.filter((q, i) => !i || dist(q, p[i - 1]) >= 1e-9);
     if (p.length > 1 && dist(p[0], p.at(-1)) < 1e-9) p = p.slice(0, -1);
     return p;
   }
@@ -530,7 +535,8 @@
     const vs = c.selected.filter((e) => e.tipo === "viewport"),
       ts = c.selected.filter((e) => e.tipo === "texto");
     const scales = ts.flatMap((e) =>
-      [...String(e.texto).matchAll(/\b1\s*:\s*(\d+(?:[.,]\d+)?)/g)].map((m) => numeric(m[1])),
+      [...String(e.texto).matchAll(/\b1\s*:\s*(\d{1,3}(?:\.\d{3})+(?![\d,])|\d+(?:[.,]\d+)?)/g)]
+        .map((m) => numeric(/^\d{1,3}(\.\d{3})+$/.test(m[1]) ? m[1].replaceAll(".", "") : m[1])),
     );
     const n = numeric(c.params.declarado) ?? (scales.length === 1 ? scales[0] : null);
     if (vs.length !== 1)
@@ -848,6 +854,8 @@
       limit = numeric(c.params.limite),
       list = [];
     const used = [lot,...parts];
+    if (unit && numeric(c.params.declarado) === null && ref && !ref.unit && ref.value > 0 && ref.value <= 1)
+      return [result(label, v, unit, `Índice calculado: ${fmt(v)} %. O texto “${String(ref.e.texto).trim()}” não traz “%” e pode indicar ${fmt(ref.value)} % ou ${fmt(ref.value * 100)} %. Informe o índice declarado em % para comparar.`, [...used,ref.e])];
     if ((n !== null && n < 0) || (limit !== null && limit < 0))
       return [review("Índice negativo", "Confira o índice declarado e o limite informado.", used)];
     if (n !== null) list.push(compare(label + " × quadro declarado", v, n, eps, unit, ref ? [...used,ref.e] : used));
@@ -896,10 +904,12 @@
   methods.rampas = (c) => {
     const p = c.params, ts = annotations(c.selected),
       rise = numeric(p.desnivel) ?? byLabel(ts,/^(desnivel|dh|Δh|diferenca de nivel)$/i) ?? levels(ts).rise;
-    const steps = numeric(p.espelhos) ?? only(c.selected.filter(e => e.tipo === "texto")
-        .map(e => normalize(e.texto).match(/^(?:n(?:umero)? de )?espelhos?\s*[:=]?\s*(\d+)$|^(\d+)\s*espelhos?$/))
-        .filter(Boolean).map(m => Number(m[1] || m[2])));
-    const h = numeric(p.altura) ?? byLabel(ts,/^(altura do espelho|espelho|e)$/);
+    // Um número decimal é altura, nunca quantidade. O texto da quantidade não serve também de altura.
+    const counts = c.selected.filter(e => e.tipo === "texto" && !/\d[.,]\d/.test(e.texto))
+        .map(e => ({ e, m: normalize(e.texto).match(/^(?:n(?:umero|[º°o])? de )?espelhos?\s*[:=]?\s*(\d+)$|^(\d+)\s*espelhos?$/) }))
+        .filter(x => x.m);
+    const steps = numeric(p.espelhos) ?? (counts.length === 1 ? Number(counts[0].m[1] || counts[0].m[2]) : null);
+    const h = numeric(p.altura) ?? byLabel(ts.filter(t => !counts.some(x => x.e === t.e)),/^(altura do espelho|espelho|e)$/);
     if (p.modo === "escada" || (!p.modo && (steps !== null || h !== null))) {
       if (!Number.isInteger(steps) || steps < 1 || !positive(h))
         return [
@@ -911,11 +921,11 @@
         ];
       if (rise === null)
         return [result("Altura da escada", steps*h, "m",
-          steps + " espelhos × " + fmt(h) + " m = " + fmt(steps*h) + " m. Informe o desnível para comparar.", c.selected)];
+          steps + (steps === 1 ? " espelho × " : " espelhos × ") + fmt(h) + " m = " + fmt(steps*h) + " m. Informe o desnível para comparar.", c.selected)];
       if (!positive(rise)) return [review("Desnível inválido", "Informe uma altura positiva entre os pisos.",c.selected)];
       return [
         compare(
-          `Escada · ${steps} espelhos × ${fmt(h)} m`,
+          `Escada · ${steps} ${steps === 1 ? "espelho" : "espelhos"} × ${fmt(h)} m`,
           steps * h,
           rise,
           tol(c, "tol", 0.005),
@@ -1093,7 +1103,7 @@
     return out;
   };
   function geometryKey(e) {
-    const coords = rawRing(e).map((p) => p.map((x) => (Object.is(x, -0) ? 0 : x)).join(","));
+    const coords = rawRing(e, true).map((p) => p.map((x) => (Object.is(x, -0) ? 0 : x)).join(","));
     function canonical(list) {
       if (!list.length) return "";
       if (e.fechada) {

@@ -701,14 +701,14 @@ svg.onpointercancel=cancelGesture;
 svg.ondblclick=()=>{if (poly() && points.length>=3) guardGesture(calculate);};
 
 // O retângulo de cada trecho acompanha a direção da escrita no espaço do PDF.
-function positioned(a){
+function positioned(a,lo=-.25,hi=1){
   const [u,v,w,h,x,y]=a.transform;
   const len=Math.hypot(u,v)||1;
   const dx=u/len,dy=v/len;
   const height=Math.abs(a.height)||Math.hypot(w,h)||8;
   const width=Math.abs(a.width)||height;
   const at=(s,t)=>[x+s*dx-t*dy,y+s*dy+t*dx];
-  return [at(0,-height*.25),at(width,-height*.25),at(width,height),at(0,height)];
+  return [at(0,height*lo),at(width,height*lo),at(width,height*hi),at(0,height*hi)];
 }
 const normalize = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
 const synonyms = {
@@ -750,7 +750,7 @@ async function locate(text){
           const value=normalize(line).replaceAll(' ','');
           if (i===j) firstLength=value.length;
           if (terms.some(q=>{const start=value.indexOf(q);return start>=0 && start<firstLength;})){
-            const [x,y,r,b]=bounds(words.slice(i,j+1).flatMap(positioned));
+            const [x,y,r,b]=bounds(words.slice(i,j+1).flatMap(a=>positioned(a)));
             const [l,t,u,v]=p.view;
             const pts=box([Math.max(l,x-3),Math.max(t,y-3),Math.min(u,r+3),Math.min(v,b+3)]);
             if (pts[0][0]<pts[2][0] && pts[0][1]<pts[2][1])
@@ -818,7 +818,7 @@ function beginJob(){
 }
 // O entorno de uma consulta anterior nunca é reaproveitado em outro alcance.
 function selectionOnly(i){
-  const {text,surroundingText,textTruncated,textUnavailable,crop,rotation,...region}=i;
+  const {text,surroundingText,textTruncated,textUnavailable,textCut,reduced,crop,rotation,...region}=i;
   return region;
 }
 function snapshot(i){
@@ -893,10 +893,14 @@ function regionText(t,i,context,local){
   try{
     for (const a of t.items){
       if (!a.str?.trim()) continue;
-      const q=positioned(a);
-      if (closed && q.every(p=>inside(p,rect) && ctx.isPointInPath(mask,...p,'evenodd')) && !crosses(q))
-        chosen.push(a);
-      else if (outer && q.every(p=>inside(p,outer))) nearby.push(a);
+      // A folga acima e abaixo das letras não decide a leitura. Uma seleção justa ao texto continua válida.
+      const q=positioned(a,.1,.6);
+      const hits=closed?q.filter(p=>inside(p,rect) && ctx.isPointInPath(mask,...p,'evenodd')).length:0;
+      if (hits===4 && !crosses(q)) {chosen.push(a);continue;}
+      const [l,t,r,b]=bounds(q);
+      if (closed && i.kind!=='Página' && l<rect[2] && r>rect[0] && t<rect[3] && b>rect[1] && (hits || crosses(q)))
+        i.textCut=true;
+      if (outer && q.every(p=>inside(p,outer))) nearby.push(a);
     }
   }finally{release(ctx.canvas);}
   const lines=words=>words.map((a,j)=>{
@@ -937,15 +941,17 @@ async function collect(m){
       if (m.local){
         const p=await getPage(snap.d,i.page);
         job.check();
-        if (i.closed && !i.template){
+        if ((i.closed??i.pts.length>2) && !i.template){
           regionText(await p.getTextContent(),i,null,true);
           job.check();
         }
         continue;
       }
-      const {c,rotation,rect,view,p}=await clip(snap,around,job);
+      const {c,k,rotation,rect,view,p}=await clip(snap,around,job);
       try{
         i.rotation=rotation;
+        // Abaixo de 108 ppp, letras pequenas da prancha podem ficar ilegíveis na imagem.
+        if (k<1.5) i.reduced=true;
         i.crop=box(rect).map(a=>view.convertToPdfPoint(...a));
         data.push(c.toDataURL('image/png').split(',')[1]);
         bytes+=data.at(-1).length;

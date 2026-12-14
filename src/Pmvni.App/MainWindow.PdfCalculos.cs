@@ -91,6 +91,7 @@ public sealed partial class MainWindow
                 catch(ArgumentException e){ FormularioCalculoPdf(nome,dados.Valores,refs,e.Message);return; }
             }
             FormularioCalculoPdf(nome,dados.Valores,refs,refs.Length==0?"Selecione um trecho ou informe as medidas.":
+                refs.Any(r=>r.TryGetProperty("textCut",out _))?"A borda da seleção corta um texto, que ficou fora da leitura. Amplie a região até incluir a cota inteira ou informe as medidas.":
                 "Complete os dados ausentes ou ambíguos. Confira as unidades antes de calcular.",aguardarSelecao:true);
         }
         catch(OperationCanceledException){if(sessao==historicoPdf&&!fechada)StatusPdf.Text="Cálculo cancelado.";}
