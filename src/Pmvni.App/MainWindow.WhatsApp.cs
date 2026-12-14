@@ -324,7 +324,7 @@ public sealed partial class MainWindow
         if (sender == ultimoAvisoWhatsApp) EncerrarAvisoWhatsApp();
     }
 
-    void EncerrarAvisoWhatsApp()
+    void EncerrarAvisoWhatsApp(bool clicado = false)
     {
         if (idAvisoWhatsApp is { } id) _ = NotificacoesWindows.RemoverAsync(id);
         idAvisoWhatsApp = null;
@@ -333,7 +333,9 @@ public sealed partial class MainWindow
         try
         {
             aviso.CloseRequested -= AoFecharAvisoWhatsApp;
-            aviso.ReportClosed();
+            // O WebView2 encerra o aviso ao receber o clique. ReportClosed só vale para dispensa.
+            if (clicado) aviso.ReportClicked();
+            else aviso.ReportClosed();
         }
         catch (Exception e) { RegistroErros.Gravar("whatsapp.aviso.fechar", e); }
     }
@@ -342,8 +344,7 @@ public sealed partial class MainWindow
     {
         await MudarModuloAsync(Modulo.WhatsApp);
         if (moduloAtual != Modulo.WhatsApp || fechada) return;
-        try { ultimoAvisoWhatsApp?.ReportClicked(); }
-        finally { EncerrarAvisoWhatsApp(); }
+        EncerrarAvisoWhatsApp(clicado: true);
     }));
 
     void FecharWhatsApp()
