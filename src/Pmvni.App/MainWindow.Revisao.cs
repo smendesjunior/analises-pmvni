@@ -680,7 +680,7 @@ public sealed partial class MainWindow
         var id = Pendencias.Proximo(sessao.Revisao.Projeto, selecionado);
         if (id is null)
         {
-            MostrarMensagem(InfoBarSeverity.Success, "Nada pendente", "Todos os itens incluídos estão ATENDE e nenhuma justificativa falta.");
+            MostrarMensagem(InfoBarSeverity.Success, "Nada pendente", "Nenhum item incluído tem situação diferente de ATENDE.");
             return;
         }
         await SelecionarAsync(id);

@@ -41,7 +41,7 @@ public static class DicasComandos
         [ComandosApp.InicioRestaurarOriginal] = "Desfaz as edições do item selecionado e volta ao texto original.",
         [ComandosApp.InicioItemAnterior] = "Seleciona o item anterior do relatório.",
         [ComandosApp.InicioItemProximo] = "Seleciona o próximo item do relatório.",
-        [ComandosApp.InicioProximoPendente] = "Vai ao próximo item que não atende ou que ainda pede justificativa.",
+        [ComandosApp.InicioProximoPendente] = "Vai ao próximo item incluído com situação diferente de ATENDE.",
 
         // Revisão
         [ComandosApp.RevisaoMarcas] = "Mostra ou esconde, nas folhas, as marcas do que foi alterado.",

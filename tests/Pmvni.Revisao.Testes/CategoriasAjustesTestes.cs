@@ -26,6 +26,30 @@ public class CategoriasAjustesTestes
     }
 
     [Fact]
+    public void todas_as_categorias_seguem_a_faixa_e_usam_a_largura_entre_os_recuos()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Nome(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == nome);
+        var menu = Nome("Menu");
+        Assert.Equal("{StaticResource PmvniRecuoPaginaModulo}", (string?)menu.Parent!.Attribute("Padding"));
+        var rolagem = Nome("Rolagem");
+        Assert.Equal("Stretch", (string?)rolagem.Attribute("HorizontalContentAlignment"));
+        Assert.Equal("Disabled", (string?)rolagem.Attribute("HorizontalScrollMode"));
+        var recuos = ((string)rolagem.Attribute("Padding")!).Split(',');
+        Assert.Equal(4, recuos.Length);
+        Assert.Equal(recuos[0], recuos[2]);
+        Assert.Equal((string?)rolagem.Attribute("Padding"), (string?)Nome("AreaPreferenciasCorreio").Attribute("Margin"));
+        var grupos = Nome("Paginas");
+        Assert.All(grupos.AncestorsAndSelf().TakeWhile(e => e != rolagem), painel =>
+        {
+            Assert.Null(painel.Attribute("MaxWidth"));
+            Assert.DoesNotContain(painel.Elements().Where(p => p.Name.LocalName == "Grid.ColumnDefinitions")
+                .Elements(), coluna => coluna.Attribute("MaxWidth") != null);
+        });
+    }
+
+    [Fact]
     public void categorias_do_menu_abrem_as_paginas_corretas_e_legislacao_reune_pesquisa_e_anexos()
     {
         var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));

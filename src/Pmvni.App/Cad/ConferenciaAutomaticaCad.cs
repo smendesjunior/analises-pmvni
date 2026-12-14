@@ -130,9 +130,13 @@ internal static partial class ConferenciaAutomaticaCad
         var ambiguidades = Filho(enviado, "ambiguidades");
         var candidatosDeArea = Candidatos(Filho(ambiguidades, "areas"), "texto", "candidatos");
         var titulosDaJanela = Candidatos(Filho(ambiguidades, "escalas"), "viewport", "titulos");
+        // Os apontamentos são numerados a partir de 1. Uma fração não identifica o item anterior.
+        static int? NumeroDoApontamento(JsonNode? no) =>
+            no is JsonValue v && int.TryParse(Texto(v) ?? v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+            && n > 0 ? n : null;
         var numeros = new HashSet<int>();
         foreach (var apontamento in Objetos(Filho(enviado, "apontamentos")))
-            if (Numero(apontamento["n"]) is { } numero) numeros.Add((int)numero);
+            if (NumeroDoApontamento(apontamento["n"]) is { } numero) numeros.Add(numero);
 
         var associacoes = Filho(o, "associacoes");
         var areas = new JsonArray();
@@ -156,8 +160,8 @@ internal static partial class ConferenciaAutomaticaCad
         var jaListados = new HashSet<int>();
         foreach (var item in Itens(o["prioridades"]))
         {
-            if (Numero(item) is not { } valor || !numeros.Contains((int)valor) || !jaListados.Add((int)valor)) continue;
-            prioridades.Add(JsonValue.Create((int)valor));
+            if (NumeroDoApontamento(item) is not { } valor || !numeros.Contains(valor) || !jaListados.Add(valor)) continue;
+            prioridades.Add(JsonValue.Create(valor));
             if (prioridades.Count == 8) break;
         }
         var resumo = Limpo(Texto(o["resumo"]) ?? "");
@@ -193,8 +197,8 @@ internal static partial class ConferenciaAutomaticaCad
         var vistos = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in Objetos(o["classes"]))
         {
-            if (Texto(item["id"]) is not { } id || !duvidas.Contains(id) || !vistos.Add(id)) continue;
-            if (Texto(item["classe"])?.Trim().ToLowerInvariant() is not { } classe || !Classes.Contains(classe)) continue;
+            if (Texto(item["id"]) is not { } id || !duvidas.Contains(id)) continue;
+            if (Texto(item["classe"])?.Trim().ToLowerInvariant() is not { } classe || !Classes.Contains(classe) || !vistos.Add(id)) continue;
             var motivo = Limpo(Texto(item["motivo"]) ?? "");
             classes.Add(new JsonObject { ["id"] = id, ["classe"] = classe, ["motivo"] = motivo.Length > 140 ? motivo[..140] + "…" : motivo });
         }

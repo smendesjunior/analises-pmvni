@@ -20,7 +20,7 @@ internal sealed partial class PendenciasWhatsApp
         if (!m.Success) return null;
         if (!m.Groups[1].Success) return 0;
         if (!int.TryParse(m.Groups[1].Value, out var n)) return null;
-        return n == 99 && m.Groups[2].Success ? 100 : n;
+        return n == 99 && m.Groups[2].Length > 0 ? 100 : n;
     }
 
     // Executado só na página principal, inclusive quando oculta. Não trafegam nomes, mensagens ou HTML.

@@ -351,6 +351,7 @@ public sealed partial class MainWindow
         Ac.CaixaAba.Visibility = Visibility.Collapsed;
         Ac.CaixaAba.ItemsSource = null;
         Ac.MenuColunas.Items.Clear();
+        restaurarLargurasAcompanhamento = null;
         Ac.TextoColunas.Text = "Colunas";
         Ac.TextoFiltrar.Text = "Filtrar";
         Ac.Vazio.Visibility = Visibility.Visible;
@@ -820,8 +821,14 @@ public sealed partial class MainWindow
             var alca = new AlcaColuna(() => g.ColumnDefinitions[indice].Width.Value) { Margin = new Thickness(0, 0, -11, 0) };
             ToolTipService.SetToolTip(alca, "Arraste para mudar a largura; dois cliques voltam ao padrão");
             alca.Mudando += w => AplicarLargura(indice, w);
-            alca.Mudou += w => { ajustes.AcompanhamentoLarguras[ChaveColunaAjustes(col)] = w; SalvarAjustes(); AplicarLargura(indice, w); };
-            alca.Restaurar += () => { ajustes.AcompanhamentoLarguras.Remove(ChaveColunaAjustes(col)); SalvarAjustes(); AplicarLargura(indice, LarguraPadrao(col)); };
+            alca.Mudou += w => { ajustes.AcompanhamentoLarguras[ChaveColunaAjustes(col)] = w; SalvarLargura(w); };
+            alca.Restaurar += () => { ajustes.AcompanhamentoLarguras.Remove(ChaveColunaAjustes(col)); SalvarLargura(LarguraPadrao(col)); };
+            void SalvarLargura(double largura)
+            {
+                SalvarAjustes();
+                AplicarLargura(indice, largura);
+                AtualizarRestauracaoDeLarguras();
+            }
             var titulo = new Grid();
             titulo.Children.Add(b);
             titulo.Children.Add(superficie);
@@ -947,6 +954,17 @@ public sealed partial class MainWindow
 
     // ---------- escolher as colunas (botão "Colunas") ----------
 
+    MenuFlyoutItem? restaurarLargurasAcompanhamento;
+
+    // Arrastar a alça altera só as larguras. O menu existente precisa acompanhar a primeira mudança e o último duplo clique.
+    void AtualizarRestauracaoDeLarguras()
+    {
+        if (restaurarLargurasAcompanhamento is not { } item) return;
+        item.IsEnabled = ajustes.AcompanhamentoLarguras.Count > 0;
+        Dicas.Aplicar(item, item.Text, "Volta às larguras iniciais de todas as colunas.",
+            motivo: item.IsEnabled ? null : "As colunas já estão com as larguras padrão.");
+    }
+
     /// <summary>Uma marca por coluna da planilha: desmarcar tira a coluna da tabela (lembrado nos Ajustes). Processo não sai; colunas
     /// vazias em todos os processos ficam desativadas ("sem dados"). No fim, "Mostrar todas" e "Larguras padrão".</summary>
     void MontarMenuColunas(PlanilhaLida p, IReadOnlyCollection<Coluna> vazias)
@@ -984,9 +1002,8 @@ public sealed partial class MainWindow
         else Dicas.Aplicar(todas, todas.Text, "Exibe também as colunas ocultas ou sem dados.");
         todas.Click += (_, _) => { ajustes.AcompanhamentoColunasExibidas.Clear(); ajustes.AcompanhamentoColunasExibidas.AddRange(p.Colunas.Select(ChaveColunaAjustes)); ajustes.AcompanhamentoColunasOcultas.Clear(); SalvarAjustes(); RefazerTabela(); };
         menu.Items.Add(todas);
-        var padrao = new MenuFlyoutItem { Text = "Restaurar larguras", IsEnabled = ajustes.AcompanhamentoLarguras.Count > 0 };
-        if (!padrao.IsEnabled) Dicas.Aplicar(padrao, padrao.Text, "", motivo: "As colunas já estão com as larguras padrão.");
-        else Dicas.Aplicar(padrao, padrao.Text, "Volta às larguras iniciais de todas as colunas.");
+        var padrao = restaurarLargurasAcompanhamento = new MenuFlyoutItem { Text = "Restaurar larguras" };
+        AtualizarRestauracaoDeLarguras();
         padrao.Click += (_, _) => { ajustes.AcompanhamentoLarguras.Clear(); SalvarAjustes(); RefazerTabela(); };
         menu.Items.Add(padrao);
         var restaurar = new MenuFlyoutItem { Text = "Restaurar ordem", IsEnabled = ajustes.AcompanhamentoColunasOrdem.Count > 0 };

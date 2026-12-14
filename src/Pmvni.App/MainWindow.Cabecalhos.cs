@@ -101,6 +101,15 @@ public sealed partial class MainWindow
                         throw new InvalidOperationException("O atalho de Ajustes criou uma página intermediária no histórico.");
                     medida["seletor"] = (pagina.CaixaPreDefinicao.SelectedItem as ComboBoxItem)?.Content?.ToString();
                     medida["salvar"] = pagina.SalvarPreDefinicao.IsEnabled && salvarPreDefinicao is not null;
+                    var origemFaixa = Faixa.CartaoFaixa.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point());
+                    var origemMenu = pagina.Menu.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point());
+                    var conteudo = (FrameworkElement)pagina.Rolagem.Content;
+                    var origemConteudo = conteudo.TransformToVisual(pagina.Rolagem).TransformPoint(new Windows.Foundation.Point());
+                    var topo = origemMenu.Y - origemFaixa.Y - Faixa.CartaoFaixa.ActualHeight;
+                    var direita = pagina.Rolagem.ActualWidth - origemConteudo.X - conteudo.ActualWidth;
+                    medida["recuos_ajustes"] = new JsonArray(origemConteudo.X, topo, direita);
+                    if (Math.Abs(topo - 8) > 1 || Math.Abs(origemConteudo.X - 12) > 1 || Math.Abs(direita - 12) > 1)
+                        throw new InvalidOperationException($"Recuos inesperados em Configurações. Esquerda {origemConteudo.X}, topo {topo}, direita {direita}.");
                 }
                 medidas.Add(medida);
                 await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{m}.png"));

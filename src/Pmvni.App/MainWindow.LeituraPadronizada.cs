@@ -408,9 +408,11 @@ public sealed partial class MainWindow
 
     IEnumerable<(int Bloco, int De, int Ate)> IntervalosDaLei()
     {
-        if (documentoLei is not { } texto) yield break;
-        var inicio = texto.SelectionStart.Offset;
-        var fim = texto.SelectionEnd.Offset;
+        // Durante a abertura, o RichTextBlock já existe, mas o WinUI pode ainda não ter
+        // criado os ponteiros da seleção. A mudança para a leitura ocorre antes do layout.
+        if (documentoLei is not { SelectionStart: { } primeiroPonto, SelectionEnd: { } ultimoPonto }) yield break;
+        var inicio = primeiroPonto.Offset;
+        var fim = ultimoPonto.Offset;
         if (inicio == fim) yield break;
         // A seleção muda a cada movimento do ponteiro. Pule os artigos anteriores ao início.
         int primeiro = 0, limite = blocosDoLeitor.Count;

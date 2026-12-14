@@ -80,10 +80,13 @@ public sealed partial class MainWindow
         try
         {
             P.Visibility = Visibility.Visible;
+            // A abertura real desenha a folha antes de selecionar o modo e antes do primeiro layout.
+            Desenhar(lei, blocos, EstadoFiguras.Prontas);
             leituraPadronizadaLigada = true;
             P.ModoLeitura.SelectedItem = P.ModoPadronizado;
             AplicarModoLeitura();
-            Desenhar(lei, blocos, EstadoFiguras.Prontas);
+            if (selecaoNaLei || IntervalosDaLei().Any() || SelecaoPadronizada().Texto.Length != 0)
+                throw new InvalidOperationException("A lei recém-aberta deve começar sem texto selecionado.");
             P.UpdateLayout();
             var texto = P.TextoPadronizado.Children.OfType<RichTextBlock>().SingleOrDefault();
             if (texto is not { IsTextSelectionEnabled: true })

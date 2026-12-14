@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.0.1
+
+- Configurações usa o mesmo espaço abaixo da barra dos outros módulos. Os cartões agora acompanham a largura da janela, com recuos iguais junto ao menu e à barra de rolagem.
+- Em Acompanhamento, Restaurar larguras fica disponível assim que você arrasta a primeira divisória e acompanha o retorno às larguras iniciais.
+- O comparativo lê os nomes e a seleção dos arquivos antes de iniciar o processamento em segundo plano. A dica e o aviso de Próximo pendente agora descrevem a situação dos itens incluídos.
+- A conferência do CAD ignora números de prioridades fracionários e aceita a primeira classe válida de um contorno mesmo quando uma sugestão anterior é inválida.
+- Em Legislação, a leitura padronizada abre mesmo se a seleção de texto ainda estiver sendo preparada. O indicador do WhatsApp também passou a distinguir 99 mensagens de mais de 99.
+
 ## 7.0.0
 
 - Em Imóveis, a ficha do lote acompanha a altura do mapa. Camadas, Satélite, Street View e a busca têm a mesma altura. As sugestões ficam abaixo dos botões em janelas estreitas e as ferramentas acompanham o redimensionamento.

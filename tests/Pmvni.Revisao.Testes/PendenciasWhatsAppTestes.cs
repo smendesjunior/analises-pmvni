@@ -10,6 +10,7 @@ public class PendenciasWhatsAppTestes
     [InlineData("(1) WhatsApp", 1, "1")]
     [InlineData("\u200e(8) WhatsApp Business", 8, "8")]
     [InlineData(" (23) WhatsApp Web ", 23, "23")]
+    [InlineData("(99) WhatsApp", 99, "99")]
     [InlineData("(99+) WhatsApp", 100, "99+")]
     [InlineData("(234) WhatsApp", 234, "99+")]
     [InlineData("(42) Opções", null, null)]
