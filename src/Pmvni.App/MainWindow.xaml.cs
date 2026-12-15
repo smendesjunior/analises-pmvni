@@ -365,14 +365,17 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (sessao is not null) AjustarPropriedadesALargura();
     }
 
-    /// <summary>Caixa de pesquisa do cabeçalho (correções 2026-11-15): ocupa o espaço que sobra na barra de título, entre 200 e 640 px, e
-    /// acompanha a largura da janela (refeita quando a janela ou o lado esquerdo do cabeçalho muda de tamanho).</summary>
+    bool margensDoTituloPendentes;
+
     void AtualizarMargensDaBarraDeTitulo()
     {
         if (fechada || BarraTitulo.XamlRoot is not { } raiz) return;
-        var escala = raiz.RasterizationScale;
-        MargemSistemaEsquerda.Width = new GridLength(AppWindow.TitleBar.LeftInset / escala);
-        MargemSistemaDireita.Width = new GridLength(AppWindow.TitleBar.RightInset / escala);
+        var barra = AppWindow.TitleBar;
+        var medidas = LayoutDaJanela.MargensDoTitulo(barra.LeftInset, barra.RightInset, raiz.RasterizationScale);
+        margensDoTituloPendentes = medidas is null;
+        if (medidas is not { } margens) return;
+        MargemSistemaEsquerda.Width = new GridLength(margens.Esquerda);
+        MargemSistemaDireita.Width = new GridLength(margens.Direita);
         AjustarPesquisa(Raiz.ActualWidth);
     }
 
@@ -383,8 +386,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         if (!janelaAtiva || fechada || BarraTitulo.XamlRoot is not { } raiz) return;
         var escala = raiz.RasterizationScale;
-        var direita = (int)Math.Floor(BarraTitulo.ActualWidth * escala) - AppWindow.TitleBar.RightInset;
-        var esquerda = AppWindow.TitleBar.LeftInset;
+        var barra = AppWindow.TitleBar;
+        var esquerda = barra.LeftInset;
+        var reservaDireita = barra.RightInset;
+        if (LayoutDaJanela.MargensDoTitulo(esquerda, reservaDireita, escala) is null) return;
+        // XamlRoot.Changed pode ter recebido medidas inválidas. Releia fora da passada de layout.
+        if (margensDoTituloPendentes)
+            margensDoTituloPendentes = !DispatcherQueue.TryEnqueue(AtualizarMargensDaBarraDeTitulo);
+        var direita = (int)Math.Floor(BarraTitulo.ActualWidth * escala) - reservaDireita;
         if (direita <= esquerda) return;
 
         controlesDaBarraDeTitulo ??= [BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,

@@ -3,6 +3,15 @@ namespace Pmvni.App;
 /// <summary>Medidas da janela em pixels da tela e dos controles em DIPs.</summary>
 internal static class LayoutDaJanela
 {
+    // O WinUI só aceita larguras finitas e não negativas. Descarte a medição inteira se um lado for inválido.
+    internal static (double Esquerda, double Direita)? MargensDoTitulo(int esquerda, int direita, double escala)
+    {
+        if (esquerda < 0 || direita < 0 || !double.IsFinite(escala) || escala <= 0) return null;
+        var e = esquerda / escala;
+        var d = direita / escala;
+        return double.IsFinite(e) && double.IsFinite(d) ? (e, d) : null;
+    }
+
     // Uma janela gravada em outro monitor pode ter só uma borda dentro da nova área útil.
     internal static JanelaGuardada Restaurar(JanelaGuardada salva, int esquerda, int topo, int largura, int altura)
     {

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.11
+
+- A barra de título mantém as últimas margens válidas enquanto o Windows recalcula as medidas da janela. Isso evita o aviso de erro inesperado durante esse ajuste.
+
 ## 7.1.10
 
 - A pesquisa do E-mail ganhou a aparência da caixa de entrada. A barra de abas e o botão Entrada ficam disponíveis também nos resultados. O Correio deixa de perguntar se deve ser o aplicativo padrão do Windows.

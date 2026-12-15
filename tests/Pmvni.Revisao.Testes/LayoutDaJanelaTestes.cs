@@ -6,6 +6,30 @@ namespace Pmvni.Revisao.Testes;
 public class LayoutDaJanelaTestes
 {
     [Theory]
+    [InlineData(-1, 207, 1.5)]
+    [InlineData(12, -1, 1.5)]
+    [InlineData(0, 138, 0)]
+    [InlineData(0, 138, -1)]
+    [InlineData(0, 138, double.NaN)]
+    [InlineData(0, 138, double.PositiveInfinity)]
+    [InlineData(0, 138, double.Epsilon)]
+    public void medida_invalida_impede_atualizar_as_duas_margens_do_titulo(int esquerda, int direita, double escala)
+    {
+        Assert.Null(LayoutDaJanela.MargensDoTitulo(esquerda, direita, escala));
+    }
+
+    [Theory]
+    [InlineData(0, 207, 1.5, 0, 138)]
+    [InlineData(12, 171, 1.25, 9.6, 136.8)]
+    [InlineData(138, 0, 1, 138, 0)]
+    [InlineData(0, 0, 2, 0, 0)]
+    public void margens_do_titulo_respeitam_escala_e_lado_dos_botoes(int esquerda, int direita, double escala,
+        double esperadaEsquerda, double esperadaDireita)
+    {
+        Assert.Equal((esperadaEsquerda, esperadaDireita), LayoutDaJanela.MargensDoTitulo(esquerda, direita, escala));
+    }
+
+    [Theory]
     [InlineData(1350, 120, 1150, 1050, 0, 0, 1366, 768, 216, 0, 1150, 768)]
     [InlineData(-2200, -190, 960, 750, -1920, 0, 1920, 1080, -1920, 0, 960, 750)]
     [InlineData(100, 75, 1600, 980, 0, 40, 1920, 1040, 100, 75, 1600, 980)]
