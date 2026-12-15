@@ -185,6 +185,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
         TrilhoModulos.Montar(Faixas.Disponiveis);
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
+        TrilhoModulos.SizeChanged += (_, _) => AjustarGeometriaCorreio();
+        Raiz.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == VirtualKey.Escape && TrilhoModulos.FecharPrevia()) e.Handled = true;
+        };
         Baloes.Instalar(this);
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
@@ -214,6 +219,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             if (fechada) return;
             janelaAtiva = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (!janelaAtiva) TrilhoModulos.FecharPrevia();
             if (!janelaAtiva) PararVigiaPlanilha();
             else if (moduloAtual == Modulo.Acompanhamento && Ac.Progresso.Visibility != Visibility.Visible)
                 Soltar(EntrarNoAcompanhamentoAsync);

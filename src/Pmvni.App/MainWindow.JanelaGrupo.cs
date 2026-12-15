@@ -62,13 +62,12 @@ public sealed partial class MainWindow
     {
         if (sessao?.Atual is null) return;
         var abriu = R.JanelaGrupo.Visibility != Visibility.Visible;
-        R.JanelaGrupo.Visibility = Visibility.Visible;
+        if (abriu) Movimento.JanelaFlutuante(R.JanelaGrupo, mostrar: true);
         Faixa.Ligar(ComandosApp.ExibirPropriedades, true);
         abrindoJanela = true;
         try { AtualizarPropriedades(); }
         finally { abrindoJanela = false; }
         PosicionarJanelaGrupo();
-        if (abriu) Movimento.Painel(R.JanelaGrupo);
         if (campoEmFoco is not null && camposNoPainel.ContainsKey(campoEmFoco))
         {
             var versao = versaoJanelaGrupo;
@@ -205,7 +204,7 @@ public sealed partial class MainWindow
         var versao = versaoJanelaGrupo;
         if (!await ResolverPendenciasAsync() || versao != versaoJanelaGrupo) return false;
         EncerrarInteracaoDaJanela();
-        R.JanelaGrupo.Visibility = Visibility.Collapsed;
+        Movimento.JanelaFlutuante(R.JanelaGrupo, mostrar: false);
         Faixa.Ligar(ComandosApp.ExibirPropriedades, false);
         AtualizarComandoJanelaGrupo();
         return true;
@@ -411,11 +410,12 @@ public sealed partial class MainWindow
     void EstreitarJanelaGrupo(double largura)
     {
         var estreita = largura < LarguraEstreitaJanelaGrupo;
-        var margem = estreita ? 10 : 20;
-        R.JanelaGrupoCabecalho.Padding = new Thickness(margem, 8, 8, 8);
-        R.PropConteudo.Padding = new Thickness(margem, 10, margem, 14);
-        R.JanelaGrupoRodape.Padding = new Thickness(margem, 8, margem, 8);
-        R.PropTitulo.FontSize = estreita ? 16 : 18;
+        var margem = estreita ? 14 : 24;
+        var recuo = estreita ? 10 : 16;
+        R.JanelaGrupoCabecalho.Padding = new Thickness(margem, recuo, recuo, 4);
+        R.PropConteudo.Padding = new Thickness(margem, 4, margem, 14);
+        R.JanelaGrupoRodape.Padding = new Thickness(margem, 10, margem, recuo);
+        R.PropTitulo.FontSize = estreita ? 18 : 22;
         Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
         Grid.SetColumn(R.PropNoPdf, estreita ? 0 : 1);
         R.PropNoPdf.Margin = new Thickness(0, estreita ? 4 : 0, 0, 0);
@@ -457,7 +457,11 @@ public sealed partial class MainWindow
             PosicionarJanelaGrupo();
         });
         R.AreaCentral.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
-        R.JanelaGrupo.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
+        R.JanelaGrupo.SizeChanged += (_, _) =>
+        {
+            Movimento.CentralizarZoom(R.JanelaGrupo);
+            if (JanelaGrupoAberta) PosicionarJanelaGrupo();
+        };
         R.JanelaGrupo.KeyDown += async (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape || e.Handled) return;
@@ -506,7 +510,8 @@ public sealed partial class MainWindow
             }
             if (p is null || it is null)
             {
-                // Nada selecionado: a janela fecha; as pendências do grupo que sumiu ficam guardadas (6.1.0).
+                // A seleção deixou de existir. Fechar sem animar evita mostrar uma janela vazia durante a limpeza.
+                Movimento.JanelaFlutuante(R.JanelaGrupo, mostrar: false, animar: false);
                 itemNasPropriedades = null;
                 TrocarGrupoNaJanela(null);
                 assinaturaCampos = assinaturaEsquadrias = "";
@@ -514,7 +519,6 @@ public sealed partial class MainWindow
                 R.PropCampos.Children.Clear();
                 R.PropTitulo.Text = "";
                 R.PropId.Text = "";
-                R.JanelaGrupo.Visibility = Visibility.Collapsed;
                 Faixa.Ligar(ComandosApp.ExibirPropriedades, false);
                 return;
             }

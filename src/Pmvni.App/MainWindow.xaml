@@ -9,7 +9,7 @@
   </Window.SystemBackdrop>
 
   <!-- Shell: barra de título (ícone, título, estado de gravação), faixa de opções do módulo, trilho de módulos e as páginas. -->
-  <Grid x:Name="Raiz" ColumnDefinitions="Auto,13,*,13">
+  <Grid x:Name="Raiz" ColumnDefinitions="52,13,*,13">
     <Grid.Resources>
       <ResourceDictionary>
         <ResourceDictionary.ThemeDictionaries>
@@ -229,7 +229,9 @@
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" IsHitTestVisible="False"/>
     <local:FaixaDeOpcoes x:Name="Faixa" Grid.Row="1" Grid.Column="2"/>
 
-    <local:Trilho x:Name="TrilhoModulos" Grid.Row="1" Grid.RowSpan="2" Grid.Column="0"/>
+    <!-- Ao passar o ponteiro, só o trilho cresce. A página conserva a largura e a posição de rolagem. -->
+    <local:Trilho x:Name="TrilhoModulos" Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="4"
+                  HorizontalAlignment="Left" Canvas.ZIndex="40"/>
     <!-- Páginas dos módulos: criadas uma vez e trocadas por Visibility (o WebView2 nunca é recriado). -->
     <!-- 5 da margem da moldura + 1 da borda. As páginas comuns mantêm o recuo de 13 (6 + 7).
          Só as barras de zoom usam a última linha, pois já têm espaçamento interno. -->

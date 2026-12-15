@@ -108,9 +108,85 @@ public static class Movimento
     internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 7, 0, 145, .66f);
     internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -10 : 10, 0, 170, .6f);
     internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 6, 155, .64f);
+
+    // O centro é local à janela. Nem o arraste nem o tamanho da página mudam o ponto de expansão.
+    internal static void CentralizarZoom(FrameworkElement alvo) =>
+        ElementCompositionPreview.GetElementVisual(alvo).CenterPoint = new Vector3(alvo.ActualSize / 2, 0);
+
+    internal static void JanelaFlutuante(FrameworkElement janela, bool mostrar, bool animar = true)
+    {
+        var destino = mostrar ? Visibility.Visible : Visibility.Collapsed;
+        if (janela.Visibility == destino) return;
+        var visual = ElementCompositionPreview.GetElementVisual(janela);
+        var c = visual.Compositor;
+        CompositionAnimationGroup? efeito = null;
+        if (animar && janela.XamlRoot is not null && Permitido)
+        {
+            CentralizarZoom(janela);
+            efeito = c.CreateAnimationGroup();
+            var duracao = TimeSpan.FromMilliseconds(mostrar ? 300 : 205);
+            var curva = mostrar ? Curva(c) :
+                c.CreateCubicBezierEasingFunction(new Vector2(.45f, 0), new Vector2(.85f, .45f));
+            var escala = c.CreateVector3KeyFrameAnimation();
+            escala.Target = nameof(Visual.Scale);
+            escala.Duration = duracao;
+            var menor = new Vector3(.58f, .58f, 1);
+            if (mostrar) escala.InsertKeyFrame(0, menor);
+            else escala.InsertExpressionKeyFrame(0, "this.StartingValue");
+            escala.InsertKeyFrame(1, mostrar ? Vector3.One : menor, curva);
+            efeito.Add(escala);
+            var opacidade = c.CreateScalarKeyFrameAnimation();
+            opacidade.Target = nameof(Visual.Opacity);
+            opacidade.Duration = duracao;
+            if (mostrar) opacidade.InsertKeyFrame(0, 0);
+            else opacidade.InsertExpressionKeyFrame(0, "this.StartingValue");
+            opacidade.InsertKeyFrame(mostrar ? .62f : 1, mostrar ? 1 : 0, curva);
+            efeito.Add(opacidade);
+        }
+
+        // O WinUI descarta o alvo do ponteiro ao fechar e conserva a imagem apenas durante a animação.
+        ElementCompositionPreview.SetImplicitShowAnimation(janela, mostrar ? efeito : null);
+        ElementCompositionPreview.SetImplicitHideAnimation(janela, mostrar ? null : efeito);
+        if (mostrar || efeito is null)
+        {
+            visual.Opacity = (float)janela.Opacity;
+            visual.Scale = Vector3.One;
+        }
+        janela.Visibility = destino;
+    }
+
     internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -4, 125, .62f);
     internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, 90, .8f);
-    internal static void Trilho(FrameworkElement alvo, bool expandido) => Entrar(alvo, expandido ? -9 : 6, 0, 160, .68f);
+    internal static void RotuloTrilho(FrameworkElement rotulo, int indice) =>
+        Entrar(rotulo, -18, 0, 205, 0, 25 + Math.Min(indice, 14) * 7);
+
+    // Só a superfície cresce a partir da esquerda. Os ícones e a área de clique não se deslocam.
+    internal static void Trilho(FrameworkElement vidro, float proporcao)
+    {
+        var compositor = CompositionTarget.GetCompositorForCurrentThread();
+        var animar = Permitido && vidro.IsLoaded;
+        CompositionAnimationGroup Criar(bool abrir)
+        {
+            var grupo = compositor.CreateAnimationGroup();
+            var duracao = TimeSpan.FromMilliseconds(abrir ? 255 : 175);
+            var curva = Curva(compositor);
+            var largura = compositor.CreateScalarKeyFrameAnimation();
+            largura.Target = "Scale.X";
+            largura.Duration = duracao;
+            largura.InsertKeyFrame(0, abrir ? proporcao : 1);
+            largura.InsertKeyFrame(1, abrir ? 1 : proporcao, curva);
+            grupo.Add(largura);
+            var opacidade = compositor.CreateScalarKeyFrameAnimation();
+            opacidade.Target = nameof(Visual.Opacity);
+            opacidade.Duration = duracao;
+            opacidade.InsertKeyFrame(0, abrir ? .35f : 1);
+            opacidade.InsertKeyFrame(1, abrir ? 1 : 0, curva);
+            grupo.Add(opacidade);
+            return grupo;
+        }
+        ElementCompositionPreview.SetImplicitShowAnimation(vidro, animar ? Criar(true) : null);
+        ElementCompositionPreview.SetImplicitHideAnimation(vidro, animar ? Criar(false) : null);
+    }
 
     internal static void TrocarGlifo(FontIcon icone, string glifo)
     {
@@ -119,7 +195,7 @@ public static class Movimento
         Entrar(icone, 0, 0, 110, .38f);
     }
 
-    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem)
+    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem, int atraso = 0)
     {
         if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
         // A sombra já usa UIElement.Translation. Misturar essa propriedade com
@@ -132,6 +208,8 @@ public static class Movimento
         opacidade.InsertKeyFrame(0, origem * destino);
         opacidade.InsertKeyFrame(1, destino, curva);
         opacidade.Duration = duracao;
+        opacidade.DelayTime = TimeSpan.FromMilliseconds(atraso);
+        opacidade.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         opacidade.Target = nameof(UIElement.Opacity);
         alvo.StartAnimation(opacidade);
         if (x == 0 && y == 0) return;
@@ -141,6 +219,8 @@ public static class Movimento
         deslocamento.InsertKeyFrame(0, posicao + new Vector3(x, y, 0));
         deslocamento.InsertKeyFrame(1, posicao, curva);
         deslocamento.Duration = duracao;
+        deslocamento.DelayTime = opacidade.DelayTime;
+        deslocamento.DelayBehavior = opacidade.DelayBehavior;
         alvo.StartAnimation(deslocamento);
     }
 }

@@ -8,6 +8,8 @@
        O tamanho vem de quem usa (Viewbox sem tamanho): 28 x 28 no trilho, 48 x 48 nas telas vazias. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FAFAFB" TintOpacity="0.15" TintLuminosityOpacity="0.56" FallbackColor="#F7F7F8"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="#42136B"/>
@@ -145,6 +147,7 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#202124" TintOpacity="0.28" TintLuminosityOpacity="0.77" FallbackColor="#292A2C"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="#E9D5FF"/>
@@ -281,6 +284,7 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
+      <SolidColorBrush x:Key="PmvniAcrilicoFlutuante" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="{ThemeResource SystemColorWindowTextColor}"/>

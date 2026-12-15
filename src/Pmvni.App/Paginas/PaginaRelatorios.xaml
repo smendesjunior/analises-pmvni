@@ -208,20 +208,32 @@
              arrastada pelo cabeçalho. Substitui o painel Propriedades. Cabeçalho (tipo e título, Desfazer, Refazer, Histórico, Fechar),
              faixa de estado (situação e "No relatório"), corpo com as caixas (montadas pela janela) e rodapé (edições, Restaurar, Concluir). -->
         <Canvas x:Name="CamadaJanelaGrupo" x:FieldModifier="internal" Canvas.ZIndex="5">
-          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Width="560" Visibility="Collapsed"
-                Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                BorderThickness="1" CornerRadius="8" Translation="0,0,32" AutomationProperties.Name="Edição do grupo">
-            <Grid.Shadow>
-              <ThemeShadow/>
-            </Grid.Shadow>
+          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Width="560" Visibility="Collapsed" AutomationProperties.Name="Edição do grupo">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
+            <!-- Duas alturas para separar a janela da folha, com sombra próxima e sombra difusa. -->
+            <Border Grid.RowSpan="3" CornerRadius="28" Translation="0,0,24" Background="Transparent" IsHitTestVisible="False">
+              <Border.Shadow><ThemeShadow/></Border.Shadow>
+            </Border>
+            <Border Grid.RowSpan="3" CornerRadius="28" Translation="0,0,96" Background="{ThemeResource PmvniAcrilicoFlutuante}"
+                    BorderThickness="1" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
+              <Border.Shadow><ThemeShadow/></Border.Shadow>
+            </Border>
+
             <!-- Cabeçalho: arrastar move a janela. -->
-            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="20,14,12,8" ColumnSpacing="4" Background="Transparent">
+            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" ColumnSpacing="4" Background="Transparent">
+              <Grid.Resources>
+                <Style x:Key="AcaoCabecalhoGrupo" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                  <Setter Property="local:Movimento.Pressao" Value="True"/>
+                  <Setter Property="Width" Value="32"/>
+                  <Setter Property="Height" Value="32"/>
+                  <Setter Property="Padding" Value="0"/>
+                </Style>
+              </Grid.Resources>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -231,15 +243,15 @@
               </Grid.ColumnDefinitions>
               <TextBlock x:Name="PropId" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}"
                          VerticalAlignment="Center" TextWrapping="Wrap"/>
-              <Button x:Name="JanelaGrupoDesfazer" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Desfazer"
+              <Button x:Name="JanelaGrupoDesfazer" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource AcaoCabecalhoGrupo}" AutomationProperties.Name="Desfazer"
                       local:Dicas.Descricao="Desfaz a última alteração do relatório.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Desfazer}" Style="{StaticResource PmvniIconeAcao}"/>
               </Button>
-              <Button x:Name="JanelaGrupoRefazer" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Refazer"
+              <Button x:Name="JanelaGrupoRefazer" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource AcaoCabecalhoGrupo}" AutomationProperties.Name="Refazer"
                       local:Dicas.Descricao="Refaz a última alteração desfeita.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Refazer}" Style="{StaticResource PmvniIconeAcao}"/>
               </Button>
-              <Button x:Name="JanelaGrupoHistorico" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Histórico deste grupo"
+              <Button x:Name="JanelaGrupoHistorico" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource AcaoCabecalhoGrupo}" AutomationProperties.Name="Histórico deste grupo"
                       local:Dicas.Descricao="As alterações feitas neste grupo, da mais recente para a mais antiga.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Recentes}" Style="{StaticResource PmvniIconeAcao}"/>
                 <Button.Flyout>
@@ -250,16 +262,16 @@
                   </Flyout>
                 </Button.Flyout>
               </Button>
-              <Button x:Name="BotaoFecharPropriedades" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniJanelaBotaoIcone}"
+              <Button x:Name="BotaoFecharPropriedades" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource AcaoCabecalhoGrupo}"
                       AutomationProperties.Name="Fechar a janela do grupo" local:Dicas.Descricao="Fecha esta janela (também Esc). Edições não validadas são perguntadas antes.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" Style="{StaticResource PmvniIconeAcao}"/>
               </Button>
             </Grid>
 
             <!-- Corpo: as caixas do grupo (LinhaDeCampo), as esquadrias de um ambiente e, recolhido, o ajuste do grupo inteiro com a IA. -->
-            <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
-              <StackPanel x:Name="PropConteudo" x:FieldModifier="internal" Padding="20,14,20,16" Spacing="8">
+            <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="1" Background="Transparent"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+              <StackPanel x:Name="PropConteudo" x:FieldModifier="internal" Spacing="8">
                 <TextBlock x:Name="PropTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}"
                            TextWrapping="Wrap" TextTrimming="None" AutomationProperties.HeadingLevel="Level2"/>
                 <!-- Faixa de estado: a situação (no formato da etiqueta do relatório) e o grupo inteiro no relatório. -->
@@ -371,7 +383,7 @@
 
             <!-- Rodapé: estado das edições e da IA, Restaurar original e Concluir. -->
             <!-- 5.2.1: numa janela estreita (EstreitarJanelaGrupo), os botões descem para baixo do estado e quebram linha se preciso. -->
-            <Grid x:Name="JanelaGrupoRodape" x:FieldModifier="internal" Grid.Row="2" Padding="20,12,20,12" ColumnSpacing="8">
+            <Grid x:Name="JanelaGrupoRodape" x:FieldModifier="internal" Grid.Row="2" ColumnSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

@@ -41,6 +41,8 @@ public sealed partial class MainWindow
         var p = PaginaDeAjustes;
         TrilhoModulos.ExpansaoAlterada += expandido =>
         {
+            Raiz.ColumnDefinitions[0].Width = new GridLength(TrilhoModulos.LarguraReservada);
+            if (expandido == ajustes.TrilhoExpandido || Autoteste.Ativo) return;
             ajustes.TrilhoExpandido = expandido;
             SalvarAjustes();
         };

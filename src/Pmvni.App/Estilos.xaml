@@ -276,7 +276,7 @@
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
-    <Setter Property="Height" Value="62"/>
+    <Setter Property="Height" Value="36"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
@@ -307,11 +307,17 @@
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
   </Style>
   <Style x:Key="PmvniTrilhoRotuloStyle" TargetType="TextBlock">
-    <Setter Property="TextAlignment" Value="Center"/>
+    <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="9.5"/>
-    <Setter Property="HorizontalAlignment" Value="Center"/>
-    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoRotuloAtivoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTrilhoRotuloStyle}">
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoGlifoAtivoStyle" TargetType="local:IconeDeModulo" BasedOn="{StaticResource PmvniGlifoModuloStyle}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
   </Style>
 
   <!-- 3.2.2: botões no padrão do WinUI 3 em todo o editor: altura 32, texto normal (sem negrito) e o hover nativo do controle, sem brilho.

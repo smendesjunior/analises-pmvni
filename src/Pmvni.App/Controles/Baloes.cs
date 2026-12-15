@@ -135,6 +135,7 @@ internal sealed class Baloes
             return;
         }
         baloes.Ocultar();
+        if (!teclado && botao.Tag is Modulo && NoTrilho(botao) is { EmPrevia: true }) return;
         if (Conteudo(botao) is not { } dica) return;
         baloes.dicaPendente = dica;
         baloes.Agendar(botao, teclado);
@@ -171,7 +172,7 @@ internal sealed class Baloes
         // A dica nativa pode conter a única descrição do botão. Ela foi retirada durante a espera.
         var dica = dicaPendente;
         if (dica is null) { Ocultar(); return; }
-        var lateral = botao is MenuFlyoutItemBase || NoTrilho(botao);
+        var lateral = botao is MenuFlyoutItemBase || NoTrilho(botao) is not null;
         cartao.Margin = new Thickness(8);
         cartao.RequestedTheme = botao.ActualTheme;
         ((TextBlock)cartao.FindName("Titulo")).Text = dica.Titulo;
@@ -209,11 +210,11 @@ internal sealed class Baloes
         popup.IsOpen = true;
     }
 
-    static bool NoTrilho(FrameworkElement botao)
+    static Trilho? NoTrilho(FrameworkElement botao)
     {
         for (DependencyObject? o = botao; o is not null; o = VisualTreeHelper.GetParent(o))
-            if (o is Trilho) return true;
-        return false;
+            if (o is Trilho trilho) return trilho;
+        return null;
     }
 
     void AoSair(object sender, PointerRoutedEventArgs e) => Ocultar();

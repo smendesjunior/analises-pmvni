@@ -54,7 +54,9 @@ public class TrilhoTestes
         Assert.Contains("new IconeDeModulo { Modulo = m }", trilho);
         Assert.DoesNotContain("Modulos26", trilho);
         Assert.Contains("i.Icone.MostrarPreenchido(sim, animar)", trilho);
-        Assert.Contains("i.Rotulo.Visibility = Expandido && !sim ? Visibility.Visible : Visibility.Collapsed", trilho);
+        // Os rótulos agora ficam ao lado dos ícones, inclusive o do módulo selecionado.
+        Assert.Contains("Grid.SetColumn(rotulo, 1)", trilho);
+        Assert.Contains("i.Rotulo.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed", trilho);
 
         var xaml = Directory.EnumerateFiles(Path.Combine(app, "Paginas"), "*.xaml")
             .Append(Path.Combine(app, "MainWindow.xaml"))

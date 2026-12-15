@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.0
+
+- Ao passar o ponteiro sobre a barra lateral, os nomes dos módulos aparecem sobre a página, sem deslocar a folha. Afaste o ponteiro ou pressione Esc para recolher. O botão ao lado de Ajustes fixa a barra aberta.
+- A barra lateral ganhou fundo acrílico, quatro cantos arredondados e sombra. A abertura revela os nomes em sequência e mantém os ícones no lugar.
+- Em Relatórios, a janela de edição da capa, dos itens e da ficha do imóvel abre e fecha a partir do centro. O acrílico, os cantos mais arredondados e a sombra reforçada ajudam a distingui-la da folha.
+
 ## 7.0.6
 
 - No Novo despacho, Localizar e substituir respeita os limites das células, dos parágrafos e das quebras de linha. O resultado fica à vista mesmo com zoom e em janelas estreitas.

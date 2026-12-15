@@ -2,7 +2,7 @@ using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -13,9 +13,10 @@ namespace Pmvni.App;
 /// <see cref="ModuloEscolhido"/> e chama <see cref="Marcar"/> para atualizar o destaque.</summary>
 public sealed partial class Trilho : UserControl
 {
-    const int EspacoIconeRotulo = 3;
+    const double LarguraCompacta = 52, LarguraAberta = 236;
+    readonly DispatcherTimer espera = new() { Interval = TimeSpan.FromMilliseconds(260) };
     sealed record Item(Button Botao, Border Fundo, TextBlock Rotulo, IconeDeModulo Icone,
-        Grid FaixaIcone, Border Selo, TextBlock SeloTexto);
+        Border Selo, TextBlock SeloTexto);
 
     readonly Dictionary<Modulo, Item> itens = new();
     readonly HashSet<Modulo> sob = new();
@@ -30,6 +31,7 @@ public sealed partial class Trilho : UserControl
     public Trilho()
     {
         InitializeComponent();
+        Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
         Movimento.SetPressao(Alternar, true);
         AtualizarAlternador();
         Alternar.GotFocus += (_, _) =>
@@ -37,12 +39,20 @@ public sealed partial class Trilho : UserControl
             if (Alternar.FocusState == FocusState.Keyboard) FundoAlternar.Style = Estilo("PmvniTrilhoFundoFocoStyle");
         };
         Alternar.LostFocus += (_, _) => FundoAlternar.Style = null;
-        Alternar.Click += (_, _) =>
+        Alternar.Click += (_, _) => Expandido = !Expandido;
+        // O ponteiro pode atravessar a barra a caminho da página. Só abra depois de uma breve pausa.
+        Raiz.PointerEntered += (_, e) => AguardarPrevia(e);
+        espera.Tick += (_, _) =>
         {
-            Expandido = !Expandido;
-            ExpansaoAlterada?.Invoke(Expandido);
+            // Não mover o botão de fixar para longe de quem se prepara para clicar nele.
+            espera.Stop();
+            if (!Alternar.IsPointerOver) AbrirPrevia();
         };
-        Raiz.SizeChanged += (_, _) => AjustarBotoes();
+        Raiz.PointerExited += (_, _) => FecharPrevia();
+        Raiz.PointerCanceled += (_, _) => FecharPrevia();
+        Raiz.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => espera.Stop()), true);
+        Unloaded += (_, _) => FecharPrevia();
+        Rolagem.SizeChanged += (_, _) => AjustarBotoes();
         DestaqueDaSelecao.Clip = recorteDaSelecao;
         Raiz.LayoutUpdated += (_, _) => PosicionarDestaque(animar: false);
         Rolagem.ViewChanged += (_, _) =>
@@ -54,70 +64,101 @@ public sealed partial class Trilho : UserControl
 
     public event Action<bool>? ExpansaoAlterada;
 
+    void AguardarPrevia(PointerRoutedEventArgs e)
+    {
+        if (!Autoteste.Ativo && !Expandido && !EmPrevia && !espera.IsEnabled &&
+            e.Pointer.PointerDeviceType != PointerDeviceType.Touch && !e.Pointer.IsInContact)
+            espera.Start();
+    }
+
+    // Só a posição fixada reserva largura e é gravada nos ajustes.
+    internal double LarguraReservada => Expandido ? LarguraAberta : LarguraCompacta;
+    internal bool EmPrevia { get; private set; }
+
     public bool Expandido
     {
         get;
         set
         {
             if (field == value) return;
-            Baloes.Fechar(this);
+            espera.Stop();
             field = value;
-            Raiz.Width = value ? 104 : 52;
+            EmPrevia = false;
+            AtualizarApresentacao();
             AtualizarAlternador();
-            foreach (var (m, i) in itens)
-            {
-                MoverIcone(i.FaixaIcone, 0, animar: false);
-                AjustarConteudo(i, m == atual);
-            }
-            AjustarBotoes();
-            MostrarModuloAtivo();
-            // Uma única mudança de largura. As duas pilhas entram juntas, sem animar a medida de cada linha.
-            Movimento.Trilho(Cima, value);
-            Movimento.Trilho(Baixo, value);
+            ExpansaoAlterada?.Invoke(value);
         }
     }
 
-    void AjustarConteudo(Item i, bool sim)
+    internal void AbrirPrevia()
     {
-        i.Rotulo.Visibility = Expandido && !sim ? Visibility.Visible : Visibility.Collapsed;
-        var tamanho = Expandido ? 26 : 20;
-        i.Icone.Height = i.Icone.Width = i.FaixaIcone.Height = tamanho;
-        i.FaixaIcone.ColumnDefinitions[1].Width = new GridLength(tamanho);
-        // No trilho estreito, o selo ocupa o canto sem disputar a largura da coluna do glifo.
-        Grid.SetColumn(i.Selo, Expandido ? 2 : 0);
-        Grid.SetColumnSpan(i.Selo, Expandido ? 1 : 3);
-        i.Selo.HorizontalAlignment = Expandido ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        i.Selo.VerticalAlignment = Expandido ? VerticalAlignment.Center : VerticalAlignment.Top;
-        i.Selo.Margin = Expandido ? new Thickness(2, 0, 0, 0) : new Thickness(0, -5, 0, 0);
+        espera.Stop();
+        if (!IsLoaded || Expandido || EmPrevia) return;
+        EmPrevia = true;
+        AtualizarApresentacao();
+    }
+
+    internal bool FecharPrevia()
+    {
+        espera.Stop();
+        if (!EmPrevia) return false;
+        EmPrevia = false;
+        AtualizarApresentacao();
+        return true;
+    }
+
+    void AtualizarApresentacao()
+    {
+        Baloes.Fechar(this);
+        var aberta = Expandido || EmPrevia;
+        Raiz.Width = aberta ? LarguraAberta : LarguraCompacta;
+        var abrindo = aberta && Vidro.Visibility != Visibility.Visible;
+        Movimento.Trilho(Vidro, (float)(LarguraCompacta / LarguraAberta));
+        Vidro.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
+        Lista.Margin = new Thickness(12, 18, aberta ? 12 : 4, 18);
+        Grid.SetRow(Alternar, aberta ? 1 : 0);
+        Grid.SetColumn(Alternar, aberta ? 1 : 0);
+        Alternar.Margin = aberta ? new Thickness(4, 0, 0, 0) : default;
+        var indice = 0;
+        foreach (var i in itens.Values)
+        {
+            AjustarConteudo(i);
+            if (abrindo) Movimento.RotuloTrilho(i.Rotulo, indice++);
+        }
+    }
+
+    void AjustarConteudo(Item i)
+    {
+        var aberta = Expandido || EmPrevia;
+        i.Rotulo.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
+        // Aberto, o selo termina a linha. Recolhido, ocupa o canto do ícone.
+        Grid.SetColumn(i.Selo, aberta ? 2 : 0);
+        i.Selo.HorizontalAlignment = HorizontalAlignment.Right;
+        i.Selo.VerticalAlignment = aberta ? VerticalAlignment.Center : VerticalAlignment.Top;
+        i.Selo.Margin = aberta ? new Thickness(6, 0, 12, 0) : new Thickness(0, -4, 0, 0);
         var circulo = (Border)i.Selo.Child;
-        circulo.Height = circulo.Width = Expandido ? 17.6 : 16;
-        i.SeloTexto.FontSize = Expandido ? 8.8 : 8.5;
+        circulo.Height = circulo.Width = aberta ? 17.6 : 16;
+        i.SeloTexto.FontSize = aberta ? 8.8 : 8.5;
     }
 
     void AtualizarAlternador()
     {
-        var nome = Expandido ? "Recolher barra lateral" : "Expandir barra lateral";
+        var nome = Expandido ? "Desafixar barra lateral" : "Fixar barra lateral";
         AutomationProperties.SetName(Alternar, nome);
         Dicas.Aplicar(Alternar, nome, Expandido
-            ? "Mostra só os ícones e libera espaço para o trabalho."
-            : "Mostra os nomes das ferramentas abaixo dos ícones.");
+            ? "Recolhe a barra e mostra os nomes ao passar o ponteiro."
+            : "Mantém os nomes dos módulos à vista ao lado da página.");
     }
 
     void AjustarBotoes()
     {
-        if (itens.Count == 0 || Raiz.ActualHeight <= 0) return;
-
-        var espacos = Math.Max(0, Cima.Children.Count - 1) * Cima.Spacing
-            + Math.Max(0, Baixo.Children.Count - 1) * Baixo.Spacing;
-        var alturaUtil = Raiz.ActualHeight - Cabecalho.ActualHeight - Raiz.Padding.Top - Raiz.Padding.Bottom - Baixo.Margin.Top - espacos;
-        var alturaMinima = Expandido ? AlturaDoRotulo() + 30 : 32;
-        // Quatro DIP de folga para o arredondamento quando a escala do monitor é fracionária.
-        var altura = Math.Max(alturaMinima, Math.Min(Expandido ? 76 : 36, Math.Floor((alturaUtil - 4) / itens.Count)));
-        foreach (var item in itens.Values)
-            item.Botao.Height = altura;
+        if (Cima.Children.Count == 0 || Rolagem.ActualHeight <= 0) return;
+        var alturaUtil = Rolagem.ActualHeight - (Cima.Children.Count - 1) * Cima.Spacing;
+        // Manter as linhas no lugar durante a expansão evita trocar o módulo sob o ponteiro.
+        var altura = Math.Clamp(Math.Floor((alturaUtil - 4) / Cima.Children.Count), 32, 36);
+        foreach (var botao in Cima.Children.OfType<Button>())
+            botao.Height = altura;
     }
-
-    double AlturaDoRotulo() => itens.Values.Select(i => Math.Max(12, i.Rotulo.ActualHeight)).DefaultIfEmpty(12).Max();
 
     /// <summary>Quanto o trilho ainda rola (0 = todos os módulos cabem). Para o modo --captura.</summary>
     internal double SobraDeRolagem => Rolagem.ScrollableHeight;
@@ -147,20 +188,15 @@ public sealed partial class Trilho : UserControl
         foreach (var m in modulos)
         {
             var icone = new IconeDeModulo { Modulo = m };
-            var conteudo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = EspacoIconeRotulo };
-            var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle") };
-            rotulo.SizeChanged += (_, _) => AjustarBotoes();
-
-            var faixaIcone = new Grid
+            icone.Height = icone.Width = 20;
+            var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle"), Margin = new Thickness(4, 0, 0, 0) };
+            var conteudo = new Grid
             {
-                Height = icone.Height,
-                ColumnDefinitions = { new(), new() { Width = new GridLength(icone.Width) }, new() },
-                Children = { icone },
+                VerticalAlignment = VerticalAlignment.Center,
+                ColumnDefinitions = { new() { Width = new GridLength(36) }, new(), new() { Width = GridLength.Auto } },
+                Children = { icone, rotulo },
             };
-            Grid.SetColumn(icone, 1);
-            ElementCompositionPreview.SetIsTranslationEnabled(faixaIcone, true);
-
-            // O selo acompanha o centro do glifo, com folga à direita.
+            Grid.SetColumn(rotulo, 1);
             var seloTexto = new TextBlock { Style = (Style)Resources["PmvniSeloTextoStyle"] };
             var seloFundo = new Border { Style = (Style)Resources["PmvniSeloFundoStyle"], Child = seloTexto };
             var selo = new Border
@@ -169,9 +205,7 @@ public sealed partial class Trilho : UserControl
             };
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             Canvas.SetZIndex(selo, 1);
-            faixaIcone.Children.Add(selo);
-            conteudo.Children.Add(faixaIcone);
-            conteudo.Children.Add(rotulo);
+            conteudo.Children.Add(selo);
             var fundo = new Border { Style = Estilo("PmvniTrilhoFundoInativoStyle"), Child = conteudo };
             var botao = new Button
             {
@@ -185,18 +219,22 @@ public sealed partial class Trilho : UserControl
                 AutomationProperties.SetAcceleratorKey(botao, "Ctrl+" + Pmvni.App.Modulos.Numero(m));
             Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m), m);
             botao.Loaded += (_, _) => { if (atual == m) MostrarModuloAtivo(); };
-            botao.Click += (_, _) => ModuloEscolhido?.Invoke(m);
+            botao.Click += (_, _) =>
+            {
+                FecharPrevia();
+                ModuloEscolhido?.Invoke(m);
+            };
             botao.GotFocus += (_, _) => Pintar(m);
             botao.LostFocus += (_, _) => Pintar(m);
-            botao.PointerEntered += (_, _) => { sob.Add(m); Pintar(m); };
+            botao.PointerEntered += (_, e) => { AguardarPrevia(e); sob.Add(m); Pintar(m); };
             botao.PointerExited += (_, _) => { sob.Remove(m); pressionados.Remove(m); Pintar(m); };
             botao.PointerCaptureLost += (_, _) => { pressionados.Remove(m); Pintar(m); };
             // O Button marca PointerPressed/Released como tratados: o trilho os ouve mesmo assim (handledEventsToo).
             botao.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => { pressionados.Add(m); Pintar(m); }), true);
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
-            itens[m] = new Item(botao, fundo, rotulo, icone, faixaIcone, selo, seloTexto);
-            AjustarConteudo(itens[m], m == atual);
+            itens[m] = new Item(botao, fundo, rotulo, icone, selo, seloTexto);
+            AjustarConteudo(itens[m]);
             PintarSelo(m);
         }
         AjustarBotoes();
@@ -236,15 +274,13 @@ public sealed partial class Trilho : UserControl
     {
         Baloes.Fechar(this);
         var animar = atual is not null && atual != ativo && IsLoaded && Movimento.Permitido;
-        var deslocamento = (float)((AlturaDoRotulo() + EspacoIconeRotulo) / 2);
         atual = ativo;
         foreach (var (m, i) in itens)
         {
             var sim = m == ativo;
-            i.Icone.Style = Estilo(sim ? "PmvniGlifoModuloStyle" : "PmvniGlifoModuloInativoStyle");
-            if (i.Icone.MostrarPreenchido(sim, animar) && Expandido)
-                MoverIcone(i.FaixaIcone, sim ? -deslocamento : deslocamento, animar);
-            AjustarConteudo(i, sim);
+            i.Icone.Style = Estilo(sim ? "PmvniTrilhoGlifoAtivoStyle" : "PmvniGlifoModuloInativoStyle");
+            i.Rotulo.Style = Estilo(sim ? "PmvniTrilhoRotuloAtivoStyle" : "PmvniTrilhoRotuloStyle");
+            i.Icone.MostrarPreenchido(sim, animar);
             AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
             Pintar(m);
         }
@@ -291,25 +327,6 @@ public sealed partial class Trilho : UserControl
             DestaqueDaSelecao.Translation = translacao;
         }
         DestaqueDaSelecao.Visibility = Visibility.Visible;
-    }
-
-    static void MoverIcone(Grid faixa, float deslocamento, bool animar)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(faixa);
-        const string eixo = "Translation.Y";
-        if (!animar)
-        {
-            visual.StopAnimation(eixo);
-            visual.Properties.InsertVector3("Translation", Vector3.Zero);
-            return;
-        }
-        var transicao = visual.Compositor.CreateScalarKeyFrameAnimation();
-        transicao.SetScalarParameter("deslocamento", deslocamento);
-        // A pilha é centralizada pelo layout. Compensa a mudança antes de animar até a nova posição.
-        transicao.InsertExpressionKeyFrame(0f, "this.StartingValue + deslocamento");
-        transicao.InsertKeyFrame(1f, 0f);
-        transicao.Duration = IconeDeModulo.DuracaoDaTransicao;
-        visual.StartAnimation(eixo, transicao);
     }
 
     void Pintar(Modulo m)

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Pmvni.Legislacao;
 using System.Text.Json;
 using TravaDeProgramas = Pmvni.Revisao.TravaDeProgramas;
@@ -390,8 +391,60 @@ public sealed partial class MainWindow
         finally { aplicarPreDefinicao = aplicar; }
     }
 
+    void ConferirPreviaDoTrilho()
+    {
+        var trilho = TrilhoModulos;
+        var fixado = trilho.Expandido;
+        var emPrevia = trilho.EmPrevia;
+        (double Largura, double X, double Y) Pagina()
+        {
+            Raiz.UpdateLayout();
+            var origem = AreaPaginas.TransformToVisual(Raiz).TransformPoint(default);
+            return (AreaPaginas.ActualWidth, origem.X, origem.Y);
+        }
+
+        try
+        {
+            trilho.FecharPrevia();
+            trilho.Expandido = false;
+            var pagina = Pagina();
+            var compacta = trilho.ActualWidth;
+            trilho.AbrirPrevia();
+            if (Pagina() != pagina || !trilho.EmPrevia || trilho.Expandido || trilho.ActualWidth <= compacta)
+                throw new InvalidOperationException("A prévia da barra não abriu sobre a página ou alterou a posição dela.");
+
+            var botao = trilho.Botao(moduloAtual) ?? throw new InvalidOperationException("Módulo ativo sem botão na barra.");
+            var nome = NosDe(botao).OfType<TextBlock>().Single(t => t.Text == Modulos.Rotulo(moduloAtual));
+            var icone = NosDe(botao).OfType<IconeDeModulo>().Single();
+            var raiz = Raiz.XamlRoot.Content;
+            var centro = nome.TransformToVisual(raiz).TransformPoint(new Windows.Foundation.Point(nome.ActualWidth / 2, nome.ActualHeight / 2));
+            var alvo = VisualTreeHelper.FindElementsInHostCoordinates(centro, raiz).FirstOrDefault();
+            if (nome.Visibility != Visibility.Visible || nome.ActualWidth <= 0 ||
+                nome.TransformToVisual(icone).TransformPoint(default).X < icone.ActualWidth ||
+                centro.X <= trilho.TransformToVisual(raiz).TransformPoint(default).X + compacta ||
+                alvo is null || !DentroDe(alvo, botao))
+                throw new InvalidOperationException("O nome do módulo ativo deve aparecer ao lado do ícone e receber o clique na prévia.");
+
+            if (!trilho.FecharPrevia() || Pagina() != pagina || trilho.ActualWidth != compacta || nome.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("A barra não voltou ao modo compacto com a página no mesmo lugar.");
+            trilho.AbrirPrevia();
+            trilho.Expandido = true;
+            trilho.AbrirPrevia();
+            if (trilho.FecharPrevia() || Pagina().Largura >= pagina.Largura || !trilho.Expandido || trilho.ActualWidth <= compacta)
+                throw new InvalidOperationException("Sair da barra fixada deve manter os nomes e o espaço reservado.");
+        }
+        finally
+        {
+            trilho.FecharPrevia();
+            trilho.Expandido = fixado;
+            if (emPrevia) trilho.AbrirPrevia();
+            Raiz.UpdateLayout();
+        }
+    }
+
     void ConferirComandos()
     {
+        ConferirPreviaDoTrilho();
         ConferirSeloWhatsApp();
         ConferirSeletorDeModelos();
         var faltantes = Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m)).Concat(Faixas.CartoesDaTelaInicial(m)))
