@@ -592,7 +592,7 @@ public sealed partial class MainWindow
         else await MudarModuloAsync(Modulo.Processos);
     }
 
-    /// <summary>Abre o Acompanhamento com a busca da planilha no número do processo e a linha dele escolhida (o painel do processo aberto).</summary>
+    /// <summary>Abre o Acompanhamento com a busca no número do processo e seleciona a linha sem iniciar a edição.</summary>
     async Task IrAoAcompanhamentoPelaPesquisaAsync(string chave)
     {
         await MudarModuloAsync(Modulo.Acompanhamento);
@@ -616,7 +616,7 @@ public sealed partial class MainWindow
         var item = Ac.Lista.Items.OfType<FrameworkElement>().FirstOrDefault(f => f.Tag is LinhaDaPlanilha l && l.ProcessoNormalizado == chave);
         if (item is not null)
         {
-            Ac.Lista.SelectedItem = item; // mostra o painel do processo
+            Ac.Lista.SelectedItem = item;
             Ac.Lista.ScrollIntoView(item);
         }
     }

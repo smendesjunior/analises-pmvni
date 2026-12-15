@@ -52,7 +52,7 @@ O visualizador 3D usa [estimativas complementares de altura e créditos do Globa
    - Em telas baixas o resumo fica compacto sozinho, para a tabela não sumir.
 3. **Encontrar um processo.** A caixa de pesquisa da barra de título filtra a tabela; "Filtrar" filtra por status, prioridade, aprovação e profissional.
    - As colunas Nº e Processo ficam fixas quando a tabela rola para o lado.
-4. **Mudar um processo.** Escolha a linha e use "Editar processo" (ou Enter) para todas as colunas. O menu "…" (ou o botão direito) muda status, aprovação e prioridade.
+4. **Mudar um processo.** Clique uma vez na linha para abrir "Editar processo". Pelo teclado, escolha a linha com as setas e pressione Enter. O menu "…" (ou o botão direito) permite abrir a pasta e mudar status, aprovação e prioridade.
    - "Excluir processo" (ou Delete) tira o processo da planilha.
    - A data de Atualização vira hoje quando o status ou a aprovação mudam.
 5. **Gravação.** Tudo é gravado direto na planilha, mexendo só nas células alteradas; formatação, listas, fórmulas e tabela ficam como estão.
@@ -60,7 +60,7 @@ O visualizador 3D usa [estimativas complementares de altura e créditos do Globa
    - Se a planilha estiver aberta no Excel, a alteração fica guardada. O aviso "aguardando gravação" mostra o que falta, e o app grava sozinho quando a planilha for liberada (ou em "Gravar agora"), mesmo que o app seja fechado e aberto de novo.
 6. **Preenchimento automático.** "Detectar local e autor" busca o local e o autor do projeto nos relatórios, na consulta QGIS e no carimbo das pranchas.
    - Só preenche célula vazia: nunca troca o que foi digitado.
-   - O painel do processo mostra de onde veio cada valor.
+   - A janela "Editar processo" mostra de onde veio cada valor preenchido automaticamente.
 
 ## Guia rápido: anexos compactados no Novo relatório
 

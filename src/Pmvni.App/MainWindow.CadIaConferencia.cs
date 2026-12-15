@@ -226,7 +226,7 @@ public sealed partial class MainWindow
     /// <summary>A linha do processo escolhido no Acompanhamento, como está na planilha lida agora; null = nenhum processo escolhido.</summary>
     (PlanilhaLida Planilha, Pmvni.Acompanhamento.LinhaProcesso Linha)? ProcessoEscolhidoNoAcompanhamento()
     {
-        if (planilha is not { } p || !PodeEditarPlanilha(p) || linhaEscolhida is not { } escolhida) return null;
+        if (planilha is not { } p || !PodeEditarPlanilha(p) || LinhaEscolhida is not { } escolhida) return null;
         var atual = p.Linhas.FirstOrDefault(l => l.Linha == escolhida.Linha && l.ProcessoNormalizado == escolhida.ProcessoNormalizado)
             ?? p.Linhas.FirstOrDefault(l => string.Equals(l.ProcessoNormalizado, escolhida.ProcessoNormalizado, StringComparison.OrdinalIgnoreCase));
         return atual is null || string.IsNullOrWhiteSpace(atual.Processo) ? null : (p, atual);

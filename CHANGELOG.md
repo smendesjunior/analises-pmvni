@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.12
+
+- No Acompanhamento, um clique na linha abre a edição sobre a própria lista. A tabela ocupa a largura toda. Para abrir a pasta, use o botão direito do mouse ou o menu de ações do processo.
+- A janela flutuante reúne identificação, observação e marcas à esquerda e andamento à direita. Os pontos identificam as cores dos status. A opção escolhida ganha destaque e um visto. O contador de alterações fica ao lado dos comandos no rodapé.
+- A tabela passa a começar por Nº, Processo/Ano, Requerente, Dias sem atualização, Status, Data inicial, Profissional e Recebido, inclusive nos computadores com uma ordem anterior salva. Você pode mover as colunas novamente ou usar “Restaurar ordem”. A ordem na planilha continua igual.
+
 ## 7.1.11
 
 - A barra de título mantém as últimas margens válidas enquanto o Windows recalcula as medidas da janela. Isso evita o aviso de erro inesperado durante esse ajuste.

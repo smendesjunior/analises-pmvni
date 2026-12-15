@@ -207,6 +207,25 @@ public static class Planilha
 
     public static string ProcessoNormal(string s) => new(s.Where(ch => !char.IsWhiteSpace(ch) && ch != ' ').ToArray());
 
+    /// <summary>As primeiras colunas da tabela ficam visíveis mesmo sem dados, a menos que sejam ocultadas pelo usuário.</summary>
+    public static System.Collections.ObjectModel.ReadOnlyCollection<ChaveColuna> ColunasIniciais { get; } = Array.AsReadOnly<ChaveColuna>(
+    [
+        ChaveColuna.Numero, ChaveColuna.Processo, ChaveColuna.Requerente, ChaveColuna.DiasSemAtualizacao,
+        ChaveColuna.Status, ChaveColuna.DataInicial, ChaveColuna.Profissional, ChaveColuna.Recebido,
+    ]);
+
+    /// <summary>A ordem da tabela não altera os índices da planilha. A ordem salva em perfis antigos
+    /// vale só para as demais colunas. Ao mover uma coluna novamente, a escolha passa a valer para todas.</summary>
+    public static IReadOnlyList<Coluna> ColunasDaTabela(IEnumerable<Coluna> visiveis, IList<string> salvas, bool personalizada)
+    {
+        static int Padrao(Coluna c) => ColunasIniciais.IndexOf(c.Chave) is var i && i >= 0 ? i : int.MaxValue;
+        int PosicaoSalva(Coluna c) => salvas.IndexOf(Normal(c.Titulo)) is var i && i >= 0 ? i : int.MaxValue;
+        var ordenadas = personalizada
+            ? visiveis.OrderBy(PosicaoSalva).ThenBy(Padrao)
+            : visiveis.OrderBy(Padrao).ThenBy(PosicaoSalva);
+        return ordenadas.ThenBy(c => c.Indice).ToList();
+    }
+
     /// <summary>O CSV preserva quebras dentro de aspas. Na cópia tabulada cada processo cabe em uma linha.</summary>
     public static string CampoExportado(string valor, char separador)
     {

@@ -8,7 +8,7 @@ namespace Pmvni.App;
 
 /// <summary>Alça fina na borda de um painel lateral: arrastar muda a largura do painel (correção 2026-11-16).
 /// Fica dentro do painel, na borda <see cref="Borda"/>; o painel é o pai (FrameworkElement) com Width definido, ou <see cref="Alvo"/>.
-/// <para>2026-12-02: todos os painéis laterais (Seções, lista de processos, leis, painel do processo no Acompanhamento) usam esta alça;
+/// <para>Os painéis laterais de Seções, lista de processos e leis usam esta alça;
 /// com <see cref="Chave"/>, a largura escolhida fica nos Ajustes (<see cref="LarguraGuardada"/>, <see cref="LarguraMudou"/>) e volta ao
 /// reabrir. Duplo clique volta à largura de fábrica.</para></summary>
 public sealed partial class AlcaDeLargura : Grid

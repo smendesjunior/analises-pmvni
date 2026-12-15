@@ -3,7 +3,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
   <!-- Acompanhamento de processos (2026-11-17): a planilha padrão de tramitação (Ajustes › Pastas e fontes de dados) vira esta página: título,
-       resumo por status com gráfico de barras, ações, a tabela com todas as colunas da planilha e o painel do processo escolhido.
+       resumo por status com gráfico de barras, ações e a tabela com todas as colunas da planilha. Um clique na linha abre a edição.
        Tudo o que muda aqui é gravado na planilha. Quem preenche e reage é a janela (MainWindow.Acompanhamento.cs). -->
   <Grid x:Name="RaizPagina" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}">
     <Grid.Resources>
@@ -138,9 +138,8 @@
       </Border>
     </StackPanel>
 
-    <!-- Tabela e painel do processo -->
+    <!-- A tabela ocupa a largura toda, inclusive com uma linha selecionada. -->
     <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" SizeChanged="AoDimensionarTabela">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="ColunaPainel" x:FieldModifier="internal" Width="0"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Visibility="{Binding Visibility, ElementName=RolagemTabela}">
@@ -155,7 +154,7 @@
             <Grid x:Name="Tabela" x:FieldModifier="internal" HorizontalAlignment="Left" MinWidth="{Binding ViewportWidth, ElementName=RolagemTabela}">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
               <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Style="{StaticResource PmvniCabecalhoProcessos}"/>
-              <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos encontrados"
+              <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" AutomationProperties.Name="Processos encontrados"
                         Padding="0" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
                         ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </Grid>
@@ -189,39 +188,6 @@
         </Grid>
       </Border>
     </Grid>
-
-      <!-- Painel do processo escolhido -->
-      <Border x:Name="Painel" x:FieldModifier="internal" Grid.Row="3" Width="340" HorizontalAlignment="Right" CornerRadius="8" Visibility="Collapsed"
-              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-        <!-- Fundo opaco por baixo do cartão: sobreposto à tabela (janela estreita) nada vaza; as duas cores seguem o tema do app. -->
-        <Grid Padding="18,14" RowSpacing="10" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <!-- 2026-12-02: largura ajustável pela alça da borda esquerda (o alvo é o Border Painel, ligado em MainWindow.Acompanhamento.cs). -->
-          <local:AlcaDeLargura x:Name="AlcaPainel" x:FieldModifier="internal" Borda="Left" Chave="acompanhamento.painel" Minimo="280" Margin="-18,-14,0,-14"/>
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="TituloPainel" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-            <Button x:Name="BotaoFecharPainel" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Padding="0" Width="32" Height="32"
-                    AutomationProperties.Name="Fechar o painel do processo" local:Dicas.Descricao="Fecha o painel do processo.">
-              <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16"/>
-            </Button>
-          </Grid>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="CamposPainel" x:FieldModifier="internal" Spacing="0" Padding="0,0,8,0"/>
-          </ScrollViewer>
-          <!-- Com o painel estreito, cada ação ocupa uma linha inteira. -->
-          <local:GradeAdaptavel Grid.Row="2" MaxColunas="2" LarguraMinima="146" Espaco="8">
-            <Button x:Name="BotaoEditar" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="6,5,6,6" AutomationProperties.Name="Editar processo"
-                    local:Dicas.Descricao="Abre os dados do processo selecionado para edição.">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Editar}" FontSize="16"/><TextBlock Grid.Column="1" Text="Editar processo…"/></Grid>
-            </Button>
-            <Button x:Name="BotaoAbrirPasta" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="6,5,6,6" AutomationProperties.Name="Abrir a pasta do processo no Explorador"
-                    local:Dicas.Titulo="Abrir pasta" local:Dicas.Descricao="Abre a pasta do processo no Explorador.">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="16"/><TextBlock Grid.Column="1" Text="Abrir pasta"/></Grid>
-            </Button>
-          </local:GradeAdaptavel>
-        </Grid>
-      </Border>
 
   </Grid>
 </UserControl>

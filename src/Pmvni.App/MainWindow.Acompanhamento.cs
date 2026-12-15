@@ -26,7 +26,8 @@ public sealed partial class MainWindow
 {
     PaginaAcompanhamento Ac => PaginaDeAcompanhamento;
     PlanilhaLida? planilha;
-    LinhaAc? linhaEscolhida;
+    LinhaAc? LinhaEscolhida => (Ac.Lista.SelectedItem as FrameworkElement)?.Tag as LinhaAc;
+    LinhaAc? linhaEmEdicao;
     ChaveColuna? ordemChave = ChaveColuna.Processo;
     int ordemIndice = -1;
     bool ordemDecrescente;
@@ -104,9 +105,6 @@ public sealed partial class MainWindow
 
     void IniciarAcompanhamento()
     {
-        // 2026-12-02: o painel do processo tem largura ajustável; a coluna reservada a ele (com o espaço de 12) acompanha.
-        Ac.AlcaPainel.Alvo = Ac.Painel;
-        Ac.AlcaPainel.Redimensionado += largura => { if (Ac.ColunaPainel.Width.Value > 0) Ac.ColunaPainel.Width = new GridLength(largura + 12); };
         Ac.Unloaded += (_, _) => EncerrarArraste();
         Ac.BotaoEscolherVazio.Click += async (_, _) => await ImportarPlanilhaAsync();
         Ac.BotaoAjustesVazio.Click += async (_, _) => await ConfigurarPlanilhaAsync();
@@ -117,9 +115,6 @@ public sealed partial class MainWindow
                 MostrarAvisoAcompanhamento(InfoBarSeverity.Success, "Lista copiada", "Cole no Excel ou no e-mail.");
             else MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A lista não foi copiada", "A área de transferência está ocupada. Tente novamente.");
         };
-        Ac.BotaoEditar.Click += async (_, _) => { if (linhaEscolhida is { } l) await EditarProcessoAsync(l); };
-        Ac.BotaoFecharPainel.Click += (_, _) => { Ac.Lista.SelectedItem = null; MostrarPainel(null); };
-        Ac.BotaoAbrirPasta.Click += (_, _) => AbrirPastaDoProcesso(linhaEscolhida);
         // 2026-11-28 (auditoria APP-14): cada letra digitada recriava a lista inteira. Digitando (nesta caixa ou na da barra de título,
         // que escreve aqui com adiarBusca), a tabela espera a digitação assentar; o texto posto por código (pesquisa geral, limpar
         // filtros) filtra na hora, porque quem o pôs procura a linha logo em seguida.
@@ -133,12 +128,12 @@ public sealed partial class MainWindow
             if (adiarBusca || Ac.CaixaBusca.FocusState != FocusState.Unfocused) esperaBusca.Start();
             else PreencherLista();
         };
-        Ac.Lista.SelectionChanged += (_, _) =>
+        // A busca, a releitura e as setas apenas selecionam. ItemClick também chega ao clicar de novo na mesma linha.
+        Ac.Lista.SelectionChanged += (_, _) => AtualizarComandosDoAcompanhamento();
+        Ac.Lista.ItemClick += async (_, e) =>
         {
-            if (Ac.Lista.SelectedItem is FrameworkElement { Tag: LinhaAc l }) MostrarPainel(l);
-            AtualizarComandosDoAcompanhamento();
+            if (e.ClickedItem is FrameworkElement { Tag: LinhaAc l }) await EditarLinhaDoAcompanhamentoAsync(l);
         };
-        Ac.Lista.DoubleTapped += async (_, _) => { if (linhaEscolhida is { } l) await EditarProcessoAsync(l); };
         Ac.ActualThemeChanged += (_, _) => { if (planilha is not null) MostrarPlanilha(); };
         // O resumo lembra se ficou aberto ou recolhido (Ajustes); clicar é escolha do usuário e desliga o recolhimento automático.
         Ac.BotaoResumo.IsChecked = ajustes.AcompanhamentoResumo;
@@ -149,18 +144,18 @@ public sealed partial class MainWindow
             SalvarAjustes();
             AjustarResumo();
         };
-        Ac.SizeChanged += (_, _) => { AjustarResumo(); if (linhaEscolhida is not null) PosicionarPainel(); };
+        Ac.SizeChanged += (_, _) => AjustarResumo();
         Ac.BotaoLimparFiltros.Click += (_, _) => LimparFiltrosAcompanhamento();
         // Teclado (auditoria de acessibilidade): Enter edita, Delete exclui e a tecla Menu/Shift+F10 abre o menu do processo escolhido.
         Ac.Lista.KeyDown += async (_, e) =>
         {
-            if (linhaEscolhida is not { } l) return;
-            if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await EditarProcessoAsync(l); }
+            if (e.Handled || e.OriginalSource is ButtonBase || LinhaEscolhida is not { } l) return;
+            if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await EditarLinhaDoAcompanhamentoAsync(l); }
             else if (e.Key == Windows.System.VirtualKey.Delete) { e.Handled = true; await ExcluirProcessoAsync(l); }
         };
         Ac.Lista.ContextRequested += (_, e) =>
         {
-            if (linhaEscolhida is not { } l || e.Handled) return;
+            if (LinhaEscolhida is not { } l || e.Handled) return;
             var m = new MenuFlyout();
             MontarMenuDoProcesso(m, l);
             var alvo = Ac.Lista.ContainerFromItem(Ac.Lista.SelectedItem) as FrameworkElement ?? Ac.Lista;
@@ -192,8 +187,8 @@ public sealed partial class MainWindow
 
         manipuladores[ComandosApp.AcompanhamentoNovo] = NovoProcessoNaPlanilhaAsync;
         // Sem processo escolhido, Editar não faz nada (EditarProcessoAsync(null) é o "Novo processo").
-        manipuladores[ComandosApp.AcompanhamentoEditar] = () => linhaEscolhida is { } l ? EditarProcessoAsync(l) : Task.CompletedTask;
-        manipuladores[ComandosApp.AcompanhamentoExcluir] = () => ExcluirProcessoAsync(linhaEscolhida);
+        manipuladores[ComandosApp.AcompanhamentoEditar] = () => LinhaEscolhida is { } l ? EditarLinhaDoAcompanhamentoAsync(l) : Task.CompletedTask;
+        manipuladores[ComandosApp.AcompanhamentoExcluir] = () => ExcluirProcessoAsync(LinhaEscolhida);
         manipuladores[ComandosApp.AcompanhamentoRecarregar] = () => CarregarPlanilhaAsync();
         manipuladores[ComandosApp.AcompanhamentoAbrirExcel] = () => { AbrirPlanilhaNoExcel(); return Task.CompletedTask; };
         manipuladores[ComandosApp.AcompanhamentoImportar] = ImportarPlanilhaAsync;
@@ -208,6 +203,15 @@ public sealed partial class MainWindow
         AtualizarAjustesPlanilha();
         CarregarPendentes();
         MostrarPendentes();
+    }
+
+    // Enter também pode gerar ItemClick. A janela em curso absorve a segunda ativação, inclusive no duplo clique.
+    async Task EditarLinhaDoAcompanhamentoAsync(LinhaAc linha)
+    {
+        if (linhaEmEdicao is not null) return;
+        linhaEmEdicao = linha;
+        try { await TentarAsync(() => EditarProcessoAsync(linha)); }
+        finally { linhaEmEdicao = null; }
     }
 
     // ---------- entrar, carregar ----------
@@ -364,7 +368,7 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Ac.TextoSubtitulo, Ac.TextoSubtitulo.Text);
         Ac.Rodape.Text = "";
         Ac.TextoContagem.Text = "";
-        MostrarPainel(null);
+        Ac.Lista.SelectedItem = null;
     }
 
     // ---------- desenhar ----------
@@ -617,24 +621,19 @@ public sealed partial class MainWindow
         Ac.BlocoAprovacao.Children.Add(linha);
     }
 
-    /// <summary>Após as colunas fixas, requerente e status. A ordem salva pelo usuário prevalece.</summary>
+    /// <summary>As colunas visíveis na ordem da tabela, sem mexer na aba da planilha.</summary>
     IReadOnlyList<Coluna> colunasVisiveis = [];
     IReadOnlyList<Coluna> ColunasVisiveis => colunasVisiveis;
     IReadOnlyList<string> colunasEscondidas = [];
 
     void CalcularColunasVisiveis(PlanilhaLida p)
     {
-        static int Peso(Coluna c) => c.Chave switch
-        {
-            ChaveColuna.Numero => 0, ChaveColuna.Processo => 1, ChaveColuna.Requerente => 2, ChaveColuna.Status => 3, _ => 10,
-        };
-        var vazias = p.Linhas.Count == 0 ? [] : p.Colunas.Where(c => c.Chave is not (ChaveColuna.Processo or ChaveColuna.Status or ChaveColuna.Requerente)
+        var vazias = p.Linhas.Count == 0 ? [] : p.Colunas.Where(c => !Planilha.ColunasIniciais.Contains(c.Chave)
             && p.Linhas.All(l => p.TextoDe(l, c).Length == 0)).ToList();
         // Colunas que o usuário tirou pelo botão "Colunas" (o Processo fica sempre: é por ele que a linha é achada).
         var ocultas = p.Colunas.Where(c => c.Chave != ChaveColuna.Processo && ajustes.AcompanhamentoColunasOcultas.Contains(ChaveColunaAjustes(c))).ToList();
-        int Ordem(Coluna c) => ajustes.AcompanhamentoColunasOrdem.IndexOf(ChaveColunaAjustes(c)) is var i && i >= 0 ? i : int.MaxValue;
-        colunasVisiveis = p.Colunas.Where(c => !vazias.Contains(c) || ajustes.AcompanhamentoColunasExibidas.Contains(ChaveColunaAjustes(c)))
-            .Except(ocultas).OrderBy(Ordem).ThenBy(Peso).ThenBy(c => c.Indice).ToList();
+        var visiveis = p.Colunas.Where(c => !vazias.Contains(c) || ajustes.AcompanhamentoColunasExibidas.Contains(ChaveColunaAjustes(c))).Except(ocultas);
+        colunasVisiveis = Planilha.ColunasDaTabela(visiveis, ajustes.AcompanhamentoColunasOrdem, ajustes.AcompanhamentoOrdemPersonalizada);
         colunasEscondidas = vazias.Except(colunasVisiveis).Select(c => c.Titulo).ToList();
         MontarMenuColunas(p, vazias);
         ColunasFixas = colunasVisiveis.TakeWhile(c => c.Chave is ChaveColuna.Numero or ChaveColuna.Processo).Count();
@@ -934,11 +933,7 @@ public sealed partial class MainWindow
         var ordem = ColunasVisiveis.Select(ChaveColunaAjustes).ToList();
         if (destino < 0 || destino >= ordem.Count || ordem[destino] == chave || !ordem.Remove(chave)) return;
         ordem.Insert(destino, chave);
-        var salvas = ajustes.AcompanhamentoColunasOrdem;
-        var remanescentes = salvas.Except(ordem).ToList();
-        salvas.Clear();
-        salvas.AddRange(ordem);
-        salvas.AddRange(remanescentes);
+        ajustes.DefinirOrdemAcompanhamento(ordem);
         SalvarAjustes();
         RefazerTabela();
     }
@@ -1013,7 +1008,7 @@ public sealed partial class MainWindow
         var restaurar = new MenuFlyoutItem { Text = "Restaurar ordem", IsEnabled = ajustes.AcompanhamentoColunasOrdem.Count > 0 };
         if (!restaurar.IsEnabled) Dicas.Aplicar(restaurar, restaurar.Text, "", motivo: "As colunas já estão na ordem padrão.");
         else Dicas.Aplicar(restaurar, restaurar.Text, "Volta à sequência original das colunas.");
-        restaurar.Click += (_, _) => { ajustes.AcompanhamentoColunasOrdem.Clear(); SalvarAjustes(); RefazerTabela(); };
+        restaurar.Click += (_, _) => { ajustes.DefinirOrdemAcompanhamento([]); SalvarAjustes(); RefazerTabela(); };
         menu.Items.Add(restaurar);
         var ocultas = p.Colunas.Count(c => !vazias.Contains(c) && c.Chave != ChaveColuna.Processo && ajustes.AcompanhamentoColunasOcultas.Contains(ChaveColunaAjustes(c)));
         Ac.TextoColunas.Text = ocultas == 0 ? "Colunas" : $"Colunas ({ocultas} oculta{(ocultas == 1 ? "" : "s")})";
@@ -1061,7 +1056,7 @@ public sealed partial class MainWindow
         var busca = Planilha.Normal(Ac.CaixaBusca.Text);
         var filtrados = p.Linhas.Where(l => PassaNoFiltro(l, busca));
         processosNaTela = (ordemDecrescente ? filtrados.OrderByDescending(Chave) : filtrados.OrderBy(Chave)).ThenBy(l => l.Linha).ToList();
-        var escolhido = p.Reencontrar(linhaEscolhida);
+        var escolhido = p.Reencontrar(LinhaEscolhida);
         celulasFixas.RemoveAll(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela));
         Ac.Lista.Items.Clear();
         FrameworkElement? reescolher = null;
@@ -1071,8 +1066,7 @@ public sealed partial class MainWindow
             Ac.Lista.Items.Add(linha);
             if (ReferenceEquals(l, escolhido)) reescolher = linha;
         }
-        if (reescolher is not null) Ac.Lista.SelectedItem = reescolher;
-        else MostrarPainel(null);
+        Ac.Lista.SelectedItem = reescolher;
         var filtros = filtroStatus.Count + filtroPrioridade.Count + filtroAprovacao.Count + filtroProfissional.Count;
         Ac.StatusRapido.Content = filtroStatus.Count switch
         {
@@ -1139,7 +1133,28 @@ public sealed partial class MainWindow
             var texto = p.TextoDe(l, c);
             FrameworkElement el;
             if (texto.Length > 0 && c.Chave == ChaveColuna.Processo)
-                el = SeloDoProcesso(texto);
+            {
+                // O número oferece uma ação explícita aos leitores de tela. A linha inteira
+                // continua clicável e é o ponto de tabulação da lista.
+                var selo = SeloDoProcesso(texto);
+                if (PodeEditarPlanilha(p))
+                {
+                    var abrir = new Button
+                    {
+                        Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = new Thickness(0),
+                        IsTabStop = false, CornerRadius = selo.CornerRadius,
+                    };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Editar processo " + texto);
+                    abrir.Click += async (_, _) =>
+                    {
+                        if (!ReferenceEquals(p, planilha) || !PodeEditarPlanilha(p)) return;
+                        Ac.Lista.SelectedItem = g;
+                        await EditarLinhaDoAcompanhamentoAsync(l);
+                    };
+                    el = abrir;
+                }
+                else el = selo;
+            }
             else if (texto.Length > 0 && c.Chave == ChaveColuna.Requerente)
             {
                 el = TextoCelula(texto.ToUpper(CulturaPt));
@@ -1202,7 +1217,7 @@ public sealed partial class MainWindow
             KeyboardAcceleratorTextOverride = "Enter" };
         Dicas.Aplicar(editar, editar.Text, "Abre o formulário para alterar os dados deste processo.", "Enter");
         editar.IsEnabled = podeEditar;
-        editar.Click += async (_, _) => await EditarProcessoAsync(l);
+        editar.Click += async (_, _) => await EditarLinhaDoAcompanhamentoAsync(l);
         m.Items.Add(editar);
         void Submenu(ChaveColuna k, string titulo, string glifo)
         {
@@ -1292,66 +1307,13 @@ public sealed partial class MainWindow
         painel.Children.Add(limpar);
     }
 
-    void MostrarPainel(LinhaAc? l)
-    {
-        var abrindo = Ac.Painel.Visibility != Visibility.Visible;
-        linhaEscolhida = l;
-        Ac.Painel.Visibility = l is null ? Visibility.Collapsed : Visibility.Visible;
-        PosicionarPainel();
-        AtualizarComandosDoAcompanhamento();
-        if (l is null || planilha is not { } p) return;
-        if (abrindo) Movimento.Lateral(Ac.Painel);
-        Ac.TituloPainel.Text = "Processo " + l.Processo;
-        var campos = Ac.CamposPainel;
-        campos.Children.Clear();
-        detectados.TryGetValue(l.ProcessoNormalizado, out var achados);
-        foreach (var c in p.Colunas.Where(c => c.Chave != ChaveColuna.Processo))
-        {
-            var texto = p.TextoDe(l, c);
-            if (c.Chave == ChaveColuna.DiasSemAtualizacao && texto.Length > 0) texto += texto == "1" ? " dia" : " dias";
-            // O painel lateral mantém a grafia de leitura ("Fulano de Tal", "Baixa", "Em Análise").
-            if (c.Chave is ChaveColuna.Requerente or ChaveColuna.Profissional or ChaveColuna.Local or ChaveColuna.Prioridade or ChaveColuna.Status) texto = Titulo(texto);
-            var bloco = new StackPanel { Style = (Style)Application.Current.Resources["PmvniBlocoCampoStyle"] };
-            bloco.Children.Add(new TextBlock { Text = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"] });
-            if (texto.Length > 0 && (c.Tipo == TipoColuna.Lista || c.Chave == ChaveColuna.DiasSemAtualizacao) && c.CorDe(p.TextoDe(l, c), l.Dias(DateTime.Today)) is { } cor)
-                bloco.Children.Add(Etiqueta(texto, cor));
-            else
-                bloco.Children.Add(new TextBlock { Text = texto.Length == 0 ? "—" : texto, Style = (Style)Application.Current.Resources["PmvniPainelValor"], Opacity = texto.Length == 0 ? .55 : 1 });
-            if (achados?.FirstOrDefault(x => x.Campo == c.Chave) is { Fonte: { } fonte })
-            {
-                var nota = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                nota.Children.Add(new FontIcon { Glyph = Glifos.Sobre, FontSize = 12, Style = (Style)Application.Current.Resources["PmvniIconeDestaqueStyle"] });
-                nota.Children.Add(new TextBlock { Text = "Preenchido sozinho: " + fonte, Style = (Style)Application.Current.Resources["PmvniTextoDestaqueStyle"] });
-                bloco.Children.Add(nota);
-            }
-            campos.Children.Add(bloco);
-        }
-        MenuTexto.Aplicar(campos);
-    }
-
-    /// <summary>Janela larga: o painel fica ao lado da tabela. Estreita (menos de 1300 de largura útil): o painel abre por cima da tabela,
-    /// encostado à direita, e a tabela não encolhe (as colunas da frente continuam à vista).</summary>
-    void PosicionarPainel()
-    {
-        var aberto = linhaEscolhida is not null;
-        var sobreposto = Ac.ActualWidth is > 0 and < 1300;
-        Ac.ColunaPainel.Width = aberto && !sobreposto ? new GridLength(Ac.Painel.Width + 12) : new GridLength(0);   // 2026-12-02: 12 = PmvniEspacoModulo
-        // Sobreposto, o painel sai da área da tabela e cobre da faixa dos avisos até o rodapé (no notebook a área da tabela é baixa demais
-        // e o painel ficava só com o título e os botões).
-        Grid.SetRow(Ac.Painel, sobreposto ? 1 : 3);
-        Grid.SetRowSpan(Ac.Painel, sobreposto ? 3 : 1);
-        Canvas.SetZIndex(Ac.Painel, sobreposto ? 10 : 0);
-        Ac.Painel.Translation = sobreposto ? new System.Numerics.Vector3(0, 0, 32) : default;
-        if (sobreposto) Ac.Painel.Shadow ??= new ThemeShadow();
-        else Ac.Painel.Shadow = null;
-    }
-
     void AtualizarComandosDoAcompanhamento()
     {
         var tem = !string.IsNullOrWhiteSpace(ajustes.PlanilhaAcompanhamento);
         var lida = planilha is not null;
+        var selecionada = LinhaEscolhida is not null;
         foreach (var id in Faixas.IdsAcompanhamento)
-            Faixa.Habilitar(id, Faixas.HabilitarAcompanhamento(id, tem, lida, linhaEscolhida is not null, planilha?.AbaPedidaAusente == true));
+            Faixa.Habilitar(id, Faixas.HabilitarAcompanhamento(id, tem, lida, selecionada, planilha?.AbaPedidaAusente == true));
         Faixa.DefinirDica(ComandosApp.AcompanhamentoDetectar, !lida ? "Escolha a planilha de acompanhamento primeiro."
             : planilha!.AbaPedidaAusente ? "Escolha uma aba disponível para gravar os dados."
             : "Preenche local, profissional e inscrição em branco com dados dos relatórios, da consulta QGIS, do BCI e das pranchas.");
@@ -1359,7 +1321,7 @@ public sealed partial class MainWindow
         Ac.BotaoFiltrar.IsEnabled = lida;
         Ac.BotaoColunas.IsEnabled = lida;
         Ac.BotaoResumo.IsEnabled = lida;
-        Ac.BotaoEditar.IsEnabled = linhaEscolhida is not null && planilha is { } p && PodeEditarPlanilha(p);
+        Ac.Lista.IsItemClickEnabled = planilha is { } p && PodeEditarPlanilha(p);
         const string semPlanilha = "Abra uma planilha de acompanhamento.";
         Dicas.Aplicar(Ac.BotaoExportar, "Exportar", "Abre as opções de exportação e cópia da lista filtrada.",
             motivo: lida ? null : semPlanilha);
@@ -1407,7 +1369,6 @@ public sealed partial class MainWindow
         detectados.Clear();
         notasAguardando.Clear();
         Ac.Lista.SelectedItem = null;
-        MostrarPainel(null);
     }
 
     /// <summary>Grava na planilha (uma gravação por vez) e relê. Presa no Excel ou com erro passageiro: a alteração vai para a fila de
@@ -1713,10 +1674,8 @@ public sealed partial class MainWindow
     {
         if (l is null || planilha is not { } p || !PodeEditarPlanilha(p) || !p.Linhas.Contains(l)) return;
         if (!await Perguntas.Atual.ConfirmarAsync($"Excluir o processo {l.Processo} da planilha?", $"A linha de {Titulo(l.Texto(ChaveColuna.Requerente))} será apagada da planilha de acompanhamento. Antes, o app guarda uma cópia da planilha na pasta de dados.", "Excluir processo", "Manter")) return;
-        // 2026-11-28 (auditoria APP-13): zerar só linhaEscolhida deixava o painel aberto e a faixa habilitada; "Editar" então abria
-        // "Novo processo". Fecha o painel e atualiza os comandos, como o X do painel.
+        // A faixa acompanha a seleção e deixa de oferecer a edição da linha excluída.
         Ac.Lista.SelectedItem = null;
-        MostrarPainel(null);
         await GravarNaPlanilhaAsync([new Alteracao(l.Linha, l.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)], $"Processo {l.Processo} excluído da planilha", origem: p);
     }
 
@@ -1865,7 +1824,7 @@ public sealed partial class MainWindow
     /// <summary>Notas "Preenchido sozinho" de detecções cuja gravação ainda pode estar na fila: (processo, campo, valor detectado, origem).</summary>
     readonly List<(string Processo, ChaveColuna Campo, string Valor, string Fonte)> notasAguardando = [];
 
-    /// <summary>Passa para o painel as notas cujo valor já está na planilha (a célula pode ter sido preenchida por alguém durante a busca:
+    /// <summary>Passa para a edição as notas cujo valor já está na planilha (a célula pode ter sido preenchida por alguém durante a busca:
     /// aí a nota não vale e sai).</summary>
     void ConferirNotasAguardando()
     {
@@ -1881,7 +1840,6 @@ public sealed partial class MainWindow
             lista.RemoveAll(x => x.Campo == n.Campo);
             lista.Add((n.Campo, n.Fonte));
         }
-        if (linhaEscolhida is { } e) MostrarPainel(p.Linhas.FirstOrDefault(x => x.Linha == e.Linha));
     }
 
     static (int Numero, int Ano)? NumeroAno(string processo)

@@ -70,6 +70,37 @@ public sealed class PlanilhaTestes : IDisposable
     }
 
     [Fact]
+    public void Tabela_prioriza_as_oito_colunas_tambem_em_perfis_com_ordem_antiga()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var originais = p.Colunas.ToArray();
+        ChaveColuna[] inicio = [ChaveColuna.Numero, ChaveColuna.Processo, ChaveColuna.Requerente,
+            ChaveColuna.DiasSemAtualizacao, ChaveColuna.Status, ChaveColuna.DataInicial, ChaveColuna.Profissional, ChaveColuna.Recebido];
+        var demais = originais.Where(c => !inicio.Contains(c.Chave)).ToList();
+        var padrao = Planilha.ColunasDaTabela(p.Colunas, [], personalizada: false);
+        Assert.Equal(inicio, padrao.Take(8).Select(c => c.Chave));
+        Assert.Equal(demais, padrao.Skip(8));
+
+        var antiga = originais.Reverse().Select(c => Planilha.Normal(c.Titulo)).ToList();
+        var migrada = Planilha.ColunasDaTabela(p.Colunas, antiga, personalizada: false);
+        Assert.Equal(inicio, migrada.Take(8).Select(c => c.Chave));
+        Assert.Equal(demais.AsEnumerable().Reverse(), migrada.Skip(8));
+        Assert.Equal(originais, p.Colunas);
+    }
+
+    [Fact]
+    public void Tabela_respeita_novo_arraste_e_lida_com_titulos_alternativos_e_colunas_ausentes()
+    {
+        var visiveis = new[] { "Lote", "Autor", "Situação", "Protocolo", "Interessado", "Rua" }
+            .Select((titulo, i) => new Coluna { Titulo = titulo, Indice = i, Chave = Planilha.ChaveDe(titulo), Tipo = TipoColuna.Texto }).ToList();
+        List<string> salvas = ["rua", "situacao", "nº", "lote"];
+        Assert.Equal(["Protocolo", "Interessado", "Situação", "Autor", "Rua", "Lote"],
+            Planilha.ColunasDaTabela(visiveis, salvas, personalizada: false).Select(c => c.Titulo));
+        Assert.Equal(["Rua", "Situação", "Lote", "Protocolo", "Interessado", "Autor"],
+            Planilha.ColunasDaTabela(visiveis, salvas, personalizada: true).Select(c => c.Titulo));
+    }
+
+    [Fact]
     public void Calcula_dias_e_conta_os_status()
     {
         var p = LeitorPlanilha.Ler(arquivo);

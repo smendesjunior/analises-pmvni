@@ -258,7 +258,7 @@ public sealed class Ajustes
         AcompanhamentoLarguras.Clear();
         AcompanhamentoClassificacao = null;
         AcompanhamentoDecrescente = false;
-        AcompanhamentoColunasOrdem.Clear();
+        DefinirOrdemAcompanhamento([]);
         AcompanhamentoColunasExibidas.Clear();
         AcompanhamentoColunasOcultas.Clear();
         LembrarPaineis = p.LembrarPaineis;
@@ -341,10 +341,19 @@ public sealed class Ajustes
     /// <summary>Larguras das colunas do Acompanhamento que o usuário arrastou, pelo título normalizado da coluna (as outras ficam no padrão).</summary>
     public Dictionary<string, double> AcompanhamentoLarguras { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Colunas do Acompanhamento que o usuário tirou da tabela (título normalizado); continuam no formulário e na planilha.</summary>
     public string? AcompanhamentoClassificacao { get; set; }
     public bool AcompanhamentoDecrescente { get; set; }
-    public List<string> AcompanhamentoColunasOrdem { get; } = [];
+    public List<string> AcompanhamentoColunasOrdem { get; private set; } = [];
+    // Perfis anteriores ao novo padrão não têm a indicação de um arraste posterior à atualização.
+    public bool AcompanhamentoOrdemPersonalizada { get; private set; }
+
+    /// <summary>Conserva no fim as colunas ocultas ou de outra aba. A lista vazia restaura a ordem padrão.</summary>
+    public void DefinirOrdemAcompanhamento(IReadOnlyList<string> visiveis)
+    {
+        AcompanhamentoOrdemPersonalizada = visiveis.Count > 0;
+        AcompanhamentoColunasOrdem = visiveis.Count == 0 ? [] : [.. visiveis, .. AcompanhamentoColunasOrdem.Except(visiveis)];
+    }
+
     /// <summary>Visualizador QGIS (28/11/2026): a cor escolhida para cada camada (#rrggbb) e a ordem das camadas (de cima para baixo).</summary>
     public Dictionary<string, string> VisorCores { get; } = new(StringComparer.Ordinal);
     public List<string> VisorOrdem { get; } = [];
@@ -484,6 +493,8 @@ public sealed class Ajustes
         if (j["acompanhamento_colunas_ordem"] is JsonArray ordem)
             foreach (var valor in ordem.OfType<JsonValue>())
                 if (valor.TryGetValue<string>(out var chave) && chave is { Length: > 0 and <= 128 } && !a.AcompanhamentoColunasOrdem.Contains(chave)) a.AcompanhamentoColunasOrdem.Add(chave);
+        a.AcompanhamentoOrdemPersonalizada = a.AcompanhamentoColunasOrdem.Count > 0 &&
+            j["acompanhamento_ordem_personalizada"] is JsonValue personalizada && personalizada.TryGetValue<bool>(out var movida) && movida;
         if (j["acompanhamento_colunas_exibidas"] is JsonArray exibidas)
             foreach (var valor in exibidas.OfType<JsonValue>())
                 if (valor.TryGetValue<string>(out var chave) && chave is { Length: > 0 and <= 128 } && !a.AcompanhamentoColunasExibidas.Contains(chave)) a.AcompanhamentoColunasExibidas.Add(chave);
@@ -551,6 +562,7 @@ public sealed class Ajustes
             ["acompanhamento_classificacao"] = AcompanhamentoClassificacao,
             ["acompanhamento_decrescente"] = AcompanhamentoDecrescente,
             ["acompanhamento_colunas_ordem"] = new JsonArray(AcompanhamentoColunasOrdem.Select(c => (JsonNode)c).ToArray()),
+            ["acompanhamento_ordem_personalizada"] = AcompanhamentoOrdemPersonalizada,
             ["visor_cores"] = new JsonObject(VisorCores.Where(p => CorDoVisor(p.Value) is not null).OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => KeyValuePair.Create(p.Key, (JsonNode?)CorDoVisor(p.Value)))),
             ["visor_ordem"] = new JsonArray(VisorOrdem.Distinct(StringComparer.Ordinal).Select(c => (JsonNode)c).ToArray()),

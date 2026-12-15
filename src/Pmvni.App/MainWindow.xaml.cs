@@ -707,7 +707,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 // Acompanhamento de processos com uma planilha de teste (PMVNI_CAPTURA_PLANILHA = um .xlsx; uma cópia é usada) e o processo
-                // escolhido no painel; depois Ajustes › Pastas e fontes de dados e Sistema.
+                // selecionado na tabela; depois Ajustes › Pastas e fontes de dados e Sistema.
                 try
                 {
                     if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_PLANILHA") is { Length: > 0 } xlsx && File.Exists(xlsx))
@@ -728,7 +728,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         PaginaDeAcompanhamento.RolagemTabela.ChangeView(0, null, null, disableAnimation: true);
                         if (PaginaDeAcompanhamento.Lista.Items.Count > 0) PaginaDeAcompanhamento.Lista.SelectedIndex = 0;
                         await Task.Delay(900);
-                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-painel.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-selecao.png"));
                         await MudarModuloAsync(Modulo.Ajustes);
                         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Pastas);
                         await Task.Delay(900);

@@ -38,6 +38,39 @@ public class AjustesTestes
     }
 
     [Fact]
+    public void ordem_antiga_so_complementa_o_padrao_ate_o_usuario_reorganizar_as_colunas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ordem-colunas");
+        File.WriteAllText(Path.Combine(pasta, "ajustes.json"), """
+            {
+              "acompanhamento_colunas_ordem": ["local", "status", "processo", "prioridade"],
+              "acompanhamento_colunas_ocultas": ["prioridade"],
+              "acompanhamento_larguras": { "status": 204 },
+              "acompanhamento_classificacao": "DiasSemAtualizacao",
+              "acompanhamento_decrescente": true
+            }
+            """);
+        var a = Ajustes.Carregar(pasta);
+        a.Salvar(pasta);
+        a = Ajustes.Carregar(pasta);
+        Assert.False(a.AcompanhamentoOrdemPersonalizada);
+        Assert.Equal(["local", "status", "processo", "prioridade"], a.AcompanhamentoColunasOrdem);
+
+        a.DefinirOrdemAcompanhamento(["status", "processo", "local"]);
+        a.Salvar(pasta);
+        a = Ajustes.Carregar(pasta);
+        Assert.True(a.AcompanhamentoOrdemPersonalizada);
+        Assert.Equal(["status", "processo", "local", "prioridade"], a.AcompanhamentoColunasOrdem);
+        a.DefinirOrdemAcompanhamento([]);
+        Assert.False(a.AcompanhamentoOrdemPersonalizada);
+        Assert.Empty(a.AcompanhamentoColunasOrdem);
+        Assert.Equal(["prioridade"], a.AcompanhamentoColunasOcultas);
+        Assert.Equal(204, a.AcompanhamentoLarguras["status"]);
+        Assert.Equal("DiasSemAtualizacao", a.AcompanhamentoClassificacao);
+        Assert.True(a.AcompanhamentoDecrescente);
+    }
+
+    [Fact]
     public void ajustes_lembram_modulo_e_aba()
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes");

@@ -51,9 +51,9 @@ public partial class App : Application
     // A janela fica fora dos monitores sem ativar o aplicativo de teste.
     internal static void MostrarJanela(Window janela)
     {
-        var capturaRelatorio = Argumentos.Atual.Captura is not null &&
-            Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "janela-relatorio";
-        if (!Autoteste.Ativo && !capturaRelatorio)
+        var capturaIsolada = Argumentos.Atual.Captura is not null &&
+            Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") is "janela-relatorio" or "editar-processo" or "acompanhamento";
+        if (!Autoteste.Ativo && !capturaIsolada)
         {
             janela.Activate();
             return;

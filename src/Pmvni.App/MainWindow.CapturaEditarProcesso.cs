@@ -31,6 +31,8 @@ public sealed partial class MainWindow
         await MudarModuloAsync(Modulo.Acompanhamento);
         await EntrarNoAcompanhamentoAsync();
         if (planilha is not { Linhas.Count: > 0 } p) throw new InvalidOperationException("A amostra deve ter processos.");
+        if (!ColunasVisiveis.Take(8).Select(c => c.Chave).SequenceEqual(Planilha.ColunasIniciais))
+            throw new InvalidOperationException("Confira as oito primeiras colunas, inclusive Recebido sem dados.");
 
         async Task Capturar(string nome)
         {
@@ -63,11 +65,34 @@ public sealed partial class MainWindow
         if (Ac.SemResultado.Visibility != Visibility.Visible || Ac.Lista.Items.Count != 0)
             throw new InvalidOperationException("A pesquisa não limpou a listagem.");
         LimparFiltrosAcompanhamento();
-        Ac.Lista.SelectedIndex = 0;
-        await Capturar("painel");
-        if (Ac.Painel.Visibility != Visibility.Visible || Ac.Lista.Items.Count != p.Linhas.Count)
-            throw new InvalidOperationException("Confira a seleção e o painel do processo.");
-        await File.WriteAllTextAsync(Path.Combine(pasta, "acompanhamento.ok"), "Temas, colunas fixas, busca e painel conferidos.");
+        Ac.Lista.SelectedIndex = Ac.Lista.Items.Count - 1;
+        Ac.Lista.ScrollIntoView(Ac.Lista.SelectedItem);
+        await Capturar("selecao");
+        bool JanelaAberta() => VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Any(x => x.Child is ContentDialog);
+        if (!Ac.Lista.IsItemClickEnabled || Ac.Lista.Items.Count != p.Linhas.Count || LinhaEscolhida is not { } alvo ||
+            JanelaAberta() || Math.Abs(Ac.RolagemTabela.ActualWidth - Ac.GradeTabela.ActualWidth) > 4)
+            throw new InvalidOperationException("A seleção por código deve conservar a tabela inteira sem abrir a edição.");
+
+        // A automação invoca o número da linha já selecionada, sem depender da posição do mouse.
+        var rolagem = NosDe(Ac.Lista).OfType<ScrollViewer>().First();
+        var posicao = rolagem.VerticalOffset;
+        var antes = Carimbo(copia);
+        var editar = NosDe((FrameworkElement)Ac.Lista.SelectedItem).OfType<Button>()
+            .Single(b => AutomationProperties.GetName(b) == "Editar processo " + alvo.Processo);
+        ((IInvokeProvider)new ButtonAutomationPeer(editar)).Invoke();
+        var dlg = await EsperarDialogoAsync();
+        if (dlg is null) throw new InvalidOperationException($"O clique no processo {alvo.Processo} não abriu a edição.");
+        var repetido = EditarLinhaDoAcompanhamentoAsync(alvo);
+        if (!repetido.IsCompletedSuccessfully || AutomationProperties.GetName(dlg) != "Editar processo " + alvo.Processo)
+            throw new InvalidOperationException($"O comando da linha {alvo.Processo} abriu {AutomationProperties.GetName(dlg)}. Segunda ativação: {repetido.Status}.");
+        await Task.Delay(350);
+        await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "acompanhamento-edicao.png"));
+        dlg.Hide();
+        await Capturar("retorno");
+        if (JanelaAberta() || linhaEmEdicao is not null || LinhaEscolhida?.ProcessoNormalizado != alvo.ProcessoNormalizado ||
+            Math.Abs(rolagem.VerticalOffset - posicao) > 1 || Carimbo(copia) != antes)
+            throw new InvalidOperationException($"Confira o cancelamento: aberta={JanelaAberta()}, editando={linhaEmEdicao?.Processo}, seleção={LinhaEscolhida?.Processo}, rolagem={posicao} → {rolagem.VerticalOffset}, arquivo intacto={Carimbo(copia) == antes}.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "acompanhamento.ok"), "Temas, colunas fixas, busca, seleção, edição e retorno conferidos.");
     }
 
     async Task CapturarEditarProcessoAsync(string pasta)
@@ -125,6 +150,29 @@ public sealed partial class MainWindow
             var tamanhoOriginal = AppWindow.Size;
             var temaOriginal = Raiz.RequestedTheme;
             ContentDialog? dlg = null;
+            // Conferir o estado sem preenchimento automático e a mudança de largura sem perder o rascunho.
+            ajustes.AcompanhamentoDetectar = false;
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(1920, 1080));
+            Raiz.RequestedTheme = ElementTheme.Light;
+            await Task.Delay(400);
+            var semDeteccao = EditarProcessoAsync(alvo);
+            dlg = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A edição sem detecção não abriu.");
+            await Task.Delay(450);
+            await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-inicial.png"));
+            if (dlg.IsPrimaryButtonEnabled) throw new InvalidOperationException("Gravar deve iniciar desabilitado.");
+            var rascunho = NosDe(dlg).OfType<TextBox>().First(t => Rotulo(t) == "Requerente");
+            rascunho.Text = "REQUERENTE TESTE DE REDIMENSIONAMENTO";
+            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(750 * Raiz.XamlRoot.RasterizationScale), 900));
+            await Task.Delay(500);
+            await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-estreito.png"));
+            if (!dlg.IsPrimaryButtonEnabled || rascunho.Text != "REQUERENTE TESTE DE REDIMENSIONAMENTO")
+                throw new InvalidOperationException("A mudança de largura perdeu o rascunho.");
+            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(400 * Raiz.XamlRoot.RasterizationScale), 900));
+            await Task.Delay(450);
+            await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-compacto.png"));
+            dlg.Hide();
+            await semDeteccao;
+            ajustes.AcompanhamentoDetectar = true;
             foreach (var (largura, altura) in new[] { (1366, 768), (1920, 1080) })
                 foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark })
                 {
@@ -138,6 +186,12 @@ public sealed partial class MainWindow
                     var nome = $"editar-processo-{(tema == ElementTheme.Dark ? "escuro" : "claro")}-{largura}x{altura}";
                     await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, nome + ".png"));
                     relato[nome] = EstadoDoDialogo(dlg);
+                    var comandos = NosDe(dlg).OfType<Grid>().Single(g => g.Name == "CommandSpace");
+                    var cancelar = comandos.Children.OfType<Button>().Single(b => b.Name == "CloseButton");
+                    var salvar = comandos.Children.OfType<Button>().Single(b => b.Name == "PrimaryButton");
+                    if (!comandos.Children.OfType<TextBlock>().Any(t => t.Name == "AlteracoesProcesso" && t.ActualWidth > 0) ||
+                        Grid.GetColumn(cancelar) >= Grid.GetColumn(salvar) || salvar.ActualWidth > comandos.ActualWidth / 2)
+                        throw new InvalidOperationException("Confira contador, ordem e tamanho dos botões no rodapé.");
                     dlg.Hide();
                     await Task.Delay(500);
                 }
@@ -146,7 +200,8 @@ public sealed partial class MainWindow
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1920, 1080));
             Raiz.RequestedTheme = ElementTheme.Light;
             await Task.Delay(400);
-            _ = EditarProcessoAsync(planilha!.Linhas.First(x => x.ProcessoNormalizado == processo));
+            Ac.Lista.SelectedItem = Ac.Lista.Items.OfType<FrameworkElement>().First(f => f.Tag is Pmvni.Acompanhamento.LinhaProcesso linha && linha.ProcessoNormalizado == processo);
+            var edicao = EditarLinhaDoAcompanhamentoAsync(LinhaEscolhida!);
             dlg = await EsperarDialogoAsync();
             if (dlg is null) return;
             await Task.Delay(2000);
@@ -185,7 +240,9 @@ public sealed partial class MainWindow
             await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-mudado.png"));
             var gravar = NosDe(dlg).OfType<Button>().First(b => b.Name == "PrimaryButton");
             ((IInvokeProvider)new ButtonAutomationPeer(gravar)).Invoke();
-            await Task.Delay(2500);
+            await edicao.WaitAsync(TimeSpan.FromSeconds(25));
+            if (LinhaEscolhida?.ProcessoNormalizado != processo)
+                throw new InvalidOperationException("A lista perdeu o processo selecionado após a gravação.");
             var relida = LeitorPlanilha.Ler(copia);
             var linha = relida.Linhas.First(x => x.ProcessoNormalizado == processo);
             relato["gravado"] = new JsonObject
@@ -204,9 +261,19 @@ public sealed partial class MainWindow
             await Task.Delay(900);
             relato["reaberto"] = EstadoDoDialogo(dlg);
             await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-reaberto.png"));
-            // Esc fecha sem gravar.
-            dlg.Hide();
-            await Task.Delay(400);
+            if (dlg.IsPrimaryButtonEnabled) throw new InvalidOperationException("O processo reaberto não deveria ter alterações.");
+            // Uma correção no número também deve voltar à linha gravada, agora em outra posição.
+            if (Caixa("Processo") is { } numero && relida.Linhas.All(l => l.ProcessoNormalizado != "99999/2026"))
+            {
+                numero.Text = "99999/2026";
+                await Task.Delay(250);
+                var confirmar = NosDe(dlg).OfType<Button>().Single(b => b.Name == "PrimaryButton");
+                ((IInvokeProvider)new ButtonAutomationPeer(confirmar)).Invoke();
+                for (var i = 0; i < 80 && LinhaEscolhida?.ProcessoNormalizado != numero.Text; i++) await Task.Delay(100);
+                if (LinhaEscolhida?.ProcessoNormalizado != "99999/2026") throw new InvalidOperationException("A correção do número perdeu a seleção.");
+                relato["numero_corrigido"] = LinhaEscolhida.ProcessoNormalizado;
+            }
+            else dlg.Hide();
             AppWindow.Resize(tamanhoOriginal);
             Raiz.RequestedTheme = temaOriginal;
         }
@@ -263,7 +330,7 @@ public sealed partial class MainWindow
             ["acrilico"] = dlg.Background is AcrylicBrush, ["raio"] = dlg.CornerRadius.TopLeft,
             ["sombra_altura"] = sombra?.Translation.Z, ["sombra_opacidade"] = sombra?.Opacity,
             ["foco"] = foco is null ? "(nenhum)" : $"{foco.GetType().Name} {Rotulo(foco)}",
-            ["alteracoes"] = NosDe(dlg.Title as DependencyObject ?? dlg).OfType<TextBlock>().LastOrDefault()?.Text,
+            ["alteracoes"] = NosDe(dlg).OfType<TextBlock>().FirstOrDefault(t => t.Name == "AlteracoesProcesso")?.Text,
             ["janela"] = $"{Raiz.ActualWidth:0}x{Raiz.ActualHeight:0}",
             ["campos"] = campos,
         };
