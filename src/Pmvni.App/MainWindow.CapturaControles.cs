@@ -212,6 +212,51 @@ public sealed partial class MainWindow
                 Conferir(caixaLocal.Focus(FocusState.Pointer), "Foco no campo da localização");
             }
             await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, id.Replace('/', '-') + ".png"));
+            if (id == Capa)
+            {
+                const string cor = "quadros/0/cor", titulo = "quadros/0/titulo";
+                var quadro = R.PropCapa.Children.OfType<Expander>().First();
+                quadro.IsExpanded = true;
+                Raiz.UpdateLayout();
+                var botoes = NosDe(quadro).OfType<Button>().Where(b => b.Tag is "g" or "y").ToList();
+                Conferir(botoes.Count == 2 && !NosDe(quadro).OfType<ComboBox>().Any(), "Duas ações diretas de conferência no quadro");
+                var verde = botoes.Single(b => Equals(b.Tag, "g"));
+                var amarelo = botoes.Single(b => Equals(b.Tag, "y"));
+                var cabecalho = (Grid)quadro.Header;
+                Conferir(cabecalho.Margin.Top >= 8 && cabecalho.Margin.Bottom >= 8, "Respiro vertical no cabeçalho dos quadros");
+                quadro.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                await Task.Delay(250);
+                string? Valor(string chave) => TabelasRevisao.TextoEfetivo(s.Revisao.Projeto, Capa, chave);
+                var caixa = caixasDosQuadros[titulo];
+                var antes = caixa.Text;
+                var registros = s.Revisao.HistoricoCompleto.Count;
+                caixa.Text = "TÍTULO EM DIGITAÇÃO";
+                Clicar(amarelo);
+                await Esperar(() => Valor(cor) == "y", "Um clique aplica a situação A conferir");
+                Conferir(!pendentes.Pendente(cor) && pendentes.Texto(titulo) == caixa.Text && Valor(titulo) == antes &&
+                    s.Revisao.HistoricoCompleto.Count == registros + 1, "Só a cor foi confirmada");
+                Conferir(cabecalhosDosQuadros[0].Titulo.Text == antes &&
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(amarelo) == "Selecionado",
+                    "Cabeçalho preserva o título confirmado e a seleção acompanha a cor");
+                Clicar(amarelo);
+                await Task.Delay(120);
+                Conferir(s.Revisao.HistoricoCompleto.Count == registros + 1, "Repetir a situação não duplica o histórico");
+                await ExecutarHistoricoAsync(false);
+                Conferir(Valor(cor) == "g" && pendentes.Texto(titulo) == caixa.Text, "Desfazer a cor preserva o rascunho");
+                await ExecutarHistoricoAsync(true);
+                Conferir(Valor(cor) == "y", "Refazer a cor do quadro");
+                caixa.Text = antes;
+                quadro.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                await Task.Delay(200);
+                await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, "quadro-amarelo.png"));
+                Clicar(verde);
+                await Esperar(() => Valor(cor) == "g" && !pendentes.Pendente(cor), "Um clique aplica a situação Confere");
+                Conferir(Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(verde) == "Selecionado" &&
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.GetItemStatus(amarelo) != "Selecionado",
+                    "Apenas uma situação fica selecionada");
+                await Task.Delay(150);
+                await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, "quadro-verde.png"));
+            }
             foreach (var (chave, campo) in camposNoPainel)
             {
                 var antes = campo.Caixa.Text;
@@ -226,12 +271,11 @@ public sealed partial class MainWindow
                 Conferir(pendentes.Pendente(chave), "Quadro " + chave);
                 caixa.Text = antes;
             }
-            foreach (var (chave, menu) in menusDaCapa)
+            if (tipoDaCapa is { SelectedIndex: >= 0, Items.Count: > 1 } menu)
             {
                 var antes = menu.SelectedIndex;
-                if (antes < 0 || menu.Items.Count < 2) continue;
                 menu.SelectedIndex = (antes + 1) % menu.Items.Count;
-                Conferir(pendentes.Pendente(chave), "Menu " + chave);
+                Conferir(pendentes.Pendente("rotulo_data"), "Menu do tipo de relatório");
                 menu.SelectedIndex = antes;
             }
             if (dataDaCapa?.Date is { } data)

@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.8
+
+- Em Quadros da capa, clique em Confere (verde) ou A conferir (amarelo) para confirmar a situação. A mudança entra no histórico sem aplicar os textos ainda em edição.
+- O cabeçalho ganhou espaço acima do título e abaixo do resumo, inclusive quando o texto ocupa várias linhas.
+
 ## 7.1.7
 
 - No Emissor de projeto aprovado, avance e volte entre as folhas de todos os PDFs selecionados. Cada folha mantém o carimbo e as observações enquanto a janela estiver aberta. Confira a prévia do conjunto e confirme a emissão uma única vez.

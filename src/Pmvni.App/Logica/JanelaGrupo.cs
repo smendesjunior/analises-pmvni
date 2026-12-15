@@ -247,7 +247,7 @@ public static class OrientacaoDosCampos
         ["processo"] = "Informar o número e o ano do processo no formato 00000/0000.",
         ["requerente"] = "Informar o nome completo do requerente em maiúsculas, como no requerimento.",
         ["protocolo"] = "Informar a data do protocolo. Manter o aviso se a data faltar nos autos.",
-        ["quadro"] = "Escolher verde para dados conferidos ou amarelo para dados a conferir. Escrever o título em maiúsculas.",
+        ["quadro"] = "Escrever o título em maiúsculas.",
         ["destaque"] = "Indicar em uma linha a informação principal do quadro.",
         ["apoio"] = "Indicar a fonte da informação e o que falta conferir.",
         ["pontos_confirmar"] = "Listar os assuntos que dependem de documento ou visita, separados por •. Desmarcar se não houver pendências.",
