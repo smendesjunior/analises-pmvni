@@ -164,8 +164,17 @@ public sealed partial class MainWindow
         const string data = "17/03/2026";
         if (!linha.Caixa.Focus(FocusState.Keyboard)) throw new InvalidOperationException("O protocolo não recebeu foco.");
         linha.Caixa.SelectAll();
+        var estilo = linha.Validar.Style;
+        var rodape = R.JanelaGrupoEstado.Text;
         linha.Caixa.SelectedText = data;
         linha.Caixa.Select(data.Length, 0);
+        if (pendentes.Texto("protocolo") != data)
+            throw new InvalidOperationException("A pendência precisa estar registrada antes do próximo comando.");
+        if (linha.Validar.Style != estilo || R.JanelaGrupoEstado.Text != rodape)
+            throw new InvalidOperationException("A digitação do protocolo alterou outros controles dentro de TextChanging.");
+        await Task.Yield();
+        if (linha.Validar.Style == estilo || R.JanelaGrupoEstado.Text == rodape || !TemFoco(linha.Caixa))
+            throw new InvalidOperationException("O destaque e o rodapé devem aparecer após a digitação sem perder o foco.");
         await linha.ValidarAsync();
         var s = sessao!;
         if (pendentes.Pendente("protocolo") || TabelasRevisao.TextoEfetivo(s.Revisao.Projeto, Capa, "protocolo") != data ||

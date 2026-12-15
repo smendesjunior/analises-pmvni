@@ -55,18 +55,24 @@ try {
   if (Test-Path -LiteralPath $janelas) {
     foreach ($nome in ([IO.File]::ReadAllText($janelas).Trim() -split ',')) {
       if (!$nome) { continue }
-      if ($nome -ne 'janela-relatorio') { throw "Janela desconhecida: $nome" }
+      if ($nome -notin 'janela-relatorio', 'aprovacao') { throw "Janela desconhecida: $nome" }
       $pasta = Join-Path $saida ($nome + '-' + [Guid]::NewGuid().ToString('N'))
       [IO.Directory]::CreateDirectory($pasta) | Out-Null
       $env:PMVNI_DADOS_DIR = Join-Path $pasta 'perfil'
       $env:PMVNI_CAPTURA_APENAS = $nome
-      $env:PMVNI_CAPTURA_DADOS = Join-Path $raiz 'tests\corpus\longo.json'
-      Copy-Item -LiteralPath (Join-Path $raiz 'tests\corpus\comparativo\arquitetura.pdf') -Destination (Join-Path $pasta 'prancha-ficticia.pdf')
+      if ($nome -eq 'janela-relatorio') {
+        $env:PMVNI_CAPTURA_DADOS = Join-Path $raiz 'tests\corpus\longo.json'
+        Copy-Item -LiteralPath (Join-Path $raiz 'tests\corpus\comparativo\arquitetura.pdf') -Destination (Join-Path $pasta 'prancha-ficticia.pdf')
+        $provas = 'controles.ok','janela-ia.ok','janela-relatorio.ok'
+      } else {
+        $env:PMVNI_CAPTURA_DADOS = $null
+        $provas = 'aprovacao.ok'
+      }
       "Início $nome em $pasta" | Registrar
       Iniciar-Cenario '--captura' $pasta
       $falha = Join-Path $pasta 'falha.txt'
       if (Test-Path -LiteralPath $falha) { throw [IO.File]::ReadAllText($falha) }
-      foreach ($prova in 'controles.ok','janela-ia.ok','janela-relatorio.ok') {
+      foreach ($prova in $provas) {
         if (!(Test-Path -LiteralPath (Join-Path $pasta $prova) -PathType Leaf)) { throw "Ausente: $prova" }
       }
       "OK $nome encerrada" | Registrar

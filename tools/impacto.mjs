@@ -69,6 +69,7 @@ export function catalogo(raiz) {
 const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
+const emissorAprovacao = /^src\/.*(?:Aprovacao|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
 const regras = [
     [/\/(?:Baloes|Dicas|FaixaDeOpcoes)\./i, 'baloes', {Revisao:/PadraoInterface/}],
     [/\/(?:AreaDeAvisos|NavegacaoAvisos)\./i, 'avisos', {Revisao:/NavegacaoAvisos/}],
@@ -114,6 +115,7 @@ const regras = [
     [/\/(?:IaAjusteItem|IaRecalculoIndices|FluxoReauditoria|SeletoresPerfilPlugin|LinhaDeCampo|LinhaDeConta|LinhasDoAmbiente|GruposNaJanela)\./,'edicao',
         {Revisao:/IaJanelaRelatorio|IaAjusteTexto|IaRevisao|GruposNaJanela|JanelaGrupo|FluxoReauditoria|Recalculo|ModelosIa|PreDefinicoesModelos/}],
     [/RenderizadorPdfNativo|JanelaAprovacao|TextoPdfAlvara/, 'edicao despacho', {Revisao:/Prancha|EmissaoDespacho|MarcasAprovacao/,Acompanhamento:/Alvara/}],
+    [emissorAprovacao, 'despacho', {Revisao:/Prancha|MarcasAprovacao|AssinaturaDigital/}],
     [/PreenchimentoDocx|TextoRicoDocx|EmissaoDespacho|FormularioDespacho/, 'despacho',
         {Revisao:/CabecalhoRodape|LinhaDeAssinatura|CertificacaoDeOrigem|ReservaLibreOffice|AssinaturaDigital|ConversorWord/}],
     [/Despacho|TextoRico|Grupo.*Edicao|EdicaoNaPrevia/i, 'despacho edicao',
@@ -252,6 +254,10 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     if (completa || !base || arquivos.some(f => /^src\/.*(?:RenderizadorPdfNativo|Figura|Prancha|JanelaGrupo|Captura(?:JanelaRelatorio|Controles|Ia|FaixaRelatorio)|IaAjusteItem|PaginaRelatorios|SeletoresPerfilPlugin|LinhaDeCampo|LinhaDeConta)/.test(f))) {
         janelas.push('janela-relatorio');
         motivos['Relatório com prancha PDF'] = new Set(['controles','janela-ia','janela-relatorio','encerramento']);
+    }
+    if (completa || !base || arquivos.some(f => emissorAprovacao.test(f))) {
+        janelas.push('aprovacao');
+        motivos['Emissor de projeto aprovado'] = new Set(['marcações','navegação','prévia','encerramento']);
     }
     return {base, arquivos, python, bundles, janelas, completa: completa || !base, typecheck,
         dotnet:[...grupos].sort(([a],[b]) => a.localeCompare(b)).map(([nome, classes]) =>

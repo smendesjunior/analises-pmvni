@@ -113,8 +113,7 @@ public sealed partial class MainWindow
         R.PropJustificativa.TextChanging += (_, _) =>
         {
             if (atualizandoPropriedades || itemNasPropriedades is not { } id || grupoNaJanela != id || sessao?.Revisao.Projeto is not { } p) return;
-            pendentes.Digitado(CampoJustificativa, R.PropJustificativa.Text, JustificativaGravada(p, id));
-            AtualizarRodapeDaJanela();
+            RegistrarDigitacaoDaJanela(CampoJustificativa, R.PropJustificativa.Text, JustificativaGravada(p, id));
         };
         R.PropJustificativa.LostFocus += async (_, _) => await AplicarJustificativaAsync();
         R.PropJustificativa.KeyDown += async (_, e) =>

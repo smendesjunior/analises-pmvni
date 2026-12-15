@@ -10,6 +10,69 @@ public class MarcasAprovacaoTestes
     const double Folha = 1000;
 
     [Fact]
+    public void Folhas_de_varios_pdfs_guardam_marcacoes_ao_avancar_voltar_e_revisar()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (600, 800)]);
+        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(900, 700)]);
+        var lote = new LoteAprovacao([a, b]);
+        var primeira = lote.Folhas[0];
+        primeira.TemCarimbo = primeira.NotasPosicionadas = true;
+        primeira.X = 40;
+        primeira.LarguraSelo = 300;
+        primeira.Ny = 360;
+        primeira.LarguraNotas = 380;
+        primeira.Escolhidas = [new("Nota da primeira folha", "")];
+        lote.Folhas[1].TemCarimbo = true;
+        lote.Folhas[1].Y = 32;
+        lote.Folhas[2].NotasPosicionadas = true;
+        lote.Folhas[2].Escolhidas = [new("Nota do segundo PDF", "")];
+        Assert.Null(lote.Pendencia());
+        Assert.Equal([0, 1, 0], lote.Folhas.Select(f => f.Pagina));
+        Assert.Same(primeira, a.Folhas[0]);
+        var marcas = a.Marcacoes();
+        Assert.Equal([0, 1], marcas.Select(m => m.Pagina));
+        Assert.Equal(30, marcas[0].X);
+        Assert.Equal(225, marcas[0].LarguraCarimbo);
+        Assert.Equal(270, marcas[0].Bloco!.Value.Y);
+        Assert.Equal(285, marcas[0].Bloco!.Value.Width);
+        Assert.Equal(24, marcas[1].Y);
+        Assert.Empty(marcas[1].Observacoes);
+        Assert.False(Assert.Single(b.Marcacoes()).TemCarimbo);
+        primeira.Desfazer();
+        primeira.X = 60;
+        var nova = a.Marcacoes();
+        Assert.Equal(45, nova[0].X);
+        Assert.Null(nova[0].Bloco);
+        Assert.Equal("Nota da primeira folha", Assert.Single(marcas[0].Observacoes).Texto);
+        Assert.Equal(marcas[1].Y, nova[1].Y);
+        Assert.Equal("Nota do segundo PDF", Assert.Single(b.Marcacoes()[0].Observacoes).Texto);
+    }
+
+    [Fact]
+    public void Conferencia_indica_folha_com_nota_pendente_ou_pdf_sem_marca_e_avisa_folhas_sem_carimbo()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (600, 800)]);
+        var b = new PranchaAprovacao("B.pdf", [], "", [(900, 700), (900, 700)]);
+        var lote = new LoteAprovacao([a, b]);
+        a.Folhas[0].TemCarimbo = true;
+        a.Folhas[1].Escolhidas = [new("Falta posicionar", "")];
+        Assert.Same(a.Folhas[1], lote.Pendencia()!.Value.Folha);
+        a.Folhas[1].Desfazer();
+        Assert.Same(b.Folhas[0], lote.Pendencia()!.Value.Folha);
+        b.Folhas[1].TemCarimbo = true;
+        Assert.Contains("petição", lote.Pendencia()!.Value.Motivo);
+        b.Peticao = "43/2026";
+        Assert.Null(lote.Pendencia());
+        Assert.Equal(1, Assert.Single(b.Marcacoes()).Pagina);
+        Assert.EndsWith("sem carimbo — 1", b.Resumo());
+        byte[] previaA = [1], previaB = [2];
+        var emissao = lote.PrepararEmissao(Path.GetTempPath(), new Dictionary<PranchaAprovacao, byte[]> { [a] = previaA, [b] = previaB });
+        Assert.Same(previaA, emissao.Itens[0].Desenhada);
+        Assert.Same(previaB, emissao.Itens[1].Desenhada);
+        Assert.Equal([0, 1], emissao.Itens.Select(item => item.Pagina));
+    }
+
+    [Fact]
     public void Arraste_move_a_marca_pelo_deslocamento_do_ponteiro()
     {
         var arraste = new ArrasteMarca();

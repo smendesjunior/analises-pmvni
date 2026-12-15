@@ -35,6 +35,7 @@ function simularEstilo(modo, incorporado) {
         testarArranqueOculto(observadores, temporizadores, incorporado);
         testarMenuDeContas(observadores, incorporado);
         testarNomesDeContas(observadores, incorporado);
+        testarProgresso(observadores, incorporado);
     }
     vm.runInNewContext(codigo, contexto);
     assert.equal(folhas.length, incorporado ? 1 : 0);
@@ -51,7 +52,8 @@ function simularEstilo(modo, incorporado) {
         "chrome://messenger/content/aboutMessage.xhtml",
         "chrome://messenger/content/addressbook/aboutAddressBook.xhtml",
         "chrome://messenger/content/preferences/preferences.xhtml",
-        "chrome://messenger/content/messengercompose/messengercompose.xhtml"
+        "chrome://messenger/content/messengercompose/messengercompose.xhtml",
+        "chrome://messenger/content/messengercompose/sendProgress.xhtml"
     ]));
     assert.deepEqual(enderecos(/url-prefix\("([^"]+)"\)/g), new Set([
         "about:preferences", "about:accountsettings",
@@ -60,11 +62,44 @@ function simularEstilo(modo, incorporado) {
         "chrome://messenger/content/am-", "chrome://messenger-newsblog/content/am-"
     ]));
     assert.match(css, /pm-aguardar-faixa/);
+    assert.ok(css.includes(".pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled {"));
+    assert.ok(css.includes('[id="dialog.progress"]::-moz-progress-bar'));
     assert.match(css, /prefers-reduced-motion: reduce/);
     assert.match(css, /forced-colors: active/);
     assert.match(css, /:focus-visible/);
     if (modo === "system") assert.doesNotMatch(css, /color-scheme:/);
     else assert.ok(css.includes("color-scheme: " + modo + " !important"));
+}
+
+// O mesmo diálogo é usado para enviar e salvar. Só acrescentar o título da operação,
+// sem copiar o assunto nem substituir o progresso ou os comandos nativos.
+function testarProgresso(observadores, incorporado) {
+    for (const salvar of [false, true]) {
+        const janela = new EventTarget();
+        janela.itsASaveOperation = salvar;
+        janela.gBundle = { GetStringFromName: chave => ({titleSaveMsg: "Salvando", titleSendMsg: "Enviando"})[chave] };
+        janela.sizeToContent = () => {};
+        const titulos = [], atributos = {};
+        const estilos = [];
+        const dialogo = { prepend: titulo => titulos.push(titulo), shadowRoot: { append: el => estilos.push(el) } };
+        const barra = { setAttribute: (nome, valor) => atributos[nome] = valor };
+        const doc = janela.document = {
+            documentURI: "chrome://messenger/content/messengercompose/sendProgress.xhtml",
+            defaultView: janela, title: "Mensagem - Assunto privado",
+            createElementNS: (_, tipo) => ({ tipo }),
+            getElementById: id => ({sendProgress: dialogo, "dialog.progress": barra})[id]
+        };
+        for (const observar of observadores) observar(doc);
+        janela.dispatchEvent(new Event("load"));
+        assert.equal(titulos.length, incorporado ? 1 : 0);
+        assert.equal(estilos.length, incorporado ? 1 : 0);
+        if (!incorporado) continue;
+        assert.ok(estilos[0].textContent.includes('button[dlgtype="cancel"]'));
+        assert.equal(titulos[0].textContent, salvar ? "Salvando" : "Enviando");
+        assert.ok(titulos[0].id);
+        assert.equal(atributos["aria-labelledby"], titulos[0].id);
+        assert.equal(doc.title, "Mensagem - Assunto privado");
+    }
 }
 
 // O Editor aguarda a extensão de correio antes de exibir a janela. Simula a espera circular

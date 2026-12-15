@@ -33,6 +33,15 @@ test('Git inclui origem e destino de renomeação, índice, edição e arquivo n
     assert.equal(diferencas(pasta).soVersao,false);
 });
 
+test('o emissor confere marcas, navegação entre PDFs e encerramento na janela do executável', () => {
+    for (const arquivo of ['App/Despachos/JanelaAprovacao.cs', 'App/Logica/LoteAprovacao.cs',
+            'App/MainWindow.Aprovacao.cs', 'Revisao/Despachos/CarimboAprovado.cs', 'Revisao/Despachos/ObservacaoPrancha.cs']) {
+        const p = plano('src/Pmvni.' + arquivo);
+        assert.ok(p.janelas.includes('aprovacao'), arquivo);
+    }
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('aprovacao'));
+});
+
 test('só versão, documentação e notas não acionam cenários funcionais', () => {
     const p = planejar(c,{base,arquivos:['Directory.Build.props','CHANGELOG.md','README.md'],soVersao:true});
     assert.deepEqual([p.dotnet,p.node,p.python,p.cenarios],[[],[],[],['abertura']]);

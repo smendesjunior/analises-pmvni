@@ -183,11 +183,21 @@
 
   // Acrescente somente o sufixo. Reescrever todo o compositor perde menções,
   // formatação e trechos legítimos que coincidam com o modelo da assinatura.
-  async function appendSignature(composer, suffix) {
+  async function appendSignature(composer, suffix, current, lexical) {
     composer.focus();
     placeCaretAtEnd(composer);
-    if (!document.execCommand("insertText", false, suffix)) return false;
-    dispatchComposerInput(composer, suffix);
+    // O Lexical desfaz a inserção de parágrafos feita por execCommand. Atualize
+    // a seleção do modelo antes da colagem local, sem tocar na área de transferência.
+    if (lexical) document.dispatchEvent(new Event("selectionchange"));
+    if (!current() || document.activeElement !== composer) return false;
+    if (lexical) {
+      const data = new DataTransfer();
+      data.setData("text/plain", suffix);
+      composer.dispatchEvent(new ClipboardEvent("paste", {bubbles:true, cancelable:true, clipboardData:data}));
+    } else {
+      if (!document.execCommand("insertText", false, suffix)) return false;
+      dispatchComposerInput(composer, suffix);
+    }
     await sleep(140);
     return true;
   }
@@ -759,22 +769,30 @@
     sendingNow = true;
     try {
       const conversation = await resolveConversationIdentity();
-      if (!target.current() || getTextPreserveBreaks(composer) !== before) return changed();
+      const originalCurrent = () => target.current() && getTextPreserveBreaks(composer) === before;
+      if (!originalCurrent()) return changed();
 
       // Um atalho exato é enviado como está. Em uma nova tentativa após falha,
       // reconheça apenas a assinatura completa em linha própria no fim.
       const useSignature = !isExactShortcutMessage(rawOriginal) && shouldUseSignatureForConversation(conversation);
       const sig = formatSignature();
-      const original = normalizeText(before);
+      const lexical = composer.matches('[data-lexical-editor="true"]') ||
+        !!composer.querySelector('[data-lexical-text="true"]');
+      // No Lexical, innerText duplica as quebras entre parágrafos. Para
+      // reconhecer o sufixo, compare as linhas do editor antes e depois.
+      const original = normalizeText(lexical ? rawOriginal : before);
       if (useSignature && original !== sig && !original.endsWith("\n" + sig)) {
         const suffix = signatureSeparator() + sig;
-        if (!await appendSignature(composer, suffix)) {
+        const inserted = await appendSignature(composer, suffix, originalCurrent, lexical);
+        if (!target.current()) return changed();
+        if (getTextPreserveBreaks(composer) === before) {
           toast("Não consegui inserir a assinatura. Confira a mensagem antes de enviar.", "error");
           return;
         }
-        // Parágrafos do WhatsApp podem inserir uma linha extra antes do sufixo.
-        const after = getText(composer);
-        if (!target.current() || !after.endsWith("\n" + sig) ||
+        // Confira também o texto visível original, independentemente do DOM.
+        const visibleText = getText(composer);
+        const after = lexical ? normalizeText(composerDomLayoutText(composer)) : visibleText;
+        if (!inserted || !visibleText.startsWith(normalizeText(before) + "\n") || !after.endsWith("\n" + sig) ||
             normalizeText(after.slice(0, -sig.length)) !== original) return changed();
       }
       const prepared = getTextPreserveBreaks(composer);

@@ -23,16 +23,17 @@ const executar = (alvo, acao, x = 0.5) => alvo.evaluate("(" + ponte + ")(" + JSO
 const quadro = p => p.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true)))));
 
 // Somente DOM sintético e memória local. O roteador responde até à navegação inicial sem sair do processo.
-async function montar(p) {
+async function montar(p, opcoes={}) {
     await p.addStyleTag({ content: ler("RXAssistente/content.css") });
-    await p.evaluate(css => {
+    await p.evaluate(({css,opcoes}) => {
         const folha = new CSSStyleSheet();
         folha.replaceSync(css);
         document.adoptedStyleSheets = [folha];
         const local = { enabled: true, activeAttendantId: "a", signatureStateSchema: "contact-label-v1" };
         const sync = {
             rxSyncInitialized: true, attendants: [{id:"a",name:"Teste A"},{id:"b",name:"Teste B"}],
-            shortcuts: Array.from({length:20},(_,i) => ({label:"Opção "+i,text:"Não inserir"}))
+            shortcuts: Array.from({length:20},(_,i) => ({label:"Opção "+i,text:"Não inserir"})),
+            ...opcoes
         };
         window.avisos = [];
         window.acoes = [];
@@ -49,7 +50,7 @@ async function montar(p) {
         document.addEventListener("pointerdown", e => {
             if (e.target.closest("#rxwa-toolbar")) acoes.push("guardar");
         }, true);
-    },ler("tema-whatsapp.css"));
+    },{css:ler("tema-whatsapp.css"),opcoes});
     // Mesmo código do RX incluído no Editor, sem carregar extensão, serviço em segundo plano ou conta.
     await p.evaluate(ler("RXAssistente/content.js"));
     await p.waitForSelector('#rxwa-toolbar[data-active="true"]', {state:"attached"});
@@ -187,9 +188,9 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         assert.deepEqual(await p.evaluate(()=>avisos),Array(3).fill("pmvni-rx-alterado"));
         assert.ok(!(await p.evaluate(()=>acoes)).includes("indevida"));
     });
-    async function prepararConversa(texto) {
+    async function prepararConversa(texto, opcoes) {
         const p=await pagina();
-        await montar(p);
+        await montar(p,opcoes);
         await p.evaluate(texto=>{
             const rodape=document.querySelector("footer");
             const principal=document.createElement("div");
@@ -207,6 +208,79 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         },texto);
         return p;
     }
+    // O editor controlado desfaz mudanças diretas no DOM. A colagem de texto
+    // simples passa pelo modelo e usa a última seleção que ele recebeu.
+    async function conversaControlada(modo) {
+        const p=await prepararConversa("boa tarde",modo==="paragrafos" ?
+            {signatureTemplate:"{atendente}\nSetor de teste"} : {});
+        await p.evaluate(modo=>{
+            const campo=document.querySelector("[contenteditable]");
+            campo.dataset.lexicalEditor="true";
+            campo.innerHTML='<p dir="auto"><span data-lexical-text="true">boa tarde</span></p>';
+            let modelo=campo.innerHTML;
+            let noFim=false;
+            window.colagens=[];
+            document.addEventListener("selectionchange",()=>{
+                const s=getSelection();
+                noFim=s.isCollapsed && s.anchorNode===campo &&
+                    s.anchorOffset===campo.childNodes.length;
+            });
+            campo.addEventListener("input",()=>{ campo.innerHTML=modelo; });
+            campo.addEventListener("paste",e=>{
+                e.preventDefault();
+                const texto=e.clipboardData.getData("text/plain");
+                colagens.push(texto);
+                if(modo==="recusar" || !noFim) return;
+                let paragrafo=campo.querySelector("p");
+                texto.split("\n").forEach((linha,i)=>{
+                    if(i && modo==="paragrafos"){
+                        paragrafo=document.createElement("p");
+                        campo.append(paragrafo);
+                    } else if(i) paragrafo.append(document.createElement("br"));
+                    if(linha) paragrafo.append(linha);
+                });
+                modelo=campo.innerHTML;
+                if(modo==="editar") campo.querySelector("span").textContent="boa noite";
+                if(modo==="trocar") document.querySelector("header span").title="Beta";
+            });
+            campo.focus();
+            getSelection().collapse(campo.querySelector("span").firstChild,0);
+        },modo);
+        return p;
+    }
+    await t.test("insere só a assinatura no fim do editor controlado, pelo Enter e pelo botão",async()=>{
+        for(const usarBotao of [false,true]){
+            const p=await conversaControlada("aceitar");
+            if(usarBotao) await p.locator("footer button").click();
+            else await p.locator("[contenteditable]").press("Enter");
+            await p.waitForFunction(()=>cliques.length || document.querySelector("#rxwa-toast[data-kind=error]"));
+            assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\nAtendimento: Teste A |"]]);
+            assert.deepEqual(await p.evaluate(()=>colagens),["\nAtendimento: Teste A |"]);
+            assert.equal(await p.locator("#rxwa-toast").count(),0);
+            await p.close();
+        }
+    });
+    await t.test("reconhece a assinatura de várias linhas quando a colagem cria parágrafos",async()=>{
+        const p=await conversaControlada("paragrafos");
+        await p.locator("[contenteditable]").press("Enter");
+        await p.waitForFunction(()=>cliques.length || document.querySelector("#rxwa-toast[data-kind=error]"));
+        assert.deepEqual(await p.evaluate(()=>cliques),[["Alfa","boa tarde\n\nTeste A\n\nSetor de teste"]]);
+        assert.deepEqual(await p.evaluate(()=>colagens),["\nTeste A\nSetor de teste"]);
+        await p.close();
+    });
+    await t.test("distingue a recusa da assinatura de alteração real no rascunho ou no destinatário",async()=>{
+        for(const modo of ["recusar","editar","trocar"]){
+            const p=await conversaControlada(modo);
+            await p.locator("[contenteditable]").press("Enter");
+            await p.waitForFunction(()=>cliques.length || document.querySelector("#rxwa-toast[data-kind=error]"));
+            assert.deepEqual(await p.evaluate(()=>cliques),[]);
+            assert.match(await p.locator("#rxwa-toast").innerText(),
+                modo==="recusar" ? /inserir a assinatura/ : /conversa ou a mensagem mudou/);
+            assert.equal(await p.locator("[contenteditable] span").innerText(),modo==="editar"?"boa noite":"boa tarde");
+            assert.equal(await p.evaluate(()=>colagens.length),1);
+            await p.close();
+        }
+    });
     await t.test("conserva a citação da assinatura no corpo da mensagem e assina só no fim",async()=>{
         const texto="Digite Atendimento: Teste A | Prefeitura para buscar.";
         const p=await prepararConversa(texto);

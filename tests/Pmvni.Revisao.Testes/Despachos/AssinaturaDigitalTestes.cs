@@ -426,6 +426,70 @@ public sealed class AssinaturaDigitalTestes
     }
 
     [Fact]
+    public void Lote_de_pranchas_mantem_cada_marca_na_sua_folha_e_assina_uma_vez()
+    {
+        using var pasta = Ambiente.PastaDeTeste("lote-pranchas");
+        using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
+        using var original = PdfReader.Open(new MemoryStream(AssinaturaFicticia.Pdf(4, comLinha: false).Bytes), PdfDocumentOpenMode.Modify);
+        original.Pages[1].Rotate = 90;
+        original.Pages[1].CropBox = new PdfRectangle(new XRect(15, 25, 500, 700));
+        using var memoria = new MemoryStream();
+        original.Save(memoria);
+        var bytes = memoria.ToArray();
+        var hash = SHA256.HashData(bytes);
+        var desenhada = CarimboAprovado.DesenharLote(bytes, [
+            // O bloco vai até o pé da folha, mas só as primeiras linhas estão ocupadas.
+            new(0, true, 20, 380, new XRect(20, 220, 320, 600), [new("NotaA", "")]),
+            // Só cabe com a rotação e o tamanho escolhido nesta folha.
+            new(1, true, 560, 15, new XRect(80, 210, 250, 180), [new("NotaB", "")], 108),
+            new(3, false, 0, 0, new XRect(80, 160, 200, 160), [new("NotaD", "")])
+        ], "LOTE-42", c, Quando);
+        Assert.Equal(hash, SHA256.HashData(bytes));
+        var assinada = CarimboAprovado.Assinar(desenhada, 1, c, Quando).Pdf;
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(assinada);
+        Assert.Equal(4, pdf.NumberOfPages);
+        foreach (var pagina in pdf.GetPages())
+        {
+            Assert.Equal(pagina.Number <= 2 ? 1 : 0, Regex.Matches(pagina.Text, "LOTE-42").Count);
+            var notas = pagina.GetWords().Where(p => p.Text.StartsWith("Nota", StringComparison.Ordinal)).ToArray();
+            if (pagina.Number == 3) Assert.Empty(notas);
+            else Assert.Equal("Nota" + "ABCD"[pagina.Number - 1], Assert.Single(notas).Text);
+        }
+        Assert.Single(Regex.Matches(Encoding.Latin1.GetString(assinada), "/ByteRange"));
+        var (conteudo, der, _) = AssinaturaFicticia.Extrair(assinada);
+        var cms = new SignedCms(new ContentInfo(conteudo), detached: true);
+        cms.Decode(der);
+        cms.CheckSignature(verifySignatureOnly: true);
+        Assert.Throws<ArgumentException>(() => CarimboAprovado.DesenharLote(assinada, [new(0, true, 30, 40, null, [])], "LOTE-42", c, Quando));
+    }
+
+    [Fact]
+    public void Lote_de_pranchas_indica_a_folha_com_pendencia_e_permite_corrigir()
+    {
+        using var pasta = Ambiente.PastaDeTeste("lote-pendencias");
+        using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
+        var original = AssinaturaFicticia.Pdf(2, comLinha: false).Bytes;
+        var primeira = new MarcacaoAprovacao(0, true, 20, 20, null, []);
+        var segunda = new MarcacaoAprovacao(1, true, 20, 20, new XRect(20, 210, 250, 200), [new("Nota", "")]);
+        byte[] Desenhar(params MarcacaoAprovacao[] marcas) => CarimboAprovado.DesenharLote(original, marcas, "LOTE-42", c, Quando);
+        void Falha(MarcacaoAprovacao invalida, string trecho)
+        {
+            var erro = Assert.Throws<MarcacaoInvalidaException>(() => Desenhar(primeira, invalida));
+            Assert.Equal(invalida.Pagina, erro.Pagina);
+            Assert.Contains(trecho, erro.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        Falha(segunda with { Bloco = new XRect(180, 160, 250, 200) }, "sobrep");
+        Falha(segunda with { Bloco = new XRect(20, 210, 250, 8) }, "altura");
+        Falha(segunda with { X = 570 }, "caber");
+        Falha(segunda with { Bloco = null }, "espaço");
+        Falha(segunda with { Pagina = 2 }, "página");
+        Falha(primeira, "repetida");
+        Assert.Throws<ArgumentException>(() => Desenhar());
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(Desenhar(primeira, segunda));
+        Assert.All(pdf.GetPages(), p => Assert.Single(Regex.Matches(p.Text, "LOTE-42")));
+    }
+
+    [Fact]
     public void Assinatura_preserva_as_marcas_de_duas_paginas()
     {
         using var pasta = Ambiente.PastaDeTeste("carimbo-multiplo");

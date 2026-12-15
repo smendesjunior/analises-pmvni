@@ -25,55 +25,24 @@ public sealed partial class MainWindow
             return;
         }
         var agora = AgoraDaAssinatura();
-        var revisadas = new List<(string Caminho, byte[] Desenhada, int Pagina, int Quantidade, string Peticao)>();
+        var entradas = new List<PranchaAprovacao>();
         foreach (var caminho in arquivos)
         {
-            var nome = Path.GetFileName(caminho);
-            var peticao = PeticaoDaPrancha.Identificar(caminho);
             var original = await File.ReadAllBytesAsync(caminho);
-            var desenhada = await Task.Run(() => CertificacaoPrancha.AplicarRodapeInstitucional(original, agora));
-            int quantidade = 0, pagina;
-            do
+            entradas.Add(await Task.Run(() =>
             {
-                var marca = await JanelaAprovacao.SelecionarAsync(desenhada, nome, TemaAtual);
-                if (marca is null) return;
-                if (peticao is null)
-                {
-                    peticao = await Perguntas.Atual.PedirTextoAsync("Petição da prancha", $"Número da petição de {nome}", "");
-                    if (string.IsNullOrWhiteSpace(peticao)) return;
-                    peticao = peticao.Trim();
-                }
-                pagina = marca.Pagina;
-                desenhada = await Task.Run(() => CarimboAprovado.Desenhar(desenhada, pagina, marca.X, marca.Y, peticao,
-                    signatario, agora, marca.Observacoes, marca.Bloco, marca.TemCarimbo, ajustes.MostrarCertificadoCarimbo,
-                    pessoal ? ajustes.ProfissionalMatricula : null, marca.LarguraCarimbo));
-                quantidade++;
-                var escolha = await JanelaAprovacao.RevisarAsync(desenhada, nome, pagina, TemaAtual);
-                if (escolha is null) return;
-                if (escolha == false) break;
-            } while (true);
-            revisadas.Add((caminho, desenhada, pagina, quantidade, peticao));
+                var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(original, agora);
+                return new PranchaAprovacao(caminho, baseComRodape, PeticaoDaPrancha.Identificar(caminho) ?? "",
+                    CarimboAprovado.DimensoesVisiveis(baseComRodape));
+            }));
         }
-        var pasta = await Perguntas.Atual.EscolherPastaAsync();
-        if (pasta is null) return;
-        var marcacoes = new List<(string Nome, string Destino, byte[] Desenhada, int Pagina, int Quantidade, string Peticao, bool Substituir)>();
-        var origens = arquivos.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var destinos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        const string sufixo = " - APROVADO - PARA COASSINATURA.PDF";
-        foreach (var revisada in revisadas)
-        {
-            var nome = Path.GetFileNameWithoutExtension(revisada.Caminho);
-            var destino = Path.GetFullPath(Path.Combine(pasta, nome.ToUpperInvariant() + sufixo));
-            if (origens.Contains(destino) || !destinos.Add(destino))
-                throw new IOException("Dois arquivos da seleção têm o mesmo destino. Escolha arquivos com nomes distintos.");
-            var substituir = File.Exists(destino);
-            if (substituir && !await Perguntas.Atual.ConfirmarAsync("Substituir a cópia aprovada?", destino, "Substituir", "Cancelar")) return;
-            marcacoes.Add((nome, destino, revisada.Desenhada, revisada.Pagina, revisada.Quantidade, revisada.Peticao, substituir));
-        }
-        var resumo = string.Join(Environment.NewLine, marcacoes.Select(i => $"{i.Nome} · petição {i.Peticao} · {i.Quantidade} marcação(ões)"));
-        if (!await Perguntas.Atual.ConfirmarAsync("Emitir as pranchas aprovadas?",
-            $"{pasta}\n\n{resumo}\n\nPrimeira assinatura: {signatario.Info.Titular}. O PDF ficará disponível para coassinatura.",
-            "Emitir", "Cancelar", false)) return;
+        var mostrarCertificado = ajustes.MostrarCertificadoCarimbo;
+        var matricula = pessoal ? ajustes.ProfissionalMatricula : null;
+        var emissao = await JanelaAprovacao.SelecionarAsync(new LoteAprovacao(entradas), TemaAtual, signatario.Info.Titular,
+            (arquivo, marcas) => CarimboAprovado.DesenharLote(arquivo.Original, marcas, arquivo.Peticao.Trim(),
+                signatario, agora, mostrarCertificado, matricula));
+        if (emissao is null) return;
+        var (pasta, marcacoes) = emissao;
         int emitidas = 0;
         var preparadas = new List<(string Temporario, string Destino, bool Substituir)>();
         try

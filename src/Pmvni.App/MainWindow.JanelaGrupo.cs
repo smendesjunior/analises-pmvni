@@ -836,9 +836,7 @@ public sealed partial class MainWindow
                 linha.AoDigitar += (c, texto) =>
                 {
                     if (grupoNaJanela != id || !camposNoPainel.TryGetValue(c, out var atual) || atual.Linha != linha) return;
-                    pendentes.Digitado(c, texto, linha.Caixa.Tag as string ?? "");
-                    linha.DefinirPendente(pendentes.Pendente(c));
-                    AtualizarRodapeDaJanela();
+                    RegistrarDigitacaoDaJanela(c, texto, linha.Caixa.Tag as string ?? "");
                 };
                 linha.AoValidar += (c, texto) => ValidarCampoDaJanelaAsync(id, c, texto, linha);
                 linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(c, linha, antes => PedirTextoDaIaAsync(id, c, pedido, antes));
@@ -872,6 +870,26 @@ public sealed partial class MainWindow
             linha.MostrarOriginal(mostrarOriginal ? original(campo) : null);
         }
         AtualizarRodapeDaJanela();
+    }
+
+    // TextChanging também ocorre durante o layout do WinUI. Guardar o texto já, para Enter e
+    // fechamento imediatos, e alterar os outros controles só depois que o evento terminar.
+    void RegistrarDigitacaoDaJanela(string campo, string texto, string gravado)
+    {
+        var antes = pendentes.Pendente(campo);
+        pendentes.Digitado(campo, texto, gravado);
+        if (antes == pendentes.Pendente(campo)) return;
+        var versao = versaoJanelaGrupo;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (fechada || versao != versaoJanelaGrupo || !JanelaGrupoAberta) return;
+            // O usuário pode já ter validado, revertido ou retomado a edição.
+            if (camposNoPainel.TryGetValue(campo, out var atual))
+                atual.Linha.DefinirPendente(pendentes.Pendente(campo));
+            else if (grupoNaJanela == Capa && LinhaDoCampoDaCapa(campo) is not null)
+                AtualizarMarcasDaCapa();
+            AtualizarRodapeDaJanela();
+        });
     }
 
     /// <summary>O rodapé da janela: quantas edições esperam o ✓.</summary>

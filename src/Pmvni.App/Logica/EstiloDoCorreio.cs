@@ -26,6 +26,50 @@ internal static class EstiloDoCorreio
                 }, 1500);
               }, { once: true });
             }, "document-element-inserted");
+            // A janela nativa serve para envio e para gravação. Conservar os ouvintes de
+            // progresso, a porcentagem e o cancelamento do Thunderbird nas duas operações.
+            Services.obs.addObserver(doc => {
+              if (doc.documentURI !== "chrome://messenger/content/messengercompose/sendProgress.xhtml") return;
+              const janela = doc.defaultView;
+              janela.addEventListener("load", () => {
+                const dialogo = doc.getElementById("sendProgress");
+                const barra = doc.getElementById("dialog.progress");
+                if (!dialogo || !barra || !janela.gBundle || doc.getElementById("pm-operacao")) return;
+                const titulo = doc.createElementNS("http://www.w3.org/1999/xhtml", "h1");
+                titulo.id = "pm-operacao";
+                titulo.textContent = janela.gBundle.GetStringFromName(janela.itsASaveOperation ? "titleSaveMsg" : "titleSendMsg");
+                dialogo.prepend(titulo);
+                barra.setAttribute("aria-labelledby", titulo.id);
+                // O rodapé do diálogo XUL fica dentro de uma raiz de sombra, fora da folha de usuário.
+                if (dialogo.shadowRoot) {
+                  const estilo = doc.createElementNS("http://www.w3.org/1999/xhtml", "style");
+                  estilo.textContent = `
+                    [part="content-box"] {
+                      padding: 20px 24px 16px !important;
+                      background: var(--pm-papel) !important;
+                      border-bottom: 1px solid var(--pm-traco) !important;
+                    }
+                    .dialog-button-box { padding: 14px 24px !important; margin: 0 !important; }
+                    button[dlgtype="cancel"] {
+                      appearance: none !important;
+                      min-inline-size: 104px !important;
+                      min-block-size: 32px !important;
+                      margin: 0 !important;
+                      padding: 4px 14px !important;
+                      font: 400 max(14px, 1rem)/1.35 var(--pm-font) !important;
+                      background: var(--pm-papel) !important;
+                      color: var(--pm-tinta) !important;
+                      border: 1px solid light-dark(#c7c7c7, #666) !important;
+                      border-radius: 4px !important;
+                    }
+                    button[dlgtype="cancel"]:hover { background: light-dark(#ededed, #393939) !important; }
+                    button[dlgtype="cancel"]:focus-visible { outline: 2px solid var(--pm-verde) !important; outline-offset: 2px !important; }
+                  `;
+                  dialogo.shadowRoot.append(estilo);
+                }
+                janela.sizeToContent();
+              }, { once: true });
+            }, "document-element-inserted");
             const inicial = env.get("PMVNI_EDITOR_THEME");
         """ + EstiloPaginasDoCorreio.EnderecosDasContas + EstiloPaginasDoCorreio.MenuDeContas + EstiloPaginasDoCorreio.Legendas + """
             const cssDoTema = tema => `
@@ -111,8 +155,8 @@ internal static class EstiloDoCorreio
                 .pm-conv-head { gap: var(--pm-gap) !important; flex-wrap: wrap; }
                 .pm-conv-head .pm-conv-titles { flex-basis: min(12rem, 100%) !important; }
                 .pm-conv-subject { font-size: clamp(1.125rem, 4vw, 1.375rem) !important; font-weight: 600 !important; }
-                :is(#fc-project-filters button, .fc-owner-strip button, .pm-conv-reply, .pm-conv-send,
-                    .pm-conv-back, .pm-att-save-all, .pm-earlier-original, .pm-sig-toggle) {
+                :is(#fc-project-filters button, .fc-owner-strip button, .pm-conv-send,
+                    .pm-att-save-all, .pm-earlier-original, .pm-sig-toggle) {
                   box-sizing: border-box !important;
                   min-block-size: var(--pm-ui-control) !important;
                   border-radius: var(--pm-ui-radius) !important;
@@ -123,7 +167,7 @@ internal static class EstiloDoCorreio
                   gap: 6px !important;
                   padding-block: 3px !important;
                 }
-                :is(.pm-conv-reply, .pm-conv-send, .pm-att-save-all) { padding-inline: var(--pm-inset) !important; }
+                :is(.pm-conv-send, .pm-att-save-all) { padding-inline: var(--pm-inset) !important; }
                 :is(#fc-project-owner, #fc-project-sort, #fc-project-filter-more, .pm-conv-reply, .pm-conv-sort,
                     .pm-conv-attach, .pm-att-head strong)::before, .pm-conv-send::after {
                   inline-size: var(--pm-ui-icon) !important;
@@ -156,18 +200,18 @@ internal static class EstiloDoCorreio
                     box-shadow: inset 3px 0 var(--pm-focus) !important;
                   }
                   #fc-project-filters [role="tab"][aria-selected="true"],
-                  :is(.pm-conv-reply, .pm-conv-send, .pm-att-save-all):not(:disabled) {
+                  :is(.pm-conv-send, .pm-att-save-all):not(:disabled) {
                     background: var(--pm-tonal) !important;
                     color: var(--pm-on-tonal) !important;
                     border: 1px solid var(--pm-line) !important;
                   }
-                  #fc-project-filters [role="tab"][aria-selected="true"] { font-weight: 600 !important; }
-                  :is(#fc-project-filters button, .pm-conv-back, .pm-sig-toggle, .pm-earlier-original):enabled:hover {
+                  :is(#fc-project-filters button, .pm-sig-toggle, .pm-earlier-original):enabled:hover {
                     background-color: var(--pm-selected) !important;
                   }
-                  :is(.pm-conv-reply, .pm-conv-send, .pm-att-save-all):enabled:hover {
+                  :is(.pm-conv-send, .pm-att-save-all):enabled:hover {
                     background-color: var(--pm-hover) !important;
                   }
+                  #fc-project-filters [role="tab"][aria-selected="true"] { font-weight: 600 !important; }
                 }
                 @media (forced-colors: active) { :root { --pm-focus: Highlight; } }
                 :is(#fc-project-filters button, .fc-owner-strip button, button.fc-file-chip, .pm-conv-head button,
@@ -187,6 +231,92 @@ internal static class EstiloDoCorreio
                       #pm-conversation-reply, #attachmentView, #pm-msg-earlier, #pm-msg-signature) button {
                     transition: none !important;
                     animation: none !important;
+                  }
+                }
+              }
+              /* O complemento registra a folha da conversa sem camada. Mantenha a mesma
+                 prioridade e restrinja os seletores ao cabeçalho da conversa. */
+              #pm-conversation-thread .pm-conv-head :is(.pm-conv-back, .pm-conv-reply) {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                box-sizing: border-box !important;
+                min-block-size: max(36px, var(--pm-ui-control)) !important;
+                margin: 0 !important;
+                padding: 6px 14px !important;
+                border-radius: 6px !important;
+                font: 600 max(14px, .875rem)/1.3 var(--pm-ui-font) !important;
+                max-inline-size: 100% !important;
+                overflow-wrap: anywhere !important;
+                white-space: normal !important;
+              }
+              @media (forced-colors: none) {
+                #pm-conversation-thread .pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled {
+                  background: light-dark(#1e7a46, #8ed4ab) !important;
+                  color: light-dark(white, #0c2b1a) !important;
+                  border: 1px solid transparent !important;
+                }
+                #pm-conversation-thread .pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled:hover {
+                  background-color: light-dark(#17603a, #a5e2bd) !important;
+                }
+                #pm-conversation-thread .pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled:active {
+                  background-color: light-dark(#11522e, #77bf94) !important;
+                }
+                :root[pm-thread-cards] #pm-conversation-thread .pm-conv-head :is(.pm-conv-back, .pm-conv-reply):focus-visible {
+                  outline: 2px solid light-dark(white, #0c2b1a) !important;
+                  outline-offset: -4px !important;
+                }
+              }
+            }
+
+            @-moz-document url("chrome://messenger/content/messengercompose/sendProgress.xhtml") {
+              :root {
+                ${tema}
+                --pm-font: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+                --pm-papel: light-dark(#fff, #292929);
+                --pm-tinta: light-dark(#1b1b1b, #f5f5f5);
+                --pm-traco: light-dark(#dedede, #494949);
+                --pm-verde: light-dark(#1e7a46, #8ed4ab);
+                min-inline-size: 28rem !important;
+                min-block-size: 0 !important;
+              }
+              :root, body, #sendProgress {
+                margin: 0 !important;
+                padding: 0 !important;
+                font: 400 max(14px, 1rem)/1.45 var(--pm-font) !important;
+                color: var(--pm-tinta) !important;
+                background: light-dark(#f7f7f7, #202020) !important;
+              }
+              #pm-operacao {
+                font: 600 max(20px, 1.25rem)/1.35 var(--pm-font) !important;
+                margin: 0 0 8px !important;
+              }
+              #pm-operacao + hbox > vbox:first-child { display: none !important; }
+              #sendProgress label { margin: 0 !important; font: inherit !important; color: inherit !important; }
+              /* O primeiro status pode chegar depois de a janela medir o conteúdo. */
+              [id="dialog.status"] { min-block-size: 1.45em !important; }
+              #sendProgress .thin-separator { margin: 12px 0 0 !important; min-block-size: 1.45em; }
+              [id="dialog.progressText"]:not([value=""]) { padding-inline-start: 12px; font-variant-numeric: tabular-nums; }
+              [id="dialog.progress"] { accent-color: var(--pm-verde) !important; }
+              @media (forced-colors: none) {
+                [id="dialog.progress"] {
+                  appearance: none !important;
+                  block-size: 5px !important;
+                  margin: 0 !important;
+                  background: var(--pm-traco) !important;
+                  border: 0 !important;
+                  border-radius: 4px !important;
+                  overflow: hidden !important;
+                }
+                [id="dialog.progress"]::-moz-progress-bar {
+                  background: var(--pm-verde) !important;
+                  border-radius: inherit !important;
+                }
+                [id="dialog.progress"]:indeterminate::-moz-progress-bar { width: 35% !important; }
+                @media (prefers-reduced-motion: no-preference) {
+                  @keyframes pm-enviando { to { transform: translateX(185%); } }
+                  [id="dialog.progress"]:indeterminate::-moz-progress-bar {
+                    animation: pm-enviando 1.3s ease-in-out infinite alternate !important;
                   }
                 }
               }

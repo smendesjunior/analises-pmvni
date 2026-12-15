@@ -279,9 +279,7 @@ public sealed partial class MainWindow
     void RegistrarNaCapa(string campo, string texto)
     {
         if (atualizandoPropriedades || grupoNaJanela != Capa || sessao?.Revisao.Projeto is not { } p) return;
-        pendentes.Digitado(campo, texto, TabelasRevisao.TextoEfetivo(p, Capa, campo) ?? "");
-        AtualizarMarcasDaCapa();
-        AtualizarRodapeDaJanela();
+        RegistrarDigitacaoDaJanela(campo, texto, TabelasRevisao.TextoEfetivo(p, Capa, campo) ?? "");
     }
 
     void AtualizarMarcasDaCapa()
