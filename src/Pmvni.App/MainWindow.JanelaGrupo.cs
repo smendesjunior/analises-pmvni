@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         try { AtualizarPropriedades(); }
         finally { abrindoJanela = false; }
         PosicionarJanelaGrupo();
+        AgendarCoresDaFolha();
         if (campoEmFoco is not null && camposNoPainel.ContainsKey(campoEmFoco))
         {
             var versao = versaoJanelaGrupo;
@@ -446,6 +447,55 @@ public sealed partial class MainWindow
         var y = Math.Clamp(p.Y, 0, Math.Max(0, area.ActualHeight - Math.Min(R.JanelaGrupo.ActualHeight, R.JanelaGrupo.MaxHeight)));
         Microsoft.UI.Xaml.Controls.Canvas.SetLeft(R.JanelaGrupo, x);
         Microsoft.UI.Xaml.Controls.Canvas.SetTop(R.JanelaGrupo, y);
+        // Durante o arraste basta mover a mesma amostra, sem consultar o WebView.
+        Canvas.SetLeft(R.CoresDaFolha, -x);
+        Canvas.SetTop(R.CoresDaFolha, -y);
+    }
+
+    // A camada do WebView2 não aparece no fundo que o pincel XAML desfoca.
+    // Amostrar só após o movimento da folha assentar e descartar o resultado ao mudar de sessão.
+    readonly DispatcherTimer esperaCores = new() { Interval = TimeSpan.FromMilliseconds(110) };
+    bool amostrandoCores;
+
+    void AgendarCoresDaFolha()
+    {
+        if (fechada || !JanelaGrupoAberta || !NaTelaDasFolhas) return;
+        esperaCores.Stop();
+        esperaCores.Start();
+    }
+
+    async void AmostrarCoresDaFolha(object? sender, object e)
+    {
+        if (amostrandoCores) return;
+        esperaCores.Stop();
+        var navegador = R.Navegador;
+        var origem = sessao;
+        var versao = versaoJanelaGrupo;
+        if (fechada || origem is null || !JanelaGrupoAberta || !NaTelaDasFolhas ||
+            navegador.CoreWebView2 is not { } web || navegador.ActualWidth < 1 || navegador.ActualHeight < 1 ||
+            R.CoresDaFolha.XamlRoot is null || !Movimento.TransparenciaPermitida) return;
+        amostrandoCores = true;
+        try
+        {
+            using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Jpeg, fluxo);
+            fluxo.Seek(0);
+            var cores = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+            {
+                DecodePixelWidth = Math.Clamp((int)(navegador.ActualWidth / 16), 1, 160)
+            };
+            await cores.SetSourceAsync(fluxo);
+            if (fechada || origem != sessao || versao != versaoJanelaGrupo || !JanelaGrupoAberta || esperaCores.IsEnabled) return;
+            R.CoresDaFolha.Width = navegador.ActualWidth;
+            R.CoresDaFolha.Height = navegador.ActualHeight;
+            R.CoresDaFolha.Source = cores;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException)
+        {
+            // Durante a navegação o WebView pode estar sem quadro. O acrílico nativo continua disponível.
+            if (!fechada && versao == versaoJanelaGrupo) R.CoresDaFolha.Source = null;
+        }
+        finally { amostrandoCores = false; }
     }
 
     /// <summary>Arrastar pelo cabeçalho move a janela (os botões do cabeçalho continuam clicáveis).</summary>
@@ -456,7 +506,22 @@ public sealed partial class MainWindow
             posicaoJanelaGrupo = p;
             PosicionarJanelaGrupo();
         });
-        R.AreaCentral.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
+        esperaCores.Tick += AmostrarCoresDaFolha;
+        Closed += (_, _) => esperaCores.Stop();
+        R.JanelaGrupo.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
+        {
+            if (JanelaGrupoAberta) return;
+            esperaCores.Stop();
+            R.CoresDaFolha.Source = null;
+        });
+        R.Navegador.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => AgendarCoresDaFolha()), true);
+        R.Navegador.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => AgendarCoresDaFolha()), true);
+        R.AreaCentral.SizeChanged += (_, _) =>
+        {
+            if (!JanelaGrupoAberta) return;
+            PosicionarJanelaGrupo();
+            AgendarCoresDaFolha();
+        };
         R.JanelaGrupo.SizeChanged += (_, _) =>
         {
             Movimento.CentralizarZoom(R.JanelaGrupo);

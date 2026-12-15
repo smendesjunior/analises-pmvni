@@ -218,6 +218,10 @@
             <!-- Duas alturas para separar a janela da folha, com sombra próxima e sombra difusa. -->
             <Border Grid.RowSpan="3" CornerRadius="28" Translation="0,0,24" Background="Transparent" IsHitTestVisible="False">
               <Border.Shadow><ThemeShadow/></Border.Shadow>
+              <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
+              <Canvas>
+                <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
+              </Canvas>
             </Border>
             <Border Grid.RowSpan="3" CornerRadius="28" Translation="0,0,96" Background="{ThemeResource PmvniAcrilicoFlutuante}"
                     BorderThickness="1" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">

@@ -32,13 +32,11 @@ public sealed partial class Trilho : UserControl
     {
         InitializeComponent();
         Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
-        Movimento.SetPressao(Alternar, true);
         AtualizarAlternador();
-        Alternar.GotFocus += (_, _) =>
-        {
-            if (Alternar.FocusState == FocusState.Keyboard) FundoAlternar.Style = Estilo("PmvniTrilhoFundoFocoStyle");
-        };
-        Alternar.LostFocus += (_, _) => FundoAlternar.Style = null;
+        Alternar.GotFocus += (_, _) => PintarAlternador();
+        Alternar.LostFocus += (_, _) => PintarAlternador();
+        Alternar.PointerEntered += (_, _) => PintarAlternador();
+        Alternar.PointerExited += (_, _) => PintarAlternador();
         Alternar.Click += (_, _) => Expandido = !Expandido;
         // O ponteiro pode atravessar a barra a caminho da página. Só abra depois de uma breve pausa.
         Raiz.PointerEntered += (_, e) => AguardarPrevia(e);
@@ -143,11 +141,19 @@ public sealed partial class Trilho : UserControl
 
     void AtualizarAlternador()
     {
+        IndicadorFixado.Visibility = Expandido ? Visibility.Visible : Visibility.Collapsed;
         var nome = Expandido ? "Desafixar barra lateral" : "Fixar barra lateral";
         AutomationProperties.SetName(Alternar, nome);
         Dicas.Aplicar(Alternar, nome, Expandido
             ? "Recolhe a barra e mostra os nomes ao passar o ponteiro."
             : "Mantém os nomes dos módulos à vista ao lado da página.");
+    }
+
+    void PintarAlternador()
+    {
+        FundoAlternar.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
+        FundoAlternar.Style = Estilo(Alternar.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle" :
+            Alternar.IsPointerOver ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle");
     }
 
     void AjustarBotoes()

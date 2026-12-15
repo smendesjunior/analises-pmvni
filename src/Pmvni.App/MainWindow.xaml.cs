@@ -1907,6 +1907,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         await Task.Delay(TimeSpan.FromMilliseconds(60));
         R.TelaCongelada.Visibility = Visibility.Collapsed;
         R.TelaCongelada.Source = null;
+        AgendarCoresDaFolha();
     }
 
     async Task DescartarHostComposicaoAsync()
@@ -1986,6 +1987,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void AplicarEstadoDaWeb(JsonElement d)
     {
         if (fechada) return;
+        AgendarCoresDaFolha();
         if (d.TryGetProperty("zoom", out var z) && z.ValueKind == JsonValueKind.Number)
         {
             zoom = z.GetDouble();

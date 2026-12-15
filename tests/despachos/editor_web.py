@@ -170,6 +170,8 @@ class DespachoWeb(unittest.TestCase):
 
         self.js("ativo.innerHTML='<div>Antes</div><div><b>Conferir</b> área</div><div>Depois</div>'")
         self.js("getSelection().selectAllChildren(ativo.children[1])")
+        # A página registra a seleção no quadro seguinte, antes de o foco ir para a instrução.
+        self.page.wait_for_function("() => intervalo?.toString() === 'Conferir área'")
         rico = self._resposta_ia("Rever área")
         self.assertEqual(["Nenhuma", "Numerada", "Nenhuma"], [p["lista"] for p in rico])
         self.assertEqual(["Antes", "Rever área", "Depois"], self.js("[...ativo.children].map(e=>e.textContent)"))

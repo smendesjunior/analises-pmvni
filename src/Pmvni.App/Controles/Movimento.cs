@@ -15,6 +15,7 @@ public static class Movimento
     static readonly UISettings Preferencias = new();
     static readonly AccessibilitySettings Acessibilidade = new();
     internal static bool Permitido => !Autoteste.Ativo && Preferencias.AnimationsEnabled && !Acessibilidade.HighContrast;
+    internal static bool TransparenciaPermitida => Preferencias.AdvancedEffectsEnabled && !Acessibilidade.HighContrast;
 
     public static readonly DependencyProperty MenuProperty = DependencyProperty.RegisterAttached(
         "Menu", typeof(bool), typeof(Movimento), new PropertyMetadata(false, (o, e) =>

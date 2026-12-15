@@ -74,16 +74,18 @@
       <!-- A linha de Ajustes não se move quando o botão de fixar passa para o lado dela. -->
       <Grid Grid.Row="1" RowDefinitions="38,36" ColumnDefinitions="*,Auto" Margin="0,6,0,0" XYFocusKeyboardNavigation="Enabled">
         <StackPanel x:Name="Baixo" Grid.Row="1" VerticalAlignment="Center"/>
-        <Button x:Name="Alternar" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" CornerRadius="10"
-                FocusVisualPrimaryThickness="1" FocusVisualPrimaryBrush="{ThemeResource PmvniTrilhoSelecionadoBorda}"
-                FocusVisualSecondaryThickness="0" FocusVisualMargin="0"
-                Padding="0" AutomationProperties.Name="Fixar barra lateral">
-          <Border x:Name="FundoAlternar" Width="36" Height="36" CornerRadius="10" IsHitTestVisible="False">
-            <Border Width="16" Height="14" CornerRadius="3" BorderThickness="1"
-                    BorderBrush="{ThemeResource TextFillColorSecondaryBrush}">
-              <Border Width="1" Margin="4,0,0,0" HorizontalAlignment="Left"
-                      Background="{ThemeResource TextFillColorSecondaryBrush}"/>
-            </Border>
+        <Button x:Name="Alternar" Style="{StaticResource PmvniTrilhoItemStyle}" Width="36" VerticalAlignment="Center"
+                HorizontalAlignment="Center" AutomationProperties.Name="Fixar barra lateral">
+          <Border x:Name="FundoAlternar" Style="{StaticResource PmvniTrilhoFundoInativoStyle}" IsHitTestVisible="False">
+            <!-- Mesma grade de 24, traço de 0,96 e caixa de 20 dos ícones dos módulos. -->
+            <Viewbox Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Center">
+              <Canvas Width="24" Height="24">
+                <Path Data="M6 4H18Q21 4 21 7V17Q21 20 18 20H6Q3 20 3 17V7Q3 4 6 4Z M9 4V20"
+                      StrokeThickness="0.96" StrokeLineJoin="Round" Stroke="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Path x:Name="IndicadorFixado" Data="M6 4H9V20H6Q3 20 3 17V7Q3 4 6 4Z"
+                      Fill="{ThemeResource PmvniTonalTexto}" Visibility="Collapsed"/>
+              </Canvas>
+            </Viewbox>
           </Border>
         </Button>
       </Grid>
