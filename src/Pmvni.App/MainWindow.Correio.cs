@@ -15,7 +15,11 @@ public sealed partial class MainWindow
     nint janelaCorreio;
     DateTime inicioCorreio;
     (int X, int Y, int W, int H)? limitesCorreio;
-    bool exibindoCorreio, preparandoCorreio;
+    // A trava do instalador termina antes de Process.Start. A da sessão cobre também o arranque,
+    // a saída normal do Thunderbird e a reabertura depois de uma troca do pacote.
+    readonly SemaphoreSlim transicaoDoCorreio = new(1, 1);
+    bool preparandoCorreio => transicaoDoCorreio.CurrentCount == 0;
+    bool exibindoCorreio, trocandoPacoteDoCorreio;
 
     bool PreferenciasCorreio => moduloAtual == Modulo.Ajustes && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Correio;
     bool UsandoCorreio => moduloAtual == Modulo.Correio || PreferenciasCorreio;
@@ -37,6 +41,7 @@ public sealed partial class MainWindow
         PainelDoCorreio.Visibility = moduloAtual == Modulo.Correio && ativo ? Visibility.Visible : Visibility.Collapsed;
         AtualizarVisibilidadeDaFaixa();
         limitesCorreio = null;
+        if (trocandoPacoteDoCorreio) return;
         if (!ativo)
         {
             if (contextoDaBuscaAberta != null) FecharBuscaDoCorreio();
@@ -105,7 +110,7 @@ public sealed partial class MainWindow
                     if (auxiliar != 0) CorreioWin.SetForegroundWindow(auxiliar);
                     return;
                 }
-                preparandoCorreio = true;
+                if (!transicaoDoCorreio.Wait(0)) return;
                 try
                 {
                     relogioCorreio?.Stop();
@@ -122,7 +127,7 @@ public sealed partial class MainWindow
                         MostrarFalhaCorreio("O e-mail não terminou de fechar. Confira se há uma confirmação pendente e tente novamente.");
                     return;
                 }
-                finally { preparandoCorreio = false; }
+                finally { transicaoDoCorreio.Release(); }
             }
         }
         if (!fechada && !encerrandoCorreio) AlternarCorreio(UsandoCorreio);
@@ -130,8 +135,15 @@ public sealed partial class MainWindow
 
     async Task IniciarCorreioAsync()
     {
-        if (preparandoCorreio || encerrandoCorreio || fechada || processoCorreio is { HasExited: false }) return;
-        preparandoCorreio = true;
+        if (encerrandoCorreio || fechada || processoCorreio is { HasExited: false }) return;
+        await transicaoDoCorreio.WaitAsync();
+        try { await AbrirSessaoDoCorreioAsync(); }
+        finally { transicaoDoCorreio.Release(); }
+    }
+
+    async Task AbrirSessaoDoCorreioAsync(string? executavelPreparado = null)
+    {
+        if (encerrandoCorreio || fechada || processoCorreio is { HasExited: false }) return;
         try
         {
             // Desvincule a sessão encerrada antes da primeira espera. Uma falha no arranque
@@ -145,20 +157,19 @@ public sealed partial class MainWindow
             anterior?.Dispose();
             EstadoDoCorreio.Text = "Preparando o e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
-            // 2026-12-11: Ajustes › Kit pode estar preparando o e-mail agora; o instalador do tema abre um Thunderbird oculto com este
-            // perfil, que não é a sessão do Editor. Espera terminar antes de procurar ou iniciar o Thunderbird.
-            await InstalacaoCorreio.AguardarPreparoAsync();
-            if (fechada || encerrandoCorreio) return;
-            // Uma saída inesperada pode deixar a janela incorporada invisível e o perfil travado.
-            // Reassociar essa sessão antes de preparar o pacote evita atualizar arquivos em uso.
-            if (RecuperarCorreioOculto()) return;
             var perfil = Path.Combine(RaizCorreio, "Perfil");
-            // Um Thunderbird do módulo que o Editor não abriu (ou que ainda está saindo) segura o perfil e não está no modo do Editor.
-            await FecharCorreioAvulsoAsync(perfil);
-            if (fechada || encerrandoCorreio) return;
+            if (executavelPreparado is null)
+            {
+                // O instalador do tema usa o mesmo perfil. Uma sessão do Editor que sobrou
+                // de uma saída inesperada deve ser reassociada antes de atualizar os arquivos.
+                await InstalacaoCorreio.AguardarPreparoAsync();
+                if (fechada || encerrandoCorreio || RecuperarCorreioOculto()) return;
+                await FecharCorreioAvulsoAsync(perfil);
+                if (fechada || encerrandoCorreio) return;
+            }
             var exe = await Task.Run(async () =>
             {
-                var preparado = await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
+                var preparado = executavelPreparado ?? await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
                 // Só a extensão publica o estado da faixa. Uma instalação incompleta precisa de um erro específico antes do arranque.
                 try
                 {
@@ -196,8 +207,93 @@ public sealed partial class MainWindow
             AbrirCorreio.Visibility = Visibility.Collapsed;
             IniciarRelogioCorreio();
         }
-        catch (Exception ex) { if (!fechada) MostrarFalhaCorreio(ex.Message); }
-        finally { preparandoCorreio = false; }
+        catch (Exception ex) when (executavelPreparado is null) { if (!fechada) MostrarFalhaCorreio(ex.Message); }
+    }
+
+    // Executado na fila da janela, inclusive quando a verificação automática pediu a troca.
+    async Task<bool> AplicarPacoteDoCorreioAsync(string kit)
+    {
+        void ConferirJanelaAberta()
+        {
+            if (fechada || encerrandoCorreio) throw new IOException("O Editor está fechando. A atualização do e-mail ficou pendente.");
+        }
+
+        await transicaoDoCorreio.WaitAsync();
+        try
+        {
+            var precisaPreparar = await Task.Run(() => InstalacaoCorreio.PrecisaPreparar(kit, DadosLocaisCorreio));
+            ConferirJanelaAberta();
+            if (!precisaPreparar)
+            {
+                // Confirme também a compatibilidade de um perfil cujo arranque falhou, mesmo com o SHA em dia.
+                if (processoCorreio is not { HasExited: false })
+                    await Task.Run(() => InstalacaoCorreio.PrepararAsync(kit, DadosLocaisCorreio));
+                return false;
+            }
+            bool reabrir = false;
+            if (processoCorreio is { HasExited: false } processo)
+            {
+                reabrir = true;
+                // Process.Start pode ter acabado de voltar. Só a janela já incorporada é nossa.
+                var espera = Stopwatch.StartNew();
+                while (janelaCorreio == 0 && !fechada && !encerrandoCorreio && !processo.HasExited && espera.Elapsed < TimeSpan.FromSeconds(20))
+                    await Task.Delay(100);
+                ConferirJanelaAberta();
+                if (!processo.HasExited)
+                {
+                    var janela = janelaCorreio;
+                    if (!CorreioWin.JanelaDoEditor(janela, processo.Id, WinRT.Interop.WindowNative.GetWindowHandle(this)))
+                        throw new IOException("A janela do e-mail ainda não está pronta. Aguarde a abertura e tente atualizar novamente.");
+                    var popup = CorreioWin.GetLastActivePopup(janela);
+                    if (!CorreioWin.IsWindowEnabled(janela) || (popup != 0 && popup != janela && CorreioWin.IsWindowVisible(popup)) ||
+                        CorreioWin.Janelas(processo.Id).Any(h => h != janela && CorreioWin.IsWindowVisible(h)))
+                        throw new IOException("Conclua ou salve a mensagem em edição e feche as outras janelas do e-mail antes de atualizar.");
+                    trocandoPacoteDoCorreio = true;
+                    relogioCorreio?.Stop();
+                    if (!CorreioWin.PostMessage(janela, 0x10, 0, 0))
+                        throw new IOException("O Windows não conseguiu solicitar o fechamento do e-mail.");
+                    try { await processo.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)); }
+                    catch (TimeoutException e)
+                    {
+                        throw new IOException("O e-mail ainda não fechou. Confira se há uma confirmação pendente e tente atualizar novamente.", e);
+                    }
+                }
+                ConferirJanelaAberta();
+                relogioCorreio?.Stop();
+                janelaCorreio = 0;
+                processoCorreio = null;
+                processo.Dispose();
+                exibindoCorreio = false;
+                LimparEstadoDoCorreio();
+            }
+            trocandoPacoteDoCorreio = true;
+            EstadoDoCorreio.Text = "Atualizando o e-mail…";
+            var exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(kit, DadosLocaisCorreio));
+            if (!fechada && !encerrandoCorreio && (reabrir || UsandoCorreio))
+            {
+                if (PreferenciasCorreio)
+                {
+                    tentativaPreferencias = default;
+                    mostrandoPreferencias = aguardandoPreferencias = true;
+                }
+                await AbrirSessaoDoCorreioAsync(exe);
+            }
+            return true;
+        }
+        catch (Exception e)
+        {
+            if (trocandoPacoteDoCorreio && !fechada && !encerrandoCorreio)
+            {
+                if (processoCorreio is { HasExited: false }) IniciarRelogioCorreio();
+                else MostrarFalhaCorreio(e.Message);
+            }
+            throw;
+        }
+        finally
+        {
+            trocandoPacoteDoCorreio = false;
+            transicaoDoCorreio.Release();
+        }
     }
 
     bool encerrandoCorreio;
@@ -375,6 +471,7 @@ public sealed partial class MainWindow
 
     void AtualizarJanelaCorreio(nint recuperada = 0)
     {
+        if (trocandoPacoteDoCorreio) return;
         try
         {
             if (processoCorreio == null || processoCorreio.HasExited)
@@ -481,7 +578,7 @@ public sealed partial class MainWindow
 
     void AjustarGeometriaCorreio()
     {
-        if (fechada || ajustandoGeometriaCorreio || !UsandoCorreio ||
+        if (fechada || trocandoPacoteDoCorreio || ajustandoGeometriaCorreio || !UsandoCorreio ||
             janelaCorreio == 0 || !CorreioWin.IsWindow(janelaCorreio)) return;
         ajustandoGeometriaCorreio = true;
         try
@@ -680,6 +777,13 @@ public sealed partial class MainWindow
         [DllImport("user32")] internal static extern bool SetWindowPos(nint h,nint depois,int x,int y,int w,int altura,uint flags);
         [DllImport("user32")] internal static extern bool ShowWindow(nint h,int cmd);
         [DllImport("user32")] internal static extern bool PostMessage(nint h,uint msg,nint w,nint l);
+        internal static bool JanelaDoEditor(nint janela, int pid, nint editor)
+        {
+            if (janela == 0 || !IsWindow(janela) || GetWindow(janela, 4) != editor) return false;
+            GetWindowThreadProcessId(janela, out int dono);
+            return dono == pid;
+        }
+
         internal static nint Auxiliar(int pid, nint principal)
         {
             nint encontrada = 0;

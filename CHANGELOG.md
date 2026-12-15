@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.5
+
+- O E-mail usa o Thunderbird 162.0 e os cartões Fluent 1.5.21 do kit. Antes de abrir o perfil, o Editor confere se a versão é compatível. Se o perfil exigir uma versão posterior, o aviso informa qual é necessária.
+- Em Ajustes › Kit PMVNI, a atualização do E-mail confere o pacote da estação, fecha a sessão em segundo plano e volta a abri-la com o mesmo perfil. Se houver uma mensagem em edição, salve o rascunho e feche a janela de composição antes de atualizar.
+
 ## 7.1.4
 
 - Se a interface falhar logo depois de validar um campo do relatório, o Editor tenta salvar a edição já registrada sem esperar o próximo salvamento automático. Os campos ainda em digitação continuam sem validação.

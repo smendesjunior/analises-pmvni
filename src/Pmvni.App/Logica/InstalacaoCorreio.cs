@@ -30,14 +30,40 @@ internal static class InstalacaoCorreio
         finally { preparo.Release(); }
     }
 
-    static async Task<string> PrepararSemEsperaAsync(string kit, string dadosLocais)
+    static string PastaDoComplemento(string kit)
     {
         var complemento = Path.Combine(kit, "06 - COMPLEMENTOS", "Correio");
-        if (!Directory.Exists(complemento))
-            complemento = Path.Combine(kit, "Complementos", "Correio");
+        return Directory.Exists(complemento) ? complemento : Path.Combine(kit, "Complementos", "Correio");
+    }
+
+    internal static string? HashDoPacote(string kit)
+    {
+        var arquivo = Path.Combine(PastaDoComplemento(kit), "Aplicativo.sha256");
+        if (!File.Exists(arquivo)) return null;
+        var hash = File.ReadAllText(arquivo).Trim();
+        if (hash.Length != 64 || !hash.All(Uri.IsHexDigit))
+            throw new InvalidDataException("O identificador do pacote de e-mail é inválido. Atualize o kit PMVNI.");
+        return hash;
+    }
+
+    internal static bool PrecisaPreparar(string kit, string dadosLocais)
+    {
+        var raiz = Path.Combine(dadosLocais, "PMVNI", "Correio");
+        var hash = HashDoPacote(kit) ?? throw new IOException("O pacote de e-mail está indisponível. Confira a pasta do kit PMVNI.");
+        if (EmDia(raiz, hash)) return false;
+        var pasta = PastaDoComplemento(kit);
+        var zip = Path.Combine(pasta, "Aplicativo.zip");
+        if (!File.Exists(Path.Combine(pasta, "Correio.ps1")) || !File.Exists(zip))
+            throw new IOException("Faltam arquivos do e-mail. Atualize o kit PMVNI antes de instalar o módulo.");
+        ConferirVersaoDoPerfil(raiz, zip);
+        return true;
+    }
+
+    static async Task<string> PrepararSemEsperaAsync(string kit, string dadosLocais)
+    {
+        var complemento = PastaDoComplemento(kit);
         var raiz = Path.Combine(dadosLocais, "PMVNI", "Correio");
         var script = Path.Combine(complemento, "Correio.ps1");
-        var arqHash = Path.Combine(complemento, "Aplicativo.sha256");
         var executavel = Executavel(raiz);
         var perfil = Path.Combine(raiz, "Perfil");
         var marcador = Path.Combine(raiz, "correio-pmvni-v1.json");
@@ -45,23 +71,66 @@ internal static class InstalacaoCorreio
             && File.Exists(Path.Combine(perfil, "chrome", "userChrome.css"))
             && File.Exists(Path.Combine(perfil, "extensions", "cartoes-fluent@local.invalid.xpi"));
 
-        if (!File.Exists(arqHash))
+        string Pronto()
         {
-            if (Instalado()) return ConfigurarServidorMunicipal(executavel); // Uso local quando o kit de rede está indisponível.
+            ConferirVersaoDoPerfil(raiz);
+            return ConfigurarServidorMunicipal(executavel);
+        }
+        var esperado = HashDoPacote(kit);
+        if (esperado is null)
+        {
+            if (Instalado()) return Pronto(); // Uso local quando o kit de rede está indisponível.
             throw new IOException("O complemento de e-mail ainda não está disponível. Confira a pasta do kit nos Ajustes e atualize o kit PMVNI.");
         }
-        var esperado = (await File.ReadAllTextAsync(arqHash)).Trim();
-        if (esperado.Length != 64 || !esperado.All(Uri.IsHexDigit))
-            throw new InvalidDataException("O identificador do pacote de e-mail é inválido. Atualize o kit PMVNI.");
-        if (Instalado() && PacoteAtual(marcador, esperado)) return ConfigurarServidorMunicipal(executavel);
+        if (Instalado() && PacoteAtual(marcador, esperado)) return Pronto();
         if (!File.Exists(script)) throw new FileNotFoundException("O instalador do complemento de e-mail está ausente no kit PMVNI.");
+        // Uma estação ainda pode ter o script antigo, que abre o perfil antes de conferir a versão.
+        ConferirVersaoDoPerfil(raiz, Path.Combine(complemento, "Aplicativo.zip"));
 
         var (codigo, erro) = await ExecutarScriptAsync(script, complemento, dadosLocais, "-PrepararModulo", "-PerfilNovo", "-SemAtalhos");
         if (codigo != 0)
             throw new IOException(erro.Length == 0 ? "Falha ao preparar o e-mail. Confira o kit e tente novamente." : erro.Split('\n')[0].Trim());
         if (!Instalado() || !PacoteAtual(marcador, esperado))
             throw new IOException("A instalação do complemento ficou incompleta. Atualize o kit e tente novamente.");
-        return ConfigurarServidorMunicipal(executavel);
+        return Pronto();
+    }
+
+    // Mesmo sem rede ou com o SHA já registrado, o perfil pode ter sido aberto por
+    // um Thunderbird mais recente. A versão do Editor não informa essa compatibilidade.
+    static void ConferirVersaoDoPerfil(string raiz, string? pacote = null)
+    {
+        var perfil = Path.Combine(raiz, "Perfil", "compatibility.ini");
+        if (!File.Exists(perfil)) return;
+        var anterior = File.ReadLines(perfil).FirstOrDefault(l => l.StartsWith("LastVersion=", StringComparison.Ordinal));
+        if (anterior is null) return;
+        var partes = anterior["LastVersion=".Length..].Trim().Split('_', '/');
+        string[] linhas;
+        if (pacote is null)
+        {
+            var ini = Path.Combine(Path.GetDirectoryName(Executavel(raiz))!, "application.ini");
+            linhas = File.Exists(ini) ? File.ReadAllLines(ini) : [];
+        }
+        else
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(pacote);
+            using var leitor = new StreamReader(zip.GetEntry("Correio/application.ini")?.Open()
+                ?? throw new IOException("O pacote de e-mail não informa a versão do Thunderbird. Atualize o kit PMVNI."));
+            linhas = leitor.ReadToEnd().Split('\n');
+        }
+        string? Valor(string chave) => linhas.FirstOrDefault(l => l.StartsWith(chave, StringComparison.Ordinal))?[chave.Length..].Trim();
+        if (!Version.TryParse(partes[0], out var ultima) || !Version.TryParse(Valor("Version="), out var instalada))
+            throw new IOException("Não foi possível conferir a versão do Thunderbird. Atualize o kit PMVNI. O perfil foi preservado.");
+        if (ultima > instalada || (ultima == instalada && partes.Length > 1 &&
+            string.CompareOrdinal(partes[1], Valor("BuildID=")) > 0))
+        {
+            // A partir do pacote 162 o instalador preserva revisões mais novas da mesma série.
+            if (pacote is not null && instalada.Major >= 162 && ultima.Major == instalada.Major && File.Exists(Executavel(raiz)))
+            {
+                ConferirVersaoDoPerfil(raiz);
+                return;
+            }
+            throw new IOException($"O perfil requer Thunderbird {ultima} ou uma compilação mais recente. Atualize o kit PMVNI e reabra o Editor. O perfil foi preservado.");
+        }
     }
 
     /// <summary>Roda um script do complemento no Windows PowerShell 5.1, sem janela, com o <c>LOCALAPPDATA</c> do módulo. Devolve o
@@ -395,10 +464,15 @@ internal static class InstalacaoCorreio
         }
     }
 
-    internal static bool EmDia(string raiz, string hash) => File.Exists(Executavel(raiz))
-        && File.Exists(Path.Combine(raiz, "Perfil", "chrome", "userChrome.css"))
-        && File.Exists(Path.Combine(raiz, "Perfil", "extensions", "cartoes-fluent@local.invalid.xpi"))
-        && PacoteAtual(Path.Combine(raiz, "correio-pmvni-v1.json"), hash);
+    internal static bool EmDia(string raiz, string hash)
+    {
+        if (!File.Exists(Executavel(raiz)) ||
+            !File.Exists(Path.Combine(raiz, "Perfil", "chrome", "userChrome.css")) ||
+            !File.Exists(Path.Combine(raiz, "Perfil", "extensions", "cartoes-fluent@local.invalid.xpi")) ||
+            !PacoteAtual(Path.Combine(raiz, "correio-pmvni-v1.json"), hash)) return false;
+        try { ConferirVersaoDoPerfil(raiz); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     static bool PacoteAtual(string arquivo, string esperado)
     {

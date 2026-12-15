@@ -109,6 +109,21 @@ public static class ComponentesDoKit
         var situacao = tb.Situacao == SituacaoComponente.Ausente || fluent.Situacao == SituacaoComponente.Ausente ? SituacaoComponente.Ausente
             : tb.Situacao == SituacaoComponente.AtualizacaoDisponivel || fluent.Situacao == SituacaoComponente.AtualizacaoDisponivel ? SituacaoComponente.AtualizacaoDisponivel
             : tb.Situacao == SituacaoComponente.EmDia && fluent.Situacao == SituacaoComponente.EmDia ? SituacaoComponente.EmDia : SituacaoComponente.NaoVerificado;
+        // A versão visível pode ser igual apesar de outra compilação, de um pacote
+        // corrigido ou de o perfil exigir um Thunderbird posterior.
+        if (situacao == SituacaoComponente.EmDia && fonte is not null)
+        {
+            try
+            {
+                var hash = await Task.Run(() => InstalacaoCorreio.HashDoPacote(fonte)).WaitAsync(EsperaDaFonte);
+                if (hash is not null && !InstalacaoCorreio.EmDia(raiz, hash))
+                    situacao = SituacaoComponente.AtualizacaoDisponivel;
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException)
+            {
+                situacao = SituacaoComponente.NaoVerificado;
+            }
+        }
         return new LinhaComponente(Correio, Junta(tb.Instalada, fluent.Instalada), Junta(tb.Disponivel, fluent.Disponivel), situacao, Correio.Ajuda, false);
     }
 

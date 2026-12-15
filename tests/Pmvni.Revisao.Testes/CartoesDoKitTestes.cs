@@ -76,10 +76,14 @@ public sealed class CartoesDoKitTestes
         Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, linha.Situacao);
         Assert.Equal("Thunderbird 140.0 · Fluent 2.1", linha.Instalada);
         Assert.Equal("Thunderbird 141.0 · Fluent 2.1", linha.Disponivel);
+        File.WriteAllText(ini, "[App]\nVersion=141.0");
+        File.WriteAllText(Path.Combine(fonte.FullName, "Aplicativo.sha256"), new string('b', 64));
+        var corrigido = await ComponentesDoKit.LerCorreioUnicoAsync(local, Path.Combine(pasta, "fonte"));
+        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, corrigido.Situacao);
         File.WriteAllText(extensao, "XPI interrompido");
         var danificada = await ComponentesDoKit.LerCorreioUnicoAsync(local, null);
         Assert.Equal(SituacaoComponente.Ausente, danificada.Situacao);
-        Assert.Equal("Thunderbird 140.0 · Fluent —", danificada.Instalada);
+        Assert.Equal("Thunderbird 141.0 · Fluent —", danificada.Instalada);
         Assert.Null(danificada.Disponivel);
     }
 

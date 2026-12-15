@@ -383,9 +383,8 @@ public sealed partial class MainWindow
             !DadosLocaisCorreio.StartsWith(temporario, StringComparison.OrdinalIgnoreCase) ||
             Directory.Exists(RaizCorreio) || processoCorreio is not null || preparandoCorreio)
             throw new InvalidOperationException("Informe PMVNI_KIT_RAIZ e uma PMVNI_DADOS_DIR nova sob TEMP, sem pasta do correio.");
-        try
+        async Task EsperarPainelAsync()
         {
-            await MudarModuloAsync(Modulo.Correio);
             var limite = DateTime.UtcNow.AddMinutes(4);
             while (DateTime.UtcNow < limite)
             {
@@ -398,6 +397,26 @@ public sealed partial class MainWindow
                 await Task.Delay(150);
             }
             throw new TimeoutException("O perfil limpo não exibiu o painel personalizado. " + EstadoDoCorreio.Text);
+        }
+        try
+        {
+            await MudarModuloAsync(Modulo.Correio);
+            await EsperarPainelAsync();
+            // A estação já tem uma sessão oculta quando o usuário atualiza pelo painel do kit.
+            await MudarModuloAsync(Modulo.Relatorios);
+            var kit = ajustes.PastaKitEfetiva;
+            var inicio = inicioSessaoCorreio;
+            if (await AplicarPacoteDoCorreioAsync(kit) || inicio != inicioSessaoCorreio)
+                throw new InvalidOperationException("O pacote em dia reiniciou a sessão.");
+            var testemunho = Path.Combine(RaizCorreio, "Perfil", "teste-de-atualizacao.txt");
+            File.WriteAllText(testemunho, "perfil original");
+            var marcador = Path.Combine(RaizCorreio, "correio-pmvni-v1.json");
+            File.WriteAllText(marcador, """{"pacoteSha256":"anterior"}""");
+            if (!await AplicarPacoteDoCorreioAsync(kit) || inicioSessaoCorreio <= inicio ||
+                File.ReadAllText(testemunho) != "perfil original" || InstalacaoCorreio.PrecisaPreparar(kit, DadosLocaisCorreio))
+                throw new InvalidOperationException("A atualização não reabriu a sessão com o perfil existente.");
+            await MudarModuloAsync(Modulo.Correio);
+            await EsperarPainelAsync();
         }
         finally
         {

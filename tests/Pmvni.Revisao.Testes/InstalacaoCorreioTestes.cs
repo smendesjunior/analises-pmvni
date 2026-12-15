@@ -6,6 +6,52 @@ namespace Pmvni.Revisao.Testes;
 public class InstalacaoCorreioTestes
 {
     [Theory]
+    [InlineData("162.0_20261203224436/20261203224436", false)]
+    [InlineData("161.0.1_20261130122300/20261130122300", true)]
+    [InlineData("161.0_20261129000000/20261129000000", false)]
+    public async Task recusa_abrir_perfil_mais_novo_mesmo_com_pacote_em_dia_ou_sem_rede(string anterior, bool semRede)
+    {
+        var dados = Directory.CreateTempSubdirectory("pmvni-versao-").FullName;
+        try
+        {
+            var raiz = Path.Combine(dados, "PMVNI", "Correio");
+            var programa = Directory.CreateDirectory(Path.GetDirectoryName(InstalacaoCorreio.Executavel(raiz))!).FullName;
+            var perfil = Path.Combine(raiz, "Perfil");
+            var complemento = Directory.CreateDirectory(Path.Combine(dados, "06 - COMPLEMENTOS", "Correio")).FullName;
+            var hash = new string('a', 64);
+            if (!semRede) File.WriteAllText(Path.Combine(complemento, "Aplicativo.sha256"), hash);
+            File.WriteAllText(Path.Combine(raiz, "correio-pmvni-v1.json"), "{\"pacoteSha256\":\"" + hash + "\"}");
+            File.WriteAllText(Path.Combine(programa, "thunderbird.exe"), "teste");
+            File.WriteAllText(Path.Combine(programa, "application.ini"), "[App]\r\nVersion=161.0\r\nBuildID=20261120171716\r\n");
+            Directory.CreateDirectory(Path.Combine(perfil, "extensions"));
+            File.WriteAllText(Path.Combine(perfil, "extensions", "cartoes-fluent@local.invalid.xpi"), "xpi");
+            Directory.CreateDirectory(Path.Combine(perfil, "chrome"));
+            File.WriteAllText(Path.Combine(perfil, "chrome", "userChrome.css"), "tema");
+            var compatibilidade = Path.Combine(perfil, "compatibility.ini");
+            var conteudo = $"[Compatibility]\r\nLastVersion={anterior}\r\n";
+            File.WriteAllText(compatibilidade, conteudo);
+            var erro = await Assert.ThrowsAsync<IOException>(() => InstalacaoCorreio.PrepararAsync(dados, dados));
+            Assert.Contains(anterior.Split('_')[0], erro.Message);
+            Assert.False(InstalacaoCorreio.EmDia(raiz, hash));
+            Assert.Equal(conteudo, File.ReadAllText(compatibilidade));
+            // Um kit antigo ainda pode ter o instalador sem a conferência antes da troca.
+            File.WriteAllText(Path.Combine(complemento, "Aplicativo.sha256"), new string('b', 64));
+            var acionado = Path.Combine(complemento, "acionado");
+            File.WriteAllText(Path.Combine(complemento, "Correio.ps1"), "Set-Content (Join-Path $PSScriptRoot 'acionado') 'sim'");
+            Assert.Throws<IOException>(() => InstalacaoCorreio.PrecisaPreparar(dados, dados));
+            using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(complemento, "Aplicativo.zip"), System.IO.Compression.ZipArchiveMode.Create))
+            using (var arquivo = new StreamWriter(zip.CreateEntry("Correio/application.ini").Open()))
+                arquivo.Write("[App]\nVersion=161.0\nBuildID=20261120171716\n");
+            await Assert.ThrowsAsync<IOException>(() => InstalacaoCorreio.PrepararAsync(dados, dados));
+            Assert.False(File.Exists(acionado));
+            File.WriteAllText(Path.Combine(complemento, "Aplicativo.sha256"), hash);
+            File.WriteAllText(compatibilidade, "[Compatibility]\nLastVersion=160.0_20261015000000/20261015000000\n");
+            Assert.Equal(InstalacaoCorreio.Executavel(raiz), await InstalacaoCorreio.PrepararAsync(dados, dados));
+        }
+        finally { Directory.Delete(dados, true); }
+    }
+
+    [Theory]
     [InlineData("06 - COMPLEMENTOS")]
     [InlineData("Complementos")]
     public async Task prepara_atualiza_e_reutiliza_o_perfil_local(string pastaComplementos)
