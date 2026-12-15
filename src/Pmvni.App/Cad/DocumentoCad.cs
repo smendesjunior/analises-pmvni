@@ -66,6 +66,7 @@ internal sealed partial class DocumentoCad
             var entidades = new List<FeicaoCad>();
             var layouts = new List<string>();
             var semDesenho = new Dictionary<string, int>();
+            var coresRgb = new Dictionary<int, string>();
             var unidade = documento.Header.InsUnits;
             var metros = Metros(unidade);
             foreach (var bloco in documento.BlockRecords.Where(b => b == documento.ModelSpace || b.Layout?.IsPaperSpace == true)
@@ -75,14 +76,19 @@ internal sealed partial class DocumentoCad
                 layouts.Add(layout);
                 var visitados = new HashSet<BlockRecord> { bloco };
                 foreach (var e in bloco.Entities)
-                    Incluir(e, layout, bloco.Layout, "", p => p, "", 0);
+                    Incluir(e, layout, bloco.Layout, "", p => p, null, PaletaAci[7], 0);
 
-                void Incluir(Entity e, string nomeLayout, Layout? papel, string prefixo, Func<XYZ, XYZ> mundo, string herdada, int nivel)
+                void Incluir(Entity e, string nomeLayout, Layout? papel, string prefixo, Func<XYZ, XYZ> mundo,
+                    Layer? herdada, string corBloco, int nivel)
                 {
-                    if (e.IsInvisible || e.Layer?.IsOn == false || e.Layer?.Flags.HasFlag(LayerFlags.Frozen) == true || e is AttributeDefinition) return;
+                    // Na camada 0 a peça herda a camada da inserção. BYBLOCK herda sua cor, que pode ser outra.
+                    var camada = e.Layer;
+                    if (herdada != null && camada is null or { Name: "0" }) camada = herdada;
+                    if (e.IsInvisible || camada?.IsOn == false || camada?.Flags.HasFlag(LayerFlags.Frozen) == true || e is AttributeDefinition) return;
                     string id = prefixo + e.Handle.ToString("X");
-                    string camada = e.Layer?.Name ?? "0";
-                    if (camada == "0" && herdada.Length > 0) camada = herdada;
+                    var tinta = e.Color;
+                    var cor = tinta.IsByBlock ? corBloco :
+                        CorDoVisor(tinta.IsByLayer ? camada?.Color ?? Color.Default : tinta, coresRgb) ?? PaletaAci[7];
                     if (e is Insert insercao)
                     {
                         if (insercao.Block is not { } refBloco || nivel >= 24 || !visitados.Add(refBloco))
@@ -96,7 +102,7 @@ internal sealed partial class DocumentoCad
                                 avisos.Add($"Referência externa sem geometria incorporada: {refBloco.Name}.");
                             var t = insercao.GetTransform();
                             foreach (var atributo in insercao.Attributes)
-                                Incluir(atributo, nomeLayout, papel, prefixo, mundo, camada, nivel);
+                                Incluir(atributo, nomeLayout, papel, prefixo, mundo, camada, cor, nivel);
                             // Em uma matriz, o espaçamento é medido nos eixos girados da inserção, antes da escala do bloco.
                             var giro = Transform.CreateRotation(XYZ.AxisZ, insercao.Rotation);
                             int linhas = Math.Max(1, (int)insercao.RowCount), colunas = Math.Max(1, (int)insercao.ColumnCount);
@@ -106,15 +112,16 @@ internal sealed partial class DocumentoCad
                                 {
                                     XYZ delta = giro.ApplyRotation(new XYZ(c * insercao.ColumnSpacing, r * insercao.RowSpacing, 0));
                                     string prefixoFilhos = linhas * colunas == 1 ? id + "/" : $"{id}[{r},{c}]/";
+                                    Func<XYZ, XYZ> mundoFilhos = p => mundo(t.ApplyTransform(p) + delta);
                                     foreach (var filho in refBloco.Entities)
-                                        Incluir(filho, nomeLayout, papel, prefixoFilhos, p => mundo(t.ApplyTransform(p) + delta), camada, nivel + 1);
+                                        Incluir(filho, nomeLayout, papel, prefixoFilhos, mundoFilhos, camada, cor, nivel + 1);
                                 }
                         }
                         finally { visitados.Remove(refBloco); }
                         return;
                     }
                     if (e is Viewport { RepresentsPaper: true }) return;
-                    var feicao = new FeicaoCad { id = id, camada = camada, layout = nomeLayout };
+                    var feicao = new FeicaoCad { id = id, camada = camada?.Name ?? "0", cor = cor, layout = nomeLayout };
                     bool projetado;
                     try { projetado = GeometriaCad.Extrair(e, feicao, mundo, papel, metros); }
                     catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or FormatException or ArithmeticException or InvalidOperationException or NotImplementedException or NotSupportedException)

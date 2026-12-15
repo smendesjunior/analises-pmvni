@@ -11,6 +11,7 @@ internal sealed class FeicaoCad
     public required string id { get; init; }
     public required string layout { get; init; }
     public required string camada { get; init; }
+    public string cor { get; init; } = "#ffffff";
     public string tipo { get; set; } = "";
     public double[][] pontos { get; set; } = [];
     public bool fechada { get; set; }

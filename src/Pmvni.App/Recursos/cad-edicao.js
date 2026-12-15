@@ -91,7 +91,7 @@
       const valor = dist + ORDEM[tipo] * tol * 0.12;
       if (valor < nota) { nota = valor; melhor = { p: [c[0], c[1]], tipo }; }
     };
-    for (const e of api.contents()) {
+    for (const e of api.contents(q)) {
       if (ignorar?.has(e.id)) continue;
       const b = d.boxes.get(e.id);
       if (!b || b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]) continue;

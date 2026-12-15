@@ -31,8 +31,7 @@
   // Comandos da faixa que não encerram uma medição em andamento (só mexem na vista ou na seleção).
   const MANTEM_MEDIDA = new Set(["moverVista", "enquadrar", "aproximar", "afastar", "layout", "limparSelecao"]);
   const FONTE = '"Segoe UI Variable Text","Segoe UI",sans-serif';
-  // Só a imagem exportada tem cores fixas (fundo branco e traços escuros, para impressão; a medição sai no verde de realce do
-  // tema claro do app). Na tela, tudo vem das variáveis de cor da página.
+  // A exportação para impressão conserva papel branco e traços escuros, independentemente das cores das camadas na tela.
   const CORES_IMPRESSAO = { traco: "#111111", linha: "#226840", fundo: "#ffffff", texto: "#111111" };
   const A4 = [297, 210], MARGEM_MM = 8;
 

@@ -56,6 +56,53 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
   };
   const localizar = id => page.evaluate(id => CadIaConferenciaApi.locate({ids:[id]}), id);
 
+  // Amostra em torno do traço de 1 px, que pode cair entre duas linhas de pixels.
+  const amostra = (x,y) => page.evaluate(p => {
+    const {canvas,screen}=CadExibirApi, [x,y]=screen(p).map(v=>Math.round(v*devicePixelRatio));
+    const pixels=canvas.getContext("2d").getImageData(x-2,y-2,5,5).data;
+    let preto=false,vermelho=false,ciano=false;
+    for(let i=0;i<pixels.length;i+=4){
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(!r && !g && !b && pixels[i+3]===255)preto=true;
+      if(r>95 && g<50 && b<50)vermelho=true;
+      if(r<50 && g>95 && b>95)ciano=true;
+    }
+    return {preto,vermelho,ciano};
+  },[x,y]);
+
+  await t.test("Fundo preto e cores do arquivo em ambos os temas, no modelo e na janela da folha",async()=>{
+    await abrir({...linha("A",20),cor:"#ff0000"},{...linha("B",80),cor:"#00ffff"},
+      {id:"J",tipo:"viewport",camada:"Quadro",layout:"P",pontos:[[0,0],[0,100],[100,100],[100,0]],
+        fechada:true,centroModelo:[50,50],fatorViewport:1});
+    for(const colorScheme of ["light","dark"]){
+      await page.emulateMedia({colorScheme});
+      for(const layout of ["Model","P"]){
+        await comando("layout",layout);await quadro();
+        assert.ok((await amostra(43,55)).preto);
+        assert.ok((await amostra(43,20)).vermelho);
+        assert.ok((await amostra(43,80)).ciano);
+      }
+    }
+  });
+  await t.test("Desenho grande conserva encaixes e invalida os traços ao ocultar camadas e substituir o arquivo",async()=>{
+    const es=Array.from({length:2000},(_,i)=>{
+      const x=i%50*2,y=Math.floor(i/50)*2;
+      return {...linha("L"+i,y),pontos:[[x,y],[x+1,y]],cor:"#00ffff"};
+    });
+    await abrir(...es,{...linha("eixo",39),cor:"#ff0000"});
+    for(let i=0;i<5;i++)await comando("aproximar");
+    await quadro();
+    assert.ok((await amostra(50,39)).vermelho);
+    const encaixe=()=>page.evaluate(()=>cadEncaixe.achar(...CadExibirApi.screen([50,40]))?.ponto);
+    assert.deepEqual(await encaixe(),[50,40]);
+    await ocultar();
+    assert.equal((await amostra(50,39)).vermelho,false);
+    assert.equal(await encaixe(),undefined);
+    await abrir(...es,{...linha("eixo",39),cor:"#00ffff"});
+    assert.ok((await amostra(50,39)).ciano);
+    assert.equal((await amostra(50,39)).vermelho,false);
+  });
+
   await t.test("Abrir outro desenho ignora as camadas desligadas no anterior", async () => {
     await abrir(linha("A",0));
     await ocultar();

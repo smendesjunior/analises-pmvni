@@ -60,8 +60,7 @@ public sealed partial class MainWindow
         Raiz.ActualThemeChanged += (_, _) => AplicarTemaCad();
     }
 
-    /// <summary>Tema claro ou escuro do app na página do CAD: ela usa <c>prefers-color-scheme</c> (as cores estão no topo de
-    /// <c>Recursos\cad.html</c>) e redesenha o desenho com a paleta do tema.</summary>
+    /// <summary>Os painéis do CAD acompanham o tema do app. O desenho mantém fundo preto e as cores do arquivo.</summary>
     void AplicarTemaCad()
     {
         try

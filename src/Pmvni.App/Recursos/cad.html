@@ -8,9 +8,9 @@
 /* Cores, fonte e cantos do app (não há visual próprio do CAD): os mesmos valores de Recursos/despacho.html (fundo, superfície, texto,
    borda e o verde de realce), o botão tonal de Recursos/IconesModulos.xaml (PmvniTonal*) e as cores de estado do Fluent
    (SystemFillColorCritical/Caution/Success). Raio 4 px nos controles e 8 px nos diálogos, como em Estilos.xaml. O tema claro ou
-   escuro vem do app por prefers-color-scheme (MainWindow.Cad.cs, AplicarTemaCad); o desenho lê estas variáveis (loadPalette). */
-:root{color-scheme:light dark;--paper:#ffffff;--panel:#f3f3f3;--text:#242622;--muted:#5d6a62;--line:#87998b55;--accent:#226840;--soft:#26844b25;--tonal:#d4eedd;--tonalText:#0f5132;--tonalLine:#8fcda6;--tonalOver:#97d3b2;--alert:#c42b1c;--ok:#0f7b0f;--warn:#9d5d00;--canvas:#ffffff;--ink:#242622;--sel:#226840;--grid:#e6ebe7;--grid2:#cfd8d2;--gis:#1689d6}
-@media(prefers-color-scheme:dark){:root{--paper:#2a2c2d;--panel:#202020;--text:#f1f2f1;--muted:#a9b8ae;--line:#6b7a7066;--accent:#4fae78;--soft:#4fae7833;--tonal:#1f4d33;--tonalText:#cfebd9;--tonalLine:#3f8a61;--tonalOver:#326d51;--alert:#ff99a4;--ok:#6ccb5f;--warn:#fce100;--canvas:#1c1d1d;--ink:#e4e8e5;--sel:#5cb983;--grid:#272a29;--grid2:#383d3a;--gis:#5ab8f2}}
+   escuro vem do app por prefers-color-scheme. A área de desenho mantém o fundo preto nos dois temas. */
+:root{color-scheme:light dark;--canvas:#000;--paper:#ffffff;--panel:#f3f3f3;--text:#242622;--muted:#5d6a62;--line:#87998b55;--accent:#226840;--soft:#26844b25;--tonal:#d4eedd;--tonalText:#0f5132;--tonalLine:#8fcda6;--tonalOver:#97d3b2;--alert:#c42b1c;--ok:#0f7b0f;--warn:#9d5d00;--gis:#1689d6}
+@media(prefers-color-scheme:dark){:root{--paper:#2a2c2d;--panel:#202020;--text:#f1f2f1;--muted:#a9b8ae;--line:#6b7a7066;--accent:#4fae78;--soft:#4fae7833;--tonal:#1f4d33;--tonalText:#cfebd9;--tonalLine:#3f8a61;--tonalOver:#326d51;--alert:#ff99a4;--ok:#6ccb5f;--warn:#fce100;--gis:#5ab8f2}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--panel);color:var(--text);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}button,select,input,textarea{background:var(--paper);border:1px solid var(--line);border-radius:4px}
@@ -135,7 +135,8 @@ aside :is(.ia-chips,.item .actions) { gap:8px }
 aside .ia-chips button { font-size:13px; padding:4px 8px }
 aside .ia-marca input { accent-color:var(--accent) }
 aside summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
-#empty { overflow:auto }
+#empty { overflow:auto; color:#bac4cf }
+#empty h1 { color:#fff }
 #empty p { max-width:58ch; text-wrap:balance }
 aside textarea::placeholder, aside input::placeholder { color:var(--muted); opacity:1 }
 @container lateral (max-width:282px) {
@@ -215,23 +216,19 @@ const drawings=[
   ["texto","Texto","Clique no ponto de inserção e informe o texto e sua altura."]
 ];
 const values = new Map();
-// As cores do desenho vêm das variáveis de tema da página (claro e escuro do app), relidas quando o tema muda.
-const palette={canvas:"#ffffff",ink:"#242622",sel:"#226840",mark:"#c42b1c",grid:"#e6ebe7",gridMajor:"#cfd8d2",gis:"#1689d6"};
-function loadPalette(){
-  const css=getComputedStyle(document.documentElement);
-  for(const [key,name] of [["canvas","--canvas"],["ink","--ink"],["sel","--sel"],["mark","--alert"],["grid","--grid"],["gridMajor","--grid2"],["gis","--gis"]]){
-    const value=css.getPropertyValue(name).trim();if(value)palette[key]=value;
-  }
-  draw();
-}
-loadPalette();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",loadPalette);
+// Traços do arquivo usam e.cor. A grade e os indicadores mantêm contraste sobre preto em qualquer tema.
+const palette={canvas:"#000000",ink:"#ffffff",sel:"#58baff",mark:"#ff8665",grid:"#10161c",gridMajor:"#212b35",gis:"#68ccff"};
 const fmt = n => Number(n).toLocaleString("pt-BR",{maximumFractionDigits:5});
 const pt = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 const world = (x,y) => [view.x+(x-W/2)/view.s, view.y-(y-H/2)/view.s];
 const screen = ([x,y]) => [W/2+(x-view.x)*view.s, H/2-(y-view.y)*view.s];
 const doc = () => docs[source];
 // As camadas desligadas em Exibir › Camadas (cad-exibir.js) ficam fora do que se desenha, seleciona e enquadra.
-const contents = () => { const es = doc()?.byLayout.get(layout) || []; return window.CadExibir?.filtrar(es) || es; };
+function contents(box){
+  const es=doc()?.byLayout.get(layout) || [];
+  const visible=window.CadExibir?.filtrar(es) || es;
+  return box ? candidates(visible,layout,box) : visible;
+}
 const idsHere = () => [...selected].map(id => doc()?.byId.get(id)).filter(Boolean);
 function make(tag, text, cls){
   const el = document.createElement(tag);
@@ -255,7 +252,7 @@ function mergeBox(box,b){
 }
 const intersects = (a,b) => a && b && a[2]>=b[0] && a[0]<=b[2] && a[3]>=b[1] && a[1]<=b[3];
 function wrap(data){
-  const byLayout=new Map(), byId=new Map(), boxes=new Map();
+  const byLayout=new Map(), byId=new Map(), boxes=new Map(), extents=new Map();
   for (const e of data.entidades || []){
     const group=e.layout||"Model";
     if (!byLayout.has(group)) byLayout.set(group,[]);
@@ -263,9 +260,51 @@ function wrap(data){
     let bounds=spanBox(e.pontos?.length ? e.pontos : (e.pontosCota || []));
     if(e.aneis)for(const ring of e.aneis)bounds=mergeBox(bounds,spanBox(ring));
     boxes.set(e.id,bounds);
+    if(bounds){
+      const b=extents.get(group);
+      if(!b)extents.set(group,bounds.slice());
+      else{
+        b[0]=Math.min(b[0],bounds[0]);b[1]=Math.min(b[1],bounds[1]);
+        b[2]=Math.max(b[2],bounds[2]);b[3]=Math.max(b[3],bounds[3]);
+      }
+    }
   }
   const layouts=[...new Set([...(data.layouts||[]),...byLayout.keys()])];
-  return {data,byId,byLayout,boxes,layouts};
+  return {data,byId,byLayout,boxes,layouts,extents};
+}
+// Uma célula por entidade, pelo centro da caixa. Traços maiores que a célula são sempre candidatos.
+// A lista filtrada muda ao trocar de arquivo ou de camadas. O índice anterior pode ser recolhido junto com ela.
+const spatial=new WeakMap();
+function candidates(es,name,box){
+  if(es.length<1500)return es;
+  const d=doc(), b=d.extents.get(name);
+  if(!intersects(b,box))return [];
+  const n=Math.min(128,Math.ceil(Math.sqrt(es.length/32)));
+  const w=(b[2]-b[0])/n || 1, h=(b[3]-b[1])/n || 1;
+  const col=x=>Math.max(0,Math.min(n-1,Math.floor((x-b[0])/w)));
+  const row=y=>Math.max(0,Math.min(n-1,Math.floor((y-b[1])/h)));
+  const x0=col(box[0]-w/2),x1=col(box[2]+w/2),y0=row(box[1]-h/2),y1=row(box[3]+h/2);
+  if((x1-x0+1)*(y1-y0+1)>n*n/4)return es;
+  let index=spatial.get(es);
+  if(!index){
+    const cells=new Array(n*n), wide=[];
+    for(let i=0;i<es.length;i++){
+      const a=d.boxes.get(es[i].id);
+      if(!a)continue;
+      if(a[2]-a[0]>w || a[3]-a[1]>h)wide.push(i);
+      else (cells[row((a[1]+a[3])/2)*n+col((a[0]+a[2])/2)]??=[]).push(i);
+    }
+    index={cells,wide};spatial.set(es,index);
+  }
+  const ids=index.wide.slice();
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const cell=index.cells[y*n+x];
+    if(!cell)continue;
+    if(ids.length+cell.length>es.length/4)return es;
+    for(const i of cell)ids.push(i);
+  }
+  // Conservar a ordem de sobreposição e o desempate dos encaixes.
+  return ids.sort((a,b)=>a-b).map(i=>es[i]);
 }
 function fit(box){
   if (!box){
@@ -277,8 +316,10 @@ function fit(box){
   draw();
 }
 function fitLayout(){
+  const es=contents();
+  if(es===doc()?.byLayout.get(layout)){fit(doc().extents.get(layout));return;}
   let box=null;
-  for (const e of contents()) box=mergeBox(box,doc().boxes.get(e.id));
+  for (const e of es) box=mergeBox(box,doc().boxes.get(e.id));
   fit(box);
 }
 function zoom(factor,x=W/2,y=H/2){
@@ -287,19 +328,19 @@ function zoom(factor,x=W/2,y=H/2){
   view.x=anchor[0]-(x-W/2)/view.s; view.y=anchor[1]+(y-H/2)/view.s; draw();
 }
 function draw(){ if (!frame) frame=requestAnimationFrame(() => {frame=0;paint();}); }
-function stroke(points,close=false){
+function stroke(points,close=false,pen=ctx){
   if (!points?.length) return;
-  ctx.beginPath(); let started=false;
+  pen.beginPath(); let started=false;
   for(const p of points) if(pt(p)){
-    const [x,y]=screen(p); if(started) ctx.lineTo(x,y); else {ctx.moveTo(x,y);started=true;}
+    const [x,y]=screen(p); if(started) pen.lineTo(x,y); else {pen.moveTo(x,y);started=true;}
   }
-  if(close) ctx.closePath();
-  ctx.stroke();
+  if(close) pen.closePath();
+  pen.stroke();
 }
-function dot(p,r){
+function dot(p,r,pen=ctx){
   if (!pt(p)) return;
   const [x,y]=screen(p);
-  ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
+  pen.beginPath();pen.arc(x,y,r,0,2*Math.PI);pen.fill();
 }
 function label(e){
   if(e.tipo==="cota" && e.medidaFormatada)return e.medidaFormatada;
@@ -317,7 +358,7 @@ function textLayout(e,force){
   const height=Math.min(256,Math.max(force?10:3,size));
   return {lines:text.split(/\\P|\r?\n/),font:height+'px "Segoe UI",sans-serif',height,step:Math.min(280,Math.max(12,size*1.15))};
 }
-function paintEntity(e,color,weight,force){
+function paintEntity(ctx,e,color,weight,force){
   const pts=e.pontos||[];
   ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=weight;
   if(e.tipo==="hachura" && e.aneis?.length){
@@ -332,8 +373,8 @@ function paintEntity(e,color,weight,force){
     }
     ctx.save();ctx.globalAlpha=force ? .24 : .12;ctx.fill("evenodd");ctx.restore();ctx.stroke();return;
   }
-  if(pts.length>1) stroke(pts,e.fechada);
-  else if(pts.length===1 && e.tipo!=="texto") dot(pts[0],force?3:1.5);
+  if(pts.length>1) stroke(pts,e.fechada,ctx);
+  else if(pts.length===1 && e.tipo!=="texto") dot(pts[0],force?3:1.5,ctx);
   if(e.tipo==="cota" && ["linear","alinhada"].includes(e.tipoCota) && pts.length===4){
     const a=screen(pts[1]),b=screen(pts[2]),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
     const head=Math.min(len*.24,Math.max(2,(e.alturaTexto||0)*view.s*.7));
@@ -375,7 +416,7 @@ function drawGrid(){
     ctx.stroke();
   }
 }
-function paintViewport(e){
+function paintViewport(ctx,e){
   if(e.tipo!=="viewport" || !e.fatorViewport || !pt(e.centroModelo) || e.pontos.length!==4)return;
   const bounds=doc().boxes.get(e.id);if(!bounds)return;
   const [x,y]=screen([bounds[0],bounds[3]]),width=(bounds[2]-bounds[0])*view.s,height=(bounds[3]-bounds[1])*view.s;
@@ -390,8 +431,84 @@ function paintViewport(e){
     ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();
     ctx.translate(x+width/2,y+height/2);ctx.rotate(e.rotacao||0);ctx.translate(-W/2,-H/2);
     view={x:cx,y:cy,s:original.s*e.fatorViewport};
-    for(const f of model)if(!frozen.has(f.camada.toUpperCase()) && intersects(box,doc().boxes.get(f.id)))paintEntity(f,palette.ink,1,false);
+    paintGeometry(ctx,candidates(model,"Model",box),box,frozen);
   }finally{view=original;ctx.restore();}
+}
+// Lotes de linhas da mesma cor, sem reordenar o desenho nem unir dois traços independentes.
+function paintGeometry(ctx,entities,box,frozen=null){
+  const boxes=doc().boxes;
+  let color=null,count=0;
+  function flush(){
+    if(!count)return;
+    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();count=0;
+  }
+  for(const e of entities){
+    if(!intersects(box,boxes.get(e.id)) || (frozen?.size && frozen.has(e.camada.toUpperCase())))continue;
+    const ink=e.cor || palette.ink, ps=e.pontos;
+    if(ps?.length>1 && e.tipo!=="cota" && e.tipo!=="texto" && e.tipo!=="hachura" && e.tipo!=="viewport"){
+      if(color!==ink || count>=1024)flush();
+      if(!count){ctx.beginPath();color=ink;}
+      let start=true;
+      for(const p of ps)if(pt(p)){
+        const x=W/2+(p[0]-view.x)*view.s,y=H/2-(p[1]-view.y)*view.s;
+        if(start)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        start=false;
+      }
+      if(!start && e.fechada)ctx.closePath();
+      count+=ps.length;
+    }else{
+      flush();
+      if(!frozen && e.tipo==="viewport")paintViewport(ctx,e);
+      paintEntity(ctx,e,ink,1,false);
+    }
+  }
+  flush();
+}
+
+// O desenho é estático entre edições. Guardar apenas os traços, com margem para o arraste.
+// A grade, os encaixes, a seleção e as medições são refeitos na posição exata a cada quadro.
+let scene=null, navigationTimer=0;
+function navigating(){
+  clearTimeout(navigationTimer);
+  navigationTimer=setTimeout(()=>{navigationTimer=0;draw();},110);
+}
+function paintDrawing(){
+  const visible=contents();
+  const w=canvas.width,h=canvas.height;
+  if(doc().byId.size<1500 || w*h>12000000){
+    scene=null;
+    const box=[...world(-100,H+100),...world(W+100,-100)];
+    paintGeometry(ctx,candidates(visible,layout,box),box);
+    return;
+  }
+  const old=scene;
+  if(old && old.visible===visible && old.layout===layout && old.w===W && old.h===H && old.dpr===dpr){
+    const k=view.s/old.s;
+    const dx=(W/2*(1-k)+(old.x-view.x)*view.s)*dpr-k*old.padX;
+    const dy=(H/2*(1-k)+(view.y-old.y)*view.s)*dpr-k*old.padY;
+    const exact=k===1 && view.x===old.x && view.y===old.y;
+    if(exact || (navigationTimer && k<=2 && dx<=0 && dy<=0 && dx+old.image.width*k>=w && dy+old.image.height*k>=h)){
+      ctx.setTransform(k,0,0,k,dx,dy);
+      ctx.drawImage(old.image,0,0);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      return;
+    }
+  }
+  const image=old?.image || document.createElement("canvas");
+  const margin=Math.min(.25,(Math.sqrt(12000000/(w*h))-1)/2);
+  const padX=Math.floor(w*margin),padY=Math.floor(h*margin);
+  const buffer=image.getContext("2d");
+  if(image.width!==w+2*padX || image.height!==h+2*padY){
+    image.width=w+2*padX;image.height=h+2*padY;
+  }else{
+    buffer.resetTransform();buffer.clearRect(0,0,image.width,image.height);
+  }
+  buffer.setTransform(dpr,0,0,dpr,padX,padY);
+  const mx=100+padX/dpr,my=100+padY/dpr;
+  const box=[...world(-mx,H+my),...world(W+mx,-my)];
+  paintGeometry(buffer,candidates(visible,layout,box),box);
+  scene={image,visible,layout,w:W,h:H,dpr,padX,padY,...view};
+  ctx.resetTransform();ctx.drawImage(image,-padX,-padY);ctx.setTransform(dpr,0,0,dpr,0,0);
 }
 function paintGis(){
   if(tool?.id!=="qgis"||!gis||source!=="main"||layout!=="Model")return;
@@ -409,21 +526,16 @@ function paintGis(){
 }
 function paint(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=palette.canvas;ctx.fillRect(0,0,W,H);drawGrid();
-  const low=world(-100,H+100), high=world(W+100,-100), box=[...low,...high];
   let realceOculto=false;
   if(doc()){
-    for(const e of contents()){
-      if(!intersects(box,doc().boxes.get(e.id))) continue;
-      if(e.tipo==="viewport")paintViewport(e);
-      if(!selected.has(e.id) && !highlighted.has(e.id)) paintEntity(e,palette.ink,1,false);
-    }
+    paintDrawing();
     for(const id of new Set([...selected,...highlighted])){
       const e=doc().byId.get(id); if(!e || e.layout!==layout) continue;
       if(window.CadExibir?.visivel(e)===false){
         if(highlighted.has(id))realceOculto=true;
         continue;
       }
-      paintEntity(e,highlighted.has(id)?palette.mark:palette.sel,2.5,true);
+      paintEntity(ctx,e,highlighted.has(id)?palette.mark:palette.sel,2.5,true);
     }
   }
   paintGis();ctx.strokeStyle=palette.mark;ctx.fillStyle=palette.mark;ctx.lineWidth=2;ctx.setLineDash([6,4]);
@@ -578,7 +690,7 @@ canvas.onpointermove=e=>{
   drag.toX=e.offsetX;drag.toY=e.offsetY;
   const dx=drag.toX-drag.x,dy=drag.toY-drag.y;
   if(Math.hypot(dx,dy)>4)drag.moved=true;
-  if(drag.pan){view.x=drag.vx-dx/view.s;view.y=drag.vy+dy/view.s;}
+  if(drag.pan){navigating();view.x=drag.vx-dx/view.s;view.y=drag.vy+dy/view.s;}
   draw();
 };
 canvas.onpointercancel=()=>{drag=null;setPicking(picking);draw();};
@@ -600,7 +712,7 @@ canvas.onpointerup=e=>{
   if(d.moved){
     const a=world(d.x,d.y),b=world(e.offsetX,e.offsetY);
     const box=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
-    for(const f of contents()){
+    for(const f of contents(box)){
       const bounds=doc().boxes.get(f.id);
       if(bounds && bounds[0]>=box[0]&&bounds[1]>=box[1]&&bounds[2]<=box[2]&&bounds[3]<=box[3])selected.add(f.id);
     }
@@ -613,7 +725,7 @@ canvas.onpointerup=e=>{
   updateSelection();draw();
   if(areaVazia)message($("selectionHint").textContent);
 };
-canvas.addEventListener("wheel",e=>{if(doc()){e.preventDefault();zoom(Math.exp(Math.min(1,Math.max(-1,-e.deltaY*.0018))),e.offsetX,e.offsetY);}},{passive:false});
+canvas.addEventListener("wheel",e=>{if(doc()){e.preventDefault();navigating();zoom(Math.exp(Math.min(1,Math.max(-1,-e.deltaY*.0018))),e.offsetX,e.offsetY);}},{passive:false});
 function editable(){
   if(source!=="main" || selected.size!==1)return null;
   const e=doc()?.byId.get([...selected][0]);return e?.editavel?e:null;
@@ -941,6 +1053,7 @@ function handle(m){
   }else if(m.tipo==="salvo"){
     dirty=false;setBusy(false);message(m.mensagem||"Cópia salva.");
   }else if(m.tipo==="fechado"){
+    scene=null;
     docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;drag=null;
     cancelDraft();setPicking(false);picked=[];segments=[];selected.clear();highlighted.clear();results=[];values.clear();showResults();
     cancelarTerra();areaVazia=false;

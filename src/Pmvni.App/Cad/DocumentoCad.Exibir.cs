@@ -1,3 +1,4 @@
+using ACadSharp;
 using ACadSharp.Tables;
 
 namespace Pmvni.App.Cad;
@@ -13,7 +14,7 @@ internal sealed partial class DocumentoCad
             return documento.Layers.Select(c => (object)new
             {
                 nome = c.Name,
-                cor = CorDaCamada(c),
+                cor = CorDoVisor(c.Color),
                 desligada = !c.IsOn,
                 congelada = c.Flags.HasFlag(LayerFlags.Frozen),
                 travada = c.Flags.HasFlag(LayerFlags.Locked),
@@ -21,17 +22,39 @@ internal sealed partial class DocumentoCad
         }
     }
 
-    static string? CorDaCamada(Layer camada)
+    // Uma única paleta para o desenho e o painel. O ACadSharp 3.8.67 traz os cinzas para fundo claro
+    // (250 = preto) e alguns matizes trocados (192 = vermelho). Gerar a rampa uma vez evita ambos.
+    static readonly string[] PaletaAci = Enumerable.Range(0, 256).Select(CorAci).ToArray();
+
+    static string CorAci(int indice)
     {
-        // Um índice fora da tabela de cores (arquivo danificado) deixa a camada sem amostra de cor, não derruba a lista.
-        try
+        if (indice < 10) return Rgb(new Color((short)indice));
+        if (indice >= 250)
         {
-            var cor = camada.Color;
-            return $"#{cor.R:x2}{cor.G:x2}{cor.B:x2}";
+            ReadOnlySpan<int> cinzas = [51, 91, 132, 173, 214, 255];
+            int valor = cinzas[indice - 250];
+            return $"#{valor:x2}{valor:x2}{valor:x2}";
         }
-        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidOperationException or KeyNotFoundException)
+
+        // ACI 10 a 249: matizes a cada 15°, cinco intensidades, saturação plena nos pares e meia nos ímpares.
+        ReadOnlySpan<int> intensidades = [100, 65, 50, 30, 15];
+        int brilho = intensidades[indice % 10 / 2], matiz = indice / 10 - 1;
+        int Canal(int fase)
         {
-            return null;
+            int t = (matiz + fase) % 24;
+            int nivel = Math.Clamp(Math.Abs(t - 12) - 4, 0, 4);
+            return 255 * brilho * (indice % 2 == 0 ? 2 * nivel : 4 + nivel) / 800;
         }
+        return $"#{Canal(0):x2}{Canal(16):x2}{Canal(8):x2}";
+    }
+
+    static string Rgb(Color cor) => $"#{cor.R:x2}{cor.G:x2}{cor.B:x2}";
+
+    static string? CorDoVisor(Color cor, Dictionary<int, string>? coresRgb = null)
+    {
+        if (!cor.IsTrueColor) return cor.Index is >= 1 and <= 255 ? PaletaAci[cor.Index] : null;
+        if (coresRgb is null) return Rgb(cor);
+        if (!coresRgb.TryGetValue(cor.TrueColor, out var valor)) coresRgb[cor.TrueColor] = valor = Rgb(cor);
+        return valor;
     }
 }

@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.1
+
+- No visualizador de DWG e DXF, o fundo é preto nos temas claro e escuro. O desenho e as janelas das folhas exibem as cores das camadas, dos blocos e dos objetos. A impressão mantém o papel branco.
+- A navegação por desenhos grandes ficou mais rápida ao arrastar, ampliar e procurar pontos de encaixe. Ao terminar o movimento, o visor refaz os traços na escala exata.
+
 ## 7.1.0
 
 - Ao passar o ponteiro sobre a barra lateral, os nomes dos módulos aparecem sobre a página, sem deslocar a folha. Afaste o ponteiro ou pressione Esc para recolher. O botão ao lado de Ajustes fixa a barra aberta.
