@@ -44,7 +44,8 @@ public class CapaEditavelTestes
         Assert.Equal("Requerente", TabelasRevisao.NomeDoCampo("requerente"));
         // As orientações da janela da capa (7-capa.png).
         Assert.Equal("Informar o número e o ano do processo no formato 00000/0000.", OrientacaoDosCampos.Para("processo", Capa));
-        Assert.StartsWith("Escolher verde para dados conferidos ou amarelo para dados a conferir", OrientacaoDosCampos.DaCapa("quadro"));
+        // A situação agora tem dois botões próprios. A orientação sob o título é só para o texto.
+        Assert.Equal("Escrever o título em maiúsculas.", OrientacaoDosCampos.DaCapa("quadro"));
         Assert.StartsWith("Escolher a prancha de origem da figura", OrientacaoDosCampos.Para("prancha", "fig_01"));
     }
 
