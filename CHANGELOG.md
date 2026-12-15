@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.4
+
+- Se a interface falhar logo depois de validar um campo do relatório, o Editor tenta salvar a edição já registrada sem esperar o próximo salvamento automático. Os campos ainda em digitação continuam sem validação.
+- O aviso de erro na janela de edição orienta como conferir o histórico e a gravação. O diagnóstico local registra o estado da edição e da prévia sem incluir o texto do relatório.
+
 ## 7.1.3
 
 - No CAD, a seleção de textos e cotas agora sublinha as letras e preserva a cor da camada. Isso elimina a segunda cópia deslocada que aparecia sobre os carimbos.

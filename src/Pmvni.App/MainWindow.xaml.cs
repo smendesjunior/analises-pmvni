@@ -2131,13 +2131,40 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     internal InfoBar InfoMensagemAtual => AvisoDoModulo;
 
+    internal ContextoEdicao? ContextoDaEdicao() => NaTelaDasFolhas && sessao is { } s
+        ? new(s.Estado, aplicando, pendentes.Quantidade > 0 || pendentes.GruposGuardados.Count > 0, s.Desatualizada, amostrandoCores)
+        : null;
+
     /// <summary>Erro que ninguém tratou (auditoria 2026-11-16): o editor continua aberto, com o aviso; o detalhe já foi para o registro.
     /// Avisos repetidos em menos de 5 s não se empilham.</summary>
-    internal void AvisarErroInesperado()
+    internal void AvisarErroInesperado(Exception? erro)
     {
         if (fechada || (DateTime.UtcNow - ultimoErroInesperado).TotalSeconds < 5) return;
         ultimoErroInesperado = DateTime.UtcNow;
-        try { MostrarMensagem(InfoBarSeverity.Error, "Erro inesperado", "A última operação falhou e pode não ter sido concluída. O editor continua aberto; se repetir, veja Ajustes › Sistema."); }
+        try
+        {
+            if (ContextoDaEdicao() is { } edicao && JanelaGrupoAberta && sessao is { } aberta)
+            {
+                // Um erro genérico nunca deve substituir as instruções para recuperar uma gravação que falhou.
+                if (ReferenceEquals(falhaSalvamentoNotificada, aberta) && R.AvisoMensagem.IsOpen &&
+                    R.AvisoMensagem.Severity == InfoBarSeverity.Error) return;
+                if (erro is System.Runtime.InteropServices.COMException { StackTrace: null or "" } &&
+                    edicao is { Aplicando: false, EdicaoPendente: false, PreviaDesatualizada: false, Gravacao: EstadoGravacao.NaoSalvo })
+                    AnteciparGravacaoDoCampo(aberta);
+                // O evento nativo pode chegar depois da validação. O histórico e o arquivo têm estados distintos.
+                var mensagem = edicao switch
+                {
+                    { Gravacao: EstadoGravacao.Conflito } => "O arquivo mudou no disco. Confira o aviso de conflito antes de continuar.",
+                    { PreviaDesatualizada: true } => "A prévia está desatualizada. Use Recompor e confira a alteração.",
+                    { EdicaoPendente: true } => "Há edições sem validação. Confira os campos marcados antes de fechar o relatório.",
+                    { Aplicando: false, Gravacao: EstadoGravacao.NaoSalvo } when aberta.TemAlteracoesNaoGravadas =>
+                        "Há alterações no histórico. Confira o campo e o indicador de gravação antes de fechar o relatório.",
+                    _ => "Confira a alteração no histórico e o indicador de gravação antes de repetir a operação."
+                };
+                MostrarMensagem(InfoBarSeverity.Error, "Erro na interface do relatório", mensagem + " Se o erro se repetir, veja Ajustes › Sistema.");
+            }
+            else MostrarMensagem(InfoBarSeverity.Error, "Erro inesperado", "A última operação falhou e pode não ter sido concluída. O editor continua aberto; se repetir, veja Ajustes › Sistema.");
+        }
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("[erro] " + e.Message); }
     }
     DateTime ultimoErroInesperado;

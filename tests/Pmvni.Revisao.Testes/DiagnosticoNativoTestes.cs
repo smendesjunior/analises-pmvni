@@ -24,6 +24,21 @@ public class DiagnosticoNativoTestes
     }
 
     [Fact]
+    public void distingue_validacao_da_gravacao_e_da_atualizacao_da_previa()
+    {
+        var erro = new COMException("conteúdo privado");
+        var texto = DiagnosticoNativo.Capturar(erro, () => new(Modulo.Relatorios, 1, typeof(Button), null,
+            new(EstadoGravacao.NaoSalvo, Aplicando: false, EdicaoPendente: true, PreviaDesatualizada: true, AmostrandoCores: false)));
+        Assert.Contains("gravacao: NaoSalvo", texto);
+        Assert.Contains("aplicando: False", texto);
+        Assert.Contains("edicao pendente: True", texto);
+        Assert.Contains("previa desatualizada: True", texto);
+        Assert.Contains("amostrando cores: False", texto);
+        Assert.DoesNotContain("privado", texto);
+        Assert.DoesNotContain("gravacao:", DiagnosticoNativo.Capturar(erro, () => default));
+    }
+
+    [Fact]
     public void desmontagem_da_interface_nao_substitui_a_falha_original()
     {
         var texto = DiagnosticoNativo.Capturar(new COMException(), () => throw new InvalidOperationException("texto privado"));

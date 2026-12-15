@@ -151,7 +151,41 @@ public sealed partial class MainWindow
         Linha().Caixa.Text = revisado;
         if (sessao is { } aberta && MapaDoRelatorio.Existe(aberta.Revisao.Projeto))
             await ConferirHistoricoDaFichaAsync(aberta.Revisao, pasta);
-        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura e edição concorrente conferidos.");
+        await ConferirProtocoloAsync(pacote);
+        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+    }
+
+    async Task ConferirProtocoloAsync(string pacote)
+    {
+        await SelecionarAsync(Capa);
+        AbrirJanelaGrupo("protocolo");
+        await Task.Yield();
+        var linha = camposNoPainel["protocolo"].Linha;
+        const string data = "17/03/2026";
+        if (!linha.Caixa.Focus(FocusState.Keyboard)) throw new InvalidOperationException("O protocolo não recebeu foco.");
+        linha.Caixa.SelectAll();
+        linha.Caixa.SelectedText = data;
+        linha.Caixa.Select(data.Length, 0);
+        await linha.ValidarAsync();
+        var s = sessao!;
+        if (pendentes.Pendente("protocolo") || TabelasRevisao.TextoEfetivo(s.Revisao.Projeto, Capa, "protocolo") != data ||
+            !s.TemAlteracoesNaoGravadas || ultimoErroInesperado != default)
+            throw new InvalidOperationException("A edição do protocolo não terminou corretamente.");
+
+        // Simula apenas a entrega do aviso. O teste também precisa reprovar se uma falha real ocorreu durante a edição.
+        AvisarErroInesperado(new System.Runtime.InteropServices.COMException("", unchecked((int)0x8000FFFF)));
+        if (!R.AvisoMensagem.IsOpen || !R.AvisoMensagem.Message.Contains("histórico", StringComparison.OrdinalIgnoreCase) ||
+            !R.AvisoMensagem.Message.Contains("gravação", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("O aviso não distingue a edição registrada da gravação no arquivo.");
+        R.AvisoMensagem.IsOpen = false;
+        ultimoErroInesperado = default;
+        var limite = Environment.TickCount64 + 8000;
+        while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < limite) await Task.Delay(30);
+        if (s.Estado != EstadoGravacao.Salvo || s.TemAlteracoesNaoGravadas)
+            throw new InvalidOperationException("A falha nativa não antecipou a gravação da edição validada.");
+        if (!await FecharSessaoAsync() || !await AbrirPacoteAsync(pacote) ||
+            TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "protocolo") != data || ultimoErroInesperado != default)
+            throw new InvalidOperationException("A data validada não foi preservada após a reabertura.");
     }
 
     // Reutiliza a imagem do relatório fictício. O teste da ficha não depende de uma instalação do QGIS.

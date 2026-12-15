@@ -5,7 +5,9 @@ using System.Text;
 namespace Pmvni.App;
 
 // O WinUI pode entregar uma COMException sem pilha. Não ler textos, nomes de elementos, valores ou caminhos.
-internal readonly record struct ContextoNativo(Modulo? Modulo, int? Aba, Type? Foco, Type? Popup);
+internal readonly record struct ContextoNativo(Modulo? Modulo, int? Aba, Type? Foco, Type? Popup, ContextoEdicao? Edicao = null);
+internal readonly record struct ContextoEdicao(EstadoGravacao Gravacao, bool Aplicando, bool EdicaoPendente,
+    bool PreviaDesatualizada, bool AmostrandoCores);
 
 internal static class DiagnosticoNativo
 {
@@ -20,6 +22,12 @@ internal static class DiagnosticoNativo
                 .Append("aba: ").AppendLine(contexto.Aba?.ToString() ?? "-")
                 .Append("foco: ").AppendLine(contexto.Foco?.Name ?? "-")
                 .Append("popup: ").AppendLine(contexto.Popup?.Name ?? "-");
+            if (contexto.Edicao is { } edicao)
+                texto.Append("gravacao: ").AppendLine(edicao.Gravacao.ToString())
+                    .Append("aplicando: ").AppendLine(edicao.Aplicando.ToString())
+                    .Append("edicao pendente: ").AppendLine(edicao.EdicaoPendente.ToString())
+                    .Append("previa desatualizada: ").AppendLine(edicao.PreviaDesatualizada.ToString())
+                    .Append("amostrando cores: ").AppendLine(edicao.AmostrandoCores.ToString());
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

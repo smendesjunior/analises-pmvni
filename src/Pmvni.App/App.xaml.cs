@@ -23,7 +23,7 @@ public partial class App : Application
             else if (e.Exception is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
             {
                 e.Handled = true;
-                janela?.AvisarErroInesperado();
+                janela?.AvisarErroInesperado(e.Exception);
             }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => RegistroErros.Gravar("AppDomain.UnhandledException", e.ExceptionObject as Exception);
@@ -44,7 +44,7 @@ public partial class App : Application
                 if (definicao.Abas[i].Nome == aba) { indice = i + 1; break; }
         var foco = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(raiz);
         var popup = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).FirstOrDefault();
-        return new(definicao?.Modulo, indice, foco?.GetType(), popup?.Child?.GetType());
+        return new(definicao?.Modulo, indice, foco?.GetType(), popup?.Child?.GetType(), janela.ContextoDaEdicao());
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

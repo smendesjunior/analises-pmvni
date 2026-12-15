@@ -199,6 +199,24 @@ public sealed partial class MainWindow
 
     void AoRegistrar(RegistroHistorico _) => ReiniciarAutosave();
 
+    // A falha do WinUI pode chegar entre a validação e o próximo salvamento automático.
+    // Usar a fila normal fora do evento, sem validar caixas e sem atingir outra sessão ou outra revisão.
+    void AnteciparGravacaoDoCampo(SessaoEdicao aberta)
+    {
+        if (aberta.Revisao.HistoricoCompleto.LastOrDefault() is not { Tipo: nameof(DefinirCampo) } registro ||
+            registro.Item != grupoNaJanela || registro.Campo is null || !camposNoPainel.ContainsKey(registro.Campo) ||
+            !aberta.TemAlteracoesNaoGravadas || ReferenceEquals(falhaSalvamentoNotificada, aberta)) return;
+
+        using (ExecutionContext.SuppressFlow())
+            DispatcherQueue.TryEnqueue(() => _ = NaFilaAsync(async () =>
+            {
+                if (fechada || !ReferenceEquals(sessao, aberta) || aberta.SomenteLeitura || aberta.Desatualizada ||
+                    aberta.Estado != EstadoGravacao.NaoSalvo || !aberta.TemAlteracoesNaoGravadas ||
+                    !ReferenceEquals(aberta.Revisao.HistoricoCompleto.LastOrDefault(), registro)) return;
+                await GravarNaVezAsync(concluirEdicao: false);
+            }));
+    }
+
     /// <summary>Conta de novo o intervalo sem comando (cada comando recomeça a contagem).</summary>
     void ReiniciarAutosave()
     {
