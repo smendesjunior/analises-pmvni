@@ -11,7 +11,7 @@ internal static class AutotesteGrupoDespacho
         var janela = new Window { Content = pagina, Title = "Autoteste do grupo do despacho" };
         try
         {
-            janela.Activate();
+            App.MostrarJanela(janela);
             pagina.MostrarPasso(PassoNovoDespacho.Conteudo, false);
             // Aguarda a janela obter o primeiro tamanho antes de medir o espaço da folha.
             for (int i = 0; i < 60 && (!pagina.IsLoaded || pagina.ActualWidth == 0); i++) await Task.Delay(25);

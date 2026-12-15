@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         var janela = new Window { Title = "Autoteste das ferramentas de edição", Content = painel };
         try
         {
-            janela.Activate();
+            App.MostrarJanela(janela);
             await ConferirCampoFicticioAsync(painel);
             painel.Children.Clear();
             await ConferirDespachoFicticioAsync(painel);

@@ -30,7 +30,7 @@ internal static class AutotesteConsumo
             pagina.ConsumoDoPlugin = consumo;
             pagina.ArquivoDoDiario = arquivo;
             janela.Content = pagina;
-            janela.Activate();
+            App.MostrarJanela(janela);
             await Esperar(() => pagina.IsLoaded);
             pagina.MostrarExecucao(true);
             void Abrir(string nome) => pagina.MenuMonitor.SelectedItem = pagina.MenuMonitor.MenuItems

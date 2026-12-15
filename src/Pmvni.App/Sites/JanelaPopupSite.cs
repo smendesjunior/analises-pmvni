@@ -59,7 +59,7 @@ internal sealed class JanelaPopupSite : Window
         {
             j = new JanelaPopupSite(rotuloSite, tema, e.WindowFeatures);
             abertas.Add(j);
-            j.Activate();
+            App.MostrarJanela(j);
             // Mesmo ambiente e mesmo perfil (o padrão do ambiente dos sites): exigência do WebView2 para aceitar o NewWindow.
             await j.web.EnsureCoreWebView2Async(origem.Environment);
             var core = j.web.CoreWebView2;

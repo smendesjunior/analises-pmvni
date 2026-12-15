@@ -45,7 +45,7 @@ internal static class AutotesteJanelas
             var web = new WebView2();
             origem.Content = web;
             try { origem.AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 320)); } catch (Exception) { }
-            origem.Activate();
+            App.MostrarJanela(origem);
             // O mesmo ambiente e o mesmo perfil dos sites (como no app de verdade).
             await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
             var core = web.CoreWebView2;

@@ -47,6 +47,30 @@ public partial class App : Application
         return new(definicao?.Modulo, indice, foco?.GetType(), popup?.Child?.GetType(), janela.ContextoDaEdicao());
     }
 
+    // A validação oficial precisa de layout, foco XAML e WebView2 funcionando.
+    // A janela fica fora dos monitores sem ativar o aplicativo de teste.
+    internal static void MostrarJanela(Window janela)
+    {
+        var capturaRelatorio = Argumentos.Atual.Captura is not null &&
+            Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "janela-relatorio";
+        if (!Autoteste.Ativo && !capturaRelatorio)
+        {
+            janela.Activate();
+            return;
+        }
+
+        var monitores = Microsoft.UI.Windowing.DisplayArea.FindAll();
+        int direita = 0;
+        for (int i = 0; i < monitores.Count; i++)
+        {
+            var limites = monitores[i].OuterBounds;
+            direita = Math.Max(direita, limites.X + limites.Width);
+        }
+        janela.AppWindow.IsShownInSwitchers = false;
+        janela.AppWindow.Move(new Windows.Graphics.PointInt32(direita + 128, 0));
+        janela.AppWindow.Show(false);
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var principal = janela = new MainWindow();
@@ -61,7 +85,7 @@ public partial class App : Application
             aberta.Activate();
             if (assunto is { } aviso) aberta.AbrirPorAviso(aviso, chave);
         }));
-        principal.Activate();
+        MostrarJanela(principal);
         if (!Autoteste.Ativo) _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);
 
     }

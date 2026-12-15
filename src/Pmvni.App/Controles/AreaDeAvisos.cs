@@ -174,7 +174,7 @@ public sealed partial class AreaDeAvisos : Grid
         var janela = new Window { Title = "Autoteste de avisos", Content = pagina };
         try
         {
-            janela.Activate();
+            App.MostrarJanela(janela);
             for (int i = 0; i < 60 && (!area.IsLoaded || area.ActualWidth == 0); i++) await Task.Delay(25);
             area.UpdateLayout();
             if (!area.IsLoaded || area.contador.Text != "1 de 2" || aviso.Visibility != Visibility.Visible ||

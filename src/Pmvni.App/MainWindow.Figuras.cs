@@ -129,7 +129,7 @@ public sealed partial class MainWindow : IHostFiguras
     internal void AbrirEditorFigura(string figura, FerramentaFigura ferramenta, string? itemInicial = null)
     {
         if (sessao is not { Atual: not null } s) return;
-        if (janelaFigura is { } aberta && aberta.PertenceASessao(s) && aberta.Figura == figura) { aberta.Activate(); return; }
+        if (janelaFigura is { } aberta && aberta.PertenceASessao(s) && aberta.Figura == figura) { App.MostrarJanela(aberta); return; }
         if (janelaFigura is { TemEdicoesPendentes: true } && HaEdicoesDeFiguraPendentes(s)) return;
         janelaFigura?.Close();
         try
@@ -137,7 +137,7 @@ public sealed partial class MainWindow : IHostFiguras
             var j = new JanelaFigura(this, s, figura, ferramenta, itemInicial);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaFigura, j)) janelaFigura = null; };
             janelaFigura = j;
-            j.Activate();
+            App.MostrarJanela(j);
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível abrir o editor da figura", Erro(e)); }
     }
@@ -147,14 +147,14 @@ public sealed partial class MainWindow : IHostFiguras
     {
         if (sessao is not { Atual: not null } s) { AvisarIndisponivel(ComandosApp.FigurasInserirRegiao); return; }
         if (s.SomenteLeitura) { MostrarMensagem(InfoBarSeverity.Informational, "Inserir região da prancha", "O relatório está aberto somente para leitura."); return; }
-        if (janelaPrancha is { } aberta && aberta.PertenceASessao(s)) { aberta.Activate(); return; }
+        if (janelaPrancha is { } aberta && aberta.PertenceASessao(s)) { App.MostrarJanela(aberta); return; }
         janelaPrancha?.Close();
         try
         {
             var j = new JanelaPrancha(this, s, depoisDe, ItemSelecionado is { Incluido: true } item ? item : null);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaPrancha, j)) janelaPrancha = null; };
             janelaPrancha = j;
-            j.Activate();
+            App.MostrarJanela(j);
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível abrir a prancha", Erro(e)); }
     }
