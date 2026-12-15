@@ -33,9 +33,14 @@ public sealed partial class FaixaDeOpcoes : UserControl
         InitializeComponent();
         PrepararRx();
         SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
-        Barra.Loaded += (_, _) =>
+        PrepararMaisComandos(Barra);
+    }
+
+    internal static void PrepararMaisComandos(CommandBar barra)
+    {
+        barra.Loaded += (_, _) =>
         {
-            if (Descendente(Barra, "MoreButton") is not Button mais) return;
+            if (Descendente(barra, "MoreButton") is not Button mais) return;
             Movimento.SetPressao(mais, true);
             mais.Height = 32;
             mais.VerticalAlignment = VerticalAlignment.Center;
@@ -570,9 +575,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     /// <summary>Um botão que a página põe na faixa (na <c>VagaExtra</c>) com a forma e o visual comum dos comandos dela: 32 px, recuo 10,
     /// raio da faixa, texto de 12 px e ícone à esquerda.</summary>
-    internal static void ComoComandoDaFaixa(Button b)
+    internal static void ComoComandoDaFaixa(Button b, bool destaque = false)
     {
-        AplicarEstiloDaVaga(b, destaque: false);
+        AplicarEstiloDaVaga(b, destaque);
         b.ContentTemplate = (DataTemplate)Application.Current.Resources["PmvniRotuloComIconeFaixa"];
         b.MinHeight = b.Height = 32;
         b.Padding = new Thickness(10, 0, 10, 0);
@@ -629,7 +634,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         AutomationProperties.SetItemStatus(botao, ativo ? "Exibindo o original" : "Exibindo a revisão");
     }
 
-    static void AlinharRotulo(Control controle)
+    internal static void AlinharRotulo(Control controle)
     {
         controle.Loaded += (_, _) =>
         {

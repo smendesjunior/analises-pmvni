@@ -19,6 +19,7 @@ public class MarcasAprovacaoTestes
         primeira.TemCarimbo = primeira.NotasPosicionadas = true;
         primeira.X = 40;
         primeira.LarguraSelo = 300;
+        primeira.Nx = 80;
         primeira.Ny = 360;
         primeira.LarguraNotas = 380;
         primeira.Escolhidas = [new("Nota da primeira folha", "")];
@@ -33,6 +34,7 @@ public class MarcasAprovacaoTestes
         Assert.Equal([0, 1], marcas.Select(m => m.Pagina));
         Assert.Equal(30, marcas[0].X);
         Assert.Equal(225, marcas[0].LarguraCarimbo);
+        Assert.Equal(60, marcas[0].Bloco!.Value.X);
         Assert.Equal(270, marcas[0].Bloco!.Value.Y);
         Assert.Equal(285, marcas[0].Bloco!.Value.Width);
         Assert.Equal(24, marcas[1].Y);

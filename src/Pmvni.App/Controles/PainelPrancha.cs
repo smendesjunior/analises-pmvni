@@ -6,17 +6,77 @@ namespace Pmvni.App;
 
 internal static class PainelPrancha
 {
-    internal static Border Faixa(CommandBar barra, FrameworkElement? conteudo = null)
+    internal static Border Separador() => new()
+    {
+        Style = (Style)Application.Current.Resources["PmvniDivisoriaGrupoCabecalho"],
+        Margin = new Thickness(6, 6, 6, 6), Height = 20, VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    internal static Border FaixaDaJanela(string titulo, string glifo, FrameworkElement comandos,
+        FrameworkElement? abas = null, FrameworkElement? estado = null)
+    {
+        var estilos = Application.Current.Resources;
+        var topo = new Grid { MinHeight = 38, Margin = new Thickness(10, 2, 8, 2), ColumnSpacing = 9 };
+        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        topo.ColumnDefinitions.Add(new ColumnDefinition());
+        var identidade = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9,
+            VerticalAlignment = VerticalAlignment.Center };
+        identidade.Children.Add(new FontIcon { Glyph = glifo, Style = (Style)estilos["PmvniIconeAcao"], FontSize = 20 });
+        identidade.Children.Add(Titulo(titulo));
+        topo.Children.Add(identidade);
+        if (abas is not null)
+        {
+            identidade.Children.Add(Separador());
+            Grid.SetColumn(abas, 1);
+            topo.Children.Add(abas);
+        }
+        if (estado is not null)
+        {
+            topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(estado, 2);
+            topo.Children.Add(estado);
+        }
+        var corpo = new Border { Style = (Style)estilos["PmvniPainelComandosFaixa"], Child = comandos };
+        return new Border
+        {
+            Style = (Style)estilos["PmvniAjusteGrupo"], Margin = new Thickness(12, 8, 12, 0),
+            BorderThickness = new Thickness(1, 0, 1, 1),
+            Child = new StackPanel { Children = { topo, corpo } }
+        };
+    }
+
+    internal static void EstilarComandos(CommandBar barra)
     {
         barra.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         barra.OverflowButtonVisibility = CommandBarOverflowButtonVisibility.Auto;
-        barra.Resources["AppBarThemeCompactHeight"] = 36d;
+        barra.Resources["AppBarThemeCompactHeight"] = 32d;
         barra.Resources["AppBarButtonInnerBorderMargin"] = new Thickness(0);
+        barra.Resources["AppBarButtonContentHeight"] = 16d;
+        barra.Resources["AppBarButtonContentViewboxCollapsedMargin"] = new Thickness(0, 8, 0, 8);
+        barra.Resources["AppBarButtonContentViewboxMargin"] = new Thickness(8, 8, 0, 8);
+        barra.Resources["AppBarToggleButtonTextLabelOnRightMargin"] = new Thickness(8, 16, 12, 10);
+        FaixaDeOpcoes.PrepararMaisComandos(barra);
+        foreach (var comando in barra.PrimaryCommands)
+        {
+            if (comando is not Control botao || botao is not (AppBarButton or AppBarToggleButton)) continue;
+            if (botao is AppBarToggleButton alternador) Pilulas.EstilizarNaFaixa(alternador);
+            else Movimento.SetPressao(botao, true);
+            botao.Height = 32;
+            botao.VerticalAlignment = VerticalAlignment.Center;
+            botao.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
+            if (botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed }) botao.Width = 40;
+            FaixaDeOpcoes.AlinharRotulo(botao);
+        }
+    }
+
+    internal static Border Faixa(CommandBar barra)
+    {
+        EstilarComandos(barra);
         return new Border
         {
             Style = (Style)Application.Current.Resources["PmvniAjusteGrupo"],
             Margin = new Thickness(12, 4, 12, 0), Padding = new Thickness(6, 3, 6, 3),
-            CornerRadius = new CornerRadius(8), Child = conteudo ?? barra,
+            CornerRadius = new CornerRadius(8), Child = barra,
         };
     }
 

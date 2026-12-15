@@ -6,6 +6,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 - No Emissor de projeto aprovado, avance e volte entre as folhas de todos os PDFs selecionados. Cada folha mantém o carimbo e as observações enquanto a janela estiver aberta. Confira a prévia do conjunto e confirme a emissão uma única vez.
 - Se uma anotação não couber ou cobrir o carimbo, o Emissor indica a folha para ajustar e mantém o trabalho aberto.
+- O Emissor e o Editor de figuras usam a faixa de comandos do Editor. A ação principal fica à esquerda e as ferramentas se ajustam à largura da janela.
 - Na capa do relatório, o Editor registra a digitação imediatamente e atualiza os botões e o rodapé ao terminar de processar a mudança de texto.
 - No E-mail, o botão de voltar à pasta usa o mesmo verde de Responder. A janela de envio e de gravação segue o tema do Editor e mantém o comando Cancelar.
 - No WhatsApp, o RX Assistente inclui a assinatura pelo campo de mensagem e confere o rascunho e a conversa antes de enviar. Isso evita um falso aviso de mudança ao inserir a assinatura.

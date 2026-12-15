@@ -18,7 +18,7 @@ namespace Pmvni.App;
 /// <summary>Ferramenta ativa do editor de figura.</summary>
 internal enum FerramentaFigura { Selecionar, Regiao, Seta, Texto, Remover }
 
-/// <summary>Editor de marcações de uma figura (Etapa 4, especificação §9): barra Inserir região | Selecionar | Marcar região | Seta | Texto | Desfazer/Refazer | zoom | Concluir sobre a
+/// <summary>Editor de marcações de uma figura (Etapa 4, especificação §9). Faixa com Concluir e as abas Marcações e Exibir sobre a
 /// imagem, a camada de marcações desenhada em XAML por cima da imagem (que nunca é alterada) e, ao lado, os textos da figura e a lista das
 /// marcações com a legenda e o vínculo aos itens. Cada gesto concluído vira um comando da janela principal (histórico, desfazer/refazer,
 /// recomposição das folhas); durante o arrasto só a tela do editor muda. A geometria é a mesma do SVG do relatório
@@ -64,7 +64,7 @@ internal sealed partial class JanelaFigura : Window
     readonly AppBarButton enquadrar = new() { Icon = new FontIcon { Glyph = Glifos.Regiao, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Enquadrar indicação" };
     readonly AppBarToggleButton original = new() { Icon = new FontIcon { Glyph = Glifos.Original, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Imagem original" };
     readonly CheckBox proximoVinculo = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(14, 0, 14, 4) };
-    readonly TextBlock textoZoom = new() { Text = "100%", VerticalAlignment = VerticalAlignment.Center, MinWidth = 52, TextAlignment = TextAlignment.Center };
+    readonly TextBlock textoZoom = new() { Text = "100%", Style = (Style)Application.Current.Resources["PmvniRotuloFaixa"], MinWidth = 44, TextAlignment = TextAlignment.Center };
 
     // ---------- estado ----------
     FiguraRevisao? figura;
@@ -130,6 +130,9 @@ internal sealed partial class JanelaFigura : Window
         var erro = avisoErro.Message;
         try
         {
+            var estiloDaFaixa = (Style)Application.Current.Resources[Pilulas.EstiloNaFaixa];
+            if (botoes.Values.Append(this.original).Any(b => b.Style != estiloDaFaixa))
+                throw new InvalidOperationException("As ferramentas das abas Marcações e Exibir devem usar o alternador da faixa.");
             foreach (var f in new[] { FerramentaFigura.Selecionar, FerramentaFigura.Regiao, FerramentaFigura.Seta, FerramentaFigura.Texto })
             {
                 Escolher(f);
@@ -198,9 +201,6 @@ internal sealed partial class JanelaFigura : Window
         // Barra de ferramentas
         // Faixa com as ferramentas de uso frequente e uma aba para inspecionar a imagem.
         // "Remover" deixou de ser ferramenta: a marcação selecionada sai pelo botão do painel ou pela tecla Del (eram três caminhos).
-        var cabecalho = new Grid();
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var barra = new CommandBar { DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, IsDynamicOverflowEnabled = true, HorizontalAlignment = HorizontalAlignment.Left };
         botaoInserir.Click += (_, _) => host.AbrirRecortePrancha(figuraId);
         barra.PrimaryCommands.Add(botaoInserir);
@@ -235,18 +235,17 @@ internal sealed partial class JanelaFigura : Window
         barra.PrimaryCommands.Add(new AppBarElementContainer { Content = textoZoom, VerticalContentAlignment = VerticalAlignment.Center });
         barra.PrimaryCommands.Add(mais);
         barra.PrimaryCommands.Add(ajustar);
-        var concluir = new Button { Content = "Concluir", Style = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"], Margin = new Thickness(8, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        var concluir = new Button { Content = "Concluir" };
         IconeDeAcao.SetGlifo(concluir, Glifos.Concluido);
-        Dicas.Aplicar(concluir, "Concluir", "Fecha o editor. Cada alteração já foi aplicada ao relatório; desfaça com Ctrl+Z na janela principal.");
+        FaixaDeOpcoes.ComoComandoDaFaixa(concluir, destaque: true);
+        AutomationNome(concluir, "Concluir");
+        Dicas.Aplicar(concluir, "Concluir", "Fecha o editor. As alterações já ficam no relatório. Use Ctrl+Z na janela principal para desfazer.");
         concluir.Click += async (_, _) =>
         {
             concluir.Focus(FocusState.Programmatic);
             await ConcluirAsync();
         };
-        Grid.SetColumn(concluir, 1);
-        cabecalho.Children.Add(barra);
-        cabecalho.Children.Add(concluir);
-        var faixa = MontarFaixa(barra, cabecalho);
+        var faixa = MontarFaixa(barra, concluir);
         Grid.SetColumnSpan(faixa, 2);
         raiz.Children.Add(faixa);
         estado.TextWrapping = TextWrapping.Wrap;
@@ -393,9 +392,9 @@ internal sealed partial class JanelaFigura : Window
 
     static void AutomationNome(FrameworkElement e, string nome) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e, nome);
 
-    StackPanel MontarFaixa(CommandBar barra, Grid cabecalho)
+    Border MontarFaixa(CommandBar barra, Button concluir)
     {
-        var abas = new SelectorBar { Margin = new Thickness(10, 0, 0, 0), MinHeight = 36 };
+        var abas = new SelectorBar { Padding = new Thickness(0), MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
         var marcar = new SelectorBarItem { Text = "Marcações" };
         var exibir = new SelectorBarItem { Text = "Exibir" };
         Dicas.Aplicar(exibir, exibir.Text, "Mostra as opções de visualização da figura.");
@@ -421,7 +420,7 @@ internal sealed partial class JanelaFigura : Window
         Dicas.Aplicar(enquadrar, enquadrar.Label, "Amplia a região, a ponta da seta ou o texto selecionado.");
         enquadrar.Click += (_, _) => EnquadrarIndicacao();
         vista.PrimaryCommands.Add(new AppBarSeparator());
-        Pilulas.Estilizar(original);
+        AutomationNome(original, original.Label);
         Dicas.Aplicar(original, original.Label, "Oculta temporariamente as marcações editáveis para conferir o desenho original.");
         original.Click += (_, _) =>
         {
@@ -430,7 +429,8 @@ internal sealed partial class JanelaFigura : Window
             modoAtual.Text = original.IsChecked == true ? original.Label : botoes[ferramenta].Label;
         };
         vista.PrimaryCommands.Add(original);
-        cabecalho.Children.Add(vista);
+        PainelPrancha.EstilarComandos(barra);
+        PainelPrancha.EstilarComandos(vista);
         abas.SelectionChanged += (_, _) =>
         {
             var mostrar = abas.SelectedItem == exibir;
@@ -443,10 +443,21 @@ internal sealed partial class JanelaFigura : Window
                 modoAtual.Text = botoes[ferramenta].Label;
             }
         };
-        var faixa = new StackPanel();
-        faixa.Children.Add(abas);
-        faixa.Children.Add(PainelPrancha.Faixa(barra, cabecalho));
-        return faixa;
+
+        // Concluir permanece acessível nas duas abas. Os comandos que não couberem na janela passam ao menu da barra.
+        var comandos = new Grid();
+        comandos.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        comandos.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        comandos.ColumnDefinitions.Add(new ColumnDefinition());
+        var separador = PainelPrancha.Separador();
+        Grid.SetColumn(separador, 1);
+        Grid.SetColumn(barra, 2);
+        Grid.SetColumn(vista, 2);
+        comandos.Children.Add(concluir);
+        comandos.Children.Add(separador);
+        comandos.Children.Add(barra);
+        comandos.Children.Add(vista);
+        return PainelPrancha.FaixaDaJanela("Editor de figuras", Glifos.Figuras, comandos, abas);
     }
 
     void EnquadrarIndicacao()
@@ -482,7 +493,6 @@ internal sealed partial class JanelaFigura : Window
     void Botao(CommandBar barra, FerramentaFigura f, string glifo, string texto, string dica)
     {
         var b = new AppBarToggleButton { Icon = new FontIcon { Glyph = glifo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = texto };
-        Pilulas.Estilizar(b);
         Dicas.Aplicar(b, texto, dica.EndsWith('.') ? dica : dica + ".");
         AutomationNome(b, texto);
         b.Click += (_, _) => Escolher(f);

@@ -99,65 +99,73 @@ internal sealed class JanelaAprovacao : Window
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         raiz.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var topo = new Grid { Padding = new Thickness(16, 8, 16, 8), ColumnSpacing = 12 };
-        topo.ColumnDefinitions.Add(new ColumnDefinition());
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var barra = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var ferramentas = new ScrollViewer { Content = barra, HorizontalScrollMode = ScrollMode.Enabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        topo.Children.Add(ferramentas);
-        Grid.SetColumn(estado, 1);
-        topo.Children.Add(estado);
-        raiz.Children.Add(topo);
-        Button Acao(string nomeBotao, string descricao, Func<Task> executar, string? glifo = null,
-            bool apenasIcone = false, bool dicaQuandoDesabilitado = false)
+        // Mantém a ação principal, a navegação e o zoom juntos. Quando faltar espaço,
+        // as ferramentas de marcação descem para uma segunda linha, sem cortar os rótulos.
+        var barra = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        var marcas = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        Button Acao(StackPanel grupo, string nome, string glifo, string descricao, Func<Task> executar,
+            bool destaque = false, bool apenasIcone = false, bool dicaQuandoDesabilitado = false)
         {
-            var botao = new Button { Content = nomeBotao, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(botao, nomeBotao);
-            Dicas.Aplicar(botao, nomeBotao, descricao);
-            if (glifo is not null)
-            {
-                var icone = Icone(glifo);
-                botao.Content = apenasIcone ? icone : new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, Spacing = 8, Children = { icone, new TextBlock { Text = nomeBotao } },
-                };
-            }
+            var botao = new Button { Content = nome, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(botao, nome);
+            Dicas.Aplicar(botao, nome, descricao);
             if (apenasIcone)
             {
-                botao.MinHeight = botao.Height = botao.Width = 32;
+                botao.Style = (Style)estilos["PmvniComandoFaixa"];
+                botao.Content = Icone(glifo);
+                botao.Height = 32;
+                botao.Width = 40;
                 botao.Padding = new Thickness(0);
             }
+            else
+            {
+                IconeDeAcao.SetGlifo(botao, glifo);
+                FaixaDeOpcoes.ComoComandoDaFaixa(botao, destaque);
+                if (destaque) Brilho.SetAtivo(botao, false);
+            }
             botao.Click += async (_, _) => await ExecutarAsync(executar);
-            barra.Children.Add(dicaQuandoDesabilitado ? DicasDeBotoesDoDespacho.Suporte(botao) : botao);
+            grupo.Children.Add(dicaQuandoDesabilitado ? DicasDeBotoesDoDespacho.Suporte(botao) : botao);
             return botao;
         }
-        anterior = Acao("Página anterior", "Volta uma folha mantendo as marcações.", () => NavegarAsync(indice - 1),
-            Glifos.Voltar, apenasIcone: true, dicaQuandoDesabilitado: true);
-        proxima = Acao("Próxima página", "Avança uma folha, inclusive para o próximo PDF.", () => NavegarAsync(indice + 1),
-            Glifos.Avancar, apenasIcone: true, dicaQuandoDesabilitado: true);
-        Acao("Diminuir o zoom", "Reduz a ampliação da prancha.", () => { vista.ChangeView(null, null, Math.Max(.1f, vista.ZoomFactor / 1.25f)); return Task.CompletedTask; },
-            Glifos.Diminuir, apenasIcone: true);
+        conferir = Acao(barra, "Conferir pranchas", Glifos.Conferir, "Verifica as marcações e abre a prévia de todos os PDFs sem assinar.", ConferirAsync, destaque: true);
+        emitir = Acao(barra, "Escolher pasta…", Glifos.AbrirPasta, "Escolha o destino e confirme a emissão do conjunto.", EmitirAsync, destaque: true);
+        barra.Children.Add(PainelPrancha.Separador());
+        anterior = Acao(barra, "Página anterior", Glifos.Voltar, "Volta uma folha mantendo as marcações.", () => NavegarAsync(indice - 1),
+            apenasIcone: true, dicaQuandoDesabilitado: true);
+        proxima = Acao(barra, "Próxima página", Glifos.Avancar, "Avança uma folha, inclusive para o próximo PDF.", () => NavegarAsync(indice + 1),
+            apenasIcone: true, dicaQuandoDesabilitado: true);
+        barra.Children.Add(PainelPrancha.Separador());
+        Acao(barra, "Diminuir o zoom", Glifos.Diminuir, "Reduz a ampliação da prancha.", () => { vista.ChangeView(null, null, Math.Max(.1f, vista.ZoomFactor / 1.25f)); return Task.CompletedTask; },
+            apenasIcone: true);
+        zoom.Style = (Style)estilos["PmvniRotuloFaixa"];
+        zoom.MinWidth = 44;
+        zoom.TextAlignment = TextAlignment.Center;
         barra.Children.Add(zoom);
-        Acao("Aumentar o zoom", "Amplia a prancha.", () => { vista.ChangeView(null, null, Math.Min(5, vista.ZoomFactor * 1.25f)); return Task.CompletedTask; },
-            Glifos.Aumentar, apenasIcone: true);
-        conferir = Acao("Conferir pranchas", "Verifica as marcações e abre a prévia de todos os PDFs sem assinar.", ConferirAsync);
-        emitir = Acao("Escolher pasta…", "Escolha o destino e confirme a emissão do conjunto.", EmitirAsync);
-        foreach (var principal in new[] { conferir, emitir })
-        {
-            Brilho.SetAtivo(principal, false);
-            principal.Style = (Style)estilos["PmvniBotaoPrimarioStyle"];
-            IconeDeAcao.SetGlifo(principal, Glifos.Conferir);
-        }
-        editar = Acao("Voltar à edição", "Ajuste qualquer folha e confira novamente.", () => ExibirAsync(indice, null));
-        posicionar = Acao("Posicionar carimbo", "Coloca ou move o carimbo nesta folha.", () => { modo = Colocacao.Selo; return Task.CompletedTask; });
-        adicionarNotas = Acao("Observações…", "Inclua ou altere as observações desta folha.", EscolherNotasAsync);
-        desfazer = Acao("Desfazer", "Retira as observações desta folha ou, se não houver, o carimbo.", () =>
+        Acao(barra, "Aumentar o zoom", Glifos.Aumentar, "Amplia a prancha.", () => { vista.ChangeView(null, null, Math.Min(5, vista.ZoomFactor * 1.25f)); return Task.CompletedTask; },
+            apenasIcone: true);
+        var separador = PainelPrancha.Separador();
+        barra.Children.Add(separador);
+        editar = Acao(marcas, "Voltar à edição", Glifos.Editar, "Ajuste qualquer folha e confira novamente.", () => ExibirAsync(indice, null));
+        posicionar = Acao(marcas, "Posicionar carimbo", Glifos.EmitirProcessoAprovado, "Coloca ou move o carimbo nesta folha.", () => { modo = Colocacao.Selo; return Task.CompletedTask; });
+        adicionarNotas = Acao(marcas, "Observações…", Glifos.Comentario, "Inclua ou altere as observações desta folha.", EscolherNotasAsync);
+        desfazer = Acao(marcas, "Desfazer", Glifos.Desfazer, "Retira as observações desta folha ou, se não houver, o carimbo.", () =>
         {
             Atual.Desfazer();
             modo = Colocacao.Nenhuma;
             return Task.CompletedTask;
         });
+        var comandos = new StackPanel { Orientation = Orientation.Horizontal, Children = { barra, marcas } };
+        var ferramentas = new ScrollViewer { Content = comandos, HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        void Organizar()
+        {
+            var duasLinhas = barra.ActualWidth + marcas.ActualWidth > ferramentas.ActualWidth - (separador.Visibility == Visibility.Visible ? 0 : 13);
+            comandos.Orientation = duasLinhas ? Orientation.Vertical : Orientation.Horizontal;
+            separador.Visibility = duasLinhas ? Visibility.Collapsed : Visibility.Visible;
+        }
+        ferramentas.SizeChanged += (_, _) => Organizar();
+        marcas.SizeChanged += (_, _) => Organizar();
+        raiz.Children.Add(PainelPrancha.FaixaDaJanela("Pranchas", Glifos.EmitirProcessoAprovado, ferramentas, estado: estado));
         var esc = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
         esc.Invoked += (_, a) =>
         {
@@ -791,6 +799,13 @@ internal sealed class JanelaAprovacao : Window
         var prancha = PranchaDaCaptura(duasFolhas: true);
         async Task Roteiro(JanelaAprovacao janela)
         {
+            var recursos = Application.Current.Resources;
+            if (janela.posicionar.Style != (Style)recursos["PmvniComandoFaixa"] ||
+                janela.anterior.Style != (Style)recursos["PmvniComandoFaixa"] ||
+                janela.editar.Style != (Style)recursos["PmvniComandoFaixa"] ||
+                janela.conferir.Style != (Style)recursos["PmvniBotaoPrimarioStyle"] ||
+                janela.emitir.Style != (Style)recursos["PmvniBotaoPrimarioStyle"])
+                throw new InvalidOperationException("Confira a barra de marcações e a barra de prévia das pranchas.");
             await Task.Delay(800);
             var f = janela.folha;
             janela.modo = Colocacao.Selo;

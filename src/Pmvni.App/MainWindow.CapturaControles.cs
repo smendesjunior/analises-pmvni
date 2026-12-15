@@ -341,6 +341,11 @@ public sealed partial class MainWindow
             try
             {
                 janelaFigura!.ConferirFerramentasParaCaptura();
+                var abas = NosDe(janelaFigura.Content).OfType<SelectorBar>().Single(b => b.Items.Any(i => i.Text == "Marcações"));
+                abas.SelectedItem = abas.Items.Single(i => i.Text == "Exibir");
+                await CapturarJanela(janelaFigura, "figura-exibir");
+                ((FrameworkElement)janelaFigura.Content).ClearValue(FrameworkElement.MaxWidthProperty);
+                abas.SelectedItem = abas.Items.Single(i => i.Text == "Marcações");
                 await CapturarJanela(janelaFigura, "figura");
                 await janelaFigura.ConferirFechamentoParaCapturaAsync(FecharSessaoAsync);
                 Conferir(sessao == s, "Preservar a sessão durante uma edição de figura pendente");
