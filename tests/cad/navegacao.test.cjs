@@ -84,6 +84,83 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
       }
     }
   });
+  for(const extras of [0,2000]) await t.test("A seleção preserva as letras do carimbo e da cota · "+(extras?"desenho grande":"desenho pequeno"),async()=>{
+    const base=Array.from({length:extras},(_,i)=>linha("L"+i,i%10));
+    const comum={layout:"Model",camada:"Carimbo",cor:"#ff00ff",alturaTexto:1.15};
+    await abrir(linha("baixo",0),linha("alto",100),...base,
+      {...comum,id:"T",tipo:"texto",texto:"PROJETO EXEMPLO 001",pontos:[[20,70]]},
+      {...comum,id:"C",tipo:"cota",medidaFormatada:"1234,56 ± 0,03 m",pontos:[[20,30],[80,30]],posicaoTexto:[20,35]});
+    const altura=await page.evaluate(()=>CadExibirApi.view.s*CadExibirApi.doc().byId.get("T").alturaTexto);
+    assert.ok(altura>8 && altura<9,"Exercitar o tamanho de letra que antes saltava para 10 px");
+
+    // Observe o resultado composto, inclusive quando o traço original foi guardado em outra superfície.
+    // O miolo das letras não inclui o contorno nem o sublinhado da seleção.
+    const ler=()=>page.evaluate(()=>{
+      const {canvas,screen}=CadExibirApi, ctx=canvas.getContext("2d"), d=devicePixelRatio;
+      function inscricao(y){
+        const [u,v]=screen([20,y]);
+        const pixels=ctx.getImageData(Math.round((u+2)*d),Math.round((v-5)*d),Math.round(160*d),Math.round(4*d));
+        const linhas=[];
+        for(let j=0;j<pixels.height;j++){
+          let linha="";
+          for(let i=0;i<pixels.width;i++){
+            const k=(j*pixels.width+i)*4, c=pixels.data;
+            linha+=Math.max(c[k],c[k+1],c[k+2])>110?"#":" ";
+          }
+          linhas.push(linha);
+        }
+        return linhas;
+      }
+      return {T:inscricao(70),C:inscricao(35),tela:canvas.toDataURL()};
+    });
+    const normal=await ler();
+    const conferir=async(id,x,y)=>{
+      await page.mouse.click(...await ponto(x,y));await quadro();
+      assert.deepEqual(await page.evaluate(()=>[...CadExibirApi.selected]),[id]);
+      const atual=await ler();
+      assert.ok(atual.tela!==normal.tela,"A seleção deve ser visível");
+      for(const chave of ["T","C"]){
+        const fim=Math.max(...normal[chave].map(s=>s.lastIndexOf("#")))-2;
+        assert.ok(fim>30,"Inscrição ausente no desenho inicial");
+        const miolo=linhas=>linhas.map(s=>s.slice(0,fim));
+        assert.deepEqual(miolo(atual[chave]),miolo(normal[chave]),"Mudou a silhueta das letras de "+chave);
+      }
+      return atual.tela;
+    };
+    // Exercitar as duas direções da troca sem passar por uma seleção vazia.
+    const alvos=[["T",21,70],["C",50,30]];
+    if(extras)alvos.reverse();
+    const antes=await conferir(...alvos[0]);
+    const depois=await conferir(...alvos[1]);
+    assert.ok(antes!==depois,"Trocar o alvo sem mudar a quantidade deve mover o realce");
+    await comando("limparSelecao");await quadro();
+    assert.ok((await ler()).tela===normal.tela,"O carimbo não voltou à aparência original");
+    await conferir("T",21,70);
+    if(await camadas.isHidden())await comando("exibir.camadas");
+    await camadas.getByRole("checkbox",{name:"Exibir a camada Carimbo"}).uncheck();
+    await quadro();
+    const oculta=await ler();
+    assert.equal((await estado()).selecao,0);
+    assert.ok([...oculta.T,...oculta.C].every(s=>!s.trim()),"A camada oculta deixou letras na tela");
+  });
+  await t.test("Trocar uma seleção grande e voltar do zoom não deixa marcas antigas",async()=>{
+    const es=Array.from({length:1600},(_,i)=>({...linha("S"+i,i/16),cor:"#ff0000"}));
+    await abrir(...es);
+    const tela=()=>page.locator("#canvas").evaluate(c=>c.toDataURL());
+    const marcar=async inicio=>{
+      await receber({tipo:"edicao",selecionar:es.slice(inicio,inicio+160).map(e=>e.id)});
+      await quadro();
+      assert.equal((await estado()).selecao,160);
+      return tela();
+    };
+    const original=await tela(), primeira=await marcar(0), segunda=await marcar(800);
+    assert.ok(primeira!==original && segunda!==original && segunda!==primeira);
+    await comando("aproximar");await quadro();
+    await comando("enquadrar");await quadro();
+    assert.ok((await tela())===segunda,"O realce mudou ao voltar do zoom");
+    await comando("limparSelecao");await quadro();
+    assert.ok((await tela())===original,"A seleção deixou traços na vista geral");
+  });
   await t.test("Desenho grande conserva encaixes e invalida os traços ao ocultar camadas e substituir o arquivo",async()=>{
     const es=Array.from({length:2000},(_,i)=>{
       const x=i%50*2,y=Math.floor(i/50)*2;

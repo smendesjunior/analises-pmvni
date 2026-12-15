@@ -11,6 +11,37 @@ namespace Pmvni.App.Cad;
 
 public sealed class CriacaoCadTestes
 {
+    [Fact]
+    public void VisorOmiteCamposNulosSemPerderDadosDaEdicao()
+    {
+        var doc = DocumentoCad.Novo();
+        doc.Criar("linha", "Model", [[0,0],[4,0]]);
+        var texto = doc.Criar("texto", "Model", [[0,1]], "Área", .2);
+        doc.Criar("cotaLinear", "Model", [[0,0],[4,0],[2,1]], altura: .2);
+        var modelo = JsonSerializer.SerializeToElement(doc.Modelo()).GetProperty("entidades");
+        using var mensagem = JsonDocument.Parse(doc.MensagemParaVisor(false, true, texto));
+        var raiz = mensagem.RootElement;
+        Assert.Equal("documento", raiz.GetProperty("tipo").GetString());
+        Assert.True(raiz.GetProperty("atualizacao").GetBoolean());
+        Assert.Equal(texto, raiz.GetProperty("selecionado").GetString());
+        var enviados = raiz.GetProperty("dados").GetProperty("entidades");
+        Assert.Equal(modelo.GetArrayLength(), enviados.GetArrayLength());
+        for (int i = 0; i < modelo.GetArrayLength(); i++)
+        {
+            foreach (var campo in modelo[i].EnumerateObject())
+            {
+                if (campo.Value.ValueKind == JsonValueKind.Null) Assert.False(enviados[i].TryGetProperty(campo.Name, out _));
+                else Assert.True(JsonElement.DeepEquals(campo.Value, enviados[i].GetProperty(campo.Name)), campo.Name);
+            }
+        }
+        doc.EditarTexto(texto, "Área revisada");
+        using var revisao = JsonDocument.Parse(doc.MensagemParaVisor(true, false, null));
+        Assert.Equal("revisao", revisao.RootElement.GetProperty("tipo").GetString());
+        Assert.False(revisao.RootElement.GetProperty("atualizacao").GetBoolean());
+        Assert.Equal("Área revisada", revisao.RootElement.GetProperty("dados").GetProperty("entidades")
+            .EnumerateArray().Single(e => e.GetProperty("id").GetString() == texto).GetProperty("texto").GetString());
+    }
+
     [Theory]
     [InlineData(".dwg")]
     [InlineData(".dxf")]

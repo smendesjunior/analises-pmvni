@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ACadSharp;
 using ACadSharp.Tables;
 
@@ -5,6 +7,19 @@ namespace Pmvni.App.Cad;
 
 internal sealed partial class DocumentoCad
 {
+    // Uma linha não precisa transportar os campos vazios de texto, cota, hachura e viewport.
+    // Preserve false e zero. A omissão de nulos vale só para a projeção enviada ao visor CAD.
+    static readonly JsonSerializerOptions JsonModeloCad = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    internal string MensagemParaVisor(bool revisao, bool atualizacao, string? selecionado) =>
+        JsonSerializer.Serialize(new
+        {
+            tipo = revisao ? "revisao" : "documento", dados = Modelo(), atualizacao, selecionado
+        }, JsonModeloCad);
+
     /// <summary>As camadas do desenho para o painel Exibir › Camadas do visor: nome, cor (#rrggbb, a do índice ou a cor verdadeira) e
     /// se o arquivo a traz desligada, congelada ou travada. Só leitura: ligar e desligar camadas no visor não altera o desenho.</summary>
     internal object[] Camadas()

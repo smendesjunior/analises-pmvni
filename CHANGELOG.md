@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.3
+
+- No CAD, a seleção de textos e cotas agora sublinha as letras e preserva a cor da camada. Isso elimina a segunda cópia deslocada que aparecia sobre os carimbos.
+- O visor recebe menos dados ao abrir arquivos DWG e DXF. Durante o zoom e o arraste, ele reaproveita o desenho e os destaques da seleção, inclusive nas folhas com muitos objetos.
+
 ## 7.1.2
 
 - No E-mail, a janela do Thunderbird abre espaço para a barra de módulos e volta à largura original quando ela termina de recolher. A barra fica inteira à vista.

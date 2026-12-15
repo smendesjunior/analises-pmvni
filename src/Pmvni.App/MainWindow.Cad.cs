@@ -449,9 +449,7 @@ public sealed partial class MainWindow
 
     async Task MostrarDocumentoCadAsync(DocumentoCad doc, bool revisao, bool atualizacao, string? selecionado = null)
     {
-        var json = await Task.Run(() => JsonSerializer.Serialize(new {
-            tipo = revisao ? "revisao" : "documento", dados = doc.Modelo(), atualizacao, selecionado
-        }, JsonVisor));
+        var json = await Task.Run(() => doc.MensagemParaVisor(revisao, atualizacao, selecionado));
         if (!fechada) webCad?.CoreWebView2?.PostWebMessageAsJson(json);
     }
 

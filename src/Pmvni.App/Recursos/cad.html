@@ -252,13 +252,22 @@ function mergeBox(box,b){
 }
 const intersects = (a,b) => a && b && a[2]>=b[0] && a[0]<=b[2] && a[3]>=b[1] && a[1]<=b[3];
 function wrap(data){
-  const byLayout=new Map(), byId=new Map(), boxes=new Map(), extents=new Map();
+  const byLayout=new Map(), byId=new Map(), boxes=new Map(), extents=new Map(), texts=new Map();
+  let vertices=0;
   for (const e of data.entidades || []){
     const group=e.layout||"Model";
     if (!byLayout.has(group)) byLayout.set(group,[]);
     byLayout.get(group).push(e); byId.set(e.id,e);
+    if(e.tipo==="texto"){
+      if(!texts.has(group))texts.set(group,[]);
+      texts.get(group).push(e);
+    }
+    vertices+=e.pontos?.length || 0;
     let bounds=spanBox(e.pontos?.length ? e.pontos : (e.pontosCota || []));
-    if(e.aneis)for(const ring of e.aneis)bounds=mergeBox(bounds,spanBox(ring));
+    if(e.aneis)for(const ring of e.aneis){
+      vertices+=ring.length;
+      bounds=mergeBox(bounds,spanBox(ring));
+    }
     boxes.set(e.id,bounds);
     if(bounds){
       const b=extents.get(group);
@@ -270,7 +279,7 @@ function wrap(data){
     }
   }
   const layouts=[...new Set([...(data.layouts||[]),...byLayout.keys()])];
-  return {data,byId,byLayout,boxes,layouts,extents};
+  return {data,byId,byLayout,boxes,layouts,extents,texts,vertices};
 }
 // Uma célula por entidade, pelo centro da caixa. Traços maiores que a célula são sempre candidatos.
 // A lista filtrada muda ao trocar de arquivo ou de camadas. O índice anterior pode ser recolhido junto com ela.
@@ -307,6 +316,7 @@ function candidates(es,name,box){
   return ids.sort((a,b)=>a-b).map(i=>es[i]);
 }
 function fit(box){
+  clearTimeout(navigationTimer);navigationTimer=0;
   if (!box){
     const metres=doc()?.data.metrosPorUnidade||1;
     view={x:0,y:0,s:Math.max(1e-8,(W||640)*metres/32)};draw();return;
@@ -323,6 +333,7 @@ function fitLayout(){
   fit(box);
 }
 function zoom(factor,x=W/2,y=H/2){
+  navigating();
   const anchor=world(x,y);
   view.s=Math.max(1e-8,Math.min(1e7,view.s*factor));
   view.x=anchor[0]-(x-W/2)/view.s; view.y=anchor[1]+(y-H/2)/view.s; draw();
@@ -352,10 +363,11 @@ function label(e){
   return e.texto||"";
 }
 // A área clicável deve acompanhar a mesma fonte, rotação e entrelinha usadas no desenho.
-function textLayout(e,force){
-  const text=label(e), size=e.alturaTexto>0 ? e.alturaTexto*view.s : 11;
-  if(!text || (size<3 && !force))return null;
-  const height=Math.min(256,Math.max(force?10:3,size));
+function textLayout(e){
+  const size=e.alturaTexto>0 ? e.alturaTexto*view.s : 11;
+  if(size<3)return null;
+  const text=label(e);if(!text)return null;
+  const height=Math.min(256,size);
   return {lines:text.split(/\\P|\r?\n/),font:height+'px "Segoe UI",sans-serif',height,step:Math.min(280,Math.max(12,size*1.15))};
 }
 function paintEntity(ctx,e,color,weight,force){
@@ -389,11 +401,26 @@ function paintEntity(ctx,e,color,weight,force){
   if(e.tipo!=="texto" && e.tipo!=="cota") return;
   const anchor=e.posicaoTexto || (e.tipo==="texto"?pts[0]:pts[Math.floor(pts.length/2)]);
   if(!pt(anchor))return;
-  const text=textLayout(e,force); if(!text)return;
+  const text=textLayout(e);
+  if(!text){
+    if(force && e.tipo==="texto")dot(anchor,1.5,ctx);
+    return;
+  }
   const [x,y]=screen(anchor);
   ctx.save(); ctx.translate(x,y); ctx.rotate(-(e.rotacao || 0));
   ctx.font=text.font;
-  text.lines.forEach((line,i)=>ctx.fillText(line,0,i*text.step));
+  // As letras já estão na camada do desenho. O realce acompanha a linha de base,
+  // inclusive em textos girados, sem imprimir uma segunda cópia do texto ou da cota.
+  if(force){
+    ctx.lineWidth=1.5;ctx.beginPath();
+    const below=text.height*.22+1;
+    text.lines.forEach((line,i)=>{
+      if(!line)return;
+      const y=i*text.step+below;
+      ctx.moveTo(0,y);ctx.lineTo(ctx.measureText(line).width,y);
+    });
+    ctx.stroke();
+  }else text.lines.forEach((line,i)=>ctx.fillText(line,0,i*text.step));
   ctx.restore();
 }
 function drawGrid(){
@@ -416,7 +443,7 @@ function drawGrid(){
     ctx.stroke();
   }
 }
-function paintViewport(ctx,e){
+function paintViewport(ctx,e,visibleBox){
   if(e.tipo!=="viewport" || !e.fatorViewport || !pt(e.centroModelo) || e.pontos.length!==4)return;
   const bounds=doc().boxes.get(e.id);if(!bounds)return;
   const [x,y]=screen([bounds[0],bounds[3]]),width=(bounds[2]-bounds[0])*view.s,height=(bounds[3]-bounds[1])*view.s;
@@ -424,8 +451,15 @@ function paintViewport(ctx,e){
   const original=view;
   const model=doc().byLayout.get("Model") || [];
   const frozen=new Set([...(e.camadasCongeladas||[]),...(window.CadExibir?.ocultas()||[])].map(name=>name.toUpperCase()));
-  const extent=Math.hypot(width,height)/(view.s*e.fatorViewport)/2, [cx,cy]=e.centroModelo;
-  const box=[cx-extent,cy-extent,cx+extent,cy+extent];
+  // Passe só a parte visível da janela para o Model, desfazendo escala e rotação da folha.
+  const [cx,cy]=e.centroModelo, angle=e.rotacao||0;
+  const cos=Math.cos(angle)/e.fatorViewport, sin=Math.sin(angle)/e.fatorViewport;
+  const mx=(bounds[0]+bounds[2])/2,my=(bounds[1]+bounds[3])/2;
+  const corners=[];
+  for(const px of [Math.max(bounds[0],visibleBox[0]),Math.min(bounds[2],visibleBox[2])])
+    for(const py of [Math.max(bounds[1],visibleBox[1]),Math.min(bounds[3],visibleBox[3])])
+      corners.push([cx+(px-mx)*cos-(py-my)*sin,cy+(px-mx)*sin+(py-my)*cos]);
+  const box=spanBox(corners);
   ctx.save();
   try{
     ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();
@@ -435,16 +469,17 @@ function paintViewport(ctx,e){
   }finally{view=original;ctx.restore();}
 }
 // Lotes de linhas da mesma cor, sem reordenar o desenho nem unir dois traços independentes.
-function paintGeometry(ctx,entities,box,frozen=null){
+function paintGeometry(ctx,entities,box,frozen=null,accent=null){
   const boxes=doc().boxes;
+  const weight=accent ? 2.5 : 1;
   let color=null,count=0;
   function flush(){
     if(!count)return;
-    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();count=0;
+    ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.stroke();count=0;
   }
   for(const e of entities){
     if(!intersects(box,boxes.get(e.id)) || (frozen?.size && frozen.has(e.camada.toUpperCase())))continue;
-    const ink=e.cor || palette.ink, ps=e.pontos;
+    const ink=accent || e.cor || palette.ink, ps=e.pontos;
     if(ps?.length>1 && e.tipo!=="cota" && e.tipo!=="texto" && e.tipo!=="hachura" && e.tipo!=="viewport"){
       if(color!==ink || count>=1024)flush();
       if(!count){ctx.beginPath();color=ink;}
@@ -458,57 +493,123 @@ function paintGeometry(ctx,entities,box,frozen=null){
       count+=ps.length;
     }else{
       flush();
-      if(!frozen && e.tipo==="viewport")paintViewport(ctx,e);
-      paintEntity(ctx,e,ink,1,false);
+      if(!frozen && !accent && e.tipo==="viewport")paintViewport(ctx,e,box);
+      paintEntity(ctx,e,ink,weight,!!accent);
     }
   }
   flush();
 }
 
-// O desenho é estático entre edições. Guardar apenas os traços, com margem para o arraste.
-// A grade, os encaixes, a seleção e as medições são refeitos na posição exata a cada quadro.
-let scene=null, navigationTimer=0;
+// A vista geral continua disponível ao voltar do zoom ou ultrapassar a margem do recorte.
+// O desenho e seus destaques usam a mesma transformação, mas têm invalidações independentes.
+let scene=null, overview=null, navigationTimer=0, marks=null;
 function navigating(){
   clearTimeout(navigationTimer);
-  navigationTimer=setTimeout(()=>{navigationTimer=0;draw();},110);
+  navigationTimer=setTimeout(()=>{navigationTimer=0;draw();},85);
 }
-function paintDrawing(){
-  const visible=contents();
-  const w=canvas.width,h=canvas.height;
-  if(doc().byId.size<1500 || w*h>12000000){
-    scene=null;
-    const box=[...world(-100,H+100),...world(W+100,-100)];
-    paintGeometry(ctx,candidates(visible,layout,box),box);
-    return;
-  }
-  const old=scene;
-  if(old && old.visible===visible && old.layout===layout && old.w===W && old.h===H && old.dpr===dpr){
-    const k=view.s/old.s;
-    const dx=(W/2*(1-k)+(old.x-view.x)*view.s)*dpr-k*old.padX;
-    const dy=(H/2*(1-k)+(view.y-old.y)*view.s)*dpr-k*old.padY;
-    const exact=k===1 && view.x===old.x && view.y===old.y;
-    if(exact || (navigationTimer && k<=2 && dx<=0 && dy<=0 && dx+old.image.width*k>=w && dy+old.image.height*k>=h)){
-      ctx.setTransform(k,0,0,k,dx,dy);
-      ctx.drawImage(old.image,0,0);
-      ctx.setTransform(dpr,0,0,dpr,0,0);
+// Resolva os IDs só ao mudar a seleção, o resultado de Localizar ou as camadas visíveis.
+function currentMarks(visible){
+  if(!selected.size && !highlighted.size){marks=null;return null;}
+  if(marks && marks.visible===visible && marks.highlighted===highlighted && marks.count===highlighted.size)return marks;
+  const d=doc();
+  const group={visible,highlighted,count:highlighted.size,chosen:[],located:[],hidden:false};
+  function mark(id,items){
+    const e=d.byId.get(id);
+    if(!e || e.layout!==layout)return;
+    if(window.CadExibir?.visivel(e)===false){
+      if(highlighted.has(id))group.hidden=true;
       return;
     }
+    items.push(e);
   }
-  const image=old?.image || document.createElement("canvas");
-  const margin=Math.min(.25,(Math.sqrt(12000000/(w*h))-1)/2);
-  const padX=Math.floor(w*margin),padY=Math.floor(h*margin);
-  const buffer=image.getContext("2d");
-  if(image.width!==w+2*padX || image.height!==h+2*padY){
-    image.width=w+2*padX;image.height=h+2*padY;
+  for(const id of selected)if(!highlighted.has(id))mark(id,group.chosen);
+  for(const id of highlighted)mark(id,group.located);
+  marks=group;
+  return group;
+}
+function paintSelection(pen,box,group){
+  if(!group)return false;
+  if(group.chosen.length)paintGeometry(pen,candidates(group.chosen,layout,box),box,null,palette.sel);
+  if(group.located.length)paintGeometry(pen,candidates(group.located,layout,box),box,null,palette.mark);
+  return group.hidden;
+}
+function drawingBuffer(w,h,reuse){
+  const image=reuse || document.createElement("canvas");
+  // Nas vistas densas, milhares de caminhos e preenchimentos individuais congestionam a
+  // fila gráfica. Rasterize uma vez em memória e deixe a composição final com o canvas da tela.
+  const pen=image.getContext("2d",{willReadFrequently:true});
+  if(image.width!==w || image.height!==h){
+    image.width=w;image.height=h;
   }else{
-    buffer.resetTransform();buffer.clearRect(0,0,image.width,image.height);
+    pen.resetTransform();pen.clearRect(0,0,w,h);
   }
+  return pen;
+}
+function composite(layer,k,x,y){
+  const {image,padX,padY,box}=layer;
+  const group=currentMarks(layer.visible),current=view;
+  ctx.setTransform(k,0,0,k,x,y);
+  ctx.drawImage(image,0,0);
+  try{
+    view=layer.view;
+    // Não alocar uma segunda tela inteira para um clique isolado.
+    if(!group || group.chosen.length+group.located.length<128){
+      layer.overlay=layer.marks=null;
+      ctx.translate(padX,padY);ctx.scale(dpr,dpr);
+      return paintSelection(ctx,box,group);
+    }
+    if(layer.marks!==group){
+      const pen=drawingBuffer(image.width,image.height,layer.overlay);
+      pen.setTransform(dpr,0,0,dpr,padX,padY);
+      paintSelection(pen,box,group);
+      layer.overlay=pen.canvas;layer.marks=group;
+    }
+    ctx.drawImage(layer.overlay,0,0);
+    return group.hidden;
+  }finally{
+    view=current;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+}
+function paintDrawing(){
+  const visible=contents(),w=canvas.width,h=canvas.height,d=doc();
+  if((d.byId.size<1000 && d.vertices<6000) || w*h>16000000){
+    scene=overview=null;
+    const box=[...world(-100,H+100),...world(W+100,-100)];
+    paintGeometry(ctx,candidates(visible,layout,box),box);
+    return paintSelection(ctx,box,currentMarks(visible));
+  }
+  const same=layer=>layer && layer.visible===visible && layer.layout===layout && layer.w===W && layer.h===H && layer.dpr===dpr;
+  if(!same(overview))overview=null;
+  if(!same(scene))scene=null;
+  for(const layer of [scene,overview]){
+    if(!layer)continue;
+    const old=layer.view, k=view.s/old.s;
+    const dx=(W/2*(1-k)+(old.x-view.x)*view.s)*dpr;
+    const dy=(H/2*(1-k)+(view.y-old.y)*view.s)*dpr;
+    const x=dx-k*layer.padX,y=dy-k*layer.padY;
+    const covers=x<=0 && y<=0 && x+layer.image.width*k>=w && y+layer.image.height*k>=h;
+    // Mesmo com todas as âncoras à vista, letras longas podem ultrapassar a borda da vista geral.
+    if(!covers && !(navigationTimer && layer===overview))continue;
+    // Mesmo nível de zoom e deslocamento de pixels inteiros já têm a definição final.
+    if(Math.abs(k-1)<1e-10 && Math.abs(dx-Math.round(dx))<1e-5 && Math.abs(dy-Math.round(dy))<1e-5)
+      return composite(layer,1,Math.round(x),Math.round(y));
+    if(navigationTimer && k<=(layer===overview?4:2))return composite(layer,k,x,y);
+  }
+  const extent=d.extents.get(layout);
+  const all=extent && extent[0]>=view.x-W/2/view.s && extent[2]<=view.x+W/2/view.s &&
+    extent[1]>=view.y-H/2/view.s && extent[3]<=view.y+H/2/view.s;
+  const margin=Math.max(0,Math.min(all ? .05 : .18,(Math.sqrt(9000000/(w*h))-1)/2));
+  const padX=Math.floor(w*margin),padY=Math.floor(h*margin);
+  const previous=all ? overview : scene;
+  const buffer=drawingBuffer(w+2*padX,h+2*padY,previous?.image);
   buffer.setTransform(dpr,0,0,dpr,padX,padY);
   const mx=100+padX/dpr,my=100+padY/dpr;
   const box=[...world(-mx,H+my),...world(W+mx,-my)];
   paintGeometry(buffer,candidates(visible,layout,box),box);
-  scene={image,visible,layout,w:W,h:H,dpr,padX,padY,...view};
-  ctx.resetTransform();ctx.drawImage(image,-padX,-padY);ctx.setTransform(dpr,0,0,dpr,0,0);
+  const layer={image:buffer.canvas,overlay:previous?.overlay,visible,layout,w:W,h:H,dpr,padX,padY,box,view:{...view}};
+  if(all)overview=layer;else scene=layer;
+  return composite(layer,1,-padX,-padY);
 }
 function paintGis(){
   if(tool?.id!=="qgis"||!gis||source!=="main"||layout!=="Model")return;
@@ -526,18 +627,7 @@ function paintGis(){
 }
 function paint(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=palette.canvas;ctx.fillRect(0,0,W,H);drawGrid();
-  let realceOculto=false;
-  if(doc()){
-    paintDrawing();
-    for(const id of new Set([...selected,...highlighted])){
-      const e=doc().byId.get(id); if(!e || e.layout!==layout) continue;
-      if(window.CadExibir?.visivel(e)===false){
-        if(highlighted.has(id))realceOculto=true;
-        continue;
-      }
-      paintEntity(ctx,e,highlighted.has(id)?palette.mark:palette.sel,2.5,true);
-    }
-  }
+  const realceOculto=doc() && paintDrawing();
   paintGis();ctx.strokeStyle=palette.mark;ctx.fillStyle=palette.mark;ctx.lineWidth=2;ctx.setLineDash([6,4]);
   if(!realceOculto)for(const s of segments){stroke(s);for(const p of s)dot(p,3);}
   stroke(picked);for(const p of picked)dot(p,3);ctx.setLineDash([]);
@@ -647,23 +737,30 @@ function pickAt(x,y,snap){
   if(snap&&window.cadEncaixe)return window.cadEncaixe.achar(x,y)?.ponto||null;
   const p=world(x,y),tol=8/view.s, q=[p[0]-tol,p[1]-tol,p[0]+tol,p[1]+tol];
   let best=null,interior=null,closest=tol;
-  for(const e of contents()){
-    const bounds=doc().boxes.get(e.id);
-    if(!bounds)continue;
-    const ps=e.pontos||[];
-    if(!snap && e.tipo==="texto" && pt(ps[0])){
-      const [tx,ty]=screen(ps[0]), angle=e.rotacao||0, dx=x-tx,dy=y-ty;
+  // Os limites geométricos de um texto só contêm a âncora. Confira as linhas visíveis
+  // separadamente para que a ponta de um texto longo também receba o clique.
+  if(!snap){
+    for(const e of doc()?.texts.get(layout)||[]){
+      const anchor=e.posicaoTexto || e.pontos?.[0];
+      if(!pt(anchor) || (e.alturaTexto>0 && e.alturaTexto*view.s<3))continue;
+      const [tx,ty]=screen(anchor), angle=e.rotacao||0, dx=x-tx,dy=y-ty;
       const u=dx*Math.cos(angle)-dy*Math.sin(angle), v=dx*Math.sin(angle)+dy*Math.cos(angle);
-      const text=u>=-3 && textLayout(e,selected.has(e.id)||highlighted.has(e.id));
+      if(u < -3 || v < -258 || (v>3 && !/\\P|\n/.test(e.texto||"")))continue;
+      const text=textLayout(e);
       if(text){
         const first=Math.max(0,Math.ceil((v-3)/text.step));
         for(let i=first;i<text.lines.length && i*text.step<=v+text.height+2;i++){
           ctx.font=text.font;
-          if(text.lines[i] && u<=ctx.measureText(text.lines[i]).width+3){best=e;closest=0;break;}
+          if(text.lines[i] && u<=ctx.measureText(text.lines[i]).width+3 && window.CadExibir?.visivel(e)!==false){best=e;break;}
         }
       }
     }
+    if(best)return best;
+  }
+  for(const e of contents(q)){
+    const bounds=doc().boxes.get(e.id);
     if(!intersects(q,bounds))continue;
+    const ps=e.pontos||[];
     let inside=false;
     for(const ring of e.aneis||[ps])for(let i=0;i<ring.length;i++){
       const a=ring[i]; if(!pt(a)) continue;
@@ -725,7 +822,7 @@ canvas.onpointerup=e=>{
   updateSelection();draw();
   if(areaVazia)message($("selectionHint").textContent);
 };
-canvas.addEventListener("wheel",e=>{if(doc()){e.preventDefault();navigating();zoom(Math.exp(Math.min(1,Math.max(-1,-e.deltaY*.0018))),e.offsetX,e.offsetY);}},{passive:false});
+canvas.addEventListener("wheel",e=>{if(doc()){e.preventDefault();zoom(Math.exp(Math.min(1,Math.max(-1,-e.deltaY*.0018))),e.offsetX,e.offsetY);}},{passive:false});
 function editable(){
   if(source!=="main" || selected.size!==1)return null;
   const e=doc()?.byId.get([...selected][0]);return e?.editavel?e:null;
@@ -735,6 +832,7 @@ function updateSelection(){
   if(es.length)areaVazia=false;
   const next=contextKey(), changed=next!==selectionContext;
   if(changed){
+    marks=null;
     // Uma transformação iniciada com a seleção anterior não pode atingir peças já retiradas.
     window.CadEdicao?.encerrar();
     $("interpretation").hidden=$("copyAi").hidden=true;
@@ -764,12 +862,13 @@ function updateSelection(){
   }
 }
 function movable(){
-  const es=idsHere();return source==="main"&&es.length===1&&es[0].movel?es[0]:null;
+  if(source!=="main" || selected.size!==1)return null;
+  const e=doc()?.byId.get(selected.values().next().value);return e?.movel?e:null;
 }
 // O estado que a faixa do app usa para habilitar, ligar e rotular os botões. Só é enviado quando muda.
 function report(force=false){
   const estado={documento:!!docs.main,ocupado:busy,principal:source==="main",revisao:!!docs.revision,pan,desenho:draft?.kind||null,
-    layout,layouts:doc()?.layouts||[],selecao:idsHere().length,areaVazia,editavel:!!editable(),movel:!!movable(),
+    layout,layouts:doc()?.layouts||[],selecao:selected.size,areaVazia,editavel:!!editable(),movel:!!movable(),
     edicao:window.CadEdicao?.estado()||null}; // Editar (cad-edicao.js): Encaixe, Ortogonal e o que a seleção permite
   const texto=JSON.stringify(estado);
   if(!force&&texto===lastState)return;
@@ -1053,7 +1152,7 @@ function handle(m){
   }else if(m.tipo==="salvo"){
     dirty=false;setBusy(false);message(m.mensagem||"Cópia salva.");
   }else if(m.tipo==="fechado"){
-    scene=null;
+    marks=scene=overview=null;
     docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;drag=null;
     cancelDraft();setPicking(false);picked=[];segments=[];selected.clear();highlighted.clear();results=[];values.clear();showResults();
     cancelarTerra();areaVazia=false;
