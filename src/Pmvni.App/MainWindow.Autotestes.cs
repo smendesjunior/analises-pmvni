@@ -225,6 +225,7 @@ public sealed partial class MainWindow
                         $"encoberto={CorreioEncoberto}, busca={contextoDaBuscaAberta}, aviso={AvisoDoModulo.Message}, " +
                         $"espera={motivoEsperaCorreio}.");
             }
+            ConferirBarraSobreCorreio();
         }
         finally
         {
@@ -237,6 +238,46 @@ public sealed partial class MainWindow
             await MudarModuloAsync(anterior);
             if (!perfilExistia && Directory.Exists(perfil) && !Directory.EnumerateFileSystemEntries(perfil).Any()) Directory.Delete(perfil);
             if (!raizExistia && Directory.Exists(RaizCorreio) && !Directory.EnumerateFileSystemEntries(RaizCorreio).Any()) Directory.Delete(RaizCorreio);
+        }
+    }
+
+    // A região de recorte pode estar correta e o HWND ainda cobrir os nomes na composição do Gecko.
+    // Confira a área física da janela de teste, inclusive depois de devolver o espaço ao e-mail.
+    void ConferirBarraSobreCorreio()
+    {
+        var trilho = TrilhoModulos;
+        var fixado = trilho.Expandido;
+        (int X, int Direita) Medir()
+        {
+            Raiz.UpdateLayout();
+            AjustarGeometriaCorreio();
+            var inicio = new CorreioWin.Ponto();
+            var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var fim = trilho.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(trilho.ActualWidth, 0));
+            var borda = new CorreioWin.Ponto { X = (int)Math.Round(fim.X * Raiz.XamlRoot.RasterizationScale) };
+            if (!exibindoCorreio || !CorreioWin.ClientToScreen(editor, ref borda) ||
+                !CorreioWin.ClientToScreen(janelaCorreio, ref inicio) || !CorreioWin.GetClientRect(janelaCorreio, out var area) ||
+                inicio.X < borda.X || area.Right <= 0)
+                throw new InvalidOperationException($"E-mail cobrindo a barra de módulos (início {inicio.X}, borda {borda.X}).");
+            return (inicio.X, inicio.X + area.Right);
+        }
+        try
+        {
+            trilho.FecharPrevia();
+            trilho.Expandido = false;
+            var compacta = Medir();
+            trilho.AbrirPrevia();
+            var aberta = Medir();
+            if (aberta.X <= compacta.X || Math.Abs(aberta.Direita - compacta.Direita) > 1)
+                throw new InvalidOperationException($"A barra não preservou a borda direita do e-mail: {compacta} para {aberta}.");
+            trilho.FecharPrevia();
+            if (Medir() != compacta) throw new InvalidOperationException("O e-mail não voltou ao tamanho original.");
+        }
+        finally
+        {
+            trilho.FecharPrevia();
+            trilho.Expandido = fixado;
+            Raiz.UpdateLayout();
         }
     }
 

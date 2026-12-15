@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     DispatcherQueueTimer? relogioCorreio;
     nint janelaCorreio;
     DateTime inicioCorreio;
-    (int X, int Y, int W, int H, int Recuo)? limitesCorreio;
+    (int X, int Y, int W, int H)? limitesCorreio;
     bool exibindoCorreio, preparandoCorreio;
 
     bool PreferenciasCorreio => moduloAtual == Modulo.Ajustes && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Correio;
@@ -504,15 +504,15 @@ public sealed partial class MainWindow
             var canto = area.TransformToVisual(Raiz).TransformPoint(default);
             int Px(double n) => (int)Math.Round(n * raiz.RasterizationScale);
             if (!CorreioWin.GetClientRect(editor, out var areaEditor)) return;
-            int x = Math.Clamp(Px(canto.X), 0, areaEditor.Right);
+            // Gecko compõe uma janela nativa acima do XAML. Só recortar a região deixava um retângulo
+            // opaco sobre os módulos. Mantenha a janela inteira depois do trilho, com a direita fixa.
+            double fimTrilho = TrilhoModulos.Visibility == Visibility.Visible
+                ? TrilhoModulos.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(TrilhoModulos.ActualWidth, 0)).X : 0;
+            int x = Math.Clamp(Px(Math.Max(canto.X, fimTrilho)), 0, areaEditor.Right);
             int y = Math.Clamp(Px(canto.Y), 0, areaEditor.Bottom);
             int largura = Math.Min(Px(canto.X + area.ActualWidth), areaEditor.Right) - x;
             int altura = Math.Min(Px(canto.Y + area.ActualHeight), areaEditor.Bottom) - y;
-            // O Thunderbird fica acima do XAML. Na abertura temporária do trilho, recorte
-            // só a faixa coberta, sem mover a janela ou redistribuir as colunas do e-mail.
-            int recuo = TrilhoModulos.Visibility == Visibility.Visible
-                ? Math.Max(0, Px(TrilhoModulos.ActualWidth) - x) : 0;
-            if (largura <= recuo || altura <= 0)
+            if (largura <= 0 || altura <= 0)
             {
                 OcultarPainelCorreio();
                 return;
@@ -525,7 +525,7 @@ public sealed partial class MainWindow
             if (!CorreioWin.ClientToScreen(janelaCorreio, ref inicioCliente)) return;
             int margemX = inicioCliente.X - externa.Left;
             int margemY = inicioCliente.Y - externa.Top;
-            var caixa = (origem.X, origem.Y, largura, altura, recuo);
+            var caixa = (origem.X, origem.Y, largura, altura);
             if (limitesCorreio != caixa || !exibindoCorreio || !CorreioWin.IsWindowVisible(janelaCorreio) ||
                 inicioCliente.X != origem.X || inicioCliente.Y != origem.Y ||
                 cliente.Right != largura || cliente.Bottom != altura)
@@ -534,10 +534,10 @@ public sealed partial class MainWindow
                 int alturaExterna = altura + externa.Bottom - externa.Top - cliente.Bottom;
                 if (!CorreioWin.SetWindowPos(janelaCorreio, 0, origem.X - margemX, origem.Y - margemY,
                     larguraExterna, alturaExterna, 0x434)) return; // Sem SWP_SHOWWINDOW antes do recorte.
-                // Excluir o contorno não cliente do Gecko e a faixa sob o trilho também libera os cliques para o Editor.
+                // A região cuida só do contorno não cliente e dos cantos do Gecko.
                 // Raio 8 como nos cartões. A região arredondada exclui a última linha e a última coluna: +1.
                 int diametro = 2 * Px(8);
-                nint regiao = CorreioWin.CreateRoundRectRgn(margemX + recuo, margemY, margemX + largura + 1, margemY + altura + 1, diametro, diametro);
+                nint regiao = CorreioWin.CreateRoundRectRgn(margemX, margemY, margemX + largura + 1, margemY + altura + 1, diametro, diametro);
                 if (regiao == 0 || CorreioWin.SetWindowRgn(janelaCorreio, regiao, true) == 0)
                 {
                     if (regiao != 0) CorreioWin.DeleteObject(regiao);

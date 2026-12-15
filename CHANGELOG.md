@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.2
+
+- No E-mail, a janela do Thunderbird abre espaço para a barra de módulos e volta à largura original quando ela termina de recolher. A barra fica inteira à vista.
+- Os contadores, os botões e o destaque da seleção acompanham a borda do acrílico durante a abertura e o fechamento.
+
 ## 7.1.1
 
 - No visualizador de DWG e DXF, o fundo é preto nos temas claro e escuro. O desenho e as janelas das folhas exibem as cores das camadas, dos blocos e dos objetos. A impressão mantém o papel branco.

@@ -161,34 +161,6 @@ public static class Movimento
     internal static void RotuloTrilho(FrameworkElement rotulo, int indice) =>
         Entrar(rotulo, -18, 0, 205, 0, 25 + Math.Min(indice, 14) * 7);
 
-    // Só a superfície cresce a partir da esquerda. Os ícones e a área de clique não se deslocam.
-    internal static void Trilho(FrameworkElement vidro, float proporcao)
-    {
-        var compositor = CompositionTarget.GetCompositorForCurrentThread();
-        var animar = Permitido && vidro.IsLoaded;
-        CompositionAnimationGroup Criar(bool abrir)
-        {
-            var grupo = compositor.CreateAnimationGroup();
-            var duracao = TimeSpan.FromMilliseconds(abrir ? 255 : 175);
-            var curva = Curva(compositor);
-            var largura = compositor.CreateScalarKeyFrameAnimation();
-            largura.Target = "Scale.X";
-            largura.Duration = duracao;
-            largura.InsertKeyFrame(0, abrir ? proporcao : 1);
-            largura.InsertKeyFrame(1, abrir ? 1 : proporcao, curva);
-            grupo.Add(largura);
-            var opacidade = compositor.CreateScalarKeyFrameAnimation();
-            opacidade.Target = nameof(Visual.Opacity);
-            opacidade.Duration = duracao;
-            opacidade.InsertKeyFrame(0, abrir ? .35f : 1);
-            opacidade.InsertKeyFrame(1, abrir ? 1 : 0, curva);
-            grupo.Add(opacidade);
-            return grupo;
-        }
-        ElementCompositionPreview.SetImplicitShowAnimation(vidro, animar ? Criar(true) : null);
-        ElementCompositionPreview.SetImplicitHideAnimation(vidro, animar ? Criar(false) : null);
-    }
-
     internal static void TrocarGlifo(FontIcon icone, string glifo)
     {
         if (icone.Glyph == glifo) return;

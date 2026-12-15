@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -26,6 +27,9 @@ public sealed partial class Trilho : UserControl
     readonly Vector3Transition transicaoDaSelecao = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
     readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(85) };
     readonly RectangleGeometry recorteDaSelecao = new();
+    readonly RectangleGeometry recorteDaLista = new();
+    double abertura, origemDaTransicao, destinoDaTransicao;
+    long inicioDaTransicao;
     Modulo? atual;
 
     public Trilho()
@@ -49,7 +53,12 @@ public sealed partial class Trilho : UserControl
         Raiz.PointerExited += (_, _) => FecharPrevia();
         Raiz.PointerCanceled += (_, _) => FecharPrevia();
         Raiz.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => espera.Stop()), true);
-        Unloaded += (_, _) => FecharPrevia();
+        Unloaded += (_, _) =>
+        {
+            espera.Stop();
+            EmPrevia = false;
+            ConcluirTransicao(Expandido);
+        };
         Rolagem.SizeChanged += (_, _) => AjustarBotoes();
         DestaqueDaSelecao.Clip = recorteDaSelecao;
         Raiz.LayoutUpdated += (_, _) => PosicionarDestaque(animar: false);
@@ -109,9 +118,74 @@ public sealed partial class Trilho : UserControl
     {
         Baloes.Fechar(this);
         var aberta = Expandido || EmPrevia;
+        var destino = aberta ? 1 : 0;
+        if (!IsLoaded || !Movimento.Permitido || abertura == destino)
+        {
+            ConcluirTransicao(aberta);
+            return;
+        }
+        if (inicioDaTransicao != 0 && destinoDaTransicao == destino) return;
+        // O espaço do HWND do correio só muda duas vezes: ao iniciar a abertura e ao terminar a saída.
+        if (Vidro.Visibility != Visibility.Visible) DisporConteudo(true);
+        origemDaTransicao = abertura;
+        destinoDaTransicao = destino;
+        inicioDaTransicao = Stopwatch.GetTimestamp();
+        Lista.Clip = recorteDaLista;
+        AplicarAbertura();
+        CompositionTarget.Rendering -= AnimarBarra;
+        CompositionTarget.Rendering += AnimarBarra;
+    }
+
+    void AnimarBarra(object? sender, object args)
+    {
+        var abrindo = destinoDaTransicao == 1;
+        var duracao = (abrindo ? 255 : 175) * Math.Abs(destinoDaTransicao - origemDaTransicao);
+        var t = Stopwatch.GetElapsedTime(inicioDaTransicao).TotalMilliseconds / duracao;
+        if (t >= 1 || !Movimento.Permitido || !IsLoaded)
+        {
+            ConcluirTransicao(abrindo);
+            return;
+        }
+        // Inverter o gesto parte do quadro atual, sem saltar para o outro extremo.
+        abertura = origemDaTransicao + (destinoDaTransicao - origemDaTransicao) * (1 - Math.Pow(1 - t, 3));
+        AplicarAbertura();
+    }
+
+    void AplicarAbertura()
+    {
+        // A lista expandida mede 212 e a coluna de glifos 36. O recorte mantém a seleção, os
+        // fundos dos botões e os nomes dentro do vidro, sem esticar ícones ou texto.
+        const double larguraLista = LarguraAberta - 24;
+        var falta = (float)(1 - abertura);
+        var deslocamento = (float)(larguraLista - Alternar.Width) * falta;
+        Vidro.Width = larguraLista + 8 - deslocamento;
+        Vidro.Opacity = abertura;
+        recorteDaLista.Rect = new Rect(0, 0, larguraLista - deslocamento, Math.Max(0, Raiz.ActualHeight));
+        Alternar.Translation = new Vector3(-deslocamento, -37 * falta, 0);
+        foreach (var i in itens.Values)
+        {
+            // No modo compacto o selo fica junto ao ícone, 12 unidades mais à direita em relação à borda.
+            i.Selo.Translation = new Vector3(-deslocamento + 12 * falta, -5 * falta, 0);
+        }
+    }
+
+    void ConcluirTransicao(bool aberta)
+    {
+        CompositionTarget.Rendering -= AnimarBarra;
+        inicioDaTransicao = 0;
+        abertura = aberta ? 1 : 0;
+        Lista.Clip = null;
+        Alternar.Translation = Vector3.Zero;
+        foreach (var i in itens.Values) i.Selo.Translation = Vector3.Zero;
+        Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
+        Vidro.Opacity = 1;
+        DisporConteudo(aberta);
+    }
+
+    void DisporConteudo(bool aberta)
+    {
         Raiz.Width = aberta ? LarguraAberta : LarguraCompacta;
         var abrindo = aberta && Vidro.Visibility != Visibility.Visible;
-        Movimento.Trilho(Vidro, (float)(LarguraCompacta / LarguraAberta));
         Vidro.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
         Lista.Margin = new Thickness(12, 18, aberta ? 12 : 4, 18);
         Grid.SetRow(Alternar, aberta ? 1 : 0);
