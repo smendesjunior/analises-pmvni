@@ -1142,7 +1142,7 @@ public sealed partial class MainWindow
                     var abrir = new Button
                     {
                         Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = new Thickness(0),
-                        IsTabStop = false, CornerRadius = selo.CornerRadius,
+                        IsTabStop = false,
                     };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Editar processo " + texto);
                     abrir.Click += async (_, _) =>
