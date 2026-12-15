@@ -166,10 +166,10 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Spacing="3" VerticalAlignment="Center">
                   <TextBlock TextAlignment="Left" Text="Prévias do WhatsApp" Style="{StaticResource PmvniAjusteTitulo}"/>
-                  <TextBlock TextAlignment="Left" Text="Mostra o remetente e um trecho quando o WhatsApp os envia. Desative para ocultar os dois nos avisos deste computador." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  <TextBlock TextAlignment="Left" Text="Mostra o nome, um trecho da mensagem e a foto, quando disponíveis no WhatsApp Web. Desative para ocultar esses dados nos avisos deste computador." Style="{StaticResource PmvniAjusteAjuda}"/>
                 </StackPanel>
                 <ToggleSwitch x:Name="AlternarPreviaWhatsApp" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
-                  AutomationProperties.Name="Mostrar remetente e prévia do WhatsApp" local:Dicas.Descricao="Desative para ocultar nomes e mensagens nas notificações do Windows."/>
+                  AutomationProperties.Name="Mostrar nome, mensagem e foto do WhatsApp" local:Dicas.Descricao="Desative para ocultar nomes, mensagens e fotos nas notificações do Windows."/>
               </Grid>
             </Border>
           </StackPanel>

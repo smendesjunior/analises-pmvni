@@ -30,6 +30,16 @@ public sealed partial class MainWindow
         await MudarModuloAsync(Modulo.WhatsApp);
         await PrepararWhatsAppAsync();
         var core = NucleoWhatsApp ?? throw new InvalidOperationException("WebView do WhatsApp indisponível.");
+        // Inspecione a notificação construída pelo próprio Windows, sem exibi-la.
+        var avatar = new Uri(Path.Combine(raiz, "foto-ficticia.png"));
+        var exemplo = AvisoDoSistema.WhatsApp("Equipe de teste", "Pedido recebido", 1, true);
+        var conteudo = NotificacoesWindows.Montar(exemplo, false, "ensaio", avatar).Payload;
+        var toast = System.Xml.Linq.XDocument.Parse(conteudo);
+        if (!toast.Descendants("image").Any(i => (string?)i.Attribute("placement") == "appLogoOverride" &&
+                (string?)i.Attribute("hint-crop") == "circle" && (string?)i.Attribute("src") == avatar.AbsoluteUri) ||
+            !toast.Descendants("text").Any(t => t.Value.Contains("Equipe de teste")) ||
+            !toast.Descendants("text").Any(t => t.Value == "Pedido recebido"))
+            throw new InvalidOperationException("O aviso perdeu o nome, a mensagem ou a imagem da conversa.");
         for (int n = 0; n < 100 && !Faixa.RxVisivel; n++)
         {
             await Task.Delay(100);

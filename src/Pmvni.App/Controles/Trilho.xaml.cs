@@ -197,7 +197,8 @@ public sealed partial class Trilho : UserControl
     {
         Raiz.Width = aberta ? LarguraAberta : LarguraCompacta;
         Vidro.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
-        Lista.Margin = new Thickness(12, 18, aberta ? 12 : 4, 18);
+        var margem = Vidro.Margin.Left + 4;
+        Lista.Margin = new Thickness(margem, margem, aberta ? margem : 4, margem);
         Grid.SetRow(Alternar, aberta ? 1 : 0);
         Grid.SetColumn(Alternar, aberta ? 1 : 0);
         Alternar.Margin = aberta ? new Thickness(4, 0, 0, 0) : default;
@@ -291,10 +292,11 @@ public sealed partial class Trilho : UserControl
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             Canvas.SetZIndex(selo, 1);
             conteudo.Children.Add(selo);
-            var fundo = new Border { Style = Estilo("PmvniTrilhoFundoInativoStyle"), Child = conteudo };
+            // O selo de não lidas fica acima da curva no modo compacto.
+            var fundo = new Border { Style = Estilo("PmvniTrilhoFundoInativoStyle"), IsHitTestVisible = false };
             var botao = new Button
             {
-                Content = fundo,
+                Content = new Grid { Children = { fundo, conteudo } },
                 Style = Estilo("PmvniTrilhoItemStyle"),
                 Tag = m,
                 AccessKey = Pmvni.App.Modulos.Numero(m).ToString(System.Globalization.CultureInfo.InvariantCulture),

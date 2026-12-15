@@ -9,6 +9,14 @@ namespace Pmvni.Legislacao;
 public static class NormaDoKit
 {
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // O esquema 2 do recibo é entendido também pelo Editor anterior. Uma versão à parte identifica
+    // o parser que reconhece as transcrições de artigos em leis alteradoras.
+    const int VersaoDispositivos = 2;
+
+    static JsonArray Dispositivos(IReadOnlyList<string> paginas) =>
+        JsonSerializer.SerializeToNode(LeituraPadronizada.Estruturar(paginas)
+            .Where(b => b.Tipo is not (TipoBlocoLei.Texto or TipoBlocoLei.Figura))
+            .Select(b => new { tipo = b.Tipo.ToString(), rotulo = b.Rotulo, pagina = b.Pagina }), Json)!.AsArray();
 
     /// <summary>O índice <c>pmvni.norma.v1</c> que o <c>consultar-norma.mjs</c> dos plugins lê: <paramref name="arquivo"/> é o nome do PDF ao lado
     /// do índice (o mesmo nome do JSON com <c>.pdf</c>) e <paramref name="hash"/>, o SHA-256 dele. Numa norma licenciada sem cópia no kit
@@ -17,9 +25,7 @@ public static class NormaDoKit
     public static byte[] Criar(string arquivo, string hash, IReadOnlyList<string> paginas, bool licenciada, string? titulo = null,
         bool pdfNoKit = true, string? arquivoOriginal = null)
     {
-        var dispositivos = licenciada ? [] : LeituraPadronizada.Estruturar(paginas)
-            .Where(b => b.Tipo is not (TipoBlocoLei.Texto or TipoBlocoLei.Figura))
-            .Select(b => new { tipo = b.Tipo.ToString(), rotulo = b.Rotulo, pagina = b.Pagina }).ToArray();
+        var dispositivos = licenciada ? new JsonArray() : Dispositivos(paginas);
         var indice = JsonSerializer.SerializeToNode(new {
             esquema = "pmvni.norma.v1", arquivo, titulo = titulo ?? Path.GetFileNameWithoutExtension(arquivo), sha256 = hash, total_paginas = paginas.Count,
             modo = licenciada ? "referencia_licenciada" : "texto_por_pagina",
@@ -53,9 +59,33 @@ public static class NormaDoKit
         finally { File.Delete(tmp); }
     }
 
+    // Um Editor antigo pode ter registrado bytes e data corretos de um índice que ainda omite artigos.
+    // Confira uma vez usando o próprio texto do kit. Nas normas já completas, só o recibo local muda.
+    static bool ConferirDispositivos(string path, JsonObject recibo, string caminhoRecibo)
+    {
+        if (recibo["versao_dispositivos"] is JsonValue v && v.TryGetValue<int>(out var versao) && versao >= VersaoDispositivos)
+            return true;
+        JsonObject indice;
+        try
+        {
+            if (JsonNode.Parse(File.ReadAllBytes(path)) is not JsonObject objeto) return false;
+            indice = objeto;
+        }
+        catch (JsonException) { return false; }
+        if (indice["modo"]?.ToString() == "referencia_licenciada") return true;
+        if (indice["paginas"] is not JsonArray paginas ||
+            !JsonNode.DeepEquals(indice["dispositivos"], Dispositivos(paginas.Select(p => p?["texto"]?.ToString() ?? "").ToArray())))
+            return false;
+        recibo["versao_dispositivos"] = VersaoDispositivos;
+        Gravar(caminhoRecibo, JsonSerializer.SerializeToUtf8Bytes(recibo, Json));
+        return true;
+    }
+
     // O catálogo do Editor é a fila durável. O recibo local só é gravado depois da publicação no inventário.
     public static void Sincronizar(string kit, AcervoLegislacao acervo, Anexo anexo)
     {
+        // A reindexação também passa por aqui, inclusive com anexos ainda presentes em sessões antigas.
+        if (AcervoLegislacao.ExemploDeTeste(anexo.Sha256)) return;
         if (!Regex.IsMatch(anexo.Id, @"\A[A-Za-z0-9_-]{1,80}\z")) throw new InvalidDataException("Identificador de norma inválido.");
         kit = Path.GetFullPath(kit);
         var pasta = Path.Combine(kit, "03 - LEGISLACAO");
@@ -65,12 +95,13 @@ public static class NormaDoKit
         {
             JsonNode? r;
             try { r = JsonNode.Parse(File.ReadAllText(recibo)); } catch (JsonException) { r = null; }
-            if (r is JsonObject && r["kit"]?.ToString() == kit && r["sha256"]?.ToString() == anexo.Sha256 &&
+            if (r is JsonObject dados && r["kit"]?.ToString() == kit && r["sha256"]?.ToString() == anexo.Sha256 &&
                 r["esquema"]?.ToString() == "2" && r["titulo"]?.ToString() == anexo.Titulo && r["indice"]?.ToString() is { } path &&
                 path.StartsWith(pasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
                 r["pdf_no_kit"] is JsonValue p && p.TryGetValue<bool>(out var comPdf) && (!comPdf || File.Exists(Path.ChangeExtension(path, ".pdf"))) &&
                 r["bytes"] is JsonValue b && b.TryGetValue<long>(out var tamanho) && File.Exists(path) && new FileInfo(path).Length == tamanho &&
-                r["gravado"] is JsonValue g && g.TryGetValue<long>(out var ticks) && File.GetLastWriteTimeUtc(path).Ticks == ticks) return;
+                r["gravado"] is JsonValue g && g.TryGetValue<long>(out var ticks) && File.GetLastWriteTimeUtc(path).Ticks == ticks &&
+                (!comPdf || ConferirDispositivos(path, dados, recibo))) return;
         }
         var original = acervo.CaminhoPdf(anexo.Id);
         var paginas = acervo.TextoPorPagina(anexo.Id);
@@ -128,7 +159,8 @@ public static class NormaDoKit
             indice["total_arquivos"] = arquivos.Count;
             indice["gerado_em"] = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
             Gravar(inventario, JsonSerializer.SerializeToUtf8Bytes(indice, Json));
-            Gravar(recibo, JsonSerializer.SerializeToUtf8Bytes(new { kit, sha256 = anexo.Sha256, esquema = 2, titulo = anexo.Titulo, pdf_no_kit = !semPdf,
+            Gravar(recibo, JsonSerializer.SerializeToUtf8Bytes(new { kit, sha256 = anexo.Sha256, esquema = 2,
+                versao_dispositivos = VersaoDispositivos, titulo = anexo.Titulo, pdf_no_kit = !semPdf,
                 indice = sidecar, bytes = new FileInfo(sidecar).Length, gravado = File.GetLastWriteTimeUtc(sidecar).Ticks }));
 
             void Registrar(string path, string tipo, string descricao)

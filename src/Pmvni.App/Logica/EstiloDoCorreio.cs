@@ -46,10 +46,14 @@ internal static class EstiloDoCorreio
                   estilo.textContent = `
                     [part="content-box"] {
                       padding: 20px 24px 16px !important;
-                      background: var(--pm-papel) !important;
+                      background: var(--pm-faixa) !important;
                       border-bottom: 1px solid var(--pm-traco) !important;
                     }
-                    .dialog-button-box { padding: 14px 24px !important; margin: 0 !important; }
+                    .dialog-button-box {
+                      padding: 14px 24px !important;
+                      margin: 0 !important;
+                      background: var(--pm-rodape) !important;
+                    }
                     button[dlgtype="cancel"] {
                       appearance: none !important;
                       min-inline-size: 104px !important;
@@ -59,8 +63,8 @@ internal static class EstiloDoCorreio
                       font: 400 max(14px, 1rem)/1.35 var(--pm-font) !important;
                       background: var(--pm-papel) !important;
                       color: var(--pm-tinta) !important;
-                      border: 1px solid light-dark(#c7c7c7, #666) !important;
-                      border-radius: 4px !important;
+                      border: 1px solid var(--pm-traco) !important;
+                      border-radius: 8px !important;
                     }
                     button[dlgtype="cancel"]:hover { background: light-dark(#ededed, #393939) !important; }
                     button[dlgtype="cancel"]:focus-visible { outline: 2px solid var(--pm-verde) !important; outline-offset: 2px !important; }
@@ -71,7 +75,9 @@ internal static class EstiloDoCorreio
               }, { once: true });
             }, "document-element-inserted");
             const inicial = env.get("PMVNI_EDITOR_THEME");
-        """ + EstiloPaginasDoCorreio.EnderecosDasContas + EstiloPaginasDoCorreio.MenuDeContas + EstiloPaginasDoCorreio.Legendas + """
+        """ + EstiloPaginasDoCorreio.BarraDeAbas + EstiloPaginasDoCorreio.ColunasDaPesquisa
+            + EstiloPaginasDoCorreio.EnderecosDasContas
+            + EstiloPaginasDoCorreio.MenuDeContas + EstiloPaginasDoCorreio.Legendas + """
             const cssDoTema = tema => `
         """ + EstiloPaginasDoCorreio.Css + """
             @-moz-document url("about:3pane"), url("about:message"),
@@ -269,7 +275,34 @@ internal static class EstiloDoCorreio
               }
             }
 
+            /* A composição usa superfícies opacas. Só o progresso permite translucidez. */
+            @-moz-document url("chrome://messenger/content/messengercompose/messengercompose.xhtml"),
+                url("chrome://messenger/content/messengercompose/sendProgress.xhtml") {
+              :root {
+                --pm-flutuante: light-dark(#f7f7f8, #292a2c);
+                --pm-faixa: var(--pm-papel);
+                --pm-rodape: var(--pm-flutuante);
+                --pm-sombra-faixa: 0 2px 5px light-dark(#0000000d, #00000026),
+                                  0 5px 18px light-dark(#0000000d, #00000029);
+                --pm-sombra-folha: 0 1px 4px light-dark(#0000000d, #00000026),
+                                  0 8px 28px light-dark(#00000014, #00000033);
+              }
+              @media (forced-colors: active) {
+                :root {
+                  --pm-flutuante: Canvas;
+                  --pm-sombra-faixa: none;
+                  --pm-sombra-folha: none;
+                }
+              }
+            }
             @-moz-document url("chrome://messenger/content/messengercompose/sendProgress.xhtml") {
+              @media (-moz-windows-mica) and (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+                :root {
+                  --pm-flutuante: light-dark(rgb(250 250 251 / 60%), rgb(32 33 36 / 80%));
+                  --pm-faixa: light-dark(rgb(255 255 255 / 80%), rgb(53 54 57 / 78%));
+                  --pm-rodape: light-dark(rgb(247 247 248 / 48%), rgb(41 42 44 / 52%));
+                }
+              }
               :root {
                 ${tema}
                 --pm-font: "Segoe UI Variable Text", "Segoe UI", sans-serif;
@@ -285,7 +318,11 @@ internal static class EstiloDoCorreio
                 padding: 0 !important;
                 font: 400 max(14px, 1rem)/1.45 var(--pm-font) !important;
                 color: var(--pm-tinta) !important;
-                background: light-dark(#f7f7f7, #202020) !important;
+                background: transparent !important;
+              }
+              :root { background: var(--pm-flutuante) !important; }
+              @media (forced-colors: active) {
+                :root { --pm-papel: Canvas; --pm-tinta: CanvasText; --pm-traco: CanvasText; --pm-verde: Highlight; }
               }
               #pm-operacao {
                 font: 600 max(20px, 1.25rem)/1.35 var(--pm-font) !important;
@@ -333,7 +370,6 @@ internal static class EstiloDoCorreio
               :root#msgcomposeWindow {
                 ${tema}
                 --pm-font: "Segoe UI Variable Text", "Segoe UI", sans-serif;
-                --pm-base: light-dark(#f7f7f7, #202020);
                 --pm-papel: light-dark(#fff, #292929);
                 --pm-tinta: light-dark(#1b1b1b, #f5f5f5);
                 --pm-apoio: light-dark(#545454, #ccc);
@@ -347,12 +383,36 @@ internal static class EstiloDoCorreio
                 --pm-icone: 16px;
                 --pm-fonte: max(12px, 1rem);
                 --pm-texto: max(14px, 1rem);
+                --pm-margem: clamp(8px, 1.4vw, 16px);
+                --pm-folha: var(--pm-papel);
               }
               :root#msgcomposeWindow[uidensity="touch"] { --pm-altura: 40px; --pm-icone: 20px; }
               :root#msgcomposeWindow, #compose-toolbox, #composeContentBox, #FormatToolbox {
-                background: var(--pm-base) !important;
                 color: var(--pm-tinta) !important;
                 font-family: var(--pm-font) !important;
+              }
+              :root#msgcomposeWindow, :root#msgcomposeWindow[customtitlebar][data-pm-compose-tab] {
+                background: var(--pm-flutuante) !important;
+              }
+              :root#msgcomposeWindow :is(body, #compose-toolbox, #composeContentBox, #FormatToolbox) {
+                background: transparent !important;
+                box-shadow: none !important;
+              }
+              :root#msgcomposeWindow[customtitlebar] #pm-controles-composicao {
+                position: fixed !important;
+                inset-block-start: 0 !important;
+                inset-inline-end: 0 !important;
+                z-index: 2;
+                color: var(--pm-tinta);
+                -moz-window-dragging: no-drag !important;
+              }
+              #pm-controles-composicao .titlebar-button {
+                box-sizing: border-box !important;
+                inline-size: 46px !important;
+                block-size: max(32px, var(--pm-altura)) !important;
+                justify-content: center !important;
+                align-items: center !important;
+                -moz-window-dragging: no-drag !important;
               }
               :root#msgcomposeWindow[data-pm-compose-tab]:not([data-pm-compose-customizing]) {
                 /* O tema nativo das ferramentas pode divergir do tema solicitado pelo Editor. */
@@ -362,21 +422,28 @@ internal static class EstiloDoCorreio
                   ${tema}
                 }
                 #compose-toolbox > #pm-compose-heading {
+                  order: -2 !important;
                   font: 600 max(20px, 1.3rem)/1.35 var(--pm-font) !important;
-                  padding: 12px 16px 4px !important;
+                  padding: 12px calc(var(--pm-margem) + 8px) 4px !important;
                   gap: 10px !important;
                   color: var(--pm-tinta) !important;
                   background: transparent !important;
                   border: 0 !important;
                 }
                 #compose-toolbox > #pm-compose-heading::before { color: var(--pm-tinta) !important; }
+                &[customtitlebar] #compose-toolbox > #pm-compose-heading {
+                  padding-inline-end: 148px !important;
+                  min-block-size: max(42px, var(--pm-altura)) !important;
+                  -moz-window-dragging: drag !important;
+                  user-select: none !important;
+                }
                 #compose-toolbox #pm-compose-tab-row, #pm-compose-tabs {
                   gap: 4px !important;
                   background: transparent !important;
                   color: var(--pm-tinta) !important;
                   padding: 0 !important;
                 }
-                #pm-compose-tab-row { margin: 0 8px !important; }
+                #pm-compose-tab-row { margin: 0 var(--pm-margem) !important; }
                 #pm-compose-tabs button {
                   margin: 0 !important;
                   min-inline-size: 0 !important;
@@ -402,13 +469,13 @@ internal static class EstiloDoCorreio
                   block-size: auto !important;
                   min-block-size: calc(var(--pm-altura) + 10px) !important;
                   max-block-size: none !important;
-                  margin: 2px 8px 8px !important;
+                  margin: 3px var(--pm-margem) 10px !important;
                   padding: 4px 8px !important;
                   border: 1px solid var(--pm-traco) !important;
-                  border-radius: 8px !important;
+                  border-radius: 14px !important;
                   color: var(--pm-tinta) !important;
-                  background: var(--pm-papel) !important;
-                  box-shadow: 0 2px 4px rgb(0 0 0 / 10%) !important;
+                  background: var(--pm-faixa) !important;
+                  box-shadow: var(--pm-sombra-faixa) !important;
                 }
                 #mail-menubar, .pm-compose-tools .pm-compose-group {
                   flex-wrap: wrap !important;
@@ -550,12 +617,12 @@ internal static class EstiloDoCorreio
 
                 /* De, Para e Assunto usam as mesmas colunas da grade nativa. */
                 #composeContentBox { min-inline-size: 0 !important; padding: 0 !important; margin: 0 !important; }
-                #composeContentBox #FormatToolbox { min-inline-size: 0 !important; background: var(--pm-base) !important; }
+                #composeContentBox #FormatToolbox { min-inline-size: 0 !important; }
                 #composeContentBox #MsgHeadersToolbar {
                   min-inline-size: 0 !important;
-                  padding: 4px 16px 10px !important;
+                  padding: 4px calc(var(--pm-margem) + 8px) 10px !important;
                   grid-template-columns: 24px 72px minmax(0,1fr) !important;
-                  background: var(--pm-base) !important;
+                  background: transparent !important;
                   border: none !important;
                 }
                 #top-gradient-box, #recipientsContainer, #subject-box, #recipientsContainer .address-row,
@@ -590,7 +657,7 @@ internal static class EstiloDoCorreio
                   color: var(--pm-tinta) !important;
                   border: 1px solid var(--pm-traco) !important;
                   border-bottom-color: var(--pm-inativo) !important;
-                  border-radius: 4px !important;
+                  border-radius: 8px !important;
                   outline: none !important;
                   box-shadow: none !important;
                 }
@@ -624,22 +691,30 @@ internal static class EstiloDoCorreio
                   box-shadow: inset 0 -1px var(--pm-verde) !important;
                 }
 
-                /* A moldura é da janela. O corpo da mensagem tem documento próprio. */
-                #messageArea, #messageEditor {
-                  background: var(--pm-papel) !important;
-                  color: var(--pm-tinta) !important;
-                }
+                /* A superfície é opaca e não altera o documento da mensagem. */
+                #messageEditor { background: var(--pm-folha) !important; }
                 #messageArea {
-                  margin: 0 8px 8px !important;
-                  padding: 6px !important;
+                  background: var(--pm-folha) !important;
+                  color: var(--pm-tinta) !important;
+                  margin: 0 var(--pm-margem) 12px !important;
+                  padding: 8px !important;
                   border: 1px solid var(--pm-traco) !important;
-                  border-radius: 8px !important;
+                  border-radius: 16px !important;
+                  box-shadow: var(--pm-sombra-folha) !important;
                 }
                 #messageArea:focus-within {
-                  border-bottom-color: var(--pm-verde) !important;
-                  box-shadow: inset 0 -1px var(--pm-verde) !important;
+                  outline: 2px solid var(--pm-verde) !important;
+                  outline-offset: -2px !important;
                 }
                 #headersSplitter:not(:hover, :active) { border-color: transparent !important; }
+                #status-bar {
+                  min-block-size: 26px !important;
+                  padding-inline: var(--pm-margem) !important;
+                  border-top: 1px solid var(--pm-traco) !important;
+                  color: var(--pm-apoio) !important;
+                  background: var(--pm-rodape) !important;
+                  box-shadow: none !important;
+                }
 
                 :is(#composeToolbar2 toolbarbutton, .pm-compose-tool, #FormatToolbar toolbarbutton,
                     #pm-compose-tabs button, #extraAddressRowsArea button, #mail-menubar > menu):not([disabled],[aria-disabled="true"]):hover {
@@ -673,9 +748,21 @@ internal static class EstiloDoCorreio
               }
               @media (forced-colors: active) {
                 :root#msgcomposeWindow {
-                  --pm-tinta: CanvasText; --pm-apoio: CanvasText; --pm-base: Canvas; --pm-papel: Canvas;
+                  --pm-tinta: CanvasText; --pm-apoio: CanvasText; --pm-papel: Canvas;
                   --pm-verde: Highlight; --pm-sobre-verde: HighlightText; --pm-inativo: GrayText;
                   --pm-traco: CanvasText; --pm-hover: ButtonFace; --pm-ativo: ButtonFace;
+                }
+                :root#msgcomposeWindow[data-pm-compose-tab]:not([data-pm-compose-customizing])
+                    #composeContentBox #MsgHeadersToolbar :is(#msgSubjectContainer, .address-container, #msgIdentity):focus-within {
+                  outline: 2px solid Highlight !important;
+                  outline-offset: -2px !important;
+                  box-shadow: none !important;
+                }
+                :root#msgcomposeWindow[data-pm-compose-tab]:not([data-pm-compose-customizing])
+                    #compose-toolbox :is(#composeToolbar2 #button-send, #pm-compose-send-slot .pm-compose-tool)[disabled] {
+                  background-color: ButtonFace !important;
+                  border: 1px solid GrayText !important;
+                  color: GrayText !important;
                 }
               }
             }
@@ -721,11 +808,56 @@ internal static class EstiloDoCorreio
               }, 500);
             }
 
-            // O seletor De renderiza o nome da conta dentro de um componente XUL.
-            // Ocultar só a repetição do endereço, mantendo as descrições distintas e o menu nativo.
             Services.obs.addObserver(doc => {
               if (doc.documentURI !== "chrome://messenger/content/messengercompose/messengercompose.xhtml") return;
               const janela = doc.defaultView;
+              // A composição importa os botões da mesma moldura usada em messenger.xhtml.
+              // Só substituir a barra do Windows depois que a extensão montar o cabeçalho.
+              janela.addEventListener("load", () => {
+                const raiz = doc.documentElement;
+                const faixa = doc.getElementById("compose-toolbox");
+                if (!faixa || raiz.hasAttribute("customtitlebar") || !janela.matchMedia("(-moz-platform: windows)").matches) return;
+
+                const controles = doc.createXULElement("hbox");
+                controles.id = "pm-controles-composicao";
+                controles.className = "titlebar-buttonbox-container";
+                const grupo = doc.createXULElement("hbox");
+                grupo.className = "titlebar-buttonbox titlebar-color";
+                controles.append(grupo);
+                function botao(tipo, legenda, acao) {
+                  const b = doc.createXULElement("toolbarbutton");
+                  b.className = "titlebar-button titlebar-" + tipo;
+                  b.setAttribute("titlebar-btn", tipo === "restore" ? "max" : tipo);
+                  b.setAttribute("data-l10n-id", "messenger-window-" + legenda + "-button");
+                  b.addEventListener("command", acao);
+                  grupo.append(b);
+                }
+                botao("min", "minimize", () => janela.minimize());
+                botao("max", "maximize", () => janela.maximize());
+                botao("restore", "restore-down", () => janela.restore());
+                // O comando da composição pergunta se deve salvar as alterações.
+                botao("close", "close", () => janela.goDoCommand("cmd_close"));
+
+                function ajustarMoldura() {
+                  const usar = raiz.hasAttribute("data-pm-compose-tab") &&
+                    !raiz.hasAttribute("data-pm-compose-customizing") && faixa.querySelector("#pm-compose-heading");
+                  if (usar && !controles.isConnected) {
+                    // A extensão regrava o texto do título ao alternar entre as guias.
+                    doc.body.append(controles);
+                    raiz.setAttribute("customtitlebar", "true");
+                  } else if (!usar && controles.isConnected) {
+                    raiz.removeAttribute("customtitlebar");
+                    controles.remove();
+                  }
+                }
+                const observador = new janela.MutationObserver(ajustarMoldura);
+                observador.observe(raiz, { attributeFilter: ["data-pm-compose-tab", "data-pm-compose-customizing"] });
+                observador.observe(faixa, { childList: true });
+                janela.addEventListener("unload", () => observador.disconnect(), { once: true });
+                ajustarMoldura();
+              }, { once: true });
+              // O seletor De renderiza o nome da conta dentro de um componente XUL.
+              // Ocultar só a repetição do endereço, mantendo as descrições distintas e o menu nativo.
               janela.addEventListener("compose-window-init", () => {
                 const de = doc.getElementById("msgIdentity");
                 const rotulo = de?.shadowRoot?.querySelector('[part="description"]');

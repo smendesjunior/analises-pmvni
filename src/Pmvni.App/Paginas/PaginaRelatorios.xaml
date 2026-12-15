@@ -197,9 +197,9 @@
         </ListView>
       </Grid>
 
-      <!-- Centro: o relatório inteiro, em folhas A4 empilhadas (a página web desenha as folhas sobre o fundo cinza). -->
+      <!-- Só as folhas A4 e suas sombras são pintadas. Nos vãos aparece o Mica da janela. -->
       <Grid Grid.Column="1" x:Name="AreaCentral" x:FieldModifier="internal">
-        <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal"/>
+        <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal" DefaultBackgroundColor="Transparent"/>
         <!-- 2026-11-29: vista congelada durante a recomposição (a página é recarregada e nasce no topo): a imagem do que a tela mostrava
              cobre o WebView até a âncora de rolagem voltar, e a vista não "vai e volta". Ver MainWindow (CongelarAsync/DescongelarAsync). -->
         <Image x:Name="TelaCongelada" x:FieldModifier="internal" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False"
@@ -423,13 +423,12 @@
           </Grid>
         </Canvas>
         <Grid x:Name="Espera" x:FieldModifier="internal" Canvas.ZIndex="10" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-          <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22,10"
-                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="22">
-            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-              <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="24" Height="24"/>
-              <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.LiveSetting="Polite"/>
+          <ContentControl Style="{StaticResource PmvniJanelaProgresso}">
+            <StackPanel Spacing="16">
+              <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32" HorizontalAlignment="Center"/>
+              <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
-          </Border>
+          </ContentControl>
         </Grid>
       </Grid>
 

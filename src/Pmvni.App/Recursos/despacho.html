@@ -8,7 +8,8 @@
   <title>Editar despacho</title>
   <style>
     :root {
-      --fundo: #f3f3f3;
+      --sombra-ampla: rgba(0, 0, 0, 0.16);
+      --sombra-curta: rgba(0, 0, 0, 0.08);
       --faixa: #ffffff;
       --abas: #f3f4f5;
       --texto: #242622;
@@ -21,7 +22,8 @@
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --fundo: #202020;
+        --sombra-ampla: rgba(0, 0, 0, 0.36);
+        --sombra-curta: rgba(0, 0, 0, 0.18);
         --faixa: #2a2c2d;
         --abas: #222425;
         --texto: #f1f2f1;
@@ -44,11 +46,11 @@
         13px 'Segoe UI',
         sans-serif;
     }
-    /* O fundo é o mesmo da página do Novo despacho no app (SolidBackgroundFillColorBase): o WebView2 não deixa ver o Mica da janela. */
+    /* O WebView2 deixa ver o Mica da janela entre a faixa e as folhas. */
     body {
       display: flex;
       flex-direction: column;
-      background: var(--fundo);
+      background: transparent;
       overflow: hidden;
     }
     [hidden] {
@@ -509,18 +511,19 @@
       position: relative;
     }
     main {
+      --recuo-folha: 24px;
       flex: 1;
       overflow: auto;
       scrollbar-width: thin;
       scrollbar-color: color-mix(in srgb, var(--texto) 50%, transparent) transparent;
-      padding: 10px;
+      padding: var(--recuo-folha);
       position: relative;
     }
     #escala {
       margin: 0 auto;
       overflow: clip;
       /* O recorte contém a mesa sem escala. A sombra já se dissipa dentro do recuo. */
-      overflow-clip-margin: 10px;
+      overflow-clip-margin: var(--recuo-folha);
     }
     #mesa {
       position: relative;
@@ -537,11 +540,20 @@
       background: white;
       color: #101010;
       border-radius: 2px;
-      /* A sombra pertence à tela e mantém o mesmo alcance em qualquer zoom. */
-      box-shadow:
-        0 0 0 var(--pixel, 1px) #152c1d1a,
-        0 calc(2 * var(--pixel, 1px)) calc(5 * var(--pixel, 1px)) #152c1d2b;
       overflow: hidden;
+    }
+    @media screen {
+      /* O pixel é compensado pela escala da mesa para manter a sombra estável em qualquer zoom. */
+      .folha {
+        box-shadow:
+          0 0 0 var(--pixel) rgba(0, 0, 0, 0.09),
+          0 calc(2 * var(--pixel)) calc(6 * var(--pixel)) var(--sombra-curta),
+          0 calc(8 * var(--pixel)) calc(22 * var(--pixel)) calc(-4 * var(--pixel)) var(--sombra-ampla);
+      }
+    }
+    @media screen and (forced-colors: active) {
+      body { background: Canvas; }
+      .folha { outline: 1px solid CanvasText; }
     }
     #fluxo {
       position: relative;

@@ -210,8 +210,12 @@ async function render(n,mode='',position){
     pg=p;
     const rotation=(pg.rotate+d.turn)%360, base=p.getViewport({scale:1,rotation});
     d.fit=mode;
-    if (mode) d.zoom=Math.max(.001,Math.min((scroll.clientWidth-24)/base.width,
-      mode==='page'?(scroll.clientHeight-24)/base.height:Infinity));
+    if (mode) {
+      // O ajuste deixa a mesma folga para a sombra nos quatro lados da prancha.
+      const folga=2*parseFloat(getComputedStyle($('page')).marginTop);
+      d.zoom=Math.max(.001,Math.min((scroll.clientWidth-folga)/base.width,
+        mode==='page'?(scroll.clientHeight-folga)/base.height:Infinity));
+    }
     vp=p.getViewport({scale:d.zoom,rotation});
     sizePage();
     paint();

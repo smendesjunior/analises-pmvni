@@ -314,7 +314,8 @@ public sealed partial class MainWindow
             foreach(var termo in termos)
             {
                 ct.ThrowIfCancellationRequested();
-                encontrados.AddRange(indice.Pesquisar(termo).Resultados.Take(15));
+                // OCR serve para localizar a página para conferência, não como fonte de citação.
+                encontrados.AddRange(indice.Pesquisar(termo).Resultados.Where(r => !r.Ocr).Take(15));
             }
             return encontrados.Where(r=>anexos.ContainsKey(r.AnexoId)).GroupBy(r=>(r.AnexoId,r.Pagina))
                 .OrderByDescending(g=>g.Count()).Take(8).Select((g,i)=>new FontePrancha(i+1,g.Key.AnexoId,anexos[g.Key.AnexoId].Titulo,

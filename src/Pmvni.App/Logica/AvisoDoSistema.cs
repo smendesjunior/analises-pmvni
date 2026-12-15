@@ -46,13 +46,12 @@ internal sealed record AvisoDoSistema(AssuntoAviso Assunto, string Titulo, strin
         return new(assunto, Limpar(titulo, 80), Limpar(contexto + mensagem, 160));
     }
 
-    internal static AvisoDoSistema WhatsApp(string? titulo, string? corpo, int? total, bool mostrarPrevia)
-    {
-        // Só o que a própria notificação autorizada fornece. Nunca busque contatos,
-        // texto da conversa ou o remetente em outra área do navegador.
-        static bool Generico(string s) => s.TrimEnd('.', '!', '…').ToLowerInvariant() is
+    internal static bool Generico(string s) => s.TrimEnd('.', '!', '…').ToLowerInvariant() is
             "" or "whatsapp" or "whatsapp web" or "nova mensagem" or "você recebeu uma nova mensagem" or
             "você tem uma nova mensagem" or "new message" or "you have a new message" or "you received a new message";
+
+    internal static AvisoDoSistema WhatsApp(string? titulo, string? corpo, int? total, bool mostrarPrevia)
+    {
         var origem = mostrarPrevia ? Limpar(titulo, 60) : "";
         var previa = mostrarPrevia ? Limpar(corpo, 150) : "";
         var cabecalho = Generico(origem) ? "WhatsApp" : $"WhatsApp · {origem}";

@@ -29,6 +29,8 @@
     <!-- Correções 2026-11-15 (roteiro, passo 48): a sessão da legislação do app (figuras em segundo plano, canceladas ao excluir),
          compilada aqui com o que ela usa (o app é WinUI e não é referenciado pelos testes). -->
     <Compile Include="..\..\src\Pmvni.App\Legislacao\SessaoLegislacao.cs" Link="App\SessaoLegislacao.cs" />
+    <Compile Include="..\..\src\Pmvni.App\Legislacao\OcrLegislacao.cs" Link="App\OcrLegislacao.cs" />
+    <Compile Include="..\..\src\Pmvni.App\RenderizadorPdfNativo.cs" Link="App\RenderizadorPdfNativo.cs" />
     <Compile Include="..\..\src\Pmvni.App\RegistroErros.cs" Link="App\RegistroErros.cs" />
     <Compile Include="..\..\src\Pmvni.App\Logica\ListaLegislacao.cs" Link="App\ListaLegislacao.cs" />
   </ItemGroup>

@@ -1,5 +1,19 @@
 namespace Pmvni.App;
 
+/// <summary>Os pedidos de abertura aguardam a fila da janela. Página, marcador e zoom pertencem
+/// à instância exibida do documento, mesmo se o usuário fechar e reabrir o mesmo PDF.</summary>
+internal sealed class NavegacaoLegislacao
+{
+    long ultimoPedido, ultimaAbertura;
+    public long Solicitar() => ++ultimoPedido;
+    public bool PedidoAtual(long pedido) => pedido == ultimoPedido;
+
+    public long? Documento { get; private set; }
+    public void SoltarDocumento() => Documento = null;
+    public void ExibirDocumento() => Documento = ++ultimaAbertura;
+    public bool AindaAberto(long? documento) => documento is not null && documento == Documento;
+}
+
 /// <summary>Quais comandos da faixa da Legislação (desenho §11.5) ficam habilitados em cada estado do leitor. Sem tipos WinUI:
 /// compilado também nos testes.</summary>
 public static class ComandosLegislacao

@@ -250,6 +250,17 @@ public sealed partial class MainWindow
             TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "quadros/1/destaque") != "Destaque de teste" ||
             TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "protocolo") != data || ultimoErroInesperado != default)
             throw new InvalidOperationException("A data validada não foi preservada após a reabertura.");
+        await Task.Delay(300);
+        if (!R.AbaSecoes.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Foco na aba de seções.");
+        AvisarErroInesperado(Nativa(0x8000FFFF));
+        await Task.Delay(120);
+        if (ultimoErroInesperado != default || sessao.Estado != EstadoGravacao.Salvo)
+            throw new InvalidOperationException("Aviso nativo de foco em relatório salvo.");
+        AvisarErroInesperado(Nativa(0x80004005));
+        if (!R.AvisoMensagem.IsOpen || ultimoErroInesperado == default)
+            throw new InvalidOperationException("Uma exceção desconhecida não foi avisada.");
+        R.AvisoMensagem.IsOpen = false;
+        ultimoErroInesperado = default;
     }
 
     // Reutiliza a imagem do relatório fictício. O teste da ficha não depende de uma instalação do QGIS.

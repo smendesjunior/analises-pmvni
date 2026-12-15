@@ -572,7 +572,7 @@ public sealed partial class MainWindow
                 break;
             case TipoResultadoGeral.TrechoDeLei when item.Dado is TrechoAchado t:
                 await MudarModuloAsync(Modulo.Legislacao);
-                if (moduloAtual == Modulo.Legislacao) await AbrirLeiAsync(t.Resultado.AnexoId, t.Resultado.Pagina, t.Termo);
+                if (moduloAtual == Modulo.Legislacao) await AbrirResultadoAsync(t.Resultado, t.Termo);
                 break;
         }
     }

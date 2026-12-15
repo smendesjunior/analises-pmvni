@@ -219,6 +219,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             if (fechada) return;
             janelaAtiva = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (moduloAtual == Modulo.WhatsApp) ConfigurarAvisosWhatsApp();
             if (!janelaAtiva) TrilhoModulos.FecharPrevia();
             if (!janelaAtiva) PararVigiaPlanilha();
             else if (moduloAtual == Modulo.Acompanhamento && Ac.Progresso.Visibility != Visibility.Visible)
@@ -546,12 +547,15 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     Application.Current.Exit();
                     return;
                 }
-                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa")
+                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento")
                 {
                     try
                     {
                         if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-mapa") await ConferirJanelaMapaAsync(pastaCaptura);
+                        else if (cenarioJanela == "progresso") await ConferirProgressoAsync(pastaCaptura);
+                        else if (cenarioJanela == "leis") await ConferirNavegacaoLeisAsync(pastaCaptura);
+                        else if (cenarioJanela == "acompanhamento") await ConferirListaAcompanhamentoAsync(pastaCaptura);
                         else await ConferirGeracaoComJanelaAbertaAsync(pastaCaptura);
                     }
                     catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
@@ -973,6 +977,21 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     bool janelaAtiva;
 
+    // Mantém a geometria da faixa. Nas vistas com folhas, o fundo vem diretamente do MicaBackdrop,
+    // que usa a cor sólida do sistema em alto contraste ou com os efeitos de transparência desligados.
+    void AtualizarMolduraDasPaginas()
+    {
+        var comFolhas = moduloAtual switch
+        {
+            Modulo.Relatorios => !novoRelatorioAberto && R.TextoVazio.Visibility == Visibility.Collapsed,
+            Modulo.Despachos => PaginaNovoDespachoVisivel,
+            Modulo.Imoveis => I.VistaRelatorio.Visibility == Visibility.Visible,
+            Modulo.Legislacao or Modulo.Pdf => true,
+            _ => false,
+        };
+        MolduraBarras.Opacity = comFolhas ? 0 : 1;
+    }
+
     void AtualizarVisibilidadeDaFaixa()
     {
         // 2026-12-11: o CAD usa a faixa do app como os outros módulos (a página dele não tem mais barra própria).
@@ -1003,6 +1022,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PainelPdf.Visibility = m == Modulo.Pdf ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
         AreaWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
+        if (m == Modulo.WhatsApp || anterior == Modulo.WhatsApp) ConfigurarAvisosWhatsApp();
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAlvaras.Visibility = m == Modulo.Alvaras ? Visibility.Visible : Visibility.Collapsed;
@@ -1102,9 +1122,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// motivo aparece se não estiver). Ctrl+F foca a caixa de pesquisa da barra de título.</summary>
     internal Task ExecutarComandoAsync(string id) => id.StartsWith(PrefixoAcaoContextual, StringComparison.Ordinal)
         ? PedirAcaoContextualAsync(id[PrefixoAcaoContextual.Length..])
-        : ExecutarComandoRegistradoAsync(id);
+        : ExecutarComandoRegistradoAsync(id, navegacaoLeis.Documento);
 
-    Task ExecutarComandoRegistradoAsync(string id) => NaFilaAsync(async () =>
+    Task ExecutarComandoRegistradoAsync(string id, long? documentoLeiNaOrigem) => NaFilaAsync(async () =>
     {
         if (!manipuladores.TryGetValue(id, out var acao)) return;
         // Delete, Ctrl+Z, zoom e os outros comandos do relatório não valem com a lista de processos à vista: o relatório fica escondido.
@@ -1120,6 +1140,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (id.StartsWith("processos.", StringComparison.Ordinal) && moduloAtual != Modulo.Processos && !ComandosApp.ValeForaDeProcessos(id)) return;
         // Os comandos do leitor só valem com a Legislação à vista.
         if (id.StartsWith("legislacao.", StringComparison.Ordinal) && moduloAtual != Modulo.Legislacao) return;
+        if (documentoLeiNaOrigem != navegacaoLeis.Documento && id.StartsWith("legislacao.", StringComparison.Ordinal) &&
+            id is not (ComandosApp.LegislacaoConsultar or ComandosApp.LegislacaoAnexar or ComandosApp.LegislacaoGerenciar or ComandosApp.LegislacaoLista or ComandosApp.LegislacaoEscopoTodas)) return;
         if (id.StartsWith("despachos.", StringComparison.Ordinal) && moduloAtual != Modulo.Despachos && !ComandosApp.ValeForaDeDespachos(id)) return;
         // Ao entrar por Ctrl+K a faixa ainda pode refletir a sessão anterior. Para estes três
         // comandos, PrepararComandoCorreio confere a faixa depois de ler o estado atual.
@@ -1469,6 +1491,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (sessao.Estado == EstadoGravacao.NaoSalvo) ReiniciarAutosave(); // o que foi recuperado também é gravado sozinho
             R.Navegador.Opacity = 1;
             R.TextoVazio.Visibility = Visibility.Collapsed;
+            AtualizarMolduraDasPaginas();
             if (!novoRelatorioAberto) SelecionarAbaInicialDe(Modulo.Relatorios);
             RegistrarRecente(sessao.Caminho);
             // 2026-11-30: relatório gravado antes da limpeza automática do campo Referência: tira as citações mortas depois de liberar a janela.
@@ -1734,6 +1757,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         R.PainelFolha.Visibility = Visibility.Collapsed;
         R.Navegador.Opacity = 0;
         R.TextoVazio.Visibility = Visibility.Visible;
+        AtualizarMolduraDasPaginas();
         Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "Abra um relatório para exportar o PDF.");
         AtualizarBarra();
     }
@@ -1897,6 +1921,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         await imagem.SetSourceAsync(fluxo);
         R.TelaCongelada.Source = imagem;
         R.TelaCongelada.Visibility = Visibility.Visible;
+        // As margens do PNG agora são transparentes. Evita ver a folha nova subindo nos vãos
+        // da captura sem suspender o layout do WebView ou a restauração da rolagem.
+        R.Navegador.Opacity = 0;
     }
 
     async Task ITelaEdicao.DescongelarAsync()
@@ -1905,6 +1932,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // A rolagem restaurada pelo estadoEditor é síncrona na página, mas o WebView ainda precisa apresentar o quadro novo: alguns quadros
         // de folga antes de tirar a imagem, senão aparece por um instante o quadro antigo (a página no topo).
         await Task.Delay(TimeSpan.FromMilliseconds(60));
+        R.Navegador.Opacity = R.TextoVazio.Visibility == Visibility.Collapsed ? 1 : 0;
         R.TelaCongelada.Visibility = Visibility.Collapsed;
         R.TelaCongelada.Source = null;
         AgendarCoresDaFolha();
@@ -2135,14 +2163,81 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         ? new(s.Estado, aplicando, pendentes.Quantidade > 0 || pendentes.GruposGuardados.Count > 0, s.Desatualizada, amostrandoCores)
         : null;
 
+    // Algumas notificações nativas chegam em sequência ao mudar o foco, sem pilha e sem uma
+    // operação em curso. O App já as registrou. Reconfira a mesma visualização na próxima volta
+    // do despachante antes de atribuir uma falha à última operação do usuário.
+    bool verificandoLeitura;
+    bool RecuperarLeituraNativa(Exception? erro, ContextoEdicao? edicao)
+    {
+        if (erro is not System.Runtime.InteropServices.COMException { StackTrace: null or "" } nativa ||
+            unchecked((uint)nativa.HResult) is not (0x8000FFFF or 0x80040154) || fechadoOuOcupado() ||
+            Raiz.XamlRoot is not { } raiz) return false;
+        bool fechadoOuOcupado() => fechada || fechando || ocupado || aplicando || naFila != 0;
+        try
+        {
+            if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count != 0) return false;
+            var foco = FocusManager.GetFocusedElement(raiz);
+            var modulo = moduloAtual;
+            var aberta = sessao;
+            var leitor = navegacaoLeis.Documento;
+            var previa = aberta?.Atual;
+            bool Coerente()
+            {
+                if (modulo == Modulo.Legislacao)
+                    return navegacaoLeis.AindaAberto(leitor) && leiAberta is not null && leitorPdf is not null &&
+                        !leitorCaiu && !P.AvisoErro.IsOpen && !P.AvisoSemCopia.IsOpen && paginaLei > 0 &&
+                        paginaLei <= totalPaginasLei && (NaLeituraPadronizada
+                            ? documentoLei is { IsLoaded: true } && blocosDoLeitor.Count > 0
+                            : P.Leitor is { IsLoaded: true, CoreWebView2: not null });
+                return aberta is { Estado: EstadoGravacao.Salvo, TemAlteracoesNaoGravadas: false, Desatualizada: false } &&
+                    previa is not null && !ReferenceEquals(falhaSalvamentoNotificada, aberta) &&
+                    R.Navegador is { IsLoaded: true, CoreWebView2: not null } && !R.AvisoConflito.IsOpen &&
+                    !R.AvisoDiario.IsOpen && !R.AvisoDesatualizado.IsOpen;
+            }
+            if (modulo == Modulo.Legislacao)
+            {
+                if (foco is not (Button or RichTextBlock) || nativa.HResult != unchecked((int)0x8000FFFF)) return false;
+            }
+            else if (modulo != Modulo.Relatorios || foco is not (Button or SelectorBarItem or WebView2) ||
+                edicao is not { Gravacao: EstadoGravacao.Salvo, EdicaoPendente: false, PreviaDesatualizada: false, AmostrandoCores: false } ||
+                ultimosErros.Count != 0) return false;
+            if (!Coerente()) return false;
+            if (verificandoLeitura) return true;
+            verificandoLeitura = DispatcherQueue.TryEnqueue(() =>
+            {
+                verificandoLeitura = false;
+                if (fechadoOuOcupado() || modulo != moduloAtual || (modulo == Modulo.Legislacao
+                    ? !navegacaoLeis.AindaAberto(leitor) : aberta != sessao || previa != aberta?.Atual || !NaTelaDasFolhas)) return;
+                try
+                {
+                    if (!Coerente()) { AvisarErroInesperado(erro, verificarLeitura: false); return; }
+                    if (modulo == Modulo.Legislacao) AtualizarRodapeLegislacao();
+                    AtualizarComandos();
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    RegistroErros.Gravar("interface.atualizar-leitura", e);
+                    AvisarErroInesperado(e, verificarLeitura: false);
+                }
+            });
+            return verificandoLeitura;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("interface.conferir-leitura", e);
+            return false;
+        }
+    }
+
     /// <summary>Erro que ninguém tratou (auditoria 2026-11-16): o editor continua aberto, com o aviso; o detalhe já foi para o registro.
     /// Avisos repetidos em menos de 5 s não se empilham.</summary>
-    internal void AvisarErroInesperado(Exception? erro)
+    internal void AvisarErroInesperado(Exception? erro, bool verificarLeitura = true)
     {
         if (fechada) return;
         try
         {
             var contexto = ContextoDaEdicao();
+            if (verificarLeitura && RecuperarLeituraNativa(erro, contexto)) return;
             if (erro is System.Runtime.InteropServices.COMException { StackTrace: null or "" } nativa &&
                 contexto is { Aplicando: false, EdicaoPendente: false, PreviaDesatualizada: false } &&
                 JanelaGrupoAberta && sessao is { } atual && RecuperarCampoValidado(atual, nativa.HResult)) return;

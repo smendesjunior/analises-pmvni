@@ -2,13 +2,6 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
-  <UserControl.Resources>
-    <Style x:Key="TituloColuna" TargetType="TextBlock" BasedOn="{StaticResource PmvniPainelRotulo}">
-      <Setter Property="TextAlignment" Value="Left"/>
-      <Setter Property="TextWrapping" Value="NoWrap"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-  </UserControl.Resources>
   <Grid Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,Auto,*,Auto">
     <VisualStateManager.VisualStateGroups>
       <VisualStateGroup>
@@ -75,35 +68,24 @@
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
           <Grid RowDefinitions="Auto,*" MinWidth="1232" Width="{Binding ViewportWidth, ElementName=RolagemTabela}">
-            <Grid Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-              <TextBlock HorizontalAlignment="Center" Style="{StaticResource TituloColuna}"><Run Text="PROCESSO" FontWeight="Bold" FontSize="14"/><Run Text="/ANO"/></TextBlock>
-              <TextBlock Grid.Column="1" Text="REQUERENTE" Style="{StaticResource TituloColuna}"/>
-              <TextBlock Grid.Column="2" Text="ASSUNTO / SOLICITAÇÃO" Style="{StaticResource TituloColuna}"/>
-              <TextBlock Grid.Column="3" Text="SITUAÇÃO" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
-              <TextBlock Grid.Column="4" Text="ÁREA (m²)" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
-              <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource TituloColuna}"/>
-              <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource TituloColuna}"/>
+            <Grid Style="{StaticResource PmvniCabecalhoProcessos}" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196">
+              <TextBlock HorizontalAlignment="Center" Style="{StaticResource PmvniTituloColunaProcessos}"><Run Text="PROCESSO" FontWeight="Bold" FontSize="14"/><Run Text="/ANO"/></TextBlock>
+              <TextBlock Grid.Column="1" Text="REQUERENTE" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+              <TextBlock Grid.Column="2" Text="ASSUNTO / SOLICITAÇÃO" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+              <TextBlock Grid.Column="3" Text="SITUAÇÃO" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+              <TextBlock Grid.Column="4" Text="ÁREA (m²)" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+              <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource PmvniTituloColunaProcessos}"/>
+              <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource PmvniTituloColunaProcessos}"/>
             </Grid>
-            <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="0"
+            <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="0" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-              <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                  <Setter Property="Padding" Value="0"/>
-                  <Setter Property="Margin" Value="0"/>
-                  <Setter Property="MinHeight" Value="58"/>
-                </Style>
-              </ListView.ItemContainerStyle>
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:LinhaAlvara">
-                  <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
-                    <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
-                      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource PmvniTonalTexto}" IsTextSelectionEnabled="True" TextWrapping="Wrap"><Run Text="{x:Bind Numero}" FontSize="18" FontWeight="Bold"/><Run Text="{x:Bind SufixoAno}" FontSize="14"/></TextBlock>
+                  <Grid Style="{StaticResource PmvniLinhaProcesso}" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196" AutomationProperties.Name="{x:Bind NomeAcessivel}">
+                    <Border Style="{StaticResource PmvniSeloProcesso}">
+                      <TextBlock Style="{StaticResource PmvniNumeroProcesso}" IsTextSelectionEnabled="True"><Run Text="{x:Bind Numero}" FontSize="18" FontWeight="Bold"/><Run Text="{x:Bind SufixoAno}" FontSize="14"/></TextBlock>
                     </Border>
-                    <TextBlock Grid.Column="1" Text="{x:Bind Nome}" TextAlignment="Left" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Nome}" Style="{StaticResource PmvniRequerenteProcesso}" IsTextSelectionEnabled="True"/>
                     <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
                       <TextBlock Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                       <TextBlock Text="{x:Bind Observacao}" TextAlignment="Left" Visibility="{x:Bind TemObservacao}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>

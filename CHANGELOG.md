@@ -2,6 +2,18 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.10
+
+- A pesquisa do E-mail ganhou a aparência da caixa de entrada. A barra de abas e o botão Entrada ficam disponíveis também nos resultados. O Correio deixa de perguntar se deve ser o aplicativo padrão do Windows.
+- As faixas e as etiquetas dos responsáveis usam tons pastel das cores que você já conhece. Os nomes ficam mais fáceis de ler, inclusive no menu Aplicar etiqueta.
+- Ao escrever, responder ou encaminhar um e-mail, os controles da janela ficam no próprio cabeçalho. A janela tem fundo opaco, cantos arredondados e sombras suaves.
+- O WhatsApp pode avisar assim que chega uma nova mensagem, mesmo quando o número de conversas não lidas continua igual. Com as prévias ativadas, mostra nome, trecho e foto quando disponíveis.
+- A lista de Acompanhamento segue o visual de Alvarás. No QGIS, a ficha, as camadas e a barra de ferramentas usam acrílico. Na barra de módulos, o destaque acompanha a curva da borda.
+- Ao trocar de lei, a leitura, o sumário e os comandos de página acompanham a norma selecionada. A busca reconhece mais formatos de artigos, palavras acentuadas e termos divididos entre linhas. As leis fictícias de teste foram retiradas.
+- Nas páginas digitalizadas, o Editor reconhece texto em segundo plano. Os resultados marcados como OCR abrem o PDF original para conferência.
+- O Editor volta a conferir a tela após certos avisos do Windows ao navegar por leis ou por um relatório salvo. Problemas de gravação continuam sinalizados.
+- Os avisos de geração e as janelas de processo ganharam acrílico, cantos mais arredondados e sombra suave. As prévias de relatórios e despachos usam fundo Mica e uma sombra mais ampla atrás da folha. O acabamento aparece só na tela.
+
 ## 7.1.9
 
 - O campo Apoio dos quadros da capa passa a ser opcional. Você pode limpar o texto, confirmar, salvar e gerar o PDF sem preencher essa linha.

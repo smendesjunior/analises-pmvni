@@ -34,6 +34,56 @@ public sealed class LeituraPadronizadaTestes
     [Fact]
     public void Texto_vazio_nao_gera_blocos() => Assert.Empty(LeituraPadronizada.Estruturar(["", "  "]));
 
+    [Fact]
+    public void Artigos_transcritos_em_lei_alteradora_entram_nos_topicos_sem_deslocar_o_resumo_do_artigo_proprio()
+    {
+        var blocos = LeituraPadronizada.Estruturar([
+            "Art. 1º Altera-se a redação do Art. 2º.\n“ Art. 2º Nova regra.”\nArt. 2º Outra alteração:",
+            "\"Art. 188 - Disposição transitória.\"\n“Art. 9º-A. Limites.”"]);
+        Assert.Equal(["Art. 1º", "“Art. 2º", "Art. 2º", "\"Art. 188", "“Art. 9º-A"],
+            blocos.Where(b => b.Tipo == TipoBlocoLei.Artigo).Select(b => b.Chave));
+        Assert.Equal("Nova regra.”", blocos[1].Texto);
+        Assert.Equal(2, blocos[3].Pagina);
+        Assert.Equal("Disposição transitória.\"", blocos[3].Texto);
+    }
+
+    [Fact]
+    public void Numeros_e_legendas_de_zoneamento_repetidos_no_corpo_sao_pesquisaveis()
+    {
+        var paginas = Enumerable.Range(1, 4).Select(n =>
+            $"PREFEITURA\nArt. {n}º Quadro {n}\nSetor {n}\nZoneamento\nZRC2\n{n}\nDescrição {n}\nPágina {n} de 4").ToArray();
+        var blocos = LeituraPadronizada.Estruturar(paginas);
+        Assert.Equal(4, blocos.Count);
+        for (var n = 1; n <= 4; n++)
+            Assert.Equal($"Quadro {n} Setor {n} Zoneamento ZRC2 {n} Descrição {n}", blocos[n - 1].Texto);
+    }
+
+    [Fact]
+    public void Titulos_de_tabelas_nao_somem_quando_tambem_aparecem_no_cabecalho()
+    {
+        var blocos = LeituraPadronizada.Estruturar([
+            "PLANO DIRETOR\nArt. 1º Introdução\n1",
+            "PLANO DIRETOR\nArt. 2º Meio\nQuadro anexo\nPLANO DIRETOR\nCondições\n2",
+            "PLANO DIRETOR\nArt. 3º Fim\n3"]);
+        Assert.Equal("Meio Quadro anexo PLANO DIRETOR Condições", blocos[1].Texto);
+    }
+
+    [Fact]
+    public void Palavra_composta_em_duas_linhas_preserva_o_hifen_do_texto_e_a_pagina_da_continuacao()
+    {
+        var blocos = LeituraPadronizada.Estruturar([
+            "Art. 1º Garantir o bem-", "estar na faixa não-\nedificável.\nArt. 2º Bem-estar e faixa não-edificável."]);
+        Assert.Equal("Garantir o bem-estar na faixa não-edificável.", blocos[0].Texto);
+        Assert.Equal(2, blocos[0].PaginaDoCaractere(blocos[0].Texto.IndexOf("estar", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Final_de_palavra_cortada_pelo_pdf_nao_vira_pronome()
+    {
+        var bloco = Assert.Single(LeituraPadronizada.Estruturar(["Art. 1º Durante a análi-\nse da proposta, aplicando-\nse a regra geral."]));
+        Assert.Equal("Durante a análise da proposta, aplicando-se a regra geral.", bloco.Texto);
+    }
+
     [Theory]
     [InlineData("Art. 11 obras permitidas.", "Art. 11", "obras permitidas.")]
     [InlineData("Art. 10-Os lotes.", "Art. 10", "Os lotes.")]

@@ -7,7 +7,8 @@
 :root{color-scheme:light dark;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#006957,#78dcc5)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:Canvas;color:CanvasText}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:transparent;color:CanvasText}
+header,footer,nav,aside{background:Canvas}
 header,footer,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px}
 header,footer,nav{padding-block:4px}
 button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:4px;padding:4px 8px;background:Canvas;min-height:32px}
@@ -56,8 +57,14 @@ main{display:flex;flex:1;position:relative}
 aside{width:min(118px,30%);overflow:auto;padding:4px}
 aside button{width:100%;height:136px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:4px}
 aside canvas{max-width:100%;max-height:102px;display:block;box-shadow:0 1px 3px #0002}
-#scroll{overflow:auto;flex:1;min-width:0;background:#858b9128;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable}
-#page{position:relative;margin:12px auto;box-shadow:0 2px 10px #0002;background:white}
+#scroll{overflow:auto;flex:1;min-width:0;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable}
+#page{position:relative;margin:12px auto;background:white}
+@media screen{
+ #page{
+  margin-block:clamp(12px,3vmin,24px);
+  box-shadow:0 0 0 1px #00000017,0 2px 6px light-dark(#00000014,#0000002e),0 8px 22px -4px light-dark(#00000029,#0000005c);
+ }
+}
 #sheet,#marks{position:absolute;inset:0;width:100%;height:100%}
 #detail{position:absolute;pointer-events:none}
 #marks{touch-action:none;cursor:crosshair;user-select:none}
@@ -83,6 +90,8 @@ dialog::backdrop{background:#151a1f66}
  #opacity{width:66px}
 }
 @media(forced-colors:active){
+ body{background:Canvas}
+ #page{outline:1px solid CanvasText}
  button[aria-pressed=true],button[aria-current=page]{outline:2px solid Highlight;outline-offset:-3px}
  #marks{forced-color-adjust:none}
 }

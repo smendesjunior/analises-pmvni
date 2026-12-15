@@ -28,6 +28,7 @@ public sealed partial class MainWindow
     Task? iniciandoWhatsApp;
     InfoBar? avisoWhatsApp;
     readonly PendenciasWhatsApp pendenciasWhatsApp = new();
+    readonly AvisosWhatsApp avisosWhatsApp = new();
     readonly DispatcherTimer relogioWhatsApp = new() { Interval = TimeSpan.FromSeconds(4) };
     bool lendoSeloWhatsApp;
     int navegacaoWhatsApp;
@@ -36,6 +37,7 @@ public sealed partial class MainWindow
     uint? idAvisoWhatsApp;
     string? chaveDoAvisoWhatsApp;
     long? ultimoAvisoPorContagem;
+    long? ultimaChegadaWhatsApp;
 
     static string EnderecoWhatsApp => Modulos.Endereco(Modulo.WhatsApp);
     static string PastaWhatsApp => Path.Combine(PastaDados.Raiz, "WhatsApp");
@@ -246,14 +248,27 @@ public sealed partial class MainWindow
             // O agente de usuário fica o padrão do WebView2 (Edge atual), que o WhatsApp Web aceita.
             await AplicarTemaWhatsAppAsync(core);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(ScriptTemaWhatsApp());
+            using (var fluxo = typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App.avisos-whatsapp.js")!)
+            using (var leitor = new StreamReader(fluxo))
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(leitor.ReadToEnd());
             await RestaurarExtensoesWhatsAppAsync(core.Profile);
             await InstalarRxIncluidaAsync(core.Profile);
             core.PermissionRequested += AoPedirPermissaoWhatsApp;
             core.WebMessageReceived += (_, e) =>
             {
-                if (!fechada && moduloAtual == Modulo.WhatsApp && PendenciasWhatsApp.EhWhatsApp(e.Source)
-                    && e.WebMessageAsJson == "\"pmvni-rx-alterado\"")
-                    Soltar(AtualizarRxAsync);
+                if (fechada || NucleoWhatsApp != core || !PendenciasWhatsApp.EhWhatsApp(e.Source) ||
+                    !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+                var json = e.WebMessageAsJson;
+                if (json == "\"pmvni-rx-alterado\"")
+                {
+                    if (moduloAtual == Modulo.WhatsApp) Soltar(AtualizarRxAsync);
+                }
+                else if (relogioWhatsApp.IsEnabled && ChegadaWhatsApp.DaPagina(json, MostrarPreviaWhatsApp) is { } chegada)
+                {
+                    pendenciasWhatsApp.RecebeAvisosDaPagina = true;
+                    esperaAvisoWhatsApp.Stop();
+                    if (!chegada.Pronta && !WhatsAppEmFoco) EntregarAvisoWhatsApp(chegada);
+                }
             };
             core.NavigationStarting += (_, _) => LimparPendenciasWhatsApp();
             core.DocumentTitleChanged += async (_, _) => await AtualizarSeloWhatsAppAsync();
@@ -282,6 +297,7 @@ public sealed partial class MainWindow
                 if (e.IsSuccess && PendenciasWhatsApp.EhWhatsApp(core.Source))
                 {
                     relogioWhatsApp.Start();
+                    ConfigurarAvisosWhatsApp();
                     Soltar(AtualizarSeloWhatsAppAsync);
                 }
                 if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
@@ -319,6 +335,22 @@ public sealed partial class MainWindow
     }
 
     bool WhatsAppEmFoco => janelaAtiva && moduloAtual == Modulo.WhatsApp;
+    bool MostrarPreviaWhatsApp => ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
+
+    void ConfigurarAvisosWhatsApp()
+    {
+        if (fechada || !relogioWhatsApp.IsEnabled || NucleoWhatsApp is not { } core) return;
+        if (WhatsAppEmFoco) esperaAvisoWhatsApp.Stop();
+        try
+        {
+            if (!PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new
+            {
+                tipo = "pmvni-whatsapp-config", previa = MostrarPreviaWhatsApp, foco = WhatsAppEmFoco
+            }));
+        }
+        catch (Exception e) { GravarErroDeSelo("whatsapp.avisos.configurar", e); }
+    }
 
     void LimparPendenciasWhatsApp()
     {
@@ -327,6 +359,8 @@ public sealed partial class MainWindow
         relogioWhatsApp.Stop();
         esperaAvisoWhatsApp.Stop();
         EncerrarAvisoWhatsApp();
+        avisosWhatsApp.Reiniciar();
+        ultimaChegadaWhatsApp = null;
         pendenciasWhatsApp.Reiniciar(Environment.TickCount64);
         if (!fechada) TrilhoModulos.DefinirSelo(Modulo.WhatsApp, null, null);
     }
@@ -366,44 +400,58 @@ public sealed partial class MainWindow
         var aumentou = pendenciasWhatsApp.Atualizar(titulo, Environment.TickCount64, geral, visiveis);
         var total = pendenciasWhatsApp.Total;
         TrilhoModulos.DefinirSelo(Modulo.WhatsApp, total, total is { } n ? SeloDePendentes.NaoLidas(n) : null);
-        if (total == 0) EncerrarAvisoWhatsApp();
+        // A lista e a conversa aberta podem receber o texto antes da atualização do contador.
+        if (total == 0 && (ultimaChegadaWhatsApp is not { } t || Environment.TickCount64 - t >= 6000)) EncerrarAvisoWhatsApp();
         if (total is null or 0 || WhatsAppEmFoco) esperaAvisoWhatsApp.Stop();
-        else if (aumentou && !esperaAvisoWhatsApp.IsEnabled) esperaAvisoWhatsApp.Start();
+        else if (aumentou && !esperaAvisoWhatsApp.IsEnabled &&
+            (ultimaChegadaWhatsApp is not { } ultima || Environment.TickCount64 - ultima > 8000)) esperaAvisoWhatsApp.Start();
     }
 
     void AoReceberAvisoWhatsApp(CoreWebView2 sender, CoreWebView2NotificationReceivedEventArgs e)
     {
         if (fechada || !PendenciasWhatsApp.EhWhatsApp(e.SenderOrigin)) return;
-        pendenciasWhatsApp.RecebeAvisosDaPagina = true;
         esperaAvisoWhatsApp.Stop();
-        var aviso = e.Notification;
         try
         {
-            // A página pode notificar com atraso, após o contador já ter anunciado a chegada.
-            // Substitua o resumo por uma prévia sem tocar duas vezes.
-            var aposContagem = ultimoAvisoPorContagem is { } t && Environment.TickCount64 - t < 8000;
-            var exibir = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
-            if (!exibir || WhatsAppEmFoco) e.Handled = true;
-            var mensagem = AvisoDoSistema.WhatsApp(exibir ? aviso.Title : null, exibir ? aviso.Body : null,
-                pendenciasWhatsApp.Total, exibir);
-            var chave = Guid.NewGuid().ToString("N");
-            var id = WhatsAppEmFoco ? 0u : NotificacoesWindows.Enviar(mensagem, aviso.IsSilent || aposContagem, chave,
-                aviso.Tag + "|" + aviso.Timestamp.ToString());
-            if (id is null && !e.Handled) return; // preserve a notificação do navegador se as prévias estiverem autorizadas
+            if (WhatsAppEmFoco) { e.Handled = true; return; }
+            var exibir = MostrarPreviaWhatsApp;
+            if (!exibir) e.Handled = true;
+            var aviso = e.Notification;
+            var chegada = ChegadaWhatsApp.Criar(aviso.Tag + "|" + aviso.Timestamp.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+                exibir ? aviso.Title : null, exibir ? aviso.Body : null, exibir ? aviso.IconUri : null, exibir);
+            var entregue = EntregarAvisoWhatsApp(chegada, aviso);
+            if (entregue is null && !e.Handled) return; // Sem suporte no Windows, preserve o aviso autorizado do navegador.
             e.Handled = true;
-            if (id is null or 0)
-            {
-                if (aviso != ultimoAvisoWhatsApp) aviso.ReportClosed();
-                return;
-            }
-            EncerrarAvisoWhatsApp(substituto: id);
-            idAvisoWhatsApp = id;
-            chaveDoAvisoWhatsApp = chave;
+            // ReportClosed e ReportClicked só são válidos após ReportShown.
+            if (entregue != true || aviso == ultimoAvisoWhatsApp) return;
             aviso.ReportShown();
             ultimoAvisoWhatsApp = aviso;
             aviso.CloseRequested += AoFecharAvisoWhatsApp;
         }
         catch (Exception erro) { RegistroErros.Gravar("whatsapp.aviso.exibir", erro); }
+    }
+
+    // true permite vincular o clique ao aviso nativo. false indica repetição e null, indisponibilidade.
+    bool? EntregarAvisoWhatsApp(ChegadaWhatsApp chegada, CoreWebView2Notification? nativo = null)
+    {
+        var agora = Environment.TickCount64;
+        var acao = avisosWhatsApp.Receber(chegada, nativo != null, agora);
+        if (acao == AcaoAvisoWhatsApp.Repetido) return false;
+        if (acao == AcaoAvisoWhatsApp.Vincular) return idAvisoWhatsApp != null && ultimoAvisoWhatsApp == null;
+        var completar = acao == AcaoAvisoWhatsApp.Completar;
+        if (completar && idAvisoWhatsApp == null) return false;
+        var silenciosa = completar || nativo?.IsSilent == true || (ultimoAvisoPorContagem is { } t && agora - t < 8000);
+        var mensagem = AvisoDoSistema.WhatsApp(chegada.Nome, chegada.Texto, pendenciasWhatsApp.Total, MostrarPreviaWhatsApp);
+        var chave = completar ? chaveDoAvisoWhatsApp : Guid.NewGuid().ToString("N");
+        var id = NotificacoesWindows.Enviar(mensagem, silenciosa, chave, chegada.Id, MostrarPreviaWhatsApp ? chegada.Foto : null);
+        if (id == null) return null;
+        if (id == 0) return false;
+        // Uma miniatura que chegou depois do aviso substitui o mesmo cartão mantendo a ação original.
+        if (!completar) EncerrarAvisoWhatsApp(substituto: id);
+        idAvisoWhatsApp = id;
+        chaveDoAvisoWhatsApp = chave;
+        ultimaChegadaWhatsApp = agora;
+        return true;
     }
 
     void AoFecharAvisoWhatsApp(CoreWebView2Notification sender, object args)

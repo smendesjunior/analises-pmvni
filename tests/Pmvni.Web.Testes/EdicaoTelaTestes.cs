@@ -708,23 +708,33 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         using var a = await AbrirAsync("curto");
         try
         {
-            // Janela estreita: a folha encosta na margem mínima (12 px; 72 px com marcas).
+            // Janela estreita: a folha reserva 24 px para a sombra e 72 px à esquerda com marcas.
             await tela.CdpAsync("Emulation.setDeviceMetricsOverride", """{"width":800,"height":1400,"deviceScaleFactor":1,"mobile":false}""");
             await Task.Delay(300);
             await EstadoAsync(null, true, Marcas(false));
-            Assert.InRange(await EsquerdaDaFolhaAsync(), 11.5, 12.5);
+            Assert.InRange(await EsquerdaDaFolhaAsync(), 23.5, 24.5);
+            await tela.Documento.ChamarAsync("definirZoom", new { ajustar = "largura" }, Limite);
+            async Task ConferirMargemDireitaAsync()
+            {
+                var margem = await Js("document.documentElement.clientWidth - document.querySelector('section.folha').getBoundingClientRect().right");
+                Assert.InRange(margem.GetDouble(), 23.5, 24.5);
+            }
+            await ConferirMargemDireitaAsync();
             await EstadoAsync(null, true, Marcas(true, [a.Ids[0]]));
             Assert.InRange(await EsquerdaDaFolhaAsync(), 71.5, 72.5);
+            await ConferirMargemDireitaAsync();
             // Com item excluído, a margem cresce até caber a etiqueta "ITEM EXCLUÍDO NN" inteira, sem sair da janela.
             var excluido = new { id = "it_EXCLUIDO_02", rotulo = "02", ancora = a.Ids[1], lado = "antes" };
             await EstadoAsync(null, true, Marcas(true, [], [excluido]));
             var etiqueta = await Js("(() => { const b = document.querySelector('#pmvni-camada .pmvni-marca-excl').getBoundingClientRect(); return { esquerda: b.left, direita: b.right }; })()");
             Assert.True(etiqueta.GetProperty("esquerda").GetDouble() >= 0, "a etiqueta do excluído deve caber na margem");
             Assert.True(etiqueta.GetProperty("direita").GetDouble() <= await EsquerdaDaFolhaAsync() + 0.01);
+            await ConferirMargemDireitaAsync();
             await EstadoAsync(null, true, Marcas(true, [a.Ids[0]]));
             Assert.InRange(await EsquerdaDaFolhaAsync(), 71.5, 72.5);
             await EstadoAsync(null, true, Marcas(false));
-            Assert.InRange(await EsquerdaDaFolhaAsync(), 11.5, 12.5);
+            Assert.InRange(await EsquerdaDaFolhaAsync(), 23.5, 24.5);
+            await ConferirMargemDireitaAsync();
         }
         finally
         {

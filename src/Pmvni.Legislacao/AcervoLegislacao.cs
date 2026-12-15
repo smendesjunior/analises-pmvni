@@ -289,6 +289,47 @@ public sealed class AcervoLegislacao
 
     // ---- Edição ----
 
+    // PDFs determinísticos do roteiro de legislação (tests/corpus/legislacao). A lei municipal teve duas
+    // versões. Não usar título, nome de arquivo, esfera, ano ou ID, que podem pertencer a uma norma real.
+    internal static bool ExemploDeTeste(string sha) => sha is
+        "df08aeabfbe1f4f55a2593f0fb6cddda5ebbce064a9f36db1728ff9495762324" or
+        "30fd336da33ab79ad4b07d2d8e3c4ea1c0934486bc7239ac28350c976c206d14" or
+        "6b39d6b6e2c6289ebff50c27ec03129cf09339f733cb34c2183ddde11ae24ae0" or
+        "9a5e6363ae74c86d7569e82d92e16cfe8ad0b6543c3a460935fd76d49a6f0c58" or
+        "a48d1528d19e930eda0b7e6d7c88129e1eaf8924dca976dc0813af3380cfffb2";
+
+    /// <summary>Retira em uma única gravação os exemplos que ficaram nos perfis antigos.
+    /// A cópia, se presente, precisa conferir com o SHA do catálogo. Não toca nos originais.</summary>
+    public int RemoverExemplosDeTeste() => ComTrava(() =>
+    {
+        var c = Carregar();
+        if (c.SomenteLeitura) return 0;
+        var exemplos = c.Anexos.Where(a => ExemploDeTeste(a.Sha256) && CopiaConfere(a.Sha256)).ToArray();
+        if (exemplos.Length == 0) return 0;
+        var shas = exemplos.Select(a => a.Sha256).Distinct().ToArray();
+        SalvarComExclusao(c.Anexos.Where(a => !shas.Contains(a.Sha256)), shas);
+        foreach (var a in exemplos)
+        {
+            if (!IdSeguro.IsMatch(a.Id)) continue;
+            ApagarSilencioso(CaminhoResumos(a.Id));
+            ApagarSilencioso(Path.Combine(Pasta, "indices-kit", a.Id + ".json"));
+        }
+        foreach (var sha in shas)
+            if (!ApagarArquivosDe(sha)) Avisar(MensagensAnexo.CopiaEmUso);
+        return exemplos.Length;
+
+        bool CopiaConfere(string sha)
+        {
+            try
+            {
+                using var arquivo = File.OpenRead(CaminhoCopia(sha));
+                return Convert.ToHexStringLower(SHA256.HashData(arquivo)) == sha;
+            }
+            catch (FileNotFoundException) { return true; } // sobrou só a linha de teste do catálogo
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+    });
+
     public Anexo Renomear(string id, string titulo)
     {
         var t = (titulo ?? "").Trim();
@@ -681,23 +722,28 @@ public sealed class AcervoLegislacao
 
     // Sem a marca, uma cópia presa voltaria como "PDF recuperado" na carga seguinte.
     // Se o app parar antes da troca, a linha ainda existe e a carga descarta apenas a marca.
-    void SalvarComExclusao(IEnumerable<Anexo> anexos, string sha)
+    void SalvarComExclusao(IEnumerable<Anexo> anexos, params string[] shas)
     {
-        var marca = ArquivoGerado.Caminho(MarcaDeExclusao(sha));
-        FileStream arquivo;
-        try { arquivo = new FileStream(marca, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw new InvalidOperationException("Não foi possível registrar a remoção da cópia no acervo. A lei foi mantida. Tente de novo em instantes.", e);
-        }
+        var criadas = new List<string>();
         try
         {
-            using (arquivo) arquivo.Flush(flushToDisk: true);
+            foreach (var sha in shas)
+            {
+                var marca = ArquivoGerado.Caminho(MarcaDeExclusao(sha));
+                FileStream arquivo;
+                try { arquivo = new FileStream(marca, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    throw new InvalidOperationException("Não foi possível registrar a remoção da cópia no acervo. A lei foi mantida. Tente de novo em instantes.", e);
+                }
+                criadas.Add(marca);
+                using (arquivo) arquivo.Flush(flushToDisk: true);
+            }
             Salvar(anexos);
         }
         catch
         {
-            ApagarSilencioso(marca);
+            foreach (var marca in criadas) ApagarSilencioso(marca);
             throw;
         }
     }

@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     const string AbaLeis = "Leis";
 
     PaginaLegislacao P => PaginaDeLegislacao;
+    readonly NavegacaoLegislacao navegacaoLeis = new();
     LeitorPdfJs? leitorPdf;
     Task<LeitorPdfJs>? criacaoLeitor;
     Anexo? leiAberta;
@@ -160,11 +161,12 @@ public sealed partial class MainWindow
         RegistroErros.Gravar("legislacao.leitor.processo", new InvalidOperationException("Processo do WebView2 falhou: " + e.ProcessFailedKind + "."));
         if (!ReferenceEquals(leitorPdf, l) || fechada) return;
         var aberta = leiAberta is not null;
+        navegacaoLeis.SoltarDocumento();
         leitorPdf = null;
         leitorCaiu = true;
         l.Evento -= AoEventoDoLeitor;
         Descartar();
-        _ = NaFilaAsync(() => TentarAsync(FecharLeiNaVezAsync));
+        _ = NaFilaAsync(() => leitorCaiu && leitorPdf is null ? TentarAsync(FecharLeiNaVezAsync) : Task.CompletedTask);
         if (aberta) MostrarMensagem(InfoBarSeverity.Warning, "O leitor da lei parou", "Abra a lei de novo na aba Leis.");
 
         async void Descartar()
@@ -180,7 +182,7 @@ public sealed partial class MainWindow
         if (antigo.Parent is not Grid grade) return;
         var i = grade.Children.IndexOf(antigo);
         try { antigo.Close(); } catch (Exception e) { RegistroErros.Gravar("legislacao.leitor", e); }
-        var novo = new WebView2 { Opacity = 0 };
+        var novo = new WebView2 { Opacity = 0, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
         // O substituto fica no mesmo lugar da grade (sem isto, ia para a linha 0 e a lei aparecia numa faixa estreita no alto).
         Grid.SetRow(novo, Grid.GetRow(antigo));
         Grid.SetColumn(novo, Grid.GetColumn(antigo));
@@ -207,10 +209,13 @@ public sealed partial class MainWindow
 
     void AoEventoDoLeitor(MensagemWeb m)
     {
-        if (fechada) return;
+        // O PDF.js também emite eventos enquanto solta a lei anterior e monta a nova.
+        // A página da leitura padronizada é a do trecho selecionado, mesmo com o PDF oculto.
+        if (fechada || navegacaoLeis.Documento is null) return;
         switch (m.Tipo)
         {
             case "paginaMudou":
+                if (NaLeituraPadronizada) return;
                 if (Numero(m.Dados, "atual") is { } a) paginaLei = a;
                 if (Numero(m.Dados, "total") is { } t && t > 0) totalPaginasLei = t;
                 AtualizarRodapeLegislacao();
@@ -227,7 +232,7 @@ public sealed partial class MainWindow
             case "atalho":
                 if (moduloAtual == Modulo.Legislacao && m.Dados.TryGetProperty("tecla", out var k) && k.ValueKind == JsonValueKind.String
                     && Atalhos.Comando(k.GetString()!, Modulo.Legislacao) is { } id)
-                    _ = NaFilaAsync(() => !fechada && moduloAtual == Modulo.Legislacao ? ExecutarComandoAsync(id) : Task.CompletedTask);
+                    _ = ComandoDoLeitorAsync(id);
                 break;
         }
     }
@@ -316,31 +321,39 @@ public sealed partial class MainWindow
 
     /// <summary>Abre a lei no leitor (o PDF é registrado no servidor com um token novo; a anterior é fechada e sai do servidor), na
     /// página pedida e, com termo, já com a pesquisa "Nesta lei" a partir dessa página. Na fila de comandos.</summary>
-    internal Task<bool> AbrirLeiAsync(string id, int? pagina = null, string? termo = null)
+    internal Task<bool> AbrirLeiAsync(string id, int? pagina = null, string? termo = null, bool ocr = false)
     {
         var origem = moduloAtual;
-        return NaFilaAsync(() => !fechada && moduloAtual == origem ? AbrirLeiNaVezAsync(id, pagina, termo) : Task.FromResult(false));
+        var pedido = navegacaoLeis.Solicitar();
+        return NaFilaAsync(() => !fechada && moduloAtual == origem && navegacaoLeis.PedidoAtual(pedido)
+            ? AbrirLeiNaVezAsync(id, pagina, termo, pedido, ocr) : Task.FromResult(false));
     }
 
-    async Task<bool> AbrirLeiNaVezAsync(string id, int? pagina, string? termo)
+    async Task<bool> AbrirLeiNaVezAsync(string id, int? pagina, string? termo, long? pedido = null, bool ocr = false)
     {
+        bool Superado() => fechada || moduloAtual != Modulo.Legislacao || pedido is { } n && !navegacaoLeis.PedidoAtual(n);
         try
         {
             if (moduloAtual != Modulo.Legislacao) await MudarModuloAsync(Modulo.Legislacao);
-            if (fechada || moduloAtual != Modulo.Legislacao) return false;
+            if (Superado()) return false;
             var anexo = (await Task.Run(legislacao.Acervo.Listar)).FirstOrDefault(a => a.Id == id);
+            if (Superado()) return false;
             if (anexo is null) { MostrarMensagem(InfoBarSeverity.Warning, "Lei não encontrada", "Esta lei não está mais anexada."); return false; }
             var l = await GarantirLeitorAsync();
-            P.AvisoErro.IsOpen = P.AvisoSemCopia.IsOpen = P.AvisoSemTexto.IsOpen = false;
             var caminho = await Task.Run(() => legislacao.Acervo.CaminhoPdf(id));
+            if (Superado() || !ReferenceEquals(leitorPdf, l)) return false;
+            P.AvisoErro.IsOpen = P.AvisoSemCopia.IsOpen = P.AvisoSemTexto.IsOpen = false;
             if (caminho is null)
             {
                 await FecharLeiNaVezAsync();
                 P.AvisoSemCopia.IsOpen = true;
                 return false;
             }
+            // Uma vez iniciada a troca, concluir o estado do leitor antes da próxima abertura da fila.
+            navegacaoLeis.SoltarDocumento();
+            figurasLeitura?.Cancel();
             LeiAberta aberta;
-            try { aberta = await l.AbrirAsync(caminho, pagina, termo); }
+            try { aberta = await l.AbrirAsync(caminho, pagina, ocr ? null : termo); }
             catch (ExtracaoRecusadaException e)
             {
                 await FecharLeiNaVezAsync();
@@ -354,7 +367,7 @@ public sealed partial class MainWindow
                 P.AvisoErro.IsOpen = true;
                 return false;
             }
-            if (fechada) return false;
+            if (fechada || !ReferenceEquals(leitorPdf, l)) return false;
             if (leiAberta?.Id != anexo.Id) SelecionarAbaInicialDe(Modulo.Legislacao);
             reabrirAoEntrar = null;
             leiAberta = anexo;
@@ -368,7 +381,9 @@ public sealed partial class MainWindow
             P.AvisoSemTexto.IsOpen = !anexo.TemTexto;
             MontarMarcadores();
             await MostrarLeituraPadronizadaAsync(anexo);
-            if ((pagina is not null && termo is null) && leituraPadronizadaLigada) P.ModoLeitura.SelectedItem = P.ModoPdf;
+            if (fechada || !ReferenceEquals(leitorPdf, l) || leiAberta?.Id != id) return false;
+            navegacaoLeis.ExibirDocumento();
+            if (pagina is not null && (termo is null || ocr) && leituraPadronizadaLigada) P.ModoLeitura.SelectedItem = P.ModoPdf;
             // Ao seguir um resultado, as setas de ocorrência e F3 percorrem a lei escolhida.
             escopoTodas = termo is null && ajustes.LegislacaoEscopo == "todas";
             AtualizarDicaDaPesquisaLegislacao();
@@ -381,10 +396,10 @@ public sealed partial class MainWindow
                     try { CaixaPesquisa.Text = termo; }
                     finally { definindoPesquisa = false; }
                 }
-                MostrarContadorDaLei(termo, leituraPadronizadaLigada ? BuscarNaLeitura(termo, 0, paginaLei) : aberta.Procurado ?? new ProcuraLei(0, 0, null));
+                if (ocr) TextoPesquisa.Text = $"Página {paginaLei} · OCR";
+                else MostrarContadorDaLei(termo, leituraPadronizadaLigada ? BuscarNaLeitura(termo, 0, paginaLei) : aberta.Procurado ?? new ProcuraLei(0, 0, null));
             }
             else if (moduloAtual == Modulo.Legislacao) TextoPesquisa.Text = "";
-            MontarListaDeLeis();
             AtualizarRodapeLegislacao();
             AtualizarComandos();
             return true;
@@ -407,6 +422,7 @@ public sealed partial class MainWindow
     /// <summary>Fecha a lei aberta: a página a solta, o registro do PDF sai do servidor (a URL dele passa a 403), aba Leis, nada aberto.</summary>
     async Task FecharLeiNaVezAsync()
     {
+        navegacaoLeis.SoltarDocumento();
         var l = leitorPdf;
         var estavaAberta = leiAberta is not null;
         reabrirAoEntrar = null;
@@ -427,14 +443,25 @@ public sealed partial class MainWindow
         AtualizarDicaDaPesquisaLegislacao();
         if (moduloAtual == Modulo.Legislacao) TextoPesquisa.Text = "";
         SelecionarAba(P.AbaLeis);
-        MontarListaDeLeis();
         AtualizarRodapeLegislacao();
         AtualizarComandos();
     }
 
     // ---------- páginas, marcadores e escala ----------
 
-    internal Task IrPaginaLegislacaoAsync(int pagina) => NaFilaAsync(() => TentarAsync(() => IrPaginaNaVezAsync(pagina)));
+    Task ComandoDoLeitorAsync(string id)
+    {
+        var documento = navegacaoLeis.Documento;
+        return NaFilaAsync(() => !fechada && moduloAtual == Modulo.Legislacao && navegacaoLeis.AindaAberto(documento)
+            ? ExecutarComandoAsync(id) : Task.CompletedTask);
+    }
+
+    internal Task IrPaginaLegislacaoAsync(int pagina)
+    {
+        var documento = navegacaoLeis.Documento;
+        return NaFilaAsync(() => !fechada && navegacaoLeis.AindaAberto(documento)
+            ? TentarAsync(() => IrPaginaNaVezAsync(pagina)) : Task.CompletedTask);
+    }
 
     // Página, marcadores e escala são comandos do PDF original. O leitor precisa ficar visível antes de navegar.
     void ExibirPdfDaLei()
@@ -453,15 +480,21 @@ public sealed partial class MainWindow
         AtualizarComandos();
     }
 
-    internal Task<bool> IrMarcadorLegislacaoAsync(IReadOnlyList<int> caminho) => NaFilaAsync(async () =>
+    internal Task<bool> IrMarcadorLegislacaoAsync(IReadOnlyList<int> caminho)
     {
-        if (leiAberta is null || leitorPdf is null) return false;
-        ExibirPdfDaLei();
-        (paginaLei, totalPaginasLei) = await leitorPdf.IrMarcadorAsync(caminho);
-        AtualizarRodapeLegislacao();
-        AtualizarComandos();
-        return true;
-    });
+        var documento = navegacaoLeis.Documento;
+        return NaFilaAsync(async () =>
+        {
+            if (fechada || !navegacaoLeis.AindaAberto(documento) || leitorPdf is null) return false;
+            ExibirPdfDaLei();
+            var posicao = await leitorPdf.IrMarcadorAsync(caminho);
+            if (fechada || !navegacaoLeis.AindaAberto(documento)) return false;
+            (paginaLei, totalPaginasLei) = posicao;
+            AtualizarRodapeLegislacao();
+            AtualizarComandos();
+            return true;
+        });
+    }
 
     async Task ZoomLeiNaVezAsync(string acao)
     {
@@ -522,6 +555,33 @@ public sealed partial class MainWindow
     async Task<string> ProcurarNaVezAsync(string termo, int passo)
     {
         if (leiAberta is null || leitorPdf is null) return "";
+        // Nas folhas digitalizadas o PDF.js não tem caracteres para realçar. Mostre as páginas
+        // encontradas pelo índice local e abra o PDF original quando o usuário as escolher.
+        if (leiAberta.PaginasSemTexto.Count > 0 && termo.Trim().Length >= 2)
+        {
+            var anexo = leiAberta;
+            var indice = await legislacao.IndiceAsync();
+            var resultados = await Task.Run(() => indice.Pesquisar(termo, anexo.Paginas, somenteAnexo: anexo.Id));
+            if (fechada || leiAberta?.Id != anexo.Id || leiAberta.Sha256 != anexo.Sha256) return "";
+            if (!anexo.TemTexto || resultados.Resultados.Any(r => r.Ocr))
+            {
+                if (passo != 0 && resultados.Resultados.Count > 0)
+                {
+                    // F3 percorre páginas com resultados mesmo sem uma camada de texto no PDF.
+                    var achados = resultados.Resultados;
+                    var proximo = passo > 0
+                        ? achados.FirstOrDefault(r => r.Pagina > paginaLei) ?? achados[0]
+                        : achados.LastOrDefault(r => r.Pagina < paginaLei) ?? achados[^1];
+                    await IrPaginaNaVezAsync(proximo.Pagina);
+                    TextoPesquisa.Text = $"Página {proximo.Pagina}" + (proximo.Ocr ? " · OCR" : "");
+                    return TextoPesquisa.Text;
+                }
+                var paginas = resultados.Total == 1 ? "1 página nesta lei" : $"{resultados.Total} páginas nesta lei";
+                MostrarResultados(resultados, resultados.Total == 0 ? "Nenhum resultado nesta lei" : paginas, termo);
+                TextoPesquisa.Text = paginas;
+                return paginas;
+            }
+        }
         if (termo.Length > 0 && !leiAberta.TemTexto)
         {
             TextoPesquisa.Text = "Este PDF não tem texto pesquisável.";
@@ -569,14 +629,32 @@ public sealed partial class MainWindow
         return p;
     }
 
+    async Task AtualizarConsultaAposOcrAsync()
+    {
+        if (fechada || moduloAtual != Modulo.Legislacao) return;
+        var termo = CaixaPesquisa.Text;
+        await NaFilaAsync(() => TentarAsync(async () =>
+        {
+            if (fechada || moduloAtual != Modulo.Legislacao) return;
+            if (!string.IsNullOrWhiteSpace(P.FiltroLeis.Text)) MontarListaDeLeis();
+            AtualizarComandosLegislacao();
+            if (termo.Length >= 2 && CaixaPesquisa.Text == termo && P.AbasPainel.SelectedItem == P.AbaResultados)
+                await PesquisarNaLegislacaoAsync(termo, 0);
+        }));
+    }
+
     void MostrarResultados(Pesquisa p, string cabecalho, string termo)
     {
         if (fechada) return;
         ResultadosDaPesquisa = p.Resultados;
         P.TextoResultados.Text = cabecalho;
         var cortado = p.Total > p.Resultados.Count;
-        P.AvisoResultados.Text = cortado ? $"Mostrando os {p.Resultados.Count.ToString(CultureInfo.InvariantCulture)} primeiros de {p.Total.ToString(CultureInfo.InvariantCulture)} resultados." : "";
-        P.AvisoResultados.Visibility = cortado ? Visibility.Visible : Visibility.Collapsed;
+        var avisos = new List<string>();
+        if (cortado) avisos.Add($"Mostrando os {p.Resultados.Count} primeiros de {p.Total} resultados.");
+        if (legislacao.PreparandoOcr && termo.Trim().Length >= 2) avisos.Add("Reconhecendo texto das páginas digitalizadas…");
+        if (p.Resultados.Any(r => r.Ocr)) avisos.Add("Confira os trechos de OCR no PDF original.");
+        P.AvisoResultados.Text = string.Join(" ", avisos);
+        P.AvisoResultados.Visibility = avisos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var lista = P.ListaResultados;
         lista.Items.Clear();
         var grupos = new List<(string, IReadOnlyList<string>)>();
@@ -591,7 +669,7 @@ public sealed partial class MainWindow
             var linhas = new List<string>();
             foreach (var r in g)
             {
-                var texto = $"p. {r.Pagina.ToString(CultureInfo.InvariantCulture)} — {r.Trecho}";
+                var texto = $"p. {r.Pagina.ToString(CultureInfo.InvariantCulture)}{(r.Ocr ? " · OCR" : "")} — {r.Trecho}";
                 linhas.Add(texto);
                 var item = new TextBlock { Text = texto, Tag = new TrechoAchado(r, termo), Style = (Style)Application.Current.Resources["PmvniPainelValor"],
                     IsTextSelectionEnabled = false, Padding = new Thickness(4, 3, 4, 5) };
@@ -606,7 +684,8 @@ public sealed partial class MainWindow
 
     /// <summary>Clicar num resultado: abre a lei naquela página e passa a pesquisa para "Nesta lei" com o mesmo termo, a partir dessa
     /// página (a ocorrência selecionada é a dessa página).</summary>
-    internal Task<bool> AbrirResultadoAsync(ResultadoPesquisa r, string termo) => AbrirLeiAsync(r.AnexoId, r.Pagina, termo);
+    internal Task<bool> AbrirResultadoAsync(ResultadoPesquisa r, string termo) =>
+        AbrirLeiAsync(r.AnexoId, r.Pagina, termo, r.Ocr);
 
     // ---------- copiar e citar (desenho §11.7) ----------
 
@@ -637,7 +716,8 @@ public sealed partial class MainWindow
     {
         if (legislacao is null) return;
         var lei = leiAberta is not null && leitorPdf is not null;
-        var h = ComandosLegislacao.Habilitados(lei, leiAberta?.TemTexto ?? false, selecaoNaLei, marcadoresLei.Count > 0, legislacao.Acervo.SomenteLeitura, escopoTodas,
+        var pesquisavel = leiAberta is { } anexo && (anexo.TemTexto || indiceDaLista?.TemOcr(anexo) == true);
+        var h = ComandosLegislacao.Habilitados(lei, pesquisavel, selecaoNaLei, marcadoresLei.Count > 0, legislacao.Acervo.SomenteLeitura, escopoTodas,
             paginaLei, totalPaginasLei);
         foreach (var id in IdsDaLegislacao) Faixa.Habilitar(id, h.Contains(id));
         var dicaCopiar = selecaoNaLei ? "Copiar o trecho selecionado (Ctrl+C)" : ComandosLegislacao.DicaSemSelecao;

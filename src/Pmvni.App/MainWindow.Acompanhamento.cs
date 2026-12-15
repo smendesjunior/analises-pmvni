@@ -5,6 +5,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Acompanhamento;
 using Pmvni.Composicao.Web;
@@ -81,7 +82,7 @@ public sealed partial class MainWindow
     static string ChaveColunaAjustes(Coluna c) => Planilha.Normal(c.Titulo);
 
     /// <summary>Colunas de etiqueta (status, aprovação, prioridade, dias, listas com cores): conteúdo e título centralizados.</summary>
-    static bool Centralizada(Coluna c) => c.Chave is ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade or ChaveColuna.DiasSemAtualizacao
+    static bool Centralizada(Coluna c) => c.Chave is ChaveColuna.Numero or ChaveColuna.Processo or ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade or ChaveColuna.DiasSemAtualizacao
         || (c.Chave == ChaveColuna.Outra && c.Tipo == TipoColuna.Lista);
 
     static double LarguraPadrao(Coluna c) => c.Chave switch
@@ -89,14 +90,14 @@ public sealed partial class MainWindow
         ChaveColuna.Numero => 56,
         ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao => 112,
         ChaveColuna.Prioridade => 100,
-        ChaveColuna.Processo => 118,
+        ChaveColuna.Processo => 156,
         ChaveColuna.Requerente => 250,
         ChaveColuna.Local => 240,
-        ChaveColuna.Status => 230,
+        ChaveColuna.Status => 196,
         ChaveColuna.Aprovacao => 150,
         ChaveColuna.Profissional => 170,
         ChaveColuna.Inscricao => 150,
-        ChaveColuna.DiasSemAtualizacao => 104,
+        ChaveColuna.DiasSemAtualizacao => 160,
         ChaveColuna.Observacao => 340,
         _ => 110,
     };
@@ -362,6 +363,7 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(Ac.TextoSubtitulo, null);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Ac.TextoSubtitulo, Ac.TextoSubtitulo.Text);
         Ac.Rodape.Text = "";
+        Ac.TextoContagem.Text = "";
         MostrarPainel(null);
     }
 
@@ -615,8 +617,7 @@ public sealed partial class MainWindow
         Ac.BlocoAprovacao.Children.Add(linha);
     }
 
-    /// <summary>As colunas da tabela (auditoria de interface 2026-11-17): Nº, Processo e Status primeiro (o Status não some com o painel
-    /// aberto), depois as outras na ordem da planilha; colunas vazias em todos os processos ficam escondidas (continuam no formulário).</summary>
+    /// <summary>Após as colunas fixas, requerente e status. A ordem salva pelo usuário prevalece.</summary>
     IReadOnlyList<Coluna> colunasVisiveis = [];
     IReadOnlyList<Coluna> ColunasVisiveis => colunasVisiveis;
     IReadOnlyList<string> colunasEscondidas = [];
@@ -625,7 +626,7 @@ public sealed partial class MainWindow
     {
         static int Peso(Coluna c) => c.Chave switch
         {
-            ChaveColuna.Numero => 0, ChaveColuna.Processo => 1, ChaveColuna.Status => 2, ChaveColuna.Requerente => 3, _ => 10,
+            ChaveColuna.Numero => 0, ChaveColuna.Processo => 1, ChaveColuna.Requerente => 2, ChaveColuna.Status => 3, _ => 10,
         };
         var vazias = p.Linhas.Count == 0 ? [] : p.Colunas.Where(c => c.Chave is not (ChaveColuna.Processo or ChaveColuna.Status or ChaveColuna.Requerente)
             && p.Linhas.All(l => p.TextoDe(l, c).Length == 0)).ToList();
@@ -693,15 +694,16 @@ public sealed partial class MainWindow
     /// tem a mesma cor do resto. <paramref name="titulo"/> = célula do cabeçalho (ganha a terceira camada).</summary>
     Border CelulaFixa(FrameworkElement conteudo, int coluna, Thickness padding, bool titulo = false)
     {
-        // Cobre o espaço entre colunas (10) com folga de 1 px de cada lado: em 125/150 % de escala sobrava uma fresta por onde aparecia
+        // Cobre o espaço entre colunas com folga de 1 px de cada lado: em 125/150 % de escala sobrava uma fresta por onde aparecia
         // o texto das colunas que passam por baixo.
         // A primeira coluna cobre também a margem da linha dentro da lista (uns 4 px): por ali apareciam pedaços das etiquetas de status.
-        var esquerda = coluna == 0 ? padding.Left + (titulo ? 0 : 6) : 6;
-        var interno = new Border { Child = conteudo, Padding = new Thickness(esquerda, padding.Top, 6, padding.Bottom), Tag = titulo };
+        var metade = Ac.CabecalhoTabela.ColumnSpacing / 2 + 1;
+        var esquerda = coluna == 0 ? padding.Left + (titulo ? 0 : 6) : metade;
+        var interno = new Border { Child = conteudo, Padding = new Thickness(esquerda, padding.Top, metade, padding.Bottom), Tag = titulo };
         var b = new Border
         {
             Child = new Border { Child = interno },
-            Margin = new Thickness(-esquerda, -padding.Top, -6, -padding.Bottom),
+            Margin = new Thickness(-esquerda, -padding.Top, -metade, -padding.Bottom),
             RenderTransform = new TranslateTransform(),
             Tag = coluna,
         };
@@ -746,10 +748,10 @@ public sealed partial class MainWindow
         g.ColumnDefinitions.Clear();
         foreach (var c in ColunasVisiveis) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Largura(c)) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-        g.ColumnSpacing = 10;
     }
 
-    double LarguraDaTabela => ColunasVisiveis.Sum(Largura) + 48 + 10 * ColunasVisiveis.Count + 24 + 8;
+    double LarguraDaTabela => ColunasVisiveis.Sum(Largura) + 48 + Ac.CabecalhoTabela.ColumnSpacing * ColunasVisiveis.Count
+        + Ac.CabecalhoTabela.Padding.Left + Ac.CabecalhoTabela.Padding.Right + 8;
 
     static string IdentificadorClassificacao(Coluna coluna) => coluna.Chave == ChaveColuna.Outra
         ? "titulo:" + ChaveColunaAjustes(coluna) : coluna.Chave.ToString();
@@ -776,8 +778,15 @@ public sealed partial class MainWindow
             var painel = new Grid { ColumnSpacing = 6 };
             painel.ColumnDefinitions.Add(new ColumnDefinition());
             painel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            painel.Children.Add(new TextBlock { Text = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo,
-                Style = (Style)Application.Current.Resources["PmvniPainelRotulo"], TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+            var nomeCol = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo;
+            var rotulo = new TextBlock { Style = Estilo("PmvniTituloColunaProcessos") };
+            if (c.Chave == ChaveColuna.Processo)
+            {
+                rotulo.Inlines.Add(new Run { Text = "PROCESSO", FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 14 });
+                rotulo.Inlines.Add(new Run { Text = "/ANO" });
+            }
+            else rotulo.Text = nomeCol.ToUpper(CulturaPt);
+            painel.Children.Add(rotulo);
             if (ativa)
             {
                 var seta = new FontIcon { Glyph = ordemDecrescente ? Glifos.OcorrenciaProxima : Glifos.Ocorrencia,
@@ -790,7 +799,6 @@ public sealed partial class MainWindow
                 Padding = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = Centralizada(c) ? HorizontalAlignment.Center : HorizontalAlignment.Left };
             // O sentido da ordem não fica só no ícone: o nome e a dica dizem (Narrador).
-            var nomeCol = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo;
             var dicaOrdem = ativa ? $"{nomeCol}, em ordem {(ordemDecrescente ? "decrescente" : "crescente")}. Clique para a ordem {(ordemDecrescente ? "crescente" : "decrescente")}." : $"Ordenar por {nomeCol}";
             Dicas.Aplicar(b, nomeCol, ativa && !ordemDecrescente
                 ? "Ordena os processos por esta coluna em ordem decrescente."
@@ -942,14 +950,10 @@ public sealed partial class MainWindow
         if (Math.Abs(antes - largura) < 0.5) return;
         var nova = new GridLength(largura);
         Ac.CabecalhoTabela.ColumnDefinitions[indice].Width = nova;
-        var total = Ac.Tabela.Width + largura - antes;
-        Ac.Tabela.Width = total;
+        Ac.Tabela.Width += largura - antes;
         foreach (var item in Ac.Lista.Items)
             if (item is Grid linha && indice < linha.ColumnDefinitions.Count)
-            {
                 linha.ColumnDefinitions[indice].Width = nova;
-                linha.Width = total - 8;
-            }
     }
 
     // ---------- escolher as colunas (botão "Colunas") ----------
@@ -1082,9 +1086,10 @@ public sealed partial class MainWindow
         var ultima = p.Linhas.Select(l => l.Atualizacao).Where(d => d is not null).DefaultIfEmpty(null).Max();
         static string Processos(int n) => n == 1 ? "1 processo" : $"{n} processos";
         var mostrando = processosNaTela.Count == p.Linhas.Count ? Processos(p.Linhas.Count) : $"{processosNaTela.Count} de {Processos(p.Linhas.Count)}";
-        Ac.Rodape.Text = mostrando + (ultima is { } u ? $"  •  Última atualização em {u:dd/MM/yyyy}" : "") + $"  •  Planilha lida às {p.LidoEm:HH:mm} (aba {p.Aba})"
+        Ac.TextoContagem.Text = mostrando;
+        Ac.Rodape.Text = (ultima is { } u ? $"Última atualização em {u:dd/MM/yyyy}  •  " : "") + $"Planilha lida às {p.LidoEm:HH:mm} (aba {p.Aba})"
             + (colunasEscondidas.Count == 0 ? "" : $"  •  Colunas sem dados, fora da tabela: {string.Join(", ", colunasEscondidas)}");
-        ToolTipService.SetToolTip(Ac.Rodape, p.Caminho);
+        ToolTipService.SetToolTip(Ac.Rodape, Ac.Rodape.Text + Environment.NewLine + p.Caminho);
         // Sem nenhuma linha (planilha vazia ou filtros): a frase e a saída ficam na área da tabela.
         var semFiltro = filtros == 0 && Ac.CaixaBusca.Text.Length == 0;
         Ac.SemResultado.Visibility = processosNaTela.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1093,32 +1098,70 @@ public sealed partial class MainWindow
         FixarColunas();
     }
 
+    // Destaque igual ao de Alvarás, mantendo zeros à esquerda, separador e ano como vieram da planilha.
+    static Border SeloDoProcesso(string texto)
+    {
+        var rotulo = new TextBlock { Style = Estilo("PmvniNumeroProcesso"), MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
+        var barra = texto.LastIndexOf('/');
+        rotulo.Inlines.Add(new Run { Text = barra > 0 ? texto[..barra] : texto, FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
+        if (barra > 0) rotulo.Inlines.Add(new Run { Text = texto[barra..], FontSize = 14 });
+        var selo = new Border { Child = rotulo, Style = Estilo("PmvniSeloProcesso"), MinWidth = AlcaColuna.Minima };
+        ToolTipService.SetToolTip(selo, texto);
+        return selo;
+    }
+
+    // Formato de Alvarás, com as cores das regras da aba. Sem regra ou em alto contraste, vale o tema.
+    Border SeloDaPlanilha(string texto, Cor? cor)
+    {
+        var rotulo = new TextBlock
+        {
+            Style = Estilo("CaptionTextBlockStyle"), Text = texto, TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var selo = new Border { Style = Estilo("PmvniSeloNeutro"), Child = rotulo };
+        if (CoresEtiqueta(cor) is { } cores)
+        {
+            selo.Background = cores.Fundo;
+            rotulo.Foreground = cores.Texto;
+        }
+        ToolTipService.SetToolTip(selo, texto);
+        return selo;
+    }
+
     FrameworkElement LinhaDaTabela(LinhaAc l)
     {
         var p = planilha!;
-        var g = new Grid { Padding = new Thickness(12, 6, 12, 6), MinHeight = 52, Tag = l, Width = LarguraDaTabela - 8 };
+        var g = new Grid { Style = Estilo("PmvniLinhaProcesso"), MinHeight = 58, Tag = l };
         DefinirColunas(g);
         var i = 0;
         foreach (var c in ColunasVisiveis)
         {
             var texto = p.TextoDe(l, c);
             FrameworkElement el;
-            if (texto.Length > 0 && c.Chave == ChaveColuna.Status)
+            if (texto.Length > 0 && c.Chave == ChaveColuna.Processo)
+                el = SeloDoProcesso(texto);
+            else if (texto.Length > 0 && c.Chave == ChaveColuna.Requerente)
             {
-                // Status como a etiqueta de situação do editor (pedido do usuário, 2026-11-17: "mesmo botão ATENDE"): pílula com o fundo da
-                // cor da planilha, bolinha e o texto em maiúsculas, negrito e espaçado; dá para bater o olho na coluna.
-                el = EtiquetaStatus(texto, c.CorDe(texto, null));
+                el = TextoCelula(texto.ToUpper(CulturaPt));
+                el.Style = Estilo("PmvniRequerenteProcesso");
             }
-            else if (texto.Length > 0 && (c.Tipo == TipoColuna.Lista || c.Chave is ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade or ChaveColuna.DiasSemAtualizacao)
-                && c.CorDe(texto, double.TryParse(texto, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null) is { } cor)
-                el = Etiqueta(c.Chave == ChaveColuna.DiasSemAtualizacao ? texto + (texto == "1" ? " dia" : " dias") : c.Chave == ChaveColuna.Prioridade ? Titulo(texto) : texto, cor);
-            else if (c.Chave == ChaveColuna.DiasSemAtualizacao && texto.Length > 0)
-                el = TextoCelula(texto + (texto == "1" ? " dia" : " dias"));
-            else if (c.Chave is ChaveColuna.Requerente or ChaveColuna.Profissional or ChaveColuna.Local)
-                el = TextoCelula(Titulo(texto));
-            else if (c.Chave == ChaveColuna.Processo)
-            el = new TextBlock { Text = texto, Style = (Style)Application.Current.Resources["PmvniPainelValorForte"], IsTextSelectionEnabled = false };
-            else el = TextoCelula(texto);
+            else if (texto.Length > 0 && (c.Tipo == TipoColuna.Lista || c.Chave is ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade or ChaveColuna.DiasSemAtualizacao))
+            {
+                var cor = c.CorDe(texto, double.TryParse(texto, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null);
+                var rotulo = c.Chave switch
+                {
+                    ChaveColuna.DiasSemAtualizacao => texto + (texto == "1" ? " dia" : " dias"),
+                    ChaveColuna.Status or ChaveColuna.Aprovacao or ChaveColuna.Prioridade => texto.ToUpper(CulturaPt),
+                    _ => texto,
+                };
+                el = SeloDaPlanilha(rotulo, cor);
+            }
+            else
+            {
+                var valor = TextoCelula(texto);
+                valor.TextAlignment = TextAlignment.Left;
+                el = valor;
+            }
             el.VerticalAlignment = VerticalAlignment.Center;
             if (Centralizada(c))
             {
@@ -1266,7 +1309,7 @@ public sealed partial class MainWindow
         {
             var texto = p.TextoDe(l, c);
             if (c.Chave == ChaveColuna.DiasSemAtualizacao && texto.Length > 0) texto += texto == "1" ? " dia" : " dias";
-            // Mesma grafia da tabela ("Fulano de Tal", "Baixa", "Em Análise"); a planilha fica como está.
+            // O painel lateral mantém a grafia de leitura ("Fulano de Tal", "Baixa", "Em Análise").
             if (c.Chave is ChaveColuna.Requerente or ChaveColuna.Profissional or ChaveColuna.Local or ChaveColuna.Prioridade or ChaveColuna.Status) texto = Titulo(texto);
             var bloco = new StackPanel { Style = (Style)Application.Current.Resources["PmvniBlocoCampoStyle"] };
             bloco.Children.Add(new TextBlock { Text = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"] });

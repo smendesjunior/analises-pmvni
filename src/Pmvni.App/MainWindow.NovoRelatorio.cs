@@ -293,6 +293,7 @@ public sealed partial class MainWindow
         R.Visibility = relatorios && !novoRelatorioAberto ? Visibility.Visible : Visibility.Collapsed;
         SincronizarRelogioRevisao();
         NR.Visibility = relatorios && novoRelatorioAberto ? Visibility.Visible : Visibility.Collapsed;
+        AtualizarMolduraDasPaginas();
     }
 
     void AtualizarComandosNovoRelatorio()

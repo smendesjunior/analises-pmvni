@@ -9,6 +9,26 @@ public class TrilhoTestes
 {
     static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
 
+    [Fact]
+    public void destaque_e_foco_acompanham_o_arco_da_barra_flutuante()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var trilho = XDocument.Load(Path.Combine(app, "Controles", "Trilho.xaml"));
+        XElement Elemento(string id) => trilho.Descendants().Single(e => (string?)e.Attribute(X + "Name") == id);
+        var vidro = Elemento("Vidro");
+        var margem = int.Parse(vidro.Attribute("Margin")!.Value);
+        var lista = Elemento("Lista").Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+        Assert.Equal(lista[0], lista[1]);
+        Assert.Equal(lista[0], lista[3]);
+        var estilos = XDocument.Load(Path.Combine(app, "Estilos.xaml"));
+        XElement Recurso(string id) => estilos.Descendants().Single(e => (string?)e.Attribute(X + "Key") == id);
+        var raio = int.Parse(Recurso("PmvniRaioItemTrilho").Value);
+        Assert.Equal(int.Parse(vidro.Attribute("CornerRadius")!.Value), raio + lista[0] - margem);
+        foreach (var id in new[] { "PmvniTrilhoItemStyle", "PmvniTrilhoFundoInativoStyle" })
+            Assert.Contains(Recurso(id).Elements(), s => (string?)s.Attribute("Property") == "CornerRadius" &&
+                (string?)s.Attribute("Value") == "{StaticResource PmvniRaioItemTrilho}");
+    }
+
     static XDocument Dicionario() =>
         XDocument.Load(Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App", "Recursos", "IconesModulos.xaml"));
 

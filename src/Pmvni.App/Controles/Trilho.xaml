@@ -60,7 +60,7 @@
             CornerRadius="22" IsHitTestVisible="False">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
     </Border>
-    <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="12,18,4,18">
+    <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="12,12,4,12">
       <Canvas x:Name="CamadaDaSelecao" Grid.RowSpan="2" IsHitTestVisible="False">
         <Grid x:Name="DestaqueDaSelecao" Visibility="Collapsed">
           <Border Style="{StaticResource PmvniTrilhoFundoAtivoStyle}"/>

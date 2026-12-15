@@ -48,6 +48,10 @@ internal static class CorreioSoImap
         // 2026-12-11: o userChrome.css do tema só vale com esta preferência ligada. Travada aqui (pasta do programa), ela não
         // depende do user.js nem do prefs.js do perfil.
         try { lockPref("toolkit.legacyUserProfileCustomizations.stylesheets", true); } catch (e) {}
+        // O Thunderbird abre o mesmo diálogo para oferecer o cliente padrão ou a primeira integração com o Windows Search.
+        // Dispensa as duas perguntas nesta cópia do Correio sem alterar associações do Windows nem ligar a indexação.
+        try { lockPref("mail.shell.checkDefaultClient", false); } catch (e) {}
+        try { lockPref("mail.winsearch.firstRunDone", true); } catch (e) {}
         try {
           (function () {
             const { MailServices } = ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs");

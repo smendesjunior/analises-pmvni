@@ -152,13 +152,13 @@ public sealed partial class PaginaNovoDespacho : UserControl
             caixa.Checked += (_, _) => conferida(n, true);
             caixa.Unchecked += (_, _) => conferida(n, false);
             caixasPaginas.Add(caixa);
-            var bloco = new StackPanel { Spacing = 6 };
+            var bloco = new StackPanel { Spacing = 16 };
             var imagem = new Image { Source = paginas[i], Width = 600, Stretch = Stretch.Uniform };
             AutomationProperties.SetName(imagem, $"Página {n} do PDF");
             bloco.Children.Add(new Border
             {
-                Child = imagem, Padding = new Thickness(0), CornerRadius = new CornerRadius(0),
-                Style = (Style)Application.Current.Resources["PmvniCartaoStyle"],
+                Child = imagem,
+                Style = (Style)Application.Current.Resources["PmvniFolha"],
             });
             bloco.Children.Add(caixa);
             ListaPaginas.Children.Add(bloco);

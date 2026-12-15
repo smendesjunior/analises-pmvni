@@ -38,8 +38,23 @@ public static partial class RelatorioHtml
     /// independentemente do tamanho da janela de visualização.</summary>
     static readonly string CssDaFolha = $$"""
         @page { size: A4; margin: 12mm 14mm 14mm; }
-        html, body { background: #E9EDF2; }
-        .folha { width: 210mm; max-width: 100%; margin: 16px auto; background: #fff; padding: 12mm 14mm; box-shadow: 0 2px 10px rgba(20,45,71,.15); overflow-wrap: anywhere; }
+        .folha { width: 210mm; max-width: 100%; background: #fff; padding: 12mm 14mm; overflow-wrap: anywhere; }
+        @media screen {
+          html, body { background: transparent; }
+          .folha {
+            margin: 24px auto;
+            --sombra-ampla: rgba(0,0,0,.16);
+            --sombra-curta: rgba(0,0,0,.08);
+            box-shadow: 0 0 0 1px rgba(0,0,0,.09), 0 2px 6px var(--sombra-curta), 0 8px 22px -4px var(--sombra-ampla);
+          }
+        }
+        @media screen and (prefers-color-scheme: dark) {
+          .folha { --sombra-ampla: rgba(0,0,0,.36); --sombra-curta: rgba(0,0,0,.18); }
+        }
+        @media screen and (forced-colors: active) {
+          html, body { background: Canvas; }
+          .folha { outline: 1px solid CanvasText; }
+        }
         .cabp { display: block; width: 100%; height: auto; margin-bottom: 4mm; }
         .cabp, .sec, .bci-legenda, .folha table thead { break-after: avoid; }
         .sec, .ttl-row, .band, .ic, .confirm, .note, .rodape { break-inside: avoid; }
@@ -82,7 +97,7 @@ public static partial class RelatorioHtml
         .locblk > .lside .src { grid-column: 1 / -1; margin-top: 2px; padding-top: 0; }
         .rodape { margin-top: 12px; border-top: .6pt solid var(--line); padding-top: 5px; display: flex; justify-content: space-between; gap: 6px; color: #637083; break-before: avoid; }
         @media screen and (max-width: 210mm) {
-          .folha { margin: 0 auto; padding: 16px; }
+          .folha { margin: 12px auto; padding: 16px; }
           .tabela { overflow-x: auto; }
           .tabela > table { min-width: 580px; }
           .tabela > .edificacoes { min-width: 680px; }

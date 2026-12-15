@@ -55,6 +55,14 @@ public sealed partial class MainWindow
         {
             visorPronto = true;
             ficha.Visibility = Visibility.Visible;
+            var contraste = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            foreach (var painel in new[] { ficha, I.PainelCamadasVisor })
+            {
+                var material = contraste ? painel.Background is Microsoft.UI.Xaml.Media.SolidColorBrush
+                    : painel.Background is Microsoft.UI.Xaml.Media.AcrylicBrush;
+                if (!material || painel.CornerRadius.TopLeft < 20 || painel.Shadow is null)
+                    throw new InvalidOperationException($"O painel {painel.Name} perdeu o acabamento flutuante.");
+            }
             foreach (var (largura, altura) in new[] { (1120, 820), (740, 320), (560, 475), (1320, 940) })
             {
                 mapa.Width = largura;

@@ -6,8 +6,8 @@
        origem (tipo, processo, relatório base, pasta da etapa). Esquerda: as folhas A4 da prévia, no modelo do kit, divididas em grupos
        (cabeçalho, exigências, parágrafos) como os relatórios (2026-12-06): clicar num grupo abre a janela flutuante dele. Passo 3: as páginas do PDF gerado na pasta de trabalho, cada uma com a sua caixa "Conferi". Nada é
        gravado na pasta do processo antes de "Gravar na pasta do processo". Quem liga os controles é a janela (MainWindow.NovoDespacho.cs). -->
-  <!-- 6.2.2: a página inteira é uma superfície só, da cor do fundo da folha (variável fundo de despacho.html); faixa, folha e painel flutuam nela. -->
-  <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Padding="4">
+  <!-- A faixa, as folhas e o painel flutuam sobre o mesmo Mica da janela. -->
+  <Grid Padding="4">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
@@ -149,7 +149,7 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
 
       </Grid>
     </Grid>
@@ -176,19 +176,20 @@
         </StackPanel>
       </StackPanel>
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="ListaPaginas" x:FieldModifier="internal" Padding="8" Spacing="12" HorizontalAlignment="Center"/>
+        <StackPanel x:Name="ListaPaginas" x:FieldModifier="internal" Padding="22" Spacing="16" HorizontalAlignment="Center"/>
       </ScrollViewer>
     </Grid>
 
     <!-- Espera (gerar, gravar): Cancelar interrompe a geração e apaga a pasta de trabalho. -->
     <Grid x:Name="Espera" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Padding="24"
-                  Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" CornerRadius="8">
-        <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32"/>
-        <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoInterromper" x:FieldModifier="internal" Content="Cancelar geração" HorizontalAlignment="Center"
-                local:Dicas.Descricao="Interrompe a geração e apaga a pasta de trabalho."/>
-      </StackPanel>
+      <ContentControl x:Name="JanelaProgresso" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaProgresso}">
+        <StackPanel Spacing="16">
+          <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoInterromper" x:FieldModifier="internal" Content="Cancelar geração" HorizontalAlignment="Center"
+                  local:Dicas.Descricao="Interrompe a geração e apaga a pasta de trabalho."/>
+        </StackPanel>
+      </ContentControl>
     </Grid>
 
     <!-- Rodapé: requisitos da etapa e ações na ordem de tabulação. -->

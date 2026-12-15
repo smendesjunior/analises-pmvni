@@ -377,11 +377,14 @@ public sealed partial class MainWindow
         var dlg = new ContentDialog
         {
             XamlRoot = Raiz.XamlRoot, Title = cabecalho,
-            Content = conteudo,
+            Content = conteudo, Style = Estilo("PmvniDialogoAcrilico"),
             PrimaryButtonText = "Gravar na planilha", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme, IsPrimaryButtonEnabled = false,
         };
         AutomationProperties.SetName(dlg, novo ? "Novo processo" : "Editar processo " + l!.Processo);
+        // O corpo nativo tem um recorte próprio e, no tema claro, um preenchimento branco opaco.
+        dlg.Resources["OverlayCornerRadius"] = Application.Current.Resources["PmvniRaioJanelaFlutuante"];
+        dlg.Resources["ContentDialogTopOverlay"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         dlg.Resources["ContentDialogMaxWidth"] = (larga ? LarguraLarga : LarguraEstreita) + 64.0 + MargemRolagem;
         cabecalho.Width = larga ? LarguraLarga : LarguraEstreita;
 
@@ -434,6 +437,7 @@ public sealed partial class MainWindow
         dlg.Closed += (_, _) => fechado = true;
         dlg.Opened += (_, _) =>
         {
+            AplicarSombraDoProcesso(dlg);
             atualizar();
             _ = DetectarNoDialogoAsync();
             // Na edição, o foco vai para o Status (o que mais se muda); no novo, para o número do processo.
@@ -453,6 +457,30 @@ public sealed partial class MainWindow
             PreencherLista();
             if (ajustes.AcompanhamentoDetectar) await DetectarLocalEAutorAsync(manual: false, so: criado.ProcessoNormalizado);
         }
+    }
+
+    // O ContentDialog ocupa a tela toda. Só o cartão interno deve projetar a sombra sobre o véu.
+    // Se o modelo do WinUI mudar, mantém-se a sombra nativa.
+    static void AplicarSombraDoProcesso(ContentDialog dlg)
+    {
+        if (VisualTreeHelper.GetChildrenCount(dlg) == 0 ||
+            VisualTreeHelper.GetChild(dlg, 0) is not FrameworkElement raiz ||
+            raiz.FindName("BackgroundElement") is not Border fundo || VisualTreeHelper.GetParent(fundo) is not Grid grade) return;
+        var indice = grade.Children.IndexOf(fundo);
+        if (indice < 0) return;
+        var sombra = new Border
+        {
+            Style = Estilo("PmvniSombraJanela"),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Width = fundo.ActualWidth, Height = fundo.ActualHeight,
+        };
+        grade.Children.Insert(indice, sombra);
+        fundo.Shadow = null;
+        fundo.SizeChanged += (_, args) =>
+        {
+            sombra.Width = args.NewSize.Width;
+            sombra.Height = args.NewSize.Height;
+        };
     }
 
     /// <summary>O título do diálogo: selo com o glifo de edição, "Editar processo" pequeno e o número grande, requerente · profissional

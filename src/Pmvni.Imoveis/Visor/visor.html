@@ -57,6 +57,15 @@ canvas.medindo{cursor:crosshair}
 #sugestoes button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--texto);font:inherit;padding:6px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
 #ferramentas{top:var(--topo-ferramentas);display:flex;flex-direction:column;max-height:calc(100% - var(--topo-ferramentas) - var(--rodape));overflow:auto;scrollbar-width:thin}
+/* A faixa de ferramentas fica dentro do mapa, ao lado da ficha nativa do lote. */
+#ferramentas.flutua{border-radius:16px;box-shadow:0 2px 5px #0001,0 8px 22px -4px #0002}
+@supports (backdrop-filter:blur(18px)){
+  @media (forced-colors:none) and (prefers-reduced-transparency:no-preference){
+    #ferramentas.flutua{background:color-mix(in srgb,var(--cartao) 80%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
+  }
+}
+@media (forced-colors:active){#ferramentas.flutua{border-color:ButtonText;box-shadow:none}}
+#ferramentas button:focus-visible{outline:2px solid var(--acento);outline-offset:-4px;border-radius:12px}
 #ferramentas button{width:36px;height:36px;flex:none;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);font:600 13px "Segoe UI",sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
 #ferramentas button[hidden]{display:none}
 #ferramentas button:disabled{opacity:.5;cursor:default}

@@ -200,7 +200,7 @@
           </StackPanel>
         </Button>
         <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
-        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,50,10,38" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,50,10,38" Style="{StaticResource PmvniPainelMapa}" RowDefinitions="Auto,*,Auto" Padding="0,14,0,14">
           <Grid Margin="16,0,16,8">
             <TextBox x:Name="FiltroCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
                      PlaceholderText="Filtrar camadas" AutomationProperties.Name="Filtrar camadas" MaxLength="80"/>
@@ -216,7 +216,7 @@
         </Grid>
 
         <!-- Ficha do lote clicado: preenchida pela janela (FichaVisor), com as ações do lote. -->
-        <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="300" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="10" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="300" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="10" Style="{StaticResource PmvniPainelMapa}" RowDefinitions="Auto,*,Auto" Padding="0,14,0,14">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="16,0,8,8">
             <StackPanel Spacing="2">
               <TextBlock x:Name="RotuloFichaVisor" x:FieldModifier="internal" Text="Lote selecionado" Style="{StaticResource PmvniPainelRotulo}"/>
@@ -298,7 +298,7 @@
         </Button>
       </Grid>
       <!-- O WebView2 do relatório é criado por código na primeira abertura, com a vista já visível (criado oculto, ele não desenhava). -->
-      <Grid x:Name="HostLeitor" x:FieldModifier="internal" Grid.Row="1" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"/>
+      <Grid x:Name="HostLeitor" x:FieldModifier="internal" Grid.Row="1"/>
       <ScrollViewer x:Name="EstadoRelatorio" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"
                     Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" VerticalContentAlignment="Center">
         <StackPanel MaxWidth="560" Padding="24" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center">

@@ -82,6 +82,11 @@ public class InstalacaoCorreioTestes
                 """);
             var exe = await InstalacaoCorreio.PrepararAsync(kit, dados);
             Assert.True(File.Exists(exe));
+            var cfg = Path.Combine(Path.GetDirectoryName(exe)!, CorreioSoImap.NomeCfg);
+            var inicial = File.ReadAllText(cfg);
+            Assert.Contains("lockPref(\"mail.shell.checkDefaultClient\", false)", inicial);
+            Assert.Contains("lockPref(\"mail.winsearch.firstRunDone\", true)", inicial);
+            Assert.DoesNotContain("mail.winsearch.enable", inicial);
             var config = Path.Combine(Path.GetDirectoryName(exe)!, "isp", "vendanova.es.gov.br.xml");
             var provedor = System.Xml.Linq.XDocument.Load(config).Root!.Element("emailProvider")!;
             Assert.Equal("vendanova.es.gov.br", provedor.Element("domain")!.Value);
@@ -101,11 +106,15 @@ public class InstalacaoCorreioTestes
             Assert.Equal(exe, await InstalacaoCorreio.PrepararAsync(kit, dados));
             Assert.Equal("x", File.ReadAllText(Path.Combine(raiz, "preparos")));
             File.WriteAllText(hash, new string('b', 64));
+            File.WriteAllText(cfg, "// configuração anterior");
             Assert.Equal(exe, await InstalacaoCorreio.PrepararAsync(kit, dados));
+            Assert.Equal(inicial, File.ReadAllText(cfg));
             File.Delete(hash);
             File.Delete(config);
+            File.Delete(cfg);
             Assert.Equal(exe, await InstalacaoCorreio.PrepararAsync(kit, dados));
             Assert.True(File.Exists(config));
+            Assert.Equal(inicial, File.ReadAllText(cfg));
             Assert.Equal("xx", File.ReadAllText(Path.Combine(raiz, "preparos")));
             Assert.Equal("perfil anterior", File.ReadAllText(testemunho));
         }

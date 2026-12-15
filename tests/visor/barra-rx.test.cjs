@@ -352,3 +352,155 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
     });
     assert.deepEqual(erros,[]);
 });
+
+test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", async t => {
+    const script=ler("avisos-whatsapp.js");
+    const browser=await navegador().chromium.launch({channel:"msedge",headless:true});
+    t.after(()=>browser.close());
+    const contexto=await browser.newContext({offline:true,serviceWorkers:"block"});
+    const erros=[];
+    const html=`<!doctype html><title>(15) WhatsApp</title>
+        <div id="pane-side"><div role="row" id="equipe">
+            <img width="40" height="40"><span dir="auto" title="Equipe">Equipe</span>
+            <span data-testid="last-msg">Anterior</span><span aria-label="2 mensagens não lidas">2</span>
+        </div></div>
+        <div id="main"><header><span title="Equipe">Equipe</span></header>
+            <div class="message-in" data-id="false_chat_1"><span class="selectable-text">Anterior</span></div>
+        </div>`;
+    await contexto.route("**/*",rota=>rota.fulfill({contentType:"text/html",body:html}));
+    await contexto.addInitScript(()=>{
+        window.eventos=[];
+        window.configurar=(previa=true,foco=false)=>window.config?.({data:{tipo:"pmvni-whatsapp-config",previa,foco}});
+        window.chrome.webview={
+            postMessage:e=>eventos.push(e),
+            addEventListener:(nome,fn)=>{if(nome==="message")window.config=fn;}
+        };
+        window.receber=(texto,n)=>{
+            document.querySelector("#equipe [data-testid]").textContent=texto;
+            const selo=document.querySelector("#equipe [aria-label]");
+            selo.setAttribute("aria-label",n+" mensagens não lidas");
+            selo.textContent=String(n);
+        };
+    });
+    const pagina=async(url="https://web.whatsapp.com/")=>{
+        const p=await contexto.newPage();
+        p.setDefaultTimeout(3000);
+        p.on("pageerror",e=>erros.push(e.message));
+        await p.addInitScript({content:script});
+        await p.goto(url);
+        await p.evaluate(async()=>{
+            const avatar=document.querySelector("img");
+            avatar.src=document.createElement("canvas").toDataURL();
+            await avatar.decode();
+            configurar();
+        });
+        return p;
+    };
+    await t.test("ignora páginas externas e iframes mesmo com a mesma lista",async()=>{
+        const p=await pagina("https://web.whatsapp.com.exemplo.invalid/");
+        const f=await Promise.all([p.waitForEvent("framenavigated",{predicate:f=>f!==p.mainFrame()}),
+            p.evaluate(()=>{const f=document.createElement("iframe");f.src="https://web.whatsapp.com/";document.body.append(f);})]);
+        await f[0].waitForSelector("#equipe");
+        for(const alvo of [p,f[0]]){
+            await alvo.evaluate(()=>{configurar();receber("Outra origem",3);});
+            await quadro(alvo);
+            assert.deepEqual(await alvo.evaluate(()=>eventos),[]);
+        }
+        await p.close();
+    });
+    await t.test("ignora a carga inicial e avisa cada aumento na mesma conversa sem esperar pelo título",async()=>{
+        const p=await pagina();
+        assert.deepEqual(await p.evaluate(()=>eventos),[{tipo:"pmvni-whatsapp-pronto"}]);
+        await p.evaluate(()=>receber("Texto novo",3));
+        await p.waitForFunction(()=>eventos.length===2);
+        await p.evaluate(()=>receber("Texto novo",4));
+        await p.waitForFunction(()=>eventos.length===3);
+        const [a,b]=await p.evaluate(()=>eventos.slice(1));
+        assert.equal(a.tipo,"pmvni-whatsapp-aviso");
+        assert.equal(a.nome,"Equipe");
+        assert.equal(a.mensagem,"Texto novo");
+        assert.notEqual(a.id,b.id);
+        assert.match(a.foto,/^data:image\/png;base64,/);
+        assert.deepEqual(await p.evaluate(async src=>{
+            const img=new Image();img.src=src;await img.decode();return [img.width,img.height];
+        },a.foto),[64,64]);
+        await p.close();
+    });
+    await t.test("não avisa por rolagem, conversa silenciada ou em foco e respeita a opção de privacidade",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            const outra=document.querySelector("#equipe").cloneNode(true);
+            outra.id="outra";outra.querySelector("[title]").title="Histórico";
+            document.querySelector("#pane-side").prepend(outra);
+            document.querySelector("#equipe").insertAdjacentHTML("beforeend",'<i data-icon="muted"></i>');
+            receber("Silenciada",3);
+        });
+        await quadro(p);
+        await p.evaluate(()=>{
+            document.querySelector("[data-icon]").remove();
+            configurar(true,true);receber("Em foco",4);
+        });
+        await quadro(p);
+        await p.evaluate(()=>{configurar(false,false);receber("Não expor",5);});
+        await p.waitForFunction(()=>eventos.length>=2);
+        const avisos=await p.evaluate(()=>eventos.slice(1));
+        assert.equal(avisos.length,1);
+        assert.deepEqual(avisos[0],{tipo:"pmvni-whatsapp-aviso",id:avisos[0].id,nome:"",mensagem:"",foto:""});
+        await p.close();
+    });
+    await t.test("reconhece contato novo abaixo de uma conversa fixada e o título pode chegar depois",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>document.querySelector("#pane-side").insertAdjacentHTML("beforeend",
+            '<div role="listitem"><span dir="auto" title="Outro">Outro</span>'+
+            '<span title="Bom dia">Bom dia</span><span aria-label="1 unread message">1</span></div>'));
+        await quadro(p);
+        assert.equal(await p.evaluate(()=>eventos.length),1);
+        await p.evaluate(()=>{document.title="(16) WhatsApp";});
+        await quadro(p);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>[e.nome,e.mensagem,e.foto])),
+            [["Outro","Bom dia",""]]);
+        await p.close();
+    });
+    await t.test("não anuncia histórico sincronizado com data antiga ou conteúdo de uma citação",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            receber("Histórico",6);
+            document.querySelector("#equipe").insertAdjacentHTML("beforeend",
+                '<span data-testid="cell-frame-meta">Ontem</span>');
+            document.querySelector("#main").insertAdjacentHTML("beforeend",
+                '<div class="message-in" data-id="false_chat_5"><div data-pre-plain-text="[10:05, 01/02/2021]">'+
+                '<span class="selectable-text">Mais uma antiga</span></div></div>');
+        });
+        await quadro(p);
+        await p.evaluate(()=>document.querySelector("#main").insertAdjacentHTML("beforeend",
+            '<div class="message-in" data-id="false_chat_6"><div data-testid="quoted-message">'+
+            '<span class="selectable-text">Texto citado</span></div><span class="selectable-text">Mensagem atual</span></div>'));
+        await quadro(p);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>e.mensagem)),["Mensagem atual"]);
+        await p.close();
+    });
+    await t.test("painel em segundo plano ignora histórico, saída, troca e duplicação pela lista",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            const painel=document.querySelector("#main");
+            painel.querySelector(".message-in").insertAdjacentHTML("beforebegin",
+                '<div class="message-in" data-id="false_chat_0">Antiga</div>');
+            painel.insertAdjacentHTML("beforeend",'<div class="message-out" data-id="true_chat_2">Saída</div>');
+        });
+        await quadro(p);
+        await p.evaluate(()=>document.querySelector("#main").insertAdjacentHTML("beforeend",
+            '<div class="message-in" data-id="false_chat_3"><span class="selectable-text">Chegou</span></div>'));
+        await p.waitForFunction(()=>eventos.length>=2);
+        await p.evaluate(()=>receber("Chegou",3));
+        await quadro(p);
+        await p.evaluate(()=>{
+            document.querySelector("header span").title="Outra";
+            document.querySelector("#main").insertAdjacentHTML("beforeend",
+                '<div class="message-in" data-id="false_outra_1"><span class="selectable-text">Histórico</span></div>');
+        });
+        await quadro(p);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>[e.nome,e.mensagem])),[["Equipe","Chegou"]]);
+        await p.close();
+    });
+    assert.deepEqual(erros,[]);
+});

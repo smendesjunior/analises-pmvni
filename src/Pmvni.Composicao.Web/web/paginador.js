@@ -1336,28 +1336,43 @@ var Paginador = (() => {
   var PX_POR_MM2 = 96 / 25.4;
   var LARGURA_FOLHA_PX = 210 * PX_POR_MM2;
   var ALTURA_FOLHA_PX = 297 * PX_POR_MM2;
-  var MARGEM_AJUSTE_PX = 16;
+  var MARGEM_AJUSTE_PX = 24;
   var ZOOM_MIN = 0.5;
   var ZOOM_MIN_AJUSTE = 0.25;
   var ZOOM_MAX = 3;
   var ESPERA_FOLHA_VISIVEL_MS = 120;
-  var GOLA_ESQUERDA_PX = 12;
+  var GOLA_ESQUERDA_PX = MARGEM_AJUSTE_PX;
   var GOLA_COM_MARCAS_PX = 72;
   var CSS_TELA = `
 @media screen {
-  :root { --pmvni-zoom: 1; --pmvni-tela-x: 0px; --pmvni-tela-fundo: #e4e4e4; --pmvni-tela-sombra: rgba(0, 0, 0, .30); }
-  html { background: var(--pmvni-tela-fundo) !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
+  :root {
+    --pmvni-zoom: 1;
+    --pmvni-tela-x: 0px;
+    --pmvni-pixel: calc(1px / var(--pmvni-zoom));
+    --pmvni-sombra-ampla: rgba(0, 0, 0, .16);
+    --pmvni-sombra-curta: rgba(0, 0, 0, .08);
+    --pmvni-tela-sombra:
+      0 0 0 var(--pmvni-pixel) rgba(0, 0, 0, .09),
+      0 calc(2 * var(--pmvni-pixel)) calc(6 * var(--pmvni-pixel)) var(--pmvni-sombra-curta),
+      0 calc(8 * var(--pmvni-pixel)) calc(22 * var(--pmvni-pixel)) calc(-4 * var(--pmvni-pixel)) var(--pmvni-sombra-ampla);
+  }
+  /* O fundo da janela aparece ao redor do papel. A sombra mantém o mesmo alcance ao mudar o zoom. */
+  html { background: transparent !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
   body {
     background: transparent !important; margin: 0 !important; padding: 8mm 0 !important; width: 210mm !important;
     box-sizing: content-box !important; transform-origin: 0 0; transform: translateX(var(--pmvni-tela-x)) scale(var(--pmvni-zoom));
   }
-  section.folha { margin: 0 0 8mm 0 !important; box-shadow: 0 1px 4px var(--pmvni-tela-sombra), 0 0 0 1px rgba(0, 0, 0, .08); }
+  section.folha { margin: 0 0 8mm 0 !important; box-shadow: var(--pmvni-tela-sombra); }
   section.folha:last-of-type { margin-bottom: 0 !important; }
-  /* Folha que transborda: faixa vermelha fina na margem cinza, fora da folha. */
-  section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, 0 1px 4px var(--pmvni-tela-sombra), 0 0 0 1px rgba(0, 0, 0, .08); }
+  section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, var(--pmvni-tela-sombra); }
 }
 @media screen and (prefers-color-scheme: dark) {
-  :root { --pmvni-tela-fundo: #1f1f1f; --pmvni-tela-sombra: rgba(0, 0, 0, .75); }
+  :root { --pmvni-sombra-ampla: rgba(0, 0, 0, .36); --pmvni-sombra-curta: rgba(0, 0, 0, .18); }
+}
+@media screen and (forced-colors: active) {
+  html { background: Canvas !important; }
+  section.folha { outline: 1px solid CanvasText; }
+  section.folha[${ATR_TRANSBORDA}] { outline: 3px solid Highlight; }
 }
 `;
   var zoom = 1;

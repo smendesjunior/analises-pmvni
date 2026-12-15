@@ -13,6 +13,7 @@ public sealed partial class MainWindow
     Process? processoCorreio;
     DispatcherQueueTimer? relogioCorreio;
     nint janelaCorreio;
+    (nint Janela, bool Escuro) molduraCorreio;
     DateTime inicioCorreio;
     (int X, int Y, int W, int H)? limitesCorreio;
     // A trava do instalador termina antes de Process.Start. A da sessão cobre também o arranque,
@@ -528,6 +529,19 @@ public sealed partial class MainWindow
                 if (!UsandoCorreio) { AlternarCorreio(false); return; }
                 IniciarRelogioCorreio();
             }
+            // O compositor e o progresso podem continuar ativos enquanto o usuário consulta outro módulo.
+            // Consulte apenas a janela em primeiro plano e só reaplique o material ao mudar o foco ou tema.
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            {
+                var ativa = CorreioWin.GetForegroundWindow();
+                var escuro = Raiz.ActualTheme == ElementTheme.Dark;
+                if (molduraCorreio != (ativa, escuro))
+                {
+                    molduraCorreio = (ativa, escuro);
+                    if (ativa != 0 && ativa != janelaCorreio)
+                        CorreioWin.AplicarMolduraFlutuante(ativa, processoCorreio.Id, escuro);
+                }
+            }
             if (!UsandoCorreio)
             {
                 // Vigia fora do módulo: a janela do correio nunca fica à vista sobre outra página.
@@ -759,6 +773,7 @@ public sealed partial class MainWindow
         [DllImport("gdi32")] internal static extern bool DeleteObject(nint objeto);
         [DllImport("dwmapi")] internal static extern int DwmSetWindowAttribute(nint h, int atributo, ref int valor, int tamanho);
         [DllImport("user32")] internal static extern bool SetForegroundWindow(nint h);
+        [DllImport("user32")] internal static extern nint GetForegroundWindow();
         delegate bool Enumerador(nint h,nint estado);
         [DllImport("user32")] static extern bool EnumWindows(Enumerador callback,nint estado);
         [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint h,out int pid);
@@ -782,6 +797,26 @@ public sealed partial class MainWindow
             if (janela == 0 || !IsWindow(janela) || GetWindow(janela, 4) != editor) return false;
             GetWindowThreadProcessId(janela, out int dono);
             return dono == pid;
+        }
+
+        // A moldura e a sombra externa pertencem ao Windows. Preserve o redimensionamento,
+        // os botões nativos e a cor de reserva do sistema quando o acrílico não está disponível.
+        internal static void AplicarMolduraFlutuante(nint h, int pid, bool escuro)
+        {
+            if (GetWindowThreadProcessId(h, out int dono) == 0 || dono != pid || !IsWindowVisible(h)) return;
+            const int wsCaption = 0x00C00000;
+            if ((GetWindowLong(h, -16) & wsCaption) != wsCaption) return;
+            var classe = new StringBuilder(80);
+            GetClassName(h, classe, classe.Capacity);
+            var tipo = classe.ToString();
+            if (tipo is not ("MozillaWindowClass" or "MozillaDialogClass")) return;
+            // DWM devolve um HRESULT se o efeito não se aplicar à janela. A moldura padrão continua válida.
+            int cor = escuro ? 1 : 0, redondo = 2, acrilico = 3;
+            DwmSetWindowAttribute(h, 20, ref cor, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+            DwmSetWindowAttribute(h, 33, ref redondo, sizeof(int)); // DWMWCP_ROUND
+            // As janelas de composição são opacas. Somente os diálogos recebem o acrílico.
+            if (tipo == "MozillaDialogClass" && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+                DwmSetWindowAttribute(h, 38, ref acrilico, sizeof(int)); // DWMSBT_TRANSIENTWINDOW
         }
 
         internal static nint Auxiliar(int pid, nint principal)

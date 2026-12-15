@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Revisao;
 
@@ -10,6 +11,53 @@ namespace Pmvni.App;
 /// de exemplo; a folha depois de aplicar; e o DOCX e o PDF gerados (sem assinatura), para conferir que a formatação chega ao arquivo.</summary>
 public sealed partial class MainWindow
 {
+    // --captura com PMVNI_CAPTURA_APENAS=progresso. Sem abrir processo, gerar arquivo ou assinar.
+    async Task ConferirProgressoAsync(string pasta)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")))
+            throw new InvalidOperationException("Use uma pasta de dados de teste.");
+        var pagina = new PaginaNovoDespacho { MaxHeight = 480 };
+        Grid.SetRowSpan(pagina, Raiz.RowDefinitions.Count);
+        Grid.SetColumnSpan(pagina, Raiz.ColumnDefinitions.Count);
+        Canvas.SetZIndex(pagina, 100);
+        Raiz.Children.Add(pagina);
+        try
+        {
+            var cartao = pagina.JanelaProgresso;
+            var botao = pagina.BotaoInterromper;
+            pagina.MostrarEspera("Gerando o documento Word e o PDF do despacho e assinando…", interromper: true);
+            foreach (var nome in new[] { "claro", "escuro", "solido" })
+            {
+                pagina.RequestedTheme = nome == "escuro" ? ElementTheme.Dark : ElementTheme.Light;
+                await Task.Delay(250);
+                if (nome == "solido")
+                {
+                    cartao.MaxWidth = 296;
+                    if (cartao.Background is AcrylicBrush vidro)
+                        cartao.Background = new AcrylicBrush { AlwaysUseFallback = true, FallbackColor = vidro.FallbackColor };
+                }
+                Raiz.UpdateLayout();
+                var sombra = NosDe(cartao).OfType<Border>().FirstOrDefault(b => b.Shadow is ThemeShadow);
+                if (cartao.CornerRadius.TopLeft < 24 || sombra is null || sombra.Translation.Z < 64 || sombra.Opacity > .65 ||
+                    (Movimento.TransparenciaPermitida && cartao.Background is not AcrylicBrush))
+                    throw new InvalidOperationException("Confira o acrílico, os cantos e a sombra da janela de andamento.");
+                var centro = botao.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(botao.ActualWidth / 2, botao.ActualHeight / 2));
+                var alvo = VisualTreeHelper.FindElementsInHostCoordinates(centro, Raiz).FirstOrDefault();
+                if (alvo is null || !DentroDe(alvo, botao) || !botao.IsEnabled || pagina.TextoEspera.IsTextTrimmed)
+                    throw new InvalidOperationException("A mensagem foi cortada ou o botão de cancelamento ficou inacessível.");
+                await CapturaXaml.CapturarXamlAsync(pagina, Path.Combine(pasta, $"progresso-{nome}.png"));
+            }
+            if (!botao.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Cancelar geração não recebeu foco.");
+            pagina.MostrarEspera("Gravando na pasta do processo…", interromper: false);
+            if (botao.Visibility != Visibility.Collapsed) throw new InvalidOperationException("Gravação com cancelamento indevido.");
+            pagina.MostrarEspera(null, false);
+            if (pagina.Espera.Visibility != Visibility.Collapsed || pagina.Anel.IsActive)
+                throw new InvalidOperationException("A janela de andamento não saiu.");
+        }
+        finally { Raiz.Children.Remove(pagina); }
+        await File.WriteAllTextAsync(Path.Combine(pasta, "progresso.ok"), "Temas, largura estreita, foco e cancelamento conferidos.");
+    }
+
     async Task ConferirGeracaoComJanelaAbertaAsync(string pasta)
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||

@@ -59,8 +59,11 @@ class DespachoWeb(unittest.TestCase):
         for largura in [1076, 742, 567, 915, 320, 1100]:
             with self.subTest(largura=largura):
                 self.page.set_viewport_size({"width": largura, "height": 710})
-                self.page.wait_for_function("""() => area.scrollWidth === area.clientWidth &&
-                    Math.abs(area.clientWidth - escala.getBoundingClientRect().width - 20) < 8""")
+                self.page.wait_for_function("""() => {
+                    const css = getComputedStyle(area);
+                    const livre = area.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+                    return area.scrollWidth === area.clientWidth && Math.abs(livre - escala.getBoundingClientRect().width) < 8;
+                }""")
                 self.assertEqual(0, self.js("area.scrollTop"))
                 self.assertEqual([2,2,2], self.js("""() => {
                   const r = document.querySelector('header').getBoundingClientRect();
@@ -86,7 +89,19 @@ class DespachoWeb(unittest.TestCase):
                     parseFloat(css.overflowClipMargin), parseFloat(getComputedStyle(area).paddingTop)];
                 }""", fator)
                 self.assertAlmostEqual(1, pixel, places=4)
-                self.assertGreaterEqual(min(limite, margem), 10)
+                self.assertGreaterEqual(min(limite, margem), 24)
+
+    def test_folha_sobre_o_mica_e_contorno_em_alto_contraste(self):
+        for tema in ["light", "dark"]:
+            with self.subTest(tema=tema):
+                self.page.emulate_media(color_scheme=tema)
+                self.assertEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"],
+                    self.js("[document.documentElement, document.body, $('.folha')].map(n => getComputedStyle(n).backgroundColor)"))
+                self.assertNotEqual("none", self.js("getComputedStyle($('.folha')).boxShadow"))
+        self.page.emulate_media(forced_colors="active")
+        self.assertEqual("solid", self.js("getComputedStyle($('.folha')).outlineStyle"))
+        self.page.emulate_media(media="print", forced_colors="none")
+        self.assertEqual("none", self.js("getComputedStyle($('.folha')).boxShadow"))
 
     def test_dialogos_isolam_os_atalhos_do_despacho(self):
         self.page.keyboard.insert_text("Rascunho")

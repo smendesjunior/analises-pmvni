@@ -95,6 +95,7 @@ public sealed partial class MainWindow
         AoAlternar(p.AlternarPreviaWhatsApp, sim =>
         {
             ajustes.PreviaWhatsApp = sim;
+            ConfigurarAvisosWhatsApp();
             if (!sim) EncerrarAvisoWhatsApp();
         });
         AoAlternar(p.AlternarJanela, sim => { ajustes.LembrarJanela = sim; if (!sim) ajustes.Janela = null; });
@@ -1272,8 +1273,12 @@ public sealed partial class MainWindow
     {
         // 2026-11-29: o roteiro e o autoteste (pasta de dados própria) nunca publicam normas no kit, nem com PMVNI_KIT_RAIZ apontando para o
         // kit real: as normas fictícias dos passos 57 a 60 ficavam no inventário do kit (NormaDoKit.Sincronizar).
+        var perfilReal = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente) is null;
         legislacao = new SessaoLegislacao(Path.Combine(PastaDados.Itinerante, "legislacao"), CriarExtratorLegislacaoAsync,
-            () => Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null ? null : ajustes.PastaKitEfetiva);
+            () => perfilReal ? ajustes.PastaKitEfetiva : null,
+            pastaOcr: perfilReal || Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "leis"
+                ? Path.Combine(PastaDados.Raiz, "legislacao-ocr") : null, removerExemplos: perfilReal);
+        legislacao.OcrConcluido += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarConsultaAposOcrAsync());
         legislacao.Mudou += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarListaLegislacaoAsync());
         var a = PaginaDeAjustes;
         a.ListaAnexos.ItemsSource = linhasNaTela;

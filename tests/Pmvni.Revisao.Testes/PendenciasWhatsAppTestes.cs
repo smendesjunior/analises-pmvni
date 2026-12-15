@@ -5,6 +5,77 @@ namespace Pmvni.Revisao.Testes;
 
 public class PendenciasWhatsAppTestes
 {
+    const string Chegada = """
+        {"tipo":"pmvni-whatsapp-aviso","id":"42","nome":"Bia","mensagem":"Olá,\nAna","foto":"data:image/png;base64,QUJD"}
+        """;
+
+    [Fact]
+    public void nova_mensagem_tem_nome_previa_e_foto_apenas_quando_autorizados()
+    {
+        var entrada = Assert.IsType<ChegadaWhatsApp>(ChegadaWhatsApp.DaPagina(Chegada, true));
+        Assert.Equal("Bia", entrada.Nome);
+        Assert.Equal("Olá, Ana", entrada.Texto);
+        Assert.Equal("data:image/png;base64,QUJD", entrada.Foto);
+        Assert.Null(ChegadaWhatsApp.DaPagina(Chegada.Replace("data:image/png;base64,QUJD", "https://exemplo.invalid/a.png"), true)!.Foto);
+        var oculto = Assert.IsType<ChegadaWhatsApp>(ChegadaWhatsApp.DaPagina(Chegada, false));
+        Assert.Empty(oculto.Nome);
+        Assert.Empty(oculto.Texto);
+        Assert.Null(oculto.Foto);
+        Assert.True(ChegadaWhatsApp.DaPagina("""{"tipo":"pmvni-whatsapp-pronto"}""", true)!.Pronta);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{")]
+    [InlineData("""{"tipo":"pmvni-rx-alterado"}""")]
+    [InlineData("""{"tipo":"pmvni-whatsapp-aviso"}""")]
+    [InlineData("""{"tipo":"pmvni-whatsapp-aviso","id":true}""")]
+    [InlineData("""{"tipo":"pmvni-whatsapp-aviso","id":"","nome":"Lia"}""")]
+    public void rejeita_evento_incompleto_sem_abrir_aviso(string json) =>
+        Assert.Null(ChegadaWhatsApp.DaPagina(json, true));
+
+    [Fact]
+    public void cada_mensagem_tem_um_aviso_mesmo_com_eventos_intercalados_e_textos_iguais()
+    {
+        var avisos = new AvisosWhatsApp();
+        var a = new ChegadaWhatsApp("a", "Ana", "Oi", "foto");
+        var b = a with { Id = "b" };
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(a, false, 1));
+        Assert.Equal(AcaoAvisoWhatsApp.Repetido, avisos.Receber(a, false, 2));
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(b, false, 3));
+        Assert.Equal(AcaoAvisoWhatsApp.Repetido, avisos.Receber(a with { Id = "1", Foto = null }, true, 4));
+        Assert.Equal(AcaoAvisoWhatsApp.Vincular, avisos.Receber(b with { Id = "2", Foto = null }, true, 5));
+        Assert.Equal(AcaoAvisoWhatsApp.Repetido, avisos.Receber(b with { Id = "2", Foto = null }, true, 6));
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(a, false, 10000));
+    }
+
+    [Fact]
+    public void completa_aviso_nativo_sem_repetir_som_nem_perder_outras_mensagens()
+    {
+        var avisos = new AvisosWhatsApp();
+        var nativo = new ChegadaWhatsApp("a", "Bia", "Oi", null);
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(nativo, true, 900));
+        Assert.Equal(AcaoAvisoWhatsApp.Completar, avisos.Receber(nativo with { Id = "b", Foto = "foto" }, false, 930));
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(nativo with { Id = "c", Texto = "Tudo bem?" }, true, 970));
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(nativo with { Id = "d", Nome = "Lua" }, false, 980));
+        avisos.Reiniciar();
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(nativo, true, 1000));
+    }
+
+    [Fact]
+    public void resumo_generico_nao_substitui_o_remetente_e_a_foto()
+    {
+        var avisos = new AvisosWhatsApp();
+        var dom = new ChegadaWhatsApp("a", "Bia", "Oi", "foto");
+        var nativo = new ChegadaWhatsApp("b", "", "", null);
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(dom, false, 300));
+        Assert.Equal(AcaoAvisoWhatsApp.Repetido, avisos.Receber(nativo, true, 400));
+        avisos.Reiniciar();
+        Assert.Equal(AcaoAvisoWhatsApp.Novo, avisos.Receber(nativo, true, 800));
+        Assert.Equal(AcaoAvisoWhatsApp.Completar, avisos.Receber(dom, false, 1200));
+    }
+
     [Theory]
     [InlineData("WhatsApp", 0, null)]
     [InlineData("(1) WhatsApp", 1, "1")]

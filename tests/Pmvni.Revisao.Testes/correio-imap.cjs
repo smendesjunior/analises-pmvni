@@ -11,17 +11,19 @@ function simularEstilo(modo, incorporado) {
     const folhas = [];
     const observadores = [];
     const temporizadores = [];
+    const travadas = new Map();
     const registro = {
         USER_SHEET: 1,
         sheetRegistered: uri => folhas.includes(uri),
         loadAndRegisterSheet(uri, tipo) { assert.equal(tipo, 1); folhas.push(uri); }
     };
     const contexto = {
+        lockPref: (nome, valor) => travadas.set(nome, valor),
         Cc: {
             "@mozilla.org/process/environment;1": { getService: () => ({ get: nome => ambiente[nome] }) },
             "@mozilla.org/content/style-sheet-service;1": { getService: () => registro }
         },
-        Ci: {}, Cu: { reportError: erro => { throw erro; } },
+        Ci: { nsMsgFolderFlags: { Inbox: 4096 } }, Cu: { reportError: erro => { throw erro; } },
         ChromeUtils: { importESModule(id) {
             if (!id.endsWith("/Timer.sys.mjs")) throw new Error("Módulo indisponível no teste");
             return { setTimeout: fn => temporizadores.push(fn) };
@@ -31,11 +33,16 @@ function simularEstilo(modo, incorporado) {
         } } }
     };
     vm.runInNewContext(codigo, contexto);
+    assert.equal(travadas.get("mail.shell.checkDefaultClient"), false);
+    assert.equal(travadas.get("mail.winsearch.firstRunDone"), true);
     if (modo === "light") {
         testarArranqueOculto(observadores, temporizadores, incorporado);
         testarMenuDeContas(observadores, incorporado);
         testarNomesDeContas(observadores, incorporado);
         testarProgresso(observadores, incorporado);
+        testarMolduraDaComposicao(observadores, incorporado);
+        testarBarraDeAbas(observadores, incorporado);
+        testarColunasDaPesquisa(observadores, incorporado);
     }
     vm.runInNewContext(codigo, contexto);
     assert.equal(folhas.length, incorporado ? 1 : 0);
@@ -43,11 +50,12 @@ function simularEstilo(modo, incorporado) {
     assert.match(folhas[0], /^data:text\/css;charset=UTF-8,/);
     const css = decodeURIComponent(folhas[0].split(",")[1]);
     // As regras podem compartilhar uma janela. Manter a lista exata e limitar os
-    // prefixos às páginas de configuração, sem atingir o documento da mensagem.
+    // prefixos às páginas de configuração. A folha não altera o conteúdo redigido.
     const enderecos = expressao => new Set(Array.from(css.matchAll(expressao), m => m[1]));
     assert.deepEqual(enderecos(/url\("([^"]+)"\)/g), new Set([
         "about:3pane", "about:message", "about:addressbook",
         "chrome://messenger/content/messenger.xhtml",
+        "chrome://messenger/content/glodaFacetView.xhtml",
         "chrome://messenger/content/about3Pane.xhtml",
         "chrome://messenger/content/aboutMessage.xhtml",
         "chrome://messenger/content/addressbook/aboutAddressBook.xhtml",
@@ -62,13 +70,156 @@ function simularEstilo(modo, incorporado) {
         "chrome://messenger/content/am-", "chrome://messenger-newsblog/content/am-"
     ]));
     assert.match(css, /pm-aguardar-faixa/);
+    assert.doesNotMatch(css, /:not\(:has\(#tabmail-tabs/);
+    assert.match(css, /#tabs-toolbar\s*\{[^}]*display:\s*flex !important;[^}]*visibility:\s*visible !important;/);
+    assert.match(css, /\.pmvni-search-columns, facet-result-message\.message\)\s*\{[^}]*grid-template-columns:/);
+    assert.match(css, /\.message-attachments:has\(\.message-attachment\)\s*\{[^}]*flex-wrap:\s*wrap/);
+    assert.match(css, /box-shadow:\s*inset 4px 0 color-mix\(in srgb, var\(--fc-owner-line\)/);
+    assert.match(css, /#mailContext-tagpopup[^}]*menuitem\[type="checkbox"\]\[value\][^}]*color-mix\(in srgb, currentColor/);
+    assert.match(css, /\.menu-text, \.menu-icon, \.menu-accel, \.menu-highlightable-text\)[^}]*color: var\(--pm-nome-etiqueta\)/);
+    assert.match(css, /\.fc-tag, #expandedtagsBox \.tag, \.message-tags \.message-tag\)[^}]*background-image:/);
     assert.ok(css.includes(".pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled {"));
     assert.ok(css.includes('[id="dialog.progress"]::-moz-progress-bar'));
+    testarJanelasDeComposicao(css);
     assert.match(css, /prefers-reduced-motion: reduce/);
     assert.match(css, /forced-colors: active/);
     assert.match(css, /:focus-visible/);
     if (modo === "system") assert.doesNotMatch(css, /color-scheme:/);
     else assert.ok(css.includes("color-scheme: " + modo + " !important"));
+}
+
+// Só o progresso usa transparência. A composição permanece opaca mesmo com o Mica ativo.
+function testarJanelasDeComposicao(css) {
+    const janelas = css.slice(css.indexOf('@-moz-document url("chrome://messenger/content/messengercompose/'));
+    assert.match(janelas, /--pm-flutuante:\s*light-dark\(#[0-9a-f]+,\s*#[0-9a-f]+\)/);
+    assert.match(janelas, /@media \(-moz-windows-mica\) and \(prefers-reduced-transparency: no-preference\) and \(forced-colors: none\)\s*\{\s*:root\s*\{[^}]*--pm-flutuante:\s*light-dark\(rgb\(/);
+    assert.match(janelas, /@media \(forced-colors: active\)\s*\{\s*:root\s*\{[^}]*--pm-flutuante: Canvas;[^}]*--pm-sombra-faixa: none;[^}]*--pm-sombra-folha: none;/);
+    assert.match(janelas, /#messageArea\s*\{[^}]*background: var\(--pm-folha\)/);
+    assert.doesNotMatch(janelas, /about:blank\?compose/);
+    const compor = janelas.slice(janelas.lastIndexOf('@-moz-document url("chrome://messenger/content/messengercompose/messengercompose.xhtml")'));
+    assert.doesNotMatch(compor, /-moz-windows-mica|--pm-(?:flutuante|papel|folha):[^;]*rgba?\(/);
+    assert.match(compor, /--pm-papel:\s*light-dark\(#[0-9a-f]+,\s*#[0-9a-f]+\)/);
+    assert.match(janelas, /#pm-compose-heading\s*\{[^}]*-moz-window-dragging: drag/);
+    assert.match(janelas, /#pm-controles-composicao \.titlebar-button\s*\{[^}]*-moz-window-dragging: no-drag/);
+    assert.match(janelas, /#msgSubjectContainer, #msgIdentity, \.address-container\)\s*\{[^}]*background: var\(--pm-papel\)/);
+    assert.match(janelas, /#status-bar\s*\{[^}]*background: var\(--pm-rodape\)/);
+}
+
+function testarMolduraDaComposicao(observadores, incorporado) {
+    const acoes = [], botoes = [];
+    let ajustar, titulo, controles;
+    const janela = new EventTarget();
+    janela.matchMedia = consulta => ({ matches: consulta === "(-moz-platform: windows)" });
+    janela.MutationObserver = class {
+        constructor(fn) { ajustar = fn; }
+        observe() {}
+        disconnect() {}
+    };
+    for (const nome of ["minimize", "maximize", "restore"]) janela[nome] = () => acoes.push(nome);
+    janela.goDoCommand = nome => acoes.push(nome);
+    const atributos = new Map();
+    const faixa = { querySelector: id => id === "#pm-compose-heading" && titulo };
+    const doc = janela.document = new EventTarget();
+    Object.assign(doc, {
+        defaultView: janela, documentURI: "chrome://messenger/content/messengercompose/messengercompose.xhtml",
+        documentElement: {
+            hasAttribute: k => atributos.has(k), setAttribute: (k, v) => atributos.set(k, v),
+            removeAttribute: k => atributos.delete(k)
+        },
+        getElementById: id => id === "compose-toolbox" ? faixa : null,
+        body: { append(el) { controles = el; el.isConnected = true; } },
+        createXULElement(tipo) {
+            const el = Object.assign(new EventTarget(), {
+                append() {}, setAttribute(k, v) { this[k] = v; }, remove() { this.isConnected = false; }
+            });
+            if (tipo === "toolbarbutton") botoes.push(el);
+            return el;
+        }
+    });
+    for (const observar of observadores) observar(doc);
+    janela.dispatchEvent(new Event("load"));
+    assert.equal(atributos.has("customtitlebar"), false);
+    if (!incorporado) return assert.equal(botoes.length, 0);
+    atributos.set("data-pm-compose-tab", "message");
+    titulo = {};
+    ajustar();
+    assert.equal(atributos.get("customtitlebar"), "true");
+    assert.ok(controles.isConnected);
+    assert.deepEqual(botoes.map(b => b["titlebar-btn"]), ["min", "max", "max", "close"]);
+    for (const b of botoes) b.dispatchEvent(new Event("command"));
+    assert.deepEqual(acoes, ["minimize", "maximize", "restore", "cmd_close"]);
+    titulo = null;
+    ajustar();
+    assert.equal(atributos.has("customtitlebar"), false);
+    assert.equal(controles.isConnected, false);
+}
+
+// A extensão cria as colunas depois que a janela da Pesquisa carrega.
+function testarColunasDaPesquisa(observadores, incorporado) {
+    const janela = new EventTarget();
+    let atualizar;
+    janela.MutationObserver = class {
+        constructor(fn) { atualizar = fn; }
+        observe(raiz, opcoes) { assert.deepEqual([...opcoes.attributeFilter], ["data-pmvni-gloda"]); }
+    };
+    let colunas;
+    const doc = {
+        documentURI: "chrome://messenger/content/glodaFacetView.xhtml", defaultView: janela,
+        documentElement: {}, querySelector: css => css === ".pmvni-search-columns" ? colunas : null,
+        createElementNS: () => ({})
+    };
+    for (const observar of observadores) observar(doc);
+    janela.dispatchEvent(new Event("load"));
+    colunas = {
+        children: ["De", "Assunto", "Recebido"].map(textContent => ({ textContent })),
+        insertBefore(novo, antes) { this.children.splice(this.children.indexOf(antes), 0, novo); }
+    };
+    atualizar?.();
+    atualizar?.();
+    assert.deepEqual(colunas.children.map(c => c.textContent), incorporado
+        ? ["Remetente", "Responsável / etiqueta", "Assunto / mensagem", "Recebido"]
+        : ["De", "Assunto", "Recebido"]);
+}
+
+// Facetas e resultados em lista usam o mesmo type glodaSearch. O botão permanece
+// fora da área rolável e reutiliza a aba de e-mail sem fechar a pesquisa.
+function testarBarraDeAbas(observadores, incorporado) {
+    const janela = new EventTarget();
+    const botoes = [];
+    const entrada = { URI: "imap://exemplo.invalid/INBOX" };
+    const servidor = { rootFolder: { getFolderWithFlags(flag) { assert.equal(flag, 4096); return entrada; } } };
+    const arvore = { selectedIndices: [1], focus() {} };
+    const painel = {
+        gFolder: { URI: "imap://exemplo.invalid/outro", server: servidor },
+        document: { getElementById: id => id === "threadTree" ? arvore : null },
+        displayFolder(pasta) { this.gFolder = pasta; }
+    };
+    const abas = ["mail3PaneTab", "glodaFacet", "glodaTableList", "mailMessageTab", "contentTab"]
+        .map(name => ({mode: {name}}));
+    const tabmail = {
+        tabInfo: abas.slice(), currentTabInfo: abas[1],
+        get currentAbout3Pane() { return this.currentTabInfo === abas[0] ? painel : null; },
+        switchToTab(aba) { this.currentTabInfo = aba; }
+    };
+    const barra = { prepend: botao => botoes.unshift(botao) };
+    const doc = janela.document = {
+        documentURI: "chrome://messenger/content/messenger.xhtml", defaultView: janela,
+        getElementById: id => ({"tabs-toolbar": barra, tabmail}[id] || botoes.find(b => b.id === id)),
+        createElementNS: () => new EventTarget()
+    };
+    for (const observar of observadores) observar(doc);
+    janela.dispatchEvent(new Event("load"));
+    assert.equal(botoes.length, incorporado ? 1 : 0);
+    if (!incorporado) return;
+    assert.match(botoes[0].textContent, /Entrada/);
+    for (const aba of abas.slice(1)) {
+        tabmail.currentTabInfo = aba;
+        painel.gFolder = { URI: "imap://exemplo.invalid/outro", server: servidor };
+        botoes[0].dispatchEvent(new Event("click"));
+        assert.equal(tabmail.currentTabInfo, abas[0]);
+        assert.equal(painel.gFolder, entrada);
+        assert.deepEqual(tabmail.tabInfo, abas);
+    }
 }
 
 // O mesmo diálogo é usado para enviar e salvar. Só acrescentar o título da operação,
@@ -95,6 +246,7 @@ function testarProgresso(observadores, incorporado) {
         assert.equal(estilos.length, incorporado ? 1 : 0);
         if (!incorporado) continue;
         assert.ok(estilos[0].textContent.includes('button[dlgtype="cancel"]'));
+        assert.match(estilos[0].textContent, /\.dialog-button-box\s*\{[^}]*background: var\(--pm-rodape\)/);
         assert.equal(titulos[0].textContent, salvar ? "Salvando" : "Enviando");
         assert.ok(titulos[0].id);
         assert.equal(atributos["aria-labelledby"], titulos[0].id);

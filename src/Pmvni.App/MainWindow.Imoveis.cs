@@ -912,7 +912,7 @@ public sealed partial class MainWindow
     async Task<CoreWebView2> CriarLeitorImoveisAsync()
     {
         var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
-        var web = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.White };
+        var web = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Relatório do imóvel");
         I.HostLeitor.Children.Add(web);
         I.HostLeitor.UpdateLayout();
@@ -988,6 +988,7 @@ public sealed partial class MainWindow
         I.ProgressoRelatorio.IsActive = false;
         FecharLeitorImoveis();
         I.VistaRelatorio.Visibility = Visibility.Collapsed;
+        AtualizarMolduraDasPaginas();
         I.CabecalhoImoveis.Visibility = Visibility.Visible;
         // Volta à vista de onde o relatório foi aberto: o mapa (ficha do lote) ou a pesquisa.
         if (relatorioDoVisor && !VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;
@@ -1004,6 +1005,7 @@ public sealed partial class MainWindow
         bool abrindoVista = I.VistaRelatorio.Visibility != Visibility.Visible;
         I.CabecalhoImoveis.Visibility = I.VistaPesquisa.Visibility = I.VistaVisor.Visibility = I.VistaGoogleMaps.Visibility = Visibility.Collapsed;
         I.VistaRelatorio.Visibility = Visibility.Visible;
+        AtualizarMolduraDasPaginas();
         if (abrindoVista) SelecionarAbaInicialDe(Modulo.Imoveis);
     }
 

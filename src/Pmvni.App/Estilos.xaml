@@ -8,9 +8,10 @@
   <!-- 3.2.2: raio único dos controles (botões, caixas de texto e de seleção) = o nativo do WinUI 3, 4 px. Cartões e painéis seguem com 8. -->
   <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioFaixa">4</CornerRadius>
-  <Style TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+  <Style x:Key="PmvniDialogoBase" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
+  <Style TargetType="ContentDialog" BasedOn="{StaticResource PmvniDialogoBase}"/>
   <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
     <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:Dicas.Area" Value="True"/>
@@ -23,6 +24,58 @@
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
     <!-- 2026-12-02: um pouco mais de sombra (8 → 12), a mesma em todos os cartões: barra de botões, cabeçalhos, painéis e tabelas. -->
     <Setter Property="local:Elevacao.Altura" Value="12"/>
+  </Style>
+
+  <!-- A folha opaca acompanha o tema. A sombra nativa se estende sobre o Mica sem escurecer o papel. -->
+  <Style x:Key="PmvniFolha" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="local:Elevacao.Altura" Value="32"/>
+  </Style>
+
+  <!-- Janelas flutuantes. A sombra fica em camada própria para suavizá-la sem desbotar
+       o texto e os controles. O acrílico tem cor de reserva e variante de alto contraste. -->
+  <CornerRadius x:Key="PmvniRaioJanelaFlutuante">26</CornerRadius>
+  <Style x:Key="PmvniSombraJanela" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="local:Elevacao.Altura" Value="88"/>
+    <Setter Property="Opacity" Value="0.52"/>
+  </Style>
+  <Style x:Key="PmvniDialogoAcrilico" TargetType="ContentDialog" BasedOn="{StaticResource PmvniDialogoBase}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+  </Style>
+  <Style x:Key="PmvniJanelaProgresso" TargetType="ContentControl">
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="Margin" Value="16"/>
+    <Setter Property="MaxWidth" Value="460"/>
+    <Setter Property="Padding" Value="28,24"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContentControl">
+          <Grid>
+            <Border Style="{StaticResource PmvniSombraJanela}"/>
+            <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                              CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}"
+                              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="PmvniMensagemProgresso" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+    <Setter Property="TextAlignment" Value="Center"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
   </Style>
 
   <Style TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
@@ -271,8 +324,11 @@
   <Style x:Key="PmvniTrilhoIndicadorStyle" TargetType="Border" BasedOn="{StaticResource PmvniRailIndicatorStyle}">
     <Setter Property="Width" Value="3"/>
     <Setter Property="Height" Value="18"/>
+    <Setter Property="Margin" Value="3,0,0,0"/>
     <Setter Property="CornerRadius" Value="2"/>
   </Style>
+  <!-- Arcos concêntricos com o acrílico do trilho (22 menos o recuo uniforme de 4). -->
+  <CornerRadius x:Key="PmvniRaioItemTrilho">18</CornerRadius>
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
@@ -281,7 +337,7 @@
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemTrilho}"/>
     <Setter Property="FocusVisualMargin" Value="0"/>
     <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniTrilhoSelecionadoBorda}"/>
     <Setter Property="FocusVisualPrimaryThickness" Value="1"/>
@@ -291,7 +347,7 @@
     <Setter Property="VerticalContentAlignment" Value="Stretch"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoInativoStyle" TargetType="Border">
-    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemTrilho}"/>
     <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoAtivoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
@@ -899,6 +955,52 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
+  <!-- Tabelas de processos de Alvarás e Acompanhamento. Este último cria as colunas de cada aba em código. -->
+  <Style x:Key="PmvniLinhaProcesso" TargetType="Grid">
+    <Setter Property="Padding" Value="16,8"/>
+    <Setter Property="ColumnSpacing" Value="16"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+  </Style>
+  <Style x:Key="PmvniCabecalhoProcessos" TargetType="Grid" BasedOn="{StaticResource PmvniLinhaProcesso}">
+    <Setter Property="Padding" Value="16,0"/>
+    <Setter Property="MinHeight" Value="38"/>
+    <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
+  </Style>
+  <Style x:Key="PmvniTituloColunaProcessos" TargetType="TextBlock" BasedOn="{StaticResource PmvniPainelRotulo}">
+    <Setter Property="TextWrapping" Value="NoWrap"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style x:Key="PmvniItemProcesso" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="MinHeight" Value="58"/>
+  </Style>
+  <Style x:Key="PmvniSeloProcesso" TargetType="Border">
+    <Setter Property="MinWidth" Value="60"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Padding" Value="9,2"/>
+    <Setter Property="CornerRadius" Value="16"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniTonalBorda}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style x:Key="PmvniNumeroProcesso" TargetType="TextBlock">
+    <Setter Property="TextAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="PmvniRequerenteProcesso" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+    <Setter Property="TextAlignment" Value="Left"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
   <Style x:Key="PmvniPainelValor" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -1107,6 +1209,14 @@
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="8"/>
+  </Style>
+  <!-- Painéis sobre o mapa. O mesmo material das janelas flutuantes mantém o fundo
+       sólido do sistema quando o usuário desativa a transparência. -->
+  <Style x:Key="PmvniPainelMapa" TargetType="Grid" BasedOn="{StaticResource PmvniPainelLateral}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+    <Setter Property="local:Elevacao.Altura" Value="32"/>
   </Style>
   <Style x:Key="PmvniCampoPesquisa" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
     <Setter Property="TextAlignment" Value="Left"/>

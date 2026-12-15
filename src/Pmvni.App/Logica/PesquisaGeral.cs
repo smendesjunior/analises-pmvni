@@ -457,7 +457,7 @@ public static class PesquisaGeral
     /// <see cref="TrechoAchado"/> (a lei abre na página, com o termo procurado nela).</summary>
     public static IReadOnlyList<ItemPesquisaGeral> DeTrechos(IEnumerable<ResultadoPesquisa> resultados, IReadOnlyDictionary<string, Anexo> leis, string termo) =>
         resultados.Select(r => new ItemPesquisaGeral(TipoResultadoGeral.TrechoDeLei, Encurtar(r.Trecho, 120),
-            $"{(leis.TryGetValue(r.AnexoId, out var a) ? a.Titulo : "Lei")} · p. {r.Pagina.ToString(CultureInfo.InvariantCulture)}",
+            $"{(leis.TryGetValue(r.AnexoId, out var a) ? a.Titulo : "Lei")} · p. {r.Pagina.ToString(CultureInfo.InvariantCulture)}{(r.Ocr ? " · OCR" : "")}",
             Glifos.Citacao, $"trecho:{r.AnexoId}:{r.Pagina.ToString(CultureInfo.InvariantCulture)}", null, new TrechoAchado(r, termo), pontosFixos: 150)).ToList();
 
     /// <summary>Os processos da planilha do Acompanhamento. Dado: a chave do processo (o número sem espaços).</summary>

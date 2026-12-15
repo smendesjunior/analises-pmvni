@@ -9,6 +9,7 @@ internal static class NotificacoesWindows
     static Action<AssuntoAviso?, string?>? ativarJanela;
     static bool falhaDeEnvioRegistrada;
     static readonly AvisosRecentes recentes = new();
+    static readonly FotoAvisoWhatsApp fotos = new(Path.Combine(Pmvni.Composicao.Web.PastaDados.Raiz, "fotos-avisos"));
 
     internal static void Registrar(Action<AssuntoAviso?, string?> ativar)
     {
@@ -17,6 +18,7 @@ internal static class NotificacoesWindows
             return;
         try
         {
+            fotos.LimparAntigas();
             if (!AppNotificationManager.IsSupported()) return;
             var nativo = AppNotificationManager.Default;
             ativarJanela = ativar;
@@ -37,35 +39,35 @@ internal static class NotificacoesWindows
         Enviar(AvisoDoSistema.Criar(assunto, titulo, texto, protocolo));
 
     // null: sem entrega. Zero: repetição suprimida. Positivo: ID a remover no Windows.
-    internal static uint? Enviar(AvisoDoSistema mensagem, bool silenciosa = false, string? chave = null, string? evento = null)
+    internal static uint? Enviar(AvisoDoSistema mensagem, bool silenciosa = false, string? chave = null,
+        string? evento = null, string? foto = null)
     {
         if (gerenciador is not { } nativo) return null;
+        Uri? retrato = null;
         try
         {
             if (!recentes.Aceitar(mensagem, Environment.TickCount64, evento)) return 0;
-            var assunto = mensagem.Assunto.ToString();
-            var destino = AvisoDoSistema.Destino(mensagem.Assunto);
-            var botao = new AppNotificationButton(destino.Acao).AddArgument("assunto", assunto);
-            var aviso = new AppNotificationBuilder()
-                .AddText(mensagem.Titulo).AddText(mensagem.Mensagem)
-                .AddArgument("assunto", assunto);
-            if (chave is not null)
+            if (mensagem.Assunto == AssuntoAviso.WhatsApp) retrato = fotos.Preparar(foto);
+            AppNotification notificacao;
+            try
             {
-                aviso.AddArgument("chave", chave);
-                botao.AddArgument("chave", chave);
+                notificacao = Montar(mensagem, silenciosa, chave, retrato);
+                nativo.Show(notificacao);
             }
-            aviso.AddButton(botao);
-            // Atualizações da mesma instalação e a última conversa substituem o aviso anterior.
-            // Relatórios de processos diferentes continuam acessíveis individualmente.
-            if (mensagem.Assunto is AssuntoAviso.WhatsApp or AssuntoAviso.Atualizacao)
-                aviso.SetTag(assunto);
-            if (silenciosa) aviso.MuteAudio();
-            var notificacao = aviso.BuildNotification();
-            nativo.Show(notificacao);
+            catch (Exception e) when (retrato is not null && e is not OutOfMemoryException)
+            {
+                // Se o Windows recusar a miniatura, entregue os dados de texto na mesma notificação.
+                FotoAvisoWhatsApp.Descartar(retrato);
+                retrato = null;
+                notificacao = Montar(mensagem, silenciosa, chave, null);
+                nativo.Show(notificacao);
+            }
+            if (mensagem.Assunto == AssuntoAviso.WhatsApp) fotos.Substituir(notificacao.Id, retrato);
             return notificacao.Id;
         }
         catch (Exception e)
         {
+            FotoAvisoWhatsApp.Descartar(retrato);
             if (falhaDeEnvioRegistrada) return null;
             falhaDeEnvioRegistrada = true;
             RegistroErros.Gravar("envio de notificação do Windows", e);
@@ -73,11 +75,35 @@ internal static class NotificacoesWindows
         }
     }
 
+    internal static AppNotification Montar(AvisoDoSistema mensagem, bool silenciosa, string? chave, Uri? foto)
+    {
+        var assunto = mensagem.Assunto.ToString();
+        var destino = AvisoDoSistema.Destino(mensagem.Assunto);
+        var botao = new AppNotificationButton(destino.Acao).AddArgument("assunto", assunto);
+        var aviso = new AppNotificationBuilder()
+            .AddText(mensagem.Titulo).AddText(mensagem.Mensagem)
+            .AddArgument("assunto", assunto);
+        if (chave is not null)
+        {
+            aviso.AddArgument("chave", chave);
+            botao.AddArgument("chave", chave);
+        }
+        aviso.AddButton(botao);
+        // Atualizações e a conversa mais recente substituem o aviso anterior.
+        if (mensagem.Assunto is AssuntoAviso.WhatsApp or AssuntoAviso.Atualizacao)
+            aviso.SetTag(assunto);
+        if (silenciosa) aviso.MuteAudio();
+        if (mensagem.Assunto == AssuntoAviso.WhatsApp && foto is { IsFile: true, IsUnc: false })
+            aviso.SetAppLogoOverride(foto, AppNotificationImageCrop.Circle);
+        return aviso.BuildNotification();
+    }
+
     internal static async Task RemoverAsync(uint id)
     {
         if (gerenciador is not { } nativo || id == 0) return;
         try { await nativo.RemoveByIdAsync(id); }
         catch (Exception e) { RegistroErros.Gravar("remoção de notificação do Windows", e); }
+        finally { fotos.Remover(id); }
     }
 
     static void AoInvocar(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
@@ -90,6 +116,7 @@ internal static class NotificacoesWindows
 
     internal static void Encerrar()
     {
+        fotos.Substituir(0, null);
         if (gerenciador is not { } nativo) return;
         gerenciador = null;
         ativarJanela = null;

@@ -16,6 +16,60 @@ namespace Pmvni.App;
 /// campo; depois muda Status, Aprovação e uma data, grava, relê a cópia do disco e reabre o diálogo para conferir a ida e a volta.</summary>
 public sealed partial class MainWindow
 {
+    // --captura com PMVNI_CAPTURA_APENAS=acompanhamento e a planilha fictícia dos testes.
+    async Task ConferirListaAcompanhamentoAsync(string pasta)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
+            Environment.GetEnvironmentVariable("PMVNI_CAPTURA_PLANILHA") is not { Length: > 0 } xlsx || !File.Exists(xlsx))
+            throw new InvalidOperationException("Informe o perfil e a planilha de teste.");
+        var copia = Path.Combine(pasta, "lista-acompanhamento.xlsx");
+        File.Copy(xlsx, ArquivoGerado.Caminho(copia), true);
+        ajustes.PlanilhaAcompanhamento = copia;
+        ajustes.PlanilhaAba = null;
+        ajustes.AcompanhamentoDetectar = false;
+        ajustes.PastaProcessos = Path.Combine(pasta, "processos");
+        await MudarModuloAsync(Modulo.Acompanhamento);
+        await EntrarNoAcompanhamentoAsync();
+        if (planilha is not { Linhas.Count: > 0 } p) throw new InvalidOperationException("A amostra deve ter processos.");
+
+        async Task Capturar(string nome)
+        {
+            await Task.Delay(450);
+            Raiz.UpdateLayout();
+            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "acompanhamento-" + nome + ".png"));
+            if (Ac.Visibility != Visibility.Visible || Ac.ActualWidth < 1 || Ac.ActualHeight < 1)
+                throw new InvalidOperationException($"A página não está visível. Módulo {moduloAtual}, área {Ac.ActualWidth} × {Ac.ActualHeight}.");
+        }
+        foreach (var (largura, altura, tema) in new[] { (1920, 1080, ElementTheme.Light), (1366, 768, ElementTheme.Dark) })
+        {
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(largura, altura));
+            Raiz.RequestedTheme = tema;
+            await Capturar(tema == ElementTheme.Light ? "claro" : "escuro");
+            if (Ac.Lista.Items.Count != p.Linhas.Count || Ac.Lista.Items[0] is not Grid linha ||
+                Ac.TextoContagem.Text.Length == 0 || linha.ColumnDefinitions.Count != Ac.CabecalhoTabela.ColumnDefinitions.Count ||
+                linha.ColumnSpacing != Ac.CabecalhoTabela.ColumnSpacing || linha.Padding.Left != Ac.CabecalhoTabela.Padding.Left ||
+                !NosDe(linha).OfType<Border>().Any(b => b.Style == Estilo("PmvniSeloProcesso")) ||
+                !NosDe(linha).OfType<TextBlock>().Any(t => t.Style == Estilo("PmvniRequerenteProcesso")))
+                throw new InvalidOperationException("Confira contagem, colunas, processo e requerente da listagem.");
+        }
+        Ac.RolagemTabela.ChangeView(290, null, null, disableAnimation: true);
+        await Capturar("rolada");
+        if (Ac.RolagemTabela.HorizontalOffset < 1 || ColunasFixas == 0 ||
+            celulasFixas.Any(b => b.RenderTransform is not TranslateTransform t || Math.Abs(t.X - Ac.RolagemTabela.HorizontalOffset) > 1))
+            throw new InvalidOperationException("As colunas fixas não acompanharam a rolagem.");
+        Ac.RolagemTabela.ChangeView(0, null, null, disableAnimation: true);
+        Ac.CaixaBusca.Text = "processo inexistente na amostra";
+        await Capturar("sem-resultados");
+        if (Ac.SemResultado.Visibility != Visibility.Visible || Ac.Lista.Items.Count != 0)
+            throw new InvalidOperationException("A pesquisa não limpou a listagem.");
+        LimparFiltrosAcompanhamento();
+        Ac.Lista.SelectedIndex = 0;
+        await Capturar("painel");
+        if (Ac.Painel.Visibility != Visibility.Visible || Ac.Lista.Items.Count != p.Linhas.Count)
+            throw new InvalidOperationException("Confira a seleção e o painel do processo.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "acompanhamento.ok"), "Temas, colunas fixas, busca e painel conferidos.");
+    }
+
     async Task CapturarEditarProcessoAsync(string pasta)
     {
         var relato = new JsonObject();
@@ -202,9 +256,12 @@ public sealed partial class MainWindow
             if (o is not null) campos.Add(o);
         }
         var foco = FocusManager.GetFocusedElement(dlg.XamlRoot) as FrameworkElement;
+        var sombra = NosDe(dlg).OfType<Border>().FirstOrDefault(b => b.Style == Estilo("PmvniSombraJanela"));
         return new JsonObject
         {
             ["titulo"] = AutomationProperties.GetName(dlg), ["gravar_habilitado"] = dlg.IsPrimaryButtonEnabled,
+            ["acrilico"] = dlg.Background is AcrylicBrush, ["raio"] = dlg.CornerRadius.TopLeft,
+            ["sombra_altura"] = sombra?.Translation.Z, ["sombra_opacidade"] = sombra?.Opacity,
             ["foco"] = foco is null ? "(nenhum)" : $"{foco.GetType().Name} {Rotulo(foco)}",
             ["alteracoes"] = NosDe(dlg.Title as DependencyObject ?? dlg).OfType<TextBlock>().LastOrDefault()?.Text,
             ["janela"] = $"{Raiz.ActualWidth:0}x{Raiz.ActualHeight:0}",

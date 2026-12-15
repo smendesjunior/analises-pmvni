@@ -26,7 +26,7 @@ public sealed class TelaFixture : IAsyncLifetime
     }
 }
 
-/// <summary>Tarefa 10: a aparência de tela (fundo cinza, sombras, vãos de 8 mm, zoom) vive só fora do DOM composto das folhas:
+/// <summary>Tarefa 10: a aparência de tela (fundo Mica, sombras, vãos de 8 mm, zoom) vive só fora do DOM composto das folhas:
 /// o zoom nunca recompõe e nada disso chega ao PDF.</summary>
 public sealed class TelaTestes : IClassFixture<TelaFixture>
 {
@@ -99,7 +99,9 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
         var antes = await tela.Documento.ImprimirPdfAsync();      // folhas sem nenhuma aparência de tela
         await tela.Documento.ChamarAsync("definirZoom", new { zoom = 0.5, transbordam = new[] { 1, 2 } }, TimeSpan.FromSeconds(10));
         Assert.Equal("rgb(255, 255, 255)", await JsTexto("getComputedStyle(document.querySelector('section.folha')).backgroundColor")); // a folha segue branca
-        Assert.NotEqual("rgb(255, 255, 255)", await JsTexto("getComputedStyle(document.documentElement).backgroundColor")); // a tela tem fundo cinza
+        Assert.Equal("rgba(0, 0, 0, 0)", await JsTexto("getComputedStyle(document.documentElement).backgroundColor"));
+        Assert.Equal("rgba(0, 0, 0, 0)", await JsTexto("getComputedStyle(document.body).backgroundColor"));
+        Assert.NotEqual("none", await JsTexto("getComputedStyle(document.querySelector('section.folha:last-of-type')).boxShadow"));
         var depois = await tela.Documento.ImprimirPdfAsync();     // mesmo DOM, com a aparência de tela ligada e zoom de 50 %
 
         var iA = InfoPdf.Ler(antes);
@@ -110,7 +112,7 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
         Assert.Equal(iA.AlturaMm, iB.AlturaMm, 3);
         Assert.Equal(await comp.Documento.TextoPorFolhaAsync(), await tela.Documento.TextoPorFolhaAsync());
 
-        // Página a página, os pixels do PDF são idênticos (o PDF do Windows vem do mesmo Chromium, sem sombra nem fundo cinza).
+        // Página a página, os pixels do PDF são idênticos (o PDF do Windows vem do mesmo Chromium, sem sombra nem fundo de tela).
         var dir = Path.Combine(Ambiente.RaizRepositorio(), "tests", "saida", "tela");
         Directory.CreateDirectory(dir);
         var pa = Path.Combine(dir, "antes.pdf");

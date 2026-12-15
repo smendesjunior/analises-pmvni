@@ -3,6 +3,69 @@ namespace Pmvni.App;
 /// <summary>Estilo das páginas internas da sessão de e-mail incorporada. O tema vem do Editor.</summary>
 internal static class EstiloPaginasDoCorreio
 {
+    // A aba de correio também pode estar mostrando outra pasta. O atalho fica
+    // fora da rolagem das abas e volta à Entrada sem fechar a pesquisa ou a mensagem.
+    internal const string BarraDeAbas = """
+            Services.obs.addObserver(doc => {
+              if (doc.documentURI !== "chrome://messenger/content/messenger.xhtml") return;
+              const janela = doc.defaultView;
+              janela.addEventListener("load", () => {
+                const barra = doc.getElementById?.("tabs-toolbar");
+                if (!barra || doc.getElementById("pm-entrada")) return;
+                const botao = doc.createElementNS("http://www.w3.org/1999/xhtml", "button");
+                botao.id = "pm-entrada";
+                botao.type = "button";
+                botao.textContent = "← Entrada";
+                botao.title = "Voltar à caixa de entrada";
+                botao.addEventListener("click", () => {
+                  const abas = doc.getElementById("tabmail");
+                  const correio = abas?.tabInfo?.find(aba => aba.mode.name === "mail3PaneTab");
+                  if (!correio || abas.globalOverlay) return;
+                  const servidor = abas.currentAboutMessage?.gMessage?.folder?.server ??
+                    abas.currentAbout3Pane?.gFolder?.server;
+                  if (abas.currentTabInfo !== correio) abas.switchToTab(correio);
+                  const painel = abas.currentAbout3Pane;
+                  if (!painel) return;
+                  const caixa = raiz => raiz?.getFolderWithFlags(Ci.nsMsgFolderFlags.Inbox);
+                  const entrada = caixa((servidor ?? painel.gFolder?.server)?.rootFolder) ??
+                    caixa(ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs")
+                      .MailServices.accounts.defaultAccount?.incomingServer?.rootFolder);
+                  if (!entrada) return;
+                  if (painel.gFolder?.URI !== entrada.URI) painel.displayFolder(entrada);
+                  else {
+                    const lista = painel.document.getElementById("threadTree");
+                    if (lista) { lista.selectedIndices = []; lista.focus(); }
+                  }
+                });
+                barra.prepend(botao);
+              }, { once: true });
+            }, "document-element-inserted");
+        """;
+
+    // O complemento monta o cabeçalho depois do load e então marca a raiz.
+    // Mantemos os próprios resultados e eventos, inclusive o realce da busca.
+    internal const string ColunasDaPesquisa = """
+            Services.obs.addObserver(doc => {
+              if (doc.documentURI !== "chrome://messenger/content/glodaFacetView.xhtml") return;
+              const janela = doc.defaultView;
+              janela.addEventListener("load", () => {
+                function alinhar() {
+                  const colunas = doc.querySelector(".pmvni-search-columns");
+                  if (colunas?.children.length !== 3) return;
+                  const [autor, assunto] = colunas.children;
+                  const etiqueta = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+                  autor.textContent = "Remetente";
+                  assunto.textContent = "Assunto / mensagem";
+                  etiqueta.textContent = "Responsável / etiqueta";
+                  colunas.insertBefore(etiqueta, assunto);
+                }
+                new janela.MutationObserver(alinhar).observe(doc.documentElement,
+                  { attributes: true, attributeFilter: ["data-pmvni-gloda"] });
+                alinhar();
+              }, { once: true });
+            }, "document-element-inserted");
+        """;
+
     // O Thunderbird lê o nome da conta por nameLabel.textContent. Os dois trechos
     // continuam concatenados, sem espaços ou quebras no valor usado por ele.
     internal const string EnderecosDasContas = """
@@ -185,6 +248,167 @@ internal static class EstiloPaginasDoCorreio
         """;
 
     internal const string Css = """
+        /* A cor vem da própria etiqueta, inclusive nas contas de outros PCs.
+           A barra de atribuição é independente do indicador de não lida. */
+        @-moz-document url("about:3pane"), url("about:message"),
+            url("chrome://messenger/content/about3Pane.xhtml"), url("chrome://messenger/content/aboutMessage.xhtml"),
+            url("chrome://messenger/content/messenger.xhtml"), url("chrome://messenger/content/glodaFacetView.xhtml") {
+          @media (forced-colors: none) {
+            :root {
+              --pm-nome-etiqueta: light-dark(#1d2731, #f9fbff);
+              --pm-papel-etiqueta: light-dark(white, #20252b);
+              --pm-filtro-etiqueta: light-dark(#ffffffcc, #20252bbd);
+            }
+            body#paneLayout #threadPane #threadTree[rows="thread-card"] tr.card-layout.fc-rich[style*="--fc-owner-line"] > td > .card-container {
+              box-shadow: inset 4px 0 color-mix(in srgb, var(--fc-owner-line) 58%, white) !important;
+            }
+            #threadPane #threadTree .fc-tag { background-color: var(--tag-color) !important; }
+            /* A Pesquisa e o cabeçalho recebem a cor original inline. A camada
+               translúcida suaviza apenas o fundo sem reduzir a opacidade do texto. */
+            :is(#threadPane #threadTree .fc-tag, #expandedtagsBox .tag, .message-tags .message-tag) {
+              background-image: linear-gradient(var(--pm-filtro-etiqueta), var(--pm-filtro-etiqueta)) !important;
+              color: var(--pm-nome-etiqueta) !important;
+              border-color: color-mix(in srgb, currentColor 15%, transparent) !important;
+            }
+            #threadPane .fc-owner-strip button[data-owner]:not([data-owner=""]) {
+              background: color-mix(in srgb, var(--fc-owner) 20%, var(--pm-papel-etiqueta)) !important;
+              border-color: color-mix(in srgb, var(--fc-owner) 55%, var(--pm-papel-etiqueta)) !important;
+              color: var(--pm-nome-etiqueta) !important;
+            }
+            #threadPane .fc-owner-strip button[data-owner]:not([data-owner=""]):is(:hover, [aria-pressed="true"]) {
+              background: color-mix(in srgb, var(--fc-owner) 32%, var(--pm-papel-etiqueta)) !important;
+            }
+            #threadPane .fc-owner-strip button[data-owner]:not([data-owner=""])[aria-pressed="true"] {
+              box-shadow: inset 0 -3px currentColor !important;
+            }
+            /* O item XUL recebe a cor inline. Preserve-a no pai para tingir
+               o fundo e use tinta de alto contraste nos filhos, inclusive no ✓. */
+            .fc-project-popup menuitem[style*="--fc-tag-ink"] {
+              color: var(--fc-tag-ink) !important;
+              border-inline-start-color: transparent !important;
+            }
+            :is(#mailContext-tagpopup, #hdrTagDropdown, #toolbarTagPopup, #tagMenu-tagpopup, #button-tagpopup)
+              > menuitem[type="checkbox"][value][style*="color"],
+            .fc-project-popup menuitem[style*="--fc-tag-ink"] {
+              background-color: color-mix(in srgb, currentColor 20%, var(--pm-papel-etiqueta)) !important;
+              box-shadow: inset 4px 0 color-mix(in srgb, currentColor 58%, white) !important;
+              & > :is(.menu-text, .menu-icon, .menu-accel, .menu-highlightable-text) {
+                color: var(--pm-nome-etiqueta) !important;
+              }
+              &[_moz-menuactive] {
+                outline: 2px solid var(--pm-nome-etiqueta) !important;
+                outline-offset: -2px !important;
+              }
+            }
+          }
+        }
+        /* Pesquisa global. A mesma ordem, proporções e cores da Entrada, sem
+           depender do conteúdo, idioma ou quantidade de etiquetas e anexos. */
+        @-moz-document url("chrome://messenger/content/glodaFacetView.xhtml") {
+          /* Esta regra compartilha a origem de usuário com pmvni-gloda-results.css. */
+          :root[data-pmvni-gloda] {
+            ${tema}
+            --gs-bg: var(--pm-surface, light-dark(#fff, #252c29)) !important;
+            --gs-secondary: var(--pm-muted, light-dark(#65756d, #b8c7be)) !important;
+            --gs-text: var(--pm-text, light-dark(#18382d, #edf4ef)) !important;
+            --gs-rule: var(--pm-border, light-dark(#dde6e0, #47574c)) !important;
+            --gs-accent: var(--pm-primary, light-dark(#1e7a46, #99d6b7)) !important;
+            --gs-tint: var(--pm-selected, light-dark(#edf5f0, #32483c)) !important;
+            --gs-cols: minmax(0,1.8fr) minmax(158px,1.15fr) minmax(0,2.45fr) minmax(112px,.63fr) 16px !important;
+          }
+          :root[data-pmvni-gloda] #body {
+            & #main-column { padding-inline: 0 !important; }
+            & #data-column { container: pesquisa / inline-size; }
+            & :is(#header, .results-message-header, .pmvni-search-columns, facet-result-message.message) {
+              padding-inline: clamp(8px, 1.4vw, 20px) !important;
+            }
+            & :is(.pmvni-search-columns, facet-result-message.message) {
+              grid-template-columns: var(--gs-cols) !important;
+              column-gap: 8px !important;
+            }
+            & .pmvni-search-columns {
+              min-block-size: 38px !important;
+              text-transform: uppercase;
+              letter-spacing: .02em;
+              background: var(--pm-bar, light-dark(#f0f4f1, #29322d)) !important;
+            }
+            & facet-result-message.message {
+              grid-template-areas: "autor etiqueta assunto data estrela" "autor etiqueta trecho pasta estrela"
+                                   "anexos anexos anexos anexos anexos" !important;
+              row-gap: 0 !important;
+              padding-block: 10px !important;
+              cursor: pointer;
+            }
+            & .message .message-subject-group { display: contents !important; }
+            & .message-author {
+              grid-area: autor !important;
+              font-size: 16px !important;
+              line-height: 1.2 !important;
+            }
+            & .message-date { grid-area: data !important; font-variant-numeric: tabular-nums; }
+            & .pmvni-search-folder { grid-area: pasta !important; }
+            & .message-star { grid-area: estrela !important; }
+            & .message .message-subject {
+              grid-area: assunto !important;
+              font-size: 14px !important;
+              font-weight: 400 !important;
+            }
+            & .message[unread="true"] :is(.message-author, .message-subject, .message-date) {
+              color: var(--pm-title, var(--gs-accent)) !important;
+              font-weight: 700 !important;
+            }
+            & .pmvni-search-snippet { grid-area: trecho !important; }
+            & :is(.message-author, .message-subject, .pmvni-search-snippet) {
+              display: -webkit-box !important;
+              -webkit-box-orient: vertical;
+              -webkit-line-clamp: 2;
+              white-space: normal !important;
+              overflow-wrap: anywhere;
+            }
+            & .message-tags:not(:empty) {
+              grid-area: etiqueta !important;
+              display: flex !important;
+              flex-wrap: wrap;
+              gap: 3px;
+            }
+            & .message-tag {
+              margin: 0 !important;
+              padding: 3px 8px !important;
+              border-radius: 5px !important;
+              font-size: 12px !important;
+              font-weight: 700 !important;
+              overflow-wrap: anywhere;
+            }
+            & .message-attachments:has(.message-attachment) {
+              grid-area: anexos !important;
+              display: flex !important;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 4px;
+              margin-top: 6px;
+            }
+            & .message-attachment {
+              box-sizing: border-box;
+              max-inline-size: min(100%, 239px);
+              padding: 5px 8px;
+              border: 1px solid var(--gs-rule);
+              border-radius: 5px;
+              background: var(--gs-bg);
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            & .message-attachment::after { content: none !important; }
+            @container pesquisa (max-width: 760px) {
+              & .pmvni-search-columns { display: none !important; }
+              & facet-result-message.message {
+                grid-template-columns: minmax(0,1fr) minmax(74px,28%) 16px !important;
+                grid-template-areas: "autor data estrela" "assunto assunto assunto" "trecho trecho trecho"
+                                     "etiqueta pasta pasta" "anexos anexos anexos" !important;
+                row-gap: 3px !important;
+              }
+            }
+          }
+        }
         /* A folha entra antes da criação da primeira janela. A extensão precisa medir os comandos
            originais durante a montagem, mesmo quando a janela ainda está oculta. */
         @-moz-document url("chrome://messenger/content/messenger.xhtml") {
@@ -209,9 +433,41 @@ internal static class EstiloPaginasDoCorreio
           :root#messengerWindow #spacesToolbar,
           :root#messengerWindow #spacesPinnedButton,
           :root#messengerWindow #unifiedToolbar,
-          :root#messengerWindow #toolbar-menubar,
-          :root#messengerWindow:not(:has(#tabmail-tabs .tabmail-tab[selected]:is([type="message"],[type="contentTab"],[type="glodaFacet"]))) #tabs-toolbar {
+          :root#messengerWindow #toolbar-menubar {
             display: none !important;
+          }
+          /* Pesquisa e lista de resultados têm o mesmo tipo glodaSearch.
+             A barra de navegação é permanente, inclusive quando só há uma aba. */
+          :root#messengerWindow[pmvni-editor-nav] #tabs-toolbar {
+            display: flex !important;
+            visibility: visible !important;
+            align-items: stretch !important;
+          }
+          :root#messengerWindow #pm-entrada {
+            appearance: none !important;
+            -moz-window-dragging: no-drag !important;
+            flex: none !important;
+            margin: 0 6px !important;
+            padding: 4px 12px !important;
+            min-block-size: 32px !important;
+            border: 1px solid ButtonText !important;
+            border-radius: 6px !important;
+            font: 600 max(14px, .875rem)/1.3 "Segoe UI Variable Text", "Segoe UI", sans-serif !important;
+            white-space: nowrap !important;
+            cursor: pointer !important;
+          }
+          :root#messengerWindow #pm-entrada:focus-visible {
+            outline: 2px solid currentColor !important;
+            outline-offset: -4px !important;
+          }
+          @media (forced-colors: none) {
+            :root#messengerWindow #pm-entrada {
+              background: light-dark(#1e7a46, #8ed4ab) !important;
+              color: light-dark(white, #0c2b1a) !important;
+              border-color: transparent !important;
+            }
+            :root#messengerWindow #pm-entrada:hover { background: light-dark(#17603a, #a5e2bd) !important; }
+            :root#messengerWindow #pm-entrada:active { background: light-dark(#11522e, #77bf94) !important; }
           }
         }
         @-moz-document url("about:3pane"), url("chrome://messenger/content/about3Pane.xhtml") {
