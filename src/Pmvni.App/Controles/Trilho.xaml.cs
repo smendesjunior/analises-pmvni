@@ -147,7 +147,8 @@ public sealed partial class Trilho : UserControl
             return;
         }
         // Inverter o gesto parte do quadro atual, sem saltar para o outro extremo.
-        abertura = origemDaTransicao + (destinoDaTransicao - origemDaTransicao) * (1 - Math.Pow(1 - t, 3));
+        var curva = abrindo ? 1 - Math.Pow(1 - t, 3) : t * t * (3 - 2 * t);
+        abertura = origemDaTransicao + (destinoDaTransicao - origemDaTransicao) * curva;
         AplicarAbertura();
     }
 
@@ -162,10 +163,16 @@ public sealed partial class Trilho : UserControl
         Vidro.Opacity = abertura;
         recorteDaLista.Rect = new Rect(0, 0, larguraLista - deslocamento, Math.Max(0, Raiz.ActualHeight));
         Alternar.Translation = new Vector3(-deslocamento, -37 * falta, 0);
+        var indice = 0;
         foreach (var i in itens.Values)
         {
             // No modo compacto o selo fica junto ao ícone, 12 unidades mais à direita em relação à borda.
             i.Selo.Translation = new Vector3(-deslocamento + 12 * falta, -5 * falta, 0);
+            // A faixa disponível para o texto termina antes do contador ou do botão de fixar.
+            var reservado = i.Selo.Visibility == Visibility.Visible ? 38 :
+                i.Botao.Parent == Baixo ? 40 : 0;
+            var inicio = (36 + i.Rotulo.DesiredSize.Width + reservado - Alternar.Width) / (larguraLista - Alternar.Width);
+            Movimento.RotuloTrilho(i.Rotulo, indice++, abertura, inicio);
         }
     }
 
@@ -176,7 +183,11 @@ public sealed partial class Trilho : UserControl
         abertura = aberta ? 1 : 0;
         Lista.Clip = null;
         Alternar.Translation = Vector3.Zero;
-        foreach (var i in itens.Values) i.Selo.Translation = Vector3.Zero;
+        foreach (var i in itens.Values)
+        {
+            i.Selo.Translation = i.Rotulo.Translation = Vector3.Zero;
+            i.Rotulo.Opacity = 1;
+        }
         Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
         Vidro.Opacity = 1;
         DisporConteudo(aberta);
@@ -185,18 +196,12 @@ public sealed partial class Trilho : UserControl
     void DisporConteudo(bool aberta)
     {
         Raiz.Width = aberta ? LarguraAberta : LarguraCompacta;
-        var abrindo = aberta && Vidro.Visibility != Visibility.Visible;
         Vidro.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed;
         Lista.Margin = new Thickness(12, 18, aberta ? 12 : 4, 18);
         Grid.SetRow(Alternar, aberta ? 1 : 0);
         Grid.SetColumn(Alternar, aberta ? 1 : 0);
         Alternar.Margin = aberta ? new Thickness(4, 0, 0, 0) : default;
-        var indice = 0;
-        foreach (var i in itens.Values)
-        {
-            AjustarConteudo(i);
-            if (abrindo) Movimento.RotuloTrilho(i.Rotulo, indice++);
-        }
+        foreach (var i in itens.Values) AjustarConteudo(i);
     }
 
     void AjustarConteudo(Item i)

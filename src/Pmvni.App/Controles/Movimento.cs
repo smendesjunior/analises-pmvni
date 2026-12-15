@@ -158,8 +158,14 @@ public static class Movimento
 
     internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -4, 125, .62f);
     internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, 90, .8f);
-    internal static void RotuloTrilho(FrameworkElement rotulo, int indice) =>
-        Entrar(rotulo, -18, 0, 205, 0, 25 + Math.Min(indice, 14) * 7);
+    // A cascata acompanha a abertura real da barra nos dois sentidos, inclusive ao inverter o gesto.
+    internal static void RotuloTrilho(FrameworkElement rotulo, int indice, double abertura, double minimo)
+    {
+        var inicio = Math.Clamp(minimo, .45 + Math.Min(indice, 14) * .022, .87);
+        var progresso = Math.Clamp((abertura - inicio) / Math.Min(.3, 1 - inicio), 0, 1);
+        rotulo.Opacity = progresso;
+        rotulo.Translation = new Vector3((float)(-6 * (1 - progresso)), 0, 0);
+    }
 
     internal static void TrocarGlifo(FontIcon icone, string glifo)
     {
@@ -168,7 +174,7 @@ public static class Movimento
         Entrar(icone, 0, 0, 110, .38f);
     }
 
-    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem, int atraso = 0)
+    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem)
     {
         if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
         // A sombra já usa UIElement.Translation. Misturar essa propriedade com
@@ -181,8 +187,6 @@ public static class Movimento
         opacidade.InsertKeyFrame(0, origem * destino);
         opacidade.InsertKeyFrame(1, destino, curva);
         opacidade.Duration = duracao;
-        opacidade.DelayTime = TimeSpan.FromMilliseconds(atraso);
-        opacidade.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         opacidade.Target = nameof(UIElement.Opacity);
         alvo.StartAnimation(opacidade);
         if (x == 0 && y == 0) return;
@@ -192,8 +196,6 @@ public static class Movimento
         deslocamento.InsertKeyFrame(0, posicao + new Vector3(x, y, 0));
         deslocamento.InsertKeyFrame(1, posicao, curva);
         deslocamento.Duration = duracao;
-        deslocamento.DelayTime = opacidade.DelayTime;
-        deslocamento.DelayBehavior = opacidade.DelayBehavior;
         alvo.StartAnimation(deslocamento);
     }
 }
