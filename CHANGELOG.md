@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.6
+
+- O Editor instala a versão nova mesmo quando o E-mail está em uso ou o kit está indisponível. O botão Reiniciar agora continua disponível. As pendências dos componentes ficam em Ajustes › Kit PMVNI.
+- Se a versão anterior pedir para fechar o Correio e o Editor paralelo, salve os rascunhos, feche o Editor e aguarde o e-mail terminar de sair. Abra pelo atalho Análise de Projetos – PMVNI e verifique as atualizações.
+
 ## 7.1.5
 
 - O E-mail usa o Thunderbird 162.0 e os cartões Fluent 1.5.21 do kit. Antes de abrir o perfil, o Editor confere se a versão é compatível. Se o perfil exigir uma versão posterior, o aviso informa qual é necessária.

@@ -1123,7 +1123,7 @@ public sealed partial class MainWindow
         if (fechada) return;
         var p = PaginaDeAjustes;
         p.TextoEstadoAtualizacao.Text = e.Texto;
-        p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.Falhou;
+        p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.ComponentesPendentes or EtapaAtualizacao.Falhou;
         p.BotaoReiniciarAtualizacao.Visibility = e.Etapa == EtapaAtualizacao.Pronta ? Visibility.Visible : Visibility.Collapsed;
         p.AlternarAtualizarSozinho.IsEnabled = Atualizador.Habilitado;
         p.TextoOQueMudou.Text = string.IsNullOrWhiteSpace(e.Notas) ? "As notas aparecem aqui depois da primeira verificação." : e.Notas;

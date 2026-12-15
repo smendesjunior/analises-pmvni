@@ -8,10 +8,6 @@ using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
-internal enum EtapaAtualizacao { Verificando, EmDia, Baixando, Pronta, Falhou, Desligada }
-
-internal sealed record EstadoAtualizacao(EtapaAtualizacao Etapa, string Texto, string? Notas = null);
-
 /// <summary>
 /// Atualização automática do editor (no padrão do <c>AppUpdater</c> do WinStatusBar): consulta a Release mais recente do GitHub
 /// (<see cref="RegrasAtualizacao.UrlManifesto"/>), baixa o executável novo para <c>&lt;dados&gt;\atualizacoes</c>, confere tamanho e SHA-256 e
@@ -152,39 +148,20 @@ internal static class Atualizador
                 ?? throw new InvalidDataException("O arquivo de controle da atualização está inválido. O editor tenta de novo sozinho em 15 minutos.");
             if (string.CompareOrdinal(m.Compilacao, Compilacao) < 0)
                 throw new InvalidDataException("A publicação disponível é anterior à instalação.");
-            var componentes = m.Componentes ?? throw new InvalidDataException("A publicação não informa as versões dos componentes.");
-            var sincronizar = SincronizarComponentes ?? throw new InvalidOperationException("A atualização dos componentes ainda não está disponível.");
-            if (!RegrasAtualizacao.MaisNova(m, Compilacao!))
+            if (m.Componentes is null) throw new InvalidDataException("A publicação não informa as versões dos componentes.");
+            if (RegrasAtualizacao.MaisNova(m, Compilacao!))
             {
-                await sincronizar(componentes);
-                falhasSeguidas = 0;
-                try { if (File.Exists(Baixado)) File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                return Avisar(new(EtapaAtualizacao.EmDia, $"Editor {VersaoExibida}, plugins e e-mail em dia.", m.Notas));
+                if (!RegrasAtualizacao.Aceitavel(m, Compilacao!))
+                    throw new InvalidDataException("A versão encontrada não passou na conferência de segurança e foi ignorada.");
+                await ObterExecutavelAsync(m, parcial);
             }
-            if (!RegrasAtualizacao.Aceitavel(m, Compilacao!))
-                throw new InvalidDataException("A versão encontrada não passou na conferência de segurança e foi ignorada.");
-
-            var rotulo = m.Versao is { } mv ? RegrasAtualizacao.VersaoExibida(mv) : m.Compilacao;
-            if (compilacaoAnunciada != m.Compilacao)
-            {
-                compilacaoAnunciada = m.Compilacao;
-                NotificacoesWindows.Mostrar(AssuntoAviso.Atualizacao, "Atualização do Editor disponível", $"A versão {rotulo} foi encontrada. Acompanhe a instalação em Ajustes.");
-            }
-            Directory.CreateDirectory(Pasta);
-            if (!RegrasAtualizacao.PodeReaproveitar(Baixado, m))
-            {
-                Avisar(new(EtapaAtualizacao.Baixando, $"Baixando a versão {rotulo}… 0%", m.Notas));
-                await BaixarAsync(m.Url!, parcial, m.Tamanho, rotulo, m.Notas);
-                RegrasAtualizacao.Conferir(parcial, m);
-                File.Move(parcial, ArquivoGerado.Caminho(Baixado), overwrite: true);
-            }
-            Avisar(new(EtapaAtualizacao.Verificando, "Conferindo plugins e e-mail…", m.Notas));
-            await sincronizar(componentes);
-            RegrasAtualizacao.TrocarExecutavel(ExeAtual!, Baixado, m);
+            Avisar(new(EtapaAtualizacao.Verificando, "Conferindo a instalação…", m.Notas));
+            var resultado = await RegrasAtualizacao.AplicarEntregaAsync(m, Compilacao!, VersaoExibida, ExeAtual!, Baixado,
+                SincronizarComponentes, e => RegistroErros.Gravar("atualizacao.componentes", e));
+            if (resultado.Etapa == EtapaAtualizacao.Pronta) compilacaoInstalada = m.Compilacao;
             try { File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            compilacaoInstalada = m.Compilacao;
             falhasSeguidas = 0;
-            return Avisar(new(EtapaAtualizacao.Pronta, $"Versão {rotulo} instalada. Ela vale ao abrir o editor de novo (ou clique em Reiniciar agora).", m.Notas));
+            return Avisar(resultado);
         }
         catch (Exception e)
         {
@@ -206,6 +183,22 @@ internal static class Atualizador
         if (reabrirPedidoEm is not { } quando || DateTimeOffset.UtcNow - quando > TimeSpan.FromMinutes(10) || ExeAtual is not { } exe) return;
         try { TravaDeProgramas.Iniciar(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose(); }
         catch (Exception e) { RegistroErros.Gravar("atualizacao.reabrir", e); }
+    }
+
+    static async Task ObterExecutavelAsync(ManifestoAtualizacao m, string parcial)
+    {
+        var rotulo = m.Versao is { } mv ? RegrasAtualizacao.VersaoExibida(mv) : m.Compilacao;
+        if (compilacaoAnunciada != m.Compilacao)
+        {
+            compilacaoAnunciada = m.Compilacao;
+            NotificacoesWindows.Mostrar(AssuntoAviso.Atualizacao, "Atualização do Editor disponível", $"A versão {rotulo} foi encontrada. Acompanhe a instalação em Ajustes.");
+        }
+        Directory.CreateDirectory(Pasta);
+        if (RegrasAtualizacao.PodeReaproveitar(Baixado, m)) return;
+        Avisar(new(EtapaAtualizacao.Baixando, $"Baixando a versão {rotulo}… 0%", m.Notas));
+        await BaixarAsync(m.Url!, parcial, m.Tamanho, rotulo, m.Notas);
+        RegrasAtualizacao.Conferir(parcial, m);
+        File.Move(parcial, ArquivoGerado.Caminho(Baixado), overwrite: true);
     }
 
     static async Task<string> LerManifestoAsync()

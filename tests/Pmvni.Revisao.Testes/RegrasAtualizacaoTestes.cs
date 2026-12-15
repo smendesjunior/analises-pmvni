@@ -75,6 +75,46 @@ public class RegrasAtualizacaoTestes : IDisposable
     }
 
     [Fact]
+    public async Task Correio_ocupado_nao_impede_a_troca_do_Editor_nem_pede_para_fechar_o_programa()
+    {
+        var (atual, _) = Executavel("Editor.exe", enchimento: 1);
+        var (novo, m) = Executavel("baixado.exe", enchimento: 2);
+        var componentes = new ComponentesDaEntrega("1.0", "1.0", new string('a', 64));
+        m = m with { Componentes = componentes };
+        var ocupado = new IOException("Feche o Correio e o Editor paralelo antes de atualizar ou reverter.");
+        var erros = new List<Exception>();
+        Task KitOcupado(ComponentesDaEntrega _) => Task.FromException(ocupado);
+        using (File.Open(atual, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            var resultado = await RegrasAtualizacao.AplicarEntregaAsync(m, Atual, "0.0.9", atual, novo, KitOcupado, erros.Add);
+            Assert.Equal(EtapaAtualizacao.Pronta, resultado.Etapa);
+            Assert.Contains("pendente", resultado.Texto, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Feche o Correio", resultado.Texto);
+            Assert.Equal(m.Notas, resultado.Notas);
+            RegrasAtualizacao.Conferir(atual, m);
+        }
+        // A nova abertura repete apenas a sincronização. Dispensa o arquivo baixado.
+        File.Delete(novo);
+        var pendente = await RegrasAtualizacao.AplicarEntregaAsync(m, m.Compilacao, "0.1", atual, novo, KitOcupado, erros.Add);
+        Assert.Equal(EtapaAtualizacao.ComponentesPendentes, pendente.Etapa);
+        Assert.DoesNotContain("executável", pendente.Texto);
+        Assert.Equal(new[] { ocupado, ocupado }, erros);
+        var emDia = await RegrasAtualizacao.AplicarEntregaAsync(m, m.Compilacao, "0.1", atual, novo, _ => Task.CompletedTask, erros.Add);
+        Assert.Equal(EtapaAtualizacao.EmDia, emDia.Etapa);
+    }
+
+    [Fact]
+    public async Task falha_real_de_integridade_impede_a_troca_e_preserva_o_Editor()
+    {
+        var (atual, antigo) = Executavel("Editor.exe", enchimento: 1);
+        var (novo, m) = Executavel("baixado.exe", enchimento: 2);
+        m = m with { Componentes = new("1.0", "1.0", new string('a', 64)), Sha256 = new string('0', 64) };
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            RegrasAtualizacao.AplicarEntregaAsync(m, Atual, "0.0.9", atual, novo, _ => Task.CompletedTask, _ => Assert.Fail()));
+        RegrasAtualizacao.Conferir(atual, antigo);
+    }
+
+    [Fact]
     public void Troca_o_executavel_e_guarda_o_antigo_para_apagar_depois()
     {
         var (atual, _) = Executavel("Editor.exe", enchimento: 1);
