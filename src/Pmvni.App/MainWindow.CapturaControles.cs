@@ -256,6 +256,33 @@ public sealed partial class MainWindow
                     "Apenas uma situação fica selecionada");
                 await Task.Delay(150);
                 await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, "quadro-verde.png"));
+
+                const string apoio = "quadros/1/apoio", titulo2 = "quadros/1/titulo";
+                var segundo = R.PropCapa.Children.OfType<Expander>().ElementAt(1);
+                segundo.IsExpanded = true;
+                await Task.Delay(200);
+                var extra = caixasDosQuadros[apoio];
+                Conferir(extra.Text.Length > 0 && extra.Focus(FocusState.Keyboard), "Apoio preenchido no segundo quadro");
+                extra.Text = "";
+                Clicar(R.JanelaGrupoConcluir);
+                await Responder("PrimaryButton");
+                await Esperar(() => !JanelaGrupoAberta && pendentes.Quantidade == 0, "Validar tudo fecha com o apoio vazio");
+                AbrirJanelaGrupo();
+                await Task.Delay(200);
+                Conferir(Valor(apoio) == "" && caixasDosQuadros[apoio].Text == "" && ultimosErros.Count == 0 &&
+                    cabecalhosDosQuadros[1].Resumo.Text == Valor("quadros/1/destaque"), "Reabrir quadro sem apoio nem separador");
+
+                var obrigatorio = caixasDosQuadros[titulo2];
+                obrigatorio.Text = "";
+                segundo.IsExpanded = false;
+                var fechar = FecharJanelaGrupoAsync();
+                var repetido = FecharJanelaGrupoAsync();
+                Conferir(repetido.IsCompletedSuccessfully && !repetido.Result, "Um segundo fechamento não enfileira outro diálogo");
+                await Responder("PrimaryButton");
+                Conferir(!await fechar && JanelaGrupoAberta && pendentes.Texto(titulo2) == "", "Título obrigatório mantém o rascunho");
+                await Esperar(() => segundo.IsExpanded && TemFoco(obrigatorio), "Volta ao título recusado sem prender a janela");
+                obrigatorio.Text = Valor(titulo2)!;
+                await Esperar(() => pendentes.Quantidade == 0 && !R.AvisoMensagem.IsOpen, "Corrigir o título retira o aviso anterior");
             }
             foreach (var (chave, campo) in camposNoPainel)
             {

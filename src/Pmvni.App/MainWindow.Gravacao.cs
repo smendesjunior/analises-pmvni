@@ -1,5 +1,8 @@
+using System.Text.Json.Nodes;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.Composicao.Web;
 using Pmvni.Revisao;
 
 namespace Pmvni.App;
@@ -199,22 +202,63 @@ public sealed partial class MainWindow
 
     void AoRegistrar(RegistroHistorico _) => ReiniciarAutosave();
 
-    // A falha do WinUI pode chegar entre a validação e o próximo salvamento automático.
-    // Usar a fila normal fora do evento, sem validar caixas e sem atingir outra sessão ou outra revisão.
-    void AnteciparGravacaoDoCampo(SessaoEdicao aberta)
+    // O Enter confirma uma caixa ou, nos quadros da capa, um lote de caixas do mesmo quadro.
+    List<TextBox> CaixasDoRegistro(RegistroHistorico registro)
     {
-        if (aberta.Revisao.HistoricoCompleto.LastOrDefault() is not { Tipo: nameof(DefinirCampo) } registro ||
-            registro.Item != grupoNaJanela || registro.Campo is null || !camposNoPainel.ContainsKey(registro.Campo) ||
-            !aberta.TemAlteracoesNaoGravadas || ReferenceEquals(falhaSalvamentoNotificada, aberta)) return;
+        if (registro.Item != grupoNaJanela) return [];
+        if (registro.Tipo == nameof(DefinirCampo) && registro.Campo is { } campo && CaixaDaJanela(campo) is { } caixa)
+            return [caixa];
+        if (registro.Tipo != nameof(Lote) || registro.Item != Capa ||
+            registro.Depois is not JsonObject depois || depois["passos"] is not JsonArray passos) return [];
+        var caixas = new List<TextBox>();
+        foreach (var passo in passos)
+        {
+            if (passo is not JsonObject p || p["tipo"]?.ToString() != nameof(DefinirCampo) ||
+                p["item"]?.ToString() != Capa || p["campo"]?.ToString() is not { } chave ||
+                !caixasDosQuadros.TryGetValue(chave, out var entrada)) return [];
+            caixas.Add(entrada);
+        }
+        return caixas;
+    }
 
-        using (ExecutionContext.SuppressFlow())
-            DispatcherQueue.TryEnqueue(() => _ = NaFilaAsync(async () =>
-            {
-                if (fechada || !ReferenceEquals(sessao, aberta) || aberta.SomenteLeitura || aberta.Desatualizada ||
-                    aberta.Estado != EstadoGravacao.NaoSalvo || !aberta.TemAlteracoesNaoGravadas ||
-                    !ReferenceEquals(aberta.Revisao.HistoricoCompleto.LastOrDefault(), registro)) return;
-                await GravarNaVezAsync(concluirEdicao: false);
-            }));
+    // O WinUI pode notificar uma falha nativa depois do Enter. O evento continua registrado.
+    // Só é recuperável quando a caixa em foco, a revisão e os dados da prévia estão de acordo.
+    bool RecuperarCampoValidado(SessaoEdicao aberta, int codigo)
+    {
+        if (aberta.SomenteLeitura || ReferenceEquals(falhaSalvamentoNotificada, aberta) ||
+            aberta.Revisao.HistoricoCompleto.LastOrDefault() is not { } registro) return false;
+        var caixas = CaixasDoRegistro(registro);
+        if (caixas.Count == 0) return false;
+
+        if (aberta.Estado == EstadoGravacao.NaoSalvo && aberta.TemAlteracoesNaoGravadas)
+        {
+            // Fora do evento e da vez atual da fila. A gravação normal preserva avisos de falha ou conflito
+            // e nunca confirma o que o usuário começou a digitar em seguida.
+            using (ExecutionContext.SuppressFlow())
+                if (!DispatcherQueue.TryEnqueue(() => _ = NaFilaAsync(async () =>
+                {
+                    if (fechada || !ReferenceEquals(sessao, aberta) || aberta.SomenteLeitura || aberta.Desatualizada ||
+                        aberta.Estado != EstadoGravacao.NaoSalvo || !aberta.TemAlteracoesNaoGravadas || ReferenceEquals(falhaSalvamentoNotificada, aberta) ||
+                        !ReferenceEquals(aberta.Revisao.HistoricoCompleto.LastOrDefault(), registro)) return;
+                    await GravarNaVezAsync(concluirEdicao: false);
+                }))) return false;
+        }
+        else if (aberta.Estado != EstadoGravacao.Salvando && (aberta.Estado != EstadoGravacao.Salvo || aberta.TemAlteracoesNaoGravadas))
+            return false;
+
+        if (unchecked((uint)codigo) is not (0x80040154 or 0x8000FFFF) || amostrandoCores || ocupado ||
+            ultimosErros.Count != 0 || aberta.Atual is not { } previa) return false;
+        try
+        {
+            return caixas.Any(TemFoco) && Raiz.XamlRoot is { } raiz && VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0 &&
+                caixas.All(c => c.Tag is string gravado && TextoEditado.Normalizar(c.Text) == TextoEditado.Normalizar(gravado)) &&
+                previa.Preparado.Dados.AsSpan().SequenceEqual(Recompositor.DadosDaTela(aberta.Revisao.Projeto).Json);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("Conferir campo após evento nativo", e);
+            return false;
+        }
     }
 
     /// <summary>Conta de novo o intervalo sem comando (cada comando recomeça a contagem).</summary>

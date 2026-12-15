@@ -194,8 +194,7 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Um quadro recolhível: no cabeçalho o ponto da cor, o título e o resumo; dentro, o menu de cor, o título, o destaque e o
-    /// apoio, com um ✓ para o quadro inteiro.</summary>
+    /// <summary>O quadro mostra situação, título e resumo. As cores são imediatas e o ✓ confirma os textos.</summary>
     Expander MontarQuadroDaCapa(int n, IReadOnlyList<string> caminhos, bool editavel)
     {
         var prefixo = "quadros/" + n.ToString(Formatos.Cultura);
@@ -231,7 +230,7 @@ public sealed partial class MainWindow
         foreach (var (parte, nome) in new[] { ("destaque", "Destaque"), ("apoio", "Apoio") })
         {
             if (!caminhos.Contains(prefixo + "/" + parte)) continue;
-            meio.Children.Add(RotuloDaCapa(nome));
+            meio.Children.Add(RotuloDaCapa(parte == "apoio" ? "Apoio (opcional)" : nome));
             meio.Children.Add(CaixaDoQuadro(prefixo + "/" + parte, nome + " do quadro " + numero, editavel));
             meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa(parte)));
         }
@@ -242,7 +241,7 @@ public sealed partial class MainWindow
         }
         var expander = new Expander
         {
-            Header = cabecalho, Content = conteudo,
+            Header = cabecalho, Content = conteudo, Tag = prefixo,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsExpanded = quadrosAbertos.Contains(n),
         };
         expander.Expanding += (_, _) => quadrosAbertos.Add(n);

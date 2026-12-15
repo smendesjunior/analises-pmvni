@@ -249,7 +249,7 @@ public static class OrientacaoDosCampos
         ["protocolo"] = "Informar a data do protocolo. Manter o aviso se a data faltar nos autos.",
         ["quadro"] = "Escrever o título em maiúsculas.",
         ["destaque"] = "Indicar em uma linha a informação principal do quadro.",
-        ["apoio"] = "Indicar a fonte da informação e o que falta conferir.",
+        ["apoio"] = "Indicar a fonte ou o que falta conferir. Pode ficar em branco.",
         ["pontos_confirmar"] = "Listar os assuntos que dependem de documento ou visita, separados por •. Desmarcar se não houver pendências.",
     };
 

@@ -27,6 +27,37 @@ public class RelatorioRendererTestes : IDisposable
         return caminho;
     }
 
+    private ResultadoRender RenderizarQuadroDaCapa(string campo, string texto, bool previa = false)
+    {
+        var caminho = Path.Combine(Referencias.Pasta, "..", "corpus", "sem_opcionais.json");
+        var dados = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(caminho))!;
+        dados["capa"]!["quadros"]![1]![campo] = texto;
+        return RelatorioRenderer.Renderizar(Encoding.UTF8.GetBytes(dados.ToJsonString()), caminho,
+            new(false, previa, UsarProfissionalLocal: false, EditarTextos: previa), _modelo);
+    }
+
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(false, "")]
+    [InlineData(false, "  ")]
+    public void quadro_sem_apoio_mantem_o_destaque_na_previa_e_na_publicacao(bool previa, string apoio)
+    {
+        var r = RenderizarQuadroDaCapa("apoio", apoio, previa);
+        Assert.True(r.Ok, string.Join(", ", r.Erros));
+        Assert.Contains("Residencial multifamiliar", r.Html);
+        Assert.DoesNotContain("8 unidades • 3 pavimentos", r.Html);
+    }
+
+    [Theory]
+    [InlineData("titulo", "")]
+    [InlineData("destaque", "")]
+    [InlineData("apoio", "—")]
+    public void publicacao_recusa_quadro_sem_titulo_ou_destaque_e_marcador_no_apoio(string campo, string texto)
+    {
+        var r = RenderizarQuadroDaCapa(campo, texto);
+        Assert.Equal($"Campo de publicação sem conteúdo: capa.quadros[2].{campo}", Assert.Single(r.Erros));
+    }
+
     [Fact]
     public void Figuras_da_previa_tem_referencias_distintas_quando_colidem_com_um_id_gerado()
     {

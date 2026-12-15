@@ -181,18 +181,73 @@ public sealed partial class MainWindow
             !s.TemAlteracoesNaoGravadas || ultimoErroInesperado != default)
             throw new InvalidOperationException("A edição do protocolo não terminou corretamente.");
 
-        // Simula apenas a entrega do aviso. O teste também precisa reprovar se uma falha real ocorreu durante a edição.
-        AvisarErroInesperado(new System.Runtime.InteropServices.COMException("", unchecked((int)0x8000FFFF)));
+        // Simula a notificação do WinUI, não uma falha na validação ou na gravação.
+        static Exception Nativa(uint codigo) => new System.Runtime.InteropServices.COMException("", unchecked((int)codigo));
+        // Os cenários anteriores provocam recusas de edição na ficha do mapa.
+        if (R.AvisoMensagem.Severity != InfoBarSeverity.Error) R.AvisoMensagem.IsOpen = false;
+        string? falha = null;
+        void Notificar(uint codigo)
+        {
+            var estado = s.Estado;
+            AvisarErroInesperado(Nativa(codigo));
+            if (R.AvisoMensagem.IsOpen || ultimoErroInesperado != default)
+                falha ??= $"{codigo:X8} em {estado}, foco {TemFoco(linha.Caixa)}, amostragem {amostrandoCores}, " +
+                    $"erros {ultimosErros.Count}, popups {Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Count}, aviso {R.AvisoMensagem.Title}";
+        }
+        var gravacoes = 0;
+        void DuranteGravacao()
+        {
+            if (s.Estado != EstadoGravacao.Salvando) return;
+            gravacoes++;
+            Notificar(0x8000FFFF);
+        }
+        s.Mudou += DuranteGravacao;
+        try
+        {
+            Notificar(0x80040154);
+            Notificar(0x8000FFFF);
+            var limite = Environment.TickCount64 + 8000;
+            while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < limite) await Task.Delay(30);
+        }
+        finally { s.Mudou -= DuranteGravacao; }
+        if (falha is not null || gravacoes != 1 || s.Estado != EstadoGravacao.Salvo || s.TemAlteracoesNaoGravadas || R.AvisoMensagem.IsOpen || !TemFoco(linha.Caixa))
+            throw new InvalidOperationException($"Recuperação do protocolo, {gravacoes} gravação(ões), {s.Estado}, foco {TemFoco(linha.Caixa)}. {falha}");
+        AvisarErroInesperado(Nativa(0x8000FFFF));
+        if (R.AvisoMensagem.IsOpen || ultimoErroInesperado != default)
+            throw new InvalidOperationException("O evento nativo repetido virou erro com o campo já salvo.");
+        linha.Caixa.Text = "Rascunho";
+        AvisarErroInesperado(Nativa(0x80040154));
+        if (!R.AvisoMensagem.IsOpen || pendentes.Texto("protocolo") != "Rascunho" || s.TemAlteracoesNaoGravadas)
+            throw new InvalidOperationException("Falha durante edição pendente ocultada ou rascunho aplicado sem validar.");
+        linha.Caixa.Text = data;
+        R.AvisoMensagem.IsOpen = false;
+        ultimoErroInesperado = default;
+
+        const string apoio = "quadros/1/apoio";
+        var extra = caixasDosQuadros[apoio];
+        if (extra.Text != "" || !extra.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Apoio do quadro reaberto.");
+        extra.Text = "Fonte de teste";
+        await ValidarLinhaDaCapaAsync("quadros/1");
+        AvisarErroInesperado(Nativa(0x80004005));
         if (!R.AvisoMensagem.IsOpen || !R.AvisoMensagem.Message.Contains("histórico", StringComparison.OrdinalIgnoreCase) ||
             !R.AvisoMensagem.Message.Contains("gravação", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("O aviso não distingue a edição registrada da gravação no arquivo.");
         R.AvisoMensagem.IsOpen = false;
         ultimoErroInesperado = default;
-        var limite = Environment.TickCount64 + 8000;
-        while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < limite) await Task.Delay(30);
-        if (s.Estado != EstadoGravacao.Salvo || s.TemAlteracoesNaoGravadas)
-            throw new InvalidOperationException("A falha nativa não antecipou a gravação da edição validada.");
+        var primeira = Environment.TickCount64 + 8000;
+        while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < primeira) await Task.Delay(30);
+        if (s.Estado != EstadoGravacao.Salvo) throw new InvalidOperationException("O aviso não preservou a gravação do quadro.");
+        caixasDosQuadros["quadros/1/destaque"].Text = "Destaque de teste";
+        extra.Text = "";
+        await ValidarLinhaDaCapaAsync("quadros/1");
+        AvisarErroInesperado(Nativa(0x80040154));
+        var fim = Environment.TickCount64 + 8000;
+        while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < fim) await Task.Delay(30);
+        if (s.Estado != EstadoGravacao.Salvo || R.AvisoMensagem.IsOpen || pendentes.Quantidade != 0 || !TemFoco(extra))
+            throw new InvalidOperationException("O apoio apagado não foi recuperado.");
         if (!await FecharSessaoAsync() || !await AbrirPacoteAsync(pacote) ||
+            TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, apoio) != "" ||
+            TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "quadros/1/destaque") != "Destaque de teste" ||
             TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "protocolo") != data || ultimoErroInesperado != default)
             throw new InvalidOperationException("A data validada não foi preservada após a reabertura.");
     }

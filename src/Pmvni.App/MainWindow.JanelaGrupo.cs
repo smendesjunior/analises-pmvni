@@ -38,6 +38,7 @@ public sealed partial class MainWindow
 
     void EncerrarInteracaoDaJanela()
     {
+        avisoDeCampoRecusado = null;
         versaoJanelaGrupo++;
         CancelarIaDaJanela();
         foreach (var campo in camposNoPainel.Values) campo.Linha.FecharPedidoIa();
@@ -211,14 +212,21 @@ public sealed partial class MainWindow
         return true;
     }
 
+    // Dois comandos de fechamento não devem deixar uma segunda pergunta na fila do ContentDialog.
+    bool perguntandoPendencias;
+
     // Uma resposta da IA pode alterar as caixas enquanto a pergunta está aberta.
     async Task<RespostaFechamento> PerguntarPendenciasDoGrupoAsync()
     {
+        if (perguntandoPendencias) return RespostaFechamento.Voltar;
         var versao = versaoJanelaGrupo;
         var origem = sessao;
         var textos = pendentes.Todas();
         var ilegiveis = pendentes.Ilegiveis();
-        var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
+        RespostaFechamento resposta;
+        perguntandoPendencias = true;
+        try { resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade); }
+        finally { perguntandoPendencias = false; }
         if (resposta == RespostaFechamento.Voltar || versao != versaoJanelaGrupo || !ReferenceEquals(sessao, origem))
             return RespostaFechamento.Voltar;
         if (!textos.SequenceEqual(pendentes.Todas()) || !ilegiveis.SequenceEqual(pendentes.Ilegiveis()))
@@ -248,7 +256,7 @@ public sealed partial class MainWindow
         // A escolha de veredito entra depois dos valores (o recálculo do valor respeita o veredito manual já dado).
         var todas = pendentes.Todas().OrderBy(t => OrdemDaPendencia(t.Campo)).ToList();
         if (resposta == RespostaFechamento.Descartar) DescartarPendenciasDoGrupo(todas);
-        var recusada = false;
+        string? recusada = null;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
             {
@@ -265,13 +273,35 @@ public sealed partial class MainWindow
                 if (versao != versaoJanelaGrupo) return false;
                 if (!ValidacaoDaJanela.LimparPendencia(ValidacaoDaJanela.Decidir(aplicou, ultimosErros.Count > 0)))
                 {
-                    recusada = true;
+                    recusada ??= campo;
                     if (ultimosErros.Count == 0) MostrarMensagem(InfoBarSeverity.Warning, ValidacaoDaJanela.TituloDoAviso, ValidacaoDaJanela.Aviso(Editavel ? null : MotivoRevisaoIndisponivel()));
                 }
                 else FinalizarPendenciaDoGrupo(campo, texto);
             }
         AtualizarPropriedades();
-        return !recusada && pendentes.Quantidade == 0;
+        if (recusada is not null) VoltarAoCampoRecusado(recusada);
+        return recusada is null && pendentes.Quantidade == 0;
+    }
+
+    string? avisoDeCampoRecusado;
+
+    // Um quadro pode ter sido recolhido depois da digitação. Revele a caixa sem substituir o rascunho.
+    void VoltarAoCampoRecusado(string campo)
+    {
+        if (!JanelaGrupoAberta || !pendentes.Pendente(campo) || CaixaDaJanela(campo) is not { } caixa) return;
+        if (R.AvisoMensagem is { IsOpen: true, Severity: InfoBarSeverity.Warning, Title: "A alteração não foi aplicada" })
+            avisoDeCampoRecusado = R.AvisoMensagem.Message;
+        if (grupoNaJanela == Capa && LinhaDoCampoDaCapa(campo) is { } linha &&
+            R.PropCapa.Children.OfType<Expander>().FirstOrDefault(e => Equals(e.Tag, linha)) is { } quadro)
+            quadro.IsExpanded = true;
+        var versao = versaoJanelaGrupo;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (fechada || !JanelaGrupoAberta || versao != versaoJanelaGrupo || !pendentes.Pendente(campo) ||
+                CaixaDaJanela(campo) != caixa || !caixa.IsLoaded || !caixa.IsEnabled) return;
+            caixa.Focus(FocusState.Programmatic);
+            caixa.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        });
     }
 
     /// <summary>O fim de uma validação de caixa (6.1.0): a pendência sai só se a edição entrou; recusada, o aviso já está na tela; não
@@ -390,6 +420,7 @@ public sealed partial class MainWindow
                 recusa ??= new RecusaDeEdicao(grupo, campo, texto, string.Join(" ", erros.Distinct().Take(3)));
             }
         AtualizarPropriedades();
+        if (recusa is not null) VoltarAoCampoRecusado(recusa.Campo);
         if (pendentes.Ilegiveis().Count > 0 || pendentes.Todas().Except(todas).Any())
         {
             VoltouNasPendencias = true;
@@ -896,6 +927,12 @@ public sealed partial class MainWindow
     void AtualizarRodapeDaJanela()
     {
         var n = pendentes.Quantidade;
+        if (n == 0 && avisoDeCampoRecusado is { } avisoResolvido)
+        {
+            if (R.AvisoMensagem is { Severity: InfoBarSeverity.Warning, Title: "A alteração não foi aplicada" } &&
+                R.AvisoMensagem.Message == avisoResolvido) R.AvisoMensagem.IsOpen = false;
+            avisoDeCampoRecusado = null;
+        }
         // Sem pendências, um veredito mudado à mão fica dito no rodapé ("Divergência aceita manualmente").
         var aviso = n == 0 ? avisoDoRodape : null;
         // Só a versão do mapa espera o ✓: o rodapé diz qual ("Versão 2 ainda não validada").

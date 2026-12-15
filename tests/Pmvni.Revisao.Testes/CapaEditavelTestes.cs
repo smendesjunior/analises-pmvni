@@ -76,6 +76,41 @@ public class CapaEditavelTestes
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData(" \t\r\n ")]
+    public void apagar_o_apoio_do_quadro_preserva_o_vazio_ao_refazer_e_reabrir(string entrada)
+    {
+        const string campo = "quadros/1/apoio";
+        var c = Importar();
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        var original = TabelasRevisao.TextoOriginal(s.Projeto, Capa, campo);
+        Assert.False(string.IsNullOrEmpty(original));
+        s.Aplicar(new DefinirCampo(Capa, campo, entrada));
+        Assert.Equal("", TabelasRevisao.TextoEfetivo(s.Projeto, Capa, campo));
+        s.Desfazer();
+        Assert.Equal(original, TabelasRevisao.TextoEfetivo(s.Projeto, Capa, campo));
+        s.Refazer();
+        var reaberto = ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto));
+        Assert.Equal(original, TabelasRevisao.TextoOriginal(reaberto, Capa, campo));
+        Assert.Equal("", TabelasRevisao.TextoEfetivo(reaberto, Capa, campo));
+        Assert.Equal("", TabelasRevisao.No(CapaGerada(reaberto), campo)!.GetValue<string>());
+        using var pasta = Ambiente.PastaDeTeste("capa-apoio");
+        c.ExtrairAssets(pasta);
+        Assert.DoesNotContain(original, Renderizar(reaberto, pasta).Html);
+    }
+
+    [Theory]
+    [InlineData("quadros/1/titulo")]
+    [InlineData("quadros/1/destaque")]
+    [InlineData("quadros/1/cor")]
+    [InlineData("processo")]
+    public void campos_obrigatorios_da_capa_seguem_recusando_texto_vazio(string campo)
+    {
+        var s = Sessao();
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(Capa, campo, "  ")));
+    }
+
+    [Theory]
     [InlineData("r")]
     [InlineData("verde")]
     [InlineData("G")]

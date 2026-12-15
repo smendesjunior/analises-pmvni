@@ -928,7 +928,10 @@ internal static class MotorLinhas
         if (!TabelasRevisao.Caminhos(original).Contains(d.Campo))
             throw new ComandoRecusadoException("Este texto da tabela não pode ser editado (" + d.Campo + ").");
         var texto = TextoEditado.Normalizar(d.Texto ?? "");
-        if (texto.Length == 0) throw new ComandoRecusadoException(TabelasRevisao.NomeDoCampo(d.Campo) + ": o texto não pode ficar vazio.");
+        // Nos quadros da capa, apagar o apoio é uma revisão. Restaurar o original é um comando separado.
+        var apoioDaCapa = d.Item == TabelasRevisao.ProtocoloCapa && d.Campo.EndsWith("/apoio", StringComparison.Ordinal);
+        if (texto.Length == 0 && !apoioDaCapa)
+            throw new ComandoRecusadoException(TabelasRevisao.NomeDoCampo(d.Campo) + ": o texto não pode ficar vazio.");
         if (d.Item == TabelasRevisao.ProtocoloCapa && TabelasRevisao.RecusaDaCapa(p, d.Campo, texto) is { } recusa) throw new ComandoRecusadoException(recusa);
         var antes = TabelasRevisao.TextoEfetivo(p, d.Item, d.Campo);
         if (antes == texto) return null;

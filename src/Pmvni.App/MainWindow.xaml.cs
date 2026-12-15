@@ -2139,18 +2139,20 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// Avisos repetidos em menos de 5 s não se empilham.</summary>
     internal void AvisarErroInesperado(Exception? erro)
     {
-        if (fechada || (DateTime.UtcNow - ultimoErroInesperado).TotalSeconds < 5) return;
-        ultimoErroInesperado = DateTime.UtcNow;
+        if (fechada) return;
         try
         {
-            if (ContextoDaEdicao() is { } edicao && JanelaGrupoAberta && sessao is { } aberta)
+            var contexto = ContextoDaEdicao();
+            if (erro is System.Runtime.InteropServices.COMException { StackTrace: null or "" } nativa &&
+                contexto is { Aplicando: false, EdicaoPendente: false, PreviaDesatualizada: false } &&
+                JanelaGrupoAberta && sessao is { } atual && RecuperarCampoValidado(atual, nativa.HResult)) return;
+            if ((DateTime.UtcNow - ultimoErroInesperado).TotalSeconds < 5) return;
+            ultimoErroInesperado = DateTime.UtcNow;
+            if (contexto is { } edicao && JanelaGrupoAberta && sessao is { } aberta)
             {
                 // Um erro genérico nunca deve substituir as instruções para recuperar uma gravação que falhou.
                 if (ReferenceEquals(falhaSalvamentoNotificada, aberta) && R.AvisoMensagem.IsOpen &&
                     R.AvisoMensagem.Severity == InfoBarSeverity.Error) return;
-                if (erro is System.Runtime.InteropServices.COMException { StackTrace: null or "" } &&
-                    edicao is { Aplicando: false, EdicaoPendente: false, PreviaDesatualizada: false, Gravacao: EstadoGravacao.NaoSalvo })
-                    AnteciparGravacaoDoCampo(aberta);
                 // O evento nativo pode chegar depois da validação. O histórico e o arquivo têm estados distintos.
                 var mensagem = edicao switch
                 {

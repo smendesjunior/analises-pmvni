@@ -233,6 +233,8 @@ public static class Conferencia
                     {
                         objeto.TryGetValue(campo, out var valor);
                         if (local.Length == 0 && campo == "conclusao" && !PythonTexto.Verdadeiro(valor)) continue;
+                        // O modelo lê q.apoio mesmo quando o editor limpa a linha. A chave continua sendo de texto.
+                        if (caminho == "capa.quadros" && campo == "apoio" && valor is string apoio && string.IsNullOrWhiteSpace(apoio)) continue;
                         if (!TextoPreenchido(valor))
                             erros.Add("Campo de publicação sem conteúdo: " + (local.Length == 0 ? campo : local + "." + campo));
                     }

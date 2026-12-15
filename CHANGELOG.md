@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.9
+
+- O campo Apoio dos quadros da capa passa a ser opcional. Você pode limpar o texto, confirmar, salvar e gerar o PDF sem preencher essa linha.
+- A janela de edição faz uma única pergunta ao fechar. Se faltar um texto obrigatório, o quadro se abre no campo que precisa de correção e mantém o rascunho.
+- Depois de validar um campo, o Editor confere o texto e a prévia ao receber certos avisos do Windows e antecipa a gravação. Falhas de gravação e conflitos continuam visíveis.
+
 ## 7.1.8
 
 - Em Quadros da capa, clique em Confere (verde) ou A conferir (amarelo) para confirmar a situação. A mudança entra no histórico sem aplicar os textos ainda em edição.
