@@ -246,7 +246,9 @@ public sealed partial class MainWindow
         else if (aberta.Estado != EstadoGravacao.Salvando && (aberta.Estado != EstadoGravacao.Salvo || aberta.TemAlteracoesNaoGravadas))
             return false;
 
-        if (unchecked((uint)codigo) is not (0x80040154 or 0x8000FFFF) || amostrandoCores || ocupado ||
+        // A captura das cores do acrílico pode terminar após a validação. Ela só atualiza a imagem
+        // de fundo e trata os próprios erros. Confira o campo e os dados da prévia mesmo durante a captura.
+        if (unchecked((uint)codigo) is not (0x80040154 or 0x8000FFFF) || ocupado ||
             ultimosErros.Count != 0 || aberta.Atual is not { } previa) return false;
         try
         {

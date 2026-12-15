@@ -62,6 +62,136 @@ internal static class EstiloPaginasDoCorreio
                 new janela.MutationObserver(alinhar).observe(doc.documentElement,
                   { attributes: true, attributeFilter: ["data-pmvni-gloda"] });
                 alinhar();
+
+                // O menu da Entrada opera sobre gDBView. Na pesquisa essa seleção
+                // pode pertencer a outra aba. Usar o cabeçalho real do resultado.
+                janela.addEventListener("contextmenu", evento => {
+                  const linha = evento.target.closest?.("facet-result-message.message");
+                  if (!linha || evento.defaultPrevented) return;
+                  const principal = janela.FacetContext?.rootWin;
+                  const raiz = principal?.document;
+                  const paineis = raiz?.getElementById("mainPopupSet");
+                  if (!paineis) return;
+                  const mensagem = linha.message;
+                  const cab = mensagem?.folderMessage;
+                  if (!cab?.folder) return;
+                  const pasta = cab.folder;
+                  const uri = pasta.URI, chave = cab.messageKey, id = cab.messageId;
+                  const xul = tipo => raiz.createXULElement(tipo);
+                  const anterior = raiz.getElementById("pm-pesquisa-menu");
+                  anterior?.hidePopup();
+                  const menu = xul("menupopup");
+                  menu.id = "pm-pesquisa-menu";
+                  menu.setAttribute("aria-label", "Ações da mensagem");
+                  const separar = pai => pai.append(xul("menuseparator"));
+                  function opcao(pai, acao, nome, executar) {
+                    const item = xul("menuitem");
+                    item.setAttribute("data-acao", acao);
+                    item.setAttribute("label", nome);
+                    item.addEventListener("command", async () => {
+                      try {
+                        // O filtro, a pasta e até a chave da mensagem podem mudar
+                        // enquanto o menu está aberto. Nunca usar outra seleção.
+                        const atual = mensagem.folderMessage;
+                        if (!linha.isConnected || linha.message !== mensagem ||
+                            atual?.folder?.URI !== uri || atual.messageKey !== chave ||
+                            atual.messageId !== id) return;
+                        await executar(atual);
+                      } catch (erro) {
+                        Cu.reportError(erro);
+                        Services.prompt.alert(principal, "Pesquisa de e-mail",
+                          "Não foi possível concluir a ação. Atualize a pesquisa e confira a mensagem na pasta de origem.");
+                      }
+                    });
+                    pai.append(item);
+                    return item;
+                  }
+                  opcao(menu, "abrir", "Abrir em nova aba", h => principal.OpenMessageInNewTab(h, { background: false }));
+                  opcao(menu, "conversa", "Abrir conversa", () => janela.FacetContext.showConversationInTab(linha, false));
+                  opcao(menu, "pasta", "Mostrar na pasta de origem", h => principal.MsgDisplayMessageInFolderTab(h));
+                  separar(menu);
+                  function compor(acao, nome, tipo) {
+                    opcao(menu, acao, nome, h => principal.ComposeMessage(Ci.nsIMsgCompType[tipo],
+                      Ci.nsIMsgCompFormat.Default, h.folder, [h.folder.getUriForMsg(h)]));
+                  }
+                  compor("responder", "Responder", "ReplyToSender");
+                  compor("todos", "Responder a todos", "ReplyAll");
+                  compor("encaminhar", "Encaminhar", "ForwardInline");
+                  separar(menu);
+                  const ler = !cab.isRead;
+                  opcao(menu, "leitura", ler ? "Marcar como lida" : "Marcar como não lida", h => {
+                    h.folder.markMessagesRead([h], ler);
+                    if (ler) linha.removeAttribute("unread");
+                    else linha.setAttribute("unread", "true");
+                  });
+                  const estrela = !cab.isFlagged;
+                  opcao(menu, "estrela", estrela ? "Adicionar estrela" : "Remover estrela", h => {
+                    h.folder.markMessagesFlagged([h], estrela);
+                    if (estrela) linha.star.setAttribute("starred", "true");
+                    else linha.star.removeAttribute("starred");
+                  });
+
+                  // Gloda não redesenha a linha ao alterar as etiquetas. Atualizar
+                  // só os marcadores, preservando os realces e os anexos da busca.
+                  const chaves = h => new Set(h.getStringProperty("keywords").split(" "));
+                  const servico = janela.MailServices.tags;
+                  const aplicadas = chaves(cab);
+                  const etiquetas = servico.getAllTags().filter(t =>
+                    aplicadas.has(t.key) || !t.ordinal?.includes("~AUTOTAG"));
+                  function mostrarEtiquetas(h) {
+                    const ativas = chaves(h);
+                    linha.tags.replaceChildren();
+                    for (const t of servico.getAllTags()) {
+                      if (!ativas.has(t.key)) continue;
+                      const selo = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+                      selo.className = "message-tag";
+                      selo.textContent = t.tag;
+                      if (t.color) selo.style.backgroundColor = t.color;
+                      linha.tags.append(selo);
+                    }
+                  }
+                  if (etiquetas.length) {
+                    const grupo = xul("menu"), lista = xul("menupopup");
+                    grupo.setAttribute("label", "Aplicar etiqueta");
+                    grupo.setAttribute("data-acao", "etiquetas");
+                    lista.id = "pm-pesquisa-etiquetas";
+                    grupo.append(lista);
+                    menu.append(grupo);
+                    for (const t of etiquetas) {
+                      const retirar = aplicadas.has(t.key);
+                      const item = opcao(lista, "etiqueta", t.tag, h => {
+                        if (retirar) h.folder.removeKeywordsFromMessages([h], t.key);
+                        else h.folder.addKeywordsToMessages([h], t.key);
+                        mostrarEtiquetas(h);
+                      });
+                      item.setAttribute("type", "checkbox");
+                      item.setAttribute("value", t.key);
+                      if (retirar) item.setAttribute("checked", "true");
+                      if (t.color) item.style.color = t.color;
+                    }
+                    const remover = etiquetas.filter(t => aplicadas.has(t.key)).map(t => t.key);
+                    if (remover.length) {
+                      separar(lista);
+                      opcao(lista, "limpar", "Remover todas as etiquetas", h => {
+                        h.folder.removeKeywordsFromMessages([h], remover.join(" "));
+                        mostrarEtiquetas(h);
+                      });
+                    }
+                  }
+                  const fechar = () => menu.hidePopup();
+                  menu.addEventListener("popuphidden", e => {
+                    if (e.target !== menu) return;
+                    janela.removeEventListener("pagehide", fechar);
+                    linha.removeAttribute("data-pm-menu");
+                    menu.remove();
+                  });
+                  paineis.append(menu);
+                  janela.addEventListener("pagehide", fechar, { once: true });
+                  linha.setAttribute("data-pm-menu", "true");
+                  evento.preventDefault();
+                  evento.stopPropagation();
+                  menu.openPopupAtScreen(evento.screenX, evento.screenY, true);
+                }, true);
               }, { once: true });
             }, "document-element-inserted");
         """;
@@ -287,7 +417,7 @@ internal static class EstiloPaginasDoCorreio
               color: var(--fc-tag-ink) !important;
               border-inline-start-color: transparent !important;
             }
-            :is(#mailContext-tagpopup, #hdrTagDropdown, #toolbarTagPopup, #tagMenu-tagpopup, #button-tagpopup)
+            :is(#mailContext-tagpopup, #hdrTagDropdown, #toolbarTagPopup, #tagMenu-tagpopup, #button-tagpopup, #pm-pesquisa-etiquetas)
               > menuitem[type="checkbox"][value][style*="color"],
             .fc-project-popup menuitem[style*="--fc-tag-ink"] {
               background-color: color-mix(in srgb, currentColor 20%, var(--pm-papel-etiqueta)) !important;
@@ -338,6 +468,11 @@ internal static class EstiloPaginasDoCorreio
               row-gap: 0 !important;
               padding-block: 10px !important;
               cursor: pointer;
+            }
+            & facet-result-message.message[data-pm-menu] {
+              background: var(--gs-tint) !important;
+              outline: 1px solid var(--gs-accent) !important;
+              outline-offset: -1px;
             }
             & .message .message-subject-group { display: contents !important; }
             & .message-author {

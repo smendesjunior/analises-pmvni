@@ -12,7 +12,18 @@ internal static class PainelPrancha
         Margin = new Thickness(6, 6, 6, 6), Height = 20, VerticalAlignment = VerticalAlignment.Center,
     };
 
-    internal static Border FaixaDaJanela(string titulo, string glifo, FrameworkElement comandos,
+    static Grid ComSombraSuperior(Border faixa)
+    {
+        var m = faixa.Margin;
+        var sombra = new Border
+        {
+            Style = (Style)Application.Current.Resources["PmvniSombraTopoFaixa"],
+            Margin = new Thickness(m.Left + 4, m.Top - 4, m.Right + 4, 0)
+        };
+        return new Grid { Children = { sombra, faixa } };
+    }
+
+    internal static Grid FaixaDaJanela(string titulo, string glifo, FrameworkElement comandos,
         FrameworkElement? abas = null, FrameworkElement? estado = null)
     {
         var estilos = Application.Current.Resources;
@@ -37,12 +48,12 @@ internal static class PainelPrancha
             topo.Children.Add(estado);
         }
         var corpo = new Border { Style = (Style)estilos["PmvniPainelComandosFaixa"], Child = comandos };
-        return new Border
+        return ComSombraSuperior(new Border
         {
             Style = (Style)estilos["PmvniAjusteGrupo"], Margin = new Thickness(12, 8, 12, 0),
             BorderThickness = new Thickness(1, 0, 1, 1),
             Child = new StackPanel { Children = { topo, corpo } }
-        };
+        });
     }
 
     internal static void EstilarComandos(CommandBar barra)
@@ -69,15 +80,15 @@ internal static class PainelPrancha
         }
     }
 
-    internal static Border Faixa(CommandBar barra)
+    internal static Grid Faixa(CommandBar barra)
     {
         EstilarComandos(barra);
-        return new Border
+        return ComSombraSuperior(new Border
         {
             Style = (Style)Application.Current.Resources["PmvniAjusteGrupo"],
             Margin = new Thickness(12, 4, 12, 0), Padding = new Thickness(6, 3, 6, 3),
             CornerRadius = new CornerRadius(8), Child = barra,
-        };
+        });
     }
 
     internal static Grid Cartao()

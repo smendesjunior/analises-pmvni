@@ -33,6 +33,14 @@ public class PadraoInterfaceTestes
     }
 
     [Fact]
+    public void acrilico_da_janela_do_grupo_preserva_as_margens_transparentes_da_folha()
+    {
+        var janela = File.ReadAllText(Path.Combine(Fonte, "MainWindow.JanelaGrupo.cs"));
+        // A margem do WebView2 é transparente. Uma cópia JPEG troca o Mica por preto sob o acrílico.
+        Assert.Matches(@"CapturePreviewAsync\(\s*[\w.]*CoreWebView2CapturePreviewImageFormat\.Png\s*,", janela);
+    }
+
+    [Fact]
     public void menus_e_botoes_usam_movimento_comum_sem_substituir_os_modelos_nativos()
     {
         var estilos = XDocument.Load(Path.Combine(Fonte, "Estilos.xaml")).Root!.Elements()

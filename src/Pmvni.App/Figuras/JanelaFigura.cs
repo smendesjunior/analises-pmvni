@@ -392,7 +392,7 @@ internal sealed partial class JanelaFigura : Window
 
     static void AutomationNome(FrameworkElement e, string nome) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e, nome);
 
-    Border MontarFaixa(CommandBar barra, Button concluir)
+    Grid MontarFaixa(CommandBar barra, Button concluir)
     {
         var abas = new SelectorBar { Padding = new Thickness(0), MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
         var marcar = new SelectorBarItem { Text = "Marcações" };

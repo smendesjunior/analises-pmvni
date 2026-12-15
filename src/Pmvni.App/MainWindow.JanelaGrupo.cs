@@ -509,7 +509,8 @@ public sealed partial class MainWindow
         try
         {
             using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Jpeg, fluxo);
+            // Preservar o alfa do Mica nos vãos e nas margens da folha. Em JPEG esses pixels viram preto sob o acrílico.
+            await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, fluxo);
             fluxo.Seek(0);
             var cores = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
             {

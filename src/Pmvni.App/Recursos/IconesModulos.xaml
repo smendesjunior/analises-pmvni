@@ -8,6 +8,11 @@
        O tamanho vem de quem usa (Viewbox sem tamanho): 28 x 28 no trilho, 48 x 48 nas telas vazias. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <LinearGradientBrush x:Key="PmvniGradienteTopoFaixa" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#00000000"/>
+        <GradientStop Offset="0.5" Color="#06000000"/>
+        <GradientStop Offset="1" Color="#16000000"/>
+      </LinearGradientBrush>
       <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
       <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FAFAFB" TintOpacity="0.15" TintLuminosityOpacity="0.56" FallbackColor="#F7F7F8"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
@@ -147,6 +152,11 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <LinearGradientBrush x:Key="PmvniGradienteTopoFaixa" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#00000000"/>
+        <GradientStop Offset="0.5" Color="#12000000"/>
+        <GradientStop Offset="1" Color="#40000000"/>
+      </LinearGradientBrush>
       <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#202124" TintOpacity="0.28" TintLuminosityOpacity="0.77" FallbackColor="#292A2C"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
@@ -284,6 +294,11 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
+      <!-- Em alto contraste, apenas uma linha de 1 DIP na cor de texto do sistema. -->
+      <LinearGradientBrush x:Key="PmvniGradienteTopoFaixa" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0.75" Color="Transparent"/>
+        <GradientStop Offset="0.75" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      </LinearGradientBrush>
       <SolidColorBrush x:Key="PmvniAcrilicoFlutuante" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="{ThemeResource SystemColorWindowTextColor}"/>

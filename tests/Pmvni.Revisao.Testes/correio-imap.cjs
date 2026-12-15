@@ -23,7 +23,8 @@ function simularEstilo(modo, incorporado) {
             "@mozilla.org/process/environment;1": { getService: () => ({ get: nome => ambiente[nome] }) },
             "@mozilla.org/content/style-sheet-service;1": { getService: () => registro }
         },
-        Ci: { nsMsgFolderFlags: { Inbox: 4096 } }, Cu: { reportError: erro => { throw erro; } },
+        Ci: { nsMsgFolderFlags: { Inbox: 4096 }, nsIMsgCompType: { ReplyToSender: 1, ReplyAll: 2, ForwardInline: 3 },
+            nsIMsgCompFormat: { Default: 0 } }, Cu: { reportError: erro => { throw erro; } },
         ChromeUtils: { importESModule(id) {
             if (!id.endsWith("/Timer.sys.mjs")) throw new Error("Módulo indisponível no teste");
             return { setTimeout: fn => temporizadores.push(fn) };
@@ -79,6 +80,8 @@ function simularEstilo(modo, incorporado) {
     assert.match(css, /\.menu-text, \.menu-icon, \.menu-accel, \.menu-highlightable-text\)[^}]*color: var\(--pm-nome-etiqueta\)/);
     assert.match(css, /\.fc-tag, #expandedtagsBox \.tag, \.message-tags \.message-tag\)[^}]*background-image:/);
     assert.ok(css.includes(".pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled {"));
+    assert.match(css, /#fc-mail-commands, #fc-reader-ribbon[^{]*\{[^}]*box-shadow: 0 -/);
+    assert.match(css, /--pm-sombra-faixa: 0 -/);
     assert.ok(css.includes('[id="dialog.progress"]::-moz-progress-bar'));
     testarJanelasDeComposicao(css);
     assert.match(css, /prefers-reduced-motion: reduce/);
@@ -166,7 +169,7 @@ function testarColunasDaPesquisa(observadores, incorporado) {
     const doc = {
         documentURI: "chrome://messenger/content/glodaFacetView.xhtml", defaultView: janela,
         documentElement: {}, querySelector: css => css === ".pmvni-search-columns" ? colunas : null,
-        createElementNS: () => ({})
+        createElementNS: () => ({style: {}})
     };
     for (const observar of observadores) observar(doc);
     janela.dispatchEvent(new Event("load"));
@@ -179,6 +182,97 @@ function testarColunasDaPesquisa(observadores, incorporado) {
     assert.deepEqual(colunas.children.map(c => c.textContent), incorporado
         ? ["Remetente", "Responsável / etiqueta", "Assunto / mensagem", "Recebido"]
         : ["De", "Assunto", "Recebido"]);
+    testarMenuDaPesquisa(janela, incorporado);
+}
+
+function testarMenuDaPesquisa(janela, incorporado) {
+    class Elemento extends EventTarget {
+        children = [];
+        style = {};
+        setAttribute(k, v) { this[k] = String(v); }
+        removeAttribute(k) { delete this[k]; }
+        append(...filhos) { this.children.push(...filhos); }
+        replaceChildren(...filhos) { this.children = filhos; }
+        openPopupAtScreen(x, y) { this.ponto = [x, y]; }
+        remove() { menu = null; }
+        buscar(acao) {
+            if (this["data-acao"] === acao) return this;
+            for (const filho of this.children) {
+                const item = filho.buscar(acao);
+                if (item) return item;
+            }
+        }
+    }
+    let menu, aberta;
+    const composicoes = [];
+    const raiz = {
+        document: {
+            getElementById: id => id === "mainPopupSet" ? {append(el) {menu = el;}} : menu,
+            createXULElement: () => new Elemento()
+        },
+        OpenMessageInNewTab(hdr) { aberta = hdr; },
+        MsgDisplayMessageInFolderTab(hdr) { aberta = hdr; },
+        ComposeMessage(tipo, formato, pasta, [uri]) { composicoes.push([tipo, formato, pasta.URI, uri]); }
+    };
+    janela.FacetContext = {rootWin: raiz};
+    janela.MailServices = {tags: {getAllTags: () => [{key: "setor", tag: "Equipe", color: "#e00"}]}};
+    const pasta = {
+        URI: "imap://exemplo.invalid/INBOX",
+        getUriForMsg(h) { return this.URI + "#" + h.messageKey; },
+        markMessagesRead([h], valor) { h.isRead = valor; },
+        markMessagesFlagged([h], valor) { h.isFlagged = valor; },
+        addKeywordsToMessages([h], k) { h.chaves.add(k); },
+        removeKeywordsFromMessages([h], k) { h.chaves.delete(k); }
+    };
+    function resultado(messageKey) {
+        const hdr = {folder: pasta, messageKey, messageId: String(messageKey), isRead: false,
+            chaves: new Set(["$NotJunk"]), getStringProperty() { return [...this.chaves].join(" "); }};
+        return Object.assign(new Elemento(), {isConnected: true, tags: new Elemento(), star: new Elemento(),
+            message: {folderMessage: hdr, subject: "Mesmo assunto"}});
+    }
+    const a = resultado(1), b = resultado(2);
+    function clicar(linha) {
+        const ev = new Event("contextmenu", {cancelable: true});
+        Object.defineProperty(ev, "target", {value: {closest: css => css.includes("facet-result-message") && linha}});
+        janela.dispatchEvent(Object.assign(ev, {screenX: 45, screenY: 88}));
+        return ev.defaultPrevented;
+    }
+    assert.equal(clicar(null), false, "o menu de edição do campo de pesquisa continua intacto");
+    assert.equal(clicar(b), incorporado, "clique direito em resultado da pesquisa");
+    if (!incorporado) return assert.equal(menu, undefined);
+    assert.deepEqual(menu.ponto, [45, 88]);
+    const acionar = acao => menu.buscar(acao).dispatchEvent(new Event("command"));
+    acionar("leitura");
+    assert.equal(b.message.folderMessage.isRead, true);
+    assert.equal(a.message.folderMessage.isRead, false);
+    menu.dispatchEvent(new Event("popuphidden"));
+    assert.equal(menu, null);
+    clicar(a);
+    acionar("abrir");
+    assert.equal(aberta, a.message.folderMessage);
+    menu.dispatchEvent(new Event("popuphidden"));
+    for (const acao of ["responder", "todos", "encaminhar", "pasta", "estrela", "etiqueta"]) {
+        clicar(b);
+        acionar(acao);
+        menu.dispatchEvent(new Event("popuphidden"));
+    }
+    assert.deepEqual(composicoes, [1, 2, 3].map(tipo => [tipo, 0, pasta.URI, pasta.URI + "#2"]));
+    assert.equal(aberta, b.message.folderMessage);
+    assert.equal(b.star.starred, "true");
+    assert.equal(b.tags.children[0].textContent, "Equipe");
+    assert.equal(a.tags.children.length, 0);
+    clicar(b);
+    assert.equal(menu.buscar("etiqueta").checked, "true");
+    acionar("limpar");
+    assert.deepEqual([...b.message.folderMessage.chaves], ["$NotJunk"], "preserva marcadores IMAP");
+    assert.equal(b.tags.children.length, 0);
+    menu.dispatchEvent(new Event("popuphidden"));
+    clicar(b);
+    const original = b.message.folderMessage;
+    b.message.folderMessage = a.message.folderMessage;
+    acionar("leitura");
+    assert.equal(a.message.folderMessage.isRead, false, "a linha mudou enquanto o menu estava aberto");
+    assert.equal(original.isRead, true);
 }
 
 // Facetas e resultados em lista usam o mesmo type glodaSearch. O botão permanece

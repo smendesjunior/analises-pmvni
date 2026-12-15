@@ -5,6 +5,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 7.1.10
 
 - A pesquisa do E-mail ganhou a aparência da caixa de entrada. A barra de abas e o botão Entrada ficam disponíveis também nos resultados. O Correio deixa de perguntar se deve ser o aplicativo padrão do Windows.
+- Clique com o botão direito em um resultado para abrir a mensagem, ver a conversa, localizar a pasta, responder, encaminhar, marcar a leitura, adicionar uma estrela ou aplicar etiquetas.
 - As faixas e as etiquetas dos responsáveis usam tons pastel das cores que você já conhece. Os nomes ficam mais fáceis de ler, inclusive no menu Aplicar etiqueta.
 - Ao escrever, responder ou encaminhar um e-mail, os controles da janela ficam no próprio cabeçalho. A janela tem fundo opaco, cantos arredondados e sombras suaves.
 - O WhatsApp pode avisar assim que chega uma nova mensagem, mesmo quando o número de conversas não lidas continua igual. Com as prévias ativadas, mostra nome, trecho e foto quando disponíveis.
@@ -13,6 +14,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Nas páginas digitalizadas, o Editor reconhece texto em segundo plano. Os resultados marcados como OCR abrem o PDF original para conferência.
 - O Editor volta a conferir a tela após certos avisos do Windows ao navegar por leis ou por um relatório salvo. Problemas de gravação continuam sinalizados.
 - Os avisos de geração e as janelas de processo ganharam acrílico, cantos mais arredondados e sombra suave. As prévias de relatórios e despachos usam fundo Mica e uma sombra mais ampla atrás da folha. O acabamento aparece só na tela.
+- O acrílico da edição do relatório preserva a transparência na margem da folha. Uma sombra leve destaca a borda superior das barras de botões.
 
 ## 7.1.9
 

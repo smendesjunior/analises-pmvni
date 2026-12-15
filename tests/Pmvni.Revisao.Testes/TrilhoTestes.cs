@@ -63,6 +63,38 @@ public class TrilhoTestes
     }
 
     [Fact]
+    public void sombra_superior_das_barras_fica_na_margem_sem_cobrir_os_comandos()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var estilo = XDocument.Load(Path.Combine(app, "Estilos.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Key") == "PmvniSombraTopoFaixa");
+        string Valor(string nome) => estilo.Elements().Single(e => (string?)e.Attribute("Property") == nome).Attribute("Value")!.Value;
+        Assert.Equal("False", Valor("IsHitTestVisible"));
+        Assert.Equal("Top", Valor("VerticalAlignment"));
+        Assert.Equal("{ThemeResource PmvniGradienteTopoFaixa}", Valor("Background"));
+        var altura = int.Parse(Valor("Height"));
+        Assert.InRange(altura, 1, 4);
+        foreach (var arquivo in new[] { "Controles/FaixaDeOpcoes.xaml", "Paginas/PaginaLegislacao.xaml" })
+        {
+            var sombra = XDocument.Load(Path.Combine(app, arquivo)).Descendants()
+                .Single(e => (string?)e.Attribute("Style") == "{StaticResource PmvniSombraTopoFaixa}");
+            static int Topo(XElement e) => int.Parse(e.Attribute("Margin")!.Value.Split(',')[1]);
+            var barra = sombra.ElementsAfterSelf().First();
+            Assert.Contains(barra.Descendants(), e => e.Name.LocalName == "CommandBar");
+            Assert.Equal(Topo(barra), Topo(sombra) + altura);
+        }
+        var temas = Dicionario().Descendants().Where(e => (string?)e.Attribute(X + "Key") == "PmvniGradienteTopoFaixa")
+            .ToDictionary(e => e.Parent!.Attribute(X + "Key")!.Value);
+        foreach (var tema in new[] { "Light", "Dark" })
+        {
+            var cores = temas[tema].Elements().Select(e => e.Attribute("Color")!.Value).ToArray();
+            Assert.Equal("#00000000", cores.First());
+            Assert.InRange(Convert.ToInt32(cores.Last().Substring(1, 2), 16), 1, 64);
+        }
+        Assert.Equal("{ThemeResource SystemColorWindowTextColor}", temas["HighContrast"].Elements().Last().Attribute("Color")!.Value);
+    }
+
+    [Fact]
     public void todos_usam_glifos_no_trilho_e_os_navegadores_dispensam_cabecalho()
     {
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");

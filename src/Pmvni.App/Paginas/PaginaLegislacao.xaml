@@ -182,6 +182,7 @@
     </Grid>
     <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
     <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
+      <Border Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,2,4,0"/>
       <Border Margin="0,6,0,6" Padding="6" CornerRadius="8" BorderThickness="1"
               Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsDynamicOverflowEnabled="True">

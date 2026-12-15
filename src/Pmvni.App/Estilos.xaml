@@ -396,6 +396,14 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
+  <!-- A sombra nativa cai para baixo. O degradê ocupa apenas os 4 DIP da margem logo acima da faixa. -->
+  <Style x:Key="PmvniSombraTopoFaixa" TargetType="Border">
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="VerticalAlignment" Value="Top"/>
+    <Setter Property="Height" Value="4"/>
+    <Setter Property="CornerRadius" Value="4,4,0,0"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniGradienteTopoFaixa}"/>
+  </Style>
   <Style x:Key="PmvniPainelComandosFaixa" TargetType="Border">
     <Setter Property="Padding" Value="8,4"/>
     <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}"/>

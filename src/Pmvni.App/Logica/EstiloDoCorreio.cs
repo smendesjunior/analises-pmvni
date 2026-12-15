@@ -257,6 +257,11 @@ internal static class EstiloDoCorreio
                 white-space: normal !important;
               }
               @media (forced-colors: none) {
+                #fc-mail-commands, #fc-reader-ribbon > [role="tabpanel"] {
+                  box-shadow: 0 -2px 5px light-dark(#0000000d, #00000026),
+                              0 1px 3px light-dark(#0000001f, #0000004d),
+                              0 2px 4px light-dark(#0000000d, #0000001a) !important;
+                }
                 #pm-conversation-thread .pm-conv-head :is(.pm-conv-back, .pm-conv-reply):enabled {
                   background: light-dark(#1e7a46, #8ed4ab) !important;
                   color: light-dark(white, #0c2b1a) !important;
@@ -282,7 +287,8 @@ internal static class EstiloDoCorreio
                 --pm-flutuante: light-dark(#f7f7f8, #292a2c);
                 --pm-faixa: var(--pm-papel);
                 --pm-rodape: var(--pm-flutuante);
-                --pm-sombra-faixa: 0 2px 5px light-dark(#0000000d, #00000026),
+                --pm-sombra-faixa: 0 -2px 5px light-dark(#0000000d, #00000026),
+                                  0 2px 5px light-dark(#0000000d, #00000026),
                                   0 5px 18px light-dark(#0000000d, #00000029);
                 --pm-sombra-folha: 0 1px 4px light-dark(#0000000d, #00000026),
                                   0 8px 28px light-dark(#00000014, #00000033);

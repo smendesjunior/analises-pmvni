@@ -186,26 +186,33 @@ public sealed partial class MainWindow
         // Os cenários anteriores provocam recusas de edição na ficha do mapa.
         if (R.AvisoMensagem.Severity != InfoBarSeverity.Error) R.AvisoMensagem.IsOpen = false;
         string? falha = null;
-        void Notificar(uint codigo)
+        void Notificar(uint codigo, bool duranteAmostragem)
         {
             var estado = s.Estado;
-            AvisarErroInesperado(Nativa(codigo));
-            if (R.AvisoMensagem.IsOpen || ultimoErroInesperado != default)
-                falha ??= $"{codigo:X8} em {estado}, foco {TemFoco(linha.Caixa)}, amostragem {amostrandoCores}, " +
-                    $"erros {ultimosErros.Count}, popups {Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Count}, aviso {R.AvisoMensagem.Title}";
+            // Exercita as duas ordens de conclusão da captura do acrílico, sem depender da velocidade do WebView.
+            var anterior = amostrandoCores;
+            try
+            {
+                amostrandoCores = duranteAmostragem;
+                AvisarErroInesperado(Nativa(codigo));
+                if (R.AvisoMensagem.IsOpen || ultimoErroInesperado != default)
+                    falha ??= $"{codigo:X8} em {estado}, foco {TemFoco(linha.Caixa)}, amostragem {amostrandoCores}, " +
+                        $"erros {ultimosErros.Count}, popups {Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Count}, aviso {R.AvisoMensagem.Title}";
+            }
+            finally { amostrandoCores = anterior; }
         }
         var gravacoes = 0;
         void DuranteGravacao()
         {
             if (s.Estado != EstadoGravacao.Salvando) return;
             gravacoes++;
-            Notificar(0x8000FFFF);
+            Notificar(0x8000FFFF, duranteAmostragem: true);
         }
         s.Mudou += DuranteGravacao;
         try
         {
-            Notificar(0x80040154);
-            Notificar(0x8000FFFF);
+            Notificar(0x80040154, duranteAmostragem: true);
+            Notificar(0x8000FFFF, duranteAmostragem: false);
             var limite = Environment.TickCount64 + 8000;
             while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < limite) await Task.Delay(30);
         }
