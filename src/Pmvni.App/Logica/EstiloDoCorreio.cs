@@ -366,11 +366,11 @@ internal static class EstiloDoCorreio
             }
 
             @-moz-document url("chrome://messenger/content/messengercompose/messengercompose.xhtml") {
-              /* Esta folha já existe quando o Thunderbird cria a janela. Aguardar a faixa sem
-                 bloquear o carregamento, o foco ou a edição. Se o complemento falhar, liberar
-                 a janela ao fim da espera. Não há transição nem intervalo fixo quando pronta. */
+              /* O complemento reordena apenas as barras de ferramentas. Reservar seu espaço
+                 durante a montagem sem apagar a mensagem inteira. A faixa nativa volta se
+                 o complemento falhar. */
               @keyframes pm-aguardar-faixa { from { opacity: 0; } to { opacity: 1; } }
-              :root#msgcomposeWindow:not([data-pm-compose-tab]) > body {
+              :root#msgcomposeWindow:not([data-pm-compose-tab]) :is(#compose-toolbox, #FormatToolbox) {
                 animation: pm-aguardar-faixa 4s step-end !important;
               }
               :root#msgcomposeWindow {

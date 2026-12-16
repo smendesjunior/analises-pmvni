@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         if (sequenciaDeDicas is null) return;
         var proxima = sequenciaDeDicas.Proxima();
         // Janela minimizada ou oculta: a animação não roda (nada é desenhado), então a troca é direta.
-        if (!JanelaDesenhada())
+        if (!JanelaDesenhada() || !Movimento.Permitido)
         {
             MostrarDica(proxima);
             TextoVoceSabia.Opacity = 1;

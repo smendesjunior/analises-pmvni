@@ -1059,7 +1059,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Soltar(() => AtualizarModelosAsync(forcar: false)); // o registro de modelos do kit, lido uma vez por pasta do kit (habilita o Novo despacho)
         if (m == Modulo.Pdf) AtualizarModeloPdf();
         TrilhoModulos.Marcar(m);
-        if (anterior != m) Movimento.Pagina(AreaPaginas);
+        if (anterior != m) Faixa.AnimarTrocaDeModulo();
         TrocarPesquisaDeModulo(anterior, m);
         EntrarNoModuloDePastas(m);
         SincronizarPastas();

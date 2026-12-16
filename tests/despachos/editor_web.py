@@ -55,6 +55,22 @@ class DespachoWeb(unittest.TestCase):
         self.page.close()
         self.assertEqual([], self.erros)
 
+    def test_troca_de_aba_preserva_a_opacidade_e_respeita_movimento_reduzido(self):
+        for reduzir in [False, True]:
+            self.page.emulate_media(reduced_motion="reduce" if reduzir else "no-preference")
+            estado = self.js("""() => {
+                document.querySelector('[data-tab="inicio"]').click();
+                document.querySelector('[data-tab="exibir"]').click();
+                const painel = document.querySelector('.painel.ativa');
+                const animacoes = painel.getAnimations();
+                for (const efeito of animacoes) {
+                    efeito.pause();
+                    efeito.currentTime = 0;
+                }
+                return [getComputedStyle(painel).opacity, animacoes.length];
+            }""")
+            self.assertEqual(["1", 0 if reduzir else 1], estado)
+
     def test_folha_acompanha_a_janela_ate_o_zoom_manual(self):
         for largura in [1076, 742, 567, 915, 320, 1100]:
             with self.subTest(largura=largura):

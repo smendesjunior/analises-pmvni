@@ -406,17 +406,15 @@
     /* ---------- Movimento: abas, botões e menus ---------- */
     @keyframes entraPainel {
       from {
-        opacity: 0;
-        transform: translateX(10px);
+        transform: translateX(5px);
       }
     }
     @keyframes entraMenu {
       from {
-        opacity: 0;
-        transform: translateY(-5px) scale(0.98);
+        transform: translateY(-3px);
       }
     }
-    @media (prefers-reduced-motion: no-preference) {
+    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
       header button,
       header select,
       header input,
@@ -437,16 +435,15 @@
       .popup button:not(:disabled):active,
       footer button:not(:disabled):active,
       #busca button:not(:disabled):active {
-        transform: scale(0.94);
+        transform: scale(0.98);
       }
       .painel.ativa {
-        animation: entraPainel 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+        animation: entraPainel 180ms cubic-bezier(0.22, 0.08, 0.24, 1);
       }
       .popup:not([hidden]),
       #busca:not([hidden]),
       dialog[open] {
-        animation: entraMenu 0.13s ease-out;
-        transform-origin: top left;
+        animation: entraMenu 155ms cubic-bezier(0.22, 0.08, 0.24, 1);
       }
       header {
         transition: box-shadow 0.2s ease;
@@ -681,12 +678,14 @@
     .marcas [data-chave] {
       outline: 1px dotted #4a7fd099;
     }
-    .pisca {
-      animation: pisca 0.9s ease-out;
-    }
-    @keyframes pisca {
-      from {
-        background: #ffd65a;
+    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+      .pisca {
+        animation: pisca 1.1s ease-in-out;
+      }
+      @keyframes pisca {
+        18%, 40% {
+          background-color: color-mix(in srgb, #ffd65a 55%, transparent);
+        }
       }
     }
     ::highlight(achados) {

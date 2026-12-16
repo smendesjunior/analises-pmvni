@@ -399,10 +399,9 @@ internal static class InstalacaoCorreio
         return executavel;
     }
 
-    /// <summary>2026-12-05 (usuário: numa abertura fria o E-mail às vezes abria nas configurações): o Thunderbird restaura as abas do
-    /// <c>session.json</c>, e a aba de preferências aberta por Ajustes › Correio (ou pela faixa) voltava selecionada; a extensão só
-    /// abre a caixa de entrada quando a primeira aba de correio está à frente. Antes de cada arranque, tira as abas de
-    /// configurações e põe a primeira aba de correio no início, selecionada. Falha de leitura ou formato desconhecido: não mexe.</summary>
+    /// <summary>Restaura a primeira aba de correio na Entrada da própria conta. A raiz IMAP
+    /// abre a central da conta mesmo com a aba certa selecionada. Preserva as demais pastas,
+    /// mensagens e pesquisas e retira as abas de configuração da sessão.</summary>
     internal static void NormalizarSessao(string perfil)
     {
         foreach (var nome in new[] { "session.json", "session.json.backup" })
@@ -429,6 +428,19 @@ internal static class InstalacaoCorreio
                         abas.RemoveAt(correio);
                         abas.Insert(0, aba);
                         mudou = true;
+                    }
+                    if (correio >= 0 && abas[0]?["state"] is System.Text.Json.Nodes.JsonObject estado &&
+                        estado["folderURI"] is System.Text.Json.Nodes.JsonValue pasta && pasta.TryGetValue(out string? uri) &&
+                        Uri.TryCreate(uri, UriKind.Absolute, out var endereco) && endereco.Scheme == "imap" && endereco.Host.Length > 0)
+                    {
+                        // Conservar a grafia do usuário escapado, do servidor e da porta que o Thunderbird usa como chave.
+                        int fim = uri.IndexOfAny(['/', '?', '#'], "imap://".Length);
+                        var entrada = (fim < 0 ? uri : uri[..fim]) + "/INBOX";
+                        if (uri != entrada)
+                        {
+                            estado["folderURI"] = entrada;
+                            mudou = true;
+                        }
                     }
                     if (correio >= 0 && (grupo["selectedIndex"] is not System.Text.Json.Nodes.JsonValue sel ||
                         !sel.TryGetValue(out int indice) || indice != 0))

@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     nint janelaCorreio;
     (nint Janela, bool Escuro) molduraCorreio;
     DateTime inicioCorreio;
-    (int X, int Y, int W, int H)? limitesCorreio;
+    (int MargemX, int MargemY, int Largura, int Altura, int Diametro)? recorteCorreio;
     // A trava do instalador termina antes de Process.Start. A da sessão cobre também o arranque,
     // a saída normal do Thunderbird e a reabertura depois de uma troca do pacote.
     readonly SemaphoreSlim transicaoDoCorreio = new(1, 1);
@@ -24,24 +24,33 @@ public sealed partial class MainWindow
 
     bool PreferenciasCorreio => moduloAtual == Modulo.Ajustes && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Correio;
     bool UsandoCorreio => moduloAtual == Modulo.Correio || PreferenciasCorreio;
-    bool mostrandoPreferencias, aguardandoPreferencias;
+    bool aguardandoEntrada, aguardandoPreferencias;
+    DateTime inicioEsperaEntrada, tentativaEntrada;
     DateTime tentativaPreferencias, inicioEsperaPreferencias, inicioSessaoCorreio;
 
     void AlternarCorreio(bool ativo)
     {
+        destinoCorreioPendente = null;
+        aguardandoEntrada = ativo && moduloAtual == Modulo.Correio;
+        if (aguardandoEntrada)
+        {
+            // Uma sessão pré-carregada pode continuar na pesquisa, nas preferências ou
+            // na raiz da conta. Não revelar o HWND anterior pelo evento SizeChanged.
+            OcultarPainelCorreio();
+            interfaceCorreioPronta = false;
+            ultimaGravacaoEstadoCorreio = default;
+            tentativaEntrada = default;
+        }
         if (PreferenciasCorreio)
         {
             OcultarPainelCorreio();
-            destinoCorreioPendente = null;
             tentativaPreferencias = default;
-            mostrandoPreferencias = aguardandoPreferencias = true;
+            aguardandoPreferencias = true;
             PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Collapsed;
             PaginaDeAjustes.EstadoPreferencias.Text = "Abrindo as preferências do Thunderbird…";
         }
-        else if (ativo && mostrandoPreferencias) { destinoCorreioPendente = 0; mostrandoPreferencias = false; }
         PainelDoCorreio.Visibility = moduloAtual == Modulo.Correio && ativo ? Visibility.Visible : Visibility.Collapsed;
         AtualizarVisibilidadeDaFaixa();
-        limitesCorreio = null;
         if (trocandoPacoteDoCorreio) return;
         if (!ativo)
         {
@@ -58,11 +67,15 @@ public sealed partial class MainWindow
         else
         {
             AbrirCorreio.Visibility = Visibility.Collapsed;
+            // Quando a Entrada já estiver pronta, reposicione após o layout do módulo
+            // sem uma espera adicional de 200 ms pelo relógio.
+            if (aguardandoEntrada && janelaCorreio != 0 && LerEstadoDoCorreio())
+                DispatcherQueue.TryEnqueue(AjustarGeometriaCorreio);
             if (!interfaceCorreioPronta)
             {
                 tempoDoCorreioEsgotado = false;
                 inicioCorreio = DateTime.UtcNow;
-                EstadoDoCorreio.Text = "Aguardando a interface do e-mail…";
+                EstadoDoCorreio.Text = aguardandoEntrada ? "Abrindo a caixa de entrada…" : "Aguardando a interface do e-mail…";
             }
             IniciarRelogioCorreio();
         }
@@ -73,12 +86,13 @@ public sealed partial class MainWindow
     void SelecionarDestinoCorreio(int indice)
     {
         if (!UsandoCorreio) return;
+        aguardandoEntrada = false;
         if (janelaCorreio == 0 || !exibindoCorreio)
         {
             destinoCorreioPendente = indice;
             return;
         }
-        // F13–F18 são tratados pela extensão do kit apenas na janela principal.
+        // A janela principal recebe F13 para Entrada e F14–F18 para os demais destinos.
         CorreioWin.SetForegroundWindow(janelaCorreio);
         EnviarTeclaDestinoCorreio(indice);
     }
@@ -88,6 +102,33 @@ public sealed partial class MainWindow
         int tecla = 0x7c + indice;
         CorreioWin.PostMessage(janelaCorreio, 0x100, tecla, 1);
         CorreioWin.PostMessage(janelaCorreio, 0x101, tecla, unchecked((int)0xc0000001));
+    }
+
+    bool EsperarEntrada(string tipo, string pasta)
+    {
+        if (!aguardandoEntrada) return false;
+        if (tipo == "mail-list" && pasta == "Caixa de entrada")
+        {
+            aguardandoEntrada = false;
+            return false;
+        }
+        // O complemento pode publicar "account" antes de montar a árvore IMAP.
+        // Tentar novamente após uma atualização da lista (500 ms). Uma conta
+        // ainda não configurada precisa ter acesso à tela de configuração.
+        if (janelaCorreio == 0) return true;
+        var agora = DateTime.UtcNow;
+        if (tentativaEntrada == default) inicioEsperaEntrada = agora;
+        if (agora - inicioEsperaEntrada >= TimeSpan.FromSeconds(2))
+        {
+            aguardandoEntrada = false;
+            return false;
+        }
+        if (agora - tentativaEntrada >= TimeSpan.FromMilliseconds(600))
+        {
+            tentativaEntrada = agora;
+            EnviarTeclaDestinoCorreio(0);
+        }
+        return true;
     }
 
     bool tempoDoCorreioEsgotado;
@@ -275,7 +316,7 @@ public sealed partial class MainWindow
                 if (PreferenciasCorreio)
                 {
                     tentativaPreferencias = default;
-                    mostrandoPreferencias = aguardandoPreferencias = true;
+                    aguardandoPreferencias = true;
                 }
                 await AbrirSessaoDoCorreioAsync(exe);
             }
@@ -520,7 +561,12 @@ public sealed partial class MainWindow
                 CorreioWin.DwmSetWindowAttribute(h, 34, ref semBorda, sizeof(int));
                 janelaCorreio = h;
                 inicioCorreio = DateTime.UtcNow;
-                limitesCorreio = null;
+                recorteCorreio = null;
+                if (moduloAtual == Modulo.Correio && destinoCorreioPendente is null)
+                {
+                    aguardandoEntrada = true;
+                    tentativaEntrada = default;
+                }
                 tempoDoCorreioEsgotado = false;
                 AbrirCorreio.Visibility = Visibility.Collapsed;
                 PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Collapsed;
@@ -636,29 +682,39 @@ public sealed partial class MainWindow
             if (!CorreioWin.ClientToScreen(janelaCorreio, ref inicioCliente)) return;
             int margemX = inicioCliente.X - externa.Left;
             int margemY = inicioCliente.Y - externa.Top;
-            var caixa = (origem.X, origem.Y, largura, altura);
-            if (limitesCorreio != caixa || !exibindoCorreio || !CorreioWin.IsWindowVisible(janelaCorreio) ||
-                inicioCliente.X != origem.X || inicioCliente.Y != origem.Y ||
-                cliente.Right != largura || cliente.Bottom != altura)
+            bool mover = inicioCliente.X != origem.X || inicioCliente.Y != origem.Y;
+            bool dimensionar = cliente.Right != largura || cliente.Bottom != altura;
+            bool visivel = CorreioWin.IsWindowVisible(janelaCorreio);
+            if (recorteCorreio == null || mover || dimensionar)
             {
                 int larguraExterna = largura + externa.Right - externa.Left - cliente.Right;
                 int alturaExterna = altura + externa.Bottom - externa.Top - cliente.Bottom;
+                // Recalcular a moldura só ao retirar as bordas. Mover a janela não
+                // deve redimensionar nem forçar uma nova pintura do conteúdo do Gecko.
+                uint flags = 0x414; // NOZORDER | NOACTIVATE | NOSENDCHANGING
+                if (recorteCorreio == null) flags |= 0x20; // FRAMECHANGED
+                else if (!dimensionar) flags |= 0x01; // NOSIZE
                 if (!CorreioWin.SetWindowPos(janelaCorreio, 0, origem.X - margemX, origem.Y - margemY,
-                    larguraExterna, alturaExterna, 0x434)) return; // Sem SWP_SHOWWINDOW antes do recorte.
-                // A região cuida só do contorno não cliente e dos cantos do Gecko.
-                // Raio 8 como nos cartões. A região arredondada exclui a última linha e a última coluna: +1.
-                int diametro = 2 * Px(8);
+                    larguraExterna, alturaExterna, flags)) return;
+            }
+            int diametro = 2 * Px(8);
+            var recorte = (margemX, margemY, largura, altura, diametro);
+            if (recorteCorreio != recorte)
+            {
+                // A região arredondada exclui a última linha e a última coluna: +1.
                 nint regiao = CorreioWin.CreateRoundRectRgn(margemX, margemY, margemX + largura + 1, margemY + altura + 1, diametro, diametro);
-                if (regiao == 0 || CorreioWin.SetWindowRgn(janelaCorreio, regiao, true) == 0)
+                if (regiao == 0 || CorreioWin.SetWindowRgn(janelaCorreio, regiao, visivel) == 0)
                 {
                     if (regiao != 0) CorreioWin.DeleteObject(regiao);
                     MostrarFalhaCorreio("O Windows não conseguiu recortar o painel do e-mail. Tente abrir novamente.");
                     return;
                 }
+                recorteCorreio = recorte;
+            }
+            if (!exibindoCorreio || !visivel)
+            {
                 // SWP_SHOWWINDOW, sem mover, redimensionar, ativar ou alterar a ordem das janelas.
-                if (!CorreioWin.IsWindowVisible(janelaCorreio) &&
-                    !CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x457)) return;
-                limitesCorreio = caixa;
+                if (!visivel && !CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x457)) return;
                 exibindoCorreio = sessaoDoCorreioJaExibida = true;
                 tempoDoCorreioEsgotado = false;
                 // Ao abrir a pesquisa geral o painel nativo se oculta e revela esta camada.
@@ -678,7 +734,6 @@ public sealed partial class MainWindow
         // Também quando o Thunderbird se mostrou sozinho (fim do arranque, aviso de mensagem) com o Editor achando-o escondido.
         if (janelaCorreio != 0 && (exibindoCorreio || CorreioWin.IsWindowVisible(janelaCorreio))) CorreioWin.ShowWindow(janelaCorreio, 0);
         exibindoCorreio = false;
-        limitesCorreio = null;
     }
 
     // 2026-12-04: pop-ups do Editor que a janela embutida do e-mail cobriria (ela é uma janela do Windows acima do conteúdo XAML).

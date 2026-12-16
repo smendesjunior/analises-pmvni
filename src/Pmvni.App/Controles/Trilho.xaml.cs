@@ -28,8 +28,7 @@ public sealed partial class Trilho : UserControl
     readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(85) };
     readonly RectangleGeometry recorteDaSelecao = new();
     readonly RectangleGeometry recorteDaLista = new();
-    double abertura, origemDaTransicao, destinoDaTransicao;
-    long inicioDaTransicao;
+    readonly TransicaoDoTrilho transicao = new();
     Modulo? atual;
 
     public Trilho()
@@ -118,18 +117,14 @@ public sealed partial class Trilho : UserControl
     {
         Baloes.Fechar(this);
         var aberta = Expandido || EmPrevia;
-        var destino = aberta ? 1 : 0;
-        if (!IsLoaded || !Movimento.Permitido || abertura == destino)
+        transicao.Iniciar(aberta);
+        if (!IsLoaded || !Movimento.Permitido || !transicao.EmCurso)
         {
             ConcluirTransicao(aberta);
             return;
         }
-        if (inicioDaTransicao != 0 && destinoDaTransicao == destino) return;
         // O espaço do HWND do correio só muda duas vezes: ao iniciar a abertura e ao terminar a saída.
         if (Vidro.Visibility != Visibility.Visible) DisporConteudo(true);
-        origemDaTransicao = abertura;
-        destinoDaTransicao = destino;
-        inicioDaTransicao = Stopwatch.GetTimestamp();
         Lista.Clip = recorteDaLista;
         AplicarAbertura();
         CompositionTarget.Rendering -= AnimarBarra;
@@ -138,17 +133,12 @@ public sealed partial class Trilho : UserControl
 
     void AnimarBarra(object? sender, object args)
     {
-        var abrindo = destinoDaTransicao == 1;
-        var duracao = (abrindo ? 255 : 175) * Math.Abs(destinoDaTransicao - origemDaTransicao);
-        var t = Stopwatch.GetElapsedTime(inicioDaTransicao).TotalMilliseconds / duracao;
-        if (t >= 1 || !Movimento.Permitido || !IsLoaded)
+        transicao.Avancar(Stopwatch.GetTimestamp());
+        if (!transicao.EmCurso || !Movimento.Permitido || !IsLoaded)
         {
-            ConcluirTransicao(abrindo);
+            ConcluirTransicao(Expandido || EmPrevia);
             return;
         }
-        // Inverter o gesto parte do quadro atual, sem saltar para o outro extremo.
-        var curva = abrindo ? 1 - Math.Pow(1 - t, 3) : t * t * (3 - 2 * t);
-        abertura = origemDaTransicao + (destinoDaTransicao - origemDaTransicao) * curva;
         AplicarAbertura();
     }
 
@@ -157,9 +147,12 @@ public sealed partial class Trilho : UserControl
         // A lista expandida mede 212 e a coluna de glifos 36. O recorte mantém a seleção, os
         // fundos dos botões e os nomes dentro do vidro, sem esticar ícones ou texto.
         const double larguraLista = LarguraAberta - 24;
+        var abertura = transicao.Abertura;
         var falta = (float)(1 - abertura);
         var deslocamento = (float)(larguraLista - Alternar.Width) * falta;
-        Vidro.Width = larguraLista + 8 - deslocamento;
+        // Só o fundo muda de escala. Mexer na largura a cada quadro refazia o layout
+        // do acrílico e da sombra enquanto a página ainda estava sendo carregada.
+        Vidro.Scale = new Vector3(1 - deslocamento / (float)Vidro.Width, 1, 1);
         Vidro.Opacity = abertura;
         recorteDaLista.Rect = new Rect(0, 0, larguraLista - deslocamento, Math.Max(0, Raiz.ActualHeight));
         Alternar.Translation = new Vector3(-deslocamento, -37 * falta, 0);
@@ -167,7 +160,8 @@ public sealed partial class Trilho : UserControl
         foreach (var i in itens.Values)
         {
             // No modo compacto o selo fica junto ao ícone, 12 unidades mais à direita em relação à borda.
-            i.Selo.Translation = new Vector3(-deslocamento + 12 * falta, -5 * falta, 0);
+            if (i.Selo.Visibility == Visibility.Visible)
+                i.Selo.Translation = new Vector3(-deslocamento + 12 * falta, -5 * falta, 0);
             // A faixa disponível para o texto termina antes do contador ou do botão de fixar.
             var reservado = i.Selo.Visibility == Visibility.Visible ? 38 :
                 i.Botao.Parent == Baixo ? 40 : 0;
@@ -179,8 +173,7 @@ public sealed partial class Trilho : UserControl
     void ConcluirTransicao(bool aberta)
     {
         CompositionTarget.Rendering -= AnimarBarra;
-        inicioDaTransicao = 0;
-        abertura = aberta ? 1 : 0;
+        transicao.Concluir(aberta);
         Lista.Clip = null;
         Alternar.Translation = Vector3.Zero;
         foreach (var i in itens.Values)
@@ -188,8 +181,8 @@ public sealed partial class Trilho : UserControl
             i.Selo.Translation = i.Rotulo.Translation = Vector3.Zero;
             i.Rotulo.Opacity = 1;
         }
-        Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
-        Vidro.Opacity = 1;
+        Vidro.Scale = Vector3.One;
+        Vidro.Opacity = aberta ? 1 : 0;
         DisporConteudo(aberta);
     }
 

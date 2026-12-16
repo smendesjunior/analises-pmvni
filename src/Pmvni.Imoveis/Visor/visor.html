@@ -364,8 +364,6 @@ function redimensionar(){
   const r = tela.getBoundingClientRect();
   W = r.width; H = r.height; dpr = window.devicePixelRatio || 1;
   posicionarFerramentas();
-  if (tela.width !== Math.round(W*dpr)) tela.width = Math.round(W*dpr);
-  if (tela.height !== Math.round(H*dpr)) tela.height = Math.round(H*dpr);
   // A vista inicial (o município inteiro) só com a tela já medida: antes disso a escala sairia de uma largura zero.
   if (dados && W > 50 && H > 50){
     if (!enquadrado){ enquadrado = true; enquadrar(dados.extensao.length === 4 ? dados.extensao : null); }
@@ -720,6 +718,9 @@ function copiarCamada(destino, origem, operacao = "source-over", opacidade = 1){
   destino.drawImage(origem.canvas, 0, 0); destino.restore();
 }
 function quadro(){
+  // Alterar o tamanho apaga o canvas. Preserve o mapa até o quadro que vai redesenhá-lo.
+  if (tela.width !== Math.round(W*dpr)) tela.width = Math.round(W*dpr);
+  if (tela.height !== Math.round(H*dpr)) tela.height = Math.round(H*dpr);
   if (!tela.width || !tela.height) return;
   ctx.setTransform(1,0,0,1,0,0);
   ctx.clearRect(0, 0, tela.width, tela.height);

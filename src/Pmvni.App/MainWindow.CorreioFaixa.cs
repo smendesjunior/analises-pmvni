@@ -128,8 +128,7 @@ public sealed partial class MainWindow
                 File.Delete(CaminhoAcaoCorreio);
             for (int i = 0; i < 40 && File.Exists(CaminhoAcaoCorreio); i++) await Task.Delay(25);
             if (File.Exists(CaminhoAcaoCorreio)) throw new IOException("O e-mail ainda está processando o comando anterior.");
-            LerEstadoDoCorreio();
-            if (contextoDoCorreio != contexto || moduloAtual != Modulo.Correio || !exibindoCorreio || janelaCorreio == 0 ||
+            if (!LerEstadoDoCorreio() || contextoDoCorreio != contexto || moduloAtual != Modulo.Correio || !exibindoCorreio || janelaCorreio == 0 ||
                 !(termo == null ? acoesDoContexto.Any(a => a.Id == id && a.Habilitada) : buscaGlobalDisponivel)) return;
             string nonce = Guid.NewGuid().ToString("N");
             string temporario = CaminhoAcaoCorreio + "." + nonce + ".tmp";

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -88,27 +89,25 @@ public static class Movimento
             RestaurarEscala(raiz);
             return;
         }
-        // Até 1,25 DIP de recuo por borda. O botão, sua âncora e o foco ficam parados.
+        // Até 0,75 DIP de recuo por borda. O botão, sua âncora e o foco ficam parados.
         var visual = ElementCompositionPreview.GetElementVisual(raiz);
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
-        var escala = botao.IsPressed ? 1 - Math.Min(.045f, 2.5f / Math.Max(tamanho.X, tamanho.Y)) : 1;
+        var escala = botao.IsPressed ? 1 - Math.Min(.03f, 1.5f / Math.Max(tamanho.X, tamanho.Y)) : 1;
         var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
-        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? 65 : 115);
+        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? 90 : 145);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
         animacao.InsertKeyFrame(1, new Vector3(escala, escala, 1), Curva(visual.Compositor));
         visual.StartAnimation(nameof(Visual.Scale), animacao);
     }
 
     static CompositionEasingFunction Curva(Compositor compositor) =>
-        compositor.CreateCubicBezierEasingFunction(new Vector2(.16f, .7f), new Vector2(.3f, 1));
+        compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, .08f), new Vector2(.24f, 1));
 
-    // A área das páginas inclui WebView2 e janelas nativas. Nela só usamos opacidade.
-    internal static void Pagina(FrameworkElement alvo) => Entrar(alvo, 0, 0, 145, .76f);
-    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, 125, .68f);
-    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 7, 0, 145, .66f);
-    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -10 : 10, 0, 170, .6f);
-    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 6, 155, .64f);
+    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, 175);
+    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 5, 0, 180);
+    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -7 : 7, 0, 215);
+    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 4, 190);
 
     // O centro é local à janela. Nem o arraste nem o tamanho da página mudam o ponto de expansão.
     internal static void CentralizarZoom(FrameworkElement alvo) =>
@@ -125,13 +124,13 @@ public static class Movimento
         {
             CentralizarZoom(janela);
             efeito = c.CreateAnimationGroup();
-            var duracao = TimeSpan.FromMilliseconds(mostrar ? 300 : 205);
+            var duracao = TimeSpan.FromMilliseconds(mostrar ? 235 : 165);
             var curva = mostrar ? Curva(c) :
                 c.CreateCubicBezierEasingFunction(new Vector2(.45f, 0), new Vector2(.85f, .45f));
             var escala = c.CreateVector3KeyFrameAnimation();
             escala.Target = nameof(Visual.Scale);
             escala.Duration = duracao;
-            var menor = new Vector3(.58f, .58f, 1);
+            var menor = new Vector3(.96f, .96f, 1);
             if (mostrar) escala.InsertKeyFrame(0, menor);
             else escala.InsertExpressionKeyFrame(0, "this.StartingValue");
             escala.InsertKeyFrame(1, mostrar ? Vector3.One : menor, curva);
@@ -141,7 +140,7 @@ public static class Movimento
             opacidade.Duration = duracao;
             if (mostrar) opacidade.InsertKeyFrame(0, 0);
             else opacidade.InsertExpressionKeyFrame(0, "this.StartingValue");
-            opacidade.InsertKeyFrame(mostrar ? .62f : 1, mostrar ? 1 : 0, curva);
+            opacidade.InsertKeyFrame(1, mostrar ? (float)janela.Opacity : 0, curva);
             efeito.Add(opacidade);
         }
 
@@ -156,8 +155,8 @@ public static class Movimento
         janela.Visibility = destino;
     }
 
-    internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -4, 125, .62f);
-    internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, 90, .8f);
+    internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -2, 155);
+    internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, 140);
     // A cascata acompanha a abertura real da barra nos dois sentidos, inclusive ao inverter o gesto.
     internal static void RotuloTrilho(FrameworkElement rotulo, int indice, double abertura, double minimo)
     {
@@ -171,31 +170,31 @@ public static class Movimento
     {
         if (icone.Glyph == glifo) return;
         icone.Glyph = glifo;
-        Entrar(icone, 0, 0, 110, .38f);
+        Entrar(icone, 0, 1.5f, 135);
     }
 
-    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem)
+    static readonly DependencyProperty FimDaEntradaProperty = DependencyProperty.RegisterAttached(
+        "FimDaEntrada", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
+
+    static void Entrar(FrameworkElement alvo, float x, float y, int ms)
     {
         if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
+        // Seleções rápidas podem trocar o conteúdo do mesmo painel várias vezes. Deixe o
+        // deslocamento em curso terminar, sem voltar ao primeiro quadro ou acumular o recuo.
+        var agora = Stopwatch.GetTimestamp();
+        if (agora < (long)alvo.GetValue(FimDaEntradaProperty)) return;
+        alvo.SetValue(FimDaEntradaProperty, agora + ms * Stopwatch.Frequency / 1000);
+
+        // O conteúdo já está visível. Um fade aqui clareava o painel inteiro a cada comando.
         // A sombra já usa UIElement.Translation. Misturar essa propriedade com
         // SetIsTranslationEnabled no Visual faz os cliques atravessarem o painel.
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
-        var duracao = TimeSpan.FromMilliseconds(ms);
-        var curva = Curva(compositor);
-        var opacidade = compositor.CreateScalarKeyFrameAnimation();
-        var destino = (float)alvo.Opacity;
-        opacidade.InsertKeyFrame(0, origem * destino);
-        opacidade.InsertKeyFrame(1, destino, curva);
-        opacidade.Duration = duracao;
-        opacidade.Target = nameof(UIElement.Opacity);
-        alvo.StartAnimation(opacidade);
-        if (x == 0 && y == 0) return;
         var posicao = alvo.Translation;
         var deslocamento = compositor.CreateVector3KeyFrameAnimation();
         deslocamento.Target = nameof(UIElement.Translation);
         deslocamento.InsertKeyFrame(0, posicao + new Vector3(x, y, 0));
-        deslocamento.InsertKeyFrame(1, posicao, curva);
-        deslocamento.Duration = duracao;
+        deslocamento.InsertKeyFrame(1, posicao, Curva(compositor));
+        deslocamento.Duration = TimeSpan.FromMilliseconds(ms);
         alvo.StartAnimation(deslocamento);
     }
 }

@@ -71,6 +71,7 @@ function simularEstilo(modo, incorporado) {
         "chrome://messenger/content/am-", "chrome://messenger-newsblog/content/am-"
     ]));
     assert.match(css, /pm-aguardar-faixa/);
+    assert.doesNotMatch(css, /msgcomposeWindow:not\(\[data-pm-compose-tab\]\)\s*>\s*body\s*\{[^}]*animation:/);
     assert.doesNotMatch(css, /:not\(:has\(#tabmail-tabs/);
     assert.match(css, /#tabs-toolbar\s*\{[^}]*display:\s*flex !important;[^}]*visibility:\s*visible !important;/);
     assert.match(css, /\.pmvni-search-columns, facet-result-message\.message\)\s*\{[^}]*grid-template-columns:/);
@@ -279,6 +280,12 @@ function testarMenuDaPesquisa(janela, incorporado) {
 // fora da área rolável e reutiliza a aba de e-mail sem fechar a pesquisa.
 function testarBarraDeAbas(observadores, incorporado) {
     const janela = new EventTarget();
+    const teclas = [];
+    const ouvir = janela.addEventListener.bind(janela);
+    janela.addEventListener = (tipo, fn, opcoes) => {
+        if (tipo === "keydown" && (opcoes === true || opcoes?.capture)) teclas.push(fn);
+        ouvir(tipo, fn, opcoes);
+    };
     const botoes = [];
     const entrada = { URI: "imap://exemplo.invalid/INBOX" };
     const servidor = { rootFolder: { getFolderWithFlags(flag) { assert.equal(flag, 4096); return entrada; } } };
@@ -306,6 +313,26 @@ function testarBarraDeAbas(observadores, incorporado) {
     assert.equal(botoes.length, incorporado ? 1 : 0);
     if (!incorporado) return;
     assert.match(botoes[0].textContent, /Entrada/);
+    // O Editor pode iniciar o Thunderbird oculto e pedir a Entrada muito depois da montagem.
+    function pedirEntrada(opcoes = {}) {
+        let tratado = false;
+        const evento = { isTrusted: true, keyCode: 124, preventDefault() {}, stopImmediatePropagation() { tratado = true; }, ...opcoes };
+        for (const ouvir of teclas) ouvir(evento);
+        return tratado;
+    }
+    assert.equal(pedirEntrada({isTrusted: false}), false);
+    assert.equal(pedirEntrada({ctrlKey: true}), false);
+    assert.equal(pedirEntrada({keyCode: 125}), false);
+    assert.equal(tabmail.currentTabInfo, abas[1]);
+    painel.gFolder = { URI: "imap://exemplo.invalid", isServer: true, server: servidor };
+    assert.equal(pedirEntrada(), true);
+    assert.equal(tabmail.currentTabInfo, abas[0]);
+    assert.equal(painel.gFolder, entrada);
+    tabmail.currentTabInfo = abas[0];
+    painel.gFolder = { URI: "imap://exemplo.invalid", isServer: true, server: servidor };
+    assert.equal(pedirEntrada(), true);
+    assert.equal(painel.gFolder, entrada);
+    assert.deepEqual(tabmail.tabInfo, abas);
     for (const aba of abas.slice(1)) {
         tabmail.currentTabInfo = aba;
         painel.gFolder = { URI: "imap://exemplo.invalid/outro", server: servidor };

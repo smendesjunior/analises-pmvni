@@ -17,7 +17,7 @@ internal static class EstiloPaginasDoCorreio
                 botao.type = "button";
                 botao.textContent = "← Entrada";
                 botao.title = "Voltar à caixa de entrada";
-                botao.addEventListener("click", () => {
+                function abrirEntrada(focar) {
                   const abas = doc.getElementById("tabmail");
                   const correio = abas?.tabInfo?.find(aba => aba.mode.name === "mail3PaneTab");
                   if (!correio || abas.globalOverlay) return;
@@ -34,9 +34,22 @@ internal static class EstiloPaginasDoCorreio
                   if (painel.gFolder?.URI !== entrada.URI) painel.displayFolder(entrada);
                   else {
                     const lista = painel.document.getElementById("threadTree");
-                    if (lista) { lista.selectedIndices = []; lista.focus(); }
+                    if (lista) {
+                      if (lista.selectedIndices.length) lista.selectedIndices = [];
+                      if (focar) lista.focus();
+                    }
                   }
-                });
+                }
+                botao.addEventListener("click", () => abrirEntrada(true));
+                // O atalho original da extensão só muda de espaço e pode voltar à central da conta.
+                // Interceptar F13 antes dela, sem tomar o foco do Editor ao reabrir o módulo.
+                janela.addEventListener("keydown", evento => {
+                  if (!evento.isTrusted || evento.keyCode !== 124 || evento.altKey || evento.ctrlKey ||
+                      evento.metaKey || evento.shiftKey) return;
+                  evento.preventDefault();
+                  evento.stopImmediatePropagation();
+                  if (!evento.repeat) abrirEntrada(false);
+                }, true);
                 barra.prepend(botao);
               }, { once: true });
             }, "document-element-inserted");

@@ -71,6 +71,24 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         await p.goto(url);
         return p;
     };
+    await t.test("o aviso anima só posição e opacidade e respeita movimento reduzido", async () => {
+        const p = await pagina();
+        await montar(p);
+        const transicao = () => p.evaluate(() => {
+            let aviso = document.getElementById("rxwa-toast");
+            if (!aviso) {
+                aviso = document.createElement("div");
+                aviso.id = "rxwa-toast";
+                document.body.append(aviso);
+            }
+            return getComputedStyle(aviso).transitionProperty;
+        });
+        await p.emulateMedia({ reducedMotion: "no-preference" });
+        assert.equal(await transicao(), "opacity, transform");
+        await p.emulateMedia({ reducedMotion: "reduce" });
+        assert.equal(await transicao(), "none");
+        await p.close();
+    });
     await t.test("ignora outra origem e quadro secundário mesmo com o RX montado", async () => {
         const p=await pagina("https://web.whatsapp.com.exemplo.invalid/");
         await montar(p);

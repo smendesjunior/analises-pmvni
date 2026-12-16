@@ -5,9 +5,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Pmvni.Agentes;
 using Windows.Foundation;
@@ -712,7 +712,7 @@ public sealed partial class PaginaNovoRelatorio
         var acoes = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, AlturaUniforme = true };
         if (linhas.Count > 4)
             acoes.Children.Add(BotaoAcao(todasEvidencias ? Glifos.Anterior : Glifos.Proximo, todasEvidencias ? "Recolher para a prévia" : $"Ver todos os {linhas.Count} registros",
-                () => { todasEvidencias = !todasEvidencias; AtualizarMonitor(true); }));
+                () => { todasEvidencias = !todasEvidencias; AtualizarMonitor(); }));
         if (BotaoEvidenciasPdf.Visibility == Visibility.Visible)
             acoes.Children.Add(BotaoAcao(Glifos.Relatorio, "Ver evidências por PDF e página", () => EvidenciasSolicitadas?.Invoke(this, EventArgs.Empty)));
         if (acoes.Children.Count > 0) Adicionar(acoes, 12);
@@ -825,7 +825,7 @@ public sealed partial class PaginaNovoRelatorio
                 aberta ? "Recolhe os detalhes desta etapa." : "Mostra os detalhes do andamento desta etapa.", () =>
             {
                 etapaAberta = aberta ? -1 : indice;
-                AtualizarMonitor(true);
+                AtualizarMonitor();
             });
             AutomationProperties.SetItemStatus(botao, aberta ? "Aberta" : "Fechada");
             if (aberta)
@@ -1698,40 +1698,27 @@ public sealed partial class PaginaNovoRelatorio
     /// <summary>Onda de radar: o elemento cresce e some, sem parar (respeita "Efeitos de animação" do Windows).</summary>
     static FrameworkElement Radar(FrameworkElement onda, double escalaX, double? escalaY = null)
     {
-        var escala = new ScaleTransform();
-        onda.RenderTransform = escala;
-        onda.RenderTransformOrigin = new Point(0.5, 0.5);
         onda.IsHitTestVisible = false;
-        onda.Opacity = 0;
-        var sb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
-        void Animar(DependencyObject alvo, string prop, double de, double para)
+        var visual = ElementCompositionPreview.GetElementVisual(onda);
+        visual.Opacity = 0;
+        onda.SizeChanged += (_, _) => visual.CenterPoint = new Vector3(onda.ActualSize / 2, 0);
+        onda.Loaded += (_, _) =>
         {
-            var a = new DoubleAnimation { From = de, To = para, Duration = TimeSpan.FromSeconds(1.8), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            Storyboard.SetTarget(a, alvo);
-            Storyboard.SetTargetProperty(a, prop);
-            sb.Children.Add(a);
-        }
-        Animar(escala, "ScaleX", 1, escalaX);
-        Animar(escala, "ScaleY", 1, escalaY ?? escalaX);
-        Animar(onda, "Opacity", 0.55, 0);
-        onda.Loaded += (_, _) => sb.Begin();
-        onda.Unloaded += (_, _) => sb.Stop();
+            if (Movimento.Permitido) RadarAoVivo.Pulsar(visual, new Vector3((float)escalaX, (float)(escalaY ?? escalaX), 1));
+        };
+        onda.Unloaded += (_, _) => RadarAoVivo.Apagar(visual);
         return onda;
     }
 
-    /// <summary>Elevação ao passar o mouse: o cartão sobe 2 px e a sombra (ThemeShadow) cresce, como nos ladrilhos de tempo aprovados.</summary>
-    void Elevar(FrameworkElement elemento, bool comSombra = true, bool levantar = true)
+    /// <summary>A sombra muda de profundidade sem tirar a borda do cartão debaixo do ponteiro.</summary>
+    void Elevar(FrameworkElement elemento, bool levantar = true)
     {
-        // A profundidade (Z) é o que faz a ThemeShadow aparecer: 16 em repouso já dá a sombra suave de cartão; 40 ao passar o mouse.
-        elemento.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
-        if (comSombra)
-        {
-            elemento.Shadow = sombraCartoes;
-            elemento.Translation = new Vector3(0, 0, 16);
-        }
+        var repouso = new Vector3(0, 0, 16);
+        elemento.Shadow = sombraCartoes;
+        elemento.Translation = repouso;
         if (!levantar) return;
-        var repouso = elemento.Translation;
-        elemento.PointerEntered += (_, _) => { if (Movimento.Permitido) elemento.Translation = new Vector3(0, -2, comSombra ? 40 : 0); };
+        elemento.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
+        elemento.PointerEntered += (_, _) => { if (Movimento.Permitido) elemento.Translation = new Vector3(0, 0, 32); };
         elemento.PointerExited += (_, _) => elemento.Translation = repouso;
         elemento.PointerCanceled += (_, _) => elemento.Translation = repouso;
     }
@@ -1904,7 +1891,7 @@ public sealed partial class PaginaNovoRelatorio
 
     internal string? TituloDoDialogo { get; private set; }
     internal string? TextoDoDialogo { get; private set; }
-    internal void FiltrarAchados(string? classificacao) { filtroAchados = classificacao; todasEvidencias = false; AtualizarMonitor(true); }
+    internal void FiltrarAchados(string? classificacao) { filtroAchados = classificacao; todasEvidencias = false; AtualizarMonitor(); }
 
     async void Mostrar(string titulo, string texto)
     {

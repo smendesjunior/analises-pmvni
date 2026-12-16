@@ -202,7 +202,7 @@ public sealed partial class MainWindow
             using var estado = new FileStream(CaminhoEstadoCorreio, FileMode.CreateNew, FileAccess.Write,
                 FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
             estado.Write("""
-                {"version":1,"context":{"kind":"mail-list","token":"teste"},"toolbar":[],
+                {"version":1,"folder":"Caixa de entrada","context":{"kind":"mail-list","token":"teste"},"toolbar":[],
                  "commands":{"globalSearch":true,"compose":true,"refresh":true}}
                 """u8);
             estado.Flush();
@@ -226,6 +226,46 @@ public sealed partial class MainWindow
                         $"espera={motivoEsperaCorreio}.");
             }
             ConferirBarraSobreCorreio();
+
+            // O complemento pode publicar a central da conta enquanto monta a lista.
+            // O Editor deve manter o painel oculto até receber a Entrada da mesma sessão.
+            void Publicar(string json)
+            {
+                estado.SetLength(0);
+                estado.Write(System.Text.Encoding.UTF8.GetBytes(json));
+                estado.Flush();
+                ultimaGravacaoEstadoCorreio = default;
+            }
+            const string conta = """{"version":1,"context":{"kind":"account","token":"conta"},"toolbar":[],"commands":{}}""";
+            await MudarModuloAsync(Modulo.Relatorios);
+            Publicar(conta);
+            await MudarModuloAsync(Modulo.Correio);
+            LerEstadoDoCorreio();
+            AjustarGeometriaCorreio();
+            if (interfaceCorreioPronta || exibindoCorreio || categoriaDoCorreio == "account")
+                throw new InvalidOperationException("O Editor exibiu a central da conta antes da Entrada.");
+            Publicar("""{"version":1,"folder":"Caixa de entrada","context":{"kind":"mail-list","token":"entrada"},"toolbar":[],"commands":{}}""");
+            LerEstadoDoCorreio();
+            AreaDeLeituraCorreio.UpdateLayout();
+            AjustarGeometriaCorreio();
+            if (!exibindoCorreio || contextoDoCorreio != "entrada")
+                throw new InvalidOperationException("A caixa de entrada não foi exibida.");
+            Publicar("{");
+            if (LerEstadoDoCorreio())
+                throw new InvalidOperationException("A leitura incompleta foi aceita para executar comandos.");
+            AjustarGeometriaCorreio();
+            if (!exibindoCorreio || contextoDoCorreio != "entrada")
+                throw new InvalidOperationException("Uma leitura incompleta apagou o painel já visível.");
+            Publicar(conta);
+            LerEstadoDoCorreio();
+            if (!exibindoCorreio || contextoDoCorreio != "conta")
+                throw new InvalidOperationException("A abertura interferiu na navegação manual entre pastas.");
+            await MudarModuloAsync(Modulo.Relatorios);
+            await MudarModuloAsync(Modulo.Correio);
+            LerEstadoDoCorreio();
+            inicioEsperaEntrada = DateTime.UtcNow.AddSeconds(-3);
+            if (!LerEstadoDoCorreio() || categoriaDoCorreio != "account")
+                throw new InvalidOperationException("Um perfil sem Entrada ficou bloqueado na configuração inicial.");
         }
         finally
         {

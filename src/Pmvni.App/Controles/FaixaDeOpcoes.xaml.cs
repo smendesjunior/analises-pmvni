@@ -64,6 +64,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
     Grid? topoAtual;
     internal bool TemTitulo => topoAtual is not null;
 
+    // A área das páginas também abriga WebView2 e o HWND do e-mail. Só o cabeçalho
+    // acompanha a seleção, sem expor o fundo da página durante a troca.
+    internal void AnimarTrocaDeModulo() => Movimento.Faixa(TemTitulo ? Identidade : Abas);
+
     internal void Integrar(Grid origem, Modulo modulo)
     {
         if (origem.Children.Count < 2 || origem.Children[0] is not TextBlock titulo || origem.Children[1] is not TextBlock contexto)

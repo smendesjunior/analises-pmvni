@@ -153,6 +153,38 @@ public class InstalacaoCorreioTestes
         finally { Directory.Delete(pasta, true); }
     }
 
+    [Theory]
+    [InlineData("imap://conta%40dominio.invalid@servidor.invalid", "imap://conta%40dominio.invalid@servidor.invalid/INBOX")]
+    [InlineData("imap://outra@servidor.invalid:993/INBOX/Enviados", "imap://outra@servidor.invalid:993/INBOX")]
+    [InlineData("mailbox://local/rascunhos", "mailbox://local/rascunhos")]
+    [InlineData("imap:///sem-servidor", "imap:///sem-servidor")]
+    public void abre_na_entrada_da_conta_sem_alterar_as_outras_abas(string anterior, string destino)
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-entrada-").FullName;
+        try
+        {
+            string[] arquivos = [Path.Combine(pasta, "session.json"), Path.Combine(pasta, "session.json.backup")];
+            foreach (var arquivo in arquivos)
+                File.WriteAllText(arquivo, $$$"""
+                    {"windows":[{"tabs":{"selectedIndex":0,"tabs":[
+                      {"mode":"mail3PaneTab","state":{"firstTab":true,"folderURI":"{{{anterior}}}","messagePaneVisible":false}},
+                      {"mode":"mail3PaneTab","state":{"folderURI":"imap://outra/Arquivo"}},
+                      {"mode":"mailMessageTab","state":{"messageURI":"imap-message://outra/INBOX#1"}}
+                    ]}}]}
+                    """);
+            InstalacaoCorreio.NormalizarSessao(pasta);
+            foreach (var arquivo in arquivos)
+            {
+                var abas = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(arquivo))!["windows"]![0]!["tabs"]!["tabs"]!;
+                Assert.Equal(destino, (string?)abas[0]!["state"]!["folderURI"]);
+                Assert.False((bool)abas[0]!["state"]!["messagePaneVisible"]!);
+                Assert.Equal("imap://outra/Arquivo", (string?)abas[1]!["state"]!["folderURI"]);
+                Assert.Equal("imap-message://outra/INBOX#1", (string?)abas[2]!["state"]!["messageURI"]);
+            }
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
     [Fact]
     public void correio_recebe_o_autoconfig_que_mantem_tudo_no_imap()
     {
