@@ -277,6 +277,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     static string Limpar(string texto) => Segredos.Replace(texto, "$1$2***");
 
     internal bool CotaConfirmada { get; private set; }
+    internal bool HostCodexAusente { get; private set; }
     /// <summary>A sessão do coordenador que a tentativa atual abriu ou continuou (B2): o <c>session_id</c> do stream-json do Claude Code ou o
     /// <c>thread_id</c> do <c>thread.started</c> do Codex; null até a CLI informar.</summary>
     internal string? SessaoDaTentativa { get; private set; }
@@ -292,6 +293,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     internal void IniciarTentativa()
     {
         CotaConfirmada = false;
+        HostCodexAusente = false;
         SessaoDaTentativa = null;
         ContextoDaTentativa = 0;
         passosMedidos.Clear();
@@ -383,7 +385,14 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
 
     public void Linha(string linha, bool erro)
     {
-        if (erro) { Registrar("stderr", "Diagnóstico do agente", linha); return; }
+        if (erro)
+        {
+            if (linha.Contains("failed to spawn code-mode host", StringComparison.OrdinalIgnoreCase)
+                && linha.Contains("host executable was not found", StringComparison.OrdinalIgnoreCase))
+                HostCodexAusente = true;
+            Registrar("stderr", "Diagnóstico do agente", linha);
+            return;
+        }
         JsonObject? obj;
         try { obj = JsonNode.Parse(linha) as JsonObject; }
         catch (JsonException) { obj = null; }

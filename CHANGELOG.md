@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.4
+
+- Se uma atualização do Codex interromper as verificações, o Editor preserva o progresso e oferece **Retomar análise**. O arquivo parcial fica na pasta de trabalho até a conferência dos grupos e a revisão final.
+
 ## 7.2.3
 
 - Em **Despachos › Página Inicial › Parágrafo**, escolha **Números** ou **Bolinhas**. Na correção, as exigências começam numeradas e a escolha vale para todo o despacho. Para criar uma lista dentro do texto de uma exigência, use **Inserir › Lista interna**. Nos demais modelos, use os botões para formatar os itens selecionados. O rascunho guarda a formatação para o Word e o PDF.

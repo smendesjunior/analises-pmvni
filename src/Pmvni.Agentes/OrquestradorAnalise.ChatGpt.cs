@@ -248,6 +248,8 @@ public sealed partial class OrquestradorAnalise
         GravarJsonChatGpt(manifesto, entrada);
         var dadosDaEntradaAnterior = File.Exists(pendenciaEntrada) ? File.ReadAllText(pendenciaEntrada) : null;
         var recibo = Path.Combine(registro.Pasta, "pacote-plugin.sha256");
+        var falhaHost = Path.Combine(registro.Pasta, "codex-host-ausente.txt");
+        var retomandoAposFalhaHost = codex && File.Exists(falhaHost);
         var matrizRetomada = Path.Combine(pasta, "matriz-evidencias.json");
         var verificarRetomada = Path.Combine(plugin, "scripts", "matriz.mjs");
         var matrizPendente = false;
@@ -275,7 +277,9 @@ public sealed partial class OrquestradorAnalise
         if (entradaAlterada && (resumoRetomada.Length == 0 || !matrizPendente ||
             (LerRegistroParcial(conferencia)?["auditoria"] as JsonObject)?["situacao"]?.ToString() != "reaberta"))
             File.Delete(conferencia);
-        if (pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
+        // A retomada precisa executar o coordenador, sem reabrir nem remontar a entrega parcial.
+        if (retomandoAposFalhaHost) matrizPendente = true;
+        if (!retomandoAposFalhaHost && pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
             new FileInfo(entrega).LinkTarget is null && File.Exists(recibo) && EstadoDisco.Ler(entrega).Sha256 == File.ReadAllText(recibo))
             File.Move(entrega, pacote);
         if (matrizPendente || !File.Exists(pacote) || !File.Exists(recibo) || File.ReadAllText(recibo) != EstadoDisco.Ler(pacote).Sha256)
@@ -416,6 +420,22 @@ public sealed partial class OrquestradorAnalise
                             diario.Registrar("recuperacao", "A próxima tentativa abre uma sessão nova com o pedido completo (retomada recusada ou contexto grande).", sessaoCoordenador!);
                             sessaoCoordenador = null;
                             File.Delete(arquivoSessao);
+                        }
+                        // Uma atualização do Codex pode remover o host de sessões filhas mesmo com saída 0 do coordenador.
+                        if (codex && (diario.HostCodexAusente || retomandoAposFalhaHost))
+                        {
+                            var atual = LerRegistroParcial(conferencia);
+                            if (!ConferenciaCobreTodosOsGrupos(atual, idExecucao) ||
+                                (atual?["auditoria"] as JsonObject)?["situacao"]?.ToString() != "concluida")
+                            {
+                                GravarJsonChatGpt(falhaHost, idExecucao);
+                                File.Delete(arquivoSessao);
+                                var motivo = diario.HostCodexAusente
+                                    ? "O Codex perdeu o acesso ao componente que executa as verificações. Isso pode ocorrer durante uma atualização."
+                                    : "Ainda faltam verificações ou a revisão final após a interrupção do Codex.";
+                                return new("interrompida", null, null, motivo + " O progresso foi salvo. Use Retomar análise para continuar.", codigo);
+                            }
+                            File.Delete(falhaHost);
                         }
                         // A conferência final é informativa. Preserve a entrada entregue ao agente e valide o pacote normalmente.
                         string detalheEntrada = "";

@@ -918,6 +918,49 @@ public partial class OrquestradorTestes
         Assert.Single(eventos, e => e.Tipo == "aviso" && e.Titulo == aviso.Mensagem);
     }
 
+    [Fact]
+    public async Task HostDoCodexRemovidoComSaidaZeroPreservaGruposESoPublicaAposRetomada()
+    {
+        using var c = new Cena("host-removido", "ok", Provedor.ChatGpt);
+        var skill = Path.Combine(c.Pasta, "analise-chatgpt");
+        var refs = Directory.CreateDirectory(Path.Combine(skill, "references")).FullName;
+        File.WriteAllText(Path.Combine(refs, "grupos.json"), "[]");
+        var rodadas = Path.Combine(c.Pasta, "rodadas.txt");
+        var falha = Path.Combine(c.Pasta, "sem-host");
+        var cenario = Path.Combine(c.Pasta, "cenario-plugin.json");
+        File.WriteAllText(falha, "");
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new
+        {
+            analise_chatgpt = new { pacote = RelatorioFicticio(c), rodadas, pausa = "", montagem_invalida = "", host_ausente = falha }
+        }));
+        var pedido = c.Pedido(Provedor.ChatGpt) with
+        {
+            RotaCodex = "openai",
+            Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
+        };
+        var orq = new OrquestradorAnalise
+        {
+            AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario },
+            CaminhoTravaDoKit = c.TravaDoKit
+        };
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var fim = await orq.ExecutarAsync(pedido, c.Progresso, prazo.Token);
+        Assert.Equal("interrompida", fim.Situacao);
+        Assert.Contains("Retomar análise", fim.Mensagem);
+        Assert.Null(fim.Documento);
+        Assert.Empty(Directory.EnumerateFiles(c.Processo.Pasta, "*.rpmvni", SearchOption.AllDirectories));
+        var pasta = OrquestradorAnalise.PastaAnaliseChatGpt(c.RaizDados, c.Processo.Pasta, c.Registro.Pasta);
+        var id = File.ReadAllText(Path.Combine(pasta, "id-execucao.txt"));
+        Assert.True(File.Exists(Path.Combine(pasta, "entrega-plugin.rpmvni")));
+        Assert.Equal(2, JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "conferencia.json")))!["grupos"]!.AsArray().Count);
+        File.Delete(falha);
+        var entrega = await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, prazo.Token);
+        Assert.True(entrega.Situacao == "aguardando_abertura", entrega.Mensagem);
+        Assert.Equal(2, File.ReadAllLines(rodadas).Length);
+        Assert.Equal(id, File.ReadAllText(Path.Combine(pasta, "id-execucao.txt")));
+        Assert.False(File.Exists(Path.Combine(c.Registro.Pasta, "codex-host-ausente.txt")));
+    }
+
     [Theory]
     [InlineData("openai")]
     [InlineData("codex-lb")]
