@@ -32,24 +32,50 @@ footer{border-top:1px solid var(--line);padding:4px 10px;color:var(--muted);min-
 footer button{padding:1px 8px}
 dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:8px;width:min(430px,92%);box-shadow:0 8px 30px #0003}dialog::backdrop{background:#0005}
 #notes{white-space:pre-wrap;color:var(--warn);max-height:105px;overflow:auto}summary{cursor:pointer}#activity{color:var(--accent)}#interpretation{white-space:pre-wrap}
-/* O canvas e a lateral são superfícies distintas. As seções seguem CartoesDePainel:
-   cabeçalho com glifo de 13, título de 12 e corpo com recuo de 12. */
+/* O canvas ocupa toda a área e a lateral flutua sobre a direita em vidro translúcido,
+   como nos painéis flutuantes do Visualizador QGIS e do PDF. */
 #workspace {
-  display:grid; grid-template-columns:minmax(0,1fr) clamp(316px,28%,370px);
-  grid-template-rows:minmax(0,1fr); gap:12px; min-height:0; flex:1; padding-bottom:8px;
+  position:relative; display:block; min-height:0; flex:1; padding-bottom:8px;
 }
-#surface, #workspace > aside {
-  min-width:0; min-height:0; border:1px solid var(--line); border-radius:8px;
-  box-shadow:0 1px 2px #0000000d;
+#surface {
+  position:relative; width:100%; height:100%; min-width:0; min-height:0;
+  border:1px solid var(--line); border-radius:8px; background:var(--canvas);
+  overflow:hidden; box-shadow:0 1px 2px #0000000d;
 }
-#surface { position:relative; background:var(--canvas); overflow:hidden }
 #workspace > aside {
+  position:absolute; top:10px; right:10px; bottom:18px; z-index:10;
+  width:clamp(316px,28%,370px); max-width:calc(100% - 20px);
+  min-width:0; min-height:0;
   container: lateral / inline-size;
   display:flex; flex-direction:column; gap:12px; padding:12px;
   overflow:auto; scroll-padding:12px; scrollbar-width:thin;
-  background:color-mix(in srgb,var(--paper) 75%,var(--panel));
+  background:color-mix(in srgb,var(--paper) 84%,transparent);
+  backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%);
+  border:1px solid color-mix(in srgb,var(--text) 16%,transparent); border-radius:16px;
+  box-shadow:0 8px 32px #00000038, 0 2px 6px #0000001c;
   font-size:14px; line-height:1.4; overflow-wrap:anywhere;
 }
+#workspace > aside.recolhida, #workspace > aside.pick-hidden { display:none }
+.aside-topo {
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  margin:-4px 0 -4px; padding:0 2px;
+}
+.aside-topo span { font-size:12px; font-weight:600; color:var(--muted); letter-spacing:.02em }
+#closeAside { min-height:28px; width:28px; padding:0; border:0; background:transparent; border-radius:6px }
+#closeAside:hover { background:var(--soft); color:var(--accent) }
+#closeAside::before { content:"\E711" / ""; font:400 13px/1 "Segoe Fluent Icons","Segoe MDL2 Assets" }
+#openAside {
+  position:absolute; top:10px; right:10px; z-index:9;
+  display:inline-flex; align-items:center; gap:6px;
+  padding:6px 12px; border-radius:999px; font-size:13px; font-weight:600;
+  background:color-mix(in srgb,var(--paper) 86%,transparent);
+  backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  border:1px solid color-mix(in srgb,var(--text) 18%,transparent);
+  box-shadow:0 4px 16px #0000002e;
+}
+#openAside::before { content:"\E8FD" / ""; font:400 14px/1 "Segoe Fluent Icons","Segoe MDL2 Assets"; color:var(--accent) }
+#workspace:not(.lateral-recolhida) #sourceBadge { right:calc(clamp(316px,28%,370px) + 22px) }
+#workspace.lateral-recolhida #sourceBadge { right:112px }
 aside > :is(section,details) {
   flex:none; min-width:0; margin:0; padding:0 12px 12px;
   background:var(--paper); border:1px solid var(--line); border-radius:8px;
@@ -147,11 +173,11 @@ aside textarea::placeholder, aside input::placeholder { color:var(--muted); opac
   aside .exibir-props dd + dt { margin-top:4px }
 }
 @media(max-width:700px) {
-  #workspace { grid-template-columns:minmax(0,1fr) clamp(228px,40%,280px) }
-  #workspace > aside { padding:8px; scroll-padding:8px }
+  #workspace > aside { width:clamp(228px,44%,290px); padding:8px; scroll-padding:8px }
+  #workspace:not(.lateral-recolhida) #sourceBadge { right:calc(clamp(228px,44%,290px) + 22px) }
 }
 @media(max-width:480px) {
-  #workspace { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,3fr) minmax(0,2fr) }
+  #workspace > aside { top:auto; left:8px; right:8px; bottom:14px; width:auto; max-width:none; max-height:48% }
   #empty { align-content:safe center; padding:8px; gap:4px }
   #empty h1 { font-size:16px }
 }
@@ -178,8 +204,10 @@ aside textarea::placeholder, aside input::placeholder { color:var(--muted); opac
     <div id="sourceBadge" hidden></div>
     <div id="draftBar" hidden><span id="draftHint"></span><button id="undoPoint" title="Retirar o último ponto marcado">Desfazer ponto</button><button id="finishDraft" title="Criar a polilinha com os pontos marcados (Enter)">Concluir</button><button id="cancelDraft" title="Cancelar o comando (Esc)">Cancelar</button></div>
     <div id="nav" hidden><small id="gridStep" title="Espaçamento entre as linhas finas da grade"></small></div>
+    <button id="openAside" type="button" hidden title="Mostrar painel lateral flutuante">Painel</button>
   </div>
   <aside aria-label="Conferência e seleção">
+    <div class="aside-topo"><span>Painel do desenho</span><button id="closeAside" type="button" aria-label="Recolher painel" title="Recolhe o painel flutuante para liberar a área do desenho."></button></div>
     <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><p id="interpretation" role="status" hidden></p><div class="actions"><button id="copyAi" hidden title="Copiar a resposta do Assistente IA para a área de transferência">Copiar resposta</button></div></section>
     <details id="warnings" hidden><summary>Avisos de leitura</summary><p id="notes"></p></details>
     <section id="toolPanel" hidden><h2 id="toolName"></h2><p id="toolTip" class="hint"></p><div id="dependencies"></div><form id="fields"><div id="inputs"></div><div class="actions"><button id="run" class="primary" type="submit">Conferir</button></div></form></section>
@@ -647,9 +675,18 @@ function size(){
   if(first && W && H && doc()) fitLayout();else draw();
 }
 new ResizeObserver(size).observe(canvas);
+const workspaceEl = $("workspace"), asideEl = document.querySelector("#workspace > aside"), openAsideBtn = $("openAside"), closeAsideBtn = $("closeAside");
+function setAsideOpen(open){
+  asideEl.classList.toggle("recolhida", !open);
+  workspaceEl.classList.toggle("lateral-recolhida", !open);
+  openAsideBtn.hidden = open;
+}
+closeAsideBtn.addEventListener("click", () => setAsideOpen(false));
+openAsideBtn.addEventListener("click", () => setAsideOpen(true));
 function setPicking(on){
   picking=on; $("pickHint").hidden=!on;
   $("pickHint").textContent=on?(picked.length?"Clique no segundo ponto · Esc cancela":"Clique no primeiro ponto · Esc cancela"):"";
+  asideEl.classList.toggle("pick-hidden", on);
   canvas.style.cursor=on?"crosshair":pan?"grab":"crosshair";
 }
 function dimensionPreview(a,b,pos,aligned){
@@ -967,6 +1004,7 @@ function showSource(name,preferLayout=null){
 // Os comandos da faixa do app. Com um diálogo da página aberto, nada muda por trás dele.
 function command(id,valor){
   if(typeof id!=="string"||document.querySelector("dialog[open]"))return;
+  if(id==="terra"||id.startsWith("ia.")||id==="exibir.camadas"||id==="propriedades")setAsideOpen(true);
   if(id==="terra"||id.startsWith("ia.")||id.startsWith("exibir.")||id==="propriedades"||drawings.some(d=>d[0]===id))activeCheck=false;
   if(window.CadEdicao?.comando(id,valor))return; // Editar: desfazer, refazer, excluir, mover, copiar, girar, Encaixe e Ortogonal (cad-edicao.js)
   if(window.CadExibir?.comando(id,valor))return; // Exibir: camadas, medições, propriedades e exportação (cad-exibir.js)
@@ -986,7 +1024,7 @@ function command(id,valor){
   else if(id==="verRevisao"){if(!busy&&docs.revision)showSource(source==="main"?"revision":"main");}
   else if(id==="layout"){if(!busy&&doc()?.layouts.includes(valor)&&valor!==layout)setLayout(valor);}
   else if(drawings.some(d=>d[0]===id)){if(draft?.kind===id)cancelDraft();else startDraft(id);}
-  else chooseTool(id);
+  else { setAsideOpen(true); chooseTool(id); }
 }
 function showDeps(){
   const container=$("dependencies");container.replaceChildren();if(!tool)return;

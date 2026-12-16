@@ -192,6 +192,7 @@ public sealed partial class MainWindow
         AbrirPdf.Click += async (_,_) => await AbrirDocumentoPdfAsync();
         RecentesPdf.Click += async (_,_) => await EscolherPdfAsync(false);
         AlternarPdf.Click += (_,_) => MostrarLateralPdf(LateralPdf.Visibility != Visibility.Visible);
+        FecharLateralPdf.Click += (_,_) => MostrarLateralPdf(false);
         DivisorPdf.DragDelta += (_,e) => { larguraPdf = Math.Clamp(larguraPdf-e.HorizontalChange,300,820); AjustarPainelPdf(); };
         CorpoPdf.SizeChanged += (_,_) => AjustarPainelPdf();
         EnviarPdf.Click += async (_,_) => await EnviarPedidoPdfAsync();
@@ -224,12 +225,15 @@ public sealed partial class MainWindow
     void AjustarPainelPdf()
     {
         var w = CorpoPdf.ActualWidth;
-        if (w<=0) return;
+        if (w <= 0) return;
         var (compacto, largura) = DimensoesPainelPdf(w, larguraPdf);
-        Grid.SetColumn(LateralPdf,compacto ? 0 : 2);
+        var margem = compacto ? 6.0 : 10.0;
+        var larguraEfetiva = Math.Max(0, Math.Min(largura, w - 2 * margem));
         LateralPdf.HorizontalAlignment = HorizontalAlignment.Right;
-        LateralPdf.Width = largura;
+        LateralPdf.Margin = new Thickness(margem);
+        LateralPdf.Width = larguraEfetiva;
         DivisorPdf.Visibility = compacto ? Visibility.Collapsed : LateralPdf.Visibility;
+        DivisorPdf.Margin = new Thickness(0, margem, margem + larguraEfetiva, margem);
     }
     void MostrarLateralPdf(bool sim=true)
     {
