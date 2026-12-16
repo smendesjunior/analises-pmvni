@@ -149,7 +149,7 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" Background="Transparent" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
       </Grid>
 
       <Grid x:Name="BarraRodape" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
