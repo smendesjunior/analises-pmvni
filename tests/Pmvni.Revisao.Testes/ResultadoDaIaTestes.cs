@@ -27,6 +27,71 @@ public class ResultadoDaIaTestes
 
     static string Efetivo(Projeto p, string id, string campo) => DadosEfetivos.TextoEfetivo(p, DaIa(p, id), campo)!;
 
+    static ItemRevisao Item(string id, string origem, string texto) => new()
+    {
+        Id = id,
+        Outros = new JsonObject { ["id"] = origem },
+        Campos = { ["verificacao"] = new CampoTexto { Original = texto } },
+    };
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public void ReauditoriaIgnoraIdentificadorAmbiguoEmQualquerDosRelatorios(bool duplicadoNoAberto, int semPar)
+    {
+        var aberto = new Projeto { Itens = [Item("a", "x", "Anterior."), Item("b", "y", "Original.")] };
+        var novo = new Projeto { Itens = [Item("c", "x", "Indeterminado."), Item("d", "y", "Novo.")] };
+        (duplicadoNoAberto ? aberto : novo).Itens.Add(Item("e", "x", "Duplicado."));
+
+        var mescla = ResultadoDaIa.Mesclar(aberto, novo);
+
+        Assert.Equal(semPar, mescla.SemCorrespondencia);
+        Assert.Equal(1, mescla.Alterados);
+        var comando = Assert.Single(Assert.IsType<Lote>(mescla.Lote).Comandos);
+        Assert.Equal(new DefinirCampo("b", "verificacao", "Novo."), comando);
+    }
+
+    [Fact]
+    public void ReauditoriaNaoTransfereTokenSemAlvoMesmoQuandoFiltrada()
+    {
+        var aberto = new Projeto { Itens = [Item("a", "x", "Anterior.")] };
+        var novo = new Projeto { Itens = [Item("b", "x", "Ver item {{ref:c:2}}."), Item("c", "y", "Outro.")] };
+
+        var mescla = ResultadoDaIa.Mesclar(aberto, novo, ["x"]);
+
+        Assert.Null(mescla.Lote);
+        Assert.Equal(1, mescla.SemCorrespondencia);
+        aberto.Itens.Add(Item("d", "y", "Outro."));
+        var resolvida = ResultadoDaIa.Mesclar(aberto, novo, ["x"]);
+        Assert.Equal(0, resolvida.SemCorrespondencia);
+        var comando = Assert.Single(Assert.IsType<Lote>(resolvida.Lote).Comandos);
+        Assert.Equal(new DefinirCampo("a", "verificacao", "Ver item 02."), comando);
+    }
+
+    [Fact]
+    public void ReauditoriaContaCadaLinhaSemParPorTabelaNosDoisSentidos()
+    {
+        static Projeto Tabelas(int indices, int ambientes)
+        {
+            static JsonArray Linhas(int n) => new(Enumerable.Range(0, n).Select(_ => new JsonObject()).ToArray());
+            return new Projeto
+            {
+                Documento = new JsonObject
+                {
+                    ["indices"] = new JsonObject { ["linhas"] = Linhas(indices) },
+                    ["iluminacao"] = new JsonObject { ["ambientes"] = Linhas(ambientes) },
+                }
+            };
+        }
+
+        var aberto = Tabelas(3, 1);
+        var novo = Tabelas(1, 3);
+        var mescla = ResultadoDaIa.MesclarTabelas(aberto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        Assert.Null(mescla.Lote);
+        Assert.Equal(4, mescla.SemCorrespondencia);
+        Assert.Equal(2, ResultadoDaIa.MesclarTabelas(aberto, novo, [TabelasRevisao.Indices]).SemCorrespondencia);
+    }
+
     [Fact]
     public void reauditoria_muda_so_o_que_o_analista_nao_revisou_num_so_desfazer()
     {
@@ -94,6 +159,31 @@ public class ResultadoDaIaTestes
     }
 
     [Fact]
+    public void segunda_auditoria_pode_restabelecer_os_originais_de_item_e_tabela()
+    {
+        var s = Sessao(Importar());
+        var original = Importar().Projeto;
+        var anterior = Importar(d =>
+        {
+            d["itens"]![1]!["providencia"] = "Texto da primeira revisão.";
+            d["itens"]![1]!["situacao"] = "ATENDE";
+            d["indices"]!["linhas"]![1]!["calculo"] = "Cálculo da primeira revisão.";
+            d["indices"]!["linhas"]![1]!["situacao"] = "CONTA_CONFERE";
+        }).Projeto;
+        ResultadoDaIa.Mescla Mesclar(Projeto novo)
+        {
+            var valores = ResultadoDaIa.ValoresDaIa(s.HistoricoCompleto);
+            return ResultadoDaIa.Juntar(ResultadoDaIa.Mesclar(s.Projeto, novo, valoresDaIa: valores),
+                ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao, valores));
+        }
+        s.Aplicar(Assert.IsType<Lote>(Mesclar(anterior).Lote));
+        Assert.Null(Mesclar(anterior).Lote);
+        s.Aplicar(Assert.IsType<Lote>(Mesclar(original).Lote));
+        Assert.Equal(DadosEfetivos.Gerar(original).Json, DadosEfetivos.Gerar(s.Projeto).Json);
+        Assert.Null(Mesclar(original).Lote);
+    }
+
+    [Fact]
     public void reauditoria_de_um_item_nao_mexe_nos_outros()
     {
         var s = Sessao(Importar());
@@ -107,35 +197,5 @@ public class ResultadoDaIaTestes
         s.Aplicar(mescla.Lote!);
         Assert.Equal("Mudou no segundo.", Efetivo(s.Projeto, "ia-02", "providencia"));
         Assert.NotEqual("Mudou no primeiro.", Efetivo(s.Projeto, "ia-01", "providencia"));
-    }
-
-    [Fact]
-    public void vistas_refeitas_trocam_so_as_imagens_com_desfazer()
-    {
-        var c = Importar();
-        var s = Sessao(c);
-        s.Aplicar(new DefinirCampo(DaIa(s.Projeto, "ia-01").Id, "verificacao", "Edição que fica."));
-        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
-        var chave = "assets/" + Convert.ToHexStringLower(SHA256.HashData(png)) + ".png";
-        var projetoNovo = c.Projeto.Clonar();
-        projetoNovo.Documento["diagrama"]!["planta"]!["imagem"] = chave;
-        var novo = c with { Projeto = projetoNovo, Assets = new Dictionary<string, byte[]> { [chave] = png } };
-        var guardadas = new List<byte[]>();
-
-        var (lote, trocadas) = ResultadoDaIa.Vistas(s.Projeto, novo, b => { guardadas.Add(b); return chave; });
-        Assert.Equal([VistasDoDiagrama.Planta], trocadas);
-        Assert.Single(guardadas);
-        s.Aplicar(lote!);
-
-        var diagrama = JsonFiel.Ler(DadosEfetivos.Gerar(s.Projeto).Json)["diagrama"]!;
-        Assert.Equal(chave, diagrama["planta"]!["imagem"]!.GetValue<string>());
-        Assert.Null(diagrama["volumetria"]!["imagem"]);
-        Assert.Null(s.Projeto.Documento["diagrama"]!["planta"]!["imagem"]);   // o recebido não muda
-        Assert.Equal("Edição que fica.", Efetivo(s.Projeto, "ia-01", "verificacao"));
-        Assert.Equal(chave, VistasDoDiagrama.Imagem(ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto)), VistasDoDiagrama.Planta));
-        Assert.Contains("refeita pela IA", DescricaoHistorico.Texto(s.HistoricoCompleto.Last() with { Tipo = nameof(TrocarVista), Item = "planta", Depois = JsonValue.Create(chave) }, s.Projeto));
-        s.Desfazer();
-        Assert.Null(VistasDoDiagrama.Imagem(s.Projeto, VistasDoDiagrama.Planta));
-        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new TrocarVista(VistasDoDiagrama.Planta, "assets/x.jpg")));
     }
 }

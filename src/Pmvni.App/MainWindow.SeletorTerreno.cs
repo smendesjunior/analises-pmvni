@@ -76,14 +76,18 @@ public sealed partial class MainWindow
             PrepararDadosVisor(b);
             var camadas = dadosVisor!;
             var inscricaoDoRelatorio = MapaDaJanela.Inscricao(MapaDoRelatorio.Dados(p));
-            var anterior = TerrenoNoMapa.Ler(MapaDoRelatorio.Indicacao(p));
-            var feicaoInicial = TerrenoNoMapa.FeicaoInicial(p);
+            var gravada = MapaDoRelatorio.Indicacao(p);
+            var anterior = TerrenoNoMapa.Ler(gravada);
+            // A consulta usa o registro SHP. A página usa a posição na lista sem geometrias nulas.
+            var feicaoInicial = gravada is not null
+                ? TerrenoNoMapa.PosicaoGravada(b, gravada)
+                : TerrenoNoMapa.FeicaoInicial(p) is { } original ? b.PosicaoDaFeicaoLote(original) : null;
 
             EscolhaDoSeletor? escolha = null;
             var pedido = 0;
 
             // ---------- o painel ----------
-            var painel = new StackPanel { Spacing = 10, Width = 300 };
+            var painel = new StackPanel { Spacing = 10 };
             painel.Children.Add(new TextBlock { Text = "Como indicar o terreno", Style = EstiloDoMapa("PmvniJanelaRotulo") });
             var modos = new RadioButtons { MaxColumns = 1 };
             modos.Items.Add("Clicar num lote da base");
@@ -118,17 +122,38 @@ public sealed partial class MainWindow
             painel.Children.Add(avisoEscolha);
 
             // ---------- o mapa ----------
-            var hostMapa = new Grid { Width = 820, Height = 600, CornerRadius = new CornerRadius(4) };
+            var hostMapa = new Grid { CornerRadius = new CornerRadius(4) };
             var aviso = new TextBlock { Text = "Preparando o mapa da base municipal…", Style = EstiloDoMapa("PmvniSecondaryTextStyle"),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             hostMapa.Children.Add(aviso);
-            var conteudo = new Grid { ColumnSpacing = 16 };
-            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var conteudo = new Grid();
+            var colunaPainel = new ColumnDefinition();
+            var linhaPainel = new RowDefinition();
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            conteudo.ColumnDefinitions.Add(colunaPainel);
+            conteudo.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+            conteudo.RowDefinitions.Add(linhaPainel);
             conteudo.Children.Add(hostMapa);
-            var rolagem = new ScrollViewer { Content = painel, Height = 600, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            Grid.SetColumn(rolagem, 1);
+            var rolagem = new ScrollViewer { Content = painel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             conteudo.Children.Add(rolagem);
+
+            void DisporSeletor()
+            {
+                // Reserva as margens, o título e os comandos do diálogo. A WebView acompanha
+                // a célula restante e mantém a posição e o desenho ao mudar a orientação.
+                conteudo.Width = Math.Clamp(Raiz.ActualWidth - 112, 0, 1136);
+                conteudo.Height = Math.Clamp(Raiz.ActualHeight - 224, 240, 600);
+                bool empilhar = conteudo.Width < 640;
+                conteudo.ColumnSpacing = empilhar ? 0 : 16;
+                conteudo.RowSpacing = empilhar ? 8 : 0;
+                colunaPainel.Width = new GridLength(empilhar ? 0 : 300);
+                linhaPainel.Height = empilhar ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                Grid.SetColumn(rolagem, empilhar ? 0 : 1);
+                Grid.SetRow(rolagem, empilhar ? 1 : 0);
+            }
+            void AoRedimensionarSeletor(object sender, SizeChangedEventArgs args) => DisporSeletor();
+            DisporSeletor();
 
             var dialogo = new ContentDialog
             {
@@ -167,38 +192,56 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(web, "Mapa da base municipal para marcar o terreno");
             CoreWebView2? core = null;
             var visivel = false;
+            var modoEscolhido = Modo();
+            var versaoModo = 0;
+            var versaoNaPagina = -1;
 
             void Enviar(object m) => core?.PostWebMessageAsJson(JsonSerializer.Serialize(m, JsonVisor));
+            void EnviarModo() => Enviar(new { tipo = "seletor", modo = modoEscolhido, versaoModo });
+            void EnviarSatelite() => Enviar(new { tipo = "camada", id = "satelite", visivel = satelite.IsEnabled && satelite.IsOn });
 
             modos.SelectionChanged += (_, _) =>
             {
+                if (modos.SelectedIndex < 0 || modoEscolhido == Modo()) return;
+                modoEscolhido = Modo();
+                versaoModo++;
                 Instruir();
                 pedido++;
                 MostrarEscolha(null, "Escolha o terreno no mapa.");
-                Enviar(new { tipo = "seletor", modo = Modo() });
+                if (visivel) EnviarModo();
             };
-            satelite.Toggled += (_, _) => Enviar(new { tipo = "camada", id = "satelite", visivel = satelite.IsOn });
+            satelite.Toggled += (_, _) => { if (visivel) EnviarSatelite(); };
 
             using var fimDaBusca = new CancellationTokenSource();
-            dialogo.Closed += (_, _) => fimDaBusca.Cancel();
+            dialogo.Closed += (_, _) => { pedido++; fimDaBusca.Cancel(); };
             var tokenBusca = fimDaBusca.Token;
 
             async Task AoReceber(string json)
             {
+                if (tokenBusca.IsCancellationRequested) return;
                 using var doc = JsonDocument.Parse(json);
                 var m = doc.RootElement;
                 if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("tipo", out var tipo)) return;
+                // Ignorar antes de incrementar pedido: uma mensagem antiga não deve invalidar
+                // a consulta ou a escolha válida que já está no painel.
+                var modoAtual = visivel && versaoNaPagina == versaoModo;
                 switch (tipo.GetString())
                 {
+                    case "modoSeletorRecebido" when m.TryGetProperty("versaoModo", out var versao) &&
+                        versao.TryGetInt32(out var recebida) && recebida == versaoModo:
+                        versaoNaPagina = recebida;
+                        break;
                     case "pronto":
                         visivel = true;
                         aviso.Visibility = Visibility.Collapsed;
                         if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0)
                             Enviar(new { tipo = "preferencias", cores = ajustes.VisorCores, ordem = ajustes.VisorOrdem });
-                        Enviar(new { tipo = "seletor", modo = Modo() });
-                        if (anterior is { Modo: ModoIndicacao.Regiao } r)
+                        EnviarModo();
+                        EnviarSatelite();
+                        if (versaoModo != 0) break; // o usuário mudou a indicação enquanto a base carregava
+                        if (modoEscolhido == "poligono" && anterior is { Modo: ModoIndicacao.Regiao } r)
                             Enviar(new { tipo = "regiao", pontos = r.Vertices.Select(v => new[] { v.X, v.Y }).ToArray() });
-                        else if (feicaoInicial is { } f && IndicacaoNoMapa.Lote(b, f) is not null)
+                        else if (modoEscolhido == "lote" && feicaoInicial is { } f && IndicacaoNoMapa.Lote(b, f) is not null)
                             Enviar(new { tipo = "mostrar", indices = new[] { f } });   // a página devolve o "lote" e a ficha aparece
                         break;
                     case "buscarLotes" when m.TryGetProperty("valor", out var valor) && valor.ValueKind == JsonValueKind.String
@@ -220,10 +263,12 @@ public sealed partial class MainWindow
                         satelite.IsEnabled = false;
                         notaSatelite.Text = "A imagem de satélite não carregou (sem internet?). Os lotes, ruas e zonas da base continuam no mapa.";
                         break;
-                    case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice):
+                    case "lote" when modoAtual && modoEscolhido == "lote" &&
+                        m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice):
                     {
                         var meu = ++pedido;
-                        if (indice < 0 || Modo() != "lote") { MostrarEscolha(null, "Clique dentro de um lote do mapa."); return; }
+                        if (indice < 0) { MostrarEscolha(null, "Clique dentro de um lote do mapa."); return; }
+                        MostrarEscolha(null);
                         tituloEscolha.Text = "Consultando o lote…";
                         progresso.IsActive = true;
                         EscolhaDoSeletor? e;
@@ -237,22 +282,25 @@ public sealed partial class MainWindow
                         MostrarEscolha(e, "Este lote não tem polígono na base.");
                         break;
                     }
-                    case "regiao" when m.TryGetProperty("pontos", out var pontos):
+                    case "regiao" when modoAtual && modoEscolhido != "lote" && m.TryGetProperty("pontos", out var pontos):
                     {
                         var meu = ++pedido;
                         if (TerrenoNoMapa.VerticesDaPagina(pontos) is not { } vertices) { MostrarEscolha(null, "A região não pôde ser lida. Desenhe de novo."); return; }
+                        MostrarEscolha(null);
                         progresso.IsActive = true;
                         tituloEscolha.Text = "Conferindo a região…";
                         var (e, motivo) = await Task.Run(() => EscolhaDaRegiao(b, vertices, inscricaoDoRelatorio));
                         if (meu != pedido) return;
                         MostrarEscolha(e, motivo);
+                        if (e is null) Enviar(new { tipo = "revisarRegiao" });
                         break;
                     }
-                    case "regiaoLimpa":
+                    case "regiaoLimpa" when modoAtual && modoEscolhido != "lote":
                         pedido++;
                         MostrarEscolha(null, "Desenhe a região do terreno no mapa.");
                         break;
-                    case "regiaoIncompleta":
+                    case "regiaoIncompleta" when modoAtual && modoEscolhido == "poligono":
+                        pedido++;
                         MostrarEscolha(null, "Marque pelo menos três pontos para fechar a região.");
                         break;
                     case "erro":
@@ -266,9 +314,13 @@ public sealed partial class MainWindow
                 try
                 {
                     var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+                    if (tokenBusca.IsCancellationRequested) return;
                     hostMapa.Children.Insert(0, web);
                     await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+                    if (tokenBusca.IsCancellationRequested) return;
                     core = web.CoreWebView2!;
+                    await DicasWeb.InstalarAsync(core);
+                    if (tokenBusca.IsCancellationRequested) return;
                     var cfg = core.Settings;
                     cfg.AreDefaultContextMenusEnabled = false;
                     cfg.IsStatusBarEnabled = false;
@@ -293,6 +345,8 @@ public sealed partial class MainWindow
                             (byte[] Corpo, string Tipo)? r = new Uri(e.Request.Uri).AbsolutePath switch
                             {
                                 "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
+                                "/lugares.js" => (DadosVisor.Recurso("lugares.js"), "text/javascript; charset=utf-8"),
+                                "/lugares.json" => (DadosVisor.Recurso("lugares.json"), "application/json; charset=utf-8"),
                                 "/camadas.json" => (await camadas, "application/json; charset=utf-8"),
                                 _ => null,
                             };
@@ -330,6 +384,7 @@ public sealed partial class MainWindow
                     };
                     core.Navigate(UrlDoSeletor);
                 }
+                catch (Exception) when (tokenBusca.IsCancellationRequested) { }
                 catch (Exception x)
                 {
                     RegistroErros.Gravar("mapa.seletor", x);
@@ -339,12 +394,14 @@ public sealed partial class MainWindow
             };
 
             ContentDialogResult resultado;
+            Raiz.SizeChanged += AoRedimensionarSeletor;
             try { resultado = await dialogo.ShowAsync(); }
             catch (Exception x)
             {
                 RegistroErros.Gravar("mapa.seletor", x);   // outro diálogo aberto: o clique não derruba o editor
                 return false;
             }
+            finally { Raiz.SizeChanged -= AoRedimensionarSeletor; }
             if (resultado != ContentDialogResult.Primary || escolha is not { } escolhida || !visivel) return false;
             // A janela pode ter mudado de grupo (ou o relatório fechado) com o seletor aberto: a escolha não vai para outro lugar.
             if (!ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, versoes) || s.Revisao.Projeto is not { } agora) return false;
@@ -375,7 +432,7 @@ public sealed partial class MainWindow
         if (IndicacaoNoMapa.Lote(b, indice) is null || FichaVisor.Montar(b, indice) is not { } f) return null;
         var linhas = f.Linhas.Where(l => l.Rotulo is "Área do terreno" or "Zona" or "Quadra e lote" or "Lote" or "Endereço" or "Loteamento")
             .Select(l => l.Rotulo + ": " + l.Valor).ToList();
-        linhas.Add("Feição " + indice.ToString(Formatos.Cultura) + " da camada de lotes");
+        linhas.Add("Feição " + f.LoteSelecionado!.Indice.ToString(Formatos.Cultura) + " da camada de lotes");
         string? aviso = null;
         if (!string.IsNullOrWhiteSpace(inscricaoDoRelatorio) && MapaDaJanela.RecusaDeInscricao(inscricaoDoRelatorio, f.Inscricao) is not null)
             aviso = "A inscrição deste lote (" + (f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "sem inscrição") + ") não é a do relatório ("
@@ -406,7 +463,12 @@ public sealed partial class MainWindow
     static JsonObject IndicacaoGravada(BaseQgis b, IndicacaoTerreno i, string? inscricaoDoRelatorio)
     {
         if (i.Modo == ModoIndicacao.Lote && IndicacaoNoMapa.Lote(b, i.Feicao!.Value) is { } lote)
-            return TerrenoNoMapa.Gravar(i, lote.Atributo("InscImob")?.Trim(), IndicacaoNoMapa.Area(b, i) ?? 0, [], DateTimeOffset.Now);
+        {
+            var gravada = TerrenoNoMapa.Gravar(i, lote.Atributo("InscImob")?.Trim(), IndicacaoNoMapa.Area(b, i) ?? 0, [], DateTimeOffset.Now);
+            gravada["feicao_shp"] = lote.Indice;
+            gravada["geometria_sha256"] = TerrenoNoMapa.Assinatura(lote);
+            return gravada;
+        }
         var p = IndicacaoNoMapa.Poligono(i.Vertices, out _)!;
         return TerrenoNoMapa.Gravar(i, inscricaoDoRelatorio, p.Area, IndicacaoNoMapa.LotesNaRegiao(b, p).Select(f => f.Indice).ToList(), DateTimeOffset.Now);
     }

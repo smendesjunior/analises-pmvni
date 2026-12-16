@@ -85,6 +85,12 @@ public class DetalhesDasEtapasTestes
         Assert.False(parcial.Concluido);
         Gravar(Path.Combine(partes, "secao-19.json"), new JsonObject());
         Assert.True(DetalhesDasEtapas.Ler(controle).Grupos[0].Concluido);
+        Gravar(Path.Combine(controle, "manifesto.json"), JsonNode.Parse("""
+            {"section_coverage":[{"section":1,"status":"nao_aplicavel"},{"section":2,"status":"Não verificável"}]}
+            """)!);
+        var porManifesto = DetalhesDasEtapas.Ler(controle).Grupos;
+        Assert.True(porManifesto[1].Concluido);
+        Assert.True(porManifesto[2].Concluido);
         Gravar(Path.Combine(controle, "plano_execucao.json"), JsonNode.Parse("""{"grupos_leitura":[{"nome":"Inválido","secoes":["4"]}]}""")!);
         Assert.Empty(DetalhesDasEtapas.Ler(controle).Grupos);
     }
@@ -215,6 +221,21 @@ public class DetalhesDasEtapasTestes
         Assert.All(d.Frentes, f => Assert.True(f.Concluida));
         Assert.Equal([(1, 9), (10, 18), (19, 28)], d.Frentes.Select(f => (f.Inicio, f.Fim)));
         Assert.Equal("gpt-6.2-astra · esforço médio", d.TextoExecutor("analyze"));
+    }
+
+    [Fact]
+    public void Frentes_repetidas_ou_fora_do_intervalo_nao_inflam_o_progresso()
+    {
+        using var pasta = Ambiente.PastaDeTeste("frentes-sobrepostas");
+        var controle = Controle(pasta);
+        Gravar(Path.Combine(controle, "engine_state.json"), JsonNode.Parse("""
+            {"sessao_codex":{"analyze":{"frentes":[
+                {"secoes":[1,9]},{"secoes":[1,9]},{"secoes":[8,11]},
+                {"secoes":[10,2147483647]},{"secoes":[10,18]}
+            ]}}}
+            """)!);
+        var frentes = DetalhesDasEtapas.Ler(controle).Frentes;
+        Assert.Equal([(1, 9), (10, 18)], frentes.Select(f => (f.Inicio, f.Fim)));
     }
 
     [Fact]

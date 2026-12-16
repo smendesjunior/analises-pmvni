@@ -11,11 +11,14 @@ public class BciTestes
         public List<CandidatoGpi> Linhas = [new("01020390100002", "Cadastro Imobiliario")];
         public FichaGpi? Ficha = new("01020390100002", "2026", true);
         public TaskCompletionSource? Trava;
-        public int Emissoes;
+        public int Emissoes, Pesquisas;
+        public FichaGpi? Visivel;
+        public Task<FichaGpi?> ConferirAbertaAsync(string i, CancellationToken ct) => Task.FromResult(Visivel);
         public Task<bool> GarantirSessaoAsync(CancellationToken ct) => Task.FromResult(Sessao);
         public Task<bool> AbrirManutencaoAsync(CancellationToken ct) => Task.FromResult(Tela);
         public async Task<IReadOnlyList<CandidatoGpi>> PesquisarExatoAsync(string i, CancellationToken ct)
         {
+            Pesquisas++;
             if (Trava is { } t) await t.Task.WaitAsync(ct);
             return Linhas;
         }
@@ -89,6 +92,59 @@ public class BciTestes
         Assert.Equal(1, g.Emissoes);
     }
 
+    [Theory]
+    [InlineData("01020390100002", true, "2026", 1)]
+    [InlineData("01020390100001", true, "2026", 2)]
+    [InlineData("01020390100002", false, "2026", 2)]
+    [InlineData("01020390100002", true, "2025", 2)]
+    [InlineData(null, false, "", 2)]
+    public async Task emitir_apos_ler_revalida_a_ficha_antes_de_evitar_a_segunda_pesquisa(string? id, bool consulta, string ano, int pesquisas)
+    {
+        var g = new GpiFalso { Visivel = id == null ? null : new(id, ano, consulta) };
+        var c = new CoordenadorBci(g, _ => { });
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01.02.039.0100-002", default, (_,_) => Task.CompletedTask)).Estado);
+        Assert.Equal(0, g.Emissoes);
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01020390100002", default)).Estado);
+        Assert.Equal(pesquisas, g.Pesquisas);
+        Assert.Equal(1, g.Emissoes);
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01020390100002", default)).Estado);
+        Assert.Equal(pesquisas + 1, g.Pesquisas);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("    ")]
+    [InlineData("0000")]
+    [InlineData("202")]
+    [InlineData("20260")]
+    [InlineData("20X6")]
+    public async Task ano_ilegivel_nas_duas_leituras_exige_nova_pesquisa(string ano)
+    {
+        const string id = "01020390100002";
+        var ficha = new FichaGpi(id, ano, true);
+        var g = new GpiFalso { Ficha = ficha, Visivel = ficha };
+        var c = new CoordenadorBci(g, _ => { });
+
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync(id, default, (_, _) => Task.CompletedTask)).Estado);
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync(id, default)).Estado);
+        Assert.Equal(2, g.Pesquisas);
+        Assert.Equal(1, g.Emissoes);
+    }
+
+    [Fact]
+    public async Task emitir_apos_ler_confere_sessao_e_nao_reaproveita_para_outro_imovel()
+    {
+        var g = new GpiFalso();
+        g.Visivel = g.Ficha;
+        var c = new CoordenadorBci(g, _ => { });
+        await c.GerarAsync("01020390100002", default, (_,_) => Task.CompletedTask);
+        Assert.Equal(EstadoBci.NaoEncontrado, (await c.GerarAsync("01020390100001", default)).Estado);
+        await c.GerarAsync("01020390100002", default, (_,_) => Task.CompletedTask);
+        g.Sessao = false;
+        Assert.Equal(EstadoBci.LoginNecessario, (await c.GerarAsync("01020390100002", default)).Estado);
+        Assert.Equal(0, g.Emissoes);
+    }
+
     [Fact]
     public void cookie_do_site_pelo_dominio()
     {
@@ -135,6 +191,29 @@ public class BciTestes
         Assert.Equal(0, VinculoBci.Pontuar(I, C, P("f", "OUTRA PESSOA", texto: "inscrição 010111800770021 x")).Nota);   // número maior não vale
     }
 
+    [Theory]
+    [InlineData("Outorgada: Ana da Lima, brasileira.", "ANA LIMA", true)]
+    [InlineData("JOSE LIMA", "José de Lima e Sócios", true)]
+    [InlineData("MARIANA LIMA", "ANA LIMA", false)]
+    [InlineData("ANA LIMARES", "ANA LIMA", false)]
+    [InlineData("ANA MARIA LIMA", "ANA LIMA", false)]
+    [InlineData("ANA\nLIMA", "ANA LIMA", true)]
+    [InlineData("ANA\r\nLIMA", "ANA LIMA", true)]
+    [InlineData("ANA\fLIMA", "ANA LIMA", false)]
+    [InlineData("ANA LIMA", "ANA E SOCIOS", false)]
+    public void vinculo_por_nome_exige_palavras_inteiras_na_mesma_pagina(string texto, string nome, bool esperado)
+    {
+        var nota = VinculoBci.Pontuar("01011180077002", nome, P("a", null, texto: texto));
+        Assert.Equal(esperado ? VinculoBci.NomeNoPdf : 0, nota.Nota);
+    }
+
+    [Fact]
+    public void inscricao_nao_combina_numeros_de_paginas_ou_arquivos_diferentes()
+    {
+        Assert.True(VinculoBci.InscricaoNoTexto("0101118\n0077002", "01011180077002"));
+        Assert.False(VinculoBci.InscricaoNoTexto("0101118\f0077002", "01011180077002"));
+    }
+
     [Fact]
     public void socios_do_cadastro_tambem_ligam_o_processo()
     {
@@ -157,6 +236,20 @@ public class BciTestes
         Assert.Equal(VinculoBci.Requerente, n.Nota);
         Assert.Contains("sócio", n.Motivo);
         Assert.Equal(VinculoBci.NomeNoPdf, VinculoBci.Pontuar(I, campos["nome_do_contribuinte"], socios, P("h", "X Y", texto: "outorgada BELTRANA SOUZA, brasileira")).Nota);
+    }
+
+    [Fact]
+    public void socios_separados_por_barra_identificam_o_nome_isolado_sem_partir_cnpj_ou_razao_social()
+    {
+        var campos = new Dictionary<string, string?>
+        {
+            ["vinculos"] = "ANA EXEMPLO 00000000000 / BETO TESTE/IMOBILIÁRIA FICTÍCIA S/A 00.000.000/0001-91",
+            ["socios"] = "Beto Teste / ANA EXEMPLO"
+        };
+        var socios = VinculoBci.Socios(campos, "ANA EXEMPLO");
+        Assert.Equal(["BETO TESTE", "IMOBILIÁRIA FICTÍCIA S/A"], socios);
+        var nota = VinculoBci.Pontuar("09090090009001", "ANA EXEMPLO", socios, P("a", null, texto: "Outorgante Beto Teste"));
+        Assert.Equal(VinculoBci.NomeNoPdf, nota.Nota);
     }
 
     [Fact]

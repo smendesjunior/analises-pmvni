@@ -89,19 +89,14 @@ public class LocalizacaoTestes
         Arquivo(Path.Combine(t, "bin", "claude.exe"));
         Arquivo(Path.Combine(t, "bin", "node.exe"));
 
-        Pecas p;
-        using (new VariavelDeAmbiente("OneDriveConsumer", Path.Combine(t, "onedrive")))   // o kit do OneDrive deste computador fica de fora
-            p = Localizacao.Ler(Opcoes(t));
+        var p = Localizacao.Ler(Opcoes(t));
         Assert.NotNull(p.Codex);
         Assert.NotNull(p.Claude);
         Assert.NotNull(p.Node);
-        // Nada do kit antigo vira plugin atual (a cópia da rede, se alcançável, pode trazer os plugins novos: só os desta pasta são conferidos).
-        foreach (var pv in Provedores.Ativos)
-            Assert.False(p.SkillDoPlugin(pv)?.StartsWith(t.Caminho, StringComparison.OrdinalIgnoreCase) == true);
-        var soOKitAntigo = new Pecas(p.Codex, p.Claude) { CodexHome = p.CodexHome, Node = p.Node };
         foreach (var pv in Provedores.Ativos)
         {
-            var motivo = OrquestradorAnalise.MotivoDoPlugin(pv, soOKitAntigo);
+            Assert.Null(p.SkillDoPlugin(pv));
+            var motivo = OrquestradorAnalise.MotivoDoPlugin(pv, p);
             Assert.NotNull(motivo);
             Assert.Contains("kit PMVNI", motivo, StringComparison.Ordinal);
             Assert.Contains("Atualize", motivo, StringComparison.Ordinal);

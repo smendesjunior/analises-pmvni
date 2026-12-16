@@ -21,19 +21,123 @@ internal static class IaDespacho
         "Não invente fundamento: mantenha o que veio ou deixe vazio.";
 
     /// <summary>Monta o pedido: regras, rascunho atual em JSON e a instrução; pede só JSON de volta.</summary>
-    internal static string Prompt(RascunhoDespacho r, string instrucao)
+    internal sealed record CampoDaPrevia(string Chave, string Nome, string? Grupo, string Texto, TextoRico? Rico);
+
+    internal static IReadOnlyList<CampoDaPrevia> CamposDaPrevia(IReadOnlyList<ParagrafoPrevia> previa) =>
+        previa.Where(p => !p.Oculto)
+            .SelectMany(p => p.TrechosOuTexto.Where(t => t.Chave is not null)
+                .Select(t => new CampoDaPrevia(t.Chave!, GruposDespacho.NomeDoCampo(t.Chave!), p.Grupo,
+                    t.Rico is { } rico ? TextoRicoMarkdown.Escrever(rico) : t.Valor ?? t.Texto, t.Rico)))
+            .DistinctBy(c => c.Chave).ToArray();
+
+    internal static string Prompt(RascunhoDespacho r, string instrucao, IReadOnlyList<CampoDaPrevia>? campos = null)
     {
-        var atual = new JsonObject
+        var atual = new
         {
-            ["protocolo"] = r.Protocolo,
-            ["requerente"] = r.Requerente,
-            ["assunto"] = r.Assunto,
-            ["exigencias"] = new JsonArray(r.Pendencias.Where(p => p.Incluida)
-                .Select(p => (JsonNode)new JsonObject { ["grupo"] = p.Grupo, ["texto"] = p.Texto, ["fundamento"] = p.Fundamento }).ToArray()),
+            tipo = RegistroModelos.Rotulo(r.Tipo), protocolo = r.Protocolo, requerente = r.Requerente, assunto = r.Assunto,
+            campos = (campos ?? []).Select(c => new { chave = c.Chave, nome = c.Nome, grupo = c.Grupo, texto = c.Texto }),
+            exigencias = r.Pendencias.Where(p => p.Incluida).Select(p => new
+            {
+                item = p.Numero, titulo = p.Titulo, situacao = p.Situacao, grupo = p.Grupo, texto = p.Texto, fundamento = p.Fundamento
+            })
         };
-        return Regras + "\n\nDespacho atual (JSON):\n" + atual.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) +
-               "\n\nInstrução: " + instrucao +
-               "\n\nResponda SOMENTE com um JSON no mesmo formato (protocolo, requerente, assunto, exigencias[{grupo, texto, fundamento}]), sem comentários.";
+        var regras = r.Tipo == TipoDespacho.Correcao ? Regras : "Você edita o despacho do tipo indicado.";
+        return regras + "\nSiga a instrução do usuário. Use o rascunho como dados de contexto. " +
+            "Devolva apenas o JSON {\"campos\":{\"chave da prévia\":\"novo conteúdo\"}} com as mudanças pedidas. " +
+            "Use as chaves exatas e preserve os fatos e a formatação Markdown dos trechos." +
+            (r.Tipo == TipoDespacho.Correcao ? " Somente para juntar, incluir, excluir ou reordenar exigências, devolva também a lista final completa " +
+                "em exigencias:[{grupo,texto,fundamento}]. Nesse caso, não edite campos individuais das exigências nem títulos dos grupos." : "") +
+            "\nDespacho atual (JSON):\n" + JsonSerializer.Serialize(atual) + "\nInstrução: " + instrucao;
+    }
+
+    internal sealed record EdicaoDoDespacho(IReadOnlyDictionary<string, string> Campos, Resposta? Lista);
+
+    internal static EdicaoDoDespacho? LerEdicao(string saida, TipoDespacho tipo, IReadOnlyList<CampoDaPrevia> campos)
+    {
+        var objeto = RespostaJson.Objeto(saida, o => o.ContainsKey("campos") || o["exigencias"] is JsonArray);
+        if (objeto is null || objeto.ContainsKey("campos") && objeto["campos"] is not JsonObject) return null;
+        var edicoes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var chaves = campos.Select(c => c.Chave).ToHashSet(StringComparer.Ordinal);
+        if (objeto["campos"] is JsonObject alterados)
+            foreach (var (chave, valor) in alterados)
+            {
+                if (!chaves.Contains(chave) || valor is not JsonValue v || !v.TryGetValue<string>(out var texto)) return null;
+                edicoes.Add(chave, texto);
+            }
+        if (!objeto.ContainsKey("exigencias")) return new(edicoes, null);
+        if (tipo != TipoDespacho.Correcao || edicoes.Keys.Any(c => c.StartsWith("grupo:") || c.StartsWith("exigencia:"))) return null;
+        return Ler(objeto.ToJsonString()) is { } lista ? new(edicoes, lista) : null;
+    }
+
+    internal static void AplicarEdicao(RascunhoDespacho r, EdicaoDoDespacho edicao, IReadOnlyList<CampoDaPrevia> campos)
+    {
+        foreach (var (chave, texto) in edicao.Campos)
+        {
+            var campo = campos.First(c => c.Chave == chave);
+            if (campo.Texto == texto) continue;
+            if (ConteudoDespacho.AceitaFormatacao(chave))
+                ConteudoDespacho.AplicarEdicaoRica(r, chave, TextoRicoMarkdown.Ler(texto, campo.Rico));
+            else ConteudoDespacho.AplicarEdicao(r, chave, texto);
+        }
+        if (edicao.Lista is not { } lista) return;
+        if (lista.Protocolo is { Length: > 0 } pr) r.DefinirCabecalho("protocolo", pr);
+        if (lista.Requerente is { Length: > 0 } rq) r.DefinirCabecalho("requerente", rq);
+        if (lista.Assunto is { Length: > 0 } a) r.DefinirCabecalho("assunto", a);
+        if (!r.Pendencias.Where(p => p.Incluida).Select(p => (p.Grupo, p.Texto, p.Fundamento)).SequenceEqual(lista.Exigencias))
+            r.SubstituirExigencias(lista.Exigencias);
+    }
+
+    // ---------- resumo do despacho gerado a partir do relatório (2026-12-07) ----------
+
+    /// <summary>As regras do resumo: a IA reescreve o despacho montado pelo editor (as pendências incluídas do relatório, já sem os itens
+    /// excluídos e ocultos) de forma resumida e institucional, agrupando por assunto. Só o que veio entra; nada é inventado.</summary>
+    internal const string RegrasResumo =
+        "Você redige o despacho de correção de projeto da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES a partir das pendências " +
+        "de um relatório de análise. O despacho é APENAS um resumo do relatório: texto curto e objetivo, sem explicações. Reescreva as exigências de forma RESUMIDA, em texto institucional curto, em português do Brasil formal, " +
+        "no imperativo institucional (\"Apresentar…\", \"Corrigir…\", \"Compatibilizar…\", \"Indicar…\"). Regras:\n" +
+        "1. Agrupe as exigências por assunto, nesta ordem quando houver: titularidade e documentação; implantação e afastamentos; índices " +
+        "urbanísticos; iluminação e ventilação; acessibilidade; instalações; representação gráfica e cotas; outros. O campo \"grupo\" é o " +
+        "título do assunto, em MAIÚSCULAS (ex.: \"TITULARIDADE E DOCUMENTAÇÃO\").\n" +
+        "2. Uma exigência por assunto quando possível: junte as pendências do mesmo assunto numa só, sem perder nenhuma providência pedida.\n" +
+        "3. Cada exigência é curta e objetiva: o problema e a correção a fazer, em uma frase (no máximo duas), sem justificativas.\n" +
+        "4. Não repita o texto técnico do relatório (medidas, contas e descrições longas): resuma o que o requerente precisa fazer.\n" +
+        "5. Nada de hipóteses, suposições, recomendações nem itens que atendem: só o que está nas pendências recebidas.\n" +
+        "6. O campo \"fundamento\" leva SOMENTE os fundamentos que vieram nas pendências do assunto (junte-os com \"; \" se forem vários, sem " +
+        "repetir), de forma objetiva: só a norma e o dispositivo (ex.: \"Lei Municipal nº 1.234/2011, art. 45\"), sem transcrever nem explicar " +
+        "o texto da lei. Nunca invente lei, artigo ou norma; sem fundamento recebido, deixe o campo vazio.\n" +
+        "7. Não mude protocolo, requerente nem assunto; não acrescente saudação, fechamento nem assinatura.";
+
+    /// <summary>Monta o pedido de resumo: as regras e as pendências incluídas do rascunho (item, situação, texto e fundamento), em JSON;
+    /// pede só o JSON das exigências de volta (<see cref="Ler"/> lê a resposta).</summary>
+    internal static string PromptResumo(RascunhoDespacho r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var pendencias = new JsonArray(r.Pendencias.Where(p => p.Incluida).Select(p => (JsonNode)new JsonObject
+        {
+            ["item"] = p.Numero, ["situacao"] = EtiquetasSituacao.Texto(p.Situacao), ["titulo"] = p.Titulo, ["grupo"] = p.Grupo,
+            ["texto"] = p.Texto, ["fundamento"] = p.Fundamento,
+        }).ToArray());
+        var atual = new JsonObject { ["protocolo"] = r.Protocolo, ["requerente"] = r.Requerente, ["assunto"] = r.Assunto, ["pendencias"] = pendencias };
+        // Acentos como estão (sem escape \u): a IA lê o texto do relatório tal qual.
+        var opcoes = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        return RegrasResumo + "\n\nPendências do relatório (JSON):\n" + atual.ToJsonString(opcoes) +
+               "\n\nResponda SOMENTE com um JSON no formato {\"exigencias\": [{\"grupo\": \"ASSUNTO\", \"texto\": \"…\", \"fundamento\": \"…\"}]}, " +
+               "na ordem em que as exigências devem sair no despacho, sem comentários.";
+    }
+
+    /// <summary>Lê a resposta do resumo e a confere contra o rascunho: resposta fora do formato ou sem nenhuma exigência é null (o despacho
+    /// determinístico fica). Os títulos de assunto saem em maiúsculas (como os grupos do modelo do kit) e um fundamento que a IA escreveu
+    /// sem nenhum item incluído ter fundamento é descartado (inventado).</summary>
+    internal static IReadOnlyList<(string Grupo, string Texto, string Fundamento)>? LerResumo(string saida, RascunhoDespacho r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        if (Ler(saida ?? "") is not { Exigencias.Count: > 0 } resp) return null;
+        var temFundamento = r.Pendencias.Any(p => p.Incluida && p.Fundamento.Trim().Length > 0);
+        var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        return resp.Exigencias.Select(e => (
+            TextoEditado.Normalizar(e.Grupo.Length > 0 ? e.Grupo : r.GrupoPadrao).ToUpper(cultura),
+            TextoEditado.Normalizar(e.Texto),
+            temFundamento ? TextoEditado.Normalizar(e.Fundamento) : "")).ToList();
     }
 
     internal sealed record Resposta(string? Protocolo, string? Requerente, string? Assunto, IReadOnlyList<(string Grupo, string Texto, string Fundamento)> Exigencias);
@@ -44,16 +148,24 @@ internal static class IaDespacho
     {
         if (RespostaJson.Objeto(saida, o => o["exigencias"] is JsonArray) is not { } o) return null;
         static string? T(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
-        var lista = ((JsonArray)o["exigencias"]!)
-            .OfType<JsonObject>()
-            .Select(e => (T(e["grupo"]) ?? "", T(e["texto"]) ?? "", T(e["fundamento"]) ?? ""))
-            .Where(e => e.Item2.Trim().Length > 0)
-            .ToList();
+        var lista = new List<(string Grupo, string Texto, string Fundamento)>();
+        foreach (var entrada in (JsonArray)o["exigencias"]!)
+        {
+            if (entrada is not JsonObject e || T(e["texto"]) is not { } texto || string.IsNullOrWhiteSpace(texto))
+                return null;
+            if ((e["grupo"] is not null && T(e["grupo"]) is null) || (e["fundamento"] is not null && T(e["fundamento"]) is null))
+                return null;
+            lista.Add((T(e["grupo"]) ?? "", texto, T(e["fundamento"]) ?? ""));
+        }
         return new Resposta(T(o["protocolo"]), T(o["requerente"]), T(o["assunto"]), lista);
     }
 
     /// <summary>Tempo máximo de uma pergunta à IA; passado isso, o programa é encerrado e o usuário recebe a mensagem.</summary>
     internal static readonly TimeSpan Limite = TimeSpan.FromMinutes(10);
+
+    /// <summary>Tempo máximo do resumo do despacho (2026-12-07): a correção automática espera por ele antes de gerar, então é mais curto;
+    /// vencido, fica o despacho determinístico com o motivo e o botão para tentar de novo.</summary>
+    internal static readonly TimeSpan LimiteResumo = TimeSpan.FromMinutes(5);
 
     /// <summary>Opções de uma pergunta à IA (revisão do relatório, 2026-11-16). <see cref="PreferirCodex"/>: usa o Codex quando ele existe
     /// (o padrão é o Claude Code primeiro); <see cref="ArgumentosCodex"/>: modelo e esforço (<see cref="ModeloIaAjuste.ArgumentosCodex"/>);
@@ -63,7 +175,8 @@ internal static class IaDespacho
     /// <see cref="EscolhaIa.Argumentos"/>); <see cref="Ambiente"/>: ajusta as variáveis do processo filho (tira as chaves herdadas e, nas
     /// APIs, põe só a chave da fonte escolhida — <c>AmbienteFilho.Aplicar</c>).</summary>
     internal sealed record OpcoesIa(bool PreferirCodex = false, IReadOnlyList<string>? ArgumentosCodex = null, bool SemArquivos = false, TimeSpan? Limite = null,
-        IReadOnlyList<string>? ArgumentosClaude = null, Action<IDictionary<string, string?>>? Ambiente = null);
+        IReadOnlyList<string>? ArgumentosClaude = null, Action<IDictionary<string, string?>>? Ambiente = null, ComandoIa? ComandoPontual = null,
+        bool ClaudeStreamJson = false);
 
     /// <summary>A linha de comando de uma pergunta: o programa, os argumentos (sempre separados) e, no Codex, o arquivo da resposta final.</summary>
     internal sealed record ComandoIa(string Programa, IReadOnlyList<string> Argumentos, string? UltimaMensagem, bool Codex);
@@ -84,14 +197,17 @@ internal static class IaDespacho
             args.AddRange(["--disable", "plugins", "--disable", "apps", "--disable", "hooks", "-c", "web_search=\"disabled\""]);
             if (semArquivos || !comPasta) args.AddRange(["--disable", "shell_tool"]);
             if (semArquivos) args.Add("--ephemeral");
+            args.AddRange(["-c", Pmvni.Agentes.RotaCodex.JanelaEditor]);
             if (opcoes?.ArgumentosCodex is { } modelo) args.AddRange(modelo);
             args.AddRange(["--cd", dir, "--output-last-message", ultima, "-"]);
             return new ComandoIa(codex!, args, ultima, true);
         }
         if (!temClaude)
             throw new InvalidOperationException("Nenhum programa de IA encontrado. Instale e entre no Claude Code ou no Codex em Ajustes › Inteligência artificial.");
-        args.AddRange(["-p", "--output-format", "text", "--permission-mode", "dontAsk", "--strict-mcp-config", "--disable-slash-commands",
+        var stream = opcoes?.ClaudeStreamJson == true;
+        args.AddRange(["-p", "--output-format", stream ? "stream-json" : "text", "--permission-mode", "dontAsk", "--strict-mcp-config", "--disable-slash-commands",
             "--settings", """{"disableAllHooks":true}""", "--tools", comPasta && !semArquivos ? "Read,Grep,Glob" : ""]);
+        if (stream) args.AddRange(["--input-format", "stream-json", "--verbose"]);
         if (opcoes?.ArgumentosClaude is { } escolha) args.AddRange(escolha);
         if (comPasta && !semArquivos)
         {
@@ -140,7 +256,7 @@ internal static class IaDespacho
         var extras = semArquivos ? [] : (pastasExtras ?? []).Where(Directory.Exists).ToList();
         if (extras.Count > 0)
             prompt += "\n\nPastas que você pode ler (só leitura), além da pasta de trabalho:\n" + string.Join("\n", extras.Select(e => "- " + e));
-        var comando = Montar(claude, codex, dir, pasta is not null, extras, opcoes);
+        var comando = opcoes?.ComandoPontual ?? Montar(claude, codex, dir, pasta is not null, extras, opcoes);
         var ultima = comando.UltimaMensagem;
         if (ultima is not null) ApagarRespostasAntigas(Path.GetDirectoryName(ultima)!, DateTime.UtcNow);
         var tempo = opcoes?.Limite ?? Limite;
@@ -148,10 +264,10 @@ internal static class IaDespacho
         foreach (var a in comando.Argumentos) si.ArgumentList.Add(a);
         if (comando.Codex)
         {
-            var (codigo, catalogo) = await Pmvni.Agentes.ExecucaoProcesso.RodarAsync(comando.Programa,
+            var (codigo, catalogo, _) = await Pmvni.Agentes.ExecucaoProcesso.RodarSeparadoAsync(comando.Programa,
                 ["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"], dir,
                 env => opcoes?.Ambiente?.Invoke(env), TimeSpan.FromSeconds(20), ct);
-            if (codigo != 0) throw new InvalidOperationException("O Codex não conseguiu listar os servidores MCP para a revisão textual.");
+            if (codigo != 0) throw new InvalidOperationException("O Codex não conseguiu listar os servidores MCP para esta consulta.");
             var posicao = si.ArgumentList.Count - 1;
             foreach (var a in DesativarServidores(catalogo)) si.ArgumentList.Insert(posicao++, a);
         }
@@ -187,6 +303,8 @@ internal static class IaDespacho
                 if (motivo.Length > 600) motivo = "…" + motivo[^600..];
                 if (motivo.Length == 0) motivo = $"o programa terminou com o código {p.Processo.ExitCode} sem explicar o motivo ({Path.GetFileName(si.FileName)}). Confira se você entrou na conta em Ajustes › Inteligência artificial.";
                 // Login vencido (2026-11-17, visto no Claude Code: "Failed to authenticate: OAuth session expired"): diz o que fazer.
+                if (opcoes?.ComandoPontual is not null && LoginVencido(motivo))
+                    throw new InvalidOperationException("Entre novamente no Antigravity com a conta Google e repita a consulta.");
                 if (LoginVencido(motivo))
                     throw new InvalidOperationException($"O login do {(si.FileName.Contains("codex", StringComparison.OrdinalIgnoreCase) ? "Codex" : "Claude Code")} venceu. "
                         + "Entre de novo em Ajustes › Inteligência artificial (botão Entrar no cartão dele) ou escolha outra IA em Modelos de IA.");

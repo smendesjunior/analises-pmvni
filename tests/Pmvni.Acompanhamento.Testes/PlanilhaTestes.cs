@@ -30,6 +30,14 @@ public sealed class PlanilhaTestes : IDisposable
     }
 
     [Fact]
+    public void Deslocar_formula_respeita_nomes_e_limites_da_planilha()
+    {
+        Assert.Equal("ID202612140001+XFE1+Nome.A1+a3", GravadorPlanilha.Deslocar("ID202612140001+XFE1+Nome.A1+a2", 2, 3));
+        Assert.Equal("#REF!+$A$1+#REF!", GravadorPlanilha.Deslocar("A1+$A$1+A2", 3, 2, colunas: -1));
+        Assert.Equal("#REF!+B$2+#REF!", GravadorPlanilha.Deslocar("XFD2+A$2+C1048576", 2, 3, colunas: 1));
+    }
+
+    [Fact]
     public void Copiar_formula_preserva_nomes_de_abas_e_colunas_de_tabela()
     {
         var formula = "'2026 A1'!B9+ABC1!C9+Tabela1[A1]";
@@ -59,6 +67,37 @@ public sealed class PlanilhaTestes : IDisposable
         var dias = p.Coluna(ChaveColuna.DiasSemAtualizacao)!;
         Assert.Equal("#9C0006", dias.CorDe("", 30)!.Texto);
         Assert.Equal("#375623", dias.CorDe("", 5)!.Texto);
+    }
+
+    [Fact]
+    public void Tabela_prioriza_as_oito_colunas_tambem_em_perfis_com_ordem_antiga()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var originais = p.Colunas.ToArray();
+        ChaveColuna[] inicio = [ChaveColuna.Numero, ChaveColuna.Processo, ChaveColuna.Requerente,
+            ChaveColuna.DiasSemAtualizacao, ChaveColuna.Status, ChaveColuna.DataInicial, ChaveColuna.Profissional, ChaveColuna.Recebido];
+        var demais = originais.Where(c => !inicio.Contains(c.Chave)).ToList();
+        var padrao = Planilha.ColunasDaTabela(p.Colunas, [], personalizada: false);
+        Assert.Equal(inicio, padrao.Take(8).Select(c => c.Chave));
+        Assert.Equal(demais, padrao.Skip(8));
+
+        var antiga = originais.Reverse().Select(c => Planilha.Normal(c.Titulo)).ToList();
+        var migrada = Planilha.ColunasDaTabela(p.Colunas, antiga, personalizada: false);
+        Assert.Equal(inicio, migrada.Take(8).Select(c => c.Chave));
+        Assert.Equal(demais.AsEnumerable().Reverse(), migrada.Skip(8));
+        Assert.Equal(originais, p.Colunas);
+    }
+
+    [Fact]
+    public void Tabela_respeita_novo_arraste_e_lida_com_titulos_alternativos_e_colunas_ausentes()
+    {
+        var visiveis = new[] { "Lote", "Autor", "Situação", "Protocolo", "Interessado", "Rua" }
+            .Select((titulo, i) => new Coluna { Titulo = titulo, Indice = i, Chave = Planilha.ChaveDe(titulo), Tipo = TipoColuna.Texto }).ToList();
+        List<string> salvas = ["rua", "situacao", "nº", "lote"];
+        Assert.Equal(["Protocolo", "Interessado", "Situação", "Autor", "Rua", "Lote"],
+            Planilha.ColunasDaTabela(visiveis, salvas, personalizada: false).Select(c => c.Titulo));
+        Assert.Equal(["Rua", "Situação", "Lote", "Protocolo", "Interessado", "Autor"],
+            Planilha.ColunasDaTabela(visiveis, salvas, personalizada: true).Select(c => c.Titulo));
     }
 
     [Fact]
@@ -138,6 +177,44 @@ public sealed class PlanilhaTestes : IDisposable
 
         GravadorPlanilha.Gravar(arquivo, [new Alteracao(a.Linha, a.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)]);
         Assert.DoesNotContain(LeitorPlanilha.Ler(arquivo).Linhas, x => x.Linha == a.Linha);
+    }
+
+    [Fact]
+    public void Selecao_preserva_linha_e_nao_migra_para_outro_processo_apos_releitura()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var alvo = p.Linhas[1];
+        var numero = p.Coluna(ChaveColuna.Processo)!.Indice;
+        var relida = LeitorPlanilha.Ler(arquivo);
+        Assert.Same(relida.Linhas[1], relida.Reencontrar(alvo));
+        GravadorPlanilha.Gravar(arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [numero] = new(Texto: alvo.Processo) })]);
+        var repetida = LeitorPlanilha.Ler(arquivo);
+        Assert.Null(repetida.Reencontrar(alvo));
+        Assert.Same(repetida.Linhas[1], repetida.Reencontrar(repetida.Linhas[1]));
+        Assert.Same(repetida.Linhas[^1], repetida.Reencontrar(repetida.Linhas[^1]));
+        Assert.Null(relida.Reencontrar(repetida.Linhas[^1]));
+    }
+
+    [Theory]
+    [InlineData("um\rdois", ';', "\"um\rdois\"")]
+    [InlineData("um;\"dois\"", ';', "\"um;\"\"dois\"\"\"")]
+    [InlineData("um\r\ndois", ';', "\"um\r\ndois\"")]
+    [InlineData("um\r\ndois\ttrês\rquatro", '\t', "um dois três quatro")]
+    [InlineData("um\tdois", ';', "um\tdois")]
+    public void Exporta_sem_partir_o_processo_em_mais_linhas(string texto, char separador, string esperado) =>
+        Assert.Equal(esperado, Planilha.CampoExportado(texto, separador));
+
+    [Fact]
+    public void Linha_movida_com_dois_protocolos_iguais_exige_recarregar()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var alvo = p.Linhas[1];
+        var numero = p.Coluna(ChaveColuna.Processo)!.Indice;
+        GravadorPlanilha.Gravar(arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [numero] = new(Texto: alvo.Processo) })]);
+        var antes = File.ReadAllBytes(arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(arquivo,
+            [new Alteracao(p.Linhas[0].Linha, alvo.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)]));
+        Assert.Equal(antes, File.ReadAllBytes(arquivo));
     }
 
     [Fact]
@@ -319,6 +396,30 @@ public sealed class PlanilhaTestes : IDisposable
         var nomes = XDocument.Parse(Partes(arquivo)["xl/workbook.xml"]).Root!.Elements().Select(e => e.Name.LocalName).ToList();
         Assert.True(nomes.IndexOf("calcPr") > nomes.IndexOf("functionGroups"), string.Join(", ", nomes));
         Assert.Equal(nomes.IndexOf("functionGroups") + 1, nomes.IndexOf("calcPr"));
+    }
+
+    [Theory]
+    [InlineData("lessThanOrEqual", 10, 11)]
+    [InlineData("lessThan", 9, 10)]
+    [InlineData("greaterThan", 11, 10)]
+    [InlineData("equal", 10, 11)]
+    public void Regra_de_cor_vinda_do_excel_respeita_limiar_numerico(string operador, double temCor, double semCor)
+    {
+        var coluna = LeitorPlanilha.Ler(arquivo).Coluna(ChaveColuna.Status)!;
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        TrocarParte("xl/worksheets/sheet1.xml", doc =>
+        {
+            var cf = doc.Root!.Elements(ns + "conditionalFormatting").First();
+            doc.Root!.Elements(ns + "conditionalFormatting").Skip(1).Remove();
+            cf.SetAttributeValue("sqref", coluna.Letra + "9:" + coluna.Letra + "100");
+            cf.ReplaceNodes(new XElement(ns + "cfRule", new XAttribute("type", "cellIs"),
+                new XAttribute("operator", operador), new XAttribute("dxfId", "0"), new XAttribute("priority", "1"),
+                new XElement(ns + "formula", "10")));
+        });
+        var status = LeitorPlanilha.Ler(arquivo).Coluna(ChaveColuna.Status)!;
+        Assert.NotNull(status.CorDe("", temCor));
+        Assert.Null(status.CorDe("", semCor));
+        Assert.Null(status.CorDe("", null));
     }
 
     /// <summary>Reescreve uma parte do .xlsx de teste.</summary>

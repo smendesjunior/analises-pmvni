@@ -6,6 +6,15 @@ using System.Text;
 
 namespace Pmvni.Revisao;
 
+/// <summary>Marcações de uma folha. A página começa em zero. Medidas em pontos da área visível do PDF.</summary>
+public sealed record MarcacaoAprovacao(int Pagina, bool TemCarimbo, double X, double Y, XRect? Bloco,
+    IReadOnlyList<ObservacaoPrancha> Observacoes, double LarguraCarimbo = CarimboAprovado.LarguraPt);
+
+public sealed class MarcacaoInvalidaException(int pagina, ArgumentException erro) : ArgumentException(erro.Message, erro)
+{
+    public int Pagina { get; } = pagina;
+}
+
 public static class CarimboAprovado
 {
     // 2026-12-05: 20% menor que os 92 mm originais (73,6 × 55 mm), na proporção da arte oficial.
@@ -41,35 +50,65 @@ public static class CarimboAprovado
         return AssinaturaPdf.AssinarNoLocal(desenhada, analista, emissao, null, local, "Visto do Analista Técnico", semAparencia: true);
     }
 
+    internal static void ValidarPranchaSemAssinatura(PdfDocument doc)
+    {
+        if (doc.Internals.Catalog.Elements.ContainsKey("/Perms") ||
+            doc.Internals.Catalog.Elements.GetDictionary("/AcroForm")?.Elements.GetInteger("/SigFlags") > 0)
+            throw new ArgumentException("Esta entrada já contém assinatura digital. Selecione a prancha original sem assinatura.");
+    }
+
     public static byte[] Desenhar(byte[] prancha, int pagina, double x, double y, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao,
         IReadOnlyList<ObservacaoPrancha>? observacoes = null, XRect? areaObservacoes = null, bool incluirCarimbo = true, bool mostrarCertificado = true,
-        string? matricula = null, double? largura = null)
+        string? matricula = null, double? largura = null) =>
+        DesenharLote(prancha, [new(pagina, incluirCarimbo, x, y, areaObservacoes, observacoes ?? [], largura ?? LarguraPt)],
+            peticao, analista, emissao, mostrarCertificado, matricula);
+
+    /// <summary>Desenha o conjunto de uma vez sobre a base, sem assinar. Uma falha descarta a prévia inteira.</summary>
+    public static byte[] DesenharLote(byte[] prancha, IReadOnlyList<MarcacaoAprovacao> marcas, string peticao,
+        CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado = true, string? matricula = null)
     {
-        // 2026-12-07: o carimbo pode ser redimensionado na tela (na proporção da arte); a data, a petição e o visto acompanham a escala.
-        var larguraCarimbo = largura ?? LarguraPt;
-        if (incluirCarimbo && (!double.IsFinite(larguraCarimbo) || larguraCarimbo <= 0))
-            throw new ArgumentOutOfRangeException(nameof(largura), "Tamanho do carimbo inválido.");
-        var alturaCarimbo = AlturaPara(larguraCarimbo);
-        var fator = larguraCarimbo / LarguraPt;
-        if (!incluirCarimbo && observacoes is not { Count: > 0 }) throw new ArgumentException("Selecione um carimbo ou observações.");
+        ArgumentNullException.ThrowIfNull(marcas);
+        if (marcas.Count == 0) throw new ArgumentException("Selecione um carimbo ou observações.");
         ArgumentException.ThrowIfNullOrWhiteSpace(peticao);
         ArgumentNullException.ThrowIfNull(analista);
         using var entrada = new MemoryStream(prancha, writable: false);
         using var doc = PdfReader.Open(entrada, PdfDocumentOpenMode.Modify);
-        if ((uint)pagina >= (uint)doc.PageCount) throw new ArgumentOutOfRangeException(nameof(pagina));
-        var folha = doc.Pages[pagina];
-        if (doc.Internals.Catalog.Elements.ContainsKey("/Perms") ||
-            doc.Internals.Catalog.Elements.GetDictionary("/AcroForm")?.Elements.GetInteger("/SigFlags") > 0)
-            throw new ArgumentException("Esta entrada já contém assinatura digital. Selecione a prancha original sem assinatura.");
-        var geometria = new GeometriaPrancha(folha);
-        if (incluirCarimbo && (!double.IsFinite(x) || !double.IsFinite(y) || x < 0 || y < 0 ||
-            x + larguraCarimbo - geometria.Largura > 1e-8 || y + alturaCarimbo - geometria.Altura > 1e-8))
-            throw new ArgumentOutOfRangeException(nameof(x), "O carimbo deve caber por inteiro na prancha.");
+        ValidarPranchaSemAssinatura(doc);
         AssinaturaPdf.PrepararFontes();
         using var arte = typeof(CarimboAprovado).Assembly.GetManifestResourceStream("Pmvni.CarimboAprovado.pdf")
             ?? throw new InvalidOperationException("Arte do carimbo ausente no aplicativo.");
         using var modelo = XPdfForm.FromStream(arte);
+        var vistas = new HashSet<int>();
+        foreach (var marca in marcas)
+        {
+            try
+            {
+                if ((uint)marca.Pagina >= (uint)doc.PageCount) throw new ArgumentException("Página inexistente nesta prancha.");
+                if (!vistas.Add(marca.Pagina)) throw new ArgumentException("Página repetida no conjunto de marcações.");
+                DesenharFolha(doc, modelo, marca, peticao, analista, emissao, mostrarCertificado, matricula);
+            }
+            catch (ArgumentException erro) { throw new MarcacaoInvalidaException(marca.Pagina, erro); }
+        }
+        using var saida = new MemoryStream();
+        doc.Save(saida);
+        return saida.ToArray();
+    }
+
+    static void DesenharFolha(PdfDocument doc, XPdfForm modelo, MarcacaoAprovacao marca, string peticao,
+        CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado, string? matricula)
+    {
+        var (pagina, incluirCarimbo, x, y, areaObservacoes, observacoes, larguraCarimbo) = marca;
+        if (incluirCarimbo && (!double.IsFinite(larguraCarimbo) || larguraCarimbo <= 0))
+            throw new ArgumentException("Tamanho do carimbo inválido.");
+        if (!incluirCarimbo && observacoes is not { Count: > 0 }) throw new ArgumentException("Selecione um carimbo ou observações.");
+        var alturaCarimbo = AlturaPara(larguraCarimbo);
+        var fator = larguraCarimbo / LarguraPt;
+        var folha = doc.Pages[pagina];
+        var geometria = new GeometriaPrancha(folha);
+        if (incluirCarimbo && (!double.IsFinite(x) || !double.IsFinite(y) || x < 0 || y < 0 ||
+            x + larguraCarimbo - geometria.Largura > 1e-8 || y + alturaCarimbo - geometria.Altura > 1e-8))
+            throw new ArgumentException("O carimbo deve caber por inteiro na prancha.");
         // Coordenadas da arte oficial normalizadas para 1200 de largura.
         var escala = larguraCarimbo / 1200;
         XRect Area(double esquerda, double topo, double largura, double altura) =>
@@ -87,7 +126,11 @@ public static class CarimboAprovado
                     || bloco.X < 0 || bloco.Y < 0 || bloco.Width <= 0 || bloco.Height <= 0
                     || bloco.Right - geometria.Largura > 1e-8 || bloco.Bottom - geometria.Altura > 1e-8)
                     throw new ArgumentException("Escolha um espaço para as observações dentro da prancha.");
-                ObservacaoPrancha.Desenhar(gfx, bloco, observacoes);
+                // A altura disponível se estende até o pé da folha. Só o texto efetivamente ocupado pode cobrir o carimbo.
+                var alturaTexto = ObservacaoPrancha.Desenhar(gfx, bloco, observacoes);
+                if (incluirCarimbo && x < bloco.Right && x + larguraCarimbo > bloco.X &&
+                    y < bloco.Y + alturaTexto && y + alturaCarimbo > bloco.Y)
+                    throw new ArgumentException("O carimbo e as observações se sobrepõem. Mova uma das marcações.");
             }
             if (incluirCarimbo)
             {
@@ -118,9 +161,6 @@ public static class CarimboAprovado
         var nome = "/Carimbo" + Guid.NewGuid().ToString("N");
         objetos.Elements[nome] = forma.Reference!;
         folha.Contents.AppendContent().CreateStream(Encoding.ASCII.GetBytes($"q {geometria.Matriz()} cm {nome} Do Q"));
-        using var saida = new MemoryStream();
-        doc.Save(saida);
-        return saida.ToArray();
     }
 
     static readonly XColor VerdeDaArte = XColor.FromArgb(20, 92, 59), CinzaDaArte = XColor.FromArgb(92, 107, 100);

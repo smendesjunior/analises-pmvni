@@ -12,6 +12,136 @@ public class InteracaoFiguraTestes
 
     static readonly MarcaDesenho Regiao = new(TiposMarcacao.Regiao, 1, null, [.25, .25, .5, .5], "esquerda", .4, null, null, "mk_r");
     static readonly MarcaDesenho Seta = new(TiposMarcacao.Seta, 2, [.8, .7], null, "direita", .7, null, null, "mk_s");
+    static readonly MarcaDesenho Texto = new(TiposMarcacao.Texto, null, null, null, "esquerda", .5, [.4, .4], "Janela", "mk_t");
+
+    [Fact]
+    public void clique_fora_do_centro_da_alca_nao_move_nem_cria_historico()
+    {
+        var gesto = new GestoFigura();
+        foreach (var (marca, alca, centro) in new[]
+        {
+            (Regiao, AlcaFigura.CantoInferiorDireito, M.ParaPixel(.5, .5)),
+            (Regiao, AlcaFigura.Numero, M.CentroNumero("esquerda", .4)),
+            (Seta, AlcaFigura.Ponta, M.ParaPixel(.8, .7)),
+        })
+        {
+            var p = new Ponto(centro.X + 4, centro.Y - 3);
+            Assert.Equal(alca, InteracaoFigura.Acertar(M, [marca], p, marca.Id, 12)!.Alca);
+            gesto.IniciarArrasto(M, marca, alca, p);
+            gesto.Mover(new Ponto(p.X + 20, p.Y + 20));
+            Assert.Null(gesto.Concluir("fig", p));
+        }
+    }
+
+    [Fact]
+    public void arrasto_preserva_distancia_do_ponteiro_ao_canto_ponta_e_numero()
+    {
+        var de = M.ParaPixel(.51, .51);
+        var ate = M.ParaPixel(.61, .61);
+        var regiao = InteracaoFigura.Arrastar(M, Regiao, AlcaFigura.CantoInferiorDireito, de, ate);
+        Assert.Equal(new[] { .25, .25, .6, .6 }, regiao.Caixa!, new Aproximado());
+        var seta = InteracaoFigura.Arrastar(M, Seta, AlcaFigura.Ponta, M.ParaPixel(.81, .71), M.ParaPixel(.91, .81));
+        Assert.Equal(new[] { .9, .8 }, seta.Alvo!, new Aproximado());
+        var numero = InteracaoFigura.Arrastar(M, Regiao, AlcaFigura.Numero, new Ponto(30, 249), new Ponto(30, 309));
+        Assert.Equal(.5, numero.Altura, 8);
+    }
+
+    [Fact]
+    public void alcas_proximas_escolhem_o_canto_correto_e_deixam_o_centro_livre_para_mover()
+    {
+        var curta = Regiao with { Caixa = [.25, .25, .26, .26] };
+        AlcaFigura Alca(double x, double y) => InteracaoFigura.Acertar(M, [curta], M.ParaPixel(x, y), curta.Id, 12)!.Alca;
+        Assert.Equal(AlcaFigura.CantoSuperiorDireito, Alca(.26, .25));
+        Assert.Equal(AlcaFigura.CantoInferiorEsquerdo, Alca(.25, .26));
+        Assert.Equal(AlcaFigura.CantoInferiorDireito, Alca(.26, .26));
+        Assert.Equal(AlcaFigura.Caixa, Alca(.255, .255));
+    }
+
+    [Fact]
+    public void selecao_respeita_camadas_visiveis_texto_sobre_seta_e_seta_sobre_regiao()
+    {
+        var seta = Seta with { Alvo = [.3, .4], Altura = .4 };
+        var p = M.ParaPixel(.4, .4);
+        Assert.Equal(new AcertoFigura("mk_t", AlcaFigura.Texto), InteracaoFigura.Acertar(M, [Texto, seta, Regiao], p, null, 4));
+        Assert.Equal(new AcertoFigura("mk_s", AlcaFigura.Haste), InteracaoFigura.Acertar(M, [seta, Regiao], p, null, 4));
+        // A moldura branca também faz parte da área clicável quando a imagem está ampliada.
+        Assert.Equal(AlcaFigura.Texto, InteracaoFigura.Acertar(M, [Texto], new Ponto(p.X + 40, p.Y), null, 1)!.Alca);
+    }
+
+    [Fact]
+    public void arrastar_marca_importada_respeita_a_geometria_exibida()
+    {
+        var de = M.ParaPixel(.5, .5);
+        var ate = M.ParaPixel(.6, .6);
+        var invertida = Regiao with { Caixa = [.5, .5, .25, .25] };
+        var redimensionada = InteracaoFigura.Arrastar(M, invertida, AlcaFigura.CantoInferiorDireito, de, ate);
+        Assert.Equal(new[] { .25, .25, .6, .6 }, redimensionada.Caixa!, new Aproximado());
+        var seta = InteracaoFigura.Arrastar(M, Seta with { Alvo = [.1] }, AlcaFigura.Haste, de, ate);
+        Assert.Equal(new[] { .6, .6 }, seta.Alvo!, new Aproximado());
+        var texto = InteracaoFigura.Arrastar(M, Texto with { Posicao = null }, AlcaFigura.Texto, de, ate);
+        Assert.Equal(new[] { .6, .6 }, texto.Posicao!, new Aproximado());
+    }
+
+    [Theory]
+    [InlineData(8000, 140)]
+    [InlineData(140, 8000)]
+    public void clique_em_recorte_estreito_gera_caixa_aceita_pelo_motor(int largura, int altura)
+    {
+        var m = MedidasFigura.De(largura, altura);
+        var c = InteracaoFigura.CaixaDoClique(m, m.ParaPixel(1, 0))!;
+        Assert.True(c[2] - c[0] >= .005 && c[3] - c[1] >= .005);
+        Assert.All(c, x => Assert.InRange(x, 0, 1));
+    }
+
+    [Fact]
+    public void arrasto_de_meio_por_cento_nao_vira_clique_e_pode_ser_desfeito_e_refeito()
+    {
+        var c = RelatorioFicticio.Curto();
+        var sessao = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        sessao.Aplicar(new IncluirFigura("detalhe", "assets/recorte.png", "ARQ", "Detalhe", "Prancha"));
+        FiguraRevisao Figura() => c.Projeto.Figuras!.Single(f => f.Id == "detalhe");
+        var gesto = new GestoFigura();
+        gesto.IniciarRegiao(M, M.ParaPixel(.14, .14));
+        var incluir = Assert.IsType<IncluirMarcacao>(gesto.Concluir("detalhe", M.ParaPixel(.145, .145)));
+        sessao.Aplicar(incluir);
+        Assert.Equal(new[] { .14, .14, .145, .145 }, Assert.Single(Figura().Marcacoes).Caixa!);
+        sessao.Desfazer();
+        Assert.Empty(Figura().Marcacoes);
+        sessao.Refazer();
+        Assert.Equal(incluir.Marcacao, Assert.Single(Figura().Marcacoes).Id);
+    }
+
+    [Fact]
+    public void numero_proximo_da_ponta_continua_acessivel_com_pouco_zoom()
+    {
+        var seta = Seta with { Alvo = [1, .7] };
+        var n = M.CentroNumero("direita", .7);
+        Assert.Equal(AlcaFigura.Numero, InteracaoFigura.Acertar(M, [seta], n, seta.Id, 24)!.Alca);
+    }
+
+    [Fact]
+    public void texto_desliza_da_borda_visivel_sem_salto_ou_edicao_fantasma()
+    {
+        var texto = Texto with { Posicao = [0, 0] };
+        var centro = GeometriaFigura.Forma(M, texto).Texto!.Value;
+        var parado = InteracaoFigura.Arrastar(M, texto, AlcaFigura.Texto, centro, new Ponto(0, 0));
+        Assert.Null(InteracaoFigura.ComandoDoArrasto("fig", texto, parado, AlcaFigura.Texto));
+        var ate = new Ponto(centro.X + 10, centro.Y + 10);
+        var movido = InteracaoFigura.Arrastar(M, texto, AlcaFigura.Texto, centro, ate);
+        Assert.Equal(ate, GeometriaFigura.Forma(M, movido).Texto!.Value);
+    }
+
+    [Fact]
+    public void arrasto_com_um_eixo_estreito_preserva_extensao_do_outro_eixo()
+    {
+        var gesto = new GestoFigura();
+        gesto.IniciarRegiao(M, M.ParaPixel(.9, 1));
+        var c = Assert.IsType<IncluirMarcacao>(gesto.Concluir("fig", M.ParaPixel(.1, 1))).Caixa!;
+        Assert.Equal(.1, c[0], 8);
+        Assert.Equal(.9, c[2], 8);
+        Assert.True(c[3] - c[1] >= .005);
+        Assert.Equal(1, c[3], 8);
+    }
 
     [Fact]
     public void concluir_regiao_preserva_o_comando_apos_perder_a_captura_e_nao_duplica()

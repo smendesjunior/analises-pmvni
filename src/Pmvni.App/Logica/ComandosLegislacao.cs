@@ -1,5 +1,19 @@
 namespace Pmvni.App;
 
+/// <summary>Os pedidos de abertura aguardam a fila da janela. Página, marcador e zoom pertencem
+/// à instância exibida do documento, mesmo se o usuário fechar e reabrir o mesmo PDF.</summary>
+internal sealed class NavegacaoLegislacao
+{
+    long ultimoPedido, ultimaAbertura;
+    public long Solicitar() => ++ultimoPedido;
+    public bool PedidoAtual(long pedido) => pedido == ultimoPedido;
+
+    public long? Documento { get; private set; }
+    public void SoltarDocumento() => Documento = null;
+    public void ExibirDocumento() => Documento = ++ultimaAbertura;
+    public bool AindaAberto(long? documento) => documento is not null && documento == Documento;
+}
+
 /// <summary>Quais comandos da faixa da Legislação (desenho §11.5) ficam habilitados em cada estado do leitor. Sem tipos WinUI:
 /// compilado também nos testes.</summary>
 public static class ComandosLegislacao
@@ -7,7 +21,7 @@ public static class ComandosLegislacao
     /// <summary>A dica de Copiar e Copiar citação sem seleção.</summary>
     public const string DicaSemSelecao = "Selecione um trecho do texto.";
 
-    /// <summary>Sempre: Gerenciar anexos, Importar, Abrir, Recentes, Pesquisar em ▾ (com "Em todas as leis") e Lista de leis; Anexar PDFs…
+    /// <summary>Sempre: Gerenciar anexos, Consultar outras leis, Pesquisar em ▾ (com "Em todas as leis") e Lista de leis; Anexar PDFs…
     /// fora do catálogo só leitura. Com uma lei aberta: páginas, os 4 de escala, "Nesta lei" e
     /// Imprimir (a janela o habilita por <see cref="ComandosImpressao"/>, que vale para todos os módulos); as ocorrências se ela tem texto, Marcadores
     /// se ela tem marcadores, Copiar e Copiar citação com texto selecionado. Com a página e o total conhecidos (2026-11-28), Página anterior
@@ -17,7 +31,7 @@ public static class ComandosLegislacao
     {
         var h = new HashSet<string>(StringComparer.Ordinal)
         {
-            ComandosApp.LegislacaoConsultar, ComandosApp.LegislacaoGerenciar, ComandosApp.ArquivoImportar, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoRecentes,
+            ComandosApp.LegislacaoConsultar, ComandosApp.LegislacaoGerenciar,
             ComandosApp.LegislacaoEscopo, ComandosApp.LegislacaoEscopoTodas, ComandosApp.LegislacaoLista,
         };
         if (!somenteLeitura) h.Add(ComandosApp.LegislacaoAnexar);

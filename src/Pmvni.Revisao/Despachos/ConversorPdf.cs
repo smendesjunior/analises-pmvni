@@ -224,6 +224,7 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
     {
         ArgumentNullException.ThrowIfNull(docx);
         ArgumentNullException.ThrowIfNull(pastaTrabalho);
+        ct.ThrowIfCancellationRequested();
         if (!Disponivel) return new ResultadoConversao(null, "SEM_LIBREOFFICE", null);
         var conv = Path.Combine(pastaTrabalho, "conv");
         if (Directory.Exists(conv)) Directory.Delete(conv, true);
@@ -269,7 +270,9 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
                 try { comMutex = mutex.WaitOne(250); }
                 catch (AbandonedMutexException) { comMutex = true; }
             }
+            ct.ThrowIfCancellationRequested();
             if (raizPerfil is not null) EncerrarOrfao(raizDoPid, raiz);
+            ct.ThrowIfCancellationRequested();
             return Executar(copia, conv, perfil, temp, raizPerfil is null ? null : ArquivoPid(raizDoPid), ct);
         }
         finally
@@ -341,6 +344,7 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
                     try { drenar.Wait(10_000); }
                     catch (AggregateException) { }
                 }
+                ct.ThrowIfCancellationRequested();
                 var pdf = Path.Combine(conv, "copia.pdf");
                 var bytes = File.Exists(pdf) ? File.ReadAllBytes(pdf) : Array.Empty<byte>();
                 if (bytes.Length >= TamanhoMinimoPdf && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8))

@@ -18,6 +18,7 @@ public sealed class PlanoGoldenFixture : IAsyncLifetime
 /// em <c>tests/Pmvni.Web.Testes/golden/plano-&lt;caso&gt;.json</c> (inícios das folhas, inclusive <c>forcada</c>, e escala).
 /// Uma mudança em folha.css ou no paginador que mude a composição falha aqui; se for intencional (e conferida pela V3 contra
 /// o gerador do kit), atualize o golden no mesmo commit e explique a mudança.
+/// <para>2026-12-07 (6.1.0): golden regravado de novo: o DIAGRAMA DOS ÍNDICES saiu do relatório e o caso longo voltou a 24 folhas.</para>
 /// <para>2026-12-04: golden regravado (PMVNI_ATUALIZAR_GOLDEN=1). O modelo rev. 18 da 5.4.6 (commit 2e1721e, 2026-12-01) pôs a ficha
 /// da localização em uma coluna (um grupo por faixa, um campo por linha, <c>.lficha { break-inside:auto }</c>), criou a seção
 /// CADASTRO IMOBILIÁRIO - BCI e aumentou os títulos e os textos das tabelas (17 pt / 9,5 pt): a ficha passou a quebrar entre

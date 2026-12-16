@@ -1,0 +1,337 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Revisao;
+
+namespace Pmvni.App;
+
+/// <summary>Executa a edição da janela sobre uma cópia de um relatório de teste no modo --captura.</summary>
+public sealed partial class MainWindow
+{
+    async Task ConferirJanelaMapaAsync(string pasta)
+    {
+        var dados = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_DADOS")
+            ?? throw new InvalidOperationException("Informar o dados.json fictício com a localização do lote.");
+        var baseQgis = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_QGIS");
+        if (!Directory.Exists(baseQgis)) throw new DirectoryNotFoundException("Informar a base em PMVNI_CAPTURA_QGIS.");
+        var pacote = Path.Combine(pasta, "janela-mapa.rpmvni");
+        var pastaAnterior = ajustes.PastaQgisRede;
+        ajustes.PastaQgisRede = baseQgis;
+        try
+        {
+            if (!await ImportarParaAsync(dados, pacote) || sessao is not { } s)
+                throw new InvalidOperationException("O relatório de teste não abriu: " + InfoMensagemAtual.Message);
+            await SelecionarAsync(MapaDoRelatorio.Linha);
+            AbrirJanelaGrupo();
+            if (semQgis is not null || pedidoDoMapa is null || ajustarMapa is null)
+                throw new InvalidOperationException("A janela de localização não abriu para ajuste: " + semQgis);
+            var anterior = MapaDoRelatorio.Imagem(s.Revisao.Projeto);
+            var inicial = escolhasDoMapa;
+
+            async Task<VersaoDoMapa> PedirAsync(string pedido)
+            {
+                var numero = versoesDoMapa!.Todas.Count;
+                pedidoDoMapa!.Text = pedido;
+                new ButtonAutomationPeer(ajustarMapa!).Invoke();
+                var tempo = System.Diagnostics.Stopwatch.StartNew();
+                do
+                {
+                    await Task.Delay(100);
+                    if (versoesDoMapa is { Pendente: true } v && v.Todas.Count == numero + 1 && validarMapa?.IsEnabled == true)
+                        return v.Escolhida;
+                } while (tempo.Elapsed < TimeSpan.FromMinutes(2));
+                throw new InvalidOperationException($"O botão Ajustar não gerou a versão para «{pedido}»: {estadoDoPedidoDoMapa?.Text} {InfoMensagemAtual.Message}");
+            }
+
+            var perto = await PedirAsync("Aproxime o lote");
+            if (perto.Png is not { Length: > 8 } pngPerto || escolhasDoMapa.AproximacaoEfetiva <= inicial.AproximacaoEfetiva)
+                throw new InvalidOperationException("O primeiro pedido não aproximou o lote.");
+            var semCotas = await PedirAsync("Tire as cotas");
+            if (semCotas.Png is not { Length: > 8 } png || escolhasDoMapa.Cotas ||
+                escolhasDoMapa.AproximacaoEfetiva <= inicial.AproximacaoEfetiva || pngPerto.AsSpan().SequenceEqual(png))
+                throw new InvalidOperationException("Retirar as cotas não preservou o enquadramento ou não gerou outro PNG.");
+            var ultima = semCotas;
+            var testarProvedor = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_MAPA_PROVEDOR") == "1";
+            if (testarProvedor)
+            {
+                const string livre = "Para ver mais do entorno, gostaria que a aproximação ficasse em 0,75 e as cotas continuassem desligadas.";
+                if (MapaDaJanela.ResolverPedido(livre, escolhasDoMapa) is not null)
+                    throw new InvalidOperationException("O pedido de teste precisa passar pelo provedor externo.");
+                ultima = await PedirAsync(livre);
+                if (escolhasDoMapa.AproximacaoEfetiva != 0.75 || escolhasDoMapa.Cotas ||
+                    ultima.Png is not { Length: > 8 } livrePng || png.AsSpan().SequenceEqual(livrePng))
+                    throw new InvalidOperationException("O pedido ao provedor não gerou o mapa solicitado.");
+                png = livrePng;
+            }
+            if (MapaDoRelatorio.Imagem(s.Revisao.Projeto) != anterior)
+                throw new InvalidOperationException("A prévia mudou o relatório antes da validação.");
+            var imagem = ultima.Mapa!["imagem"]!.GetValue<string>();
+            var opcoes = escolhasDoMapa;
+            new ButtonAutomationPeer(validarMapa!).Invoke();
+            var espera = System.Diagnostics.Stopwatch.StartNew();
+            while ((versoesDoMapa?.Pendente != false || MapaDoRelatorio.Imagem(s.Revisao.Projeto) != imagem) && espera.Elapsed < TimeSpan.FromSeconds(30))
+                await Task.Delay(100);
+            if (versoesDoMapa?.Pendente != false || MapaDoRelatorio.Imagem(s.Revisao.Projeto) != imagem)
+                throw new InvalidOperationException("O botão de validação não aplicou a versão escolhida: " + InfoMensagemAtual.Message);
+            await SalvarAsync();
+            if (!await FecharSessaoAsync() || !await AbrirPacoteAsync(pacote))
+                throw new InvalidOperationException("Não foi possível reabrir o relatório de teste.");
+            await SelecionarAsync(MapaDoRelatorio.Linha);
+            AbrirJanelaGrupo();
+            if (MapaDoRelatorio.Imagem(sessao!.Revisao.Projeto) != imagem || escolhasDoMapa.Cotas ||
+                escolhasDoMapa.AproximacaoEfetiva != opcoes.AproximacaoEfetiva || imagemDaPreviaDoMapa is not { } caminho ||
+                !(await File.ReadAllBytesAsync(caminho)).SequenceEqual(png))
+                throw new InvalidOperationException("A imagem ou as opções do mapa mudaram após reabrir o pacote.");
+            var origem = testarProvedor ? "Duas sugestões locais e pedido livre ao provedor verificados." : "Duas sugestões locais verificadas.";
+            await File.WriteAllTextAsync(Path.Combine(pasta, "janela-mapa.ok"), $"{origem} Aproximação {opcoes.AproximacaoEfetiva}; cotas desativadas. Imagem validada e reaberta: {imagem}.");
+        }
+        finally { ajustes.PastaQgisRede = pastaAnterior; }
+    }
+
+    async Task ConferirJanelaRelatorioAsync(string pasta)
+    {
+        var json = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_DADOS")
+            ?? throw new InvalidOperationException("Informe o caminho do dados.json fictício em PMVNI_CAPTURA_DADOS.");
+        var pacote = Path.Combine(pasta, "janela-relatorio.rpmvni");
+        if (!await ImportarParaAsync(json, pacote) || sessao is not { } s)
+            throw new InvalidOperationException("O relatório de teste não abriu: " + InfoMensagemAtual.Message);
+        var item = itensNavegacao.First(i => !i.Secao && i.Ref is not null && s.Revisao.Projeto.Item(i.Ref)?.Incluido == true).Ref!;
+        const string campo = "titulo";
+        await SelecionarAsync(item);
+        AbrirJanelaGrupo(campo);
+        await ConferirControlesDoRelatorioAsync(pasta, item);
+        await ConferirIaDoRelatorioAsync(pasta);
+        LinhaDeCampo Linha() => camposNoPainel[campo].Linha;
+        var original = Linha().Caixa.Text;
+        var vizinho = camposNoPainel.First(par => par.Key != campo);
+        var salvo = vizinho.Value.Caixa.Text;
+        const string textoVizinho = "Medida ainda em revisão: 3,25 m.";
+        vizinho.Value.Caixa.Text = textoVizinho;
+        var prompt = PromptDoCampo(s.Revisao.Projeto, item, campo, "Conferir título", original);
+        using var dados = JsonDocument.Parse(prompt[(prompt.IndexOf('\n') + 1)..]);
+        var contexto = dados.RootElement.GetProperty("contexto");
+        if (string.IsNullOrWhiteSpace(R.PropTitulo.Text) || contexto.GetProperty("titulo").GetString() != R.PropTitulo.Text ||
+            !contexto.GetProperty("campos_relacionados").EnumerateArray().Any(c =>
+                c.GetProperty("chave").GetString() == vizinho.Key && c.GetProperty("texto").GetString() == textoVizinho))
+            throw new InvalidOperationException("O pedido perdeu o título do grupo ou a edição atual de um campo vizinho.");
+        vizinho.Value.Caixa.Text = salvo;
+        await ConferirAcoesDaLinhaAsync();
+        var linha = Linha();
+        linha.Caixa.Focus(FocusState.Programmatic);
+        var resposta = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pedido = PedirIaParaCampoAsync(campo, linha, _ => resposta.Task);
+        // Uma atualização da mesma janela pode recriar os controles enquanto o agente trabalha.
+        assinaturaCampos = "";
+        AtualizarPropriedades();
+        const string revisado = "Conferência do projeto";
+        resposta.SetResult(revisado);
+        await pedido;
+        if (Linha().Caixa.Text != revisado || !pendentes.Pendente(campo))
+            throw new InvalidOperationException("A sugestão de IA não chegou à caixa recriada.");
+        await Linha().ValidarAsync();
+        string? Gravado() => DadosEfetivos.TextoEfetivo(sessao!.Revisao.Projeto, sessao.Revisao.Projeto.Item(item)!, campo);
+        if (Gravado() != revisado) throw new InvalidOperationException("O ✓ não aplicou a sugestão: " + string.Join(" ", ultimosErros));
+        await ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+        if (Linha().Caixa.Text != original) throw new InvalidOperationException("Desfazer não restaurou o texto na caixa.");
+        await ExecutarComandoAsync(ComandosApp.EditarRefazer);
+        if (Linha().Caixa.Text != revisado) throw new InvalidOperationException("Refazer não restaurou o texto ajustado.");
+        await SalvarAsync();
+        if (!await FecharSessaoAsync()) throw new InvalidOperationException("Falha ao fechar o pacote de teste.");
+        if (hostComposicao is not null || documento?.Render is not null || documento?.Config is not null)
+            throw new InvalidOperationException("O relatório fechado continuou carregado na tela ou no host de composição.");
+        if (!await AbrirPacoteAsync(pacote)) throw new InvalidOperationException("Falha ao reabrir o pacote de teste.");
+        await SelecionarAsync(item);
+        AbrirJanelaGrupo(campo);
+        if (Gravado() != revisado || Linha().Caixa.Text != revisado) throw new InvalidOperationException("O ajuste da IA não sobreviveu à reabertura.");
+        resposta = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        pedido = PedirIaParaCampoAsync(campo, Linha(), _ => resposta.Task);
+        Linha().Caixa.Text = "Texto em digitação";
+        resposta.SetResult("Resposta atrasada");
+        await pedido;
+        if (Linha().Caixa.Text != "Texto em digitação") throw new InvalidOperationException("A resposta atrasada apagou a digitação.");
+        Linha().Caixa.Text = revisado;
+        if (sessao is { } aberta && MapaDoRelatorio.Existe(aberta.Revisao.Projeto))
+            await ConferirHistoricoDaFichaAsync(aberta.Revisao, pasta);
+        await ConferirProtocoloAsync(pacote);
+        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+    }
+
+    async Task ConferirProtocoloAsync(string pacote)
+    {
+        await SelecionarAsync(Capa);
+        AbrirJanelaGrupo("protocolo");
+        await Task.Yield();
+        var linha = camposNoPainel["protocolo"].Linha;
+        const string data = "17/03/2026";
+        if (!linha.Caixa.Focus(FocusState.Keyboard)) throw new InvalidOperationException("O protocolo não recebeu foco.");
+        linha.Caixa.SelectAll();
+        var estilo = linha.Validar.Style;
+        var rodape = R.JanelaGrupoEstado.Text;
+        linha.Caixa.SelectedText = data;
+        linha.Caixa.Select(data.Length, 0);
+        if (pendentes.Texto("protocolo") != data)
+            throw new InvalidOperationException("A pendência precisa estar registrada antes do próximo comando.");
+        if (linha.Validar.Style != estilo || R.JanelaGrupoEstado.Text != rodape)
+            throw new InvalidOperationException("A digitação do protocolo alterou outros controles dentro de TextChanging.");
+        await Task.Yield();
+        if (linha.Validar.Style == estilo || R.JanelaGrupoEstado.Text == rodape || !TemFoco(linha.Caixa))
+            throw new InvalidOperationException("O destaque e o rodapé devem aparecer após a digitação sem perder o foco.");
+        await linha.ValidarAsync();
+        var s = sessao!;
+        if (pendentes.Pendente("protocolo") || TabelasRevisao.TextoEfetivo(s.Revisao.Projeto, Capa, "protocolo") != data ||
+            !s.TemAlteracoesNaoGravadas || ultimoErroInesperado != default)
+            throw new InvalidOperationException("A edição do protocolo não terminou corretamente.");
+
+        // Simula a notificação do WinUI, não uma falha na validação ou na gravação.
+        static Exception Nativa(uint codigo) => new System.Runtime.InteropServices.COMException("", unchecked((int)codigo));
+        // Os cenários anteriores provocam recusas de edição na ficha do mapa.
+        if (R.AvisoMensagem.Severity != InfoBarSeverity.Error) R.AvisoMensagem.IsOpen = false;
+        string? falha = null;
+        void Notificar(uint codigo, bool duranteAmostragem)
+        {
+            var estado = s.Estado;
+            // Exercita as duas ordens de conclusão da captura do acrílico, sem depender da velocidade do WebView.
+            var anterior = amostrandoCores;
+            try
+            {
+                amostrandoCores = duranteAmostragem;
+                AvisarErroInesperado(Nativa(codigo));
+                if (R.AvisoMensagem.IsOpen || ultimoErroInesperado != default)
+                    falha ??= $"{codigo:X8} em {estado}, foco {TemFoco(linha.Caixa)}, amostragem {amostrandoCores}, " +
+                        $"erros {ultimosErros.Count}, popups {Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Count}, aviso {R.AvisoMensagem.Title}";
+            }
+            finally { amostrandoCores = anterior; }
+        }
+        var gravacoes = 0;
+        void DuranteGravacao()
+        {
+            if (s.Estado != EstadoGravacao.Salvando) return;
+            gravacoes++;
+            Notificar(0x8000FFFF, duranteAmostragem: true);
+        }
+        s.Mudou += DuranteGravacao;
+        try
+        {
+            Notificar(0x80040154, duranteAmostragem: true);
+            Notificar(0x8000FFFF, duranteAmostragem: false);
+            var limite = Environment.TickCount64 + 8000;
+            while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < limite) await Task.Delay(30);
+        }
+        finally { s.Mudou -= DuranteGravacao; }
+        if (falha is not null || gravacoes != 1 || s.Estado != EstadoGravacao.Salvo || s.TemAlteracoesNaoGravadas || R.AvisoMensagem.IsOpen || !TemFoco(linha.Caixa))
+            throw new InvalidOperationException($"Recuperação do protocolo, {gravacoes} gravação(ões), {s.Estado}, foco {TemFoco(linha.Caixa)}. {falha}");
+        AvisarErroInesperado(Nativa(0x8000FFFF));
+        if (R.AvisoMensagem.IsOpen || ultimoErroInesperado != default)
+            throw new InvalidOperationException("O evento nativo repetido virou erro com o campo já salvo.");
+        linha.Caixa.Text = "Rascunho";
+        AvisarErroInesperado(Nativa(0x80040154));
+        if (!R.AvisoMensagem.IsOpen || pendentes.Texto("protocolo") != "Rascunho" || s.TemAlteracoesNaoGravadas)
+            throw new InvalidOperationException("Falha durante edição pendente ocultada ou rascunho aplicado sem validar.");
+        linha.Caixa.Text = data;
+        R.AvisoMensagem.IsOpen = false;
+        ultimoErroInesperado = default;
+
+        const string apoio = "quadros/1/apoio";
+        var extra = caixasDosQuadros[apoio];
+        if (extra.Text != "" || !extra.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Apoio do quadro reaberto.");
+        extra.Text = "Fonte de teste";
+        await ValidarLinhaDaCapaAsync("quadros/1");
+        AvisarErroInesperado(Nativa(0x80004005));
+        if (!R.AvisoMensagem.IsOpen || !R.AvisoMensagem.Message.Contains("histórico", StringComparison.OrdinalIgnoreCase) ||
+            !R.AvisoMensagem.Message.Contains("gravação", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("O aviso não distingue a edição registrada da gravação no arquivo.");
+        R.AvisoMensagem.IsOpen = false;
+        ultimoErroInesperado = default;
+        var primeira = Environment.TickCount64 + 8000;
+        while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < primeira) await Task.Delay(30);
+        if (s.Estado != EstadoGravacao.Salvo) throw new InvalidOperationException("O aviso não preservou a gravação do quadro.");
+        caixasDosQuadros["quadros/1/destaque"].Text = "Destaque de teste";
+        extra.Text = "";
+        await ValidarLinhaDaCapaAsync("quadros/1");
+        AvisarErroInesperado(Nativa(0x80040154));
+        var fim = Environment.TickCount64 + 8000;
+        while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < fim) await Task.Delay(30);
+        if (s.Estado != EstadoGravacao.Salvo || R.AvisoMensagem.IsOpen || pendentes.Quantidade != 0 || !TemFoco(extra))
+            throw new InvalidOperationException("O apoio apagado não foi recuperado.");
+        if (!await FecharSessaoAsync() || !await AbrirPacoteAsync(pacote) ||
+            TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, apoio) != "" ||
+            TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "quadros/1/destaque") != "Destaque de teste" ||
+            TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "protocolo") != data || ultimoErroInesperado != default)
+            throw new InvalidOperationException("A data validada não foi preservada após a reabertura.");
+        await Task.Delay(300);
+        if (!R.AbaSecoes.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Foco na aba de seções.");
+        AvisarErroInesperado(Nativa(0x8000FFFF));
+        await Task.Delay(120);
+        if (ultimoErroInesperado != default || sessao.Estado != EstadoGravacao.Salvo)
+            throw new InvalidOperationException("Aviso nativo de foco em relatório salvo.");
+        AvisarErroInesperado(Nativa(0x80004005));
+        if (!R.AvisoMensagem.IsOpen || ultimoErroInesperado == default)
+            throw new InvalidOperationException("Uma exceção desconhecida não foi avisada.");
+        R.AvisoMensagem.IsOpen = false;
+        ultimoErroInesperado = default;
+    }
+
+    // Reutiliza a imagem do relatório fictício. O teste da ficha não depende de uma instalação do QGIS.
+    async Task ConferirHistoricoDaFichaAsync(SessaoRevisao revisao, string pasta)
+    {
+        var p = revisao.Projeto;
+        var campo = MapaDoRelatorio.CampoDoValor(1);
+        var original = MapaDoRelatorio.RotuloDoValor(p, campo);
+        await SelecionarAsync(MapaDoRelatorio.Linha);
+        AbrirJanelaGrupo(campo);
+        var ficha = MapaDoRelatorio.Dados(p);
+        const string lote = "Lote de teste / quadra";
+        ficha.Insert(1, new JsonObject { ["grupo"] = "Identificação", ["rotulo"] = lote, ["valor"] = "L-1 / Q-2" });
+        var mapa = MapaDoRelatorio.Novo(MapaDoRelatorio.Imagem(p)!, MapaDoRelatorio.Legenda(p), ficha, null, null);
+        var versao = versoesDoMapa!.Adicionar("Ficha de teste", mapa, []);
+        EscolherVersaoDoMapa(versao.Numero);
+        if (!await ValidarVersaoDoMapaAsync() || MapaDoRelatorio.RotuloDoValor(p, campo) != lote)
+            throw new InvalidOperationException("A ficha de teste não foi aplicada. " + string.Join(" ", ultimosErros));
+
+        async Task ConferirAsync(string comando, string? rotulo, string texto, string? destino)
+        {
+            var registros = revisao.HistoricoCompleto.Count;
+            camposNoPainel[campo].Caixa.Text = texto;
+            await ExecutarComandoAsync(comando);
+            if (ultimosErros.Count == 0 || revisao.HistoricoCompleto.Count != registros ||
+                MapaDoRelatorio.RotuloDoValor(p, campo) != rotulo || pendentes.Texto(campo) != texto || camposNoPainel[campo].Caixa.Text != texto)
+                throw new InvalidOperationException("O histórico deslocou ou perdeu uma edição pendente na ficha do mapa.");
+            DescartarPendenciasDoGrupo(pendentes.Todas());
+            await ExecutarComandoAsync(comando);
+            if (MapaDoRelatorio.RotuloDoValor(p, campo) != destino || pendentes.Pendente(campo))
+                throw new InvalidOperationException("O histórico não voltou a trocar a ficha após o descarte.");
+        }
+        await ConferirAsync(ComandosApp.EditarDesfazer, lote, "L-2 / Q-5", original);
+        await ConferirAsync(ComandosApp.EditarRefazer, original, "360 m²", lote);
+        await File.WriteAllTextAsync(Path.Combine(pasta, "historico-mapa.ok"), "Desfazer e refazer preservaram a edição pendente e funcionaram após o descarte.");
+    }
+
+    async Task ConferirAcoesDaLinhaAsync()
+    {
+        var linha = new LinhaDeCampo("teste", "Título extenso para conferir a quebra do cabeçalho da janela", "", true, true)
+            { Width = 270 };
+        R.PropCampos.Children.Insert(0, linha);
+        try
+        {
+            linha.Mostrar("Texto fictício", true, true, true);
+            R.PropCampos.UpdateLayout();
+            double Topo(FrameworkElement controle) => controle.TransformToVisual(linha).TransformPoint(default).Y;
+            if (linha.Caixa.ActualWidth < linha.ActualWidth - 30 || new FrameworkElement[] { linha.Validar, linha.Ia, linha.Visivel! }
+                .Any(controle => Topo(controle) + controle.ActualHeight > Topo(linha.Caixa) + 1))
+                throw new InvalidOperationException("O cabeçalho ocupa o espaço da caixa ou as ações se sobrepõem ao texto.");
+            var enviado = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            linha.AoPedirIa += (_, instrucao) => { enviado.TrySetResult(instrucao); return Task.CompletedTask; };
+            new ButtonAutomationPeer(linha.Ia).Invoke();
+            R.PropCampos.UpdateLayout();
+            var melhorar = NosDe(linha).OfType<Button>().Single(b => Equals(b.Content, "Melhorar"));
+            new ButtonAutomationPeer(melhorar).Invoke();
+            var instrucao = await enviado.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!instrucao.Contains("infinitivo") || !instrucao.Contains("linguagem simples"))
+                throw new InvalidOperationException("Melhorar sem instrução não iniciou a revisão geral do texto.");
+        }
+        finally { R.PropCampos.Children.Remove(linha); }
+    }
+
+}

@@ -60,6 +60,7 @@ public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string R
     /// <summary>O grupo do cabeçalho (título "INFORMAÇÕES GERAIS", protocolo, requerente e assunto) ficou fora do despacho (2026-12-06,
     /// sistema de grupos): os parágrafos dele saem do DOCX.</summary>
     public bool CabecalhoOculto { get; init; }
+    public IReadOnlySet<string> CamposCabecalhoOcultos { get; init; } = new HashSet<string>();
 
     /// <summary>O destinatário ("AO PROFISSIONAL RESPONSÁVEL:") ficou fora do despacho (2026-12-06): o parágrafo dele sai do DOCX.</summary>
     public bool DestinatarioOculto { get; init; }
@@ -77,10 +78,13 @@ public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string R
     public IReadOnlySet<int>? ParagrafosOcultos { get; init; }
 
     /// <summary>Os tamanhos de letra escolhidos no editor (a validação aceita o <c>w:sz</c> deles).</summary>
-    public IEnumerable<double> TamanhosDoEditor =>
-        Grupos.SelectMany(g => g.Exigencias).Select(e => e.Rico).Concat(CorpoRico ?? []).Concat(FormularioRico?.Values ?? [])
+    public IEnumerable<double> TamanhosDoEditor => TextosFormatados.SelectMany(r => r.Tamanhos).Distinct();
+    public IEnumerable<string> FontesDoEditor => TextosFormatados.SelectMany(r => r.Paragrafos).SelectMany(p => p.TodosOsTrechos)
+        .Select(t => t.Fonte).OfType<string>().Distinct();
+
+    IEnumerable<TextoRico> TextosFormatados => Grupos.SelectMany(g => g.Exigencias).Select(e => e.Rico).Concat(CorpoRico ?? []).Concat(FormularioRico?.Values ?? [])
             .Concat(CamposRicos?.Values ?? []).Concat(TextosDoModelo?.Values ?? [])
-            .OfType<TextoRico>().SelectMany(r => r.Tamanhos).Distinct();
+            .OfType<TextoRico>();
 }
 
 public enum EstiloPrevia { Titulo, Rotulo, Destinatario, Grupo, Corpo, Data, Assinatura, Vazio }
@@ -205,6 +209,10 @@ public sealed class RascunhoDespacho
     public string DataPorExtenso => _dataEditada ?? Etapas.DataPorExtenso(Data);
     string? _dataEditada;
 
+    public bool ProtocoloEditado => Protocolo != _protocoloOriginal;
+    public bool RequerenteEditado => Requerente != _requerenteOriginal;
+    public bool AssuntoEditado => Assunto != _assuntoOriginal;
+
     /// <summary>Os campos que diferem do que veio do relatório e do modelo: <c>cabecalho:protocolo|requerente|assunto</c> e
     /// <c>exigencia:&lt;id&gt;:texto|fundamento|grupo</c>.</summary>
     public IReadOnlySet<string> CamposEditados
@@ -212,10 +220,10 @@ public sealed class RascunhoDespacho
         get
         {
             var s = new SortedSet<string>(StringComparer.Ordinal);
-            if (Protocolo != _protocoloOriginal) s.Add("cabecalho:protocolo");
-            if (Requerente != _requerenteOriginal) s.Add("cabecalho:requerente");
+            if (ProtocoloEditado) s.Add("cabecalho:protocolo");
+            if (RequerenteEditado) s.Add("cabecalho:requerente");
             if (Destinatario is not null) s.Add("cabecalho:destinatario");
-            if (Assunto != _assuntoOriginal) s.Add("cabecalho:assunto");
+            if (AssuntoEditado) s.Add("cabecalho:assunto");
             s.UnionWith(textosDoCorpo.Keys);
             if (_dataEditada is not null) s.Add("cabecalho:data");
             foreach (var p in _pendencias)
@@ -263,6 +271,50 @@ public sealed class RascunhoDespacho
 
     public void Marcar(string itemId, bool incluida) => Pendencia(itemId).Incluida = incluida;
 
+    // ---------- resumo da IA (2026-12-07: a IA reescreve o despacho do relatório de forma resumida) ----------
+
+    /// <summary>O resumo da IA já foi aplicado a este rascunho: ao recuperar o rascunho (ou trocar a etapa) ele não é refeito.</summary>
+    public bool ResumoIaAplicado { get; private set; }
+
+    public void DefinirResumoIa(bool aplicado) => ResumoIaAplicado = aplicado;
+
+    /// <summary>Os itens do relatório cujas exigências a IA trocou (<see cref="SubstituirExigencias"/>): ao remontar o rascunho a partir do
+    /// relatório (recuperação, troca de etapa), eles não voltam por cima das exigências reescritas.</summary>
+    readonly SortedSet<string> substituidos = new(StringComparer.Ordinal);
+
+    public IReadOnlySet<string> ItensSubstituidos => substituidos;
+
+    /// <summary>Tira a exigência do rascunho (o item do relatório que a IA já resumiu, ao remontar). Id desconhecido: nada muda.</summary>
+    public void Remover(string itemId)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        _pendencias.RemoveAll(p => p.ItemId == itemId);
+    }
+
+    /// <summary>"Excluir exigência" na folha: a exigência sai do rascunho com a formatação dela. A que veio do relatório ou do modelo fica
+    /// anotada como as trocadas pela IA, para não voltar quando o rascunho for remontado. Id desconhecido: nada muda.</summary>
+    public void ExcluirExigencia(string itemId)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        if (_pendencias.All(p => p.ItemId != itemId)) return;
+        if (!itemId.StartsWith("manual-", StringComparison.Ordinal)) substituidos.Add(itemId);
+        Remover(itemId);
+        foreach (var chave in ricos.Keys.Where(k => k.StartsWith("exigencia:" + itemId + ":", StringComparison.Ordinal)).ToList()) ricos.Remove(chave);
+    }
+
+    /// <summary>Ao remontar o rascunho a partir do relatório (recuperação, troca de etapa ou de relatório): o que a IA já trocou em
+    /// <paramref name="de"/> não volta — os itens substituídos saem deste rascunho e a marca do resumo passa junto.</summary>
+    public void CopiarResumoIa(RascunhoDespacho de)
+    {
+        ArgumentNullException.ThrowIfNull(de);
+        ResumoIaAplicado = de.ResumoIaAplicado;
+        foreach (var id in de.substituidos)
+        {
+            substituidos.Add(id);
+            Remover(id);
+        }
+    }
+
     // ---------- grupos (2026-12-06: o sistema de grupos dos relatórios nos despachos) ----------
 
     /// <summary>Os parágrafos do corpo postos fora do despacho: <c>paragrafo:&lt;id do texto fixo&gt;</c> e <c>bloco:&lt;n&gt;</c> (ver <see cref="GruposDespacho"/>).</summary>
@@ -275,6 +327,20 @@ public sealed class RascunhoDespacho
     public IReadOnlySet<string> GruposOcultos => ocultos;
 
     /// <summary>O grupo aparece no despacho? Título de grupo de exigências: aparece se alguma exigência dele aparece.</summary>
+    internal const string PrefixoCampoCabecalho = "campo-cabecalho:";
+    public bool CampoCabecalhoVisivel(string chave) => CabecalhoVisivel && !ocultos.Contains(PrefixoCampoCabecalho + chave);
+
+    public void DefinirCampoCabecalhoVisivel(string chave, bool visivel, IReadOnlyList<CampoGrupo> campos)
+    {
+        if (!campos.Any(c => c.Chave == chave)) return;
+        if (!CabecalhoVisivel)
+        {
+            foreach (var c in campos) ocultos.Add(PrefixoCampoCabecalho + c.Chave);
+            CabecalhoVisivel = true;
+        }
+        DefinirGrupoVisivel(PrefixoCampoCabecalho + chave, visivel);
+    }
+
     public bool GrupoVisivel(string grupo)
     {
         ArgumentNullException.ThrowIfNull(grupo);
@@ -295,7 +361,7 @@ public sealed class RascunhoDespacho
             foreach (var p in _pendencias.Where(p => p.Grupo == titulo)) p.Incluida = visivel;
             return;
         }
-        if (!GruposDespacho.EhParagrafo(grupo)) throw new ArgumentException("Grupo desconhecido: " + grupo, nameof(grupo));
+        if (!GruposDespacho.EhParagrafo(grupo) && !grupo.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal)) throw new ArgumentException("Grupo desconhecido: " + grupo, nameof(grupo));
         if (visivel) ocultos.Remove(grupo); else ocultos.Add(grupo);
     }
 
@@ -350,6 +416,7 @@ public sealed class RascunhoDespacho
     public sealed class Estado
     {
         internal string Protocolo = "", Requerente = "", Assunto = "", Area = "", IntervencaoManual = "";
+        internal bool ProtocoloEditado, RequerenteEditado, AssuntoEditado;
         internal string? Destinatario, Data;
         internal List<PendenciaDespacho> Pendencias = [];
         internal HashSet<Intervencao> Intervencoes = [];
@@ -357,14 +424,31 @@ public sealed class RascunhoDespacho
         internal Dictionary<string, TextoRico> Ricos = new(StringComparer.Ordinal);
         internal bool Cabecalho = true;
         internal SortedSet<string> Ocultos = new(StringComparer.Ordinal);
+        /// <summary>2026-12-07: o resumo da IA já foi aplicado, e os itens do relatório que ele trocou.</summary>
+        internal bool ResumoIa;
+        internal SortedSet<string> Substituidos = new(StringComparer.Ordinal);
         internal string Assinatura => string.Join("\u0001", Protocolo, Requerente, Assunto, Area, IntervencaoManual, Destinatario, Data, Cabecalho,
+            ResumoIa, string.Join(",", Substituidos),
             string.Join(",", Intervencoes.Order()), string.Join(",", Ocultos),
             string.Join("|", Pendencias.Select(p => $"{p.ItemId}\u0002{p.Grupo}\u0002{p.Texto}\u0002{p.Fundamento}\u0002{p.Incluida}")),
             string.Join("|", Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)),
-            string.Join("|", Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)));
+            string.Join("|", Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + TextoRicoJson.Escrever(c.Value).ToJsonString())));
 
         /// <summary>As duas fotos têm o mesmo conteúdo (um Desfazer entre elas não mudaria nada).</summary>
-        public bool Igual(Estado outro) => outro is not null && Assinatura == outro.Assinatura;
+        public bool Igual(Estado outro)
+        {
+            // ToString perde a cor do marca-texto e os estilos em tabelas. Comparar os valores também evita
+            // confundir um separador digitado no campo com a divisão entre dois campos.
+            static (string, string, string, string, bool) Dados(PendenciaDespacho p) =>
+                (p.ItemId, p.Grupo, p.Texto, p.Fundamento, p.Incluida);
+            return outro is not null && Protocolo == outro.Protocolo && Requerente == outro.Requerente && Assunto == outro.Assunto
+                && Area == outro.Area && IntervencaoManual == outro.IntervencaoManual && Destinatario == outro.Destinatario
+                && Data == outro.Data && Cabecalho == outro.Cabecalho && ResumoIa == outro.ResumoIa
+                && Substituidos.SetEquals(outro.Substituidos) && Intervencoes.SetEquals(outro.Intervencoes) && Ocultos.SetEquals(outro.Ocultos)
+                && Pendencias.Select(Dados).SequenceEqual(outro.Pendencias.Select(Dados))
+                && Corpo.Count == outro.Corpo.Count && Corpo.All(c => outro.Corpo.TryGetValue(c.Key, out var texto) && texto == c.Value)
+                && Ricos.Count == outro.Ricos.Count && Ricos.All(c => c.Value.MesmoConteudo(outro.Ricos.GetValueOrDefault(c.Key)));
+        }
 
         // ---------- rascunho guardado em disco (2026-12-07: cada revisão do despacho é gravada sozinha) ----------
 
@@ -373,9 +457,12 @@ public sealed class RascunhoDespacho
             var o = new JsonObject
             {
                 ["protocolo"] = Protocolo, ["requerente"] = Requerente, ["assunto"] = Assunto, ["area"] = Area,
+                ["protocolo_editado"] = ProtocoloEditado, ["requerente_editado"] = RequerenteEditado, ["assunto_editado"] = AssuntoEditado,
                 ["intervencao_manual"] = IntervencaoManual, ["destinatario"] = Destinatario, ["data"] = Data, ["cabecalho"] = Cabecalho,
                 ["intervencoes"] = new JsonArray(Intervencoes.Order().Select(i => (JsonNode)JsonValue.Create(i.ToString())).ToArray()),
                 ["ocultos"] = new JsonArray(Ocultos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+                ["resumo_ia"] = ResumoIa,
+                ["substituidos"] = new JsonArray(Substituidos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
                 ["corpo"] = new JsonObject(Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)c.Value))),
                 ["ricos"] = new JsonObject(Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)TextoRicoJson.Escrever(c.Value)))),
             };
@@ -397,14 +484,19 @@ public sealed class RascunhoDespacho
             ArgumentNullException.ThrowIfNull(o);
             static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
             static string? N(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+            // Rascunhos antigos não distinguiam campos herdados de edições manuais. Preserve os valores deles.
+            bool Editado(string chave) => o[chave] is not JsonValue v || !v.TryGetValue<bool>(out var editado) || editado;
             var e = new Estado
             {
                 Protocolo = S(o["protocolo"]), Requerente = S(o["requerente"]), Assunto = S(o["assunto"]), Area = S(o["area"]),
+                ProtocoloEditado = Editado("protocolo_editado"), RequerenteEditado = Editado("requerente_editado"), AssuntoEditado = Editado("assunto_editado"),
                 IntervencaoManual = S(o["intervencao_manual"]), Destinatario = N(o["destinatario"]), Data = N(o["data"]),
                 Cabecalho = o["cabecalho"] is not JsonValue c || !c.TryGetValue<bool>(out var cab) || cab,
+                ResumoIa = o["resumo_ia"] is JsonValue ri && ri.TryGetValue<bool>(out var resumo) && resumo,
             };
+            foreach (var x in (o["substituidos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Substituidos.Add(x);
             foreach (var i in (o["intervencoes"] as JsonArray ?? []).Select(S))
-                if (Enum.TryParse<Intervencao>(i, out var iv)) e.Intervencoes.Add(iv);
+                if (Enum.TryParse<Intervencao>(i, out var iv) && Enum.IsDefined(iv)) e.Intervencoes.Add(iv);
             foreach (var x in (o["ocultos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Ocultos.Add(x);
             foreach (var (k, v) in o["corpo"] as JsonObject ?? []) e.Corpo[k] = S(v);
             foreach (var (k, v) in o["ricos"] as JsonObject ?? [])
@@ -425,6 +517,7 @@ public sealed class RascunhoDespacho
     /// <summary>O usuário mudou algo que vale guardar (campo, formatação, exigência escrita, marcada fora ou fora de ordem, grupo oculto).</summary>
     public bool TemAlteracoes =>
         CamposEditados.Count > 0 || ricos.Count > 0 || _intervencoes.Count > 0 || AreaTotal.Length > 0 || IntervencaoManual.Length > 0
+        || ResumoIaAplicado || substituidos.Count > 0
         || _pendencias.Any(p => !p.Incluida || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))
         || !_pendencias.Select(p => p.Numero).SequenceEqual(_pendencias.Select(p => p.Numero).Order());
 
@@ -437,10 +530,20 @@ public sealed class RascunhoDespacho
     public Estado Salvar() => new()
     {
         Protocolo = Protocolo, Requerente = Requerente, Assunto = Assunto, Area = AreaTotal, IntervencaoManual = IntervencaoManual,
+        ProtocoloEditado = ProtocoloEditado, RequerenteEditado = RequerenteEditado, AssuntoEditado = AssuntoEditado,
         Destinatario = Destinatario, Data = _dataEditada, Pendencias = _pendencias.Select(Copia).ToList(), Intervencoes = [.. _intervencoes],
         Corpo = new(textosDoCorpo, StringComparer.Ordinal), Ricos = new(ricos, StringComparer.Ordinal), Cabecalho = CabecalhoVisivel,
-        Ocultos = new(ocultos, StringComparer.Ordinal),
+        Ocultos = new(ocultos, StringComparer.Ordinal), ResumoIa = ResumoIaAplicado, Substituidos = new(substituidos, StringComparer.Ordinal),
     };
+
+    /// <summary>Ao reabrir, preserva o cabeçalho da origem atual nos campos que o usuário não editou.</summary>
+    public void RecuperarEdicoes(Estado e)
+    {
+        Restaurar(e);
+        if (!e.ProtocoloEditado) Protocolo = _protocoloOriginal;
+        if (!e.RequerenteEditado) Requerente = _requerenteOriginal;
+        if (!e.AssuntoEditado) Assunto = _assuntoOriginal;
+    }
 
     /// <summary>Volta o rascunho à foto (no lugar: quem guarda o rascunho continua com o mesmo objeto).</summary>
     public void Restaurar(Estado e)
@@ -453,20 +556,40 @@ public sealed class RascunhoDespacho
         textosDoCorpo.Clear(); foreach (var (k, v) in e.Corpo) textosDoCorpo[k] = v;
         ricos.Clear(); foreach (var (k, v) in e.Ricos) ricos[k] = v;
         ocultos.Clear(); ocultos.UnionWith(e.Ocultos);
+        ResumoIaAplicado = e.ResumoIa;
+        substituidos.Clear(); substituidos.UnionWith(e.Substituidos);
     }
 
     /// <summary>O grupo das exigências novas (o título do grupo do modelo).</summary>
     public string GrupoPadrao { get; init; } = "";
 
+    /// <summary>Na remontagem com relatório, mantém o id das exigências manuais para recuperar a posição e a formatação.
+    /// A numeração interna começa depois dos itens do relatório atual, que pode ter recebido novos itens.</summary>
+    public void CopiarExigenciasManuais(RascunhoDespacho de)
+    {
+        ArgumentNullException.ThrowIfNull(de);
+        var ids = _pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
+        var numero = _pendencias.Count == 0 ? 0 : _pendencias.Max(p => p.Numero);
+        foreach (var p in de.Pendencias)
+        {
+            if (!p.ItemId.StartsWith("manual-", StringComparison.Ordinal) || !ids.Add(p.ItemId)) continue;
+            var copia = Copia(p);
+            copia.Numero = ++numero;
+            _pendencias.Add(copia);
+        }
+    }
+
     /// <summary>Exigência escrita à mão ou pela IA (sem item do relatório). Devolve o id.</summary>
-    public string AdicionarExigencia(string texto = "", string fundamento = "", string? grupo = null)
+    public string AdicionarExigencia(string texto = "", string fundamento = "", string? grupo = null, string? depoisDe = null)
     {
         var numero = _pendencias.Count == 0 ? 1 : _pendencias.Max(p => p.Numero) + 1;
         var id = "manual-" + Guid.NewGuid().ToString("N")[..8];
         var t = TextoEditado.Normalizar(texto);
         var f = TextoEditado.Normalizar(fundamento);
-        var g = TextoEditado.Normalizar(grupo ?? GrupoPadrao);
-        _pendencias.Add(new PendenciaDespacho
+        var indice = depoisDe is null ? _pendencias.Count : _pendencias.FindIndex(p => p.ItemId == depoisDe) + 1;
+        if (depoisDe is not null && indice == 0) throw new ArgumentException("A exigência de origem não existe.", nameof(depoisDe));
+        var g = depoisDe is null ? TextoEditado.Normalizar(grupo ?? GrupoPadrao) : _pendencias[indice - 1].Grupo;
+        _pendencias.Insert(indice, new PendenciaDespacho
         {
             ItemId = id, Numero = numero, Situacao = "NAO ATENDE", Titulo = "", Grupo = g, GrupoOriginal = g,
             Texto = t, TextoOriginal = "", Fundamento = f, FundamentoOriginal = "",
@@ -484,6 +607,8 @@ public sealed class RascunhoDespacho
         var lista = novas.ToList();
         // Antes da primeira incluída só há desmarcadas: depois de tirar as incluídas, o índice dela é o lugar das novas.
         var lugar = _pendencias.FindIndex(p => p.Incluida);
+        // 2026-12-07: os itens do relatório trocados ficam anotados, para não voltarem por cima das novas ao remontar o rascunho.
+        foreach (var p in _pendencias.Where(p => p.Incluida && !p.ItemId.StartsWith("manual-", StringComparison.Ordinal))) substituidos.Add(p.ItemId);
         _pendencias.RemoveAll(p => p.Incluida);
         if (lugar < 0) lugar = _pendencias.Count;
         var inicio = _pendencias.Count;
@@ -536,7 +661,8 @@ public sealed class RascunhoDespacho
     internal IReadOnlySet<int> BlocosOcultos()
     {
         var s = new SortedSet<int>(ocultos.Select(GruposDespacho.IndiceDoBloco).OfType<int>());
-        if (!CabecalhoVisivel && Formulario is { } f) s.UnionWith(f.IndicesDoCabecalho);
+        if (Formulario is { } f)
+            s.UnionWith(f.IndicesDoCabecalho.Where(i => !CampoCabecalhoVisivel(f.ChaveLinhaCabecalho(i))));
         return s;
     }
 
@@ -548,9 +674,9 @@ public sealed class RascunhoDespacho
             return Formulario.Campos.Where(c => string.IsNullOrWhiteSpace(ValorFormulario(c)) && !Formulario.SoEm(c, fora)).ToList();
         }
         var f = new List<string>();
-        if (Protocolo.Length == 0) f.Add(ConteudoDespacho.FaltaProtocolo);
-        if (Requerente.Length == 0) f.Add(ConteudoDespacho.FaltaRequerente);
-        if (Assunto.Length == 0) f.Add(ConteudoDespacho.FaltaAssunto);
+        if (CampoCabecalhoVisivel("cabecalho:protocolo") && Protocolo.Length == 0) f.Add(ConteudoDespacho.FaltaProtocolo);
+        if (CampoCabecalhoVisivel("cabecalho:requerente") && Requerente.Length == 0) f.Add(ConteudoDespacho.FaltaRequerente);
+        if (CampoCabecalhoVisivel("cabecalho:assunto") && Assunto.Length == 0) f.Add(ConteudoDespacho.FaltaAssunto);
         if (DataPorExtenso.Length == 0) f.Add(ConteudoDespacho.FaltaData);
         if (Tipo == TipoDespacho.Correcao)
         {
@@ -585,10 +711,8 @@ public sealed class RascunhoDespacho
             var marcadas = _pendencias.Where(p => p.Incluida).ToList();
             foreach (var titulo in marcadas.Select(p => p.Grupo).Distinct(StringComparer.Ordinal))
                 grupos.Add(new GrupoFinal(titulo,
-                    marcadas.Where(p => p.Grupo == titulo).Select(p => ConteudoDespacho.Exigencia(p.Texto, p.Fundamento) with
-                    {
-                        Rico = Rico("exigencia:" + p.ItemId + ":texto", p.Texto)?.Aparado(semPontoFinal: p.Fundamento.Trim().TrimEnd('.').Length > 0),
-                    }).ToList()));
+                    marcadas.Where(p => p.Grupo == titulo).Select(p => ConteudoDespacho.Exigencia(p.Texto, p.Fundamento,
+                        Rico("exigencia:" + p.ItemId + ":texto", p.Texto))).ToList()));
 
         }
         var corpoRico = new List<TextoRico?>();
@@ -621,6 +745,8 @@ public sealed class RascunhoDespacho
         return new DespachoFinal(Tipo, Protocolo, Requerente, Assunto, DataPorExtenso, grupos, corpo, Destinatario)
         {
             CabecalhoOculto = !CabecalhoVisivel,
+            CamposCabecalhoOcultos = ocultos.Where(k => k.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal))
+                .Select(k => k[PrefixoCampoCabecalho.Length..]).ToHashSet(StringComparer.Ordinal),
             DestinatarioOculto = !GrupoVisivel(GruposDespacho.Destinatario),
             CamposRicos = linhas.Count > 0 ? linhas : null,
             TextosDoModelo = textos.Count > 0 ? textos : null,
@@ -711,19 +837,26 @@ public static class ConteudoDespacho
 
     public static bool AreaValida(string area) => !string.IsNullOrWhiteSpace(area);
 
-    /// <summary>Aparar; tirar um ponto final do fundamento; sem fundamento, o texto como está; senão o ponto final do texto passa para depois
-    /// do parêntese: <c>("Apresentar a cota", " (LC 70/1990).")</c>.</summary>
-    public static ExigenciaFinal Exigencia(string providencia, string baseLegal)
+    /// <summary>Aparar; tirar um ponto final do fundamento; o ponto final do texto passa para depois do parêntese:
+    /// <c>("Apresentar a cota", " (LC 70/1990).")</c>. Auditoria 2026-12-07 (padronização dos despachos): toda exigência termina em ponto
+    /// final — texto sem pontuação final ganha o ponto depois do fundamento (<c>("Corrigir a área", " (LC 70/1990).")</c>) ou, sem
+    /// fundamento, no próprio <see cref="ExigenciaFinal.Fundamento"/> (<c>("Corrigir a área", ".")</c>), para o texto formatado do editor
+    /// continuar igual ao texto puro. Texto que termina em outra pontuação (";", ":", "?", "!") fica como está.</summary>
+    public static ExigenciaFinal Exigencia(string providencia, string baseLegal, TextoRico? rico = null)
     {
         ArgumentNullException.ThrowIfNull(providencia);
         ArgumentNullException.ThrowIfNull(baseLegal);
         var texto = providencia.Trim();
         var fundamento = baseLegal.Trim();
         if (fundamento.EndsWith('.')) fundamento = fundamento[..^1].TrimEnd();
-        if (fundamento.Length == 0) return new ExigenciaFinal(texto, "");
-        return texto.EndsWith('.')
-            ? new ExigenciaFinal(texto[..^1], " (" + fundamento + ").")
-            : new ExigenciaFinal(texto, " (" + fundamento + ")");
+        if (texto.Length == 0) return new ExigenciaFinal(texto, fundamento.Length == 0 ? "" : " (" + fundamento + ").");
+        var pontoFinal = texto.EndsWith('.');
+        var outraPontuacao = !pontoFinal && texto[^1] is ';' or ':' or '?' or '!' or '…';
+        if (pontoFinal) texto = texto[..^1].TrimEnd();
+        var fecho = outraPontuacao ? "" : ".";
+        var formatado = rico?.Aparado(semPontoFinal: fundamento.Length > 0, apararAntesDoPonto: true);
+        if (fundamento.Length == 0) return new ExigenciaFinal(texto + (pontoFinal ? "." : ""), pontoFinal ? "" : fecho) { Rico = formatado };
+        return new ExigenciaFinal(texto, " (" + fundamento + ")" + fecho) { Rico = formatado };
     }
 
     internal static string Resolver(string texto, string intervencao, string area) =>
@@ -853,7 +986,7 @@ public static class ConteudoDespacho
     }
 
 
-    static string Preencher(string? falta) => "[preencher: " + falta + "]";
+    internal static string Preencher(string? falta) => "[preencher: " + falta + "]";
 
     /// <summary>O número da exigência no despacho ("01. "), em negrito antes do texto (correções 2026-11-15: como os despachos do kit).</summary>
     public static string Numero(int n) => n.ToString("D2", CultureInfo.InvariantCulture) + ". ";
@@ -863,6 +996,25 @@ public static class ConteudoDespacho
 
     /// <summary>Os nomes do tipo de obra, na ordem das caixas.</summary>
     public static IReadOnlyList<string> NomesDasIntervencoes => NomesIntervencao;
+
+    public static (IReadOnlyList<string> Marcadas, string Outro) LerIntervencao(string valor)
+    {
+        var partes = Regex.Split(TextoEditado.Normalizar(valor), @"(\s*,\s*| e )", RegexOptions.CultureInvariant);
+        var marcadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var manual = new StringBuilder();
+        for (var i = 0; i < partes.Length; i += 2)
+        {
+            var nome = partes[i].Trim();
+            if (nome.Length == 0) continue;
+            if (NomesIntervencao.Contains(nome, StringComparer.OrdinalIgnoreCase)) marcadas.Add(nome);
+            else
+            {
+                if (manual.Length > 0) manual.Append(partes[i - 1]);
+                manual.Append(nome);
+            }
+        }
+        return (NomesIntervencao.Where(marcadas.Contains).ToList(), manual.ToString());
+    }
 
     /// <summary>Aplica ao rascunho a edição de um trecho da prévia: <c>cabecalho:protocolo|requerente|assunto|data</c>,
     /// <c>grupo:&lt;título atual&gt;</c>, <c>exigencia:&lt;id&gt;[:texto|:fundamento]</c>, <see cref="ChaveArea"/> e <see cref="ChaveIntervencao"/>
@@ -897,16 +1049,21 @@ public static class ConteudoDespacho
                 r.DefinirArea(texto);
                 return true;
             case "aprovacao" when chave == ChaveIntervencao:
-                var nomes = texto.Replace(" e ", ",", StringComparison.Ordinal).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var (nomes, manual) = LerIntervencao(texto);
                 for (var i = 0; i < NomesIntervencao.Length; i++)
-                    r.DefinirIntervencao((Intervencao)i, nomes.Any(n => string.Equals(n, NomesIntervencao[i], StringComparison.OrdinalIgnoreCase)));
-                // O que não é um dos três tipos é o tipo digitado à mão (2026-11-17, "opção manual").
-                r.DefinirIntervencaoManual(string.Join(", ", nomes.Where(n => !NomesIntervencao.Contains(n, StringComparer.OrdinalIgnoreCase))));
+                    r.DefinirIntervencao((Intervencao)i, nomes.Contains(NomesIntervencao[i]));
+                r.DefinirIntervencaoManual(manual);
                 return true;
             default:
                 return false;
         }
     }
+
+    /// <summary>Trechos de redação livre recebem o cursor na folha, inclusive quando ainda estão vazios.</summary>
+    public static bool RedacaoNaFolha(string chave) =>
+        chave.StartsWith("exigencia:", StringComparison.Ordinal) && chave.EndsWith(":texto", StringComparison.Ordinal)
+        || chave.StartsWith("corpo:", StringComparison.Ordinal) || IndiceDoTexto(chave) is not null
+        || chave is "formulario:Descrição do material" or "formulario:Encaminhamento" or "formulario:Texto";
 
     /// <summary>As chaves editadas no editor de texto formatado (negrito, tamanho, alinhamento, listas…): o texto da exigência, os
     /// trechos do corpo e os campos do formulário que não são do cabeçalho. Os demais (protocolo, data, grupo, fundamento, tipo de obra,
@@ -923,7 +1080,8 @@ public static class ConteudoDespacho
     /// fica numa linha só (<see cref="TextoRico.EmUmaLinha"/>): protocolo, requerente, assunto, destinatário, título do grupo de
     /// exigências, área e o título do uso geral.</summary>
     public static bool EmUmaLinha(string chave) =>
-        chave is "cabecalho:protocolo" or "cabecalho:requerente" or "cabecalho:assunto" or "cabecalho:destinatario" or ChaveArea or "formulario:Título"
+        chave is "cabecalho:protocolo" or "cabecalho:requerente" or "cabecalho:assunto" or "cabecalho:destinatario" or ChaveArea
+        or "formulario:Título" or "formulario:Processo retirado" or "formulario:Processo devolvido" or "formulario:Prazo"
         || chave.StartsWith("grupo:", StringComparison.Ordinal);
 
     /// <summary>A chave do texto de um parágrafo fixo do modelo (o índice dele no modelo; ver <see cref="RascunhoDespacho.TextoDoModelo"/>).</summary>
@@ -968,7 +1126,6 @@ public static class ConteudoDespacho
         ArgumentNullException.ThrowIfNull(tx);
         if (m.Formulario is { } formulario) return formulario.Previa(m, r, comOcultos);
         var lista = new List<ParagrafoPrevia>();
-        var cabecalhoFora = !r.CabecalhoVisivel;
         var antesDoProtocolo = true;
         var depoisDaAssinatura = false;
         var corpoPosto = false;
@@ -976,6 +1133,7 @@ public static class ConteudoDespacho
 
         void Rotulo(int i, string rotulo, string valor, string falta, string chave)
         {
+            var cabecalhoFora = !r.CampoCabecalhoVisivel(chave);
             if (cabecalhoFora && !comOcultos) return;
             var semValor = valor.Length == 0;
             var mostrado = semValor ? Preencher(falta) : valor;
@@ -995,6 +1153,7 @@ public static class ConteudoDespacho
                     if (lista.Count > 0 && lista[^1] is { Estilo: EstiloPrevia.Titulo } tituloCabecalho && tituloCabecalho.Modelo == i - 1)
                     {
                         lista.RemoveAt(lista.Count - 1);
+                        var cabecalhoFora = !r.CampoCabecalhoVisivel(ChaveTexto(i - 1));
                         if (!cabecalhoFora || comOcultos) lista.Add(TextoDoModelo(tituloCabecalho, r) with { Grupo = GruposDespacho.Cabecalho, Oculto = cabecalhoFora });
                     }
                     Rotulo(i, PreenchimentoDocx.RotuloProtocolo, r.Protocolo, FaltaProtocolo, "cabecalho:protocolo");
@@ -1088,9 +1247,8 @@ public static class ConteudoDespacho
                         { Grupo = idGrupo, Oculto = !p.Incluida });
                     continue;
                 }
-                var e = Exigencia(p.Texto, p.Fundamento);
-                var rico = r.Rico(chave + ":texto", p.Texto)?.Aparado(semPontoFinal: e.Texto != p.Texto.Trim());
-                var trechos = new List<TrechoPrevia> { new(numero, true), new(e.Texto, false, chave + ":texto", null, p.Texto) { Rico = rico } };
+                var e = Exigencia(p.Texto, p.Fundamento, r.Rico(chave + ":texto", p.Texto));
+                var trechos = new List<TrechoPrevia> { new(numero, true), new(e.Texto, false, chave + ":texto", null, p.Texto) { Rico = e.Rico } };
                 if (e.Fundamento.Length > 0) trechos.Add(new TrechoPrevia(e.Fundamento, false, chave + ":fundamento", null, p.Fundamento));
                 lista.Add(new ParagrafoPrevia(numero + e.Texto + e.Fundamento, EstiloPrevia.Corpo, null, chave, p.Texto, trechos, iVaga)
                     { Grupo = idGrupo, Oculto = !p.Incluida });

@@ -1,4 +1,5 @@
-﻿using System.IO.Compression;
+using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -68,7 +69,7 @@ public static class PreenchimentoDocx
 
     /// <summary>O modelo com o bloco de assinatura do profissional dos Ajustes (2026-11-17): depois da linha "____", o parágrafo com
     /// "MATRÍCULA" vira a matrícula, o com CAU/CREA o registro, o primeiro dos outros o nome e o seguinte a profissão. Só o texto muda (a
-    /// formatação do primeiro run fica); campo vazio mantém o do modelo. Sem profissional (ou modelo fora do padrão): os mesmos bytes.</summary>
+    /// formatação do primeiro run fica). Campos vazios ficam em branco. Sem profissional, com perfil vazio ou modelo fora do padrão, mantém os mesmos bytes.</summary>
     public static byte[] ComProfissional(byte[] modelo, Pmvni.Composicao.Profissional? p)
     {
         ArgumentNullException.ThrowIfNull(modelo);
@@ -102,6 +103,36 @@ public static class PreenchimentoDocx
         if (livres.Count > 0) Trocar(livres[0], p.NomeLinha);
         if (livres.Count > 1) Trocar(livres[1], p.ProfissaoLinha);
         return mudou ? GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting)) : modelo;
+    }
+
+    /// <summary>Na cópia para impressão, retira o nome do fecho quando ele coincide com o titular visível da assinatura.</summary>
+    internal static byte[] SemNomeRedundanteNaAssinatura(byte[] docx, string titular)
+    {
+        var sufixo = titular.LastIndexOf(':');
+        if (sufixo >= 0 && titular[(sufixo + 1)..].Trim() is { Length: 11 } cpf && cpf.All(char.IsAsciiDigit))
+            titular = titular[..sufixo];
+
+        var (doc, declaracao) = LerDocumentoComDeclaracao(docx);
+        var paragrafos = doc.Root?.Element(W + "body")?.Elements(W + "p").ToList() ?? [];
+        var linha = paragrafos.FindLastIndex(p => Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
+        if (linha < 0) return docx;
+
+        var fecho = paragrafos.Skip(linha + 1);
+        var nome = fecho.FirstOrDefault(p => p.Elements(W + "bookmarkStart")
+            .Any(m => (string?)m.Attribute(W + "name") == "AssinaturaNomeProfissional"))
+            ?? fecho.FirstOrDefault(p => Texto(p).Trim().Length > 0);
+        if (nome is null) return docx;
+
+        static string NormalizarEspacos(string valor) => string.Join(" ", valor.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var titularNormalizado = NormalizarEspacos(titular);
+        var comparador = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
+        if (titularNormalizado.Length == 0 || comparador.Compare(NormalizarEspacos(Texto(nome)), titularNormalizado,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) != 0)
+            return docx;
+
+        if (nome.Element(W + "pPr")?.Element(W + "sectPr") is not null) TrocarTexto(nome, "");
+        else nome.Remove();
+        return GravarDocx(docx, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting));
     }
 
     public static byte[] Preencher(byte[] modelo, DespachoFinal d)
@@ -200,7 +231,8 @@ public static class PreenchimentoDocx
             {
                 if (b.Paragrafo.Tabela is { } tabela) { yield return TextoRicoDocx.Tabela(rPrRotulo, tabela, larguraTabela); continue; }
                 var p = Vaga([]);
-                TextoRicoDocx.FormatarParagrafo(p, b.Paragrafo.Alinhamento, b.Paragrafo.Lista);
+                TextoRicoDocx.FormatarParagrafo(p, b.Paragrafo.Alinhamento, b.Paragrafo.Lista, b.Recuo);
+                if (b.Antes is not null && b.Paragrafo.Vazio) ManterComProximo(p);
                 if (b.Antes is { } a) p.Add(TextoRicoDocx.Run(rPrRotulo, a));
                 p.Add(TextoRicoDocx.Runs(rPrRotulo, b.Paragrafo, b.Marcador));
                 if (b.Depois is { } d2) p.Add(TextoRicoDocx.Run(rPrRotulo, d2));
@@ -213,11 +245,13 @@ public static class PreenchimentoDocx
         {
             var grupo = mapa.Um(PapelParagrafo.Grupo);
             ancora = grupo.ElementsBeforeSelf().Last();
+            // O primeiro título também pode ser editado. Os demais devem nascer do formato original.
+            var grupoLimpo = Clonar(grupo);
             var primeiro = true;
             var numero = 0;
             foreach (var g in d.Grupos)
             {
-                var titulo = primeiro ? grupo : Clonar(grupo);
+                var titulo = primeiro ? grupo : Clonar(grupoLimpo);
                 primeiro = false;
                 if (Rico("grupo:" + g.Titulo) is { } tituloRico) TrocarTextoRico(titulo, tituloRico);
                 else TrocarTexto(titulo, g.Titulo);
@@ -243,6 +277,19 @@ public static class PreenchimentoDocx
         foreach (var p in novos.Concat(vagas).Distinct().Where(p => p.Parent is not null).ToList()) p.Remove();
         ancora.AddAfterSelf(novos);
         if (d.CabecalhoOculto) RemoverCabecalho(protocolo, mapa.Um(PapelParagrafo.Requerente), mapa.Um(PapelParagrafo.Assunto));
+        else foreach (var chave in d.CamposCabecalhoOcultos)
+        {
+            var linha = chave switch
+            {
+                "cabecalho:protocolo" => protocolo,
+                "cabecalho:requerente" => mapa.Um(PapelParagrafo.Requerente),
+                "cabecalho:assunto" => mapa.Um(PapelParagrafo.Assunto),
+                _ when ConteudoDespacho.IndiceDoTexto(chave) is int i && i == mapa.Paragrafos.IndexOf(protocolo) - 1
+                    && i >= 0 => mapa.Paragrafos[i],
+                _ => null
+            };
+            linha?.Remove();
+        }
         if (d.DestinatarioOculto) paragrafoDestinatario.Remove();
         // Os parágrafos fixos com o texto trocado na janela do grupo (o título "INFORMAÇÕES GERAIS"): só os de texto fixo do modelo.
         foreach (var (i, rico) in d.TextosDoModelo ?? new Dictionary<int, TextoRico>())
@@ -256,8 +303,7 @@ public static class PreenchimentoDocx
     /// protocolo ("INFORMAÇÕES GERAIS").</summary>
     static void RemoverCabecalho(XElement protocolo, XElement requerente, XElement assunto)
     {
-        if (protocolo.ElementsBeforeSelf(W + "p").LastOrDefault() is { } titulo && Texto(titulo).Trim().Length > 0
-            && ReferenceEquals(protocolo.PreviousNode is XElement anterior ? anterior : null, titulo))
+        if (protocolo.ElementsBeforeSelf().LastOrDefault() is { } titulo && titulo.Name == W + "p" && Texto(titulo).Trim().Length > 0)
             titulo.Remove();
         foreach (var p in new[] { protocolo, requerente, assunto }) p.Remove();
     }
@@ -308,7 +354,7 @@ public static class PreenchimentoDocx
             return achados[0];
         }
 
-        // Rótulos, assunto e grupo são trocados run a run: todo o texto deles tem de estar em runs diretos do parágrafo.
+        // Rótulos, assunto, destinatário e grupo são trocados run a run: todo o texto deles tem de estar em runs diretos do parágrafo.
         int Rotulo(string rotulo)
         {
             var i = Unico(x => x.StartsWith(rotulo, StringComparison.Ordinal), rotulo);
@@ -319,6 +365,7 @@ public static class PreenchimentoDocx
         papeis[Rotulo(RotuloRequerente)] = PapelParagrafo.Requerente;
         papeis[Rotulo(RotuloAssunto)] = PapelParagrafo.Assunto;
         var destinatario = Unico(x => x.StartsWith("AO ", StringComparison.Ordinal) && x.EndsWith(':'), AncoraDestinatario);
+        if (!SoRunsDiretos(ps[destinatario])) throw new ModeloForaDoPadraoException(AncoraDestinatario);
         papeis[destinatario] = PapelParagrafo.Destinatario;
 
         var i = destinatario + 1;
@@ -353,7 +400,7 @@ public static class PreenchimentoDocx
 
     static IEnumerable<XElement> Runs(XElement p) => p.Elements(W + "r").Where(r => r.Element(W + "t") is not null);
 
-    static bool RunNegrito(XElement r)
+    internal static bool RunNegrito(XElement r)
     {
         var b = r.Element(W + "rPr")?.Element(W + "b");
         if (b is null) return false;
@@ -432,7 +479,6 @@ public static class PreenchimentoDocx
         var negrito = primeiro is not null && RunNegrito(primeiro);
         var secao = p.Element(W + "pPr")?.Element(W + "sectPr");
         XElement anterior = p;
-        XElement? ultimo = null;
         foreach (var bloco in TextoRicoDocx.Blocos(rico))
         {
             XElement novo;
@@ -442,15 +488,21 @@ public static class PreenchimentoDocx
                 novo = Clonar(p);
                 foreach (var e in novo.Elements().Where(e => e.Name != W + "pPr").ToList()) e.Remove();
                 novo.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
-                TextoRicoDocx.FormatarParagrafo(novo, bloco.Paragrafo.Alinhamento, bloco.Paragrafo.Lista);
+                TextoRicoDocx.FormatarParagrafo(novo, bloco.Paragrafo.Alinhamento, bloco.Paragrafo.Lista, bloco.Recuo);
                 novo.Add(TextoRicoDocx.Runs(rPr, bloco.Paragrafo, bloco.Marcador, negrito));
-                ultimo = novo;
             }
             anterior.AddAfterSelf(novo);
             anterior = novo;
         }
-        if (ultimo is null) return;   // só tabela: o parágrafo do modelo fica (a tabela não pode ser o último do corpo)
-        if (secao is not null) ultimo.Element(W + "pPr")?.Add(new XElement(secao));
+        // Uma tabela pode ser o único bloco. Não deixe o texto antigo antes dela nem a seção
+        // presa no parágrafo anterior à tabela.
+        if (anterior.Name == W + "tbl" && (secao is not null || !anterior.ElementsAfterSelf(W + "p").Any()))
+        {
+            var fim = new XElement(W + "p", new XElement(W + "pPr"));
+            anterior.AddAfterSelf(fim);
+            anterior = fim;
+        }
+        if (secao is not null) anterior.Element(W + "pPr")!.Add(new XElement(secao));
         p.Remove();
     }
 
@@ -481,16 +533,17 @@ public static class PreenchimentoDocx
     {
         var seguintes = new List<XElement> { data };
         seguintes.AddRange(data.ElementsAfterSelf(W + "p"));
-        for (var i = 0; i < seguintes.Count - 1; i++)
-        {
-            var p = seguintes[i];
-            var ppr = p.Element(W + "pPr");
-            if (ppr is null) { ppr = new XElement(W + "pPr"); p.AddFirst(ppr); }
-            ppr.Element(W + "keepNext")?.Remove();
-            var k = new XElement(W + "keepNext");
-            // ordem do esquema: pStyle vem antes de keepNext
-            if (ppr.Element(W + "pStyle") is { } estilo) estilo.AddAfterSelf(k); else ppr.AddFirst(k);
-        }
+        for (var i = 0; i < seguintes.Count - 1; i++) ManterComProximo(seguintes[i]);
+    }
+
+    static void ManterComProximo(XElement p)
+    {
+        var ppr = p.Element(W + "pPr");
+        if (ppr is null) { ppr = new XElement(W + "pPr"); p.AddFirst(ppr); }
+        ppr.Element(W + "keepNext")?.Remove();
+        var k = new XElement(W + "keepNext");
+        // ordem do esquema: pStyle vem antes de keepNext
+        if (ppr.Element(W + "pStyle") is { } estilo) estilo.AddAfterSelf(k); else ppr.AddFirst(k);
     }
 
     static string Twips(double pt) => ((int)Math.Round(pt * 20)).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -506,7 +559,7 @@ public static class PreenchimentoDocx
     /// <summary>O corpo começa abaixo da faixa do cabeçalho em todas as folhas (correção de 2026-11-16; o defeito é do modelo do kit, que não
     /// muda: a correção é só na cópia gerada). A margem de cima da seção passa a <see cref="MargemDeCimaCorrigida"/> e o parágrafo vazio que
     /// abre o corpo perde o mesmo tanto de espaço depois (<see cref="LayoutDespacho.CompensacaoInicialPt"/>), para a 1ª folha ficar igual.</summary>
-    static void AfastarDoCabecalho(XDocument doc, LayoutDespacho l)
+    internal static void AfastarDoCabecalho(XDocument doc, LayoutDespacho l)
     {
         if (MargemDeCimaCorrigida(l) is not { } topo) return;
         var original = MargemDeCimaDoModelo(l);

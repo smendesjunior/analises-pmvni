@@ -7,6 +7,44 @@ namespace Pmvni.Revisao.Testes.DespachosTestes;
 public class FormularioDespachoTestes
 {
     [Theory]
+    [InlineData("Prancha", "Prancha.")]
+    [InlineData("Prancha.", "Prancha.")]
+    [InlineData("Prancha...", "Prancha...")]
+    public void ponto_separado_do_campo_completa_o_texto_sem_duplicar(string valor, string esperado)
+    {
+        var formulario = new FormularioDespacho(DocxFicticio.Criar("Material: [Texto]**."));
+        var valores = formulario.Campos.ToDictionary(c => c, c => c == "Texto" ? valor : "Exemplo");
+        var documento = PreenchimentoDocx.LerDocumento(formulario.Preencher(valores));
+        Assert.Equal("Material: " + esperado, PreenchimentoDocx.Texto(documento.Descendants(PreenchimentoDocx.W + "p").First()));
+    }
+
+    [Theory]
+    [InlineData("Segundo")]
+    [InlineData("Segundo.")]
+    public void ponto_separado_do_campo_fica_no_ultimo_paragrafo_formatado(string fim)
+    {
+        var formulario = new FormularioDespacho(DocxFicticio.Criar("Material: [Texto]**."));
+        var rico = TextoRico.DeTexto("Primeiro\n" + fim);
+        var valores = formulario.Campos.ToDictionary(c => c, c => c == "Texto" ? rico.TextoPlano : "Exemplo");
+        var documento = PreenchimentoDocx.LerDocumento(formulario.Preencher(valores, new Dictionary<string, TextoRico> { ["Texto"] = rico }));
+        var paragrafos = documento.Descendants(PreenchimentoDocx.W + "p").Take(2).Select(PreenchimentoDocx.Texto);
+        Assert.Equal(new[] { "Material: Primeiro", "Segundo." }, paragrafos);
+    }
+
+    [Fact]
+    public void ponto_separado_do_campo_nao_aparece_antes_de_tabela_final()
+    {
+        var formulario = new FormularioDespacho(DocxFicticio.Criar("[Texto]**."));
+        var rico = new TextoRico([new([new("Itens")]), ParagrafoRico.DeTabela([[[new TrechoRico("Prancha")]]])]);
+        var valores = formulario.Campos.ToDictionary(c => c, c => c == "Texto" ? rico.TextoPlano : "Exemplo");
+        var documento = PreenchimentoDocx.LerDocumento(formulario.Preencher(valores, new Dictionary<string, TextoRico> { ["Texto"] = rico }));
+        var w = PreenchimentoDocx.W;
+        var corpo = documento.Root!.Element(w + "body")!;
+        Assert.Equal("Itens", PreenchimentoDocx.Texto(corpo.Elements().First()));
+        Assert.Equal("Prancha", PreenchimentoDocx.Texto(Assert.Single(corpo.Elements(w + "tbl"))));
+    }
+
+    [Theory]
     [InlineData(TipoDespacho.Entrega)]
     [InlineData(TipoDespacho.Devolucao)]
     [InlineData(TipoDespacho.Generico)]

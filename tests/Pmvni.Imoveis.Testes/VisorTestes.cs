@@ -122,7 +122,9 @@ public class VisorTestes : IDisposable
         Assert.Equal(BaseFicticia.Lote4, ficha.Inscricao);
         Assert.Equal("01.02.003.0004.001", ficha.InscricaoFormatada);
         var linhas = ficha.Linhas.ToDictionary(l => l.Rotulo);
-        Assert.Equal("erro", linhas["APP"].Tom);                 // a APP atinge o lote 4 (cenário da base fictícia)
+        Assert.Equal("alerta", linhas["APP"].Tom);
+        Assert.Contains("FAIXA A CONFERIR", linhas["APP"].Valor);
+        Assert.Contains("DNIT", linhas["BR-262"].Valor);
         Assert.Contains("Zona", linhas.Keys);
         Assert.Contains("Área do terreno", linhas.Keys);
         var (lat, lon) = Utm.ParaGraus(ficha.X, ficha.Y);

@@ -51,7 +51,7 @@
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
-    <!-- Avisos (no máximo 2 à vista; o resto em "+n"; informativos fecham sozinhos). -->
+    <!-- Avisos (um por vez, com setas para os demais). -->
     <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
       <InfoBar x:Name="AvisoResultado" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="True">
@@ -76,39 +76,37 @@
     <StackPanel x:Name="AcoesRetomadaFormulario" x:FieldModifier="internal" Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="12,4">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Executar}" x:Name="BotaoContinuar" x:FieldModifier="internal" Content="Retomar análise"
                     local:Dicas.Descricao="Retoma a análise que parou, do ponto onde ela ficou."/>
-            <Button x:Name="BotaoDescartarPendencias" x:FieldModifier="internal" Content="Descartar pendência…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}"
-                    local:Dicas.Descricao="Escolhe uma análise salva para retirar da lista de retomada."/>
-            <StackPanel Visibility="Collapsed">
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" x:Name="BotaoDescartar" x:FieldModifier="internal" Content="Descartar análise" Visibility="Collapsed"
-                    local:Dicas.Descricao="Remove esta análise da lista de retomada e conserva os arquivos do processo."/>
-            </StackPanel>
+            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" x:Name="BotaoDescartar" x:FieldModifier="internal" Content="Descartar análise…"
+                    AutomationProperties.Name="Descartar análise interrompida"
+                    local:Dicas.Descricao="Retira a análise interrompida da lista de retomada. Os documentos e relatórios do processo são preservados."/>
     </StackPanel>
 
     <ScrollViewer x:Name="PainelFormulario" x:FieldModifier="internal" Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        Margin="{StaticResource PmvniRecuoPaginaModulo}" HorizontalContentAlignment="Stretch"
         HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-      <Grid x:Name="ColunaFormulario" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Top"
-          Margin="0,16" RowSpacing="16" RowDefinitions="Auto,Auto,*">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="CabecalhoFormulario" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1" Spacing="2">
-            <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloPaginaStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
-            <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-          </StackPanel></Grid>
+      <Grid x:Name="ColunaFormulario" x:FieldModifier="internal" VerticalAlignment="Top"
+          RowSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="Auto,*">
+        <!-- A faixa recebe estes controles. Não reservar uma linha e um intervalo para o cabeçalho vazio. -->
+        <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           <local:PainelQuebra x:Name="AcoesFormulario" Grid.Column="1" VerticalAlignment="Top" Espaco="8" EspacoLinhas="4">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Grafico}" x:Name="BotaoHistoricoMonitor" x:FieldModifier="internal" Content="Consumo e logs" local:Dicas.Descricao="Consulta o histórico de consumo e eventos das análises desta estação."/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atividade}" x:Name="BotaoExecucoes" x:FieldModifier="internal" Content="Ver andamento" Visibility="Collapsed"
                 local:Dicas.Descricao="Mostra o andamento da análise que a IA está fazendo agora."/>
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Voltar}" x:Name="BotaoVoltarRelatorio" x:FieldModifier="internal" Content="Voltar ao relatório" Visibility="Collapsed"
+            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Voltar}" x:Name="BotaoVoltarRelatorio" x:FieldModifier="internal" Content="Voltar a Relatórios"
                 local:Dicas.Descricao="Fecha esta tela e volta ao relatório que estava aberto."/>
           </local:PainelQuebra>
         </Grid>
-        <Border x:Name="CartaoProcesso" Grid.Row="1" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
+        <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
           <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
               <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
             </StackPanel>
-            <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="2*,4*,Auto" ColumnSpacing="16">
+            <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="3*,4*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
               <AutoSuggestBox x:Name="CaixaFiltro" x:FieldModifier="internal" Header="Pesquisar processo" PlaceholderText="Número ou requerente"
+                  MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                   AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False"
                   ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
                 <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
@@ -118,7 +116,7 @@
                   </DataTemplate>
                 </AutoSuggestBox.ItemTemplate>
               </AutoSuggestBox>
-              <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="0" Header="Processo selecionado" PlaceholderText="Escolha o processo"
+              <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" MinWidth="0" Header="Processo selecionado" PlaceholderText="Escolha o processo"
                   AutomationProperties.Name="Processo"/>
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoCriarProcesso" x:FieldModifier="internal" Grid.Column="2" VerticalAlignment="Bottom" Content="Criar processo…"
                   local:Dicas.Descricao="Cria a pasta de um processo novo na pasta de processos."/>
@@ -129,7 +127,7 @@
 
           </StackPanel>
         </Border>
-        <Grid Grid.Row="2" x:Name="GradeEtapas" ColumnSpacing="20" RowDefinitions="*,Auto" ColumnDefinitions="2*,*">
+        <Grid Grid.Row="1" x:Name="GradeEtapas" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="*,Auto" ColumnDefinitions="2*,*">
           <ScrollViewer x:Name="RolagemAnexos" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
               <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
@@ -219,6 +217,28 @@
                     </Button>
                   </StackPanel>
                 </Border>
+                <Border x:Name="CartaoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                  <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
+                    <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
+                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
+                            Source="ms-appx:///Recursos/Provedores/antigravity.svg"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Antigravity" Style="{StaticResource PmvniAjusteTitulo}"/>
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" x:Name="TextoPluginAntigravity" x:FieldModifier="internal" Text="Verificando plugin…" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock TextAlignment="Left" x:Name="TextoMotivoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+                    <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Text="Analisar com o Antigravity"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Border>
                 <InfoBar Title="Para iniciar a análise" Message="Selecione o processo no campo acima e confira os arquivos anexados." IsOpen="True" IsClosable="False" Severity="Informational"/>
                 <TextBlock Text="Disponibilidade conforme o plugin instalado." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 <ProgressRing x:Name="AnelPartida" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>
@@ -299,7 +319,7 @@
 
       <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="GradeCabecalho" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12">
         <Grid x:Name="TituloMonitor" ColumnDefinitions="40,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="10">
-          <Image Width="26" Height="26" Source="ms-appx:///Recursos/Modulos26/Relatorios.png" AutomationProperties.AccessibilityView="Raw"/>
+          <local:IconeDeModulo Modulo="Relatorios"/>
           <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Top">
             <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1" TextWrapping="Wrap"/>
             <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MonitorLegenda}" TextWrapping="Wrap"/>
@@ -478,9 +498,11 @@
               </Border>
               <StackPanel Grid.Row="4" Spacing="4">
                 <TextBlock x:Name="TextoFiltro" Text="Exibição: todas as classificações" Style="{StaticResource MonitorLegenda}" VerticalAlignment="Center"/>
-                <HyperlinkButton x:Name="AlternarEvidencias" Click="AlternarPreviaEvidencias" Visibility="Collapsed" Content="Ver todos os registros"/>
+                <HyperlinkButton x:Name="AlternarEvidencias" Click="AlternarPreviaEvidencias" Visibility="Collapsed" Content="Ver todos os registros"
+                        local:Dicas.Descricao="Alterna entre a prévia e todos os registros do filtro atual."/>
                 <HyperlinkButton x:Name="LinkEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" MinHeight="32" HorizontalAlignment="Left" Padding="8,4"
-                    AutomationProperties.Name="Ver evidências por PDF e página">
+                    AutomationProperties.Name="Ver evidências por PDF e página"
+                    local:Dicas.Descricao="Mostra o que a análise encontrou em cada página das pranchas.">
                   <TextBlock Text="Ver evidências por PDF e página ›" TextWrapping="Wrap"/>
                 </HyperlinkButton>
               </StackPanel>
@@ -531,7 +553,8 @@
           <Border Style="{StaticResource MonitorCartao}" Padding="0" CornerRadius="8">
             <StackPanel x:Name="EtapasAtividades" Spacing="0" AutomationProperties.Name="Atividades por etapa"/>
           </Border>
-          <Button Click="AbrirLogDoMonitor" HorizontalAlignment="Left">
+          <Button Click="AbrirLogDoMonitor" HorizontalAlignment="Left"
+                  local:Dicas.Descricao="Abre a aba Log nos registros mais recentes da análise.">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16"/><TextBlock Text="Ver registros"/></StackPanel>
           </Button>
         </StackPanel>
@@ -580,7 +603,8 @@
               </ListView.ItemTemplate>
             </ListView>
             <local:PainelQuebra Espaco="12" EspacoLinhas="4">
-              <HyperlinkButton x:Name="LinkLogCompleto" Content="Abrir log completo" Click="AlternarLogCompleto" IsEnabled="False"/>
+              <HyperlinkButton x:Name="LinkLogCompleto" Content="Abrir log completo" Click="AlternarLogCompleto" IsEnabled="False"
+                      local:Dicas.Descricao="Alterna entre o destaque mais recente e o histórico completo da execução."/>
               <Button x:Name="BotaoEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" HorizontalAlignment="Left"
                   HorizontalContentAlignment="Stretch" Padding="8,4"
                   AutomationProperties.Name="Evidências por PDF e página"
@@ -642,12 +666,9 @@
          de situação (progresso, tempos e trilha das etapas) fica fixo e só o conteúdo da página rola. Quem desenha o conteúdo é
          PaginaNovoRelatorio.Nativo.cs, a partir dos mesmos dados do monitor de controles escondido (RolagemMonitor). -->
     <Grid Grid.Row="2" x:Name="MonitorNativo" x:FieldModifier="internal" Visibility="Collapsed" Background="Transparent" RowDefinitions="Auto,*">
-      <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
-        <Image Width="26" Height="26" Source="ms-appx:///Recursos/Modulos26/Relatorios.png" AutomationProperties.AccessibilityView="Raw"/>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-          <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-          <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MnSubtituloMonitor}"/>
-        </StackPanel>
+      <Grid x:Name="TopoMonitor" x:FieldModifier="internal" Visibility="Collapsed">
+        <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MnSubtituloMonitor}"/>
         <local:PainelQuebra x:Name="BotoesExecucao" Grid.Column="2" Espaco="8" EspacoLinhas="6" VerticalAlignment="Center" HorizontalAlignment="Right">
 
             <Button x:Name="BotaoMostrarRegistro" x:FieldModifier="internal" AutomationProperties.Name="Abrir registro"

@@ -38,6 +38,8 @@ public class JsonFielTestes
     [InlineData("{\"a\":1 /* x */}")]
     [InlineData("{\"a\":")]
     [InlineData("{\"a\":1}x")]
+    [InlineData("{\"a\":\"\\ud800\"}")]
+    [InlineData("{\"\\udc00\":1}")]
     public void json_que_o_kit_nao_aceita_e_recusado(string json)
     {
         Assert.ThrowsAny<JsonException>(() => JsonFiel.Ler(B(json)));

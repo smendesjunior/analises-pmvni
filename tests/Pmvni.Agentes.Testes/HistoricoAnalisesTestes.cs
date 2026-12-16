@@ -6,6 +6,92 @@ namespace Pmvni.Agentes.Testes;
 [Collection("Ambiente")]
 public sealed class HistoricoAnalisesTestes
 {
+    [Theory]
+    [InlineData("interrompida", true)]
+    [InlineData("cancelada", true)]
+    [InlineData("falhou", true)]
+    [InlineData("cota_esgotada", true)]
+    [InlineData("sem_resultado", true)]
+    [InlineData("pausada", true)]
+    [InlineData("em_andamento", false)]
+    [InlineData("aguardando_abertura", false)]
+    [InlineData("concluida", false)]
+    [InlineData("para_revisao", false)]
+    [InlineData("descartada", false)]
+    [InlineData("desconhecida", false)]
+    public void So_analise_parada_sai_da_retomada_e_os_arquivos_permanecem(string estado, bool permitido)
+    {
+        using var pasta = Ambiente.PastaDeTeste("descarte");
+        var processo = Ambiente.NovoProcesso(pasta);
+        var item = Registrar(processo, estado);
+        var outra = Registrar(processo, "interrompida");
+        var anexo = Path.Combine(processo.Pasta, "projeto.pdf");
+        File.WriteAllText(anexo, "original");
+
+        Assert.Equal(permitido, item.PodeDescartar());
+        Assert.Equal(permitido, item.TentarDescartar());
+        Assert.Equal(permitido ? "descartada" : estado, AnaliseHistorica.Ler(processo, item.Registro)!.Situacao);
+        Assert.Equal(outra, AnaliseHistorica.Ler(processo, outra.Registro));
+        Assert.Equal("original", File.ReadAllText(anexo));
+        Assert.Equal("Pedido de teste", File.ReadAllText(Path.Combine(item.Registro, "pedido.md")));
+        Assert.False(item.TentarDescartar());
+    }
+
+    [Fact]
+    public void Retomada_salva_antes_do_fechamento_exige_que_a_execucao_ja_tenha_parado()
+    {
+        using var pasta = Ambiente.PastaDeTeste("descarte-reabertura");
+        var processo = Ambiente.NovoProcesso(pasta);
+        var item = Registrar(processo, "em_andamento");
+        using (var ativa = TravaExecucao.Tentar(processo.Pasta, Provedor.ChatGpt))
+        {
+            Assert.NotNull(ativa);
+            Assert.False(item.PodeDescartar(retomadaSalva: true));
+            Assert.False(item.TentarDescartar(retomadaSalva: true));
+        }
+        Assert.False(item.PodeDescartar());
+        Assert.True(item.PodeDescartar(retomadaSalva: true));
+        Assert.True(item.TentarDescartar(retomadaSalva: true));
+        Assert.Equal("descartada", AnaliseHistorica.Ler(processo, item.Registro)!.Situacao);
+    }
+
+    [Fact]
+    public void Uma_retomada_ou_entrega_durante_a_confirmacao_impede_o_descarte()
+    {
+        using var pasta = Ambiente.PastaDeTeste("descarte-obsoleto");
+        var processo = Ambiente.NovoProcesso(pasta);
+        var item = Registrar(processo, "interrompida");
+        using (var ativa = TravaExecucao.Tentar(processo.Pasta, Provedor.ChatGpt))
+        {
+            Assert.NotNull(ativa);
+            Assert.False(item.PodeDescartar());
+            Assert.False(item.TentarDescartar());
+        }
+        var pacote = Path.Combine(processo.Pasta, "Relatorio.rpmvni");
+        File.WriteAllText(pacote, "relatório entregue");
+        using (var registro = RegistroExecucao.Abrir(item.Registro, processo.Pasta))
+            registro.Atualizar(j => j["pmvrel"] = pacote);
+        Assert.False(item.TentarDescartar());
+        var entregue = AnaliseHistorica.Ler(processo, item.Registro)!;
+        Assert.False(entregue.PodeDescartar());
+        Assert.False(entregue.TentarDescartar());
+        Assert.Equal("interrompida", entregue.Situacao);
+        Assert.Equal("relatório entregue", File.ReadAllText(pacote));
+    }
+
+    static AnaliseHistorica Registrar(Pmvni.Revisao.Processo processo, string estado)
+    {
+        using var registro = RegistroExecucao.Criar(processo.Pasta, Provedor.ChatGpt, DateTime.Now);
+        registro.GravarPedido("Pedido de teste");
+        registro.Atualizar(j =>
+        {
+            j["provedor"] = "chatgpt";
+            j["plugin"] = "analise-chatgpt";
+            j["situacao"] = estado;
+        });
+        return AnaliseHistorica.Ler(processo, registro.Pasta)!;
+    }
+
     [Fact]
     public void painel_mostra_conflitos_e_precisao_do_recibo_com_as_fontes()
     {

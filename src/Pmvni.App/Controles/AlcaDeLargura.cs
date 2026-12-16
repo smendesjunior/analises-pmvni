@@ -8,7 +8,7 @@ namespace Pmvni.App;
 
 /// <summary>Alça fina na borda de um painel lateral: arrastar muda a largura do painel (correção 2026-11-16).
 /// Fica dentro do painel, na borda <see cref="Borda"/>; o painel é o pai (FrameworkElement) com Width definido, ou <see cref="Alvo"/>.
-/// <para>2026-12-02: todos os painéis laterais (Seções, lista de processos, leis, painel do processo no Acompanhamento) usam esta alça;
+/// <para>Os painéis laterais de Seções, lista de processos e leis usam esta alça;
 /// com <see cref="Chave"/>, a largura escolhida fica nos Ajustes (<see cref="LarguraGuardada"/>, <see cref="LarguraMudou"/>) e volta ao
 /// reabrir. Duplo clique volta à largura de fábrica.</para></summary>
 public sealed partial class AlcaDeLargura : Grid
@@ -29,8 +29,10 @@ public sealed partial class AlcaDeLargura : Grid
     /// <summary>O painel mudou de largura pela alça (quem depende dele, como uma coluna, acompanha).</summary>
     public event Action<double>? Redimensionado;
 
-    double inicioX, inicioLargura, larguraDeFabrica = double.NaN;
-    bool arrastando;
+    double inicioX, inicioLargura, larguraDeFabrica = double.NaN, larguraPreferida = double.NaN;
+    XamlRoot? raizObservada;
+    bool ajusteAgendado;
+    uint? ponteiro;
 
     public AlcaDeLargura()
     {
@@ -46,21 +48,32 @@ public sealed partial class AlcaDeLargura : Grid
             Grid.SetRowSpan(this, 99);
             Grid.SetColumnSpan(this, 99);
             Canvas.SetZIndex(this, 100);
-            if (Painel is { } p)
-            {
-                if (double.IsNaN(larguraDeFabrica)) larguraDeFabrica = p.Width;
-                if (Chave.Length > 0 && LarguraGuardada?.Invoke(Chave) is { } guardada && !double.IsNaN(guardada))
-                    Aplicar(p, Math.Clamp(guardada, Minimo, Maximo));
-            }
+            if (Painel is not { } p) return;
+            if (double.IsNaN(larguraDeFabrica)) larguraDeFabrica = p.Width;
+            if (double.IsNaN(larguraPreferida)) larguraPreferida = larguraDeFabrica;
+            if (Chave.Length > 0 && LarguraGuardada?.Invoke(Chave) is { } guardada && double.IsFinite(guardada))
+                larguraPreferida = guardada;
+            if (raizObservada is not null) raizObservada.Changed -= AoMudarRaiz;
+            raizObservada = XamlRoot;
+            if (raizObservada is not null) raizObservada.Changed += AoMudarRaiz;
+            Aplicar(p, larguraPreferida);
+        };
+        Unloaded += (_, _) =>
+        {
+            if (raizObservada is not null) raizObservada.Changed -= AoMudarRaiz;
+            raizObservada = null;
+            ponteiro = null;
         };
         PointerPressed += AoPressionar;
         PointerMoved += AoMover;
         PointerReleased += (_, e) => Soltar(e);
-        PointerCaptureLost += (_, _) => arrastando = false;
+        PointerCaptureLost += CancelarArraste;
+        PointerCanceled += CancelarArraste;
         DoubleTapped += (_, e) =>
         {
             if (Painel is not { } p || double.IsNaN(larguraDeFabrica)) return;
-            Aplicar(p, larguraDeFabrica);
+            larguraPreferida = larguraDeFabrica;
+            Aplicar(p, larguraPreferida);
             if (Chave.Length > 0) LarguraMudou?.Invoke(Chave, double.NaN);
             e.Handled = true;
         };
@@ -68,38 +81,71 @@ public sealed partial class AlcaDeLargura : Grid
 
     FrameworkElement? Painel => Alvo ?? Parent as FrameworkElement;
 
+    void AoMudarRaiz(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        // Fora do layout, inclusive quando a janela muda de monitor e de escala.
+        if (ajusteAgendado) return;
+        ajusteAgendado = DispatcherQueue.TryEnqueue(() =>
+        {
+            ajusteAgendado = false;
+            if (raizObservada is not null && ponteiro is null && Painel is { } p)
+                Aplicar(p, larguraPreferida);
+        });
+    }
+
     void Aplicar(FrameworkElement p, double largura)
     {
+        // A janela limita a largura visível sem sobrescrever a preferência do usuário.
+        if (!double.IsFinite(largura)) return;
+        var janela = XamlRoot?.Size.Width ?? 0;
+        var teto = janela > 0 ? Math.Min(Maximo, janela * 0.4) : Maximo;
+        if (Chave == "relatorios.secoes" && janela is > 0 and < 1400)
+            teto = Math.Min(teto, Math.Max(280, Math.Round(janela * 0.3)));
+        largura = Math.Clamp(largura, Minimo, Math.Max(Minimo, teto));
+        if (p.Width == largura) return;
         p.Width = largura;
         Redimensionado?.Invoke(largura);
     }
 
     void AoPressionar(object sender, PointerRoutedEventArgs e)
     {
-        if (Painel is not { } p) return;
-        arrastando = CapturePointer(e.Pointer);
+        if (ponteiro is not null || Painel is not { } p || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;
+        ponteiro = e.Pointer.PointerId;
         inicioX = e.GetCurrentPoint(null).Position.X;
-        inicioLargura = p.ActualWidth;
+        inicioLargura = double.IsFinite(p.Width) ? p.Width : p.ActualWidth;
         e.Handled = true;
     }
 
     void AoMover(object sender, PointerRoutedEventArgs e)
     {
-        if (!arrastando || Painel is not { } p) return;
+        if (ponteiro != e.Pointer.PointerId || Painel is not { } p) return;
         var dx = e.GetCurrentPoint(null).Position.X - inicioX;
         if (Borda == HorizontalAlignment.Left) dx = -dx;
-        // Auditoria 2026-11-16: cada painel fica com no máximo 40 % da janela, para os dois juntos nunca esmagarem as folhas.
-        var teto = XamlRoot is { } raiz && raiz.Size.Width > 0 ? Math.Max(Minimo, Math.Min(Maximo, raiz.Size.Width * 0.4)) : Maximo;
-        Aplicar(p, Math.Clamp(inicioLargura + dx, Minimo, teto));
+        Aplicar(p, inicioLargura + dx);
         e.Handled = true;
+    }
+
+    void CancelarArraste(object sender, PointerRoutedEventArgs e)
+    {
+        if (ponteiro != e.Pointer.PointerId) return;
+        ponteiro = null;
+        if (Painel is { } p) Aplicar(p, larguraPreferida);
     }
 
     void Soltar(PointerRoutedEventArgs e)
     {
-        if (!arrastando) return;
-        arrastando = false;
+        if (ponteiro != e.Pointer.PointerId) return;
+        ponteiro = null;
         ReleasePointerCapture(e.Pointer);
-        if (Chave.Length > 0 && Painel is { } p) LarguraMudou?.Invoke(Chave, p.Width);
+        if (Painel is { } p)
+        {
+            if (double.IsFinite(p.Width) && p.Width != inicioLargura)
+            {
+                larguraPreferida = p.Width;
+                if (Chave.Length > 0) LarguraMudou?.Invoke(Chave, larguraPreferida);
+            }
+            Aplicar(p, larguraPreferida);
+        }
         e.Handled = true;
     }
 }

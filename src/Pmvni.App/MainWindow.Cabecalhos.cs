@@ -10,17 +10,187 @@ namespace Pmvni.App;
 /// elemento visível da página), a altura, o ícone e os textos.</summary>
 public sealed partial class MainWindow
 {
+    void IntegrarCabecalhos()
+    {
+        foreach (var (origem, modulo) in new (Grid, Modulo)[] {
+            (Relatorios.TopoDaFaixa, Modulo.Relatorios), (PaginaDeNovoRelatorio.TopoDaFaixa, Modulo.Relatorios),
+            (PaginaDeNovoRelatorio.TopoMonitor, Modulo.Relatorios), (PaginaDeDespachos.TopoDaFaixa, Modulo.Despachos),
+            (PaginaDeProcessos.TopoDaFaixa, Modulo.Processos), (PaginaDeLegislacao.TopoDaFaixa, Modulo.Legislacao),
+            (PaginaDeImoveis.TopoDaFaixa, Modulo.Imoveis), (PaginaDeAlvaras.TopoDaFaixa, Modulo.Alvaras),
+            (PaginaDeAcompanhamento.TopoDaFaixa, Modulo.Acompanhamento), (PaginaDeAjustes.TopoDaFaixa, Modulo.Ajustes),
+            (PaginaDeNovoDespacho.TopoConferencia, Modulo.Despachos),
+            (TopoCad, Modulo.Cad), (TopoPdf, Modulo.Pdf), (TopoCorreio, Modulo.Correio) })
+            Faixa.Integrar(origem, modulo);
+        foreach (var estado in new FrameworkElement[] { PaginaDeNovoRelatorio, PaginaDeNovoRelatorio.MonitorNativo,
+            PaginaDeNovoDespacho, PaginaDeNovoDespacho.PainelConferencia, PaginaDeImoveis.CabecalhoImoveis, PaginaDeAjustes.Rolagem })
+            estado.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => SelecionarCabecalho());
+        Faixa.SizeChanged += AoRedimensionarCabecalhoCorreio;
+    }
+
+    void SelecionarCabecalho()
+    {
+        if (moduloAtual == Modulo.Relatorios)
+        {
+            var faixa = !novoRelatorioAberto ? Faixas.Para(Modulo.Relatorios)
+                : NR.MonitorNativo.Visibility == Visibility.Visible ? Faixas.MonitorAnalise : Faixas.FormularioAnalise;
+            if (!ReferenceEquals(Faixa.Definicao, faixa)) Faixa.Montar(faixa, faixa.AbaPadrao);
+        }
+        Faixa.ApresentarTopo(TopoSelecionado());
+    }
+
+    Grid? TopoSelecionado() => moduloAtual switch
+    {
+        Modulo.Relatorios when PaginaDeNovoRelatorio.Visibility == Visibility.Visible =>
+            PaginaDeNovoRelatorio.MonitorNativo.Visibility == Visibility.Visible
+                ? PaginaDeNovoRelatorio.TopoMonitor : PaginaDeNovoRelatorio.TopoDaFaixa,
+        Modulo.Relatorios => Relatorios.TopoDaFaixa,
+        Modulo.Despachos when PaginaDeNovoDespacho.Visibility != Visibility.Visible => PaginaDeDespachos.TopoDaFaixa,
+        Modulo.Despachos when PaginaDeNovoDespacho.PainelConferencia.Visibility == Visibility.Visible => PaginaDeNovoDespacho.TopoConferencia,
+        Modulo.Processos => PaginaDeProcessos.TopoDaFaixa,
+        Modulo.Legislacao => PaginaDeLegislacao.TopoDaFaixa,
+        Modulo.Acompanhamento => PaginaDeAcompanhamento.TopoDaFaixa,
+        Modulo.Alvaras => PaginaDeAlvaras.TopoDaFaixa,
+        Modulo.Imoveis when PaginaDeImoveis.CabecalhoImoveis.Visibility == Visibility.Visible => PaginaDeImoveis.TopoDaFaixa,
+        Modulo.Ajustes when PaginaDeAjustes.Rolagem.Visibility == Visibility.Visible => PaginaDeAjustes.TopoDaFaixa,
+        Modulo.Correio => TopoCorreio,
+        Modulo.Pdf => TopoPdf,
+        Modulo.Cad => TopoCad,
+        _ => null
+    };
+
+    // Cenário de desenvolvimento com perfil isolado: a faixa real nas duas larguras.
+    async Task CapturarFaixasAsync(string pasta)
+    {
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter janela) janela.Restore();
+        await Task.Delay(700);
+        var medidas = new JsonArray();
+        var escala = Raiz.XamlRoot?.RasterizationScale ?? 1;
+        foreach (var largura in new[] { 1600, 980 })
+        {
+            if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter atual &&
+                atual.State != Microsoft.UI.Windowing.OverlappedPresenterState.Restored)
+            {
+                atual.Restore();
+                await Task.Delay(350);
+            }
+            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(largura * escala), (int)(850 * escala)));
+            await Task.Delay(350);
+            foreach (var m in Faixas.Disponiveis)
+            {
+                var origem = DestinoAtual();
+                if (m == Modulo.Ajustes) await IrParaCategoriaAsync(CategoriasAjustes.Modelos);
+                else await MudarModuloAsync(m);
+                if (m == Modulo.WhatsApp) Faixa.EstadoRx(true, true, "Atendimento · Equipe de teste");
+                else Faixa.EstadoRx(false);
+                await Task.Delay(350);
+                var medida = MedirCabecalhoDoModulo();
+                // A mensagem precisa pertencer a uma vista ativa, inclusive quando há um mapa ou um navegador aberto.
+                for (DependencyObject? p = VisualTreeHelper.GetParent(AvisoDoModulo); p != null; p = VisualTreeHelper.GetParent(p))
+                    if (p is FrameworkElement { Visibility: Visibility.Collapsed } && p is not AreaDeAvisos)
+                        throw new InvalidOperationException($"O módulo {m} encaminhou o aviso para uma vista oculta.");
+                medida["largura"] = Raiz.ActualWidth;
+                medida["altura_faixa"] = Faixa.ActualHeight;
+                var posicao = Faixa.CartaoFaixa.TransformToVisual(MolduraBarras).TransformPoint(new Windows.Foundation.Point());
+                medida["recuos_faixa"] = new JsonArray(posicao.X, posicao.Y,
+                    MolduraBarras.ActualWidth - posicao.X - Faixa.CartaoFaixa.ActualWidth);
+                if (m == Modulo.Ajustes)
+                {
+                    var pagina = PaginaDeAjustes;
+                    if (origem.Modulo != m && (paginaVisitada < 1 || paginasVisitadas[paginaVisitada - 1] != origem ||
+                        pagina.CategoriaAtual != CategoriasAjustes.Modelos))
+                        throw new InvalidOperationException("O atalho de Ajustes criou uma página intermediária no histórico.");
+                    medida["seletor"] = (pagina.CaixaPreDefinicao.SelectedItem as ComboBoxItem)?.Content?.ToString();
+                    medida["salvar"] = pagina.SalvarPreDefinicao.IsEnabled && salvarPreDefinicao is not null;
+                    var origemFaixa = Faixa.CartaoFaixa.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point());
+                    var origemMenu = pagina.Menu.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point());
+                    var conteudo = (FrameworkElement)pagina.Rolagem.Content;
+                    var origemConteudo = conteudo.TransformToVisual(pagina.Rolagem).TransformPoint(new Windows.Foundation.Point());
+                    var topo = origemMenu.Y - origemFaixa.Y - Faixa.CartaoFaixa.ActualHeight;
+                    var direita = pagina.Rolagem.ActualWidth - origemConteudo.X - conteudo.ActualWidth;
+                    medida["recuos_ajustes"] = new JsonArray(origemConteudo.X, topo, direita);
+                    if (Math.Abs(topo - 8) > 1 || Math.Abs(origemConteudo.X - 12) > 1 || Math.Abs(direita - 12) > 1)
+                        throw new InvalidOperationException($"Recuos inesperados em Configurações. Esquerda {origemConteudo.X}, topo {topo}, direita {direita}.");
+                }
+                medidas.Add(medida);
+                await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{m}.png"));
+                if (m == Modulo.Pdf)
+                {
+                    var inicial = Faixa.Compacta;
+                    foreach (var esperado in new[] { !inicial, inicial })
+                    {
+                        await ComandoPdfAsync(CatalogoPdf.Acoes[IdRecolherFaixaPdf]);
+                        if (Faixa.Compacta != esperado || Faixa.Rotulo(IdRecolherFaixaPdf) != (esperado ? "Expandir faixa" : "Recolher faixa"))
+                            throw new InvalidOperationException("O comando de expandir ou recolher a faixa do PDF não alternou o modo.");
+                    }
+                }
+                if (m == Modulo.WhatsApp)
+                {
+                    if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não apareceu na faixa do WhatsApp.");
+                    var botoesRx = Faixa.ControlesRx.Children.OfType<Button>().ToArray();
+                    if (botoesRx.Length != 3 || botoesRx.Take(2).Any(b => b.AllowFocusOnInteraction))
+                        throw new InvalidOperationException("Os menus do RX devem preservar o foco da conversa.");
+                    foreach (var botao in botoesRx)
+                    {
+                        var x = botao.TransformToVisual(Faixa).TransformPoint(new Windows.Foundation.Point()).X;
+                        if (botao.ActualWidth <= 0 || x < -1 || x + botao.ActualWidth > Faixa.ActualWidth + 1)
+                            throw new InvalidOperationException("Um botão do RX ficou fora da faixa do WhatsApp.");
+                    }
+                    painelRxAberto = true;
+                    Faixa.EscolherAba("Ajuda");
+                    if (Faixa.RxVisivel || painelRxAberto) throw new InvalidOperationException("O RX ficou sobre a aba Ajuda.");
+                    Faixa.EscolherAba(Faixas.NomePaginaInicial);
+                    if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não voltou à Página Inicial.");
+                }
+                if (m == Modulo.Imoveis)
+                {
+                    I.Aviso.Content = new Button { Content = "Ação do boletim anterior" };
+                    MostrarMensagem(InfoBarSeverity.Warning, "Teste de mensagem", "Outra operação");
+                    if (I.Aviso.Content != null || !I.Aviso.IsOpen || I.Aviso.Title != "Teste de mensagem")
+                        throw new InvalidOperationException("O aviso conservou uma ação de outro imóvel.");
+                    I.Aviso.IsOpen = false;
+                }
+                if (m == Modulo.Ajustes) await SeletoresPerfilPlugin.CapturarRealcesAsync(PaginaDeAjustes, pasta, largura);
+                if (m == Modulo.Relatorios)
+                {
+                    var resultado = TextoPesquisa.Text;
+                    TextoPesquisa.Text = "Este PDF não tem texto pesquisável.";
+                    Raiz.UpdateLayout();
+                    medida["largura_digitacao"] = CaixaPesquisa.ActualWidth;
+                    if (CaixaPesquisa.ActualWidth < 90)
+                        throw new InvalidOperationException("O resultado ocupou o espaço de digitação da pesquisa.");
+                    TextoPesquisa.Text = resultado;
+                    R.AvisoBloqueio.Message = "Revise o nome e o cargo na assinatura antes de publicar.";
+                    R.AvisoMensagem.Title = "Consulta à IA cancelada";
+                    R.AvisoMensagem.Message = "Nada mudou no item.";
+                    R.AvisoBloqueio.IsOpen = R.AvisoMensagem.IsOpen = true;
+                    await Task.Delay(400);
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Avisos.png"));
+                    R.AvisoBloqueio.IsOpen = R.AvisoMensagem.IsOpen = false;
+                    novoRelatorioAberto = true;
+                    AtualizarPaginasDeRelatorios();
+                    foreach (var monitor in new[] { false, true })
+                    {
+                        NR.MostrarExecucao(monitor);
+                        await Task.Delay(300);
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{(monitor ? "Monitor" : "Formulario")}.png"));
+                    }
+                    NR.MostrarExecucao(false);
+                    novoRelatorioAberto = false;
+                    AtualizarPaginasDeRelatorios();
+                }
+            }
+        }
+        File.WriteAllText(Path.Combine(pasta, "faixas.json"), medidas.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
     internal JsonObject MedirCabecalhoDoModulo()
     {
-        var estilo = Application.Current.Resources["PmvniCabecalhoModulo"];
-        var pagina = AreaPaginas.Children.OfType<FrameworkElement>().FirstOrDefault(p => p.Visibility == Visibility.Visible);
         var r = new JsonObject { ["modulo"] = moduloAtual.ToString() };
-        if (pagina is null) return r;
         Windows.Foundation.Rect Caixa(FrameworkElement e) => e.TransformToVisual(Raiz).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
         bool Visivel(FrameworkElement e)
         {
             for (DependencyObject? o = e; o is not null; o = VisualTreeHelper.GetParent(o))
-                if (o is UIElement { Visibility: Visibility.Collapsed }) return false;
+                if (o is UIElement { Visibility: Visibility.Collapsed } or UIElement { Opacity: 0 }) return false;
             return e.ActualWidth > 0 && e.ActualHeight > 0;
         }
         IEnumerable<FrameworkElement> Todos(DependencyObject o)
@@ -28,21 +198,25 @@ public sealed partial class MainWindow
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
                 if (VisualTreeHelper.GetChild(o, i) is FrameworkElement f) { yield return f; foreach (var x in Todos(f)) yield return x; }
         }
-        var cab = Todos(pagina).OfType<Grid>().FirstOrDefault(g => ReferenceEquals(g.Style, estilo) && Visivel(g));
-        var barra = Todos(Faixa).OfType<Border>().FirstOrDefault(Visivel);
+        // BCI, GED e selos inserem navegadores transparentes no início de AreaPaginas.
+        var pagina = AreaPaginas.Children.OfType<FrameworkElement>().FirstOrDefault(p => p is not WebView2 && Visivel(p));
+        if (pagina is null) { r["sem_cabecalho"] = true; return r; }
+        r["integrado"] = Faixa.TemTitulo;
+        var cab = Faixa.TemTitulo ? (Grid)Faixa.CartaoFaixa.Child : Todos(pagina).OfType<Grid>().FirstOrDefault(g => g.Tag is "PmvniCabecalhoModulo" && Visivel(g));
+        var barra = Visivel(Faixa.CartaoFaixa) ? Faixa.CartaoFaixa : null;
         var area = Caixa(AreaPaginas);
         r["area_x0"] = area.X; r["area_x1"] = area.X + area.Width;
         if (barra is not null) { var b = Caixa(barra); r["barra_x0"] = b.X; r["barra_x1"] = b.X + b.Width; r["barra_base"] = b.Y + b.Height; }
         if (cab is null) { r["sem_cabecalho"] = true; return r; }
         var c = Caixa(cab);
         r["cab_x0"] = c.X; r["cab_x1"] = c.X + c.Width; r["cab_topo"] = c.Y; r["cab_altura"] = c.Height;
-        if (barra is not null) r["espaco_acima"] = c.Y - (Caixa(barra).Y + Caixa(barra).Height);
+        if (barra is not null) r["espaco_acima"] = Faixa.TemTitulo ? 0 : c.Y - (Caixa(barra).Y + Caixa(barra).Height);
         // O primeiro elemento visível abaixo do cabeçalho (fora dele), com largura de conteúdo.
         var dentro = new HashSet<FrameworkElement>(Todos(cab)) { cab };
         var abaixo = Todos(pagina).Where(e => !dentro.Contains(e) && Visivel(e) && e.ActualWidth > 120 && e is Control or Panel or Border)
             .Select(Caixa).Where(b => b.Y >= c.Y + c.Height - 0.5 && b.Height > 8).Select(b => b.Y).DefaultIfEmpty(double.NaN).Min();
         r["espaco_abaixo"] = double.IsNaN(abaixo) ? null : abaixo - (c.Y + c.Height);
-        var icone = Todos(cab).OfType<Image>().FirstOrDefault(Visivel);
+        var icone = Todos(cab).OfType<IconeDeModulo>().FirstOrDefault(Visivel);
         if (icone is not null) r["icone"] = $"{icone.ActualWidth}x{icone.ActualHeight}";
         var textos = Todos(cab).OfType<TextBlock>().Where(t => Visivel(t) && t.Text.Length > 0).Take(3)
             .Select(t => $"{t.FontSize}/{t.FontWeight.Weight}:{t.Text[..Math.Min(24, t.Text.Length)]}");

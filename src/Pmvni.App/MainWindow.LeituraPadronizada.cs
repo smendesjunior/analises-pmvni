@@ -20,68 +20,79 @@ public sealed partial class MainWindow
     bool leituraPadronizadaLigada;
     /// <summary>Os tópicos (Título, Capítulo, Seção) e artigos da lei aberta, com o bloco da folha a que levam: o cartão da lei na lista
     /// mostra esses itens (2026-11-16, no lugar da coluna "Neste documento").</summary>
-    readonly List<(BlocoLei Bloco, FrameworkElement Alvo)> topicosLei = [];
+    readonly List<(BlocoLei Bloco, TrechoLei Alvo)> topicosLei = [];
     readonly Dictionary<string, (TextBlock Folha, TextBlock Sumario, string Automatico)> resumosNaTela = new(StringComparer.Ordinal);
     Dictionary<string, string> resumosEditados = new(StringComparer.Ordinal);
     IReadOnlyList<string>? paginasLeitura;
     CancellationTokenSource? figurasLeitura;
 
-    readonly List<(BlocoLei Bloco, Border Moldura)> blocosDoLeitor = [];
-    Border? molduraAtiva;
-    TextBlock? textoRealcado;
+    // Todos os dispositivos pertencem ao mesmo documento do WinUI. Os resumos e as figuras
+    // são controles incorporados, fora dos trechos da lei que podem integrar uma citação.
+    sealed record TrechoLei(BlocoLei Bloco, Paragraph Paragrafo, string Texto, int Inicio)
+    {
+        public int PaginaEm(int indice) => Bloco.PaginaDoCaractere(indice - (Texto.Length - Bloco.Texto.Length));
+
+        // TextPointer conta as marcas de abertura e fechamento do negrito, o texto da lei não.
+        public int Indice(int offset) => Paragrafo.Inlines.OfType<Run>()
+            .Sum(r => Math.Clamp(offset - r.ContentStart.Offset, 0, r.Text.Length));
+
+        public TextPointer Posicao(int indice)
+        {
+            foreach (var r in Paragrafo.Inlines.OfType<Run>())
+            {
+                if (indice < r.Text.Length) return r.ContentStart.GetPositionAtOffset(indice, LogicalDirection.Forward);
+                indice -= r.Text.Length;
+            }
+            return Paragrafo.Inlines.Last().ContentEnd;
+        }
+    }
+    readonly List<TrechoLei> blocosDoLeitor = [];
+    List<(TrechoLei Alvo, int Inicio, int Tamanho, int Pagina, int UltimaPagina)> ocorrenciasLeitor = [];
+    RichTextBlock? documentoLei;
+    FrameworkElement? avisoFigurasLei;
+    PainelQuebra? selosDaLei;
+    TrechoLei? trechoAtivo;
     string buscaLeitor = "";
     int indiceBusca = -1;
 
+    bool NaLeituraPadronizada => leituraPadronizadaLigada && ReferenceEquals(P.ModoLeitura.SelectedItem, P.ModoPadronizado);
+
     void LimparRealce()
     {
-        molduraAtiva?.ClearValue(Border.BorderBrushProperty);
-        textoRealcado?.TextHighlighters.Clear();
-        molduraAtiva = null;
-        textoRealcado = null;
+        documentoLei?.TextHighlighters.Clear();
+        trechoAtivo = null;
     }
 
-    void RealcarBloco(Border alvo, bool navegar)
+    void RealcarBloco(TrechoLei alvo, bool navegar, int inicio = 0, int? tamanho = null)
     {
         LimparRealce();
-        molduraAtiva = alvo;
-        alvo.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        if (documentoLei is not { } texto || !blocosDoLeitor.Contains(alvo)) return;
+        trechoAtivo = alvo;
+        var marca = new TextHighlighter();
+        marca.Ranges.Add(new TextRange { StartIndex = alvo.Inicio + inicio,
+            Length = tamanho ?? (alvo.Bloco.Rotulo.Length > 0 ? alvo.Bloco.Rotulo.Length : alvo.Texto.Length) });
+        texto.TextHighlighters.Add(marca);
         if (navegar)
         {
             P.RolagemPadronizada.UpdateLayout();
-            alvo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+            var posicao = alvo.Posicao(inicio).GetCharacterRect(LogicalDirection.Forward);
+            texto.StartBringIntoView(new BringIntoViewOptions { TargetRect = new Windows.Foundation.Rect(0,
+                Math.Max(0, posicao.Y - 8), 1, Math.Max(1, posicao.Height)), VerticalAlignmentRatio = 0, AnimationDesired = false });
         }
-    }
-
-    static IEnumerable<TextBlock> TextosDoBloco(UIElement? el)
-    {
-        if (el is TextBlock texto) yield return texto;
-        if (el is Panel painel)
-            foreach (var filho in painel.Children)
-                foreach (var t in TextosDoBloco(filho)) yield return t;
-        if (el is Border borda)
-            foreach (var t in TextosDoBloco(borda.Child)) yield return t;
     }
 
     ProcuraLei BuscarNaLeitura(string termo, int passo, int pagina, bool navegar = true)
     {
-        var chave = Pmvni.Legislacao.TextoPesquisa.Normalizar(termo);
-        var ocorrencias = new List<(Border Alvo, TextBlock Texto, int Inicio, int Tamanho, int Pagina, int UltimaPagina)>();
-        if (chave.Length > 0)
+        var chave = Pmvni.Legislacao.TextoPesquisa.ChaveBusca(termo);
+        // F3 e Shift+F3 só movem o destaque entre os resultados da mesma leitura.
+        if (chave != buscaLeitor || chave.Length == 0) ocorrenciasLeitor = [];
+        var ocorrencias = ocorrenciasLeitor;
+        if (chave.Length > 0 && ocorrencias.Count == 0)
         {
-            foreach (var (bloco, alvo) in blocosDoLeitor)
+            foreach (var trecho in blocosDoLeitor)
             {
-                if (bloco.Tipo == TipoBlocoLei.Figura) continue;
-                foreach (var texto in TextosDoBloco(alvo.Child))
-                {
-                    if (bloco.Tipo == TipoBlocoLei.Artigo && resumosNaTela.TryGetValue(bloco.Chave, out var resumo) && ReferenceEquals(resumo.Folha, texto)) continue;
-                    var (normal, mapa) = Pmvni.Legislacao.TextoPesquisa.ComMapa(texto.Text);
-                    for (int i = normal.IndexOf(chave, StringComparison.Ordinal); i >= 0; i = normal.IndexOf(chave, i + chave.Length, StringComparison.Ordinal))
-                    {
-                        int fim = i + chave.Length;
-                        ocorrencias.Add((alvo, texto, mapa[i], (fim < mapa.Length ? mapa[fim] : texto.Text.Length) - mapa[i], bloco.Pagina,
-                            Math.Max(bloco.Pagina, bloco.UltimaPagina)));
-                    }
-                }
+                foreach (var (inicio, tamanho) in Pmvni.Legislacao.TextoPesquisa.Ocorrencias(trecho.Texto, chave))
+                    ocorrencias.Add((trecho, inicio, tamanho, trecho.PaginaEm(inicio), trecho.PaginaEm(inicio + tamanho - 1)));
             }
         }
         LimparRealce();
@@ -89,8 +100,7 @@ public sealed partial class MainWindow
         var primeira = buscaLeitor != chave || indiceBusca < 0;
         if (primeira)
         {
-            // 2026-11-28: a primeira ocorrência em um bloco que chega à página pedida (um bloco pode continuar na página seguinte, como o
-            // anexo depois do último artigo); antes, só a página em que o bloco começa contava e o clique num resultado da p. 3 ia para a 1.
+            // Localiza a ocorrência na página pedida mesmo quando o artigo começa em outra.
             indiceBusca = ocorrencias.FindIndex(o => o.UltimaPagina >= pagina);
             if (indiceBusca < 0) indiceBusca = 0;
         }
@@ -98,19 +108,12 @@ public sealed partial class MainWindow
         buscaLeitor = chave;
         var atual = ocorrencias[indiceBusca];
         var paginaDaOcorrencia = primeira ? Math.Clamp(pagina, atual.Pagina, atual.UltimaPagina) : atual.Pagina;
-        RealcarBloco(atual.Alvo, navegar);
-        var marca = new TextHighlighter();
-        marca.Ranges.Add(new TextRange { StartIndex = atual.Inicio, Length = atual.Tamanho });
-        atual.Texto.TextHighlighters.Add(marca);
-        textoRealcado = atual.Texto;
+        RealcarBloco(atual.Alvo, navegar, atual.Inicio, atual.Tamanho);
         return new(ocorrencias.Count, indiceBusca + 1, paginaDaOcorrencia);
     }
 
     void IniciarLeituraPadronizada()
     {
-        P.TextoPadronizado.RequestedTheme = ElementTheme.Default;
-        P.RolagemPadronizada.ClearValue(Control.BackgroundProperty);
-        P.RolagemPadronizada.Style = EstiloLeitura("PmvniRolagemFundoStyle");
         P.ModoLeitura.SelectionChanged += (_, _) => AplicarModoLeitura();
     }
 
@@ -129,13 +132,13 @@ public sealed partial class MainWindow
             return (a.TextoPorPagina(id), a.Figuras(id), a.Resumos(id));
         });
         var blocos = paginas is null ? [] : await Task.Run(() => LeituraPadronizada.Estruturar(paginas, figuras));
-        if (fechada || leiAberta?.Id != id) return;
+        if (fechada || leiAberta?.Id != anexo.Id || leiAberta.Sha256 != anexo.Sha256) return;
         paginasLeitura = paginas;
         resumosEditados = new Dictionary<string, string>(resumos, StringComparer.Ordinal);
         var semImagens = figuras is null && blocos.Count > 0;
+        leituraPadronizadaLigada = blocos.Count > 0;
         Desenhar(anexo, blocos, semImagens ? EstadoFiguras.Preparando : EstadoFiguras.Prontas);
         P.ModoLeitura.Visibility = blocos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        leituraPadronizadaLigada = blocos.Count > 0;
         P.ModoLeitura.SelectedItem = leituraPadronizadaLigada ? P.ModoPadronizado : P.ModoPdf;
         AplicarModoLeitura();
         if (semImagens)
@@ -145,7 +148,7 @@ public sealed partial class MainWindow
         }
     }
 
-    enum EstadoFiguras { Prontas, Preparando, Falharam }
+    enum EstadoFiguras { Prontas, Preparando }
 
     async Task PrepararFigurasAsync(Anexo anexo, CancellationTokenSource cts)
     {
@@ -153,15 +156,30 @@ public sealed partial class MainWindow
         try
         {
             var figuras = await legislacao.FigurasAsync(anexo.Id, ct);
-            if (fechada || ct.IsCancellationRequested || leiAberta?.Id != anexo.Id || !leituraPadronizadaLigada || paginasLeitura is not { } paginas) return;
+            if (fechada || ct.IsCancellationRequested || !ReferenceEquals(figurasLeitura, cts) || leiAberta?.Id != anexo.Id ||
+                leiAberta.Sha256 != anexo.Sha256 || !leituraPadronizadaLigada || paginasLeitura is not { } paginas) return;
+            // Sem figuras novas, o texto e a seleção continuam os mesmos. Substituir só o indicador.
+            if (figuras is not { Count: > 0 })
+            {
+                if (selosDaLei is { } selos && avisoFigurasLei is { } aviso)
+                {
+                    selos.Children.Remove(aviso);
+                    avisoFigurasLei = null;
+                    if (figuras is null) AvisarSemImagens(selos);
+                }
+                return;
+            }
             var blocos = await Task.Run(() => LeituraPadronizada.Estruturar(paginas, figuras), ct);
-            if (fechada || ct.IsCancellationRequested || leiAberta?.Id != anexo.Id || !leituraPadronizadaLigada) return;
-            var selecionado = blocosDoLeitor.FirstOrDefault(x => x.Moldura == molduraAtiva).Bloco;
+            if (fechada || ct.IsCancellationRequested || !ReferenceEquals(figurasLeitura, cts) ||
+                leiAberta?.Id != anexo.Id || leiAberta.Sha256 != anexo.Sha256 || !leituraPadronizadaLigada) return;
+            var selecionado = trechoAtivo?.Bloco;
             var deslocamento = P.RolagemPadronizada.VerticalOffset;
-            Desenhar(anexo, blocos, figuras is null ? EstadoFiguras.Falharam : EstadoFiguras.Prontas);
+            var selecao = IntervalosDaLei().ToArray();
+            Desenhar(anexo, blocos, EstadoFiguras.Prontas);
             P.RolagemPadronizada.UpdateLayout();
+            RestaurarSelecaoDaLei(selecao);
             if (buscaLeitor.Length > 0) BuscarNaLeitura(buscaLeitor, 0, paginaLei, false);
-            else if (selecionado != null && blocosDoLeitor.FirstOrDefault(x => x.Bloco == selecionado).Moldura is { } alvo) RealcarBloco(alvo, false);
+            else if (selecionado != null && blocosDoLeitor.FirstOrDefault(x => x.Bloco == selecionado) is { } alvo) RealcarBloco(alvo, false);
             P.RolagemPadronizada.ChangeView(null, deslocamento, null, true);
         }
         catch (OperationCanceledException) { }
@@ -182,71 +200,72 @@ public sealed partial class MainWindow
         leituraPadronizadaLigada = false;
         paginasLeitura = null;
         P.ModoLeitura.Visibility = Visibility.Collapsed;
+        SoltarDocumentoDaLei();
         P.VistaPadronizada.Visibility = Visibility.Collapsed;
-        P.TextoPadronizado.Children.Clear();
-        LimparRealce();
-        blocosDoLeitor.Clear();
-        topicosLei.Clear();
-        resumosNaTela.Clear();
         AtualizarTopicosNaLista();
     }
 
     void AplicarModoLeitura()
     {
-        var padronizada = leituraPadronizadaLigada && ReferenceEquals(P.ModoLeitura.SelectedItem, P.ModoPadronizado);
+        var padronizada = NaLeituraPadronizada;
+        AtualizarSelecaoDaLei();
         P.VistaPadronizada.Visibility = padronizada ? Visibility.Visible : Visibility.Collapsed;
         P.Leitor.Visibility = padronizada ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    void Desenhar(Anexo anexo, IReadOnlyList<BlocoLei> blocos, EstadoFiguras estado)
+    void SoltarDocumentoDaLei()
     {
-        var t = P.TextoPadronizado;
-        t.Children.Clear();
-        LimparRealce();
+        // O WinUI pode entregar SelectionChanged e SizeChanged na retirada da árvore visual.
+        // Invalide os ponteiros do documento antigo antes de destacar os controles.
+        var anterior = documentoLei;
+        documentoLei = null;
+        avisoFigurasLei = null;
+        selosDaLei = null;
+        trechoAtivo = null;
+        if (anterior is { IsLoaded: true })
+        {
+            if (Raiz.XamlRoot is { } raiz && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(raiz) is DependencyObject foco &&
+                DentroDe(foco, anterior)) P.RolagemPadronizada.Focus(FocusState.Programmatic);
+            anterior.TextHighlighters.Clear();
+        }
         blocosDoLeitor.Clear();
+        ocorrenciasLeitor = [];
         topicosLei.Clear();
         resumosNaTela.Clear();
+        P.TextoPadronizado.Children.Clear();
+    }
+
+    static void AvisarSemImagens(PainelQuebra selos)
+    {
+        var semImagens = Selo("Sem as imagens do PDF", alerta: true);
+        ToolTipService.SetToolTip(semImagens, AvisoSemImagens);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(semImagens, AvisoSemImagens);
+        selos.Children.Add(semImagens);
+    }
+
+    void Desenhar(Anexo anexo, IReadOnlyList<BlocoLei> blocos, EstadoFiguras estado)
+    {
+        SoltarDocumentoDaLei();
+        var t = P.TextoPadronizado;
         t.Children.Add(CabecalhoDaFolha());
         // Selos de cima: a esfera, o aviso de que é a leitura do texto do PDF e o andamento das imagens.
-        var selos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 6) };
+        var selos = selosDaLei = new PainelQuebra { Espaco = 8, EspacoLinhas = 6, CentrarNaLinha = true, Margin = new Thickness(0, 0, 0, 6) };
         selos.Children.Add(Selo(Esferas.Rotulo(anexo.Esfera)));
         selos.Children.Add(Selo("Leitura padronizada do texto do PDF"));
         if (estado == EstadoFiguras.Preparando)
         {
-            var andamento = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var andamento = new Grid { ColumnSpacing = 8 };
+            andamento.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            andamento.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             andamento.Children.Add(new ProgressRing { IsActive = true, Width = 14, Height = 14 });
-            andamento.Children.Add(CartoesDePainel.Apoio("Preparando as imagens do PDF…"));
-            selos.Children.Add(new Border { Style = EstiloLeitura("PmvniSeloNeutro"), Padding = new Thickness(12, 4, 14, 5), Child = andamento });
-        }
-        if (estado == EstadoFiguras.Falharam)
-        {
-            // Aviso discreto: a leitura segue normal, só sem as imagens (o PDF original as tem).
-            var semImagens = Selo("Sem as imagens do PDF", alerta: true);
-            ToolTipService.SetToolTip(semImagens, AvisoSemImagens);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(semImagens, AvisoSemImagens);
-            selos.Children.Add(semImagens);
+            var aviso = CartoesDePainel.Apoio("Preparando as imagens do PDF…");
+            Grid.SetColumn(aviso, 1);
+            andamento.Children.Add(aviso);
+            selos.Children.Add(avisoFigurasLei = new Border { Style = EstiloLeitura("PmvniSeloNeutro"), Padding = new Thickness(12, 4, 14, 5), Child = andamento });
         }
         t.Children.Add(selos);
         if (!blocos.Any(b => b.Tipo == TipoBlocoLei.Epigrafe)) t.Children.Add(Epigrafe(anexo.Titulo));
-        foreach (var b in blocos)
-        {
-            FrameworkElement el = b.Tipo switch
-            {
-                TipoBlocoLei.Epigrafe => Epigrafe(b.Texto),
-                TipoBlocoLei.Ementa => Ementa(b.Texto),
-                TipoBlocoLei.Titulo => Titulo(b),
-                TipoBlocoLei.Capitulo => Capitulo(b),
-                TipoBlocoLei.Secao or TipoBlocoLei.Subsecao => Secao(b),
-                TipoBlocoLei.Artigo => Artigo(anexo, b),
-                TipoBlocoLei.Figura => Figura(b),
-                _ => Dispositivo(b),
-            };
-            var moldura = new Border { BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 0, 0, 0), Child = el };
-            t.Children.Add(moldura);
-            blocosDoLeitor.Add((b, moldura));
-            if (b.Tipo is TipoBlocoLei.Titulo or TipoBlocoLei.Capitulo or TipoBlocoLei.Secao or TipoBlocoLei.Subsecao or TipoBlocoLei.Artigo)
-                topicosLei.Add((b, moldura));
-        }
+        CriarDocumentoLei(anexo, blocos);
         MenuTexto.Aplicar(t);
         P.RolagemPadronizada.ChangeView(null, 0, null, true);
         AtualizarTopicosNaLista();
@@ -254,7 +273,7 @@ public sealed partial class MainWindow
 
     /// <summary>Um item dos tópicos no cartão da lei: "Art. 1º" e o resumo (automático em itálico; o escrito pelo usuário, normal), ou
     /// o título/capítulo/seção em negrito. Clicar leva a folha até o bloco (e mostra a leitura padronizada, se estava no PDF).</summary>
-    Button ItemDoTopico(BlocoLei b, FrameworkElement alvo)
+    Button ItemDoTopico(BlocoLei b, TrechoLei alvo)
     {
         var recuo = b.Tipo switch { TipoBlocoLei.Titulo => 0, TipoBlocoLei.Capitulo => 6, TipoBlocoLei.Secao or TipoBlocoLei.Subsecao => 12, _ => 16 };
         FrameworkElement conteudo;
@@ -267,7 +286,7 @@ public sealed partial class MainWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             var linha = new Grid { ColumnSpacing = 8 };
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 52 });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(resumo, 1);
             linha.Children.Add(rotulo);
@@ -286,14 +305,15 @@ public sealed partial class MainWindow
         }
         var botao = new Button
         {
-            Content = conteudo, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+            Content = conteudo, Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(6 + recuo, 3, 6, 3), Margin = new Thickness(0, b.Tipo == TipoBlocoLei.Artigo ? 0 : 4, 0, 0),
             Style = EstiloLeitura("PmvniBarraButtonStyle"),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, b.Tipo == TipoBlocoLei.Artigo ? b.Rotulo : b.Rotulo + " " + b.Texto);
-        ToolTipService.SetToolTip(botao, "Ir para " + b.Rotulo);
+        Dicas.Aplicar(botao, b.Rotulo, "Vai até este trecho da lei e o destaca na leitura.");
         botao.Click += (_, _) =>
         {
+            if (fechada || !leituraPadronizadaLigada || !blocosDoLeitor.Contains(alvo)) return;
             if (leituraPadronizadaLigada && !ReferenceEquals(P.ModoLeitura.SelectedItem, P.ModoPadronizado))
             {
                 P.ModoLeitura.SelectedItem = P.ModoPadronizado;
@@ -304,7 +324,7 @@ public sealed partial class MainWindow
             indiceBusca = -1;
             paginaLei = b.Pagina;
             AtualizarRodapeLegislacao();
-            RealcarBloco((Border)alvo, true);
+            RealcarBloco(alvo, true);
         };
         return botao;
     }
@@ -314,22 +334,15 @@ public sealed partial class MainWindow
 
     static FrameworkElement CabecalhoDaFolha()
     {
-        var topo = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 0, 0, 10) };
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        // Correção 2026-11-16: as leis não levam o brasão de Venda Nova (nem a linha que o separava).
-        var textos = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 2 };
+        var textos = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Spacing = 2, Margin = new Thickness(0, 0, 0, 10) };
         textos.Children.Add(new TextBlock
         {
             Text = Pmvni.Composicao.Kit.Cabecalho.OrgaoPadrao, Style = EstiloLeitura("PmvniAjusteTitulo"), TextAlignment = TextAlignment.Right,
         });
         textos.Children.Add(new TextBlock
         {
-            Text = "Leitura padronizada da legislação", Style = EstiloLeitura("PmvniSecondaryTextStyle"), TextAlignment = TextAlignment.Right,
+            Text = "Leitura padronizada da legislação", Style = EstiloLeitura("PmvniSecondaryTextStyle"), TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap,
         });
-        Grid.SetColumn(textos, 2);
-        topo.Children.Add(textos);
         var faixas = new Grid { Height = 4 };
         foreach (var (peso, estilo) in new[] { (48, "PmvniDivisoriaVerticalStyle"), (28, "PmvniSeloSucesso"), (24, "PmvniSeloAtencao") })
         {
@@ -338,7 +351,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(r, faixas.ColumnDefinitions.Count - 1);
             faixas.Children.Add(r);
         }
-        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { topo, faixas } };
+        return new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { textos, faixas } };
     }
 
     static BitmapImage ImagemDe(Stream origem)
@@ -402,86 +415,172 @@ public sealed partial class MainWindow
         return g;
     }
 
-    static FrameworkElement Ementa(string texto) => new Border
+    void AtualizarSelecaoDaLei()
     {
-        Style = EstiloLeitura("PmvniCartaoStyle"), Padding = new Thickness(18, 10, 18, 14), Margin = new Thickness(0, 4, 0, 12),
-        Child = new StackPanel
+        var tem = NaLeituraPadronizada
+            ? IntervalosDaLei().Any(i => !blocosDoLeitor[i.Bloco].Texto.AsSpan(i.De, i.Ate - i.De).IsWhiteSpace())
+            : selecaoPdfDaLei;
+        if (tem == selecaoNaLei) return;
+        selecaoNaLei = tem;
+        AtualizarComandosLegislacao();
+    }
+
+    IEnumerable<(int Bloco, int De, int Ate)> IntervalosDaLei()
+    {
+        // Durante a abertura, o RichTextBlock já existe, mas o WinUI pode ainda não ter
+        // criado os ponteiros da seleção. A mudança para a leitura ocorre antes do layout.
+        if (documentoLei is not { SelectionStart: { } primeiroPonto, SelectionEnd: { } ultimoPonto }) yield break;
+        var inicio = primeiroPonto.Offset;
+        var fim = ultimoPonto.Offset;
+        if (inicio == fim) yield break;
+        // A seleção muda a cada movimento do ponteiro. Pule os artigos anteriores ao início.
+        int primeiro = 0, limite = blocosDoLeitor.Count;
+        while (primeiro < limite)
         {
-            Spacing = 4,
-            Children =
+            int meio = primeiro + (limite - primeiro) / 2;
+            if (blocosDoLeitor[meio].Paragrafo.ContentEnd.Offset <= inicio) primeiro = meio + 1;
+            else limite = meio;
+        }
+        for (int i = primeiro; i < blocosDoLeitor.Count; i++)
+        {
+            var trecho = blocosDoLeitor[i];
+            if (trecho.Paragrafo.ContentStart.Offset >= fim) break;
+            int de = trecho.Indice(inicio), ate = trecho.Indice(fim);
+            if (ate > de) yield return (i, de, ate);
+        }
+    }
+
+    // O índice é entre blocos de texto, independente das figuras que acabaram de chegar.
+    void RestaurarSelecaoDaLei((int Bloco, int De, int Ate)[] intervalos)
+    {
+        if (intervalos.Length > 0 && intervalos[^1].Bloco < blocosDoLeitor.Count)
+            documentoLei?.Select(blocosDoLeitor[intervalos[0].Bloco].Posicao(intervalos[0].De),
+                blocosDoLeitor[intervalos[^1].Bloco].Posicao(intervalos[^1].Ate));
+        AtualizarSelecaoDaLei();
+    }
+
+    SelecaoLei SelecaoPadronizada()
+    {
+        var linhas = new List<string>();
+        int? primeira = null, ultima = null;
+        foreach (var (i, de, ate) in IntervalosDaLei())
+        {
+            var trecho = blocosDoLeitor[i];
+            var linha = trecho.Texto[de..ate];
+            if (string.IsNullOrWhiteSpace(linha)) continue;
+            linhas.Add(linha);
+            primeira ??= trecho.PaginaEm(ate - linha.TrimStart().Length);
+            ultima = trecho.PaginaEm(de + linha.TrimEnd().Length - 1);
+        }
+        return new(string.Join(Environment.NewLine, linhas), primeira, ultima);
+    }
+
+    void CriarDocumentoLei(Anexo anexo, IReadOnlyList<BlocoLei> blocos)
+    {
+        var texto = documentoLei = new RichTextBlock
+        {
+            TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true, SelectionFlyout = null, FontSize = 14
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(texto, anexo.Titulo);
+        texto.SelectionChanged += (_, _) =>
+        {
+            if (ReferenceEquals(documentoLei, texto) && texto.IsLoaded && !fechada) AtualizarSelecaoDaLei();
+        };
+        var menu = new MenuFlyout();
+        var copiar = new MenuFlyoutItem { Text = "Copiar", KeyboardAcceleratorTextOverride = "Ctrl+C" };
+        var citar = new MenuFlyoutItem { Text = "Copiar citação", KeyboardAcceleratorTextOverride = "Ctrl+Shift+C" };
+        Dicas.Aplicar(citar, citar.Text, "Copia o trecho selecionado com a referência da norma e das páginas.", "Ctrl+Shift+C");
+        var tudo = new MenuFlyoutItem { Text = "Selecionar tudo", KeyboardAcceleratorTextOverride = "Ctrl+A" };
+        Dicas.Aplicar(tudo, tudo.Text, "Seleciona todo o texto da norma no leitor.", "Ctrl+A");
+        menu.Items.Add(tudo);
+        menu.Items.Add(copiar);
+        menu.Items.Add(citar);
+        TrechoLei? sobMouse = null;
+        texto.ContextRequested += (_, e) =>
+        {
+            if (fechada || !ReferenceEquals(documentoLei, texto) || !texto.IsLoaded) return;
+            var comPonto = e.TryGetPosition(texto, out var ponto);
+            sobMouse = null;
+            if (comPonto && !selecaoNaLei && texto.GetPositionFromPoint(ponto) is { } pos)
+                sobMouse = blocosDoLeitor.FirstOrDefault(t =>
+                    t.Paragrafo.ContentStart.Offset <= pos.Offset && pos.Offset <= t.Paragrafo.ContentEnd.Offset);
+            copiar.Text = sobMouse is null ? "Copiar" : "Copiar parágrafo";
+            Dicas.Aplicar(copiar, copiar.Text, sobMouse is null ? "Copia o trecho selecionado da norma." : "Copia o parágrafo sob o ponteiro.", "Ctrl+C");
+            copiar.IsEnabled = selecaoNaLei || sobMouse is not null;
+            citar.IsEnabled = selecaoNaLei;
+            if (comPonto) menu.ShowAt(texto, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = ponto });
+            else menu.ShowAt(texto);
+            e.Handled = true;
+        };
+        copiar.Click += async (_, _) =>
+        {
+            if (sobMouse is { } alvo) AreaTransferencia.Copiar(alvo.Texto);
+            else await ExecutarComandoAsync(ComandosApp.LegislacaoCopiar);
+        };
+        citar.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.LegislacaoCopiarCitacao);
+        tudo.Click += (_, _) => texto.SelectAll();
+        texto.ContextFlyout = null;
+
+        var incorporados = new List<FrameworkElement>();
+        // TextHighlighter conta apenas os caracteres dos Runs, sem separadores de
+        // parágrafo nem os controles de resumo e figura.
+        int posicao = 0;
+        void Incorporar(FrameworkElement controle)
+        {
+            incorporados.Add(controle);
+            var p = new Paragraph { Margin = new Thickness(0, 14, 0, 2) };
+            p.Inlines.Add(new InlineUIContainer { Child = controle });
+            texto.Blocks.Add(p);
+        }
+        foreach (var b in blocos)
+        {
+            if (b.Tipo == TipoBlocoLei.Figura) { Incorporar(Figura(b)); continue; }
+            if (b.Tipo == TipoBlocoLei.Artigo) Incorporar(ResumoDoArtigo(anexo, b));
+            var recuo = b.Tipo switch { TipoBlocoLei.Paragrafo => 24, TipoBlocoLei.Inciso => 44, TipoBlocoLei.Alinea => 66, _ => 0 };
+            var titulo = b.Tipo is TipoBlocoLei.Epigrafe or TipoBlocoLei.Titulo or TipoBlocoLei.Capitulo or TipoBlocoLei.Secao or TipoBlocoLei.Subsecao;
+            var p = new Paragraph
             {
-                Rotulinho("Ementa"),
-                new TextBlock { Text = texto, Style = EstiloLeitura("PmvniPainelValor"), FontStyle = Windows.UI.Text.FontStyle.Italic, LineHeight = 24 },
-            },
-        },
-    };
-
-    static FrameworkElement Titulo(BlocoLei b)
-    {
-        var g = new Grid { Style = EstiloLeitura("PmvniGradeCartaoStyle"), Margin = new Thickness(0, 22, 0, 8) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new Border
+                Margin = new Thickness(recuo, titulo ? 16 : 5, 0, 4),
+                TextAlignment = titulo ? TextAlignment.Left : TextAlignment.Justify,
+                LineHeight = titulo ? 30 : 26
+            };
+            if (titulo)
+            {
+                p.FontSize = b.Tipo switch { TipoBlocoLei.Epigrafe => 22, TipoBlocoLei.Titulo => 19, _ => 16 };
+                p.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            }
+            if (b.Tipo == TipoBlocoLei.Ementa) p.FontStyle = Windows.UI.Text.FontStyle.Italic;
+            var rotulo = b.Rotulo;
+            if (rotulo.Length > 0 && b.Texto.Length > 0) rotulo += titulo ? " — " : " ";
+            if (rotulo.Length > 0) p.Inlines.Add(new Run { Text = rotulo, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
+            if (b.Texto.Length > 0) p.Inlines.Add(new Run { Text = b.Texto });
+            texto.Blocks.Add(p);
+            var trecho = new TrechoLei(b, p, rotulo + b.Texto, posicao);
+            posicao += trecho.Texto.Length;
+            blocosDoLeitor.Add(trecho);
+            if (b.Tipo is TipoBlocoLei.Titulo or TipoBlocoLei.Capitulo or TipoBlocoLei.Secao or TipoBlocoLei.Subsecao or TipoBlocoLei.Artigo)
+                topicosLei.Add((b, trecho));
+        }
+        // Os controles de edição dos resumos continuam clicáveis, sem fazer parte da seleção.
+        texto.SizeChanged += (_, e) =>
         {
-            Style = EstiloLeitura("PmvniSeloNeutro"), Padding = new Thickness(18, 10, 30, 10),
-            VerticalAlignment = VerticalAlignment.Stretch, Child = Rotulinho(b.Rotulo),
-        });
-        var nome = new TextBlock
-        {
-            Text = b.Texto, Style = EstiloLeitura("PmvniTituloSecao"), TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(18, 8, 18, 8), IsTextSelectionEnabled = true,
+            if (fechada || !ReferenceEquals(documentoLei, texto) || e.NewSize.Width <= 0 || e.NewSize.Width == e.PreviousSize.Width) return;
+            foreach (var controle in incorporados) controle.Width = Math.Max(1, e.NewSize.Width - 2);
         };
-        Grid.SetColumn(nome, 1);
-        g.Children.Add(nome);
-        return g;
+        P.TextoPadronizado.Children.Add(texto);
     }
 
-    static FrameworkElement Capitulo(BlocoLei b)
-    {
-        var painel = new StackPanel { Spacing = 2 };
-        painel.Children.Add(Rotulinho(b.Rotulo));
-        if (b.Texto.Length > 0)
-            painel.Children.Add(new TextBlock { Text = b.Texto, Style = EstiloLeitura("PmvniTituloSecao"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        return new Border
-        {
-            Style = EstiloLeitura("PmvniCartaoStyle"), BorderThickness = new Thickness(0, 0, 0, 2),
-            Padding = new Thickness(0, 0, 0, 8), Margin = new Thickness(0, 18, 0, 6), Child = painel,
-        };
-    }
-
-    static FrameworkElement Secao(BlocoLei b)
-    {
-        var g = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 14, 0, 4) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new Border { Style = EstiloLeitura("PmvniDivisoriaVerticalStyle") });
-        var tb = new TextBlock
-        {
-            Text = b.Rotulo + (b.Texto.Length > 0 ? " — " + b.Texto : ""),
-            Style = EstiloLeitura("PmvniAjusteTitulo"), IsTextSelectionEnabled = true, Margin = new Thickness(0, 4, 0, 4),
-        };
-        Grid.SetColumn(tb, 1);
-        g.Children.Add(tb);
-        return g;
-    }
-
-    FrameworkElement Artigo(Anexo anexo, BlocoLei b)
+    FrameworkElement ResumoDoArtigo(Anexo anexo, BlocoLei b)
     {
         var topo = new Grid { ColumnSpacing = 10 };
-        topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        topo.Children.Add(new Border
-        {
-            Style = EstiloLeitura("PmvniSeloNeutro"), Padding = new Thickness(11, 3, 11, 4), VerticalAlignment = VerticalAlignment.Center,
-            Child = Rotulinho(b.Rotulo),
-        });
         var resumo = new TextBlock
         {
             Style = EstiloLeitura("PmvniAjusteAjuda"),
             TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.WordEllipsis,
         };
-        Grid.SetColumn(resumo, 1);
         topo.Children.Add(resumo);
         var lapis = new Button
         {
@@ -490,22 +589,16 @@ public sealed partial class MainWindow
         };
         Dicas.Aplicar(lapis, "Escrever o resumo", "Troca o resumo automático deste artigo por um escrito por você.");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(lapis, "Escrever o resumo do " + b.Rotulo);
-        lapis.Flyout = FlyoutDoResumo(anexo, b);
-        Grid.SetColumn(lapis, 2);
+        // Leis longas podem ter centenas de artigos. Monte o editor apenas no primeiro uso.
+        Flyout? editor = null;
+        lapis.Click += (_, _) => (editor ??= FlyoutDoResumo(anexo, b)).ShowAt(lapis);
+        Grid.SetColumn(lapis, 1);
         topo.Children.Add(lapis);
         resumosNaTela[b.Chave] = (resumo, resumo, b.Resumo);
         AplicarResumo(b.Chave);
 
-        var corpo = new TextBlock
-        {
-            Text = b.Texto, Style = EstiloLeitura("PmvniPainelValor"), LineHeight = 27, TextAlignment = TextAlignment.Justify,
-            Visibility = b.Texto.Length > 0 ? Visibility.Visible : Visibility.Collapsed,
-        };
-        return new StackPanel
-        {
-            Margin = new Thickness(0, 16, 0, 0), Spacing = 8,
-            Children = { new Border { Style = EstiloLeitura("PmvniCartaoStyle"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 6), Child = topo }, corpo },
-        };
+        return new Border { Style = EstiloLeitura("PmvniCartaoStyle"), BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(0, 0, 0, 6), Child = topo };
     }
 
     /// <summary>Mostra o resumo do artigo na folha e no sumário: o escrito pelo usuário, se houver; senão o automático (itálico).</summary>
@@ -542,7 +635,7 @@ public sealed partial class MainWindow
         };
         var flyout = new Flyout
         {
-            Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { salvar, automatico } } } },
+            Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new PainelQuebra { Espaco = 8, Children = { salvar, automatico } } } },
         };
         flyout.Opening += (_, _) =>
         {
@@ -554,14 +647,19 @@ public sealed partial class MainWindow
         async void Gravar(string? texto)
         {
             flyout.Hide();
-            var t = (texto ?? "").Trim();
+            var t = System.Text.RegularExpressions.Regex.Replace(texto ?? "", @"\s+", " ").Trim();
             if (t == b.Resumo) t = ""; // igual ao automático: não precisa guardar
             try
             {
-                await Task.Run(() => legislacao.Acervo.DefinirResumo(anexo.Id, b.Chave, t));
-                if (t.Length == 0) resumosEditados.Remove(b.Chave);
-                else resumosEditados[b.Chave] = t.Length > AcervoLegislacao.MaximoResumo ? t[..AcervoLegislacao.MaximoResumo].TrimEnd() : t;
-                AplicarResumo(b.Chave);
+                await NaFilaAsync(async () =>
+                {
+                    await Task.Run(() => legislacao.Acervo.DefinirResumo(anexo.Id, b.Chave, t));
+                    // A mesma chave (por exemplo, "Art. 1º") pode existir na próxima lei aberta.
+                    if (fechada || leiAberta is not { } atual || atual.Id != anexo.Id || atual.Sha256 != anexo.Sha256) return;
+                    if (t.Length == 0) resumosEditados.Remove(b.Chave);
+                    else resumosEditados[b.Chave] = t.Length > AcervoLegislacao.MaximoResumo ? t[..AcervoLegislacao.MaximoResumo].TrimEnd() : t;
+                    AplicarResumo(b.Chave);
+                });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException or ArgumentException)
             {
@@ -610,27 +708,5 @@ public sealed partial class MainWindow
             Style = EstiloLeitura("PmvniCartaoStyle"),
             Padding = new Thickness(14, 10, 14, 14), Margin = new Thickness(0, 10, 0, 6), Child = painel,
         };
-    }
-
-    static FrameworkElement Dispositivo(BlocoLei b)
-    {
-        var recuo = b.Tipo switch
-        {
-            TipoBlocoLei.Paragrafo => 24,
-            TipoBlocoLei.Inciso => 44,
-            TipoBlocoLei.Alinea => 66,
-            _ => 0,
-        };
-        var tb = new TextBlock
-        {
-            Style = EstiloLeitura("PmvniPainelValor"), LineHeight = 26, TextAlignment = TextAlignment.Justify,
-            Margin = new Thickness(recuo, 3, 0, 3),
-        };
-        if (b.Rotulo.Length > 0) tb.Inlines.Add(new Bold { Inlines = { new Run { Text = b.Rotulo + " " } } });
-        tb.Inlines.Add(new Run { Text = b.Texto });
-        if (b.Tipo != TipoBlocoLei.Paragrafo) return tb;
-        // Parágrafo: um fio claro à esquerda, como a caixa de fundamentação do relatório.
-        tb.Margin = new Thickness(0);
-        return new Border { Style = EstiloLeitura("PmvniCartaoStyle"), BorderThickness = new Thickness(3, 0, 0, 0), Margin = new Thickness(recuo - 12, 4, 0, 4), Padding = new Thickness(9, 0, 0, 0), Child = tb };
     }
 }

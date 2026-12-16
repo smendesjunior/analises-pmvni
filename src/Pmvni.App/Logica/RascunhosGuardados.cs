@@ -74,6 +74,6 @@ public static class RascunhosGuardados
 
     /// <summary>"Rascunho recuperado" com a data e a hora da última revisão gravada.</summary>
     public static string Recuperado(DateTimeOffset quando) =>
-        "As edições deste despacho gravadas em " + quando.ToLocalTime().ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.GetCultureInfo("pt-BR"))
-        + " voltaram. Os itens que saíram do relatório (excluídos ou ocultos) ficaram de fora.";
+        "Edições de " + quando.ToLocalTime().ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.GetCultureInfo("pt-BR"))
+        + ". Itens excluídos ou ocultos no relatório ficaram de fora.";
 }

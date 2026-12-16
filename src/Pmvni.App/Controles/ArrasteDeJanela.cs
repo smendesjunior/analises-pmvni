@@ -12,24 +12,38 @@ internal static class ArrasteDeJanela
     /// <param name="mover">Recebe o canto de cima, à esquerda, pedido pelo arraste (quem chama limita à área e posiciona).</param>
     public static void Ligar(UIElement cabecalho, FrameworkElement janela, UIElement area, Action<Point> mover)
     {
-        Point? inicio = null;
+        uint? ponteiro = null;
+        Point inicio = default;
         Point origem = default;
         cabecalho.PointerPressed += (_, e) =>
         {
             if (e.OriginalSource is DependencyObject o && DentroDeBotao(o)) return;
-            inicio = e.GetCurrentPoint(area).Position;
+            var ponto = e.GetCurrentPoint(area);
+            if (ponteiro is not null || !ponto.Properties.IsLeftButtonPressed || !cabecalho.CapturePointer(e.Pointer)) return;
+            ponteiro = e.Pointer.PointerId;
+            inicio = ponto.Position;
             origem = new Point(Canvas.GetLeft(janela), Canvas.GetTop(janela));
-            cabecalho.CapturePointer(e.Pointer);
+            e.Handled = true;
         };
         cabecalho.PointerMoved += (_, e) =>
         {
-            if (inicio is not { } i) return;
+            if (ponteiro != e.Pointer.PointerId) return;
             var agora = e.GetCurrentPoint(area).Position;
-            mover(new Point(origem.X + agora.X - i.X, origem.Y + agora.Y - i.Y));
+            mover(new Point(origem.X + agora.X - inicio.X, origem.Y + agora.Y - inicio.Y));
         };
-        void Soltar(object _, PointerRoutedEventArgs e) { inicio = null; cabecalho.ReleasePointerCapture(e.Pointer); }
-        cabecalho.PointerReleased += Soltar;
-        cabecalho.PointerCaptureLost += (_, _) => inicio = null;
+        cabecalho.PointerReleased += (_, e) =>
+        {
+            if (ponteiro != e.Pointer.PointerId) return;
+            ponteiro = null;
+            cabecalho.ReleasePointerCapture(e.Pointer);
+            e.Handled = true;
+        };
+        void Cancelar(object _, PointerRoutedEventArgs e)
+        {
+            if (ponteiro == e.Pointer.PointerId) ponteiro = null;
+        }
+        cabecalho.PointerCanceled += Cancelar;
+        cabecalho.PointerCaptureLost += Cancelar;
     }
 
     /// <summary>O canto da janela dentro da área (nada sai para fora; numa área menor que a janela, encosta no canto de cima, à esquerda).</summary>

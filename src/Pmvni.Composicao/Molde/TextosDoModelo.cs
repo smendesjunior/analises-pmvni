@@ -18,6 +18,31 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
 
     public Dictionary<string, TextoDoModelo> Campos { get; } = new(StringComparer.Ordinal);
 
+    // Reserve os ids explícitos antes dos índices, inclusive nas linhas ocultas.
+    // Assim, uma revisão nunca vaza para outra linha ao ocultar ou reexibir a primeira.
+    internal static string[] Identidades(IReadOnlyList<object?> lista)
+    {
+        var chaves = new string[lista.Count];
+        var usadas = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < lista.Count; i++)
+        {
+            if (lista[i] is not IReadOnlyDictionary<string, object?> dado ||
+                Dados.Obter(dado, "id") is not string { Length: > 0 } id) continue;
+            var chave = Uri.EscapeDataString(id);
+            if (usadas.Add(chave)) chaves[i] = chave;
+        }
+        for (var i = 0; i < lista.Count; i++)
+        {
+            if (chaves[i] is not null) continue;
+            var indice = i.ToString(CultureInfo.InvariantCulture);
+            var chave = indice;
+            for (var n = 2; !usadas.Add(chave); n++)
+                chave = indice + "-" + n.ToString(CultureInfo.InvariantCulture);
+            chaves[i] = chave;
+        }
+        return chaves;
+    }
+
     internal static string Instrumentar(string modelo)
     {
         var inicio = modelo.IndexOf("<body>", StringComparison.Ordinal);

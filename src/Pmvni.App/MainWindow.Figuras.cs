@@ -32,7 +32,9 @@ public sealed partial class MainWindow : IHostFiguras
 
     void AtualizarComandosFiguras(bool temRelatorio)
     {
-        if (figuraSelecionada is not null && (sessao is not { } aberta || FiguraParaPropriedades(aberta.Revisao.Projeto, figuraSelecionada) is null))
+        if (janelaFigura is { } editor && (sessao is null || !editor.PertenceASessao(sessao))) editor.Close();
+        if (janelaPrancha is { } prancha && (sessao is null || !prancha.PertenceASessao(sessao))) prancha.Close();
+        if (figuraSelecionada is not null && (sessao is not { } aberta || FiguraParaPropriedades(aberta.Revisao.Projeto, figuraSelecionada) is not { Incluida: true }))
             figuraSelecionada = null;
         var editavel = temRelatorio && Editavel;
         Faixa.Habilitar(ComandosApp.FigurasInserirRegiao, editavel);
@@ -76,14 +78,17 @@ public sealed partial class MainWindow : IHostFiguras
 
     ElementTheme IHostFiguras.TemaAtual => Raiz.ActualTheme;
 
-    async Task<IReadOnlyList<string>> IHostFiguras.AplicarFiguraAsync(Comando c)
+    async Task<IReadOnlyList<string>> IHostFiguras.AplicarFiguraAsync(Func<Comando?> criar)
     {
         var origem = sessao;
         return await NaFilaAsync<IReadOnlyList<string>>(async () =>
         {
             if (origem is null || sessao != origem) return new[] { "O relatório aberto foi alterado. Abra novamente o editor de figuras." };
             if (ocupado) return new[] { "Outra operação está em andamento. Tente novamente em seguida." };
-            await AplicarAsync(c);
+            if (origem.SomenteLeitura) return new[] { "O relatório está aberto somente para leitura." };
+            if (criar() is not { } c) return new[] { "A operação foi cancelada." };
+            if (!await AplicarAsync(c) && ultimosErros.Count == 0)
+                return new[] { "A edição não foi concluída. Confira se o relatório continua editável." };
             // Captura o resultado ainda dentro da fila, antes do próximo comando limpar os erros.
             return ultimosErros.ToList();
         });
@@ -99,27 +104,40 @@ public sealed partial class MainWindow : IHostFiguras
         return NaFilaAsync(async () =>
         {
             if (origem is null || origem != sessao) return;
-            await ExecutarRevisaoAsync(null, s => refazer ? s.Revisao.Refazer() : s.Revisao.Desfazer());
+            await ExecutarHistoricoAsync(refazer);
         });
     }
 
     /// <summary>Abre (ou traz para a frente) o editor de marcações da figura.</summary>
     public void AbrirEditorFigura(string figura) => AbrirEditorFigura(figura, FerramentaFigura.Selecionar);
 
-    // 2026-11-29: explícita porque FerramentaFigura é interna e a MainWindow é pública.
-    void IHostFiguras.AbrirEditorFigura(string figura, FerramentaFigura ferramenta) => AbrirEditorFigura(figura, ferramenta);
+    // A fila local da figura pode ter edições aguardando a própria fila da janela principal.
+    // Esperar aqui travaria as duas. Deixe a edição terminar e mantenha o relatório aberto.
+    bool HaEdicoesDeFiguraPendentes(SessaoEdicao s)
+    {
+        if (janelaFigura is { TemEdicoesPendentes: true } editor && editor.PertenceASessao(s))
+            MostrarMensagem(InfoBarSeverity.Informational, "Edição de figura em andamento", "Aguarde a aplicação das alterações da figura e tente novamente.");
+        else if (janelaPrancha is { Inserindo: true } prancha && prancha.PertenceASessao(s))
+            MostrarMensagem(InfoBarSeverity.Informational, "Inserção de figura em andamento", "Aguarde a conclusão do recorte e tente novamente.");
+        else return false;
+        return true;
+    }
 
-    internal void AbrirEditorFigura(string figura, FerramentaFigura ferramenta)
+    // 2026-11-29: explícita porque FerramentaFigura é interna e a MainWindow é pública.
+    void IHostFiguras.AbrirEditorFigura(string figura, FerramentaFigura ferramenta, string? itemInicial) => AbrirEditorFigura(figura, ferramenta, itemInicial);
+
+    internal void AbrirEditorFigura(string figura, FerramentaFigura ferramenta, string? itemInicial = null)
     {
         if (sessao is not { Atual: not null } s) return;
-        if (janelaFigura is { } aberta && aberta.PertenceASessao(s) && aberta.Figura == figura) { aberta.Activate(); return; }
+        if (janelaFigura is { } aberta && aberta.PertenceASessao(s) && aberta.Figura == figura) { App.MostrarJanela(aberta); return; }
+        if (janelaFigura is { TemEdicoesPendentes: true } && HaEdicoesDeFiguraPendentes(s)) return;
         janelaFigura?.Close();
         try
         {
-            var j = new JanelaFigura(this, s, figura, ferramenta);
+            var j = new JanelaFigura(this, s, figura, ferramenta, itemInicial);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaFigura, j)) janelaFigura = null; };
             janelaFigura = j;
-            j.Activate();
+            App.MostrarJanela(j);
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível abrir o editor da figura", Erro(e)); }
     }
@@ -129,14 +147,14 @@ public sealed partial class MainWindow : IHostFiguras
     {
         if (sessao is not { Atual: not null } s) { AvisarIndisponivel(ComandosApp.FigurasInserirRegiao); return; }
         if (s.SomenteLeitura) { MostrarMensagem(InfoBarSeverity.Informational, "Inserir região da prancha", "O relatório está aberto somente para leitura."); return; }
-        if (janelaPrancha is { } aberta && aberta.PertenceASessao(s)) { aberta.Activate(); return; }
+        if (janelaPrancha is { } aberta && aberta.PertenceASessao(s)) { App.MostrarJanela(aberta); return; }
         janelaPrancha?.Close();
         try
         {
-            var j = new JanelaPrancha(this, s, depoisDe);
+            var j = new JanelaPrancha(this, s, depoisDe, ItemSelecionado is { Incluido: true } item ? item : null);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaPrancha, j)) janelaPrancha = null; };
             janelaPrancha = j;
-            j.Activate();
+            App.MostrarJanela(j);
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível abrir a prancha", Erro(e)); }
     }

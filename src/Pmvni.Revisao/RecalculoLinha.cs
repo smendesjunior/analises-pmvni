@@ -10,6 +10,7 @@ public sealed record Medida(decimal Valor, string Unidade, int Casas);
 /// (<c>≤ 47%</c>, <c>máx. 9,00 m</c>, <c>até 60%</c>) ou faixa (<c>entre 1,50 e 3,00 m</c>).</summary>
 public sealed record Criterio(Medida? Minimo, Medida? Maximo)
 {
+    public bool Estrito { get; init; }
     public string Unidade => (Minimo ?? Maximo)!.Unidade;
     public int Casas => Math.Max(Minimo?.Casas ?? 0, Maximo?.Casas ?? 0);
 }
@@ -49,7 +50,8 @@ public static partial class RecalculoLinha
         if (virgulas > 1) return null;
         if (virgulas == 1)
         {
-            if (t.IndexOf('.') > t.IndexOf(',')) return null;   // "1,234.5": notação estrangeira, ambígua aqui
+            // Com vírgula decimal, só se removem pontos em grupos de milhar completos.
+            if (pontos > 0 && !Regex.IsMatch(t, @"^[-+]?[0-9]{1,3}(\.[0-9]{3})+,[0-9]+\z", RegexOptions.CultureInvariant)) return null;
             normal = t.Replace(".", "", StringComparison.Ordinal).Replace(',', '.');
         }
         else if (pontos == 0) normal = t;
@@ -115,10 +117,10 @@ public static partial class RecalculoLinha
         if (!o.Success || LerMedida(o.Groups["resto"].Value) is not { } medida) return null;
         // Depois do operador vem só a medida (nenhuma palavra antes do número).
         if (!Regex.IsMatch(o.Groups["resto"].Value, @"^\s*[-+]?[0-9]", RegexOptions.CultureInvariant)) return null;
-        var op = o.Groups["op"].Value.ToLower(PtBr);
+        var op = Regex.Replace(o.Groups["op"].Value.ToLower(PtBr), @"\s+", " ");
         var minimo = op is "≥" or ">=" or "=>" or ">" || op.Contains("mín", StringComparison.Ordinal) || op.Contains("min", StringComparison.Ordinal)
                      || op.StartsWith("a partir", StringComparison.Ordinal) || op.StartsWith("pelo", StringComparison.Ordinal);
-        return minimo ? new Criterio(medida, null) : new Criterio(null, medida);
+        return new Criterio(minimo ? medida : null, minimo ? null : medida) { Estrito = op is ">" or "<" };
     }
 
     /// <summary>O valor na unidade do critério; null se as unidades não combinam (m × m², % × m). Comprimentos se convertem (cm → m);
@@ -147,6 +149,8 @@ public static partial class RecalculoLinha
         ArgumentNullException.ThrowIfNull(c);
         if (NaUnidade(valor, c.Unidade) is not { } v) return null;
         var casas = Math.Max(c.Casas, valor.Unidade == c.Unidade || valor.Unidade.Length == 0 ? valor.Casas : 0);
+        if (c.Estrito && (v == c.Minimo?.Valor || v == c.Maximo?.Valor))
+            return (false, (c.Minimo is null ? "Deve ser menor que " : "Deve ser maior que ") + Formatar(v, c.Casas, c.Unidade) + ".");
         if (c.Minimo is { } min && v < min.Valor)
         {
             var falta = min.Valor - v;
@@ -229,7 +233,7 @@ public static partial class RecalculoLinha
         return new EdicaoDeLinha(lote, true, false, mensagem);
     }
 
-    [GeneratedRegex(@"^\s*(Faltam?\s+[0-9]|Excede\s+em\s+[0-9]|Dentro\s+do\s+limite|Atende\b|Acima\s+do\s+(limite|m[áa]ximo)|Abaixo\s+do\s+(limite|m[íi]nimo))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(Faltam?\s+[0-9]|Excede\s+em\s+[0-9]|Deve ser (?:maior|menor) que [-+]?[0-9]|Dentro\s+do\s+limite|Atende\b|Acima\s+do\s+(limite|m[áa]ximo)|Abaixo\s+do\s+(limite|m[íi]nimo))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex TextoDeDiferenca();
 
     static bool EhTextoDeDiferenca(string texto) => TextoDeDiferenca().IsMatch(texto);

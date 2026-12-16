@@ -20,6 +20,12 @@ public delegate byte[]? GerarMapaNativo(JsonObject documento, JsonObject localiz
 /// em memória e vai para o arquivo quando o analista salvar; até lá, abrir de novo refaz o mesmo (a Obs. não se repete).</summary>
 public static class MapaAusente
 {
+    // Só o texto que o Editor acrescentou pode ser retirado ao gerar o mapa mais tarde.
+    // A chave fica em Outros, fora de Chaves, portanto não é exportada no dados.json.
+    const string AvisoPendente = "_aviso_pendente_mapa_nativo";
+    const string InicioDoAviso = "mapa de localização ainda não gerado (";
+    const string FimDoAviso = "); gere pela janela do mapa";
+
     /// <summary>O mesmo padrão de nome de asset do pacote (<c>assets/&lt;sha256&gt;.&lt;ext&gt;</c>).</summary>
     static readonly Regex NomeAsset = new("^assets/[0-9a-f]{64}\\.(png|jpg|webp|gif)$", RegexOptions.CultureInvariant);
 
@@ -42,7 +48,7 @@ public static class MapaAusente
     public static string Chave(byte[] png) => "assets/" + Convert.ToHexStringLower(SHA256.HashData(png)) + ".png";
 
     /// <summary>Os bytes começam pela assinatura PNG.</summary>
-    public static bool EhPng(byte[]? b) => b is { Length: > 8 } && b[0] == 0x89 && b[1] == (byte)'P' && b[2] == (byte)'N' && b[3] == (byte)'G';
+    public static bool EhPng(byte[]? b) => b is [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, _, ..];
 
     /// <summary>O item que recebe a Obs. do mapa: o da localização ou do território (os mesmos termos da importação); sem nenhum,
     /// <see cref="ObsAConferir.Acrescentar"/> usa o último incluído.</summary>
@@ -67,17 +73,29 @@ public static class MapaAusente
             ObsAConferir.Acrescentar(p, null, motivo, ItemDaLocalizacao);
         }
 
+        var origem = loc["origem_grafica"]?.ToString();
+        var consulta = (p.Documento["_conferencia_chatgpt"] as JsonObject)?["consulta_qgis"] as JsonObject;
+        var legado = origem == "relatorio_pdf" || (origem is null && loc["grafica_brilliant"] is JsonValue marca
+            && marca.TryGetValue<bool>(out var antiga) && antiga);
+        var tentarDeNovo = gerar is not null && loc["imagem"]?.ToString() == ChaveDoAviso && loc["sem_mapa"] is null
+            && consulta?["resultado"]?.ToString() is "CONFIRMADO" or "CANDIDATO";
         // O mapa refeito na janela é o que sai no relatório: com a imagem dele no pacote, só sai a imagem quebrada do recebido.
         if (p.Mapa is { } refeito && refeito.ContainsKey("imagem") && Valida(refeito["imagem"]))
         {
             if (loc.ContainsKey("imagem") && !Valida(loc["imagem"])) loc.Remove("imagem");
         }
-        else if (!Valida(loc["imagem"]))
+        // Um recorte do relatório cadastral é evidência documental, mesmo quando a imagem está íntegra.
+        // O mapa revisado na janela (acima) tem precedência sobre a localização recebida.
+        else if (!Valida(loc["imagem"]) || legado || tentarDeNovo)
         {
-            var origem = loc["origem_grafica"]?.ToString();
+            // A cópia do gerador é descartada se a base estiver indisponível. Mesmo nessa situação
+            // uma consulta só ao PDF não confirma o lote para a próxima atualização manual.
+            if (consulta?["modalidade"]?.ToString() == "RELATORIO_PDF" && loc["situacao"]?.ToString() == "CONFIRMADO")
+                loc["situacao"] = "A_CONFIRMAR";
+            MapaDoRelatorio.GuardarObservacoes(loc);
             var semMapa = loc["sem_mapa"] as JsonObject;
             string? falta = null;
-            if (origem == "mapa_nativo" && semMapa is null)
+            if ((origem == "mapa_nativo" || legado || tentarDeNovo) && semMapa is null)
             {
                 string motivo;
                 byte[]? png = null;
@@ -92,21 +110,44 @@ public static class MapaAusente
                     {
                         var chave = Chave(png!);
                         imagens[chave] = png!;
+                        // Edições da ficha usam dados/N/valor. Não desloque uma edição para outro
+                        // rótulo ao acrescentar as linhas da base na abertura de um pacote antigo.
+                        if (p.Linhas.TryGetValue(MapaDoRelatorio.Linha, out var revisao)
+                            && revisao.Campos.Keys.Any(k => MapaDoRelatorio.IndiceDoValor(k) is not null)
+                            && loc["dados"] is JsonArray originais && copia["dados"] is JsonArray novos)
+                        {
+                            var ficha = (JsonArray)originais.DeepClone();
+                            foreach (var dado in novos.OfType<JsonObject>())
+                                if (!originais.OfType<JsonObject>().Any(o => o["rotulo"]?.ToString() == dado["rotulo"]?.ToString()
+                                    && o["valor"]?.ToString() == dado["valor"]?.ToString()))
+                                    ficha.Add(dado.DeepClone());
+                            copia["dados"] = ficha;
+                        }
                         foreach (var (k, v) in copia) if (k != "imagem") loc[k] = v?.DeepClone();
+                        // O gerador remove o quadro antigo quando a base já não traz edificações e não há BCI.
+                        if (!copia.ContainsKey("edificacoes")) loc.Remove("edificacoes");
                         loc["imagem"] = chave;
                         loc.Remove("sem_mapa");
-                        loc.Remove("origem_grafica");
+                        loc.Remove("legenda_na_imagem");
+                        loc.Remove("grafica_brilliant");
+                        loc["origem_grafica"] = "mapa_nativo";
+                        if (tentarDeNovo) RetirarAvisoPendente(p);
                         gerado = true;
                     }
                     else if (string.IsNullOrWhiteSpace(motivo)) motivo = "falha ao gerar o desenho";
                 }
-                if (!gerado) falta = "mapa de localização ainda não gerado (" + motivo.Trim().TrimEnd('.') + "); gere pela janela do mapa";
+                if (!gerado && tentarDeNovo)
+                {
+                    // A referência pode ter sobrevivido sem o PNG. Reponha o asset antes da
+                    // conferência do pacote, sem acrescentar outra vez a pendência do item.
+                    if (!imagens.ContainsKey(ChaveDoAviso)) imagens[ChaveDoAviso] = AvisoPng;
+                    return null;
+                }
+                if (!gerado) falta = InicioDoAviso + motivo.Trim().TrimEnd('.') + FimDoAviso;
             }
             else if (semMapa is not null)
                 falta = "mapa de localização indisponível (" + (semMapa["motivo"]?.ToString() is { Length: > 0 } m ? m.Trim().TrimEnd('.') : "registrado na análise")
                     + "); confira a localização do lote";
-            else if (origem == "relatorio_pdf")
-                falta = "mapa de localização indisponível (o recorte do relatório territorial em PDF não está no pacote); confira o relatório territorial";
             else
                 falta = "mapa de localização ainda não gerado (a imagem do mapa não está no pacote); gere pela janela do mapa";
 
@@ -115,8 +156,15 @@ public static class MapaAusente
                 imagens[ChaveDoAviso] = AvisoPng;
                 loc["imagem"] = ChaveDoAviso;
                 loc["legenda"] = new JsonArray();
+                loc.Remove("legenda_na_imagem");
+                loc.Remove("grafica_brilliant");
                 loc.Remove("origem_grafica");
+                var item = ItemDaLocalizacao(p) ?? p.Incluidos.LastOrDefault();
+                var anterior = item is null ? null : ObsAConferir.Texto(item);
                 Obs(falta);
+                if (item is not null && falta.StartsWith(InicioDoAviso, StringComparison.Ordinal)
+                    && falta.EndsWith(FimDoAviso, StringComparison.Ordinal) && ObsAConferir.Texto(item) != anterior)
+                    item.Outros[AvisoPendente] = falta;
             }
             // As observações postas sobre a imagem recebida (em % dela) não valem para a imagem nova (como no mapa refeito na janela).
             // 2026-11-29: com o mapa nativo gerado, as linhas da IA já estão desenhadas no quadro do lote (com as calculadas da base): saem
@@ -129,6 +177,24 @@ public static class MapaAusente
         }
         if (loc.ContainsKey("obs_mapa") && !ObsDoMapaValida(loc["obs_mapa"])) TirarObsDoMapa(loc, Obs);
         return gerado || obs.Count > 0 ? new AjusteDoMapa(gerado, obs) : null;
+    }
+
+    static void RetirarAvisoPendente(Projeto p)
+    {
+        foreach (var item in p.Itens)
+        {
+            if (item.Outros[AvisoPendente] is not JsonValue marca || !marca.TryGetValue<string>(out var aviso)
+                || !aviso.StartsWith(InicioDoAviso, StringComparison.Ordinal) || !aviso.EndsWith(FimDoAviso, StringComparison.Ordinal)) continue;
+            item.Outros.Remove(AvisoPendente);
+            if (ObsAConferir.Texto(item) is not { } texto) continue;
+            // O próprio aviso contém "; ". Procure o trecho inteiro, entre limites de motivos.
+            var motivos = "; " + texto + "; ";
+            var trecho = "; " + aviso + "; ";
+            var indice = motivos.IndexOf(trecho, StringComparison.Ordinal);
+            if (indice < 0 || indice != motivos.LastIndexOf(trecho, StringComparison.Ordinal)) continue;
+            var restante = motivos.Replace(trecho, "; ", StringComparison.Ordinal);
+            ResultadoDaIa.DefinirObs(p, item.Id, restante == "; " ? null : JsonValue.Create(restante[2..^2]));
+        }
     }
 
     /// <summary>Tira o <c>obs_mapa</c>; as linhas com texto vão para a Obs. a conferir (o analista decide onde citá-las).</summary>

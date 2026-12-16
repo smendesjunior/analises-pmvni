@@ -52,25 +52,35 @@ public sealed partial class MainWindow
         var d = new Dictionary<string, object?>();
         try
         {
-            var botoes = Provedores.Ativos.ToDictionary(p => Provedores.Sufixo(p), p => BotaoDoProvedor(p));
-            var rotulos = Provedores.Ativos.ToDictionary(p => Provedores.Sufixo(p), p =>
+            var botoes = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p => BotaoDoProvedor(p));
+            var rotulos = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p =>
                 (BotaoDoProvedor(p).Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text);
             d["botoes"] = rotulos;
-            var botoesOk = botoes.Count == 2 && rotulos.All(r => r.Value == "Analisar com o " + Provedores.Nome(Provedores.Ativos.Single(p => Provedores.Sufixo(p) == r.Key)));
+            var botoesOk = botoes.Values.Distinct().Count() == 3 && Provedores.DaAnalise.All(p =>
+                rotulos[Provedores.Sufixo(p)] == "Analisar com o " + Provedores.Nome(p)
+                && FluxoNovoRelatorio.CancelarTitulo(p) == $"Cancelar a análise com o {Provedores.Nome(p)}?");
             var cartoes = Provedores.Ativos.Select(CartaoDoAgente).ToList();
             d["cartoes"] = cartoes.Count;
             const string etapaAnalise = "analisar_grupos";
             var etapasMonitor = FluxoNovoRelatorio.Etapas(etapaAnalise, "EM_ANDAMENTO", OrquestradorAnalise.EtapasAnaliseChatGpt);
-            NR.MostrarResumo(true, null, etapasMonitor, "ChatGPT");
-            var amostra = new ConsumoAoVivo("codex", null, false, null, null, null, null, null, null, null)
-                { EtapaEmExecucao = etapaAnalise, ModelosEmExecucao = "modelo-um" };
-            NR.MostrarConsumo([], leitura: amostra);
-            var primeiro = NR.TextoExecutorExibido;
-            NR.MostrarConsumo([], leitura: amostra with { ModelosEmExecucao = "modelo-dois" });
-            var segundo = NR.TextoExecutorExibido;
-            NR.MostrarResumo(false, null, [], "ChatGPT");
-            NR.MostrarConsumo([]);
-            var troca = primeiro == "modelo-um" && segundo == "modelo-dois" && NR.TextoExecutorExibido == "ChatGPT";
+            bool TestarExecutor(Provedor provedor)
+            {
+                var nome = Provedores.Nome(provedor);
+                var rota = provedor == Provedor.ChatGpt ? "codex" : Provedores.Sufixo(provedor);
+                NR.MostrarResumo(true, null, etapasMonitor, nome);
+                var amostra = new ConsumoAoVivo(rota, null, false, null, null, null, null, null, null, null)
+                    { EtapaEmExecucao = etapaAnalise, ModelosEmExecucao = rota + "-um" };
+                NR.MostrarConsumo([], leitura: amostra);
+                var primeiro = NR.TextoExecutorExibido;
+                NR.MostrarConsumo([], leitura: amostra with { ModelosEmExecucao = rota + "-dois" });
+                var segundo = NR.TextoExecutorExibido;
+                NR.MostrarResumo(false, null, [], nome);
+                NR.MostrarConsumo([]);
+                return primeiro == rota + "-um" && segundo == rota + "-dois" && NR.TextoExecutorExibido == nome;
+            }
+            var executores = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), TestarExecutor);
+            var troca = executores.Count == 3 && executores.Values.All(ok => ok);
+            d["mostradores_por_provedor"] = executores;
             d["troca_de_modelo_observada"] = troca;
             var rodada = new RodadaDoMonitorChatGpt(new(1, "gpt-6.1-terra", "low"), [new(1, "Instrução", [1, 2])], false);
             NR.MonitorChatGpt = new([rodada], null, null);
@@ -87,9 +97,25 @@ public sealed partial class MainWindow
             d["progresso_plano_chatgpt"] = semPlano && parcial && completo && entregue;
             MostrarAvisoDeRetomada(new InfoBar { Severity = InfoBarSeverity.Warning, Title = "Análise interrompida", Message = "Teste de retomada" },
                 new Pmvni.Revisao.Processo("teste", "teste", 1, 2099, null), "registro-teste");
-            var acaoVisivel = AvisoDoModulo.IsOpen && AvisoDoModulo.ActionButton is Button { Content: "Retomar análise", IsEnabled: true, Visibility: Visibility.Visible };
+            // O aviso leva dois botões (Retomar análise e Descartar) dentro do botão de ação.
+            var acoesDoAviso = (AvisoDoModulo.ActionButton as Button)?.Content is StackPanel linhaDoAviso ? linhaDoAviso.Children.OfType<Button>().ToList() : [];
+            var acaoVisivel = AvisoDoModulo.IsOpen
+                && acoesDoAviso.Any(b => b is { Content: "Retomar análise", IsEnabled: true, Visibility: Visibility.Visible })
+                && acoesDoAviso.Any(b => b is { Content: "Descartar", IsEnabled: true, Visibility: Visibility.Visible });
             d["retomar_no_aviso"] = acaoVisivel;
-            d["ok"] = acaoVisivel && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
+            var avisoOriginal = AvisoDoModulo.ActionButton;
+            AvisoDoModulo.Severity = InfoBarSeverity.Error;
+            MostrarImportacaoPendente(new(Provedor.ChatGpt, new Pmvni.Revisao.Processo("teste", "teste", 1, 2099, null), "registro-teste", null, null),
+                "Importação de teste", InfoBarSeverity.Warning);
+            var preservouAcao = ReferenceEquals(AvisoDoModulo.ActionButton, avisoOriginal);
+            d["preservou_acao_do_erro"] = preservouAcao;
+            NR.AvisoResultado.IsOpen = false;
+            AvisoDoModulo.Severity = InfoBarSeverity.Warning;
+            var descarteNaFaixa = ReferenceEquals(Faixa.VagaExtra.Content, NR.AcoesRetomadaFormulario)
+                && NR.AcoesRetomadaFormulario.Children.OfType<Button>().SequenceEqual([NR.BotaoContinuar, NR.BotaoDescartar])
+                && NR.BotaoDescartar is { Content: "Descartar análise…", IsEnabled: true, Visibility: Visibility.Visible };
+            d["descarte_na_faixa"] = descarteNaFaixa;
+            d["ok"] = acaoVisivel && preservouAcao && descarteNaFaixa && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
             if (!(bool)d["ok"]!) d["erro"] = "Confira as rotas de análise disponíveis em Novo relatório e Ajustes.";
         }
         catch (Exception e)

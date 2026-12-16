@@ -123,7 +123,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Empty(p.Erros);
         Assert.Null(p.Pdf);
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
+        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.",
             p.MensagemSemPdf);
     }
 
@@ -163,6 +163,40 @@ public sealed class EmissaoDespachoTestes
         Assert.Equal(new[] { msg }, p.Erros);
         Assert.Equal(0, conv.Chamadas);
         Assert.False(File.Exists(Path.ChangeExtension(e.Docx, ".pdf")));
+    }
+
+    [Fact]
+    public void gerar_pdf_preserva_edicao_do_docx_feita_antes_da_troca_do_recibo()
+    {
+        using var c = new Cena("emissao-pdf-edicao-tardia");
+        var e = c.Gravar(c.Preparar(new ConversorAusente()), null);
+        var reciboAntes = File.ReadAllBytes(e.Recibo);
+        var p = EmissaoDespacho.PrepararPdf(e.Docx, Path.Combine(c.Pasta, "trabalho-pdf"), ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+        var editado = p.Docx.ToArray();
+        editado[^1] ^= 1;
+
+        var erro = Assert.Throws<InvalidOperationException>(() => EmissaoDespacho.GravarPdf(p, e.Docx, [1, 2], "teste", Ambiente.Contexto(),
+            _ => File.WriteAllBytes(e.Docx, editado)));
+
+        Assert.Contains("O DOCX mudou", erro.Message, StringComparison.Ordinal);
+        Assert.Equal(editado, File.ReadAllBytes(e.Docx));
+        Assert.Equal(reciboAntes, File.ReadAllBytes(e.Recibo));
+        Assert.Equal(2, Directory.GetFiles(e.Pasta).Length);
+    }
+
+    [Fact]
+    public void gerar_pdf_nao_apaga_pdf_que_surgiu_durante_a_conferencia()
+    {
+        using var c = new Cena("emissao-pdf-ocupado");
+        var e = c.Gravar(c.Preparar(new ConversorAusente()), null);
+        var p = EmissaoDespacho.PrepararPdf(e.Docx, Path.Combine(c.Pasta, "trabalho-pdf"), ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+        File.WriteAllBytes(Path.ChangeExtension(e.Docx, ".PDF"), PdfFicticio.Criar(1, "Verdana"));
+        var antes = RelatorioFicticio.Retrato(e.Pasta);
+
+        var erro = Assert.Throws<IOException>(() => EmissaoDespacho.GravarPdf(p, e.Docx, [1, 2], "teste", Ambiente.Contexto()));
+
+        Assert.Contains("Já existe um PDF", erro.Message, StringComparison.Ordinal);
+        Assert.Equal(antes, RelatorioFicticio.Retrato(e.Pasta));
     }
 
     [Fact]
@@ -230,7 +264,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Null(p.Pdf);
         Assert.Null(p.Paginas);
         Assert.Equal("SEM_LIBREOFFICE", p.SemPdfMotivo);
-        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e gere o despacho de novo.",
+        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.exe) e gere o despacho de novo.",
             p.MensagemSemPdf);
         Assert.NotEmpty(p.Docx);
     }
@@ -244,10 +278,10 @@ public sealed class EmissaoDespachoTestes
         var t = c.Preparar(new ConversorFalso(_ => new ResultadoConversao(null, "TEMPO_ESGOTADO", null)));
 
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (código 1). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
+        Assert.Equal("Não foi possível gerar o PDF (código 1). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.",
             p.MensagemSemPdf);
         Assert.Equal("TEMPO_ESGOTADO", t.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
+        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.",
             t.MensagemSemPdf);
     }
 

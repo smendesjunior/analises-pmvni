@@ -27,6 +27,31 @@ public sealed class SegurancaTestes : IClassFixture<SegurancaFixture>
     }
 
     [Fact]
+    public async Task fechar_relatorio_libera_as_folhas_e_permite_reabrir_na_mesma_sandbox()
+    {
+        await using var proprio = await HostOculto.CriarAsync(800, 600);
+        var tela = proprio.Documento;
+        await tela.CarregarAsync(Ambiente.Resultado("<p>Relatório anterior</p>"), Ambiente.Cfg);
+        Assert.Contains("Relatório anterior", (await Avaliar(proprio, "document.body.textContent")).GetString());
+        var anterior = (await Avaliar(proprio, "location.href")).GetString()!;
+
+        await tela.LiberarRelatorioAsync();
+        Assert.Null(tela.Render);
+        Assert.Null(tela.Config);
+        Assert.Equal("", (await Avaliar(proprio, "document.body.textContent")).GetString());
+        Assert.DoesNotContain("Relatório anterior", await File.ReadAllTextAsync(Path.Combine(tela.PastaSessao, "documento.html")));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => proprio.ExecutarAsync(async core =>
+        {
+            await HostOculto.NavegarParaUrlAsync(core, anterior, TimeSpan.FromSeconds(5));
+            return true;
+        }));
+        Assert.Contains(anterior, tela.RequisicoesBloqueadas);
+
+        await tela.CarregarAsync(Ambiente.Resultado("<p>Novo relatório</p>"), Ambiente.Cfg);
+        Assert.Contains("Novo relatório", (await Avaliar(proprio, "document.body.textContent")).GetString());
+    }
+
+    [Fact]
     public async Task requisicao_externa_bloqueada()
     {
         // Documento SEM CSP na pasta da sessão: só o filtro de requisições protege. A resposta é 403 e nada chega à página.

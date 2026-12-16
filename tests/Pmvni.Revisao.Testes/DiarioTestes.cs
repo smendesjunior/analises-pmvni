@@ -50,6 +50,28 @@ public class DiarioTestes
     }
 
     [Fact]
+    public void utf8_invalido_interrompe_a_recuperacao_sem_alterar_o_texto_anterior()
+    {
+        using var pasta = Ambiente.PastaDeTeste("diario-utf8");
+        var pacote = Path.Combine(pasta, "a.rpmvni");
+        var registro = new RegistroHistorico(1, DateTimeOffset.UtcNow, "José �", "editar", null, null, null, null, null);
+        using (var d = Diario.Iniciar(pasta, pacote, "abc"))
+        {
+            d.Registrar(registro);
+            d.Registrar(registro with { N = 2, Usuario = "invalidoX" });
+            d.Registrar(registro with { N = 3 });
+        }
+        var arquivo = Diario.CaminhoDe(pasta, pacote);
+        var bytes = File.ReadAllBytes(arquivo);
+        bytes[Array.IndexOf(bytes, (byte)'X', Array.IndexOf(bytes, (byte)'\n') + 1)] = 0xff;
+        File.WriteAllBytes(arquivo, bytes);
+
+        var unico = Assert.Single(Diario.Ler(pasta, pacote, "abc")!.Registros);
+        Assert.Equal(1, unico.N);
+        Assert.Equal(registro.Usuario, unico.Usuario);
+    }
+
+    [Fact]
     public void linha_truncada_no_fim_e_ignorada()
     {
         using var pasta = Ambiente.PastaDeTeste("diario-truncado");
@@ -126,6 +148,35 @@ public class DiarioTestes
     }
 
     [Fact]
+    public void recuperar_desfazer_ou_refazer_de_comando_ja_gravado_preserva_a_acao_inversa()
+    {
+        var c = Importar();
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        var id = s.Projeto.Incluidos[0].Id;
+        var original = ProjetoJson.Escrever(s.Projeto);
+        var edicao = s.Aplicar(new DefinirCampo(id, "titulo", "Título editado"))!;
+        var editado = ProjetoJson.Escrever(s.Projeto);
+
+        s.MarcarGravado();
+        var aposSalvar = new SessaoRevisao(s.Projeto.Clonar(), s.HistoricoCompleto, Ambiente.Contexto());
+        s.Desfazer();
+        aposSalvar.Reaplicar(HistoricoJsonl.Ler(HistoricoJsonl.Escrever(s.Pendentes)));
+        Assert.Equal(original, ProjetoJson.Escrever(aposSalvar.Projeto));
+        Assert.True(aposSalvar.PodeRefazer);
+        Assert.Equal(edicao.N, aposSalvar.Refazer()!.Ref);
+        Assert.Equal(editado, ProjetoJson.Escrever(aposSalvar.Projeto));
+
+        s.MarcarGravado();
+        var aposSalvarDesfeito = new SessaoRevisao(s.Projeto.Clonar(), s.HistoricoCompleto, Ambiente.Contexto());
+        s.Refazer();
+        aposSalvarDesfeito.Reaplicar(HistoricoJsonl.Ler(HistoricoJsonl.Escrever(s.Pendentes)));
+        Assert.Equal(editado, ProjetoJson.Escrever(aposSalvarDesfeito.Projeto));
+        Assert.True(aposSalvarDesfeito.PodeDesfazer);
+        Assert.Equal(edicao.N, aposSalvarDesfeito.Desfazer()!.Ref);
+        Assert.Equal(original, ProjetoJson.Escrever(aposSalvarDesfeito.Projeto));
+    }
+
+    [Fact]
     public void divergencia_com_o_historico_do_pacote_e_visivel()
     {
         using var pasta = Ambiente.PastaDeTeste("diario-diverge");
@@ -168,6 +219,24 @@ public class DiarioTestes
         Assert.Single(orfaos);
         Assert.Equal(feitos.Count, File.ReadAllLines(orfaos[0]).Length - 1);
         Assert.Null(Diario.Ler(pasta, pacote, "abc")); // o novo comeca vazio
+    }
+
+    [Fact]
+    public void iniciar_preserva_o_arquivo_mesmo_quando_o_primeiro_registro_nao_pode_ser_lido()
+    {
+        using var pasta = Ambiente.PastaDeTeste("diario-iniciar-parcial");
+        var pacote = Path.Combine(pasta, "a.rpmvni");
+        var caminho = Diario.CaminhoDe(pasta, pacote);
+        Diario.Iniciar(pasta, pacote, "abc").Dispose();
+        File.AppendAllText(caminho, "{\"n\":2,\"depois\":\"texto do analista");
+        var parcial = File.ReadAllBytes(caminho);
+        Assert.Null(Diario.Ler(pasta, pacote, "abc"));
+
+        using var novo = Diario.Iniciar(pasta, pacote, "abc");
+
+        var orfao = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(caminho)!, "*.orfao-*.jsonl"));
+        Assert.Equal(parcial, File.ReadAllBytes(orfao));
+        Assert.Null(Diario.Ler(pasta, pacote, "abc"));
     }
 
     [Fact]

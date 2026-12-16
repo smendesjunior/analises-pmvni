@@ -30,6 +30,20 @@ public class GlifosDoCorreioTestes
         { "exibir:cmd_fullZoomReduce", "Reduzir", Glifos.Diminuir },
         { "exibir:cmd_fullZoomEnlarge", "Ampliar", Glifos.Aumentar },
         { "exibir:cmd_fullZoomReset", "Tamanho normal", Glifos.Zoom },
+        { "Página Inicial:folderPaneGetMessages:menu", "Receber por conta", Glifos.Sincronizar },
+        { "Página Inicial:folderPaneMoreButton:menu", "Opções de pastas", Glifos.AbrirPasta },
+        { "Página Inicial:searchButton", "Pesquisar mensagens", Glifos.Inspecionar },
+        { "Página Inicial:booksPaneCreateBook", "Adicionar catálogo de endereços", Glifos.Livro },
+        { "Página Inicial:booksPaneCreateContact", "Criar novo contato", Glifos.Pessoas },
+        { "Página Inicial:booksPaneCreateList", "Criar nova lista de emails", Glifos.Lista },
+        { "Página Inicial:booksPaneImport", "Importar catálogos de endereços", Glifos.Importar },
+        { "Página Inicial:refreshCalendar", "Sincronizar agendas", Glifos.Sincronizar },
+        { "Página Inicial:sidePanelNewTask", "Nova tarefa", Glifos.Conferir },
+        { "Página Inicial:button-add-buddy", "Adicionar contato", Glifos.Pessoas },
+        { "Página Inicial:button-join-chat", "Entrar em uma conversa", Glifos.Comentario },
+        { "Página Inicial:button-chat-accounts", "Mostrar contas", Glifos.Conta },
+        { "Página Inicial:accountButton", "Configurações de contas", Glifos.Conta },
+        { "Página Inicial:addonsButton", "Extensões e temas", Glifos.Extensoes },
         { "exibir:folders", "Pastas", Glifos.Pasta },
         { "exibir:pane", "Painel de leitura", Glifos.PainelLeitura },
         { "exibir:grp", "Agrupar por", Glifos.Agrupar },
@@ -55,4 +69,13 @@ public class GlifosDoCorreioTestes
     [MemberData(nameof(Comandos))]
     public void cada_comando_tem_o_icone_do_que_faz(string id, string rotulo, string glifo) =>
         Assert.Equal(glifo, GlifosDoCorreio.Para(id, rotulo));
+
+    [Theory]
+    [InlineData("booksPaneCreateBook", "Adicionar catálogo de endereços", "Novo catálogo")]
+    [InlineData("booksPaneCreateContact", "Criar novo contato", "Novo contato")]
+    [InlineData("booksPaneCreateList", "Criar nova lista de emails", "Nova lista de e-mails")]
+    [InlineData("booksPaneImport", "Importar catálogos de endereços", "Importar catálogos")]
+    [InlineData("searchButton", "Pesquisar mensagens", "Pesquisar mensagens")]
+    public void encurta_somente_os_rotulos_do_catalogo(string id, string original, string esperado) =>
+        Assert.Equal(esperado, GlifosDoCorreio.Rotulo("Página Inicial:" + id, original));
 }

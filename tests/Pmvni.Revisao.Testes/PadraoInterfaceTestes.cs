@@ -15,6 +15,52 @@ public class PadraoInterfaceTestes
 {
     static readonly string Fonte = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App");
 
+    [Theory]
+    [InlineData("PaginaRelatorios", "Navegador")]
+    [InlineData("PaginaNovoDespacho", "DocumentoEditavel")]
+    [InlineData("PaginaLegislacao", "Leitor")]
+    [InlineData("PaginaImoveis", "HostLeitor")]
+    public void fundo_das_folhas_deixa_o_mica_da_janela_aparecer(string pagina, string controle)
+    {
+        var janela = XDocument.Load(Path.Combine(Fonte, "MainWindow.xaml"));
+        Assert.Contains(janela.Descendants(), e => e.Name.LocalName == "MicaBackdrop");
+        var tela = XDocument.Load(Path.Combine(Fonte, "Paginas", pagina + ".xaml"));
+        XName nome = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name";
+        var leitor = tela.Descendants().Single(e => (string?)e.Attribute(nome) == controle);
+        if (leitor.Name.LocalName == "WebView2")
+            Assert.Equal("Transparent", (string?)leitor.Attribute("DefaultBackgroundColor"));
+        Assert.DoesNotContain(leitor.AncestorsAndSelf(), e => (string?)e.Attribute("Background") is not (null or "Transparent"));
+    }
+
+    [Fact]
+    public void acrilico_da_janela_do_grupo_preserva_as_margens_transparentes_da_folha()
+    {
+        var janela = File.ReadAllText(Path.Combine(Fonte, "MainWindow.JanelaGrupo.cs"));
+        // A margem do WebView2 é transparente. Uma cópia JPEG troca o Mica por preto sob o acrílico.
+        Assert.Matches(@"CapturePreviewAsync\(\s*[\w.]*CoreWebView2CapturePreviewImageFormat\.Png\s*,", janela);
+    }
+
+    [Fact]
+    public void menus_e_botoes_usam_movimento_comum_sem_substituir_os_modelos_nativos()
+    {
+        var estilos = XDocument.Load(Path.Combine(Fonte, "Estilos.xaml")).Root!.Elements()
+            .Where(e => e.Name.LocalName == "Style");
+        XName chave = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Key";
+        static void TemEfeito(XElement estilo, string efeito) =>
+            Assert.Contains(estilo.Elements(), e => (string?)e.Attribute("Property") == "local:Movimento." + efeito &&
+                (string?)e.Attribute("Value") == "True");
+
+        foreach (var tipo in new[] { "FlyoutPresenter", "MenuFlyoutPresenter" })
+        {
+            var menu = estilos.Single(e => (string?)e.Attribute("TargetType") == tipo && e.Attribute(chave) is null);
+            Assert.Equal($"{{StaticResource Default{tipo}Style}}", (string?)menu.Attribute("BasedOn"));
+            TemEfeito(menu, "Menu");
+        }
+        foreach (var nome in new[] { "PmvniBotaoComum", "PmvniBotaoPrimarioStyle", "PmvniComandoFaixa",
+            "PmvniFaixaMenuPrimarioStyle", "PmvniFaixaMenuComumStyle", "PmvniAlternadorFaixa", "PmvniTrilhoItemStyle" })
+            TemEfeito(estilos.Single(e => (string?)e.Attribute(chave) == nome), "Pressao");
+    }
+
     [Fact]
     public void monitor_mantem_log_e_detalhes_na_arvore_das_abas()
     {
@@ -34,7 +80,7 @@ public class PadraoInterfaceTestes
     }
 
     // Arquivos que definem o padrão (os estilos) ou desenham ícones coloridos fixos; ficam fora das regras de uso.
-    static readonly string[] Definicoes = ["Estilos.xaml", "App.xaml", "Trilho.xaml", "IconesModulos.xaml", "Glifos.cs", "Brilho.cs", "BrilhoArcoIris.cs", "AutotesteBrilho.cs"];
+    static readonly string[] Definicoes = ["Estilos.xaml", "App.xaml", "Trilho.xaml", "IconesModulos.xaml", "Glifos.cs", "Brilho.cs", "BrilhoArcoIris.cs"];
 
     const string Botao = "Button|DropDownButton|ToggleButton|SplitButton|RepeatButton|HyperlinkButton|AppBarButton|AppBarToggleButton";
     const string ItemMenu = "MenuFlyoutItem|ToggleMenuFlyoutItem|MenuFlyoutSubItem|RadioMenuFlyoutItem";

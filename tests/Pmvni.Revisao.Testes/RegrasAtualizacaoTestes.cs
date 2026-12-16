@@ -38,7 +38,14 @@ public class RegrasAtualizacaoTestes : IDisposable
         var conjunto = System.Text.Json.JsonSerializer.Serialize(new { Build = Atual, Sha256 = hash, Size = 123,
             Components = new { ChatGpt = "1.1.14", Claude = "1.0.11", CorreioSha256 = hash } });
         Assert.Equal(new ComponentesDaEntrega("1.1.14", "1.0.11", hash), RegrasAtualizacao.Ler(conjunto)?.Componentes);
+        Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace(Atual, "invalido")));
+        Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace(Atual, "2026111512000x")));
+        Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace(Atual, "2026111512000")));
         Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace("1.0.11", "")));
+        var tres = System.Text.Json.JsonSerializer.Serialize(new { Build = Atual, Sha256 = hash, Size = 123,
+            Components = new { ChatGpt = "1.1.24", Claude = "1.0.21", Antigravity = "1.0.3", CorreioSha256 = hash } });
+        Assert.Equal("1.0.3", RegrasAtualizacao.Ler(tres)?.Componentes?.Antigravity);
+        Assert.Null(RegrasAtualizacao.Ler(tres.Replace("1.0.3", "invalida")));
     }
 
     [Fact]
@@ -65,6 +72,46 @@ public class RegrasAtualizacaoTestes : IDisposable
         Assert.Throws<InvalidDataException>(() => RegrasAtualizacao.Conferir(arquivo, m with { Tamanho = m.Tamanho + 1 }));
         Assert.Throws<InvalidDataException>(() => RegrasAtualizacao.Conferir(arquivo, m with { Sha256 = new string('0', 64) }));
         Assert.False(RegrasAtualizacao.PodeReaproveitar(Path.Combine(pasta, "nao-existe.exe"), m));
+    }
+
+    [Fact]
+    public async Task Correio_ocupado_nao_impede_a_troca_do_Editor_nem_pede_para_fechar_o_programa()
+    {
+        var (atual, _) = Executavel("Editor.exe", enchimento: 1);
+        var (novo, m) = Executavel("baixado.exe", enchimento: 2);
+        var componentes = new ComponentesDaEntrega("1.0", "1.0", new string('a', 64));
+        m = m with { Componentes = componentes };
+        var ocupado = new IOException("Feche o Correio e o Editor paralelo antes de atualizar ou reverter.");
+        var erros = new List<Exception>();
+        Task KitOcupado(ComponentesDaEntrega _) => Task.FromException(ocupado);
+        using (File.Open(atual, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            var resultado = await RegrasAtualizacao.AplicarEntregaAsync(m, Atual, "0.0.9", atual, novo, KitOcupado, erros.Add);
+            Assert.Equal(EtapaAtualizacao.Pronta, resultado.Etapa);
+            Assert.Contains("pendente", resultado.Texto, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Feche o Correio", resultado.Texto);
+            Assert.Equal(m.Notas, resultado.Notas);
+            RegrasAtualizacao.Conferir(atual, m);
+        }
+        // A nova abertura repete apenas a sincronização. Dispensa o arquivo baixado.
+        File.Delete(novo);
+        var pendente = await RegrasAtualizacao.AplicarEntregaAsync(m, m.Compilacao, "0.1", atual, novo, KitOcupado, erros.Add);
+        Assert.Equal(EtapaAtualizacao.ComponentesPendentes, pendente.Etapa);
+        Assert.DoesNotContain("executável", pendente.Texto);
+        Assert.Equal(new[] { ocupado, ocupado }, erros);
+        var emDia = await RegrasAtualizacao.AplicarEntregaAsync(m, m.Compilacao, "0.1", atual, novo, _ => Task.CompletedTask, erros.Add);
+        Assert.Equal(EtapaAtualizacao.EmDia, emDia.Etapa);
+    }
+
+    [Fact]
+    public async Task falha_real_de_integridade_impede_a_troca_e_preserva_o_Editor()
+    {
+        var (atual, antigo) = Executavel("Editor.exe", enchimento: 1);
+        var (novo, m) = Executavel("baixado.exe", enchimento: 2);
+        m = m with { Componentes = new("1.0", "1.0", new string('a', 64)), Sha256 = new string('0', 64) };
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            RegrasAtualizacao.AplicarEntregaAsync(m, Atual, "0.0.9", atual, novo, _ => Task.CompletedTask, _ => Assert.Fail()));
+        RegrasAtualizacao.Conferir(atual, antigo);
     }
 
     [Fact]

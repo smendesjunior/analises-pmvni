@@ -37,7 +37,7 @@
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
-    <!-- Avisos (no máximo 2 à vista; o resto em "+n"; informativos fecham sozinhos). -->
+    <!-- Avisos (um por vez, com setas para os demais). -->
     <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
       <InfoBar x:Name="AvisoPasta" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="False" Title="">
         <InfoBar.ActionButton>
@@ -48,12 +48,15 @@
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}" ColumnSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}">
+    <Grid Grid.Row="1" RowDefinitions="Auto,*" ColumnSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
-      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Processos.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/><TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/></StackPanel><TextBlock TextAlignment="Left" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Text, ElementName=TextoContagem}" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AccessibilityView="Raw"/></Grid>
+      <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+        <TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/>
+        <TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+      </Grid>
 
 
       <!-- Lista de processos. -->
@@ -64,7 +67,7 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <local:AlcaDeLargura Borda="Right" Chave="processos.lista" Minimo="200"/>
-        <Grid Grid.Row="0" Padding="16,10,12,6" ColumnSpacing="8">
+        <Grid Grid.Row="0" Padding="16,10,12,6" RowDefinitions="Auto,Auto" RowSpacing="2" ColumnSpacing="8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
@@ -76,12 +79,12 @@
             </StackPanel>
             <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" AutomationProperties.Name="Quantidade de processos"/>
-            <Grid>
-              <TextBox TextAlignment="Left" Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroAcervo" x:FieldModifier="internal" PlaceholderText="Número ou nome do processo" AutomationProperties.Name="Filtrar processos"/>
-              <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
-            </Grid>
           </StackPanel>
           <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="1" IsActive="False" Width="18" Height="18"/>
+          <Grid Grid.Row="1" Grid.ColumnSpan="2">
+            <TextBox TextAlignment="Left" Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroAcervo" x:FieldModifier="internal" PlaceholderText="Número ou nome do processo" AutomationProperties.Name="Filtrar processos"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          </Grid>
         </Grid>
         <!-- 3.2.2: seleção só por clique ou teclado, como no ListView do WinUI. A seleção automática do processo parado sob o mouse
              escolhia o item por onde o ponteiro passava a caminho de outro ("não seleciona o item certo"). -->
@@ -140,12 +143,17 @@
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <ToggleMenuFlyoutItem x:Name="ItemOrdemNome" x:FieldModifier="internal" Text="Nome" Click="AoEscolherOrdem"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemOrdemData" x:FieldModifier="internal" Text="Data" Click="AoEscolherOrdem"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemOrdemTipo" x:FieldModifier="internal" Text="Tipo" Click="AoEscolherOrdem"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemOrdemNome" x:FieldModifier="internal" Text="Nome" Click="AoEscolherOrdem"
+                      local:Dicas.Titulo="Ordenar por nome" local:Dicas.Descricao="Ordena os arquivos pelo nome, sem incluir o caminho da pasta."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemOrdemData" x:FieldModifier="internal" Text="Data" Click="AoEscolherOrdem"
+                      local:Dicas.Titulo="Ordenar por data" local:Dicas.Descricao="Usa a data de alteração do arquivo ou a data do despacho."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemOrdemTipo" x:FieldModifier="internal" Text="Tipo" Click="AoEscolherOrdem"
+                      local:Dicas.Titulo="Ordenar por tipo" local:Dicas.Descricao="Ordena os arquivos pela categoria e depois pela extensão."/>
                   <MenuFlyoutSeparator/>
-                  <ToggleMenuFlyoutItem x:Name="ItemCrescente" x:FieldModifier="internal" Text="Crescente" Click="AoEscolherSentido"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemDecrescente" x:FieldModifier="internal" Text="Decrescente" Click="AoEscolherSentido"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemCrescente" x:FieldModifier="internal" Text="Crescente" Click="AoEscolherSentido"
+                      local:Dicas.Titulo="Ordem crescente" local:Dicas.Descricao="Ordena de A a Z ou, por data, do mais antigo ao mais recente."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemDecrescente" x:FieldModifier="internal" Text="Decrescente" Click="AoEscolherSentido"
+                      local:Dicas.Titulo="Ordem decrescente" local:Dicas.Descricao="Ordena de Z a A ou, por data, do mais recente ao mais antigo."/>
                 </MenuFlyout>
               </DropDownButton.Flyout>
             </DropDownButton>
@@ -157,11 +165,15 @@
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoEtapa" x:FieldModifier="internal" Text="Etapa ou pasta" Click="AoEscolherGrupo"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoTipo" x:FieldModifier="internal" Text="Tipo de arquivo" Click="AoEscolherGrupo"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoData" x:FieldModifier="internal" Text="Data" Click="AoEscolherGrupo"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoEtapa" x:FieldModifier="internal" Text="Etapa ou pasta" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Agrupar por etapa ou pasta" local:Dicas.Descricao="Reúne os arquivos de cada despacho ou pasta do processo."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoTipo" x:FieldModifier="internal" Text="Tipo de arquivo" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Agrupar por tipo de arquivo" local:Dicas.Descricao="Reúne os arquivos da mesma categoria, como imagens ou PDFs."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoData" x:FieldModifier="internal" Text="Data" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Agrupar por data" local:Dicas.Descricao="Separa os arquivos por período, como hoje, ontem e semana passada."/>
                   <MenuFlyoutSeparator/>
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoNenhum" x:FieldModifier="internal" Text="Não agrupar" Click="AoEscolherGrupo"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoNenhum" x:FieldModifier="internal" Text="Não agrupar" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Não agrupar" local:Dicas.Descricao="Remove as divisões entre grupos e mantém a ordem escolhida."/>
                 </MenuFlyout>
               </DropDownButton.Flyout>
             </DropDownButton>
@@ -173,10 +185,12 @@
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <ToggleMenuFlyoutItem x:Name="ItemModoLista" x:FieldModifier="internal" Text="Lista" Click="AoEscolherModo">
+                  <ToggleMenuFlyoutItem x:Name="ItemModoLista" x:FieldModifier="internal" Text="Lista" Click="AoEscolherModo"
+                      local:Dicas.Titulo="Lista" local:Dicas.Descricao="Organiza os arquivos nas colunas Relatórios, Despachos e Projeto.">
                     <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
                   </ToggleMenuFlyoutItem>
-                  <ToggleMenuFlyoutItem x:Name="ItemModoMiniaturas" x:FieldModifier="internal" Text="Miniaturas" Click="AoEscolherModo">
+                  <ToggleMenuFlyoutItem x:Name="ItemModoMiniaturas" x:FieldModifier="internal" Text="Miniaturas" Click="AoEscolherModo"
+                      local:Dicas.Titulo="Miniaturas" local:Dicas.Descricao="Mostra uma prévia de cada arquivo do processo.">
                     <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Figuras}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
                   </ToggleMenuFlyoutItem>
                 </MenuFlyout>

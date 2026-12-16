@@ -239,6 +239,31 @@ public class ImportacaoTestes
     }
 
     [Fact]
+    public void EntregaComFiguraInacessivelInformaImagemEIdentificaOriginal()
+    {
+        var caminho = Ambiente.Corpus("longo.json");
+        var dados = JsonFiel.Ler(File.ReadAllBytes(caminho));
+        dados["figuras"]![0]!["imagem"] = "img/figura-inexistente.png";
+        var bytes = JsonFiel.Escrever(dados);
+        var erro = Assert.Throws<ImportacaoRecusadaException>(() =>
+            Importador.Importar(bytes, caminho, Modelo, Ambiente.Contexto(), entrega: true));
+        Assert.Equal(Sha(bytes), erro.Sha256);
+        Assert.Contains(erro.Erros, e => e.Contains("figura-inexistente.png", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ImportacaoRecusaProjetoExpandidoAcimaDoLimitePorEntrada()
+    {
+        var caminho = Ambiente.Corpus("curto.json");
+        var bytes = JsonFiel.Escrever(JsonFiel.Ler(File.ReadAllBytes(caminho)));
+        var limites = new LimitesPacote(PorEntrada: bytes.Length);
+        var erro = Assert.Throws<ImportacaoRecusadaException>(() =>
+            Importador.Importar(bytes, caminho, Modelo, Ambiente.Contexto(), false, limites));
+        Assert.Equal(Sha(bytes), erro.Sha256);
+        Assert.Contains(erro.Erros, e => e.Contains("projeto.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void imagem_com_assinatura_desconhecida_recusa_importacao()
     {
         using var pasta = Ambiente.PastaDeTeste("assinatura");
@@ -400,6 +425,24 @@ public class ImportacaoTestes
         var a = ProjetoJson.Escrever(p);
         var b = ProjetoJson.Escrever(ProjetoJson.Ler(a));
         Assert.Equal(a, b);
+    }
+
+    [Fact]
+    public void ProjetoJsonDistingueIdentificadorInternoDoIdentificadorDeOrigem()
+    {
+        var projeto = new Projeto
+        {
+            Itens = [
+                new ItemRevisao { Id = "it_1", Outros = new JsonObject { ["id"] = "mesma-origem" } },
+                new ItemRevisao { Id = "it_2", Outros = new JsonObject { ["id"] = "mesma-origem" } },
+            ],
+        };
+        Assert.Equal(2, ProjetoJson.Ler(ProjetoJson.Escrever(projeto)).Itens.Count);
+        projeto.Itens[1].Id = projeto.Itens[0].Id;
+        var erro = Assert.Throws<System.Text.Json.JsonException>(() => ProjetoJson.Ler(ProjetoJson.Escrever(projeto)));
+        Assert.Contains("it_1", erro.Message, StringComparison.Ordinal);
+        projeto.Itens[1].Id = " ";
+        Assert.Throws<System.Text.Json.JsonException>(() => ProjetoJson.Ler(ProjetoJson.Escrever(projeto)));
     }
 
     [Fact]

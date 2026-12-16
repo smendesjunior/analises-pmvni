@@ -54,6 +54,54 @@ public class FiguraSvgTestes
         Assert.Equal(600 - m.Raio - 4, m.CentroNumero("direita", 1).Y, 6);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    public void texto_na_borda_fica_inteiro_sobre_a_imagem_sem_mudar_a_posicao_gravada(double x, double y)
+    {
+        var m = MedidasFigura.De(800, 600);
+        var marca = new MarcaDesenho(TiposMarcacao.Texto, null, null, null, "esquerda", .5, [x, y], "Janela");
+        var centro = GeometriaFigura.Forma(m, marca).Texto!.Value;
+        // 6 caracteres a 0,6 da fonte e o espaço interno da moldura.
+        Assert.InRange(centro.X, m.Margem + 42, m.Margem + m.LarguraImagem - 42);
+        Assert.InRange(centro.Y, 16, m.AlturaImagem - 16);
+        Assert.Equal(new[] { x, y }, marca.Posicao);
+    }
+
+    [Fact]
+    public void caixa_de_texto_comporta_rotulos_em_caixa_alta_e_letras_largas()
+    {
+        // Em Arial negrito de 20 px os rótulos ocupam aproximadamente 254 e 57 px, antes da borda.
+        var m = MedidasFigura.De(800, 600);
+        Assert.True(GeometriaFigura.TamanhoCaixaTexto(m, "AFASTAMENTO FRONTAL").Largura >= 256);
+        Assert.True(GeometriaFigura.TamanhoCaixaTexto(m, "WWW").Largura >= 59);
+        Assert.Equal(m.Fonte, GeometriaFigura.FonteTexto(m, "AFASTAMENTO FRONTAL"));
+    }
+
+    [Fact]
+    public void svg_usa_o_mesmo_centro_e_a_mesma_fonte_do_editor_em_texto_extenso()
+    {
+        var bytes = File.ReadAllBytes(Corpus(Path.Combine("img", "fig1.png")));
+        var (largura, altura) = TamanhoImagem.Ler(bytes)!.Value;
+        var m = MedidasFigura.De(largura, altura);
+        var marca = new MarcaDesenho(TiposMarcacao.Texto, null, null, null, "esquerda", .5, [1, 0],
+            "Indicar a largura e a altura da porta entre a circulação principal e o acesso lateral da edificação.");
+        var svg = System.Xml.Linq.XElement.Parse(SvgFigura.Compor(bytes, [marca]));
+        var ns = svg.Name.Namespace;
+        var texto = Assert.Single(svg.Elements(ns + "text"));
+        var fundo = svg.Elements(ns + "rect").Last();
+        var centro = GeometriaFigura.Forma(m, marca).Texto!.Value;
+        var fonte = GeometriaFigura.FonteTexto(m, marca.Texto!);
+        Assert.True(fonte < m.Fonte);
+        Assert.Equal(fonte, (double)texto.Attribute("font-size")!, 2);
+        Assert.Equal(centro.X, (double)texto.Attribute("x")!, 2);
+        Assert.Equal(centro.Y, (double)texto.Attribute("y")!, 2);
+        Assert.Equal(marca.Texto, texto.Value);
+        Assert.True((double)fundo.Attribute("x")! >= m.Margem);
+        Assert.True((double)fundo.Attribute("y")! >= 0);
+        Assert.True((double)fundo.Attribute("x")! + (double)fundo.Attribute("width")! <= m.Margem + largura);
+    }
+
     [Fact]
     public void tamanho_do_png_lido_do_cabecalho()
     {

@@ -134,10 +134,11 @@ var Paginador = (() => {
       }
     };
     visitar(fluxo, null);
-    direita = Math.max(direita, q.left + fluxo.scrollWidth - 1);
-    const largura = direita - q.left;
+    const fimRolavel = q.left + fluxo.scrollWidth - 1;
+    const largura = Math.max(direita, fimRolavel) - q.left;
     const pedida = largura <= q.width + EPS_PX ? 1 : largura / q.width;
-    if (pedida > 1 && largos.length === 0) {
+    if (pedida > 1 && fimRolavel > direita) {
+      const porElemento = new Map(largos.map((l) => [l.el, l]));
       const procurar = (el) => {
         for (const f of Array.from(el.children)) {
           const cs = estilo(f);
@@ -145,8 +146,11 @@ var Paginador = (() => {
           const h = f;
           const r = f.getBoundingClientRect();
           const fim = r.left + h.scrollWidth * escalaVisual(f);
-          if (h.scrollWidth > h.clientWidth + 1 && fim > q.right + EPS_PX) largos.push({ el: f, direita: fim });
-          else procurar(f);
+          if (h.scrollWidth > h.clientWidth + 1 && fim > q.right + EPS_PX) {
+            const existente = porElemento.get(f);
+            if (existente) existente.direita = Math.max(existente.direita, fim);
+            else largos.push({ el: f, direita: fim });
+          } else procurar(f);
         }
       };
       procurar(fluxo);
@@ -399,14 +403,14 @@ var Paginador = (() => {
     const escala = escalaVisual(el);
     const c = caixa(cs, escala);
     let topo = quebra === "clone" ? c.bt + c.pt : 0;
-    const base2 = quebra === "clone" ? c.bb + c.pb : 0;
+    const base = quebra === "clone" ? c.bb + c.pb : 0;
     if (cs.display === "table") {
       const t = el;
       if (t.tHead && estilo(t.tHead).display === "table-header-group") {
         topo += t.tHead.getBoundingClientRect().height + num(cs.borderSpacing.split(" ").pop()) * escala;
       }
     }
-    return { topo, base: base2 };
+    return { topo, base };
   }
   var soma = (a, k) => a.reduce((s, x) => s + x[k], 0);
   function enumerarPontos(fluxo) {
@@ -854,13 +858,14 @@ var Paginador = (() => {
       if (folha === 0) folha = 1;
       registrar2({ folha, ref, escala: (l.direita - largura.esquerda) / largura.area, larguraMm: mm(l.direita - largura.esquerda) });
     });
-    if (largura.largos.length === 0 && largura.pedida > 1) {
+    const excede = (escala) => escala > ENCOLHIMENTO_MAXIMO + 1e-9;
+    if (avisos.size === 0 && largura.pedida > 1 || excede(largura.pedida) && ![...avisos.values()].some((a) => excede(a.escala))) {
       registrar2({ folha: 1, ref: null, escala: largura.pedida, larguraMm: mm(largura.pedida * largura.area) });
     }
     const avisosLargura = [...avisos.values()].sort((a, b) => a.folha - b.folha || b.escala - a.escala);
     const estouros = [];
     for (const a of avisosLargura) {
-      if (a.escala > ENCOLHIMENTO_MAXIMO + 1e-9) {
+      if (excede(a.escala)) {
         const area = areas[a.folha - 1];
         estouros.push({ folha: a.folha, ref: a.ref, alturaMm: area ? mm(alturaConteudo(area)) : 0, larguraMm: a.larguraMm });
       }
@@ -1174,7 +1179,7 @@ var Paginador = (() => {
       marcar(situacao.querySelector(":scope > .vres > .vrc"), "resultado/conta");
       marcar(situacao.querySelector(":scope > .vres > .vrm"), "resultado/comparacao");
       marcar(situacao.querySelector(":scope > .st.sb"), "situacao_titulo");
-      situacao.querySelectorAll(":scope > .st:not(.sb)").forEach((s, i) => marcar(s, `textos/${i}`));
+      situacao.querySelectorAll(":scope > .st:not(.sb):not(.pendencia-nominal)").forEach((s, i) => marcar(s, `textos/${i}`));
     }
   }
   function marcarCamposLinhas() {
@@ -1197,34 +1202,177 @@ var Paginador = (() => {
     return true;
   }
 
+  // src/marcas.ts
+  var ID_CAMADA = "pmvni-camada";
+  var CLASSE_MARCA = "pmvni-marca";
+  var CLASSE_TRACO = "pmvni-marca-traco";
+  var CLASSE_EXCLUIDO = "pmvni-marca-excl";
+  var CLASSE_LINHA = "pmvni-marca-linha";
+  var TRACO_LARGURA_PX = 3;
+  var TRACO_AFASTAMENTO_PX = 12;
+  var BOTAO_FOLGA_PX = 6;
+  var BOTAO_ALTURA_PX = 18;
+  var LINHA_ESPESSURA_PX = 2;
+  var BOTAO_FOLGA_JANELA_PX = 6;
+  var CSS_MARCAS = `
+@media screen {
+  #${ID_CAMADA} { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 5; pointer-events: none; }
+  #${ID_CAMADA} .${CLASSE_TRACO} { position: absolute; width: calc(${TRACO_LARGURA_PX}px / var(--pmvni-zoom, 1)); background: #1a73e8; border-radius: 2px; pointer-events: none; }
+  #${ID_CAMADA} .${CLASSE_EXCLUIDO} {
+    position: absolute; margin: 0; padding: 0 7px; box-sizing: border-box; height: ${BOTAO_ALTURA_PX}px; white-space: nowrap;
+    font: 600 11px/16px "Segoe UI", system-ui, sans-serif; letter-spacing: .2px; color: #fff; background: #c42b1c; border: 1px solid #c42b1c; border-radius: 9px;
+    cursor: pointer; pointer-events: auto; transform-origin: 0 0; transform: scale(calc(1 / var(--pmvni-zoom, 1))) translateX(-100%);
+  }
+  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #a32418; border-color: #a32418; }
+  #${ID_CAMADA} .${CLASSE_LINHA} { position: absolute; height: calc(${LINHA_ESPESSURA_PX}px / var(--pmvni-zoom, 1)); background: #c42b1c; pointer-events: none; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  #${ID_CAMADA} .${CLASSE_TRACO} { background: #6ea8fe; }
+  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #d9483a; border-color: #d9483a; }
+}
+@media print { #${ID_CAMADA} { display: none !important; } }
+`;
+  var pedacosDe = (ref) => {
+    const blocos = pedacosDoBloco(ref);
+    if (blocos.length > 0) return blocos;
+    return Array.from(document.querySelectorAll("section.folha .fig[data-ref]")).filter((e) => e.getAttribute("data-ref") === ref);
+  };
+  function limparMarcas() {
+    document.getElementById(ID_CAMADA)?.remove();
+  }
+  function camada() {
+    let c = document.getElementById(ID_CAMADA);
+    if (c && c.parentElement !== document.body) {
+      c.remove();
+      c = null;
+    }
+    if (!c) {
+      c = document.createElement("div");
+      c.id = ID_CAMADA;
+      document.body.appendChild(c);
+    }
+    return c;
+  }
+  function golaDosExcluidos() {
+    const botoes = document.querySelectorAll(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`);
+    let maior = 0;
+    botoes.forEach((b) => {
+      maior = Math.max(maior, b.offsetWidth);
+    });
+    return maior === 0 ? 0 : Math.ceil(maior + BOTAO_FOLGA_PX + BOTAO_FOLGA_JANELA_PX);
+  }
+  function desenharMarcas(m, z, aoClicarExcluido) {
+    limparMarcas();
+    if (!m.visiveis) return 0;
+    const c = camada();
+    const origem = c.getBoundingClientRect();
+    const localX = (tela) => (tela - origem.left) / z;
+    const localY = (tela) => (tela - origem.top) / z;
+    let desenhadas = 0;
+    for (const ref of m.alterados) {
+      const pedacos = pedacosDe(ref);
+      if (pedacos.length === 0) continue;
+      desenhadas++;
+      for (const p of pedacos) {
+        const r = p.getBoundingClientRect();
+        const folha = p.closest("section.folha").getBoundingClientRect();
+        const traco = document.createElement("div");
+        traco.className = `${CLASSE_MARCA} ${CLASSE_TRACO}`;
+        traco.style.left = `calc(${localX(folha.left)}px - ${TRACO_AFASTAMENTO_PX}px / var(--pmvni-zoom, 1))`;
+        traco.style.top = `${localY(r.top)}px`;
+        traco.style.height = `${r.height / z}px`;
+        c.appendChild(traco);
+      }
+    }
+    const posicoes = m.excluidos.flatMap((e) => {
+      const pedacos = pedacosDe(e.ancora);
+      if (pedacos.length === 0) return [];
+      const p = e.lado === "antes" ? pedacos[0] : pedacos[pedacos.length - 1];
+      const r = p.getBoundingClientRect();
+      const folha = p.closest("section.folha").getBoundingClientRect();
+      return [{ e, x: localX(folha.left), largura: folha.width / z, y: localY(e.lado === "antes" ? r.top : r.bottom) }];
+    }).sort((a, b) => a.y - b.y);
+    const linhas = /* @__PURE__ */ new Set();
+    for (const { e, x, largura, y } of posicoes) {
+      const chave = `${x.toFixed(1)}|${y.toFixed(1)}`;
+      if (!linhas.has(chave)) {
+        linhas.add(chave);
+        const linha = document.createElement("div");
+        linha.className = `${CLASSE_MARCA} ${CLASSE_LINHA}`;
+        linha.style.left = `${x}px`;
+        linha.style.width = `${largura}px`;
+        linha.style.top = `calc(${y}px - ${LINHA_ESPESSURA_PX / 2}px / var(--pmvni-zoom, 1))`;
+        c.appendChild(linha);
+      }
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
+      b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
+      b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
+      b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
+      b.dataset.ancoraY = String(y);
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        aoClicarExcluido(e.id, ev.clientX, ev.clientY);
+      });
+      c.appendChild(b);
+      desenhadas++;
+    }
+    posicionarEtiquetas(z);
+    return desenhadas;
+  }
+  function posicionarEtiquetas(zoom2) {
+    let ultimoCentro = -Infinity;
+    document.querySelectorAll(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`).forEach((botao) => {
+      const centro = Math.max(Number(botao.dataset.ancoraY), ultimoCentro + (BOTAO_ALTURA_PX + 2) / zoom2);
+      botao.style.top = `calc(${centro}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
+      ultimoCentro = centro;
+    });
+  }
+
   // src/tela.ts
   var ID_CSS2 = "pmvni-tela-css";
   var ATR_TRANSBORDA = "data-pmvni-transborda";
   var PX_POR_MM2 = 96 / 25.4;
   var LARGURA_FOLHA_PX = 210 * PX_POR_MM2;
   var ALTURA_FOLHA_PX = 297 * PX_POR_MM2;
-  var MARGEM_AJUSTE_PX = 16;
+  var MARGEM_AJUSTE_PX = 24;
   var ZOOM_MIN = 0.5;
   var ZOOM_MIN_AJUSTE = 0.25;
   var ZOOM_MAX = 3;
   var ESPERA_FOLHA_VISIVEL_MS = 120;
-  var GOLA_ESQUERDA_PX = 12;
+  var GOLA_ESQUERDA_PX = MARGEM_AJUSTE_PX;
   var GOLA_COM_MARCAS_PX = 72;
   var CSS_TELA = `
 @media screen {
-  :root { --pmvni-zoom: 1; --pmvni-tela-x: 0px; --pmvni-tela-fundo: #e4e4e4; --pmvni-tela-sombra: rgba(0, 0, 0, .30); }
-  html { background: var(--pmvni-tela-fundo) !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
+  :root {
+    --pmvni-zoom: 1;
+    --pmvni-tela-x: 0px;
+    --pmvni-pixel: calc(1px / var(--pmvni-zoom));
+    --pmvni-sombra-ampla: rgba(0, 0, 0, .16);
+    --pmvni-sombra-curta: rgba(0, 0, 0, .08);
+    --pmvni-tela-sombra:
+      0 0 0 var(--pmvni-pixel) rgba(0, 0, 0, .09),
+      0 calc(2 * var(--pmvni-pixel)) calc(6 * var(--pmvni-pixel)) var(--pmvni-sombra-curta),
+      0 calc(8 * var(--pmvni-pixel)) calc(22 * var(--pmvni-pixel)) calc(-4 * var(--pmvni-pixel)) var(--pmvni-sombra-ampla);
+  }
+  /* O fundo da janela aparece ao redor do papel. A sombra mantém o mesmo alcance ao mudar o zoom. */
+  html { background: transparent !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
   body {
     background: transparent !important; margin: 0 !important; padding: 8mm 0 !important; width: 210mm !important;
     box-sizing: content-box !important; transform-origin: 0 0; transform: translateX(var(--pmvni-tela-x)) scale(var(--pmvni-zoom));
   }
-  section.folha { margin: 0 0 8mm 0 !important; box-shadow: 0 1px 4px var(--pmvni-tela-sombra), 0 0 0 1px rgba(0, 0, 0, .08); }
+  section.folha { margin: 0 0 8mm 0 !important; box-shadow: var(--pmvni-tela-sombra); }
   section.folha:last-of-type { margin-bottom: 0 !important; }
-  /* Folha que transborda: faixa vermelha fina na margem cinza, fora da folha. */
-  section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, 0 1px 4px var(--pmvni-tela-sombra), 0 0 0 1px rgba(0, 0, 0, .08); }
+  section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, var(--pmvni-tela-sombra); }
 }
 @media screen and (prefers-color-scheme: dark) {
-  :root { --pmvni-tela-fundo: #1f1f1f; --pmvni-tela-sombra: rgba(0, 0, 0, .75); }
+  :root { --pmvni-sombra-ampla: rgba(0, 0, 0, .36); --pmvni-sombra-curta: rgba(0, 0, 0, .18); }
+}
+@media screen and (forced-colors: active) {
+  html { background: Canvas !important; }
+  section.folha { outline: 1px solid CanvasText; }
+  section.folha[${ATR_TRANSBORDA}] { outline: 3px solid Highlight; }
 }
 `;
   var zoom = 1;
@@ -1295,7 +1443,10 @@ var Paginador = (() => {
     raiz.style.setProperty("--pmvni-zoom", String(zoom));
     centralizar();
     raiz.style.setProperty("--pmvni-tela-altura", `${document.body.offsetHeight * zoom}px`);
-    if (antes !== zoom) window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: "instant" });
+    if (antes !== zoom) {
+      posicionarEtiquetas(zoom);
+      window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: "instant" });
+    }
   }
   function limitar(z, minimo = ZOOM_MIN) {
     return Math.min(ZOOM_MAX, Math.max(minimo, z));
@@ -1346,7 +1497,7 @@ var Paginador = (() => {
         aplicarZoom(zoomDoAjuste(ajustar, maximo));
       } else {
         if (pedido !== void 0) ajusteVigente = null;
-        aplicarZoom(limitar(pedido ?? zoom, ZOOM_MIN));
+        aplicarZoom(pedido === void 0 ? zoom : limitar(pedido));
       }
       observar(enviar2);
       return { tipo: "folhaVisivel", dados: estado() };
@@ -1374,129 +1525,6 @@ var Paginador = (() => {
     const naFolha = alvo.getBoundingClientRect().top - folha.getBoundingClientRect().top;
     const naFolhaTopo = naFolha < 40 * PX_POR_MM2 * zoom;
     irPara(naFolhaTopo ? folha : alvo, naFolhaTopo ? 8 * PX_POR_MM2 * zoom : 16);
-  }
-
-  // src/marcas.ts
-  var ID_CAMADA = "pmvni-camada";
-  var CLASSE_MARCA = "pmvni-marca";
-  var CLASSE_TRACO = "pmvni-marca-traco";
-  var CLASSE_EXCLUIDO = "pmvni-marca-excl";
-  var CLASSE_LINHA = "pmvni-marca-linha";
-  var TRACO_LARGURA_PX = 3;
-  var TRACO_AFASTAMENTO_PX = 12;
-  var BOTAO_FOLGA_PX = 6;
-  var BOTAO_ALTURA_PX = 18;
-  var LINHA_ESPESSURA_PX = 2;
-  var BOTAO_FOLGA_JANELA_PX = 6;
-  var CSS_MARCAS = `
-@media screen {
-  #${ID_CAMADA} { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 5; pointer-events: none; }
-  #${ID_CAMADA} .${CLASSE_TRACO} { position: absolute; width: calc(${TRACO_LARGURA_PX}px / var(--pmvni-zoom, 1)); background: #1a73e8; border-radius: 2px; pointer-events: none; }
-  #${ID_CAMADA} .${CLASSE_EXCLUIDO} {
-    position: absolute; margin: 0; padding: 0 7px; box-sizing: border-box; height: ${BOTAO_ALTURA_PX}px; white-space: nowrap;
-    font: 600 11px/16px "Segoe UI", system-ui, sans-serif; letter-spacing: .2px; color: #fff; background: #c42b1c; border: 1px solid #c42b1c; border-radius: 9px;
-    cursor: pointer; pointer-events: auto; transform-origin: 0 0; transform: scale(calc(1 / var(--pmvni-zoom, 1))) translateX(-100%);
-  }
-  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #a32418; border-color: #a32418; }
-  #${ID_CAMADA} .${CLASSE_LINHA} { position: absolute; height: calc(${LINHA_ESPESSURA_PX}px / var(--pmvni-zoom, 1)); background: #c42b1c; pointer-events: none; }
-}
-@media screen and (prefers-color-scheme: dark) {
-  #${ID_CAMADA} .${CLASSE_TRACO} { background: #6ea8fe; }
-  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #d9483a; border-color: #d9483a; }
-}
-@media print { #${ID_CAMADA} { display: none !important; } }
-`;
-  var pedacosDe = (ref) => {
-    const blocos = pedacosDoBloco(ref);
-    if (blocos.length > 0) return blocos;
-    return Array.from(document.querySelectorAll("section.folha .fig[data-ref]")).filter((e) => e.getAttribute("data-ref") === ref);
-  };
-  function limparMarcas() {
-    document.getElementById(ID_CAMADA)?.remove();
-  }
-  function camada() {
-    let c = document.getElementById(ID_CAMADA);
-    if (c && c.parentElement !== document.body) {
-      c.remove();
-      c = null;
-    }
-    if (!c) {
-      c = document.createElement("div");
-      c.id = ID_CAMADA;
-      document.body.appendChild(c);
-    }
-    return c;
-  }
-  function golaDosExcluidos() {
-    const botoes = document.querySelectorAll(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`);
-    let maior = 0;
-    botoes.forEach((b) => {
-      maior = Math.max(maior, b.offsetWidth);
-    });
-    return maior === 0 ? 0 : Math.ceil(maior + BOTAO_FOLGA_PX + BOTAO_FOLGA_JANELA_PX);
-  }
-  function desenharMarcas(m, aoClicarExcluido) {
-    limparMarcas();
-    if (!m.visiveis) return 0;
-    const c = camada();
-    const origem = c.getBoundingClientRect();
-    const z = zoomAtual();
-    const localX = (tela) => (tela - origem.left) / z;
-    const localY = (tela) => (tela - origem.top) / z;
-    let desenhadas = 0;
-    for (const ref of m.alterados) {
-      const pedacos = pedacosDe(ref);
-      if (pedacos.length === 0) continue;
-      desenhadas++;
-      for (const p of pedacos) {
-        const r = p.getBoundingClientRect();
-        const folha = p.closest("section.folha").getBoundingClientRect();
-        const traco = document.createElement("div");
-        traco.className = `${CLASSE_MARCA} ${CLASSE_TRACO}`;
-        traco.style.left = `calc(${localX(folha.left)}px - ${TRACO_AFASTAMENTO_PX}px / var(--pmvni-zoom, 1))`;
-        traco.style.top = `${localY(r.top)}px`;
-        traco.style.height = `${r.height / z}px`;
-        c.appendChild(traco);
-      }
-    }
-    const posicoes = m.excluidos.flatMap((e) => {
-      const pedacos = pedacosDe(e.ancora);
-      if (pedacos.length === 0) return [];
-      const p = e.lado === "antes" ? pedacos[0] : pedacos[pedacos.length - 1];
-      const r = p.getBoundingClientRect();
-      const folha = p.closest("section.folha").getBoundingClientRect();
-      return [{ e, x: localX(folha.left), largura: folha.width / z, y: localY(e.lado === "antes" ? r.top : r.bottom) }];
-    }).sort((a, b) => a.y - b.y);
-    let ultimo = -Infinity;
-    const linhas = /* @__PURE__ */ new Set();
-    for (const { e, x, largura, y } of posicoes) {
-      const chave = `${x.toFixed(1)}|${y.toFixed(1)}`;
-      if (!linhas.has(chave)) {
-        linhas.add(chave);
-        const linha = document.createElement("div");
-        linha.className = `${CLASSE_MARCA} ${CLASSE_LINHA}`;
-        linha.style.left = `${x}px`;
-        linha.style.width = `${largura}px`;
-        linha.style.top = `calc(${y}px - ${LINHA_ESPESSURA_PX / 2}px / var(--pmvni-zoom, 1))`;
-        c.appendChild(linha);
-      }
-      const topo = Math.max(y, ultimo + (BOTAO_ALTURA_PX + 2) / z);
-      ultimo = topo;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
-      b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
-      b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
-      b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
-      b.style.top = `calc(${topo}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
-      b.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        aoClicarExcluido(e.id, ev.clientX, ev.clientY);
-      });
-      c.appendChild(b);
-      desenhadas++;
-    }
-    return desenhadas;
   }
 
   // src/edicao.ts
@@ -1564,21 +1592,6 @@ ${CSS_MARCAS}`;
     if (pedacos.length > 0 || ehLinha(ref)) return pedacos;
     return Array.from(document.querySelectorAll(SELETOR_FIGURAS)).filter((e) => e.getAttribute("data-ref") === ref);
   };
-  function vistaDoDiagrama(alvo) {
-    if (!(alvo instanceof Element)) return null;
-    const painel = alvo.closest(".panel");
-    const desenho = alvo.closest("svg.dg");
-    if (!painel || !desenho) return null;
-    const vista = desenho.getAttribute("data-vista-diagrama");
-    if (vista === "planta" || vista === "volumetria") return vista;
-    if (!painel.parentElement?.matches(".dgrid")) return null;
-    return painel.previousElementSibling?.classList.contains("panel") ? "volumetria" : "planta";
-  }
-  function marcarClicaveis() {
-    for (const svg of Array.from(document.querySelectorAll("section.folha .area .panel svg.dg"))) {
-      if (vistaDoDiagrama(svg)) svg.setAttribute(ATR_CLICAVEL, "");
-    }
-  }
   function garantirCss() {
     if (document.getElementById(ID_CSS3)) return;
     const css = document.createElement("style");
@@ -1834,6 +1847,7 @@ ${CSS_MARCAS}`;
       tecla = "Minus";
       shift = false;
     } else tecla = e.key;
+    if (e.ctrlKey && !e.altKey && !shift && tecla === "K") return "Ctrl+F";
     return [e.ctrlKey ? "Ctrl" : "", e.altKey ? "Alt" : "", shift ? "Shift" : "", tecla].filter((p) => p !== "").join("+");
   }
   function registrarEdicao(registrar2, enviar2) {
@@ -1850,12 +1864,11 @@ ${CSS_MARCAS}`;
         else if (edicao.pendente || !e.campos) restaurarEdicao();
       }
       marcarLinhas();
-      marcarClicaveis();
       let camposMarcados = 0;
       if (e.campos) camposMarcados = marcarCampos();
       else desmarcarCampos();
       aplicarSelecao(e.selecao);
-      const marcasDesenhadas = desenharMarcas(e.marcas, (id, x, y) => evento("excluidoClicado", { id, x, y }));
+      const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento("excluidoClicado", { id, x, y }));
       definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
       if (e.ancora) restaurarAncora(e.ancora, lerVizinhos(dados.ancora));
       return { tipo: "estadoAplicado", dados: { camposMarcados, marcasDesenhadas } };
@@ -1900,22 +1913,8 @@ ${CSS_MARCAS}`;
         return;
       }
       aplicarSelecao(ref);
-      const textoModelo = e.target instanceof Element ? (e.target.closest("[data-texto-modelo]") ?? e.target.closest(".ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.panel,.band,.ttl-row")?.querySelector("[data-texto-modelo]"))?.getAttribute("data-texto-modelo") : void 0;
-      const vista = vistaDoDiagrama(e.target);
-      if (e.target instanceof Element) {
-        const campoDiagrama = e.target.closest("[data-campo-diagrama]")?.getAttribute("data-campo-diagrama");
-        if (vista && campoDiagrama) {
-          evento("selecionado", { ref: vista + "/01", campo: campoDiagrama });
-          return;
-        }
-        const chamada = e.target.closest(".dgrid .co");
-        const numero = chamada?.querySelector(".cn")?.textContent?.trim();
-        if (chamada && numero && /^\d+$/.test(numero)) {
-          evento("selecionado", { ref: "chamadas/" + numero.padStart(2, "0"), campo: e.target.closest(".coh b") ? "titulo" : "texto" });
-          return;
-        }
-      }
-      evento("selecionado", vista ? { ref, campo, vista, volumetria: vista === "volumetria", x: e.clientX, y: e.clientY } : { ref, campo, textoModelo });
+      const textoModelo = e.target instanceof Element ? (e.target.closest("[data-texto-modelo]") ?? e.target.closest(".ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row")?.querySelector("[data-texto-modelo]"))?.getAttribute("data-texto-modelo") : void 0;
+      evento("selecionado", { ref, campo, textoModelo });
     });
     document.addEventListener("dblclick", (e) => {
       if (!ativo || edicao) return;
@@ -1993,14 +1992,19 @@ ${CSS_MARCAS}`;
   var termoAtual = "";
   var indice = 0;
   var ocorrencias = [];
-  function base(c) {
-    const minusculo = c.normalize("NFD").toLowerCase();
-    return minusculo.length > 0 ? minusculo.charAt(0) : c;
-  }
   function normalizarBusca(s) {
-    let r = "";
-    for (let i = 0; i < s.length; i++) r += base(s.charAt(i));
-    return r;
+    return s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
+  }
+  function posicoesOriginais(s) {
+    const posicoes = [];
+    let inicio = 0;
+    for (const c of s) {
+      const tamanho = normalizarBusca(c).length;
+      for (let j = 0; j < tamanho; j++) posicoes.push(inicio);
+      inicio += c.length;
+    }
+    posicoes.push(inicio);
+    return posicoes;
   }
   function garantirCss2() {
     if (document.getElementById(ID_CSS4)) return;
@@ -2010,10 +2014,13 @@ ${CSS_MARCAS}`;
     document.head.appendChild(css);
   }
   var api = () => typeof CSS !== "undefined" ? CSS.highlights : void 0;
-  function limparRealces() {
+  function ocultarRealces() {
     const h = api();
     h?.delete(NOME_BUSCA);
     h?.delete(NOME_ATUAL);
+  }
+  function limparRealces() {
+    ocultarRealces();
     ocorrencias = [];
     indice = 0;
   }
@@ -2031,16 +2038,18 @@ ${CSS_MARCAS}`;
     }
     return nos;
   }
-  function buscar(termo) {
-    const alvo = normalizarBusca(termo);
+  function buscar(alvo) {
     const achadas = [];
-    if (alvo === "") return achadas;
     for (const no of nosDeTexto2()) {
       const texto2 = normalizarBusca(no.data);
-      for (let i = texto2.indexOf(alvo); i >= 0; i = texto2.indexOf(alvo, i + alvo.length)) {
+      const primeira = texto2.indexOf(alvo);
+      if (primeira < 0) continue;
+      if (no.parentElement?.closest("pmvni-texto")?.style.display === "none") continue;
+      const posicoes = texto2.length !== no.length || new RegExp("\\p{M}", "u").test(no.data) ? posicoesOriginais(no.data) : void 0;
+      for (let i = primeira; i >= 0; i = texto2.indexOf(alvo, i + alvo.length)) {
         const r = document.createRange();
-        r.setStart(no, i);
-        r.setEnd(no, i + alvo.length);
+        r.setStart(no, posicoes?.[i] ?? i);
+        r.setEnd(no, posicoes?.[i + alvo.length] ?? i + alvo.length);
         achadas.push(r);
       }
     }
@@ -2049,7 +2058,8 @@ ${CSS_MARCAS}`;
   function pintar() {
     const h = api();
     if (!h) throw new ErroComposicao("pesquisa_indisponivel", "O navegador não tem a CSS Custom Highlight API.");
-    const todas = new Highlight(...ocorrencias);
+    const todas = new Highlight();
+    for (const ocorrencia of ocorrencias) todas.add(ocorrencia);
     todas.priority = 0;
     h.set(NOME_BUSCA, todas);
     const marcada = ocorrencias[indice];
@@ -2061,8 +2071,13 @@ ${CSS_MARCAS}`;
     const r = ocorrencias[indice];
     if (!r) return;
     const caixa2 = r.getBoundingClientRect();
-    const alturaJanela = document.documentElement.clientHeight;
-    window.scrollTo({ top: Math.max(0, window.scrollY + caixa2.top - alturaJanela / 2 + caixa2.height / 2), behavior: "instant" });
+    const { clientHeight, clientWidth } = document.documentElement;
+    const fora = caixa2.left < 0 || caixa2.right > clientWidth;
+    window.scrollTo({
+      top: Math.max(0, window.scrollY + caixa2.top + (caixa2.height - clientHeight) / 2),
+      left: fora ? Math.max(0, window.scrollX + caixa2.left - Math.max(0, (clientWidth - caixa2.width) / 2)) : window.scrollX,
+      behavior: "instant"
+    });
   }
   function refDaAtual() {
     const no = ocorrencias[indice]?.startContainer;
@@ -2073,6 +2088,10 @@ ${CSS_MARCAS}`;
     return { total: ocorrencias.length, atual: ocorrencias.length === 0 ? 0 : indice + 1, ref: refDaAtual() };
   }
   function registrarPesquisa(registrar2) {
+    window.addEventListener("beforeprint", ocultarRealces);
+    window.addEventListener("afterprint", () => {
+      if (termoAtual && api()) pintar();
+    });
     registrar2("pesquisar", (dados) => {
       const termo = dados.termo;
       const passo = dados.passo;
@@ -2082,7 +2101,8 @@ ${CSS_MARCAS}`;
       if (manter !== void 0 && (typeof manter !== "number" || !Number.isInteger(manter) || manter < 1 || passo !== 0)) {
         throw new ErroComposicao("pesquisa_invalida", '"atual" deve ser um inteiro a partir de 1 e só vale com passo 0.');
       }
-      if (termo === "") {
+      const alvo = normalizarBusca(termo);
+      if (alvo.trim() === "") {
         termoAtual = "";
         limparRealces();
         return { tipo: "pesquisado", dados: resposta() };
@@ -2091,7 +2111,7 @@ ${CSS_MARCAS}`;
       const mudou = termo !== termoAtual;
       const anterior = indice;
       termoAtual = termo;
-      ocorrencias = buscar(termo);
+      ocorrencias = buscar(alvo);
       const n = ocorrencias.length;
       if (n === 0) indice = 0;
       else if (manter !== void 0) indice = Math.min(manter - 1, n - 1);

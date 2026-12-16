@@ -119,6 +119,12 @@ public sealed partial class TelaInicial : UserControl
         botao.Click += (_, _) => Escolher(c.Id);
         cartoes[c.Id] = (botao, c.Titulo);
         ordem.Add(c.Id);
+        // O WinUI só começa a decodificar o PNG quando mede a imagem. Prepare os
+        // cartões da página oculta no tempo livre, mantendo a escala escolhida pelo Windows.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!glifo.IsLoaded) glifo.Measure(new Windows.Foundation.Size(glifo.Width, glifo.Height));
+        });
         return botao;
     }
 

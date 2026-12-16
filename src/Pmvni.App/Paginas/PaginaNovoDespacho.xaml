@@ -6,124 +6,133 @@
        origem (tipo, processo, relatório base, pasta da etapa). Esquerda: as folhas A4 da prévia, no modelo do kit, divididas em grupos
        (cabeçalho, exigências, parágrafos) como os relatórios (2026-12-06): clicar num grupo abre a janela flutuante dele. Passo 3: as páginas do PDF gerado na pasta de trabalho, cada uma com a sua caixa "Conferi". Nada é
        gravado na pasta do processo antes de "Gravar na pasta do processo". Quem liga os controles é a janela (MainWindow.NovoDespacho.cs). -->
-  <Grid>
+  <!-- A faixa, as folhas e o painel flutuam sobre o mesmo Mica da janela. -->
+  <Grid Padding="4">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!-- Avisos (no máximo 2 à vista; o resto em "+n"; informativos fecham sozinhos). -->
-    <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
+    <!-- Avisos (um por vez, com setas para os demais). -->
+    <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0" RecuoAberto="0,2,0,6">
       <InfoBar x:Name="AvisoBloqueio" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"/>
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
     <!-- Passos 1 e 2. -->
-    <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1">
+    <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1" ColumnSpacing="8" Margin="0,0,2,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="420" MinWidth="300"/>
+        <ColumnDefinition Width="380"/>
       </Grid.ColumnDefinitions>
-      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="6" RowDefinitions="*,Auto"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <!-- Cartões de origem e conteúdo com os estilos de painel de Estilos.xaml. -->
-        <StackPanel Padding="16,14,16,20" Spacing="12">
-          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
-            <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Despachos.png"/>
-            <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
-                       AutomationProperties.HeadingLevel="Level1"/>
-            <Border Grid.Column="2" Background="Transparent">
-              <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0"
-                      IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
-                      local:Dicas.Descricao="Fecha o novo despacho sem gravar.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-              </Button>
-            </Border>
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-          </Grid>
+      <!-- A faixa do documento começa 2 DIP abaixo do topo do WebView. Só a superfície externa do painel projeta sombra. -->
+      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="0,2,0,2" RowDefinitions="*,Auto,Auto" Canvas.ZIndex="1">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+          <StackPanel Padding="12,8" Spacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Tag="PmvniCabecalhoModulo">
+              <local:IconeDeModulo Modulo="Despachos"/>
+              <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
+                         AutomationProperties.HeadingLevel="Level1"/>
+              <Border Grid.Column="2" Background="Transparent">
+                <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0"
+                        IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
+                        local:Dicas.Descricao="Fecha o novo despacho sem gravar.">
+                  <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                </Button>
+              </Border>
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+              <local:AreaDeAvisos Grid.Row="2" Grid.ColumnSpan="3" RecuoAberto="0,8,0,0">
+                <InfoBar x:Name="AvisoRecuperado" x:FieldModifier="internal" Severity="Informational"
+                         Title="Rascunho recuperado" IsOpen="False" IsClosable="True"/>
+              </local:AreaDeAvisos>
+            </Grid>
 
-          <Border Style="{StaticResource PmvniPainelCartao}">
-            <StackPanel>
-              <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="1" Style="{StaticResource PmvniNumeroPasso}"/></Border>
-                  <TextBlock Text="Origem" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level2"/>
+            <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Border Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="1" Style="{StaticResource PmvniNumeroPasso}"/></Border>
+                <TextBlock Text="Origem" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level2"/>
+              </StackPanel>
+            </Border>
+            <StackPanel Spacing="8">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Tipo" Style="{StaticResource PmvniPainelRotulo}"/>
+                <ComboBox x:Name="CaixaTipo" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Tipo do despacho"/>
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="Processo" Style="{StaticResource PmvniPainelRotulo}"/>
+                <!-- 2026-12-02: busca do processo por número, ano ou nome (o mesmo filtro do Novo relatório); escolher a sugestão
+                     seleciona o processo na lista abaixo. -->
+                <AutoSuggestBox x:Name="CaixaBuscaProcesso" x:FieldModifier="internal" PlaceholderText="Pesquisar por número ou nome"
+                    AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False" Margin="0,0,0,4"
+                    ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
+                  <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
+                  <AutoSuggestBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:SugestaoProcesso">
+                      <TextBlock TextAlignment="Left" Text="{x:Bind Rotulo}" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                  </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
+                <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Processo"/>
+                <Grid ColumnSpacing="8" Margin="0,4,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoNovoProcesso" x:FieldModifier="internal" Content="Criar processo…" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar um processo novo"
+                          local:Dicas.Titulo="Criar processo…" local:Dicas.Descricao="Cria a pasta de um processo novo (número, ano e requerente) e já o escolhe para o despacho."/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoSemProcesso" x:FieldModifier="internal" Grid.Column="1" Content="Sem processo" HorizontalAlignment="Stretch" AutomationProperties.Name="Despacho sem processo vinculado"
+                          local:Dicas.Titulo="Prosseguir sem processo" local:Dicas.Descricao="Libera o modelo para preencher na folha, sem ligar a um processo; o despacho é gravado em Documentos › Despachos sem processo."/>
+                </Grid>
+              </StackPanel>
+              <Border Style="{StaticResource PmvniPainelSeparador}" Margin="0"/>
+              <!-- Relatório base: os achados na pasta do processo, "Sem relatório" ou um escolhido à mão (.rpmvni de qualquer pasta, ou o
+                   dados.json da análise do kit, importado para um .rpmvni novo antes de usar). -->
+              <StackPanel Spacing="4">
+                <TextBlock Text="Documentos de referência" Style="{StaticResource PmvniPainelCartaoTitulo}"/>
+                <TextBlock Text="Relatório base" Style="{StaticResource PmvniPainelRotulo}"/>
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <ComboBox x:Name="CaixaRelatorio" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Relatório base"/>
+                  <Button x:Name="BotaoEscolherRelatorio" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Escolher o arquivo do relatório"
+                          local:Dicas.Titulo="Escolher arquivo…" local:Dicas.Descricao="Usa um relatório (.rpmvni) de qualquer pasta, ou o dados.json da análise.">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Abrir}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Escolher arquivo…"/></StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="Pasta da etapa" Style="{StaticResource PmvniPainelRotulo}"/>
+                <Grid ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <ComboBox x:Name="CaixaEtapa" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pasta da etapa"/>
+                  <Button x:Name="BotaoNovaPasta" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar pasta nova"
+                          local:Dicas.Titulo="Criar pasta…" local:Dicas.Descricao="Cria uma pasta de etapa nova no processo para guardar este despacho.">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Criar pasta…"/></StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
+              <Border Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" CornerRadius="8" Padding="8">
+                <StackPanel Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}"
+                              VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Text="Como funciona" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
+                  </StackPanel>
+                  <TextBlock Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
+                             Text="O relatório é opcional. Escolha o processo e a pasta da etapa. Clique no texto da folha para editar. No grupo Trecho, escolha se o item aparece no despacho. Para incluir uma exigência, use Despacho › Adicionar exigência. Depois, Gerar e conferir."/>
                 </StackPanel>
               </Border>
-              <StackPanel Style="{StaticResource PmvniPainelCartaoCorpo}">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Tipo" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <ComboBox x:Name="CaixaTipo" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Tipo do despacho"/>
-                </StackPanel>
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Processo" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <!-- 2026-12-02: busca do processo por número, ano ou nome (o mesmo filtro do Novo relatório); escolher a sugestão
-                       seleciona o processo na lista abaixo. -->
-                  <AutoSuggestBox x:Name="CaixaBuscaProcesso" x:FieldModifier="internal" PlaceholderText="Pesquisar por número ou nome"
-                      AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False" Margin="0,0,0,6"
-                      ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
-                    <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
-                    <AutoSuggestBox.ItemTemplate>
-                      <DataTemplate x:DataType="local:SugestaoProcesso">
-                        <TextBlock TextAlignment="Left" Text="{x:Bind Rotulo}" TextWrapping="Wrap"/>
-                      </DataTemplate>
-                    </AutoSuggestBox.ItemTemplate>
-                  </AutoSuggestBox>
-                  <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Processo"/>
-                  <Grid ColumnSpacing="6" Margin="0,6,0,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoNovoProcesso" x:FieldModifier="internal" Content="Criar processo…" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar um processo novo"
-                            local:Dicas.Titulo="Criar processo…" local:Dicas.Descricao="Cria a pasta de um processo novo (número, ano e requerente) e já o escolhe para o despacho."/>
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoSemProcesso" x:FieldModifier="internal" Grid.Column="1" Content="Sem processo" HorizontalAlignment="Stretch" AutomationProperties.Name="Despacho sem processo vinculado"
-                            local:Dicas.Titulo="Prosseguir sem processo" local:Dicas.Descricao="Libera o modelo para preencher na folha, sem ligar a um processo; o despacho é gravado em Documentos › Despachos sem processo."/>
-                  </Grid>
-                </StackPanel>
-                <Border Style="{StaticResource PmvniPainelSeparador}"/>
-                <!-- Relatório base: os achados na pasta do processo, "Sem relatório" ou um escolhido à mão (.rpmvni de qualquer pasta, ou o
-                     dados.json da análise do kit, importado para um .rpmvni novo antes de usar). -->
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Documentos de referência" Style="{StaticResource PmvniPainelCartaoTitulo}"/>
-                  <TextBlock Text="Relatório base" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="11*"/><ColumnDefinition Width="10*"/></Grid.ColumnDefinitions>
-                    <ComboBox x:Name="CaixaRelatorio" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Relatório base"/>
-                    <Button x:Name="BotaoEscolherRelatorio" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch"
-                            AutomationProperties.Name="Escolher o arquivo do relatório"
-                            local:Dicas.Titulo="Escolher arquivo…" local:Dicas.Descricao="Usa um relatório (.rpmvni) de qualquer pasta, ou o dados.json da análise.">
-                      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Abrir}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Escolher arquivo…"/></StackPanel>
-                    </Button>
-                  </Grid>
-                </StackPanel>
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Pasta da etapa" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="11*"/><ColumnDefinition Width="10*"/></Grid.ColumnDefinitions>
-                    <ComboBox x:Name="CaixaEtapa" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pasta da etapa"/>
-                    <Button x:Name="BotaoNovaPasta" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar pasta nova"
-                            local:Dicas.Titulo="Criar pasta…" local:Dicas.Descricao="Cria uma pasta de etapa nova no processo para guardar este despacho.">
-                      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Criar pasta…"/></StackPanel>
-                    </Button>
-                  </Grid>
-                </StackPanel>
-                <Border Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" CornerRadius="8" Padding="12">
-                  <StackPanel Spacing="6">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}"
-                                VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                      <TextBlock Text="Como funciona" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
-                    </StackPanel>
-                    <TextBlock Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
-                               Text="O relatório é opcional. Escolha o processo e a pasta da etapa. Na prévia, clique no cabeçalho, numa exigência ou num parágrafo: a janela dele edita o texto e escolhe se ele aparece no despacho. Exigência nova: Página Inicial › Adicionar exigência. Depois, Gerar e conferir."/>
-                  </StackPanel>
-                </Border>
 
-              </StackPanel>
             </StackPanel>
-          </Border>
+            <!-- 6.2.4: o que falta preencher fica aqui, no painel, e não mais no rodapé (ocupava várias linhas debaixo da folha). -->
+            <Border x:Name="PainelFaltando" x:FieldModifier="internal" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" CornerRadius="8" Padding="8" Visibility="Collapsed">
+              <StackPanel Spacing="4">
+                <TextBlock TextAlignment="Left" Text="Falta preencher" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
+                <TextBlock x:Name="TextoFaltando" x:FieldModifier="internal" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              </StackPanel>
+            </Border>
 
-        </StackPanel>
-      </ScrollViewer>
-        <Border Grid.Row="1" Padding="16,8" Visibility="{Binding Visibility, ElementName=BotaoAutomatico}">                <!-- Correção automática (2026-11-16): só no tipo Correção; a janela mostra e liga o botão. -->
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="1" Padding="12,8" Visibility="{Binding Visibility, ElementName=BotaoAutomatico}">                <!-- Correção automática (2026-11-16): só no tipo Correção; a janela mostra e liga o botão. -->
                 <!-- 2026-12-04: altura automática (mínimo 32) e Grid (Auto,*): no painel estreito o rótulo quebra em duas linhas, e em 32 px
                      fixos a segunda era cortada. -->
                 <Button x:Name="BotaoAutomatico" x:FieldModifier="internal" HorizontalAlignment="Stretch" Height="Auto" Visibility="Collapsed"
@@ -132,143 +141,16 @@
                         local:Dicas.Descricao="Monta o despacho com todos os itens pendentes do relatório (não atende, falta comprovar e informações divergentes) e vai direto para a conferência.">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock Grid.Column="1" Text="Criar automaticamente a partir do relatório" TextWrapping="Wrap" TextAlignment="Left"/></Grid>
                 </Button>
-        </Border></Grid>
+        </Border>
+        <!-- 6.2.5: nos passos de edição os botões do rodapé ficam aqui (PaginaNovoDespacho.AcomodarRodape). -->
+        <Border x:Name="VagaRodapePainel" Grid.Row="2"/>
+      </Grid>
 
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-      <ScrollViewer x:Name="RolagemPrevia" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" HorizontalAlignment="Center">
-          <!-- Instrução para a IA (como o Copilot do Word): modifica o despacho em edição. -->
-          <!-- Pílula de 44 px (32 do botão + 5 + 5 de respiro + 1 + 1 de borda): raio 22, e o botão circular de raio 16 fica concêntrico,
-               com o mesmo respiro de 5 px em cima, embaixo e à direita. -->
-          <Border Width="794" Margin="0,0,0,12" Padding="14,5,5,5" CornerRadius="22" BorderThickness="1"
-                  BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-            <Grid ColumnSpacing="6">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBox x:Name="CaixaInstrucao" x:FieldModifier="internal" Grid.Column="1" BorderThickness="0" Background="Transparent" AcceptsReturn="False"
-                       TextWrapping="Wrap" PlaceholderText="Descreva o que mudar no despacho. Ex.: junte os itens de cotas."
-                       AutomationProperties.Name="Instrução para a IA modificar o despacho"/>
-              <ProgressRing x:Name="AnelInstrucao" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.Name="Aplicando a instrução com IA" AutomationProperties.LiveSetting="Polite" IsActive="False" Width="18" Height="18" Visibility="Collapsed"/>
-              <Button x:Name="BotaoAplicarInstrucao" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniBotaoEnviarComumStyle}"
-                      AutomationProperties.Name="Pedir à IA" local:Dicas.Titulo="Pedir à IA" local:Dicas.Atalho="Enter"
-                      local:Dicas.Descricao="Manda a instrução escrita ao lado para a IA mudar o despacho.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Avancar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-              </Button>
-            </Grid>
-          </Border>
-          <TextBlock Text="Prévia no modelo oficial. Clique num grupo (cabeçalho, exigência, parágrafo) para editá-lo. As páginas finais são conferidas no PDF."
-                     Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" Width="794" Margin="0,0,0,8"/>
-          <StackPanel x:Name="Folhas" x:FieldModifier="internal" Spacing="16" AutomationProperties.Name="Prévia do despacho"/>
-        </StackPanel>
-      </ScrollViewer>
-        <!-- Janela flutuante do grupo (2026-12-06, o mesmo desenho da janela dos relatórios, PaginaRelatorios.xaml): abre ao clicar num
-             grupo da folha e pode ser arrastada pelo cabeçalho. Cabeçalho (tipo e título, Desfazer, Refazer, Fechar), faixa (situação do
-             item no relatório, Mover acima/abaixo e "No despacho"), corpo com as caixas (montadas em PaginaNovoDespacho.Grupos.cs) e rodapé
-             (estado das edições, Restaurar original e Concluir). Também abre vazia para escrever uma exigência nova. -->
-        <Canvas x:Name="CamadaJanelaGrupo" x:FieldModifier="internal" Canvas.ZIndex="5">
-          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Width="560" Visibility="Collapsed"
-                Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                BorderThickness="1" CornerRadius="8" Translation="0,0,32" AutomationProperties.Name="Edição do grupo do despacho">
-            <Grid.Shadow>
-              <ThemeShadow/>
-            </Grid.Shadow>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
 
-            <!-- Cabeçalho: arrastar move a janela. -->
-            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="20,14,12,8" ColumnSpacing="4" Background="Transparent">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <StackPanel>
-                <TextBlock x:Name="GrupoTipo" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                <TextBlock TextAlignment="Left" x:Name="GrupoTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"
-                           MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2"/>
-              </StackPanel>
-              <Button x:Name="GrupoDesfazer" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Desfazer"
-                      local:Dicas.Descricao="Desfaz a última alteração do despacho.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Desfazer}" Style="{StaticResource PmvniIconeAcao}"/>
-              </Button>
-              <Button x:Name="GrupoRefazer" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Refazer"
-                      local:Dicas.Descricao="Refaz a última alteração desfeita.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Refazer}" Style="{StaticResource PmvniIconeAcao}"/>
-              </Button>
-              <Button x:Name="GrupoFechar" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniJanelaBotaoIcone}"
-                      AutomationProperties.Name="Fechar a janela do grupo" local:Dicas.Descricao="Fecha esta janela (também Esc). Edições não aplicadas são perguntadas antes.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" Style="{StaticResource PmvniIconeAcao}"/>
-              </Button>
-            </Grid>
-
-            <!-- Faixa: a situação do item no relatório (exigência), Mover acima/abaixo (exigência) e o grupo inteiro no despacho. -->
-            <Grid x:Name="GrupoFaixa" x:FieldModifier="internal" Grid.Row="1" Padding="20,0,20,14" ColumnSpacing="12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <local:PainelQuebra Espaco="12" EspacoLinhas="6" CentrarNaLinha="True" VerticalAlignment="Bottom">
-                <StackPanel x:Name="GrupoBlocoSituacao" x:FieldModifier="internal" Spacing="6" Visibility="Collapsed">
-                  <TextBlock Text="Situação no relatório" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <local:EtiquetaSituacao x:Name="GrupoSituacao" x:FieldModifier="internal" IsTabStop="False" AutomationProperties.Name="Situação do item no relatório"/>
-                </StackPanel>
-                <StackPanel x:Name="GrupoBlocoMover" x:FieldModifier="internal" Spacing="6" Visibility="Collapsed">
-                  <TextBlock Text="Posição" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button x:Name="GrupoAcima" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Mover a exigência acima"
-                            local:Dicas.Descricao="Sobe esta exigência uma posição no despacho.">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" Style="{StaticResource PmvniIconeAcao}"/>
-                    </Button>
-                    <Button x:Name="GrupoAbaixo" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Mover a exigência abaixo"
-                            local:Dicas.Descricao="Desce esta exigência uma posição no despacho.">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" Style="{StaticResource PmvniIconeAcao}"/>
-                    </Button>
-                  </StackPanel>
-                </StackPanel>
-              </local:PainelQuebra>
-              <ToggleSwitch x:Name="GrupoNoDespacho" x:FieldModifier="internal" Grid.Column="1" Header="No despacho" OnContent="Aparece" OffContent="Fora"
-                            VerticalAlignment="Bottom" MinWidth="0" AutomationProperties.Name="O grupo inteiro aparece no despacho"
-                            local:Dicas.Descricao="Desligado, o grupo inteiro sai do despacho (o DOCX e o PDF); pode voltar a qualquer momento."/>
-            </Grid>
-
-            <!-- Corpo: as caixas do grupo (LinhaDeCampo para uma linha, o editor de texto completo para o texto do despacho). -->
-            <ScrollViewer x:Name="GrupoRolagem" x:FieldModifier="internal" Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
-              <StackPanel x:Name="GrupoCampos" x:FieldModifier="internal" Padding="20,14,20,16" Spacing="8"/>
-            </ScrollViewer>
-
-            <!-- Rodapé: estado das edições, Restaurar original e Concluir (aplica o que falta e fecha). -->
-            <Grid x:Name="GrupoRodape" x:FieldModifier="internal" Grid.Row="3" Padding="20,12,20,12" ColumnSpacing="8" RowSpacing="8">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <Grid ColumnSpacing="6" VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <FontIcon x:Name="GrupoEstadoIcone" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Marca}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
-                <TextBlock Grid.Column="1" x:Name="GrupoEstado" x:FieldModifier="internal" Text="Sem edições pendentes" Style="{StaticResource PmvniSecondaryTextStyle}"
-                           TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-              </Grid>
-              <local:PainelQuebra x:Name="GrupoRodapeBotoes" x:FieldModifier="internal" Grid.Column="1" Espaco="8" EspacoLinhas="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="GrupoRestaurar" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Restaurar original"
-                        AutomationProperties.Name="Restaurar original" local:Dicas.Descricao="Desfaz as edições deste grupo e volta ao texto original."/>
-                <Button x:Name="GrupoConcluir" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Marca}" Content="Concluir"
-                        Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Concluir e fechar a janela"
-                        local:Dicas.Descricao="Aplica as edições desta janela ao despacho e fecha."/>
-              </local:PainelQuebra>
-            </Grid>
-          </Grid>
-        </Canvas>
       </Grid>
     </Grid>
 
@@ -278,10 +160,11 @@
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
-      <StackPanel Grid.Row="0" Padding="20,12,20,6" Spacing="8">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
+      <StackPanel Grid.Row="0" Padding="2,2,2,0" Spacing="8">
+        <Grid x:Name="TopoConferencia" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock x:Name="TextoTituloConferencia" MaxLines="1" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock Text="Confira as páginas do PDF antes de gravar o despacho."/>
           <Border x:Name="SeloConferencia" x:FieldModifier="internal" Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="3" Style="{StaticResource PmvniNumeroPasso}"/></Border>
-          <TextBlock Grid.Column="1" x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
         </Grid>
         <InfoBar x:Name="AvisoErros" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O despacho gerado não passou na validação"/>
         <InfoBar x:Name="AvisoSemPdf" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O PDF não foi gerado: o despacho não será gravado"/>
@@ -293,34 +176,35 @@
         </StackPanel>
       </StackPanel>
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="ListaPaginas" x:FieldModifier="internal" Padding="24" Spacing="18" HorizontalAlignment="Center"/>
+        <StackPanel x:Name="ListaPaginas" x:FieldModifier="internal" Padding="22" Spacing="16" HorizontalAlignment="Center"/>
       </ScrollViewer>
     </Grid>
 
     <!-- Espera (gerar, gravar): Cancelar interrompe a geração e apaga a pasta de trabalho. -->
     <Grid x:Name="Espera" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Padding="24"
-                  Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" CornerRadius="8">
-        <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32"/>
-        <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoInterromper" x:FieldModifier="internal" Content="Cancelar geração" HorizontalAlignment="Center"
-                local:Dicas.Descricao="Interrompe a geração e apaga a pasta de trabalho."/>
-      </StackPanel>
+      <ContentControl x:Name="JanelaProgresso" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaProgresso}">
+        <StackPanel Spacing="16">
+          <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoInterromper" x:FieldModifier="internal" Content="Cancelar geração" HorizontalAlignment="Center"
+                  local:Dicas.Descricao="Interrompe a geração e apaga a pasta de trabalho."/>
+        </StackPanel>
+      </ContentControl>
     </Grid>
 
     <!-- Rodapé: requisitos da etapa e ações na ordem de tabulação. -->
-    <Grid Grid.Row="2" Padding="20,8,20,12" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Border x:Name="VagaRodapePagina" Grid.Row="2">
+    <Grid x:Name="Rodape" Padding="2,8,2,2" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="PainelFaltando" x:FieldModifier="internal" Grid.Column="0" Spacing="2" VerticalAlignment="Center" Visibility="Collapsed">
-        <TextBlock TextAlignment="Left" Text="Falta preencher:" Style="{StaticResource PmvniTextoErroStyle}"/>
-        <TextBlock x:Name="TextoFaltando" x:FieldModifier="internal" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" AutomationProperties.LiveSetting="Polite"/>
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+      <!-- Só quando o painel lateral não está à vista (conferência): uma linha. -->
+      <TextBlock x:Name="TextoFaltandoRodape" x:FieldModifier="internal" Grid.Column="0" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" VerticalAlignment="Center"
+                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+      <Grid x:Name="AcoesRodape" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto" VerticalAlignment="Bottom">
         <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoGerar}">
-          <Button x:Name="BotaoGerar" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
+          <Button x:Name="BotaoGerar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
                   AutomationProperties.Name="Gerar e conferir"
                   local:Dicas.Descricao="Gera o documento Word e o PDF do despacho e mostra as páginas para conferir.">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -334,15 +218,17 @@
                   local:Brilho.Ativo="False" IsEnabled="False" Visibility="Collapsed"
                   local:Dicas.Descricao="Grava o despacho conferido na pasta da etapa do processo."/>
         </Border>
-        <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoVoltar}">
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoVoltar" x:FieldModifier="internal" Content="Voltar e editar" Visibility="Collapsed"
+        <!-- O intervalo central permanece com 8 DIP quando Voltar não faz parte desta etapa. -->
+        <Border Grid.Column="1" Background="Transparent" MinWidth="8">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoVoltar" Margin="8,0" x:FieldModifier="internal" Content="Voltar e editar" Visibility="Collapsed"
                   local:Dicas.Descricao="Volta para a edição do despacho, antes de gravar."/>
         </Border>
-        <Border Background="Transparent">
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelar" x:FieldModifier="internal" Content="Cancelar"
+        <Border Grid.Column="2" Background="Transparent">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Content="Cancelar"
                   local:Dicas.Descricao="Fecha o novo despacho sem gravar nada."/>
         </Border>
-      </StackPanel>
+      </Grid>
     </Grid>
+    </Border>
   </Grid>
 </UserControl>

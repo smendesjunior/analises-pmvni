@@ -83,6 +83,47 @@ public class LinhaDeAssinaturaTestes
         Assert.DoesNotContain(textos, t => t.Contains("[Data]", StringComparison.Ordinal) || t.Contains("[Responsável]", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [MemberData(nameof(Tipos))]
+    public void pdf_com_titular_visivel_omite_so_o_nome_repetido_e_preserva_o_docx(TipoDespacho tipo)
+    {
+        var (final, modelo) = Cena(Ambiente.ExigirKit(), tipo);
+        using var pasta = Ambiente.PastaDeTeste("nome-na-assinatura");
+        byte[]? fonte = null;
+        var conv = new ConversorFalso(c => { fonte = File.ReadAllBytes(c); return new ResultadoConversao(null, "teste", null); });
+
+        static string[] Textos(byte[] bytes)
+        {
+            var w = PreenchimentoDocx.W;
+            return PreenchimentoDocx.LerDocumento(bytes).Root!.Element(w + "body")!.Elements(w + "p")
+                .Select(p => PreenchimentoDocx.Texto(p).Trim()).ToArray();
+        }
+
+        var semCertificado = EmissaoDespacho.Preparar(final, modelo, Path.Combine(pasta.Caminho, "original"), conv, CancellationToken.None);
+        Assert.Empty(semCertificado.Erros);
+        var original = Textos(semCertificado.Docx);
+        var linha = Array.FindLastIndex(original, t => t.Length >= 10 && t.All(c => c == '_'));
+        var nome = original.Skip(linha + 1).First(t => t.Length > 0);
+        Assert.Equal(original, Textos(fonte!));
+
+        var outro = EmissaoDespacho.Preparar(final, modelo, Path.Combine(pasta.Caminho, "outro"), conv,
+            new AssinadorDeTeste("Outro Titular"), CancellationToken.None);
+        Assert.Empty(outro.Erros);
+        Assert.Equal(original, Textos(fonte!));
+
+        var repetido = EmissaoDespacho.Preparar(final, modelo, Path.Combine(pasta.Caminho, "assinado"), conv,
+            new AssinadorDeTeste(nome.ToLowerInvariant() + ":00000000000"), CancellationToken.None);
+        Assert.Empty(repetido.Erros);
+        Assert.Equal(original, Textos(repetido.Docx));
+        Assert.Equal(original.Where((_, i) => i != Array.IndexOf(original, nome, linha + 1)), Textos(fonte!));
+    }
+
+    private sealed class AssinadorDeTeste(string titular) : IAssinadorPdf
+    {
+        public string TitularVisivel => titular;
+        public PdfAssinado Assinar(byte[] pdf, byte[] docx, CancellationToken ct) => throw new InvalidOperationException();
+    }
+
     /// <summary>Os cinco tipos convertidos pelo LibreOffice real e assinados: a linha é achada no PDF e a assinatura fica na página do fecho.</summary>
     [FatoComLibreOffice]
     public void os_cinco_tipos_sao_assinados_no_pdf_do_libreoffice()

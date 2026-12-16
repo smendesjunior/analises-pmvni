@@ -43,9 +43,10 @@ public class CapaEditavelTestes
         Assert.Equal("Quadro 2 — cor", TabelasRevisao.NomeDoCampo("quadros/1/cor"));
         Assert.Equal("Requerente", TabelasRevisao.NomeDoCampo("requerente"));
         // As orientações da janela da capa (7-capa.png).
-        Assert.Equal("Número e ano do processo, no formato 00000/0000.", OrientacaoDosCampos.Para("processo", Capa));
-        Assert.StartsWith("Escolha a cor no menu", OrientacaoDosCampos.DaCapa("quadro"));
-        Assert.StartsWith("Escolha no menu a prancha", OrientacaoDosCampos.Para("prancha", "fig_01"));
+        Assert.Equal("Informar o número e o ano do processo no formato 00000/0000.", OrientacaoDosCampos.Para("processo", Capa));
+        // A situação agora tem dois botões próprios. A orientação sob o título é só para o texto.
+        Assert.Equal("Escrever o título em maiúsculas.", OrientacaoDosCampos.DaCapa("quadro"));
+        Assert.StartsWith("Escolher a prancha de origem da figura", OrientacaoDosCampos.Para("prancha", "fig_01"));
     }
 
     [Theory]
@@ -72,6 +73,41 @@ public class CapaEditavelTestes
         Assert.Equal(texto, TabelasRevisao.TextoEfetivo(lido, Capa, campo));
         s.Desfazer();
         Assert.True(JsonNode.DeepEquals(antes, CapaGerada(s.Projeto)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t\r\n ")]
+    public void apagar_o_apoio_do_quadro_preserva_o_vazio_ao_refazer_e_reabrir(string entrada)
+    {
+        const string campo = "quadros/1/apoio";
+        var c = Importar();
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        var original = TabelasRevisao.TextoOriginal(s.Projeto, Capa, campo);
+        Assert.False(string.IsNullOrEmpty(original));
+        s.Aplicar(new DefinirCampo(Capa, campo, entrada));
+        Assert.Equal("", TabelasRevisao.TextoEfetivo(s.Projeto, Capa, campo));
+        s.Desfazer();
+        Assert.Equal(original, TabelasRevisao.TextoEfetivo(s.Projeto, Capa, campo));
+        s.Refazer();
+        var reaberto = ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto));
+        Assert.Equal(original, TabelasRevisao.TextoOriginal(reaberto, Capa, campo));
+        Assert.Equal("", TabelasRevisao.TextoEfetivo(reaberto, Capa, campo));
+        Assert.Equal("", TabelasRevisao.No(CapaGerada(reaberto), campo)!.GetValue<string>());
+        using var pasta = Ambiente.PastaDeTeste("capa-apoio");
+        c.ExtrairAssets(pasta);
+        Assert.DoesNotContain(original, Renderizar(reaberto, pasta).Html);
+    }
+
+    [Theory]
+    [InlineData("quadros/1/titulo")]
+    [InlineData("quadros/1/destaque")]
+    [InlineData("quadros/1/cor")]
+    [InlineData("processo")]
+    public void campos_obrigatorios_da_capa_seguem_recusando_texto_vazio(string campo)
+    {
+        var s = Sessao();
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(Capa, campo, "  ")));
     }
 
     [Theory]

@@ -48,6 +48,19 @@ public sealed class FormularioProcessoTestes : IDisposable
     }
 
     [Fact]
+    public void Marcador_preserva_a_marca_da_linha_quando_a_coluna_mistura_sim_e_x()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var col = p.Colunas.Single(c => c.Titulo == "Coluna1");
+        var antes = new ValorNovo(Texto: "sim");
+        var marca = FormularioProcesso.MarcaDe(p, col, antes.Texto);
+        var marcado = FormularioProcesso.ValorDoMarcador(true, marca);
+        Assert.Empty(FormularioProcesso.Mudancas([(col, antes, marcado)], false, p.Coluna(ChaveColuna.Atualizacao), true, Hoje));
+        Assert.True(FormularioProcesso.ValorDoMarcador(false, marca).EhVazio);
+        Assert.Equal("x", FormularioProcesso.MarcaDe(p, col, ""));
+    }
+
+    [Fact]
     public void Marcador_marca_desmarca_grava_e_rele()
     {
         var p = LeitorPlanilha.Ler(arquivo);
@@ -67,6 +80,15 @@ public sealed class FormularioProcessoTestes : IDisposable
     }
 
     // ---------- menus ----------
+
+    [Fact]
+    public void Processo_em_lista_ou_em_celula_numerica_valida_o_numero_selecionado()
+    {
+        var menu = FormularioProcesso.Menu(["00123/ 2026"], null);
+        Assert.Equal("00123/2026", FormularioProcesso.NumeroDoProcesso(FormularioProcesso.ValorDoMenu(menu[1])));
+        Assert.Empty(FormularioProcesso.NumeroDoProcesso(FormularioProcesso.ValorDoMenu(menu[0])));
+        Assert.Equal("123", FormularioProcesso.NumeroDoProcesso(new ValorNovo(Numero: 123)));
+    }
 
     [Fact]
     public void Menu_tem_em_branco_as_opcoes_e_o_valor_fora_da_lista()
@@ -196,6 +218,35 @@ public sealed class FormularioProcessoTestes : IDisposable
     }
 
     // ---------- mudanças ----------
+
+    [Fact]
+    public void Campos_intactos_mantem_texto_e_tipo_ao_editar_outro_campo()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var numero = p.Coluna(ChaveColuna.Numero)!;
+        var inscricao = FormularioProcesso.ColunaDeInscricaoNova(p)!;
+        var local = p.Coluna(ChaveColuna.Local)!;
+        var obs = p.Coluna(ChaveColuna.Observacao)!;
+        var valores = FormularioProcesso.Mudancas([
+            (numero, new ValorNovo(Texto: "001"), FormularioProcesso.ValorDaCaixa(numero, new ValorNovo(Texto: "001"), "001", "001")),
+            (inscricao, new ValorNovo(Texto: "01011180077001"), FormularioProcesso.ValorDaCaixa(inscricao, new ValorNovo(Texto: "01011180077001"), "01011180077001", "01011180077001")),
+            (local, new ValorNovo(Texto: "Rua\nCasa"), FormularioProcesso.ValorDaCaixa(local, new ValorNovo(Texto: "Rua\nCasa"), "Rua\rCasa", "Rua\rCasa")),
+            (obs, ValorNovo.Vazio, FormularioProcesso.ValorDaCaixa(obs, ValorNovo.Vazio, "", "mudou"))
+        ], novo: false);
+        Assert.Equal([obs.Indice], valores.Keys);
+        Assert.Equal("MUDOU", valores[obs.Indice].Texto);
+        Assert.Equal(new ValorNovo(Numero: 2), FormularioProcesso.ValorDaCaixa(numero, ValorNovo.Vazio, "", "2"));
+        Assert.Equal("01.01.118.0077.001", FormularioProcesso.ValorDaCaixa(inscricao, ValorNovo.Vazio, "", "01011180077001").Texto);
+    }
+
+    [Theory]
+    [InlineData(ChaveColuna.Processo, "00123", "00123")]
+    [InlineData(ChaveColuna.Inscricao, "01011180077001", "01.01.118.0077.001")]
+    public void Identificadores_novos_preservam_zeros_mesmo_em_coluna_numerica(ChaveColuna chave, string texto, string esperado)
+    {
+        var c = new Coluna { Indice = 0, Titulo = chave.ToString(), Chave = chave, Tipo = TipoColuna.Numero };
+        Assert.Equal(new ValorNovo(Texto: esperado), FormularioProcesso.ValorDaCaixa(c, ValorNovo.Vazio, "", texto));
+    }
 
     [Fact]
     public void Sem_mudanca_nada_a_gravar_e_atualizacao_nao_muda()

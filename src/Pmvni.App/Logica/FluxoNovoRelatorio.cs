@@ -10,6 +10,28 @@ public sealed record DadosNovoProcesso(string Numero, int Ano, string Requerente
     public DadosNovoProcesso(int numero, int ano, string requerente) : this(numero.ToString(CultureInfo.InvariantCulture), ano, requerente) { }
 }
 
+/// <summary>O formulário guarda o texto por pasta. Só uma edição pendente substitui o pedido de uma execução na retomada.</summary>
+internal sealed class PedidosDoFormulario
+{
+    readonly Dictionary<string, (string Texto, bool Editado)> pedidos = new(StringComparer.OrdinalIgnoreCase);
+
+    public string Texto(string? pasta, string padrao) => pedidos.TryGetValue(pasta ?? "", out var r) ? r.Texto : padrao;
+
+    public void Editar(string? pasta, string texto) => pedidos[pasta ?? ""] = (texto, true);
+
+    public void Selecionar(string? anterior, string? proxima)
+    {
+        if (anterior is null && proxima is not null && pedidos.Remove("", out var inicial)) pedidos[proxima] = inicial;
+    }
+
+    public string? ParaRetomar(string pasta) => pedidos.TryGetValue(pasta, out var r) && r.Editado ? r.Texto : null;
+
+    public void Enviado(string pasta, string? texto)
+    {
+        if (pedidos.TryGetValue(pasta, out var r) && r.Texto == texto) pedidos[pasta] = (r.Texto, false);
+    }
+}
+
 /// <summary>Em que pé está uma etapa da análise na vista da execução.</summary>
 public enum EstadoEtapa { Feita, Agora, Pendente, Erro }
 
@@ -24,14 +46,13 @@ public static class FluxoNovoRelatorio
     public const string DicaPedido = "Ex.: Analise a reapresentação do projeto e confira as pendências do despacho anterior.";
 
     // Confirmações e avisos da vista da execução e do fechamento (desenho §12.5–§12.7).
-    public const string CancelarChatGptTitulo = "Cancelar a análise com o ChatGPT?";
-    public const string CancelarChatGptTexto = "O Codex será encerrado; o que ele já gravou na pasta do processo fica como está.";
-    public const string CancelarClaudeTitulo = "Cancelar a análise com o Claude?";
-    public const string CancelarClaudeTexto = "O kit guarda o que já foi feito; Continuar a análise retoma de onde parou.";
+    public static string CancelarTitulo(Provedor p) => $"Cancelar a análise com o {Provedores.Nome(p)}?";
+    public static string CancelarTexto(Provedor p) => p == Provedor.ChatGpt
+        ? "O Codex será encerrado. Os arquivos já gravados na pasta do processo serão mantidos."
+        : "O kit guarda o progresso da análise. Use Retomar análise para continuar de onde parou.";
     public const string CancelarAnalise = "Cancelar análise";
     public const string Voltar = "Voltar";
     public const string RetomarTitulo = "Retomar a análise?";
-    public const string PedidoContinuar = "Continue a análise deste processo de onde ela parou: aproveite os arquivos de trabalho já gravados na pasta .pmvni-ai e não refaça o que já foi feito.";
     public const string FecharTitulo = "Pausar a análise e fechar?";
     public const string FecharSim = "Pausar e fechar";
     public const string FecharNao = "Continuar";
@@ -217,7 +238,7 @@ public static class FluxoNovoRelatorio
     /// <summary>O <c>execucao.json</c> do registro não tem a hora de início: sem ela não há como saber se o resultado do kit é desta análise.</summary>
     public static string TextoSemInicio(Processo p, string registro, Provedor ia = Provedor.Claude) =>
         $"O registro da análise com o {Provedores.Nome(ia)} de {Identificacao(p)} não tem a hora de início (execucao.json em {registro}); o editor não a acompanha nem importa "
-        + "o resultado sem ela. Quando o kit terminar, importe pelo módulo Processos › Importar análise da IA.";
+        + "o resultado sem ela. Quando o kit terminar, importe pelo módulo Processos › Importar análise do processo.";
 
     /// <summary>A importação do relatório que o kit declarou não aconteceu (falhou ou foi cancelada): "Importar relatório" tenta de novo.</summary>
     public static string TextoNaoImportado(Provedor p, Processo pr) =>

@@ -74,6 +74,44 @@ public class EsquadriasTestes
     }
 
     [Fact]
+    public void esquadria_em_milimetros_preserva_a_medida_usada_na_area()
+    {
+        var nova = Esquadrias.Nova(A, "J2", "Janela", "805 × 2000 mm");
+        Assert.Equal("0,805 × 2,00 m", nova.Medidas);
+        Assert.Equal("1,61 m²", nova.Area);
+        var s = Quarto();
+        s.Aplicar(Esquadrias.Recalcular(s.Projeto, A, [nova], "Acrescentar janela"));
+        Assert.Equal(3.41m, Esquadrias.Calcular(s.Projeto, A)!.Total);
+        Assert.Equal("1,61 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "vaos/1/area"));
+    }
+
+    [Fact]
+    public void minimo_com_divisor_zero_nao_reaproveita_o_resultado_escrito()
+    {
+        const string conta = "12,00 ÷ 0 = 2,00 m²";
+        Assert.Null(Esquadrias.LerMinimo([conta]).Minimo);
+        var s = Quarto();
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "minimo/0/texto", conta).Comando);
+        Assert.Equal("PENDENTE", TabelasRevisao.SituacaoEfetiva(s.Projeto, A));
+        Assert.Contains("Falta comprovar o mínimo", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/comparacao"));
+    }
+
+    [Fact]
+    public void tirar_a_ultima_esquadria_da_soma_limpa_a_conta_e_o_resultado_anterior()
+    {
+        var s = Quarto();
+        var antes = ProjetoJson.Escrever(s.Projeto);
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "vaos/0/tipo", "Janela (fora da soma)").Comando);
+        Assert.Equal("—", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/total"));
+        Assert.DoesNotContain("J1", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/conta"));
+        Assert.DoesNotContain("2,00", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/comparacao"));
+        Assert.Equal("PENDENTE", TabelasRevisao.SituacaoEfetiva(s.Projeto, A));
+        Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
+        s.Desfazer();
+        Assert.Equal(antes, ProjetoJson.Escrever(s.Projeto));
+    }
+
+    [Fact]
     public void conta_do_ambiente_com_os_textos_gravados_e_com_os_que_estao_sendo_digitados()
     {
         var s = Quarto();
@@ -236,9 +274,8 @@ public class EsquadriasTestes
         Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new AcrescentarVao(A, " ", "0,80 × 2,10 m", "Porta", "1,68 m²")));
         Assert.False(s.PodeDesfazer);
         Assert.True(TabelasRevisao.EhChaveDeAcrescimo("ambientes/01/vaos/2"));
-        Assert.True(TabelasRevisao.EhChaveDeAcrescimo("chamadas/07"));
         Assert.True(TabelasRevisao.EhChaveDeAcrescimo("ambientes/13"));   // ambiente inteiro acrescentado (2026-11-16)
-        foreach (var k in new[] { "indices/07", "ambientes/01/minimo/2", "ambientes/01/vaos/x", "ambientes/01/vaos/1/tipo", "x", "chamadas/7" })
+        foreach (var k in new[] { "indices/07", "ambientes/01/minimo/2", "ambientes/01/vaos/x", "ambientes/01/vaos/1/tipo", "x", "chamadas/7", "chamadas/07" })
             Assert.False(TabelasRevisao.EhChaveDeAcrescimo(k), k);
         Assert.Throws<System.Text.Json.JsonException>(() => ProjetoJson.Ler(System.Text.Encoding.UTF8.GetBytes(
             "{\"versao_esquema\":\"1\",\"itens\":[],\"documento\":{},\"acrescimos\":{\"indices/09\":{}}}")));

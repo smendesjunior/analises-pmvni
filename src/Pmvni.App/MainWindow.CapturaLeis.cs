@@ -1,0 +1,140 @@
+using System.Text.RegularExpressions;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Pmvni.Composicao.Web;
+using Pmvni.Legislacao;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    // --captura com PMVNI_CAPTURA_APENAS=leis. O perfil abaixo da captura contém cópias para o teste.
+    async Task ConferirNavegacaoLeisAsync(string pasta)
+    {
+        var perfil = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente);
+        if (string.IsNullOrWhiteSpace(perfil) ||
+            !PastaDados.Itinerante.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !Directory.Exists(Path.Combine(PastaDados.Itinerante, "legislacao")))
+            throw new InvalidOperationException("O teste de leis requer um acervo isolado dentro da pasta de captura.");
+
+        var log = Path.Combine(pasta, "leis.txt");
+        void Conferir(bool ok, string etapa)
+        {
+            if (!ok || ultimoErroInesperado != default || P.AvisoErro.IsOpen ||
+                P.AvisoMensagem is { IsOpen: true, Severity: InfoBarSeverity.Error })
+                throw new InvalidOperationException($"{etapa} — {P.AvisoErro.Message} {P.AvisoMensagem.Message}");
+            File.AppendAllText(log, etapa + Environment.NewLine);
+        }
+        async Task Aguardar(Func<bool> pronto, string etapa)
+        {
+            var limite = Environment.TickCount64 + 15000;
+            do
+            {
+                await Task.Delay(50);
+                if (pronto()) { Conferir(true, etapa); return; }
+            } while (Environment.TickCount64 < limite);
+            Conferir(false, etapa);
+        }
+
+        await MudarModuloAsync(Modulo.Legislacao);
+        await NaFilaAsync(() => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(70));
+        var indice = await legislacao.IndiceAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await lendoEmentas.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Yield();
+        var ids = await Task.Run(() => legislacao.Acervo.Listar()
+            .Where(a => a.TemTexto && a.Paginas > 0)
+            .OrderByDescending(a => a.Paginas > 1).ThenBy(a => a.Paginas)
+            .Where(a => legislacao.Acervo.TextoPorPagina(a.Id) is { } texto &&
+                LeituraPadronizada.Estruturar(texto).Any(b => b.Tipo == TipoBlocoLei.Artigo))
+            .Select(a => a.Id).Take(2).ToArray());
+        Conferir(ids.Length == 2, "Duas leis com artigos no perfil do teste");
+        MostrarAbaDaLegislacao(P.AbaLeis);
+
+        async Task ConferirLei(string id)
+        {
+            await Aguardar(() => figurasLeitura is null && documentoLei is { IsLoaded: true } && topicosLei.Count > 0,
+                "Leitura e tópicos prontos");
+            Raiz.UpdateLayout();
+            Conferir(leiAberta?.Id == id && navegacaoLeis.Documento is not null && NaLeituraPadronizada &&
+                P.ListaLeis.SelectedItem is Grid selecionado && Equals(selecionado.Tag, id) &&
+                topicosNoCartao?.Parent == selecionado && topicosNoCartao.Children.Count == topicosLei.Count &&
+                !selecaoNaLei && !IntervalosDaLei().Any(), "Um único cartão selecionado, com tópicos e sem seleção herdada");
+        }
+
+        Conferir(await AbrirLeiAsync(ids[0]).WaitAsync(TimeSpan.FromSeconds(60)), "Abrir a primeira lei");
+        await ConferirLei(ids[0]);
+        var cartoes = P.ListaLeis.Items.OfType<Grid>().ToArray();
+        async Task ConferirEventoDeLeituraAsync(string controle)
+        {
+            var id = leiAberta!.Id;
+            var pagina = paginaLei;
+            for (int n = 0; n < 3; ++n)
+                AvisarErroInesperado(new System.Runtime.InteropServices.COMException("", unchecked((int)0x8000FFFF)));
+            await Aguardar(() => !verificandoLeitura && leiAberta?.Id == id && paginaLei == pagina,
+                "Avisos nativos preservam a lei e a página com foco em " + controle);
+        }
+        var anterior = documentoLei!;
+        var trecho = topicosLei.First(t => t.Bloco.Tipo == TipoBlocoLei.Artigo).Alvo;
+        await FocusManager.TryFocusAsync(anterior, FocusState.Keyboard);
+        anterior.Select(trecho.Posicao(0), trecho.Posicao(Math.Min(6, trecho.Texto.Length)));
+        await Aguardar(() => selecaoNaLei && SelecaoPadronizada().Texto.Length > 0, "Selecionar texto na primeira lei");
+        await ConferirEventoDeLeituraAsync("texto");
+        Conferir(SelecaoPadronizada().Texto.Length > 0, "Preservar a seleção durante o aviso nativo");
+
+        // Aguarde com a fila ocupada para reproduzir dois cliques rápidos e um comando da página anterior.
+        var liberar = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var espera = NaFilaAsync(() => liberar.Task);
+        var superado = AbrirLeiAsync(ids[0]);
+        var desejado = AbrirLeiAsync(ids[1]);
+        var atrasado = IrPaginaLegislacaoAsync(2);
+        liberar.SetResult(true);
+        await Task.WhenAll(espera, superado, desejado, atrasado).WaitAsync(TimeSpan.FromSeconds(65));
+        Conferir(!superado.Result && desejado.Result && paginaLei == 1 && documentoLei != anterior,
+            "Abrir a última lei solicitada e ignorar a página do PDF anterior");
+        await ConferirLei(ids[1]);
+        Conferir(cartoes.SequenceEqual(P.ListaLeis.Items.OfType<Grid>()), "Trocar leis preserva os cartões da lista");
+
+        P.ListaLeis.ScrollIntoView(P.ListaLeis.SelectedItem);
+        var numero = topicosLei.FindIndex(t => t.Bloco.Tipo == TipoBlocoLei.Artigo);
+        var botao = (Button)topicosNoCartao!.Children[numero];
+        await Aguardar(() => botao.IsLoaded, "Botão do artigo disponível");
+        Conferir(botao.Focus(FocusState.Keyboard), "Focar o artigo no sumário");
+        await ConferirEventoDeLeituraAsync("botão do artigo");
+        new ButtonAutomationPeer(botao).Invoke();
+        await Aguardar(() => trechoAtivo == topicosLei[numero].Alvo && paginaLei == trechoAtivo.Bloco.Pagina, "Ir ao artigo pelo botão");
+        Conferir(await AbrirLeiAsync(ids[0]).WaitAsync(TimeSpan.FromSeconds(60)), "Voltar à primeira lei com foco no botão anterior");
+        await ConferirLei(ids[0]);
+        var termo = topicosLei.Where(t => t.Bloco.Tipo == TipoBlocoLei.Artigo)
+            .SelectMany(t => Regex.Matches(t.Bloco.Texto, @"\p{L}{5,}").Select(m => m.Value))
+            .First(t => indice.LeisComTexto(t).Contains(ids[0]));
+        await ProcurarNaVezAsync(termo, 0);
+        Conferir(ocorrenciasLeitor.Count > 0 && trechoAtivo is not null, "Localizar na leitura uma palavra indexada");
+        await CapturaXaml.CapturarXamlAsync(P, Path.Combine(pasta, "leis.png"));
+        await IrPaginaLegislacaoAsync(2).WaitAsync(TimeSpan.FromSeconds(35));
+        Conferir(!NaLeituraPadronizada && paginaLei == 2, "Ir à página 2 do PDF original");
+        await ExecutarComandoAsync(ComandosApp.LegislacaoPaginaAnterior).WaitAsync(TimeSpan.FromSeconds(35));
+        Conferir(paginaLei == 1, "Voltar à primeira página do PDF");
+        P.ModoLeitura.SelectedItem = P.ModoPadronizado;
+        await Aguardar(() => NaLeituraPadronizada && topicosLei.Count > 0, "Voltar à leitura com o sumário");
+        if (anexosDoModulo.Any(a => !a.TemTexto))
+        {
+            await Aguardar(() => !legislacao.PreparandoOcr, "Pesquisa das páginas digitalizadas concluída");
+            var ocr = indice.Pesquisar("Artigo 1").Resultados.First(r => r.Ocr);
+            Conferir(await AbrirResultadoAsync(ocr, "Artigo 1") && !NaLeituraPadronizada &&
+                leiAberta?.Id == ocr.AnexoId && paginaLei == ocr.Pagina, "Resultado de OCR leva à página do PDF original");
+            Conferir(!escopoTodas && CaixaPesquisa.Text == "Artigo 1", "Preservar a consulta ao abrir a página digitalizada");
+            var paginas = indice.Pesquisar("de", somenteAnexo: ocr.AnexoId).Resultados;
+            if (paginas.Count >= 2)
+            {
+                Conferir(await AbrirResultadoAsync(paginas[0], "de"), "Abrir a primeira página encontrada");
+                await ExecutarComandoAsync(ComandosApp.LegislacaoOcorrenciaProxima);
+                Conferir(paginaLei == paginas[1].Pagina, "Avançar à próxima página com o termo por OCR");
+                await ExecutarComandoAsync(ComandosApp.LegislacaoOcorrenciaAnterior);
+                Conferir(paginaLei == paginas[0].Pagina, "Voltar à página anterior com o termo por OCR");
+            }
+        }
+        await File.WriteAllTextAsync(Path.Combine(pasta, "leis.ok"), "Seleção, troca de leis, sumário, pesquisa e navegação conferidos.");
+    }
+}

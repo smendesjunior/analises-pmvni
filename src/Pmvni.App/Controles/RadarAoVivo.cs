@@ -53,31 +53,44 @@ public sealed partial class RadarAoVivo : Grid
 
     void Atualizar()
     {
-        if (!IsLoaded || !ativo || !preferencias.AnimationsEnabled) { Parar(); return; }
+        if (!IsLoaded || !ativo || !Movimento.Permitido) { Parar(); return; }
         if (animando) return;
         var visual = ElementCompositionPreview.GetElementVisual(onda);
         visual.CenterPoint = new Vector3(4, 4, 0);
+        Pulsar(visual, new Vector3(2, 2, 1));
+        animando = true;
+    }
+
+    // A onda desaparece antes de voltar ao tamanho inicial. A mesma curva serve
+    // para os pontos e para as etiquetas do monitor.
+    internal static void Pulsar(Visual visual, Vector3 tamanhoFinal)
+    {
         var escala = visual.Compositor.CreateVector3KeyFrameAnimation();
         escala.InsertKeyFrame(0, Vector3.One);
-        escala.InsertKeyFrame(1, new Vector3(2, 2, 1));
+        escala.InsertKeyFrame(1, tamanhoFinal);
         var opacidade = visual.Compositor.CreateScalarKeyFrameAnimation();
-        opacidade.InsertKeyFrame(0, .48f);
+        opacidade.InsertKeyFrame(0, 0);
+        opacidade.InsertKeyFrame(.14f, .42f);
         opacidade.InsertKeyFrame(.85f, 0);
         opacidade.InsertKeyFrame(1, 0);
         escala.Duration = opacidade.Duration = TimeSpan.FromSeconds(2.1);
         escala.IterationBehavior = opacidade.IterationBehavior = AnimationIterationBehavior.Forever;
         visual.StartAnimation("Scale", escala);
         visual.StartAnimation("Opacity", opacidade);
-        animando = true;
     }
 
     void Parar()
     {
         if (!animando) return;
-        var visual = ElementCompositionPreview.GetElementVisual(onda);
+        Apagar(ElementCompositionPreview.GetElementVisual(onda));
+        animando = false;
+    }
+
+    internal static void Apagar(Visual visual)
+    {
         visual.StopAnimation("Scale");
         visual.StopAnimation("Opacity");
         visual.Opacity = 0;
-        animando = false;
+        visual.Scale = Vector3.One;
     }
 }

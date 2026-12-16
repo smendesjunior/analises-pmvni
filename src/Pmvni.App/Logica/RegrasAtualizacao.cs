@@ -3,6 +3,10 @@ using System.Text.Json;
 
 namespace Pmvni.App;
 
+internal enum EtapaAtualizacao { Verificando, EmDia, Baixando, Pronta, ComponentesPendentes, Falhou, Desligada }
+
+internal sealed record EstadoAtualizacao(EtapaAtualizacao Etapa, string Texto, string? Notas = null);
+
 /// <summary>Manifesto publicado na Release do GitHub junto do executável (<see cref="RegrasAtualizacao.NomeManifesto"/>).</summary>
 /// <param name="Notas">O que mudou nesta versão (texto simples, uma linha por item); opcional.</param>
 public sealed record ManifestoAtualizacao(string? Versao, string Compilacao, string Sha256, long Tamanho, string? Url, string? Notas)
@@ -10,7 +14,7 @@ public sealed record ManifestoAtualizacao(string? Versao, string Compilacao, str
     public ComponentesDaEntrega? Componentes { get; init; }
 }
 
-public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string CorreioSha256);
+public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string CorreioSha256, string? Antigravity = null);
 
 /// <summary>
 /// Regras da atualização automática do editor (no padrão do <c>UpdateRules</c> do WinStatusBar): onde procurar, o que aceitar, como conferir
@@ -23,6 +27,36 @@ public static class RegrasAtualizacao
     public const string Repositorio = "smendesjunior/analises-pmvni";
     public const string NomeManifesto = "EditorRelatoriosPMVNI-update.json";
     public const string NomeExecutavelPublicado = "EditorRelatoriosPMVNI.exe";
+
+    internal static async Task<EstadoAtualizacao> AplicarEntregaAsync(ManifestoAtualizacao m,
+        string compilacaoAtual, string versaoAtual, string exeAtual, string baixado,
+        Func<ComponentesDaEntrega, Task>? sincronizar, Action<Exception> registrarPendencia)
+    {
+        var componentes = m.Componentes ?? throw new InvalidDataException("A publicação não informa as versões dos componentes.");
+        var nova = m.Compilacao != compilacaoAtual;
+        if (nova && !Aceitavel(m, compilacaoAtual))
+            throw new InvalidDataException("A versão encontrada não passou na conferência de segurança e foi ignorada.");
+        // A troca confere o arquivo e restaura a cópia anterior se falhar. Um erro
+        // do kit não pode impedir a instalação do próprio Editor que o corrige.
+        if (nova) TrocarExecutavel(exeAtual, baixado, m);
+        bool pendente = false;
+        try
+        {
+            if (sincronizar is null) throw new InvalidOperationException("A atualização dos componentes ainda não está disponível.");
+            await sincronizar(componentes);
+        }
+        catch (Exception e)
+        {
+            registrarPendencia(e);
+            pendente = true;
+        }
+        if (!nova) return pendente
+            ? new(EtapaAtualizacao.ComponentesPendentes, $"Editor {versaoAtual} em dia. Há uma atualização pendente em Ajustes › Kit PMVNI.", m.Notas)
+            : new(EtapaAtualizacao.EmDia, $"Editor {versaoAtual}, plugins e e-mail em dia.", m.Notas);
+        var rotulo = m.Versao is { } mv ? VersaoExibida(mv) : m.Compilacao;
+        var aviso = pendente ? " Há uma atualização pendente em Ajustes › Kit PMVNI." : "";
+        return new(EtapaAtualizacao.Pronta, $"Editor {rotulo} instalado. Clique em Reiniciar agora para usar a nova versão." + aviso, m.Notas);
+    }
 
     /// <summary>Link fixo da Release mais recente (sem token e sem o limite de consultas da API do GitHub).</summary>
     public const string UrlManifesto = "https://github.com/" + Repositorio + "/releases/latest/download/" + NomeManifesto;
@@ -53,14 +87,16 @@ public static class RegrasAtualizacao
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? build = Texto(r, "Build"), sha = Texto(r, "Sha256");
-            if (build is null || sha is null || !r.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var tamanho)) return null;
+            if (build is null || !CompilacaoValida(build) || sha is null || !r.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var tamanho)) return null;
             ComponentesDaEntrega? componentes = null;
             if (r.TryGetProperty("Components", out var c))
             {
                 if (Texto(c, "ChatGpt") is not { } g || !Version.TryParse(g, out _) ||
                     Texto(c, "Claude") is not { } a || !Version.TryParse(a, out _) ||
                     Texto(c, "CorreioSha256") is not { Length: 64 } h || !h.All(char.IsAsciiHexDigit)) return null;
-                componentes = new(g, a, h);
+                var antigravity = Texto(c, "Antigravity");
+                if (c.TryGetProperty("Antigravity", out _) && !Version.TryParse(antigravity, out _)) return null;
+                componentes = new(g, a, h, antigravity);
             }
             return new ManifestoAtualizacao(Texto(r, "Version"), build, sha, tamanho, Texto(r, "Url"), Texto(r, "Notes")) { Componentes = componentes };
         }

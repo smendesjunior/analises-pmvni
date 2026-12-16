@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
 using Xunit;
@@ -63,6 +64,99 @@ public sealed class CompactadosTestes : IDisposable
         Assert.Equal(3, r.Arquivos.Count);
         Assert.Contains(r.Arquivos, a => Path.GetFileName(a.Caminho) == "PLANTA (2).PDF");
         Assert.Equal(["a", "b"], r.Arquivos.Where(a => a.Caminho.Contains("lanta", StringComparison.OrdinalIgnoreCase)).Select(a => File.ReadAllText(a.Caminho)).Order().ToList());
+    }
+
+    [Fact]
+    public void zip_com_sufixo_ja_usado_continua_a_numeracao_sem_perda()
+    {
+        var zip = Zip("sufixos.zip", ("planta.pdf", "a"), ("PLANTA (2).pdf", "b"), ("PLANTA.pdf", "c"), ("planta.pdf", "d"));
+        var r = Compactados.Extrair(zip, Path.Combine(pasta, "saida"), CancellationToken.None);
+        Assert.Equal(4, r.Arquivos.Count);
+        Assert.Equal("b", File.ReadAllText(r.Arquivos.Single(a => Path.GetFileName(a.Caminho) == "PLANTA (2).PDF").Caminho));
+        Assert.Equal("c", File.ReadAllText(r.Arquivos.Single(a => Path.GetFileName(a.Caminho) == "PLANTA (3).PDF").Caminho));
+        Assert.Equal("d", File.ReadAllText(r.Arquivos.Single(a => Path.GetFileName(a.Caminho) == "PLANTA (4).PDF").Caminho));
+    }
+
+    [Fact]
+    public void zip_encurta_componentes_longos_sem_perder_extensao_ou_sobrescrever_duplicatas()
+    {
+        var nome = new string('a', 246) + "📝" + new string('b', 30) + ".pdf";
+        var interno = new string('p', 260) + "/" + nome;
+        var zip = Zip("nomes-longos.zip", (interno, "um"), (interno, "dois"));
+
+        var r = Compactados.Extrair(zip, Path.Combine(pasta, "saida"), CancellationToken.None);
+
+        Assert.Equal(2, r.Arquivos.Count);
+        Assert.NotEmpty(r.Avisos);
+        Assert.All(r.Arquivos, a =>
+        {
+            Assert.All(a.Interno.Split('/'), parte => Assert.InRange(parte.Length, 1, 255));
+            Assert.EndsWith(".PDF", a.Caminho);
+            Assert.DoesNotContain('\uFFFD', a.Caminho);
+        });
+        Assert.Contains(r.Arquivos, a => Path.GetFileName(a.Caminho) == new string('A', 246) + " (2).PDF");
+        Assert.Equal(["dois", "um"], r.Arquivos.Select(a => File.ReadAllText(a.Caminho)).Order().ToList());
+    }
+
+    [Fact]
+    public void falha_no_segundo_zip_interno_limpa_so_a_tentativa_atual()
+    {
+        var saida = Path.Combine(pasta, "saida");
+        var anterior = Compactados.Extrair(Zip("anterior.zip", ("manter.pdf", "original")), saida, CancellationToken.None);
+        var anexado = Assert.Single(anterior.Arquivos).Caminho;
+        var a = Zip("a.zip", ("1.pdf", "a"));
+        var b = Zip("b.zip", ("2.pdf", "b"));
+        var zip = Path.Combine(pasta, "fora.zip");
+        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create)) { z.CreateEntryFromFile(a, "a.zip"); z.CreateEntryFromFile(b, "b.zip"); }
+
+        Assert.Throws<InvalidDataException>(() => Compactados.Extrair(zip, saida, 10000, 3, CancellationToken.None));
+        Assert.Single(Directory.EnumerateDirectories(saida));
+        Assert.Equal(anexado, Assert.Single(Directory.EnumerateFiles(saida, "*", SearchOption.AllDirectories)));
+        Assert.Equal("original", File.ReadAllText(anexado));
+    }
+
+    [Fact]
+    public void cancelar_antes_da_extracao_nao_cria_pastas()
+    {
+        var saida = Path.Combine(pasta, "saida");
+        var zip = Zip("cancelado.zip", ("1.pdf", "a"));
+        Assert.Throws<OperationCanceledException>(() => Compactados.Extrair(zip, saida, new CancellationToken(true)));
+        Assert.False(Directory.Exists(saida));
+    }
+
+    [Fact]
+    public void zip_com_tamanho_inconsistente_descarta_tambem_arquivos_anteriores()
+    {
+        var zip = Zip("incompleto.zip", ("completo.pdf", "a"), ("incompleto.pdf", "b"));
+        var bytes = File.ReadAllBytes(zip);
+        // Tamanho descompactado no último registro do diretório central.
+        var ultimo = bytes.AsSpan().LastIndexOf("PK\x03\x04"u8);
+        var registro = bytes.AsSpan().LastIndexOf("PK\x01\x02"u8);
+        Assert.True(ultimo >= 0 && registro > ultimo);
+        bytes[registro + 24] = 2;
+        File.WriteAllBytes(zip, bytes);
+        var saida = Path.Combine(pasta, "saida");
+        Assert.Throws<InvalidDataException>(() => Compactados.Extrair(zip, saida, CancellationToken.None));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(saida));
+    }
+
+    [Fact]
+    public void erro_do_tar_depois_de_um_arquivo_completo_nao_anexa_conteudo_parcial()
+    {
+        if (!File.Exists(Path.Combine(Environment.SystemDirectory, "tar.exe"))) return;
+        // O tar identifica o formato pelos bytes. O sufixo .7z seleciona esse leitor no Editor.
+        var arquivo = Path.Combine(pasta, "truncado.7z");
+        using (var fluxo = File.Create(arquivo))
+        {
+            using (var escritor = new TarWriter(fluxo, TarEntryFormat.Ustar, leaveOpen: true))
+                foreach (var nome in new[] { "completo.pdf", "parcial.pdf" })
+                    escritor.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, nome) { DataStream = new MemoryStream(new byte[1024]) });
+            fluxo.SetLength(2600); // 2 cabeçalhos de 512, um arquivo de 1024 e somente 552 bytes do segundo.
+        }
+        var saida = Path.Combine(pasta, "saida");
+        var erro = Assert.Throws<InvalidDataException>(() => Compactados.Extrair(arquivo, saida, CancellationToken.None));
+        Assert.Contains("não pôde ser aberto", erro.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(saida));
     }
 
     [Fact]

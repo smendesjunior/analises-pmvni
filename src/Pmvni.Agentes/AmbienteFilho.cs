@@ -35,6 +35,6 @@ public static class AmbienteFilho
                                                  || Declaradas.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
             env.Remove(nome);
         if (m == ModoAcesso.Chave) env[Provedores.VariavelChave(p)] = chave;
-        if (p == Provedor.Claude) env[VariavelRota] = m == ModoAcesso.Chave ? "api" : "conta";
+        if (p is Provedor.Claude or Provedor.Antigravity) env[VariavelRota] = m == ModoAcesso.Chave ? "api" : "conta";
     }
 }

@@ -34,7 +34,6 @@ public static class DadosEfetivos
         }
         TabelasRevisao.Aplicar(p, documento); // linhas de tabela revisadas (sem revisão, nada muda)
         MapaDoRelatorio.Aplicar(p, documento); // o mapa refeito e as linhas da ficha tiradas do relatório (sem revisão, nada muda)
-        VistasDoDiagrama.Aplicar(p, documento); // 2026-11-30: as vistas refeitas pela IA (sem troca, nada muda)
         if (apresentarContaNominal && TabelasRevisao.Lista(documento, TabelasRevisao.Ambientes) is { } ambientes)
             for (var i = 0; i < ambientes.Count; i++)
             {
@@ -98,10 +97,6 @@ public static class DadosEfetivos
                 {
                     TabelasRevisao.Ambientes => $"iluminacao/ambientes/{posicao - 1}",
                     TabelasRevisao.Indices => $"indices/linhas/{posicao - 1}",
-                    TabelasRevisao.Chamadas => $"diagrama/chamadas/{posicao - 1}",
-                    // A nota do diagrama (5.2.1) é texto da linha da volumetria, mas sai em diagrama.nota.
-                    TabelasRevisao.Planta or TabelasRevisao.Volumetria when campo == TabelasRevisao.CampoNota && alvo == TabelasRevisao.LinhaDaNota(p) => "diagrama",
-                    TabelasRevisao.Planta or TabelasRevisao.Volumetria => $"diagrama/{bloco}",
                     "capa" => "capa",
                     // A localização: só o texto da seção (a seção inteira e as linhas da ficha saem em MapaDoRelatorio.Aplicar).
                     TabelasRevisao.Localizacao when campo == "texto" => "localizacao",
@@ -158,15 +153,8 @@ public static class DadosEfetivos
             p.Documento["notas_pendencias_normativas"] is JsonObject notas && notas[id]?.ToString() is string nota &&
             o["base_legal"]?.ToString() == nota)
             o["base_legal"] = Imprimir(p, it.Situacao.Justificativa);
-        // C1 (29/11/2026): a Obs. a conferir sai como um parágrafo depois da verificação (o modelo rev18 imprime cada linha de
-        // deficits_calculados num <p> logo abaixo dela), só enquanto o campo estiver visível. O campo em si não vai ao modelo.
+        // A observação de revisão é interna à janela do item.
         o.Remove(ObsAConferir.Campo);
-        if (ObsAConferir.Paragrafo(p, it) is { } obs && TextosRevisados.CampoVisivel(p, it.Id, "verificacao"))
-        {
-            if (o["deficits_calculados"] is not JsonArray paragrafos)
-                o["deficits_calculados"] = paragrafos = o["deficits_calculados"] is JsonValue unico ? new JsonArray(unico.DeepClone()) : new JsonArray();
-            paragrafos.Add(obs);
-        }
         return o;
     }
 

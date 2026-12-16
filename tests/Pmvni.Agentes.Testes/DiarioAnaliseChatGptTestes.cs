@@ -13,6 +13,24 @@ public sealed class DiarioAnaliseChatGptTestes
             .Select(l => JsonSerializer.Deserialize<EventoDoPlugin>(l)!).ToList();
 
     [Fact]
+    public void Diario_mascara_o_valor_completo_do_cabecalho_em_texto_json_e_diagnosticos()
+    {
+        using var t = Ambiente.PastaDeTeste("diario-mascara");
+        using (var diario = new DiarioAnaliseChatGpt(t, "0001-2099", _ => { }))
+        {
+            diario.Linha("Authorization: Bearer VALOR_TESTE_1", true);
+            diario.Linha("""{"type":"item.completed","item":{"command":"Authorization: Bearer VALOR_TESTE_2"},"Authorization":"Basic VALOR_TESTE_3"}""", false);
+            diario.Registrar("diagnostico", "Authorization: Basic VALOR_TESTE_4", "api_key=VALOR_TESTE_5");
+        }
+        var log = Ler(t);
+        Assert.Equal(3, log.Count);
+        Assert.All(log, evento => Assert.DoesNotContain("VALOR_TESTE", evento.Titulo + evento.Detalhe));
+        Assert.Equal("Authorization: Bearer ***", log[0].Detalhe);
+        Assert.Equal("Basic ***", JsonNode.Parse(log[1].Detalhe)!["Authorization"]!.ToString());
+        Assert.Equal("api_key=***", log[2].Detalhe);
+    }
+
+    [Fact]
     public void detalhe_longo_e_cortado_e_o_evento_em_json_continua_valido()
     {
         Assert.Equal("curto", DiarioAnaliseChatGpt.DetalheLimitado("curto"));
@@ -27,6 +45,40 @@ public sealed class DiarioAnaliseChatGptTestes
         Assert.Equal(0, curto["item"]!["exit_code"]!.GetValue<int>());
         Assert.Contains("cortado", curto["item"]!["aggregated_output"]!.GetValue<string>());
         Assert.True(curto.ToJsonString().Length <= DiarioAnaliseChatGpt.LimiteDetalhe + 200);
+    }
+
+    [Fact]
+    public async Task Diario_soma_turnos_e_recupera_telemetria_das_sessoes_tecnicas()
+    {
+        using var t = Ambiente.PastaDeTeste("diario-telemetria");
+        var pasta = Path.Combine(t, DiarioAnaliseChatGpt.Pasta);
+        var script = Path.Combine(t, "sessoes.mjs");
+        var cenario = Path.Combine(t, "cenario.json");
+        File.WriteAllText(script, "");
+        var hora = DateTimeOffset.UtcNow;
+        var primeira = new { hora, usada = 5, reinicia = 999 };
+        var ultima = new { hora = hora.AddMinutes(1), usada = 9, reinicia = 999 };
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new
+        {
+            telemetria_sessoes = new { primeira, ultima, pico = ultima,
+                sessoes = new[] { new { tokens = new { input_tokens = 60, cached_input_tokens = 20, output_tokens = 8 } } } }
+        }));
+        using var diario = new DiarioAnaliseChatGpt(t, "processo", _ => { });
+        Assert.Contains("aguardando leitura", Assert.Single(DiarioAnaliseChatGpt.Listar(pasta)).Consumo.Texto());
+        diario.Linha("mensagem simples", false);
+        for (var i = 0; i < 2; i++)
+            diario.Linha("""{"type":"turn.completed","usage":{"input_tokens":15,"cached_input_tokens":3,"output_tokens":2}}""", false);
+        await diario.MedirSessoesAsync(Ambiente.AgenteFalso, script, t, env => env["AGENTE_FALSO_CENARIO"] = cenario, default);
+        diario.Encerrar("concluida", null);
+        var consumo = Assert.Single(DiarioAnaliseChatGpt.Listar(pasta)).Consumo;
+        Assert.Equal(2, consumo.TurnosMedidos);
+        Assert.Equal(6, consumo.Cache);
+        Assert.Equal(9, consumo.UsoDaSessao().Usada5h);
+        Assert.Equal(60, consumo.UsoDaSessao().Entrada);
+        Assert.Equal(20, consumo.UsoDaSessao().CacheLido);
+        Assert.Equal(8, consumo.UsoDaSessao().Saida);
+        Assert.Contains("Maior leitura 9%", consumo.Texto());
+        Assert.Contains("Semana · sem leitura registrada", consumo.Texto());
     }
 
     [Fact]

@@ -6,9 +6,36 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Comandos da faixa da Legislação habilitados por estado do leitor (desenho §11.5).</summary>
 public class ComandosLegislacaoTestes
 {
+    [Fact]
+    public void abrir_outra_lei_supera_os_cliques_ainda_na_fila()
+    {
+        var navegacao = new NavegacaoLegislacao();
+        var primeira = navegacao.Solicitar();
+        var segunda = navegacao.Solicitar();
+        Assert.False(navegacao.PedidoAtual(primeira));
+        Assert.True(navegacao.PedidoAtual(segunda));
+    }
+
+    [Fact]
+    public void comandos_de_pagina_e_marcador_nao_migram_quando_o_leitor_troca_de_pdf()
+    {
+        var navegacao = new NavegacaoLegislacao();
+        Assert.False(navegacao.AindaAberto(navegacao.Documento));
+        navegacao.ExibirDocumento();
+        var inicial = navegacao.Documento;
+        Assert.True(navegacao.AindaAberto(inicial));
+        navegacao.SoltarDocumento();
+        var emTransicao = navegacao.Documento;
+        Assert.False(navegacao.AindaAberto(inicial));
+        navegacao.ExibirDocumento();
+        Assert.False(navegacao.AindaAberto(inicial));
+        Assert.False(navegacao.AindaAberto(emTransicao));
+        Assert.True(navegacao.AindaAberto(navegacao.Documento));
+    }
+
     static readonly string[] Sempre =
     [
-        ComandosApp.LegislacaoConsultar, ComandosApp.LegislacaoGerenciar, ComandosApp.ArquivoImportar, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoRecentes,
+        ComandosApp.LegislacaoConsultar, ComandosApp.LegislacaoGerenciar,
         ComandosApp.LegislacaoEscopo, ComandosApp.LegislacaoEscopoTodas, ComandosApp.LegislacaoLista,
     ];
 

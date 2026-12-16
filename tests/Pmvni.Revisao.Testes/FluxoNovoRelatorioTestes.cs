@@ -8,6 +8,27 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Novo relatório (Tarefa 20, desenho §12.2, §12.5–§12.8, §12.11): a lógica da página, sem WinUI.</summary>
 public class FluxoNovoRelatorioTestes
 {
+    [Fact]
+    public void Pedido_da_retomada_pertence_ao_processo_e_pode_ser_limpo()
+    {
+        var caixa = new PedidosDoFormulario();
+        caixa.Editar(null, "Confira as escadas.");
+        caixa.Selecionar(null, "A");
+        caixa.Enviado("A", "Confira as escadas.");
+        Assert.Null(caixa.ParaRetomar("A"));
+        caixa.Editar("A", "Reveja a drenagem.");
+        caixa.Selecionar("A", "B");
+        Assert.Equal("Padrão", caixa.Texto("B", "Padrão"));
+        Assert.Null(caixa.ParaRetomar("B"));
+        caixa.Editar("B", "");
+        Assert.Equal("", caixa.ParaRetomar("B"));
+        caixa.Selecionar("B", "A");
+        Assert.Equal("Reveja a drenagem.", caixa.Texto("A", "Padrão"));
+        Assert.Equal("Reveja a drenagem.", caixa.ParaRetomar("A"));
+        caixa.Enviado("A", "Pedido diferente");
+        Assert.NotNull(caixa.ParaRetomar("A"));
+    }
+
     const string Arvore = @"C:\processos-ficticios";
     static readonly Processo P0001 = new(Arvore + @"\2099\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)", "0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)", 1, 2099, "FULANO DE EXEMPLO (FICTICIO)");
     static readonly Processo P0012 = new(Arvore + @"\2099\0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)", "0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)", 12, 2099, "BELTRANO DE EXEMPLO (FICTICIO)");
@@ -28,8 +49,9 @@ public class FluxoNovoRelatorioTestes
         Assert.Equal("Claude (Claude Code · plugin analise-claude)", TextosAgentes.Titulo(Provedor.Claude));
         Assert.Equal("A análise com o Claude de 0001/2099 terminou.", FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001));
         Assert.Equal(FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001), FluxoNovoRelatorio.TextoClaudeTerminou(P0001));
-        // Só os dois provedores do editor existem: o Gemini saiu (nem membro do enum, nem botão, nem cartão).
-        Assert.Equal([Provedor.ChatGpt, Provedor.Claude], Enum.GetValues<Provedor>());
+        // Os provedores da análise: o Gemini direto saiu; o Antigravity (2026-12-11) entrou como terceiro plugin, fora de Ajustes › IA.
+        Assert.Equal([Provedor.ChatGpt, Provedor.Claude, Provedor.Antigravity], Enum.GetValues<Provedor>());
+        Assert.Equal([Provedor.ChatGpt, Provedor.Claude], Provedores.Ativos);
         Assert.Equal([ModoAcesso.Conta, ModoAcesso.Chave], Enum.GetValues<ModoAcesso>());
     }
 
@@ -163,7 +185,7 @@ public class FluxoNovoRelatorioTestes
         Assert.Contains("Claude em 0001/2099 será pausada", FluxoNovoRelatorio.TextoFechar(Provedor.Claude, P0001));
         Assert.Equal("A análise com o Claude de 0012/2099 terminou.", FluxoNovoRelatorio.TextoClaudeTerminou(P0012));
         Assert.Equal("O registro da análise com o Claude de 0012/2099 não tem a hora de início (execucao.json em C:\\r); o editor não a acompanha nem importa "
-            + "o resultado sem ela. Quando o kit terminar, importe pelo módulo Processos › Importar análise da IA.", FluxoNovoRelatorio.TextoSemInicio(P0012, @"C:\r"));
+            + "o resultado sem ela. Quando o kit terminar, importe pelo módulo Processos › Importar análise do processo.", FluxoNovoRelatorio.TextoSemInicio(P0012, @"C:\r"));
         Assert.Equal("O relatório da análise com o Claude de 0001/2099 ainda não foi importado. Use Importar relatório para tentar de novo.",
             FluxoNovoRelatorio.TextoNaoImportado(Provedor.Claude, P0001));
         Assert.Equal("O processo 9998/2099 já existe: C:\\p\\2099\\9998 - 2099 - X.",FluxoNovoRelatorio.TextoProcessoExiste(9998, 2099, @"C:\p\2099\9998 - 2099 - X"));

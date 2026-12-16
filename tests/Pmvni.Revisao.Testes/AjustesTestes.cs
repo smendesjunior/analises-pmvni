@@ -10,6 +10,20 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Ajustes locais do app (<c>&lt;dados&gt;\ajustes.json</c>, Tarefa 8): lembram módulo e aba; arquivo corrompido volta ao padrão.</summary>
 public class AjustesTestes
 {
+    [Fact]
+    public void trilho_inicia_recolhido_e_lembra_a_escolha_ate_restaurar()
+    {
+        using var pasta = Ambiente.PastaDeTeste("trilho-expandido");
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.False(ajustes.TrilhoExpandido);
+        ajustes.TrilhoExpandido = true;
+        ajustes.Salvar(pasta);
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.True(reaberto.TrilhoExpandido);
+        reaberto.RestaurarPadrao();
+        Assert.False(reaberto.TrilhoExpandido);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -21,6 +35,39 @@ public class AjustesTestes
         var reaberto = Ajustes.Carregar(pasta);
         Assert.Equal("DiasSemAtualizacao", reaberto.AcompanhamentoClassificacao);
         Assert.Equal(decrescente, reaberto.AcompanhamentoDecrescente);
+    }
+
+    [Fact]
+    public void ordem_antiga_so_complementa_o_padrao_ate_o_usuario_reorganizar_as_colunas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ordem-colunas");
+        File.WriteAllText(Path.Combine(pasta, "ajustes.json"), """
+            {
+              "acompanhamento_colunas_ordem": ["local", "status", "processo", "prioridade"],
+              "acompanhamento_colunas_ocultas": ["prioridade"],
+              "acompanhamento_larguras": { "status": 204 },
+              "acompanhamento_classificacao": "DiasSemAtualizacao",
+              "acompanhamento_decrescente": true
+            }
+            """);
+        var a = Ajustes.Carregar(pasta);
+        a.Salvar(pasta);
+        a = Ajustes.Carregar(pasta);
+        Assert.False(a.AcompanhamentoOrdemPersonalizada);
+        Assert.Equal(["local", "status", "processo", "prioridade"], a.AcompanhamentoColunasOrdem);
+
+        a.DefinirOrdemAcompanhamento(["status", "processo", "local"]);
+        a.Salvar(pasta);
+        a = Ajustes.Carregar(pasta);
+        Assert.True(a.AcompanhamentoOrdemPersonalizada);
+        Assert.Equal(["status", "processo", "local", "prioridade"], a.AcompanhamentoColunasOrdem);
+        a.DefinirOrdemAcompanhamento([]);
+        Assert.False(a.AcompanhamentoOrdemPersonalizada);
+        Assert.Empty(a.AcompanhamentoColunasOrdem);
+        Assert.Equal(["prioridade"], a.AcompanhamentoColunasOcultas);
+        Assert.Equal(204, a.AcompanhamentoLarguras["status"]);
+        Assert.Equal("DiasSemAtualizacao", a.AcompanhamentoClassificacao);
+        Assert.True(a.AcompanhamentoDecrescente);
     }
 
     [Fact]
@@ -75,6 +122,63 @@ public class AjustesTestes
         Assert.False(File.Exists(arquivo));
         var guardado = Path.Combine(pasta, "ajustes.corrompido.json");
         Assert.Equal("{ \"modulo\": \"Relatorios\", ", File.ReadAllText(guardado));
+    }
+
+    [Theory]
+    [InlineData("""{"tema":"escuro","tema":"claro"}""")]
+    [InlineData("""{"agentes":{"claude":{},"claude":{}}}""")]
+    [InlineData("""{"tema":"\uD800"}""")]
+    public void json_ambiguo_ou_com_texto_invalido_e_guardado_sem_impedir_a_abertura(string conteudo)
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-json-invalido");
+        var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
+        File.WriteAllText(arquivo, conteudo);
+
+        var ajustes = Ajustes.Carregar(pasta);
+
+        Assert.Equal("sistema", ajustes.Tema);
+        Assert.Equal(conteudo, File.ReadAllText(Path.Combine(pasta, "ajustes.corrompido.json")));
+        ajustes.Salvar(pasta);
+        Assert.Equal("sistema", Ajustes.Carregar(pasta).Tema);
+    }
+
+    [Fact]
+    public void gravacao_guarda_json_danificado_depois_da_abertura_sem_substituir_copia_existente()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-danificados");
+        var ajustes = Ajustes.Carregar(pasta);
+        File.WriteAllText(Path.Combine(pasta, "ajustes.corrompido.json"), "primeiro");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo), "segundo");
+        ajustes.Tema = "claro";
+        ajustes.Salvar(pasta);
+
+        Assert.Equal("primeiro", File.ReadAllText(Path.Combine(pasta, "ajustes.corrompido.json")));
+        Assert.Equal("segundo", File.ReadAllText(Path.Combine(pasta, "ajustes.corrompido_2.json")));
+        Assert.Equal("claro", Ajustes.Carregar(pasta).Tema);
+    }
+
+    [Fact]
+    public void migracao_preserva_o_modelo_antigo_e_as_chaves_futuras_sem_regravar_chaves_aposentadas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-migracao");
+        var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
+        const string anterior = """
+            {"ia_ajuste_modelo":"gpt-6.1-sol","ia_ajuste_esforco":"high","processos_pastas":["a"],
+             "opcao_futura":{"nomes":["abc",123]},"versao_gravada":"0.4"}
+            """;
+        File.WriteAllText(arquivo, anterior);
+        var ajustes = Ajustes.Carregar(pasta);
+        ajustes.Salvar(pasta);
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.Equal(new ModeloEscolhido("gpt-6.1-sol", "high"), reaberto.IaModelos[FonteIa.Codex]);
+        reaberto.Salvar(pasta);
+
+        var salvo = JsonNode.Parse(File.ReadAllText(arquivo))!.AsObject();
+        Assert.False(salvo.ContainsKey("ia_ajuste_modelo"));
+        Assert.False(salvo.ContainsKey("ia_ajuste_esforco"));
+        Assert.False(salvo.ContainsKey("processos_pastas"));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(anterior)!["opcao_futura"], salvo["opcao_futura"]));
+        Assert.Equal(anterior, File.ReadAllText(Path.Combine(pasta, "ajustes.anterior.json")));
     }
 
     [Fact]
@@ -157,6 +261,32 @@ public class AjustesTestes
     }
 
     [Fact]
+    public void carregar_recentes_remove_repetidos_antes_de_aplicar_o_limite()
+    {
+        using var pasta = Ambiente.PastaDeTeste("recentes-duplicados");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo),
+            """{"recentes_max":5,"recentes":["a","A","b","b","c","d","e","f"]}""");
+
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.Equal(new[] { "a", "b", "c", "d", "e" }, ajustes.Recentes);
+        ajustes.Salvar(pasta);
+        Assert.Equal(ajustes.Recentes, Ajustes.Carregar(pasta).Recentes);
+    }
+
+    [Theory]
+    [InlineData(-1L, 0L)]
+    [InlineData(long.MaxValue, 0L)]
+    [InlineData(638700000000000000L, 638700000000000000L)]
+    public void carregar_ignora_instante_invalido_da_limpeza_de_recentes(long gravado, long esperado)
+    {
+        using var pasta = Ambiente.PastaDeTeste("recentes-limpeza");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo),
+            new JsonObject { ["recentes_limpos_utc"] = gravado }.ToJsonString());
+
+        Assert.Equal(esperado, Ajustes.Carregar(pasta).RecentesLimposEmUtc);
+    }
+
+    [Fact]
     public void recentes_somem_quando_o_arquivo_some()
     {
         using var pasta = Ambiente.PastaDeTeste("recentes-somem");
@@ -216,17 +346,51 @@ public class AjustesKitTestes
     }
 
     [Fact]
+    public async Task leitura_repete_apos_bloqueio_temporario_sem_perder_o_perfil()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-leitura");
+        new Ajustes { Tema = "escuro" }.Salvar(pasta);
+        using var preso = new FileStream(Path.Combine(pasta, Ajustes.NomeArquivo), FileMode.Open, FileAccess.Read, FileShare.None);
+        var soltar = Task.Run(() => { Thread.Sleep(100); preso.Dispose(); });
+        var ajustes = Ajustes.Carregar(pasta);
+        await soltar;
+        Assert.Equal("escuro", ajustes.Tema);
+    }
+
+    [Fact]
     public async Task salvar_resiste_a_arquivo_preso_por_um_instante()
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes-preso");
-        new Ajustes().Salvar(pasta);
         var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
-        var preso = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.None);
+        const string anterior = """{"versao_gravada":"0.1","chave_futura":17}""";
+        File.WriteAllText(arquivo, anterior);
+        using var preso = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.None);
         var soltar = Task.Run(() => { Thread.Sleep(100); preso.Dispose(); });
-        new Ajustes().Salvar(pasta);
+        new Ajustes { Tema = "escuro" }.Salvar(pasta);
         await soltar;
-        Assert.False(File.Exists(arquivo + ".tmp"));
-        Assert.NotNull(Ajustes.Carregar(pasta));
+        Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
+        Assert.Equal("escuro", Ajustes.Carregar(pasta).Tema);
+        Assert.Equal(17, JsonNode.Parse(File.ReadAllText(arquivo))!["chave_futura"]!.GetValue<int>());
+        Assert.Equal(anterior, File.ReadAllText(Path.Combine(pasta, "ajustes.anterior.json")));
+    }
+
+    [Fact]
+    public void falha_na_troca_mantem_o_original_e_limpa_so_o_temporario_desta_gravacao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-troca");
+        new Ajustes { Tema = "claro" }.Salvar(pasta);
+        var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
+        var outro = arquivo + ".tmp";
+        File.WriteAllText(outro, "outra gravação");
+        using (var preso = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var erro = Record.Exception(() => new Ajustes { Tema = "escuro" }.Salvar(pasta));
+            Assert.True(erro is IOException or UnauthorizedAccessException, erro?.Message);
+        }
+
+        Assert.Equal("claro", Ajustes.Carregar(pasta).Tema);
+        Assert.Equal("outra gravação", File.ReadAllText(outro));
+        Assert.Single(Directory.GetFiles(pasta, "*.tmp"));
     }
 
     [Fact]
@@ -236,7 +400,7 @@ public class AjustesKitTestes
 
         // Padrão: os dois agentes existem, na conta, sem programa escolhido e sem aviso aceito.
         var a = Ajustes.Carregar(pasta);
-        Assert.Equal(2, a.Agentes.Count);
+        Assert.Equal(3, a.Agentes.Count);
         foreach (var p in Enum.GetValues<Provedor>())
         {
             Assert.Equal(ModoAcesso.Conta, a.Agentes[p].Modo);
@@ -270,8 +434,8 @@ public class AjustesKitTestes
         Assert.Equal(@"C:\Python\python.exe", b.Agentes[Provedor.Claude].Executavel);
         Assert.False(b.Agentes[Provedor.Claude].AvisoAceito);
 
-        // Só os agentes do editor vão para o arquivo (a rota Gemini saiu) e nenhum leva perfil de chave.
-        Assert.Equal(["chatgpt", "claude"], j["agentes"]!.AsObject().Select(k => k.Key).Order());
+        // Só os agentes do editor vão para o arquivo (a rota Gemini saiu; o Antigravity guarda o aviso de primeiro uso) e nenhum leva perfil de chave.
+        Assert.Equal(["antigravity", "chatgpt", "claude"], j["agentes"]!.AsObject().Select(k => k.Key).Order());
         Assert.False(j["agentes"]!["chatgpt"]!.AsObject().ContainsKey("perfil_api"));
 
         // Aviso de uma versão anterior pede o aceite de novo.

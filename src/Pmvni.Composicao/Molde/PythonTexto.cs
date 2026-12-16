@@ -289,9 +289,10 @@ public static class PythonTexto
                 if (ultimoSublinhado) ok = false;
                 ultimoSublinhado = true;
             }
-            else if (char.IsDigit(c))
+            else if (Rune.TryGetRuneAt(s, i, out var rune) && Rune.IsDigit(rune))
             {
-                digitos.Append(((int)char.GetNumericValue(c)).ToString(CultureInfo.InvariantCulture));
+                digitos.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
+                i += rune.Utf16SequenceLength - 1;
                 ultimoSublinhado = false;
             }
             else ok = false;

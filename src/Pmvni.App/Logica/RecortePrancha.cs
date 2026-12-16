@@ -68,25 +68,61 @@ public static class RecortePrancha
 
 }
 
-/// <summary>Conversão do retângulo mostrado na tela para a página (DIPs) e para o PNG a 200 dpi.
+public enum QualidadeRecorte { Impressao, Detalhes, Compacta }
+
+/// <summary>Conversão do retângulo mostrado na tela para a página (DIPs) e para o PNG.
 /// As escalas dos dois eixos incluem o arredondamento da renderização da página.</summary>
 public sealed record RecortePdf(double X, double Y, double Largura, double Altura, uint PixelsLargura, uint PixelsAltura)
 {
+    public double Dpi { get; init; } = 200;
+
+    /// <summary>Um detalhe pequeno também pode ocupar toda a coluna da figura. Renderiza de novo a região do PDF
+    /// na escala necessária, limitando as duas dimensões pela mesma razão para conter o consumo de memória.</summary>
+    public static RecortePdf ParaRelatorio(double x0, double y0, double x1, double y1,
+        double telaLargura, double telaAltura, double paginaLargura, double paginaAltura, QualidadeRecorte qualidade)
+    {
+        var (baseDpi, alvo, limiteDpi, ladoMax, pixelsMax) = qualidade switch
+        {
+            QualidadeRecorte.Compacta => (200d, 0, 200, 3400, 8_000_000),
+            QualidadeRecorte.Detalhes => (600d, 3600, 2400, 6000, 20_000_000),
+            _ => (300d, 2200, 1200, 4800, 12_000_000),
+        };
+        var (a, b, w, h) = Regiao(x0, y0, x1, y1, telaLargura, telaAltura, paginaLargura, paginaAltura);
+        var lado = Math.Max(w, h);
+        var desejado = Math.Clamp(alvo * 96 / lado, baseDpi, limiteDpi);
+        var teto = 96 * Math.Min(ladoMax / lado, Math.Sqrt(pixelsMax / (w * h)));
+        return Dimensionar(a, b, w, h, Math.Floor(Math.Min(desejado, teto) * 100) / 100);
+    }
+
     public static RecortePdf DeTela(double x0, double y0, double x1, double y1,
         double telaLargura, double telaAltura, double paginaLargura, double paginaAltura, double dpi = 200)
     {
-        if (new[] { x0, y0, x1, y1, telaLargura, telaAltura, paginaLargura, paginaAltura, dpi }.Any(x => !double.IsFinite(x))
-            || telaLargura <= 0 || telaAltura <= 0 || paginaLargura <= 0 || paginaAltura <= 0 || dpi <= 0)
+        var (a, b, w, h) = Regiao(x0, y0, x1, y1, telaLargura, telaAltura, paginaLargura, paginaAltura);
+        return Dimensionar(a, b, w, h, dpi);
+    }
+
+    static (double, double, double, double) Regiao(double x0, double y0, double x1, double y1,
+        double telaLargura, double telaAltura, double paginaLargura, double paginaAltura)
+    {
+        if (new[] { x0, y0, x1, y1, telaLargura, telaAltura, paginaLargura, paginaAltura }.Any(x => !double.IsFinite(x))
+            || telaLargura <= 0 || telaAltura <= 0 || paginaLargura <= 0 || paginaAltura <= 0)
             throw new ArgumentException("As medidas da página são inválidas.");
         var a = Math.Clamp(Math.Min(x0, x1), 0, telaLargura) / telaLargura * paginaLargura;
         var b = Math.Clamp(Math.Min(y0, y1), 0, telaAltura) / telaAltura * paginaAltura;
         var c = Math.Clamp(Math.Max(x0, x1), 0, telaLargura) / telaLargura * paginaLargura;
         var d = Math.Clamp(Math.Max(y0, y1), 0, telaAltura) / telaAltura * paginaAltura;
-        var w = Math.Round((c - a) * dpi / 96);
-        var h = Math.Round((d - b) * dpi / 96);
+        if (a >= c || b >= d) throw new ArgumentException("Selecione uma região maior da prancha.");
+        return (a, b, c - a, d - b);
+    }
+
+    static RecortePdf Dimensionar(double a, double b, double largura, double altura, double dpi)
+    {
+        if (!double.IsFinite(dpi) || dpi <= 0) throw new ArgumentException("A resolução do recorte é inválida.");
+        var w = Math.Round(largura * dpi / 96);
+        var h = Math.Round(altura * dpi / 96);
         if (w < 1 || h < 1) throw new ArgumentException("Selecione uma região maior da prancha.");
         if (w > 32767 || h > 32767 || w * h > 100_000_000)
             throw new ArgumentException("A região é muito grande. Recorte uma parte menor da prancha.");
-        return new(a, b, c - a, d - b, (uint)w, (uint)h);
+        return new(a, b, largura, altura, (uint)w, (uint)h) { Dpi = dpi };
     }
 }

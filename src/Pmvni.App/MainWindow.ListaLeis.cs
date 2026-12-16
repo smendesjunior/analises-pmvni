@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Legislacao;
 using Windows.UI.ViewManagement;
@@ -17,9 +18,9 @@ public sealed partial class MainWindow
     async Task CarregarIndiceDaListaAsync()
     {
         var carregado = await legislacao.IndiceAsync();
-        if (ReferenceEquals(carregado, indiceDaLista)) return;
+        if (fechada || ReferenceEquals(carregado, indiceDaLista)) return;
         indiceDaLista = carregado;
-        MontarListaDeLeis();
+        if (!string.IsNullOrWhiteSpace(P.FiltroLeis.Text)) MontarListaDeLeis();
     }
 
     Esfera? esferaDaLista;
@@ -28,7 +29,6 @@ public sealed partial class MainWindow
     readonly Dictionary<string, string> ementasLeis = new(StringComparer.Ordinal);
     Task lendoEmentas = Task.CompletedTask;
     StackPanel? topicosNoCartao;
-    string? topicosNoCartaoId;
     readonly AccessibilitySettings acessibilidadeConsulta = new();
 
     void IniciarListaDeLeis()
@@ -68,27 +68,25 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         var favoritas = ajustes.LeisFavoritas.ToHashSet(StringComparer.Ordinal);
-        var filtro = P.FiltroLeis.Text;
-        var conteudo = string.IsNullOrWhiteSpace(filtro) ? null : indiceDaLista?.LeisComTexto(filtro);
+        var filtro = P.FiltroLeis.Text ?? "";
+        var termo = filtro.Trim();
+        var trechos = termo.Length == 0 ? null : indiceDaLista?.TrechosPorLei(termo);
+        var conteudo = trechos?.Keys.ToHashSet(StringComparer.Ordinal);
         var linhas = ListaLegislacao.Filtrar(linhasLegislacao, filtro, esferaDaLista, tipoDaLista, favoritas, conteudo);
         LeisMostradas = ListaLegislacao.Agrupar(linhas, null);
         MontarCartoesEsferas(filtro, conteudo);
         MontarBotoesTipos(filtro, conteudo);
 
         var lista = P.ListaLeis;
+        LiberarFocoDaLista(lista);
         lista.Items.Clear();
         topicosNoCartao = null;
-        topicosNoCartaoId = null;
-        FrameworkElement? aberta = null;
-        var termo = (filtro ?? "").Trim();
-        var trechos = conteudo is null ? null : indiceDaLista?.TrechosPorLei(termo);
         foreach (var l in linhas)
         {
-            var cartao = CartaoDaLei(l, favoritas.Contains(l.Id), l.Id == leiAberta?.Id, trechos?.GetValueOrDefault(l.Id), termo);
+            var cartao = CartaoDaLei(l, favoritas.Contains(l.Id), trechos?.GetValueOrDefault(l.Id), termo);
             lista.Items.Add(cartao);
-            if (l.Id == leiAberta?.Id) aberta = cartao;
         }
-        lista.SelectedItem = aberta;
+        AtualizarTopicosNaLista();
         var vazia = linhasLegislacao.Count == 0;
         P.VazioLeis.Visibility = vazia ? Visibility.Visible : Visibility.Collapsed;
         P.ListaLeis.Visibility = vazia ? Visibility.Collapsed : Visibility.Visible;
@@ -109,7 +107,6 @@ public sealed partial class MainWindow
     {
         var contagem = ListaLegislacao.ContarEsferas(linhasLegislacao, filtro, idsNoConteudo);
         var grade = P.CartoesEsferas;
-        grade.Children.Clear();
         var coluna = 0;
         foreach (var e in ListaLegislacao.EsferasComCartao)
         {
@@ -123,25 +120,32 @@ public sealed partial class MainWindow
             conteudo.Children.Add(new TextBlock { Text = Esferas.Rotulo(e), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], Foreground = texto, HorizontalAlignment = HorizontalAlignment.Center });
             conteudo.Children.Add(new TextBlock { Text = contagem[e].ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], Foreground = texto, HorizontalAlignment = HorizontalAlignment.Center });
-            var b = new Button
+            // As esferas têm ordem fixa. Atualizar o botão no lugar preserva o foco durante o clique.
+            if (grade.Children.Count == coluna)
             {
-                Height = double.NaN, Content = conteudo, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-                Padding = new Thickness(4, 8, 4, 6),
-                Background = fundo, BorderBrush = escolhida ? borda : fundo, BorderThickness = new Thickness(2),
-            };
+                var novo = new Button
+                {
+                    Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                    Padding = new Thickness(4, 8, 4, 6), BorderThickness = new Thickness(2),
+                };
+                novo.Click += (_, _) => { esferaDaLista = esferaDaLista == e ? null : e; tipoDaLista = null; MontarListaDeLeis(); };
+                Grid.SetColumn(novo, coluna);
+                grade.Children.Add(novo);
+            }
+            var b = (Button)grade.Children[coluna++];
+            b.Content = conteudo;
+            b.Background = fundo;
+            b.BorderBrush = escolhida ? borda : fundo;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{Esferas.Rotulo(e)}: {contagem[e]} leis{(escolhida ? ", filtro ligado" : "")}");
-            ToolTipService.SetToolTip(b, escolhida ? $"Mostrando só as leis da esfera {Esferas.Rotulo(e).ToLowerInvariant()}. Clique de novo para ver todas." : $"Mostrar só as leis da esfera {Esferas.Rotulo(e).ToLowerInvariant()}.");
-            var esfera = e;
-            b.Click += (_, _) => { esferaDaLista = esferaDaLista == esfera ? null : esfera; tipoDaLista = null; MontarListaDeLeis(); };
-            Grid.SetColumn(b, coluna++);
-            grade.Children.Add(b);
+            Dicas.Aplicar(b, Esferas.Rotulo(e), escolhida
+                ? "Remove o filtro de esfera e volta a mostrar todas as leis."
+                : "Mostra apenas as leis desta esfera.");
         }
     }
 
     void MontarBotoesTipos(string filtro, IReadOnlySet<string>? idsNoConteudo)
     {
         var grade = P.BotoesTipos;
-        grade.Children.Clear();
         var coluna = 0;
         foreach (var (tipo, quantidade) in ListaLegislacao.ContarTipos(linhasLegislacao, filtro, esferaDaLista, idsNoConteudo))
         {
@@ -151,18 +155,20 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             conteudo.Children.Add(new TextBlock { Text = quantidade.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], HorizontalAlignment = HorizontalAlignment.Center });
-            var b = new ToggleButton
+            if (grade.Children.Count == coluna)
             {
-                Content = conteudo, IsChecked = tipoDaLista == tipo, HorizontalAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(2, 4, 2, 4), IsEnabled = quantidade > 0 || tipoDaLista == tipo,
-            };
+                var novo = new ToggleButton { HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(2, 4, 2, 4) };
+                novo.Click += (_, _) => { tipoDaLista = tipoDaLista == tipo ? null : tipo; MontarListaDeLeis(); };
+                Grid.SetColumn(novo, coluna);
+                grade.Children.Add(novo);
+            }
+            var b = (ToggleButton)grade.Children[coluna++];
+            b.Content = conteudo;
+            b.IsChecked = tipoDaLista == tipo;
+            b.IsEnabled = quantidade > 0 || tipoDaLista == tipo;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{rotulo}: {quantidade}");
             Dicas.Aplicar(b, rotulo, "Filtra a lista por tipo de norma.",
                 motivo: b.IsEnabled ? null : "Nenhuma lei deste tipo corresponde aos filtros atuais.");
-            var escolha = tipo;
-            b.Click += (_, _) => { tipoDaLista = tipoDaLista == escolha ? null : escolha; MontarListaDeLeis(); };
-            Grid.SetColumn(b, coluna++);
-            grade.Children.Add(b);
         }
     }
 
@@ -176,10 +182,10 @@ public sealed partial class MainWindow
         var estilo = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
         foreach (var r in achados.Trechos)
         {
-            var pagina = r.Pagina.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var pagina = r.Pagina.ToString(System.Globalization.CultureInfo.InvariantCulture) + (r.Ocr ? " · OCR" : "");
             var texto = new TextBlock { Style = estilo, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Left };
             texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"p. {pagina} — ", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            if (IndiceLegislacao.TermoNoTrecho(r.Trecho, termo) is { } alvo)
+            if (IndiceLegislacao.TermoNoTrecho(r, termo) is { } alvo)
             {
                 var (inicio, tamanho) = alvo;
                 texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = r.Trecho[..inicio] });
@@ -193,7 +199,9 @@ public sealed partial class MainWindow
                 Padding = new Thickness(6, 3, 6, 4), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Página {pagina}: {r.Trecho}");
-            ToolTipService.SetToolTip(b, $"Abrir a lei na página {pagina}, na palavra procurada.");
+            Dicas.Aplicar(b, $"Página {pagina}", r.Ocr
+                ? "Abre a página no PDF original para conferir o texto reconhecido na imagem."
+                : "Abre a lei no trecho que contém a palavra pesquisada.");
             var resultado = r;
             b.Click += async (_, _) => await TentarAsync(() => AbrirResultadoAsync(resultado, termo));
             painel.Children.Add(b);
@@ -208,7 +216,7 @@ public sealed partial class MainWindow
         return painel;
     }
 
-    FrameworkElement CartaoDaLei(LinhaAnexo l, bool favorita, bool aberta, TrechosDaLei? achados = null, string termo = "")
+    Grid CartaoDaLei(LinhaAnexo l, bool favorita, TrechosDaLei? achados = null, string termo = "")
     {
         var grade = new Grid { Tag = l.Id, Padding = new Thickness(4, 8, 0, 8), ColumnSpacing = 10 };
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -269,7 +277,8 @@ public sealed partial class MainWindow
         {
             if (!ajustes.LeisFavoritas.Remove(id)) ajustes.LeisFavoritas.Add(id);
             SalvarAjustes();
-            MontarListaDeLeis();
+            // A ordenação remove a própria estrela. Aguarde o fim do clique.
+            DispatcherQueue.TryEnqueue(MontarListaDeLeis);
         };
         Grid.SetColumn(estrela, 2);
         grade.Children.Add(estrela);
@@ -282,33 +291,40 @@ public sealed partial class MainWindow
             Grid.SetColumnSpan(trechos, 3);
             grade.Children.Add(trechos);
         }
-        if (aberta)
-        {
-            var topicos = new StackPanel { Spacing = 0, Margin = new Thickness(0, 8, 6, 0), Style = (Style)Application.Current.Resources["PmvniPilhaContornoStyle"], BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(4, 0, 0, 0) };
-            Grid.SetRow(topicos, 2);
-            Grid.SetColumn(topicos, 0);
-            Grid.SetColumnSpan(topicos, 3);
-            grade.Children.Add(topicos);
-            topicosNoCartao = topicos;
-            topicosNoCartaoId = l.Id;
-            PreencherTopicos();
-        }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(grade, l.Titulo);
         return grade;
+    }
+
+    // Nunca retire da árvore o botão que ainda detém o foco do WinUI.
+    void LiberarFocoDaLista(FrameworkElement removido)
+    {
+        if (removido.XamlRoot is not { } raiz || FocusManager.GetFocusedElement(raiz) is not DependencyObject foco ||
+            !DentroDe(foco, removido)) return;
+        if (removido != P.ListaLeis && removido.Parent is Grid cartao && P.ListaLeis.ContainerFromItem(cartao) is ListViewItem linha &&
+            linha.Focus(FocusState.Programmatic)) return;
+        P.FiltroLeis.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Repõe os tópicos da lei aberta no cartão dela (depois que a leitura padronizada termina de desenhar a lei).</summary>
     void AtualizarTopicosNaLista()
     {
-        // O cartão expandido é o de outra lei (ou nenhum): a lista é remontada com o cartão da lei aberta expandido.
-        if (topicosNoCartaoId != leiAberta?.Id) { MontarListaDeLeis(); return; }
-        PreencherTopicos();
-    }
-
-    void PreencherTopicos()
-    {
-        if (topicosNoCartao is not { } painel) return;
-        painel.Children.Clear();
+        // A troca de lei só altera o sumário. Conservar os cartões evita desmontar a linha clicada
+        // e reconstruir a lista inteira enquanto a seleção e a rolagem estão mudando.
+        var lista = P.ListaLeis;
+        var aberto = leiAberta is { } lei ? lista.Items.OfType<Grid>().FirstOrDefault(c => Equals(c.Tag, lei.Id)) : null;
+        if (topicosNoCartao is { } anterior)
+        {
+            LiberarFocoDaLista(anterior);
+            if (anterior.Parent is Grid antigo) antigo.Children.Remove(anterior);
+            topicosNoCartao = null;
+        }
+        lista.SelectedItem = aberto;
+        if (aberto is null) return;
+        var painel = new StackPanel { Margin = new Thickness(0, 8, 6, 0), Style = (Style)Application.Current.Resources["PmvniPilhaContornoStyle"], BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(4, 0, 0, 0) };
+        Grid.SetRow(painel, 2);
+        Grid.SetColumnSpan(painel, 3);
+        aberto.Children.Add(painel);
+        topicosNoCartao = painel;
         if (topicosLei.Count == 0)
         {
             painel.Children.Add(new TextBlock

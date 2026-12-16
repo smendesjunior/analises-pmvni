@@ -139,6 +139,27 @@ public class PacoteTestes
     }
 
     [Fact]
+    public void alteracao_externa_logo_apos_a_troca_nao_e_assumida_como_propria()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pacote-conflito-pos-troca");
+        var caminho = Path.Combine(pasta, "r.rpmvni");
+        var c = Importar("curto");
+        var inicial = Pacote.Gravar(caminho, c, null);
+        var meu = c with { Historico = [.. c.Historico, Registro(2)] };
+        var outro = meu with { Historico = [.. meu.Historico, Registro(3)] };
+        EstadoDisco? meuDisco = null;
+        var devolvido = Pacote.Gravar(caminho, meu, inicial, depoisDeTrocar: () =>
+        {
+            meuDisco = EstadoDisco.Ler(caminho);
+            Pacote.Gravar(caminho, outro, meuDisco);
+        });
+
+        Assert.True(devolvido.MesmoConteudo(meuDisco));
+        Assert.Throws<ConflitoNoDiscoException>(() => Pacote.Gravar(caminho, meu, devolvido));
+        Assert.Equal(3, Pacote.Ler(caminho).Conteudo.Historico.Count);
+    }
+
+    [Fact]
     public void destino_que_apareceu_sem_estado_esperado_e_conflito()
     {
         using var pasta = Ambiente.PastaDeTeste("pacote-apareceu");
@@ -182,6 +203,21 @@ public class PacoteTestes
         });
         Assert.True(viu);
         Assert.False(File.Exists(caminho + ".tmp"));
+    }
+
+    [Fact]
+    public void preserva_temporario_anterior_no_sucesso_e_na_falha()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pacote-tmp-anterior");
+        var caminho = Path.Combine(pasta, "r.rpmvni");
+        var c = Importar("curto");
+        File.WriteAllText(caminho + ".tmp", "cópia recuperável");
+
+        var salvo = Pacote.Gravar(caminho, c, null);
+        Assert.Equal("cópia recuperável", File.ReadAllText(caminho + ".tmp"));
+        Assert.Throws<IOException>(() => Pacote.Gravar(caminho, c, salvo, () => throw new IOException("falha")));
+        Assert.Equal("cópia recuperável", File.ReadAllText(caminho + ".tmp"));
+        Assert.Single(Directory.GetFiles(pasta, "*.tmp"));
     }
 
     [Fact]
@@ -241,6 +277,38 @@ public class PacoteTestes
         var e2 = Pacote.Gravar(caminho, c with { Historico = [.. c.Historico, Registro(2)] }, e1);
         Assert.Equal(2, Pacote.Ler(caminho).Conteudo.Historico.Count);
         Assert.Equal(ShaDoArquivo(caminho), e2.Sha256);
+    }
+
+    [Fact]
+    public void projeto_com_texto_grande_e_repetido_grava_e_reabre_sem_relaxar_o_limite_de_leitura()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pacote-grande-repetitivo");
+        var caminho = Path.Combine(pasta, "r.rpmvni");
+        var c = Importar("curto");
+        var texto = new string('a', 2_000_000);
+        c.Projeto.Documento["observacao"] = texto;
+
+        Pacote.Gravar(caminho, c, null);
+
+        Assert.Equal(texto, Pacote.Ler(caminho).Conteudo.Projeto.Documento["observacao"]!.GetValue<string>());
+        using var zip = ZipFile.OpenRead(caminho);
+        var projeto = zip.GetEntry("projeto.json")!;
+        Assert.Equal(projeto.Length, projeto.CompressedLength);
+    }
+
+    [Fact]
+    public void gravacao_verifica_o_limite_individual_do_json_antes_da_troca()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pacote-json-limite");
+        var caminho = Path.Combine(pasta, "r.rpmvni");
+        var c = Importar("curto");
+        var salvo = Pacote.Gravar(caminho, c, null);
+        c.Projeto.Documento["observacao"] = new string('a', 200_000);
+
+        var erro = Assert.Throws<IOException>(() => Pacote.GravarComLimites(caminho, c, salvo, new LimitesPacote(PorEntrada: 150_000)));
+        Assert.Contains("projeto.json", erro.Message, StringComparison.Ordinal);
+        Assert.Equal(salvo, EstadoDisco.Ler(caminho));
+        Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
     }
 
     [Fact]
@@ -398,6 +466,20 @@ public class PacoteTestes
 
         var ex = Assert.Throws<PacoteInvalidoException>(() => Pacote.Ler(ruim));
         Assert.Contains("sha256", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void alerta_de_somente_leitura_indica_o_esquema_mais_novo_do_projeto()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pacote-maior-projeto");
+        var caminho = Path.Combine(pasta, "r.rpmvni");
+        var c = Importar("curto");
+        c.Projeto.VersaoEsquema = "2.0.0";
+        Pacote.Gravar(caminho, c, null);
+
+        var aberto = Pacote.Ler(caminho);
+        Assert.True(aberto.SomenteLeitura);
+        Assert.Contains("2.0.0", aberto.MotivoSomenteLeitura, StringComparison.Ordinal);
     }
 
     [Fact]

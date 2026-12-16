@@ -11,6 +11,7 @@ public sealed class SessaoRevisao
     private readonly List<RegistroHistorico> _historico;
     private Stack<RegistroHistorico> _desfazer = new();
     private Stack<RegistroHistorico> _refazer = new();
+    private readonly Dictionary<string, int> _motivosConferidos = new(StringComparer.Ordinal);
     private int _gravadoAte;
     private int _ultimoN;
 
@@ -28,6 +29,25 @@ public sealed class SessaoRevisao
     }
 
     public Projeto Projeto { get; }
+
+    public bool ReajustePendente(string id)
+    {
+        var motivo = AjustePendente.MotivoPendente(Projeto, _historico, id);
+        return motivo != 0 && motivo != _motivosConferidos.GetValueOrDefault(id);
+    }
+
+    /// <summary>A resposta sem alterações resolve somente o motivo atual desta sessão. Sugestões descartadas deixam a revisão pendente.</summary>
+    public bool RegistrarConferenciaSemAlteracoes(string id, int sugestoesIgnoradas)
+    {
+        if (sugestoesIgnoradas > 0)
+        {
+            _motivosConferidos.Remove(id);
+            return false;
+        }
+        var motivo = AjustePendente.MotivoPendente(Projeto, _historico, id);
+        if (motivo != 0) _motivosConferidos[id] = motivo;
+        return true;
+    }
 
     public bool PodeDesfazer => _desfazer.Count > 0;
 
@@ -67,6 +87,15 @@ public sealed class SessaoRevisao
         _refazer.Clear();
         Registrar(r);
         return r;
+    }
+
+    /// <summary>Prévia para conferir as edições ainda abertas antes de mover as pilhas do histórico.</summary>
+    public Projeto? TestarHistorico(bool refazer)
+    {
+        if (!(refazer ? _refazer : _desfazer).TryPeek(out var o)) return null;
+        var copia = Projeto.Clonar();
+        Motor.Definir(copia, o.Tipo, o.Item!, o.Campo, refazer ? o.Depois : o.Antes);
+        return copia;
     }
 
     public RegistroHistorico? Desfazer()
@@ -110,6 +139,24 @@ public sealed class SessaoRevisao
         var desfazer = new Stack<RegistroHistorico>(_desfazer.Reverse());
         var refazer = new Stack<RegistroHistorico>(_refazer.Reverse());
         var ultimo = _ultimoN;
+        ILookup<int, RegistroHistorico>? gravados = null;
+
+        void Transferir(RegistroHistorico r, Stack<RegistroHistorico> origem, Stack<RegistroHistorico> destino)
+        {
+            if (origem.TryPeek(out var topo) && topo.N == r.Ref)
+            {
+                destino.Push(origem.Pop());
+                return;
+            }
+
+            // Salvar reinicia o diário, mas não as pilhas da sessão. O comando que o diário
+            // desfaz ou refaz pode, portanto, estar apenas no histórico do pacote.
+            gravados ??= _historico.ToLookup(x => x.N);
+            if (origem.Count != 0 || r.Ref is not int n || gravados[n].SingleOrDefault() is not { } comando
+                || comando.Item != r.Item || comando.Campo != r.Campo || comando.Tipo != r.Depois!["tipo"]!.GetValue<string>())
+                throw new InvalidOperationException($"A referência do registro {r.N} do diário não corresponde ao histórico.");
+            destino.Push(comando);
+        }
 
         foreach (var r in registros)
         {
@@ -120,10 +167,10 @@ public sealed class SessaoRevisao
                 case Importador.TipoHistorico:
                     break;
                 case "desfeito":
-                    if (desfazer.Count > 0 && desfazer.Peek().N == r.Ref) refazer.Push(desfazer.Pop());
+                    Transferir(r, desfazer, refazer);
                     break;
                 case "refeito":
-                    if (refazer.Count > 0 && refazer.Peek().N == r.Ref) desfazer.Push(refazer.Pop());
+                    Transferir(r, refazer, desfazer);
                     break;
                 default:
                     desfazer.Push(r);

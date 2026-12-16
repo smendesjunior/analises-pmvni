@@ -85,7 +85,7 @@ public static partial class ReferenciasCruzadas
         foreach (var it in p.Incluidos)
         {
             var onde = SecaoItens + " · " + ConferenciaRevisao.Rotulo(p, it);
-            foreach (var (campo, texto) in ConferenciaRevisao.TextosDoItem(it))
+            foreach (var (campo, texto) in ConferenciaRevisao.TextosVisiveisDoItem(p, it))
             {
                 var prefixo = onde + " (campo " + campo + "): ";
                 foreach (var alvo in Citacoes.Alvos(texto).Distinct(StringComparer.Ordinal))
@@ -114,6 +114,8 @@ public static partial class ReferenciasCruzadas
             foreach (var mk in f.Marcacoes)
             {
                 k++;
+                var caminho = "marcacao/" + mk.Id;
+                if (!TextosRevisados.CampoVisivel(p, f.Id, caminho) || !TextosRevisados.CampoVisivel(p, f.Id, caminho + "/itens")) continue;
                 var indicacao = CamadaFiguras.Numero(f, mk.Id) ?? k;
                 foreach (var alvo in CamadaFiguras.ItensCitados(mk.Itens).Distinct(StringComparer.Ordinal))
                     if (ItemExcluido(p, alvo) is { } n)
@@ -254,7 +256,7 @@ public static partial class ReferenciasCruzadas
         }
 
         foreach (var it in p.Incluidos)
-            foreach (var (campo, texto) in ConferenciaRevisao.TextosDoItem(it))
+            foreach (var (campo, texto) in ConferenciaRevisao.TextosVisiveisDoItem(p, it))
             {
                 if (SemFiguras.Contains(campo)) continue;
                 foreach (var m in Mudadas(texto, OriginalDoCampo(it, campo)))
@@ -285,7 +287,7 @@ public static partial class ReferenciasCruzadas
         {
             TabelasRevisao.Indices => "ÍNDICES URBANÍSTICOS · ",
             TabelasRevisao.Ambientes => "ILUMINAÇÃO E VENTILAÇÃO · ",
-            _ => "",   // o rótulo do diagrama já diz "DIAGRAMA · …"
+            _ => "",
         };
         return secao + TabelasRevisao.Rotulo(id);
     }
@@ -325,29 +327,47 @@ public static partial class ReferenciasCruzadas
     /// <summary>Os "item NN" literais dos textos da linha (o texto efetivo de cada caminho), resolvidos pela regra da classe.</summary>
     static IEnumerable<(string Caminho, ItemCitado Cita)> ItensDaLinha(Projeto p, string id)
     {
+        if (!TextosRevisados.CampoVisivel(p, id, "")) yield break;
         if (TabelasRevisao.Original(p, id) is not { } original) yield break;
-        var incluidos = p.Incluidos;
-        // Só os itens recebidos têm número original (o criado na revisão não é citado pelo kit).
-        // TryAdd: um projeto.json gravado à mão com número original repetido não derruba a conferência (vale o primeiro).
-        var porOriginal = new Dictionary<int, ItemRevisao>();
-        foreach (var recebido in p.Itens.Where(i => !i.Criado)) porOriginal.TryAdd(recebido.NumeroOriginal, recebido);
+        // A maioria das linhas não cita itens. Só ordene a lista se houver citação nova.
+        IReadOnlyList<ItemRevisao>? incluidos = null;
         foreach (var caminho in TabelasRevisao.Caminhos(original))
         {
             var texto = TabelasRevisao.TextoEfetivo(p, id, caminho);
             if (string.IsNullOrEmpty(texto)) continue;
+            var numeros = NumerosDeItem(texto);
+            if (numeros.Count == 0 || !CampoDaLinhaVisivel(p, id, caminho)) continue;
             var doOriginal = TabelasRevisao.TextoOriginal(p, id, caminho) is { } o ? NumerosDeItem(o) : new HashSet<int>();
-            foreach (var n in NumerosDeItem(texto))
+            foreach (var n in numeros)
             {
                 ItemCitado cita;
                 if (doOriginal.Contains(n))
                 {
-                    if (!porOriginal.TryGetValue(n, out var alvo)) continue;   // o kit citou um número que não tem: não é da edição
+                    // O kit só pode citar itens recebidos. Se o número se repetir, vale o primeiro.
+                    var alvo = p.Itens.FirstOrDefault(i => !i.Criado && i.NumeroOriginal == n);
+                    if (alvo is null) continue;   // o kit citou um número que não tem: não é da edição
                     cita = alvo.Incluido ? new ItemCitado(n, alvo, null, false) : new ItemCitado(n, null, alvo, false);
                 }
-                else cita = n >= 1 && n <= incluidos.Count ? new ItemCitado(n, incluidos[n - 1], null, true) : new ItemCitado(n, null, null, true);
+                else
+                {
+                    incluidos ??= p.Incluidos;
+                    cita = n >= 1 && n <= incluidos.Count ? new ItemCitado(n, incluidos[n - 1], null, true) : new ItemCitado(n, null, null, true);
+                }
                 yield return (caminho, cita);
             }
         }
+    }
+
+    // Ocultar uma esquadria (vaos/0) também oculta as citações de seus campos (vaos/0/tipo etc.).
+    static bool CampoDaLinhaVisivel(Projeto p, string id, string caminho)
+    {
+        while (TextosRevisados.CampoVisivel(p, id, caminho))
+        {
+            var barra = caminho.LastIndexOf('/');
+            if (barra < 0) return true;
+            caminho = caminho[..barra];
+        }
+        return false;
     }
 
     /// <summary>Os números das citações "item NN" que a regra comum reconhece (<see cref="Citacoes.Ocorrencias"/>), menos as de norma.</summary>

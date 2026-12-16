@@ -1,3 +1,5 @@
+using Pmvni.Revisao;
+
 namespace Pmvni.App;
 
 /// <summary>Como um arquivo é impresso: na janela de impressão do app (o visualizador do WebView2, com a lista de impressoras e
@@ -18,11 +20,6 @@ public static class ComandosImpressao
         ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".txt",
     };
 
-    static readonly HashSet<string> NoPrograma = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".doc", ".docx", ".rtf", ".odt", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".tif", ".tiff",
-    };
-
     /// <summary>Como imprimir o arquivo, pela extensão: PDF, imagens comuns e texto no visualizador; documentos do Office e TIFF pelo
     /// programa do Windows; o resto (DWG, compactados, executáveis…) não se imprime pelo app.</summary>
     public static ModoImpressao ModoDoArquivo(string? caminho)
@@ -30,7 +27,7 @@ public static class ComandosImpressao
         if (string.IsNullOrWhiteSpace(caminho)) return ModoImpressao.Nenhum;
         var ext = Path.GetExtension(caminho);
         if (NoVisualizador.Contains(ext)) return ModoImpressao.Visualizador;
-        if (NoPrograma.Contains(ext)) return ModoImpressao.ProgramaDoWindows;
+        if (AbrirExterno.ExtensaoDeImpressaoWindows(ext)) return ModoImpressao.ProgramaDoWindows;
         return ModoImpressao.Nenhum;
     }
 
@@ -41,7 +38,7 @@ public static class ComandosImpressao
     public const string SemSite = "Espere a página do sistema carregar para imprimir.";
     public const string SemArquivo = "Escolha um arquivo do processo na lista da direita para imprimir.";
     public const string RelatorioNaLista = "Abra o relatório (Abrir relatório) e imprima pelo módulo Relatórios, com as folhas do PDF.";
-    public const string TipoSemImpressao = "Este tipo de arquivo não se imprime pelo app; abra-o no programa dele (Abrir arquivo).";
+    public const string TipoSemImpressao = "O app não imprime este tipo de arquivo. Use Mostrar no Explorador para localizá-lo.";
     public const string SemDespacho = "Grave um despacho em PDF (ou escolha um) para imprimir.";
     public const string DespachoEmEdicao = "Conclua o despacho em edição: o PDF é impresso depois de gravado.";
 

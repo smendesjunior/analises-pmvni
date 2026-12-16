@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { AC } from './kit.mjs';
+import { modulo, pastaTeste, provedores } from './lacunas-apoio.mjs';
 
 const { montar } = await import(pathToFileURL(join(AC, 'scripts', 'montar-dados.mjs')).href);
 
@@ -13,6 +14,61 @@ const item = (id, secao, situacao, extra = {}) => ({
 });
 const gravar = (dir, nome, obj) => writeFileSync(join(dir, nome), JSON.stringify(obj));
 const lerJson = f => JSON.parse(readFileSync(f, 'utf8'));
+
+for (const provedor of provedores) {
+  const plugin = 'analise-' + provedor;
+  test(plugin + ' identifica a conferência sem atestar a auditoria e preserva a retomada da mesma execução', async t => {
+    const { montar } = await modulo(plugin, 'montar-dados');
+    const dir = pastaTeste(t);
+    writeFileSync(join(dir, 'id-execucao.txt'), 'atual\n');
+    gravar(dir, 'itens-grupo-06.json', { grupo: 6, id_execucao: 'atual', itens: [item('A', 9, 'ATENDE')] });
+    const caminho = join(dir, 'conferencia.json');
+    await montar(dir);
+    const conf = lerJson(caminho);
+    assert.equal(conf.id_execucao, 'atual');
+    assert.equal(conf.itens[0].auditado, false);
+    assert.equal(conf.auditoria, undefined);
+    assert.equal(conf.revisao_integral, undefined);
+    delete conf.id_execucao;
+    conf.auditoria = { id_execucao: 'atual', situacao: 'reaberta' };
+    conf.itens[0].auditado = true;
+    gravar(dir, 'conferencia.json', conf);
+    await montar(dir);
+    assert.deepEqual(lerJson(caminho), { ...conf, id_execucao: 'atual' });
+  });
+
+  test(plugin + ' isola conferências de outra execução, inclusive sem identificador na raiz', async t => {
+    const { montar } = await modulo(plugin, 'montar-dados');
+    const dir = pastaTeste(t);
+    writeFileSync(join(dir, 'id-execucao.txt'), 'atual');
+    gravar(dir, 'itens-grupo-06.json', { grupo: 6, id_execucao: 'atual', itens: [item('A', 9, 'ATENDE')] });
+    const caminho = join(dir, 'conferencia.json');
+    const anteriores = [];
+    for (const controle of [{ id_execucao: 'outra' }, { auditoria: { id_execucao: 'outra' } },
+      { id_execucao: 'atual', grupos: [{ id_execucao: 'outra' }] }]) {
+      const antigo = JSON.stringify({ ...controle, itens: [{ id: 'A', auditado: true, evidencia: 'Antiga' }] }, null, 2);
+      writeFileSync(caminho, antigo);
+      anteriores.push(antigo);
+      const r = await montar(dir);
+      const conf = lerJson(caminho);
+      assert.ok(r.informes.some(m => m.includes('outra execução')));
+      assert.equal(conf.id_execucao, 'atual');
+      assert.equal(conf.auditoria, undefined);
+      assert.equal(conf.grupos, undefined);
+      assert.equal(conf.itens[0].auditado, false);
+      assert.equal(conf.itens[0].evidencia, 'Prancha 1');
+    }
+    await montar(dir);
+    const preservadas = readdirSync(dir).filter(n => n.startsWith('conferencia.json.outra-execucao-'));
+    assert.deepEqual(preservadas.map(n => readFileSync(join(dir, n), 'utf8')).sort(), anteriores.sort());
+  });
+}
+
+test('montagem manual não inventa identificador de execução', async t => {
+  const dir = pastaTeste(t);
+  await montar(dir);
+  assert.equal(lerJson(join(dir, 'conferencia.json')).id_execucao, undefined);
+});
 
 // Pasta de execução de ensaio: grupos 6, 7 e 15 com itens; grupo-06/07.json com lacunas; sem dados-base.json.
 function pasta({ consolidar = false, intruso = false } = {}) {
@@ -79,6 +135,19 @@ test('referencia_resolve_para_dono', async () => {
   const itens = lerJson(join(dir, 'dados.json')).itens;
   const n = String(itens.findIndex(i => i.id === 'OF-AFAST') + 1).padStart(2, '0');
   assert.equal(itens.find(i => i.id === 'C').verificacao, `Ver também item ${n}.`);
+});
+
+test('mais de uma repetição conserva um ID distinto para cada achado e prioridade', async () => {
+  const dir = pasta({ intruso: true });
+  const caminho = join(dir, 'itens-grupo-06.json');
+  const grupo = lerJson(caminho);
+  grupo.itens.push(item('OF-AFAST', 9, 'ATENDE'), item('OF-AFAST', 9, 'NAO_COMPROVADO', { prioridade: 1 }));
+  gravar(dir, 'itens-grupo-06.json', grupo);
+  await montar(dir);
+  const itens = lerJson(join(dir, 'dados.json')).itens;
+  assert.equal(new Set(itens.map(i => i.id)).size, itens.length);
+  assert.equal(Object.keys(lerJson(join(dir, 'prioridades.json'))).length, itens.length);
+  assert.equal(itens.find(i => i.id === 'OF-AFAST').situacao, 'NAO_ATENDE');
 });
 
 test('prioridades_apos_consolidacao', async () => {

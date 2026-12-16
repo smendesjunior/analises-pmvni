@@ -31,6 +31,20 @@ public class CabecalhoRodapeFixosTestes
     }
 
     [Fact]
+    public void recuperar_diario_antigo_nao_restaura_edicoes_de_cabecalho_ou_rodape()
+    {
+        var s = new SessaoRevisao(new Projeto(), [], Ambiente.Contexto());
+        var edicao = new JsonObject { ["texto"] = "Texto antigo", ["visivel"] = false };
+        s.Reaplicar(new[] { "cabecalho", "rodape-esquerda", "rodape-direita" }.Select((chave, i) =>
+            new RegistroHistorico(i + 1, DateTimeOffset.UnixEpoch, "teste", nameof(DefinirTextoDoModelo),
+                "modelo", chave, null, edicao, null)));
+        Assert.Empty(s.Projeto.TextosDoModelo);
+        s.Desfazer();
+        s.Refazer();
+        Assert.Empty(s.Projeto.TextosDoModelo);
+    }
+
+    [Fact]
     public void alteracao_antiga_do_cabecalho_e_do_rodape_sai_ao_abrir()
     {
         var s = Sessao();

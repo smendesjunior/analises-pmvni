@@ -82,6 +82,44 @@ public class TravaExecucaoTestes
     }
 
     [Fact]
+    public void leitor_que_impediu_exclusao_nao_bloqueia_retomada_ate_reiniciar_editor()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var t = Ambiente.PastaDeTeste("trava-leitor");
+        var pasta = Ambiente.NovoProcesso(t).Pasta;
+        using var primeira = TravaExecucao.Tentar(pasta, Provedor.ChatGpt);
+        Assert.NotNull(primeira);
+        Assert.True(TravaExecucao.EmAndamento(pasta));
+        using (File.OpenRead(Lock(pasta)))
+        {
+            primeira.Dispose();
+            Assert.True(File.Exists(Lock(pasta)));
+        }
+        Assert.False(TravaExecucao.EmAndamento(pasta));
+        using var segunda = TravaExecucao.Tentar(pasta, Provedor.Claude);
+        Assert.NotNull(segunda);
+        Assert.True(TravaExecucao.EmAndamento(pasta));
+        Assert.Null(TravaExecucao.Tentar(pasta, Provedor.ChatGpt));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void preserva_trava_legada_ou_sem_guarda_com_pid_vivo(bool legada)
+    {
+        using var t = Ambiente.PastaDeTeste("trava-antiga-viva");
+        var pasta = Ambiente.NovoProcesso(t).Pasta;
+        var caminho = legada ? Path.Combine(ControlesDoProcesso.Legado(pasta, "editor"), "execucao.lock") : Lock(pasta);
+        Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
+        var dados = new JsonObject { ["pid"] = Environment.ProcessId, ["maquina"] = Environment.MachineName };
+        if (legada) dados["handle_compartilhado"] = true;
+        File.WriteAllText(caminho, dados.ToJsonString());
+        Assert.True(TravaExecucao.EmAndamento(pasta));
+        Assert.Null(TravaExecucao.Tentar(pasta, Provedor.ChatGpt));
+        Assert.True(File.Exists(caminho));
+    }
+
+    [Fact]
     public void pid_de_outra_estacao_nao_e_procurado_neste_pc()
     {
         using var t = Ambiente.PastaDeTeste("trava-estacao");

@@ -12,6 +12,35 @@ public enum TipoResultadoGeral { Funcao, Modulo, Ajuste, Processo, Acompanhament
 /// ajuda e, para a janela, o elemento que é trazido à vista ao escolher (null nos testes). <see cref="EhGrupo"/>: o título de um grupo de cartões.</summary>
 public sealed record OpcaoAjusteTela(string Categoria, string Grupo, string Titulo, string Ajuda, object? Alvo = null, bool EhGrupo = false);
 
+/// <summary>Reúne os rótulos na ordem da página. A seção distingue linhas homônimas, como as pastas do QGIS e do Alfresco.</summary>
+internal sealed class OpcoesCategoriaAjustes(CategoriaAjustes categoria, List<OpcaoAjusteTela> opcoes)
+{
+    internal const string EstiloGrupo = "PmvniTituloSecao";
+    internal const string EstiloTitulo = "PmvniAjusteTitulo";
+    string grupo = "";
+
+    internal void Grupo(string titulo, object alvo)
+    {
+        grupo = titulo == categoria.Titulo ? "" : titulo;
+        if (grupo.Length > 0) opcoes.Add(new(categoria.Tag, "", grupo, "", alvo, EhGrupo: true));
+    }
+
+    internal void Linha(string titulo, object alvo, string ajuda = "")
+    {
+        if (string.IsNullOrWhiteSpace(titulo)) return;
+        // Quando a única linha repete o título da seção, prefira o resultado que dá foco ao controle.
+        if (titulo == grupo && opcoes.Count > 0 && opcoes[^1].EhGrupo) opcoes.RemoveAt(opcoes.Count - 1);
+        opcoes.Add(new(categoria.Tag, grupo, titulo, ajuda, alvo));
+    }
+
+    internal void Campo(string rotulo, string? nomeAcessivel, object alvo)
+    {
+        // Por exemplo, os dois seletores "Esforço" têm nomes acessíveis distintos para CAD e PDF.
+        if (string.IsNullOrWhiteSpace(nomeAcessivel) || nomeAcessivel == rotulo) Linha(rotulo, alvo);
+        else Linha(nomeAcessivel, alvo, rotulo);
+    }
+}
+
 /// <summary>Uma linha da planilha do Acompanhamento, sem os tipos da planilha (a lógica é compilada também nos testes).</summary>
 public sealed record ProcessoAcompanhado(string Processo, string Requerente, string Status, string Chave);
 
@@ -278,6 +307,9 @@ public static class PesquisaGeral
         Modulo.Legislacao => "leis normas",
         Modulo.Acompanhamento => "planilha tramitação",
         Modulo.Alvaras => "alvará alvaras licença obra projeto aprovado lista",
+        Modulo.Pdf => "projeto prancha recorte perguntas rampa PDF",
+        Modulo.Cad => "dwg desenho projetos cotas escala conferência",
+        Modulo.WhatsApp => "zap mensagens conversa chat extensões chrome",
         Modulo.Imoveis => "qgis cadastro lotes",
         _ => "",
     };
@@ -289,8 +321,12 @@ public static class PesquisaGeral
         var lista = new List<ItemPesquisaGeral>();
         static string Raiz(CategoriaAjustes c) => c.Pai is { } pai ? $"Ajustes › {CategoriasAjustes.De(pai).Titulo}" : "Ajustes";
         foreach (var c in CategoriasAjustes.Menu)
-            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Ajuste, c.Titulo, Raiz(c), c.Glifo, "ajuste:" + c.Tag,
+        {
+            // Uma busca exata por "Legislação" continua abrindo primeiro o leitor, que tem o mesmo nome da categoria.
+            var titulo = c.Tag == CategoriasAjustes.Legislacao ? $"{c.Titulo} · pesquisa e anexos" : c.Titulo;
+            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Ajuste, titulo, Raiz(c), c.Glifo, "ajuste:" + c.Tag,
                 [c.Ajuda, "configurações"], new OpcaoAjusteTela(c.Tag, "", c.Titulo, c.Ajuda)));
+        }
         foreach (var o in opcoes)
         {
             if (string.IsNullOrWhiteSpace(o.Titulo)) continue;
@@ -316,6 +352,62 @@ public static class PesquisaGeral
             return new ItemPesquisaGeral(TipoResultadoGeral.Processo, p.Requerente ?? p.NomePasta, numero is null ? "Pasta de processo" : "Processo " + numero,
                 Glifos.Pasta, "processo:" + p.Pasta.ToUpperInvariant(), [p.NomePasta, numero], p);
         }).ToList();
+
+    /// <summary>Lista apenas os nomes dos arquivos da raiz e de um nível de subpastas. O limite vale
+    /// para a varredura inteira, inclusive se todos os arquivos estiverem na pasta de um único processo.</summary>
+    internal static List<(string Caminho, Processo? Processo)> ArquivosDosProcessos(
+        IReadOnlyList<Processo> processos, CancellationToken ct = default, int limite = 20000)
+    {
+        static bool Ignorar(FileSystemInfo i)
+        {
+            try { return i.LinkTarget is not null || i.Attributes.HasFlag(FileAttributes.Hidden); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+        }
+        var lista = new List<(string, Processo?)>();
+        void LerPasta(Processo p, string pasta, bool raiz, bool etapa)
+        {
+            try
+            {
+                foreach (var f in new DirectoryInfo(pasta).EnumerateFiles())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (f.Name.StartsWith("~$", StringComparison.Ordinal)) continue;
+                    var incluir = f.Extension.ToLowerInvariant() switch
+                    {
+                        ".rpmvni" or ".pmvrel" => raiz || etapa,
+                        ".pdf" or ".docx" or ".doc" => true,
+                        ".odt" or ".xlsx" or ".xls" or ".ods" or ".dwg" or ".dxf" or ".jpg" or ".jpeg" or ".png"
+                            or ".tif" or ".tiff" or ".txt" or ".rtf" or ".kml" or ".kmz" => !etapa,
+                        _ => false,
+                    };
+                    if (!incluir || Ignorar(f)) continue;
+                    lista.Add((f.FullName, p));
+                    if (lista.Count >= limite) return;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        foreach (var p in processos)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (lista.Count >= limite) break;
+            LerPasta(p, p.Pasta, raiz: true, etapa: false);
+            if (lista.Count >= limite) break;
+            try
+            {
+                foreach (var d in new DirectoryInfo(p.Pasta).EnumerateDirectories())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (Ignorar(d)) continue;
+                    var etapa = Etapas.PastaDeRelatorio(d.FullName) || d.Name.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase);
+                    LerPasta(p, d.FullName, raiz: false, etapa);
+                    if (lista.Count >= limite) break;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        return lista;
+    }
 
     /// <summary>Arquivos achados nas pastas dos processos: <c>.rpmvni</c>/<c>.pmvrel</c> são relatórios (abrem no editor); <c>.docx</c>,
     /// <c>.doc</c> e <c>.pdf</c> das pastas <c>DESPACHO NN</c> são despachos (abrem no programa deles); os demais (1.0.0: DOCUMENTOS,
@@ -365,7 +457,7 @@ public static class PesquisaGeral
     /// <see cref="TrechoAchado"/> (a lei abre na página, com o termo procurado nela).</summary>
     public static IReadOnlyList<ItemPesquisaGeral> DeTrechos(IEnumerable<ResultadoPesquisa> resultados, IReadOnlyDictionary<string, Anexo> leis, string termo) =>
         resultados.Select(r => new ItemPesquisaGeral(TipoResultadoGeral.TrechoDeLei, Encurtar(r.Trecho, 120),
-            $"{(leis.TryGetValue(r.AnexoId, out var a) ? a.Titulo : "Lei")} · p. {r.Pagina.ToString(CultureInfo.InvariantCulture)}",
+            $"{(leis.TryGetValue(r.AnexoId, out var a) ? a.Titulo : "Lei")} · p. {r.Pagina.ToString(CultureInfo.InvariantCulture)}{(r.Ocr ? " · OCR" : "")}",
             Glifos.Citacao, $"trecho:{r.AnexoId}:{r.Pagina.ToString(CultureInfo.InvariantCulture)}", null, new TrechoAchado(r, termo), pontosFixos: 150)).ToList();
 
     /// <summary>Os processos da planilha do Acompanhamento. Dado: a chave do processo (o número sem espaços).</summary>

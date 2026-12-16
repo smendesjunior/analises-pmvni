@@ -1,0 +1,346 @@
+# Relação mínima por categoria. Cada linha é um alvo de conferência ou uma classe aberta.
+[acesso]
+Portal de entrada
+BR-262 sentido Vitória
+BR-262 sentido Belo Horizonte
+Trevo central
+Trevo São João de Viçosa
+Trevo do Supermercado Pizzol
+Acesso a Caxixe
+Acesso a Alto Bananeiras
+Acesso a Vargem Grande
+Acesso a Pindobas
+Acesso à Rodovia Pedro Cola
+Interseções BR-262
+Viadutos
+Pontes urbanas
+Rotatórias
+Monumentos dos trevos
+Letreiros turísticos
+Marcos da imigração italiana
+Placas monumentais dos bairros
+[administracao]
+Prefeitura Municipal
+Câmara Municipal
+Fórum Desembargador José Vieira Coelho
+Ministério Público
+Defensoria Pública
+Delegacia da Polícia Civil
+Polícia Militar
+Bombeiro Militar
+Defesa Civil
+CIRETRAN
+Correios
+Centro Agroambiental
+INCAPER
+IDAF
+CESAN
+EDP
+Almoxarifado Central
+Secretaria Municipal de Obras
+Secretaria Municipal de Agricultura
+Secretaria Municipal de Educação
+Secretaria Municipal de Saúde
+Secretaria Municipal de Assistência Social
+Secretaria Municipal de Turismo
+Conselho Tutelar
+CRAS
+CREAS
+Sedes descentralizadas
+Cartório de Registro de Imóveis
+Galeria Via Veneto
+Cartório de Registro Civil
+Outros cartórios
+[turismo]
+Centro de Eventos Padre Cleto Caliman
+Complexo da Festa da Polenta
+AFEPOL
+Centro Cultural e Turístico Máximo Zandonadi
+AMENA
+Biblioteca Pública Municipal
+Posto de Informações Turísticas
+Loja do Agroturismo e Artesanato
+Feira da Agricultura Familiar
+Casarão do Scabello
+Casa Nostra
+Orquidário Sávio Caliman
+Fazenda Saúde
+Fazenda Bella Toza
+Sítio Lourenção
+Cervejaria Altezza
+Cervejaria Grecco
+Vinícola Tonole
+Cachaça Temosinha
+Casa Velha Colha e Pague
+Casarões históricos
+Arquitetura da imigração italiana
+Outros espaços de eventos
+[praca]
+Praça Padre Emílio
+Praça Dom Bosco
+Monumento a Dom Bosco
+Praça São Pedro
+Praça Nova Batista Pagotto
+Praça Vila da Mata
+Praça Aldo Minete
+Praças de São João de Viçosa
+Praças de Caxixe
+Praças de Vargem Grande
+Praças de Alto Bananeiras
+Outras praças
+Pistas de skate
+Academias populares
+Parques infantis
+Áreas de convivência
+Jardins públicos
+Mirantes urbanos
+Áreas de caminhada
+Outros espaços públicos de lazer
+[religiao]
+Igreja Matriz São Pedro Apóstolo
+Igreja Santa Terezinha
+Igreja São João Batista
+Igreja Católica de Alto Bananeiras
+Igreja de Pindobas
+Igreja Nossa Senhora da Saúde
+Igreja Católica de Caxixe
+Igreja São Pedro de Alto Caxixe
+Igreja Católica de São Rafael
+Igreja São José do Alto Viçosa
+Igreja São José da Rodovia Pedro Cola
+Primeira Igreja Batista
+Assembleia de Deus Central
+Igreja Cristã Maranata
+Igreja Presbiteriana
+Igreja Universal
+Assembleia de Deus Monte Sião
+Fraternidade Espírita Boa Nova
+Outras igrejas e capelas
+Cemitérios
+Capelas mortuárias
+[educacao]
+IFES
+Fioravante Caliman
+EEEF Domingos Perim
+Liberal Zandonadi
+Atílio Pizzol
+EMEF Caxixe
+EMEIEF Pindobas
+Antenor Honório Pizzol
+Antônio Roberto Feitosa
+EMEI Caxixe
+Flor de Ipê
+James Yung
+Jardim Camargo
+EMEI Vila Betânia
+EMEI Vila da Mata
+Vovó Elvira
+Vovó Helena Sossai
+Novas escolas de Vargem Grande
+Projeto Semear
+COOPEDUCAR
+APAE
+FAVENI
+SENAC
+Antigo Colégio Salesiano
+Outras escolas
+[saude]
+Hospital Padre Máximo
+Policlínica
+Unidade de Saúde da Família de Vila da Mata
+Unidade de Saúde da Família do Bairro Minete
+Unidade de Saúde da Família de São João de Viçosa
+Unidade de Saúde da Família de Vargem Grande
+Unidade de Saúde da Família de Alto Caxixe
+Farmácia Básica Municipal
+Centro de Especialidades
+Atendimento psicossocial
+SAMU
+Clínicas médicas
+Laboratórios
+Outros equipamentos de saúde
+[combustivel]
+Posto Esmig
+Posto VNI
+Posto Mieis
+Posto Venturim
+Posto Caliman
+Posto Imigrante
+Posto Rota 262
+[comercio]
+Supermercado Central
+Multi Show Supermercados
+Pagotto Centro
+Pagotto Vila Betânia
+Pagotto Providência
+Supermercado Mieis
+Pizzol Vila Betânia
+Pizzol São João de Viçosa
+Supermercado Pontual
+Supermercado Nutribem
+Vila Supermercados
+Supermercado Pravato
+Mercado Imigrante
+Perim Café
+Casa Universo
+Galerias comerciais do Centro
+Materiais de construção
+Concessionárias
+Máquinas agrícolas
+Oficinas e centros automotivos
+Móveis e eletrodomésticos
+Armazéns e centros de distribuição
+Comércios de esquina
+Fachadas comerciais marcantes
+Comércio da BR-262
+[servicos]
+Banco do Brasil
+Banestes
+Bradesco
+Caixa Econômica Federal
+Sicoob Centro
+Sicoob Vila Betânia
+Sicoob São João de Viçosa
+CDL
+Rádio FMZ
+Rádio Comunitária
+Farmácia Catelan
+Farmácia Feitosa Centro
+Farmácia Feitosa Vila Betânia
+Farmácia Santa Terezinha Centro
+Farmácia Santa Terezinha Vila Betânia
+Farmácia Venda Nova
+Farmácia São Pedro
+Farmácia Roriz
+Farmácia São Bento
+Outras instituições financeiras
+[hospedagem]
+Alpes Hotel
+Hotel Canal
+Pousada Bella Vista
+Pousada do Nonno
+Pousada Benaflo
+Casato Caliman
+Recanto La Bella Vista
+Refúgio Della Birra
+Refúgio Tapera
+Chalés Vale das Pedras
+Paraíso Bar
+Restaurantes do Centro
+Restaurantes da BR-262
+Outras hospedagens
+[esporte]
+Estádio Olímpio Perim
+CREVEN
+Ginásio do Fioravante Caliman
+Ginásio do IFES
+Quadras municipais
+Campos de São João de Viçosa
+Campos de Caxixe
+Campos de Vargem Grande
+Outros campos
+Ginásios poliesportivos
+Pista de skate da Praça Padre Emílio
+Academias ao ar livre
+Clubes recreativos
+Outros complexos esportivos
+[transporte]
+Terminal Rodoviário
+Pontos de embarque e desembarque
+Abrigos de ônibus
+Estacionamentos públicos
+[infraestrutura]
+Reservatórios elevados
+Estações da CESAN
+Subestações elétricas
+Torres de telecomunicações
+Torre de TV
+Mirante da Torre de TV
+Antenas de rádio
+Transmissão de energia
+Iluminação pública
+Galpões industriais
+Silos
+Armazéns agrícolas
+Beneficiadoras de café
+Cooperativas agrícolas
+Outras estruturas industriais
+[natureza]
+Pedra do Rêgo
+Morro do Filletti
+Pedra do Já 7
+Serra do Engano
+Sete Curvas
+Lago de Alto Bananeiras
+Cachoeira de Alto Bananeiras
+Caxixe Frio
+Rampa de voo livre
+Rio Viçosa
+Córregos urbanos
+Lagos e reservatórios
+Áreas de preservação permanente
+Fragmentos florestais
+Encostas
+Montanhas e rochas
+Áreas agrícolas
+Cafezais
+Taludes e contenções
+[via]
+BR-262
+Avenida Domingos Perim
+Avenida Evandi Américo Comarela
+Avenida Ângelo Altoé
+Avenida Elizabeth Minete Perim
+Avenida Lorenzo Zandonadi
+Avenida Antônio Roberto Feitosa
+Avenida 29 de Julho
+Avenida Prefeito Nicolau Falchetto
+Avenida Nona Vitória
+Avenida 24 de Junho
+Avenida Nelson Mieis
+Avenida Máximo Zandonadi
+Avenida Elisa Lorenzon Altoé
+Rua Lourenço Lorenção
+Rua Ângelo Perim
+Rodovia Pedro Cola
+Rodovia dos Produtores
+ES-166
+ES-477
+Marginais da BR-262
+Ruas transversais
+Acessos aos equipamentos públicos
+Ruas comerciais
+Acessos aos bairros e distritos
+Ciclovia Isaldino Monhol
+[territorio]
+Centro
+Esplanada
+Vila Betânia
+Santa Cruz
+São Pedro
+São Miguel
+São Rafael
+Vila da Mata
+Providência
+Marmim
+Olímpio Perim
+Minete
+Lavrinhas
+Bananeiras
+Alto Bananeiras
+Tapera
+Sossai
+Trinta de Dezembro
+Vale da Estação
+São João de Viçosa
+Bicuíba
+Viçosinha
+Camargo
+Caxixe
+Alto Caxixe
+Campos Verdes
+Vargem Grande
+Pindobas
+São Roque
+São Antônio
+Sapucaia

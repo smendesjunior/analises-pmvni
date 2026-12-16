@@ -82,6 +82,27 @@ public class ListaAlvarasTestes
     }
 
     [Fact]
+    public void consulta_ordena_e_filtra_pelo_protocolo_exibido_preservando_o_original()
+    {
+        var arquivo = CriarPlanilha(("2019",
+            Linha(7, Celula("A7", "A"), Celula("B7", "33.746/2018"))
+            + Linha(8, Celula("A8", "B"), Celula("B8", "900/2018"))
+            + Linha(9, Celula("A9", "C"), Celula("B9", "15"))));
+        try
+        {
+            var lista = ListaAlvaras.Ler(arquivo);
+            Assert.Equal([2019, 2018], ListaAlvaras.Anos(lista));
+            Assert.Equal(["15", "33.746/2018", "900/2018"], lista.Select(a => a.Protocolo));
+            var linha = Assert.Single(ListaAlvaras.Filtrar(lista, "33746/2018", 2018));
+            Assert.Equal(2019, linha.Ano);
+            Assert.Equal(linha, Assert.Single(ListaAlvaras.Filtrar(lista, "33.746/2018")));
+            Assert.Empty(ListaAlvaras.Filtrar(lista, "33746", 2019));
+            Assert.Single(ListaAlvaras.Filtrar(lista, "15/2019", 2019));
+        }
+        finally { File.Delete(arquivo); }
+    }
+
+    [Fact]
     public void localiza_a_lista_mais_recente_na_pasta_do_cadastro()
     {
         var kit = Path.Combine(Path.GetTempPath(), "kit-" + Guid.NewGuid().ToString("N"));

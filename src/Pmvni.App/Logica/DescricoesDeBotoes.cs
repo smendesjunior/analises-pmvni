@@ -1,0 +1,116 @@
+namespace Pmvni.App;
+
+/// <summary>Ajuda para botões criados em código ou pelo modelo de um diálogo.
+/// A dica definida pelo próprio controle tem precedência, pois conhece o contexto.</summary>
+public static class DescricoesDeBotoes
+{
+    public static string? Para(string nome) => nome.Trim().TrimEnd('…', '.') switch
+    {
+        // Janelas e confirmações do Editor.
+        "Fechar" => "Fecha esta janela ou painel.",
+        "Cancelar" => "Interrompe a operação ou volta sem confirmar as alterações.",
+        "Continuar" => "Prossegue com a operação atual.",
+        "Voltar" => "Retorna à etapa anterior.",
+        "Voltar à edição" or "Continuar editando" => "Mantém o documento aberto para você continuar as alterações.",
+        "Confirmar" => "Aceita as opções escolhidas e prossegue.",
+        "Aplicar" => "Atualiza a visualização com as opções escolhidas.",
+        "Escolher" or "Usar este" => "Usa o item selecionado na lista.",
+        "Consultar" => "Mostra o consumo e os registros da execução selecionada.",
+        "Abrir" => "Abre o item selecionado na lista.",
+        "Retomar" => "Continua a análise selecionada a partir da etapa em que parou.",
+        "Descartar análise" => "Retira a análise interrompida da lista de retomada.",
+        "Importar" => "Copia a extensão selecionada para o WhatsApp do Editor.",
+        "Responder" => "Envia a resposta para a análise em andamento.",
+        "Exibir" => "Volta a mostrar o conteúdo selecionado no relatório.",
+        "Manter" => "Preserva o registro selecionado e volta à lista.",
+        "Remover" => "Retira o item selecionado da lista.",
+        "Excluir" => "Apaga o item selecionado.",
+        "Substituir" => "Troca o conteúdo atual pela nova versão.",
+        "Salvar" => "Grava as alterações feitas nesta edição.",
+        "Salvar cópia" or "Salvar como cópia" or "Salvar como" => "Permite escolher outro nome ou local para gravar uma cópia.",
+        "Recuperar" => "Reabre a versão com as alterações que ficaram pendentes.",
+        "Recarregar" => "Volta à versão gravada no disco e guarda as edições locais para recuperação.",
+        "Descartar" => "Abandona a versão em edição sem aplicar as alterações pendentes.",
+        "Fechar sem ele" => "Fecha a janela sem aplicar o texto em edição.",
+        "Validar tudo" => "Confere e aplica todas as edições pendentes desta janela.",
+        "Desfazer" => "Reverte a última alteração.",
+        "Refazer" => "Aplica de novo a última alteração desfeita.",
+        "Restaurar" => "Volta às configurações padrão do Editor.",
+        "Redefinir" => "Recria o perfil que o Editor usa para converter documentos com o LibreOffice.",
+        "Abrir no Explorer" or "Abrir pasta" => "Mostra os arquivos desta pasta no Explorador de Arquivos.",
+        "Copiar" => "Coloca o conteúdo na área de transferência para colar em outro local.",
+        "Buscar" => "Localiza as ocorrências do texto informado.",
+        "Imprimir" => "Abre as opções de impressão do documento.",
+        "Exportar" => "Gera um arquivo PDF do relatório.",
+        "Assinar" => "Usa o certificado escolhido para assinar o documento.",
+        "Emitir" => "Gera as cópias aprovadas das pranchas selecionadas.",
+        "Emitir mesmo assim" => "Prossegue com a emissão da aprovação apesar do aviso.",
+        "Comparar" => "Inicia a conferência das diferenças entre os projetos escolhidos.",
+        "Segundo plano" => "Deixa a comparação em andamento enquanto você usa o Editor.",
+        "Cancelar comparação" => "Interrompe a comparação dos projetos sem gerar o relatório.",
+        "Concordar" or "Concordar e analisar" => "Aceita as condições exibidas e permite iniciar a análise com a IA.",
+        "Reauditar" => "Repete a auditoria final com o provedor escolhido.",
+        "Pausar e fechar" => "Interrompe a análise para retomá-la depois e fecha o Editor.",
+        "Cancelar análise" => "Interrompe a análise em andamento no provedor escolhido.",
+        "Sair" => "Encerra a sessão da conta neste computador.",
+
+        // Processos, relatórios e despachos.
+        "Criar" => "Cria o novo item com os dados informados.",
+        "Criar processo" => "Prepara a pasta do processo no ano do protocolo informado.",
+        "Gravar na planilha" => "Atualiza os dados do processo na planilha de acompanhamento.",
+        "Excluir processo" => "Apaga a linha do processo da planilha de acompanhamento.",
+        "Mostrar no mapa" => "Centraliza o mapa no imóvel selecionado.",
+        "Usar este terreno" => "Vincula o terreno selecionado à identificação do lote no relatório.",
+        "Mostrar no relatório" => "Recoloca a figura oculta nas páginas do relatório.",
+        "Mostrar o campo" => "Volta a exibir o campo oculto no relatório.",
+        "Incluir providência na legenda" => "Acrescenta à legenda da figura a providência do item vinculado.",
+        "Cancelar o resumo" => "Interrompe o resumo com IA e mantém o texto das exigências.",
+        "Tentar o resumo de novo" => "Pede à IA uma nova tentativa de resumir as exigências do despacho.",
+        "Abrir para entrar" => "Abre o site no Editor para você entrar na sua conta.",
+
+        // Abas e filtros.
+        "Seções" => "Navega pelos itens e pelas seções do relatório.",
+        "Histórico" => "Mostra as alterações feitas no relatório.",
+        var s when s.StartsWith("Excluídos (", StringComparison.Ordinal)
+            => "Lista os itens retirados do relatório e permite restaurá-los.",
+        "Filtrar por situação" => "Escolhe quais situações aparecem na lista de itens do relatório.",
+        "Marcações" => "Mostra as ferramentas para desenhar e anotar a figura.",
+        "Pesquisa" => "Localiza imóveis pelos dados do cadastro.",
+        "Visualizador QGIS" => "Abre o mapa do município com as camadas do cadastro.",
+        "Google Maps" => "Mostra a localização do imóvel no Google Maps.",
+        "Leis" => "Lista as normas disponíveis para consulta.",
+        "Leitura padronizada" => "Mostra o texto da lei com os artigos organizados para leitura e citação.",
+        "PDF original" => "Exibe a lei com a paginação e a formatação do arquivo original.",
+
+        // Monitor da análise e conferência dos cálculos.
+        "Resumo" => "Mostra o progresso e os principais resultados da análise.",
+        "Etapas" => "Detalha o andamento de cada fase da análise.",
+        "Consumo" => "Mostra o uso de recursos durante a análise.",
+        "Log" => "Abre os registros da execução em ordem cronológica.",
+        "Filtrar descobertas" => "Mostra as evidências de uma classificação escolhida.",
+        "Recolher para a prévia" => "Mostra só os quatro primeiros registros de evidências.",
+        "Ver registros" or "Ver log desta análise" => "Abre a aba Log com os registros desta análise.",
+        "Ver evidências por PDF e página" => "Organiza as evidências por arquivo e página de origem.",
+        "Ver índices e fontes" => "Mostra a memória de cálculo e as referências de cada parcela.",
+        "Verificar agora" => "Executa as verificações selecionadas na prancha.",
+        "Incluir" => "Acrescenta o texto dos PDFs selecionados à próxima pergunta.",
+        "Comparar ao enviar" => "Pede uma segunda resposta ao modelo escolhido na próxima consulta sobre a prancha.",
+        "Calcular" => "Confere os valores informados e registra o resultado do cálculo na conversa.",
+        "Ler com IA" => "Pede à IA que leia as cotas da região selecionada e mostre o cálculo.",
+        "Voltar à conversa" => "Sai da lista de resultados e mostra de novo as mensagens do assistente.",
+        "Perguntar" => "Envia a pergunta favorita ao assistente da prancha.",
+        "Editar pergunta" => "Copia a pergunta para o campo de edição antes de um novo envio.",
+        "Ajustar valores" => "Reabre os dados do cálculo para corrigir as entradas e recalcular.",
+        "Retomar conversa" => "Abre a conversa que contém esta resposta para continuar a consulta.",
+        "Excluir do histórico" => "Apaga esta pergunta e sua resposta do histórico da prancha.",
+        var s when s.StartsWith("Ver todos os ", StringComparison.Ordinal) && s.EndsWith(" registros", StringComparison.Ordinal)
+            => "Expande a lista para mostrar todas as evidências do filtro atual.",
+        var s when s.StartsWith("Reinstalar RX Assistente ", StringComparison.Ordinal)
+            => "Instala novamente a extensão RX Assistente no WhatsApp do Editor.",
+        var s when s.StartsWith("Fechar sem salvar (", StringComparison.Ordinal)
+            => "Fecha o documento e preserva as alterações na pasta de recuperação.",
+        var s when s.StartsWith("Fonte ", StringComparison.Ordinal) && s.Contains(" · pág. ", StringComparison.Ordinal)
+            => "Mostra o trecho citado ou abre a lei na página de referência.",
+        _ => null,
+    };
+}

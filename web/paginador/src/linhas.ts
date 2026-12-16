@@ -136,7 +136,8 @@ function marcarAmbiente(tr: HTMLTableRowElement): void {
     marcar(situacao.querySelector(':scope > .vres > .vrc'), 'resultado/conta');
     marcar(situacao.querySelector(':scope > .vres > .vrm'), 'resultado/comparacao');
     marcar(situacao.querySelector(':scope > .st.sb'), 'situacao_titulo');
-    situacao.querySelectorAll(':scope > .st:not(.sb)').forEach((s, i) => marcar(s, `textos/${i}`));
+    // O alerta calculado de conta nominal não faz parte dos textos editáveis do ambiente.
+    situacao.querySelectorAll(':scope > .st:not(.sb):not(.pendencia-nominal)').forEach((s, i) => marcar(s, `textos/${i}`));
   }
 }
 

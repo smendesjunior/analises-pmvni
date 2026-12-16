@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     {
         public required CancellationTokenSource Cancelamento { get; init; }
         public required string Destino { get; init; }
+        public string? Protocolo { get; init; }
         public string Linha { get; set; } = "Preparando a comparação.";
         public ContentDialog? Dialogo { get; set; }
         public TextBlock? Texto { get; set; }
@@ -68,14 +69,14 @@ public sealed partial class MainWindow
             if (destino is null || !DestinoNovo(destino)) return;
         }
 
-        var (ladoA, ladoB) = await Task.Run(() => (OrquestradorComparativo.Lado(f.Rotulo(true), f.ArquivosA), OrquestradorComparativo.Lado(f.Rotulo(false), f.ArquivosB)));
+        var (ladoA, ladoB) = await PrepararLadosComparativoAsync(f);
         var dados = new DadosDoComparativo(processo is { Numero: { } n, Ano: { } a } ? $"{n}/{a}" : null, processo?.Requerente, f.Tipo, f.Pedido, ladoA, ladoB,
             Pmvni.Composicao.Profissional.Atual?.NomeLinha, Pmvni.Composicao.Profissional.Atual?.Cargo(), hoje);
         var pedido = new PedidoComparativo(provedor, pecas, raizDados, dados)
         {
             RotaCodex = ajustes.RotaCodex, PastaKitSessao = ajustes.PastaKitEfetiva, Perfil = perfil,
         };
-        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource(), Destino = destino };
+        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource(), Destino = destino, Protocolo = processo?.Protocolo };
         comparativo = c;
         var progresso = new Progress<string>(linha =>
         {
@@ -85,6 +86,16 @@ public sealed partial class MainWindow
         var tarefa = Task.Run(() => new OrquestradorComparativo().ExecutarAsync(pedido, progresso, c.Cancelamento.Token));
         _ = ConcluirComparativoAsync(c, tarefa);
         await MostrarAndamentoComparativoAsync(c);
+    }
+
+    static Task<(LadoComparado A, LadoComparado B)> PrepararLadosComparativoAsync(FormularioComparativo f)
+    {
+        // Rotulo lê TextBox.Text. Só a leitura dos arquivos e o cálculo dos hashes saem da thread da janela.
+        var rotuloA = f.Rotulo(true);
+        var rotuloB = f.Rotulo(false);
+        var arquivosA = f.ArquivosA.ToArray();
+        var arquivosB = f.ArquivosB.ToArray();
+        return Task.Run(() => (OrquestradorComparativo.Lado(rotuloA, arquivosA), OrquestradorComparativo.Lado(rotuloB, arquivosB)));
     }
 
     /// <summary>O diálogo do formulário: o plugin e o modelo dos Ajustes, o aviso quando não pode começar e "Comparar" só com os dois lados.</summary>
@@ -171,7 +182,14 @@ public sealed partial class MainWindow
         c.Dialogo?.Hide();
         c.Cancelamento.Dispose();
         if (fechada) return;
-        if (erro is not null) { MostrarMensagem(InfoBarSeverity.Error, "O comparativo não pôde ser concluído", Erro(erro)); return; }
+        if (erro is not null)
+        {
+            MostrarMensagem(InfoBarSeverity.Error, "O comparativo não pôde ser concluído", Erro(erro));
+            if (erro is not OperationCanceledException)
+                NotificacoesWindows.Mostrar(AssuntoAviso.Comparativo, "Comparação interrompida",
+                    "Nenhum relatório foi gerado. Confira o aviso em Relatórios.", c.Protocolo);
+            return;
+        }
         if (fim is not { Dados: { } dados })
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Comparação cancelada", "Nenhum relatório foi criado.");
@@ -187,6 +205,11 @@ public sealed partial class MainWindow
                 ModeloComparativo.Diferentes => ("Comparativo pronto: projetos diferentes", InfoBarSeverity.Warning),
                 _ => ("Comparativo pronto: comparação inconclusiva", InfoBarSeverity.Warning),
             };
+            NotificacoesWindows.Mostrar(AssuntoAviso.Comparativo, titulo, fim.Situacao != "concluida"
+                ? "A IA não concluiu a comparação. Revise a pendência no relatório."
+                : fim.Resultado == ModeloComparativo.Diferentes ? "Confira as diferenças apontadas entre as folhas."
+                : fim.Resultado == ModeloComparativo.Iguais ? "A comparação não apontou diferenças entre os projetos."
+                : "Confira no relatório quais folhas ficaram sem verificação.", c.Protocolo);
             MostrarMensagem(severidade, titulo, fim.Situacao == "concluida"
                 ? "Confira as diferenças no relatório. " + Path.GetFileName(c.Destino) + "."
                 : "A IA não entregou o resultado: " + (fim.Mensagem ?? "motivo não informado.") + " O relatório traz a pendência para conferir.");

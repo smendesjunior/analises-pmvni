@@ -87,6 +87,101 @@ public sealed class ComparativoTestes
         Assert.Contains("IGUAL 1 • DIFERENTE 0", Html(dados, pasta));
     }
 
+    [Theory]
+    [InlineData("id-repetido")]
+    [InlineData("folha-ausente")]
+    [InlineData("folha-booleana")]
+    [InlineData("arquivo-booleano")]
+    [InlineData("pagina-zero")]
+    [InlineData("pagina-negativa")]
+    [InlineData("sem-correspondente-invalido")]
+    [InlineData("registro-ilegivel")]
+    [InlineData("par-inexistente")]
+    public void Modelo_NaoDeclaraIguaisComVinculoInvalido(string falha)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-inconsistente");
+        var c = Cenario();
+        c["resultado"] = "IGUAIS";
+        c["resumo"] = "Resumo incompatível com a conferência.";
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        if (falha != "par-inexistente") c["diferencas"] = new JsonArray();
+        switch (falha)
+        {
+            case "id-repetido": c["pares"]![1]!["id"] = "p01"; break;
+            case "folha-ausente": c["pares"]![1]!["b"] = null; break;
+            case "folha-booleana": c["pares"]![1]!["a"] = false; break;
+            case "arquivo-booleano": c["pares"]![1]!["b"]!["arquivo"] = true; break;
+            case "pagina-zero": c["pares"]![1]!["b"]!["pagina"] = 0; break;
+            case "pagina-negativa": c["pares"]![1]!["a"]!["pagina"] = "-1"; break;
+            case "sem-correspondente-invalido":
+                c["pares"]![1]!["situacao"] = "SEM_CORRESPONDENTE";
+                c["pares"]![1]!["a"] = false;
+                break;
+            case "registro-ilegivel": c["pares"]![1] = "inválido"; break;
+            case "par-inexistente": c["diferencas"]![0]!["par"] = "P99"; break;
+        }
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
+        Assert.DoesNotContain("Resumo incompatível", dados["conclusao"]!.ToString());
+        Assert.Contains(dados["itens"]!.AsArray(), i => i!["situacao"]!.ToString() == "NAO_COMPROVADO");
+        if (falha == "id-repetido") Assert.Contains("2 não verificados", dados["comparativo"]!["resumo_pares"]!.ToString());
+        Importar(dados, pasta);
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[false]")]
+    [InlineData("[\"ilegível\"]")]
+    [InlineData("[{}]")]
+    [InlineData("[{\"par\":\"P01\",\"titulo\":\"  \"}]")]
+    [InlineData("{}")]
+    [InlineData("null")]
+    public void Modelo_DiferencaIlegivelNaoConfirmaIgualdadeNemDivergencia(string lista)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-diferenca-ilegivel");
+        var c = Cenario();
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        c["diferencas"] = JsonNode.Parse(lista);
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
+        Assert.Contains(dados["itens"]!.AsArray(), i => i!["situacao"]!.ToString() == "NAO_COMPROVADO" && i["conferir"] is not null);
+        Importar(dados, pasta);
+    }
+
+    [Fact]
+    public void Modelo_DiferencaSemFolhaNaoOcultaAFalhaDoPar()
+    {
+        var c = Cenario();
+        c["pares"]![0]!["b"] = null;
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
+        Assert.Equal("NAO_COMPROVADO", dados["itens"]![0]!["situacao"]!.ToString());
+        Assert.Contains(dados["itens"]!.AsArray(), i => i!["par"]?.ToString() == "P01" && i["verificacao"]!.ToString().Contains("folhas informadas"));
+    }
+
+    [Fact]
+    public void Modelo_DiferencaIlegivelPreservaAsConfirmadas()
+    {
+        var c = Cenario();
+        c["diferencas"]!.AsArray().Add(new JsonObject());
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Diferentes, ModeloComparativo.ResultadoDe(dados));
+        Assert.Equal("Cota: Largura da escada", dados["itens"]![0]!["titulo"]!.ToString());
+        Assert.Equal("1 diferença • 1 ponto não verificado", dados["capa"]!["quadros"]![3]!["apoio"]!.ToString());
+    }
+
+    [Fact]
+    public void Modelo_DiferencaNoParMarcadoIgualCorrigeResumoECapa()
+    {
+        var c = Cenario();
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Diferentes, ModeloComparativo.ResultadoDe(dados));
+        Assert.Equal("DIVERGENCIA_INTERNA", dados["comparativo"]!["pares"]![0]!["situacao"]!.ToString());
+        Assert.Contains("1 igual • 1 diferente", dados["comparativo"]!["resumo_pares"]!.ToString());
+        Assert.Contains(dados["fontes"]!.AsArray(), f => f!["texto"]!.ToString().Contains("marcou o par P01 como igual"));
+    }
+
     [Fact]
     public void Modelo_SemEntregaDaIaSaiInconclusivoEImporta()
     {
@@ -196,6 +291,7 @@ public sealed class ComparativoTestes
         else
         {
             Assert.Equal("exec", args[0]);
+            Assert.Contains("model_context_window=500000", args);
             Assert.Contains("model=\"gpt-6.1-sol\"", args);
             Assert.Contains("model_reasoning_effort=\"high\"", args);
         }
@@ -221,6 +317,29 @@ public sealed class ComparativoTestes
         Assert.Equal(ModeloComparativo.Inconclusivo, fim.Resultado);
         Assert.Contains("código 1", fim.Mensagem);
         Importar(JsonNode.Parse(File.ReadAllText(fim.Dados!))!.AsObject(), pasta);
+    }
+
+    [Theory]
+    [InlineData(Provedor.ChatGpt, "outra-execucao")]
+    [InlineData(Provedor.Claude, null)]
+    public async Task Orquestracao_EntregaSemVinculoGeraInconclusivoSemRepetirSessao(Provedor provedor, string? id)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-origem");
+        var (orq, pedido) = Montar(pasta, provedor, c =>
+        {
+            var entrega = c["comparacao"]!.AsObject();
+            entrega["id_execucao"] = id;
+            c["comparacao_texto"] = entrega.ToJsonString();
+            c.Remove("comparacao");
+        });
+        var fim = await Ambiente.Com(orq.ExecutarAsync(pedido, new Progress<string>(), CancellationToken.None), Limite);
+        Assert.Equal("sem_resultado", fim.Situacao);
+        Assert.Equal(ModeloComparativo.Inconclusivo, fim.Resultado);
+        Assert.Contains("não identifica esta execução", fim.Mensagem);
+        Assert.Single(File.ReadAllLines(Path.Combine(fim.Pasta, "chamadas-comparativo.jsonl")));
+        var dados = JsonNode.Parse(File.ReadAllText(fim.Dados!))!.AsObject();
+        Assert.DoesNotContain("Largura da escada", dados.ToJsonString());
+        Importar(dados, pasta);
     }
 
     [Fact]
@@ -252,6 +371,21 @@ public sealed class ComparativoTestes
         var fim = await Ambiente.Com(orq.ExecutarAsync(pedido, new Progress<string>(), CancellationToken.None), Limite);
         Assert.Equal("sem_resultado", fim.Situacao);
         Assert.True(File.Exists(fim.Dados));
+    }
+
+    [Fact]
+    public async Task Orquestracao_CancelamentoPrevioNaoGeraRelatorioMesmoSemPlugin()
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-orq-cancelado");
+        var (orq, pedido) = Montar(pasta, Provedor.ChatGpt);
+        pedido = pedido with { Pecas = pedido.Pecas with { ComparativoChatGpt = null } };
+        var fim = await Ambiente.Com(orq.ExecutarAsync(pedido, new Progress<string>(), new CancellationToken(true)), Limite);
+        Assert.Equal("cancelada", fim.Situacao);
+        Assert.Null(fim.Dados);
+        Assert.False(File.Exists(Path.Combine(fim.Pasta, "dados.json")));
+        Assert.False(File.Exists(Path.Combine(fim.Pasta, "chamadas-comparativo.jsonl")));
+        var registro = JsonNode.Parse(File.ReadAllText(Path.Combine(fim.Pasta, "execucao.json")))!;
+        Assert.Equal("cancelada", registro["situacao"]!.ToString());
     }
 
     [Fact]
@@ -300,8 +434,8 @@ public sealed class ComparativoTestes
         Assert.Equal(chatgpt, pecas.ComparativoChatGpt);
         Assert.Equal("1.0.0", pecas.VersaoComparativoChatGpt);
         Assert.Equal(claude, pecas.ComparativoClaude);
-        // Sem um dos arquivos da skill, o plugin não vale (no computador com o kit instalado, vale o do kit real, nunca o incompleto).
+        // A ausência de um arquivo obrigatório invalida o plugin nesta instalação isolada.
         File.Delete(Path.Combine(claude, "scripts", "conferir-comparacao.mjs"));
-        Assert.NotEqual(claude, Localizacao.Ler(o).ComparativoClaude);
+        Assert.Null(Localizacao.Ler(o).ComparativoClaude);
     }
 }

@@ -61,7 +61,9 @@ public sealed partial class PaginaProcessos : UserControl
         bool estreito = e.NewSize.Width < 850;
         Grid.SetRow(BarraExibicao, estreito ? 1 : 0);
         Grid.SetColumn(BarraExibicao, estreito ? 0 : 1);
+        Grid.SetColumnSpan(BarraExibicao, estreito ? 2 : 1);
         ((Grid)sender).RowSpacing = estreito ? 6 : 0;
+        ((Grid)sender).ColumnSpacing = estreito ? 0 : 12;
     }
 
     internal void MostrarProtocolo(string? protocolo)
@@ -90,7 +92,12 @@ public sealed partial class PaginaProcessos : UserControl
         foreach (var v in Visoes)
         {
             v.SelectionChanged += AoEscolherNaVisao;
-            v.DoubleTapped += (_, e) => { if (ItemEm(e.OriginalSource as DependencyObject) is { Selecionavel: true }) AcaoPedida?.Invoke(AcaoArquivo.Abrir); };
+            v.DoubleTapped += (_, e) =>
+            {
+                if (ItemEm(e.OriginalSource as DependencyObject) is not { Selecionavel: true } item) return;
+                v.SelectedItem = item;
+                if (ReferenceEquals(ListaDetalhe.SelectedItem, item.Linha)) AcaoPedida?.Invoke(AcaoArquivo.Abrir);
+            };
             v.KeyDown += AoTeclar;
             v.ContextRequested += AoPedirMenu;
         }
@@ -249,7 +256,7 @@ public sealed partial class PaginaProcessos : UserControl
 
     void AoEscolherNaVisao(object sender, SelectionChangedEventArgs e)
     {
-        if (sincronizando || sender is not ListViewBase visao || visao.SelectedItem is null) return;
+        if (sincronizando || sender is not ListViewBase visao) return;
         sincronizando = true;
         try
         {
@@ -292,7 +299,17 @@ public sealed partial class PaginaProcessos : UserControl
         {
             var entrada = new MenuFlyoutItem { Text = texto, Icon = new FontIcon { Glyph = glifo, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
             if (tecla is not null) entrada.KeyboardAcceleratorTextOverride = tecla;
-            entrada.Click += (_, _) => AcaoPedida?.Invoke(acao);
+            Dicas.Aplicar(entrada, entrada.Text, acao switch
+            {
+                AcaoArquivo.MostrarNoExplorador => "Seleciona o arquivo na pasta do processo.",
+                AcaoArquivo.CopiarCaminho => "Copia o caminho completo do arquivo.",
+                _ when linha.Tipo == TipoLinhaDetalhe.Analise => "Importa a análise para revisão no Editor.",
+                _ => "Abre o arquivo selecionado no processo."
+            }, tecla);
+            entrada.Click += (_, _) =>
+            {
+                if (ReferenceEquals(ListaDetalhe.SelectedItem, linha)) AcaoPedida?.Invoke(acao);
+            };
             menu.Items.Add(entrada);
         }
         Entrada(linha.Tipo switch

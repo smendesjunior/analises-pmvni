@@ -213,7 +213,7 @@ public sealed partial class MainWindow
             if (CertificadoDigital.Problema(c.Certificado, AgoraDaAssinatura()) is { } problema)
             {
                 c.Dispose();
-                MostrarMensagem(InfoBarSeverity.Error, "Assinatura digital", problema + " O despacho não foi gerado.");
+                MostrarMensagem(InfoBarSeverity.Error, "Assinatura digital", problema + " O documento não foi assinado.");
                 return (null, true);
             }
             return (c, false);

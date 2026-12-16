@@ -1,48 +1,96 @@
 <UserControl x:Class="Pmvni.App.FaixaDeOpcoes"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:local="using:Pmvni.App"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Faixa de opções: abas (SelectorBar) e, embaixo, o botão primário do módulo (o mesmo em todas as abas, como "Novo email")
-       seguido dos comandos da aba (CommandBar, rótulo à direita do ícone). -->
-  <!-- Correções 2026-11-15 (como o Outlook): abas compactas e, embaixo, os comandos numa faixa arredondada só, sem espaço vazio. -->
-  <StackPanel Padding="0,0,0,6" Spacing="2">
-    <SelectorBar Margin="0" x:Name="Abas" SelectionChanged="AoMudarAba" Padding="0" MinHeight="36"/>
-    <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="8" Padding="8,4" Background="{ThemeResource LayerFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-        <ContentControl x:Name="VagaPrimario" Grid.Column="0" Padding="0" VerticalContentAlignment="Stretch" VerticalAlignment="Stretch" IsTabStop="False"/>
-        <!-- 3.5.1: ações da página aberta ao lado do botão principal (por exemplo, "Retomar análise" no Novo relatório). -->
-        <ContentControl x:Name="VagaExtra" x:FieldModifier="internal" Grid.Column="1" Padding="0" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
-        <ContentControl x:Name="VagaSecundario" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
-        <Border Grid.Column="3" Visibility="{Binding Visibility, ElementName=VagaPrimario}" Width="1" Margin="6,6" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-        <CommandBar x:Name="Barra" Grid.Column="4" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True"
-                    Background="Transparent" OverflowButtonVisibility="Auto">
-          <CommandBar.Resources>
-            <ResourceDictionary>
-            <!-- 2026-11-29: o alternador (Painel lateral, Janela do grupo, Marcas…) usa o estilo PmvniAlternadorFaixa (Estilos.xaml), com a
-                 forma e os pincéis do AppBarButton. Os recursos AppBarToggleButton…Checked que ficavam aqui não corrigiam o tamanho (a
-                 margem da borda interna do modelo padrão é StaticResource) e saíram. -->
-            <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
-            <x:Double x:Key="AppBarButtonContentHeight">16</x:Double>
-            <!-- 3.2.2: o fundo do hover ocupa o botão inteiro (32 px), igual ao dos botões do início da faixa. -->
-            <Thickness x:Key="AppBarButtonInnerBorderMargin">0</Thickness>
-            <x:Double x:Key="AppBarThemeCompactHeight">32</x:Double>
-            <!-- Correções 2026-11-15: no modelo do WinUI o ícone e o rótulo (rótulo à direita) têm margem 16 em cima e 10 embaixo e ficam
-                 3 px abaixo do centro do botão (o fundo ao passar o mouse aparecia acima do texto); aqui, 13 e 13. -->
-            <Thickness x:Key="AppBarButtonContentViewboxMargin">8,8,0,8</Thickness>
-            <!-- O botão comum usa a margem estática do WinUI (16/10). A mesma margem vertical nos alternadores
-                 mantém o ícone e o texto dos dois tipos na mesma linha. -->
-            <Thickness x:Key="AppBarToggleButtonTextLabelOnRightMargin">8,16,12,10</Thickness>
-            </ResourceDictionary>
-          </CommandBar.Resources>
-        </CommandBar>
-      </Grid>
-    </Border>
-  </StackPanel>
+  <Grid>
+    <Border Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,4,4,0"/>
+  <!-- Um único cartão. A primeira linha reúne o título, as abas e as ferramentas da página. -->
+  <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniSuperficieElevada}"
+          CornerRadius="8" Margin="0,8,0,2" BorderThickness="1,0,1,1"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+    <Grid RowDefinitions="Auto,Auto">
+      <local:LinhaComAcoes x:Name="LinhaTopo" Margin="10,2,8,2" LarguraMinimaDoTexto="485">
+        <Grid ColumnDefinitions="Auto,*" MinHeight="38">
+          <Grid x:Name="Identidade" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center" ColumnSpacing="9" Visibility="Collapsed">
+            <local:IconeDeModulo x:Name="IconePagina" Width="21" Height="21"/>
+            <Grid Grid.Column="1" x:Name="Titulos"/>
+            <Border Grid.Column="2" Height="20" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+          </Grid>
+          <SelectorBar Grid.Column="1" x:Name="Abas" SelectionChanged="AoMudarAba" Padding="0" MinHeight="36" VerticalAlignment="Center"/>
+        </Grid>
+        <Grid x:Name="FerramentasPagina" VerticalAlignment="Center"/>
+      </local:LinhaComAcoes>
+      <Border x:Name="PainelComandos" Grid.Row="1" Style="{StaticResource PmvniPainelComandosFaixa}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <ContentControl x:Name="VagaPrimario" Grid.Column="0" Padding="0" VerticalContentAlignment="Stretch" VerticalAlignment="Stretch" IsTabStop="False"/>
+          <!-- 3.5.1: ações da página aberta ao lado do botão principal (por exemplo, "Retomar análise" no Novo relatório). -->
+          <ContentControl x:Name="VagaExtra" x:FieldModifier="internal" Grid.Column="1" Padding="0" VerticalAlignment="Center" IsTabStop="False"/>
+          <ContentControl x:Name="VagaSecundario" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
+          <Border Grid.Column="3" Visibility="{Binding Visibility, ElementName=VagaPrimario}" Width="1" Margin="6,6" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+          <CommandBar x:Name="Barra" Grid.Column="4" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True"
+                      Background="Transparent" OverflowButtonVisibility="Auto">
+            <CommandBar.Resources>
+              <ResourceDictionary>
+              <!-- 2026-11-29: o alternador (Painel lateral, Janela do grupo, Marcas…) usa o estilo PmvniAlternadorFaixa (Estilos.xaml), com a
+                   forma e os pincéis do AppBarButton. Os recursos AppBarToggleButton…Checked que ficavam aqui não corrigiam o tamanho (a
+                   margem da borda interna do modelo padrão é StaticResource) e saíram. -->
+              <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+              <x:Double x:Key="AppBarButtonContentHeight">16</x:Double>
+              <!-- Sem rótulo, o glifo de 16 fica no centro da mesma altura de 32 do primário. -->
+              <Thickness x:Key="AppBarButtonContentViewboxCollapsedMargin">0,8,0,8</Thickness>
+              <Style TargetType="AppBarButton" BasedOn="{StaticResource DefaultAppBarButtonStyle}">
+                <Setter Property="local:Movimento.Pressao" Value="True"/>
+                <Setter Property="Width" Value="40"/>
+              </Style>
+              <!-- 3.2.2: o fundo do hover ocupa o botão inteiro (32 px), igual ao dos botões do início da faixa. -->
+              <Thickness x:Key="AppBarButtonInnerBorderMargin">0</Thickness>
+              <x:Double x:Key="AppBarThemeCompactHeight">32</x:Double>
+              <!-- Correções 2026-11-15: no modelo do WinUI o ícone e o rótulo (rótulo à direita) têm margem 16 em cima e 10 embaixo e ficam
+                   3 px abaixo do centro do botão (o fundo ao passar o mouse aparecia acima do texto); aqui, 13 e 13. -->
+              <Thickness x:Key="AppBarButtonContentViewboxMargin">8,8,0,8</Thickness>
+              <!-- O botão comum usa a margem estática do WinUI (16/10). A mesma margem vertical nos alternadores
+                   mantém o ícone e o texto dos dois tipos na mesma linha. -->
+              <Thickness x:Key="AppBarToggleButtonTextLabelOnRightMargin">8,16,12,10</Thickness>
+              </ResourceDictionary>
+            </CommandBar.Resources>
+          </CommandBar>
+          <StackPanel x:Name="GrupoRx" Grid.Column="5" Visibility="Collapsed" VerticalAlignment="Center"
+                      Orientation="Horizontal" Spacing="3" Margin="6,0,0,0">
+            <Border Width="1" Margin="0,5,4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <Button x:Name="AtendimentoRx" Height="32" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                <FontIcon Glyph="{x:Bind local:Glifos.Conta}" Style="{StaticResource PmvniIconeAcao}"/>
+                <TextBlock x:Name="AtendenteRx" Grid.Column="1" MaxWidth="210" Style="{StaticResource PmvniRotuloFaixa}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Proximo}" FontSize="10"/>
+              </Grid>
+            </Button>
+            <Button x:Name="AtalhosRx" Height="32" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}" AutomationProperties.Name="Atalhos do RX Assistente">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <FontIcon Glyph="{x:Bind local:Glifos.Atalhos}" Style="{StaticResource PmvniIconeAcao}"/>
+                <TextBlock x:Name="TextoAtalhosRx" Text="Atalhos" Style="{StaticResource PmvniRotuloFaixa}"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="AjustesRx" Height="32" Width="32" Padding="0" Style="{StaticResource PmvniComandoFaixa}"
+                    AutomationProperties.Name="Configurações do RX Assistente">
+              <FontIcon Glyph="{x:Bind local:Glifos.Engrenagem}" Style="{StaticResource PmvniIconeAcao}"/>
+            </Button>
+            <Grid Width="18">
+              <Ellipse x:Name="RxAtivo" Width="9" Height="9" Fill="{ThemeResource SystemFillColorSuccessBrush}" AutomationProperties.Name="RX Assistente ativo"/>
+              <Ellipse x:Name="RxInativo" Width="9" Height="9" Fill="{ThemeResource TextFillColorDisabledBrush}" AutomationProperties.Name="RX Assistente desligado"/>
+            </Grid>
+          </StackPanel>
+          <Grid x:Name="Contextos" Grid.Column="5" VerticalAlignment="Center" Margin="8,0,4,0" MaxWidth="225"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+  </Grid>
 </UserControl>

@@ -177,7 +177,9 @@ public sealed class OrquestradorComparativo
         JsonNode? comparacao = null;
         try
         {
+            ct.ThrowIfCancellationRequested();
             (comparacao, motivo) = await CompararAsync(pc, dados, perfil, pasta, progresso, registro, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             situacao = comparacao is null ? "sem_resultado" : "concluida";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -195,7 +197,11 @@ public sealed class OrquestradorComparativo
         }
 
         Anunciar(progresso, "Montando o relatório comparativo.");
-        var relatorio = ModeloComparativo.Montar(dados with { Data = DateOnly.FromDateTime(agora.DateTime) }, comparacao, motivo);
+        var relatorio = ModeloComparativo.Montar(dados with
+        {
+            Data = DateOnly.FromDateTime(agora.DateTime),
+            Modelo = registro["modelo"]?.ToString() ?? dados.Modelo
+        }, comparacao, motivo);
         var arquivoDados = Path.Combine(pasta, "dados.json");
         Gravar(arquivoDados, relatorio);
         var resultado = ModeloComparativo.ResultadoDe(relatorio);
@@ -262,7 +268,7 @@ public sealed class OrquestradorComparativo
 
         Anunciar(progresso, claude ? "Conferindo a conta Claude." : "Conferindo a conta ChatGPT.");
         var conta = claude
-            ? await ContaClaudeAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false)
+            ? await OrquestradorAnalise.ContaClaudeConfirmadaAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false)
             : await ContaChatGptAsync(executavel, rota, pasta, Ambiente, ct).ConfigureAwait(false);
         if (!conta) return (null, claude ? "a conta Claude não está conectada no Claude Code" : "a conta ChatGPT não está conectada no Codex");
 
@@ -275,7 +281,7 @@ public sealed class OrquestradorComparativo
                "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. OrquestradorAnalise.DesativarApoio(rota, pc.Pecas.CodexHome),
                "--sandbox", "danger-full-access", "--skip-git-repo-check",
                "-c", $"model=\"{perfil.Modelo}\"", "-c", $"model_reasoning_effort=\"{perfil.Esforco}\"",
-               .. RotaCodex.ArgumentosConta(rota), "--output-last-message", resposta, "-"];
+               "-c", RotaCodex.JanelaEditor, .. RotaCodex.ArgumentosConta(rota), "--output-last-message", resposta, "-"];
         var pedido = Pedido(pc.Provedor, skill, pasta, id, dados.Pedido);
         File.WriteAllText(Path.Combine(pasta, "pedido.txt"), pedido, new UTF8Encoding(false));
         registro["linha_de_comando"] = new JsonArray(args.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
@@ -314,12 +320,13 @@ public sealed class OrquestradorComparativo
         registro["codigo"] = codigo;
         var entrega = LerEntrega(pasta, id, registro);
         if (entrega is not null) return (entrega, null);
+        if (registro["aviso"]?.ToString() is { } aviso) return (null, aviso);
         return (null, File.Exists(Path.Combine(pasta, ArquivoEntrega))
             ? "o resultado entregue pela IA (comparacao.json) não pôde ser lido"
             : $"a sessão da IA terminou sem entregar o resultado (código {codigo})");
     }
 
-    /// <summary>O <c>comparacao.json</c> da pasta, se for um objeto JSON; um id de execução diferente vira observação no registro (o resultado vale).</summary>
+    /// <summary>Uma entrega sem o ID desta execução não pode fundamentar a conclusão sobre estes projetos.</summary>
     static JsonNode? LerEntrega(string pasta, string id, JsonObject registro)
     {
         var arquivo = Path.Combine(pasta, ArquivoEntrega);
@@ -327,7 +334,11 @@ public sealed class OrquestradorComparativo
         {
             if (!File.Exists(arquivo) || new FileInfo(arquivo).LinkTarget is not null) return null;
             if (JsonNode.Parse(File.ReadAllBytes(arquivo)) is not JsonObject o) return null;
-            if (o["id_execucao"]?.ToString() is { } outro && outro != id) registro["aviso"] = "comparacao.json com outro id de execução: " + outro;
+            if (o["id_execucao"]?.ToString() != id)
+            {
+                registro["aviso"] = "o comparacao.json não identifica esta execução. Confira a origem do arquivo";
+                return null;
+            }
             return o;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
@@ -418,18 +429,6 @@ public sealed class OrquestradorComparativo
             }
         }
         return skillCopia;
-    }
-
-    static async Task<bool> ContaClaudeAsync(string exe, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
-    {
-        var r = await ExecucaoProcesso.RodarAsync(exe, ["auth", "status", "--json"], pasta, ambiente, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-        if (r.Codigo != 0) return false;
-        try
-        {
-            var conta = JsonNode.Parse(r.Saida);
-            return conta?["loggedIn"]?.GetValue<bool>() == true && conta["authMethod"]?.ToString() is "claude.ai" or "oauth" or "oauth_token";
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
     }
 
     static async Task<bool> ContaChatGptAsync(string exe, string rota, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)

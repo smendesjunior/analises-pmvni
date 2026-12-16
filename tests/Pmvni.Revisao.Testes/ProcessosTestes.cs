@@ -6,6 +6,46 @@ namespace Pmvni.Revisao.Testes;
 public class ProcessosTestes
 {
     [Theory]
+    [InlineData("19774")]
+    [InlineData("19774-2026")]
+    public void pasta_sem_requerente_ainda_tem_titulo(string nome)
+    {
+        var p = Processos.InterpretarNome("pasta", nome, "2026");
+        Assert.Equal("19774/2026", p.Protocolo);
+        Assert.Equal(nome, new Pmvni.App.LinhaProcesso(p, DateTime.MinValue).Titulo);
+    }
+
+    [Theory]
+    [InlineData("AXY/ZZQ", "axy jose")]
+    [InlineData("AXY/871", "871 silva")]
+    [InlineData("15.004", "15004 jose 2026")]
+    [InlineData("15.004", "15.004/2026")]
+    public void pesquisa_combina_identificador_original_e_requerente(string id, string termo)
+    {
+        using var pasta = Ambiente.PastaDeTeste("processo-filtro");
+        CriacaoProcesso.Criar(pasta, id, 2026, "JOSÉ SILVA");
+        var p = Assert.Single(Processos.Listar(pasta, CancellationToken.None).Itens);
+        var filtrar = Processos.CriarFiltro(termo);
+        Assert.True(filtrar(p));
+        Assert.False(Processos.Filtrar(p, termo + " ausente"));
+    }
+
+    [Fact]
+    public void arquivo_temporario_do_word_nao_transforma_relatorio_em_despacho()
+    {
+        using var pasta = Ambiente.PastaDeTeste("processo-word");
+        var p = CriacaoProcesso.Criar(pasta, 7, 2026, "TESTE").Processo;
+        var etapa = Directory.CreateDirectory(Path.Combine(p.Pasta, "DESPACHO 01 - 2026-11-03")).FullName;
+        File.WriteAllText(Path.Combine(etapa, "RELATORIO.rpmvni"), "conteúdo");
+        File.WriteAllText(Path.Combine(etapa, "~$rascunho.docx"), "temporário");
+        Assert.Empty(Processos.Detalhar(p, CancellationToken.None).Despachos);
+        var arquivo = Path.Combine(etapa, "DESPACHO.docx");
+        File.WriteAllText(arquivo, "conteúdo");
+        var despacho = Assert.Single(Processos.Detalhar(p, CancellationToken.None).Despachos);
+        Assert.Equal(arquivo, Assert.Single(despacho.Arquivos));
+    }
+
+    [Theory]
     [InlineData("POLICIA CIENTIFICA DO ESTADO - 19774-2026", "POLICIA CIENTIFICA DO ESTADO")]
     [InlineData("POLICIA CIENTIFICA DO ESTADO 19774/2026", "POLICIA CIENTIFICA DO ESTADO")]
     [InlineData("19774/2026 POLICIA CIENTIFICA", "POLICIA CIENTIFICA")]

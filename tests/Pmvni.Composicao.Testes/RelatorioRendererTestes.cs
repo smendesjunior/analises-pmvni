@@ -27,6 +27,58 @@ public class RelatorioRendererTestes : IDisposable
         return caminho;
     }
 
+    private ResultadoRender RenderizarQuadroDaCapa(string campo, string texto, bool previa = false)
+    {
+        var caminho = Path.Combine(Referencias.Pasta, "..", "corpus", "sem_opcionais.json");
+        var dados = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllBytes(caminho))!;
+        dados["capa"]!["quadros"]![1]![campo] = texto;
+        return RelatorioRenderer.Renderizar(Encoding.UTF8.GetBytes(dados.ToJsonString()), caminho,
+            new(false, previa, UsarProfissionalLocal: false, EditarTextos: previa), _modelo);
+    }
+
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(false, "")]
+    [InlineData(false, "  ")]
+    public void quadro_sem_apoio_mantem_o_destaque_na_previa_e_na_publicacao(bool previa, string apoio)
+    {
+        var r = RenderizarQuadroDaCapa("apoio", apoio, previa);
+        Assert.True(r.Ok, string.Join(", ", r.Erros));
+        Assert.Contains("Residencial multifamiliar", r.Html);
+        Assert.DoesNotContain("8 unidades • 3 pavimentos", r.Html);
+    }
+
+    [Theory]
+    [InlineData("titulo", "")]
+    [InlineData("destaque", "")]
+    [InlineData("apoio", "—")]
+    public void publicacao_recusa_quadro_sem_titulo_ou_destaque_e_marcador_no_apoio(string campo, string texto)
+    {
+        var r = RenderizarQuadroDaCapa(campo, texto);
+        Assert.Equal($"Campo de publicação sem conteúdo: capa.quadros[2].{campo}", Assert.Single(r.Erros));
+    }
+
+    [Fact]
+    public void Figuras_da_previa_tem_referencias_distintas_quando_colidem_com_um_id_gerado()
+    {
+        var caminho = GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            var figuras = dados["figuras"]!.AsArray();
+            var modelo = figuras[0]!.DeepClone().AsObject();
+            figuras.Clear();
+            modelo.Remove("id");
+            var primeira = modelo.DeepClone();
+            primeira["id"] = "figura-2";
+            figuras.Add(primeira);
+            figuras.Add(modelo);
+            return dados.ToJsonString();
+        });
+        var r = RelatorioRenderer.Renderizar(caminho, new(false, true), _modelo);
+        Assert.True(r.Ok, string.Join(", ", r.Erros));
+        Assert.Equal(["figura-2", "figura-2-2"], r.Refs.Where(x => x.Seletor == ".fig").Select(x => x.Id));
+    }
+
     /// <summary>Troca só a n-ésima (1ª = 1) ocorrência de <paramref name="de"/>.</summary>
     private static string TrocarNesima(string texto, string de, string por, int n)
     {
@@ -129,6 +181,33 @@ public class RelatorioRendererTestes : IDisposable
         Assert.Contains("overflow-wrap: anywhere; word-break: break-word", r.Html);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void iluminacao_sem_calculo_mostra_justificativa_e_preserva_textos_seguintes(bool editar)
+    {
+        var opcoes = new OpcoesRender(false, true, EditarTextos: editar);
+        var original = RelatorioRenderer.Renderizar(GravarModelo(), opcoes, _modelo);
+        var caminho = GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            dados["iluminacao"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                {"fonte":"Projeto","ambientes":[],"sem_calculo":{"motivo":"Não há cotas <úteis>","evidencia":"Folha A01 & A02"}}
+                """);
+            return dados.ToJsonString();
+        });
+        var r = RelatorioRenderer.Renderizar(caminho, opcoes, _modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        Assert.Contains("Não há cotas &lt;úteis&gt;", r.Html);
+        Assert.Contains("Folha A01 &amp; A02", r.Html);
+        Assert.DoesNotContain("<table class=\"tb ilu\">", r.Html);
+        if (editar)
+        {
+            var chave = Assert.Single(original.Textos, p => p.Value.Original == "CONCLUSÃO").Key;
+            Assert.Equal("CONCLUSÃO", r.Textos[chave].Original);
+        }
+    }
+
     [Fact]
     public void refs_por_ordem_com_id_ausente()
     {
@@ -169,7 +248,7 @@ public class RelatorioRendererTestes : IDisposable
         Assert.Equal(
             new[]
             {
-                "LOCALIZAÇÃO NA BASE MUNICIPAL", "ANÁLISE", "ÍNDICES URBANÍSTICOS", "DIAGRAMA DOS ÍNDICES",
+                "LOCALIZAÇÃO NA BASE MUNICIPAL", "ANÁLISE", "ÍNDICES URBANÍSTICOS",
                 "ILUMINAÇÃO E VENTILAÇÃO", "IMAGENS DO PROJETO", "FONTES E REFERÊNCIAS", "CONCLUSÃO",
             },
             secoes.Select(s => s.Rotulo));
@@ -199,17 +278,40 @@ public class RelatorioRendererTestes : IDisposable
     }
 
     [Fact]
+    public void icones_desconhecidos_nao_substituem_o_relatorio_pela_previa_em_texto()
+    {
+        string ComIcones(string ambiente, string indice) => GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            dados["iluminacao"]!["ambientes"]![0]!["icone"] = ambiente;
+            dados["indices"]!["linhas"]![0]!["icone"] = indice;
+            return dados.ToJsonString();
+        });
+        var caminho = ComIcones("janela", "indice-novo");
+        var bytes = File.ReadAllBytes(caminho);
+        var op = new OpcoesRender(false, true, ImagensSoNaPasta: true, EditarTextos: true);
+        var previa = RelatorioRenderer.PreviaParaRevisao(bytes, caminho, op, _modelo);
+        Assert.NotEmpty(previa.Refs);
+        Assert.DoesNotContain("Prévia em texto", previa.Html);
+        var esperado = ComIcones("sun", "plot");
+        Assert.Equal(RelatorioRenderer.Renderizar(esperado, op, _modelo).Html, previa.Html);
+        Assert.Equal(previa.Html, RelatorioRenderer.Renderizar(bytes, caminho, op, _modelo).Html);
+    }
+
+    [Fact]
     public void referencias_de_achados_nao_sao_campos_de_modelo()
     {
         var dados = new Dictionary<string, object?>
         {
-            ["conclusao"] = "Ver [[G03-02]]. [Campo obrigatório] [[GXX-02]] [[G04-01]",
-            ["_conferencia_chatgpt"] = new Dictionary<string, object?> { ["evidencia"] = "Correspondência a confirmar; ver [[G01-VERSAO]]." },
+            ["conclusao"] = "Ver [[G03-02]]. [Campo obrigatório] [[GXX-02]] [[G04-01] [[OF-VISIVEL]]",
+            ["_conferencia_chatgpt"] = new Dictionary<string, object?> { ["evidencia"] = "Ver [[G01-VERSAO]] e [[OF-TITULARIDADE]]." },
         };
         var erros = Pmvni.Composicao.Kit.Conferencia.Conferir(dados, _ => true, rascunho: false);
         var erro = Assert.Single(erros, e => e.StartsWith("Campos ainda não preenchidos", StringComparison.Ordinal));
         Assert.DoesNotContain("[[G03-02]", erro);
         Assert.DoesNotContain("G01-VERSAO", erro);
+        Assert.DoesNotContain("OF-TITULARIDADE", erro);
+        Assert.Contains("OF-VISIVEL", erro);
         Assert.Contains("[Campo obrigatório]", erro);
         Assert.Contains("[[GXX-02]", erro);
         Assert.Contains("[[G04-01]", erro);
@@ -233,5 +335,8 @@ public class RelatorioRendererTestes : IDisposable
         Assert.True(com.Ok, string.Join("; ", com.Erros));
         Assert.DoesNotContain("Como usar este modelo", sem.Html);
         Assert.Contains("Como usar este modelo", com.Html);
+        Assert.Contains("Use um verbo no infinitivo por frase", com.Html);
+        Assert.Contains("balão amarelo da janela do item", com.Html);
+        Assert.DoesNotContain("balão amarelo da janela do item", sem.Html);
     }
 }

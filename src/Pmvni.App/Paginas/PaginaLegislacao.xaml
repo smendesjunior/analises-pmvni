@@ -12,13 +12,13 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!-- Avisos (no máximo 2 à vista; o resto em "+n"; informativos fecham sozinhos). -->
+    <!-- Avisos (um por vez, com setas para os demais). -->
     <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
       <InfoBar x:Name="AvisoSemTexto" x:FieldModifier="internal" Severity="Informational" IsClosable="True" Tag="fixo"
-               Message="Este PDF não tem texto pesquisável: a pesquisa e a cópia de texto não funcionam nele."/>
+               Message="PDF digitalizado. Quando disponível, o OCR ajuda a localizar páginas. Confira o texto na imagem original."/>
       <InfoBar x:Name="AvisoErro" x:FieldModifier="internal" Severity="Error" IsClosable="True"/>
       <InfoBar x:Name="AvisoSemCopia" x:FieldModifier="internal" Severity="Warning" IsClosable="True"
-               Message="A cópia deste PDF não foi encontrada na pasta do editor. Use Substituir arquivo… em Ajustes › Módulos › Legislação."/>
+               Message="A cópia deste PDF não foi encontrada na pasta do editor. Use Substituir arquivo… em Ajustes › Legislação."/>
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsClosable="True"/>
       <!-- A anexação começada aqui (ou em Ajustes) mostra o andamento e o Cancelar também neste módulo (desenho §11.1/§11.4). -->
       <Grid x:Name="ProgressoAnexo" x:FieldModifier="internal" ColumnSpacing="12" Padding="12,6" Visibility="Collapsed">
@@ -36,14 +36,19 @@
       </Grid>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
+    <Grid Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Legislacao.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Acervo de legislação" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/></Grid>
-      <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Padding="4" Style="{StaticResource PmvniPainelLateral}">
+      <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+        <TextBlock Text="Acervo de legislação" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+        <TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
+      </Grid>
+      <!-- O intervalo acompanha a lista para o leitor ocupar toda a largura ao ocultá-la. -->
+      <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Margin="0,0,12,0" Padding="4" Style="{StaticResource PmvniPainelLateral}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
@@ -83,7 +88,7 @@
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
           <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="14,8" Spacing="10">
             <!-- 2026-12-02: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza genérico). -->
-            <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Legislacao.png" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <local:IconeDeModulo Modulo="Legislacao" Width="48" Height="48" HorizontalAlignment="Left"/>
             <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <!-- 2026-12-02: um botão embaixo do outro, na largura do painel ("Gerenciar anexos" não cabia na metade). -->
             <StackPanel Spacing="8">
@@ -91,7 +96,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="16"/><TextBlock Text="Anexar PDFs…"/></StackPanel>
               </Button>
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
-                      AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre os ajustes da Legislação para renomear, reler ou remover leis anexadas."/>
+                      AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre Ajustes › Legislação para editar títulos e esferas, substituir PDFs ou remover leis."/>
             </StackPanel>
           </StackPanel>
         </Grid>
@@ -114,7 +119,7 @@
         </Grid>
       </Grid>
 
-      <Grid Grid.Row="1" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+      <Grid Grid.Row="1" Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <!-- Correções 2026-11-15: leitura padronizada (processador interno do texto da lei) ou o PDF original. -->
         <SelectorBar x:Name="ModoLeitura" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
@@ -125,11 +130,13 @@
             <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Original}" FontSize="16"/></SelectorBarItem.Icon>
           </SelectorBarItem>
         </SelectorBar>
-        <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" Opacity="0" AutomationProperties.Name="PDF da lei"/>
+        <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="0" AutomationProperties.Name="PDF da lei"/>
         <!-- 2026-11-16: os tópicos e artigos resumidos saíram da coluna "Neste documento" e ficam no cartão da lei, na lista. -->
         <Grid x:Name="VistaPadronizada" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed">
-          <ScrollViewer x:Name="RolagemPadronizada" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" RequestedTheme="Light">
-            <StackPanel x:Name="TextoPadronizado" x:FieldModifier="internal" MaxWidth="900" Padding="48,32" Spacing="10"/>
+          <ScrollViewer x:Name="RolagemPadronizada" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" Background="Transparent">
+            <Border Style="{StaticResource PmvniFolha}" MaxWidth="902" Margin="22">
+              <StackPanel x:Name="TextoPadronizado" x:FieldModifier="internal" Padding="32" Spacing="10"/>
+            </Border>
           </ScrollViewer>
         </Grid>
         <TextBlock x:Name="TextoNadaAberto" x:FieldModifier="internal" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -139,7 +146,7 @@
     </Grid>
 
     <!-- Rodapé (o mesmo padrão de Relatórios, M4): zoom com ícones e atalhos na dica, "Página n de M" com caixa e a escala. -->
-    <Grid Grid.Row="2" MinHeight="44" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Grid Grid.Row="2" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
@@ -173,8 +180,10 @@
       </Button>
       <TextBlock x:Name="TextoEscala" x:FieldModifier="internal" Grid.Column="7" MinWidth="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
     </Grid>
-    <Grid x:Name="Consulta" Grid.RowSpan="3" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
-      <Border Margin="8,2,8,6" Padding="6" CornerRadius="8" BorderThickness="1"
+    <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
+    <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
+      <Border Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,2,4,0"/>
+      <Border Margin="0,6,0,6" Padding="6" CornerRadius="8" BorderThickness="1"
               Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsDynamicOverflowEnabled="True">
         <AppBarButton x:Name="VoltarPortal" Label="Voltar" IsEnabled="False" AutomationProperties.Name="Voltar" Click="VoltarNaConsulta">

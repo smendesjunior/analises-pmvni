@@ -133,6 +133,8 @@ public sealed class Molde
                     var bruto = Valor(p.Expr, ctx, filtros);
                     if (!PythonTexto.Verdadeiro(bruto)) break;
                     var seq = Iterar(bruto);
+                    var coletar = p.Expr is "indices.linhas" or "iluminacao.ambientes" or "itens" ? null : textos;
+                    var identidades = coletar is null ? null : TextosDoModelo.Identidades(seq);
                     for (var i = 0; i < seq.Count; i++)
                     {
                         if (seq[i] is IReadOnlyDictionary<string, object?> entrada &&
@@ -149,10 +151,7 @@ public sealed class Molde
                             ["last"] = i == seq.Count - 1,
                             ["even"] = i % 2 == 1,
                         };
-                        var coletar = p.Expr is "indices.linhas" or "iluminacao.ambientes" or "itens" ? null : textos;
-                        var identidade = seq[i] is IReadOnlyDictionary<string, object?> dado && Dados.Obter(dado, "id") is string id
-                            ? Uri.EscapeDataString(id) : i.ToString(CultureInfo.InvariantCulture);
-                        Render(p.Corpo, c, filtros, sb, coletar, ocorrencia + "/" + identidade);
+                        Render(p.Corpo, c, filtros, sb, coletar, identidades is null ? "" : ocorrencia + "/" + identidades[i]);
                     }
                     break;
             }

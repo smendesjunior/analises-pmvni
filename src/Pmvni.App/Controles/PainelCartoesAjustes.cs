@@ -14,7 +14,7 @@ public sealed partial class PainelCartoesAjustes : StackPanel
 public sealed partial class LinhaComAcoes : Panel
 {
     const double Espaco = 8;
-    const double LarguraMinimaDoTexto = 240;
+    public double LarguraMinimaDoTexto { get; set; } = 240;
     bool empilhada;
 
     protected override Size MeasureOverride(Size disponivel)
@@ -38,7 +38,7 @@ public sealed partial class LinhaComAcoes : Panel
         }
         acoes.Measure(disponivel);
         double larguraAcoes = acoes.DesiredSize.Width;
-        empilhada = disponivel.Width < LarguraMinimaDoTexto + Espaco + larguraAcoes;
+        empilhada = larguraAcoes > 0 && disponivel.Width < LarguraMinimaDoTexto + Espaco + larguraAcoes;
         texto.Measure(new Size(empilhada ? disponivel.Width : Math.Max(0, disponivel.Width - larguraAcoes - Espaco), disponivel.Height));
         var t = texto.DesiredSize;
         var a = acoes.DesiredSize;

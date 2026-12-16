@@ -126,6 +126,36 @@ public sealed class ConteudoDespachoTestes
     }
 
     [Fact]
+    public void exigencia_excluida_sai_do_rascunho_volta_no_desfazer_e_nao_volta_ao_remontar()
+    {
+        var s = Sessao();
+        var id2 = Id(s, 2);
+        var r = Correcao(s);
+        var manual = r.AdicionarExigencia("Escrita à mão.");
+        r.DefinirRico("exigencia:" + id2 + ":texto", new TextoRico([new ParagrafoRico([new TrechoRico("Formatado.", Negrito: true)])]));
+        var antes = r.Salvar();
+
+        r.ExcluirExigencia(id2);
+        r.ExcluirExigencia(manual);
+        r.ExcluirExigencia("nao-existe");
+
+        Assert.DoesNotContain(r.Pendencias, p => p.ItemId == id2 || p.ItemId == manual);
+        Assert.Contains(id2, r.ItensSubstituidos);
+        Assert.DoesNotContain(manual, r.ItensSubstituidos);
+        Assert.True(r.TemAlteracoes);
+
+        // Remontado a partir do relatório, o item excluído não volta.
+        var novo = Correcao(s);
+        novo.CopiarResumoIa(r);
+        Assert.DoesNotContain(novo.Pendencias, p => p.ItemId == id2);
+
+        r.Restaurar(antes);
+        Assert.Contains(r.Pendencias, p => p.ItemId == id2);
+        Assert.Contains(r.Pendencias, p => p.ItemId == manual);
+        Assert.True(r.Salvar().Igual(antes));
+    }
+
+    [Fact]
     public void rascunho_guardado_volta_por_cima_do_relatorio_atual()
     {
         var raiz = Path.Combine(Path.GetTempPath(), "pmvni-rascunhos-" + Guid.NewGuid().ToString("N"));
@@ -189,15 +219,72 @@ public sealed class ConteudoDespachoTestes
         Assert.Empty(r.CamposEditados);
     }
 
+    /// <summary>Auditoria 2026-12-07 (padronização): toda exigência termina em ponto final; o ponto fica depois do fundamento e, sem
+    /// fundamento, vai no "depois" (<see cref="ExigenciaFinal.Fundamento"/>) para o texto formatado do editor continuar igual ao puro.</summary>
     [Fact]
     public void exigencia_com_fundamento()
     {
         Assert.Equal(new ExigenciaFinal("Apresentar a cota", " (Código de Obras (LC nº 70/1990), art. 102)."),
             ConteudoDespacho.Exigencia("Apresentar a cota.", "Código de Obras (LC nº 70/1990), art. 102."));
-        Assert.Equal(new ExigenciaFinal("Apresentar a cota", ""), ConteudoDespacho.Exigencia("Apresentar a cota", ""));
-        Assert.Equal(new ExigenciaFinal("Apresentar a cota", " (LC 70/1990)"), ConteudoDespacho.Exigencia("Apresentar a cota", "LC 70/1990"));
+        Assert.Equal(new ExigenciaFinal("Apresentar a cota", "."), ConteudoDespacho.Exigencia("Apresentar a cota", ""));
+        Assert.Equal(new ExigenciaFinal("Apresentar a cota", " (LC 70/1990)."), ConteudoDespacho.Exigencia("Apresentar a cota", "LC 70/1990"));
         Assert.Equal(new ExigenciaFinal("Apresentar a cota.", ""), ConteudoDespacho.Exigencia(" Apresentar a cota. ", " "));
         Assert.Equal(new ExigenciaFinal("Apresentar a cota.", ""), ConteudoDespacho.Exigencia("Apresentar a cota.", "."));
+        // Outra pontuação final fica como está; texto vazio só leva o fundamento.
+        Assert.Equal(new ExigenciaFinal("Apresentar:", " (LC 70/1990)"), ConteudoDespacho.Exigencia("Apresentar:", "LC 70/1990"));
+        Assert.Equal(new ExigenciaFinal("Apresentar;", ""), ConteudoDespacho.Exigencia("Apresentar;", ""));
+        Assert.Equal(new ExigenciaFinal("", " (LC 70/1990)."), ConteudoDespacho.Exigencia("", "LC 70/1990"));
+        // Na prévia e no DOCX o texto completo sai igual: número, texto, fundamento e ponto.
+        var e = ConteudoDespacho.Exigencia("Corrigir a área do quadro", "");
+        Assert.Equal("01. Corrigir a área do quadro.", ConteudoDespacho.Numero(1) + e.Texto + e.Fundamento);
+    }
+
+    /// <summary>2026-12-07: a IA troca as exigências (resumo); o rascunho guarda que o resumo foi aplicado e quais itens do relatório ele
+    /// trocou, na foto (Desfazer) e no JSON gravado; ao remontar a partir do relatório, esses itens não voltam por cima do resumo.</summary>
+    [Fact]
+    public void resumo_da_ia_fica_no_estado_e_os_itens_trocados_nao_voltam_ao_remontar()
+    {
+        var s = Sessao();
+        var r = Correcao(s);
+        var ids = r.Pendencias.Select(p => p.ItemId).ToList();
+        Assert.True(ids.Count >= 2);
+        r.Marcar(ids[0], false); // uma desmarcada fica fora do resumo e continua ligada ao item do relatório
+        var antes = r.Salvar();
+
+        r.SubstituirExigencias([("TITULARIDADE E DOCUMENTAÇÃO", "Apresentar a matrícula atualizada e corrigir a área.", "LC 70/1990, art. 12")]);
+        r.DefinirResumoIa(true);
+
+        Assert.True(r.ResumoIaAplicado);
+        Assert.Equal(ids.Skip(1).Order(), r.ItensSubstituidos.Order());
+        Assert.Equal([ids[0]], r.Pendencias.Where(p => !p.ItemId.StartsWith("manual-", StringComparison.Ordinal)).Select(p => p.ItemId));
+        Assert.Single(r.Pendencias, p => p.Incluida);
+        Assert.True(r.TemAlteracoes);
+
+        // Ida e volta pelo JSON do rascunho guardado.
+        var estado = r.Salvar();
+        var json = System.Text.Json.Nodes.JsonNode.Parse(estado.ParaJson().ToJsonString())!.AsObject();
+        Assert.True(json["resumo_ia"]!.GetValue<bool>());
+        var volta = RascunhoDespacho.Estado.DeJson(json);
+        Assert.True(volta.Igual(estado));
+        var recuperado = ConteudoDespacho.MontarEmBranco(TipoDespacho.Correcao, Info(TipoDespacho.Correcao), Etapa.Data, "", "");
+        recuperado.Restaurar(volta);
+        Assert.True(recuperado.ResumoIaAplicado);
+        Assert.Equal(r.ItensSubstituidos, recuperado.ItensSubstituidos);
+
+        // Remontado a partir do mesmo relatório (recuperação, troca de etapa): os itens resumidos saem, a desmarcada fica, o resumo não é refeito.
+        var remontado = Correcao(s);
+        Assert.Equal(ids, remontado.Pendencias.Select(p => p.ItemId));
+        Pmvni.App.FluxoNovoDespacho.TransferirEdicoes(r, remontado);
+        Assert.Equal([ids[0]], remontado.Pendencias.Select(p => p.ItemId));
+        Assert.False(remontado.Pendencias[0].Incluida);
+        Assert.True(remontado.ResumoIaAplicado);
+        Assert.Equal(r.ItensSubstituidos, remontado.ItensSubstituidos);
+
+        // Desfazer volta às exigências do relatório, sem a marca do resumo.
+        r.Restaurar(antes);
+        Assert.False(r.ResumoIaAplicado);
+        Assert.Empty(r.ItensSubstituidos);
+        Assert.Equal(ids, r.Pendencias.Select(p => p.ItemId));
     }
 
     [Fact]
@@ -411,6 +498,44 @@ public sealed class ConteudoDespachoTestes
         ItemId = id, Numero = numero, Situacao = "NAO_ATENDE", Grupo = "GRUPO", Texto = "Texto " + id + ".", TextoOriginal = "Texto " + id + ".",
         Fundamento = "", Incluida = incluida,
     };
+
+    [Fact]
+    public void remontagem_preserva_exigencia_manual_entre_itens_do_relatorio()
+    {
+        static RascunhoDespacho Novo() => new(TipoDespacho.Correcao, "0001/2099", "FULANO", "ASSUNTO", Hoje,
+            [Pendencia("a", 1, true), Pendencia("b", 2, true)]);
+        var antes = Novo();
+        var id = antes.AdicionarExigencia("Manual.", depoisDe: "a");
+        antes.Marcar(id, false);
+        var chave = "exigencia:" + id + ":texto";
+        antes.DefinirRico(chave, new TextoRico([new ParagrafoRico([new TrechoRico("Manual.", Negrito: true)])]));
+        var recuperado = Novo();
+        recuperado.Restaurar(RascunhoDespacho.Estado.DeJson(antes.Salvar().ParaJson()));
+        var depois = Novo();
+
+        depois.CopiarExigenciasManuais(recuperado);
+        FluxoNovoDespacho.TransferirEdicoes(recuperado, depois);
+
+        Assert.Equal(new[] { "a", id, "b" }, depois.Pendencias.Select(p => p.ItemId));
+        Assert.False(depois.Pendencias[1].Incluida);
+        Assert.NotNull(depois.Rico(chave, "Manual."));
+        depois.DefinirTexto(id, "Alterada.");
+        Assert.Equal("Manual.", recuperado.Pendencias[1].Texto);
+    }
+
+    [Fact]
+    public void rascunho_ignora_codigo_desconhecido_de_intervencao_sem_perder_o_valido()
+    {
+        var r = new RascunhoDespacho(TipoDespacho.Aprovacao, "0001/2099", "FULANO", "ASSUNTO", Hoje, []);
+        var json = r.Salvar().ParaJson();
+        json["intervencoes"] = new System.Text.Json.Nodes.JsonArray("99", "ObraNova", "-1");
+        r.Restaurar(RascunhoDespacho.Estado.DeJson(json));
+        Assert.Equal("obra nova", r.TextoIntervencao);
+        json["intervencoes"] = new System.Text.Json.Nodes.JsonArray("99");
+        r.Restaurar(RascunhoDespacho.Estado.DeJson(json));
+        Assert.Empty(r.Intervencoes);
+        Assert.Contains(ConteudoDespacho.FaltaIntervencao, r.Faltando());
+    }
 
     /// <summary>Auditoria 2026-11-28 (APP-11): a resposta da IA troca só as exigências incluídas (as que foram no pedido); as desmarcadas
     /// ficam onde estavam, com o vínculo ao item do relatório, e as novas entram juntas, na ordem da resposta, no lugar da primeira incluída.</summary>

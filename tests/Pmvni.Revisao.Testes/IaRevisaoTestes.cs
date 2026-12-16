@@ -103,7 +103,7 @@ public class IaRevisaoTestes
         var codex = IaDespacho.Montar(null, @"C:\x\codex.exe", @"C:\tmp", comPasta: false, []);
         Assert.True(codex.Codex);
         Assert.Equal(new[] { "-a", "never", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "plugins", "--disable", "apps",
-            "--disable", "hooks", "-c", "web_search=\"disabled\"", "--disable", "shell_tool", "--cd", @"C:\tmp", "--output-last-message" }, codex.Argumentos.Take(19));
+            "--disable", "hooks", "-c", "web_search=\"disabled\"", "--disable", "shell_tool", "-c", "model_context_window=500000", "--cd", @"C:\tmp", "--output-last-message" }, codex.Argumentos.Take(21));
         Assert.DoesNotContain("-m", codex.Argumentos);
         Assert.DoesNotContain("--ephemeral", codex.Argumentos);
     }
@@ -229,7 +229,6 @@ public class IaRevisaoTestes
         Assert.DoesNotContain("pasta de trabalho", p, StringComparison.OrdinalIgnoreCase);
         var editado = IaRecalculoIndices.Prompt("indices", "indices/05", linhas, null, ["projeto"]);
         Assert.Contains("editou à mão nela: projeto", editado);
-        Assert.DoesNotContain("pasta de trabalho", IaRecalculoIndices.PromptVolumetria("mais um pavimento", linhas), StringComparison.OrdinalIgnoreCase);
     }
 
     // ---------- um lote = uma alteração ----------
@@ -326,6 +325,27 @@ public class IaRevisaoTestes
         Assert.False(Pendente());
         // Outro item não é afetado.
         Assert.False(AjustePendente.JustificativaMudou(s.Projeto, s.HistoricoCompleto, s.Projeto.Incluidos[0].Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Conferencia_da_IA_pertence_ao_relatorio_e_ao_motivo(bool tabela)
+    {
+        var a = Sessao(Importar("longo"));
+        var b = new SessaoRevisao(a.Projeto.Clonar(), a.HistoricoCompleto, Ambiente.Contexto());
+        var id = tabela ? "ambientes/01" : a.Projeto.Incluidos[1].Id;
+        foreach (var sessao in new[] { a, b })
+            sessao.Aplicar(new DefinirJustificativa(id, "Conferir a cota."));
+        Assert.True(a.RegistrarConferenciaSemAlteracoes(id, 0));
+        Assert.False(a.ReajustePendente(id));
+        Assert.True(b.ReajustePendente(id));
+        Assert.False(a.RegistrarConferenciaSemAlteracoes(id, 1));
+        Assert.True(a.ReajustePendente(id));
+        Assert.True(a.RegistrarConferenciaSemAlteracoes(id, 0));
+        a.Aplicar(new DefinirJustificativa(id, "Conferir a área."));
+        a.Aplicar(new DefinirJustificativa(id, "Conferir a cota."));
+        Assert.True(a.ReajustePendente(id));
     }
 
     [Fact]

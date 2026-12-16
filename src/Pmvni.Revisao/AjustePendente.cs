@@ -11,13 +11,16 @@ public static class AjustePendente
     static readonly HashSet<string> DeMotivo = new(StringComparer.Ordinal) { nameof(DefinirJustificativa), nameof(DefinirSituacao) };
     static readonly HashSet<string> DeTexto = new(StringComparer.Ordinal) { nameof(DefinirCampo), nameof(RestaurarCampo), nameof(RestaurarItemOriginal) };
 
-    public static bool JustificativaMudou(Projeto p, IReadOnlyList<RegistroHistorico> historico, string id)
+    public static bool JustificativaMudou(Projeto p, IReadOnlyList<RegistroHistorico> historico, string id) =>
+        MotivoPendente(p, historico, id) != 0;
+
+    internal static int MotivoPendente(Projeto p, IReadOnlyList<RegistroHistorico> historico, string id)
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(historico);
         ArgumentNullException.ThrowIfNull(id);
         var justificativa = TabelasRevisao.EhLinha(id) ? TabelasRevisao.Justificativa(p, id) : p.Item(id)?.Situacao.Justificativa;
-        if (string.IsNullOrWhiteSpace(justificativa)) return false;
+        if (string.IsNullOrWhiteSpace(justificativa)) return 0;
 
         // Os registros que valem agora: um comando desfeito sai, um refeito volta.
         var ativos = new SortedDictionary<int, RegistroHistorico>();
@@ -37,7 +40,7 @@ public static class AjustePendente
                 else if (DeTexto.Contains(tipo)) texto = n;
             }
         // No mesmo registro (um lote que mexe na situação e no texto juntos), o texto já acompanha o motivo.
-        return motivo > texto;
+        return motivo > texto ? motivo : 0;
     }
 
     /// <summary>Os tipos das alterações que o registro faz em <paramref name="id"/> (um lote traz vários passos).</summary>

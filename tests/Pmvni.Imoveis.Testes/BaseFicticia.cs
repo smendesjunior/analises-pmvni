@@ -6,7 +6,7 @@ namespace Pmvni.Imoveis.Testes;
 
 /// <summary>Uma base QGIS inventada (nomes, inscrições e coordenadas fictícios), com as mesmas camadas e campos da base municipal:
 /// uma quadra de quatro lotes, uma rua, a BR-262, um curso d'água com faixa de APP, duas zonas, AUC, perímetro urbano e o cadastro.
-/// O lote 4 (30 × 40 m) é o do teste: a APP e a faixa não edificável da rodovia o atingem.</summary>
+/// O lote 4 (30 × 40 m) é o do teste: o eixo está entre as duas larguras da faixa hídrica e a BR fica próxima.</summary>
 static class BaseFicticia
 {
     public const string Lote4 = "01020030004001", Lote3 = "01020030003001", Lote5 = "01020030005001", Lote12 = "01020030012001";
@@ -83,6 +83,36 @@ static class BaseFicticia
         File.WriteAllText(Path.Combine(shapes, "Lotes.prj"), prj);
     }
 
+    /// <summary>2026-12-07: a camada de edificações com dois blocos da inscrição do lote 4 — o original (15 × 20 m, inteiro no lote) e um
+    /// segundo (15 × 10 m) que avança sobre o lote 5: a área gravada (150 m²) difere da recortada pelo lote 4 (5 × 10 = 50 m²) e o centro
+    /// dele cai no lote 5. A projeção no lote 4 soma 350 m²; no lote 5, 100 m².</summary>
+    public static void IncluirBlocosDaMesmaInscricao(string pasta)
+    {
+        Gravar(Path.Combine(pasta, "shapes", "Edificacao.shp"), 5, ["InscImob", "area"],
+            (Ret(105, 105, 120, 125), [Lote4, "300.00"]),
+            (Ret(125, 105, 140, 115), [Lote4, "150.00"]),
+            (Ret(75, 110, 90, 130), [Lote3, "300.00"]));
+    }
+
+    /// <summary>2026-12-07: o SQLink com a Rua das Acácias em dois trechos ao longo da testada do lote 4 (x de 100 a 130): "A" cobre
+    /// 20 m da frente e "B" os 10 m restantes; <paramref name="repetirId"/> grava "A" em duas feições (o mesmo id2), como há na base real.
+    /// A calçada acompanha o trecho A.</summary>
+    public static void IncluirViaEmDoisTrechos(string pasta, bool repetirId = false)
+    {
+        var sq = Directory.CreateDirectory(Path.Combine(pasta, "SQLink PMU")).FullName;
+        object Linha(string id, double x0, double x1, double y, string? larg = null) => new
+        {
+            geometry = new { type = "LineString", coordinates = new[] { new[] { X0 + x0, Y0 + y }, new[] { X0 + x1, Y0 + y } } },
+            properties = new { id2 = id, nm_via = "Rua das Acacias", larg_via = larg, larg_calca = larg },
+        };
+        var vias = new List<object> { Linha("A", 60, 120, 91, "7.0"), Linha("B", 120, 170, 91, "9.0") };
+        if (repetirId) vias.Add(Linha("A", 40, 60, 91, "7.0"));
+        File.WriteAllText(Path.Combine(sq, "dpgis_infr_viaria_vni.geojson"),
+            System.Text.Json.JsonSerializer.Serialize(new { crs = "EPSG:31984", features = vias }));
+        File.WriteAllText(Path.Combine(sq, "dpgis_calcadas_vni.geojson"),
+            System.Text.Json.JsonSerializer.Serialize(new { crs = "EPSG:31984", features = new[] { Linha("C1", 60, 120, 95, "2.0"), Linha("C2", 120, 170, 95, "1.5") } }));
+    }
+
     public static void IncluirEdificacoesComInscricaoPropria(string pasta)
     {
         Gravar(Path.Combine(pasta, "shapes", "Edificacao.shp"), 5, ["InscImob", "area"],
@@ -90,7 +120,7 @@ static class BaseFicticia
             (Ret(95, 105, 110, 125), [Baixada, "300.00"]));
     }
 
-    static void Gravar(string shp, int tipo, string[] campos, params ((double X, double Y)[] Pts, string[] Valores)[] feicoes)
+    internal static void Gravar(string shp, int tipo, string[] campos, params ((double X, double Y)[] Pts, string[] Valores)[] feicoes)
     {
         using (var f = new MemoryStream())
         {

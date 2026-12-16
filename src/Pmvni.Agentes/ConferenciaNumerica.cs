@@ -125,6 +125,14 @@ internal sealed record ConferenciaNumerica(string Fase, string Resumo, string De
         };
     }
 
+    static string ValorComUnidade(JsonElement dado)
+    {
+        var valor = Campo(dado, "valor") ?? "";
+        var unidade = Campo(dado, "unidade");
+        return string.IsNullOrEmpty(unidade) || valor.EndsWith(unidade, StringComparison.Ordinal)
+            ? valor : $"{valor} {unidade}".Trim();
+    }
+
     static List<Declaracao> LerDeclaracoes(JsonElement dados)
     {
         var declaracoes = new List<Declaracao>();
@@ -132,12 +140,9 @@ internal sealed record ConferenciaNumerica(string Fase, string Resumo, string De
             foreach (var dado in dados.EnumerateArray())
                 if (dado.ValueKind == JsonValueKind.Object && Campo(dado, "rotulo") is { Length: > 0 } rotulo)
                 {
-                    var valor = Campo(dado, "valor") ?? "";
-                    if (Campo(dado, "unidade") is { Length: > 0 } unidade && !valor.EndsWith(unidade, StringComparison.Ordinal))
-                        valor = $"{valor} {unidade}".Trim();
                     string Juntar(params string[] campos) => string.Join(" · ", campos.Select(c => Campo(dado, c))
                         .Where(c => !string.IsNullOrWhiteSpace(c)).Distinct());
-                    declaracoes.Add(new(rotulo, valor, Juntar("fonte", "arquivo", "regiao"), Campo(dado, "revisao") ?? "",
+                    declaracoes.Add(new(rotulo, ValorComUnidade(dado), Juntar("fonte", "arquivo", "regiao"), Campo(dado, "revisao") ?? "",
                         Juntar("objeto", "quadro", "cabecalhos", "abrangencia", "elemento_medido"),
                         Campo(dado, "ressalva") ?? "", Campo(dado, "campo") ?? ""));
                 }
@@ -173,7 +178,7 @@ internal sealed record ConferenciaNumerica(string Fase, string Resumo, string De
                         if (conhecidos.Length == 1) hash = conhecidos[0]!;
                     }
                     resultado.Add(new(Campo(linha, "indice")!, parcela.Name, Campo(dado, "rotulo") ?? parcela.Name,
-                        string.Join(" ", new[] { Campo(dado, "valor"), Campo(dado, "unidade") }.Where(v => !string.IsNullOrEmpty(v))),
+                        ValorComUnidade(dado),
                         peca, pagina, Campo(dado, "arquivo") ?? "", hash, Campo(dado, "recorte") ?? "",
                         Campo(dado, "recurso_sha256") ?? "", Campo(dado, "regiao") ?? ""));
                 }

@@ -22,9 +22,10 @@ public class MapaDaJanelaTestes
 
     const string Imagem = "assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
 
-    static MapaGerado Gerado() => new()
+    static MapaGerado Gerado(QuadroEdificacoes? quadro = null) => new()
     {
         Svg = "<svg/>", Modo = "VERIFIED_LOT", Extensao = new Envelope(0, 1, 0, 1), Ruas = [], Ficha = [],
+        QuadroEdificacoes = quadro,
         Legenda = [new ItemLegenda("lote", "Lote do projeto"), new ItemLegenda("zona", "Zonas do PDM")],
         Dados =
         [
@@ -75,6 +76,116 @@ public class MapaDaJanelaTestes
         Assert.Equal(escolhas, MapaDaJanela.Opcoes(gravadas));
         // Uma escolha desconhecida gravada não derruba a janela: fica a padrão.
         Assert.Equal(MapaDaJanela.QuadroPadrao, MapaDaJanela.Opcoes(new JsonObject { ["quadro"] = new JsonArray("Cor") }).Quadro);
+    }
+
+    [Fact]
+    public void ajustes_compostos_conservam_o_quadro_marcado_e_aceitam_comandos_em_portugues()
+    {
+        var atual = MapaDaJanela.Opcoes(null) with { Quadro = CamposDoQuadro.Inscricao | CamposDoQuadro.Endereco };
+        var ajuste = MapaDaJanela.ResolverPedido("Aproxime 25%, sem cotas e com os nomes dos confrontantes.", atual);
+        Assert.Equal(1.25, ajuste?.Novas?.Aproximacao);
+        Assert.False(ajuste!.Novas!.Cotas);
+        Assert.True(ajuste.Novas.NomesDosVizinhos);
+        Assert.Equal(atual.Quadro, ajuste.Novas.Quadro);
+        var novo = MapaDaJanela.ResolverPedido("Zoom de 1,75x; retirar os nomes dos vizinhos e ocultar o endereço do quadro", ajuste.Novas);
+        Assert.Equal(1.75, novo?.Novas?.Aproximacao);
+        Assert.False(novo!.Novas!.Cotas);
+        Assert.False(novo.Novas.NomesDosVizinhos);
+        Assert.Equal(CamposDoQuadro.Inscricao, novo.Novas.Quadro);
+        Assert.Null(MapaDaJanela.ResolverPedido("Tire as cotas e altere a cor da quadra", atual));
+        Assert.Null(MapaDaJanela.ResolverPedido("Aproxime 40% e retire as cotas", atual with { Aproximacao = 3 })?.Novas);
+    }
+
+    [Fact]
+    public void a_ia_nao_pode_ignorar_uma_parte_objetiva_do_pedido_ou_inverter_um_ajuste()
+    {
+        var atual = MapaDaJanela.Opcoes(null);
+        const string pedido = "Aproxime o lote e remova as cotas";
+        var parcial = MapaDaJanela.InterpretarResposta("""{"aproximacao":1.5}""", atual, pedido);
+        Assert.Null(parcial!.Novas);
+        Assert.Contains("cotas", parcial.Motivo);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"aproximacao":0.6,"cotas":false}""", atual, pedido)!.Novas);
+        Assert.NotNull(MapaDaJanela.InterpretarResposta("""{"aproximacao":1.3,"cotas":false}""", atual, pedido)!.Novas);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"quadro":["Inscricao"]}""", atual, "Retire o endereço do quadro")!.Novas);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"cotas":false} {"aproximacao":1.5}""", atual));
+    }
+
+    [Fact]
+    public void observacoes_da_analise_permanecem_ao_refazer_e_nao_duplicam_as_da_ficha()
+    {
+        var p = Sessao().Projeto;
+        var loc = p.Documento["localizacao"]!.AsObject();
+        loc["obs_mapa"] = JsonNode.Parse("""{"linhas":[{"texto":"Conferir faixa","fonte":"Prancha 02"}]}""");
+        var atual = MapaDaJanela.Opcoes(null);
+        Assert.Equal(["Conferir faixa (Prancha 02)."], MapaDaJanela.ParaGerar(p, atual).ObservacoesExtras);
+        loc["dados"]!.AsArray().Add(new JsonObject { ["rotulo"] = "Observação do mapa 1", ["valor"] = "Nota anterior" });
+        var valor = MapaDaJanela.Valor(p, Gerado(), Imagem, atual);
+        Assert.DoesNotContain(valor["dados"]!.AsArray(), l => l?["valor"]?.ToString() == "Nota anterior");
+    }
+
+    [Fact]
+    public void comandos_do_mapa_sao_relativos_e_precisam_atender_o_pedido_inteiro()
+    {
+        var atual = MapaDaJanela.Opcoes(null) with { Aproximacao = 1.6 };
+        foreach (var sugestao in MapaDaJanela.Sugestoes) Assert.NotNull(MapaDaJanela.ResolverPedido(sugestao, atual));
+        var novas = MapaDaJanela.ResolverPedido("Aproxime o lote em 25% e tire as cotas e mostre o proprietário", atual)!.Novas!;
+        Assert.Equal(2, novas.Aproximacao);
+        Assert.False(novas.Cotas);
+        Assert.Equal(atual.Quadro | CamposDoQuadro.Proprietario, novas.Quadro);
+        Assert.Null(MapaDaJanela.ResolverPedido("Aproxime o lote e pinte o rio", atual));
+        Assert.Null(MapaDaJanela.ResolverPedido("Afaste para ver a rua e o rio sem remover as cotas", atual));
+        Assert.Null(MapaDaJanela.ResolverPedido("Aproxime", atual with { Aproximacao = 3 })!.Novas);
+        var mesmo = MapaDaJanela.InterpretarResposta("""{"cotas":true}""", atual);
+        Assert.Contains("já usa", mesmo!.Motivo);
+        var inaplicavel = MapaDaJanela.InterpretarResposta("""{"nao_atendido":"A cor do rio vem da base."}""", atual);
+        Assert.Null(inaplicavel!.Novas);
+        Assert.Contains("rio", inaplicavel.Motivo);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"nao_atendido":"cor","cotas":false}""", atual));
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"cotas":true,"cotas":false}""", atual));
+        Assert.Equal(CamposDoQuadro.AreaNaBase | CamposDoQuadro.Inscricao,
+            MapaDaJanela.InterpretarResposta("""{"quadro":["Área na base","inscrição"]}""", atual)!.Novas!.Quadro);
+    }
+
+    [Fact]
+    public void atualizar_consulta_apenas_ao_pdf_ignora_indice_antigo_e_exige_inscricao_unica()
+    {
+        var p = Sessao().Projeto;
+        p.Documento["_conferencia_chatgpt"] = JsonNode.Parse("""
+            {"consulta_qgis":{"modalidade":"RELATORIO_PDF","feicao":4,"feicao_cartografica":{"inscricao":"01.05.028.0144.001"}}}
+            """);
+        var consulta = p.Documento["_conferencia_chatgpt"]!["consulta_qgis"]!;
+        p.Documento["localizacao"]!["dados"] = JsonNode.Parse("""
+            [{"rotulo":"Inscricao do imovel","valor":"01.05.028.0146.001"},{"rotulo":"Matrícula","valor":"01050280144001"}]
+            """);
+        Assert.Null(MapaDaJanela.Feicao(p.Documento));
+        Assert.Equal("01050280146001", Inscricoes.Normalizar(MapaDaJanela.Inscricao(p)));
+        consulta["inscricao_imobiliaria"] = "01050280146001";
+        Assert.NotNull(MapaDaJanela.Inscricao(p));
+        consulta["inscricao_imobiliaria"] = "01050280144001";
+        Assert.Null(MapaDaJanela.Inscricao(p));
+        Assert.NotNull(MapaDaJanela.SemQgis(p, @"C:\base"));
+    }
+
+    [Fact]
+    public void inscricao_do_imovel_pode_vir_da_ficha_ou_da_consulta_e_o_prompt_usa_a_versao_escolhida()
+    {
+        var p = Sessao().Projeto;
+        var loc = p.Documento["localizacao"]!;
+        loc["sem_mapa"] = new JsonObject();
+        loc["dados"] = JsonNode.Parse("""[{"rotulo":"Inscrição do bloco 2","valor":"01.05.028.0146.002"}]""");
+        Assert.Null(MapaDaJanela.Inscricao(p));
+        loc["dados"]!.AsArray().Add(JsonNode.Parse("""{"rotulo":"Inscrição imobiliária","valor":"01.05.028.0146.001"}"""));
+        Assert.Equal("01.05.028.0146.001", MapaDaJanela.Inscricao(p));
+        Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
+        p.Documento["_conferencia_chatgpt"] = JsonNode.Parse("""{"consulta_qgis":{"feicao":4,"feicao_cartografica":{"inscricao":"01.05.028.0144.001"}}}""");
+        Assert.Equal("01.05.028.0144.001", MapaDaJanela.Inscricao(p));
+        var v = new VersoesDoMapa();
+        var mapa = JsonNode.Parse("""{"indicacao":{"modo":"LOTE","feicao":17,"inscricao":"01.05.028.0145.001"}}""")!.AsObject();
+        var selecionada = v.Adicionar("lote marcado", mapa, []);
+        var prompt = MapaDaJanela.Prompt("aproxime", MapaDaJanela.Opcoes(null), p, selecionada);
+        Assert.Contains("\"feicao\":17", prompt);
+        Assert.Contains("01.05.028.0145.001", prompt);
+        Assert.Contains("lote marcado", prompt);
     }
 
     [Fact]
@@ -134,7 +245,7 @@ public class MapaDaJanelaTestes
         p.Documento["_conferencia_chatgpt"] = new JsonObject { ["consulta_qgis"] = new JsonObject { ["feicao"] = 3 } };
         Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
         p.Documento["localizacao"]!["origem_grafica"] = "relatorio_pdf";
-        Assert.Contains("PDF", MapaDaJanela.SemQgis(p, @"C:\base"));
+        Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
     }
 
     [Fact]
@@ -154,6 +265,79 @@ public class MapaDaJanelaTestes
         Assert.Equal(1.5, valor["opcoes"]!["aproximacao"]!.GetValue<double>());
         s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, valor));
         Assert.Equal(escolhas, MapaDaJanela.Opcoes(MapaDoRelatorio.Opcoes(s.Projeto)));
+    }
+
+    [Fact]
+    public void validar_mapa_nao_desloca_valores_editados_ou_pendentes_para_outros_rotulos()
+    {
+        var s = Sessao();
+        var p = s.Projeto;
+        const string linha = MapaDoRelatorio.Linha;
+        var area = MapaDoRelatorio.CampoDoValor(1);
+        var endereco = MapaDoRelatorio.CampoDoValor(5);
+        var dados = p.Documento["localizacao"]!["dados"]!;
+        dados[1]!["rotulo"] = "Área do terreno";
+        dados[5]!["rotulo"] = "Endereço da peça";
+        s.Aplicar(new DefinirCampo(linha, area, "1.000,00 m²"));
+        var antes = DadosEfetivos.Gerar(p).Json;
+        var pendentes = new EdicoesPendentes();
+        pendentes.Digitado(endereco, "Rua de exemplo", "");
+        var versoes = new VersoesDoMapa();
+        var novo = MapaDaJanela.Valor(p, Gerado(), Imagem, MapaDaJanela.Opcoes(null));
+        versoes.Adicionar("Atualizar", novo, [1]);
+        s.Aplicar(versoes.Lote("Atualizar", pendentes)!);
+        s.Aplicar(new DefinirCampo(linha, endereco, "Rua de exemplo"));
+        var ficha = JsonFiel.Ler(DadosEfetivos.Gerar(p).Json)["localizacao"]!["dados"]!.AsArray();
+        Assert.Equal("Área do terreno", ficha[1]!["rotulo"]!.ToString());
+        Assert.Equal("1.000,00 m²", ficha[1]!["valor"]!.ToString());
+        Assert.Equal("Endereço da peça", ficha[5]!["rotulo"]!.ToString());
+        Assert.Equal("Rua de exemplo", ficha[5]!["valor"]!.ToString());
+        Assert.Equal("18-A / 07", Assert.Single(ficha, d => d!["rotulo"]!.ToString() == "Lote / quadra")!["valor"]!.ToString());
+        Assert.Equal("Lote / quadra", versoes.Escolhida.Mapa!["dados"]![1]!["rotulo"]!.ToString());
+        s.Desfazer();
+        s.Desfazer();
+        Assert.Equal(antes, DadosEfetivos.Gerar(p).Json);
+
+        var fichaIncompleta = novo["dados"]!.AsArray();
+        fichaIncompleta.Remove(Assert.Single(fichaIncompleta, d => d!["rotulo"]!.ToString() == "Área do terreno"));
+        versoes.Adicionar("Sem área", novo, [2]);
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(versoes.Lote("Sem área", pendentes)!));
+        Assert.Equal(antes, DadosEfetivos.Gerar(p).Json);
+    }
+
+    [Fact]
+    public void atualizar_mapa_troca_edificacoes_sem_apagar_bci_e_desfazer_recupera_o_quadro_anterior()
+    {
+        var s = Sessao();
+        var p = s.Projeto;
+        p.Documento["localizacao"]!["edificacoes"] = JsonNode.Parse("""{"total":"anterior","bci":[{"valor":"2"}]}""");
+        JsonNode? Edificacoes(Projeto projeto) => JsonFiel.Ler(DadosEfetivos.Gerar(projeto).Json)["localizacao"]!["edificacoes"];
+        var quadro = new QuadroEdificacoes(
+            [new LinhaEdificacao(1, "01050280146001", "Residencial", "90 m²", "60 m²", true)],
+            "Atual", "90 m²", "60 m²");
+        var atual = MapaDaJanela.Opcoes(null);
+        var novo = MapaDaJanela.Valor(p, Gerado(quadro), Imagem, atual);
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, novo));
+        var efetivo = Edificacoes(p)!;
+        Assert.Equal("Atual", efetivo["total"]!.ToString());
+        Assert.Equal("60 m²", efetivo["linhas"]![0]!["projecao"]!.ToString());
+        Assert.Equal("2", efetivo["bci"]![0]!["valor"]!.ToString());
+        Assert.Null(p.Mapa!["edificacoes"]!["bci"]);
+
+        var semBlocos = MapaDaJanela.Valor(p, Gerado(), Imagem, atual);
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, semBlocos));
+        var soBci = Edificacoes(ProjetoJson.Ler(ProjetoJson.Escrever(p)))!;
+        Assert.Null(soBci["total"]);
+        Assert.Equal("2", soBci["bci"]![0]!["valor"]!.ToString());
+        s.Desfazer();
+        Assert.Equal("Atual", Edificacoes(p)!["total"]!.ToString());
+        s.Desfazer();
+        Assert.Equal("anterior", Edificacoes(p)!["total"]!.ToString());
+
+        // A revisão de uma versão anterior não registrava o resultado da consulta às edificações.
+        semBlocos.Remove("edificacoes");
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, semBlocos));
+        Assert.Equal("anterior", Edificacoes(p)!["total"]!.ToString());
     }
 
     [Fact]

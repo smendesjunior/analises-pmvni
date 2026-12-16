@@ -38,9 +38,6 @@ public sealed partial class MainWindow
 
         string token = TextoEstado(contexto, "token");
         string tipo = TextoEstado(contexto, "kind");
-        // Comandos de mensagem permanecem no cabeçalho do correio; outras páginas só os exibem
-        // quando o próprio Thunderbird informa que estão disponíveis naquela área.
-        AjustarAcoesDoCabecalho(tipo);
         var lista = new List<AcaoDaJanela>();
         var vistos = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in barra.EnumerateArray())
@@ -52,14 +49,15 @@ public sealed partial class MainWindow
             string grupo = TextoEstado(item, "group");
             string aba = TextoEstado(item, "tab") switch
             {
-                "home" => "Página Inicial",
+                "home" => Faixas.NomePaginaInicial,
                 "file" => "Arquivo",
                 "view" => "Exibir",
-                "" => grupo is "Arquivo" or "Exibir" ? grupo : "Página Inicial",
+                "" => grupo is "Arquivo" or "Exibir" ? grupo : Faixas.NomePaginaInicial,
                 var outra => outra
             };
             bool menu = Verdadeiro(item, "menu");
-            var comando = new ComandoFaixa(PrefixoAcaoContextual + id, menu ? nome + " ▾" : nome,
+            string rotulo = GlifosDoCorreio.Rotulo(id, nome);
+            var comando = new ComandoFaixa(PrefixoAcaoContextual + id, menu ? rotulo + " ▾" : rotulo,
                 GlifosDoCorreio.Para(id, nome), Verdadeiro(item, "toggle") ? TipoComando.Alternar : TipoComando.Botao,
                 Descricao: nome, Grupo: grupo.Length > 0 ? grupo : null);
             lista.Add(new(id, comando, aba, Verdadeiro(item, "enabled"), Verdadeiro(item, "checked")));
@@ -69,42 +67,24 @@ public sealed partial class MainWindow
         bool novaEstrutura = faixaContextual == null || !acoesDoContexto.Select(a => (a.Aba, a.Botao))
             .SequenceEqual(novas.Select(a => (a.Aba, a.Botao)));
         bool mudouCategoria = tipo != categoriaDoCorreio;
-        bool tinhaInicio = faixaContextual?.Abas.Any(a => a.Nome == "Página Inicial") == true;
         categoriaDoCorreio = tipo;
         contextoDoCorreio = token;
         acoesDoContexto = novas;
-        if (novaEstrutura)
+        if (novaEstrutura || mudouCategoria)
         {
-            var modelo = Faixas.Para(Modulo.Correio);
-            var abas = new List<AbaFaixa>();
-            var porAba = novas.GroupBy(a => a.Aba).OrderBy(a => a.Key switch
-                { "Página Inicial" => 0, "Arquivo" => 1, "Exibir" => 2, _ => 3 });
-            foreach (var aba in porAba)
-            {
-                var botoes = aba.GroupBy(a => a.Botao.Grupo).SelectMany(grupo => grupo.Select(a => a.Botao)).ToArray();
-                abas.Add(new(aba.Key, botoes));
-            }
-            abas.AddRange(modelo.Abas.Where(a => a.Nome is "Navegação" or "Ajuda"));
-            faixaContextual = modelo with { Abas = abas, AbaPadrao = 0 };
+            var abas = novas.GroupBy(a => a.Aba).Select(aba => new AbaFaixa(aba.Key,
+                aba.GroupBy(a => a.Botao.Grupo).SelectMany(grupo => grupo.Select(a => a.Botao)).ToArray()));
+            faixaContextual = Faixas.ParaCorreioContextual(abas, tipo);
             SincronizarFaixaContextual();
         }
-        // Uma seleção ou troca de pasta também muda o token. Só a categoria de página
-        // (ou a chegada da primeira faixa útil) determina a aba que abre por padrão.
-        if ((mudouCategoria || !tinhaInicio) && faixaContextual?.Abas.Any(a => a.Nome == "Página Inicial") == true)
-            Faixa.EscolherAba("Página Inicial");
+        // Selecionar outra mensagem ou pasta muda o token. A aba inicial é selecionada quando a categoria da página muda.
+        if (mudouCategoria) SelecionarAbaInicialDe(Modulo.Correio);
         foreach (var acao in novas)
         {
             if (Faixa.Habilitado(acao.Botao.Id) != acao.Habilitada) Faixa.Habilitar(acao.Botao.Id, acao.Habilitada);
             if (acao.Botao.Tipo == TipoComando.Alternar && Faixa.Ligado(acao.Botao.Id) != acao.Marcada)
                 Faixa.Ligar(acao.Botao.Id, acao.Marcada);
         }
-    }
-
-    void AjustarAcoesDoCabecalho(string tipo)
-    {
-        bool correio = tipo is "mail-list" or "message" or "account";
-        BotaoNovoCorreio.Visibility = correio || acoesCorreioDisponiveis[0] ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-        BotaoAtualizarCorreio.Visibility = correio || acoesCorreioDisponiveis[1] ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     }
 
     void SincronizarFaixaContextual()
@@ -124,7 +104,13 @@ public sealed partial class MainWindow
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    Task PedirAcaoContextualAsync(string id) => EnviarAcaoDoCorreioAsync(id, contextoDoCorreio);
+    Task PedirAcaoContextualAsync(string id)
+    {
+        // O clique já inverteu o botão. Só a confirmação da extensão deve mudar a marca.
+        if (acoesDoContexto.FirstOrDefault(a => a.Id == id) is { Botao.Tipo: TipoComando.Alternar } acao)
+            Faixa.Ligar(acao.Botao.Id, acao.Marcada);
+        return EnviarAcaoDoCorreioAsync(id, contextoDoCorreio);
+    }
 
     Task EnviarAcaoDoCorreioAsync(string id, string contexto, string? termo = null)
     {
@@ -142,8 +128,7 @@ public sealed partial class MainWindow
                 File.Delete(CaminhoAcaoCorreio);
             for (int i = 0; i < 40 && File.Exists(CaminhoAcaoCorreio); i++) await Task.Delay(25);
             if (File.Exists(CaminhoAcaoCorreio)) throw new IOException("O e-mail ainda está processando o comando anterior.");
-            LerEstadoDoCorreio();
-            if (contextoDoCorreio != contexto || moduloAtual != Modulo.Correio || !exibindoCorreio || janelaCorreio == 0 ||
+            if (!LerEstadoDoCorreio() || contextoDoCorreio != contexto || moduloAtual != Modulo.Correio || !exibindoCorreio || janelaCorreio == 0 ||
                 !(termo == null ? acoesDoContexto.Any(a => a.Id == id && a.Habilitada) : buscaGlobalDisponivel)) return;
             string nonce = Guid.NewGuid().ToString("N");
             string temporario = CaminhoAcaoCorreio + "." + nonce + ".tmp";

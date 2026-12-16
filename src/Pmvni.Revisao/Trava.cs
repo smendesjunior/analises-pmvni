@@ -208,7 +208,7 @@ public sealed class Trava : IDisposable
                 Manifesto.DataUtc(j["inicio_utc"]!.GetValue<string>()), Manifesto.DataUtc(j["batimento_utc"]!.GetValue<string>()));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NullReferenceException
-                                      or InvalidOperationException or FormatException)
+                                      or InvalidOperationException or FormatException or ArgumentException)
         {
             return null;
         }

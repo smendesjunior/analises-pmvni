@@ -3,10 +3,9 @@
 // paginação, o texto por folha e o PDF/HTML exportados não mudam (as regras ::highlight valem só em @media screen).
 //
 // Protocolo: o host manda `pesquisar {termo, passo}` e a web responde `pesquisado {total, atual, ref}`.
-//   - termo vazio limpa os realces e responde total 0;
+//   - termo vazio ou só com espaços limpa os realces e responde total 0;
 //   - a busca é feita dentro de cada nó de texto da área útil das folhas (nada atravessa dois nós), sem diferenciar
-//     maiúsculas nem acentos: cada caractere vira a sua letra-base minúscula (NFD, 1:1 por caractere), então as posições
-//     do texto normalizado são as do texto original;
+//     maiúsculas nem acentos. Os intervalos de realce usam as posições originais, inclusive com acentos decompostos;
 //   - passo 0: busca de novo e mantém a ocorrência atual se o termo é o mesmo (a primeira se o termo mudou, e então rola até ela);
 //     passo 1 / -1: próxima / anterior (com volta ao fim e ao começo) e rola até ela;
 //   - passo 0 com `atual` (1-based): o host refaz a pesquisa depois de recompor (o documento é outro, o estado da página
@@ -35,17 +34,22 @@ let termoAtual = '';
 let indice = 0;
 let ocorrencias: Range[] = [];
 
-/** Letra-base minúscula de um caractere (primeira peça da decomposição NFD); sempre um caractere só, para manter o 1:1. */
-function base(c: string): string {
-  const minusculo = c.normalize('NFD').toLowerCase();
-  return minusculo.length > 0 ? minusculo.charAt(0) : c;
+/** Aceita acentos compostos e decompostos tanto no termo quanto no documento. */
+export function normalizarBusca(s: string): string {
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-/** Texto sem caixa e sem acento, com o mesmo comprimento do original. */
-export function normalizarBusca(s: string): string {
-  let r = '';
-  for (let i = 0; i < s.length; i++) r += base(s.charAt(i));
-  return r;
+/** O Range usa unidades UTF-16. A posição da próxima letra inclui no realce os acentos da anterior. */
+function posicoesOriginais(s: string): number[] {
+  const posicoes: number[] = [];
+  let inicio = 0;
+  for (const c of s) {
+    const tamanho = normalizarBusca(c).length;
+    for (let j = 0; j < tamanho; j++) posicoes.push(inicio);
+    inicio += c.length;
+  }
+  posicoes.push(inicio);
+  return posicoes;
 }
 
 function garantirCss(): void {
@@ -61,10 +65,14 @@ interface Registro { set(nome: string, h: Highlight): void; delete(nome: string)
 const api = (): Registro | undefined =>
   typeof CSS !== 'undefined' ? ((CSS as unknown as { highlights?: Registro }).highlights) : undefined;
 
-function limparRealces(): void {
+function ocultarRealces(): void {
   const h = api();
   h?.delete(NOME_BUSCA);
   h?.delete(NOME_ATUAL);
+}
+
+function limparRealces(): void {
+  ocultarRealces();
   ocorrencias = [];
   indice = 0;
 }
@@ -85,17 +93,20 @@ function nosDeTexto(): Text[] {
   return nos;
 }
 
-/** Todas as ocorrências (não sobrepostas) do termo, na ordem do documento. */
-function buscar(termo: string): Range[] {
-  const alvo = normalizarBusca(termo);
+/** Todas as ocorrências (não sobrepostas) do termo normalizado, na ordem do documento. */
+function buscar(alvo: string): Range[] {
   const achadas: Range[] = [];
-  if (alvo === '') return achadas;
   for (const no of nosDeTexto()) {
     const texto = normalizarBusca(no.data);
-    for (let i = texto.indexOf(alvo); i >= 0; i = texto.indexOf(alvo, i + alvo.length)) {
+    const primeira = texto.indexOf(alvo);
+    if (primeira < 0) continue;
+    // A revisão pode ocultar um campo mantendo o texto original no DOM.
+    if (no.parentElement?.closest<HTMLElement>('pmvni-texto')?.style.display === 'none') continue;
+    const posicoes = texto.length !== no.length || /\p{M}/u.test(no.data) ? posicoesOriginais(no.data) : undefined;
+    for (let i = primeira; i >= 0; i = texto.indexOf(alvo, i + alvo.length)) {
       const r = document.createRange();
-      r.setStart(no, i);
-      r.setEnd(no, i + alvo.length);
+      r.setStart(no, posicoes?.[i] ?? i);
+      r.setEnd(no, posicoes?.[i + alvo.length] ?? i + alvo.length);
       achadas.push(r);
     }
   }
@@ -105,7 +116,9 @@ function buscar(termo: string): Range[] {
 function pintar(): void {
   const h = api();
   if (!h) throw new ErroComposicao('pesquisa_indisponivel', 'O navegador não tem a CSS Custom Highlight API.');
-  const todas = new Highlight(...ocorrencias);
+  // Uma letra pode ocorrer mais vezes que o limite de argumentos de uma chamada JS.
+  const todas = new Highlight() as Highlight & { add(r: AbstractRange): Highlight };
+  for (const ocorrencia of ocorrencias) todas.add(ocorrencia);
   todas.priority = 0;
   h.set(NOME_BUSCA, todas);
   const marcada = ocorrencias[indice];
@@ -118,8 +131,13 @@ function rolarAteAtual(): void {
   const r = ocorrencias[indice];
   if (!r) return;
   const caixa = r.getBoundingClientRect(); // já com o zoom (transform) do <body>
-  const alturaJanela = document.documentElement.clientHeight;
-  window.scrollTo({ top: Math.max(0, window.scrollY + caixa.top - alturaJanela / 2 + caixa.height / 2), behavior: 'instant' });
+  const { clientHeight, clientWidth } = document.documentElement;
+  const fora = caixa.left < 0 || caixa.right > clientWidth;
+  window.scrollTo({
+    top: Math.max(0, window.scrollY + caixa.top + (caixa.height - clientHeight) / 2),
+    left: fora ? Math.max(0, window.scrollX + caixa.left - Math.max(0, (clientWidth - caixa.width) / 2)) : window.scrollX,
+    behavior: 'instant',
+  });
 }
 
 function refDaAtual(): string | null {
@@ -133,6 +151,13 @@ function resposta(): Record<string, unknown> {
 }
 
 export function registrarPesquisa(registrar: Registrar): void {
+  // Mesmo com CSS limitado à tela, o Chromium recorta o texto do PDF nos limites dos realces.
+  // Suspenda só o registro visual. Os intervalos e a ocorrência atual continuam válidos.
+  window.addEventListener('beforeprint', ocultarRealces);
+  window.addEventListener('afterprint', () => {
+    if (termoAtual && api()) pintar();
+  });
+
   registrar('pesquisar', (dados) => {
     const termo = dados.termo;
     const passo = dados.passo;
@@ -142,7 +167,8 @@ export function registrarPesquisa(registrar: Registrar): void {
     if (manter !== undefined && (typeof manter !== 'number' || !Number.isInteger(manter) || manter < 1 || passo !== 0)) {
       throw new ErroComposicao('pesquisa_invalida', '"atual" deve ser um inteiro a partir de 1 e só vale com passo 0.');
     }
-    if (termo === '') {
+    const alvo = normalizarBusca(termo);
+    if (alvo.trim() === '') {
       termoAtual = '';
       limparRealces();
       return { tipo: 'pesquisado', dados: resposta() };
@@ -151,7 +177,7 @@ export function registrarPesquisa(registrar: Registrar): void {
     const mudou = termo !== termoAtual;
     const anterior = indice;
     termoAtual = termo;
-    ocorrencias = buscar(termo);
+    ocorrencias = buscar(alvo);
     const n = ocorrencias.length;
     if (n === 0) indice = 0;
     else if (manter !== undefined) indice = Math.min(manter - 1, n - 1);

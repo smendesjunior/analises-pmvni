@@ -11,7 +11,8 @@ namespace Pmvni.App;
 /// diagonal no canto de baixo, à direita, com o cursor de redimensionar; arrastar informa o deslocamento (<see cref="Arrastou"/>).</summary>
 internal sealed partial class AlcaRedimensionar : Grid
 {
-    Windows.Foundation.Point? anterior;
+    uint? ponteiro;
+    Windows.Foundation.Point anterior;
 
     /// <summary>Deslocamento horizontal e vertical desde o último movimento (DIP).</summary>
     public event Action<double, double>? Arrastou;
@@ -27,18 +28,28 @@ internal sealed partial class AlcaRedimensionar : Grid
             Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = traco, StrokeThickness = 1.2, IsHitTestVisible = false });
         PointerPressed += (_, e) =>
         {
-            if (CapturePointer(e.Pointer)) anterior = e.GetCurrentPoint(null).Position;
+            if (ponteiro is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;
+            ponteiro = e.Pointer.PointerId;
+            anterior = e.GetCurrentPoint(null).Position;
             e.Handled = true;
         };
         PointerMoved += (_, e) =>
         {
-            if (anterior is not { } a) return;
+            if (ponteiro != e.Pointer.PointerId) return;
+            var a = anterior;
             var agora = e.GetCurrentPoint(null).Position;
             anterior = agora;
             Arrastou?.Invoke(agora.X - a.X, agora.Y - a.Y);
             e.Handled = true;
         };
-        PointerReleased += (_, e) => { anterior = null; ReleasePointerCapture(e.Pointer); e.Handled = true; };
-        PointerCaptureLost += (_, _) => anterior = null;
+        PointerReleased += (_, e) =>
+        {
+            if (ponteiro != e.Pointer.PointerId) return;
+            ponteiro = null;
+            ReleasePointerCapture(e.Pointer);
+            e.Handled = true;
+        };
+        PointerCaptureLost += (_, e) => { if (ponteiro == e.Pointer.PointerId) ponteiro = null; };
+        PointerCanceled += (_, e) => { if (ponteiro == e.Pointer.PointerId) ponteiro = null; };
     }
 }

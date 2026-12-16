@@ -242,6 +242,162 @@ public sealed class IndiceTestes : IDisposable
     }
 
     [Fact]
+    public void atualizar_rele_o_indice_regravado_e_retira_o_que_sumiu_sem_troca_do_pdf()
+    {
+        var lei = Lei();
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        Assert.Equal(3, indice.Pesquisar("afastamento").Total);
+
+        var outra = c.Novo();
+        Assert.True(outra.GravarIndice(lei.Id, new ResultadoExtracao(["Artigo reindexado"]), lei.Sha256));
+        indice.Atualizar(c.Acervo);
+        Assert.Empty(indice.Pesquisar("afastamento").Resultados);
+        Assert.Equal(lei.Id, Assert.Single(indice.Pesquisar("reindexado").Resultados).AnexoId);
+
+        File.Delete(Path.Combine(c.Dados, lei.Sha256 + ".texto.json.gz"));
+        indice.Atualizar(c.Acervo);
+        Assert.Empty(indice.LeisComTexto("reindexado"));
+        Assert.Empty(indice.TrechosPorLei("reindexado"));
+    }
+
+    [Fact]
+    public void extracao_atrasada_nao_grava_texto_paginas_ou_figuras_na_nova_versao()
+    {
+        var lei = Lei();
+        var shaLido = Path.GetFileNameWithoutExtension(c.Acervo.CaminhoPdf(lei.Id)!);
+        var outra = c.Novo();
+        var entrada = outra.Preparar(c.Original(Cenario.Lei2), lei.Id);
+        var extraido = c.Extrair(entrada.Caminho);
+        var nova = outra.ConfirmarSubstituicao(lei.Id, entrada, extraido);
+        Assert.NotEqual(shaLido, nova.Sha256);
+
+        Assert.False(c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["texto antigo"]), shaLido));
+        Assert.False(c.Acervo.GravarFiguras(lei.Id, [], shaLido));
+        Assert.Equal(nova.Paginas, Assert.Single(outra.Listar()).Paginas);
+        Assert.Equal(extraido.TextoPorPagina, outra.TextoPorPagina(lei.Id));
+        Assert.Null(outra.Figuras(lei.Id));
+        Assert.True(outra.GravarFiguras(nova.Id, [], nova.Sha256));
+        Assert.Empty(outra.Figuras(nova.Id)!);
+    }
+
+    [Fact]
+    public void pesquisa_no_anexo_aplica_o_filtro_antes_do_limite_e_da_contagem()
+    {
+        var anterior = c.Anexar(Cenario.Lei);
+        var atual = c.Anexar(Cenario.Nt);
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        Assert.Equal(4, indice.Pesquisar("afastamento").Total);
+        var resultado = indice.Pesquisar("afastamento", max: 1, somenteAnexo: atual.Id);
+        Assert.Equal(1, resultado.Total);
+        Assert.Equal(1, resultado.Leis);
+        Assert.Equal(atual.Id, Assert.Single(resultado.Resultados).AnexoId);
+        Assert.Equal(3, indice.Pesquisar("afastamento", max: 1, somenteAnexo: anterior.Id).Total);
+        Assert.Empty(indice.Pesquisar("afastamento", somenteAnexo: "ausente").Resultados);
+    }
+
+    [Fact]
+    public void ocr_so_complementa_paginas_sem_texto_do_mesmo_anexo_e_nao_altera_o_indice_gravado()
+    {
+        var lei = Lei();
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["Art. 1º Texto original", "", ""]));
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        var textos = new Dictionary<int, string> { [0] = "inválido", [1] = "inválido", [2] = "Artigo 2º Perímetro", [3] = " ", [4] = "inválido" };
+        Assert.Equal(lei.Id, Assert.Single(indice.PendentesOcr).Id);
+        Assert.False(indice.IncluirOcr("outro", lei.Sha256, textos));
+        Assert.False(indice.IncluirOcr(lei.Id, "anterior", textos));
+        Assert.Empty(indice.Pesquisar("perímetro").Resultados);
+        Assert.True(indice.IncluirOcr(lei.Id, lei.Sha256, textos));
+        Assert.Empty(indice.PendentesOcr);
+        Assert.False(indice.IncluirOcr(lei.Id, lei.Sha256, textos));
+        indice.Atualizar(c.Acervo);
+        Assert.Empty(indice.Pesquisar("inválido").Resultados);
+        Assert.False(Assert.Single(indice.Pesquisar("original").Resultados).Ocr);
+        var pg = Assert.Single(indice.Pesquisar("art. 2").Resultados);
+        Assert.True(pg.Ocr);
+        Assert.Equal(2, pg.Pagina);
+        Assert.True(Assert.Single(indice.TrechosPorLei("perimetro")[lei.Id].Trechos).Ocr);
+        Assert.Equal("", c.Acervo.TextoPorPagina(lei.Id)![1]);
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["Original", "Camada de texto nova", ""]));
+        indice.Atualizar(c.Acervo);
+        Assert.Empty(indice.LeisComTexto("perimetro"));
+        Assert.Equal(lei.Id, Assert.Single(indice.PendentesOcr).Id);
+        Assert.False(Assert.Single(indice.Pesquisar("camada").Resultados).Ocr);
+        Assert.False(indice.IncluirOcr(lei.Id, lei.Sha256, textos));
+    }
+
+    [Theory]
+    [InlineData("Art. 6º", "artigo 6")]
+    [InlineData("Art.6°", "ART 6º")]
+    [InlineData("Art 6o", "Art. 6")]
+    [InlineData("ARTIGO 6", "Art.6º")]
+    [InlineData("Art. 1.277", "artigo 1277")]
+    [InlineData("Art. 1277", "ART. 1.277")]
+    [InlineData("Art. 1º-A", "Artigo 1-A")]
+    [InlineData("Art. 1o-A", "Artigo 1º-A")]
+    [InlineData("Art. 1.358-A", "Artigo 1358-A")]
+    [InlineData("§ 1 o", "§1º")]
+    [InlineData("§ 1º", "§ 1 o")]
+    [InlineData("§1°", "§ 1")]
+    [InlineData("equipa-\nmentos", "equipamentos")]
+    [InlineData("corta-\nfogo", "corta-fogo")]
+    [InlineData("não-edificável", "naoedificavel")]
+    [InlineData("d’água", "d'agua")]
+    [InlineData("ediﬁcação", "edificacao")]
+    [InlineData("edifi\u200Bcações", "edificacoes")]
+    [InlineData("25 m²", "25 m2")]
+    [InlineData("cafe\u0301", "cafe")]
+    public void grafias_do_acervo_sao_encontradas_com_realce_sobre_o_texto_original(string fonte, string termo)
+    {
+        var lei = Lei();
+        var pagina = $"{new string('x', 220)} {fonte} limite.";
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao([pagina]));
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        var achado = Assert.Single(indice.Pesquisar(termo).Resultados);
+        Assert.Contains(lei.Id, indice.LeisComTexto(termo));
+        Assert.Equal(achado, Assert.Single(indice.TrechosPorLei(termo)[lei.Id].Trechos));
+        var faixa = IndiceLegislacao.TermoNoTrecho(achado.Trecho, termo);
+        Assert.NotNull(faixa);
+        Assert.Equal(fonte.Replace('\n', ' '), achado.Trecho.Substring(faixa.Value.Inicio, faixa.Value.Tamanho));
+        var (inicio, tamanho) = Assert.Single(TextoPesquisa.Ocorrencias(pagina, TextoPesquisa.ChaveBusca(termo)));
+        Assert.Equal(fonte, pagina.Substring(inicio, tamanho));
+    }
+
+    [Fact]
+    public void ordinal_lido_como_zero_so_ganha_alternativa_em_sequencia_ocr_sem_trocar_o_texto_exibido()
+    {
+        var lei = Lei();
+        const string inicio = "Art. 10 - Um\nArt. 20 - Dois";
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["", "", "", "Art. 10\nArt. 20\nArt. 30"]));
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        indice.IncluirOcr(lei.Id, lei.Sha256, new Dictionary<int, string> { [1] = inicio, [2] = "Art. 30\nArt. 40" });
+        var principal = Assert.Single(indice.Pesquisar("artigo 1º").Resultados);
+        Assert.Equal(1, principal.Pagina);
+        Assert.True(principal.Ocr);
+        Assert.StartsWith("Art. 10", principal.Trecho);
+        Assert.Equal((0, 7), IndiceLegislacao.TermoNoTrecho(principal, "artigo 1º"));
+        Assert.Equal(2, indice.Pesquisar("Art. 10").Total);
+        Assert.Contains(lei.Id, indice.LeisComTexto("art 3"));
+        Assert.Equal(2, Assert.Single(indice.TrechosPorLei("art 4")[lei.Id].Trechos).Pagina);
+
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["", "", "", ""]));
+        indice.Atualizar(c.Acervo);
+        indice.IncluirOcr(lei.Id, lei.Sha256, new Dictionary<int, string> { [1] = inicio, [3] = "Art. 40" });
+        Assert.Empty(indice.Pesquisar("artigo 1º").Resultados);
+        Assert.Equal(1, indice.Pesquisar("Art. 10").Total);
+    }
+
+    [Fact]
+    public void artigo_nao_confunde_dezenas_ou_milhar_e_conta_grafias_diferentes()
+    {
+        var lei = Lei();
+        c.Acervo.GravarIndice(lei.Id, new ResultadoExtracao(["Art. 1.200\nArt. 11\nArt. 10 O lote\nArtigo 10\nArt.\n1º e art. 1o."]));
+        var indice = IndiceLegislacao.Carregar(c.Acervo, CancellationToken.None);
+        Assert.Equal(2, Assert.Single(indice.Pesquisar("artigo 1").Resultados).OcorrenciasNaPagina);
+        Assert.Equal(2, Assert.Single(indice.Pesquisar("art 10").Resultados).OcorrenciasNaPagina);
+        Assert.Single(indice.Pesquisar("art. 10 o lote").Resultados);
+    }
+
+    [Fact]
     public void carregar_respeita_o_cancelamento()
     {
         Lei();

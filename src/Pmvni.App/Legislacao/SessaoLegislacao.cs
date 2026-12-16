@@ -13,6 +13,8 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
 {
     readonly Func<Task<IExtratorPdf>> criarExtrator;
     readonly Func<string?>? pastaKit;
+    readonly string? pastaOcr;
+    readonly Lazy<Task> prepararAcervo;
     readonly SemaphoreSlim operacao = new(1, 1);
     readonly SemaphoreSlim criacao = new(1, 1);
     readonly object trava = new();
@@ -22,16 +24,27 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     readonly Dictionary<string, CancellationTokenSource> figurasEmCurso = new(StringComparer.Ordinal);
     readonly HashSet<string> figurasFalharam = new(StringComparer.OrdinalIgnoreCase);
     readonly CancellationTokenSource encerrando = new();
+    readonly Dictionary<string, (IndiceLegislacao Indice, Anexo Lei)> filaOcr = new(StringComparer.Ordinal);
+    readonly HashSet<string> semOcr = new(StringComparer.OrdinalIgnoreCase);
+    Task? leituraOcr;
     Task<IndiceLegislacao>? indice;
     IExtratorPdf? extrator;
     bool descartada;
 
     /// <param name="pasta"><c>&lt;dados&gt;\legislacao</c>.</param>
     /// <param name="criarExtrator">Cria o extrator real (na thread da interface: quem chama garante).</param>
-    public SessaoLegislacao(string pasta, Func<Task<IExtratorPdf>> criarExtrator, Func<string?>? pastaKit = null)
+    public SessaoLegislacao(string pasta, Func<Task<IExtratorPdf>> criarExtrator, Func<string?>? pastaKit = null,
+        string? pastaOcr = null, bool removerExemplos = false)
     {
+        this.pastaOcr = pastaOcr;
         this.pastaKit = pastaKit;
         Acervo = new AcervoLegislacao(pasta);
+        prepararAcervo = new(() => !removerExemplos ? Task.CompletedTask : Task.Run(() =>
+        {
+            try { Acervo.RemoverExemplosDeTeste(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            { RegistroErros.Gravar("legislacao.exemplos", e); }
+        }));
         this.criarExtrator = criarExtrator;
         Extrator = new ExtratorDaSessao(this);
     }
@@ -46,6 +59,10 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     /// <summary>Um anexo entrou, saiu ou mudou (título, esfera, arquivo, índice). De qualquer thread.</summary>
     public event Action? Mudou;
 
+    /// <summary>Notifica uma vez no fim da fila de OCR, inclusive se o Windows não tiver o idioma instalado.</summary>
+    public event Action? OcrConcluido;
+    public bool PreparandoOcr { get { lock (trava) return leituraOcr is not null; } }
+
     /// <summary>Ids dos anexos cujo índice está sendo refeito agora (selo "Preparando a pesquisa…").</summary>
     public IReadOnlySet<string> Indexando { get { lock (trava) return indexando.ToHashSet(StringComparer.Ordinal); } }
 
@@ -55,14 +72,21 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
         lock (trava)
         {
             if (indice is null || indice.IsFaulted || indice.IsCanceled)
-                indice = Task.Run(() => IndiceLegislacao.Carregar(Acervo, CancellationToken.None));
+                indice = Task.Run(async () =>
+                {
+                    await prepararAcervo.Value;
+                    var carregado = IndiceLegislacao.Carregar(Acervo, CancellationToken.None);
+                    AgendarOcr(carregado);
+                    return carregado;
+                });
             return indice;
         }
     }
 
     /// <summary>Os anexos e uma linha por anexo, com o estado de cada um (cópia, índice) e o selo de quem está sendo indexado.</summary>
-    public Task<(IReadOnlyList<Anexo> Anexos, IReadOnlyList<LinhaAnexo> Linhas)> ListarAsync(TimeZoneInfo fuso) => Task.Run(() =>
+    public Task<(IReadOnlyList<Anexo> Anexos, IReadOnlyList<LinhaAnexo> Linhas)> ListarAsync(TimeZoneInfo fuso) => Task.Run(async () =>
     {
+        await prepararAcervo.Value;
         var emCurso = Indexando;
         // Anexos e estados numa só carga do catálogo: um anexo excluído no meio nunca derruba a releitura.
         var comEstado = Acervo.ListarComEstado();
@@ -207,8 +231,9 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
 
     public async Task RenomearAsync(string id, string titulo)
     {
-        await Task.Run(() => Acervo.Renomear(id, titulo));
+        var anexo = await Task.Run(() => Acervo.Renomear(id, titulo));
         await AvisarMudancaAsync();
+        await PublicarIndiceAsync(anexo);
     }
 
     public async Task DefinirEsferaAsync(string id, Esfera e)
@@ -229,6 +254,7 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     /// puder ser lido fica para a próxima abertura.</summary>
     public async Task ReindexarPendentesAsync(CancellationToken ct)
     {
+        await prepararAcervo.Value;
         foreach (var anexo in await Task.Run(Acervo.Listar, ct))
         {
             ct.ThrowIfCancellationRequested();
@@ -247,10 +273,12 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
                 try
                 {
                     var caminho = await Task.Run(() => Acervo.CaminhoPdf(a.Id), ct);
-                    if (caminho is null) continue;
-                    var r = await Extrator.ExtrairAsync(caminho, null, ct);
-                    await Task.Run(() => Acervo.GravarIndice(a.Id, r), CancellationToken.None);
-                    await PublicarIndiceAsync(a);
+                    if (caminho is not null && Path.GetFileNameWithoutExtension(caminho) == a.Sha256)
+                    {
+                        var r = await Extrator.ExtrairAsync(caminho, null, ct);
+                        if (await Task.Run(() => Acervo.GravarIndice(a.Id, r, a.Sha256), CancellationToken.None))
+                            await PublicarIndiceAsync(a);
+                    }
                 }
                 catch (Exception e) when (e is ExtracaoRecusadaException or AnexoRecusadoException or IOException or UnauthorizedAccessException
                     or KeyNotFoundException or InvalidOperationException) { System.Diagnostics.Debug.WriteLine("[legislacao] índice de " + a.Id + ": " + e.Message); }
@@ -309,7 +337,11 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
                 return null;
             }
             propria.Token.ThrowIfCancellationRequested(); // excluída ou substituída no fim da leitura: nada é gravado
-            try { await Task.Run(() => Acervo.GravarFiguras(id, figuras), CancellationToken.None); }
+            try
+            {
+                var shaLido = Path.GetFileNameWithoutExtension(caminho);
+                if (!await Task.Run(() => Acervo.GravarFiguras(id, figuras, shaLido), CancellationToken.None)) return null;
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
             {
                 RegistroErros.Gravar("legislacao.figuras", e); // mostra agora; na próxima vez lê de novo
@@ -332,6 +364,54 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     /// <summary>Ids das leis cujas figuras estão sendo lidas agora (testes).</summary>
     internal IReadOnlyCollection<string> FigurasEmCurso { get { lock (trava) return [.. figurasEmCurso.Keys]; } }
 
+    // Cada PDF é lido uma vez em segundo plano. Pesquisa, navegação e importação não esperam pelo OCR.
+    void AgendarOcr(IndiceLegislacao carregado)
+    {
+        if (string.IsNullOrWhiteSpace(pastaOcr)) return;
+        lock (trava)
+        {
+            if (descartada) return;
+            foreach (var anexo in carregado.PendentesOcr)
+                if (!semOcr.Contains(anexo.Sha256)) filaOcr[anexo.Id] = (carregado, anexo);
+            if (filaOcr.Count > 0)
+                leituraOcr ??= Task.Run(() => LerFilaOcrAsync(pastaOcr, encerrando.Token));
+        }
+    }
+
+    async Task LerFilaOcrAsync(string pasta, CancellationToken ct)
+    {
+        while (true)
+        {
+            (IndiceLegislacao Indice, Anexo Lei) atual;
+            lock (trava)
+            {
+                if (descartada) { leituraOcr = null; return; }
+                if (filaOcr.Count == 0) { leituraOcr = null; break; }
+                atual = filaOcr.First().Value;
+            }
+            var lei = atual.Lei;
+            try
+            {
+                if (Acervo.CaminhoPdf(lei.Id) is not { } caminho ||
+                    !string.Equals(Path.GetFileNameWithoutExtension(caminho), lei.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
+                var paginas = await OcrLegislacao.LerAsync(pasta, caminho, lei, ct);
+                ct.ThrowIfCancellationRequested();
+                if (paginas.Count == 0) { lock (trava) semOcr.Add(lei.Sha256); }
+                else atual.Indice.IncluirOcr(lei.Id, lei.Sha256, paginas);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("legislacao.ocr", e); }
+            finally
+            {
+                // Uma substituição durante a leitura pode ter colocado o mesmo id na fila com outro PDF.
+                lock (trava)
+                    if (filaOcr.TryGetValue(lei.Id, out var proxima) && proxima.Indice == atual.Indice && proxima.Lei.Sha256 == lei.Sha256)
+                        filaOcr.Remove(lei.Id);
+            }
+        }
+        if (!ct.IsCancellationRequested) OcrConcluido?.Invoke();
+    }
+
     async Task AvisarMudancaAsync()
     {
         Task<IndiceLegislacao>? atual;
@@ -342,6 +422,7 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
             {
                 var carregado = await atual;
                 await Task.Run(() => carregado.Atualizar(Acervo));
+                AgendarOcr(carregado);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
@@ -393,10 +474,13 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         IExtratorPdf? e;
+        Task? ocr;
         lock (trava)
         {
             if (descartada) return;
             descartada = true;
+            ocr = leituraOcr;
+            filaOcr.Clear();
             e = extrator;
             extrator = null;
             foreach (var cts in figurasEmCurso.Values) cts.Cancel();
@@ -404,6 +488,7 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
         }
         encerrando.Cancel();
         if (e is IAsyncDisposable d) await d.DisposeAsync();
+        if (ocr is not null) await ocr;
     }
 
     /// <summary>O extrator público da sessão: cria o real na primeira extração (e de novo se o processo dele caiu).</summary>

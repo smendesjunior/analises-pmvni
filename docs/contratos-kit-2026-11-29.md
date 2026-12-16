@@ -23,7 +23,7 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 - A IA não desenha mais o mapa. Ela escreve as observações (`localizacao.texto`, `observacoes`, `obs_mapa.linhas`) e a ficha.
 - No `dados.json`, quando houver feição/inscrição identificada na base QGIS, `localizacao.origem_grafica = "mapa_nativo"` e sem `imagem`. O gerador aceita isso sem PNG.
 - O Editor, na importação (`CompletarMapaDaEntrega` / `MapaParaAnalise`), gera o mapa nativo (quadro do lote, cotas, Obs.) e põe a imagem. Sem base ou sem feição: usa o aviso `aviso-mapa-indisponivel.png` e a lacuna fica registrada no item de localização; nunca bloqueia.
-- O relatório territorial em PDF (`origem_grafica = "relatorio_pdf"`) continua como hoje.
+- O relatório territorial em PDF é fonte documental. A consulta direta à base municipal fornece o mapa mesmo quando há PDF anexado.
 
 ## C3. Vistas de implantação e volumetria
 - Opcionais. Só se valida o PNG (perfil gráfico, hashes) quando `painel.imagem` existir. Sem imagem, o Editor desenha o esquema nativo a partir dos rótulos e a nota do diagrama registra o motivo.

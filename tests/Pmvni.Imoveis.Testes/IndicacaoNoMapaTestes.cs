@@ -160,11 +160,9 @@ public class IndicacaoNoMapaTestes : IDisposable
         var fechado = Ret(0, 0, 20, 20).Append((X0, Y0)).Prepend((X0, Y0)).ToArray();
         Assert.Equal(400, IndicacaoNoMapa.Poligono(fechado, out var nada)!.Area, 3);
         Assert.Null(nada);
-        // em laço (gravata): consertado, fica o maior pedaço
+        // Em laço, nem metade do desenho nem uma das áreas pode virar o terreno escolhido.
         var laco = IndicacaoNoMapa.Poligono([(X0, Y0), (X0 + 40, Y0 + 40), (X0 + 40, Y0), (X0, Y0 + 40)], out var motivoLaco);
-        Assert.NotNull(laco);
-        Assert.Null(motivoLaco);
-        Assert.True(laco!.IsValid);
-        Assert.Equal(400, laco.Area, 1);
+        Assert.Null(laco);
+        Assert.Contains("sem cruzar", motivoLaco);
     }
 }

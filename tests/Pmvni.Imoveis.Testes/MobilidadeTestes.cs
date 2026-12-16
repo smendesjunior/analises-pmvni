@@ -57,18 +57,22 @@ public class MobilidadeTestes
     }
 
     [Fact]
-    public void antonieta_com_lote_ambiguo_exibe_via_e_calcada_com_ressalva()
+    public void antonieta_com_lote_confirmado_exibe_a_via_e_a_calcada_da_geometria()
     {
         var kit = Environment.GetEnvironmentVariable("PMVNI_TESTE_SQLINK");
         if (kit is null) return;
         var b = BaseQgis.Carregar(kit);
         var a = b.Analisar(Assert.Single(b.Cadastro.PorInscricao("02010350369001")));
         var html = RelatorioHtml.Gerar(b, a, null, DateTimeOffset.Now);
-        Assert.Contains("ID 330", html);
-        Assert.Contains("ID 329", html);
+        Assert.Contains("<b>330</b>", html);
+        var frente = b.Mobilidade.FrenteNaTestada(b, a, "RUA ANTONIETA FURLANETO BRAGATO", aceitarInscricaoAnterior: true);
+        Assert.Equal(VinculoMapa.Confirmado, a.Vinculo);
+        Assert.Empty(Assert.Single(frente.Registros, r => r.Tabela == "Calçada").Id);
+        Assert.Contains("<b>sem ID</b>", html);
+        Assert.DoesNotContain("<b>329</b>", html); // O ID do CSV não vem na geometria da calçada.
         Assert.Contains("9,00 m", html);
         Assert.Contains("206,74 m", html);
-        Assert.Contains("Referência por logradouro", html);
+        Assert.DoesNotContain("Referência por logradouro", html);
     }
 
     [Fact]
@@ -102,16 +106,17 @@ public class MobilidadeTestes
     }
 
     [Fact]
-    public void domingos_perim_conserva_os_dois_trechos_em_frente_a_loja_sem_incluir_a_transversal()
+    public void domingos_perim_mostra_maior_testada_e_lista_demais_trechos_sem_incluir_a_transversal()
     {
         var kit = Environment.GetEnvironmentVariable("PMVNI_TESTE_SQLINK");
         if (kit is null) return;
         var b = BaseQgis.Carregar(kit);
         var loja = b.Analisar(Assert.Single(b.Cadastro.PorInscricao("01010140065001")));
-        var dados = b.Mobilidade.NaTestada(b,loja,"Avenida Domingos Perim");
-        Assert.Equal(new[]{"283","313"}, dados.Where(r=>r.Tabela=="Via").Select(r=>r.Id).Order().ToArray());
-        Assert.Contains(dados,x=>x.Tabela=="Calçada" && x.Atributos.Values.Contains("2,00 m"));
-        Assert.Empty(b.Mobilidade.NaTestada(b,loja,"Endereço sem correspondência"));
+        var frente = b.Mobilidade.FrenteNaTestada(b, loja, "Avenida Domingos Perim");
+        Assert.Equal("283", Assert.Single(frente.Registros, r => r.Tabela == "Via").Id);
+        Assert.Equal("313", Assert.Single(frente.OutrosTrechos, r => r.Tabela == "Via").Id);
+        Assert.Contains(frente.Registros, x => x.Tabela == "Calçada" && x.Atributos.Values.Contains("2,00 m"));
+        Assert.Empty(b.Mobilidade.NaTestada(b, loja, "Endereço sem correspondência"));
     }
 
     [Theory]

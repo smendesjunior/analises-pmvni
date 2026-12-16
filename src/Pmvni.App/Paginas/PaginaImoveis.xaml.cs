@@ -19,16 +19,6 @@ public sealed partial class PaginaImoveis : UserControl
         CantosArredondados.Aplicar(NavegadorGoogleMaps, 7);
     }
 
-    /// <summary>Janela estreita: os botões das vistas descem para a linha de baixo do cabeçalho e quebram (como no Acompanhamento).</summary>
-    void AoDimensionarCabecalho(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e)
-    {
-        bool estreito = e.NewSize.Width < 990;
-        Grid.SetRow(Acoes, estreito ? 1 : 0);
-        Grid.SetColumn(Acoes, estreito ? 0 : 1);
-        Grid.SetColumnSpan(Acoes, estreito ? 2 : 1);
-        Cabecalho.RowSpacing = estreito ? 8 : 0;
-    }
-
     void Ligar(ToggleButton botao, SelectorBarItem aba) =>
         botao.Click += (_, _) =>
         {

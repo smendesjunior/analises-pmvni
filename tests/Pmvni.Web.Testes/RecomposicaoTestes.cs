@@ -26,6 +26,23 @@ public sealed class RecomposicaoTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task previa_textual_com_bom_e_imagem_ausente_abre_e_compoe_no_webview()
+    {
+        byte[] dados = [.. System.Text.Encoding.UTF8.GetPreamble(), .. """
+            {"config":{"orgao":"Secretaria"},"itens":[],"figuras":[{"imagem":"ausente.png"}],"conclusao":"Conferir o mapa."}
+            """u8];
+        var caminho = Path.Combine(comp.Documento.PastaSessao, "dados.json");
+        var previa = RelatorioRenderer.PreviaParaRevisao(dados, caminho, new(false, true), Modelo);
+        var config = ConfigFolhas.PadraoDeBytes(Modelo, dados);
+        Assert.Equal(ConfigFolhas.Padrao(Modelo, "Secretaria"), config);
+        await comp.Documento.CarregarAsync(previa, config);
+        await comp.Documento.ComporDetalhadoAsync();
+        var texto = string.Join(" ", await comp.Documento.TextoPorFolhaAsync());
+        Assert.Contains("Prévia em texto", texto);
+        Assert.Contains("Conferir o mapa.", texto);
+    }
+
+    [Fact]
     public async Task pacote_importado_compoe_o_mesmo_plano_que_o_dados_json()
     {
         var caminho = CaminhoCorpus("longo");
@@ -130,6 +147,31 @@ public sealed class RecomposicaoTestes : IClassFixture<TelaFixture>
         Assert.NotNull(sessao.Aplicar(excluir));
         Assert.Equal(svgAntes, Regex.Count(depois.Render.Html, "data:image/svg\\+xml;base64,"));
         Assert.Null(sessao.Projeto.Figuras!.Single(f => f.Id == fig).Buscar("mk_web"));
+    }
+
+    [Fact]
+    public async Task providencia_vinculada_sai_na_legenda_da_figura_na_folha_e_no_pdf_final()
+    {
+        var pacote = Importar("longo");
+        var s = new SessaoRevisao(pacote.Projeto, pacote.Historico, Contexto());
+        var fig = CamadaFiguras.Inicial(s.Projeto)[0].Id;
+        var item = s.Projeto.Incluidos[4].Id;
+        s.Aplicar(new IncluirMarcacao(fig, "rampa", "seta", Alvo: [.5, .5]));
+        s.Aplicar(new VincularItens(fig, "rampa", [item]));
+        s.Aplicar(new DefinirCampo(item, "titulo", "Rampa lateral"));
+        s.Aplicar(new DefinirCampo(item, "providencia", "Cotar o patamar lateral."));
+        using var rec = new Recompositor(pacote, Modelo);
+        var e = rec.Preparar(s.Projeto);
+        Assert.Empty(e.ErrosFinais);
+        var c = await rec.ComporAsync(e, comp);
+        var folhas = await comp.Documento.TextoPorFolhaAsync();
+        var folha = Assert.Single(folhas.Select(Normalizar), t => t.Contains("RAMPA LATERAL.") && t.Contains("(ITEM 05)"));
+        Assert.Contains("COTAR O PATAMAR LATERAL.", folha);
+        var pdf = CaminhoSaida("figura-vinculada.pdf");
+        await Exportador.ExportarFinalAsync(e.Dados, e.CaminhoDados, e.Config, pdf, c.Plano, Modelo);
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var paginas = doc.GetPages().Select(p => Regex.Replace(p.Text, @"\s+", "")).ToList();
+        Assert.Contains(paginas, t => t.Contains("Rampalateral.Cotaropatamarlateral.(item05)"));
     }
 
     [Fact]

@@ -27,10 +27,11 @@ public static class Exportador
         return await ExportarRenderAsync(render, cfg, caminhoPdf, bytes, modelo, false, null, null, impressaoNativa);
     }
 
+    /// <summary>Exporta o relatório revisado. Diferenças de diagramação em relação à tela geram avisos no Editor e no recibo.</summary>
     public static Task<ResultadoExportacao> ExportarPreparadoAsync(Preparado preparado, string destino,
-        ModeloCarregado modelo, string sha256Pacote) =>
+        ModeloCarregado modelo, string sha256Pacote, PlanoQuebras? planoTela = null) =>
         ExportarRenderAsync(preparado.Render, preparado.Config, destino, preparado.Dados, modelo,
-            preparado.ErrosFinais.Count > 0, null, sha256Pacote, conferenciaConsultiva: true);
+            preparado.ErrosFinais.Count > 0, planoTela, sha256Pacote, conferenciaConsultiva: true);
 
     public static async Task ConferirPdfAnaliseAsync(string caminhoDados, string caminhoPdf)
     {
@@ -56,7 +57,7 @@ public static class Exportador
     /// que gerou o render (o recibo leva o sha256 dos bytes dele); <paramref name="modelo"/>, o modelo oficial verificado
     /// (padrão: <see cref="ModeloOficial.Carregar"/>); <paramref name="rascunho"/> vai para o recibo (o render aceitou campos
     /// [ ] em aberto). Com estouro no plano, lança <see cref="ExportacaoRecusadaException"/> sem gravar nada. PDF e recibo só
-    /// são gravados depois de conferidos. Rota do Verificador e dos testes; o app usa <see cref="ExportarFinalAsync"/>.</summary>
+    /// são gravados depois de conferidos. Rota do Verificador e dos testes. O app usa <see cref="ExportarPreparadoAsync"/>.</summary>
     public static async Task<ResultadoExportacao> ExportarAsync(ResultadoRender r, ConfigFolhas cfg, string caminhoPdf, string caminhoDados,
         ModeloCarregado? modelo = null, bool rascunho = true)
     {
@@ -65,8 +66,8 @@ public static class Exportador
     }
 
     /// <summary>Compõe <paramref name="r"/> num host novo e, se <paramref name="planoTela"/> vier, recusa com
-    /// <see cref="ExportacaoDivergenteException"/> o que não for o que a tela mostrou (outro HTML, outros inícios de folha ou
-    /// outra escala). <paramref name="dados"/>: os bytes exatos que geraram <paramref name="r"/> (sha256 do recibo);
+    /// <see cref="ExportacaoDivergenteException"/> outro HTML. Diferenças de diagramação só geram avisos quando
+    /// <paramref name="conferenciaConsultiva"/> é verdadeira. <paramref name="dados"/>: os bytes exatos que geraram <paramref name="r"/> (sha256 do recibo);
     /// <paramref name="sha256Pacote"/>, quando vem, entra no recibo (o pacote .rpmvni de onde os dados efetivos saíram).</summary>
     static async Task<ResultadoExportacao> ExportarRenderAsync(ResultadoRender r, ConfigFolhas cfg, string caminhoPdf, byte[] dados,
         ModeloCarregado modelo, bool rascunho, PlanoQuebras? planoTela, string? sha256Pacote, bool impressaoNativa = false, bool conferenciaConsultiva = false)
@@ -83,6 +84,7 @@ public static class Exportador
 
         var avisos = new List<string>();
         byte[] pdf;
+        InfoPdf info;
         PlanoQuebras plano;
         int folhas;
         string webview2;
@@ -91,9 +93,12 @@ public static class Exportador
             var doc = host.Documento;
             await doc.CarregarAsync(r, cfg);
             var c = await doc.ComporDetalhadoAsync();
-            // A tela é o que o usuário viu: o PDF sai com as mesmas folhas ou não sai.
             if (planoTela is not null && !MesmasFolhas(planoTela, c.Plano))
-                throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ComposicaoDiferente);
+            {
+                if (!conferenciaConsultiva)
+                    throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ComposicaoDiferente);
+                avisos.Add("A diagramação do PDF difere da tela. Confira as quebras de página, a escala e o tamanho das figuras.");
+            }
             if (c.Plano.Estouros.Count > 0)
             {
                 var excesso = new ExportacaoRecusadaException(c.Plano.Estouros);
@@ -108,14 +113,20 @@ public static class Exportador
             catch (Exception) when (conferenciaConsultiva) { avisos.Add("Não foi possível medir os campos para conferência."); }
             pdf = impressaoNativa ? await doc.ImprimirPelaApiNativaAsync()
                                   : await doc.ImprimirPdfAsync();
-            if (conferenciaConsultiva && InfoPdf.Ler(pdf).Paginas == folhas + 1)
+            info = InfoPdf.Ler(pdf);
+            if (conferenciaConsultiva && info.Paginas == folhas + 1)
             {
                 try
                 {
                     if (ConferenciaImpressao.SobraFundoBranco(pdf, folhas))
                     {
                         var semSobra = await doc.ImprimirPdfAsync($"1-{folhas}");
-                        if (InfoPdf.Ler(semSobra).Paginas == folhas) pdf = semSobra;
+                        var infoSemSobra = InfoPdf.Ler(semSobra);
+                        if (infoSemSobra.Paginas == folhas)
+                        {
+                            pdf = semSobra;
+                            info = infoSemSobra;
+                        }
                     }
                 }
                 catch (Exception) { avisos.Add("Confira a última página do PDF."); }
@@ -124,7 +135,6 @@ public static class Exportador
             catch (Exception) when (conferenciaConsultiva) { avisos.Add("Confira visualmente a posição dos campos no PDF."); }
         }
 
-        var info = InfoPdf.Ler(pdf);
         if (info.Paginas != folhas && conferenciaConsultiva)
             avisos.Add($"A composição contém {folhas} folhas e o PDF contém {info.Paginas} páginas.");
         else if (info.Paginas != folhas)
@@ -151,11 +161,11 @@ public static class Exportador
         // Tamanho medido no MediaBox do PDF (não faz parte da lista do brief; registrado para a calibração da página).
         recibo["pagina_mm"] = new { largura = Math.Round(info.LarguraMm, 3), altura = Math.Round(info.AlturaMm, 3) };
         Directory.CreateDirectory(Path.GetDirectoryName(pdfFinal)!);
-        await GravarAsync([(pdfFinal, pdf), (reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }))]);
+        await GravarAsync(pdfFinal, pdf, reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }));
         return new ResultadoExportacao(pdfFinal, reciboFinal, info.Paginas, info.LarguraMm, info.AlturaMm, sha256Pdf, plano) { Avisos = avisos };
     }
 
-    /// <summary>Exportação final (a do app): lê o dados.json UMA vez, renderiza esses bytes SEM rascunho (a conferência do kit
+    /// <summary>Exportação final estrita: lê o dados.json UMA vez, renderiza esses bytes SEM rascunho (a conferência do kit
     /// recusa campos entre colchetes ainda não preenchidos) e só então exporta; o recibo leva o sha256 desses mesmos bytes.
     /// <paramref name="planoTela"/> é o plano das folhas que a tela mostra (D2: o PDF é a impressão delas): se o HTML final
     /// não for o da tela (o arquivo ou uma imagem mudou depois de aberto) ou a composição da exportação não der os mesmos
@@ -196,34 +206,58 @@ public static class Exportador
         return await ExportarRenderAsync(final, cfg, caminhoPdf, bytesDados, m, rascunho, planoTela, sha256Pacote);
     }
 
-    /// <summary>Mesmas folhas: mesmo HTML, mesmos inícios (posição a posição) e mesma escala de impressão.</summary>
+    /// <summary>Compara HTML, inícios de folha, escala de impressão e alturas aplicadas a cada figura.</summary>
     internal static bool MesmasFolhas(PlanoQuebras tela, PlanoQuebras exportacao) =>
         string.Equals(tela.Sha256Html, exportacao.Sha256Html, StringComparison.Ordinal)
         && tela.Escala.Equals(exportacao.Escala)
-        && tela.InicioDasFolhas.SequenceEqual(exportacao.InicioDasFolhas);
+        && tela.InicioDasFolhas.SequenceEqual(exportacao.InicioDasFolhas)
+        && (tela.Figuras ?? []).SequenceEqual(exportacao.Figuras ?? []);
 
     static string Hex(byte[] b) => Convert.ToHexStringLower(b);
 
-    /// <summary>Grava cada arquivo num temporário da mesma pasta e troca: o arquivo final nunca fica pela metade. 2026-11-28 (auditoria
-    /// LIB-10): os dois temporários (PDF e recibo) são gravados e descarregados no disco (<c>Flush(true)</c>) antes da primeira troca; antes, um
-    /// erro ao gravar o recibo deixava o PDF novo com o recibo velho, e uma queda de energia podia deixar o arquivo trocado sem os dados.</summary>
-    static async Task GravarAsync(IReadOnlyList<(string Caminho, byte[] Conteudo)> arquivos)
+    /// <summary>Publica PDF e recibo juntos. Se a troca do recibo falhar, restaura o PDF anterior.</summary>
+    static async Task GravarAsync(string pdfFinal, byte[] pdf, string reciboFinal, byte[] recibo)
     {
-        var temporarios = arquivos.Select(a => ArquivoGerado.Caminho(a.Caminho + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp")).ToArray();
+        pdfFinal = ArquivoGerado.Caminho(pdfFinal);
+        reciboFinal = ArquivoGerado.Caminho(reciboFinal);
+        var sufixo = "." + Guid.NewGuid().ToString("N");
+        var pdfTemporario = pdfFinal + sufixo + ".TMP";
+        var reciboTemporario = reciboFinal + sufixo + ".TMP";
+        var anterior = pdfFinal + sufixo + ".BAK";
+        // Exportações simultâneas para este recibo não podem intercalar as trocas ou desfazer a outra.
+        using var trava = new FileStream(reciboFinal + ".LOCK", FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, 1, FileOptions.DeleteOnClose);
         try
         {
-            for (var i = 0; i < arquivos.Count; i++)
+            await PrepararArquivoAsync(pdfTemporario, pdf);
+            await PrepararArquivoAsync(reciboTemporario, recibo);
+            var haviaPdf = File.Exists(pdfFinal);
+            if (haviaPdf) File.Replace(pdfTemporario, pdfFinal, anterior, ignoreMetadataErrors: true);
+            else File.Move(pdfTemporario, pdfFinal);
+            try
             {
-                await using var fs = new FileStream(temporarios[i], FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                await fs.WriteAsync(arquivos[i].Conteudo);
-                fs.Flush(flushToDisk: true);
+                File.Move(reciboTemporario, reciboFinal, overwrite: true);
             }
-            for (var i = 0; i < arquivos.Count; i++) File.Move(temporarios[i], ArquivoGerado.Caminho(arquivos[i].Caminho), overwrite: true);
+            catch
+            {
+                if (haviaPdf) File.Move(anterior, pdfFinal, overwrite: true);
+                else File.Delete(pdfFinal);
+                throw;
+            }
+            if (haviaPdf) File.Delete(anterior);
         }
         finally
         {
-            foreach (var t in temporarios) if (File.Exists(t)) File.Delete(t);
+            File.Delete(pdfTemporario);
+            File.Delete(reciboTemporario);
         }
+    }
+
+    static async Task PrepararArquivoAsync(string temporario, byte[] conteudo)
+    {
+        await using var fs = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        await fs.WriteAsync(conteudo);
+        fs.Flush(flushToDisk: true);
     }
 }
 

@@ -1,10 +1,11 @@
 # Editor de Relatórios PMVNI
 
+Em **Imóveis**, use **Lugares** para buscar um estabelecimento ou filtrar uma categoria. Selecione o resultado para ver a posição, as fontes e a situação do modelo. Use **Ver no 3D** para mudar de vista. Ao selecionar uma edificação ou lote no mapa 2D, o botão **Street View** junto a Camadas e Satélite abre a vista de rua disponível no Google Maps. Veja o [levantamento urbano e suas limitações](docs/auditoria/reconstrucao-urbana.md).
+
 Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES. Nele o analista:
 
 - abre e revisa os relatórios técnicos de análise;
-- pede análises à IA (ChatGPT pelo Codex ou Claude) com os anexos do processo;
-  (as duas rotas ativas vêm do plugin único `analise` do kit PMVNI, versão 4.0.0 ou mais nova; o programa prepara o caso e monta o relatório, e a IA faz só a análise e as auditorias);
+- pede análises com os anexos do processo pelo ChatGPT, Claude ou Antigravity, usando os plugins do kit PMVNI.
 - emite despachos de correção e de aprovação (o próprio Editor emite; não há plugin de despacho);
 - consulta a legislação e os imóveis da base QGIS;
 - acompanha a tramitação dos processos na planilha padrão.
@@ -16,17 +17,38 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 | Módulo | Para quê |
 |---|---|
 | Relatórios | Abrir, revisar e exportar em PDF o relatório técnico (`.rpmvni`); clicar num grupo da folha abre a janela de edição dele; Novo relatório pela IA |
-| Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital opcional) |
+| Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital conforme os Ajustes). A emissão de pranchas aprovadas gera uma via para coassinatura com o certificado pessoal do analista ou, na ausência dele, com o certificado institucional do setor |
 | Processos | As pastas dos processos: relatórios, despachos, projeto e documentos |
 | Legislação | Leis anexadas, leitura padronizada e citação |
 | Acompanhamento de processos | A planilha de tramitação: resumo por status, tabela, edição e gravação na própria planilha |
 | Imóveis | Consulta à base QGIS do município |
 | Essencial, GPI e Alfresco | Sites do dia a dia, dentro do app |
-| Ajustes | Pastas, aparência, fontes de dados, IA, Sobre e suporte |
+| PDF | Selecionar uma região, medir, comparar pranchas e perguntar à IA pela faixa ou pelo campo de texto. A resposta fica na lateral, sem emissão de relatório |
+| CAD | Inspecionar, editar e conferir desenhos |
+| Alvarás | Consultar alvarás |
+| E-mail | Acessar o correio pelo Thunderbird |
+| WhatsApp | Acessar o WhatsApp Web em um perfil separado |
+| Ajustes | Preferências do editor, assinatura, pastas, módulos, legislação, e-mail, IA, kit e sistema |
+
+Em **Ajustes › Geral**, escolha o módulo de abertura ou mantenha **Último usado**. Em **Ajustes › Módulos**, você pode inverter a ordem dos arquivos do processo e desativar o preenchimento automático do Acompanhamento. A busca manual continua disponível.
+
+Em **Ajustes › Geral › Na próxima abertura**, você pode reduzir o uso de memória. Por padrão, os sites municipais abrem sob demanda. O contador do Essencial faz uma consulta temporária a cada cinco minutos quando o site está fechado. Ative **Pré-carregar sites municipais** para antecipar o login e a preparação do GED. O E-mail e o WhatsApp continuam iniciando em segundo plano por padrão. Se desativar uma dessas opções, as contagens e os avisos correspondentes começam quando você abre o módulo. O módulo escolhido como inicial sempre abre.
+
+Depois de um minuto fora da tela, o Editor pede ao WebView2 que suspenda a página do portal municipal. O pedido espera o carregamento e o login terminarem e as janelas auxiliares fecharem. Ao voltar, o Editor retoma a página sem recarregá-la. O servidor do portal ainda pode exigir novo login. O WhatsApp e o E-mail ficam fora dessa suspensão.
+
+Em **Ajustes › Legislação**, escolha o alcance da pesquisa e gerencie as leis anexadas. A pesquisa geral também encontra seções e opções dos Ajustes.
+
+Em **Ajustes › Modelos da análise**, selecione o plugin do relatório. A pré-definição aplica o modelo e os níveis aos grupos e à auditoria de uma vez. Alterar só um grupo pode deixar a seleção como **Personalizada**. Cada plugin guarda as próprias escolhas.
+
+Na mesma tela, escolha o modelo e o esforço para CAD e PDF de forma independente. As opções vêm de Codex, Claude e Antigravity. Confira o alcance e as fontes antes de enviar uma consulta. Para limitar o envio ao recorte, use **Somente seleção**.
+
+Em **Novo relatório**, acompanhe as verificações e a auditoria. O percentual geral chega a 100% quando o Editor confirma a entrega. O tempo restante é uma estimativa. Sem histórico suficiente do provedor, o painel mede o ritmo e identifica a fase coberta pela previsão. As pausas ficam fora do tempo ativo. A aba **Consumo** distingue Codex, Claude e Antigravity. A disponibilidade das métricas depende do que cada plugin registra.
+
+O visualizador 3D usa [estimativas complementares de altura e créditos do GlobalBuildingAtlas](src/Pmvni.Imoveis/Visor/ALTURAS.md). Trevos restituídos por imagem e calçadas ilustrativas servem à visualização. Confirme os dados em levantamento antes de usá-los em uma análise técnica.
 
 ## Guia rápido: Acompanhamento de processos
 
-1. **Escolher a planilha.** Use "Escolher planilha…" na faixa, ou Ajustes › Fontes de dados.
+1. **Escolher a planilha.** Use "Escolher planilha…" na faixa ou Ajustes › Pastas e fontes de dados.
    - A planilha precisa seguir o modelo padrão, com a linha de cabeçalho que tem a coluna "Processo".
    - Com mais de uma aba, escolha a aba ao lado do título. O app lembra a aba pelo nome, então mudar a ordem das abas no Excel não troca a aba.
 2. **Ver o andamento.** O resumo mostra quantos processos há em cada status (clicar num status filtra), a pizza e a aprovação.
@@ -34,7 +56,7 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
    - Em telas baixas o resumo fica compacto sozinho, para a tabela não sumir.
 3. **Encontrar um processo.** A caixa de pesquisa da barra de título filtra a tabela; "Filtrar" filtra por status, prioridade, aprovação e profissional.
    - As colunas Nº e Processo ficam fixas quando a tabela rola para o lado.
-4. **Mudar um processo.** Escolha a linha e use "Editar processo" (ou Enter) para todas as colunas. O menu "…" (ou o botão direito) muda status, aprovação e prioridade.
+4. **Mudar um processo.** Clique uma vez na linha para abrir "Editar processo". Pelo teclado, escolha a linha com as setas e pressione Enter. O menu "…" (ou o botão direito) permite abrir a pasta e mudar status, aprovação e prioridade.
    - "Excluir processo" (ou Delete) tira o processo da planilha.
    - A data de Atualização vira hoje quando o status ou a aprovação mudam.
 5. **Gravação.** Tudo é gravado direto na planilha, mexendo só nas células alteradas; formatação, listas, fórmulas e tabela ficam como estão.
@@ -42,7 +64,7 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
    - Se a planilha estiver aberta no Excel, a alteração fica guardada. O aviso "aguardando gravação" mostra o que falta, e o app grava sozinho quando a planilha for liberada (ou em "Gravar agora"), mesmo que o app seja fechado e aberto de novo.
 6. **Preenchimento automático.** "Detectar local e autor" busca o local e o autor do projeto nos relatórios, na consulta QGIS e no carimbo das pranchas.
    - Só preenche célula vazia: nunca troca o que foi digitado.
-   - O painel do processo mostra de onde veio cada valor.
+   - A janela "Editar processo" mostra de onde veio cada valor preenchido automaticamente.
 
 ## Guia rápido: anexos compactados no Novo relatório
 
@@ -63,8 +85,12 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 ## Para quem desenvolve
 
 - **Código:** `src` (WinUI 3, .NET 10). **Testes:** `tests`, com `dotnet test EditorRelatoriosPMVNI.sln -c Release -p:Platform=x64`. Os projetos portáveis usam `net10.0` sem RID; os testes Web herdam `win-x64`.
-- **Testes com o kit de desenvolvimento:** defina `PMVNI_KIT_RAIZ` para `%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)\_DESENVOLVIMENTO\repositorio` ao executar `tests/Pmvni.Agentes.Testes` e `tests/Pmvni.Revisao.Testes`.
-- **Build e publicação:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. Executa os sete projetos sequencialmente, exige TRX válido sem falhas e testa o executável duas vezes antes de publicar no GitHub. Não repete automaticamente testes reprovados. `-SemGitHub` gera somente a build local; `-SemLimpeza` preserva os intermediários para auditoria. Para incluir os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'` antes de executar.
+- **Testes com o kit de desenvolvimento:** defina `PMVNI_KIT_RAIZ` para `%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)` ao executar `tests/Pmvni.Agentes.Testes` e `tests/Pmvni.Revisao.Testes`.
+- **Build e publicação.** Execute `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. A [rotina de liberação](docs/auditoria/liberacao.md) seleciona testes pelo que mudou desde a última publicação e pelas dependências do Editor e do kit. Use `-SomentePlano` para revisar a seleção, `-SomenteTestes` para executar sem empacotar ou `-SuiteCompleta` para solicitar todas as suítes. `-SemGitHub` mantém a build local e `-SemLimpeza` preserva os relatórios. Para habilitar os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'`.
 - **Reenvio de build validada:** `$v = Get-Content '.\Aplicativo\build-validada.json' -Raw | ConvertFrom-Json; & .\tools\publicar-github.ps1 -Exe '.\Aplicativo\Editor de Relatorios PMVNI.exe' -Compilacao $v.Compilacao`. O script exige o comprovante da build e confere o SHA-256 antes de criar a etiqueta e a Release. Uma compilação já publicada não é reenviada.
 - **Notas técnicas:** [docs/notas-tecnicas.md](docs/notas-tecnicas.md). **Auditoria e pendências:** [docs/auditoria/plano.md](docs/auditoria/plano.md).
 - **Telas para conferência:** o modo de captura (`tools\capturar-janela.cmd`, aberto pelo Explorador) grava um PNG de cada tela em `tests\saida\captura`.
+
+### Instalador nativo do kit
+
+O projeto `src/Pmvni.Kit` gera a janela WinUI 3 independente do Editor. Para gerar o executável único x64, use `dotnet publish src/Pmvni.Kit -c Release -p:Platform=x64 -o artifacts/kit-nativo`. Copie `Pmvni.Kit.exe` como `INSTALAR_KIT_PMVNI.exe` na raiz do kit mestre. O motor `00 - INDICE DO KIT/instalador.ps1` acompanha o kit. A janela e o Editor leem os eventos JSONL desse motor. Para testar sem configurar a estação, use `--janela --teste-raiz "<pasta isolada>" --kit-local "<kit>" --processos "<pasta de teste>"` no executável. Em automações, use `--nao-interativo` e aguarde o código de saída.

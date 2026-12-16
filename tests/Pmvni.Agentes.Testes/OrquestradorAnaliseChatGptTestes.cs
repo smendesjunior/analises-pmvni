@@ -9,6 +9,86 @@ namespace Pmvni.Agentes.Testes;
 
 public partial class OrquestradorTestes
 {
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task ComandoComJson_PreservaOObjetoEOAvisoEmCanaisDistintos(int codigo, bool muitosAvisos)
+    {
+        using var pasta = Ambiente.PastaDeTeste("canais-json");
+        const string json = """{"loggedIn":true,"authMethod":"claude.ai"}""";
+        const string aviso = "aviso do programa";
+        var cenario = Ambiente.CenarioAjustado(pasta, "ok", o =>
+        {
+            o["eventos"] = new JsonArray(json);
+            o["erro"] = new JsonArray(aviso);
+            o["delivery"] = "ausente";
+            o["codigo"] = codigo;
+            if (muitosAvisos) o["inundacao_erro_mb"] = 1;
+        });
+        void Configurar(IDictionary<string, string?> env)
+        {
+            AmbienteFilho.Aplicar(env, Provedor.ChatGpt, ModoAcesso.Conta, null);
+            env["AGENTE_FALSO_CENARIO"] = cenario;
+        }
+
+        var canais = await ExecucaoProcesso.RodarSeparadoAsync(Ambiente.AgenteFalso, ["exec"], pasta, Configurar, Limite, CancellationToken.None);
+        Assert.Equal(codigo, canais.Codigo);
+        Assert.Equal(json, canais.Saida);
+        if (muitosAvisos)
+        {
+            Assert.StartsWith(aviso, canais.Erro);
+            Assert.InRange(canais.Erro.Length, 250 * 1024, 256 * 1024);
+            return;
+        }
+        Assert.Equal(aviso, canais.Erro);
+
+        var conjunto = await ExecucaoProcesso.RodarAsync(Ambiente.AgenteFalso, ["exec"], pasta, Configurar, Limite, CancellationToken.None);
+        Assert.Equal(codigo, conjunto.Codigo);
+        Assert.Contains(json, conjunto.Saida);
+        Assert.Contains(aviso, conjunto.Saida);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnaliseChatGpt_GeradorEncontraManifestoDaCopiaSemPerderPlanoDaRetomada(bool antiga)
+    {
+        using var c = new Cena("manifesto-codex", "ok", Provedor.ChatGpt);
+        var pacote = Path.Combine(c.Pasta, "kit", "analise-chatgpt");
+        var skill = Path.Combine(pacote, "skills", "analise-chatgpt");
+        var pasta = Path.Combine(c.Pasta, "execucao");
+        const string manifesto = """{"name":"analise-chatgpt","version":"1.1.22"}""";
+        const string plano = """[{"id":1,"modelo":"terra","esforco":"low"}]""";
+        const string anterior = """[{"id":1,"modelo":"sol","esforco":"medium"}]""";
+        static void Gravar(string arquivo, string valor)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+            File.WriteAllText(arquivo, valor);
+        }
+        Gravar(Path.Combine(pacote, ".codex-plugin", "plugin.json"), manifesto);
+        Gravar(Path.Combine(pacote, "plugin.json"), manifesto);
+        Gravar(Path.Combine(skill, "SKILL.md"), "Teste");
+        Gravar(Path.Combine(skill, "scripts", "gerar-rpmvni.mjs"), "// gerador");
+        Gravar(Path.Combine(skill, "references", "grupos.json"), plano);
+        var raiz = Path.Combine(pasta, PerfisDoPlugin.PastaDaCopia);
+        if (antiga)
+        {
+            Gravar(Path.Combine(raiz, "SKILL.md"), "Cópia antiga");
+            Gravar(Path.Combine(raiz, "references", "grupos.json"), anterior);
+        }
+        var copia = PerfisDoPlugin.PrepararExecucao(skill, pasta, c.Pasta, antiga);
+        var raizDoGerador = Path.GetFullPath(Path.Combine(copia, "scripts", "..", "..", ".."));
+        Assert.NotEqual(pacote, raizDoGerador);
+        Assert.True(File.Exists(Path.Combine(copia, "scripts", "gerar-rpmvni.mjs")));
+        Assert.Equal(manifesto, File.ReadAllText(Path.Combine(raizDoGerador, ".codex-plugin", "plugin.json")));
+        Assert.Equal(manifesto, File.ReadAllText(Path.Combine(raizDoGerador, "plugin.json")));
+        Assert.Equal(antiga ? anterior : plano, File.ReadAllText(Path.Combine(copia, "references", "grupos.json")));
+        Assert.Equal(copia, PerfisDoPlugin.PrepararExecucao(skill, pasta, c.Pasta, true));
+        if (antiga) Assert.Equal("Cópia antiga", File.ReadAllText(Path.Combine(raiz, "SKILL.md")));
+        Assert.Throws<InvalidDataException>(() => PerfisDoPlugin.PrepararExecucao(skill, Path.Combine(pacote, "execucao"), c.Pasta, false));
+    }
+
     [Fact]
     public void AnaliseChatGpt_PerfisSeparadosPorGrupoAuditoriaEExecucao()
     {
@@ -39,18 +119,7 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
-    public void AnaliseChatGpt_RelatorioTerritorialRenomeadoUsaManifestoEPaginas()
-    {
-        var fonte = new JsonObject { ["arquivo"] = "anexo-sem-titulo.pdf", ["sha256"] = new string('a', 64), ["paginas"] = new JsonArray(2) };
-        var consulta = new JsonObject { ["modalidade"] = "RELATORIO_PDF", ["situacao"] = "CONSULTADA", ["resultado"] = "CANDIDATO", ["relatorio"] = fonte };
-        var entrada = new JsonObject { ["pecas"] = new JsonArray(new JsonObject { ["relativo"] = "anexo-sem-titulo.pdf", ["sha256"] = new string('a', 64) }) };
-        OrquestradorAnalise.ConferirRelatorioTerritorial(consulta, entrada, consulta);
-        fonte["sha256"] = new string('b', 64);
-        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.ConferirRelatorioTerritorial(consulta, entrada, consulta));
-    }
-
-    [Fact]
-    public void AnaliseChatGpt_MapaDoPdfPreservaImagemELegendaComBaseIndisponivel()
+    public void AnaliseChatGpt_PdfSemConsultaDiretaPreservaAnexoEMostraAusenciaDoMapa()
     {
         using var c = new Cena("pdf-territorial", "ok", Provedor.ChatGpt);
         var exemplo = Ambiente.Corpus("curto.json");
@@ -76,13 +145,13 @@ public partial class OrquestradorTestes
         doc["localizacao"] = JsonSerializer.SerializeToNode(new { situacao = "A_CONFIRMAR", imagem, origem_grafica = "relatorio_pdf" });
         var lacunas = new List<string>();
         ConteudoPacote Conferir() => OrquestradorAnalise.CompletarMapaDaEntrega(pacote, c.Pasta, Path.Combine(c.Pasta, "base-ausente"), default, lacunas);
-        Assert.Same(pacote, Conferir());
-        Assert.Empty(lacunas);
-        // C2: a divergência do recorte não recusa mais a entrega: a imagem fica e o motivo vai para a Obs. do item de localização.
-        File.AppendAllText(Path.Combine(c.Pasta,nome), "alterado");
-        Assert.Same(pacote, Conferir());
-        Assert.Contains("relatório territorial", Assert.Single(lacunas));
-        Assert.Equal(imagem, pacote.Projeto.Documento["localizacao"]!["imagem"]!.GetValue<string>());
+        var completo = Conferir();
+        Assert.Contains("não foi identificado", Assert.Single(lacunas));
+        var local = completo.Projeto.Documento["localizacao"]!;
+        Assert.Equal(MapaAusente.ChaveDoAviso, local["imagem"]!.GetValue<string>());
+        Assert.NotNull(local["sem_mapa"]);
+        Assert.Equal(png, completo.Assets[imagem]);
+        Assert.Equal(arquivo, doc["_conferencia_chatgpt"]!["consulta_qgis"]!["relatorio"]!["arquivo"]!.ToString());
     }
 
     [Fact]
@@ -169,25 +238,6 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
-    public void AnaliseChatGpt_UsaReferenciaConfirmadaPelaAuditoriaSemSubstituirOCandidato()
-    {
-        using var c = new Cena("revisao-cartografica", "ok", Provedor.ChatGpt);
-        var candidato = Directory.CreateDirectory(Path.Combine(c.Pasta, "mapa-nativo")).FullName;
-        File.WriteAllText(Path.Combine(candidato, "FICHA.JSON"), """{"resultado":"CANDIDATO"}""");
-        var confirmado = Directory.CreateDirectory(Path.Combine(c.Pasta, "confirmado")).FullName;
-        var mapa = Path.Combine(confirmado, "MAPA.PNG");
-        File.WriteAllBytes(mapa, ModeloOficial.LerArquivo("exemplo_mapa.png"));
-        var hashMapa = EstadoDisco.Ler(mapa).Sha256.ToLowerInvariant();
-        var ficha = Path.Combine(confirmado, "FICHA.JSON");
-        File.WriteAllText(ficha, JsonSerializer.Serialize(new { resultado = "CONFIRMADO", sha256_png = hashMapa }));
-        var fontes = new JsonArray(new JsonObject { ["arquivo"] = "confirmado/FICHA.JSON", ["sha256"] = EstadoDisco.Ler(ficha).Sha256.ToLowerInvariant() });
-        Assert.Equal("CONFIRMADO", OrquestradorAnalise.LerFichaCartografica(c.Pasta, fontes, hashMapa)?["resultado"]?.ToString());
-        Assert.Equal("CANDIDATO", OrquestradorAnalise.LerFichaCartografica(c.Pasta, null, hashMapa)?["resultado"]?.ToString());
-        File.AppendAllText(mapa, "alterado");
-        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.LerFichaCartografica(c.Pasta, fontes, hashMapa));
-    }
-
-    [Fact]
     public void AnaliseChatGpt_PlanoSoECompativelQuandoIgual()
     {
         // 2026-11-29: saiu a migração dos perfis "Sol"; o plano salvo só vale se for o mesmo do plugin.
@@ -199,7 +249,7 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
-    public void AnaliseChatGpt_ConfereTresVistasDoTerraComFontesPerfilEPng()
+    public void AnaliseChatGpt_ConfereDuasVistasDoTerraComFontesPerfilEPng()
     {
         using var c = new Cena("vistas-terra", "ok", Provedor.ChatGpt);
         var exemplo = Ambiente.Corpus("curto.json");
@@ -231,10 +281,10 @@ public partial class OrquestradorTestes
         IReadOnlyList<string> Conferir(PerfilDoPlugin? esperado = null) => OrquestradorAnalise.ConferirVistasGraficas(pacote, conferencia, c.Pasta, esperado ?? perfil, claude: false);
         Assert.Empty(Conferir());
         // O perfil vem de references/perfil-grafica.json do plugin: outro perfil esperado não confere; sem o arquivo, também não.
-        Assert.Equal(3, Conferir(new PerfilDoPlugin("gpt-6.1-terra", "high")).Count);
-        Assert.Equal(3, OrquestradorAnalise.ConferirVistasGraficas(pacote, conferencia, c.Pasta, null, claude: false).Count);
+        Assert.Equal(2, Conferir(new PerfilDoPlugin("gpt-6.1-terra", "high")).Count);
+        Assert.Equal(2, OrquestradorAnalise.ConferirVistasGraficas(pacote, conferencia, c.Pasta, null, claude: false).Count);
         grafica["perfil_efetivo"]!["esforco"] = "low";
-        Assert.Equal(3, Conferir().Count);
+        Assert.Equal(2, Conferir().Count);
         grafica["perfil_efetivo"]!["esforco"] = "medium";
         grafica["planta"]!["fontes"] = new JsonArray();
         Assert.Contains("a vista de implantação", Assert.Single(Conferir()));
@@ -244,7 +294,7 @@ public partial class OrquestradorTestes
         grafica["planta"]!["fontes"] = new JsonArray();
         Assert.Empty(Conferir());
         File.AppendAllText(Path.Combine(c.Pasta, "vista.png"), "alterado");
-        Assert.Equal(2, Conferir().Count);   // mapa e volumetria (com imagem) não conferem mais; nada lança
+        Assert.Contains("volumetria", Assert.Single(Conferir()));
     }
 
     [Fact]
@@ -374,6 +424,77 @@ public partial class OrquestradorTestes
         Assert.All(pecas, p => Assert.Equal(64, ((string)p!["sha256"]!).Length));
     }
 
+    [Theory]
+    [InlineData(0, false, "reaberta", true)]
+    [InlineData(0, true, "reaberta", true)]
+    [InlineData(0, true, "concluida", false)]
+    [InlineData(1, true, "concluida", true)]
+    public void Retomada_NormaAlteradaSemMudarAnexosInvalidaRecibosAteNovaAuditoria(
+        int codigo, bool refeitos, string auditoria, bool pendente)
+    {
+        using var c = new Cena("retomar-norma", "ok", Provedor.ChatGpt);
+        var pasta = Directory.CreateDirectory(Path.Combine(c.Pasta, "sessao")).FullName;
+        // Estado persistido por matriz.mjs após detectar um PDF normativo diferente do registrado.
+        var grupos = (refeitos ? new[] { 1, 5, 15 } : new[] { 1 }).Select(id => new { id, auditoria = "conferida" });
+        var matriz = new { grupos, auditoria_reaberta = new { grupos = new[] { 5, 15 }, evidencias = new[] { "norma" } } };
+        File.WriteAllText(Path.Combine(pasta, "matriz-evidencias.json"), JsonSerializer.Serialize(matriz));
+        File.WriteAllText(Path.Combine(pasta, "auditoria-final.json"), JsonSerializer.Serialize(new { situacao = auditoria }));
+        var recibos = new[] { c.DoRegistro("pacote-plugin.sha256"), c.DoRegistro("entrega-codex.sha256") };
+        foreach (var recibo in recibos) File.WriteAllText(recibo, "assinatura anterior");
+
+        Assert.Equal(pendente, OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, codigo));
+        Assert.All(recibos, recibo => Assert.Equal(!pendente, File.Exists(recibo)));
+    }
+
+    [Fact]
+    public void Retomada_NaoConfundeAuditoriaConcluidaComProvasConfirmadasPelaMatriz()
+    {
+        using var c = new Cena("retomada-provas", "ok", Provedor.ChatGpt);
+        var pasta = Directory.CreateDirectory(Path.Combine(c.Pasta, "sessao")).FullName;
+        var matriz = JsonNode.Parse("""
+            {"id_execucao":"atual","auditoria_reaberta":{"grupos":[5,15]},
+             "grupos":[{"id":5,"id_execucao":"atual","auditoria":"conferida"},
+                       {"id":15,"id_execucao":"atual","auditoria":"conferida"},
+                       {"id":4,"id_execucao":"antiga","auditoria":"conferida"},
+                       {"id":"texto externo","id_execucao":"atual","auditoria":"conferida"}]}
+            """)!.AsObject();
+        File.WriteAllText(Path.Combine(pasta, "auditoria-final.json"), """{"situacao":"concluida","itens":[]}""");
+        var caminho = Path.Combine(pasta, "matriz-evidencias.json");
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        Assert.True(OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, 0));
+        var resumo = OrquestradorAnalise.ResumoDaRetomada(matriz, "atual");
+        Assert.Contains("conferidos: 5, 15.", resumo);
+        Assert.DoesNotContain("texto externo", resumo);
+        Assert.Empty(OrquestradorAnalise.ResumoDaRetomada(matriz, "outra"));
+        matriz.Remove("auditoria_reaberta");
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        Assert.False(OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, 0));
+    }
+
+    [Fact]
+    public void Conferencia_ExigeOsQuinzeGruposDistintosDaMesmaExecucaoEmQualquerOrdem()
+    {
+        var grupos = Enumerable.Range(1, 15).Reverse().Select(id => new { id, id_execucao = "atual" });
+        var conferencia = JsonSerializer.SerializeToNode(new { grupos, auditoria = new { id_execucao = "atual" } })!.AsObject();
+        bool Completa() => OrquestradorAnalise.ConferenciaCobreTodosOsGrupos(conferencia, "atual");
+        Assert.True(Completa());
+
+        var primeiro = conferencia["grupos"]![0]!.AsObject();
+        primeiro["id"] = 14; // Mantém 15 registros, mas falta o grupo 15.
+        Assert.False(Completa());
+        primeiro["id"] = 16;
+        Assert.False(Completa());
+        primeiro.Remove("id");
+        Assert.False(Completa());
+        primeiro["id"] = 15;
+        primeiro["id_execucao"] = "outra";
+        Assert.False(Completa());
+        primeiro["id_execucao"] = "atual";
+        Assert.True(Completa());
+        conferencia["auditoria"]!["id_execucao"] = "outra";
+        Assert.False(Completa());
+    }
+
     [Fact]
     public void AnaliseChatGpt_PublicaPacoteEditavelNaEtapaSemSobrescrever()
     {
@@ -433,6 +554,23 @@ public partial class OrquestradorTestes
         dados["diagrama"] = new JsonObject { ["nota"] = "Vistas sem base documental.", ["sem_calculo"] = lacuna };
         Pacote.Gravar(recebido, Importador.Importar(JsonFiel.Escrever(dados), exemplo, modelo, ContextoUsuario.Atual()), null);
         return recebido;
+    }
+
+    [Fact]
+    public async Task SalvarModeloAguardaLeitorTemporarioSemPerderEscolhas()
+    {
+        using var tmp = Ambiente.PastaDeTeste("perfis-leitor");
+        var padrao = new PerfilDoPlugin("claude-opus-5-5", "medium");
+        var outro = new PerfilDoPlugin("claude-sonnet-5-5", "low");
+        PerfisDoPlugin.Escolher(tmp, "1", outro, padrao, Provedor.Claude);
+        using var leitor = File.OpenRead(Directory.GetFiles(tmp, "*.json").Single());
+        var salvar = Task.Run(() => PerfisDoPlugin.Escolher(tmp, "2", outro, padrao, Provedor.Claude));
+        await Task.Delay(60);
+        leitor.Dispose();
+        await salvar;
+        var perfis = PerfisDoPlugin.Ler(tmp, Provedor.Claude);
+        Assert.Equal(outro, perfis["1"]);
+        Assert.Equal(outro, perfis["2"]);
     }
 
     [Fact]
@@ -534,6 +672,10 @@ public partial class OrquestradorTestes
         var ultimo = chamadas[^1]["pedido"]!.GetValue<string>();
         Assert.StartsWith("Reauditoria da execu", ultimo);
         Assert.Contains("it_07", ultimo);
+        Assert.Contains("um comando por lote", ultimo);
+        Assert.Contains("Não gere o pacote", ultimo);
+        Assert.Single(File.ReadAllLines(Path.Combine(pasta, "montagens-locais.txt")));
+        Assert.Equal(2, chamadas.Count); // Uma análise e uma reauditoria. A montagem não usa IA.
         var copia = Path.Combine(pasta, "plugin-da-execucao");
         Assert.Contains("model: claude-sonnet-5-5", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
         Assert.Contains("effort: high", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
@@ -547,28 +689,19 @@ public partial class OrquestradorTestes
         Assert.Equal(fim.Documento, registro["document"]!.GetValue<string>());   // o relatório da análise continua o mesmo
         Assert.False(File.Exists(c.TravaDoKit));
 
-        // Refazer as vistas: só o agente gráfico, com o perfil escolhido em perfil-grafica.json e no agente grafico da cópia.
-        File.WriteAllLines(Path.Combine(copia, "agents", "grafico.md"), ["---", "name: grafico", "model: claude-opus-5-5", "effort: medium", "---", "Fictício."]);
-        var vistas = pedido with { Retomar = true, Reauditoria = new PedidoReauditoria(achada.Pasta, new PerfilReauditoria(Provedor.Claude, "claude-fable-5-2", "max"), [], fim.Documento, EtapaRefeita.Vistas) };
-        var refeitas = await orq.ExecutarAsync(vistas, c.Progresso, ct.Token);
-        Assert.True(refeitas.Situacao == OrquestradorAnalise.AguardandoAplicacao, refeitas.Mensagem);
-        Assert.StartsWith("Vistas refeitas na execu", File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).Last()["pedido"]!.GetValue<string>());
-        Assert.Contains("model: claude-fable-5-2", File.ReadAllLines(Path.Combine(copia, "agents", "grafico.md")));
-        Assert.Contains("claude-fable-5-2", File.ReadAllText(Path.Combine(copia, "skills", "analise-claude", "references", "perfil-grafica.json")));
-
-        // 2026-12-03: a reauditoria que para antes de se registrar ganha a própria entrada; a anterior (as vistas) fica como estava.
+        // 2026-12-03: a reauditoria que para antes de se registrar ganha a própria entrada; a anterior fica como estava.
         JsonArray Entradas() => JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!["reauditorias"]!.AsArray();
         var antes = Entradas().Select(x => x!.ToJsonString()).ToArray();
-        Assert.Equal(2, antes.Length);
+        Assert.Single(antes);
         File.Delete(Path.Combine(pasta, "dados.json"));
         var semDados = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
         Assert.Equal("falhou", semDados.Situacao);
         var depois = Entradas();
-        Assert.Equal(3, depois.Count);
-        Assert.Equal(antes, depois.Take(2).Select(x => x!.ToJsonString()).ToArray());
-        Assert.Equal("falhou", depois[2]!["situacao"]!.GetValue<string>());
-        Assert.Equal(semDados.Mensagem, depois[2]!["mensagem"]!.GetValue<string>());
-        Assert.Equal("claude-sonnet-5-5", depois[2]!["modelo"]!.GetValue<string>());
+        Assert.Equal(2, depois.Count);
+        Assert.Equal(antes, depois.Take(1).Select(x => x!.ToJsonString()).ToArray());
+        Assert.Equal("falhou", depois[1]!["situacao"]!.GetValue<string>());
+        Assert.Equal(semDados.Mensagem, depois[1]!["mensagem"]!.GetValue<string>());
+        Assert.Equal("claude-sonnet-5-5", depois[1]!["modelo"]!.GetValue<string>());
         Assert.Equal("analise-claude", JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!["plugin"]!.GetValue<string>());
     }
 
@@ -599,6 +732,7 @@ public partial class OrquestradorTestes
         {
             Pecas = c.Pecas with { Codex = null, AnaliseClaude = skill, VersaoAnaliseClaude = OrquestradorAnalise.VersaoMinimaAnaliseClaude, Node = c.Pecas.Claude },
             PastaKitSessao = kit,
+            Texto = "Priorize a drenagem da via.",
         };
         var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario }, CaminhoTravaDoKit = c.TravaDoKit };
         using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -608,10 +742,15 @@ public partial class OrquestradorTestes
             .SelectMany(File.ReadAllLines).Select(l => l.Length > 400 ? l[..400] : l));
         Assert.Equal("interrompida", fim.Situacao);
         Assert.Single(File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")));
-        fim = await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, ct.Token);
+        var pedidoRevisto = pedido with { Retomar = true, Texto = "Reavalie também os acessos do lote." };
+        fim = await orq.ExecutarAsync(pedidoRevisto, c.Progresso, ct.Token);
         Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem + "\n" + Diario());
         var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
         Assert.Equal(2, chamadas.Count);
+        Assert.Contains(pedido.Texto!, chamadas[0]["pedido"]!.ToString());
+        Assert.Contains(pedidoRevisto.Texto!, chamadas[1]["pedido"]!.ToString());
+        Assert.Contains("entrada-anterior.json", chamadas[1]["pedido"]!.ToString());
+        Assert.Equal(pedidoRevisto.Texto, JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "entrada-editor.json")))!["pedido_para_ia"]!.ToString());
         string[] Args(JsonNode n) => n["args"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
         // C7: o coordenador no Sonnet; B2: a segunda tentativa retoma a sessão da primeira com o pedido curto; C5: o kit dos Ajustes.
         var primeira = Args(chamadas[0]);
@@ -636,7 +775,7 @@ public partial class OrquestradorTestes
 
         // Retomada sem a cópia do plugin desta execução: ela é recriada a partir do plugin instalado (antes, a análise parava).
         Directory.Delete(Path.Combine(pasta, "plugin-da-execucao"), true);
-        var retomada = await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, ct.Token);
+        var retomada = await orq.ExecutarAsync(pedidoRevisto, c.Progresso, ct.Token);
         Assert.Equal(fim.Documento, retomada.Documento);
         Assert.True(Directory.Exists(Path.Combine(pasta, "plugin-da-execucao", "agents")));
     }
@@ -713,6 +852,72 @@ public partial class OrquestradorTestes
         finally { Directory.Delete(raiz, true); }
     }
 
+    sealed class AoIniciarGrupos(Action acao) : IProgress<ProgressoAnalise>
+    {
+        public void Report(ProgressoAnalise valor)
+        {
+            if (valor.Situacao?.Etapa == "analisar_grupos") acao();
+        }
+    }
+
+    [Theory]
+    [InlineData("alterada", "A entrada mudou durante a análise.")]
+    [InlineData("removida", "A entrada mudou durante a análise.")]
+    [InlineData("bloqueada", "Não foi possível conferir a entrada ao final da análise.")]
+    [InlineData("inalterada", null)]
+    public async Task AnaliseChatGpt_ConfereEntradaSemInterromperEntrega(string estado, string? esperado)
+    {
+        using var c = new Cena("conferencia-entrada", "ok", Provedor.ChatGpt);
+        var skill = Path.Combine(c.Pasta, "analise-chatgpt");
+        var refs = Directory.CreateDirectory(Path.Combine(skill, "references")).FullName;
+        File.WriteAllText(Path.Combine(refs, "grupos.json"), "[]");
+        var rodadas = Path.Combine(c.Pasta, "rodadas.txt");
+        var cenario = Path.Combine(c.Pasta, "cenario-plugin.json");
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new
+        {
+            analise_chatgpt = new { pacote = RelatorioFicticio(c), rodadas, pausa = "", montagem_invalida = "" }
+        }));
+        var pedido = c.Pedido(Provedor.ChatGpt) with
+        {
+            RotaCodex = "openai",
+            Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
+        };
+        var orq = new OrquestradorAnalise
+        {
+            AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario },
+            CaminhoTravaDoKit = c.TravaDoKit
+        };
+        // A intervenção ocorre após a gravação da entrada, sem depender do tempo de resposta do agente.
+        var peca = Path.Combine(c.Processo.Pasta, "PROJETO", "INICIAL", "planta-ficticia.pdf");
+        var hashInicial = EstadoDisco.Ler(peca).Sha256;
+        FileStream? trava = null;
+        var progresso = new AoIniciarGrupos(() =>
+        {
+            if (estado == "alterada") File.WriteAllText(peca, "nova versão");
+            if (estado == "removida") File.Delete(peca);
+            if (estado == "bloqueada") trava = File.Open(peca, FileMode.Open, FileAccess.Read, FileShare.None);
+        });
+        using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        FimAnalise fim;
+        try { fim = await orq.ExecutarAsync(pedido, progresso, ct.Token); }
+        finally { trava?.Dispose(); }
+
+        Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem);
+        Assert.Single(File.ReadAllLines(rodadas));
+        var pasta = OrquestradorAnalise.PastaAnaliseChatGpt(c.RaizDados, c.Processo.Pasta, c.Registro.Pasta);
+        Assert.Contains(hashInicial, File.ReadAllText(Path.Combine(pasta, "entrada-editor.json")));
+        var avisos = Pacote.Ler(fim.Documento!).Conteudo.Manifesto.Avisos.Where(a => a.Itens.Count == 0);
+        if (esperado is null)
+        {
+            Assert.DoesNotContain(avisos, a => a.Mensagem.Contains("entrada", StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+        var aviso = Assert.Single(avisos, a => a.Mensagem.StartsWith(esperado, StringComparison.Ordinal));
+        var diario = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta)));
+        var eventos = File.ReadLines(DiarioAnaliseChatGpt.LogDe(diario.Arquivo)).Select(l => JsonSerializer.Deserialize<EventoDoPlugin>(l)!);
+        Assert.Single(eventos, e => e.Tipo == "aviso" && e.Titulo == aviso.Mensagem);
+    }
+
     [Theory]
     [InlineData("openai")]
     [InlineData("codex-lb")]
@@ -732,6 +937,8 @@ public partial class OrquestradorTestes
         }).ToArray();
         File.WriteAllText(Path.Combine(skill, "references", "grupos.json"), JsonSerializer.Serialize(grupos));
         var fontesMonitor = Path.Combine(skill, "references");
+        // A rota openai simula a matriz atual, a outra mantém o teste de uma cópia antiga.
+        if (rota == "openai") File.WriteAllText(Path.Combine(skill, "scripts", "matriz.mjs"), "");
         var grupo = grupos[6];
         var matriz = new { grupos = new[] { new { grupo.id, grupo.modelo, grupo.esforco, auditoria = "conferida",
             secoes = grupo.secoes.Select(numero => new { numero, estado = "ANALISADO", evidencia = "Prancha fictícia 1" }) } } };
@@ -764,6 +971,7 @@ public partial class OrquestradorTestes
         var pedido = c.Pedido(Provedor.ChatGpt) with
         {
             RotaCodex = rota,
+            Texto = "Confira as peças da reapresentação.",
             Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
         };
         var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = arquivoCenario } };
@@ -778,28 +986,60 @@ public partial class OrquestradorTestes
         var cancelada = await analise;
         Assert.True(cancelada.Situacao == "cancelada", cancelada.Mensagem);
         var trabalho = OrquestradorAnalise.PastaAnaliseChatGpt(pedido.RaizDados, pedido.Processo.Pasta, pedido.Registro.Pasta);
+        string PromptRecebido() => File.ReadAllText(Path.Combine(trabalho, "pedido-recebido-codex.txt"));
+        Assert.Contains(pedido.Texto!, PromptRecebido());
         File.Delete(bloqueio);
         File.WriteAllText(invalida, "recusar");
         Assert.Equal(rota, pedido.Registro.AcessoDaExecucao().RotaCodex);
-        var retomar = pedido with { Retomar = true, Texto = "", RotaCodex = rota == "openai" ? "codex-lb" : "openai" };
+        var retomar = pedido with { Retomar = true, Texto = "Reavalie também a drenagem.", RotaCodex = rota == "openai" ? "codex-lb" : "openai" };
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var parcialSalvo = Path.Combine(trabalho, "grupo-07.json");
         var id = File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt"));
         var evidencia = JsonSerializer.Serialize(new { id = 7, id_execucao = id, secoes = parcial.secoes });
         File.WriteAllText(parcialSalvo, evidencia);
+        var conferenciaParcial = Path.Combine(trabalho, "conferencia.json");
+        const string preservada = """{"auditoria":{"situacao":"reaberta"},"itens":[{"id":"manter","auditado":true}]}""";
+        if (rota == "openai")
+        {
+            var estado = new { id_execucao = id, grupos = new[] { new { id = 2, id_execucao = id, auditoria = "conferida" } },
+                auditoria_reaberta = new { grupos = new[] { 5, 15 } } };
+            File.WriteAllText(Path.Combine(trabalho, "matriz-evidencias.json"), JsonSerializer.Serialize(estado));
+            File.WriteAllText(conferenciaParcial, preservada);
+        }
+        File.WriteAllText(Path.Combine(trabalho, "dados.json"), """{"entrada":"antiga"}""");
+        File.WriteAllText(Path.Combine(trabalho, "vigiar-gerador.txt"), "");
+        // Uma queda antes de produzir novos dados não autoriza reaproveitar o pacote antigo.
+        var entregaAntiga = Path.Combine(trabalho, "entrega-plugin.rpmvni");
+        File.Copy(recebido, entregaAntiga);
         File.WriteAllText(recusaCota, "recusa estruturada do serviço simulado");
         var semCota = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.Equal("cota_esgotada", semCota.Situacao);
+        Assert.Contains(retomar.Texto!, PromptRecebido());
+        Assert.Contains("entrada-anterior.json", PromptRecebido());
         Assert.Null(semCota.Documento);
+        Assert.True(File.Exists(entregaAntiga + ".entrada-anterior"));
+        if (rota == "openai")
+        {
+            Assert.Equal(preservada, File.ReadAllText(conferenciaParcial));
+            Assert.Single(File.ReadAllLines(Path.Combine(trabalho, "verificacoes-matriz.txt")));
+            Assert.Contains("já executou matriz.mjs --verificar-retomada", PromptRecebido());
+            Assert.Contains("conferidos: 2.", PromptRecebido());
+            Assert.Contains("grupos 5, 15", PromptRecebido());
+        }
+        else Assert.DoesNotContain("já executou matriz.mjs", PromptRecebido());
         Assert.Equal(evidencia, File.ReadAllText(parcialSalvo));
         Assert.Equal(id, File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt")));
         File.Delete(recusaCota);
         var interrompida = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.Equal("interrompida", interrompida.Situacao);
+        Assert.False(File.Exists(Path.Combine(trabalho, "chamadas-gerador.txt")));
+        Assert.Contains("entrada-anterior.json", PromptRecebido());
+        File.Delete(Path.Combine(trabalho, "matriz-evidencias.json"));
         Assert.Empty(Directory.EnumerateFiles(pedido.Processo.Pasta, "*.rpmvni", SearchOption.AllDirectories));
         File.Delete(invalida);
         var entrega = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.True(entrega.Situacao == "aguardando_abertura", entrega.Mensagem);
+        Assert.False(File.Exists(Path.Combine(trabalho, "dados-entrada-anterior.sha256")));
         var tentativas = DiarioAnaliseChatGpt.Listar(Path.Combine(trabalho, DiarioAnaliseChatGpt.Pasta));
         Assert.Equal(4, tentativas.Count);
         var atual = tentativas[0];
@@ -852,7 +1092,9 @@ public partial class OrquestradorTestes
         var pedido = c.Pedido(Provedor.ChatGpt);
         var semPlugin = await c.Orq().ExecutarAsync(pedido, c.Progresso, CancellationToken.None);
         Assert.Contains("plugin analise-chatgpt", semPlugin.Mensagem);
-        var pronto = pedido with { Pecas = c.Pecas with { AnaliseChatGpt = c.Pasta, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex } };
+        var skill = Directory.CreateDirectory(Path.Combine(c.Pasta, "kit", "skills", "analise-chatgpt")).FullName;
+        File.WriteAllText(Path.Combine(skill, "SKILL.md"), "Teste de conta indisponível");
+        var pronto = pedido with { Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex } };
         using var cancelar = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         var fim = await c.Orq().ExecutarAsync(pronto, c.Progresso, cancelar.Token);
         Assert.Equal("cancelada", fim.Situacao);

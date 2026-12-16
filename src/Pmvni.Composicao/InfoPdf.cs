@@ -65,22 +65,36 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
     static readonly Regex Inteiro = new(@"/(N|First|Length)\s+([0-9]+)(?![0-9])(?!\s+[0-9]+\s+R)", RegexOptions.CultureInvariant);
 
     /// <summary>O texto do PDF com os objetos guardados nos fluxos de objetos (<c>/Type /ObjStm</c>, com <c>/FlateDecode</c> ou sem filtro)
-    /// acrescentados no fim como objetos comuns (<c>n 0 obj … endobj</c>). O fluxo comprimido em si continua no texto, mas os bytes dele não
-    /// formam as palavras procuradas. Um fluxo que não abre (outro filtro, dados corrompidos) fica de fora: a contagem então não bate e o
+    /// acrescentados no fim como objetos comuns (<c>n 0 obj … endobj</c>). Retira os corpos originais para não contar duas vezes
+    /// as páginas de fluxos sem compressão. Um fluxo que não abre (outro filtro, dados corrompidos) fica de fora: a contagem então não bate e o
     /// PDF é recusado como antes.</summary>
     internal static string ComObjetosDosFluxos(string texto)
     {
         if (!texto.Contains("/ObjStm", StringComparison.Ordinal)) return texto;
+        static int Numero(string valor) =>
+            int.TryParse(valor, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n
+                : throw new InvalidDataException("Número inválido no fluxo de objetos do PDF.");
+
+        var externo = new StringBuilder();
+        var cursor = 0;
         var extra = new StringBuilder();
         foreach (Match m in FluxoDeObjetos.Matches(texto))
         {
+            if (m.Index < cursor) continue;
             var dic = m.Groups[1].Value;
-            var valores = Inteiro.Matches(dic).GroupBy(x => x.Groups[1].Value).ToDictionary(g => g.Key, g => int.Parse(g.First().Groups[2].Value, CultureInfo.InvariantCulture));
-            if (!valores.TryGetValue("N", out var n) || !valores.TryGetValue("First", out var primeiro)) continue;
+            var valores = Inteiro.Matches(dic).GroupBy(x => x.Groups[1].Value).ToDictionary(g => g.Key, g => Numero(g.First().Groups[2].Value));
             var inicio = m.Index + m.Length;
             int fim;
-            if (valores.TryGetValue("Length", out var tamanho) && inicio + tamanho <= texto.Length) fim = inicio + tamanho;
+            if (valores.TryGetValue("Length", out var tamanho))
+            {
+                if (tamanho > texto.Length - inicio) throw new InvalidDataException("Fluxo de objetos do PDF truncado.");
+                fim = inicio + tamanho;
+            }
             else if ((fim = texto.IndexOf("endstream", inicio, StringComparison.Ordinal)) < 0) continue;
+            // Os índices das próximas correspondências continuam relativos ao texto original.
+            externo.Append(texto, cursor, inicio - cursor);
+            cursor = fim;
+            if (!valores.TryGetValue("N", out var n) || !valores.TryGetValue("First", out var primeiro)) continue;
             var bruto = Encoding.Latin1.GetBytes(texto[inicio..fim]);
             string conteudo;
             try
@@ -98,16 +112,17 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
             catch (InvalidDataException) { continue; }
             if (primeiro > conteudo.Length) continue;
             // O cabeçalho do fluxo: N pares "número deslocamento"; cada objeto vai do seu deslocamento (a partir de /First) até o próximo.
-            var numeros = Regex.Matches(conteudo[..primeiro], @"[0-9]+").Select(x => int.Parse(x.Value, CultureInfo.InvariantCulture)).ToList();
-            if (numeros.Count < 2 * n) continue;
+            var numeros = Regex.Matches(conteudo[..primeiro], @"[0-9]+").Select(x => Numero(x.Value)).ToList();
+            if (n > numeros.Count / 2) continue;
+            var corpo = conteudo.Length - primeiro;
             for (var i = 0; i < n; i++)
             {
-                var de = primeiro + numeros[2 * i + 1];
-                var ate = i + 1 < n ? primeiro + numeros[2 * i + 3] : conteudo.Length;
-                if (de < primeiro || de > ate || ate > conteudo.Length) break;
-                extra.Append('\n').Append(numeros[2 * i]).Append(" 0 obj\n").Append(conteudo, de, ate - de).Append("\nendobj\n");
+                var de = numeros[2 * i + 1];
+                var ate = i + 1 < n ? numeros[2 * i + 3] : corpo;
+                if (de > ate || ate > corpo) throw new InvalidDataException("Deslocamento inválido no fluxo de objetos do PDF.");
+                extra.Append('\n').Append(numeros[2 * i]).Append(" 0 obj\n").Append(conteudo, primeiro + de, ate - de).Append("\nendobj\n");
             }
         }
-        return extra.Length == 0 ? texto : texto + extra;
+        return cursor == 0 ? texto : externo.Append(texto, cursor, texto.Length - cursor).Append(extra).ToString();
     }
 }

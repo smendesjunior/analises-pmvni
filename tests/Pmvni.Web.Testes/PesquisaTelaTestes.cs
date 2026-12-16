@@ -106,6 +106,81 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task pesquisa_so_com_espacos_limpa_realces_sem_mover_a_folha()
+    {
+        using var a = await AbrirAsync("curto");
+        foreach (var termo in new[] { " ", "   ", "\t\u00a0 ", " \u0301" })
+        {
+            var frase = await PesquisarAsync("verificação técnica", 0);
+            Assert.True(frase.GetProperty("total").GetInt32() > 0);
+            var y = (await Js("window.scrollY")).GetDouble();
+
+            var limpa = await PesquisarAsync(termo, 0);
+            Assert.Equal(0, limpa.GetProperty("total").GetInt32());
+            Assert.Equal(0, limpa.GetProperty("atual").GetInt32());
+            Assert.Equal(JsonValueKind.Null, limpa.GetProperty("ref").ValueKind);
+            Assert.Equal(0, (await Js("CSS.highlights.size")).GetInt32());
+            Assert.Equal(y, (await Js("window.scrollY")).GetDouble());
+
+            await Js("window.dispatchEvent(new Event('afterprint'))");
+            Assert.Equal(0, (await Js("CSS.highlights.size")).GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task pesquisa_com_acentos_decompostos_realca_os_intervalos_originais()
+    {
+        using var a = await AbrirAsync("curto");
+        await Js("""
+            (() => {
+              const area = document.querySelector('section.folha > .area');
+              area.append('📍 A\u0301rea QZX Ac\u0327a\u0303o A\u0301 | QZX Ação Á');
+              const oculto = document.createElement('pmvni-texto');
+              oculto.style.display = 'none';
+              oculto.textContent = 'QZX Ação Á';
+              area.append(oculto);
+            })()
+            """);
+        var r = await PesquisarAsync("qzx acao a", 0);
+        Assert.Equal(2, r.GetProperty("total").GetInt32());
+        var realces = await Js("[...CSS.highlights.get('pmvni-busca')].map(r => r.toString())");
+        Assert.Equal("QZX Ac\u0327a\u0303o A\u0301", realces[0].GetString());
+        Assert.Equal("QZX Ação Á", realces[1].GetString());
+        var decomposto = await PesquisarAsync("QZX Ac\u0327a\u0303o A\u0301", 0);
+        Assert.Equal(2, decomposto.GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task pesquisa_com_zoom_traz_para_a_tela_as_ocorrencias_dos_dois_lados()
+    {
+        using var a = await AbrirAsync("curto");
+        await tela.Documento.ChamarAsync("definirZoom", new { zoom = 3.0 }, Limite);
+        await Js("""
+            (() => {
+              const area = document.querySelector('section.folha > .area');
+              for (const lado of ['right', 'left']) {
+                const span = document.createElement('span');
+                span.style.cssText = 'position:absolute;top:50px;' + lado + ':0';
+                span.textContent = 'QZX321';
+                area.append(span);
+              }
+              window.scrollTo(0, 0);
+            })()
+            """);
+        foreach (var passo in new[] { 0, 1 })
+        {
+            var r = await PesquisarAsync("QZX321", passo);
+            Assert.Equal(2, r.GetProperty("total").GetInt32());
+            Assert.True((await Js("""
+                (() => {
+                  const r = [...CSS.highlights.get('pmvni-busca-atual')][0].getBoundingClientRect();
+                  return r.width > 0 && r.left >= 0 && r.right <= document.documentElement.clientWidth;
+                })()
+                """)).GetBoolean());
+        }
+    }
+
+    [Fact]
     public async Task pesquisa_refeita_depois_de_recompor_mantem_a_ocorrencia_sem_rolar()
     {
         using var a = await AbrirAsync("longo");
@@ -160,7 +235,20 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
         var r = await PesquisarAsync("verificacao", 0);
         Assert.True(r.GetProperty("total").GetInt32() > 0);
         Assert.Equal(1, (await Js("CSS.highlights.get('pmvni-busca-atual').size")).GetInt32());
+        await PesquisarAsync("verificacao", 1);
+        await Js("""
+            (() => {
+              window.marcadaAntes = [...CSS.highlights.get('pmvni-busca-atual')][0];
+              window.semRealcesNaImpressao = false;
+              window.addEventListener('beforeprint', () => {
+                window.semRealcesNaImpressao = !CSS.highlights.has('pmvni-busca') && !CSS.highlights.has('pmvni-busca-atual');
+              }, {once: true});
+            })()
+            """);
         var pdfCom = await tela.Documento.ImprimirPdfAsync();
+        Assert.True((await Js("window.semRealcesNaImpressao")).GetBoolean(), "Os realces da pesquisa chegaram à impressão.");
+        Assert.Equal(r.GetProperty("total").GetInt32(), (await Js("CSS.highlights.get('pmvni-busca').size")).GetInt32());
+        Assert.True((await Js("CSS.highlights.get('pmvni-busca-atual').has(window.marcadaAntes)")).GetBoolean());
 
         var iA = InfoPdf.Ler(pdfSem);
         var iB = InfoPdf.Ler(pdfCom);
@@ -179,8 +267,7 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
         var da = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaA);
         using var entradaB = File.OpenRead(pb).AsRandomAccessStream();
         var db = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaB);
-        Assert.Equal(da.PageCount, db.PageCount);
-        for (uint i = 0; i < da.PageCount; i++) Assert.Equal(await PixelsAsync(da, i), await PixelsAsync(db, i));
+        await ComparacaoDePaginas.ConferirAsync(da, db, pdfSem, pdfCom);
 
         // E o realce aparece de fato na tela (cor de fundo do ::highlight só em mídia de tela): a regra existe e é de tela.
         var css = (await Js("document.getElementById('pmvni-pesquisa-css').textContent")).GetString()!;
@@ -238,19 +325,6 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
         if (doc.RootElement.TryGetProperty("exceptionDetails", out var ex)) throw new InvalidOperationException("JS: " + ex.GetRawText());
         var resultado = doc.RootElement.GetProperty("result");
         return resultado.TryGetProperty("value", out var v) ? v.Clone() : default;
-    }
-
-    static async Task<string> PixelsAsync(Windows.Data.Pdf.PdfDocument doc, uint i)
-    {
-        using var pagina = doc.GetPage(i);
-        using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-        await pagina.RenderToStreamAsync(fluxo);
-        fluxo.Seek(0);
-        var dec = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(fluxo);
-        var px = await dec.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
-            new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
-            Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
-        return dec.PixelWidth + "x" + dec.PixelHeight + ":" + Convert.ToHexString(SHA256.HashData(px.DetachPixelData()));
     }
 
     static string Titulo(ItemRevisao it) => ((System.Text.Json.Nodes.JsonValue)it.Campos["titulo"].Original!).GetValue<string>();

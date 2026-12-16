@@ -95,6 +95,23 @@ public class ReferenciasCruzadasTestes
     }
 
     [Fact]
+    public void conferencia_considera_so_as_citacoes_visiveis_das_tabelas()
+    {
+        var s = Sessao();
+        s.Aplicar(new DefinirCampo("indices/02", "texto", "Ver item 04."));
+        s.Aplicar(new DefinirCampo("ambientes/01", "vaos/0/tipo", "Janela do vão (item 61)."));
+        Assert.Single(ReferenciasCruzadas.Contraditorias(s.Projeto));
+        Assert.Single(ReferenciasCruzadas.Quebradas(s.Projeto));
+        s.Aplicar(new DefinirVisibilidadeDoCampo("indices/02", "texto", false));
+        s.Aplicar(new DefinirVisibilidadeDoCampo("ambientes/01", "vaos/0", false));
+        Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
+        s.Desfazer();
+        Assert.Single(ReferenciasCruzadas.Quebradas(s.Projeto));
+        s.Aplicar(new DefinirVisibilidadeDoCampo("ambientes/01", "", false));
+        Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
+    }
+
+    [Fact]
     public void Conferencia_SituacaoContraditoria()
     {
         var s = Sessao();

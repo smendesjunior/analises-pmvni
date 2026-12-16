@@ -14,6 +14,20 @@ public sealed record OpcoesRender(bool Instrucoes, bool Rascunho, bool ImagensSo
 /// elementos do mesmo seletor, id estável e, nas seções, o texto do h2. Os refs NÃO alteram o HTML.</summary>
 public sealed record RefElemento(string Seletor, int Indice, string Id, string? Rotulo);
 
+/// <summary>Identifica cada figura recebida com a mesma chave na revisão e na prévia.</summary>
+public static class IdFigura
+{
+    public static string Registrar(string? recebido, int indice, HashSet<string> usados)
+    {
+        if (!string.IsNullOrEmpty(recebido) && usados.Add(recebido)) return recebido;
+        var raiz = "figura-" + (indice + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var id = raiz;
+        for (var sufixo = 2; !usados.Add(id); sufixo++)
+            id = raiz + "-" + sufixo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return id;
+    }
+}
+
 /// <summary>Resultado do render. Com erros de conferência, <see cref="Html"/> é "" e <see cref="Refs"/> é vazio.</summary>
 public sealed record ResultadoRender(string Html, IReadOnlyList<string> Erros, IReadOnlyList<RefElemento> Refs)
 {
@@ -25,7 +39,18 @@ public sealed record ResultadoRender(string Html, IReadOnlyList<string> Erros, I
 /// entrega ao Edge. A conferência é a mesma do kit e, havendo erros, nada é renderizado.</summary>
 public static class RelatorioRenderer
 {
-    private static readonly Regex Secao = new(@"<div class=""sec(?: [^""]*)?""><div><h2>(.*?)</h2>", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+    // O título do BCI fica diretamente na seção. Os demais têm um div intermediário.
+    private static readonly Regex Secao = new(@"<div class=""sec(?: [^""]*)?"">(?:<div>)?<h2>(.*?)</h2>", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+
+    private static readonly IReadOnlyDictionary<string, Func<object?, object?>> FiltrosDeAnalise =
+        new Dictionary<string, Func<object?, object?>>(Filtros.Todos, StringComparer.Ordinal)
+        {
+            ["pill"] = valor => SituacaoInterna(valor) ? new Seguro("") : Filtros.Todos["pill"](valor),
+            ["pill_vao"] = valor => SituacaoInterna(valor) ? new Seguro("") : Filtros.Todos["pill_vao"](valor),
+            ["cor"] = valor => SituacaoInterna(valor) ? "" : Filtros.Todos["cor"](valor),
+        };
+
+    private static bool SituacaoInterna(object? valor) => Equals(valor, "DECISAO_DO_ANALISTA");
 
     public static ResultadoRender Renderizar(string caminhoDados, OpcoesRender op, ModeloCarregado m) =>
         Renderizar(File.ReadAllBytes(Path.GetFullPath(caminhoDados)), caminhoDados, op, m);
@@ -39,15 +64,20 @@ public static class RelatorioRenderer
     public static ResultadoRender PreviaParaRevisao(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m)
     {
         try { return Renderizar(bytesDados, caminhoDados, op with { Rascunho = true, ImagensSoNaPasta = true }, m, previaComAvisos: true); }
-        catch (MoldeErro)
+        catch (Exception e) when (e is MoldeErro or IOException or UnauthorizedAccessException)
         {
-            // A seção recebida pode não caber no molde. Exibe os campos como texto sem interpretar HTML ou carregar imagens.
-            using var recebido = System.Text.Json.JsonDocument.Parse(bytesDados);
+            // Uma seção inválida ou imagem indisponível não impede a leitura da entrega com avisos.
+            // A exportação continua sujeita à conferência completa, inclusive das imagens.
+            ReadOnlyMemory<byte> json = bytesDados;
+            if (json.Span.StartsWith(Encoding.UTF8.Preamble)) json = json[Encoding.UTF8.Preamble.Length..];
+            using var recebido = System.Text.Json.JsonDocument.Parse(json, new() { MaxDepth = 1000 });
             var campos = recebido.RootElement.EnumerateObject().Select(campo =>
                 "<div class='sec'><div><h2>" + System.Net.WebUtility.HtmlEncode(campo.Name) +
                 "</h2></div></div><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>" +
                 System.Net.WebUtility.HtmlEncode(campo.Value.ToString()) + "</pre>");
-            return new ResultadoRender("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><body><h1>Relatório para revisão</h1>" +
+            // O WebView injeta o paginador no <head> antes de carregar a prévia.
+            return new ResultadoRender("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'></head><body><h1>Relatório para revisão</h1>" +
+                "<p>Prévia em texto. Confira a estrutura dos campos e as imagens antes de exportar.</p>" +
                 string.Concat(campos) + "</body></html>", [], []);
         }
     }
@@ -82,7 +112,8 @@ public static class RelatorioRenderer
         var itens = Dados.Lista(Dados.Exigir(d, "itens"));
         // 2026-12-06: o relatório comparativo de projetos usa o mesmo molde, com os rótulos e as seções dele (Kit/Comparativo.cs).
         var comparativo = Comparativo.Eh(d);
-        ctx["resumo"] = comparativo ? Comparativo.Resumo(itens) : Conferencia.Resumo(itens);
+        ctx["resumo"] = comparativo ? Comparativo.Resumo(itens)
+            : Conferencia.Resumo(itens.Where(item => !SituacaoInterna(Dados.Obter(item, "situacao"))));
         AplicarApresentacao(ctx, "indices", "linhas");
         AplicarApresentacao(ctx, "iluminacao", "ambientes");
         var loc = Dados.Obter(d, "localizacao");
@@ -92,7 +123,7 @@ public static class RelatorioRenderer
             if (!l.ContainsKey("origem_grafica") && PythonTexto.Verdadeiro(Dados.Obter(loc, "grafica_brilliant")))
                 l["origem_grafica"] = "legado";
             var imagem = LerImagem(baseDir, Dados.Exigir(loc, "imagem"), estrito);
-            l["imagem_uri"] = new Seguro("data:image/png;base64," + Convert.ToBase64String(imagem));
+            l["imagem_uri"] = DataUriImagem(imagem);
             // Os pacotes antigos deste recorte já traziam a legenda no PNG e também nos dados.
             // Só reconhecer o conteúdo conferido: outros mapas vetoriais requerem a legenda do JSON.
             if (!l.ContainsKey("legenda_na_imagem") && Equals(Dados.Obter(l, "origem_grafica"), "terra_vetorial"))
@@ -115,55 +146,15 @@ public static class RelatorioRenderer
                 try { nova["imagem_uri"] = new Seguro(Figuras.SvgFigura.DataUri(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito), marcas)); }
                 catch (InvalidOperationException e) { throw new MoldeErro(e.Message); }
             }
-            else nova["imagem_uri"] = DataUriPng(baseDir, Dados.Exigir(f, "imagem"), estrito);
+            else nova["imagem_uri"] = DataUriImagem(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito));
             return (object?)nova;
         }).ToList();
-
-        var diagrama = Dados.Obter(d, "diagrama");
-        if (PythonTexto.Verdadeiro(diagrama))
-        {
-            var dadosDiagrama = Dados.Dict(diagrama);
-            if (Dados.Obter(dadosDiagrama, "sem_calculo") is IReadOnlyDictionary<string, object?> falta
-                && !PythonTexto.Verdadeiro(Dados.Obter(dadosDiagrama, "chamadas")))
-            {
-                var vistas = new Dictionary<string, object?>
-                {
-                    ["chamadas_planta"] = Array.Empty<object>(),
-                    ["chamadas_volumetria"] = Array.Empty<object>(),
-                    ["nota"] = Dados.Txt(Dados.Exigir(falta, "motivo")) + " " + Dados.Txt(Dados.Exigir(falta, "evidencia")),
-                };
-                foreach (var nome in new[] { "planta", "volumetria" })
-                {
-                    var imagem = dadosDiagrama.TryGetValue(nome, out var vista) && vista is IReadOnlyDictionary<string, object?> campos
-                        ? Dados.Obter(campos, "imagem") as string : null;
-                    if (imagem is not null && CaminhoImagem.Resolver(baseDir, imagem, estrito) is { } caminho && CaminhoImagem.ImagemAceita(imagem, caminho))
-                        vistas[nome + "_svg"] = new Seguro($"""<img style="width:100%;height:auto" alt="{nome} do projeto" src="{DataUriPng(baseDir, imagem, estrito).Valor}">""");
-                    else
-                        vistas[nome + "_svg"] = new Seguro("<p>Vista pendente de comprovação.</p><p>" + Dados.E(Dados.Obter(falta, "motivo")) + "</p>");
-                }
-                ctx["diagrama"] = vistas;
-            }
-            else
-            {
-                var vistas = Diagrama.MontarDiagrama(dadosDiagrama, editarTextos);
-                foreach (var nome in new[] { "planta", "volumetria" })
-                {
-                    var vista = Dados.Dict(Dados.Exigir(dadosDiagrama, nome));
-                    if (Dados.Obter(vista, "imagem") is string imagem && imagem.Length > 0)
-                    {
-                        var uri = DataUriPng(baseDir, imagem, estrito).Valor;
-                        vistas[nome + "_svg"] = new Seguro($"""<img data-vista-diagrama="{nome}" style="width:100%;height:auto" alt="{nome} do projeto" src="{uri}">""");
-                    }
-                }
-                ctx["diagrama"] = vistas;
-            }
-        }
 
         var revisoes = Dados.Obter(d, "_textos_da_revisao") as IReadOnlyDictionary<string, object?> ?? new Dictionary<string, object?>();
         var textos = editarTextos || revisoes.Count > 0 ? new TextosDoModelo(revisoes) : null;
         var fonte = NovasLinhas(m.Html);
         if (comparativo) fonte = Comparativo.AplicarAoMolde(fonte);
-        if (loc is not null && Equals(Dados.Obter(loc, "origem_grafica"), "relatorio_pdf"))
+        if (loc is not null && Dados.Obter(loc, "origem_grafica") is ("mapa_nativo" or "relatorio_pdf"))
         {
             fonte = fonte.Replace("{% if localizacao.origem_grafica %}{% else %}{{ localizacao.situacao|pill }}{% endif %}",
                 "{{ localizacao.situacao|pill }}", StringComparison.Ordinal);
@@ -171,17 +162,23 @@ public static class RelatorioRenderer
         if (loc is not null && Equals(Dados.Obter(loc, "estilo_zoneamento"), "neutro"))
             fonte = fonte.Replace(".mapa-composto .lk.zona { background:#CEB0EF; border:1px dashed #674395; }",
                 ".mapa-composto .lk.zona { background:#EFF2EE; border:1px dashed #89988E; }", StringComparison.Ordinal);
-        if (op.Instrucoes)
-            fonte = fonte.Replace("Ele é desenhado pelo gerador a partir dos rótulos do JSON: não é cópia do projeto e não tem escala.",
-                "A vista superior segue a situação e a implantação da prancha. A volumetria mostra os níveis do terreno e dos acessos observados nos cortes, com a forma e as alturas das fachadas.")
-                .Replace("A nota deve dizer que o esquema não representa a implantação real.",
-                    "Identifique na nota as pranchas usadas e as limitações do perfil natural ou projetado.");
+        if (Dados.Obter(ctx, "iluminacao") is IReadOnlyDictionary<string, object?> iluminacao &&
+            !PythonTexto.Verdadeiro(Dados.Obter(iluminacao, "ambientes")) &&
+            Dados.Obter(iluminacao, "sem_calculo") is IReadOnlyDictionary<string, object?>)
+        {
+            // Conserve a tabela no molde para manter os identificadores dos textos já revisados.
+            fonte = fonte.Replace("<table class=\"tb ilu\">", "{% if iluminacao.ambientes %}<table class=\"tb ilu\">", StringComparison.Ordinal)
+                .Replace("</tbody></table>\n<div class=\"obs\">{% if iluminacao.abrangencia %}", """
+                    </tbody></table>{% else %}<!--sem-slot--><div class="obs"><b>Cálculo não realizado</b><p>{{ iluminacao.sem_calculo.motivo }}</p><p><b>Evidência:</b> {{ iluminacao.sem_calculo.evidencia }}</p></div><!--/sem-slot-->{% endif %}
+                    <div class="obs">{% if iluminacao.abrangencia %}
+                    """, StringComparison.Ordinal);
+        }
         if (editarTextos)
             fonte = fonte.Replace("{{ a.situacao|pill_vao }}", """
-                {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st">{{ a._pendencia_nominal }}</div>{% endif %}
+                {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st pendencia-nominal">{{ a._pendencia_nominal }}</div>{% endif %}
                 """, StringComparison.Ordinal);
         if (textos is not null) fonte = TextosDoModelo.Instrumentar(fonte);
-        var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : Filtros.Todos, textos);
+        var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : FiltrosDeAnalise, textos);
         if (temMarcacoesEditaveis)
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);
@@ -244,8 +241,11 @@ public static class RelatorioRenderer
         {
             var apresentacao = Dados.Obter(linhas[i], "apresentacao");
             var linha = new Dictionary<string, object?>(Dados.Dict(linhas[i]));
-            if (Dados.Obter(linha, "icone") is not string { Length: > 0 })
+            // Um nome de ícone enviado fora do catálogo não deve invalidar a tabela inteira.
+            if (Dados.Obter(linha, "icone") is not string { Length: > 0 } icone)
                 linha["icone"] = grupo == "iluminacao" ? "bed" : "plot";
+            else if (!Icones.Ic.ContainsKey(icone))
+                linha["icone"] = grupo == "iluminacao" ? "sun" : "plot";
             linhas[i] = linha;
             if (!PythonTexto.Verdadeiro(apresentacao)) continue;
             var situacao = Dados.Obter(apresentacao, "situacao") as string;
@@ -272,8 +272,8 @@ public static class RelatorioRenderer
     /// <summary><c>Path.read_text()</c> do Python converte \r\n e \r em \n; o gerador do kit lê o molde e o CSS assim.</summary>
     internal static string NovasLinhas(string s) => s.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
-    private static Seguro DataUriPng(string baseDir, object? imagem, bool estrito) =>
-        new("data:image/png;base64," + Convert.ToBase64String(LerImagem(baseDir, imagem, estrito)));
+    private static Seguro DataUriImagem(byte[] imagem) =>
+        new("data:" + CaminhoImagem.MimePelaAssinatura(imagem) + ";base64," + Convert.ToBase64String(imagem));
 
     private static byte[] LerImagem(string baseDir, object? imagem, bool estrito)
     {
@@ -296,7 +296,12 @@ public static class RelatorioRenderer
     {
         var refs = new List<RefElemento>();
         for (var i = 0; i < itens.Count; i++) refs.Add(new RefElemento(".card", i, IdOu(itens[i], i, "item-"), null));
-        for (var i = 0; i < figuras.Count; i++) refs.Add(new RefElemento(".fig", i, IdOu(figuras[i], i, "figura-"), null));
+        var idsFiguras = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < figuras.Count; i++)
+        {
+            var id = IdFigura.Registrar(Dados.Obter(figuras[i], "id") as string, i, idsFiguras);
+            refs.Add(new RefElemento(".fig", i, id, null));
+        }
         var n = 0;
         foreach (Match s in Secao.Matches(html))
         {

@@ -15,10 +15,14 @@ public static class PedidoAgente
 
     /// <summary>2026-12-03: a autorização de dados da entrada, com o serviço que de fato trata as peças (antes a análise com o Claude também
     /// dizia ChatGPT, Codex e OpenAI).</summary>
-    public static string TratamentoDosDados(Provedor provedor) => provedor == Provedor.Claude
-        ? TratamentoDoProcesso.Replace("com ChatGPT, o Codex", "com Claude, o Claude Code", StringComparison.Ordinal)
-            .Replace("plugin analise podem tratar na OpenAI", "plugin analise-claude podem tratar na Anthropic", StringComparison.Ordinal)
-        : TratamentoDoProcesso;
+    public static string TratamentoDosDados(Provedor provedor) => provedor switch
+    {
+        Provedor.Claude => TratamentoDoProcesso.Replace("com ChatGPT, o Codex", "com Claude, o Claude Code", StringComparison.Ordinal)
+            .Replace("plugin analise podem tratar na OpenAI", "plugin analise-claude podem tratar na Anthropic", StringComparison.Ordinal),
+        Provedor.Antigravity => TratamentoDoProcesso.Replace("com ChatGPT, o Codex", "com o Antigravity, o agy", StringComparison.Ordinal)
+            .Replace("plugin analise podem tratar na OpenAI", "plugin analise-antigravity podem tratar no Google", StringComparison.Ordinal),
+        _ => TratamentoDoProcesso,
+    };
 
     public const string TratamentoDoProcesso = "Na análise iniciada pelo usuário no Editor de Relatórios com ChatGPT, o Codex e as sessões técnicas do plugin analise podem tratar na OpenAI os dados pessoais necessários das peças do processo selecionado, inclusive nomes em caminhos, arquivos e pranchas. A autorização vale somente para essa análise. Preservar o sigilo do cadastro municipal, de outros processos e de dados sem relação com o pedido. Não publicar dados do processo, enviá-los a conectores adicionais ou gravá-los na memória da IA.";
 }

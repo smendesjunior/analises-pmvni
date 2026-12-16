@@ -25,6 +25,9 @@ public sealed partial class Marcacao
     public string Texto { get; set; } = "";
     public string Itens { get; set; } = "";
 
+    // Uma nota do kit conserva a redação recebida até o analista refazer o vínculo.
+    public bool VinculoRevisado { get; set; }
+
     /// <summary>A nota como veio do kit (marcação gravada): as chaves que o editor não modela saem como vieram.</summary>
     public JsonObject? NotaOriginal { get; set; }
 
@@ -39,6 +42,7 @@ public sealed partial class Marcacao
     {
         Id = Id, Tipo = Tipo, Gravada = Gravada, Alvo = (double[]?)Alvo?.Clone(), Caixa = (double[]?)Caixa?.Clone(), Lado = Lado, Altura = Altura,
         Posicao = (double[]?)Posicao?.Clone(), Elemento = Elemento, Texto = Texto, Itens = Itens, NotaOriginal = (JsonObject?)NotaOriginal?.DeepClone(),
+        PosicaoNoDesenhoOriginal = PosicaoNoDesenhoOriginal, VinculoRevisado = VinculoRevisado,
     };
 
     internal JsonObject ParaJson()
@@ -52,6 +56,7 @@ public sealed partial class Marcacao
         o["elemento"] = Elemento;
         o["texto"] = Texto;
         o["itens"] = Itens;
+        if (VinculoRevisado) o["vinculo_revisado"] = true;
         if (NotaOriginal is not null) o["nota_original"] = NotaOriginal.DeepClone();
         return o;
     }
@@ -69,12 +74,29 @@ public sealed partial class Marcacao
         Elemento = o["elemento"]?.GetValue<string>() ?? "",
         Texto = o["texto"]?.GetValue<string>() ?? "",
         Itens = o["itens"]?.GetValue<string>() ?? "",
+        VinculoRevisado = o["vinculo_revisado"]?.GetValue<bool>() ?? false,
         NotaOriginal = (JsonObject?)o["nota_original"]?.DeepClone(),
     };
 
     internal static JsonArray Vetor(double[] v) => new(v.Select(x => (JsonNode?)JsonValue.Create(Math.Round(x, 5))).ToArray());
 
-    internal static double[]? LerVetor(JsonNode? n) => n is JsonArray a ? a.Select(x => x!.GetValue<double>()).ToArray() : null;
+    internal static double[]? LerVetor(JsonNode? n)
+    {
+        if (n is not JsonArray a || a.Count is not (2 or 4)) return null;
+        var valores = new double[a.Count];
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i] is not JsonValue v) return null;
+            if (!v.TryGetValue<double>(out var d))
+            {
+                if (!v.TryGetValue<int>(out var inteiro)) return null;
+                d = inteiro;
+            }
+            if (!double.IsFinite(d)) return null;
+            valores[i] = d;
+        }
+        return valores;
+    }
 }
 
 /// <summary>Uma figura da seção IMAGENS DO PROJETO na camada de edição. <see cref="Base"/> é o objeto da figura no formato do kit
@@ -150,10 +172,7 @@ public static partial class CamadaFiguras
         for (var i = 0; i < figuras.Count; i++)
         {
             if (figuras[i] is not JsonObject f) continue;
-            var id = f["id"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 && !usados.Contains(s)
-                ? s
-                : "figura-" + (i + 1).ToString(CultureInfo.InvariantCulture);
-            usados.Add(id);
+            var id = Pmvni.Composicao.IdFigura.Registrar(TextoDe(f["id"]), i, usados);
             var fig = new FiguraRevisao
             {
                 Id = id,
@@ -163,12 +182,18 @@ public static partial class CamadaFiguras
             };
             var notas = f["notas"] as JsonArray ?? new JsonArray();
             var vetoriais = MarcasDoDados(f["marcacoes"]);
+            var porNumero = new Dictionary<int, Marcacao>();
+            var semNumero = new Queue<Marcacao>();
+            foreach (var (numero, marca) in vetoriais.Where(x => x.Marca.Numerada))
+                if (numero is not > 0 || !porNumero.TryAdd(numero.Value, marca)) semNumero.Enqueue(marca);
             var k = 0;
             foreach (var n in notas)
             {
                 if (n is not JsonObject nota) continue;
-                var m = vetoriais.Count > k ? vetoriais[k] : new Marcacao { Gravada = true, Tipo = TiposMarcacao.Seta };
                 k++;
+                // Uma nota pode já estar desenhada na imagem, mesmo se a seguinte for vetorial.
+                if (!porNumero.TryGetValue(k, out var m) && !semNumero.TryDequeue(out m))
+                    m = new Marcacao { Gravada = true, Tipo = TiposMarcacao.Seta };
                 m.Id = "mk_" + id + "_" + k.ToString(CultureInfo.InvariantCulture);
                 m.Elemento = TextoDe(nota["elemento"]);
                 m.Texto = TextoDe(nota["texto"]);
@@ -177,7 +202,7 @@ public static partial class CamadaFiguras
                 fig.Marcacoes.Add(m);
             }
             // Marcações vetoriais sem nota (texto livre) entram também.
-            foreach (var resto in vetoriais.Skip(k).Where(x => !x.Numerada))
+            foreach (var (_, resto) in vetoriais.Where(x => !x.Marca.Numerada))
             {
                 resto.Id = "mk_" + id + "_t" + (++k).ToString(CultureInfo.InvariantCulture);
                 fig.Marcacoes.Add(resto);
@@ -233,8 +258,10 @@ public static partial class CamadaFiguras
     }
 
     /// <summary>Os textos livres (marcações sem número) da figura, na ordem, juntos numa frase só; "" se não há.</summary>
-    internal static string LegendaDosTextosLivres(FiguraRevisao f) =>
-        string.Join(" ", f.Marcacoes.Where(m => !m.Gravada && !m.Numerada && !string.IsNullOrWhiteSpace(m.Texto))
+    internal static string LegendaDosTextosLivres(Projeto p, FiguraRevisao f) =>
+        string.Join(" ", f.Marcacoes.Where(m => !m.Gravada && !m.Numerada && !string.IsNullOrWhiteSpace(m.Texto)
+            && TextosRevisados.CampoVisivel(p, f.Id, "marcacao/" + m.Id)
+            && TextosRevisados.CampoVisivel(p, f.Id, "marcacao/" + m.Id + "/texto"))
             .Select(m => m.Texto!.Trim()).Select(t => t.EndsWith('.') || t.EndsWith('!') || t.EndsWith('?') ? t : t + "."));
 
     static JsonObject Efetiva(Projeto p, FiguraRevisao f)
@@ -245,20 +272,17 @@ public static partial class CamadaFiguras
         foreach (var (m, _) in Numeradas(f))
         {
             var nota = (JsonObject?)m.NotaOriginal?.DeepClone() ?? new JsonObject();
-            Definir(nota, "elemento", m.Elemento);
-            Definir(nota, "texto", m.Texto);
-            var referencia = DadosEfetivos.Imprimir(p, m.Itens);
-            // O modelo imprime a origem entre parênteses mesmo quando o analista não vinculou a marca a um item.
-            if (referencia.Length == 0 && !m.Gravada && m.NotaOriginal is null)
-                referencia = "Marcação manual";
-            Definir(nota, "itens", referencia);
+            var legenda = Legenda(p, m);
+            Definir(nota, "elemento", legenda.Elemento);
+            Definir(nota, "texto", legenda.Texto);
+            Definir(nota, "itens", legenda.Itens);
             notas.Add(nota);
         }
         if (!(o["notas"] is JsonArray atuais && JsonNode.DeepEquals(atuais, notas))) o["notas"] = notas;
         // 2026-11-30: figura sem legenda nem indicação numerada, só com texto livre desenhado: o texto vira a legenda (o kit exige uma).
         if (notas.Count == 0 && string.IsNullOrWhiteSpace(TextoDe(o["texto"]))
-            && LegendaDosTextosLivres(f) is { Length: > 0 } legenda)
-            o["texto"] = legenda;
+            && LegendaDosTextosLivres(p, f) is { Length: > 0 } livres)
+            o["texto"] = livres;
         if (!(o["id"] is JsonValue iv && iv.TryGetValue<string>(out var id) && id == f.Id)) o["id"] = f.Id;
         var desenho = Desenho(f);
         if (desenho.Count == 0) o.Remove("marcacoes");
@@ -300,7 +324,7 @@ public static partial class CamadaFiguras
             foreach (var n in notas)
             {
                 if (n is not JsonObject nota || nota["itens"] is not JsonValue v || !v.TryGetValue<string>(out var itens)) continue;
-                var impresso = DadosEfetivos.Imprimir(p, ConverterItens(itens, ids));
+                var impresso = ImprimirVinculos(p, ConverterItens(itens, ids));
                 if (impresso != itens) nota["itens"] = impresso;
             }
         }
@@ -342,34 +366,44 @@ public static partial class CamadaFiguras
     }
 
     /// <summary>O campo de itens da marcação como sai na legenda ("item 03"), com a numeração atual.</summary>
-    public static string ItensImpressos(Projeto p, Marcacao m) => DadosEfetivos.Imprimir(p, m.Itens);
+    public static string ItensImpressos(Projeto p, Marcacao m) => ImprimirVinculos(p, m.Itens);
+
+    static string ImprimirVinculos(Projeto p, string itens)
+    {
+        var ids = ItensCitados(itens);
+        if (!ids.Any(id => p.Item(id) is { Incluido: false })) return DadosEfetivos.Imprimir(p, itens);
+        // No rascunho, o número original de um excluído pode pertencer hoje a outro item.
+        return string.Join(", ", ids.Distinct(StringComparer.Ordinal).Select(id => p.NumeroAtual(id) is { } n
+            ? $"item {n:00}" : $"item {p.Item(id)?.NumeroOriginal:00} excluído"));
+    }
 
     /// <summary>Os ids dos itens citados no campo de itens (tokens).</summary>
     public static IReadOnlyList<string> ItensCitados(string itens) => Citacoes.Alvos(itens ?? "");
 
     static string TextoDe(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
-    static List<Marcacao> MarcasDoDados(JsonNode? n)
+    static List<(int? Numero, Marcacao Marca)> MarcasDoDados(JsonNode? n)
     {
-        var lista = new List<Marcacao>();
+        var lista = new List<(int?, Marcacao)>();
         if (n is not JsonArray a) return lista;
-        foreach (var x in a.OfType<JsonObject>().OrderBy(o => o["numero"]?.GetValue<int>() ?? int.MaxValue))
+        for (var i = 0; i < a.Count; i++)
         {
+            if (a[i] is not JsonObject x) continue;
             var tipo = TextoDe(x["tipo"]);
             if (!TiposMarcacao.Valido(tipo)) continue;
-            lista.Add(new Marcacao
+            int? numero = x["numero"] is JsonValue v && v.TryGetValue<int>(out var valor) ? valor : null;
+            lista.Add((numero, new Marcacao
             {
                 Tipo = tipo,
-                PosicaoNoDesenhoOriginal = a.IndexOf(x),
+                PosicaoNoDesenhoOriginal = i,
                 Alvo = Marcacao.LerVetor(x["alvo"]),
                 Caixa = Marcacao.LerVetor(x["caixa"]),
                 Lado = TextoDe(x["lado"]) == "direita" ? "direita" : "esquerda",
                 Altura = x["altura"] is JsonValue h && h.TryGetValue<double>(out var d) ? d : .5,
                 Posicao = Marcacao.LerVetor(x["posicao"]),
                 Texto = tipo == TiposMarcacao.Texto ? TextoDe(x["texto"]) : "",
-            });
+            }));
         }
-        // As numeradas primeiro (casam com as notas, na ordem), as de texto livre depois.
-        return lista.Where(m => m.Numerada).Concat(lista.Where(m => !m.Numerada)).ToList();
+        return lista;
     }
 }

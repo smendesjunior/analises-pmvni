@@ -32,6 +32,14 @@ public sealed class ComponentesDoKitTestes : IDisposable
         File.WriteAllText(Path.Combine(d, "plugin.json"), "{\"name\":\"" + plugin + "\",\"version\":\"" + versao + "\"}");
     }
 
+    [Fact]
+    public void Antigravity_le_o_manifesto_na_raiz_do_plugin()
+    {
+        var pasta = Directory.CreateDirectory(Path.Combine(KitLocal, "01 - PLUGINS", "plugins", "analise-antigravity"));
+        File.WriteAllText(Path.Combine(pasta.FullName, "plugin.json"), """{"version":"1.0.3"}""");
+        Assert.Equal("1.0.3", ComponentesDoKit.VersaoDoPlugin(KitLocal, "analise-antigravity"));
+    }
+
     void PmvniKitJson(string fonte) =>
         File.WriteAllText(Path.Combine(CodexHome, "pmvni-kit.json"),
             System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["kit_root"] = KitLocal, ["fonte"] = fonte }));
@@ -91,28 +99,139 @@ public sealed class ComponentesDoKitTestes : IDisposable
     }
 
     [Fact]
-    public void Atualizar_um_plugin_gera_o_cmd_so_dele()
+    public void Atualizar_o_kit_ou_um_plugin_nao_abre_terminal()
     {
-        var chamadas = new List<(string Programa, string Argumento)>();
-        var texto = ComponentesDoKit.IniciarAtualizacao("analise-chatgpt", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
-        var (programa, argumento) = Assert.Single(chamadas);
-        Assert.Equal("explorer.exe", Path.GetFileName(programa), ignoreCase: true);
-        Assert.Equal(Path.Combine(Scripts, "atualizar-analise-chatgpt.cmd"), argumento);
-        Assert.Contains("-File \"" + Path.Combine(Scripts, "atualizar-kit.ps1") + "\" -SomentePlugin -KitLocal \"" + KitLocal + "\"", File.ReadAllText(argumento));
-        Assert.Equal("Atualização iniciada fora do Editor: o plugin analise-chatgpt no Codex. O Editor confere os componentes ao terminar.", texto);
+        var chamadas = new List<System.Diagnostics.ProcessStartInfo>();
+        var eventos = Path.Combine(Scripts, "progresso & ações.jsonl");
+        var texto = ComponentesDoKit.IniciarAtualizacao("analise-chatgpt", [], Scripts, KitLocal, chamadas.Add, eventos);
+        var inicio = Assert.Single(chamadas);
+        Assert.True(inicio.CreateNoWindow);
+        Assert.False(inicio.UseShellExecute);
+        Assert.EndsWith("powershell.exe", inicio.FileName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(new[] { "-File", Path.Combine(Scripts, "atualizar-kit.ps1"), "-SomentePlugin", "-KitLocal", KitLocal, "-Eventos", eventos },
+            inicio.ArgumentList.TakeLast(7));
+        Assert.Contains("analise-chatgpt", texto);
 
         chamadas.Clear();
-        ComponentesDoKit.IniciarAtualizacao("analise-claude", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
-        Assert.Contains("\" -SomentePlugin -Claude -KitLocal \"", File.ReadAllText(Assert.Single(chamadas).Argumento));
-
-        // "Atualizar todos": o INSTALAR_KIT_PMVNI.cmd atualizar do kit deste computador.
+        ComponentesDoKit.IniciarAtualizacao("analise-claude", [], Scripts, KitLocal, chamadas.Add);
+        Assert.Contains("-Claude", Assert.Single(chamadas).ArgumentList);
         chamadas.Clear();
-        Assert.StartsWith("Não achei o instalador do kit", ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a))));
+        Assert.StartsWith("Não achei o instalador do kit", ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, chamadas.Add));
         Assert.Empty(chamadas);
-        File.WriteAllText(Path.Combine(KitLocal, ComponentesDoKit.InstaladorDoKit), "rem fictício");
-        ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
-        Assert.Equal(Path.Combine(Scripts, ComponentesDoKit.CmdTodos), Assert.Single(chamadas).Argumento);
-        Assert.Contains("atualizar-kit.ps1\" -KitLocal \"" + KitLocal + "\"", File.ReadAllText(chamadas[0].Argumento));
+        File.WriteAllText(Path.Combine(KitLocal, ComponentesDoKit.InstaladorDoKit), "fictício");
+        Assert.Contains("instalador.ps1", ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, chamadas.Add));
+        Assert.Empty(chamadas);
+        CriarInstalador(KitLocal);
+        ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, chamadas.Add);
+        var nativo = Assert.Single(chamadas);
+        Assert.Equal(Path.Combine(KitLocal, ComponentesDoKit.InstaladorDoKit), nativo.FileName);
+        Assert.Equal(new[] { "atualizar", "--janela" }, nativo.ArgumentList);
+        Assert.Empty(Directory.GetFiles(Scripts, "*.cmd"));
+    }
+
+    static void CriarInstalador(string pasta)
+    {
+        var indice = Directory.CreateDirectory(Path.Combine(pasta, "00 - INDICE DO KIT")).FullName;
+        File.WriteAllText(Path.Combine(pasta, ComponentesDoKit.InstaladorDoKit), "executável fictício");
+        File.WriteAllText(Path.Combine(indice, "instalador.ps1"), "# motor fictício");
+    }
+
+    [Theory]
+    [InlineData("copia", true)]
+    [InlineData("copia", false)]
+    [InlineData("local", true)]
+    [InlineData("espelho", true)]
+    public async Task Atualizar_tudo_abre_uma_janela_com_os_eventos_e_o_registro_da_estacao(string modo, bool copiaCompleta)
+    {
+        var kit = Path.Combine(raiz, "pasta com espaços & acentos", "Instalação");
+        var eventos = Path.Combine(Scripts, "ações & dados.jsonl");
+        var cfg = new { modo_kit = modo, kit_root = kit, processos_root = "Processos", fonte = Fonte };
+        File.WriteAllText(Path.Combine(Pmvni, "instalacao.json"), System.Text.Json.JsonSerializer.Serialize(cfg));
+        PmvniKitJson(Path.Combine(raiz, "origem antiga"));
+        if (copiaCompleta) CriarInstalador(kit);
+        else CriarInstalador(Fonte);
+        var (fonte, local) = ComponentesDoKit.FonteDoKit(Origens());
+        Assert.Equal(kit, local);
+        Assert.Equal(modo == "copia" ? Fonte : kit, fonte);
+        File.Delete(Path.Combine(Scripts, "atualizar-kit.ps1")); // clique completo não depende do PowerShell embutido no Editor
+        var chamadas = new List<System.Diagnostics.ProcessStartInfo>();
+        var resumo = await ComponentesDoKit.AtualizarAsync(null, [], Scripts, local, chamadas.Add, eventos, Pmvni, fonte);
+        var inicio = Assert.Single(chamadas);
+        Assert.Contains("janela do instalador", resumo);
+        Assert.Equal(Path.Combine(copiaCompleta ? kit : Fonte, ComponentesDoKit.InstaladorDoKit), inicio.FileName);
+        Assert.Equal(Path.GetDirectoryName(inicio.FileName), inicio.WorkingDirectory);
+        Assert.False(inicio.UseShellExecute);
+        Assert.False(inicio.CreateNoWindow);
+        Assert.Equal(System.Diagnostics.ProcessWindowStyle.Normal, inicio.WindowStyle);
+        Assert.Empty(inicio.Verb);
+        var pedido = new Pmvni.Kit.Pedido(inicio.ArgumentList.ToArray());
+        Assert.False(pedido.Silencioso);
+        Assert.Equal("atualizar", pedido.Modo);
+        Assert.Equal(eventos, pedido.Valor("eventos"));
+        Assert.Equal(Path.Combine(Pmvni, "instalacao.json"), pedido.Configuracao);
+        Assert.Null(pedido.Valor("kit-local"));
+        Assert.False(pedido.Tem("sim"));
+    }
+
+    [Fact]
+    public async Task Copia_com_documentos_redirecionados_prioriza_kit_da_estacao()
+    {
+        var atual = Path.Combine(Pmvni, "KIT");
+        CriarInstalador(atual);
+        CriarInstalador(Fonte);
+        var cfg = new { modo_kit = "copia", kit_root = KitLocal, processos_root = "Processos", fonte = Fonte };
+        File.WriteAllText(Path.Combine(Pmvni, "instalacao.json"), System.Text.Json.JsonSerializer.Serialize(cfg));
+        var chamadas = new List<System.Diagnostics.ProcessStartInfo>();
+        await ComponentesDoKit.AtualizarAsync(null, [], Scripts, KitLocal, chamadas.Add, pastaPmvni: Pmvni, fonte: Fonte);
+        Assert.Equal(atual, Assert.Single(chamadas).WorkingDirectory);
+    }
+
+    [Fact]
+    public async Task Sem_configuracao_abre_assistente_sem_confirmar_a_instalacao()
+    {
+        CriarInstalador(Fonte);
+        var chamadas = new List<System.Diagnostics.ProcessStartInfo>();
+        await ComponentesDoKit.AtualizarAsync(null, [], Scripts, KitLocal, chamadas.Add, pastaPmvni: Pmvni, fonte: Fonte);
+        var pedido = new Pmvni.Kit.Pedido(Assert.Single(chamadas).ArgumentList.ToArray());
+        Assert.False(pedido.Silencioso);
+        Assert.Equal("instalar", pedido.Modo);
+        Assert.False(pedido.Tem("sim"));
+    }
+
+    [Fact]
+    public async Task Nao_inicia_pacote_incompleto_nem_repete_ao_windows_bloquear()
+    {
+        var chamadas = new List<System.Diagnostics.ProcessStartInfo>();
+        var msg = await ComponentesDoKit.AtualizarAsync(null, [], Scripts, KitLocal, chamadas.Add, pastaPmvni: Pmvni, fonte: Fonte);
+        Assert.Empty(chamadas);
+        Assert.Contains(KitLocal, msg);
+        Assert.Contains(Fonte, msg);
+        CriarInstalador(KitLocal);
+        CriarInstalador(Fonte);
+        await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => ComponentesDoKit.AtualizarAsync(null, [], Scripts, KitLocal,
+            p => { chamadas.Add(p); throw new System.ComponentModel.Win32Exception(5); }, pastaPmvni: Pmvni, fonte: Fonte));
+        Assert.Single(chamadas);
+    }
+
+    [Fact]
+    public void Fim_do_instalador_e_nova_tentativa_na_mesma_janela()
+    {
+        var arquivo = Path.Combine(Scripts, "eventos.jsonl");
+        var leitor = new AndamentoDoKit(arquivo);
+        File.WriteAllText(arquivo, "{\"t\":\"inicio\"}\n{\"t\":\"fim\",\"codigo\":41}\n");
+        Assert.True(leitor.Ler());
+        Assert.Equal(41, leitor.CodigoFinal);
+        File.WriteAllText(arquivo, "{\"t\":\"inicio\"}\n");
+        Assert.True(leitor.Ler());
+        Assert.Null(leitor.CodigoFinal);
+        File.AppendAllText(arquivo, "{\"t\":\"fim\",\"codigo\":0}\n");
+        Assert.True(leitor.Ler());
+        Assert.Equal(0, leitor.CodigoFinal);
+        Assert.Equal("0", AndamentoDoKit.ConfirmarTermino(arquivo));
+        File.WriteAllText(arquivo, "{\"t\":\"inicio\"}\n{\"t\":\"fim\",\"codigo\":4}\n");
+        Assert.Equal("4", AndamentoDoKit.ConfirmarTermino(arquivo));
+        File.WriteAllText(arquivo, "{\"t\":\"inicio\"}\n");
+        Assert.Equal("sem-confirmacao", AndamentoDoKit.ConfirmarTermino(arquivo));
     }
 
     /// <summary>2026-12-06: os plugins do comparativo têm o próprio cartão e atualizam pelo mesmo modo do instalador da IA dona
@@ -127,15 +246,15 @@ public sealed class ComponentesDoKitTestes : IDisposable
         Assert.Equal(OrigemComponente.PluginNoClaude, ComponentesDoKit.ComparativoClaude.Origem);
         Assert.Equal(ComponentesDoKit.Plugins.Count, ComponentesDoKit.Plugins.Select(p => p.Componente.Id).Distinct().Count());
 
-        var chamadas = new List<(string Programa, string Argumento)>();
-        var texto = ComponentesDoKit.IniciarAtualizacao("comparativo-chatgpt", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
-        Assert.Equal(Path.Combine(Scripts, "atualizar-comparativo-chatgpt.cmd"), Assert.Single(chamadas).Argumento);
-        Assert.Contains("\" -SomentePlugin -KitLocal \"", File.ReadAllText(chamadas[0].Argumento));
+        var chamadas = new List<System.Diagnostics.ProcessStartInfo>();
+        var texto = ComponentesDoKit.IniciarAtualizacao("comparativo-chatgpt", [], Scripts, KitLocal, chamadas.Add);
+        var args = Assert.Single(chamadas).ArgumentList;
+        Assert.Contains("-SomentePlugin", args);
+        Assert.DoesNotContain("-Claude", args);
         Assert.Contains("comparativo-chatgpt", texto);
-
         chamadas.Clear();
-        ComponentesDoKit.IniciarAtualizacao("comparativo-claude", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
-        Assert.Contains("\" -SomentePlugin -Claude -KitLocal \"", File.ReadAllText(Assert.Single(chamadas).Argumento));
+        ComponentesDoKit.IniciarAtualizacao("comparativo-claude", [], Scripts, KitLocal, chamadas.Add);
+        Assert.Contains("-Claude", Assert.Single(chamadas).ArgumentList);
 
         var linha = new LinhaComponente(ComponentesDoKit.ComparativoClaude, "1.0.0", "1.0.0", ComponentesDoKit.Comparar("1.0.0", "1.0.0"), "", false);
         Assert.Equal(SituacaoComponente.EmDia, linha.Situacao);
@@ -148,11 +267,11 @@ public sealed class ComponentesDoKitTestes : IDisposable
         var chamadas = 0;
         foreach (var parte in new[] { "analise-chatgpt", "analise-claude", "comparativo-chatgpt", "comparativo-claude", null })
         {
-            var texto = ComponentesDoKit.IniciarAtualizacao(parte, ["2026-00123"], Scripts, KitLocal, (_, _) => chamadas++);
+            var texto = ComponentesDoKit.IniciarAtualizacao(parte, ["2026-00123"], Scripts, KitLocal, _ => chamadas++);
             Assert.Equal(AtualizacaoKit.AvisoAnaliseEmAndamento(["2026-00123"]), texto);
         }
         Assert.Equal(AtualizacaoKit.AvisoAnaliseEmAndamento(["2026-00123"]),
-            await ComponentesDoKit.AtualizarAsync(null, ["2026-00123"], Scripts, KitLocal, (_, _) => chamadas++));
+            await ComponentesDoKit.AtualizarAsync(null, ["2026-00123"], Scripts, KitLocal, _ => chamadas++));
         Assert.Equal(0, chamadas);
         Assert.Empty(Directory.GetFiles(Scripts, "*.cmd"));
     }
@@ -244,7 +363,7 @@ public sealed class ComponentesDoKitTestes : IDisposable
     public void Componente_que_o_script_nao_conhece_nao_gera_cmd()
     {
         var chamadas = 0;
-        Assert.Contains("junto com o kit inteiro", ComponentesDoKit.IniciarAtualizacao("outro-componente", [], Scripts, KitLocal, (_, _) => chamadas++));
+        Assert.Contains("junto com o kit inteiro", ComponentesDoKit.IniciarAtualizacao("outro-componente", [], Scripts, KitLocal, _ => chamadas++));
         Assert.Equal(0, chamadas);
         Assert.DoesNotContain(Directory.GetFiles(Scripts, "*.cmd"), f => File.ReadAllText(f).Contains("-Componente"));
     }

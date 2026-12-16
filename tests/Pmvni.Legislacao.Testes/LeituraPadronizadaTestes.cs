@@ -35,6 +35,73 @@ public sealed class LeituraPadronizadaTestes
     public void Texto_vazio_nao_gera_blocos() => Assert.Empty(LeituraPadronizada.Estruturar(["", "  "]));
 
     [Fact]
+    public void Artigos_transcritos_em_lei_alteradora_entram_nos_topicos_sem_deslocar_o_resumo_do_artigo_proprio()
+    {
+        var blocos = LeituraPadronizada.Estruturar([
+            "Art. 1º Altera-se a redação do Art. 2º.\n“ Art. 2º Nova regra.”\nArt. 2º Outra alteração:",
+            "\"Art. 188 - Disposição transitória.\"\n“Art. 9º-A. Limites.”"]);
+        Assert.Equal(["Art. 1º", "“Art. 2º", "Art. 2º", "\"Art. 188", "“Art. 9º-A"],
+            blocos.Where(b => b.Tipo == TipoBlocoLei.Artigo).Select(b => b.Chave));
+        Assert.Equal("Nova regra.”", blocos[1].Texto);
+        Assert.Equal(2, blocos[3].Pagina);
+        Assert.Equal("Disposição transitória.\"", blocos[3].Texto);
+    }
+
+    [Fact]
+    public void Numeros_e_legendas_de_zoneamento_repetidos_no_corpo_sao_pesquisaveis()
+    {
+        var paginas = Enumerable.Range(1, 4).Select(n =>
+            $"PREFEITURA\nArt. {n}º Quadro {n}\nSetor {n}\nZoneamento\nZRC2\n{n}\nDescrição {n}\nPágina {n} de 4").ToArray();
+        var blocos = LeituraPadronizada.Estruturar(paginas);
+        Assert.Equal(4, blocos.Count);
+        for (var n = 1; n <= 4; n++)
+            Assert.Equal($"Quadro {n} Setor {n} Zoneamento ZRC2 {n} Descrição {n}", blocos[n - 1].Texto);
+    }
+
+    [Fact]
+    public void Titulos_de_tabelas_nao_somem_quando_tambem_aparecem_no_cabecalho()
+    {
+        var blocos = LeituraPadronizada.Estruturar([
+            "PLANO DIRETOR\nArt. 1º Introdução\n1",
+            "PLANO DIRETOR\nArt. 2º Meio\nQuadro anexo\nPLANO DIRETOR\nCondições\n2",
+            "PLANO DIRETOR\nArt. 3º Fim\n3"]);
+        Assert.Equal("Meio Quadro anexo PLANO DIRETOR Condições", blocos[1].Texto);
+    }
+
+    [Fact]
+    public void Palavra_composta_em_duas_linhas_preserva_o_hifen_do_texto_e_a_pagina_da_continuacao()
+    {
+        var blocos = LeituraPadronizada.Estruturar([
+            "Art. 1º Garantir o bem-", "estar na faixa não-\nedificável.\nArt. 2º Bem-estar e faixa não-edificável."]);
+        Assert.Equal("Garantir o bem-estar na faixa não-edificável.", blocos[0].Texto);
+        Assert.Equal(2, blocos[0].PaginaDoCaractere(blocos[0].Texto.IndexOf("estar", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Final_de_palavra_cortada_pelo_pdf_nao_vira_pronome()
+    {
+        var bloco = Assert.Single(LeituraPadronizada.Estruturar(["Art. 1º Durante a análi-\nse da proposta, aplicando-\nse a regra geral."]));
+        Assert.Equal("Durante a análise da proposta, aplicando-se a regra geral.", bloco.Texto);
+    }
+
+    [Theory]
+    [InlineData("Art. 11 obras permitidas.", "Art. 11", "obras permitidas.")]
+    [InlineData("Art. 10-Os lotes.", "Art. 10", "Os lotes.")]
+    [InlineData("ART. 1.234. O Município.", "Art. 1234", "O Município.")]
+    [InlineData("ARTIGO 1º-B Os limites.", "Art. 1º-B", "Os limites.")]
+    [InlineData("Art. 2o O imóvel.", "Art. 2º", "O imóvel.")]
+    [InlineData("§ 10 O Município.", "§ 10", "O Município.")]
+    [InlineData("§ 11 Os imóveis.", "§ 11", "Os imóveis.")]
+    [InlineData("§ 1º-A Obras.", "§ 1º-A", "Obras.")]
+    public void Separa_o_numero_do_dispositivo_sem_perder_o_inicio_do_texto(string linha, string rotulo, string corpo)
+    {
+        var blocos = LeituraPadronizada.Estruturar(["Art. 1º Primeiro.\n" + linha]);
+        Assert.Equal(2, blocos.Count);
+        Assert.Equal(rotulo, blocos[1].Rotulo);
+        Assert.Equal(corpo, blocos[1].Texto);
+    }
+
+    [Fact]
     public void Bloco_que_continua_na_pagina_seguinte_guarda_a_ultima_pagina()
     {
         // 2026-11-28: o anexo da p. 3 continua o Art. 3º da p. 2; a busca vinda de um resultado da p. 3 precisa achá-lo nesse bloco.
@@ -45,6 +112,34 @@ public sealed class LeituraPadronizadaTestes
         Assert.Equal(3, art3.UltimaPagina);
         Assert.True(art3.Ocupa(3));
         Assert.False(Assert.Single(blocos, b => b.Rotulo == "Art. 1º").Ocupa(2));
+    }
+
+    [Fact]
+    public void Citacao_localiza_os_caracteres_do_artigo_que_atravessa_paginas()
+    {
+        string[] paginas = ["Art. 1º A   obra\nsegue", "nesta   folha\ne conti-", "nua aqui.", "4", "Texto final."];
+        var artigo = Assert.Single(LeituraPadronizada.Estruturar(paginas));
+        Assert.Equal("A obra segue nesta folha e continua aqui. Texto final.", artigo.Texto);
+        Assert.Equal(1, artigo.PaginaDoCaractere(0));
+        Assert.Equal(1, artigo.PaginaDoCaractere(11)); // último "e" de "segue"
+        Assert.Equal(2, artigo.PaginaDoCaractere(13)); // primeiro "n" de "nesta"
+        Assert.Equal(2, artigo.PaginaDoCaractere(31)); // "i" antes do hífen removido
+        Assert.Equal(3, artigo.PaginaDoCaractere(32)); // "n" de "nua"
+        Assert.Equal(5, artigo.PaginaDoCaractere(42)); // a página 4 só tem o número
+        Assert.Equal(5, artigo.PaginaDoCaractere(artigo.Texto.Length - 1));
+        // Recriar a leitura com figuras precisa localizar o mesmo bloco pela igualdade de valor.
+        var comFiguras = LeituraPadronizada.Estruturar(paginas, [Figura(2, 1)]);
+        Assert.Equal(artigo, comFiguras[0]);
+    }
+
+    [Fact]
+    public void Rotulo_em_uma_pagina_e_corpo_na_seguinte_nao_deslocam_o_proximo_artigo()
+    {
+        var blocos = LeituraPadronizada.Estruturar(["Art. 1º", "Texto do artigo.\nArt. 2º Fim."]);
+        Assert.Equal(1, blocos[0].Pagina);
+        Assert.Equal(1, blocos[0].PaginaDoCaractere(-1));
+        Assert.Equal(2, blocos[0].PaginaDoCaractere(0));
+        Assert.Equal(2, blocos[1].PaginaDoCaractere(0));
     }
 
     // ---- Resumo automático (correções 2026-11-15) ----
@@ -128,6 +223,19 @@ public sealed class LeituraPadronizadaTestes
         var b = LeituraPadronizada.Estruturar(paginas, [.. brasao, Figura(3, 1, 0.5, x: 0.4)]);
         Assert.Single(b, x => x.Tipo == TipoBlocoLei.Figura);
         Assert.Equal(3, b.Single(x => x.Tipo == TipoBlocoLei.Figura).Pagina);
+    }
+
+    [Fact]
+    public void Mantem_paginas_digitalizadas_e_figuras_distintas_na_mesma_posicao()
+    {
+        var figuras = Enumerable.Range(1, 3).SelectMany(p => new[]
+        {
+            Figura(p, 0, y: 0, x: 0) with { W = 1, H = 1 },
+            Figura(p, 1, y: 0.02) with { Dados = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, (byte)p] },
+            Figura(p, 2, y: 0.88),
+        }).ToArray();
+        var blocos = LeituraPadronizada.Estruturar(["", "", ""], figuras);
+        Assert.Equal(figuras.Where(f => f.Linha != 2), blocos.Select(b => b.Figura));
     }
 }
 

@@ -1,0 +1,35 @@
+using System.Diagnostics;
+
+namespace Pmvni.App;
+
+/// <summary>Progresso da barra entre compacta (0) e aberta (1), medido a partir do primeiro quadro.</summary>
+internal sealed class TransicaoDoTrilho
+{
+    long? inicio;
+    double origem, destino;
+    internal double Abertura { get; private set; }
+    internal bool EmCurso => Abertura != destino;
+
+    internal void Iniciar(bool abrir)
+    {
+        var novo = abrir ? 1 : 0;
+        if (novo == destino) return;
+        destino = novo;
+        origem = Abertura;
+        inicio = null;
+    }
+
+    internal void Concluir(bool aberta) => Abertura = destino = aberta ? 1 : 0;
+
+    internal void Avancar(long agora)
+    {
+        if (!EmCurso) return;
+        // Carregar um módulo durante o clique pode ocupar a UI antes do próximo quadro.
+        // Esse tempo não faz parte da animação de recolher a barra.
+        inicio ??= agora;
+        var duracao = (destino == 1 ? 255 : 205) * Math.Abs(destino - origem);
+        var t = Stopwatch.GetElapsedTime(inicio.Value, agora).TotalMilliseconds / duracao;
+        // A curva começa e termina em repouso, inclusive ao inverter o gesto.
+        Abertura = t >= 1 ? destino : origem + (destino - origem) * t * t * (3 - 2 * t);
+    }
+}

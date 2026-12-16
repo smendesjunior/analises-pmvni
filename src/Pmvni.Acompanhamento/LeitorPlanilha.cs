@@ -11,7 +11,8 @@ public static class LeitorPlanilha
 {
     static readonly XNamespace S = PacoteXlsx.S;
 
-    /// <summary>Lê a aba <paramref name="aba"/> pelo nome (null = a primeira). Se a aba pedida não existe mais, lê a primeira e marca
+    /// <summary>Lê a aba <paramref name="aba"/> pelo nome (null = a primeira de processos). Se a aba pedida deixou de seguir o modelo
+    /// ou não existe mais, lê a primeira compatível e marca
     /// <see cref="PlanilhaLida.AbaPedidaAusente"/> (quem chama avisa; a gravação recusa).</summary>
     public static PlanilhaLida Ler(string caminho, string? aba = null)
     {
@@ -20,7 +21,7 @@ public static class LeitorPlanilha
         fs.CopyTo(ms);
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
-        return Ler(new PacoteXlsx(zip), caminho, aba);
+        return Ler(new PacoteXlsx(zip), caminho, aba, listarAbas: true);
     }
 
     /// <summary>Lê todas as abas que seguem o modelo (as que o seletor de abas do módulo consegue mostrar); as que não têm o cabeçalho
@@ -34,36 +35,90 @@ public static class LeitorPlanilha
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
         var p = new PacoteXlsx(zip);
         var lidas = new List<PlanilhaLida>();
-        foreach (var (nome, _) in p.Abas)
+        var nomes = new List<string>();
+        foreach (var folha in AbasDeProcessos(p))
         {
-            try { lidas.Add(Ler(p, caminho, nome)); }
-            catch (InvalidDataException) { }
+            nomes.Add(folha.Nome);
+            lidas.Add(LerAba(p, caminho, folha, nomes, ausente: false));
         }
         return lidas;
     }
 
-    internal static PlanilhaLida Ler(PacoteXlsx p, string caminho, string? abaPedida = null)
+    sealed record Folha(string Nome, string Parte, XElement Dados, int Cabecalho, int ColIni, int ColFim, int InicioProximaTabela);
+
+    // As listas de apoio permanecem no pacote para resolver as validações, mas não são destinos de edição.
+    // Só a falta de cabeçalho exclui a aba. Erros de leitura do arquivo continuam chegando ao usuário.
+    static IEnumerable<Folha> AbasDeProcessos(PacoteXlsx p)
     {
-        var escolhida = abaPedida is null ? -1 : p.Abas.ToList().FindIndex(a => a.Nome == abaPedida);
-        var (aba, parte) = p.Abas[Math.Max(0, escolhida)];
-        var ausente = abaPedida is not null && escolhida < 0;
-        var doc = p.Ler(parte) ?? throw new InvalidDataException($"A aba \"{aba}\" não pôde ser lida.");
-        var dados = doc.Root!.Element(S + "sheetData") ?? throw new InvalidDataException($"A aba \"{aba}\" está vazia.");
+        foreach (var (nome, parte) in p.Abas)
+        {
+            var doc = p.Ler(parte) ?? throw new InvalidDataException($"A aba \"{nome}\" não pôde ser lida.");
+            if (doc.Root!.Element(S + "sheetData") is not { } dados) continue;
+            // A primeira linha (nas 60 primeiras) com "Processo" e mais dois títulos.
+            foreach (var row in dados.Elements(S + "row"))
+            {
+                var r = (int)row.Attribute("r")!;
+                if (r > 60) break;
+                var titulos = row.Elements(S + "c").Select(c => (Coluna: Planilha.Referencia((string)c.Attribute("r")!).Coluna, Valor: p.Valor(c)))
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Valor.Texto)).ToList();
+                if (titulos.Count < 3) continue;
+                var processo = titulos.FirstOrDefault(x => x.Valor.Formula is null && Planilha.ChaveDe(x.Valor.Texto) == ChaveColuna.Processo);
+                if (processo.Valor is null) continue;
+                // Tabelas lado a lado podem começar na mesma linha. Só a que contém Processo pertence à grade.
+                var colunaProcesso = processo.Coluna;
+                var tabelas = Tabelas(p, parte).ToList();
+                var (inicio, fim, _) = TabelaDeProcessos(tabelas, r, colunaProcesso);
+                if (inicio < 0)
+                {
+                    // Sem tabela de processos, não incorpore títulos das tabelas de apoio vizinhas.
+                    var vizinhas = tabelas.Where(t => t.Linha <= r && t.Fim >= r);
+                    var esquerda = vizinhas.Where(t => t.ColFim < colunaProcesso).Select(t => t.ColFim).DefaultIfEmpty(-1).Max();
+                    var direita = vizinhas.Where(t => t.ColIni > colunaProcesso).Select(t => t.ColIni).DefaultIfEmpty(int.MaxValue).Min();
+                    var livres = titulos.Select(x => x.Coluna).Where(c => c > esquerda && c < direita).ToList();
+                    (inicio, fim) = (livres.Min(), livres.Max());
+                }
+                if (titulos.Count(x => x.Valor.Formula is null && x.Coluna >= inicio && x.Coluna <= fim) < 3) continue;
+                var proxima = tabelas.Where(t => t.Linha > r && t.ColIni <= fim && t.ColFim >= inicio)
+                    .Select(t => t.Linha).DefaultIfEmpty(int.MaxValue).Min();
+                yield return new Folha(nome, parte, dados, r, inicio, fim, proxima);
+                break;
+            }
+        }
+    }
+
+    internal static PlanilhaLida Ler(PacoteXlsx p, string caminho, string? abaPedida = null, bool listarAbas = false)
+    {
+        var nomes = new List<string>();
+        Folha? escolhida = null;
+        foreach (var folha in AbasDeProcessos(p))
+        {
+            nomes.Add(folha.Nome);
+            if (escolhida is null || folha.Nome == abaPedida) escolhida = folha;
+            // O gravador não precisa montar o seletor de abas a cada releitura.
+            if (!listarAbas && (abaPedida is null || folha.Nome == abaPedida)) break;
+        }
+        if (escolhida is null) throw new InvalidDataException("Não achei o cabeçalho da planilha (a linha com a coluna \"Processo\"). Ela segue o modelo padrão?");
+        return LerAba(p, caminho, escolhida, nomes, abaPedida is not null && escolhida.Nome != abaPedida);
+    }
+
+    static PlanilhaLida LerAba(PacoteXlsx p, string caminho, Folha folha, IReadOnlyList<string> nomes, bool ausente)
+    {
+        var (aba, parte, dados, cab, colIni, colFim, proximaTabela) = folha;
+        var doc = dados.Document!;
 
         // Todas as células, por linha e coluna (com as fórmulas compartilhadas resolvidas pelo texto da mestra).
         var celulas = new Dictionary<int, Dictionary<int, (Celula Valor, int Estilo)>>();
-        var mestras = new Dictionary<string, string>(StringComparer.Ordinal);
+        var mestras = new Dictionary<string, (string Formula, int Coluna, int Linha)>(StringComparer.Ordinal);
         foreach (var c in dados.Descendants(S + "c"))
-            if (c.Element(S + "f") is { } f && (string?)f.Attribute("t") == "shared" && f.Value.Length > 0) mestras[(string?)f.Attribute("si") ?? ""] = f.Value;
-        var anterior = 0;
+            if (c.Element(S + "f") is { } f && (string?)f.Attribute("t") == "shared" && f.Value.Length > 0
+                && (string?)c.Attribute("r") is { } referencia && (string?)f.Attribute("si") is { } grupo)
+            {
+                var (coluna, linha) = Planilha.Referencia(referencia);
+                mestras[grupo] = (f.Value, coluna, linha);
+            }
         foreach (var row in dados.Elements(S + "row"))
         {
-            // O atributo r é opcional (2026-11-28, auditoria LIB-14: sem ele a linha virava 0). Sem r, vale a linha das referências das
-            // células ou, sem elas, a seguinte à anterior, como no Excel.
-            var r = (int?)row.Attribute("r")
-                ?? row.Elements(S + "c").Select(c => (string?)c.Attribute("r") is { } rc ? Planilha.Referencia(rc).Linha : 0).Where(x => x > 0).Select(x => (int?)x).FirstOrDefault()
-                ?? anterior + 1;
-            anterior = r;
+            var r = (int)row.Attribute("r")!;
             var linha = celulas[r] = [];
             foreach (var c in row.Elements(S + "c"))
             {
@@ -71,29 +126,17 @@ public static class LeitorPlanilha
                 if (refc is null) continue;
                 var (col, _) = Planilha.Referencia(refc);
                 var v = p.Valor(c);
-                if (c.Element(S + "f") is { } f && f.Value.Length == 0 && mestras.TryGetValue((string?)f.Attribute("si") ?? "", out var m)) v = v with { Formula = m };
+                if (c.Element(S + "f") is { } f && f.Value.Length == 0 && (string?)f.Attribute("t") == "shared"
+                    && (string?)f.Attribute("si") is { } grupo && mestras.TryGetValue(grupo, out var m))
+                    v = v with { Formula = GravadorPlanilha.Deslocar(m.Formula, m.Linha, r, col - m.Coluna) };
                 linha[col] = (v, (int?)c.Attribute("s") ?? 0);
             }
         }
         Celula Em(int r, int c) => celulas.TryGetValue(r, out var l) && l.TryGetValue(c, out var x) ? x.Valor : Celula.Vazia;
 
-        // Cabeçalho: a primeira linha (nas 60 primeiras) com "Processo" e mais dois títulos.
-        var cab = celulas.Keys.Where(r => r <= 60).OrderBy(r => r)
-            .FirstOrDefault(r => celulas[r].Values.Count(v => v.Valor.Texto.Trim().Length > 0 && v.Valor.Formula is null) >= 3
-                                 && celulas[r].Values.Any(v => Planilha.ChaveDe(v.Valor.Texto) == ChaveColuna.Processo));
-        if (cab == 0) throw new InvalidDataException("Não achei o cabeçalho da planilha (a linha com a coluna \"Processo\"). Ela segue o modelo padrão?");
-
-        // Tabela do Excel (se houver) define o intervalo das colunas; senão, os títulos do cabeçalho.
-        var (colIni, colFim, fimTabela) = IntervaloDaTabela(p, parte, cab);
-        if (colIni < 0)
-        {
-            var titulos = celulas[cab].Where(kv => kv.Value.Valor.Texto.Trim().Length > 0).Select(kv => kv.Key).ToList();
-            (colIni, colFim) = (titulos.Min(), titulos.Max());
-        }
-
         var listas = Listas(p, doc, celulas, parte);
         var regras = Regras(p, doc);
-        var ultima = Math.Max(fimTabela, celulas.Keys.DefaultIfEmpty(cab).Max());
+        var linhasDeDados = celulas.Keys.Where(r => r > cab && r < proximaTabela).Order().ToArray();
 
         var colunas = new List<Coluna>();
         for (var c = colIni; c <= colFim; c++)
@@ -102,15 +145,25 @@ public static class LeitorPlanilha
             if (titulo.Length == 0) titulo = "Coluna " + Planilha.Letra(c);
             var chave = Planilha.ChaveDe(titulo);
             if (chave != ChaveColuna.Outra && colunas.Any(x => x.Chave == chave)) chave = ChaveColuna.Outra; // título repetido: só o primeiro tem o papel
-            var amostra = Enumerable.Range(cab + 1, Math.Max(0, ultima - cab)).Select(r => (r, celulas.TryGetValue(r, out var l) && l.TryGetValue(c, out var x) ? x : (Celula.Vazia, 0))).ToList();
-            var comValor = amostra.Where(a => !a.Item2.Item1.EhVazia).ToList();
+            // Uma célula formatada no fim da aba não deve criar até um milhão de amostras vazias por coluna.
+            int comValor = 0, formulas = 0, numeros = 0;
+            var temData = false;
+            foreach (var r in linhasDeDados)
+            {
+                if (!celulas[r].TryGetValue(c, out var amostra) || amostra.Valor.EhVazia) continue;
+                comValor++;
+                if (amostra.Valor.Formula is not null) formulas++;
+                if (amostra.Valor.Numero is null) continue;
+                numeros++;
+                temData = temData || p.EstiloDeData(amostra.Estilo);
+            }
             listas.TryGetValue(c, out var lista);
             TipoColuna tipo;
-            if (lista is { Data: true } || comValor.Any(a => a.Item2.Item1.Numero is not null && p.EstiloDeData(a.Item2.Item2)) || chave is ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao)
+            if (lista is { Data: true } || temData || chave is ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao)
                 tipo = TipoColuna.Data;
             else if (lista is { Opcoes.Count: > 0 }) tipo = TipoColuna.Lista;
-            else if (chave == ChaveColuna.DiasSemAtualizacao || (comValor.Count > 0 && comValor.Count(a => a.Item2.Item1.Formula is not null) * 2 >= comValor.Count)) tipo = TipoColuna.Calculada;
-            else if (chave == ChaveColuna.Numero || (comValor.Count > 0 && comValor.All(a => a.Item2.Item1.Numero is not null))) tipo = TipoColuna.Numero;
+            else if (chave == ChaveColuna.DiasSemAtualizacao || (comValor > 0 && formulas * 2 >= comValor)) tipo = TipoColuna.Calculada;
+            else if (chave == ChaveColuna.Numero || (comValor > 0 && numeros == comValor)) tipo = TipoColuna.Numero;
             else tipo = TipoColuna.Texto;
             colunas.Add(new Coluna
             {
@@ -122,7 +175,7 @@ public static class LeitorPlanilha
 
         // Linhas de processo: abaixo do cabeçalho, com algum valor digitado (fórmula sozinha não conta).
         var linhas = new List<LinhaProcesso>();
-        foreach (var r in celulas.Keys.Where(r => r > cab).OrderBy(r => r))
+        foreach (var r in linhasDeDados)
         {
             var vals = new Dictionary<int, Celula>();
             for (var c = colIni; c <= colFim; c++)
@@ -144,8 +197,8 @@ public static class LeitorPlanilha
 
         var lida = new PlanilhaLida
         {
-            Caminho = caminho, Aba = aba, AbaPedidaAusente = ausente, Abas = p.Abas.Select(a => a.Nome).ToList(),
-            Colunas = colunas, Linhas = linhas, LinhaCabecalho = cab,
+            Caminho = caminho, Aba = aba, AbaPedidaAusente = ausente, Abas = nomes,
+            Colunas = colunas, Linhas = linhas, LinhaCabecalho = cab, InicioProximaTabela = proximaTabela,
             Titulo = textos.ElementAtOrDefault(0) ?? "", Subtitulo = textos.ElementAtOrDefault(1) ?? "",
         };
         foreach (var l in linhas) l.Dono = lida;
@@ -153,7 +206,20 @@ public static class LeitorPlanilha
     }
 
     /// <summary>A tabela do Excel que contém o cabeçalho: colunas e a última linha; (−1, −1, 0) sem tabela.</summary>
-    internal static (int ColIni, int ColFim, int Fim) IntervaloDaTabela(PacoteXlsx p, string parte, int cab)
+    internal static (int ColIni, int ColFim, int Fim) IntervaloDaTabela(PacoteXlsx p, string parte, int cab, int? colunaProcesso = null) =>
+        TabelaDeProcessos(Tabelas(p, parte), cab, colunaProcesso);
+
+    readonly record struct Tabela(int Linha, int ColIni, int ColFim, int Fim);
+
+    static (int ColIni, int ColFim, int Fim) TabelaDeProcessos(IEnumerable<Tabela> tabelas, int cab, int? coluna)
+    {
+        foreach (var t in tabelas)
+            if (t.Linha == cab && (coluna is null || t.ColIni <= coluna && coluna <= t.ColFim))
+                return (t.ColIni, t.ColFim, t.Fim);
+        return (-1, -1, 0);
+    }
+
+    static IEnumerable<Tabela> Tabelas(PacoteXlsx p, string parte)
     {
         foreach (var (tipo, caminho) in p.Relacoes(parte).Values)
         {
@@ -162,9 +228,8 @@ public static class LeitorPlanilha
             var refT = (string?)t?.Attribute("ref");
             if (refT is null || !refT.Contains(':')) continue;
             var (a, b) = (Planilha.Referencia(refT.Split(':')[0]), Planilha.Referencia(refT.Split(':')[1]));
-            if (a.Linha == cab) return (a.Coluna, b.Coluna, b.Linha);
+            yield return new Tabela(a.Linha, a.Coluna, b.Coluna, b.Linha);
         }
-        return (-1, -1, 0);
     }
 
     sealed record Lista(IReadOnlyList<string> Opcoes, bool Data);
@@ -200,22 +265,30 @@ public static class LeitorPlanilha
         var m = Regex.Match(f, @"^(?:'?(?<aba>[^'!]+)'?!)?\$?(?<c1>[A-Z]+)\$?(?<l1>\d+)(?::\$?(?<c2>[A-Z]+)\$?(?<l2>\d+))?$");
         if (!m.Success) return [];
         var dados = celulas;
-        if (m.Groups["aba"].Success && p.Abas.FirstOrDefault(a => a.Nome == m.Groups["aba"].Value) is { Caminho.Length: > 0 } outra && outra.Caminho != parteAtual)
+        var parte = m.Groups["aba"].Success
+            ? p.Abas.FirstOrDefault(a => string.Equals(a.Nome, m.Groups["aba"].Value, StringComparison.OrdinalIgnoreCase)).Caminho
+            : parteAtual;
+        if (string.IsNullOrEmpty(parte)) return [];
+        if (parte != parteAtual)
         {
             dados = [];
-            foreach (var row in p.Ler(outra.Caminho)?.Root!.Element(S + "sheetData")?.Elements(S + "row") ?? [])
+            foreach (var c in p.Ler(parte)?.Root!.Element(S + "sheetData")?.Elements(S + "row").Elements(S + "c") ?? [])
             {
-                var l = dados[(int?)row.Attribute("r") ?? 0] = [];
-                foreach (var c in row.Elements(S + "c"))
-                    if ((string?)c.Attribute("r") is { } rr) l[Planilha.Referencia(rr).Coluna] = (p.Valor(c), 0);
+                if ((string?)c.Attribute("r") is not { } referencia) continue;
+                var (coluna, linha) = Planilha.Referencia(referencia);
+                if (!dados.TryGetValue(linha, out var valores)) dados[linha] = valores = [];
+                valores[coluna] = (p.Valor(c), 0);
             }
         }
         int c1 = Planilha.Indice(m.Groups["c1"].Value), l1 = int.Parse(m.Groups["l1"].Value, CultureInfo.InvariantCulture);
         int c2 = m.Groups["c2"].Success ? Planilha.Indice(m.Groups["c2"].Value) : c1, l2 = m.Groups["l2"].Success ? int.Parse(m.Groups["l2"].Value, CultureInfo.InvariantCulture) : l1;
         var r = new List<string>();
-        for (var l = l1; l <= l2; l++)
-            for (var c = c1; c <= c2; c++)
-                if (dados.TryGetValue(l, out var linha) && linha.TryGetValue(c, out var v) && v.Valor.Texto.Trim().Length > 0) r.Add(v.Valor.Texto.Trim());
+        foreach (var l in dados.Keys.Where(l => l >= l1 && l <= l2).Order())
+        {
+            var linha = dados[l];
+            foreach (var c in linha.Keys.Where(c => c >= c1 && c <= c2).Order())
+                if (linha[c].Valor.Texto.Trim() is { Length: > 0 } texto) r.Add(texto);
+        }
         return r;
     }
 

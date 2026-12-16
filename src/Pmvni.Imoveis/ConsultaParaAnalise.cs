@@ -42,7 +42,7 @@ public static class ConsultaParaAnalise
             ct.ThrowIfCancellationRequested();
             try
             {
-                var baseQgis = BaseQgis.Carregar(pasta, ct: ct);
+                var baseQgis = CacheBaseQgis.Sessao.Obter(pasta, ct: ct);
                 if (baseQgis[Camada.Lotes] is null)
                     throw new InvalidDataException("A camada Lotes não abriu.");
                 var resultado = JsonSerializer.SerializeToNode(Consultar(baseQgis, entrada, ct), Json)!.AsObject();

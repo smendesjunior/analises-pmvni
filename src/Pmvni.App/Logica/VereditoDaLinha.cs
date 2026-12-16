@@ -115,8 +115,8 @@ public static partial class VereditoDaLinha
         var simbolo = criterio switch
         {
             { Minimo: { } min, Maximo: { } max } => "entre " + N(min) + " e " + N(max),
-            { Minimo: { } min } => "≥ " + N(min),
-            _ => "≤ " + N(criterio.Maximo!),
+            { Minimo: { } min } => (criterio.Estrito ? "> " : "≥ ") + N(min),
+            _ => (criterio.Estrito ? "< " : "≤ ") + N(criterio.Maximo!),
         };
         return (escrito!, simbolo, atende);
     }

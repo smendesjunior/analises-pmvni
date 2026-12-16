@@ -1,4 +1,5 @@
-﻿using Pmvni.App;
+﻿using System.Xml.Linq;
+using Pmvni.App;
 using Pmvni.Legislacao;
 using Xunit;
 
@@ -83,6 +84,63 @@ public class PesquisaGeralTestes
     }
 
     [Fact]
+    public void grupos_e_campos_da_pagina_real_preservam_destinos_distintos_na_busca()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace local = "using:Pmvni.App";
+        var categorias = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "Paginas");
+        var lista = new List<OpcaoAjusteTela>();
+        foreach (var painel in categorias.Elements())
+        {
+            var opcoes = new OpcoesCategoriaAjustes(CategoriasAjustes.De((string?)painel.Attribute("Tag")), lista);
+            foreach (var e in painel.Descendants())
+            {
+                if (e.Ancestors().Any(p => p.Name.LocalName == "Expander")) continue;
+                var estilo = (string?)e.Attribute("Style");
+                if (e.Attribute("Text") is { } texto)
+                {
+                    if (estilo == $"{{StaticResource {OpcoesCategoriaAjustes.EstiloGrupo}}}") opcoes.Grupo(texto.Value, e);
+                    if (estilo == $"{{StaticResource {OpcoesCategoriaAjustes.EstiloTitulo}}}") opcoes.Linha(texto.Value, e);
+                }
+                var rotulo = e.Name.LocalName switch
+                {
+                    "CheckBox" => e.Attribute("Content"),
+                    "Button" when !e.AncestorsAndSelf().TakeWhile(p => p != painel).Any(p => (string?)p.Attribute("Visibility") == "Collapsed")
+                        => e.Attribute(local + "Dicas.Titulo") ?? e.Attribute("Content") ?? e.Attribute("AutomationProperties.Name"),
+                    _ => e.Attribute("Header"),
+                };
+                if (rotulo is not null) opcoes.Campo(rotulo.Value, (string?)e.Attribute("AutomationProperties.Name"), e);
+            }
+        }
+        var itens = PesquisaGeral.Ajustes(lista);
+        Assert.Equal("Ajustes › Geral › Aparência", Achados("tema", itens).First().Onde);
+        Assert.Equal("Ajustes › Legislação", Achados("leis anexadas", itens).First().Onde);
+        Assert.Equal("Ajustes › Legislação › Pesquisa no leitor", Achados("pesquisar em", itens).First().Onde);
+        Assert.Single(Achados("arquivos recentes", itens), i => i.Titulo == "Arquivos recentes");
+        foreach (var termo in new[] { "pasta prioritaria", "pasta alternativa" })
+        {
+            var pastas = Achados(termo, itens);
+            Assert.Contains(pastas, i => i.Onde.EndsWith("Base QGIS", StringComparison.Ordinal));
+            Assert.Contains(pastas, i => i.Onde.Contains("Alfresco", StringComparison.Ordinal));
+        }
+
+        XElement Alvo(string termo) => Assert.IsType<XElement>(Assert.IsType<OpcaoAjusteTela>(Achados(termo, itens).First().Dado).Alvo);
+        Assert.Equal("NivelPaginaCad", (string?)Alvo("esforco cad").Attribute(x + "Name"));
+        Assert.Equal("NivelPaginaPdf", (string?)Alvo("esforco pdf").Attribute(x + "Name"));
+        Assert.Equal("SalvarPreDefinicao", (string?)Alvo("salvar atual").Attribute(x + "Name"));
+        Assert.Equal("BotaoAtualizarTodosComponentes", (string?)Alvo("atualizar tudo").Attribute(x + "Name"));
+        Assert.Equal("BotaoVerificarQgis", (string?)Alvo("verificar qgis").Attribute(x + "Name"));
+        Assert.Equal("BotaoVerificarQgis", (string?)Alvo("verificar acesso qgis").Attribute(x + "Name"));
+        Assert.Equal("BotaoCriarCertificado", (string?)Alvo("criar certificado").Attribute(x + "Name"));
+        Assert.DoesNotContain(itens, i => i.Dado is OpcaoAjusteTela { Alvo: XElement e }
+            && (string?)e.Attribute(x + "Name") is "BotaoCancelarLegislacao" or "BotaoReiniciarAtualizacao");
+        Assert.Equal("CaixaProfissionalMatricula", (string?)Alvo("matricula").Attribute(x + "Name"));
+        Assert.Equal("ExibirNoCarimbo", (string?)Alvo("assinatura carimbo").Attribute(x + "Name"));
+        Assert.Equal("Expander", Alvo("perfil do libreoffice").Name.LocalName);
+    }
+
+    [Fact]
     public void funcoes_trazem_os_comandos_das_faixas_e_os_modulos()
     {
         var funcoes = PesquisaGeral.Funcoes();
@@ -95,6 +153,9 @@ public class PesquisaGeralTestes
             foreach (var c in Faixas.Comandos(Faixas.Para(m)).Where(c => c.Tipo != TipoComando.Menu))
                 Assert.Contains(c.Id, ids);
         Assert.DoesNotContain(ComandosApp.ArquivoRecentes, ids);
+        // A aba Arquivo do WhatsApp também oferece os dois comandos de Relatórios.
+        foreach (var id in new[] { ComandosApp.ArquivoAbrir, ComandosApp.ArquivoImportar })
+            Assert.Equal(Modulo.Relatorios, funcoes.Single(f => f.Dado as string == id).Modulo);
         // "Correção" do menu Novo despacho: o título mostra o caminho do menu.
         var correcao = funcoes.Single(f => (f.Dado as string) == ComandosApp.DespachosNovoCorrecao);
         Assert.Equal("Novo despacho › Correção", correcao.Titulo);
@@ -128,9 +189,11 @@ public class PesquisaGeralTestes
     public void modulo_acha_pelo_nome_e_por_sinonimo()
     {
         var itens = PesquisaGeral.Funcoes();
-        var leg = Achados("legislacao", itens)[0];
+        var resultados = Achados("legislacao", Catalogo());
+        var leg = resultados[0];
         Assert.Equal(TipoResultadoGeral.Modulo, leg.Tipo);
         Assert.Equal(Modulo.Legislacao, leg.Modulo);
+        Assert.Contains(resultados, i => i.Dado is OpcaoAjusteTela { Categoria: CategoriasAjustes.Legislacao });
         Assert.Contains(Achados("configurações", itens), i => i.Tipo == TipoResultadoGeral.Modulo && i.Modulo == Modulo.Ajustes);
     }
 
@@ -166,6 +229,26 @@ public class PesquisaGeralTestes
         Assert.Equal(itens[1].Chave, correcao[0].Chave);
         // Os dois ficam no grupo Arquivos.
         Assert.Equal(["Arquivos"], PesquisaGeral.Pesquisar("15004", itens).Select(g => g.Nome));
+    }
+
+    [Fact]
+    public void varredura_respeita_limite_na_raiz_e_ignora_temporarios_em_despachos()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pesquisa-geral");
+        var processo = new Processo(pasta.Caminho, "um processo", 123, 2026, "TESTE");
+        foreach (var arquivo in new[] { "um.pdf", "dois.doc", "tres.dwg", "~$quatro.docx" })
+            File.WriteAllText(Path.Combine(pasta, arquivo), "");
+        var etapa = Directory.CreateDirectory(Path.Combine(pasta, "DESPACHO 01"));
+        File.WriteAllText(Path.Combine(etapa.FullName, "~$rascunho.docx"), "");
+        File.WriteAllText(Path.Combine(etapa.FullName, "original.docx"), "");
+        var arquivos = PesquisaGeral.ArquivosDosProcessos([processo]);
+        Assert.Equal(4, arquivos.Count);
+        Assert.Contains(arquivos, a => Path.GetFileName(a.Caminho) == "original.docx");
+        Assert.DoesNotContain(arquivos, a => Path.GetFileName(a.Caminho).StartsWith("~$"));
+        Assert.Single(PesquisaGeral.ArquivosDosProcessos([processo], limite: 1));
+        Assert.Empty(PesquisaGeral.ArquivosDosProcessos([processo], limite: 0));
+        Assert.Throws<OperationCanceledException>(() =>
+            PesquisaGeral.ArquivosDosProcessos([processo], new CancellationToken(canceled: true)));
     }
 
     [Fact]

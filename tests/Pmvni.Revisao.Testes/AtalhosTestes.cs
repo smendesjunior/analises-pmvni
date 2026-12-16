@@ -24,6 +24,38 @@ public class AtalhosTestes
             .ToHashSet(StringComparer.Ordinal);
 
     [Fact]
+    public void cabecalho_e_mensagens_das_folhas_so_valem_enquanto_elas_estao_na_tela()
+    {
+        foreach (var modulo in Faixas.Disponiveis)
+        {
+            Assert.Equal(modulo == Modulo.Relatorios, ComandosApp.NaTelaDasFolhas(modulo, novoRelatorioAberto: false));
+            Assert.False(ComandosApp.NaTelaDasFolhas(modulo, novoRelatorioAberto: true));
+        }
+    }
+
+    [Fact]
+    public void formulario_e_monitor_nao_tomam_teclas_dos_campos_nem_atuam_sobre_o_arquivo_oculto()
+    {
+        var mapa = Atalhos.MapaDe(Modulo.Relatorios, novoRelatorioAberto: true);
+        Assert.Equal(6, mapa.Count);
+        Assert.Equal(ComandosApp.PesquisaFocar, Atalhos.Comando("Ctrl+K", Modulo.Relatorios, true));
+        foreach (var tecla in new[] { "Ctrl+F", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5" })
+            Assert.Equal(Atalhos.Comando(tecla), mapa[tecla]);
+        foreach (var tecla in new[] { "Ctrl+S", "Ctrl+Shift+S", "Ctrl+P", "Ctrl+E", "Ctrl+I", "Ctrl+O", "Delete", "Ctrl+Z", "F2", "F6" })
+        {
+            Assert.Null(Atalhos.Comando(tecla, Modulo.Relatorios, true));
+            Assert.NotNull(Atalhos.Comando(tecla, Modulo.Relatorios, false));
+        }
+        foreach (var modulo in Faixas.Disponiveis.Where(m => m != Modulo.Relatorios))
+            Assert.Same(Atalhos.MapaDe(modulo), Atalhos.MapaDe(modulo, novoRelatorioAberto: true));
+        foreach (var id in new[] { ComandosApp.ArquivoSalvar, ComandosApp.ArquivoSalvarComo, ComandosApp.ArquivoDescartar,
+            ComandosApp.ArquivoExportarPdf, ComandosApp.ArquivoFechar, ComandosApp.EditarDesfazer, ComandosApp.InicioExcluirRestaurar })
+            Assert.True(ComandosApp.RequerFolhasVisiveis(id), id);
+        foreach (var id in new[] { ComandosApp.ArquivoAbrir, ComandosApp.ArquivoImportar, ComandosApp.ArquivoRecentes, ComandosApp.RelatoriosNovo })
+            Assert.False(ComandosApp.RequerFolhasVisiveis(id), id);
+    }
+
+    [Fact]
     public void atalhos_sao_as_22_teclas_da_ponte()
     {
         var ponte = TeclasDaPonte();
@@ -52,7 +84,7 @@ public class AtalhosTestes
     public void relatorios_abre_em_pagina_inicial()
     {
         var f = Faixas.Para(Modulo.Relatorios);
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Revisão", "Figuras", "Exibir", "Ajuda" }, f.Abas.Select(a => a.Nome));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Revisão", "Figuras", "Exibir", "Ajuda" }, f.Abas.Select(a => a.Nome));
         Assert.Equal("Página Inicial", f.Abas[f.AbaPadrao].Nome);
         Assert.Equal("Página Inicial", f.Abas[Faixas.IndiceDaAba(f, "aba que não existe mais")].Nome);
     }
@@ -90,6 +122,72 @@ public class AtalhosTestes
         Assert.Null(Atalhos.Comando("Ctrl+C", Modulo.Relatorios));
         Assert.Null(Atalhos.Comando("Delete", Modulo.Legislacao));
         Assert.Equal(ComandosApp.PesquisaFocar, Atalhos.Comando("Ctrl+F", Modulo.Despachos));
+    }
+
+    [Fact]
+    public void atalhos_da_janela_e_dicas_correspondem_ao_modulo_visivel()
+    {
+        var conhecidos = IdsConhecidos();
+        var registradas = Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys).Union(Atalhos.MapaDe(Modulo.Cad).Keys).ToHashSet();
+        foreach (var modulo in Faixas.Disponiveis)
+        {
+            var mapa = Atalhos.MapaDe(modulo);
+            Assert.Equal(ComandosApp.PesquisaFocar, Atalhos.Comando("Ctrl+K", modulo));
+            Assert.Equal(ComandosApp.PesquisaFocar, Atalhos.Comando("Ctrl+F", modulo));
+            foreach (var (tecla, id) in mapa)
+            {
+                Assert.Contains(tecla, registradas);
+                Assert.Contains(id, conhecidos);
+                Assert.Equal(tecla, Atalhos.Tecla(id, modulo));
+                Assert.True(modulo == Modulo.Relatorios || !ComandosApp.SoNoModuloRelatorios(id), $"{modulo} capturou {tecla} para {id}");
+            }
+            foreach (var id in conhecidos)
+                if (Atalhos.Tecla(id, modulo) is { } tecla)
+                    Assert.Equal(id, Atalhos.Comando(tecla, modulo));
+            if (!ComandosImpressao.Modulos.Contains(modulo) && modulo != Modulo.Imoveis)
+                Assert.Null(Atalhos.Comando("Ctrl+P", modulo));
+        }
+    }
+
+    [Theory]
+    [InlineData(TipoLinhaDetalhe.Relatorio, ComandosApp.ProcessosAbrirRelatorio)]
+    [InlineData(TipoLinhaDetalhe.Analise, ComandosApp.ProcessosAbrirRelatorio)]
+    [InlineData(TipoLinhaDetalhe.Arquivo, ComandosApp.ProcessosAbrirArquivo)]
+    [InlineData(TipoLinhaDetalhe.ArquivoDeDespacho, ComandosApp.ProcessosAbrirArquivo)]
+    public void processos_ctrl_o_segue_a_entrada_como_o_duplo_clique(TipoLinhaDetalhe tipo, string esperado)
+    {
+        Assert.Equal(esperado, Atalhos.AbrirEntrada(tipo));
+        Assert.Equal(esperado, Atalhos.Comando("Ctrl+O", Modulo.Processos, entrada: tipo));
+        Assert.Equal(esperado, Atalhos.MapaDe(Modulo.Processos, novoRelatorioAberto: true, entrada: tipo)["Ctrl+O"]);
+        Assert.Equal("Ctrl+O", DicasComandos.Atalho(esperado, Modulo.Processos));
+        Assert.Equal(ComandosApp.ProcessosImportarAnalise, Atalhos.Comando("Ctrl+I", Modulo.Processos, entrada: tipo));
+        Assert.Equal(ComandosApp.ArquivoAbrir, Atalhos.Comando("Ctrl+O", Modulo.Relatorios, entrada: tipo));
+    }
+
+    [Fact]
+    public void encaixe_e_ortogonal_do_cad_nao_interferem_na_busca_de_leis()
+    {
+        Assert.Equal(ComandosApp.CadEditarEncaixe, Atalhos.Comando("F3", Modulo.Cad));
+        Assert.Equal(ComandosApp.CadEditarOrtogonal, Atalhos.Comando("F8", Modulo.Cad));
+        Assert.Equal(ComandosApp.LegislacaoOcorrenciaProxima, Atalhos.Comando("F3", Modulo.Legislacao));
+        Assert.Equal(ComandosApp.LegislacaoOcorrenciaAnterior, Atalhos.Comando("Shift+F3", Modulo.Legislacao));
+        Assert.Null(Atalhos.Comando("Shift+F3", Modulo.Cad));
+        foreach (var modulo in Faixas.Disponiveis.Where(m => m != Modulo.Cad))
+            Assert.Null(Atalhos.Comando("F8", modulo));
+    }
+
+    [Fact]
+    public void pdf_e_cad_so_abrem_os_proprios_documentos()
+    {
+        foreach (var (modulo, abrir) in new[] { (Modulo.Pdf, ComandosApp.PdfAbrir), (Modulo.Cad, ComandosApp.CadAbrir) })
+        {
+            Assert.Equal(abrir, Atalhos.Comando("Ctrl+O", modulo));
+            Assert.Null(Atalhos.Tecla(ComandosApp.ArquivoAbrir, modulo));
+            Assert.Null(Atalhos.Tecla(ComandosApp.ArquivoSalvar, modulo));
+        }
+        Assert.Null(Atalhos.Comando("Delete", Modulo.Pdf));
+        Assert.Equal(ComandosApp.CadEditarExcluir, Atalhos.Comando("Delete", Modulo.Cad));
+        Assert.Equal(ComandosApp.CadSalvar, Atalhos.Comando("Ctrl+Shift+S", Modulo.Cad));
     }
 
     [Fact]

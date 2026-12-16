@@ -24,8 +24,6 @@ public static class Conferencia
         ("indices.declaracoes", "rotulo valor fonte"),
         ("indices.sem_calculo", "motivo evidencia"),
         ("indices.pendencias_quadro", "rotulo fonte motivo"),
-        ("diagrama", "nota"),
-        ("diagrama.chamadas", "titulo texto"),
         ("iluminacao", "fonte"),
         ("iluminacao.ambientes", "nome"),
         ("iluminacao.ambientes.vaos", "codigo tipo"),
@@ -125,11 +123,6 @@ public static class Conferencia
                 string.IsNullOrWhiteSpace(Dados.Obter(dado, "motivo") as string) ||
                 string.IsNullOrWhiteSpace(Dados.Obter(dado, "evidencia") as string)))
             erros.Add("Índices sem cálculo: informe motivo e evidência da peça examinada.");
-        // Pacotes antigos não exigiam diagrama. Podem ser reabertos e reexportados na revisão original.
-        var revisao = Dados.Txt(Dados.Obter(d, "revisao_modelo_relatorio"));
-        if (!rascunho && linhas.Count > 0 && (!int.TryParse(revisao, out var numero) || numero >= 12)
-            && !PythonTexto.Verdadeiro(Dados.Obter(SeVerdadeiro(Dados.Obter(d, "diagrama")), "chamadas")))
-            erros.Add("Tabela de índices sem diagrama de conferência.");
         foreach (var l in linhas)
         {
             var sit = Dados.Obter(l, "situacao");
@@ -155,8 +148,7 @@ public static class Conferencia
             if (!EmSet(sit, Situacoes.SitIndice))
                 erros.Add("Ambiente \"" + Dados.Txt(Dados.Obter(a, "nome")) + "\": situação inválida " + PythonTexto.Repr(sit));
             foreach (var vao in Dados.Lista(Dados.Obter(a, "vaos", new List<object?>())))
-                if (string.IsNullOrWhiteSpace(Dados.Txt(Dados.Obter(vao, "area", "")))
-                    && string.IsNullOrWhiteSpace(Dados.Txt(Dados.Obter(vao, "sem_area", ""))))
+                if (!TextoPreenchido(Dados.Obter(vao, "area")) && !TextoPreenchido(Dados.Obter(vao, "sem_area")))
                     erros.Add("Ambiente \"" + Dados.Txt(Dados.Obter(a, "nome")) + "\": abertura sem área e sem justificativa.");
         }
 
@@ -210,7 +202,7 @@ public static class Conferencia
                 erros.Add("Localização: mapa não encontrado (" + Dados.Txt(Dados.Obter(loc, "imagem")) + ")");
             if (Dados.Len(Dados.Obter(loc, "dados", new List<object?>())) < 3)
                 erros.Add("Localização: a ficha precisa de ao menos 3 dados (inscrição, lote, ruas…)");
-            if (sit is string ss && ss == "A_CONFIRMAR" && Dados.Txt(Dados.Obter(loc, "texto", "")).Trim().Length == 0)
+            if (sit is "A_CONFIRMAR" && !TextoPreenchido(Dados.Obter(loc, "texto")))
                 erros.Add("Localização a confirmar: explique em \"texto\" o que falta");
         }
 
@@ -220,7 +212,8 @@ public static class Conferencia
             var pendencias = Dados.Obter(SeVerdadeiro(Dados.Obter(d, "historico_reanalise")), "pendencias") as List<object?>;
             if (pontos is "sem pendências" or "sem pendências registradas" or "nenhuma pendência" &&
                 (Dados.Lista(Dados.Obter(d, "itens", new List<object?>())).Any(Pendente) || linhas.Any(Pendente) || ambientes.Any(Pendente)
-                 || Tem(Dados.Obter(d, "indices"), "sem_calculo") || Dados.Obter(SeVerdadeiro(loc), "situacao") is "A_CONFIRMAR"
+                 || Tem(Dados.Obter(d, "indices"), "sem_calculo") || (ambientes.Count == 0 && temLacunaIluminacao)
+                 || Dados.Obter(SeVerdadeiro(loc), "situacao") is "A_CONFIRMAR"
                  || pendencias?.Any(p => Dados.Obter(p, "situacao") is not ("SANADA" or "ATENDIDA" or "RESOLVIDA")) == true))
                 erros.Add("Capa: a declaração de ausência de pendências contradiz os itens ou quadros.");
             (string Caminho, string Campos)[] opcionais =
@@ -240,11 +233,18 @@ public static class Conferencia
                     {
                         objeto.TryGetValue(campo, out var valor);
                         if (local.Length == 0 && campo == "conclusao" && !PythonTexto.Verdadeiro(valor)) continue;
+                        // O modelo lê q.apoio mesmo quando o editor limpa a linha. A chave continua sendo de texto.
+                        if (caminho == "capa.quadros" && campo == "apoio" && valor is string apoio && string.IsNullOrWhiteSpace(apoio)) continue;
                         if (!TextoPreenchido(valor))
                             erros.Add("Campo de publicação sem conteúdo: " + (local.Length == 0 ? campo : local + "." + campo));
                     }
             var pend = new SortedSet<string>(Comparer<string>.Create(Dados.ComparaPontosDeCodigo));
-            foreach (var s in Textos(d)) foreach (var m in Colchetes(s)) pend.Add(m);
+            // O registro interno contém referências da auditoria, como [[OF-ART]], que não vão para o relatório.
+            foreach (var (campo, valor) in d)
+            {
+                if (campo == "_conferencia_chatgpt") continue;
+                foreach (var s in Textos(valor)) foreach (var m in Colchetes(s)) pend.Add(m);
+            }
             if (pend.Count > 0)
                 erros.Add("Campos ainda não preenchidos (texto entre colchetes): " + string.Join("; ", pend.Take(12)) + (pend.Count > 12 ? " …" : ""));
         }

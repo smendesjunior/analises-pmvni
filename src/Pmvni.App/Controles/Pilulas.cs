@@ -48,7 +48,7 @@ public static class Pilulas
         if (b.Icon is FontIcon icone)
         {
             var glifo = icone.Glyph;
-            void Indicar() => icone.Glyph = b.IsChecked == true ? Glifos.Marca : glifo;
+            void Indicar() => Movimento.TrocarGlifo(icone, b.IsChecked == true ? Glifos.Marca : glifo);
             b.Checked += (_, _) => Indicar();
             b.Unchecked += (_, _) => Indicar();
             Indicar();

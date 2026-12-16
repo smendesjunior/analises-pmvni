@@ -19,31 +19,41 @@ public sealed partial class MainWindow
         AtualizarRecentes();
     }
 
+    static bool RetomadaSalva(AnaliseHistorica item, IEnumerable<ExecucaoClaudePendente> pendentes) =>
+        item.Situacao == "em_andamento" && pendentes.Any(x => MesmoRegistro(x.Registro, item.Registro)
+            && MesmoRegistro(x.Processo, item.Processo.Pasta));
+
+    static string IdentificacaoDescarte(AnaliseHistorica item) =>
+        item.Situacao == "em_andamento" ? (item with { Situacao = "interrompida" }).Identificacao : item.Identificacao;
+
     async Task EscolherDescarteAsync()
     {
         await CarregarHistoricoAsync();
-        bool Pendente(AnaliseHistorica h) => h.Situacao is not ("concluida" or "descartada" or "para_revisao")
-            && OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro)
-            && !sessaoNR.Execucoes.Any(e => !e.Fim.IsCompleted && MesmoRegistro(e.Registro.Pasta, h.Registro));
-        var itens = historicoAnalises.Where(Pendente).ToList();
+        var historico = historicoAnalises;
+        var pendentes = ajustes.ExecucoesChatGpt.ToArray();
+        var itens = await Task.Run(() => historico.Where(h => h.PodeDescartar(RetomadaSalva(h, pendentes))).ToList());
+        if (fechada) return;
+        itens.RemoveAll(h => sessaoNR.EmAndamento(h.Processo.Pasta));
         if (itens.Count == 0)
         {
-            MostrarMensagem(InfoBarSeverity.Informational, "Descartar pendência", "Nenhuma análise parada para descartar.");
+            MostrarMensagem(InfoBarSeverity.Informational, "Descartar análise", "Nenhuma análise interrompida disponível para descarte.");
             return;
         }
-        var escolha = await Perguntas.Atual.EscolherNaListaAsync("Descartar pendência", "Escolha a análise que deseja retirar da retomada.",
-            itens.Select(h => h.Identificacao).ToArray(), 0, "Descartar");
-        if (escolha is not int i || i < 0 || i >= itens.Count) return;
-        // Fora da thread da janela, como em AbrirHistoricoAsync: a pasta de processos pode estar na rede.
-        var (processo, registro) = (itens[i].Processo, itens[i].Registro);
-        var item = await Task.Run(() => AnaliseHistorica.Ler(processo, registro));
-        if (item is not null && Pendente(item)) DescartarAnalisePendente(item.Processo, item.Registro);
+        var alvo = itens[0];
+        if (itens.Count > 1)
+        {
+            var escolha = await Perguntas.Atual.EscolherNaListaAsync("Descartar análise interrompida",
+                "Escolha a análise que deseja retirar da lista de retomada.", itens.Select(IdentificacaoDescarte).ToArray(), -1, "Continuar");
+            if (escolha is not int i || i < 0 || i >= itens.Count) return;
+            alvo = itens[i];
+        }
+        await ConfirmarDescarteAsync(alvo);
     }
 
     async Task EscolherHistoricoPendenteAsync()
     {
         await CarregarHistoricoAsync();
-        var itens = historicoAnalises.Where(h => h.Situacao is not ("concluida" or "descartada") &&
+        var itens = historicoAnalises.Where(h => h.Situacao is not ("concluida" or "para_revisao" or "descartada") &&
             OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro)).ToList();
         if (itens.Count == 0)
         {
@@ -76,7 +86,10 @@ public sealed partial class MainWindow
         var conferencia = await Task.Run(() => ConferenciaNumerica.Ler(item.Processo.Pasta, provedor, item.Registro));
         if (item.Situacao is "concluida" or "para_revisao")
         {
-            if (item.Pacote is { } pacote) await NaFilaAsync(async () => { await AbrirPacoteAsync(pacote); });
+            if (item.Pacote is { } pacote)
+            {
+                if (!await NaFilaAsync(() => AbrirPacoteAsync(pacote))) return;
+            }
             else if (item.Documento is { } doc)
             {
                 if (!await ImportarPendenteAsync(new(provedor, item.Processo, item.Registro, doc, item.Pdf, item.Situacao == "para_revisao"))) return;
@@ -100,12 +113,7 @@ public sealed partial class MainWindow
         if (conferencia is not null) MostrarConferenciaDoHistorico(conferencia, item.Processo.Pasta, item.Registro);
         var (escolha, _) = await PerguntarRetomadaAsync(item.Processo, item.Registro, provedor, item.Situacao.Replace('_', ' '));
         if (escolha is null) return;
-        if (escolha == Provedor.ChatGpt && provedor == Provedor.ChatGpt)
-        {
-            continuarChatGpt = new(item.Processo, item.Registro);
-            await ContinuarAnaliseAsync();
-        }
-        else await ContinuarComOutraIaAsync(escolha.Value, item.Processo, item.Registro);
+        await ContinuarComOutraIaAsync(escolha.Value, item.Processo, item.Registro);
     }
 
     async void ExibirEvidenciaDaParcela(string origem, string registro, ConferenciaNumerica.Evidencia evidencia, bool recorte)
@@ -124,7 +132,7 @@ public sealed partial class MainWindow
                 using var pagina = pdf.GetPage((uint)evidencia.Pagina - 1);
                 using var pixels = new Windows.Storage.Streams.InMemoryRandomAccessStream();
                 var escala = 2300 / Math.Max(1, Math.Max(pagina.Size.Width, pagina.Size.Height));
-                await pagina.RenderToStreamAsync(pixels, new Windows.Data.Pdf.PdfPageRenderOptions
+                await pagina.RenderizarNoEditorAsync(pixels, new Windows.Data.Pdf.PdfPageRenderOptions
                 {
                     DestinationWidth = (uint)Math.Max(1, Math.Round(pagina.Size.Width * escala)),
                     DestinationHeight = (uint)Math.Max(1, Math.Round(pagina.Size.Height * escala))

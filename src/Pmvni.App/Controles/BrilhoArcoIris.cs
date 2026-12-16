@@ -23,9 +23,6 @@ public static class Trabalhando
 {
     static readonly ConditionalWeakTable<FrameworkElement, BrilhoArcoIris> brilhos = new();
 
-    /// <summary>O brilho do elemento, se já existe (autoteste).</summary>
-    internal static BrilhoArcoIris? BrilhoDe(FrameworkElement e) => brilhos.TryGetValue(e, out var b) ? b : null;
-
     /// <summary>Liga ou desliga o brilho no contorno do elemento.</summary>
     public static void Definir(FrameworkElement elemento, bool ativo, float canto = 8f, double? progresso = null)
     {
@@ -178,12 +175,6 @@ sealed class BrilhoArcoIris
 
     internal double? Progresso { get; set; }
     public bool Ativo { get => ativo; set { ativo = value; Atualizar(false); } }
-
-    // Estado para o autoteste (1.0.0).
-    internal bool Rodando => rodando;
-    internal bool ContornoVisivel => raiz.IsVisible;
-    internal bool HaloVisivel => raizHalo.IsVisible;
-    internal bool TemCamadaDoHalo => hospedeHalo is not null;
 
     public BrilhoArcoIris(FrameworkElement elemento, float canto)
     {
@@ -502,13 +493,10 @@ static class RelogioQuadros
     {
         pausado = pausa;
         if (pausa) temporizador?.Stop();
-        else if (Quantos > 0) temporizador?.Start();
+        else if (quadros?.Count > 0) temporizador?.Start();
     }
 
     public static double Agora => Tempo.Elapsed.TotalSeconds;
-    /// <summary>Quantas animações estão no relógio desta thread (autoteste: ocioso = 0) e se o temporizador está rodando.</summary>
-    internal static int Quantos => quadros?.Count ?? 0;
-    internal static bool Rodando => temporizador?.IsRunning == true;
     public static double Fase(double t, double s) => s <= 0 ? 0 : t / s - Math.Floor(t / s);
 
     public static void Adicionar(Action<double> q)

@@ -127,7 +127,7 @@ public sealed class AcervoLegislacao
     /// <summary>Verifica o original (tamanho antes de ler, assinatura, sha256, repetido) e o copia para <c>.entrada</c> numa só
     /// leitura. Recusa com <see cref="AnexoRecusadoException"/> (mensagem já pronta); catálogo de versão mais nova ⇒
     /// <see cref="InvalidOperationException"/>. Com <paramref name="substituiId"/>, vale para "Substituir arquivo…": o mesmo
-    /// arquivo já anexado naquela linha é <see cref="MensagensAnexo.Igual"/>.</summary>
+    /// arquivo já anexado naquela linha é <see cref="MensagensAnexo.Igual"/>, exceto para restaurar uma cópia ausente.</summary>
     public Entrada Preparar(string caminhoOriginal, string? substituiId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(caminhoOriginal);
@@ -187,7 +187,11 @@ public sealed class AcervoLegislacao
                     var c = Carregar();
                     var igual = c.Anexos.FirstOrDefault(a => a.Sha256 == sha);
                     if (igual is null) return 0;
-                    if (substituiId is not null && igual.Id == substituiId) throw new AnexoRecusadoException(MensagensAnexo.Igual);
+                    if (igual.Id == substituiId)
+                    {
+                        if (!File.Exists(CaminhoCopia(sha))) return 0;
+                        throw new AnexoRecusadoException(MensagensAnexo.Igual);
+                    }
                     throw new AnexoRecusadoException(MensagensAnexo.Repetido(nome, igual.Titulo), repetido: true);
                 });
                 return new Entrada(destino, sha, total, nome, Esferas.Sugerir(caminhoOriginal), substituiId);
@@ -248,6 +252,12 @@ public sealed class AcervoLegislacao
             var igual = c.Anexos.FirstOrDefault(a => a.Sha256 == e.Sha256);
             if (igual is not null)
             {
+                // Confere de novo sob a trava. Outra janela pode ter restaurado a cópia durante a extração.
+                if (igual.Id == id && !File.Exists(CaminhoCopia(e.Sha256)))
+                {
+                    PublicarArquivos(e, r);
+                    return atual; // mesmos bytes, sem trocar a versão nem apagar os arquivos deste SHA
+                }
                 ApagarEntrada(e);
                 throw new AnexoRecusadoException(igual.Id == id ? MensagensAnexo.Igual : MensagensAnexo.Repetido(e.NomeOriginal, igual.Titulo));
             }
@@ -257,7 +267,7 @@ public sealed class AcervoLegislacao
                 PaginasSemTexto = r.PaginasSemTexto, SubstituidoEm = Agora(),
             };
             var (criouCopia, criouIndice) = PublicarArquivos(e, r);
-            try { Salvar(c.Anexos.Select(a => a.Id == id ? novo : a)); }
+            try { SalvarComExclusao(c.Anexos.Select(a => a.Id == id ? novo : a), atual.Sha256); }
             catch
             {
                 if (criouCopia) ApagarSilencioso(CaminhoCopia(e.Sha256));
@@ -279,18 +289,61 @@ public sealed class AcervoLegislacao
 
     // ---- Edição ----
 
-    public void Renomear(string id, string titulo)
+    // PDFs determinísticos do roteiro de legislação (tests/corpus/legislacao). A lei municipal teve duas
+    // versões. Não usar título, nome de arquivo, esfera, ano ou ID, que podem pertencer a uma norma real.
+    internal static bool ExemploDeTeste(string sha) => sha is
+        "df08aeabfbe1f4f55a2593f0fb6cddda5ebbce064a9f36db1728ff9495762324" or
+        "30fd336da33ab79ad4b07d2d8e3c4ea1c0934486bc7239ac28350c976c206d14" or
+        "6b39d6b6e2c6289ebff50c27ec03129cf09339f733cb34c2183ddde11ae24ae0" or
+        "9a5e6363ae74c86d7569e82d92e16cfe8ad0b6543c3a460935fd76d49a6f0c58" or
+        "a48d1528d19e930eda0b7e6d7c88129e1eaf8924dca976dc0813af3380cfffb2";
+
+    /// <summary>Retira em uma única gravação os exemplos que ficaram nos perfis antigos.
+    /// A cópia, se presente, precisa conferir com o SHA do catálogo. Não toca nos originais.</summary>
+    public int RemoverExemplosDeTeste() => ComTrava(() =>
+    {
+        var c = Carregar();
+        if (c.SomenteLeitura) return 0;
+        var exemplos = c.Anexos.Where(a => ExemploDeTeste(a.Sha256) && CopiaConfere(a.Sha256)).ToArray();
+        if (exemplos.Length == 0) return 0;
+        var shas = exemplos.Select(a => a.Sha256).Distinct().ToArray();
+        SalvarComExclusao(c.Anexos.Where(a => !shas.Contains(a.Sha256)), shas);
+        foreach (var a in exemplos)
+        {
+            if (!IdSeguro.IsMatch(a.Id)) continue;
+            ApagarSilencioso(CaminhoResumos(a.Id));
+            ApagarSilencioso(Path.Combine(Pasta, "indices-kit", a.Id + ".json"));
+        }
+        foreach (var sha in shas)
+            if (!ApagarArquivosDe(sha)) Avisar(MensagensAnexo.CopiaEmUso);
+        return exemplos.Length;
+
+        bool CopiaConfere(string sha)
+        {
+            try
+            {
+                using var arquivo = File.OpenRead(CaminhoCopia(sha));
+                return Convert.ToHexStringLower(SHA256.HashData(arquivo)) == sha;
+            }
+            catch (FileNotFoundException) { return true; } // sobrou só a linha de teste do catálogo
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+    });
+
+    public Anexo Renomear(string id, string titulo)
     {
         var t = (titulo ?? "").Trim();
         if (t.Length == 0) throw new ArgumentException(MensagensAnexo.TituloVazio);
         if (t.Length > MaximoTitulo) throw new ArgumentException(MensagensAnexo.TituloLongo);
-        ComTrava(() =>
+        return ComTrava(() =>
         {
             var c = Carregar();
             ExigirEscrita(c);
             var a = Achar(c, id);
-            if (a.Titulo != t) Salvar(c.Anexos.Select(x => x.Id == id ? x with { Titulo = t } : x));
-            return 0;
+            if (a.Titulo == t) return a;
+            var novo = a with { Titulo = t };
+            Salvar(c.Anexos.Select(x => x.Id == id ? novo : x));
+            return novo;
         });
     }
 
@@ -313,7 +366,7 @@ public sealed class AcervoLegislacao
         ExigirEscrita(c);
         var a = c.Anexos.FirstOrDefault(x => x.Id == id);
         if (a is null) return null;
-        Salvar(c.Anexos.Where(x => x.Id != id));
+        SalvarComExclusao(c.Anexos.Where(x => x.Id != id), a.Sha256);
         ApagarSilencioso(CaminhoResumos(a.Id));
         return ApagarArquivosDe(a.Sha256) ? null : MensagensAnexo.CopiaEmUso;
     });
@@ -322,18 +375,22 @@ public sealed class AcervoLegislacao
 
     /// <summary>Grava o índice de texto do anexo (a pedido do reindexar em segundo plano) e, se a extração trouxe páginas
     /// diferentes das do catálogo (PDF recuperado, por exemplo), as acerta no catálogo.</summary>
-    public void GravarIndice(string id, ResultadoExtracao r)
+    public void GravarIndice(string id, ResultadoExtracao r) => GravarIndice(id, r, null);
+
+    /// <summary>Na reindexação, só aceita o texto se o anexo ainda apontar para o PDF lido pelo extrator.</summary>
+    public bool GravarIndice(string id, ResultadoExtracao r, string? shaEsperado)
     {
         ArgumentNullException.ThrowIfNull(r);
-        ComTrava(() =>
+        return ComTrava(() =>
         {
             var c = Carregar();
             ExigirEscrita(c);
             var a = Achar(c, id);
+            if (shaEsperado is not null && a.Sha256 != shaEsperado) return false;
             EscreverIndice(a.Sha256, r);
             if (a.Paginas != r.Paginas || !a.PaginasSemTexto.SequenceEqual(r.PaginasSemTexto))
                 Salvar(c.Anexos.Select(x => x.Id == id ? x with { Paginas = r.Paginas, PaginasSemTexto = r.PaginasSemTexto } : x));
-            return 0;
+            return true;
         });
     }
 
@@ -347,7 +404,7 @@ public sealed class AcervoLegislacao
     string CaminhoResumos(string id) => Path.Combine(Pasta, (IdSeguro.IsMatch(id) ? id : "invalido") + ".resumos.json");
 
     /// <summary>As figuras guardadas da lei (as da cópia atual do PDF); null se ainda não foram lidas (ou o arquivo não vale) — quem
-    /// chama pede ao extrator e grava com <see cref="GravarFiguras"/>. O PDF nunca muda: as figuras são recortes guardados à parte.</summary>
+    /// chama pede ao extrator e grava com <c>GravarFiguras</c>. O PDF nunca muda: as figuras são recortes guardados à parte.</summary>
     public IReadOnlyList<FiguraPdf>? Figuras(string id) => ComTrava(() =>
     {
         var a = Carregar().Anexos.FirstOrDefault(x => x.Id == id);
@@ -355,15 +412,18 @@ public sealed class AcervoLegislacao
     });
 
     /// <summary>Guarda as figuras lidas do PDF da lei em <c>&lt;sha&gt;.figuras.json.gz</c> (gravação atômica). Lei inexistente: nada.</summary>
-    public void GravarFiguras(string id, IReadOnlyList<FiguraPdf> figuras)
+    public void GravarFiguras(string id, IReadOnlyList<FiguraPdf> figuras) => GravarFiguras(id, figuras, null);
+
+    /// <summary>Descarta os recortes se a lei tiver sido removida ou substituída durante a extração.</summary>
+    public bool GravarFiguras(string id, IReadOnlyList<FiguraPdf> figuras, string? shaEsperado)
     {
         ArgumentNullException.ThrowIfNull(figuras);
-        ComTrava(() =>
+        return ComTrava(() =>
         {
             var c = Carregar();
             ExigirEscrita(c);
             var a = c.Anexos.FirstOrDefault(x => x.Id == id);
-            if (a is null) return 0;
+            if (a is null || (shaEsperado is not null && a.Sha256 != shaEsperado)) return false;
             var lista = new JsonArray();
             foreach (var f in figuras)
                 lista.Add(new JsonObject
@@ -373,7 +433,7 @@ public sealed class AcervoLegislacao
                 });
             var raiz = new JsonObject { ["versao_figuras"] = VersaoFiguras, ["sha256"] = a.Sha256, ["leitor"] = Leitor, ["figuras"] = lista };
             GravarAtomico(CaminhoFiguras(a.Sha256), new UTF8Encoding(false).GetBytes(raiz.ToJsonString(OpcoesIndice)), gzip: true);
-            return 0;
+            return true;
         });
     }
 
@@ -660,16 +720,43 @@ public sealed class AcervoLegislacao
 
     string MarcaDeExclusao(string sha) => Path.Combine(Pasta, sha + ".excluir");
 
+    // Sem a marca, uma cópia presa voltaria como "PDF recuperado" na carga seguinte.
+    // Se o app parar antes da troca, a linha ainda existe e a carga descarta apenas a marca.
+    void SalvarComExclusao(IEnumerable<Anexo> anexos, params string[] shas)
+    {
+        var criadas = new List<string>();
+        try
+        {
+            foreach (var sha in shas)
+            {
+                var marca = ArquivoGerado.Caminho(MarcaDeExclusao(sha));
+                FileStream arquivo;
+                try { arquivo = new FileStream(marca, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    throw new InvalidOperationException("Não foi possível registrar a remoção da cópia no acervo. A lei foi mantida. Tente de novo em instantes.", e);
+                }
+                criadas.Add(marca);
+                using (arquivo) arquivo.Flush(flushToDisk: true);
+            }
+            Salvar(anexos);
+        }
+        catch
+        {
+            foreach (var marca in criadas) ApagarSilencioso(marca);
+            throw;
+        }
+    }
+
     /// <summary>Apaga a cópia e o índice do sha (o catálogo já foi gravado). Se algum não puder ser apagado (preso por outro
     /// programa), deixa a marca <c>&lt;sha&gt;.excluir</c> para a próxima carga terminar o serviço, e devolve false.</summary>
     bool ApagarArquivosDe(string sha)
     {
         validadeIndices.Remove(sha);
         ApagarSilencioso(CaminhoFiguras(sha)); // as figuras da leitura padronizada saem junto (refazê-las é só reabrir a lei)
-        if (ApagarComTentativas(CaminhoCopia(sha), 4) & ApagarComTentativas(CaminhoIndice(sha), 4)) return true;
-        try { File.WriteAllBytes(ArquivoGerado.Caminho(MarcaDeExclusao(sha)), []); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* sem a marca, só resta o aviso */ }
-        return false;
+        var apagados = ApagarComTentativas(CaminhoCopia(sha), 4) & ApagarComTentativas(CaminhoIndice(sha), 4);
+        if (apagados) ApagarSilencioso(MarcaDeExclusao(sha));
+        return apagados;
     }
 
     /// <summary>Termina as exclusões que ficaram pendentes (<c>&lt;sha&gt;.excluir</c>): apaga cópia e índice e a marca; marca
@@ -838,16 +925,23 @@ public sealed class AcervoLegislacao
         }
     }
 
+    // A reextração troca o arquivo do índice mesmo quando o SHA do PDF não muda.
+    internal (long Tamanho, long Ticks)? MarcaIndice(string sha)
+    {
+        try
+        {
+            var info = new FileInfo(CaminhoIndice(sha));
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     bool IndiceValido(string sha)
     {
-        var caminho = CaminhoIndice(sha);
-        FileInfo info;
-        try { info = new FileInfo(caminho); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
-        if (!info.Exists) { validadeIndices.Remove(sha); return false; }
-        if (validadeIndices.TryGetValue(sha, out var c) && c.Tamanho == info.Length && c.Ticks == info.LastWriteTimeUtc.Ticks) return c.Valido;
+        if (MarcaIndice(sha) is not { } marca) { validadeIndices.Remove(sha); return false; }
+        if (validadeIndices.TryGetValue(sha, out var c) && (c.Tamanho, c.Ticks) == marca) return c.Valido;
         var valido = LerIndice(sha) is not null;
-        validadeIndices[sha] = (info.Length, info.LastWriteTimeUtc.Ticks, valido);
+        validadeIndices[sha] = (marca.Tamanho, marca.Ticks, valido);
         return valido;
     }
 }

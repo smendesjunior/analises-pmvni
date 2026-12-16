@@ -49,6 +49,7 @@ public static class TextoConsumo
         if (u.Saida.HasValue) yield return ("Tokens de saída", Numero(u.Saida));
         if (u.Total.HasValue && (!u.Entrada.HasValue || !u.Saida.HasValue)) yield return ("Tokens totais", Numero(u.Total));
         if (u.CacheLido.HasValue) yield return ("Cache lido", Numero(u.CacheLido));
+        if (u.CacheGravado.HasValue) yield return ("Cache gravado", Numero(u.CacheGravado));
         if (u.ValorEquivalenteUsd is { } usd) yield return ("Custo equivalente (USD)", usd.ToString("0.00####", Br));
         if (u.Cota5h is { } h) yield return ("Variação da cota de 5 h", h.ToString("0.#", Br) + " p.p.");
         if (u.CotaSemana is { } w) yield return ("Variação da cota semanal", w.ToString("0.#", Br) + " p.p.");
@@ -148,11 +149,11 @@ public static class UsoDasIas
                 var contaDaSessao = Identificador(sessao, "account_id") ?? daSessao?.Conta;
                 var exigeConta = usaLb || executor == "GPT" || anterior?.Executor == "GPT";
                 var mesmoPar = contaAntes == contaDepois && (!exigeConta || contaAntes is not null && contaAntes == contaDaSessao);
-                double? Pontos(string chave, string alternativa, double? registrado, double? observado)
+                double? Pontos(int minutos, double? registrado, double? observado)
                 {
                     if (!cotaDaConta) return null;
                     if (antes is not null || depois is not null)
-                        return (mesmoPar ? Variacao(antes, depois, chave, alternativa) : null) ?? observado;
+                        return (mesmoPar ? Variacao(antes, depois, minutos) : null) ?? observado;
                     return observado ?? registrado;
                 }
                 var linha = new UsoEtapa(etapa, anterior?.Executor is { } quem && quem != TextoConsumo.Desconhecido ? quem : executor,
@@ -161,13 +162,13 @@ public static class UsoDasIas
                     anterior?.Saida ?? Inteiro(tokens, "saida") ?? daSessao?.Saida,
                     anterior?.CacheLido ?? Inteiro(usoEtapa, "cache_lido") ?? Inteiro(tokens, "cache_lido") ?? daSessao?.Cache,
                     anterior?.Duracao ?? duracao,
-                    Pontos("primary", "five_hour", anterior?.Cota5h, daSessao?.Cota5h),
-                    Pontos("secondary", "seven_day", anterior?.CotaSemana, daSessao?.CotaSemana))
+                    Pontos(300, anterior?.Cota5h, daSessao?.Cota5h),
+                    Pontos(10080, anterior?.CotaSemana, daSessao?.CotaSemana))
                 {
                     Plano = daSessao?.Plano,
                     CacheGravado = anterior?.CacheGravado ?? Inteiro(tokens, "cache_gravado"),
-                    Usada5h = cotaDaConta ? PercentualUsado(mesmoPar ? depois : null, "primary", "five_hour") ?? daSessao?.Usada5h : null,
-                    UsadaSemana = cotaDaConta ? PercentualUsado(mesmoPar ? depois : null, "secondary", "seven_day") ?? daSessao?.UsadaSemana : null,
+                    Usada5h = cotaDaConta ? PercentualUsado(mesmoPar ? depois : null, 300) ?? daSessao?.Usada5h : null,
+                    UsadaSemana = cotaDaConta ? PercentualUsado(mesmoPar ? depois : null, 10080) ?? daSessao?.UsadaSemana : null,
                     Total = anterior?.Total ?? Inteiro(usoEtapa, "total_tokens") ?? daSessao?.Total,
                     ValorEquivalenteUsd = anterior?.ValorEquivalenteUsd ?? (usoEtapa is { } u ? ProgressoLocal.Numero(u, "valor_equivalente_usd") : null),
                     Situacao = anterior?.Situacao ?? ProgressoLocal.Texto(r, "status"),
@@ -397,20 +398,30 @@ public static class UsoDasIas
             ? lista.EnumerateArray().Where(m => m.ValueKind == JsonValueKind.String).Select(m => m.GetString()).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m))
             : null;
 
-    static double? PercentualUsado(JsonElement? janelas, string chave, string alternativa) =>
-        (Objeto(janelas, chave) ?? Objeto(janelas, alternativa)) is { } janela && ProgressoLocal.Numero(janela, "used_percent") is { } p and >= 0 and <= 100
+    // A cota semanal pode ser a única ou a primeira da conta. Só os registros antigos sem duração dependem da posição.
+    internal static JsonElement? JanelaDeCota(JsonElement? janelas, int minutos)
+    {
+        var curta = minutos == 300;
+        var padrao = Objeto(janelas, curta ? "primary" : "secondary");
+        var outra = Objeto(janelas, curta ? "secondary" : "primary");
+        if (padrao is { } p && ProgressoLocal.Numero(p, "window_minutes") == minutos) return p;
+        if (outra is { } o && ProgressoLocal.Numero(o, "window_minutes") == minutos) return o;
+        if (Objeto(janelas, curta ? "five_hour" : "seven_day") is { } nomeada
+            && (ProgressoLocal.Numero(nomeada, "window_minutes") ?? minutos) == minutos) return nomeada;
+        return padrao is { } antiga && !antiga.TryGetProperty("window_minutes", out _) ? antiga : null;
+    }
+
+    static double? PercentualUsado(JsonElement? janelas, int minutos) =>
+        JanelaDeCota(janelas, minutos) is { } janela && ProgressoLocal.Numero(janela, "used_percent") is { } p and >= 0 and <= 100
             ? p : null;
 
-    static double? Variacao(JsonElement? antes, JsonElement? depois, string chave, string alternativa)
+    static double? Variacao(JsonElement? antes, JsonElement? depois, int minutos)
     {
-        var inicio = Objeto(antes, chave) ?? Objeto(antes, alternativa);
-        var fim = Objeto(depois, chave) ?? Objeto(depois, alternativa);
+        var inicio = JanelaDeCota(antes, minutos);
+        var fim = JanelaDeCota(depois, minutos);
         if (inicio is not { } a || fim is not { } b || ProgressoLocal.Numero(a, "used_percent") is not { } inicial
             || ProgressoLocal.Numero(b, "used_percent") is not { } final || final < inicial) return null;
         if (inicial is < 0 or > 100 || final is < 0 or > 100) return null;
-        var minutos = chave == "primary" ? 300 : 10080;
-        if (ProgressoLocal.Numero(a, "window_minutes") is { } m1 && m1 != minutos ||
-            ProgressoLocal.Numero(b, "window_minutes") is { } m2 && m2 != minutos) return null;
         var r1 = Renovacao(a);
         var r2 = Renovacao(b);
         if (r1 is null || r2 is null || !MesmaRenovacao(r1.Value, r2.Value)) return null;

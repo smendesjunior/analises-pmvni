@@ -3,7 +3,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
   <!-- Acompanhamento de processos (2026-11-17): a planilha padrão de tramitação (Ajustes › Pastas e fontes de dados) vira esta página: título,
-       resumo por status com gráfico de pizza, ações, a tabela com todas as colunas da planilha e o painel do processo escolhido.
+       resumo por status com gráfico de barras, ações e a tabela com todas as colunas da planilha. Um clique na linha abre a edição.
        Tudo o que muda aqui é gravado na planilha. Quem preenche e reage é a janela (MainWindow.Acompanhamento.cs). -->
   <Grid x:Name="RaizPagina" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}">
     <Grid.Resources>
@@ -30,22 +30,30 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*" MinHeight="180"/>
-      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <!-- Título -->
-    <Grid x:Name="Cabecalho" SizeChanged="AoDimensionarCabecalho" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <!-- A aba da planilha (só aparece com mais de uma): escolhida pelo nome e lembrada, para reordenar as abas no Excel não trocar a aba. -->
+    <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+      <TextBlock Text="Acompanhamento" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
       <local:PainelQuebra x:Name="Acoes" Grid.Column="2" Espaco="8" VerticalAlignment="Center">
       <DropDownButton x:Name="BotaoExportar" x:FieldModifier="internal" AutomationProperties.Name="Exportar">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/><TextBlock Text="Exportar"/></StackPanel>
         <DropDownButton.Flyout>
           <MenuFlyout Placement="Bottom">
-            <MenuFlyoutItem x:Name="MenuAbrirExcel" x:FieldModifier="internal" Visibility="Collapsed" Text="Abrir no Excel"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuAbrirExcel" x:FieldModifier="internal" Visibility="Collapsed" Text="Abrir no Excel"
+                local:Dicas.Titulo="Abrir no Excel" local:Dicas.Descricao="Abre a planilha de acompanhamento no Excel.">
+              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}" FontSize="16"/></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutSeparator Visibility="{x:Bind MenuAbrirExcel.Visibility, Mode=OneWay}"/>
-            <MenuFlyoutItem x:Name="MenuExportarCsv" x:FieldModifier="internal" Text="Exportar lista filtrada (CSV)…"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
-            <MenuFlyoutItem x:Name="MenuCopiarLista" x:FieldModifier="internal" Text="Copiar lista filtrada"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuExportarCsv" x:FieldModifier="internal" Text="Exportar lista filtrada (CSV)…"
+                local:Dicas.Titulo="Exportar lista filtrada (CSV)…" local:Dicas.Descricao="Permite escolher onde salvar os processos filtrados em um arquivo CSV.">
+              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuCopiarLista" x:FieldModifier="internal" Text="Copiar lista filtrada"
+                local:Dicas.Titulo="Copiar lista filtrada" local:Dicas.Descricao="Copia os títulos e os dados dos processos filtrados para colar no Excel ou no e-mail.">
+              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
           </MenuFlyout>
         </DropDownButton.Flyout>
       </DropDownButton>
@@ -81,15 +89,10 @@
         </ToggleButton>
         </Grid>
       </local:PainelQuebra>
-      <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Acompanhamento.png"/>
-      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="Acompanhamento de processos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-        <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-      </StackPanel>
     </Grid>
 
-    <!-- 2026-12-02: os blocos levam o espaço de 12 na margem de cima (o resumo escondido não soma espaço, como somava o RowSpacing). -->
-    <Grid x:Name="Resumo" x:FieldModifier="internal" Grid.Row="1" Margin="0,12,0,0" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
+    <!-- A raiz já dá o recuo da faixa. Cada bloco opcional separa o próximo somente quando visível. -->
+    <Grid x:Name="Resumo" x:FieldModifier="internal" Grid.Row="1" Margin="0,0,0,12" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
       <Grid Style="{StaticResource PmvniPainelLateral}" Padding="16,12" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
@@ -112,7 +115,7 @@
 
     <!-- 2026-12-02: sem espaço fixo entre a pesquisa e os avisos (fechados, somavam espaço vazio): eles ganham o espaço só quando abertos. -->
     <StackPanel Grid.Row="2">
-      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,12,0,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
+      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,0,0,12" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
         <TextBox x:Name="CaixaBusca" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" Background="Transparent" BorderThickness="0" PlaceholderText="Pesquisar processo, requerente ou local" AutomationProperties.Name="Pesquisar na planilha"/>
         <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" Margin="12,0" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         <DropDownButton Grid.Column="1" x:Name="StatusRapido" x:FieldModifier="internal" Content="Todos os status" AutomationProperties.Name="Filtrar por status" local:Dicas.Descricao="Filtra a tabela por um status da planilha.">
@@ -122,11 +125,11 @@
           <DropDownButton.Flyout><MenuFlyout x:Name="MenuOrdenacao" x:FieldModifier="internal"/></DropDownButton.Flyout>
         </DropDownButton>
       </Grid>
-      <local:AreaDeAvisos RecuoAberto="0,12,0,0">
+      <local:AreaDeAvisos RecuoAberto="0,0,0,12">
         <InfoBar x:Name="AvisoPendentes" x:FieldModifier="internal" Severity="Error" IsClosable="False" IsOpen="False"/>
         <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
       </local:AreaDeAvisos>
-      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10" Margin="0,12,0,0"
+      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10" Margin="0,0,0,12"
               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
           <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
@@ -135,37 +138,35 @@
       </Border>
     </StackPanel>
 
-    <!-- Tabela e painel do processo -->
-    <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" Margin="0,12,0,0">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="ColunaPainel" x:FieldModifier="internal" Width="0"/></Grid.ColumnDefinitions>
+    <!-- A tabela ocupa a largura toda, inclusive com uma linha selecionada. -->
+    <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" SizeChanged="AoDimensionarTabela">
       <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
-        <Grid>
-          <ScrollViewer x:Name="RolagemTabela" x:FieldModifier="internal" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Visible"
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Visibility="{Binding Visibility, ElementName=RolagemTabela}">
+            <Grid x:Name="TituloLista" ColumnDefinitions="*,Auto" Padding="16,10">
+              <TextBlock Text="Processos encontrados" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
+              <TextBlock Grid.Column="1" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
+                         VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="1" x:Name="RolagemTabela" x:FieldModifier="internal" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
-            <Grid x:Name="Tabela" x:FieldModifier="internal" HorizontalAlignment="Left">
+            <Grid x:Name="Tabela" x:FieldModifier="internal" HorizontalAlignment="Left" MinWidth="{Binding ViewportWidth, ElementName=RolagemTabela}">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Padding="12,0" MinHeight="44" Background="{ThemeResource SubtleFillColorSecondaryBrush}"/>
-              <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos"
-                        ScrollViewer.HorizontalScrollMode="Disabled">
-                <ListView.ItemContainerStyle>
-                  <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                    <Setter Property="Padding" Value="0"/>
-                    <Setter Property="Margin" Value="0"/>
-                    <Setter Property="MinHeight" Value="0"/>
-                  </Style>
-                </ListView.ItemContainerStyle>
-              </ListView>
+              <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Style="{StaticResource PmvniCabecalhoProcessos}"/>
+              <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" AutomationProperties.Name="Processos encontrados"
+                        Padding="0" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
+                        ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </Grid>
           </ScrollViewer>
           <!-- Planilha sem processos, ou nenhum com os filtros: a frase fica na área da tabela (antes só aparecia no rodapé). -->
-          <StackPanel x:Name="SemResultado" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="0,48,0,0" Visibility="Collapsed">
+          <StackPanel Grid.Row="1" x:Name="SemResultado" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="0,48,0,0" Visibility="Collapsed">
             <TextBlock x:Name="TextoSemResultado" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparFiltros" x:FieldModifier="internal" Content="Limpar filtros" HorizontalAlignment="Center" AutomationProperties.Name="Limpar filtros" local:Dicas.Descricao="Limpa a pesquisa e remove os filtros da tabela."/>
           </StackPanel>
-          <StackPanel x:Name="Vazio" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="480" Padding="16" Visibility="Collapsed">
+          <StackPanel Grid.Row="1" x:Name="Vazio" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="480" Padding="16" Visibility="Collapsed">
             <ContentPresenter x:Name="IconeVazio" x:FieldModifier="internal" Width="64" Height="64" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-              <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Acompanhamento.png" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+              <local:IconeDeModulo Modulo="Acompanhamento" Width="48" Height="48" HorizontalAlignment="Center"/>
             </ContentPresenter>
             <TextBlock x:Name="TextoVazio" x:FieldModifier="internal" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <StackPanel x:Name="AcoesVazio" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
@@ -178,44 +179,15 @@
               </Button>
             </StackPanel>
           </StackPanel>
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                Visibility="{Binding Visibility, ElementName=RolagemTabela}">
+            <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="1" x:Name="ContagemCompacta" Margin="12,0,0,0" Visibility="Collapsed" Text="{Binding Text, ElementName=TextoContagem}"
+                       Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.LiveSetting="Polite"/>
+          </Grid>
         </Grid>
       </Border>
-
     </Grid>
 
-      <!-- Painel do processo escolhido -->
-      <Border x:Name="Painel" x:FieldModifier="internal" Grid.Row="3" Margin="0,12,0,0" Width="340" HorizontalAlignment="Right" CornerRadius="8" Visibility="Collapsed"
-              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-        <!-- Fundo opaco por baixo do cartão: sobreposto à tabela (janela estreita) nada vaza; as duas cores seguem o tema do app. -->
-        <Grid Padding="18,14" RowSpacing="10" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <!-- 2026-12-02: largura ajustável pela alça da borda esquerda (o alvo é o Border Painel, ligado em MainWindow.Acompanhamento.cs). -->
-          <local:AlcaDeLargura x:Name="AlcaPainel" x:FieldModifier="internal" Borda="Left" Chave="acompanhamento.painel" Minimo="280" Margin="-18,-14,0,-14"/>
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock x:Name="TituloPainel" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-            <Button x:Name="BotaoFecharPainel" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Padding="0" Width="32" Height="32"
-                    AutomationProperties.Name="Fechar o painel do processo" local:Dicas.Descricao="Fecha o painel do processo.">
-              <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16"/>
-            </Button>
-          </Grid>
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="CamposPainel" x:FieldModifier="internal" Spacing="0" Padding="0,0,8,0"/>
-          </ScrollViewer>
-          <!-- 2026-12-04: PainelQuebra: na largura mínima do painel (280) os dois botões não cabem lado a lado e o segundo desce. -->
-          <local:PainelQuebra Grid.Row="2" Espaco="8" EspacoLinhas="8">
-            <Button x:Name="BotaoEditar" x:FieldModifier="internal" AutomationProperties.Name="Editar processo"
-                    local:Dicas.Descricao="Abre os dados do processo selecionado para edição.">
-              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Editar}" FontSize="16"/><TextBlock Text="Editar processo…"/></StackPanel>
-            </Button>
-            <Button x:Name="BotaoAbrirPasta" x:FieldModifier="internal" AutomationProperties.Name="Abrir a pasta do processo no Explorador"
-                    local:Dicas.Titulo="Abrir pasta" local:Dicas.Descricao="Abre a pasta do processo no Explorador.">
-              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="16"/><TextBlock Text="Abrir pasta"/></StackPanel>
-            </Button>
-          </local:PainelQuebra>
-        </Grid>
-      </Border>
-
-    <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="Rodape" x:FieldModifier="internal" Grid.Row="4" Margin="0,12,0,0" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
   </Grid>
 </UserControl>

@@ -22,12 +22,35 @@ static class Program
 
     static int Main(string[] args)
     {
+        Console.InputEncoding = Utf8;
         saida = new StreamWriter(Console.OpenStandardOutput(), Utf8) { AutoFlush = true, NewLine = "\n" };
         Console.SetError(new StreamWriter(Console.OpenStandardError(), Utf8) { AutoFlush = true, NewLine = "\n" });
         CarregarCenario();
         try
         {
             if (args.Length == 0) return Uso();
+            if (args is [var script, "diario", _, _] && Path.GetFileName(script) == "sessoes.mjs" && cenario["telemetria_sessoes"] is JsonObject telemetria)
+            {
+                saida.WriteLine(telemetria.ToJsonString());
+                return 0;
+            }
+            if (args is [var matriz, "--verificar-retomada"] && Path.GetFileName(matriz) == "matriz.mjs")
+            {
+                File.AppendAllText("verificacoes-matriz.txt", "1\n");
+                return 0; // O teste fornece os JSONs como ficaram depois da verificação seletiva.
+            }
+            if (args is [var gerador, _, _, _] && Path.GetFileName(gerador) == "gerar-rpmvni.mjs" && File.Exists("vigiar-gerador.txt"))
+            {
+                File.AppendAllText("chamadas-gerador.txt", "1\n");
+                return 1;
+            }
+            if (args is [var montar, _, _, var arquivo] && Path.GetFileName(montar) == "gerar-rpmvni.mjs" &&
+                Path.GetFileName(arquivo).StartsWith("remontagem-") && cenario["analise_claude"] is JsonValue pacote)
+            {
+                File.AppendAllText("montagens-locais.txt", "1\n");
+                File.Copy(pacote.GetValue<string>(), arquivo);
+                return 0;
+            }
             // 2026-11-30: no papel do node, o registro da sessão do auditor direto e a remontagem da entrega da reauditoria (a entrega
             // fictícia já está na pasta).
             if (args[0].EndsWith("gerar-rpmvni.mjs", StringComparison.OrdinalIgnoreCase)
@@ -46,6 +69,7 @@ static class Program
             if (args[0] == "exec" || args is ["-a", "never", "exec", ..]) return Exec(args);
             if (args.TakeLast(3).SequenceEqual(new[] { "mcp", "list", "--json" }))
             {
+                if (cenario["aviso_mcp"] is JsonValue avisoMcp) Console.Error.WriteLine(avisoMcp.GetValue<string>());
                 saida.WriteLine("[]");
                 return 0;
             }
@@ -123,7 +147,7 @@ static class Program
             else GravarJson("auditoria-final.json", JsonSerializer.SerializeToNode(new { situacao = "concluida", id_execucao = execucao, itens = Array.Empty<object>() })!.AsObject());
             var todos = Enumerable.Range(1, 15).Select(n => new { id = n, id_execucao = execucao });
             GravarJson("conferencia.json", JsonSerializer.SerializeToNode(new { grupos = todos, auditoria = new { id_execucao = execucao }, consulta_qgis = new { resultado = "SEM_ACESSO" } })!.AsObject());
-            File.Copy(pacote, "entrega-plugin.rpmvni");
+            if (!auditorDireto || !prompt.Contains("Não gere o pacote.")) File.Copy(pacote, "entrega-plugin.rpmvni");
             saida.WriteLine("""{"type":"result","subtype":"success","result":"Reauditoria fictícia pronta"}""");
             return 0;
         }
@@ -172,6 +196,7 @@ static class Program
         if (args[0] != "exec" || !args.Contains("--json")) return Uso();
         var prompt = Console.In.ReadToEnd();
         if (!prompt.Contains("SKILL.md") || !prompt.Contains("entrega-plugin.rpmvni")) return Uso();
+        File.WriteAllText("pedido-recebido-codex.txt", prompt, Utf8);
         if (File.Exists(dados["recusa_cota"]?.ToString()))
         {
             saida.WriteLine("""{"type":"turn.failed","error":{"code":"usage_limit_reached","message":"Quota exhausted"}}""");

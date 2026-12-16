@@ -12,8 +12,8 @@ public sealed partial class MainWindow
     {
         var registros = await Task.Run(() =>
         {
-            // 2026-12-03: as execuções de todos os provedores (antes só <dados>nalise-chatgpt; as do Claude ficam em <dados>nalise-claude).
-            IEnumerable<string> pastas = trabalho is not null ? [trabalho] : Provedores.Ativos
+            // Cada provedor mantém as execuções na pasta do próprio plugin.
+            IEnumerable<string> pastas = trabalho is not null ? [trabalho] : Provedores.DaAnalise
                 .Select(p => Path.Combine(PastaDados.Raiz, OrquestradorAnalise.NomeDoPlugin(p))).Where(Directory.Exists)
                 .SelectMany(raiz => Directory.GetDirectories(raiz)).SelectMany(p => Directory.GetDirectories(p));
             return pastas.SelectMany(p => DiarioAnaliseChatGpt.Listar(Path.Combine(p, DiarioAnaliseChatGpt.Pasta)))
@@ -25,10 +25,10 @@ public sealed partial class MainWindow
             return;
         }
         var i = registros.Length == 1 ? 0 : await Perguntas.Atual.EscolherNaListaAsync("Consumo e logs", "Selecione uma execução.",
-            registros.Select(x => $"{x.Consumo.Inicio.LocalDateTime:g} · {x.Consumo.Processo} · {x.Consumo.Estado}").ToArray(), 0, "Consultar");
+            registros.Select(x => $"{x.Consumo.Inicio.LocalDateTime:g} · {x.Consumo.Processo} · {x.Consumo.NomeExecutor} · {x.Consumo.Estado}").ToArray(), 0, "Consultar");
         if (i is not int indice || indice < 0 || indice >= registros.Length) return;
         var (arquivo, consumo) = registros[indice];
-        await MostrarDialogoAsync("Consumo e log integral", new ScrollViewer { MaxHeight = 540, Content = LeitorDoDiario(arquivo, consumo.Texto()) });
+        await MostrarDialogoAsync($"Consumo e log · {consumo.NomeExecutor}", new ScrollViewer { MaxHeight = 540, Content = LeitorDoDiario(arquivo, consumo.Texto()) });
     }
 
     internal static ListView TerminalDoMonitor()
@@ -65,6 +65,8 @@ public sealed partial class MainWindow
             painel.Children.Add(new TextBlock { Text = resumoInicial, TextWrapping = TextWrapping.Wrap });
         var seguir = new CheckBox { Content = "Acompanhar o fim do log", IsChecked = true };
         painel.Children.Add(seguir);
+        var avisoCorte = new TextBlock { Text = "Exibindo os últimos 250 mil caracteres do log.", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        painel.Children.Add(avisoCorte);
         var fundo = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 25, 27, 31));
         var texto = new TextBox
         {
@@ -88,51 +90,60 @@ public sealed partial class MainWindow
             texto.SelectionStart = texto.Text.Length;
             LocalizarRolagem(texto)?.ChangeView(null, double.MaxValue, null, true);
         }
-        seguir.Checked += (_, _) => IrAoFim();
         long posicao = 0;
         bool lendo = false, pendente = false;
-        texto.SelectionChanged += async (_, _) => { if (pendente && texto.SelectionLength == 0) { pendente = false; await Atualizar(); } };
+        int cortados = 0;
+        seguir.Checked += (_, _) => { if (pendente) ExibirPendente(); else IrAoFim(); };
+        texto.SelectionChanged += (_, _) => { if (texto.SelectionLength == 0) ExibirPendente(); };
+        void ExibirPendente()
+        {
+            // A última linha pode ter chegado durante a seleção. Mostra o que já foi lido mesmo sem outro evento no arquivo.
+            if (!pendente || !painel.IsLoaded || (texto.SelectionLength > 0 && seguir.IsChecked != true)) return;
+            var deslocamento = LocalizarRolagem(texto)?.VerticalOffset ?? 0;
+            var inicioSel = Math.Max(0, texto.SelectionStart - cortados);
+            pendente = false; // Alterar Text ou Select pode disparar SelectionChanged de forma síncrona.
+            cortados = 0;
+            texto.Text = conteudo.ToString();
+            if (seguir.IsChecked == true)
+            {
+                IrAoFim();
+                // A altura do texto novo só sai na próxima medição: rola de novo depois dela.
+                texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, IrAoFim);
+            }
+            else
+            {
+                texto.Select(Math.Min(inicioSel, texto.Text.Length), 0);
+                texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (seguir.IsChecked != true) LocalizarRolagem(texto)?.ChangeView(null, deslocamento, null, true);
+                });
+            }
+        }
         async Task Atualizar()
         {
             if (lendo) return;
             lendo = true;
             try
             {
-                var mudou = false;
                 while (painel.IsLoaded)
                 {
                     var lote = await Task.Run(() => LerTrechoDoLog(DiarioAnaliseChatGpt.LogDe(arquivo), posicao));
                     if (!painel.IsLoaded) return;
-                    if (lote.Reiniciar) { conteudo.Clear(); mudou = true; }
+                    if (lote.Reiniciar) { conteudo.Clear(); cortados = Limite; avisoCorte.Visibility = Visibility.Collapsed; }
                     foreach (var linha in lote.Linhas) conteudo.Append(linha).Append(Environment.NewLine);
-                    mudou |= lote.Linhas.Count > 0;
+                    pendente |= lote.Reiniciar || lote.Linhas.Count > 0;
+                    if (conteudo.Length > Limite)
+                    {
+                        int excesso = conteudo.Length - Limite;
+                        avisoCorte.Visibility = Visibility.Visible;
+                        conteudo.Remove(0, excesso);
+                        cortados = Math.Min(Limite, cortados + excesso);
+                    }
                     posicao = lote.Proxima;
                     if (lote.Linhas.Count < 64) break;
                     await Task.Yield();
                 }
-                if (!mudou) return;
-                var cortados = conteudo.Length > Limite ? conteudo.Length - Limite : 0;
-                if (cortados > 0) conteudo.Remove(0, cortados);
-                // Com o texto selecionado: o texto só é trocado quando a seleção acaba (selecionar e copiar não é interrompido).
-                if (texto.SelectionLength > 0 && seguir.IsChecked != true) { pendente = true; return; }
-                // Sem acompanhar: guarda a rolagem e a seleção (deslocadas pelo que saiu do início) e as devolve depois da troca.
-                var rolagem = LocalizarRolagem(texto);
-                var deslocamento = rolagem?.VerticalOffset ?? 0;
-                var inicioSel = Math.Max(0, texto.SelectionStart - cortados);
-                texto.Text = conteudo.ToString();
-                pendente = false;
-                if (seguir.IsChecked == true)
-                {
-                    IrAoFim();
-                    // A altura do texto novo só sai na próxima medição: rola de novo depois dela.
-                    texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, IrAoFim);
-                }
-                else
-                {
-                    texto.Select(Math.Min(inicioSel, texto.Text.Length), 0);
-                    texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                        () => LocalizarRolagem(texto)?.ChangeView(null, deslocamento, null, true));
-                }
+                ExibirPendente();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -148,8 +159,9 @@ public sealed partial class MainWindow
         return painel;
     }
 
-    static string DetalheParaTerminal(string detalhe)
+    static string DetalheParaTerminal(string? detalhe)
     {
+        if (string.IsNullOrEmpty(detalhe)) return "";
         if (!detalhe.StartsWith('{')) return detalhe;
         try
         {

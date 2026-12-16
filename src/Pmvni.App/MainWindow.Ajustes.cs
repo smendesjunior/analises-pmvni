@@ -25,8 +25,6 @@ public sealed partial class MainWindow
     internal bool PaginaAjustesVisivel => PaginaDeAjustes.Visibility == Visibility.Visible;
 
     /// <summary>As caixas de escolha da página: cada opção tem o texto e o valor guardado em ajustes.json.</summary>
-    static readonly (string Valor, string Texto)[] TextosAbrirEm =
-        [("ultimo", "Último usado"), ("Relatorios", "Relatórios"), ("Despachos", "Despachos"), ("Processos", "Processos"), ("Legislacao", "Legislação"), ("Imoveis", "Imóveis"), ("Acompanhamento", "Acompanhamento")];
     static readonly (string Valor, string Texto)[] TextosRotulos = [("automatico", "Automático"), ("sempre", "Sempre"), ("icones", "Só ícones")];
     static readonly (string Valor, string Texto)[] TextosAvisos = [("indicador", "Indicador no rodapé"), ("faixas", "Faixas no topo")];
     static readonly (string Valor, string Texto)[] TextosZoom = [("largura", "Ajustar largura"), ("pagina", "Página inteira"), ("100", "100 %")];
@@ -41,19 +39,27 @@ public sealed partial class MainWindow
     void IniciarAjustes()
     {
         var p = PaginaDeAjustes;
+        TrilhoModulos.ExpansaoAlterada += expandido =>
+        {
+            Raiz.ColumnDefinitions[0].Width = new GridLength(TrilhoModulos.LarguraReservada);
+            if (expandido == ajustes.TrilhoExpandido || Autoteste.Ativo) return;
+            ajustes.TrilhoExpandido = expandido;
+            SalvarAjustes();
+        };
         static void Preencher(ComboBox c, IEnumerable<(object Valor, string Texto)> itens)
         {
             foreach (var (valor, texto) in itens) c.Items.Add(new ComboBoxItem { Content = texto, Tag = valor });
         }
         Preencher(p.CaixaIntervalo, Ajustes.Intervalos.Select(s => ((object)s, s + " segundos")));
         Preencher(p.CaixaTema, Ajustes.Temas.Select(t => ((object)t, TextosTema.De(t))));
-        Preencher(p.CaixaAbrirEm, TextosAbrirEm.Select(x => ((object)x.Valor, x.Texto)));
+        Preencher(p.CaixaAbrirEm, Ajustes.OpcoesAbrirEm.Select(valor =>
+            ((object)valor, valor == "ultimo" ? "Último usado" : Modulos.Rotulo(Enum.Parse<Modulo>(valor)))));
         Preencher(p.CaixaRecentes, Ajustes.OpcoesRecentes.Select(n => ((object)n, n + " arquivos")));
         Preencher(p.CaixaRotulosFaixa, TextosRotulos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaAvisosLayout, TextosAvisos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaZoomInicial, TextosZoom.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaListaSecoes, new (object Valor, string Texto)[] { ("compacta", "Compacta"), ("confortavel", "Confortável") });
-        Preencher(p.CaixaRecuperacao, new[] { 7, 30, 90 }.Select(d => ((object)d, d + " dias")));
+        Preencher(p.CaixaRecuperacao, Ajustes.OpcoesRecuperacaoDias.Order().Select(d => ((object)d, d + " dias")));
         Preencher(p.CaixaOrdemProcessos, TextosOrdemProcessos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaAgruparDespachos, TextosAgrupar.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaOrdemDespachos, TextosOrdemDespachos.Select(x => ((object)x.Valor, x.Texto)));
@@ -86,6 +92,15 @@ public sealed partial class MainWindow
             if (!atualizandoAjustes && p.CaixaTema.SelectedItem is ComboBoxItem { Tag: string tema } && tema != ajustes.Tema) EscolherTema(tema);
         };
         AoEscolher(p.CaixaAbrirEm, v => ajustes.AbrirEm = (string)v);
+        AoAlternar(p.AlternarAnteciparSites, sim => ajustes.AnteciparSites = sim);
+        AoAlternar(p.AlternarIniciarCorreio, sim => ajustes.IniciarCorreio = sim);
+        AoAlternar(p.AlternarIniciarWhatsApp, sim => ajustes.IniciarWhatsApp = sim);
+        AoAlternar(p.AlternarPreviaWhatsApp, sim =>
+        {
+            ajustes.PreviaWhatsApp = sim;
+            ConfigurarAvisosWhatsApp();
+            if (!sim) EncerrarAvisoWhatsApp();
+        });
         AoAlternar(p.AlternarJanela, sim => { ajustes.LembrarJanela = sim; if (!sim) ajustes.Janela = null; });
         AoEscolher(p.CaixaRecentes, v => { ajustes.RecentesMax = (int)v; AtualizarRecentes(); });
         p.BotaoLimparRecentes.Click += (_, _) => LimparListaDeRecentes();
@@ -109,9 +124,9 @@ public sealed partial class MainWindow
             ajustes.PainelLateral = R.PainelNavegacao.Visibility == Visibility.Visible;
         });
         AoEscolher(p.CaixaRecuperacao, v => ajustes.RecuperacaoDias = (int)v);
-        p.BotaoAbrirRecuperacao.Click += (_, _) => AbrirPastaDosAjustes(Path.Combine(PastaDados.Raiz, "recuperacao"));
-        p.BotaoAbrirPastaProcessos.Click += (_, _) => AbrirPastaDosAjustes(ajustes.PastaProcessosEfetiva);
-        p.BotaoAbrirPastaKit.Click += (_, _) => AbrirPastaDosAjustes(ajustes.PastaKitEfetiva);
+        p.BotaoAbrirRecuperacao.Click += async (_, _) => await AbrirPastaDosAjustesAsync(Path.Combine(PastaDados.Raiz, "recuperacao"));
+        p.BotaoAbrirPastaProcessos.Click += async (_, _) => await AbrirPastaDosAjustesAsync(ajustes.PastaProcessosEfetiva);
+        p.BotaoAbrirPastaKit.Click += async (_, _) => await AbrirPastaDosAjustesAsync(ajustes.PastaKitEfetiva);
         AoEscolher(p.CaixaOrdemProcessos, v => ajustes.ProcessosOrdem = (string)v);
         AoEscolher(p.CaixaAgruparDespachos, v => ajustes.DespachosAgrupar = (string)v);
         AoEscolher(p.CaixaOrdemDespachos, v => ajustes.DespachosOrdem = (string)v);
@@ -119,6 +134,7 @@ public sealed partial class MainWindow
         AoEscolher(p.CaixaArquivosExibicao, v => { ajustes.ArquivosExibicao = (string)v; SincronizarPastas(); });
         AoEscolher(p.CaixaArquivosAgrupar, v => { ajustes.ArquivosAgrupar = (string)v; SincronizarPastas(); });
         AoEscolher(p.CaixaArquivosOrdenar, v => { ajustes.ArquivosOrdenar = (string)v; SincronizarPastas(); });
+        AoAlternar(p.AlternarArquivosDecrescente, sim => { ajustes.ArquivosDecrescente = sim; SincronizarPastas(); });
         p.BotaoTestarSoffice.Click += (_, _) => TestarSoffice();
         p.BotaoEscolherSoffice.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EscolherSofficeAsync));
         p.BotaoSofficeAutomatico.Click += (_, _) => DefinirSoffice(null);
@@ -131,12 +147,6 @@ public sealed partial class MainWindow
         IniciarSites();
         // Grava ao digitar também (antes só ao sair da caixa, e o texto se perdia se a janela fechasse com o cursor nela).
         p.CaixaPedidoPadrao.TextChanged += (_, _) =>
-        {
-            if (atualizandoAjustes || p.CaixaPedidoPadrao.Text == ajustes.PedidoPadrao) return;
-            ajustes.PedidoPadrao = p.CaixaPedidoPadrao.Text;
-            SalvarAjustes();
-        };
-        p.CaixaPedidoPadrao.LostFocus += (_, _) =>
         {
             if (atualizandoAjustes || p.CaixaPedidoPadrao.Text == ajustes.PedidoPadrao) return;
             ajustes.PedidoPadrao = p.CaixaPedidoPadrao.Text;
@@ -167,23 +177,30 @@ public sealed partial class MainWindow
             ajustes.ProfissionalRegistro = Valor(p.CaixaProfissionalRegistro);
             ajustes.ProfissionalMatricula = Valor(p.CaixaProfissionalMatricula);
             Pmvni.Composicao.Profissional.Atual = ajustes.Profissional;
-            SalvarAjustes();
-            p.TextoProfissionalSalvo.Text = "Dados salvos. Valem a partir do próximo despacho e relatório.";
+            p.TextoProfissionalSalvo.Text = SalvarAjustes()
+                ? "Dados salvos. Valem a partir do próximo despacho e relatório."
+                : "Não foi possível salvar os dados do profissional.";
         };
         AoAlternar(p.AlternarConfirmarCancelar, sim => ajustes.ConfirmarCancelar = sim);
         AoEscolher(p.CaixaPluginDaAnalise, valor =>
         {
             ajustes.PluginDaAnalise = (string)valor;
-            MostrarGruposDoPlugin(p);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, MostrarModelosDaAnalise);
             AtualizarBotoesNR();
         });
         AoEscolher(p.CaixaRotaCodex, valor => ajustes.RotaCodex = (string)valor);
         AoAlternar(p.AlternarConfirmarFechar, sim => ajustes.ConfirmarFechar = sim);
         IniciarAtualizacoes();
-        p.BotaoCopiarVersoes.Click += (_, _) => { AreaTransferencia.Copiar(p.TextoVersoes.Text); ToolTipService.SetToolTip(p.BotaoCopiarVersoes, "Diagnóstico copiado."); Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(p.BotaoCopiarVersoes)?.RaiseNotificationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted, Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent, "Diagnóstico copiado.", "copiado"); p.BotaoCopiarVersoes.Content = "Copiado"; };
+        p.BotaoCopiarVersoes.Click += (_, _) =>
+        {
+            if (AreaTransferencia.Copiar(p.TextoVersoes.Text))
+                MostrarMensagem(InfoBarSeverity.Success, "Diagnóstico copiado", "As informações de versão estão na área de transferência.");
+            else
+                MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível copiar o diagnóstico", "Verifique se outro aplicativo está usando a área de transferência e tente de novo.");
+        };
         p.BotaoVerAtalhos.Click += async (_, _) => await TentarAsync(MostrarAtalhosAsync);
         p.TextoPastaDados.Text = PastaDados.Raiz;
-        p.BotaoAbrirPastaDados.Click += (_, _) => AbrirPastaDosAjustes(PastaDados.Raiz);
+        p.BotaoAbrirPastaDados.Click += async (_, _) => await AbrirPastaDosAjustesAsync(PastaDados.Raiz);
         p.BotaoRestaurarAjustes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await RestaurarAjustesAsync()));
         p.TextoPerfilSoffice.Text = Path.Combine(PastaDados.Raiz, "lo");
 
@@ -219,6 +236,7 @@ public sealed partial class MainWindow
             var p = PaginaDeAjustes;
             foreach (var (caixa, valor) in new[] { (p.CaixaArquivosExibicao, ajustes.ArquivosExibicao), (p.CaixaArquivosAgrupar, ajustes.ArquivosAgrupar), (p.CaixaArquivosOrdenar, ajustes.ArquivosOrdenar) })
                 caixa.SelectedItem = caixa.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, valor)) ?? caixa.SelectedItem;
+            p.AlternarArquivosDecrescente.IsOn = ajustes.ArquivosDecrescente;
         }
         finally { atualizandoAjustes = anterior; }
     }
@@ -253,6 +271,7 @@ public sealed partial class MainWindow
             Escolher(p.CaixaAbrirEm, ajustes.AbrirEm);
             Escolher(p.CaixaRecentes, ajustes.RecentesMax);
             Escolher(p.CaixaRotulosFaixa, ajustes.FaixaRotulos);
+            TrilhoModulos.Expandido = ajustes.TrilhoExpandido;
             Escolher(p.CaixaAvisosLayout, ajustes.AvisosLayout);
             Escolher(p.CaixaZoomInicial, ajustes.ZoomInicial);
             Escolher(p.CaixaListaSecoes, ajustes.ListaSecoes);
@@ -262,11 +281,16 @@ public sealed partial class MainWindow
             Escolher(p.CaixaAgruparDespachos, ajustes.DespachosAgrupar);
             Escolher(p.CaixaOrdemDespachos, ajustes.DespachosOrdem);
             Escolher(p.CaixaEscopo, ajustes.LegislacaoEscopo);
-            Escolher(p.CaixaArquivosExibicao, ajustes.ArquivosExibicao);
-            Escolher(p.CaixaArquivosAgrupar, ajustes.ArquivosAgrupar);
-            Escolher(p.CaixaArquivosOrdenar, ajustes.ArquivosOrdenar);
+            MostrarArquivosNosAjustes();
             MostrarModelosIa();
             p.AlternarJanela.IsOn = ajustes.LembrarJanela;
+            p.AlternarAnteciparSites.IsOn = ajustes.AnteciparSites;
+            p.AlternarIniciarCorreio.IsOn = ajustes.IniciarCorreio;
+            p.AlternarIniciarWhatsApp.IsOn = ajustes.IniciarWhatsApp;
+            p.AlternarAnteciparSites.IsEnabled = p.AlternarIniciarCorreio.IsEnabled =
+                p.AlternarIniciarWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
+            p.AlternarPreviaWhatsApp.IsOn = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
+            p.AlternarPreviaWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarMarcas.IsOn = ajustes.MarcasRevisao;
             p.AlternarPaineis.IsOn = ajustes.LembrarPaineis;
             p.AlternarAbrirPdf.IsOn = ajustes.DespachoAbrirPdf;
@@ -291,10 +315,19 @@ public sealed partial class MainWindow
         finally { atualizandoAjustes = false; }
     }
 
-    void AbrirPastaDosAjustes(string pasta)
+    async Task AbrirPastaDosAjustesAsync(string pasta)
     {
-        if (Directory.Exists(pasta)) AberturaExterna.AbrirPasta(pasta);
-        else MostrarMensagem(InfoBarSeverity.Warning, "A pasta não existe", pasta + " não foi encontrada.");
+        try
+        {
+            var acessivel = await Task.Run(() => Directory.Exists(pasta)).WaitAsync(TimeSpan.FromSeconds(5));
+            if (fechada) return;
+            if (acessivel) AberturaExterna.AbrirPasta(pasta);
+            else MostrarMensagem(InfoBarSeverity.Warning, "Pasta indisponível", "Confira o caminho e a permissão de acesso a " + pasta + ".");
+        }
+        catch (TimeoutException)
+        {
+            if (!fechada) MostrarMensagem(InfoBarSeverity.Warning, "A pasta não respondeu", "Confira a conexão e tente abrir " + pasta + " novamente.");
+        }
     }
 
     // ---------- LibreOffice (Ajustes › Módulos › Despachos e PDF) ----------
@@ -306,7 +339,7 @@ public sealed partial class MainWindow
         var origem = ajustes.Soffice is null ? "achado pelo editor" : ConversorLibreOffice.ProgramaValido(ajustes.Soffice) ? "escolhido" : "o escolhido não foi encontrado; achado pelo editor";
         var lo = efetivo is null ? "LibreOffice: não encontrado" : $"LibreOffice (reserva): {efetivo}  ({origem})";
         PaginaDeAjustes.TextoSoffice.Text = ConversorWord.Instalado ? "Microsoft Word (principal) · " + lo
-            : efetivo is null ? "Nem Word nem LibreOffice encontrados: os despachos saem só em DOCX." : lo;
+            : efetivo is null ? "Word e LibreOffice indisponíveis. Sem gerar o PDF, o editor não grava o despacho." : lo;
         // Sempre clicável (correções 2026-11-15): sem escolha manual, procura o LibreOffice de novo.
         PaginaDeAjustes.BotaoSofficeAutomatico.IsEnabled = true;
     }
@@ -320,7 +353,7 @@ public sealed partial class MainWindow
         var lo = c.Disponivel ? (c.Versao ?? "LibreOffice (versão não informada)") : "LibreOffice não encontrado";
         t.Text = w.Disponivel ? $"{w.Versao} gera o PDF dos despachos; reserva: {lo}."
             : c.Disponivel ? lo + " pronto para gerar o PDF dos despachos (Word não encontrado)."
-            : "Nem Word nem LibreOffice encontrados: os despachos saem só em DOCX. Instale o Office ou o LibreOffice.";
+            : "Instale o Word ou o LibreOffice para gerar o PDF e gravar o despacho.";
         t.Visibility = Visibility.Visible;
     }
 
@@ -377,25 +410,42 @@ public sealed partial class MainWindow
     internal async Task<bool> RestaurarAjustesAsync()
     {
         if (!await Perguntas.Atual.ConfirmarAsync("Restaurar os ajustes?",
-                "Todas as opções voltam ao padrão, inclusive a pasta de processos, a pasta do kit, o LibreOffice e a assinatura digital escolhida. Continuam como estão: chaves de API, dados do profissional, pasta QGIS, planilha de acompanhamento, logins dos sites, leis anexadas, arquivos recentes e a tabela de Modelos da análise.",
+                PaginaDeAjustes.DescricaoRestaurar.Text,
                 "Restaurar", "Cancelar")) return false;
         var tinhaSoffice = ajustes.Soffice is not null;
-        ajustes.RestaurarPadrao();
+        var pastaAnterior = ajustes.PastaProcessosEfetiva;
+        var tinhaKit = ajustes.PastaKit is not null;
+        var qgisAnterior = ajustes.PastasQgis;
+        if (!SalvarAjustes(restaurar: true))
+        {
+            MostrarMensagem(InfoBarSeverity.Error, "Ajustes não restaurados", "Não foi possível gravar as mudanças. Os ajustes anteriores foram mantidos.");
+            return false;
+        }
+        if (!string.Equals(pastaAnterior, ajustes.PastaProcessosEfetiva, StringComparison.OrdinalIgnoreCase))
+            InvalidarPastaProcessos();
         // A assinatura volta a "nenhuma": a senha lembrada do certificado sai do cofre junto.
         CofreSenhaCertificado.Remover(PastaDados.Raiz);
         certificadoConferido = null;
         MostrarAssinaturaNosAjustes();
-        SalvarAjustes();
+        PaginaDeAjustes.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
+        PaginaDeAjustes.TextoTesteSoffice.Visibility = Visibility.Collapsed;
+        if (tinhaKit) AplicarPastaKit(qgisAnterior);
         AplicarTemaDosAjustes();
         ReiniciarAutosave();
         AplicarLargura(Raiz.ActualWidth);
         if (tinhaSoffice) conversor = null;
         AtualizarPaginaDePastas();
         SincronizarAjustes();
+        AplicarListasDosAjustes();
         SincronizarPastas();
+        AtualizarRecentes();
+        AtualizarBotoesNR();
+        MontarSecoes();
         AtualizarComandos();
         if (sessao is { Atual: { } r } s) { MostrarRecomposicao(r); await s.EnviarEstadoAsync(); }
-        MostrarMensagem(InfoBarSeverity.Success, "Ajustes restaurados", "As opções voltaram ao padrão.");
+        if (CofreSenhaCertificado.Existe(PastaDados.Raiz))
+            MostrarMensagem(InfoBarSeverity.Warning, "Ajustes restaurados com uma pendência", "O certificado foi desativado, mas a senha lembrada ainda está guardada neste computador.");
+        else MostrarMensagem(InfoBarSeverity.Success, "Ajustes restaurados", "As opções voltaram ao padrão.");
         return true;
     }
 
@@ -419,7 +469,8 @@ public sealed partial class MainWindow
             // Fecha pelo mesmo caminho do X da janela (grava e pergunta o que for preciso); desistir de fechar cancela a reabertura em 10 min.
             PostMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
         };
-        Atualizador.SincronizarComponentes = SincronizarEntregaAsync;
+        var fila = DispatcherQueue;
+        Atualizador.SincronizarComponentes = entrega => SincronizarEntregaAsync(entrega, fila);
         Atualizador.AutomaticaLigada = () => ajustes.AtualizarAutomaticamente;
         void EstadoMudou(EstadoAtualizacao e) => DispatcherQueue.TryEnqueue(() => MostrarEstadoAtualizacao(e));
         Atualizador.EstadoMudou += EstadoMudou;
@@ -428,6 +479,7 @@ public sealed partial class MainWindow
             Atualizador.Agendar(false);
             Atualizador.EstadoMudou -= EstadoMudou;
             Atualizador.AutomaticaLigada = () => false;
+            Atualizador.SincronizarComponentes = null;
         };
         MostrarEstadoAtualizacao(Atualizador.UltimoEstado ?? (Atualizador.Habilitado
             ? new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Ainda não verificado nesta abertura.")
@@ -437,18 +489,20 @@ public sealed partial class MainWindow
 
     }
 
-    async Task SincronizarEntregaAsync(ComponentesDaEntrega entrega)
+    async Task SincronizarEntregaAsync(ComponentesDaEntrega entrega, Microsoft.UI.Dispatching.DispatcherQueue fila)
     {
         var origens = OrigensDoKitDoComputador();
         var opcoes = OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
-        bool PluginsEmDia() =>
+        var (fonte, kit) = ComponentesDoKit.FonteDoKit(origens);
+        bool AntigravityEmDia(string raiz) => entrega.Antigravity is null ||
+            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-antigravity") == entrega.Antigravity;
+        bool PluginsEmDia() => AntigravityEmDia(kit) &&
             PluginsInstalados.NoCodex(origens.CodexHome, "analise-chatgpt")?.Versao == entrega.ChatGpt &&
             PluginsInstalados.NoClaude(opcoes.PastaClaude, "analise-claude")?.Versao == entrega.Claude;
         bool CorreioEmDia() => InstalacaoCorreio.EmDia(RaizCorreio, entrega.CorreioSha256);
         if (PluginsEmDia() && CorreioEmDia()) return;
 
-        var (fonte, kit) = ComponentesDoKit.FonteDoKit(origens);
-        bool Compativel(string raiz) =>
+        bool Compativel(string raiz) => AntigravityEmDia(raiz) &&
             ComponentesDoKit.VersaoDoPlugin(raiz, "analise-chatgpt") == entrega.ChatGpt &&
             ComponentesDoKit.VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude &&
             File.Exists(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.zip")) &&
@@ -460,23 +514,78 @@ public sealed partial class MainWindow
         if (!PluginsEmDia() || !Compativel(kit))
         {
             var scripts = await AtualizadorDoKit.ExtrairAsync();
-            var inicio = ComponentesDoKit.InicioAutomatico([], scripts, kit, origens.PastaPmvni, out var motivo)
-                ?? throw new InvalidDataException(motivo);
-            using var processo = TravaDeProgramas.Iniciar(inicio) ?? throw new IOException("Não foi possível iniciar a atualização do kit.");
-            await processo.WaitForExitAsync();
-            if (processo.ExitCode != 0)
-                throw new InvalidDataException(ComponentesDoKit.TextoDoCodigo(processo.ExitCode.ToString(CultureInfo.InvariantCulture)));
+            // O atualizador roda fora da interface. Leia as sessões na fila da janela antes de trocar os plugins.
+            var consulta = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!fila.TryEnqueue(() =>
+            {
+                try
+                {
+                    if (fechada || atualizandoComponente) throw new InvalidOperationException("Não foi possível conferir as análises agora. A atualização será tentada novamente.");
+                    consulta.TrySetResult(ProcessosComAnaliseEmAndamento());
+                }
+                catch (Exception e) { consulta.TrySetException(e); }
+            })) throw new InvalidOperationException("A janela do Editor já foi fechada.");
+            var analises = await consulta.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await SincronizarCopiaDoKitAsync(analises, scripts, kit, origens.PastaPmvni);
         }
         if (!Compativel(kit) || !PluginsEmDia())
             throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
-        if (!CorreioEmDia()) await InstalacaoCorreio.PrepararAsync(kit, DadosLocaisCorreio);
+        if (!CorreioEmDia())
+        {
+            // O cliente pode estar aberto, inclusive oculto. Só a janela do Editor pode liberá-lo e reabri-lo.
+            var troca = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!fila.TryEnqueue(async () =>
+            {
+                try
+                {
+                    if (fechada || atualizandoComponente) throw new IOException("A atualização do e-mail será tentada novamente.");
+                    await AplicarPacoteDoCorreioAsync(kit);
+                    troca.TrySetResult();
+                }
+                catch (Exception e) { troca.TrySetException(e); }
+            })) throw new InvalidOperationException("A janela do Editor já foi fechada.");
+            await troca.Task;
+        }
         if (!CorreioEmDia()) throw new InvalidDataException("O complemento de e-mail ainda diverge da entrega.");
+    }
+
+    static async Task SincronizarCopiaDoKitAsync(IReadOnlyList<string> analises, string scripts, string kit, string pastaPmvni)
+    {
+        var inicio = ComponentesDoKit.InicioAutomatico(analises, scripts, kit, pastaPmvni, out var motivo)
+            ?? throw new InvalidDataException(motivo);
+        using var processo = TravaDeProgramas.Iniciar(inicio) ?? throw new IOException("Não foi possível iniciar a atualização do kit.");
+        await processo.WaitForExitAsync();
+        if (processo.ExitCode != 0)
+            throw new InvalidDataException(ComponentesDoKit.TextoDoCodigo(processo.ExitCode.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    // O cartão compara com a fonte da rede. A próxima abertura usa a cópia da estação.
+    // Atualizar direto da fonte deixaria o pacote anterior pronto para voltar no próximo arranque.
+    async Task<string> KitParaAtualizarCorreioAsync(Action<string> andamento)
+    {
+        var origens = OrigensDoKitDoComputador();
+        var (fonte, kit) = await Task.Run(() => ComponentesDoKit.FonteDoKit(origens)).WaitAsync(ComponentesDoKit.EsperaDaFonte);
+        if (string.IsNullOrWhiteSpace(fonte) ||
+            string.Equals(Path.TrimEndingDirectorySeparator(fonte), Path.TrimEndingDirectorySeparator(kit), StringComparison.OrdinalIgnoreCase))
+            return kit;
+        string? esperado;
+        try { esperado = await Task.Run(() => InstalacaoCorreio.HashDoPacote(fonte)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
+        catch (TimeoutException e) { throw new IOException("A fonte do e-mail não respondeu. Confira a conexão com a rede da Prefeitura.", e); }
+        if (esperado is null) throw new IOException("O pacote de e-mail não está disponível na fonte do kit. Confira a conexão com a rede da Prefeitura.");
+        bool IgualAFonte() => string.Equals(InstalacaoCorreio.HashDoPacote(kit), esperado, StringComparison.OrdinalIgnoreCase);
+        if (await Task.Run(IgualAFonte)) return kit;
+        andamento("Sincronizando a cópia local do kit para obter o e-mail atualizado…");
+        var scripts = await AtualizadorDoKit.ExtrairAsync();
+        if (fechada) throw new IOException("A janela do Editor já foi fechada.");
+        await SincronizarCopiaDoKitAsync(ProcessosComAnaliseEmAndamento(), scripts, kit, origens.PastaPmvni);
+        if (!await Task.Run(IgualAFonte))
+            throw new InvalidDataException("O pacote local do e-mail ainda difere da fonte. Verifique a conexão e atualize o kit novamente.");
+        return kit;
     }
 
     // ---------- Plugins e ferramentas (Tarefa 21; Ajustes › Kit PMVNI) ----------
 
-    /// <summary>Troca o lançador do <c>.cmd</c> do kit (nada é aberto de verdade); null = abre pelo Explorador.</summary>
-    internal Action<string, string>? LancadorDoKit { get; set; }
+    internal Action<System.Diagnostics.ProcessStartInfo>? LancadorDoKit { get; set; }
     /// <summary>A última leitura mostrada no cartão (null = ainda não lido).</summary>
     internal LeituraDoKit? LeituraDoKitAtual { get; private set; }
     readonly Dictionary<string, Button> botoesDosComponentes = new(StringComparer.Ordinal);
@@ -493,9 +602,9 @@ public sealed partial class MainWindow
         p.ListaComponentesKit.SizeChanged += (_, _) => OrganizarCartoesDoKit();
         p.LinhasModelos.SizeChanged += (_, _) => OrganizarEmColunas(p.LinhasModelos, 900, 520);
         // A fonte do kit pode ser uma pasta de rede: só lê quando a página Kit PMVNI é vista (e pelo botão).
-        p.ReabrirPreferencias.Click += (_, _) => AlternarCorreio(UsandoCorreio);
+        p.ReabrirPreferencias.Click += ReabrirCorreio;
         p.CategoriaMostrada += _ => { if (moduloAtual == Modulo.Ajustes) AlternarCorreio(PreferenciasCorreio); };
-        p.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Kit && PaginaAjustesVisivel) _ = VerificarComponentesAsync(); };
+        p.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Kit && PaginaAjustesVisivel && !atualizandoComponente) _ = VerificarComponentesAsync(); };
     }
 
     OrigensDoKit OrigensDoKitDoComputador()
@@ -543,7 +652,7 @@ public sealed partial class MainWindow
         var p = PaginaDeAjustes;
         var geracao = ++geracaoComponentes;
         p.BotaoVerificarComponentes.IsEnabled = false;
-        if (!atualizandoComponente) MostrarResumoKit(null, "Verificando o kit…", "Lendo as versões instaladas e as disponíveis na fonte.", true);
+        MostrarResumoKit(null, "Verificando o kit…", "Lendo as versões instaladas e as disponíveis na fonte.", true);
         try
         {
             var leitura = await ComponentesDoKit.LerAsync(OrigensDoKitDoComputador());
@@ -596,9 +705,18 @@ public sealed partial class MainWindow
         catch (Exception e)
         {
             RegistroErros.Gravar("kit.componentes", e);
-            if (geracao == geracaoComponentes) MostrarResumoKit(null, "Não foi possível verificar o kit", MensagensDeErro.ParaUsuario(e), false, SituacaoComponente.ComErro);
+            if (!fechada && geracao == geracaoComponentes)
+            {
+                // Uma falha após a instalação não pode reutilizar o kit de uma leitura anterior.
+                LeituraDoKitAtual = null;
+                p.ListaComponentesKit.Children.Clear();
+                botoesDosComponentes.Clear();
+                andamentoDosComponentes.Clear();
+                p.TextoFonteComponentes.Text = p.TextoTarefaKit.Text = "";
+                MostrarResumoKit(null, "Não foi possível verificar o kit", MensagensDeErro.ParaUsuario(e), false, SituacaoComponente.ComErro);
+            }
         }
-        finally { if (geracao == geracaoComponentes) p.BotaoVerificarComponentes.IsEnabled = true; }
+        finally { if (!fechada && geracao == geracaoComponentes) p.BotaoVerificarComponentes.IsEnabled = !atualizandoComponente; }
     }
 
     // 2026-12-06: o ícone de cada módulo (Segoe Fluent Icons).
@@ -614,23 +732,29 @@ public sealed partial class MainWindow
         _ => Glifos.Sobre,
     };
 
-    static Microsoft.UI.Xaml.Media.Brush PincelDoTema(string chave) => (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[chave];
+    // O tema pode mudar com os cartões já montados. O estilo resolve os pincéis na árvore da janela.
+    static (Style Fundo, Style Icone, string Glifo) EstilosDoKit(SituacaoComponente? situacao, bool resumo = false, bool trabalhando = false)
+    {
+        var (fundo, icone, glifo) = situacao switch
+        {
+            SituacaoComponente.EmDia => ("PmvniSeloStatusSucessoStyle", "PmvniIconeSeloSucesso", Glifos.Marca),
+            SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente =>
+                ("PmvniSeloStatusAtencaoStyle", "PmvniIconeSeloAtencao", !resumo && situacao == SituacaoComponente.Ausente ? Glifos.Avisos : Glifos.ImportarAnalise),
+            SituacaoComponente.ComErro => ("PmvniSeloStatusErroStyle", "PmvniIconeSeloErro", Glifos.Erro),
+            _ => ("PmvniFundoSuaveKit", resumo ? "PmvniIconeDestaqueStyle" : "PmvniIconeSeloNeutro", trabalhando ? Glifos.Sincronizar : Glifos.Sobre),
+        };
+        var recursos = Application.Current.Resources;
+        return ((Style)recursos[fundo], (Style)recursos[icone], glifo);
+    }
 
     /// <summary>O selo colorido da situação: verde em dia, amarelo atualização ou ausente, vermelho com erro, neutro sem verificar.</summary>
     static Border SeloDaSituacao(SituacaoComponente s, string texto)
     {
-        var (fundo, frente, glifo) = s switch
-        {
-            SituacaoComponente.EmDia => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush", Glifos.Marca),
-            SituacaoComponente.AtualizacaoDisponivel => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.ImportarAnalise),
-            SituacaoComponente.Ausente => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.Avisos),
-            SituacaoComponente.ComErro => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush", Glifos.Erro),
-            _ => ("SubtleFillColorSecondaryBrush", "TextFillColorSecondaryBrush", Glifos.Sobre),
-        };
+        var (fundo, icone, glifo) = EstilosDoKit(s);
         var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = 12, Foreground = PincelDoTema(frente) });
-        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Foreground = PincelDoTema(frente) });
-        var b = new Border { Background = PincelDoTema(fundo), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
+        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = 12, Style = icone });
+        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
+        var b = new Border { Style = fundo, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, texto);
         return b;
     }
@@ -654,15 +778,11 @@ public sealed partial class MainWindow
             if (verificadoAs is { } v) partes.Add("verificado às " + v.ToString("HH:mm", CultureInfo.InvariantCulture));
             texto = string.Join(" · ", partes);
         }
-        var (fundo, frente, glifo) = situacao switch
-        {
-            SituacaoComponente.EmDia => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush", Glifos.Marca),
-            SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.ImportarAnalise),
-            SituacaoComponente.ComErro => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush", Glifos.Erro),
-            _ => ("SubtleFillColorSecondaryBrush", "AccentTextFillColorPrimaryBrush", trabalhando ? Glifos.Sincronizar : Glifos.Sobre),
-        };
-        p.SeloResumoKit.Background = PincelDoTema(fundo);
-        p.IconeResumoKit.Foreground = PincelDoTema(frente);
+        var (fundo, icone, glifo) = EstilosDoKit(situacao, resumo: true, trabalhando: trabalhando);
+        p.SeloResumoKit.ClearValue(Border.BackgroundProperty); // O fundo inicial do XAML tem precedência sobre o estilo.
+        p.SeloResumoKit.Padding = new Thickness(0);
+        p.SeloResumoKit.Style = fundo;
+        p.IconeResumoKit.Style = icone;
         p.IconeResumoKit.Glyph = glifo;
         p.TituloResumoKit.Text = titulo ?? "";
         p.TextoResumoKit.Text = texto ?? "";
@@ -696,8 +816,8 @@ public sealed partial class MainWindow
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = PincelDoTema("SubtleFillColorSecondaryBrush"), VerticalAlignment = VerticalAlignment.Top,
-                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = 18, Foreground = PincelDoTema("AccentTextFillColorPrimaryBrush") } };
+            var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Style = (Style)recursos["PmvniFundoSuaveKit"], VerticalAlignment = VerticalAlignment.Top,
+                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = 18, Style = (Style)recursos["PmvniIconeDestaqueStyle"] } };
             topo.Children.Add(icone);
             var nomes = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             nomes.Children.Add(new TextBlock { Text = linha.Componente.Nome, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
@@ -712,8 +832,8 @@ public sealed partial class MainWindow
             topo.Children.Add(selo);
             cartao.Children.Add(topo);
 
-            var detalhe = new TextBlock { Text = linha.Detalhe, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"] };
-            if (linha.Situacao == SituacaoComponente.ComErro) detalhe.Foreground = PincelDoTema("SystemFillColorCriticalBrush");
+            var detalhe = new TextBlock { Text = linha.Detalhe, TextWrapping = TextWrapping.Wrap,
+                Style = (Style)recursos[linha.Situacao == SituacaoComponente.ComErro ? "PmvniAjusteAjudaErro" : "PmvniAjusteAjuda"] };
             Grid.SetRow(detalhe, 1);
             cartao.Children.Add(detalhe);
 
@@ -724,10 +844,12 @@ public sealed partial class MainWindow
             Grid.SetRow(andamento, 2);
             cartao.Children.Add(andamento);
 
-            var botao = new Button { Content = TextoDoBotao(linha), HorizontalAlignment = HorizontalAlignment.Right };
+            var botao = new Button { Content = TextoDoBotao(linha), HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = !atualizandoComponente };
             if (linha.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente) botao.Style = (Style)recursos["AccentButtonStyle"];
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, TextoDoBotao(linha) + " " + linha.Componente.Nome);
-            Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte is { } parte
+            Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte == "correio"
+                ? "Atualiza o e-mail. Se faltar o pacote mais recente, sincroniza a cópia local do kit antes de instalar."
+                : linha.Componente.Parte is { } parte
                 ? "Atualiza só " + ComponentesDoKit.NomeDaParte(parte) + ". O andamento aparece neste cartão."
                 : linha.TextoDica);
             botao.Click += async (_, _) => await AtualizarComponenteAsync(linha);
@@ -753,7 +875,8 @@ public sealed partial class MainWindow
         var recursos = Application.Current.Resources;
         var padrao = string.IsNullOrWhiteSpace(ajustes.PastaKit);
         p.TextoPastaKit.Text = ajustes.PastaKitEfetiva;
-        p.TextoSeloPastaKit.Text = padrao ? "Pasta padrão" : "Pasta escolhida";
+        p.TextoSeloPastaKit.Text = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ"))
+            ? "Pasta definida pelo ambiente" : padrao ? "Pasta padrão" : "Pasta escolhida";
         p.BotaoKitPadrao.IsEnabled = !padrao;
         p.LinhasModelos.Children.Clear();
         if (modelos is not { } m) { p.TextoModelos.Text = "Lendo os modelos de despacho do kit…"; return; }
@@ -767,13 +890,13 @@ public sealed partial class MainWindow
             cartao.Children.Add(new Border
             {
                 Width = 36, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
-                Background = PincelDoTema("SubtleFillColorSecondaryBrush"),
-                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = 16, Foreground = PincelDoTema("AccentTextFillColorPrimaryBrush") },
+                Style = (Style)recursos["PmvniFundoSuaveKit"],
+                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = 16, Style = (Style)recursos["PmvniIconeDestaqueStyle"] },
             });
             var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             textos.Children.Add(new TextBlock { Text = RegistroModelos.Rotulo(tipo), TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
             if (motivo is not null)
-                textos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"], Foreground = PincelDoTema("SystemFillColorCautionBrush") });
+                textos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjudaAtencao"] });
             Grid.SetColumn(textos, 1);
             cartao.Children.Add(textos);
             var selo = SeloDaSituacao(motivo is null ? SituacaoComponente.EmDia : SituacaoComponente.Ausente, motivo is null ? "Disponível" : "Indisponível");
@@ -782,7 +905,7 @@ public sealed partial class MainWindow
             cartao.Children.Add(selo);
             p.LinhasModelos.Children.Add(new Border
             {
-                Background = PincelDoTema("CardBackgroundFillColorSecondaryBrush"), BorderBrush = PincelDoTema("CardStrokeColorDefaultBrush"),
+                Style = (Style)recursos["PmvniCartaoModeloKit"],
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Child = cartao,
             });
         }
@@ -826,8 +949,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O botão de um cartão (ou "Atualizar tudo", com <paramref name="linha"/> null). O e-mail é reinstalado pelo próprio Editor; os outros
-    /// módulos pelo instalador do kit, fora do Editor (um <c>.cmd</c> aberto pelo <c>explorer.exe</c>), com o andamento lido do arquivo de eventos e
-    /// mostrado no cartão. 2026-12-06: antes, com a atualização automática do Editor ligada, todo botão só procurava versão nova do Editor.</summary>
+    /// módulos avulsos em segundo plano. Para o kit completo, abra a janela do instalador e
+    /// acompanhe os mesmos eventos no cartão até o usuário fechar a janela.</summary>
     internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
         var p = PaginaDeAjustes;
@@ -837,8 +960,9 @@ public sealed partial class MainWindow
             p.BotaoVerificarComponentes.IsEnabled = sim;
             foreach (var b in botoesDosComponentes.Values) b.IsEnabled = sim;
         }
-        if (atualizandoComponente) return;
+        if (fechada || atualizandoComponente) return;
         atualizandoComponente = true;
+        geracaoComponentes++;
         Habilitar(false);
         var nome = linha?.Componente.Nome ?? "o kit";
         void Andamento(string texto)
@@ -853,78 +977,118 @@ public sealed partial class MainWindow
         }
         void Resultado(string codigo, string texto)
         {
-            var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
+            if (fechada) return;
+            var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" or "sem-confirmacao" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
             MostrarMensagem(severidade, linha is null ? "Atualização do kit" : linha.Componente.Nome, texto);
             p.TextoResultadoComponentes.Text = texto;
+            if (!fechada && codigo != "3")
+            {
+                // Falhas de abertura do instalador podem conter caminhos e dados do processo.
+                var resumo = codigo == "1" ? "Não foi possível atualizar. Veja o motivo no painel Kit PMVNI."
+                    : codigo == "4" ? ComponentesDoKit.TextoDoCodigo("4")
+                    : codigo == "10" ? "Há itens a verificar. Confira o andamento no painel Kit PMVNI."
+                    : texto;
+                NotificacoesWindows.Mostrar(AssuntoAviso.Kit, linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resumo);
+            }
         }
         try
         {
             if (linha?.Componente.Parte == "correio")
             {
+                Andamento("Conferindo o pacote do e-mail…");
+                var kitDoCorreio = await KitParaAtualizarCorreioAsync(Andamento);
+                if (fechada) return;
                 Andamento("Instalando o e-mail a partir do kit…");
-                await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
-                atualizandoComponente = false;
+                await AplicarPacoteDoCorreioAsync(kitDoCorreio);
                 await VerificarComponentesAsync();
-                Resultado("0", "E-mail instalado e em dia.");
+                if (CodigoAposConferirCorreio("0", LeituraDoKitAtual) == "0")
+                    Resultado("0", "E-mail instalado e em dia.");
+                else Resultado("10", "A instalação terminou, mas não foi possível confirmar a versão do e-mail. Verifique o kit novamente.");
                 return;
             }
             var analises = ProcessosComAnaliseEmAndamento();
-            var pasta = await AtualizadorDoKit.ExtrairAsync();
-            var origens = OrigensDoKitDoComputador();
-            var kit = LeituraDoKitAtual?.KitLocal ?? await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
-            var marcador = Path.Combine(pasta, "resultado-" + Guid.NewGuid().ToString("N") + ".txt");
-            var eventos = Path.ChangeExtension(marcador, ".jsonl");
-            string? wrapper = null;
-            void Iniciar(string programa, string cmd)
+            if (analises.Count > 0)
             {
-                if (LancadorDoKit is { } simulado) { simulado(programa, cmd); return; }
-                wrapper = Path.ChangeExtension(marcador, ".cmd");
-                var corpo = "@echo off\r\ncall \"" + cmd + "\"\r\n> \"" + marcador + ".tmp\" echo %errorlevel%\r\n"
-                    + "move /y \"" + marcador + ".tmp\" \"" + marcador + "\" >nul\r\n";
-                File.WriteAllText(ArquivoGerado.Caminho(wrapper), corpo, PrimeiraAbertura.CodificacaoDoConsole());
-                AbrirPeloWindows(programa, wrapper);
+                Resultado("4", AtualizacaoKit.AvisoAnaliseEmAndamento(analises));
+                return;
             }
-            Andamento("Iniciando…");
-            var texto = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar, eventos);
-            if (wrapper is null)
+            var completo = linha is null || linha.SoPeloTodos || linha.Componente.Parte is null;
+            Andamento(completo ? "Abrindo a janela do instalador do kit…" : "Iniciando…");
+            var origens = OrigensDoKitDoComputador();
+            // Releia a configuração da estação no clique. A leitura do cartão pode preceder
+            // uma reinstalação, uma troca de pasta ou uma atualização pela tarefa do Windows.
+            var (fonte, kit) = await Task.Run(() => ComponentesDoKit.FonteDoKit(origens)).WaitAsync(ComponentesDoKit.EsperaDaFonte);
+            var pasta = completo ? Directory.CreateDirectory(AtualizadorDoKit.BaseLocal).FullName : await AtualizadorDoKit.ExtrairAsync();
+            var eventos = Path.Combine(pasta, $"kit-{Guid.NewGuid():N}.jsonl");
+            System.Diagnostics.Process? processo = null;
+            void Iniciar(System.Diagnostics.ProcessStartInfo inicio)
             {
-                Resultado("10", texto);
-                atualizandoComponente = false;
+                if (LancadorDoKit is { } simulado) { simulado(inicio); return; }
+                processo = TravaDeProgramas.Iniciar(inicio) ?? throw new IOException("O Windows não iniciou o instalador do kit.");
+            }
+            var texto = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar, eventos, origens.PastaPmvni, fonte);
+            using var execucao = processo;
+            if (execucao is null)
+            {
+                Resultado("1", texto);
                 await VerificarComponentesAsync();
                 return;
             }
+            Andamento(texto);
             var leitor = new AndamentoDoKit(eventos);
             var espera = System.Diagnostics.Stopwatch.StartNew();
-            while (!fechada && !File.Exists(marcador))
+            while (!fechada && !execucao.HasExited)
             {
                 if (espera.Elapsed >= TimeSpan.FromMinutes(30))
                 {
                     Resultado("10", "O Windows ainda não confirmou o término. Use Verificar daqui a pouco.");
                     return;
                 }
-                if (await Task.Run(leitor.Ler)) Andamento(leitor.Texto);
+                if (await Task.Run(leitor.Ler))
+                    Andamento(completo && leitor.CodigoFinal is not null
+                        ? "Confira o resultado e feche a janela do instalador para o Editor continuar."
+                        : leitor.Texto);
                 await Task.Delay(500);
             }
             if (fechada) return;
-            var codigo = (await File.ReadAllTextAsync(marcador)).Trim();
-            foreach (var f in new[] { marcador, wrapper, eventos })
-                try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            atualizandoComponente = false;
-            await VerificarComponentesAsync();
-            // "Atualizar tudo" também traz o e-mail, que o instalador do kit não instala (é o Editor quem o prepara).
-            if (linha is null && codigo is "0" or "10" && LeituraDoKitAtual?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio") is { Situacao: not SituacaoComponente.EmDia })
+            var codigo = execucao.ExitCode.ToString(CultureInfo.InvariantCulture);
+            if (completo && codigo == "0")
             {
-                atualizandoComponente = true;
-                Andamento("Instalando o e-mail a partir do kit…");
-                try { await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio); }
-                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { RegistroErros.Gravar("kit.correio", e); codigo = "10"; }
-                atualizandoComponente = false;
-                await VerificarComponentesAsync();
+                // A janela permite tentar de novo. O arquivo pode ter sido recriado até com
+                // o mesmo tamanho, por isso confirme a última tentativa desde o início.
+                codigo = await Task.Run(() => AndamentoDoKit.ConfirmarTermino(eventos));
             }
+            try { File.Delete(eventos); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            await VerificarComponentesAsync();
+            if (fechada) return;
+            // A mesma versão do Thunderbird e da extensão pode vir em um pacote corrigido.
+            string? pendenciaCorreio = null;
+            if (linha is null && codigo is "0" or "10" && LeituraDoKitAtual is { } leitura)
+            {
+                Andamento("Conferindo o pacote do e-mail…");
+                try
+                {
+                    if (await AplicarPacoteDoCorreioAsync(leitura.KitLocal)) await VerificarComponentesAsync();
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                {
+                    RegistroErros.Gravar("kit.correio", e);
+                    codigo = "10";
+                    pendenciaCorreio = MensagensDeErro.Traduzir(e);
+                    await VerificarComponentesAsync();
+                }
+            }
+            if (linha is null) codigo = CodigoAposConferirCorreio(codigo, LeituraDoKitAtual);
+            else if (codigo == "0" && LeituraDoKitAtual is null) codigo = "10";
             var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
                 : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
+            if (pendenciaCorreio is not null) resultado += " Não foi possível atualizar o e-mail. " + pendenciaCorreio + ".";
             Resultado(codigo, resultado);
-            if (codigo != "3") NotificacoesWindows.Mostrar(linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resultado);
+        }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode is 5 or 740 or 1260)
+        {
+            RegistroErros.Gravar("kit.componentes.abrir", e);
+            Resultado("1", "O Windows bloqueou a abertura do instalador. Confira a permissão para executar o kit nesta estação com o suporte da Prefeitura.");
         }
         catch (Exception e)
         {
@@ -934,19 +1098,21 @@ public sealed partial class MainWindow
         finally
         {
             atualizandoComponente = false;
-            Habilitar(true);
-            foreach (var a in andamentoDosComponentes.Values) a.Painel.Visibility = Visibility.Collapsed;
-            if (LeituraDoKitAtual is { } l) MostrarResumoKit(l);
+            if (!fechada)
+            {
+                Habilitar(true);
+                foreach (var a in andamentoDosComponentes.Values) a.Painel.Visibility = Visibility.Collapsed;
+                if (LeituraDoKitAtual is { } l) MostrarResumoKit(l);
+                else if (p.BarraKit.Visibility == Visibility.Visible)
+                    MostrarResumoKit(null, "Confira o kit", p.TextoResultadoComponentes.Text, false, SituacaoComponente.NaoVerificado);
+            }
         }
     }
 
-    /// <summary>O lançador de verdade: o <c>explorer.exe</c> abre o <c>.cmd</c> fora do processo do Editor.</summary>
-    static void AbrirPeloWindows(string programa, string argumento)
-    {
-        var inicio = new System.Diagnostics.ProcessStartInfo(programa) { UseShellExecute = false };
-        inicio.ArgumentList.Add(argumento);
-        using var _ = TravaDeProgramas.Iniciar(inicio);
-    }
+    // O instalador do kit pode terminar com êxito mesmo quando o complemento do Editor ficou pendente.
+    internal static string CodigoAposConferirCorreio(string codigo, LeituraDoKit? leitura) =>
+        codigo == "0" && leitura?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio")?.Situacao != SituacaoComponente.EmDia
+            ? "10" : codigo;
 
     /// <summary>As execuções em andamento na janela e as guardadas para retomada com a trava de execução viva.</summary>
     IReadOnlyList<string> ProcessosComAnaliseEmAndamento()
@@ -966,14 +1132,14 @@ public sealed partial class MainWindow
         if (fechada) return;
         var p = PaginaDeAjustes;
         p.TextoEstadoAtualizacao.Text = e.Texto;
-        p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.Falhou;
+        p.BotaoVerificarAtualizacoes.IsEnabled = e.Etapa is EtapaAtualizacao.EmDia or EtapaAtualizacao.ComponentesPendentes or EtapaAtualizacao.Falhou;
         p.BotaoReiniciarAtualizacao.Visibility = e.Etapa == EtapaAtualizacao.Pronta ? Visibility.Visible : Visibility.Collapsed;
         p.AlternarAtualizarSozinho.IsEnabled = Atualizador.Habilitado;
         p.TextoOQueMudou.Text = string.IsNullOrWhiteSpace(e.Notas) ? "As notas aparecem aqui depois da primeira verificação." : e.Notas;
         if (e.Etapa == EtapaAtualizacao.Pronta && !notificouAtualizacaoPronta)
         {
             notificouAtualizacaoPronta = true;
-            NotificacoesWindows.Mostrar("Atualização do Editor pronta", "A nova versão será usada na próxima abertura do Editor.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Atualizacao, "Atualização do Editor pronta", e.Texto);
         }
     }
 
@@ -994,18 +1160,21 @@ public sealed partial class MainWindow
 
     // ---------- recentes ----------
 
-    /// <summary>O arquivo que acabou de ser aberto ou gravado vai para o topo dos Recentes (guardados nos ajustes, no máximo 10).</summary>
+    /// <summary>O arquivo que acabou de ser aberto ou gravado vai para o topo do menu e dos cartões iniciais.</summary>
     void RegistrarRecente(string caminho)
     {
-        ajustes.AdicionarRecente(Path.GetFullPath(caminho));
+        var completo = Path.GetFullPath(caminho);
+        ajustes.AdicionarRecente(completo);
         SalvarAjustes();
         if (fechada) return;
-        geracaoRecentes++;          // uma conferência em curso (de antes) não desfaz esta
-        haRecentes = true;          // o arquivo acabou de ser aberto ou gravado: existe
-        AtualizarComandos();
+        // O arquivo que acabou de abrir já existe, mesmo se outro recente estiver numa rede lenta.
+        recentesConferidos.Add(completo);
+        MostrarRecentesConferidos();
+        AtualizarRecentes();
     }
 
     int geracaoRecentes;
+    readonly HashSet<string> recentesConferidos = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Confere quais recentes ainda existem (só o que existe aparece; nada fica desabilitado) e habilita o menu se houver algum. A conferência
     /// do disco corre fora da thread da interface: um recente numa pasta de rede lenta não congela a janela a cada ativação.</summary>
@@ -1023,9 +1192,17 @@ public sealed partial class MainWindow
         try { existentes = await Task.Run(() => lista.Where(File.Exists).ToList()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         if (fechada || geracao != geracaoRecentes) return;
-        haRecentes = existentes.Count > 0 || HistoricoRecente.Any();
+        recentesConferidos.Clear();
+        recentesConferidos.UnionWith(existentes);
+        MostrarRecentesConferidos();
+    }
+
+    void MostrarRecentesConferidos()
+    {
+        recentesConferidos.IntersectWith(ajustes.Recentes);
+        haRecentes = recentesConferidos.Count > 0 || HistoricoRecente.Any();
         // A tela inicial de Relatórios mostra os 3 mais recentes que ainda existem (do acesso mais recente ao mais antigo).
-        R.TextoVazio.DefinirRecentes(existentes.Take(3).Select(c => (Path.GetFileName(c), c)).ToList());
+        R.TextoVazio.DefinirRecentes(ajustes.Recentes.Where(recentesConferidos.Contains).Take(3).Select(c => (Path.GetFileName(c), c)).ToList());
         AtualizarComandos();
     }
 
@@ -1035,15 +1212,18 @@ public sealed partial class MainWindow
     {
         ajustes.LimparRecentes();
         SalvarAjustes();
-        AtualizarRecentes();
+        geracaoRecentes++;
+        MostrarRecentesConferidos();
     }
 
     IReadOnlyList<(string Texto, string Valor, string Dica)> ItensDoMenuDaFaixa(string menu)
     {
         if (menu == ComandosApp.ProcessosAno) return ItensDoMenuAno();
         if (menu == ComandosApp.FigurasAbrirEditor) return ItensDoMenuFiguras();
+        if (menu == ComandosApp.CadLayout) return ItensDoMenuLayoutCad();
         if (menu != ComandosApp.ArquivoRecentes) return [];
-        var lista = ajustes.RecentesExistentes();
+        // Nunca repetir File.Exists no clique do menu. A abertura valida novamente o item escolhido.
+        var lista = ajustes.Recentes.Where(recentesConferidos.Contains).ToList();
         // O histórico filtrado uma vez (antes era refiltrado para cada recente).
         var historico = HistoricoRecente.ToList();
         haRecentes = lista.Count > 0 || historico.Count > 0;
@@ -1058,7 +1238,9 @@ public sealed partial class MainWindow
     internal Task AbrirRecenteAsync(string caminho) => historicoAnalises.FirstOrDefault(h => MesmoRegistro(h.Registro, caminho)) is { } item
         ? TentarAsync(() => AbrirHistoricoAsync(item)) : NaFilaAsync(() => TentarAsync(async () =>
     {
-        if (!File.Exists(caminho))
+        var existe = await Task.Run(() => File.Exists(caminho));
+        if (fechada) return;
+        if (!existe)
         {
             MostrarMensagem(InfoBarSeverity.Warning, "O arquivo não existe mais", Path.GetFileName(caminho) + " não está mais em " + Path.GetDirectoryName(caminho) + ".");
             AtualizarRecentes();
@@ -1082,7 +1264,7 @@ public sealed partial class MainWindow
 
     Task CompararAsync() => Perguntas.Atual.InformarAsync("Comparar com o original", TextoComparacao());
 
-    // ---------- legislação (desenho §11.1): Ajustes › Módulos › Legislação ----------
+    // ---------- Ajustes › Legislação ----------
 
     SessaoLegislacao legislacao = null!;
     CancellationTokenSource? cancelarAnexo;
@@ -1099,8 +1281,12 @@ public sealed partial class MainWindow
     {
         // 2026-11-29: o roteiro e o autoteste (pasta de dados própria) nunca publicam normas no kit, nem com PMVNI_KIT_RAIZ apontando para o
         // kit real: as normas fictícias dos passos 57 a 60 ficavam no inventário do kit (NormaDoKit.Sincronizar).
+        var perfilReal = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente) is null;
         legislacao = new SessaoLegislacao(Path.Combine(PastaDados.Itinerante, "legislacao"), CriarExtratorLegislacaoAsync,
-            () => Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null ? null : ajustes.PastaKitEfetiva);
+            () => perfilReal ? ajustes.PastaKitEfetiva : null,
+            pastaOcr: perfilReal || Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "leis"
+                ? Path.Combine(PastaDados.Raiz, "legislacao-ocr") : null, removerExemplos: perfilReal);
+        legislacao.OcrConcluido += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarConsultaAposOcrAsync());
         legislacao.Mudou += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarListaLegislacaoAsync());
         var a = PaginaDeAjustes;
         a.ListaAnexos.ItemsSource = linhasNaTela;
@@ -1114,12 +1300,16 @@ public sealed partial class MainWindow
             catch (Exception e) { var texto = Erro(e); MostrarAvisoLegislacao(InfoBarSeverity.Error, "Título não alterado", texto); return texto; }
         };
         a.TituloConcluido += async () => { if (releituraAdiada) await SemDerrubarAsync(AtualizarListaLegislacaoAsync); };
-        a.EsferaEscolhida += async (id, e) => await SemDerrubarAsync(() => DefinirEsferaAnexoAsync(id, e));
+        a.EsferaEscolhida = async (id, e) =>
+        {
+            try { return await DefinirEsferaAnexoAsync(id, e); }
+            catch (Exception x) { MostrarAvisoLegislacao(InfoBarSeverity.Error, "Esfera não alterada", Erro(x)); return false; }
+        };
         a.SubstituirPedido += async id => await SemDerrubarAsync(() => SubstituirAnexoAsync(id));
         a.ExcluirPedido += async id => await SemDerrubarAsync(() => ExcluirAnexoAsync(id));
         a.CategoriaMostrada += tag =>
         {
-            if (tag == CategoriasAjustes.Modulos && PaginaAjustesVisivel) Soltar(EntrarNaLegislacaoDosAjustesAsync);
+            if (tag == CategoriasAjustes.Legislacao && PaginaAjustesVisivel) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         };
     }
 
@@ -1142,7 +1332,7 @@ public sealed partial class MainWindow
         return tcs.Task;
     }
 
-    /// <summary>Ao abrir os Ajustes: apaga entradas órfãs (mais de 1 dia), mostra os avisos da carga e refaz em segundo plano os índices
+    /// <summary>Ao abrir Ajustes › Legislação, apaga entradas órfãs (mais de 1 dia), mostra os avisos da carga e refaz em segundo plano os índices
     /// que faltam (selo "Preparando a pesquisa…").</summary>
     async Task EntrarNaLegislacaoDosAjustesAsync()
     {
@@ -1327,7 +1517,7 @@ public sealed partial class MainWindow
         }
         if (anexo is null) return false;
         var confirmou = await Perguntas.Atual.ConfirmarAsync($"Excluir “{anexo.Titulo}”?",
-            $"A cópia do PDF guardada pelo editor e o seu índice de pesquisa serão apagados. O arquivo original ({anexo.ArquivoOriginal}) não é alterado.",
+            $"O editor apagará a cópia do PDF e o índice de pesquisa da biblioteca. O arquivo original ({anexo.ArquivoOriginal}) e os arquivos já publicados no kit PMVNI serão preservados.",
             "Excluir", "Cancelar");
         if (!confirmou) return false;
         try
@@ -1401,11 +1591,13 @@ public sealed partial class MainWindow
         return recusa;
     });
 
-    internal Task DefinirEsferaAnexoAsync(string id, Esfera e) => NaFilaAsync(async () =>
+    internal Task<bool> DefinirEsferaAnexoAsync(string id, Esfera e) => NaFilaAsync(async () =>
     {
-        try { await legislacao.DefinirEsferaAsync(id, e); }
+        var aceita = false;
+        try { await legislacao.DefinirEsferaAsync(id, e); aceita = true; }
         catch (Exception x) { MostrarAvisoLegislacao(InfoBarSeverity.Warning, "Esfera não alterada", MotivoLegislacao(x)); }
         await AtualizarListaLegislacaoAsync();
+        return aceita;
     });
 
     /// <summary>O motivo de uma alteração recusada, em português: as mensagens do acervo já são (título vazio, só leitura); o resto passa

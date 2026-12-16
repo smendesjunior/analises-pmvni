@@ -44,11 +44,7 @@ internal static class Program
             return OcrDaAnalise.Executar(args).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == Pmvni.Imoveis.ConsultaParaAnalise.Comando)
             return Pmvni.Imoveis.ConsultaParaAnalise.Executar(args, Console.Error);
-        if (args.FirstOrDefault() == "--recortar-mapa-pdf")
-        {
-            try { RecorteMapaPdf.ExecutarAsync(args).GetAwaiter().GetResult(); return 0; }
-            catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
-        }
+        if (args.FirstOrDefault() == "--recortar-mapa-pdf") return 2;
         if (args.FirstOrDefault() == "--rasterizar-vista")
         {
             if (args.Length != 3) return 2;
@@ -82,7 +78,7 @@ internal static class Program
         // Ajustes › Sistema › "Reiniciar agora" depois de uma atualização: abre o executável (já trocado) de novo.
         Atualizador.ReabrirSePedido();
         var codigo = Autoteste.CodigoSaida;
-        if (SessaoNovoDespacho.DesenhouPaginas) TerminateProcess(GetCurrentProcess(), (uint)codigo);
+        if (RenderizadorPdfNativo.Utilizado) TerminateProcess(GetCurrentProcess(), (uint)codigo);
         return codigo;
     }
 

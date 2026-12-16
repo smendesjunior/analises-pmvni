@@ -182,11 +182,34 @@ public sealed class ExecucaoProcesso : IDisposable
     public static async Task<(int Codigo, string Saida)> RodarAsync(string exe, IReadOnlyList<string> args, string pastaTrabalho,
         Action<IDictionary<string, string?>> ambiente, TimeSpan limite, CancellationToken ct, GrupoDeProcessos? operacao = null)
     {
+        var resultado = await RodarComCanaisAsync(exe, args, pastaTrabalho, ambiente, limite, ct, operacao, separarErro: false).ConfigureAwait(false);
+        return (resultado.Codigo, resultado.Saida);
+    }
+
+    /// <summary>Para respostas estruturadas, mantém os avisos e diagnósticos fora do JSON mesmo quando o programa termina com sucesso.</summary>
+    public static Task<(int Codigo, string Saida, string Erro)> RodarSeparadoAsync(string exe, IReadOnlyList<string> args, string pastaTrabalho,
+        Action<IDictionary<string, string?>> ambiente, TimeSpan limite, CancellationToken ct) =>
+        RodarComCanaisAsync(exe, args, pastaTrabalho, ambiente, limite, ct, null, separarErro: true);
+
+    static async Task<(int Codigo, string Saida, string Erro)> RodarComCanaisAsync(string exe, IReadOnlyList<string> args, string pastaTrabalho,
+        Action<IDictionary<string, string?>> ambiente, TimeSpan limite, CancellationToken ct, GrupoDeProcessos? operacao, bool separarErro)
+    {
         ct.ThrowIfCancellationRequested();
         var saida = new StringBuilder();
-        // Comandos curtos: no máximo 256 KB de saída guardados (o resto é lido e descartado).
-        void Acrescentar(string l) { lock (saida) if (saida.Length < 256 * 1024) saida.AppendLine(l); }
-        using var execucao = Iniciar(exe, args, pastaTrabalho, null, ambiente, Acrescentar, Acrescentar, operacao: operacao);
+        var erro = separarErro ? new StringBuilder() : saida;
+        // Um aviso grande nunca esgota a reserva da resposta estruturada. Os canais continuam sendo drenados após o limite.
+        void Acrescentar(StringBuilder destino, string linha)
+        {
+            lock (saida)
+            {
+                var maximo = separarErro && destino == saida ? LimiteLinha : 256 * 1024;
+                if (destino.Length >= maximo) return;
+                destino.Append(linha, 0, Math.Min(linha.Length, maximo - destino.Length));
+                if (destino.Length + Environment.NewLine.Length <= maximo) destino.AppendLine();
+            }
+        }
+        using var execucao = Iniciar(exe, args, pastaTrabalho, null, ambiente,
+            linha => Acrescentar(saida, linha), linha => Acrescentar(erro, linha), operacao: operacao);
         using var cancelamento = ct.Register(execucao.Cancelar);
         var primeira = await Task.WhenAny(execucao.Fim, Task.Delay(limite, CancellationToken.None)).ConfigureAwait(false);
         if (ct.IsCancellationRequested)
@@ -198,9 +221,9 @@ public sealed class ExecucaoProcesso : IDisposable
         {
             execucao.Cancelar();
             await Task.WhenAny(execucao.Fim, Task.Delay(TimeSpan.FromSeconds(3))).ConfigureAwait(false);
-            return (-1, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"não respondeu em {(int)Math.Round(limite.TotalSeconds)} s"));
+            return (-1, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"não respondeu em {(int)Math.Round(limite.TotalSeconds)} s"), "");
         }
         var codigo = await execucao.Fim.ConfigureAwait(false);
-        lock (saida) return (codigo, saida.ToString().TrimEnd('\r', '\n'));
+        lock (saida) return (codigo, saida.ToString().TrimEnd('\r', '\n'), separarErro ? erro.ToString().TrimEnd('\r', '\n') : "");
     }
 }

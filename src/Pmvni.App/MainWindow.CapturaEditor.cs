@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Revisao;
 
@@ -10,6 +11,118 @@ namespace Pmvni.App;
 /// de exemplo; a folha depois de aplicar; e o DOCX e o PDF gerados (sem assinatura), para conferir que a formatação chega ao arquivo.</summary>
 public sealed partial class MainWindow
 {
+    // --captura com PMVNI_CAPTURA_APENAS=progresso. Sem abrir processo, gerar arquivo ou assinar.
+    async Task ConferirProgressoAsync(string pasta)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")))
+            throw new InvalidOperationException("Use uma pasta de dados de teste.");
+        var pagina = new PaginaNovoDespacho { MaxHeight = 480 };
+        Grid.SetRowSpan(pagina, Raiz.RowDefinitions.Count);
+        Grid.SetColumnSpan(pagina, Raiz.ColumnDefinitions.Count);
+        Canvas.SetZIndex(pagina, 100);
+        Raiz.Children.Add(pagina);
+        try
+        {
+            var cartao = pagina.JanelaProgresso;
+            var botao = pagina.BotaoInterromper;
+            pagina.MostrarEspera("Gerando o documento Word e o PDF do despacho e assinando…", interromper: true);
+            foreach (var nome in new[] { "claro", "escuro", "solido" })
+            {
+                pagina.RequestedTheme = nome == "escuro" ? ElementTheme.Dark : ElementTheme.Light;
+                await Task.Delay(250);
+                if (nome == "solido")
+                {
+                    cartao.MaxWidth = 296;
+                    if (cartao.Background is AcrylicBrush vidro)
+                        cartao.Background = new AcrylicBrush { AlwaysUseFallback = true, FallbackColor = vidro.FallbackColor };
+                }
+                Raiz.UpdateLayout();
+                var sombra = NosDe(cartao).OfType<Border>().FirstOrDefault(b => b.Shadow is ThemeShadow);
+                if (cartao.CornerRadius.TopLeft < 24 || sombra is null || sombra.Translation.Z < 64 || sombra.Opacity > .65 ||
+                    (Movimento.TransparenciaPermitida && cartao.Background is not AcrylicBrush))
+                    throw new InvalidOperationException("Confira o acrílico, os cantos e a sombra da janela de andamento.");
+                var centro = botao.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(botao.ActualWidth / 2, botao.ActualHeight / 2));
+                var alvo = VisualTreeHelper.FindElementsInHostCoordinates(centro, Raiz).FirstOrDefault();
+                if (alvo is null || !DentroDe(alvo, botao) || !botao.IsEnabled || pagina.TextoEspera.IsTextTrimmed)
+                    throw new InvalidOperationException("A mensagem foi cortada ou o botão de cancelamento ficou inacessível.");
+                await CapturaXaml.CapturarXamlAsync(pagina, Path.Combine(pasta, $"progresso-{nome}.png"));
+            }
+            if (!botao.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Cancelar geração não recebeu foco.");
+            pagina.MostrarEspera("Gravando na pasta do processo…", interromper: false);
+            if (botao.Visibility != Visibility.Collapsed) throw new InvalidOperationException("Gravação com cancelamento indevido.");
+            pagina.MostrarEspera(null, false);
+            if (pagina.Espera.Visibility != Visibility.Collapsed || pagina.Anel.IsActive)
+                throw new InvalidOperationException("A janela de andamento não saiu.");
+        }
+        finally { Raiz.Children.Remove(pagina); }
+        await File.WriteAllTextAsync(Path.Combine(pasta, "progresso.ok"), "Temas, largura estreita, foco e cancelamento conferidos.");
+    }
+
+    async Task ConferirGeracaoComJanelaAbertaAsync(string pasta)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ")))
+            throw new InvalidOperationException("Use pastas de dados e kit de teste para esta captura.");
+        var raiz = Path.Combine(pasta, "processos");
+        var pastaProcesso = Path.Combine(raiz, "2099", "0001 - 2099 - TESTE FICTICIO");
+        Directory.CreateDirectory(pastaProcesso);
+        DefinirPastaProcessos(raiz);
+        await AbrirNovoDespachoAsync(TipoDespacho.Correcao);
+        var s = novo ?? throw new InvalidOperationException("O modelo de correção não abriu.");
+        await TrocarProcessoNaVezAsync(s.Processos.Single());
+        var r = s.Rascunho ?? throw new InvalidOperationException("O processo fictício não abriu.");
+        var id = r.AdicionarExigencia("Texto inicial fictício.", "", "GRUPO TESTE");
+        AtualizarPrevia();
+        var chave = "exigencia:" + id + ":texto";
+        N.PedirAIaNoEditor = (_, _, _, _) => Task.FromResult("Conferir a **medida fictícia**.");
+        await FocarNaFolhaParaCapturaAsync(chave);
+        await N.DocumentoEditavel.ExecuteScriptAsync("""
+            ativo.textContent = "Texto manual fictício."; gravar(ativo);
+            document.querySelector('#instrucao').value = 'Ajuste o texto fictício.'; pedirIa();
+            """);
+        for (var i = 0; i < 100 && r.Pendencias.Single().Texto != "Conferir a medida fictícia."; i++) await Task.Delay(50);
+        var estadoRevisado = r.Salvar();
+        DesfazerDespacho(desfazer: true);
+        if (r.Pendencias.Single().Texto != "Texto manual fictício.")
+            throw new InvalidOperationException("Desfazer o ajuste da IA não recuperou o texto manual.");
+        DesfazerDespacho(desfazer: false);
+        if (!r.Salvar().Igual(estadoRevisado))
+            throw new InvalidOperationException("Refazer o ajuste da IA perdeu conteúdo ou formatação.");
+
+        if (s.Relatorios.Count != 0) throw new InvalidOperationException("A pasta fictícia deve estar sem relatórios.");
+        await AutomaticoNoPainelNaVezAsync();
+        var guardado = RascunhosGuardados.Ler(RaizRascunhos, pastaProcesso, s.Tipo);
+        if (!ReferenceEquals(s.Rascunho, r) || !r.Salvar().Igual(estadoRevisado) || guardado?.Estado.Igual(estadoRevisado) != true)
+            throw new InvalidOperationException("A tentativa sem relatório perdeu o texto revisado ou o rascunho guardado.");
+        await GerarEConferirAsync();
+        if (r.Pendencias.Single().Texto != "Conferir a medida fictícia." || s.Preparacao is not { Erros.Count: 0, Pdf: { } pdf } prep)
+            throw new InvalidOperationException("A edição não chegou ao preparo. " + s.Preparacao?.MensagemSemPdf);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "despacho-ficticio.docx"), prep.Docx);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "despacho-ficticio.pdf"), pdf);
+        VoltarParaEdicao();
+        await TrocarTipoNaVezAsync(TipoDespacho.Aprovacao);
+        await TrocarTipoNaVezAsync(TipoDespacho.Correcao);
+        if (s.Rascunho?.Pendencias.SingleOrDefault()?.Texto != "Conferir a medida fictícia.")
+            throw new InvalidOperationException("A troca de tipo perdeu o rascunho de correção.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-despacho.ok"), "Voltar, validar ajuste da IA, gerar Word e PDF e recuperar o rascunho por tipo conferidos.");
+    }
+
+    async Task FocarNaFolhaParaCapturaAsync(string chave)
+    {
+        var json = JsonSerializer.Serialize(chave);
+        for (var i = 0; i < 100; i++)
+        {
+            if (N.DocumentoEditavel.CoreWebView2 is not null &&
+                await N.DocumentoEditavel.ExecuteScriptAsync($"typeof buscar === 'function' && !!buscar({json})") == "true")
+            {
+                await N.DocumentoEditavel.ExecuteScriptAsync($"escolher({json})");
+                return;
+            }
+            await Task.Delay(100);
+        }
+        throw new InvalidOperationException("O campo fictício não carregou na folha.");
+    }
+
     static readonly TipoDespacho[] TiposDaCaptura =
         [TipoDespacho.Aprovacao, TipoDespacho.Correcao, TipoDespacho.Entrega, TipoDespacho.Devolucao, TipoDespacho.Generico];
 
@@ -52,27 +165,27 @@ public sealed partial class MainWindow
             await Foto(Raiz, "despacho-grupos.png");
             N.AbrirGrupo(GruposDespacho.Cabecalho, "cabecalho:protocolo");
             await Foto(Raiz, "despacho-janela-cabecalho.png");
-            N.FecharJanelaGrupo();
+            await N.DocumentoEditavel.ExecuteScriptAsync("document.activeElement?.blur()");
             N.AbrirGrupo(GruposDespacho.Exigencia(r.Pendencias[0].ItemId), "exigencia:" + r.Pendencias[0].ItemId + ":texto");
             await Foto(Raiz, "despacho-janela-exigencia.png");
-            await Foto(N.JanelaGrupo, "despacho-janela-exigencia-so.png");
-            N.FecharJanelaGrupo();
+            await Foto(Raiz, "despacho-janela-exigencia-so.png");
+            await N.DocumentoEditavel.ExecuteScriptAsync("document.activeElement?.blur()");
             N.AbrirGrupo(GruposDespacho.Exigencia(terceira), null);
-            await Foto(N.JanelaGrupo, "despacho-janela-exigencia-fora.png");
-            N.FecharJanelaGrupo();
+            await Foto(Raiz, "despacho-janela-exigencia-fora.png");
+            await N.DocumentoEditavel.ExecuteScriptAsync("document.activeElement?.blur()");
             await ExecutarComandoAsync(ComandosApp.DespachosAdicionarExigencia);
             await Foto(Raiz, "despacho-janela-nova.png");
-            N.FecharJanelaGrupo();
+            await N.DocumentoEditavel.ExecuteScriptAsync("document.activeElement?.blur()");
         }
         if (await Abrir(TipoDespacho.Aprovacao) is { } a)
         {
             var grupo = a.Previa(comOcultos: true).FirstOrDefault(p => p.TrechosOuTexto.Any(x => x.Chave == ConteudoDespacho.ChaveIntervencao))?.Grupo;
-            if (grupo is not null) { N.AbrirGrupo(grupo, ConteudoDespacho.ChaveIntervencao); await Foto(Raiz, "despacho-janela-aprovacao.png"); N.FecharJanelaGrupo(); }
+            if (grupo is not null) { N.AbrirGrupo(grupo, ConteudoDespacho.ChaveIntervencao); await Foto(Raiz, "despacho-janela-aprovacao.png"); await N.DocumentoEditavel.ExecuteScriptAsync("document.activeElement?.blur()"); }
         }
         if (await Abrir(TipoDespacho.Devolucao) is { } d)
         {
             var grupo = d.Previa(comOcultos: true).Select(p => p.Grupo).FirstOrDefault(g => g is not null && GruposDespacho.IndiceDoBloco(g) is not null);
-            if (grupo is not null) { N.AbrirGrupo(grupo, null); await Foto(Raiz, "despacho-janela-bloco.png"); N.FecharJanelaGrupo(); }
+            if (grupo is not null) { N.AbrirGrupo(grupo, null); await Foto(Raiz, "despacho-janela-bloco.png"); await N.DocumentoEditavel.ExecuteScriptAsync("document.activeElement?.blur()"); }
         }
         if (novo is not null) FecharNovoDespacho();
     }
@@ -106,41 +219,26 @@ public sealed partial class MainWindow
                 PreencherConteudo(s);
                 await Task.Delay(800);
 
-                if (!N.AbrirEditorParaCaptura()) { item["erro"] = "nenhum trecho formatável"; continue; }
-                for (var espera = 0; espera < 20 && N.editorAberto is null; espera++) await Task.Delay(200);
-                if (N.editorAberto is null) { N.AbrirEditorParaCaptura(); for (var espera = 0; espera < 20 && N.editorAberto is null; espera++) await Task.Delay(200); }
-                if (N.editorAberto is not { } editor) { item["erro"] = "editor não abriu"; continue; }
-                await Task.Delay(400);
-                editor.Carregar(ExemploDaCaptura(editor.TextoPuro));
-                // Uma tabela 2 × 3 no fim, como pelo botão "Inserir tabela"; o texto bruto mostra como o RichEdit a guarda.
-                editor.Caixa.Document.Selection.SetRange(TextConstants.MaxUnitCount, TextConstants.MaxUnitCount);
-                editor.InserirTabela(2, 3);
-                await Task.Delay(300);
-                item["bruto"] = editor.TextoBruto;
-                await File.WriteAllTextAsync(Path.Combine(pasta, "editor-texto.json"), JsonSerializer.Serialize(relato, new JsonSerializerOptions { WriteIndented = true }));
-                // Seleciona "negrito" para a barra mostrar o estado do trecho.
-                editor.Caixa.Document.Selection.SetRange(21, 28);
-                await Task.Delay(500);
-                // Na janela do grupo (2026-12-06), a janela inteira; no cartão da data e do destinatário, o editor.
-                FrameworkElement quadro = N.JanelaGrupoAberta ? N.JanelaGrupo : editor.Painel;
-                try { await CapturaXaml.CapturarXamlAsync(quadro, Path.Combine(pasta, $"editor-texto-{nome}.png")); }
-                catch (ArgumentException e) { item["captura do editor"] = e.Message; }
-                var lido = editor.Ler();
-                item["lido"] = lido.ToString();
-                // Um pedido de verdade ao Luna 6 (esforço alto), só no uso geral: confere a ida e a volta do texto formatado.
+                if (editado is null) { item["erro"] = "nenhum trecho formatável"; continue; }
+                await FocarNaFolhaParaCapturaAsync(editado);
+                var exemplo = ExemploDaCaptura(await N.DocumentoEditavel.ExecuteScriptAsync("ativo.textContent"));
+                var exemploJson = TextoRicoJson.Escrever(exemplo).ToJsonString();
+                await N.DocumentoEditavel.ExecuteScriptAsync($"rico(ativo, {exemploJson}); gravar(ativo);");
+                await N.DocumentoEditavel.ExecuteScriptAsync("getSelection().collapse(ativo, ativo.childNodes.length); document.querySelector('[data-action=table]').click()");
+                item["lido"] = await N.DocumentoEditavel.ExecuteScriptAsync("ler(ativo)");
+                await FotoDaFolhaAsync($"editor-texto-{nome}.png");
                 if (t == TipoDespacho.Generico)
                 {
-                    var relogio = System.Diagnostics.Stopwatch.StartNew();
-                    item["ia_erro"] = await editor.PedirIaParaCapturaAsync("Ponha a palavra \"exemplo\" em negrito e acrescente no fim um parágrafo curto pedindo a devolução em 24 horas.");
-                    item["ia_segundos"] = (int)relogio.Elapsed.TotalSeconds;
-                    item["ia_texto"] = editor.Ler().ToString();
-                    try { await CapturaXaml.CapturarXamlAsync(quadro, Path.Combine(pasta, $"editor-texto-{nome}-ia.png")); } catch (ArgumentException) { }
+                    await N.DocumentoEditavel.ExecuteScriptAsync("document.querySelector('#instrucao').value='Ponha a palavra exemplo em negrito.'; pedirIa()");
+                    for (var i = 0; i < 300 && await N.DocumentoEditavel.ExecuteScriptAsync("!!pendenteIA") == "true"; i++) await Task.Delay(1000);
+                    item["ia_texto"] = await N.DocumentoEditavel.ExecuteScriptAsync("ativo.textContent");
+                    await FotoDaFolhaAsync($"editor-texto-{nome}-ia.png");
                 }
-                editor.ConfirmarParaCaptura(); // como clicar em ✓
-                for (var espera = 0; espera < 20 && N.editorAberto is not null; espera++) await Task.Delay(200);
+
+                async Task FotoDaFolhaAsync(string arquivo) =>
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, arquivo));
                 await Task.Delay(1200);
                 await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"editor-texto-{nome}-folha.png"));
-                item["realces"] = N.UltimosRealces.Select(x => $"{x.Inicio}+{x.Tamanho}/{x.Total} {x.Texto}").ToList();
                 await File.WriteAllTextAsync(Path.Combine(pasta, "editor-texto.json"), JsonSerializer.Serialize(relato, new JsonSerializerOptions { WriteIndented = true }));
                 item["faltando"] = r.Faltando();
 

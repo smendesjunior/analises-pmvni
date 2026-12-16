@@ -111,6 +111,9 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// <summary>Há registros que o arquivo ainda não tem (estão só na memória e no diário).</summary>
     public bool TemAlteracoesNaoGravadas => Revisao.Pendentes.Count > 0;
 
+    /// <summary>"Descartar rascunho": ao fechar, o diário de recuperação sai junto (as alterações não gravadas não voltam a ser oferecidas).</summary>
+    public bool DescartarAlteracoes { get; set; }
+
     /// <summary>O diário de recuperação está recebendo os registros.</summary>
     public bool DiarioAtivo => diario.Ativo;
     public SessaoRevisao Revisao { get; }
@@ -406,17 +409,15 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var ext = Pmvni.Composicao.CaminhoImagem.ExtensaoPelaAssinatura(png) ?? throw new InvalidOperationException("A imagem do recorte não é PNG.");
         var chave = "assets/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)).ToLowerInvariant() + "." + ext;
         if (Conteudo.Assets.ContainsKey(chave) || assetsNovos.ContainsKey(chave)) return chave;
-        assetsNovos[chave] = png;
         var destino = Path.Combine(Recompositor.PastaTrabalho, chave.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
         File.WriteAllBytes(ArquivoGerado.Caminho(destino), png);
+        // Só reutilizar a chave depois de a imagem estar disponível para a prévia. Se a gravação falhar, a próxima tentativa repete a escrita.
+        assetsNovos[chave] = png;
         try
         {
             Directory.CreateDirectory(PastaImagensRecuperacao);
             File.WriteAllBytes(ArquivoGerado.Caminho(Path.Combine(PastaImagensRecuperacao, Path.GetFileName(destino))), png);
-            // As cópias antigas (mais de 7 dias) não servem mais a nenhuma recuperação.
-            foreach (var velho in Directory.GetFiles(PastaImagensRecuperacao).Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-7)))
-                File.Delete(velho);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine("[imagem recuperacao] " + e.Message); }
         return chave;
@@ -452,14 +453,15 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     {
         // O próprio arquivo, com a sessão somente leitura ou em conflito: nunca por cima (a proteção não é furada pelo Salvar como).
         if (RecusaSalvarComo(novo) is { } recusa) throw new InvalidOperationException(recusa);
-        return GravarNaFilaAsync(c => gravador.GravarComoAsync(novo, c));
+        var destino = Path.GetFullPath(novo);
+        return GravarNaFilaAsync(c => gravador.GravarComoAsync(destino, c), destino);
     }
 
     /// <summary>O motivo de recusar um Salvar como para <paramref name="destino"/> (null = pode).</summary>
     public string? RecusaSalvarComo(string destino) =>
         TextosGravacao.RecusaSalvarComo(destino, Caminho, SomenteLeitura, Estado == EstadoGravacao.Conflito, MotivoSomenteLeitura);
 
-    async Task GravarNaFilaAsync(Func<Func<ConteudoPacote>, Task<EstadoDisco>> gravar)
+    async Task GravarNaFilaAsync(Func<Func<ConteudoPacote>, Task<EstadoDisco>> gravar, string? destino = null)
     {
         var anterior = Estado;
         gravacoesEmCurso++;
@@ -483,13 +485,18 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         catch
         {
             gravacoesEmCurso--;
-            DefinirEstado(anterior == EstadoGravacao.Conflito ? EstadoGravacao.Conflito : EstadoGravacao.NaoSalvo, final: true);
+            // A falha ao criar outra cópia não torna o original pendente. Confira também as edições feitas durante a espera.
+            var falhouCopia = destino is not null && !string.Equals(destino, Caminho, StringComparison.OrdinalIgnoreCase);
+            var estado = EstadoGravacao.NaoSalvo;
+            if (anterior == EstadoGravacao.Conflito || Estado == EstadoGravacao.Conflito) estado = EstadoGravacao.Conflito;
+            else if (falhouCopia && !TemAlteracoesNaoGravadas && anterior != EstadoGravacao.NaoSalvo)
+                estado = SomenteLeitura ? EstadoGravacao.SomenteLeitura : EstadoGravacao.Salvo;
+            DefinirEstado(estado, final: true);
             throw;
         }
     }
 
-    /// <summary>Exporta o PDF das folhas que a tela mostra, a partir dos bytes efetivos. Recusa (sem gravar nada): erros finais
-    /// (<see cref="ConferenciaFinalException"/>), pacote em conflito ou mudado no disco desde a abertura/última gravação
+    /// <summary>Exporta o PDF das folhas que a tela mostra, a partir dos bytes efetivos. Recusa pacote em conflito ou mudado no disco desde a abertura/última gravação
     /// (<see cref="ExportacaoDivergenteException.ArquivoMudou"/>); estouro e folhas diferentes, pelo <see cref="Exportador"/>. O recibo leva
     /// o sha256 do pacote. Os avisos de exportação (citações a excluídos) já foram confirmados por quem chamou.</summary>
     public async Task<ResultadoExportacao> ExportarAsync(string pdf)
@@ -505,7 +512,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var caminho = Caminho;
         var agora = await Task.Run(() => EstadoDisco.Ler(caminho));
         if (!agora.MesmoConteudo(Disco)) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
-        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256);
+        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256, planoTela: r.Composicao.Plano);
     }
 
     /// <summary>Gravado: num arquivo novo (Salvar como), solta a trava do antigo e tenta a do novo (sem ela, somente leitura); o diário
@@ -543,7 +550,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var t = trava;
         trava = null;
         try { t?.Dispose(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        diario.Fechar(guardar: TemAlteracoesNaoGravadas);
+        diario.Fechar(guardar: TemAlteracoesNaoGravadas && !DescartarAlteracoes);
         await Task.Run(Recompositor.Dispose);
     }
 }

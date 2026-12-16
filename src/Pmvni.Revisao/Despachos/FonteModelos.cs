@@ -20,7 +20,7 @@ public static class FontesModelos
 
     /// <summary>O que fazer quando nenhuma fonte foi achada (fim da mensagem de <see cref="NaoEncontrados"/>).</summary>
     public const string AtualizeOKit =
-        "Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.";
+        "Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.exe com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.";
 
     /// <summary>Nenhuma fonte foi achada: o tipo fica indisponível e nada é pedido à IA no lugar do modelo. Diz onde a pasta do kit foi
     /// procurada (<paramref name="raizKit"/>; null = não informada) e, com a pasta lá, o que falta nela.</summary>

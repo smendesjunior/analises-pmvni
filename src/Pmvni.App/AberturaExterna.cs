@@ -33,27 +33,26 @@ internal static class AberturaExterna
         }
     }
 
-    /// <summary>Abre o Explorador com o arquivo ou a pasta selecionados (<c>explorer.exe /select,"…"</c>). Serve também para o que
-    /// <see cref="Abrir"/> recusa (scripts, atalhos): o Explorador só mostra, nada executa.</summary>
     /// <summary>Abre a pasta no Explorador (Ajustes: pasta de processos, do kit, de recuperação, de dados). Com <see cref="Simular"/>, só registra.</summary>
-    public static void AbrirPasta(string pasta)
-    {
-        if (Simular) { Registradas.Add("pasta: " + pasta); return; }
-        try { TravaDeProgramas.Iniciar(new ProcessStartInfo("explorer.exe") { Arguments = "\"" + pasta + "\"", UseShellExecute = false })?.Dispose(); }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { Debug.WriteLine("[explorador] " + e.Message); }
-    }
+    public static bool AbrirPasta(string pasta) => Explorador(pasta, selecionar: false);
 
-    public static void MostrarNoExplorador(string caminho)
+    /// <summary>Seleciona o arquivo ou a pasta sem abrir o item.</summary>
+    public static bool MostrarNoExplorador(string caminho) => Explorador(caminho, selecionar: true);
+
+    static bool Explorador(string caminho, bool selecionar)
     {
-        if (Simular) { Registradas.Add("explorador: " + caminho); return; }
+        if (Simular) { Registradas.Add((selecionar ? "explorador: " : "pasta: ") + caminho); return true; }
         try
         {
             // O Explorador lê "/select,<caminho>" como um argumento só; as aspas protegem os espaços do caminho.
-            TravaDeProgramas.Iniciar(new ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + caminho + "\"", UseShellExecute = false })?.Dispose();
+            var argumentos = (selecionar ? "/select," : "") + "\"" + caminho + "\"";
+            using var explorador = TravaDeProgramas.Iniciar(new ProcessStartInfo("explorer.exe") { Arguments = argumentos, UseShellExecute = false });
+            return explorador is not null;
         }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             Debug.WriteLine("[explorador] " + e.Message);
+            return false;
         }
     }
 }

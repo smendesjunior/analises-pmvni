@@ -49,7 +49,8 @@ public sealed class Ajustes
     public static readonly IReadOnlyList<int> OpcoesRecentes = [5, 10, 20];
 
     // Opções da tela de Ajustes (auditoria da interface, §3.3). Cada lista tem o padrão primeiro: o comportamento de antes desta rodada.
-    public static readonly IReadOnlyList<string> OpcoesAbrirEm = ["ultimo", nameof(Modulo.Relatorios), nameof(Modulo.Despachos), nameof(Modulo.Processos), nameof(Modulo.Legislacao), nameof(Modulo.Imoveis), nameof(Modulo.Acompanhamento), nameof(Modulo.Alvaras)];
+    public static readonly IReadOnlyList<string> OpcoesAbrirEm =
+        ["ultimo", .. Faixas.Disponiveis.Where(m => !Modulos.Embaixo(m)).Select(m => m.ToString())];
     public static readonly IReadOnlyList<string> OpcoesFaixaRotulos = ["automatico", "sempre", "icones"];
     public static readonly IReadOnlyList<string> OpcoesZoomInicial = ["largura", "pagina", "100"];
     public static readonly IReadOnlyList<int> OpcoesRecuperacaoDias = [30, 7, 90];
@@ -73,6 +74,7 @@ public sealed class Ajustes
     {
         [Provedor.ChatGpt] = new(),
         [Provedor.Claude] = new(),
+        [Provedor.Antigravity] = new(),
     };
 
     /// <summary>A última versão vista de cada plugin do kit em Ajustes › Inteligência artificial (<c>"plugins_vistos"</c>; chave
@@ -111,9 +113,15 @@ public sealed class Ajustes
     public string AbrirEm { get; set; } = "ultimo";
     /// <summary>Reabrir a janela com a posição e o tamanho de quando fechou (desligado: 1600 x 1000, como sempre).</summary>
     public bool LembrarJanela { get; set; }
+    public bool AnteciparSites { get; set; }
+    public bool IniciarCorreio { get; set; } = true;
+    public bool IniciarWhatsApp { get; set; } = true;
+    public bool PreviaWhatsApp { get; set; } = true;
     public JanelaGuardada? Janela { get; set; }
     /// <summary>Rótulos da faixa: <c>automatico</c> (só ícones abaixo de 1000 px), <c>sempre</c> ou <c>icones</c>.</summary>
     public string FaixaRotulos { get; set; } = "automatico";
+    /// <summary>O trilho inicia só com ícones. O botão no alto alterna a exibição dos nomes.</summary>
+    public bool TrilhoExpandido { get; set; }
     /// <summary>Avisos de layout: <c>indicador</c> no rodapé ou <c>faixas</c> no topo (<see cref="global::Pmvni.App.AvisosLayout.Modos"/>).</summary>
     public string AvisosLayout { get; set; } = global::Pmvni.App.AvisosLayout.ModoPadrao;
     /// <summary>Zoom ao abrir um relatório: <c>largura</c> (cabe na janela, no máximo 100 %), <c>pagina</c> ou <c>100</c>.</summary>
@@ -203,6 +211,9 @@ public sealed class Ajustes
         set => pedidoPadrao = value is null ? "" : value.Length > MaxPedidoPadrao ? value[..MaxPedidoPadrao] : value;
     }
     public bool ConfirmarCancelar { get; set; } = true;
+    /// <summary>Provedor, modelo e esforço independentes das páginas CAD e PDF.</summary>
+    public string ModeloCad { get; set; } = ModeloPrancha.Padrao;
+    public string ModeloPdf { get; set; } = ModeloPrancha.Padrao;
     /// <summary>Ajustes › Inteligência artificial › Modelos de IA (2026-11-17): a IA da revisão e dos ajustes (<c>ia_revisao_fonte</c>):
     /// <see cref="EscolhaIa.Automatico"/> ("Escolha por mim") ou uma <see cref="FonteIa"/> (<see cref="FontesIa.Valor"/>).</summary>
     public string IaRevisaoFonte { get; set; } = EscolhaIa.Automatico;
@@ -235,12 +246,17 @@ public sealed class Ajustes
         MarcasRevisao = p.MarcasRevisao;
         PastaProcessos = null;
         PastaKit = null;
-        recentesMax = MaxRecentes;
-        if (Recentes.Count > MaxRecentes) Recentes.RemoveRange(MaxRecentes, Recentes.Count - MaxRecentes);
+        // A restauração preserva a lista. Só reduza o limite quando todos os arquivos ainda couberem.
+        if (Recentes.Count <= p.RecentesMax) RecentesMax = p.RecentesMax;
         AbrirEm = p.AbrirEm;
         LembrarJanela = p.LembrarJanela;
+        AnteciparSites = p.AnteciparSites;
+        IniciarCorreio = p.IniciarCorreio;
+        IniciarWhatsApp = p.IniciarWhatsApp;
         Janela = null;
+        // PreviaWhatsApp é uma escolha de privacidade e fica preservada na restauração.
         FaixaRotulos = p.FaixaRotulos;
+        TrilhoExpandido = p.TrilhoExpandido;
         AvisosLayout = p.AvisosLayout;
         ZoomInicial = p.ZoomInicial;
         ListaSecoes = p.ListaSecoes;
@@ -248,7 +264,7 @@ public sealed class Ajustes
         AcompanhamentoLarguras.Clear();
         AcompanhamentoClassificacao = null;
         AcompanhamentoDecrescente = false;
-        AcompanhamentoColunasOrdem.Clear();
+        DefinirOrdemAcompanhamento([]);
         AcompanhamentoColunasExibidas.Clear();
         AcompanhamentoColunasOcultas.Clear();
         LembrarPaineis = p.LembrarPaineis;
@@ -269,10 +285,12 @@ public sealed class Ajustes
         MostrarCertificadoCarimbo = p.MostrarCertificadoCarimbo;
         DefinirAssinatura("nenhuma", null);
         LegislacaoEscopo = p.LegislacaoEscopo;
-        PluginDaAnalise = "chatgpt";
-        RotaCodex = "openai";
-        PedidoPadrao = "";
+        PluginDaAnalise = p.PluginDaAnalise;
+        RotaCodex = p.RotaCodex;
+        PedidoPadrao = p.PedidoPadrao;
         ConfirmarCancelar = p.ConfirmarCancelar;
+        ModeloCad = p.ModeloCad;
+        ModeloPdf = p.ModeloPdf;
         IaRevisaoFonte = p.IaRevisaoFonte;
         foreach (var f in FontesIa.Todas) IaModelos[f] = p.IaModelos[f];
         ConfirmarFechar = p.ConfirmarFechar;
@@ -329,10 +347,19 @@ public sealed class Ajustes
     /// <summary>Larguras das colunas do Acompanhamento que o usuário arrastou, pelo título normalizado da coluna (as outras ficam no padrão).</summary>
     public Dictionary<string, double> AcompanhamentoLarguras { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Colunas do Acompanhamento que o usuário tirou da tabela (título normalizado); continuam no formulário e na planilha.</summary>
     public string? AcompanhamentoClassificacao { get; set; }
     public bool AcompanhamentoDecrescente { get; set; }
-    public List<string> AcompanhamentoColunasOrdem { get; } = [];
+    public List<string> AcompanhamentoColunasOrdem { get; private set; } = [];
+    // Perfis anteriores ao novo padrão não têm a indicação de um arraste posterior à atualização.
+    public bool AcompanhamentoOrdemPersonalizada { get; private set; }
+
+    /// <summary>Conserva no fim as colunas ocultas ou de outra aba. A lista vazia restaura a ordem padrão.</summary>
+    public void DefinirOrdemAcompanhamento(IReadOnlyList<string> visiveis)
+    {
+        AcompanhamentoOrdemPersonalizada = visiveis.Count > 0;
+        AcompanhamentoColunasOrdem = visiveis.Count == 0 ? [] : [.. visiveis, .. AcompanhamentoColunasOrdem.Except(visiveis)];
+    }
+
     /// <summary>Visualizador QGIS (28/11/2026): a cor escolhida para cada camada (#rrggbb) e a ordem das camadas (de cima para baixo).</summary>
     public Dictionary<string, string> VisorCores { get; } = new(StringComparer.Ordinal);
     public List<string> VisorOrdem { get; } = [];
@@ -355,7 +382,7 @@ public sealed class Ajustes
             var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI", "instalacao.json");
             try
             {
-                if (File.Exists(config) && JsonNode.Parse(File.ReadAllText(config))?["kit_root"]?.GetValue<string>() is { Length: > 0 } kit)
+                if (File.Exists(config) && Texto(LerObjeto(config), "kit_root") is { } kit && !string.IsNullOrWhiteSpace(kit))
                     return kit;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
@@ -369,7 +396,29 @@ public sealed class Ajustes
         : string.IsNullOrWhiteSpace(PastaKit) ? PastaKitPadrao : PastaKit;
 
     /// <summary>Chaves que o app deixou de usar de propósito: saem do arquivo na próxima gravação (as desconhecidas, não).</summary>
-    static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal) { "pasta_legislacao", "execucoes_claude" };   // execucoes_claude: fluxo antigo de análise
+    static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal)
+    {
+        "pasta_legislacao", "execucoes_claude", "processos_pastas", "ia_ajuste_modelo", "ia_ajuste_esforco",
+    };
+    static readonly JsonSerializerOptions OpcoesGravacao = new() { WriteIndented = true };
+
+    // Sem esta verificação, chaves duplicadas só falham quando o JsonObject materializa o dicionário.
+    static JsonObject LerObjeto(string arquivo) =>
+        JsonNode.Parse(File.ReadAllText(arquivo), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false })
+            as JsonObject ?? throw new JsonException("não é um objeto");
+
+    // Antivírus, indexador ou OneDrive podem segurar o arquivo por um instante, inclusive durante a leitura.
+    static void RepetirSeOcupado(Action executar)
+    {
+        for (var tentativa = 1; ; tentativa++)
+        {
+            try { executar(); return; }
+            catch (Exception e) when (tentativa < 5 && e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(50 * tentativa);
+            }
+        }
+    }
 
     /// <summary>Uma cor #rrggbb (em minúsculas), ou null se não for uma.</summary>
     public static string? CorDoVisor(string? cor) =>
@@ -379,14 +428,18 @@ public sealed class Ajustes
     {
         var arquivo = Path.Combine(raizDados, NomeArquivo);
         if (!File.Exists(arquivo)) return new Ajustes();
-        JsonObject j;
-        try { j = JsonNode.Parse(File.ReadAllText(arquivo)) as JsonObject ?? throw new JsonException("não é um objeto"); }
-        catch (JsonException)
+        Ajustes? resultado = null;
+        try { RepetirSeOcupado(() => resultado = LerAjustes(LerObjeto(arquivo))); }
+        // Um escape Unicode incompleto só é detectado quando o texto é lido.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             File.Move(arquivo, ArquivoGerado.Caminho(NomesArquivo.Livre(raizDados, "ajustes.corrompido.json")));
-            return new Ajustes();
         }
+        return resultado ?? new Ajustes();
+    }
 
+    static Ajustes LerAjustes(JsonObject j)
+    {
         var a = new Ajustes();
         if (Texto(j, "modulo") is { } m && Enum.TryParse<Modulo>(m, out var modulo) && Enum.IsDefined(modulo)) a.Modulo = modulo;
         if (j["aba_por_modulo"] is JsonObject abas)
@@ -399,18 +452,29 @@ public sealed class Ajustes
         if (Texto(j, "tema") is { } t && Temas.Contains(t)) a.Tema = t;
         if (j["intervalo_autosave_s"] is JsonValue iv && iv.TryGetValue<int>(out var s) && Intervalos.Contains(s)) a.IntervaloAutosaveS = s;
         if (j["marcas_revisao"] is JsonValue mv && mv.TryGetValue<bool>(out var marcas)) a.MarcasRevisao = marcas;
-        if (j["recentes_limpos_utc"] is JsonValue corte && corte.TryGetValue<long>(out var instante)) a.RecentesLimposEmUtc = instante;
+        if (j["recentes_limpos_utc"] is JsonValue corte && corte.TryGetValue<long>(out var instante)
+            && instante >= 0 && instante <= DateTime.MaxValue.Ticks) a.RecentesLimposEmUtc = instante;
         if (j["recentes_max"] is JsonValue rm && rm.TryGetValue<int>(out var max) && OpcoesRecentes.Contains(max)) a.recentesMax = max;
         if (j["recentes"] is JsonArray rec)
             foreach (var r in rec)
-                if (r is JsonValue rv && rv.TryGetValue<string>(out var c) && !string.IsNullOrWhiteSpace(c) && a.Recentes.Count < a.recentesMax) a.Recentes.Add(c);
+            {
+                if (a.Recentes.Count == a.recentesMax) break;
+                if (r is JsonValue rv && rv.TryGetValue<string>(out var c) && !string.IsNullOrWhiteSpace(c)
+                    && !a.Recentes.Contains(c, StringComparer.OrdinalIgnoreCase)) a.Recentes.Add(c);
+            }
         LerOpcoes(j, a);
         a.PastaProcessos = Texto(j, "pasta_processos");
         a.PastaKit = Texto(j, "pasta_kit");
-        a.PastaQgis = Texto(j, "pasta_qgis");
-        a.PastaQgisRede = Texto(j, "pasta_qgis_rede");
-        a.PastaAlfrescoRede = Texto(j, "pasta_alfresco_rede");
-        a.PastaAlfrescoAlternativa = Texto(j, "pasta_alfresco_alternativa");
+        // Uma origem vazia deve usar a pasta padrão, sem resolver arquivos na pasta de trabalho.
+        string? PastaDaBase(string chave)
+        {
+            var pasta = Texto(j, chave);
+            return string.IsNullOrWhiteSpace(pasta) ? null : pasta;
+        }
+        a.PastaQgis = PastaDaBase("pasta_qgis");
+        a.PastaQgisRede = PastaDaBase("pasta_qgis_rede");
+        a.PastaAlfrescoRede = PastaDaBase("pasta_alfresco_rede");
+        a.PastaAlfrescoAlternativa = PastaDaBase("pasta_alfresco_alternativa");
         if (!j.ContainsKey("pasta_qgis_rede") && a.PastaQgis is { } antiga &&
             CaminhoCompartilhado.Obter(antiga) is { } rede)
         {
@@ -435,6 +499,8 @@ public sealed class Ajustes
         if (j["acompanhamento_colunas_ordem"] is JsonArray ordem)
             foreach (var valor in ordem.OfType<JsonValue>())
                 if (valor.TryGetValue<string>(out var chave) && chave is { Length: > 0 and <= 128 } && !a.AcompanhamentoColunasOrdem.Contains(chave)) a.AcompanhamentoColunasOrdem.Add(chave);
+        a.AcompanhamentoOrdemPersonalizada = a.AcompanhamentoColunasOrdem.Count > 0 &&
+            j["acompanhamento_ordem_personalizada"] is JsonValue personalizada && personalizada.TryGetValue<bool>(out var movida) && movida;
         if (j["acompanhamento_colunas_exibidas"] is JsonArray exibidas)
             foreach (var valor in exibidas.OfType<JsonValue>())
                 if (valor.TryGetValue<string>(out var chave) && chave is { Length: > 0 and <= 128 } && !a.AcompanhamentoColunasExibidas.Contains(chave)) a.AcompanhamentoColunasExibidas.Add(chave);
@@ -471,15 +537,13 @@ public sealed class Ajustes
     /// guardada não muda: um arquivo numa unidade que está fora do ar pode voltar.</summary>
     public IReadOnlyList<string> RecentesExistentes() => Recentes.Where(r => File.Exists(r)).ToList();
 
-    /// <summary>Grava num temporário ao lado e troca: o arquivo nunca fica pela metade.</summary>
-    public void Salvar(string raizDados)
+    JsonObject DadosParaGravacao()
     {
-        Directory.CreateDirectory(raizDados);
         var abas = new JsonObject();
         foreach (var (m, aba) in AbaPorModulo.OrderBy(p => p.Key)) abas[m.ToString()] = aba;
         var larguras = new JsonObject();
         foreach (var (chave, largura) in LargurasPaineis.OrderBy(p => p.Key, StringComparer.Ordinal)) larguras[chave] = Math.Round(largura);
-        var j = new JsonObject
+        return new JsonObject
         {
             ["modulo"] = Modulo.ToString(),
             ["aba_por_modulo"] = abas,
@@ -504,6 +568,7 @@ public sealed class Ajustes
             ["acompanhamento_classificacao"] = AcompanhamentoClassificacao,
             ["acompanhamento_decrescente"] = AcompanhamentoDecrescente,
             ["acompanhamento_colunas_ordem"] = new JsonArray(AcompanhamentoColunasOrdem.Select(c => (JsonNode)c).ToArray()),
+            ["acompanhamento_ordem_personalizada"] = AcompanhamentoOrdemPersonalizada,
             ["visor_cores"] = new JsonObject(VisorCores.Where(p => CorDoVisor(p.Value) is not null).OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => KeyValuePair.Create(p.Key, (JsonNode?)CorDoVisor(p.Value)))),
             ["visor_ordem"] = new JsonArray(VisorOrdem.Distinct(StringComparer.Ordinal).Select(c => (JsonNode)c).ToArray()),
@@ -516,8 +581,13 @@ public sealed class Ajustes
             ["execucoes_chatgpt"] = new JsonArray(ExecucoesChatGpt.Select(e => (JsonNode)new JsonObject { ["processo"] = e.Processo, ["registro"] = e.Registro }).ToArray()),
             ["abrir_em"] = AbrirEm,
             ["lembrar_janela"] = LembrarJanela,
+            ["antecipar_sites"] = AnteciparSites,
+            ["iniciar_correio"] = IniciarCorreio,
+            ["iniciar_whatsapp"] = IniciarWhatsApp,
+            ["previa_whatsapp"] = PreviaWhatsApp,
             ["janela"] = Janela is { } jg ? new JsonObject { ["x"] = jg.X, ["y"] = jg.Y, ["l"] = jg.Largura, ["a"] = jg.Altura, ["max"] = jg.Maximizada } : null,
             ["faixa_rotulos"] = FaixaRotulos,
+            ["trilho_expandido"] = TrilhoExpandido,
             ["avisos_layout"] = AvisosLayout,
             ["zoom_inicial"] = ZoomInicial,
             ["lembrar_paineis"] = LembrarPaineis,
@@ -550,44 +620,62 @@ public sealed class Ajustes
             ["pedido_padrao"] = PedidoPadrao,
             ["confirmar_cancelar"] = ConfirmarCancelar,
             // Modelos de IA: só o nome do modelo e o nível de cada fonte. Nenhuma chave nem token vem para este arquivo.
+            ["modelo_cad"] = ModeloCad,
+            ["modelo_pdf"] = ModeloPdf,
             ["ia_revisao_fonte"] = IaRevisaoFonte,
             ["ia_modelos"] = new JsonObject(IaModelos.OrderBy(p => p.Key).Select(p => KeyValuePair.Create(FontesIa.Valor(p.Key),
                 (JsonNode?)new JsonObject { ["modelo"] = p.Value.Modelo, ["nivel"] = p.Value.Nivel }))),
             ["confirmar_fechar"] = ConfirmarFechar,
             ["atualizar_automaticamente"] = AtualizarAutomaticamente,
         };
-        var arquivo = Path.Combine(raizDados, NomeArquivo);
-        // Persistência entre versões (2026-11-17, pedido do usuário: "as atualizações estão fazendo perder alguns dados"): chaves que esta
-        // versão não conhece (gravadas por outra mais nova ou mais velha) continuam no arquivo; e, na primeira gravação de cada versão, o
-        // arquivo anterior fica como ajustes.anterior.json.
-        try
+    }
+
+    // Após falha de leitura, os padrões provisórios não podem substituir o perfil do usuário.
+    internal bool SomenteLeitura { get; init; }
+
+    /// <summary>Grava num temporário ao lado e troca. Só efetiva a restauração em memória depois de salvar.</summary>
+    public void Salvar(string raizDados, bool restaurar = false)
+    {
+        if (SomenteLeitura) throw new IOException("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
+        Directory.CreateDirectory(raizDados);
+        var j = DadosParaGravacao();
+        if (restaurar)
         {
-            if (File.Exists(arquivo) && JsonNode.Parse(File.ReadAllText(arquivo)) is JsonObject antigo)
+            var copia = LerAjustes(j);
+            copia.RestaurarPadrao();
+            j = copia.DadosParaGravacao();
+        }
+        var arquivo = Path.Combine(raizDados, NomeArquivo);
+        var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
+        j["versao_gravada"] = versao;
+        // Uma leitura bloqueada não pode apagar opções de outra versão nem impedir a cópia do perfil anterior.
+        RepetirSeOcupado(() =>
+        {
+            if (!File.Exists(arquivo)) return;
+            try
             {
-                foreach (var (chave, valor) in antigo.ToList())
-                    if (!j.ContainsKey(chave) && chave != "versao_gravada" && !Aposentadas.Contains(chave)) j[chave] = valor?.DeepClone();
-                var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
+                var antigo = LerObjeto(arquivo);
                 if (Texto(antigo, "versao_gravada") != versao)
                     File.Copy(arquivo, ArquivoGerado.Caminho(Path.Combine(raizDados, "ajustes.anterior.json")), overwrite: true);
+                foreach (var (chave, valor) in antigo)
+                    if (!j.ContainsKey(chave) && !Aposentadas.Contains(chave)) j[chave] = valor?.DeepClone();
             }
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-        j["versao_gravada"] = typeof(Ajustes).Assembly.GetName().Version?.ToString();
-        var tmp = arquivo + ".tmp";
-        File.WriteAllText(ArquivoGerado.Caminho(tmp), j.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        // Antivírus, indexador ou OneDrive podem segurar o destino por um instante: repete algumas vezes (total < 1 s).
-        for (var tentativa = 1; ; tentativa++)
-        {
-            try { File.Move(tmp, ArquivoGerado.Caminho(arquivo), overwrite: true); return; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is JsonException or InvalidOperationException)
             {
-                if (tentativa >= 5)
-                {
-                    try { File.Delete(tmp); } catch (Exception) { }
-                    throw;
-                }
-                Thread.Sleep(50 * tentativa);
+                File.Copy(arquivo, NomesArquivo.Livre(raizDados, "ajustes.corrompido.json"));
             }
+        });
+        var tmp = ArquivoGerado.Caminho($"{arquivo}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(tmp, j.ToJsonString(OpcoesGravacao));
+            RepetirSeOcupado(() => File.Move(tmp, ArquivoGerado.Caminho(arquivo), overwrite: true));
+            if (restaurar) RestaurarPadrao();
+        }
+        catch
+        {
+            try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
         }
     }
 
@@ -599,12 +687,17 @@ public sealed class Ajustes
         bool Logico(JsonObject o, string chave, bool atual) => o[chave] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : atual;
         a.AbrirEm = Escolha("abrir_em", OpcoesAbrirEm, a.AbrirEm);
         a.LembrarJanela = Logico(j, "lembrar_janela", a.LembrarJanela);
+        a.AnteciparSites = Logico(j, "antecipar_sites", a.AnteciparSites);
+        a.IniciarCorreio = Logico(j, "iniciar_correio", a.IniciarCorreio);
+        a.IniciarWhatsApp = Logico(j, "iniciar_whatsapp", a.IniciarWhatsApp);
+        a.PreviaWhatsApp = Logico(j, "previa_whatsapp", a.PreviaWhatsApp);
         if (j["janela"] is JsonObject jo && Inteiro(jo, "x") is { } x && Inteiro(jo, "y") is { } y && Inteiro(jo, "l") is { } l && Inteiro(jo, "a") is { } al)
         {
             var g = new JanelaGuardada(x, y, l, al, Logico(jo, "max", false));
             if (g.Valida) a.Janela = g;
         }
         a.FaixaRotulos = Escolha("faixa_rotulos", OpcoesFaixaRotulos, a.FaixaRotulos);
+        a.TrilhoExpandido = Logico(j, "trilho_expandido", a.TrilhoExpandido);
         a.AvisosLayout = Escolha("avisos_layout", global::Pmvni.App.AvisosLayout.Modos, a.AvisosLayout);
         a.ZoomInicial = Escolha("zoom_inicial", OpcoesZoomInicial, a.ZoomInicial);
         a.LembrarPaineis = Logico(j, "lembrar_paineis", a.LembrarPaineis);
@@ -634,22 +727,21 @@ public sealed class Ajustes
         a.ProfissionalRegistro = Texto(j, "profissional_registro");
         a.ProfissionalMatricula = Texto(j, "profissional_matricula");
         a.LegislacaoEscopo = Escolha("legislacao_escopo", OpcoesLegislacaoEscopo, a.LegislacaoEscopo);
-        a.PluginDaAnalise = Escolha("plugin_da_analise", ["chatgpt", "claude"], a.PluginDaAnalise);
+        a.PluginDaAnalise = Escolha("plugin_da_analise", ["chatgpt", "claude", "antigravity"], a.PluginDaAnalise);
         a.RotaCodex = Escolha("rota_codex", ["openai", "codex-lb", "herdar"], a.RotaCodex);
         a.PedidoPadrao = Texto(j, "pedido_padrao") ?? "";
         a.ConfirmarCancelar = Logico(j, "confirmar_cancelar", a.ConfirmarCancelar);
-        // ia_ajuste_modelo/ia_ajuste_esforco (antes de 2026-11-17): só lidos, para migrar o Codex para ia_modelos; não são mais gravados.
-        var antigoModelo = Escolha("ia_ajuste_modelo", ModeloIaAjuste.Modelos.Select(m => m.Valor).ToList(), ModeloIaAjuste.ModeloPadrao);
-        var antigoEsforco = Escolha("ia_ajuste_esforco", ModeloIaAjuste.Esforcos.Select(e => e.Valor).ToList(), ModeloIaAjuste.EsforcoPadrao);
+        a.ModeloCad = ModeloPrancha.TentarLer(Texto(j, "modelo_cad"))?.Chave ?? ModeloPrancha.Padrao;
+        a.ModeloPdf = ModeloPrancha.TentarLer(Texto(j, "modelo_pdf"))?.Chave ?? ModeloPrancha.Padrao;
         a.IaRevisaoFonte = Escolha("ia_revisao_fonte", EscolhaIa.Opcoes, a.IaRevisaoFonte);
-        LerModelosIa(j, a, antigoModelo, antigoEsforco);
+        LerModelosIa(j, a);
         a.ConfirmarFechar = Logico(j, "confirmar_fechar", a.ConfirmarFechar);
         a.AtualizarAutomaticamente = Logico(j, "atualizar_automaticamente", a.AtualizarAutomaticamente);
     }
 
     /// <summary><c>ia_modelos</c>: {"codex":{"modelo","nivel"},…}. Modelo ou nível inválido fica vazio (o padrão do app); sem a chave
     /// (arquivo de antes da 0.5), o Codex vem da escolha antiga (<see cref="EscolhaIa.Migrar"/>) e o resto fica no padrão.</summary>
-    static void LerModelosIa(JsonObject j, Ajustes a, string antigoModelo, string antigoEsforco)
+    static void LerModelosIa(JsonObject j, Ajustes a)
     {
         var codexGuardado = false;
         if (j["ia_modelos"] is JsonObject modelos)
@@ -662,7 +754,13 @@ public sealed class Ajustes
                     codexGuardado |= f == FonteIa.Codex;
                 }
         if (!codexGuardado && (j.ContainsKey("ia_ajuste_modelo") || j.ContainsKey("ia_ajuste_esforco")))
-            a.IaModelos[FonteIa.Codex] = EscolhaIa.Migrar(antigoModelo, antigoEsforco);
+        {
+            var modelo = Texto(j, "ia_ajuste_modelo");
+            var esforco = Texto(j, "ia_ajuste_esforco");
+            a.IaModelos[FonteIa.Codex] = EscolhaIa.Migrar(
+                ModeloIaAjuste.ModeloValido(modelo) ? modelo : ModeloIaAjuste.ModeloPadrao,
+                ModeloIaAjuste.EsforcoValido(esforco) ? esforco : ModeloIaAjuste.EsforcoPadrao);
+        }
     }
 
     static int? Inteiro(JsonObject j, string nome) => j[nome] is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;

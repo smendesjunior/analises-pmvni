@@ -58,7 +58,7 @@ internal static class IndiceImoveisAlfresco
             var local = Path.Combine(pastaLocal, chave);
             var entrada = temCache && File.Exists(local) ? LerEntrada(() => File.OpenRead(local), relativo, marca) : null;
             if (entrada is not null) resultado[caminho] = complemento.Extrair(relativo, entrada.Texto);
-            if (entrada is null || entrada.Incompleto) pendentes.Add((caminho, chave, marca.Tamanho, marca.ModificadoUtc));
+            else pendentes.Add((caminho, chave, marca.Tamanho, marca.ModificadoUtc));
         }
         var pacote = Path.Combine(raiz, "indice-texto-alfresco-v1.zip");
         if (pendentes.Count == 0 || !File.Exists(pacote)) return resultado;
@@ -70,7 +70,7 @@ internal static class IndiceImoveisAlfresco
                 token.ThrowIfCancellationRequested();
                 if (zip.GetEntry(item.Chave) is not { } json) continue;
                 var entrada = LerEntrada(json.Open, item.Caminho.Replace('\\', '/'), (item.Tamanho, item.ModificadoUtc));
-                if (entrada is not null && (!entrada.Incompleto || !resultado.ContainsKey(item.Caminho)))
+                if (entrada is not null)
                     resultado[item.Caminho] = complemento.Extrair(item.Caminho, entrada.Texto);
             }
         }
@@ -87,8 +87,7 @@ internal static class IndiceImoveisAlfresco
         {
             using var fluxo = abrir();
             var entrada = JsonSerializer.Deserialize<TextoPdfAlvara.Entrada>(fluxo);
-            return entrada?.Texto is { Length: > 0 } && string.Equals(entrada.Relativo, relativo, StringComparison.OrdinalIgnoreCase)
-                && entrada.Tamanho == marca.Tamanho && entrada.ModificadoUtc == marca.ModificadoUtc ? entrada : null;
+            return entrada?.ValidaPara(relativo, marca.Tamanho, marca.ModificadoUtc) == true ? entrada : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {

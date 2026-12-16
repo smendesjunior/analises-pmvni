@@ -37,6 +37,25 @@ public class VereditoDaLinhaTestes
     }
 
     [Fact]
+    public void limites_estritos_nao_viram_inclusivos_ao_editar()
+    {
+        foreach (var sinal in new[] { "<", ">" })
+        {
+            var limite = sinal + " 3 m";
+            Assert.Null(LimiteEditavel.De(limite));
+            Assert.Equal(new ChipDeVeredito("3 " + sinal + " 3 · não atende", TomDoChip.NaoAtende, false),
+                VereditoDaLinha.DoLimite(null, "3 m", limite, null));
+        }
+        foreach (var sinal in new[] { "≤", "≥" })
+        {
+            var limite = sinal + " 3 m";
+            Assert.Equal(limite, LimiteEditavel.De(limite)!.Texto());
+            Assert.Equal(new ChipDeVeredito("3 " + sinal + " 3 · atende", TomDoChip.Atende, false),
+                VereditoDaLinha.DoLimite(null, "3 m", limite, null));
+        }
+    }
+
+    [Fact]
     public void projeto_que_difere_da_conta()
     {
         var chip = VereditoDaLinha.DoProjeto(Taxa, "98,74%", null);
@@ -246,11 +265,11 @@ public class VereditoDaLinhaTestes
     [Fact]
     public void orientacao_do_texto_depende_do_grupo()
     {
-        Assert.Equal("O que o leitor deve olhar na figura.", OrientacaoDosCampos.Para("texto"));
-        Assert.Equal("O que falta ou deve ser corrigido, com o número do item da análise entre parênteses.", OrientacaoDosCampos.Para("texto", "indices/02"));
-        Assert.Equal("O que o índice mede, em uma linha curta.", OrientacaoDosCampos.Para("descricao", "indices/02"));
-        Assert.StartsWith("Digite os números como estão no quadro de áreas", OrientacaoDosCampos.DaConta("calculo"));
-        Assert.StartsWith("Escolha a comparação no menu", OrientacaoDosCampos.DaConta("limite"));
+        Assert.Equal("Indicar o que observar na figura.", OrientacaoDosCampos.Para("texto"));
+        Assert.Equal("Indicar o que corrigir e citar o número do item entre parênteses.", OrientacaoDosCampos.Para("texto", "indices/02"));
+        Assert.Equal("Explicar em uma frase o que o índice mede.", OrientacaoDosCampos.Para("descricao", "indices/02"));
+        Assert.StartsWith("Digitar os números do quadro de áreas e escolher a operação", OrientacaoDosCampos.DaConta("calculo"));
+        Assert.StartsWith("Escolher a comparação e informar o limite da zona segundo o Anexo VI do PDM", OrientacaoDosCampos.DaConta("limite"));
     }
 
     [Fact]

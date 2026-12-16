@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RX Assistente — Entrar</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="login.css">
+</head>
+<body class="login-body">
+  <main class="login-shell">
+    <section class="login-card">
+      <div class="login-brand">
+        <div class="login-mark">RX</div>
+        <div>
+          <h1>RX Assistente</h1>
+          <p>WhatsApp Web</p>
+        </div>
+      </div>
+
+      <div id="loginView">
+        <h2>Escolha a conta Google</h2>
+        <p class="login-text">Entre com a conta Google que você quer usar para guardar e restaurar o backup dos atendentes, assinatura, regras e atalhos.</p>
+
+        <div class="login-security">
+          <strong>☁ Backup privado</strong>
+          <span>O RX Assistente usa somente a área privada do aplicativo no Google Drive. Ele não lê seus arquivos normais do Drive.</span>
+        </div>
+
+        <button id="googleLogin" class="google-login" type="button">
+          <span class="google-g">G</span>
+          <span>Escolher conta Google</span>
+        </button>
+
+        <button id="continueLocal" class="login-link" type="button">Continuar sem backup Google</button>
+        <div id="loginMsg" class="login-msg"></div>
+      </div>
+
+      <div id="connectedView" class="connected-view" hidden>
+        <div class="success-icon">✓</div>
+        <h2>Conta Google conectada</h2>
+        <p class="login-text">Você pode abrir as configurações ou restaurar um backup salvo nesta conta.</p>
+        <button id="openSettings" class="btn primary login-full" type="button">Abrir configurações</button>
+        <button id="restoreNow" class="btn secondary login-full" type="button">↻ Restaurar backup desta conta</button>
+        <button id="changeAccount" class="login-link" type="button">Usar outra conta Google</button>
+        <div id="connectedMsg" class="login-msg"></div>
+      </div>
+
+      <div id="oauthView" class="oauth-view" hidden>
+        <h2>Backup Google ainda não ativado</h2>
+        <p class="login-text">A tela de login já está pronta. Falta apenas colocar o Client ID OAuth do Google no pacote oficial da extensão.</p>
+        <button id="oauthContinue" class="btn secondary login-full" type="button">Abrir configurações sem Google</button>
+      </div>
+
+      <div class="login-footer">RX Assistente • Configurações sincronizadas pelo Chrome + backup opcional no Google Drive</div>
+    </section>
+  </main>
+  <script src="login.js"></script>
+</body>
+</html>

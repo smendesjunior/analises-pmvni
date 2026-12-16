@@ -91,11 +91,12 @@ public sealed partial class IndiceAlfresco
         return IdentificarProtocolo(alvara) is { } chave && documentos.TryGetValue(chave, out var arquivos) ? arquivos : [];
     }
 
-    public static (int Numero, int Ano)? IdentificarProtocolo(Alvara alvara)
+    public static (int Numero, int Ano)? IdentificarProtocolo(Alvara alvara) => alvara.Identificacao;
+
+    internal static (int Numero, int Ano)? IdentificarProtocolo(string texto, int ano)
     {
-        var protocolo = ProtocoloDaLista().Match(alvara.Protocolo);
+        var protocolo = ProtocoloDaLista().Match(texto);
         if (Numero(protocolo) is not int numero) return null;
-        var ano = alvara.Ano;
         var explicito = protocolo.Groups["ano"].Value;
         if (explicito.Length == 4) ano = int.Parse(explicito, CultureInfo.InvariantCulture);
         if (explicito.Length == 2 && int.Parse(explicito, CultureInfo.InvariantCulture) != ano % 100) return null;

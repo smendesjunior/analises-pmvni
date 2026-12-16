@@ -240,6 +240,35 @@ public class AutosaveTestes
     // ---------- T10-C1: órfãos com mais de 30 dias saem na abertura do app ----------
 
     [Fact]
+    public void limpeza_de_recortes_respeita_diarios_vivos_e_orfaos_ainda_recuperaveis()
+    {
+        using var pasta = Ambiente.PastaDeTeste("autosave-recortes");
+        var rec = Directory.CreateDirectory(Path.Combine(pasta, "recuperacao")).FullName;
+        var imagens = Directory.CreateDirectory(Path.Combine(pasta, "recuperacao-imagens")).FullName;
+        var agora = DateTime.UtcNow;
+        string Criar(char id, int dias)
+        {
+            var arquivo = Path.Combine(imagens, new string(id, 64) + ".png");
+            File.WriteAllBytes(arquivo, [1, 2, 3]);
+            File.SetLastWriteTimeUtc(arquivo, agora.AddDays(-dias));
+            return arquivo;
+        }
+        var vivo = Criar('a', 60);
+        var orfao = Criar('b', 8);
+        var antigo = Criar('c', 8);
+        var recente = Criar('d', 6);
+        File.WriteAllText(Path.Combine(rec, "a.jsonl"), $$"""{"imagem":"assets/{{Path.GetFileName(vivo)}}"}""");
+        File.WriteAllText(Path.Combine(rec, "b.orfao-1.jsonl"), $$"""{"imagem":"assets/{{Path.GetFileName(orfao)}}"}""");
+
+        DiarioDaSessao.LimparOrfaosAntigos(pasta, agora);
+
+        Assert.True(File.Exists(vivo));
+        Assert.True(File.Exists(orfao));
+        Assert.True(File.Exists(recente));
+        Assert.False(File.Exists(antigo));
+    }
+
+    [Fact]
     public void limpeza_apaga_so_orfaos_com_mais_de_30_dias()
     {
         using var pasta = Ambiente.PastaDeTeste("autosave-orfaos");

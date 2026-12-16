@@ -1,134 +1,79 @@
 ﻿<#
-  Publica o Editor de Relatórios PMVNI como executável único em Aplicativo\ e limpa os builds.
-  Uso: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
-  Testes: só os projetos afetados pelo que mudou desde a última build publicada (-TodosOsTestes: o conjunto de entrega
-         inteiro; -SuiteCompleta: todos os testes).
-  Ordem: testes (dotnet test, com PMVNI_DADOS_DIR em tests\saida\dados) -> publicar -> conferir que a publicação
-         tem um único executável (MZ, tamanho) -> abrir o .exe publicado com --autoteste (tools\autoteste.cmd, via
-         explorer.exe, fora do pacote do Claude; exige ok=true e sem elevação) -> só então copiar para Aplicativo\
-         com nome temporário, conferir o hash e trocar (Aplicativo\ nunca fica sem executável se algo falhar)
-         -> apagar bin, obj, artifacts, tests\saida, node_modules\.cache e temporários
-         -> abrir tools\limpar-extracoes.cmd (explorer.exe) para apagar as extrações antigas em %TEMP%\.net
-         -> informar o espaço liberado.
-  Não apaga web\paginador\node_modules (necessário para refazer o bundle), só os caches dele.
+  Planeja pelo delta da última publicação (Git e kit) e testa uma vez cada relação.
+  -SomentePlano não escreve arquivos. -SomenteTestes não gera nem instala o pacote.
+  -SuiteCompleta amplia o plano. -SemGitHub gera só a cópia local.
 #>
-param([switch]$SemGitHub, [switch]$SemLimpeza, [switch]$SuiteCompleta, [switch]$TodosOsTestes, [string]$PastaSaida)
+param([switch]$SemGitHub, [switch]$SemLimpeza, [Alias('TodosOsTestes')][switch]$SuiteCompleta,
+      [string]$PastaSaida, [switch]$SomentePlano, [switch]$SomenteTestes)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$OutputEncoding = [Console]::OutputEncoding
 $raiz = Split-Path -Parent $PSScriptRoot
 $projeto = Join-Path $raiz 'src\Pmvni.App\Pmvni.App.csproj'
 $pastaFinal = if ($PastaSaida) { [IO.Path]::GetFullPath($PastaSaida) } else { Join-Path $raiz 'Aplicativo' }
-if ($PastaSaida -and -not $SemGitHub) { throw 'Use -SemGitHub para gerar uma compilação em pasta de validação.' }
+if ($PastaSaida -and -not ($SemGitHub -or $SomentePlano -or $SomenteTestes)) { throw 'Use -SemGitHub para uma pasta de validação.' }
 $publicacao = if ($PastaSaida) { Join-Path $pastaFinal ('.publish-' + [Guid]::NewGuid().ToString('N')) } else { Join-Path $raiz 'artifacts\publicacao' }
 $exeFinal = Join-Path $pastaFinal 'Editor de Relatorios PMVNI.exe'
+$saida = if ($PastaSaida) { Join-Path $pastaFinal 'verificacao' } else { Join-Path $raiz 'tests\saida' }
+$env:PMVNI_DADOS_DIR = Join-Path $saida 'dados'
+if (!$env:PMVNI_KIT_RAIZ) {
+    $registro = @($env:CODEX_HOME, (Join-Path $env:USERPROFILE '.codex')) | Where-Object { $_ } |
+        ForEach-Object { Join-Path $_ 'pmvni-kit.json' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (!$registro) { throw 'Configure PMVNI_KIT_RAIZ ou instale o kit.' }
+    $env:PMVNI_KIT_RAIZ = (Get-Content -Raw -Encoding UTF8 -LiteralPath $registro | ConvertFrom-Json).kit_root
+}
+$env:PMVNI_KIT_PLUGINS = Join-Path $env:PMVNI_KIT_RAIZ '01 - PLUGINS\plugins'
+$env:PMVNI_KIT_DIR = Join-Path $env:PMVNI_KIT_RAIZ '02 - MODELOS DE DOCUMENTOS\RELATORIO\MODELO HTML (USADO PELOS PLUGINS)'
+
+function Obter-Commit {
+    $c = & git -C $raiz rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or !$c) { throw 'Não foi possível identificar o commit da build.' }
+    return $c
+}
+function Testar-AlteracoesLocais {
+    $s = & git -C $raiz status --porcelain --untracked-files=all -- src tests tools web Directory.Build.props Directory.Build.targets Directory.Packages.props global.json NuGet.config EditorRelatoriosPMVNI.sln CHANGELOG.md
+    if ($LASTEXITCODE -ne 0) { throw 'Não foi possível conferir as mudanças locais.' }
+    return [bool]$s
+}
+$commitFonte = Obter-Commit
+$alteracoesLocais = Testar-AlteracoesLocais
+if (!$SemGitHub -and !$SomentePlano -and !$SomenteTestes -and $alteracoesLocais) { throw 'Grave o código em um commit antes de publicar.' }
+$opcoes = @()
+if ($SuiteCompleta) { $opcoes += '--completa' }
+$json = & node (Join-Path $PSScriptRoot 'impacto.mjs') $raiz @opcoes
+if ($LASTEXITCODE -ne 0 -or !$json) { throw 'Falha ao calcular o impacto das alterações.' }
+$plano = ConvertFrom-Json -InputObject $json
+if ($plano.cenarios[0] -ne 'abertura') { throw 'Plano de liberação incompleto.' }
+if ($SomentePlano) {
+    $plano | Select-Object -Property * -ExcludeProperty hashesKit | ConvertTo-Json -Depth 8
+    return
+}
+New-Item -ItemType Directory -Force -Path $saida | Out-Null
+[IO.File]::WriteAllText((Join-Path $saida 'plano.json'), $json)
+Write-Host "Base $($plano.base). $($plano.arquivos.Count) caminhos no Git, $($plano.alteradosKit.Count) no kit. Plano em $saida\plano.json"
+Write-Host "Pacote: $($plano.cenarios -join ', ')"
+if (!$env:PLAYWRIGHT_PATH -and ($plano.node -match '^tests/cad/')) {
+    $env:PLAYWRIGHT_PATH = & node -e "try { console.log(require.resolve('playwright',{paths:[process.argv[1]]})) } catch { process.exit(1) }" (Join-Path $raiz 'tests\cad')
+    if ($LASTEXITCODE -ne 0) {
+        $env:PLAYWRIGHT_PATH = & python -X utf8 -c "import playwright,pathlib; print(pathlib.Path(playwright.__file__).parent/'driver'/'package')"
+        if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $env:PLAYWRIGHT_PATH)) { throw 'Playwright é necessário para testar CAD no navegador.' }
+    }
+}
+$totais = & (Join-Path $PSScriptRoot 'executar-testes.ps1') -Raiz $raiz -Saida $saida -Plano $plano
+foreach ($ensaio in $plano.python) {
+    Write-Host "Executando $ensaio"
+    & python -X utf8 (Join-Path $raiz $ensaio)
+    if ($LASTEXITCODE -ne 0) { throw "Ensaio reprovado: $ensaio" }
+}
+Write-Host "Aprovados: $($totais.DotNet) .NET, $($totais.Node) Node, $($plano.python.Count) roteiros Python. Ignorados: $($totais.Ignorados)."
+if ($SomenteTestes) { return }
+$nucleos = [Environment]::ProcessorCount
 
 function Tamanho([string]$caminho) {
     if (-not (Test-Path -LiteralPath $caminho)) { return 0 }
     $soma = (Get-ChildItem -LiteralPath $caminho -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
     if ($null -eq $soma) { return 0 } else { return [int64]$soma }
 }
-
-# 0. Testes (a pasta de dados do app vai para tests\saida\dados, ignorada pelo git, e some na limpeza)
-$saida = if ($PastaSaida) { Join-Path $pastaFinal 'verificacao' } else { Join-Path $raiz 'tests\saida' }
-New-Item -ItemType Directory -Force -Path $saida | Out-Null
-$env:PMVNI_DADOS_DIR = Join-Path $saida 'dados'
-$commitFonte = & git -C $raiz rev-parse HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Não foi possível identificar o commit da build.' }
-$alteracoesLocais = [bool](& git -C $raiz status --porcelain --untracked-files=all -- src tests tools web Directory.Build.props)
-if (!$SemGitHub -and $alteracoesLocais) { throw 'Grave o código em um commit antes de compilar para publicação no GitHub.' }
-# A solução mapeia Release para x64. Executar projetos com a mesma plataforma evita
-# procurar bin/Release depois de compilar em bin/x64/Release. Sem retry: toda falha bloqueia.
-$testesEntrega = @{
-    'Pmvni.Acompanhamento.Testes' = 'FullyQualifiedName~IndiceAlfresco|FullyQualifiedName~ListaAlvaras|FullyQualifiedName~ExibicaoAlvara'
-    'Pmvni.Agentes.Testes' = 'FullyQualifiedName~AnaliseChatGpt'
-    'Pmvni.Legislacao.Testes' = 'FullyQualifiedName~IndiceDoKit'
-    'Pmvni.Revisao.Testes' = (@(
-        'ArquivamentoTestes.anexos_arquivados_como_o_kit'
-        'CompactadosTestes.zip_com_pastas_e_zip_dentro_vira_arquivos_soltos_sem_lixo'
-        'PacoteTestes.ida_e_volta_preserva_tudo'
-        'LinhasTabelaTestes.pacote_gravado_e_reaberto_mantem_as_linhas_e_o_diario_reaplica'
-        'TextosDoRelatorioTestes.EdicaoEVisibilidadeSobrevivemAoPacoteEAoHistorico'
-        'AjustesKitTestes.ajustes_guardam_a_pasta_do_kit'
-        'DespachoNoEditorTestes.Modelos_manuais_vem_do_registro_e_das_referencias_do_kit_atual'
-        'FluxoNovoRelatorioTestes.aviso_uma_vez_por_versao'
-        'RegrasAtualizacaoTestes.Le_o_manifesto_e_recusa_o_que_nao_e_manifesto'
-        'PastasDaBaseTestes'
-        'InstalacaoCorreioTestes'
-        'RegrasAtualizacaoTestes.Confere_tamanho_hash_e_cabecalho'
-        'RegrasAtualizacaoTestes.Troca_recusada_deixa_o_executavel_como_estava'
-    ) | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'
-    'Pmvni.Composicao.Testes' = 'FullyQualifiedName~tabela_de_vaos_distingue_conta_nominal_da_conclusao_tecnica|FullyQualifiedName~com_vista_planta_a_chamada_vai_para_a_planta|FullyQualifiedName~com_vista_volumetria_a_chamada_vai_para_a_volumetria'
-    'Pmvni.Imoveis.Testes' = 'FullyQualifiedName~MapaLocalizacaoTestes|FullyQualifiedName~DadosBciTestes|FullyQualifiedName~TrechosLogradouroTestes|FullyQualifiedName~IndicacaoNoMapaTestes'
-    'Pmvni.Web.Testes' = 'FullyQualifiedName~TextosDoRelatorioWebTestes'
-}
-$todosProjetosTeste = @(Get-ChildItem (Join-Path $raiz 'tests') -Filter 'Pmvni.*.Testes.csproj' -Recurse | Sort-Object FullName)
-
-# Só os testes do que mudou (2026-12-02): compara com a última build publicada (etiqueta build-* alcançável do HEAD)
-# mais as alterações locais. Um projeto de teste entra quando muda a sua pasta em tests\ ou um projeto de src\ que ele
-# usa, direta ou indiretamente (ProjectReference). Mudanças só no Pmvni.App (telas, ícones) não têm projeto de teste:
-# ficam com o autoteste do .exe. Version, CHANGELOG, docs e tools não disparam testes. -TodosOsTestes roda o conjunto
-# de entrega inteiro; -SuiteCompleta, todos os testes de todos os projetos.
-function ProjetosReferenciados([string]$csproj, [hashtable]$vistos) {
-    $pasta = Split-Path -Parent $csproj
-    foreach ($m in [regex]::Matches((Get-Content -LiteralPath $csproj -Raw), 'ProjectReference Include="([^"]+)"')) {
-        $ref = [IO.Path]::GetFullPath((Join-Path $pasta $m.Groups[1].Value))
-        if (-not $vistos.ContainsKey($ref)) { $vistos[$ref] = $true; ProjetosReferenciados $ref $vistos }
-    }
-}
-$selecaoTestes = 'todos'
-$baseTestes = $null
-if (-not ($SuiteCompleta -or $TodosOsTestes)) {
-    # No PowerShell 5.1 com 'Stop', a linha no stderr redirecionado ("fatal: No names found") vira exceção.
-    try {
-        $baseTestes = & git -C $raiz describe --tags --match 'build-*' --abbrev=0 HEAD 2>$null
-        if ($LASTEXITCODE -ne 0) { $baseTestes = $null }
-    } catch { $baseTestes = $null }
-}
-if ($baseTestes) {
-    $mudados = @(& git -C $raiz diff --name-only "$baseTestes" HEAD) +
-               @(& git -C $raiz status --porcelain --untracked-files=all | ForEach-Object { $_.Substring(3).Trim('"') })
-    $mudados = @($mudados | Where-Object { $_ } | ForEach-Object { $_ -replace '/', '\' } | Sort-Object -Unique)
-    $dadosComuns = @($mudados | Where-Object { $_ -match '^tests\\(corpus|referencias)\\|^tests\\local\.json$' })
-    $selecaoTestes = "alterados desde $baseTestes"
-    $projetosTeste = @($todosProjetosTeste | Where-Object {
-        if (-not ($SuiteCompleta -or $testesEntrega.ContainsKey($_.BaseName))) { return $false }
-        if ($dadosComuns.Count) { return $true }
-        $refs = @{}; ProjetosReferenciados $_.FullName $refs
-        $pastas = @((Split-Path -Parent $_.FullName)) + @($refs.Keys | ForEach-Object { Split-Path -Parent $_ })
-        # web\paginador gera o paginador.js do Pmvni.Composicao.Web
-        if ($pastas | Where-Object { (Split-Path -Leaf $_) -eq 'Pmvni.Composicao.Web' }) { $pastas += (Join-Path $raiz 'web') }
-        $relativas = @($pastas | ForEach-Object { $_.Substring($raiz.Length + 1).TrimEnd('\') + '\' })
-        [bool]($mudados | Where-Object { $m = $_; $relativas | Where-Object { $m.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } })
-    })
-} else {
-    $projetosTeste = @($todosProjetosTeste | Where-Object { $SuiteCompleta -or $testesEntrega.ContainsKey($_.BaseName) })
-}
-Write-Host "Testes ($selecaoTestes): $(if ($projetosTeste.Count) { ($projetosTeste | ForEach-Object BaseName) -join ', ' } else { 'nenhum projeto afetado; vale o autoteste do .exe' })"
-if ($projetosTeste.Count -eq 0 -and -not $baseTestes) { throw 'Nenhum projeto de teste encontrado.' }
-$falhasTeste = @()
-# Compilação com todos os núcleos e threads (-m sem número = todos os processadores lógicos); depois cada projeto
-# de teste roda com --no-build, um por vez, para os testes que medem tempo não disputarem a CPU entre projetos.
-$nucleos = [Environment]::ProcessorCount
-Write-Host "Compilando os testes em paralelo ($nucleos processadores lógicos)..."
-foreach ($p in $projetosTeste) {
-    & dotnet build $p.FullName -c Release "-p:Platform=x64" --nologo "-m:$nucleos" -v q
-    if ($LASTEXITCODE -ne 0) { throw "Compilação de $($p.BaseName) falhou (código $LASTEXITCODE). Nenhuma versão foi publicada." }
-}
-foreach ($p in $projetosTeste) {
-    Write-Host "Testando $($p.BaseName) (Release/x64)..."
-    $trx = Join-Path $saida "resultados\$($p.BaseName).trx"
-    if (Test-Path -LiteralPath $trx) { Remove-Item -LiteralPath $trx -Force }
-    $filtro = @()
-    if (-not $SuiteCompleta) { $filtro = @('--filter', $testesEntrega[$p.BaseName]) }
-    & dotnet test $p.FullName @filtro -c Release "-p:Platform=x64" --nologo --no-build --logger "trx;LogFileName=$($p.BaseName).trx" --results-directory (Join-Path $saida 'resultados')
-    $codigoTeste = $LASTEXITCODE
-    if ($codigoTeste -ne 0) { $falhasTeste += "$($p.BaseName) (código $codigoTeste)"; continue }
-    if (-not (Test-Path -LiteralPath $trx)) { $falhasTeste += "$($p.BaseName) (sem TRX)"; continue }
-    $resultadoTeste = ([xml](Get-Content -LiteralPath $trx -Raw)).TestRun.ResultSummary
-    if ($resultadoTeste.outcome -ne 'Completed' -or [int]$resultadoTeste.Counters.executed -eq 0 -or [int]$resultadoTeste.Counters.failed -ne 0) {
-        $falhasTeste += "$($p.BaseName) (resultado TRX inválido)"
-    }
-}
-if ($falhasTeste.Count) { throw "Testes reprovados: $($falhasTeste -join ', '). Nenhuma versão foi publicada." }
 
 # 1. Publicar
 if (Test-Path -LiteralPath $publicacao) { Remove-Item -LiteralPath $publicacao -Recurse -Force }
@@ -149,8 +94,13 @@ if ($arquivos.Count -ne 1 -or $arquivos[0].Extension -ne '.exe') {
 $exePublicado = $arquivos[0].FullName
 
 # 3. Conferir o .exe publicado ANTES de tocar em Aplicativo\: é um PE (MZ) e tem tamanho plausível
-$bytes = [System.IO.File]::ReadAllBytes($exePublicado)
-if ($bytes.Length -lt 1MB -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "Executável publicado inválido: $exePublicado" }
+function Testar-Executavel([string]$caminho) {
+    $fluxo = [IO.File]::OpenRead($caminho)
+    try { return ($fluxo.Length -ge 1MB -and $fluxo.ReadByte() -eq 0x4D -and $fluxo.ReadByte() -eq 0x5A) }
+    finally { $fluxo.Dispose() }
+}
+$tamanhoExe = (Get-Item -LiteralPath $exePublicado).Length
+if (!(Testar-Executavel $exePublicado)) { throw "Executável publicado inválido: $exePublicado" }
 $hashFinal = (Get-FileHash -LiteralPath $exePublicado -Algorithm SHA256).Hash
 
 # 4. Autoteste do .exe publicado (o mesmo arquivo que vai para Aplicativo\, conferido por hash no passo 5): abre o .exe com
@@ -158,6 +108,8 @@ $hashFinal = (Get-FileHash -LiteralPath $exePublicado -Algorithm SHA256).Hash
 $jsonAuto = Join-Path $saida 'autoteste.json'
 $logAuto = Join-Path $saida 'autoteste-log.txt'
 foreach ($f in $jsonAuto, $logAuto) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
+[IO.File]::WriteAllText((Join-Path $saida 'autoteste-cenarios.txt'), ($plano.cenarios -join ','))
+[IO.File]::WriteAllText((Join-Path $saida 'autoteste-janelas.txt'), ($plano.janelas -join ','))
 $lancador = Join-Path $PSScriptRoot 'autoteste.cmd'
 if ($PastaSaida) {
     $lancador = Join-Path $saida 'autoteste-candidata.cmd'
@@ -168,35 +120,44 @@ if ($PastaSaida) {
 } else {
     [IO.File]::WriteAllText((Join-Path $saida 'autoteste-alvo.txt'), $exePublicado, [Text.UTF8Encoding]::new($false))
 }
-Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $lancador + '"')
+Start-Process -WindowStyle Hidden -FilePath 'explorer.exe' -ArgumentList ('"' + $lancador + '"')
 # O autoteste.ps1 ainda pode estar gravando o log: leitura presa conta como "ainda não terminou".
 function AutotesteTerminou {
     if (-not (Test-Path -LiteralPath $logAuto)) { return $false }
     try { return [bool](Select-String -LiteralPath $logAuto -Pattern '^FIM' -Quiet -ErrorAction Stop) } catch { return $false }
 }
-$limite = (Get-Date).AddMinutes(5)
+$limite = (Get-Date).AddMinutes(5 + 4 * $plano.janelas.Count)
 while ((Get-Date) -lt $limite) {
     if (AutotesteTerminou) { break }
     Start-Sleep -Milliseconds 500
 }
-if (-not (AutotesteTerminou)) { throw 'O autoteste não terminou em 5 min.' }
+if (-not (AutotesteTerminou)) { throw "O autoteste excedeu o tempo previsto. Consulte $logAuto." }
 if (-not (Test-Path -LiteralPath $jsonAuto)) { throw "O autoteste não gravou ${jsonAuto}: o executável não abriu." }
 $r = Get-Content -LiteralPath $jsonAuto -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($r.ok -ne $true) { throw "Autoteste reprovou em ${jsonAuto}: sem ok=true ($($r.erro))." }
-if ($r.elevado -ne $false) { throw "Autoteste reprovou em ${jsonAuto}: o app abriu elevado (elevado=$($r.elevado))." }
-Write-Host 'Autoteste do executável: aprovado (abertura a frio, ok=true, sem elevação).'
-# 4b. PDF.js embutido (Legislação, desenho §11.4): o bloco "legislacao" do autoteste (versão, arquivos, bytes, sha conferido).
-$leg = $r.legislacao
-if ($null -eq $leg -or $leg.sha_ok -ne $true) { throw 'Autoteste reprovou: o PDF.js embutido não confere com o VERSAO.json.' }
-$ptBr = [System.Globalization.CultureInfo]::GetCultureInfo('pt-BR')
-Write-Host ("PDF.js {0} embutido: {1} arquivos, {2} MB (sha conferido)." -f $leg.pdfjs, $leg.arquivos, ([double]$leg.bytes / 1000000).ToString('0.00', $ptBr))
+$versao = ([xml][IO.File]::ReadAllText((Join-Path $raiz 'Directory.Build.props'))).Project.PropertyGroup.Version
+if ($r.ok -isnot [bool] -or !$r.ok -or $r.elevado -isnot [bool] -or $r.elevado -or !$r.webview2 -or
+    $r.versao -ne $versao -or $r.compilacao -ne $compilacao -or
+    ($r.cenarios -join ',') -cne ($plano.cenarios -join ',') -or
+    !(Select-String -LiteralPath $logAuto -Pattern '^FIM codigo=0$' -Quiet)) {
+    throw "O pacote falhou ou não executou o plano integral. $($r.erro) Consulte $logAuto e $jsonAuto."
+}
+foreach ($janela in $plano.janelas) {
+    if (!(Select-String -LiteralPath $logAuto -SimpleMatch "OK $janela encerrada" -Quiet)) { throw "Janela sem comprovação de encerramento: $janela" }
+}
+Write-Host "Abertura a frio e cenários aprovados em $($r.versao) ($compilacao)."
+if ((Obter-Commit) -ne $commitFonte -or (!$alteracoesLocais -and (Testar-AlteracoesLocais))) {
+    throw 'O código mudou durante a validação. O executável anterior foi preservado.'
+}
+& node (Join-Path $PSScriptRoot 'impacto.mjs') $raiz --conferir-kit (Join-Path $saida 'plano.json')
+if ($LASTEXITCODE -ne 0) {
+    throw 'O kit mudou durante a validação. O executável anterior foi preservado.'
+}
 
 # 5. Só agora Aplicativo\ muda: copia com nome temporário, confere (hash e MZ) e troca; os executáveis antigos saem por último
 New-Item -ItemType Directory -Force -Path $pastaFinal | Out-Null
 $exeTemp = Join-Path $pastaFinal 'novo.exe.tmp'
 Copy-Item -LiteralPath $exePublicado -Destination $exeTemp -Force
-$bt = [System.IO.File]::ReadAllBytes($exeTemp)
-if ($bt.Length -ne $bytes.Length -or $bt[0] -ne 0x4D -or $bt[1] -ne 0x5A -or (Get-FileHash -LiteralPath $exeTemp -Algorithm SHA256).Hash -ne $hashFinal) {
+if ((Get-Item -LiteralPath $exeTemp).Length -ne $tamanhoExe -or !(Testar-Executavel $exeTemp) -or (Get-FileHash -LiteralPath $exeTemp -Algorithm SHA256).Hash -ne $hashFinal) {
     Remove-Item -LiteralPath $exeTemp -Force
     throw 'A cópia para Aplicativo\ difere do .exe publicado e autotestado; Aplicativo\ ficou como estava.'
 }
@@ -214,8 +175,14 @@ if ($exeAntigo) {
 }
 
 # Evidência vinculada ao arquivo efetivamente testado, exigida também na publicação manual.
-$validacao = [ordered]@{ Compilacao = $compilacao; Sha256 = $hashFinal; Commit = $commitFonte; AlteracoesLocais = $alteracoesLocais; Testes = $projetosTeste.Count; SelecaoTestes = $selecaoTestes; Autoteste = $true }
-$validacao | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $pastaFinal 'build-validada.json') -Encoding UTF8
+$validacao = [ordered]@{
+    Compilacao = $compilacao; Sha256 = $hashFinal; Commit = $commitFonte; AlteracoesLocais = $alteracoesLocais
+    Testes = $totais.DotNet + $totais.Node + $plano.python.Count; Contagem = $totais; Python = $plano.python
+    SelecaoTestes = if ($plano.completa) { 'completa' } else { "alterados desde $($plano.base)" }
+    Autoteste = $true; Cenarios = $r.cenarios; Janelas = $plano.janelas; HashesKit = $plano.hashesKit
+    DotNet = $plano.dotnet; Node = $plano.node; Typecheck = $plano.typecheck; Bundles = $plano.bundles
+}
+$validacao | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $pastaFinal 'build-validada.json') -Encoding UTF8
 
 # 5a. GitHub (smendesjunior/analises-pmvni): Release com o .exe e o manifesto, para a atualização automática dos outros PCs.
 #     Uma falha aqui não desfaz o build: o .exe novo já está em Aplicativo\ e a publicação pode ser refeita com tools\publicar-github.ps1.
@@ -223,10 +190,10 @@ $validacao | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $pastaFinal 'b
 if ($SemGitHub) { Write-Host 'Publicação no GitHub pulada (-SemGitHub).' }
 else {
     try { & (Join-Path $PSScriptRoot 'publicar-github.ps1') -Exe $exeFinal -Compilacao $compilacao }
-    catch { Write-Warning "O .exe novo está em Aplicativo\, mas a publicação no GitHub ficou pendente: $($_.Exception.Message)" }
+    catch { throw "O .exe novo está em Aplicativo\, mas a publicação no GitHub ficou pendente: $($_.Exception.Message)" }
 }
 
-if ($SemLimpeza) {
+if ($SemLimpeza -or $PastaSaida) {
     Write-Host "Executável validado: $exeFinal (compilação $compilacao, SHA-256 $hashFinal). Intermediários preservados para auditoria (-SemLimpeza)."
     return
 }
@@ -240,6 +207,8 @@ foreach ($pasta in 'src', 'tests') {
         $alvos += Join-Path $dir.FullName 'obj'
     }
 }
+$alvos += Join-Path $raiz 'tests\cad\nativo\bin'
+$alvos += Join-Path $raiz 'tests\cad\nativo\obj'
 $alvos += Join-Path $raiz 'web\paginador\node_modules\.cache'
 # tests\saida só é apagada depois de ler tests\saida\limpeza.json (passo 6)
 $liberado = 0
@@ -258,7 +227,7 @@ Write-Host ("Intermediários de build removidos antes da limpeza das extrações
 #    aberto com explorer.exe para rodar fora do pacote do Claude; o resultado volta em tests\saida\limpeza.json.
 $resultadoLimpeza = Join-Path $raiz 'tests\saida\limpeza.json'
 if (Test-Path -LiteralPath $resultadoLimpeza) { Remove-Item -LiteralPath $resultadoLimpeza -Force }
-Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + (Join-Path $PSScriptRoot 'limpar-extracoes.cmd') + '"')
+Start-Process -WindowStyle Hidden -FilePath 'explorer.exe' -ArgumentList ('"' + (Join-Path $PSScriptRoot 'limpar-extracoes.cmd') + '"')
 $limite = (Get-Date).AddMinutes(3)
 while (-not (Test-Path -LiteralPath $resultadoLimpeza) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 500 }
 if (-not (Test-Path -LiteralPath $resultadoLimpeza)) { throw "A limpeza das extrações não respondeu em 3 min ($resultadoLimpeza)." }
@@ -286,7 +255,7 @@ Remove-Item -LiteralPath $completo -Recurse -Force
 if (Test-Path -LiteralPath $completo) { throw "Não foi possível apagar: $completo" }
 $liberado += $liberadoSaida
 
-$mb = [math]::Round($bytes.Length / 1MB, 1)
+$mb = [math]::Round($tamanhoExe / 1MB, 1)
 Write-Host ''
 Write-Host "Executável final: $exeFinal ($mb MB, SHA-256 $hashFinal)"
 Write-Host ("Espaço liberado no projeto (bin, obj, publicação, tests\saida, caches): {0:N1} MB" -f ($liberado / 1MB))

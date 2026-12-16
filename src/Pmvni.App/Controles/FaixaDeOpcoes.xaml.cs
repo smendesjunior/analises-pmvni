@@ -18,21 +18,30 @@ public sealed partial class FaixaDeOpcoes : UserControl
     readonly Dictionary<string, MenuFlyoutItem> itensMenu = new(StringComparer.Ordinal);
     readonly Dictionary<string, AppBarButton> visiveis = new(StringComparer.Ordinal);
     readonly Dictionary<string, AppBarToggleButton> alternaveis = new(StringComparer.Ordinal);
-    readonly Dictionary<string, MenuFlyout> menusDinamicos = new(StringComparer.Ordinal);
+    readonly Dictionary<string, ComandoFaixa> comandos = new(StringComparer.Ordinal);
     readonly HashSet<string> marcados = new(StringComparer.Ordinal);
     DefinicaoFaixa? definicao;
     Button? botaoEmissao;
     Button? primario;
     Button? secundario;
     bool montando;
+    int indiceAba;
     bool primarioEmDestaque = true;
 
     public FaixaDeOpcoes()
     {
         InitializeComponent();
-        Barra.Loaded += (_, _) =>
+        PrepararRx();
+        SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
+        PrepararMaisComandos(Barra);
+    }
+
+    internal static void PrepararMaisComandos(CommandBar barra)
+    {
+        barra.Loaded += (_, _) =>
         {
-            if (Descendente(Barra, "MoreButton") is not Button mais) return;
+            if (Descendente(barra, "MoreButton") is not Button mais) return;
+            Movimento.SetPressao(mais, true);
             mais.Height = 32;
             mais.VerticalAlignment = VerticalAlignment.Center;
             mais.Padding = new Thickness(0);
@@ -46,6 +55,116 @@ public sealed partial class FaixaDeOpcoes : UserControl
             AutomationProperties.SetName(mais, "Mais comandos");
             Dicas.Aplicar(mais, "Mais comandos", "Abre os comandos da faixa que não cabem na barra.");
         };
+    }
+
+    // Os próprios elementos da página são transferidos uma vez, mantendo eventos, estado,
+    // acessibilidade e referências x:Name. Navegar só muda a visibilidade das partes.
+    sealed record Partes(Modulo Modulo, TextBlock Titulo, TextBlock Contexto, PainelQuebra Acoes);
+    readonly Dictionary<Grid, Partes> partes = [];
+    Grid? topoAtual;
+    internal bool TemTitulo => topoAtual is not null;
+
+    // A área das páginas também abriga WebView2 e o HWND do e-mail. Só o cabeçalho
+    // acompanha a seleção, sem expor o fundo da página durante a troca.
+    internal void AnimarTrocaDeModulo() => Movimento.Faixa(TemTitulo ? Identidade : Abas);
+
+    internal void Integrar(Grid origem, Modulo modulo)
+    {
+        if (origem.Children.Count < 2 || origem.Children[0] is not TextBlock titulo || origem.Children[1] is not TextBlock contexto)
+            throw new InvalidOperationException($"Cabeçalho incompleto em {modulo}.");
+        var ferramentas = origem.Children.Skip(2).ToArray();
+        origem.Children.Clear();
+        var acoes = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true };
+        foreach (var item in ferramentas) acoes.Children.Add(item);
+        titulo.TextWrapping = contexto.TextWrapping = TextWrapping.NoWrap;
+        titulo.TextTrimming = contexto.TextTrimming = TextTrimming.CharacterEllipsis;
+        titulo.FontSize = 18;
+        titulo.MaxLines = 1;
+        contexto.FontSize = 12;
+        contexto.VerticalAlignment = VerticalAlignment.Center;
+        void Descrever() => ToolTipService.SetToolTip(titulo, string.IsNullOrEmpty(contexto.Text)
+            ? titulo.Text : titulo.Text + Environment.NewLine + contexto.Text);
+        Descrever();
+        titulo.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Descrever());
+        contexto.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Descrever());
+        partes.Add(origem, new(modulo, titulo, contexto, acoes));
+        // Os recipientes controlam apenas a seleção de página. A visibilidade local continua
+        // sob controle da própria ferramenta (ex.: pesquisa do e-mail e filtros da planilha).
+        foreach (var (destino, elemento) in new (Grid, FrameworkElement)[] { (Titulos, titulo), (Contextos, contexto), (FerramentasPagina, acoes) })
+            destino.Children.Add(new Border { Child = elemento, Visibility = Visibility.Collapsed });
+    }
+
+    internal void ApresentarTopo(Grid? origem)
+    {
+        if (topoAtual == origem) return;
+        topoAtual = origem;
+        var ativo = origem == null ? null : partes[origem];
+        foreach (var painel in new[] { Titulos, Contextos, FerramentasPagina })
+            foreach (var borda in painel.Children.OfType<Border>())
+                borda.Visibility = ativo != null && (borda.Child == ativo.Titulo || borda.Child == ativo.Contexto || borda.Child == ativo.Acoes)
+                    ? Visibility.Visible : Visibility.Collapsed;
+        Identidade.Visibility = ativo == null ? Visibility.Collapsed : Visibility.Visible;
+        if (ativo != null) IconePagina.Modulo = ativo.Modulo;
+        // Preserve inclusive a última aba do PDF. Módulos com poucas abas admitem mais ações.
+        LinhaTopo.LarguraMinimaDoTexto = ativo?.Modulo switch
+        {
+            Modulo.Pdf => 800,
+            Modulo.Relatorios when Abas.Items.Count <= 2 => 395,
+            Modulo.Relatorios => 625,
+            Modulo.Acompanhamento or Modulo.Imoveis => 385,
+            _ => 485
+        };
+        LinhaTopo.InvalidateMeasure();
+        DimensionarTopo(ActualWidth);
+    }
+
+    void DimensionarTopo(double largura)
+    {
+        DimensionarRx(largura);
+        Identidade.MaxWidth = Math.Clamp(largura * .28, 115, 315);
+        // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
+        var mostrar = topoAtual != null && partes[topoAtual].Modulo is Modulo.Acompanhamento or Modulo.Pdf or Modulo.Correio;
+        Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
+        Contextos.MaxWidth = Math.Clamp(largura * .16, 140, 330);
+    }
+
+    // O menu compacto da folha usa os mesmos comandos, permissões e recentes da faixa do módulo.
+    internal void AbrirMenuDespacho(FrameworkElement ancora, Windows.Foundation.Point posicao)
+    {
+        if (definicao is not { Modulo: Modulo.Despachos } f) return;
+        var menu = new MenuFlyout();
+        void Adicionar(IList<MenuFlyoutItemBase> destino, ComandoFaixa c)
+        {
+            // O menu compacto é temporário. Não substitua as referências que Habilitar usa na faixa.
+            if (c.Tipo != TipoComando.Menu) { destino.Add(CriarItemMenu(c, c, registrarNaFaixa: false)); return; }
+            var sub = new MenuFlyoutSubItem { Text = c.Rotulo, IsEnabled = Habilitado(c.Id) };
+            Dicas.Aplicar(sub, sub.Text, $"Mostra as opções de {c.Rotulo}.");
+            if (c.Itens is { Count: > 0 } filhos)
+                foreach (var filho in filhos) Adicionar(sub.Items, filho);
+            else
+            {
+                var recentes = ItensDinamicos?.Invoke(c.Id) ?? [];
+                foreach (var (texto, valor, dica) in recentes)
+                {
+                    var item = new MenuFlyoutItem { Text = texto };
+                    Dicas.Aplicar(item, item.Text, dica);
+                    item.Click += (_, _) => ItemDinamicoEscolhido?.Invoke(c.Id, valor);
+                    sub.Items.Add(item);
+                }
+                sub.IsEnabled &= recentes.Count > 0;
+            }
+            destino.Add(sub);
+        }
+        if (f.Primario is { } primario) Adicionar(menu.Items, primario);
+        foreach (var comando in f.Abas[0].Comandos) Adicionar(menu.Items, comando);
+        foreach (var aba in f.Abas.Skip(1))
+        {
+            var sub = new MenuFlyoutSubItem { Text = aba.Nome };
+            Dicas.Aplicar(sub, sub.Text, $"Mostra os comandos da aba {aba.Nome}.");
+            foreach (var comando in aba.Comandos) Adicionar(sub.Items, comando);
+            menu.Items.Add(sub);
+        }
+        menu.ShowAt(ancora, posicao);
     }
 
     public event Action<string>? ComandoInvocado;
@@ -92,9 +211,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// <summary>Um item de menu dinâmico foi escolhido: id do menu e valor do item.</summary>
     public event Action<string, string>? ItemDinamicoEscolhido;
 
-    /// <summary>A aba escolhida pelo usuário (nome), para a janela lembrar nos ajustes.</summary>
-    public event Action<string>? AbaMudou;
-
     public DefinicaoFaixa? Definicao => definicao;
 
     public string? AbaAtual => definicao is null || Abas.SelectedItem is not SelectorBarItem i ? null : (string)i.Tag;
@@ -114,7 +230,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         montando = true;
         try
         {
-            definicao = f;
+            Baloes.Fechar(this);
+            DefinirFaixa(f);
             Abas.Items.Clear();
             foreach (var a in f.Abas)
             {
@@ -124,11 +241,21 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 AjustarIndicador(itemAba);
                 Abas.Items.Add(itemAba);
             }
-            Abas.SelectedItem = Abas.Items[Math.Clamp(aba, 0, f.Abas.Count - 1)];
+            indiceAba = Math.Clamp(aba, 0, f.Abas.Count - 1);
+            Abas.SelectedItem = Abas.Items[indiceAba];
             MontarBotoes();
             MontarPrimario();
         }
         finally { montando = false; }
+    }
+
+    // As dicas de cada botão e item de menu consultam o catálogo. Indexe uma vez por definição
+    // e mantenha a primeira ocorrência quando um comando aparece em mais de uma aba.
+    void DefinirFaixa(DefinicaoFaixa f)
+    {
+        definicao = f;
+        comandos.Clear();
+        foreach (var comando in Faixas.Comandos(f)) comandos.TryAdd(comando.Id, comando);
     }
 
     // Conserva a aba aberta, o overflow e o foco quando somente a seleção da mensagem muda.
@@ -140,11 +267,12 @@ public sealed partial class FaixaDeOpcoes : UserControl
         var atual = nova.Abas.FirstOrDefault(a => a.Nome == aba);
         var focado = XamlRoot != null ? FocusManager.GetFocusedElement(XamlRoot) as Control : null;
         string? idFocado = focado?.Tag as string;
-        if (!definicao.Abas.Select(a => a.Nome).SequenceEqual(nova.Abas.Select(a => a.Nome)))
+        if (definicao.Primario != nova.Primario || definicao.Secundario != nova.Secundario ||
+            !definicao.Abas.Select(a => a.Nome).SequenceEqual(nova.Abas.Select(a => a.Nome)))
             Montar(nova, Faixas.IndiceDaAba(nova, aba));
         else
         {
-            definicao = nova;
+            DefinirFaixa(nova);
             if (atual == null || anterior?.Comandos.SequenceEqual(atual.Comandos) == true) return;
             MontarBotoes();
         }
@@ -166,7 +294,13 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (botaoEmissao is not null) AplicarEstiloDaVaga(botaoEmissao, sim);
     }
 
-    /// <summary>Escolhe a aba pelo nome (o roteiro e os ajustes lembrados usam).</summary>
+    /// <summary>Seleciona a aba padrão quando uma página do mesmo módulo é aberta.</summary>
+    internal void EscolherAbaInicial()
+    {
+        if (definicao is { } f) Abas.SelectedItem = Abas.Items[f.AbaPadrao];
+    }
+
+    /// <summary>Escolhe a aba pelo nome (o roteiro usa).</summary>
     public void EscolherAba(string nome)
     {
         var item = Abas.Items.FirstOrDefault(i => (string)i.Tag == nome);
@@ -200,12 +334,13 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 icone.Glyph = texto == "Restaurar item" ? Glifos.Restaurar : Glifos.Excluir;
         }
         if (alternaveis.TryGetValue(id, out var t)) { t.Label = texto; AutomationProperties.SetName(t, texto); }
+        if (itensMenu.TryGetValue(id, out var item)) { item.Text = texto; AutomationProperties.SetName(item, texto); }
         AtualizarDicas(id);
     }
 
     /// <summary>O rótulo atual do comando (o da definição, se nunca foi trocado).</summary>
     public string Rotulo(string id) =>
-        rotulos.TryGetValue(id, out var r) ? r : definicao is null ? "" : Faixas.Comandos(definicao).FirstOrDefault(c => c.Id == id)?.Rotulo ?? "";
+        rotulos.TryGetValue(id, out var r) ? r : comandos.GetValueOrDefault(id)?.Rotulo ?? "";
 
     /// <summary>Marca (✓) ou desmarca um item de menu (ex.: o tema em uso); vale também quando o menu for montado de novo.</summary>
     public void MarcarItem(string id, bool sim)
@@ -228,7 +363,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         ComandosApp.FigurasInserirRegiao => Glifos.Recortar,
         ComandosApp.RevisaoComparar => Glifos.Comparar,
         ComandosApp.RevisaoReauditar => Glifos.Reauditar,
-        ComandosApp.RevisaoRefazerVistas => Glifos.RefazerVistas,
         ComandosApp.EmitirProcessoAprovado => Glifos.EmitirProcessoAprovado,
         ComandosApp.DespachosAbrirPdf => Glifos.AbrirEmOutraJanela,
         ComandosApp.DespachosNovo => Glifos.Adicionar,   // 2026-12-02: o "+" dos outros "Novo …"
@@ -290,7 +424,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// botão desabilitado, o motivo guardado por <see cref="DefinirDica"/>.</summary>
     internal TextoDica TextoDaDica(string id, string? nome = null)
     {
-        var c = definicao is null ? null : Faixas.Comandos(definicao).FirstOrDefault(x => x.Id == id);
+        var c = comandos.GetValueOrDefault(id);
         nome ??= rotulos.TryGetValue(id, out var r) ? r : c?.TextoCompleto ?? id;
         var motivo = Habilitado(id) ? null : Dica(id) is { Length: > 0 } detalhe ? detalhe : "Indisponível no contexto atual.";
         return DicasComandos.DoComando(id, nome, definicao?.Modulo ?? Modulo.Relatorios, motivo);
@@ -310,31 +444,28 @@ public sealed partial class FaixaDeOpcoes : UserControl
     void AoMudarAba(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (montando || definicao is null) return;
+        var anterior = indiceAba;
+        indiceAba = sender.SelectedItem is { } aba ? sender.Items.IndexOf(aba) : -1;
         MontarBotoes();
-        if (IsLoaded && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-        {
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Barra);
-            var entrada = visual.Compositor.CreateScalarKeyFrameAnimation();
-            entrada.InsertKeyFrame(0, .55f);
-            entrada.InsertKeyFrame(1, 1);
-            entrada.Duration = TimeSpan.FromMilliseconds(160);
-            visual.StartAnimation("Opacity", entrada);
-        }
-        if (AbaAtual is { } nome) AbaMudou?.Invoke(nome);
+        if (indiceAba >= 0 && indiceAba != anterior) Movimento.Aba(Barra, indiceAba - anterior);
     }
 
     void MontarBotoes()
     {
+        // A CommandBar pode reter o botão durante a transição. Solte o alvo antes de remover os comandos.
+        Baloes.Fechar(this);
+        ExibirRx();
         botaoEmissao = null;
         Barra.PrimaryCommands.Clear();
         visiveis.Clear();
         alternaveis.Clear();
         itensMenu.Clear();
-        menusDinamicos.Clear();
         // Os itens do menu do primário (Novo despacho ▾) ficam valendo em qualquer aba: Habilitar e DefinirDica os acham por id.
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
+        PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0 && !definicao.AcoesDaPagina
+            ? Visibility.Collapsed : Visibility.Visible;
         string? grupoAnterior = null;
         foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id)))
         {
@@ -448,9 +579,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     /// <summary>Um botão que a página põe na faixa (na <c>VagaExtra</c>) com a forma e o visual comum dos comandos dela: 32 px, recuo 10,
     /// raio da faixa, texto de 12 px e ícone à esquerda.</summary>
-    internal static void ComoComandoDaFaixa(Button b)
+    internal static void ComoComandoDaFaixa(Button b, bool destaque = false)
     {
-        AplicarEstiloDaVaga(b, destaque: false);
+        AplicarEstiloDaVaga(b, destaque);
         b.ContentTemplate = (DataTemplate)Application.Current.Resources["PmvniRotuloComIconeFaixa"];
         b.MinHeight = b.Height = 32;
         b.Padding = new Thickness(10, 0, 10, 0);
@@ -476,38 +607,38 @@ public sealed partial class FaixaDeOpcoes : UserControl
     string? AtalhoLegivel(string id) =>
         Atalhos.Tecla(id, definicao?.Modulo ?? Modulo.Relatorios) is { } tecla ? Atalhos.Legivel(tecla) : null;
 
-    MenuFlyoutItem CriarItemMenu(ComandoFaixa pai, ComandoFaixa comando)
+    MenuFlyoutItem CriarItemMenu(ComandoFaixa pai, ComandoFaixa comando, bool registrarNaFaixa = true)
     {
         var escolha = pai.Id is ComandosApp.ExibirTema or ComandosApp.DespachosFiltro or ComandosApp.DespachosAgrupar
             or ComandosApp.DespachosOrdenar or ComandosApp.ProcessosOrdenar or ComandosApp.LegislacaoEscopo;
         MenuFlyoutItem item = escolha
             ? new ToggleMenuFlyoutItem { IsChecked = Marcado(comando.Id) }
             : new MenuFlyoutItem();
-        item.Text = comando.Rotulo;
+        item.Text = rotulos.GetValueOrDefault(comando.Id, comando.Rotulo);
         item.Tag = comando.Id;
         item.IsEnabled = Habilitado(comando.Id);
         if (comando.Glifo.Length > 0) item.Icon = Icone(GlifoDoComando(comando.Id, comando.Glifo));
         if (AtalhoLegivel(comando.Id) is { } atalho) item.KeyboardAcceleratorTextOverride = atalho;
-        AutomationProperties.SetName(item, comando.Rotulo);
-        Dicas.Aplicar(item, TextoDaDica(comando.Id, comando.Rotulo));
+        AutomationProperties.SetName(item, item.Text);
+        Dicas.Aplicar(item, TextoDaDica(comando.Id, item.Text));
         item.Click += (_, _) =>
         {
             // A escolha é atualizada pelo módulo quando ele aceita o comando.
             if (item is ToggleMenuFlyoutItem opcao) opcao.IsChecked = Marcado(comando.Id);
             ComandoInvocado?.Invoke(comando.Id);
         };
-        itensMenu[comando.Id] = item;
+        if (registrarNaFaixa) itensMenu[comando.Id] = item;
         return item;
     }
 
     static void IndicarOriginal(AppBarButton botao, bool ativo)
     {
         // O visto sinaliza a seleção atual, assim como nos menus de opções.
-        if (botao.Icon is FontIcon icone) icone.Glyph = ativo ? Glifos.Marca : Glifos.Original;
+        if (botao.Icon is FontIcon icone) Movimento.TrocarGlifo(icone, ativo ? Glifos.Marca : Glifos.Original);
         AutomationProperties.SetItemStatus(botao, ativo ? "Exibindo o original" : "Exibindo a revisão");
     }
 
-    static void AlinharRotulo(Control controle)
+    internal static void AlinharRotulo(Control controle)
     {
         controle.Loaded += (_, _) =>
         {
@@ -583,7 +714,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
             var menu = new MenuFlyout();
             if (itens.Count == 0)
             {
-                menusDinamicos[c.Id] = menu;
                 menu.Opening += (_, _) => PreencherMenuDinamico(c.Id, menu);
                 PreencherMenuDinamico(c.Id, menu);
             }

@@ -39,7 +39,7 @@ public static class ConferenciaRevisao
         if (!NumeracaoMudou(p)) return avisos;
 
         foreach (var it in p.Incluidos)
-            foreach (var (campo, texto) in TextosDoItem(it))
+            foreach (var (campo, texto) in TextosVisiveisDoItem(p, it))
                 foreach (var trecho in Citacoes.LiteraisSuspeitos(texto))
                     avisos.Add(Rotulo(p, it) + " cita \"" + trecho + "\" (campo " + campo + ") e a numeração dos itens mudou: confira se ainda vale");
 
@@ -63,7 +63,7 @@ public static class ConferenciaRevisao
         }
 
         foreach (var it in p.Incluidos)
-            foreach (var (campo, texto) in TextosDoItem(it))
+            foreach (var (campo, texto) in TextosVisiveisDoItem(p, it))
                 foreach (var alvo in Citacoes.Alvos(texto))
                     if (Excluido(alvo) is { } n)
                         avisos.Add(Rotulo(p, it) + " cita o item excluído que era o item " + n + " (campo " + campo + ")");
@@ -75,8 +75,17 @@ public static class ConferenciaRevisao
         return avisos;
     }
 
-    private static bool NumeracaoMudou(Projeto p) =>
-        p.Incluidos.Any(i => p.NumeroAtual(i.Id) != i.NumeroOriginal);
+    private static bool NumeracaoMudou(Projeto p)
+    {
+        var numero = 0;
+        foreach (var item in p.Incluidos)
+            if (++numero != item.NumeroOriginal) return true;
+        return false;
+    }
+
+    /// <summary>A conferência só considera referências que aparecem no relatório. Os textos ocultos continuam guardados.</summary>
+    internal static IEnumerable<(string Campo, string Texto)> TextosVisiveisDoItem(Projeto p, ItemRevisao it) =>
+        TextosDoItem(it).Where(t => TextosRevisados.CampoVisivel(p, it.Id, t.Campo));
 
     /// <summary>Os textos guardados (com tokens de citação) dos campos de texto do item, na ordem dos campos editáveis.</summary>
     internal static IEnumerable<(string Campo, string Texto)> TextosDoItem(ItemRevisao it)

@@ -15,6 +15,8 @@ internal sealed class PacoteXlsx
     internal static readonly XNamespace XM = "http://schemas.microsoft.com/office/excel/2006/main";
 
     readonly ZipArchive zip;
+    // O serial zero da base de 1904 é 01/01/1904, dia 1462 na escala OLE Automation.
+    internal int DeslocamentoData { get; }
     public IReadOnlyList<(string Nome, string Caminho)> Abas { get; }
     public IReadOnlyList<string> Compartilhados { get; }
     readonly XDocument? estilos;
@@ -25,6 +27,7 @@ internal sealed class PacoteXlsx
     {
         this.zip = zip;
         var wb = Ler("xl/workbook.xml") ?? throw new InvalidDataException("O arquivo não é uma planilha do Excel (.xlsx): falta xl/workbook.xml.");
+        DeslocamentoData = (bool?)wb.Root?.Element(S + "workbookPr")?.Attribute("date1904") == true ? 1462 : 0;
         var rels = Relacoes("xl/workbook.xml");
         Abas = wb.Root!.Element(S + "sheets")?.Elements(S + "sheet")
             .Select(s => ((string?)s.Attribute("name") ?? "", rels.TryGetValue((string?)s.Attribute(R + "id") ?? "", out var alvo) ? alvo.Caminho : ""))
@@ -52,7 +55,37 @@ internal sealed class PacoteXlsx
         var e = zip.GetEntry(caminho);
         if (e is null) return null;
         using var s = e.Open();
-        return XDocument.Load(s, LoadOptions.PreserveWhitespace);
+        var doc = XDocument.Load(s, LoadOptions.PreserveWhitespace);
+        if (doc.Root?.Element(S + "sheetData") is { } dados) CompletarReferencias(dados);
+        return doc;
+    }
+
+    // O Excel aceita linhas e células sem r. Leitor e gravador devem localizar o mesmo elemento,
+    // inclusive quando há uma lacuna antes dele ou fórmulas compartilhadas sem endereço explícito.
+    static void CompletarReferencias(XElement dados)
+    {
+        var anterior = 0;
+        foreach (var row in dados.Elements(S + "row"))
+        {
+            if ((int?)row.Attribute("r") is { } r) anterior = r;
+            else
+            {
+                anterior = row.Elements(S + "c").Attributes("r").Select(a => Planilha.Referencia(a.Value).Linha)
+                    .FirstOrDefault(n => n > 0, anterior + 1);
+                row.SetAttributeValue("r", anterior);
+            }
+            XAttribute? ultima = null;
+            foreach (var celula in row.Elements(S + "c"))
+            {
+                if (celula.Attribute("r") is not { } referencia)
+                {
+                    var coluna = ultima is null ? 0 : Planilha.Referencia(ultima.Value).Coluna + 1;
+                    referencia = new XAttribute("r", Planilha.Letra(coluna) + anterior.ToString(CultureInfo.InvariantCulture));
+                    celula.Add(referencia);
+                }
+                ultima = referencia;
+            }
+        }
     }
 
     public bool Existe(string caminho) => zip.GetEntry(caminho) is not null;
@@ -153,7 +186,9 @@ internal sealed class PacoteXlsx
                 return new Celula(v == "1" ? "VERDADEIRO" : "FALSO", null, formula);
             default:
                 if (v is null || v.Length == 0) return new Celula("", null, formula);
-                return double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? new Celula("", n, formula) : new Celula(v, null, formula);
+                return double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                    ? new Celula("", n, formula) { DeslocamentoData = DeslocamentoData }
+                    : new Celula(v, null, formula);
         }
     }
 }

@@ -69,9 +69,8 @@ static class DetectorProcesso
     {
         var n = Pmvni.Imoveis.Inscricoes.Normalizar(inscricao) ?? string.Concat(inscricao.Where(char.IsAsciiDigit));
         if (n.Length < 11) return null;
-        if (baseQgis.Cadastro.EnderecoDaInscricao(n) is { Length: > 0 } e) return e;
-        var reg = baseQgis.Cadastro.PorInscricao(n).FirstOrDefault();
-        return reg is not null && reg.Endereco.Trim().Length > 0 ? reg.Endereco + (reg.Bairro.Length > 0 ? ", " + reg.Bairro : "") : null;
+        // Se houver endereços distintos, o cadastro pede conferência. Não assumir o primeiro.
+        return baseQgis.Cadastro.EnderecoDaInscricao(n);
     }
 
     /// <summary>A inscrição do PDF de BCI mais recente da pasta DOCUMENTOS do processo (até 2 níveis).</summary>
@@ -118,7 +117,7 @@ static class DetectorProcesso
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex RotuloLocal = new(@"^(?:ENDERE[ÇC]O(?:\s+DA\s+OBRA)?|LOCAL(?:\s+DA\s+OBRA)?|LOCALIZA[ÇC][ÃA]O|LOGRADOURO)\b\s*[:\-–]\s*(?<v>.+)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    static readonly Regex Registro = new(@"\s*[-–,]?\s*(?:CAU|CREA|RRT|ART|REGISTRO)\b.*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Registro = new(@"\s*[-–,]?\s*\b(?:CAU|CREA|RRT|ART|REGISTRO)\b.*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>O carimbo da primeira página da prancha: o texto depois de "AUTOR DO PROJETO" (ou na linha de baixo) e o "ENDEREÇO:".</summary>
     internal static Descoberta DoCarimbo(string pdf)
@@ -143,12 +142,12 @@ static class DetectorProcesso
             {
                 var v = Registro.Replace(ma.Groups["v"].Value, "").Trim(' ', ':', '-', '–');
                 if (v.Length == 0 && i + 1 < linhas.Count) v = Registro.Replace(linhas[i + 1], "").Trim(' ', ':', '-', '–');
-                if (NomeValido(v)) autor = v;
+                if (NomeValido(v) && DadosDoProcesso.ValorIdentificado(v)) autor = v;
             }
             if (local is null && RotuloLocal.Match(linhas[i]) is { Success: true } ml)
             {
                 var v = ml.Groups["v"].Value.Trim(' ', ':', '-', '–');
-                if (v.Length >= 6 && v.Length <= 120 && v.Any(char.IsLetter)) local = v;
+                if (v.Length >= 6 && v.Length <= 120 && v.Any(char.IsLetter) && DadosDoProcesso.ValorIdentificado(v)) local = v;
             }
         }
         var inscricao = DadosDoProcesso.InscricaoNoTexto(texto);

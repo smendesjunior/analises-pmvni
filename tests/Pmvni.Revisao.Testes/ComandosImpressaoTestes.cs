@@ -24,6 +24,65 @@ public class ComandosImpressaoTestes
     public void modo_pela_extensao(string? caminho, ModoImpressao esperado) =>
         Assert.Equal(esperado, ComandosImpressao.ModoDoArquivo(caminho));
 
+    [Theory]
+    [InlineData(".doc", true)]
+    [InlineData(".docx", true)]
+    [InlineData(".xls", true)]
+    [InlineData(".xlsx", true)]
+    [InlineData(".rtf", false)]
+    [InlineData(".odt", false)]
+    [InlineData(".ods", false)]
+    [InlineData(".ppt", false)]
+    [InlineData(".pptx", false)]
+    [InlineData(".odp", false)]
+    [InlineData(".TIF", false)]
+    [InlineData(".tiff", false)]
+    public void formato_habilitado_para_imprimir_no_windows_preserva_a_regra_de_abertura(string extensao, bool abre)
+    {
+        using var pasta = Ambiente.PastaDeTeste("impressao-windows");
+        var caminho = Path.Combine(pasta, "documento" + extensao);
+        File.WriteAllText(caminho, "Fictício");
+        Assert.Equal(ModoImpressao.ProgramaDoWindows, ComandosImpressao.ModoDoArquivo(caminho));
+        Assert.Null(ComandosImpressao.MotivoProcessos(TipoLinhaDetalhe.Arquivo, caminho));
+        Assert.True(AbrirExterno.PermitidoParaImpressaoWindows(caminho, out var motivo), motivo);
+        Assert.Null(motivo);
+        Assert.Equal(abre, AbrirExterno.Permitido(caminho, out _));
+    }
+
+    [Fact]
+    public void impressao_no_windows_recusa_outros_formatos_pastas_fluxos_e_arquivos_ausentes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("impressao-recusas");
+        foreach (var nome in new[] { "texto.txt", "planta.pdf", "planta.dwg", "x.tif.lnk", "x.url", "x.exe", "x.cmd", "x.ps1", "x.docm" })
+        {
+            var caminho = Path.Combine(pasta, nome);
+            File.WriteAllText(caminho, "Fictício");
+            Assert.False(AbrirExterno.PermitidoParaImpressaoWindows(caminho, out var tipo));
+            Assert.Contains("tipo de arquivo", tipo);
+        }
+        var diretorio = Directory.CreateDirectory(Path.Combine(pasta, "pasta.tif"));
+        Assert.False(AbrirExterno.PermitidoParaImpressaoWindows(diretorio.FullName, out var motivo));
+        Assert.Contains("Pastas", motivo);
+        Assert.False(AbrirExterno.PermitidoParaImpressaoWindows(Path.Combine(pasta, "texto.txt:fluxo.odt"), out motivo));
+        Assert.Contains("caracteres", motivo);
+        Assert.False(AbrirExterno.PermitidoParaImpressaoWindows(Path.Combine(pasta, "ausente.tif"), out motivo));
+        Assert.Contains("não foi encontrado", motivo);
+        Assert.DoesNotContain("Abrir arquivo", ComandosImpressao.TipoSemImpressao);
+    }
+
+    [Fact]
+    public void impressao_no_windows_recusa_link_simbolico_quando_o_sistema_deixa_criar()
+    {
+        using var pasta = Ambiente.PastaDeTeste("impressao-link");
+        var arquivo = Path.Combine(pasta, "original.tif");
+        var link = Path.Combine(pasta, "link.tif");
+        File.WriteAllText(arquivo, "Fictício");
+        try { File.CreateSymbolicLink(link, arquivo); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        Assert.False(AbrirExterno.PermitidoParaImpressaoWindows(link, out var motivo));
+        Assert.Contains("Links", motivo);
+    }
+
     [Fact]
     public void relatorio_imprime_quando_exporta()
     {

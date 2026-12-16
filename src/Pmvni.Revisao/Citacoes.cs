@@ -14,14 +14,15 @@ public static partial class Citacoes
     // Dígitos sempre [0-9]: em .NET "\d" casa também dígitos não ASCII (ex.: "３"), que o int.Parse recusa.
     // Regra de conversão (desenho §8.5): item/ITEM/Item + 1 a 3 dígitos, palavra inteira, sem decimal ("item 3.2") e sem norma
     // depois ("item 3 do art. 5"). Tudo o que não casa fica literal.
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])(item|ITEM|Item)\s+([0-9]{1,3})(?![\p{L}\p{N}])(?![.,][0-9])(?!\s*[,;]?\s*(?:do|da|de|dos|das)\b)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(item|ITEM|Item)\s+([0-9]{1,3})(?![\p{L}\p{N}])(?![.,][0-9])(?!\s*[,;]?\s*(?i:do|da|de|dos|das)\b)", RegexOptions.CultureInvariant)]
     private static partial Regex Inequivoca();
 
     // "item NN" ou "itens NN" (a forma "itens?" casaria "iten"/"itens" e nunca "item").
     [GeneratedRegex(@"\b(?:item|itens)\s+[0-9]{1,3}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Suspeita();
 
-    [GeneratedRegex(@"\{\{ref:([^:{}]+):([0-9]+)\}\}", RegexOptions.CultureInvariant)]
+    // A conferência e a impressão devem reconhecer os mesmos tokens. Largura inválida é texto literal.
+    [GeneratedRegex(@"\{\{ref:([^:{}]+):0*([1-3])\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex Token();
 
     /// <summary>Converte as citações inequívocas. <paramref name="idsPorNumero"/>[N-1] é o id do item de número N; NN fora de 1..Count fica literal.</summary>
@@ -63,11 +64,9 @@ public static partial class Citacoes
         return Token().Replace(texto, m =>
         {
             var id = m.Groups[1].Value;
-            if (!int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var largura) || largura < 1 || largura > 3)
-                return m.Value;
             var n = numeroAtual(id) ?? numeroOriginal(id);
             if (n is null) return m.Value;
-            return n.Value.ToString("D" + largura.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            return n.Value.ToString("D" + m.Groups[2].Value, CultureInfo.InvariantCulture);
         });
     }
 

@@ -87,8 +87,8 @@ public sealed class Projeto
     public List<FiguraRevisao>? Figuras { get; set; }
     public JsonObject TextosDoModelo { get; set; } = new();
 
-    /// <summary>O que o usuário ACRESCENTOU às tabelas (correções 2026-11-16), por chave: uma linha inteira (<c>chamadas/07</c>: uma
-    /// chamada nova do diagrama) ou uma parte de uma linha (<c>ambientes/01/vaos/1</c>: uma esquadria nova do ambiente). O valor é o
+    /// <summary>O que o usuário ACRESCENTOU às tabelas (correções 2026-11-16), por chave: uma linha inteira (<c>ambientes/07</c>: um
+    /// ambiente novo) ou uma parte de uma linha (<c>ambientes/01/vaos/1</c>: uma esquadria nova do ambiente). O valor é o
     /// "original" do que foi criado; as edições posteriores ficam em <see cref="Linhas"/>, como nas linhas recebidas. O
     /// <see cref="Documento"/> nunca muda: os acréscimos só entram no dados.json efetivo (<see cref="TabelasRevisao"/>).</summary>
     public SortedDictionary<string, JsonObject> Acrescimos { get; set; } = new(StringComparer.Ordinal);
@@ -97,9 +97,6 @@ public sealed class Projeto
     /// mapa recebido (o <see cref="Documento"/> nunca muda; ver <see cref="MapaDoRelatorio"/>).</summary>
     public JsonObject? Mapa { get; set; }
 
-    /// <summary>2026-11-30: as vistas do Diagrama dos índices refeitas pela IA (<c>{planta?, volumetria?}</c> → <c>assets/….png</c>). Null = as
-    /// recebidas (o <see cref="Documento"/> nunca muda; ver <see cref="VistasDoDiagrama"/>).</summary>
-    public JsonObject? Vistas { get; set; }
 
     public Projeto Clonar() => new()
     {
@@ -111,7 +108,6 @@ public sealed class Projeto
         Figuras = Figuras?.Select(f => f.Clonar()).ToList(),
         TextosDoModelo = (JsonObject)TextosDoModelo.DeepClone(),
         Mapa = (JsonObject?)Mapa?.DeepClone(),
-        Vistas = (JsonObject?)Vistas?.DeepClone(),
     };
 
     public ItemRevisao? Item(string id) => Itens.FirstOrDefault(i => string.Equals(i.Id, id, StringComparison.Ordinal));

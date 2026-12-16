@@ -12,7 +12,8 @@ public partial class App : Application
         // Todo erro não tratado vai para <dados>\logs (sem conteúdo do relatório), com ou sem autoteste.
         UnhandledException += (_, e) =>
         {
-            RegistroErros.Gravar("Application.UnhandledException", e.Exception);
+            RegistroErros.Gravar("Application.UnhandledException", e.Exception,
+                DiagnosticoNativo.Capturar(e.Exception, ContextoDaInterface));
             // Trocar a janela de monitor (escala 150 % ⇄ 100 %) pode fazer o WinUI desistir de um layout que não assentou
             // (LayoutCycleException, 0x802B0014; registros de 2026-11-16): o quadro seguinte se refaz; o editor não fecha por isso.
             if (e.Exception is Microsoft.UI.Xaml.LayoutCycleException && !Autoteste.Ativo) { e.Handled = true; return; }
@@ -22,7 +23,7 @@ public partial class App : Application
             else if (e.Exception is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
             {
                 e.Handled = true;
-                janela?.AvisarErroInesperado();
+                janela?.AvisarErroInesperado(e.Exception);
             }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => RegistroErros.Gravar("AppDomain.UnhandledException", e.ExceptionObject as Exception);
@@ -31,20 +32,60 @@ public partial class App : Application
         Pmvni.Revisao.MensagensDeErro.Registrar = e => RegistroErros.Gravar("aviso ao usuário", e);
     }
 
+    ContextoNativo ContextoDaInterface()
+    {
+        if (janela?.Content is not FrameworkElement { XamlRoot: { } raiz } pagina) return default;
+        var faixa = pagina.FindName("Faixa") as FaixaDeOpcoes;
+        var definicao = faixa?.Definicao;
+        var aba = faixa?.AbaAtual;
+        int? indice = null;
+        if (definicao is not null && aba is not null)
+            for (var i = 0; i < definicao.Abas.Count; i++)
+                if (definicao.Abas[i].Nome == aba) { indice = i + 1; break; }
+        var foco = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(raiz);
+        var popup = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).FirstOrDefault();
+        return new(definicao?.Modulo, indice, foco?.GetType(), popup?.Child?.GetType(), janela.ContextoDaEdicao());
+    }
+
+    // A validação oficial precisa de layout, foco XAML e WebView2 funcionando.
+    // A janela fica fora dos monitores sem ativar o aplicativo de teste.
+    internal static void MostrarJanela(Window janela)
+    {
+        var capturaIsolada = Argumentos.Atual.Captura is not null &&
+            Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") is "janela-relatorio" or "editar-processo" or "acompanhamento";
+        if (!Autoteste.Ativo && !capturaIsolada)
+        {
+            janela.Activate();
+            return;
+        }
+
+        var monitores = Microsoft.UI.Windowing.DisplayArea.FindAll();
+        int direita = 0;
+        for (int i = 0; i < monitores.Count; i++)
+        {
+            var limites = monitores[i].OuterBounds;
+            direita = Math.Max(direita, limites.X + limites.Width);
+        }
+        janela.AppWindow.IsShownInSwitchers = false;
+        janela.AppWindow.Move(new Windows.Graphics.PointInt32(direita + 128, 0));
+        janela.AppWindow.Show(false);
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var principal = janela = new MainWindow();
         var fila = principal.DispatcherQueue;
         principal.Closed += (_, _) => janela = null;
-        NotificacoesWindows.Registrar(() => fila.TryEnqueue(() =>
+        NotificacoesWindows.Registrar((assunto, chave) => fila.TryEnqueue(() =>
         {
             if (janela is not { } aberta) return;
             if (aberta.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter
                 { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } apresentador)
                 apresentador.Restore();
             aberta.Activate();
+            if (assunto is { } aviso) aberta.AbrirPorAviso(aviso, chave);
         }));
-        principal.Activate();
+        MostrarJanela(principal);
         if (!Autoteste.Ativo) _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);
 
     }

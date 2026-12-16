@@ -129,7 +129,7 @@ public static partial class Esquadrias
     }
 
     /// <summary>"0,80 × 2,10 m": as medidas como o relatório as escreve.</summary>
-    public static string TextoMedidas(decimal largura, decimal altura) => Esquadrias_.N(largura) + " × " + Esquadrias_.N(altura) + " m";
+    public static string TextoMedidas(decimal largura, decimal altura) => TextoDoNumero(largura) + " × " + TextoDoNumero(altura) + " m";
 
     /// <summary>A área do vão: largura × altura, com seis casas como o calcular_vaos.py (o texto mostra duas; a soma e a comparação usam
     /// a área exata, Tarefa 15).</summary>
@@ -170,18 +170,24 @@ public static partial class Esquadrias
     /// (piso ÷ divisor, com seis casas, como o calcular_vaos.py; o texto mostra duas); sem a conta, o valor em m² que estiver escrito (um só).</summary>
     public static (decimal? Piso, decimal? Divisor, decimal? Minimo) LerMinimo(IEnumerable<string> textos)
     {
+        decimal? area = null;
         foreach (var t in textos)
         {
             var m = ContaDoMinimo().Match(t ?? "");
-            if (m.Success && RecalculoLinha.LerNumero(m.Groups["p"].Value) is var (p, _) && RecalculoLinha.LerNumero(m.Groups["d"].Value) is var (d, _) && d > 0)
-                return (p, d, Math.Round(p / d, 6, MidpointRounding.AwayFromZero));
-        }
-        foreach (var t in textos)
-        {
+            if (m.Success)
+            {
+                // Uma conta inválida não é uma área avulsa. O resultado digitado pode ser o da conta anterior.
+                if (RecalculoLinha.LerNumero(m.Groups["p"].Value) is not var (p, _)
+                    || RecalculoLinha.LerNumero(m.Groups["d"].Value) is not var (d, _) || d <= 0)
+                    return (null, null, null);
+                try { return (p, d, Math.Round(p / d, 6, MidpointRounding.AwayFromZero)); }
+                catch (OverflowException) { return (null, null, null); }
+            }
+            if (area is not null) continue;
             var ms = AreaSolta().Matches(t ?? "");
-            if (ms.Count == 1 && RecalculoLinha.LerNumero(ms[0].Groups["m"].Value) is var (v, _)) return (null, null, v);
+            if (ms.Count == 1 && RecalculoLinha.LerNumero(ms[0].Groups["m"].Value) is var (v, _)) area = v;
         }
-        return (null, null, null);
+        return (null, null, area);
     }
 
     /// <summary>O caminho do texto "Mínimo exigido" que traz a conta (piso ÷ divisor = mínimo), para o painel deixar o piso e o
@@ -196,7 +202,7 @@ public static partial class Esquadrias
 
     /// <summary>"12,00 ÷ 6 = 2,00 m²": o texto da conta do mínimo com o piso e o divisor dados (o mínimo é calculado).</summary>
     public static string TextoDaContaDoMinimo(decimal piso, decimal divisor) =>
-        Esquadrias_.N(piso) + " ÷ " + divisor.ToString("0.##", Esquadrias_.PtBr) + " = " + Esquadrias_.M2(Math.Round(piso / divisor, 2, MidpointRounding.AwayFromZero));
+        TextoDoNumero(piso) + " ÷ " + divisor.ToString("0.############################", Esquadrias_.PtBr) + " = " + Esquadrias_.M2(Math.Round(piso / divisor, 2, MidpointRounding.AwayFromZero));
 
     // "8 ambientes · piso 12,00 m²", "piso 8 m²": a área do piso nos detalhes do ambiente.
     [GeneratedRegex(@"piso\s*(?:de\s*)?(?<p>[0-9](?:[0-9.,]*[0-9])?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
@@ -212,8 +218,8 @@ public static partial class Esquadrias
         pisoAntes is { } antes && antes != pisoNovo && ContaEditavel.De(minimo) is { Operador: OperadorConta.Divisao } c && c.A == antes
             ? (c with { A = pisoNovo }).Texto(minimo) : null;
 
-    /// <summary>"1,50": um número como o painel o mostra numa caixa (duas casas, vírgula).</summary>
-    public static string TextoDoNumero(decimal v) => Esquadrias_.N(v);
+    /// <summary>Mínimo de duas casas, mantendo os milímetros informados antes de recalcular a área.</summary>
+    public static string TextoDoNumero(decimal v) => v.ToString("#,##0.00##########################", Esquadrias_.PtBr);
 
     /// <summary>A conta do ambiente com os textos de agora. <paramref name="emEdicao"/>: textos que o usuário está digitando no painel
     /// (caminho → texto), que valem no lugar dos gravados — é o cálculo em tempo real, sem gravar nada.</summary>
@@ -268,24 +274,29 @@ public static partial class Esquadrias
         }
         foreach (var e in conta.Esquadrias)
             if (e.Largura is not null && e.Area is { } area && e.TemCampoDeArea) Gravar(e.Caminho("area"), TextoArea(area));
-        if (conta.Total is not null)
+        var perdeuTotal = conta.Total is null && (RecalculoLinha.LerMedida(TabelasRevisao.TextoEfetivo(depois, ambiente, "resultado/total")) is { Unidade: "m²" or "" }
+            || edicoes.Any(c => c is RemoverAcrescimo { Campo: not null } && c.Item == ambiente));
+        if (conta.Total is not null || perdeuTotal)
         {
             Gravar("resultado/total", conta.TextoTotal);
-            Gravar("resultado/conta", conta.TextoConta);
-            if (conta.Minimo is not null) Gravar("resultado/comparacao", conta.TextoComparacao);
+            Gravar("resultado/conta", !perdeuTotal ? conta.TextoConta : conta.Esquadrias.Count == 0 ? "Sem esquadrias." : "Sem vãos para somar.");
+            Gravar("resultado/comparacao", !perdeuTotal || conta.Situacao == "PENDENTE" ? conta.TextoComparacao
+                : conta.Esquadrias.Count == 0 ? "Acrescente as janelas e as portas." : "Confira os vãos que entram na soma.");
         }
         var justificativa = TabelasRevisao.Justificativa(depois, ambiente);
         var vereditoManual = TabelasRevisao.VereditoEhManual(depois, ambiente);   // a situação é do analista: o resto se refaz, ela não
         var situacaoDefinidaPeloRevisor = depois.Linhas.TryGetValue(ambiente, out var revisao) && revisao.Situacao is not null &&
             !string.IsNullOrWhiteSpace(justificativa) && !justificativa.StartsWith(RecalculoLinha.MarcaJustificativa, StringComparison.Ordinal);
-        if (conta.Situacao is { } nova && TabelasRevisao.SituacaoEfetiva(depois, ambiente) is { } situacao &&
+        var calculada = perdeuTotal ? "PENDENTE" : conta.Situacao;
+        if (calculada is { } nova && TabelasRevisao.SituacaoEfetiva(depois, ambiente) is { } situacao &&
             situacao is not ("DECISAO_DO_ANALISTA" or "DIVERGENCIA") && !situacaoDefinidaPeloRevisor && !vereditoManual)
         {
             if (nova != situacao) comandos.Add(new DefinirSituacao(ambiente, nova));
             if (string.IsNullOrWhiteSpace(justificativa) || justificativa!.StartsWith(RecalculoLinha.MarcaJustificativa, StringComparison.Ordinal))
             {
                 var volta = nova == TabelasRevisao.SituacaoOriginal(depois, ambiente);
-                var texto = volta ? null : RecalculoLinha.MarcaJustificativa + " vão total " + conta.TextoTotal
+                var texto = volta ? null : perdeuTotal ? RecalculoLinha.MarcaJustificativa + " não há vãos com área na soma."
+                    : RecalculoLinha.MarcaJustificativa + " vão total " + conta.TextoTotal
                     + (conta.Minimo is null ? "" : "; mínimo " + conta.TextoDoMinimo) + (nova == "PENDENTE" ? "; falta " + conta.TextoPendencia : "") + ".";
                 if (texto != justificativa && !(volta && string.IsNullOrWhiteSpace(justificativa))) comandos.Add(new DefinirJustificativa(ambiente, texto));
             }

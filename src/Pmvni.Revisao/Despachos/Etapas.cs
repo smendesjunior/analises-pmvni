@@ -11,9 +11,22 @@ public sealed record EtapaDespacho(string Pasta, string Nome, int Numero, DateOn
 /// seguinte). Só lê: nada é criado aqui.</summary>
 public static class Etapas
 {
-    static readonly Regex QualquerDespacho = new(@"^DESPACHO\s+(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    static readonly Regex QualquerDespacho = new(@"^DESPACHO\s+([0-9]{1,9})\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     // Só algarismos ASCII: com \d, "DESPACHO ٠١ - …" casava e o int.Parse de Existentes lançava FormatException.
-    static readonly Regex ComData = new(@"^DESPACHO\s+([0-9]{1,3})\s+-\s+([0-9]{4}-[0-9]{2}-[0-9]{2})$",RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    internal static readonly Regex ComData = new(@"^DESPACHO\s+(?<n>[0-9]{1,9})\s+-\s+(?<data>[0-9]{4}-[0-9]{2}-[0-9]{2})(?:\s+-\s+.+)?$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>Preserva um nome de etapa completo ou acrescenta a descrição à etapa sugerida,
+    /// para que a pasta também apareça nas listas de Processos e Despachos.</summary>
+    public static string? NomeParaCriar(string entrada, string sugestao)
+    {
+        var nome = entrada.Trim().TrimEnd('.', ' ');
+        if (nome.Length == 0 || nome.Contains('\\') || nome.Contains('/') || nome.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
+        if (!nome.StartsWith("DESPACHO ", StringComparison.OrdinalIgnoreCase)) nome = sugestao + " - " + nome;
+        var m = ComData.Match(nome);
+        return m.Success && DateOnly.TryParseExact(m.Groups["data"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out _) ? nome : null;
+    }
 
     static readonly Regex RelatorioComData = new(@"^RELAT[ÓO]RIO\s+(\d+)\s+-\s+(\d{4}-\d{2}-\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
@@ -48,6 +61,13 @@ public static class Etapas
             if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) maior = Math.Max(maior, n);
         }
         var numero = maior + 1;
+        if (numero > 999_999_999)
+        {
+            // Uma pasta com o valor máximo não deve impedir abrir as outras etapas.
+            var ocupados = Subpastas(pastaProcesso).Select(p => QualquerDespacho.Match(Path.GetFileName(p)))
+                .Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();
+            numero = Enumerable.Range(1, 999_999_999).First(n => !ocupados.Contains(n));
+        }
         var nome = string.Create(CultureInfo.InvariantCulture, $"DESPACHO {numero:00} - {hoje:yyyy-MM-dd}");
         return new EtapaDespacho(Path.Combine(pastaProcesso, nome), nome, numero, hoje, true);
     }
@@ -62,9 +82,9 @@ public static class Etapas
             var nome = Path.GetFileName(p);
             var m = ComData.Match(nome);
             if (!m.Success
-                || !DateOnly.TryParseExact(m.Groups[2].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data))
+                || !DateOnly.TryParseExact(m.Groups["data"].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data))
                 continue;
-            lista.Add(new EtapaDespacho(p, nome, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), data, false));
+            lista.Add(new EtapaDespacho(p, nome, int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture), data, false));
         }
         return lista.OrderByDescending(e => e.Numero).ThenBy(e => e.Nome, StringComparer.Ordinal).ToList();
     }

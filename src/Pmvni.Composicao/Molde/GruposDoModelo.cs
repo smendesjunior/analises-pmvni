@@ -23,7 +23,7 @@ internal static class GruposDoModelo
         ["cover"] = "Capa", ["ttl-row"] = "Título e datas", ["band"] = "Identificação do processo",
         ["ic"] = "Quadro da capa", ["confirm"] = "Pontos a confirmar", ["locblk"] = "Localização na base municipal",
         ["keep"] = "Índices urbanísticos", ["obs"] = "Observações", ["att"] = "Atenção", ["note"] = "Aviso",
-        ["panel"] = "Vista do diagrama", ["rf"] = "Referência", ["sign"] = "Assinatura",
+        ["rf"] = "Referência", ["sign"] = "Assinatura",
     };
 
     public static string Aplicar(string html, Dictionary<string, TextoDoModelo> campos, IReadOnlyDictionary<string, object?> revisoes)

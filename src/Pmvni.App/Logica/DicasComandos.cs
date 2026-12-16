@@ -27,6 +27,7 @@ public static class DicasComandos
         [ComandosApp.EmitirProcessoAprovado] = "Carimba e assina cópias das pranchas selecionadas.",
         [ComandosApp.ArquivoExportarPdf] = "Gera o PDF do relatório, com as mesmas folhas mostradas na tela.",
         [ComandosApp.ArquivoFechar] = "Fecha o relatório aberto.",
+        [ComandosApp.ArquivoDescartar] = "Fecha o relatório sem gravar as alterações feitas desde a última gravação.",
         [ComandosApp.ArquivoImprimir] = "Abre a impressão com a lista de impressoras e a opção Salvar como PDF.",
         [ComandosApp.RelatoriosNovo] = "Pede a uma IA a análise de um processo e monta o relatório dela.",
         [ComandosApp.RelatoriosComparar] = "Pede a uma IA que compare dois projetos e monta o relatório das diferenças.",
@@ -40,7 +41,7 @@ public static class DicasComandos
         [ComandosApp.InicioRestaurarOriginal] = "Desfaz as edições do item selecionado e volta ao texto original.",
         [ComandosApp.InicioItemAnterior] = "Seleciona o item anterior do relatório.",
         [ComandosApp.InicioItemProximo] = "Seleciona o próximo item do relatório.",
-        [ComandosApp.InicioProximoPendente] = "Vai ao próximo item que não atende ou que ainda pede justificativa.",
+        [ComandosApp.InicioProximoPendente] = "Vai ao próximo item incluído com situação diferente de ATENDE.",
 
         // Revisão
         [ComandosApp.RevisaoMarcas] = "Mostra ou esconde, nas folhas, as marcas do que foi alterado.",
@@ -48,7 +49,6 @@ public static class DicasComandos
         [ComandosApp.RevisaoConferencia] = "Lista os erros que impedem exportar o PDF e os avisos sobre citações.",
         [ComandosApp.RevisaoComparar] = "Resume o que mudou no relatório em relação ao original da IA.",
         [ComandosApp.RevisaoReauditar] = "Refaz só a auditoria final com a IA, sem refazer a análise dos grupos.",
-        [ComandosApp.RevisaoRefazerVistas] = "Refaz só as vistas de implantação e volumetria com a IA, mantendo suas edições.",
 
         // Figuras
         [ComandosApp.FigurasInserirRegiao] = "Recorta uma região de uma prancha do projeto (PDF) e a insere como figura.",
@@ -98,6 +98,8 @@ public static class DicasComandos
         // Processos
         [ComandosApp.ProcessosAbrirRelatorio] = "Abre o relatório ou a análise da IA selecionada na lista da direita.",
         [ComandosApp.ProcessosImportarAnalise] = "Cria o relatório a partir da análise que a IA gravou na pasta do processo.",
+        [ComandosApp.ProcessosAnalisarPdf] = "Abre a prancha no módulo PDF para consulta pontual.",
+        [ComandosApp.PdfAbrir] = "Abre um PDF para analisar regiões, medir e consultar a IA.",
         [ComandosApp.ProcessosAbrirArquivo] = "Abre o arquivo selecionado no programa padrão do Windows.",
         [ComandosApp.ProcessosAbrirPasta] = "Abre a pasta do processo selecionado no Explorador de Arquivos.",
         [ComandosApp.ProcessosAtualizar] = "Lê de novo a pasta de processos e atualiza a lista.",
@@ -111,7 +113,7 @@ public static class DicasComandos
         // Legislação
         [ComandosApp.LegislacaoConsultar] = "Pesquisa e lê normas no portal Leis.org.",
         [ComandosApp.LegislacaoAnexar] = "Acrescenta leis em PDF à biblioteca de legislação do app.",
-        [ComandosApp.LegislacaoGerenciar] = "Abre os ajustes da Legislação para renomear, reler ou tirar leis anexadas.",
+        [ComandosApp.LegislacaoGerenciar] = "Abre Ajustes › Legislação para editar títulos e esferas, substituir PDFs ou remover leis.",
         [ComandosApp.LegislacaoCopiar] = "Copia o trecho selecionado da lei.",
         [ComandosApp.LegislacaoCopiarCitacao] = "Copia o trecho selecionado com o título da lei e a página, pronto para citar.",
         [ComandosApp.LegislacaoPaginaAnterior] = "Volta para a página anterior da lei.",
@@ -144,6 +146,67 @@ public static class DicasComandos
         [ComandosApp.ModuloEssencial] = "Abre o Essencial BPMS (processos e protocolos) dentro do app.",
         [ComandosApp.ModuloGpi] = "Abre o GPI (gestão pública integrada) dentro do app.",
         [ComandosApp.ModuloAlfresco] = "Abre os documentos de Obras no Alfresco dentro do app.",
+        [ComandosApp.CadAbrir] = "Abre uma prancha DWG ou DXF para visualizar e conferir.",
+        [ComandosApp.CadSalvar] = "Grava o desenho com as alterações num arquivo novo; o original não muda.",
+        [ComandosApp.CadNovo] = "Cria um desenho vazio, em metros.",
+        [ComandosApp.CadFechar] = "Fecha o desenho aberto; pergunta antes se houver alterações não gravadas.",
+        [ComandosApp.CadEditarTexto] = "Altera o texto do texto ou da cota selecionada.",
+        [ComandosApp.CadMoverEntidade] = "Move a seleção: clique no ponto base e no destino, ou arraste a entidade selecionada.",
+        [ComandosApp.CadEditarDesfazer] = "Desfaz a última alteração do desenho: desenhar, editar texto, mover, copiar, girar ou excluir.",
+        [ComandosApp.CadEditarRefazer] = "Refaz a última alteração desfeita no desenho.",
+        [ComandosApp.CadEditarExcluir] = "Exclui as entidades selecionadas do desenho; Desfazer as traz de volta.",
+        [ComandosApp.CadEditarCopiar] = "Copia a seleção: clique no ponto base e no destino da cópia.",
+        [ComandosApp.CadEditarGirar] = "Gira a seleção: clique no centro do giro e informe o ângulo em graus.",
+        [ComandosApp.CadEditarEncaixe] = "Prende os cliques a extremidades, pontos médios, interseções e centros (F3).",
+        [ComandosApp.CadEditarOrtogonal] = "Mantém o segundo ponto na horizontal ou na vertical do primeiro (F8).",
+        [ComandosApp.CadLimparSelecao] = "Tira todas as entidades da seleção.",
+        [ComandosApp.CadTerra] = "Envia as entidades selecionadas ao modelo da página CAD e mostra uma interpretação breve.",
+        [ComandosApp.CadLinha] = "Desenha uma linha: clique no ponto inicial e no ponto final.",
+        [ComandosApp.CadPolilinha] = "Desenha uma polilinha aberta: clique nos vértices e pressione Enter.",
+        [ComandosApp.CadPoligono] = "Desenha uma polilinha fechada: clique em três vértices ou mais e pressione Enter.",
+        [ComandosApp.CadCotaAlinhada] = "Cria uma cota alinhada: clique nos dois pontos medidos e na posição da cota.",
+        [ComandosApp.CadCotaLinear] = "Cria uma cota horizontal ou vertical: clique nos dois pontos e na posição da cota.",
+        [ComandosApp.CadTexto] = "Insere um texto: clique no ponto de inserção e informe o texto e a altura.",
+        [ComandosApp.CadLayout] = "Escolhe o layout exibido: o Model ou uma das folhas do desenho.",
+        [ComandosApp.CadVerRevisao] = "Alterna entre o desenho atual e a revisão de referência carregada.",
+        [ComandosApp.CadMoverVista] = "Liga o arraste da vista com o botão esquerdo; a roda do mouse aproxima e afasta.",
+        [ComandosApp.CadAproximar] = "Aproxima a vista do desenho.",
+        [ComandosApp.CadAfastar] = "Afasta a vista do desenho.",
+        [ComandosApp.CadEnquadrar] = "Mostra o layout inteiro na tela.",
+        [ComandosApp.CadExibirCamadas] = "Mostra o painel de camadas para ligar e desligar o que aparece no desenho.",
+        [ComandosApp.CadExibirMedirDistancia] = "Mede a distância entre os pontos clicados, somando os trechos, sem criar cota.",
+        [ComandosApp.CadExibirMedirArea] = "Mede área e perímetro pelos vértices clicados ou por um contorno fechado.",
+        [ComandosApp.CadPropriedades] = "Mostra tipo, camada, medidas e coordenadas da seleção; com várias entidades, os totais.",
+        [ComandosApp.CadExibirExportar] = "Grava a vista ou o layout em PNG ou PDF, ou copia a imagem.",
+        [ComandosApp.CadExibirExportarVistaPng] = "Grava a vista atual em PNG, com fundo branco e traços escuros.",
+        [ComandosApp.CadExibirExportarVistaPdf] = "Grava a vista atual em PDF, pronta para imprimir.",
+        [ComandosApp.CadExibirExportarLayoutPng] = "Grava o layout inteiro em PNG, com fundo branco e traços escuros.",
+        [ComandosApp.CadExibirExportarLayoutPdf] = "Grava o layout inteiro em PDF, pronto para imprimir.",
+        [ComandosApp.CadExibirCopiarVista] = "Copia a imagem da vista atual para colar no relatório.",
+        [ComandosApp.CadIaConferirPrancha] = "Confere a prancha inteira por cálculo e lista os apontamentos; a IA só associa o ambíguo.",
+        [ComandosApp.CadIaReconhecer] = "Classifica lote, construção e áreas por regras, com cores; a IA desempata e você corrige.",
+        [ComandosApp.CadIaCarimbo] = "Lê o carimbo e o quadro de áreas e compara o declarado com o medido.",
+        [ComandosApp.CadIaZona] = "Compara afastamentos e índices medidos com os parâmetros da zona do imóvel, citando o artigo.",
+        [ComandosApp.CadIaPerguntar] = "Responde perguntas sobre o desenho com medidas calculadas pelo app e destaca as entidades citadas.",
+        [ComandosApp.CadIaComando] = "Monta um plano pela frase e mostra a prévia; nada muda antes de Aplicar.",
+        [ComandosApp.CadIaResumoRevisoes] = "Resume por região o que mudou em relação à revisão de referência, com itens clicáveis.",
+        [ComandosApp.CadIaEnviarRelatorio] = "A IA redige o apontamento escolhido; você revê e ele entra como item no relatório.",
+        [ComandosApp.CadIaEnviarDespacho] = "A IA redige a exigência do apontamento; você revê e ela entra no despacho em edição.",
+        [ComandosApp.CadCotas] = "Selecione as cotas para comparar o texto exibido e a medida geométrica.",
+        [ComandosApp.CadCadeia] = "Selecione a cota total e as parciais em qualquer ordem para conferir a cadeia.",
+        [ComandosApp.CadEscala] = "Selecione uma janela do layout e o título que indica sua escala.",
+        [ComandosApp.CadUnidades] = "Selecione uma medida e informe um comprimento independente para conferir as unidades.",
+        [ComandosApp.CadAreas] = "Some os contornos fechados selecionados. Inclua o texto com a área declarada para comparar.",
+        [ComandosApp.CadRecuos] = "Selecione divisa ou lote e construções em qualquer ordem. Sem seleção, usa o reconhecimento.",
+        [ComandosApp.CadIndices] = "Selecione terreno e áreas do índice ou use o reconhecimento automático.",
+        [ComandosApp.CadRampas] = "Selecione percurso e níveis da rampa ou quantidade e altura dos espelhos da escada.",
+        [ComandosApp.CadLarguras] = "Selecione linhas ou cotas da passagem. Para comparar, informe o mínimo aplicável.",
+        [ComandosApp.CadNiveis] = "Selecione dois níveis em qualquer ordem e uma cota entre pisos para comparar.",
+        [ComandosApp.CadQgis] = "Selecione o lote em Imóveis e o contorno correspondente no CAD para comparar.",
+        [ComandosApp.CadRevisoes] = "Abra a revisão anterior para localizar alterações no desenho atual.",
+        [ComandosApp.CadQualidade] = "Verifique a seleção ou o desenho em busca de duplicatas e contornos abertos.",
+        [ComandosApp.ModuloPdf] = "Abre pranchas PDF para medição e consulta à IA.",
+        [ComandosApp.ModuloCad] = "Abre desenhos DWG e DXF e as ferramentas de conferência.",
         [ComandosApp.ModuloImoveis] = "Pesquisa imóveis no cadastro e na base QGIS e abre o relatório cadastral e territorial.",
         [ComandosApp.ImoveisConfigurar] = "Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.",
         [ComandosApp.ImoveisRecarregar] = "Lê de novo a pasta QGIS configurada (depois de atualizar a base).",
@@ -158,6 +221,9 @@ public static class DicasComandos
         [ComandosApp.AcompanhamentoRecarregar] = "Lê a planilha de novo (depois de mudá-la no Excel).",
         [ComandosApp.AcompanhamentoAbrirExcel] = "Abre a planilha no Excel.",
         [ComandosApp.ModuloCorreio] = "Abre a caixa de entrada do correio.",
+        [ComandosApp.CorreioNovo] = "Escreve uma mensagem nova.",
+        [ComandosApp.CorreioAtualizar] = "Busca as mensagens novas no servidor.",
+        [ComandosApp.CorreioPesquisar] = "Pesquisa em todos os e-mails indexados.",
         [ComandosApp.CorreioResponder] = "Responde à mensagem selecionada.",
         [ComandosApp.CorreioEncaminhar] = "Encaminha a mensagem selecionada.",
         [ComandosApp.CorreioArquivar] = "Move a mensagem para a pasta de arquivo.",
@@ -171,6 +237,7 @@ public static class DicasComandos
         [ComandosApp.ModuloAlvaras] = "Consulta os alvarás expedidos desde 1978, pela lista do cadastro municipal.",
         [ComandosApp.AlvarasRecarregar] = "Relê a planilha de alvarás e atualiza o índice de PDFs do Alfresco.",
         [ComandosApp.AlvarasAbrirExcel] = "Abre a lista de alvarás no Excel.",
+        [ComandosApp.AcompanhamentoPlanilha] = "Permite escolher a planilha de acompanhamento ou consultar o local configurado.",
         [ComandosApp.AcompanhamentoImportar] = "Escolhe uma planilha no modelo padrão e passa a usá-la.",
         [ComandosApp.AcompanhamentoDetectar] = "Preenche local e autor vazios com os relatórios e a consulta QGIS.",
         [ComandosApp.AcompanhamentoConfigurar] = "Abre Ajustes › Pastas e fontes de dados para escolher a planilha.",
@@ -179,6 +246,15 @@ public static class DicasComandos
         [ComandosApp.SiteAtualizar] = "Carrega a página de novo.",
         [ComandosApp.SiteInicio] = "Volta à página inicial do sistema.",
         [ComandosApp.SiteNavegador] = "Abre a página atual no navegador do Windows.",
+        [ComandosApp.ModuloWhatsApp] = "Abre o WhatsApp Web dentro do app, com extensões do Chrome.",
+        [ComandosApp.WhatsAppVoltar] = "Volta à página anterior do WhatsApp.",
+        [ComandosApp.WhatsAppAvancar] = "Avança para a página seguinte do WhatsApp.",
+        [ComandosApp.WhatsAppAtualizar] = "Carrega o WhatsApp de novo, com as extensões ligadas.",
+        [ComandosApp.WhatsAppInicio] = "Volta à página inicial do WhatsApp Web.",
+        [ComandosApp.WhatsAppNavegador] = "Abre o WhatsApp Web no navegador do Windows.",
+        [ComandosApp.WhatsAppExtensaoAdicionar] = "Instala uma extensão descompactada: escolha a pasta que contém o manifest.json.",
+        [ComandosApp.WhatsAppExtensaoImportar] = "Copia para o WhatsApp uma extensão já instalada no Chrome ou no Edge.",
+        [ComandosApp.WhatsAppExtensoes] = "Lista as extensões do WhatsApp para ligar, desligar ou remover.",
     };
 
     /// <summary>Todas as descrições, por id de comando.</summary>
@@ -188,6 +264,12 @@ public static class DicasComandos
     public static string Descricao(string id)
     {
         if (descricoes.TryGetValue(id, out var d)) return d;
+        if (id.StartsWith("pdf.", StringComparison.Ordinal))
+        {
+            if (CatalogoPdf.Acoes.TryGetValue(id, out var acao)) return $"{acao.Grupo} · {acao.Nome}.";
+            var menu = CatalogoPdf.Faixa.Abas.SelectMany(a => a.Comandos).FirstOrDefault(c => c.Id == id);
+            if (menu != null) return $"Mostra as opções de {menu.Rotulo}.";
+        }
         if (ComandosApp.SituacaoDoComando(id) is { } codigo && Situacoes.Sit.TryGetValue(codigo, out var s))
             return $"Marca o item selecionado como \"{s.Texto}\".";
         return "";
@@ -207,7 +289,12 @@ public static class DicasComandos
     public static string Titulo(string nome, string? atalho) => string.IsNullOrEmpty(atalho) ? nome : $"{nome} ({atalho})";
 
     /// <summary>O atalho do comando no módulo, como o usuário lê ("Ctrl+O", "Alt+↑"), ou null.</summary>
-    public static string? Atalho(string id, Modulo m) => Atalhos.Tecla(id, m) is { } t ? Atalhos.Legivel(t) : null;
+    public static string? Atalho(string id, Modulo m)
+    {
+        // Em Processos, o mesmo Ctrl+O vale para os dois botões de abrir, conforme o tipo selecionado.
+        if (m == Modulo.Processos && id == ComandosApp.ProcessosAbrirRelatorio) id = ComandosApp.ProcessosAbrirArquivo;
+        return Atalhos.Tecla(id, m) is { } t ? Atalhos.Legivel(t) : null;
+    }
 
     /// <summary>A dica de um comando: o nome (o texto completo do botão), o atalho do módulo e a descrição da tabela. O motivo (botão
     /// desabilitado) entra como terceira linha só quando é diferente da descrição.</summary>

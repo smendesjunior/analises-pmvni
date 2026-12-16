@@ -79,10 +79,6 @@ public class KitTestes
         Assert.Equal(L(t["SIT_ITEM"]).Cast<string>().Order(StringComparer.Ordinal), Situacoes.SitItem.Order(StringComparer.Ordinal));
         Assert.Equal(L(t["SIT_INDICE"]).Cast<string>().Order(StringComparer.Ordinal), Situacoes.SitIndice.Order(StringComparer.Ordinal));
         Igual(t["LEGENDA_PADRAO"], Situacoes.LegendaPadrao);
-        Assert.Equal(D(t["POS_PLANTA"]).Keys, Diagrama.PosPlanta.Keys);
-        foreach (var (k, v) in D(t["POS_PLANTA"])) Assert.Equal(((long)L(v)[0]!, (long)L(v)[1]!), ((long)Diagrama.PosPlanta[k].X, (long)Diagrama.PosPlanta[k].Y));
-        Assert.Equal(D(t["POS_VOLUME"]).Keys, Diagrama.PosVolume.Keys);
-        foreach (var (k, v) in D(t["POS_VOLUME"])) Assert.Equal(((long)L(v)[0]!, (long)L(v)[1]!), ((long)Diagrama.PosVolume[k].X, (long)Diagrama.PosVolume[k].Y));
     }
 
     [Fact]
@@ -137,52 +133,6 @@ public class KitTestes
         Assert.Equal(Referencias.Texto("cabecalho_orgao.txt"), Cabecalho.CabecalhoUri("SECRETARIA <TESTE> & \"CIA\" D'ÓRGÃOS", brasao));
     }
 
-    // ---------- diagrama ----------
-
-    [Fact]
-    public void planta_svg_igual_ao_kit()
-    {
-        var arqs = Referencias.Nomes("planta_", ".txt").ToList();
-        Assert.Equal(4, arqs.Count);
-        foreach (var a in arqs)
-        {
-            var ent = D(Referencias.Json(a[..^".txt".Length] + ".entrada.json"));
-            Assert.Equal(Referencias.Texto(a), Diagrama.PlantaSvg(D(ent["p"]), Marcas(ent["marcas"])));
-        }
-    }
-
-    [Fact]
-    public void volumetria_svg_igual_ao_kit()
-    {
-        var arqs = Referencias.Nomes("volumetria_", ".txt").ToList();
-        Assert.Equal(4, arqs.Count);
-        foreach (var a in arqs)
-        {
-            var ent = D(Referencias.Json(a[..^".txt".Length] + ".entrada.json"));
-            Assert.Equal(Referencias.Texto(a), Diagrama.VolumetriaSvg(D(ent["v"]), Marcas(ent["marcas"])));
-        }
-    }
-
-    [Fact]
-    public void montar_diagrama_igual_ao_kit()
-    {
-        var ent = D(Referencias.Json("diagrama_ok.entrada.json"));
-        var obtido = Diagrama.MontarDiagrama(ent);
-        Igual(Referencias.Json("diagrama_ok.json"), obtido);
-        Assert.IsType<Seguro>(obtido["planta_svg"]);
-        Assert.IsType<Seguro>(obtido["volumetria_svg"]);
-    }
-
-    [Fact]
-    public void montar_diagrama_erros_iguais_ao_kit()
-    {
-        foreach (var caso in new[] { "diagrama_erro_ancora", "diagrama_erro_situacao" })
-        {
-            var ent = D(Referencias.Json(caso + ".entrada.json"));
-            Assert.Equal(Referencias.Texto(caso + ".txt"), "ERRO: " + Assert.Throws<MoldeErro>(() => Diagrama.MontarDiagrama(ent)).Message);
-        }
-    }
-
     // ---------- resumo e conferência ----------
 
     [Fact]
@@ -214,6 +164,44 @@ public class KitTestes
     {
         var caso = D(Referencias.Json("conferir_valido.json"));
         Assert.Empty(Conferencia.Conferir(D(caso["dados"]), n => n is "fig1.png" or "mapa.png", false));
+    }
+
+    private static Dictionary<string, object?> Editavel(object? valor) => Assert.IsType<Dictionary<string, object?>>(valor);
+
+    [Fact]
+    public void iluminacao_sem_calculo_contradiz_capa_sem_pendencias()
+    {
+        var dados = Editavel(D(Referencias.Json("conferir_valido.json"))["dados"]);
+        dados.Remove("indices");
+        dados["itens"] = new List<object?> { L(dados["itens"])[0] };
+        dados["iluminacao"] = JsonModelo.Ler("""
+            {"fonte":"Prancha 01","ambientes":[],"sem_calculo":{"motivo":"Faltam cotas.","evidencia":"Janela J1 sem altura."}}
+            """);
+        Assert.Empty(Conferencia.Conferir(dados, _ => true, false));
+
+        Editavel(dados["capa"])["pontos_confirmar"] = "Sem pendências.";
+        var erro = Assert.Single(Conferencia.Conferir(dados, _ => true, false));
+        Assert.Contains("Capa: a declaração de ausência de pendências", erro);
+    }
+
+    [Fact]
+    public void nulos_nao_suprem_area_nem_justificativa_da_localizacao()
+    {
+        var dados = D(D(Referencias.Json("conferir_valido.json"))["dados"]);
+        var ambiente = D(L(D(dados["iluminacao"])["ambientes"])[0]);
+        var vao = Editavel(L(ambiente["vaos"])[0]);
+        vao["area"] = vao["sem_area"] = null;
+        var local = Editavel(dados["localizacao"]);
+        local["situacao"] = "A_CONFIRMAR";
+        local["texto"] = null;
+
+        var erros = Conferencia.Conferir(dados, _ => true, false);
+        Assert.Contains("Ambiente \"Sala\": abertura sem área e sem justificativa.", erros);
+        Assert.Contains("Localização a confirmar: explique em \"texto\" o que falta", erros);
+
+        vao["sem_area"] = "A prancha não traz a altura.";
+        local["texto"] = "Falta confirmar a inscrição.";
+        Assert.Empty(Conferencia.Conferir(dados, _ => true, false));
     }
 
     // ---------- localização ----------

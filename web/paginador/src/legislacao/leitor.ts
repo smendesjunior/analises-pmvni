@@ -344,7 +344,8 @@ function nomeDoAtalho(e: KeyboardEvent): string | null {
   else if (e.key === '+' || e.key === '=') { tecla = 'Plus'; shift = false; }
   else if (e.key === '-' || e.key === '_') { tecla = 'Minus'; shift = false; }
   else tecla = e.key;
-  return [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', shift ? 'Shift' : '', tecla].filter((p) => p !== '').join('+');
+  const nome = [e.ctrlKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', shift ? 'Shift' : '', tecla].filter((p) => p !== '').join('+');
+  return nome === 'Ctrl+K' ? 'Ctrl+F' : nome;
 }
 
 window.addEventListener('keydown', (e) => {

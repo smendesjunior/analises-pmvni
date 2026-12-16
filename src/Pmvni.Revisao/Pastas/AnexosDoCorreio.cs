@@ -15,8 +15,8 @@ public sealed record CopiaDeAnexos(IReadOnlyList<ArquivoSalvo> Salvos, IReadOnly
 /// anexos que a extensão do e-mail baixou e desfaz só o que a própria cópia criou. Tudo síncrono, para <c>Task.Run</c>.</summary>
 public static class AnexosDoCorreio
 {
-    /// <summary>A mesma expressão da extensão do e-mail (etiqueta "Processo N/AAAA" do cabeçalho).</summary>
-    static readonly Regex NumeroNoAssunto = new(@"\b([0-9]{1,6})\s*/\s*(20[0-9]{2})\b", RegexOptions.CultureInvariant);
+    // Em uma data como 14/12/2026, o mês e o ano não identificam o processo 12/2026.
+    static readonly Regex NumeroNoAssunto = new(@"\b(?<!\b[0-9]{1,2}\s*/\s*)([0-9]{1,6})\s*/\s*(20[0-9]{2})\b", RegexOptions.CultureInvariant);
     static readonly Regex Reservados = new(@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly char[] InvalidosNome = [.. Path.GetInvalidFileNameChars(), '<', '>', ':', '"', '/', '\\', '|', '?', '*'];
     const int NiveisDeSubpasta = 2;
@@ -24,12 +24,17 @@ public static class AnexosDoCorreio
 
     static bool Ilegivel(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 
-    /// <summary>O número e o ano do processo no assunto ("Processo 123/2026", "Re: 0123 / 2026 - fulano"); null se não houver.</summary>
+    /// <summary>Se o assunto não indicar um único processo, o usuário escolhe onde salvar os anexos.</summary>
     public static (int Numero, int Ano)? DoAssunto(string? assunto)
     {
-        var m = NumeroNoAssunto.Match(assunto ?? "");
-        if (!m.Success) return null;
-        return (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+        (int Numero, int Ano)? unico = null;
+        foreach (Match m in NumeroNoAssunto.Matches(assunto ?? ""))
+        {
+            var chave = (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
+            if (unico is { } anterior && anterior != chave) return null;
+            unico = chave;
+        }
+        return unico;
     }
 
     /// <summary>As pastas do processo <paramref name="numero"/>/<paramref name="ano"/> na lista já lida (regra do <see cref="CriacaoProcesso.EhDoProcesso"/>):

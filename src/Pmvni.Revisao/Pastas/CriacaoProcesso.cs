@@ -18,9 +18,14 @@ public static class CriacaoProcesso
         var sb = new StringBuilder(s.Length);
         foreach (var c in s.Normalize(NormalizationForm.FormD))
             if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
-        var limpo = Espacos.Replace(Invalidos.Replace(sb.ToString().Normalize(NormalizationForm.FormC), " "), " ").Trim().Trim('.').ToUpperInvariant();
+        var limpo = Espacos.Replace(Invalidos.Replace(sb.ToString().Normalize(NormalizationForm.FormC), " "), " ").Trim(' ', '.').ToUpperInvariant();
+        if (limpo.Length > 80)
+        {
+            var limite = char.IsHighSurrogate(limpo[79]) ? 79 : 80;
+            limpo = limpo[..limite].TrimEnd(' ', '.');
+        }
         if (limpo.Length == 0) throw new ArgumentException("Informe o nome do requerente.", nameof(s));
-        return (limpo.Length > 80 ? limpo[..80] : limpo).TrimEnd();
+        return limpo;
     }
 
     internal static bool EhDoProcesso(Processo p, int numero, int ano)
@@ -59,13 +64,24 @@ public static class CriacaoProcesso
         return Criar(raiz, numero.ToString(CultureInfo.InvariantCulture), ano, requerente);
     }
 
-    internal const string ArquivoIdentificador = ".pmvni-identificador.txt";
+    internal const string ArquivoIdentificador = ".PMVNI-IDENTIFICADOR.TXT";
+
+    // O leitor de pastas antigas remove estes prefixos. Se fazem parte do protocolo
+    // informado, conservar o valor literal no marcador, sem alterar os nomes de despacho.
+    internal static string ComponenteDaPasta(string id) =>
+        Regex.IsMatch(id, @"^(?:PROCC?(?:\d|\.[\p{L}\p{Nd}])|FINALIZADO-[\p{L}\p{Nd}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            ? Codificado(id) : Componente(id);
 
     internal static string Componente(string id)
     {
         if (id.Length <= 120 && !id.StartsWith("PMVNI-ID-", StringComparison.OrdinalIgnoreCase)
             && Regex.IsMatch(id, @"^[\p{L}\p{Nd}][\p{L}\p{Nd}._-]*\z", RegexOptions.CultureInvariant))
             return id;
+        return Codificado(id);
+    }
+
+    static string Codificado(string id)
+    {
         var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(id));
         return "PMVNI-ID-" + Convert.ToHexString(hash);
     }
@@ -92,18 +108,18 @@ public static class CriacaoProcesso
         if (Directory.Exists(pastaAno) && new DirectoryInfo(pastaAno).LinkTarget is not null)
             throw new IOException($"A pasta {anoTexto} é um atalho (link); o editor não cria processos nela.");
 
-        var componente = Componente(identificador);
+        var componente = ComponenteDaPasta(identificador);
         var pasta = Path.Combine(raiz, anoTexto, string.Create(CultureInfo.InvariantCulture, $"{componente} - {ano} - {nome}"));
         Directory.CreateDirectory(pasta);
         if (Processos.EhLink(pasta)) throw new IOException("A pasta do processo é um link.");
         if (componente != identificador)
         {
             var arquivo = Path.Combine(pasta, ArquivoIdentificador);
-            var temp = Path.Combine(pasta, Guid.NewGuid().ToString("N") + ".tmp");
+            var temp = ArquivoGerado.Caminho(Path.Combine(pasta, Guid.NewGuid().ToString("N") + ".tmp"));
             try
             {
-                File.WriteAllText(ArquivoGerado.Caminho(temp), identificador);
-                try { File.Move(temp, ArquivoGerado.Caminho(arquivo)); }
+                File.WriteAllText(temp, identificador);
+                try { File.Move(temp, arquivo); }
                 catch (IOException) when (File.Exists(arquivo) && !Processos.EhLink(arquivo) && File.ReadAllText(arquivo) == identificador) { }
             }
             finally { File.Delete(temp); }

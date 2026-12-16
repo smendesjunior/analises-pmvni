@@ -54,7 +54,8 @@ public static class Pesquisa
                     ct.ThrowIfCancellationRequested();
                     if (DeteccaoPesquisa.Atende(r, d, c.Condicao)) achados.Add(r);
                 }
-                if (achados.Count > 0) break;
+                // Na exclusão, trocar de campo após um resultado vazio pode trazer de volta as linhas excluídas.
+                if (achados.Count > 0 || (d.Alternativas.Count > 0 && c.Condicao is Condicao.NaoContem or Condicao.Diferente)) break;
                 d = d.Reserva;
             }
         }

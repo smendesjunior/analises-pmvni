@@ -115,14 +115,14 @@ public sealed class RegistroExecucao : IDisposable
         try
         {
             if (JsonNode.Parse(LerTextoDaExecucao(pastaRegistro))?["provedor"] is JsonValue v && v.TryGetValue<string>(out var nome))
-                return nome == Provedores.SufixoGeminiAntigo ? null : Provedor.Claude;
+                return nome == Provedores.SufixoGeminiAntigo ? null : nome == Provedores.Sufixo(Provedor.Antigravity) ? Provedor.Antigravity : Provedor.Claude;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException) { }
         return Path.GetFileName(pastaRegistro.TrimEnd('\\', '/')).EndsWith("-" + Provedores.SufixoGeminiAntigo, StringComparison.OrdinalIgnoreCase)
             ? null : Provedor.Claude;
     }
 
-    static string RotaDaRecusa(Provedor p) => p switch { Provedor.ChatGpt => "codex", _ => "claude" };
+    static string RotaDaRecusa(Provedor p) => p switch { Provedor.ChatGpt => "codex", Provedor.Antigravity => "antigravity", _ => "claude" };
 
     public static string? MotivoDaRecusaAtual(string processo, Provedor provedor, string registro)
     {

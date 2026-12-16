@@ -2,6 +2,527 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.16
+
+- O Editor abre os sites municipais quando você precisa deles. A contagem de pendências do Essencial continua em segundo plano. O primeiro acesso a um site pode levar alguns segundos a mais.
+- Depois de um minuto fora da tela, os portais municipais podem entrar em suspensão. Ao voltar, você retoma a página sem recarregá-la. O WhatsApp e o E-mail continuam ativos.
+- Em Ajustes › Geral, você pode voltar a pré-carregar os sites e escolher se o E-mail e o WhatsApp iniciam com o Editor. Os dois continuam ligados por padrão.
+- Fechar um relatório libera as páginas e a prévia de composição. O histórico do PDF guarda as referências das regiões sem reter as imagens da captura.
+
+## 7.1.15
+
+- Em Relatórios, deixar apenas espaços na caixa de pesquisa agora limpa os destaques e o contador. Os espaços entre as palavras deixam de aparecer em amarelo.
+
+## 7.1.14
+
+- A recuperação de relatórios preserva as edições anteriores a um registro danificado. Os recortes de imagem pendentes ficam protegidos mesmo depois de sete dias.
+- O Acompanhamento preserva números e fórmulas do cabeçalho ao incluir a inscrição imobiliária e respeita o limite de colunas da planilha. Você pode editar outros campos de uma linha com número repetido. Sugestões automáticas preservam os valores preenchidos por outra pessoa durante a edição.
+- Em Despachos, a colagem é interrompida se o destino mudar durante a leitura. A substituição avança para a próxima ocorrência e a revisão com F7 distingue células e parágrafos. Também corrigimos o duplo clique na faixa e a posição dos menus ao reduzir a janela.
+- No CAD, desfazer restaura a seleção apenas na folha atual e em camadas visíveis. A régua respeita o modo Ortogonal (F8) e a medida exibida acompanha a escala ao ocultar ou exibir uma camada.
+- No PDF, uma referência inválida preserva a referência anterior e as marcações. A busca aceita termos como “constructor”. Se o histórico estiver bloqueado, o Editor protege o arquivo anterior e avisa que é preciso reabrir o PDF ou o Editor.
+- No WhatsApp, os atalhos do RX conferem a conversa e o texto antes de inserir ou limpar conteúdo, protegendo os rascunhos durante a troca de conversa.
+
+## 7.1.13
+
+- O E-mail abre direto na Caixa de entrada, inclusive ao voltar de outro módulo ou dos Ajustes. As abas de mensagens e pesquisas continuam abertas. Depois de entrar, você pode navegar entre as pastas normalmente.
+- A troca de módulos mantém a área de leitura estável. A barra lateral acompanha mudanças de direção e as animações de abas, botões, painéis, menus e janelas flutuantes ficaram mais suaves.
+- O mapa 2D permanece visível ao redimensionar a janela. Também foram ajustados os indicadores de andamento, a abertura da janela de escrever e-mail e os avisos do WhatsApp.
+- Os ícones dos cartões de Relatórios e Despachos são preparados antes da primeira troca. No PDF, o ajuste de largura ao abrir as miniaturas preserva o número de página que você está digitando.
+
+## 7.1.12
+
+- No Acompanhamento, um clique na linha abre a edição sobre a própria lista. A tabela ocupa a largura toda. Para abrir a pasta, use o botão direito do mouse ou o menu de ações do processo.
+- A janela flutuante reúne identificação, observação e marcas à esquerda e andamento à direita. Os pontos identificam as cores dos status. A opção escolhida ganha destaque e um visto. O contador de alterações fica ao lado dos comandos no rodapé.
+- A tabela passa a começar por Nº, Processo/Ano, Requerente, Dias sem atualização, Status, Data inicial, Profissional e Recebido, inclusive nos computadores com uma ordem anterior salva. Você pode mover as colunas novamente ou usar “Restaurar ordem”. A ordem na planilha continua igual.
+
+## 7.1.11
+
+- A barra de título mantém as últimas margens válidas enquanto o Windows recalcula as medidas da janela. Isso evita o aviso de erro inesperado durante esse ajuste.
+
+## 7.1.10
+
+- A pesquisa do E-mail ganhou a aparência da caixa de entrada. A barra de abas e o botão Entrada ficam disponíveis também nos resultados. O Correio deixa de perguntar se deve ser o aplicativo padrão do Windows.
+- Clique com o botão direito em um resultado para abrir a mensagem, ver a conversa, localizar a pasta, responder, encaminhar, marcar a leitura, adicionar uma estrela ou aplicar etiquetas.
+- As faixas e as etiquetas dos responsáveis usam tons pastel das cores que você já conhece. Os nomes ficam mais fáceis de ler, inclusive no menu Aplicar etiqueta.
+- Ao escrever, responder ou encaminhar um e-mail, os controles da janela ficam no próprio cabeçalho. A janela tem fundo opaco, cantos arredondados e sombras suaves.
+- O WhatsApp pode avisar assim que chega uma nova mensagem, mesmo quando o número de conversas não lidas continua igual. Com as prévias ativadas, mostra nome, trecho e foto quando disponíveis.
+- A lista de Acompanhamento segue o visual de Alvarás. No QGIS, a ficha, as camadas e a barra de ferramentas usam acrílico. Na barra de módulos, o destaque acompanha a curva da borda.
+- Ao trocar de lei, a leitura, o sumário e os comandos de página acompanham a norma selecionada. A busca reconhece mais formatos de artigos, palavras acentuadas e termos divididos entre linhas. As leis fictícias de teste foram retiradas.
+- Nas páginas digitalizadas, o Editor reconhece texto em segundo plano. Os resultados marcados como OCR abrem o PDF original para conferência.
+- O Editor volta a conferir a tela após certos avisos do Windows ao navegar por leis ou por um relatório salvo. Problemas de gravação continuam sinalizados.
+- Os avisos de geração e as janelas de processo ganharam acrílico, cantos mais arredondados e sombra suave. As prévias de relatórios e despachos usam fundo Mica e uma sombra mais ampla atrás da folha. O acabamento aparece só na tela.
+- O acrílico da edição do relatório preserva a transparência na margem da folha. Uma sombra leve destaca a borda superior das barras de botões.
+
+## 7.1.9
+
+- O campo Apoio dos quadros da capa passa a ser opcional. Você pode limpar o texto, confirmar, salvar e gerar o PDF sem preencher essa linha.
+- A janela de edição faz uma única pergunta ao fechar. Se faltar um texto obrigatório, o quadro se abre no campo que precisa de correção e mantém o rascunho.
+- Depois de validar um campo, o Editor confere o texto e a prévia ao receber certos avisos do Windows e antecipa a gravação. Falhas de gravação e conflitos continuam visíveis.
+
+## 7.1.8
+
+- Em Quadros da capa, clique em Confere (verde) ou A conferir (amarelo) para confirmar a situação. A mudança entra no histórico sem aplicar os textos ainda em edição.
+- O cabeçalho ganhou espaço acima do título e abaixo do resumo, inclusive quando o texto ocupa várias linhas.
+
+## 7.1.7
+
+- No Emissor de projeto aprovado, avance e volte entre as folhas de todos os PDFs selecionados. Cada folha mantém o carimbo e as observações enquanto a janela estiver aberta. Confira a prévia do conjunto e confirme a emissão uma única vez.
+- Se uma anotação não couber ou cobrir o carimbo, o Emissor indica a folha para ajustar e mantém o trabalho aberto.
+- O Emissor e o Editor de figuras usam a faixa de comandos do Editor. A ação principal fica à esquerda e as ferramentas se ajustam à largura da janela.
+- Na capa do relatório, o Editor registra a digitação imediatamente e atualiza os botões e o rodapé ao terminar de processar a mudança de texto.
+- No E-mail, o botão de voltar à pasta usa o mesmo verde de Responder. A janela de envio e de gravação segue o tema do Editor e mantém o comando Cancelar.
+- No WhatsApp, o RX Assistente inclui a assinatura pelo campo de mensagem e confere o rascunho e a conversa antes de enviar. Isso evita um falso aviso de mudança ao inserir a assinatura.
+
+## 7.1.6
+
+- O Editor instala a versão nova mesmo quando o E-mail está em uso ou o kit está indisponível. O botão Reiniciar agora continua disponível. As pendências dos componentes ficam em Ajustes › Kit PMVNI.
+- Se a versão anterior pedir para fechar o Correio e o Editor paralelo, salve os rascunhos, feche o Editor e aguarde o e-mail terminar de sair. Abra pelo atalho Análise de Projetos – PMVNI e verifique as atualizações.
+
+## 7.1.5
+
+- O E-mail usa o Thunderbird 162.0 e os cartões Fluent 1.5.21 do kit. Antes de abrir o perfil, o Editor confere se a versão é compatível. Se o perfil exigir uma versão posterior, o aviso informa qual é necessária.
+- Em Ajustes › Kit PMVNI, a atualização do E-mail confere o pacote da estação, fecha a sessão em segundo plano e volta a abri-la com o mesmo perfil. Se houver uma mensagem em edição, salve o rascunho e feche a janela de composição antes de atualizar.
+
+## 7.1.4
+
+- Se a interface falhar logo depois de validar um campo do relatório, o Editor tenta salvar a edição já registrada sem esperar o próximo salvamento automático. Os campos ainda em digitação continuam sem validação.
+- O aviso de erro na janela de edição orienta como conferir o histórico e a gravação. O diagnóstico local registra o estado da edição e da prévia sem incluir o texto do relatório.
+
+## 7.1.3
+
+- No CAD, a seleção de textos e cotas agora sublinha as letras e preserva a cor da camada. Isso elimina a segunda cópia deslocada que aparecia sobre os carimbos.
+- O visor recebe menos dados ao abrir arquivos DWG e DXF. Durante o zoom e o arraste, ele reaproveita o desenho e os destaques da seleção, inclusive nas folhas com muitos objetos.
+
+## 7.1.2
+
+- No E-mail, a janela do Thunderbird abre espaço para a barra de módulos e volta à largura original quando ela termina de recolher. A barra fica inteira à vista.
+- Os contadores, os botões e o destaque da seleção acompanham a borda do acrílico durante a abertura e o fechamento.
+
+## 7.1.1
+
+- No visualizador de DWG e DXF, o fundo é preto nos temas claro e escuro. O desenho e as janelas das folhas exibem as cores das camadas, dos blocos e dos objetos. A impressão mantém o papel branco.
+- A navegação por desenhos grandes ficou mais rápida ao arrastar, ampliar e procurar pontos de encaixe. Ao terminar o movimento, o visor refaz os traços na escala exata.
+
+## 7.1.0
+
+- Ao passar o ponteiro sobre a barra lateral, os nomes dos módulos aparecem sobre a página, sem deslocar a folha. Afaste o ponteiro ou pressione Esc para recolher. O botão ao lado de Ajustes fixa a barra aberta.
+- A barra lateral ganhou fundo acrílico, quatro cantos arredondados e sombra. A abertura revela os nomes em sequência e mantém os ícones no lugar.
+- Em Relatórios, a janela de edição da capa, dos itens e da ficha do imóvel abre e fecha a partir do centro. O acrílico, os cantos mais arredondados e a sombra reforçada ajudam a distingui-la da folha.
+
+## 7.0.6
+
+- No Novo despacho, Localizar e substituir respeita os limites das células, dos parágrafos e das quebras de linha. O resultado fica à vista mesmo com zoom e em janelas estreitas.
+- Na ficha do imóvel, Desfazer e Refazer avisam quando a troca de mapa deslocaria uma edição pendente. Ao atualizar a ficha, o Editor mantém separados os dados da base municipal e das peças que têm o mesmo rótulo.
+- Inserir uma exigência preserva o título de grupo recém-digitado. As abas Inserir e Despacho só oferecem Nova exigência nos modelos que aceitam esse comando.
+- A pesquisa geral (Ctrl+K) confere o estado do E-mail já na primeira entrada ao escolher Pesquisar, Novo e-mail ou Atualizar.
+- No despacho, os atalhos de edição respeitam as janelas de ajuda e revisão. A ajuda indica Ctrl+B para negrito e Ctrl+U para sublinhado. A edição por IA mantém a numeração quando a seleção abrange o parágrafo inteiro.
+- A impressão do relatório suspende os realces da pesquisa durante a geração do PDF e volta à mesma ocorrência na tela.
+
+## 7.0.5
+
+- As janelas flutuantes voltam a receber cliques e rolagem sobre a prévia, inclusive na ficha de localização do imóvel.
+- Os três plugins preservam a seção do mapa na montagem, registram a execução na conferência e distinguem a retomada de uma nova análise.
+- Se um documento mudar, desaparecer ou ficar indisponível durante a conferência final, o Editor avisa ao abrir o relatório e conclui a entrega sem pedir retomada.
+- As tabelas de iluminação e índices usam um ícone padrão quando o nome recebido é desconhecido. O relatório mantém a formatação e as seções editáveis.
+- A conferência de campos em branco ignora as referências internas da auditoria e continua indicando pendências no texto do relatório.
+
+## 7.0.4
+
+- No E-mail, o botão Pesquisar volta a mostrar o campo de busca pronto para digitar, inclusive em janelas estreitas. Use Enter para pesquisar em todos os e-mails ou Esc para fechar o campo.
+- Na caixa de entrada, “Todas” e “Todos os responsáveis” voltam a limpar o filtro por responsável sem alterar os demais filtros rápidos.
+
+## 7.0.3
+
+- O editor de figuras registra o título e a legenda digitados imediatamente antes de concluir. O aviso de falha da imagem desaparece quando ela volta a carregar.
+- No relatório, a lista Conteúdo oculto identifica o item e o campo pelo nome. Se Salvar como falhar ao criar outra cópia, o original já salvo mantém o estado correto.
+- No mapa, uma falha de carregamento recolhe o mapa anterior, a ficha e as ações da seleção. É possível tentar novamente pela faixa.
+- A impressão pelo Windows aceita também RTF, ODT, ODS, PPT, PPTX, ODP e TIFF quando há um programa associado para imprimir.
+- O vínculo cadastral reconhece nomes separados por barra e preserva a sigla S/A. O acervo de legislação evita que uma cópia em uso reapareça como lei recuperada após a remoção ou a substituição.
+- Configurações explica o que acontece com os campos em branco na assinatura dos relatórios e despachos.
+
+## 7.0.2
+
+- Em Configurações, os campos e os botões de cada lei continuam ligados ao anexo correto depois de rolar a lista. Enter e a saída do campo respeitam a última edição do título. Se o acervo recusar a esfera, a lista volta à opção salva.
+- Em Marcar o terreno no mapa, o mapa e o painel se ajustam à janela. A escolha de satélite e de modo durante a carga é respeitada. Respostas atrasadas de outro modo deixam de substituir a escolha atual.
+- Novo despacho continua buscando documentos quando encontra um recibo ilegível. Se o relatório automático for recusado, o aviso explica a recusa e o rascunho manual válido continua disponível para emissão.
+- Atualizar tudo confere a situação final do e-mail antes de anunciar que a atualização foi concluída.
+
+## 7.0.1
+
+- Configurações usa o mesmo espaço abaixo da barra dos outros módulos. Os cartões agora acompanham a largura da janela, com recuos iguais junto ao menu e à barra de rolagem.
+- Em Acompanhamento, Restaurar larguras fica disponível assim que você arrasta a primeira divisória e acompanha o retorno às larguras iniciais.
+- O comparativo lê os nomes e a seleção dos arquivos antes de iniciar o processamento em segundo plano. A dica e o aviso de Próximo pendente agora descrevem a situação dos itens incluídos.
+- A conferência do CAD ignora números de prioridades fracionários e aceita a primeira classe válida de um contorno mesmo quando uma sugestão anterior é inválida.
+- Em Legislação, a leitura padronizada abre mesmo se a seleção de texto ainda estiver sendo preparada. O indicador do WhatsApp também passou a distinguir 99 mensagens de mais de 99.
+
+## 7.0.0
+
+- Em Imóveis, a ficha do lote acompanha a altura do mapa. Camadas, Satélite, Street View e a busca têm a mesma altura. As sugestões ficam abaixo dos botões em janelas estreitas e as ferramentas acompanham o redimensionamento.
+- As faixas e os avisos usam recuos uniformes. A busca mantém espaço para digitar e descarta respostas de uma tela anterior. O menu lateral acompanha o módulo ativo.
+- Relatórios preserva edições ao recuperar o histórico. Salvar, imprimir e exportar aguardam a validação dos campos. O Editor confere as páginas do PDF com a prévia e sinaliza textos cortados. Ajustamos também as imagens, as citações, os cálculos de esquadrias e a troca do mapa.
+- Novo relatório verifica os anexos e o processo escolhido. O monitor distingue grupos repetidos e resultados incompletos. A retomada e o comparativo avisam sobre divergências de identificação.
+- Despachos preserva rascunhos e a ordem das exigências ao mudar de tipo. A conferência informa falhas na preparação das páginas. A gravação protege o documento e o recibo em caso de erro.
+- Novo despacho aproveita a largura disponível, com menos bordas e recuos no painel lateral. A sombra acompanha a folha sem cortes. O ajuste à largura e à página acompanha a janela e respeita o zoom manual.
+- Acompanhamento preserva campos sem edição, fórmulas e tabelas vizinhas. A gravação pendente confere a posição das colunas. Processos atualiza a seleção ao filtrar e avisa se um compactado não puder ser extraído por inteiro.
+- Ajustamos a identificação de imóveis e endereços, a leitura dos boletins do GPI, a seleção de ruas e a apresentação das cotas e áreas nos relatórios.
+- No PDF, a comparação mantém o alinhamento ao redimensionar e a seleção respeita a folha ativa. No CAD, corrigimos o histórico de desenhos longos, as camadas ocultas, o encaixe e a seleção de entidades para mover, copiar e girar.
+- Legislação atualiza o índice e a navegação entre artigos. Alvarás identifica cancelamentos e indeferimentos junto a datas e metragens.
+- Corrigimos a restauração de perfis em Ajustes, o acesso a arquivos recentes, a recuperação do e-mail, a consulta ao GED e o envio pelo RX quando a conversa muda.
+
+## 6.15.0
+
+- Em Imóveis, se o GPI não entregar o boletim completo, o relatório continua aberto com o motivo e a opção de tentar novamente. Quando o lote é inequívoco, é possível abrir só o relatório territorial, identificado como tal.
+- O Editor reaproveita a ficha aberta do GPI após confirmar a inscrição e o ano. Aguarda o botão de emissão, reconhece o PDF que chega por outra janela e evita pedidos duplicados. Alterar as cotas reaproveita os dados do relatório aberto.
+- Na leitura do boletim, o Editor confere a inscrição atual e organiza os campos pela posição na página. Uma aba que demora a responder ganha uma segunda tentativa.
+- Avisos gerais aparecem no módulo em uso. Os atalhos respeitam a tela ativa e o tipo de arquivo selecionado em Processos. O monitor de análise se adapta a janelas estreitas.
+- Em Ajustes, PDF e CAD têm cartões próprios. O destaque de Modelo e Inteligência acompanha os cantos arredondados do cartão.
+- No WhatsApp, o RX Assistente passa para a barra de botões. O nome do atendente, os atalhos e a configuração ficam fora da conversa.
+- No PDF, a análise de uma seleção exige um recorte válido. Uma página reaberta aparece só uma vez. Se a consulta falhar ou for cancelada, o anexo continua disponível para tentar de novo.
+- No CAD, usar a prancha inteira após uma seleção vazia exige confirmação. O resumo preserva as regiões e as referências das medidas. O Editor descarta respostas atrasadas após cancelamento.
+- Ao trocar de aba, as dicas conferem se o botão continua visível antes de abrir. O registro de falhas nativas identifica o módulo, a aba e o tipo de controle em foco.
+
+## 6.14.1
+
+- Uma só barra reúne os avisos da página. Use as setas para navegar e o X para dispensar o aviso atual.
+- As dicas aguardam uma breve pausa do ponteiro e deixam livre a área de clique. Ao navegar pelo teclado, a ajuda continua imediata.
+- Os rodapés de Relatórios e Legislação ocupam menos espaço, inclusive em telas com escala ampliada.
+
+## 6.14.0
+
+- O título e as ferramentas da página ficam junto das abas. O Acompanhamento agrupa as opções de planilha e os comandos de relatório aparecem apenas onde se aplicam.
+- Em Ajustes, Modelos da análise permite salvar e restaurar a configuração dos 15 grupos e da auditoria por provedor. Ao editar um modelo ou nível, o seletor mostra “Personalizado”.
+- O Editor solicita uma janela de 500 mil tokens nas chamadas ao Codex. As demais conversas e os outros provedores mantêm suas configurações.
+- A retomada preserva as verificações válidas e identifica alterações nas peças. O comparativo sinaliza folhas ausentes, pares duplicados e resultados incompatíveis.
+- A revisão destaca ocorrências frequentes sem resposta ou duplicadas. A reauditoria usa os recortes já registrados para os itens de prioridade 1.
+- A interface do e-mail pode iniciar mesmo com a janela oculta. Se a primeira abertura falhar, o botão Abrir e-mail permite tentar novamente com diagnóstico da falha.
+- Em Ajustes, Atualizar tudo abre a janela do instalador e mostra o andamento. As verificações automáticas continuam em segundo plano.
+- As notificações indicam a tarefa e abrem o módulo correspondente. Quando o WhatsApp envia remetente e texto, a prévia pode aparecer no Windows. Para ocultá-la, desative Prévias do WhatsApp em Ajustes, Geral.
+
+## 6.13.3
+
+- No PDF, um clique sobre a cota cria a região e a amplia até conter por inteiro os textos tocados. A calculadora lê a medida sem precisar redesenhar a seleção.
+- No DWG, “1 234,56 m²” é lido como milhar quando o número abre o texto, segue “:” ou “=”, ou vem depois de um rótulo de área. “PAVIMENTO 2 120,00 m²” continua sendo o pavimento 2.
+- No quadro de áreas, uma taxa de ocupação ou de permeabilidade até 1 sem “%” deixa de entrar como valor declarado. O coeficiente de aproveitamento não muda.
+- No assistente do DWG, uma pergunta feita logo após cancelar outra aguarda o encerramento da anterior, em vez de ser recusada.
+
+## 6.13.2
+
+- No PDF, uma seleção desenhada rente às letras de uma cota passa a ser lida pela calculadora e pelas consultas. Se a borda cortar um texto, a calculadora avisa e pede para ampliar a região.
+- Em folhas grandes, o resumo da resposta indica quando o recorte foi reduzido. Selecione uma área menor para a IA ler letras pequenas.
+- Uma conta local fora da faixa da calculadora não interrompe mais a consulta à IA.
+- No DWG, um vértice repetido no contorno não impede mais o cálculo de áreas, índices e recuos nem o reconhecimento do lote.
+- As escalas “1:1.000” e as áreas “1.234 m²” são lidas com o ponto como separador de milhar. Em cotas de comprimento, o ponto continua decimal.
+- Na escada, “Espelho = 0,18” é lido como altura, e não como quantidade de espelhos. “Nº de espelhos: 16” é aceito como contagem.
+- Uma taxa escrita como “T.O.: 0,20”, sem “%”, mostra o índice calculado e pede o valor em porcentagem antes de comparar.
+
+## 6.13.1
+
+- O selo do WhatsApp também consulta o botão Conversas e os marcadores de mensagens não lidas. A contagem é conferida a cada quatro segundos, mesmo sem mudança no título da página.
+- Os números da barra lateral recolhida ficaram maiores.
+
+## 6.13.0
+
+- WhatsApp, GPI, Alfresco e GED (Essencial) ganharam espaço vertical com a remoção do cabeçalho abaixo dos comandos.
+- O ícone do WhatsApp na barra lateral mostra o total de não lidas informado pelo WhatsApp Web. Depois do primeiro acesso, o Editor carrega o WhatsApp em segundo plano ao iniciar.
+- O Windows avisa quando chegam mensagens, sem exibir o conteúdo. Clique no aviso para abrir o WhatsApp no Editor.
+
+## 6.12.0
+
+- Os menus e os resultados da pesquisa aparecem com uma transição curta. Na faixa de opções, os comandos entram pelo lado da aba escolhida.
+- Os botões recuam levemente ao pressionar e voltam ao soltar. A barra lateral, os balões de ajuda e os painéis de Relatórios, Legislação e Acompanhamento também ganharam transições discretas.
+- Em Novo relatório, os cartões aparecem juntos ao trocar de aba. Atualizar o progresso mantém o conteúdo no lugar.
+- Os novos efeitos respeitam o alto contraste e a opção de desativar animações do Windows.
+
+## 6.11.0
+
+- Em Ajustes, a atualização do kit e dos plugins agora mostra o andamento no próprio Editor, sem abrir o terminal.
+- Na pasta do kit, abra INSTALAR_KIT_PMVNI.exe para instalar, configurar, verificar ou atualizar a estação. A janela segue o tema e a escala do Windows.
+
+## 6.10.0
+
+- A barra lateral abre recolhida, com ícones menores e traços mais finos. O botão no alto mostra ou oculta os nomes dos módulos. O Editor lembra a escolha.
+- Passe o mouse sobre um botão ou use o teclado para ver imediatamente o nome da ferramenta, sua função e o atalho disponível. Os balões também aparecem nas páginas internas de PDF, CAD, mapas, relatórios e despachos. Pressione Esc para fechar.
+
+## 6.9.3
+
+- No E-mail, o menu Adicionar conta abre no primeiro clique, inclusive quando a janela ainda está recebendo o foco. Na lista de pastas, cada endereço ocupa duas linhas, com o domínio abaixo do nome.
+- No PDF, a conversa separa pergunta, dados da consulta e resposta. Títulos, listas e destaques ficam alinhados à esquerda. O botão Copiar retira as marcas de formatação. As instruções à IA pedem uma resposta por verificação, com a página, a região, as contas e os dados que faltam.
+- Em Legislação, a leitura padronizada permite selecionar e copiar trechos de vários artigos de uma vez. A citação identifica as páginas do trecho selecionado e deixa os resumos de fora.
+- Em Novo despacho, o aviso de rascunho recuperado fica na lateral e mantém livre o espaço acima da folha.
+- Em Relatórios, Descartar análise permite escolher qual análise interrompida retirar da lista de retomada. O Editor pede confirmação e preserva os arquivos do processo.
+
+## 6.9.2
+
+- O mapa 3D mostra as palmeiras dos dois lados da BR-262 na Esplanada e o pátio contínuo do Esmig.
+- A Prefeitura, o Perim Center, a escola Fioravante Caliman e o conjunto Esmig ganharam detalhes de fachada. O hotel aparece apenas na porção confirmada pelo cadastro.
+
+## 6.9.1
+
+- Sete caminhos da Evandi oeste terminam junto à borda da BR-262. O cruzamento da Lorenzo com a Dom João Batista acompanha a abertura observada na ortofoto. O trecho com ciclofaixa deixa de receber o tracejado central automático.
+- O mapa 3D compara as posições de placas e árvores com as superfícies de circulação e estacionamento. O visor omite os pontos conflitantes e mantém os registros do QGIS para conferência.
+
+## 6.9.0
+
+- Em Imóveis, o botão Street View abre o Google Maps na direção da fachada do lote ou prédio selecionado. A disponibilidade do panorama depende da cobertura da rua.
+- O mapa ganhou pesquisa de lugares por nome, apelido ou endereço, filtros por categoria e seleção compartilhada entre 2D e 3D. A ficha do lugar distingue referências de localização e modelos em revisão.
+- O visor 3D segue os contornos do cadastro. Edificações com referência individual ganham detalhes e preservam o destaque vermelho. As demais mantêm o aspecto branco. Foram revistos os materiais, o relevo e a suavização das bordas.
+- Os corredores centrais receberam trechos de ciclovia, passeios com guias, bolsões de estacionamento, sinalização e arborização. A posição dos elementos interpretados na ortofoto é aproximada.
+
+## 6.8.1
+
+- Ao vincular uma figura, a legenda numerada e o PDF passam a mostrar a providência de correção. Você pode localizar e vincular vários itens, manter um complemento manual e escolher entre três níveis de definição do recorte.
+- Nos despachos, a revisão conserva a formatação, os espaços e as quebras de linha. A prévia acomoda tabelas longas. As janelas de edição se adaptam à largura e protegem o texto digitado enquanto uma resposta de IA está a caminho.
+- Em PDF e DWG, as calculadoras aproveitam as medidas selecionadas e pedem os dados em falta. Os comandos do PDF preservam o rascunho. Ao repetir uma comparação, o Editor confere a seleção e solicita novamente os anexos necessários.
+- Os relatórios de imóveis e os modelos de despacho receberam ajustes de paginação, margens, tabelas e fontes. Os mapas revisados são preservados. Se não for possível identificar o lote com segurança, o Editor sinaliza a pendência.
+- O visor do QGIS ganhou filtros de camadas, melhorias de rótulos e avisos de conflitos cadastrais. A base é reaproveitada em memória e pode ser recarregada manualmente. As faixas estimadas no mapa exigem conferência técnica.
+- Em Ajustes, a troca de modelo, esforço e pré-definição preserva os controles durante a escolha. O Editor avisa quando não consegue salvar as preferências. Há uma categoria para Legislação.
+- Os plugins de análise permitem consultar provas em lote e retomar trabalhos sem repetir etapas já concluídas. As decisões de análise continuam com a IA.
+- O Editor mantém o relatório aberto enquanto conclui uma edição de figura. Ao gerar um mapa pendente, preserva as observações manuais e retira o aviso automático se ele continuar intacto.
+- Corrigido o encerramento do Editor após visualizar uma prancha PDF.
+
+- A faixa de opções tem ícones centralizados no modo compacto e espaçamento regular entre ações. A pesquisa se adapta à largura disponível, inclusive com um relatório ou desenho aberto.
+- Os pares de botões aproveitam a largura do painel em Novo despacho, Acompanhamento e Comparar projetos. Em janelas estreitas, o rodapé do relatório usa duas linhas e o editor do despacho permite rolar até as últimas abas.
+- A barra de rolagem das folhas do despacho fica à direita, com espessura reduzida nos dois temas. O zoom mantém a folha centralizada mesmo quando o painel lateral está aberto.
+- No E-mail, Novo e-mail e Pesquisar ficaram mais próximos. A lista acomoda os filtros, as pastas e os horários. Os comandos de recebimento e de pastas têm símbolos próprios.
+- Em Imóveis e Alvarás, é possível rolar as tabelas até a última ação mantendo os títulos alinhados. No PDF, os comandos de uma mesma aba têm ícones distintos.
+- O WhatsApp agora fica logo abaixo de E-mail na barra lateral. O telefone dentro do balão identifica o módulo na barra, no cabeçalho e na pesquisa. Os atalhos de teclado continuam os mesmos.
+- WhatsApp Web e RX Assistente acompanham as mudanças entre os temas claro e escuro com a página aberta. O RX Assistente 1.0.205 vem incluído e é ativado ao abrir o módulo. A extensão usa o WhatsApp Web e a API do Google. Em Extensões, você pode abrir suas opções, desativá-la, removê-la ou reinstalá-la.
+- A janela Escrever e-mail ganhou uma faixa de comandos, campos alinhados e uma barra de formatação no padrão do Editor. Pessoas, Agenda, Tarefas, Conversa e Ajustes seguem o mesmo tema. A abertura aguarda a interface personalizada ficar pronta. Os ajustes têm navegação lateral, busca e seções em cartões.
+- No PDF, o contorno da seleção fecha durante o arraste e as identificações das áreas podem ser reposicionadas. No DWG, os painéis de seleção, camadas, cotas e assistente usam o mesmo padrão das demais barras laterais.
+- No visualizador 3D, o terreno acompanha o perfil das ruas e da BR-262. A malha mais detalhada junto às vias reduz os trechos de asfalto encobertos e preserva a passagem da água nas pontes.
+- Nos sistemas integrados, o login automático aguarda a confirmação de segurança e o botão de entrada ficar disponível antes de enviar o formulário.
+
+## 6.8.0
+
+- PDF ganhou uma página própria. Abra uma prancha ou um arquivo de Processos, selecione uma região e faça a pergunta pela faixa ou pelo campo de texto. A resposta fica na lateral com as evidências, sem gerar relatório nem alterar o arquivo.
+- A página inclui medições por escala, calculadoras, gabaritos, comparação entre duas pranchas, favoritos e histórico.
+- Ajustes › Modelos da análise permite escolher modelo e esforço separadamente para CAD e PDF em Codex, Claude e Antigravity. O CAD deixou de usar IA local.
+- O acompanhamento identifica Codex, Claude e Antigravity. O painel calcula o avanço a partir dos registros da análise e indica quando a previsão de tempo cobre só a fase em curso. O consumo respeita os dados disponíveis em cada provedor.
+- A troca de módulos, as abas da faixa e os painéis ganharam transições que respeitam a configuração de movimento do Windows. A busca na prancha fica separada da conversa.
+- O Thunderbird mantém mensagens ambíguas nas pastas locais e evita registrar o assunto. A retomada da análise reabre a conferência quando a base normativa muda.
+- A pesquisa descarta resultados de pastas antigas. Corrigimos atalhos, menus compactos e a navegação do relatório com dados cadastrais.
+- Corrigimos campos do Word divididos pela formatação, a consolidação de áreas no cadastro e duplicidades de calçadas no SQLink.
+- A vista 3D acompanha o traçado 2D da BR-262. Inclui trevos estimados pelas ortofotos, calçadas ilustrativas pela largura média do SQLink, revisão dos contornos e texturas e alturas complementares do GlobalBuildingAtlas (Zhu et al., TUM, CC BY-NC 4.0).
+- A busca de inscrição no QGIS usa um índice. O destaque dos prédios segue o vínculo com o lote da ficha.
+- O relatório de imóveis respeita a rua atualizada no BCI e oculta documentos anexados ao nome. Acompanhamento preserva datas em planilhas com calendário de 1904.
+- A análise pelo Codex preserva o manifesto do plugin na cópia da execução.
+
+## 6.7.1
+
+- CAD: desfazer até o ponto em que o desenho foi aberto ou gravado apaga o aviso "Alterações não gravadas".
+- Despachos: saíram as medidas da prévia antiga em folhas, substituída pelo editor do despacho na 6.6; os testes passam a conferir o editor atual e os modelos de despacho regravados no kit em 09/12.
+
+## 6.7.0
+
+- CAD: a faixa de opções do app passa a ser a única barra do módulo, em seis abas (Página Inicial, Desenhar, Editar, Exibir, Conferências e IA), com o nome do desenho no cabeçalho; a página do desenho segue as cores e o tema claro ou escuro do app.
+- CAD › Editar: desfazer e refazer (Ctrl+Z/Ctrl+Y), excluir (Delete), copiar e girar a seleção, mover clicando ou arrastando, encaixe em extremidade, ponto médio, interseção e centro, e modo Ortogonal (F8).
+- CAD › Exibir: camadas (ligar e desligar), medir distância e área sem criar entidades, propriedades da seleção e exportação da vista ou do layout em PNG e PDF, com cópia da imagem para o relatório.
+- CAD › IA: Conferir prancha inteira, Reconhecer lote, divisas e construção, Ler carimbo e quadro de áreas e Conferir com a zona do imóvel. Os números saem do cálculo; a IA associa o que é ambíguo e redige, sempre a pedido e cancelável.
+- CAD › IA, assistente: Perguntar ao desenho (com medidas calculadas pelo app e as entidades citadas clicáveis), Comando por frase com prévia tracejada, Aplicar e Desfazer plano, Resumo das revisões por região e envio do apontamento revisado ao relatório (item com figura) ou ao despacho.
+- CAD: a consulta ao ChatGPT Terra não trava mais o desenho e pode ser cancelada; a cópia de um DXF continua DXF.
+- Novo módulo WhatsApp na barra lateral: o WhatsApp Web dentro do app, com login que permanece entre as sessões e extensões do Chrome (adicionar uma pasta, importar do Chrome ou do Edge, ligar, desligar e remover).
+- E-mail: a interface do Editor no Thunderbird é conferida e refeita a cada abertura, e o Editor só reaproveita o Thunderbird que ele mesmo abriu. Isso corrige os computadores em que o e-mail aparecia como o Thunderbird padrão, com a barra dele e a caixa de entrada vazia. Novo e-mail, Pesquisar e Atualizar ficam só na faixa.
+- Acompanhamento: "Detectar local e autor" e "Editar processo" gravam a inscrição imobiliária mesmo com outro título ao lado da tabela da planilha; o app reconhece a coluna existente ou cria a nova na primeira coluna livre, ampliando a tabela do Excel.
+
+## 6.6.0
+
+- As treze conferências do CAD ficam acima do desenho, cada uma com seu botão e sua dica de uso.
+- Novo desenho e Fechar desenho acompanham Abrir e Salvar cópia. A barra de desenho permite traçar linhas, polilinhas, polígonos, cotas e textos.
+- O ChatGPT Terra confere a seleção pela conta configurada no Editor e devolve um resultado curto.
+
+## 6.5.0
+
+- Novo módulo CAD para abrir desenhos, selecionar entidades sobre uma grade preta, editar textos e cotas, mover linhas e polilinhas e salvar uma cópia DWG.
+- A faixa oferece treze conferências de projeto, com seleção no desenho, localização dos apontamentos e comparação com revisões e com o lote do QGIS.
+- A IA local do Ollama pode interpretar a seleção e redigir observações para revisão pelo analista.
+
+## 6.4.1
+
+- O mapa 2D ganhou os botões Colorir zonas e Colorir bairros. Cada nome recebe uma cor e outro clique desliga o preenchimento.
+- O visor dá prioridade aos nomes da camada Bairros do QGIS e elimina os rótulos duplicados do cadastro.
+
+## 6.4.0
+
+- Novo relatório ganhou o botão Analisar com o Antigravity: a análise roda pelo plugin analise-antigravity do kit, no Antigravity CLI (agy) com a conta Google, sem chave de API.
+- Os modelos seguem o nível do Sonnet: Gemini 4 Carbon nos grupos (no lugar do Sonnet) e Gemini 4 Hydrogen na auditoria final e nas vistas (no lugar do Opus), com o mesmo esforço de cada etapa. Cada agente roda numa sessão própria do Antigravity, e o modelo de cada um é confirmado pelo registro dessa sessão.
+- Ajustes › Modelos da análise: o seletor de plugin ganhou Antigravity, com as pré-definições Carbon, Hydrogen e Neon.
+
+## 6.3.0
+
+- Folha do despacho: os ícones da faixa passaram a ter todos o mesmo traço.
+- Autocorreção ao digitar (Revisão › Autocorreção): acentos de palavras comuns, maiúscula no começo da frase, 1o → 1º, m2 → m². Backspace logo depois desfaz a troca.
+- Botão direito sobre uma palavra sublinhada pelo corretor mostra as sugestões de ortografia no alto do menu.
+- Revisar texto (F7): lista espaços sobrando, palavras repetidas, pontuação repetida, parênteses sem par e campos por preencher; clicar leva ao trecho, e os espaços podem ser corrigidos de uma vez.
+- Inserir › Número por extenso: escreve o número selecionado, ou o que está antes do cursor, por extenso entre parênteses.
+- Atalhos do teclado em Revisão › Atalhos (F1).
+
+## 6.2.5
+
+- Novo despacho: os botões Gerar e conferir e Cancelar foram para o pé do painel lateral; a faixa do rodapé some na edição e a barra de zoom da folha fica no fim da janela.
+- A barra de rolagem da folha passou para a esquerda, longe do painel lateral.
+- A faixa de ferramentas ganhou folga lateral maior que a sombra, que não é mais cortada à direita.
+
+## 6.2.4
+
+- Novo despacho: a página inteira passou a ser uma superfície só, da mesma cor do fundo da folha; a faixa, a folha e o painel lateral flutuam nela, sem emenda entre a folha e o painel. O componente da folha não deixa ver o Mica da janela, por isso o fundo é uma cor lisa.
+- O painel lateral do Novo despacho voltou à elevação padrão dos cartões e ganhou folga à esquerda: a sombra alta era cortada na divisa com a folha e aparecia como uma linha.
+- Novo despacho: a lista do que falta preencher saiu do rodapé e virou um cartão no painel lateral; o rodapé fica só com os botões.
+
+## 6.2.1
+
+- Relatórios › Arquivo ganhou Descartar rascunho: depois de confirmar, fecha o relatório sem gravar as alterações feitas desde a última gravação e sem guardar a recuperação. Fica desabilitado quando não há nada por gravar.
+- O aviso de análise que ficou pela metade ganhou o botão Descartar, ao lado de Retomar análise.
+- A folha do despacho deixou de ter fundo próprio: a página mostra o fundo da janela, e a folha branca flutua com sombra. No Novo despacho a moldura da página some, para não sobrar borda solta atrás da folha.
+
+## 6.2.0
+
+- Botão direito na folha do despacho abre um menu com os comandos do trecho: recortar, copiar, colar, preencher o campo, nova exigência, mover, ocultar ou excluir a exigência, ocultar o campo do cabeçalho ou o parágrafo, restaurar o texto original e, nas tabelas, inserir e excluir linhas e colunas.
+- Excluir exigência tira a exigência do despacho. A que veio do relatório não volta quando o despacho é reaberto; o Desfazer a traz de volta.
+- Descartar rascunho (aba Despacho da folha e menu do botão direito) apaga, depois de confirmar, tudo o que foi editado e o rascunho guardado; o despacho volta ao que vem do relatório ou do modelo.
+- A faixa da folha e o painel Novo despacho passaram a flutuar sobre a janela, com cantos arredondados e sombra, como a barra de botões.
+- Abas, botões e menus da folha ganharam animações curtas; elas ficam desligadas quando o Windows está com as animações desativadas.
+
+## 6.1.27
+
+- A folha do despacho passou a se comportar como um editor de texto. O texto corre de uma folha para a outra linha a linha e volta sozinho quando é apagado; a data e a assinatura continuam juntas.
+- As setas, Tab, Ctrl+Home e Ctrl+End levam o cursor de um campo ao outro, como num texto só. Clicar na margem ou ao lado de uma linha põe o cursor no campo mais próximo.
+- A faixa ganhou abas (Página Inicial, Inserir, Despacho, Revisão, Exibir e Tabela). Novos comandos: colar com formatação ou somente o texto, pincel de formatação, aumentar e diminuir a fonte, mais fontes e cores, maiúsculas e minúsculas, símbolos, data, tabelas com escolha de linhas e colunas e edição de linhas e colunas, localizar e substituir, contagem de palavras, zoom, painel de navegação, marcas de parágrafo e ir ao próximo campo a preencher (F8).
+- A barra de status mostra a página, as palavras, os campos a preencher e o zoom. O Desfazer volta a digitação por trechos, e não letra por letra.
+
+## 6.1.26
+
+- Os cinco despachos distinguem os campos de preenchimento dos trechos de redação na folha. A descrição de materiais, o encaminhamento e o texto de uso geral aceitam parágrafos e listas. Os formulários identificam os campos pendentes como os demais despachos e mantêm a data junto da assinatura na folha.
+
+## 6.1.25
+
+- Enter no texto de uma exigência insere a próxima logo abaixo, no mesmo grupo, e posiciona o cursor nela. Shift+Enter quebra a linha dentro da exigência atual.
+
+## 6.1.24
+
+- O controle Incluir age sobre a linha selecionada do cabeçalho, tanto na folha quanto no documento emitido. A faixa reúne comandos por tarefa e usa ícones vetoriais Microsoft Fluent.
+
+## 6.1.23
+
+- Clique no marcador da primeira exigência para escrever diretamente na folha. Exigências adicionadas pela faixa também recebem o cursor no próprio texto.
+
+## 6.1.22
+
+- A folha reúne formatação, propriedades do trecho, comandos do despacho e IA em uma única faixa. Clicar em um marcador vermelho abre uma caixa para preencher apenas o valor.
+
+## 6.1.21
+
+- A edição na folha ganhou uma faixa por abas. Página Inicial reúne fonte, cores, parágrafo e tabelas. Trecho controla a exibição e a ordem das exigências. Assistente IA permite ajustar o trecho selecionado ou o despacho inteiro.
+
+## 6.1.20
+
+- Na folha do despacho, clique em uma palavra para posicionar o cursor. A digitação atualiza o rascunho e desloca os parágrafos seguintes, inclusive a assinatura.
+- A faixa de formatação fica visível durante a edição e inclui fonte, tamanho, subscrito, sobrescrito, cor do texto, marca-texto, maiúsculas e minúsculas, listas, alinhamento e tabelas.
+
+## 6.1.19
+
+- O despacho continua a ser preenchido automaticamente. Clique no texto para editá-lo na folha. A faixa de ferramentas reúne formatação, IA e controles do grupo selecionado.
+
+## 6.1.18
+
+- A reescrita com IA considera os campos da mesma janela. As orientações do relatório usam linguagem simples e pedem ações no infinitivo.
+- Na janela do mapa, o pedido usa a versão selecionada. O Editor mostra a prévia gerada no QGIS ou explica por que o ajuste não foi aplicado.
+- Nos despachos, a IA pode editar os campos do tipo de documento aberto. Na retomada de uma análise, o Editor considera a instrução atual do processo.
+- A reauditoria recebe a linha selecionada e suas informações atuais. No grupo do relatório, Enter envia a instrução para a IA.
+- Os botões de validar e reescrever acompanham a caixa quando o título ocupa mais de uma linha.
+- Nos novos relatórios, o mapa do imóvel vem da base municipal do QGIS. O relatório territorial anexado serve de fonte para identificar e conferir o imóvel.
+
+## 6.1.17
+
+- O aviso de conferência fica no topo da janela do item, mesmo ao rolar o texto. A lista lateral e o cabeçalho do item deixam de repetir o aviso.
+
+## 6.1.16
+
+- O selo digital aparece uma vez nos despachos, na leitura e na impressão do PDF.
+- Os avisos ligados a um item ficam no balão amarelo da sua janela. O modelo embutido no Editor também orienta a usar frases curtas e verbos no infinitivo.
+
+## 6.1.15
+
+- O PDF do despacho mostra o nome uma vez quando o profissional e o titular da assinatura digital são a mesma pessoa.
+- A conferência interna fica no aviso amarelo do item. As orientações do modelo de análise pedem frases curtas e providências no infinitivo.
+
+## 6.1.14
+
+- A barra lateral ficou mais estreita, com botões de cantos arredondados, rótulos menores e glifos finos nos módulos e nos cabeçalhos. Os botões se ajustam à altura da janela. Acompanhamento aparece logo abaixo de Processos, e Consulta de alvarás passa a se chamar Alvarás.
+
+## 6.1.13
+
+- As observações do projeto aprovado aparecem em linhas consecutivas na prévia e no PDF.
+
+## 6.1.12
+
+- As etiquetas de itens excluídos na margem do relatório mantêm o espaçamento ao reduzir ou ampliar o zoom e ao ajustar a página à janela.
+
+## 6.1.11
+
+- Ao salvar anexos pelo Correio, a lista mostra o nome do processo. É possível criar o processo ou uma subpasta diretamente na janela de destino.
+- A leitura de planilhas de acompanhamento reconhece fórmulas compartilhadas e evita importar valores da aba errada.
+- A leitura do histórico de IA preserva caracteres recebidos em partes. O catálogo de modelos aproveita as entradas válidas mesmo quando outra entrada está danificada.
+- A conferência de impressão preserva páginas que contêm anotações. A emissão procura o próximo certificado institucional configurado se o primeiro arquivo estiver ilegível.
+- Os plugins de análise localizam palavras divididas entre linhas do PDF durante a consulta à legislação.
+
+## 6.1.10
+
+- O visor 3D do QGIS destaca a edificação selecionada ao clicar no telhado ou ao abrir a cena com a edificação já selecionada. A troca de seleção remove o destaque anterior.
+- A geração do despacho permite aplicar as edições pendentes da janela flutuante. Alternar modelos recupera o rascunho de cada um.
+- Os plugins de análise descartam os itens superados quando uma prancha é substituída. A conferência das medidas e dos arquivos do comparativo também foi corrigida.
+- O Correio respeita a etiqueta atribuída explicitamente à mensagem IMAP. Ao fechar o Editor com uma composição aberta, o Thunderbird permite salvar o rascunho.
+
+## 6.1.9
+
+- O Correio mantém a barra visível quando há duas ou mais abas abertas, inclusive na tela de ajustes.
+
+## 6.1.8
+
+- Na aprovação de pranchas, o Editor usa o certificado institucional quando o analista não tem um certificado pessoal configurado. O PDF aceita coassinatura e leva o rodapé institucional de 9 mm em todas as páginas.
+
+## 6.1.7
+
+- Janelas de edição de relatórios e despachos preservam o texto durante a atualização dos controles. A sugestão da IA pode ser aplicada e desfeita, e a digitação feita enquanto ela responde tem preferência.
+- A exportação recupera o PDF anterior se o recibo estiver bloqueado. Uma lista de exigências incompleta devolvida pela IA é recusada antes de alterar o despacho.
+- Correio preserva a pasta IMAP configurada quando está offline e evita transferir mensagens para a conta errada. Acompanhamento informa quando duas linhas têm o mesmo número e não é possível identificar a linha movida.
+- Ajustes na consulta de imóveis, criação de pastas de processos e recuperação do catálogo de legislação. A atualização pelo instalador aguarda o fechamento do Editor para preservar o trabalho aberto.
+- O monitor acompanha atualizações de telemetria com a mesma data e tamanho. A revisão pela IA considera a sessão e a alteração de justificativa de cada relatório.
+
+## 6.1.6
+
+- Atualizar tudo: correção na abertura da janela de progresso do kit pelo botão nos Ajustes.
+
+## 6.1.5
+
+- O botão Atualizar tudo abre a janela de progresso do instalador do kit PMVNI.
+
+## 6.1.4
+
+- Pranchas aprovadas: o Editor emite diretamente a via para coassinatura com o visto do analista.
+
+## 6.1.3
+
+- Pranchas aprovadas: a opção Para coassinatura gera o PDF com o visto do analista e permite assinaturas posteriores. A opção de certificação institucional emite a via fechada.
+
+## 6.1.2
+
+- Despacho de correção a partir do relatório: a IA trata o despacho como apenas um resumo do relatório. Cada exigência sai curta e objetiva (o problema e a correção, em uma frase, sem justificativas), e o fundamento traz só a norma e o dispositivo (ex.: "Lei Municipal nº 1.234/2011, art. 45"), sem transcrever nem explicar o texto da lei.
+
+## 6.1.1
+
+- Imóveis, ficha do lote no Visualizador QGIS: o nome do contribuinte vem sempre do BCI (Ficha do Contribuinte do GPI) quando ele existe, mesmo divergente do QGIS. A leitura do GPI passou a achar o nome também fora do trecho da ficha e em campos só de leitura (texto ao lado do rótulo); quando ainda assim não acha, grava o cabeçalho visto em logs\gpi-sem-nome.log para ajuste.
+- Kit (instalador 2026-12-07): a atualização aberta por uma pessoa (Explorer ou botão do Editor) mostra a janela do instalador, com as 8 etapas, a barra de andamento, os detalhes e o resultado, no lugar do console. A tarefa agendada continua sem janela; `--sem-janela` mantém o console.
+
+## 6.1.0
+
+- Relatório de análise: o DIAGRAMA DOS ÍNDICES (chamadas, vista de implantação e volumetria) saiu do relatório, do modelo rev. 18 do Editor, da prévia, do PDF e das janelas flutuantes. Os relatórios antigos (.rpmvni) continuam abrindo: as linhas, acréscimos e edições do diagrama gravados neles são ignorados sem erro, e o restante da revisão é reproduzido como antes. A reauditoria refaz só a auditoria (não há mais "refazer as vistas").
+- Despachos a partir do relatório (inclusive a correção automática): a IA passa a reescrever as exigências de forma resumida, em texto institucional curto, agrupadas por assunto (titularidade e documentação, implantação e afastamentos, índices, iluminação e ventilação, acessibilidade, instalações…), cada uma com o problema, a correção e só os fundamentos que vieram do relatório; os itens excluídos e os campos ocultos continuam de fora. Enquanto a IA responde, a tela mostra as exigências como estão no relatório, com "Cancelar o resumo"; se a IA não estiver disponível (sem programa, login vencido, erro, tempo excedido ou resposta inválida), ficam as exigências do relatório, com o motivo e o botão "Tentar o resumo de novo". Um Desfazer volta ao texto do relatório, e o rascunho guardado lembra que já foi resumido.
+- Despachos: toda exigência termina em ponto final, com ou sem fundamento. Na janela do grupo, o texto digitado não some mais ao concluir ou ao aplicar outra caixa, a janela não perde o foco nem o cursor a cada edição aplicada, e a troca da pasta da etapa mantém as exigências escritas à mão; um rascunho recuperado depois de a IA trocar as exigências não duplica itens.
+- Relatório cadastral de imóveis: o BCI prevalece sobre o QGIS em todo o relatório (capa, mapa, ficha-resumo e quadros usam contribuinte, endereço, bairro, situação, utilização, ocupação, áreas e testada da Ficha do Contribuinte; o QGIS só preenche o que o BCI não tem). Cada dado aparece uma vez: a ficha traz o consolidado; as áreas da unidade e construída e a projeção ficam só no quadro EDIFICAÇÕES EXISTENTES (uma linha por inscrição, blocos da mesma inscrição somados, totais e a comparação área construída × projeção), e os quadros do BCI e do QGIS não repetem o que já está acima. A projeção das edificações passou a ser uma conta só (recorte pelo lote), igual na capa, na ficha, no mapa e no quadro. O relatório só é gerado com o BCI completamente lido; se a ficha veio incompleta, o Editor avisa o motivo em vez de emitir o relatório.
+- Relatório cadastral, SQLink: só o trecho da via e a calçada em que o imóvel faz frente (o de maior extensão de testada), com o ID do trecho; os demais IDs ficam em "Outros trechos da via"; placas e pontos de ônibus numa tabela só; o nome da via só é usado quando a testada não achou nada, respeitando os 40 m.
+- Relatório de análise, janelas flutuantes: o ✓ só dá a edição por validada quando ela de fato entrou no relatório; se a fila estava ocupada ou algo falhou sem aviso, o texto fica na caixa, marcado como não validado, e um aviso diz o motivo (antes a digitação sumia). Edições não validadas de um grupo que saiu da janela por Desfazer, Refazer ou troca de seleção ficam guardadas e voltam quando ele é selecionado de novo. A instrução para a IA também conta como edição pendente. A janela abre rolada no topo, com o foco no primeiro campo, e fica onde estava depois de um ✓.
+- Relatório de análise, "Dados do imóvel": na capa, a identificação segue a ordem processo, requerente, protocolo e depois tipo e data. Na Localização, a nova seção "Dados do imóvel" traz cada valor da ficha (inscrição, zona, áreas…) numa caixa editável que grava e aparece na prévia, agrupada por identificação, zoneamento e áreas; a conclusão da localização fica no fim.
+
 ## 6.0.16
 
 - Kit (plugins de análise 1.0.13 e 1.1.16, 07/12/2026): análise dirigida por ocorrências frequentes. Cada grupo recebe no contexto as conferências que o setor mais exige nos despachos de correção (titularidade, ART, cotas, níveis, afastamentos, permeabilidade, índices, calçada, escadas, iluminação, vagas, instalações, existente) e as resolve primeiro, com veredito ou com o dado exato que falta; o restante da seção recebe conferência leve e as lacunas genéricas viram um único item. O grupo 5 transcreve as pranchas uma vez para os demais grupos lerem, com teto de recortes por grupo, e a matriz grava evidências em lote. Os itens prioritários abrem as pendências do relatório e o auditor reabre o original em todos eles. Modelos e esforço por grupo não mudam; o Editor não muda.

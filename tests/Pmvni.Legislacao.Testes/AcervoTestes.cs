@@ -18,6 +18,182 @@ public sealed class AcervoTestes : IDisposable
     string Catalogo => Path.Combine(c.Dados, "catalogo.json");
     string Bak => Path.Combine(c.Dados, "catalogo.json.bak");
 
+    // Para testar a publicação, gere conteúdo independente dos PDFs do roteiro que o kit recusa.
+    Anexo AnexarNorma(string nome = "norma-local.pdf", Anexo? substituir = null)
+    {
+        var caminho = c.Original(nome);
+        var texto = substituir is null ? "Art. 1º Texto da norma." : "Art. 1º Texto atualizado.";
+        File.WriteAllBytes(caminho, PdfLegislacaoFicticio.Gerar([[texto]]));
+        var entrada = c.Acervo.Preparar(caminho, substituir?.Id);
+        var extracao = new ResultadoExtracao([texto]);
+        return substituir is null ? c.Acervo.Confirmar(entrada, extracao) :
+            c.Acervo.ConfirmarSubstituicao(substituir.Id, entrada, extracao);
+    }
+
+    [Fact]
+    public void limpa_so_pdfs_conhecidos_do_roteiro_e_preserva_norma_de_mesmo_nome()
+    {
+        var original = Cenario.Marca.De(c.Original(Cenario.Lei2));
+        var lei = c.Anexar(Cenario.Lei2);
+        c.Acervo.Renomear(lei.Id, "Outro título");
+        var nt = c.Anexar(Cenario.Nt);
+        var federal = c.Anexar(Cenario.Federal);
+        var digitalizada = c.Anexar(Cenario.Digitalizada);
+        var anterior = c.Anexar(Cenario.Lei);
+        var manter = AnexarNorma(Path.GetFileName(Cenario.Federal));
+        Assert.Equal(federal.Titulo, manter.Titulo);
+        var recibo = Path.Combine(c.Dados, "indices-kit", lei.Id + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(recibo)!);
+        File.WriteAllText(recibo, "{}");
+        c.Acervo.GravarFiguras(lei.Id, []);
+
+        Assert.Equal(5, c.Acervo.RemoverExemplosDeTeste());
+        var reaberto = c.Novo();
+        Assert.Equal(manter.Id, Assert.Single(reaberto.Listar()).Id);
+        Assert.Equal(manter.Sha256, Sha(reaberto.CaminhoPdf(manter.Id)!));
+        Assert.Equal(EstadoAnexo.Pronto, reaberto.Estado(manter.Id));
+        Assert.Equal(original, Cenario.Marca.De(c.Original(Cenario.Lei2)));
+        Assert.False(File.Exists(recibo));
+        foreach (var ex in new[] { lei, nt, federal, digitalizada, anterior })
+            Assert.Empty(Directory.GetFiles(c.Dados, ex.Sha256 + ".*"));
+        Assert.Equal(0, reaberto.RemoverExemplosDeTeste());
+    }
+
+    [Fact]
+    public void preserva_copia_divergente_e_catalogo_de_versao_futura()
+    {
+        var exemplo = c.Anexar(Cenario.Lei);
+        var copia = c.Acervo.CaminhoPdf(exemplo.Id)!;
+        File.WriteAllBytes(copia, PdfLegislacaoFicticio.Gerar([["Texto de outro arquivo."]]));
+        var sha = Sha(copia);
+        Assert.Equal(0, c.Acervo.RemoverExemplosDeTeste());
+        Assert.Equal(sha, Sha(copia));
+        Assert.Equal(exemplo.Id, Assert.Single(c.Acervo.Listar()).Id);
+        File.Copy(c.Original(Cenario.Lei), copia, true);
+        var no = JsonNode.Parse(File.ReadAllText(Catalogo))!;
+        no["versao_catalogo"] = AcervoLegislacao.VersaoCatalogo + 1;
+        File.WriteAllText(Catalogo, no.ToJsonString());
+        var antes = Sha(Catalogo);
+        Assert.Equal(0, c.Acervo.RemoverExemplosDeTeste());
+        Assert.Equal(antes, Sha(Catalogo));
+        Assert.Equal(exemplo.Sha256, Sha(copia));
+    }
+
+    [Fact]
+    public void falha_na_limpeza_preserva_catalogo_e_copias_sem_marcas_de_exclusao()
+    {
+        var lei = c.Anexar(Cenario.Lei2);
+        var outra = c.Anexar(Cenario.Nt);
+        var antes = Sha(Catalogo);
+        c.Acervo.AntesDeTrocarCatalogo = () => throw new IOException("falha simulada");
+        Assert.Throws<IOException>(() => c.Acervo.RemoverExemplosDeTeste());
+        Assert.Equal(antes, Sha(Catalogo));
+        Assert.Empty(Directory.GetFiles(c.Dados, "*.excluir"));
+        Assert.Equal(EstadoAnexo.Pronto, c.Acervo.Estado(lei.Id));
+        Assert.Equal(EstadoAnexo.Pronto, c.Acervo.Estado(outra.Id));
+    }
+
+    [Fact]
+    public void exemplos_do_roteiro_nao_sao_publicados_no_kit_nem_quando_renomeados()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        foreach (var caminho in new[] { Cenario.Lei, Cenario.Lei2, Cenario.Nt, Cenario.Federal, Cenario.Digitalizada })
+        {
+            var anexo = c.Anexar(caminho);
+            NormaDoKit.Sincronizar(kit, c.Acervo, c.Acervo.Renomear(anexo.Id, "Norma municipal"));
+        }
+        Assert.Equal("""{"arquivos":[]}""", File.ReadAllText(inventario));
+        Assert.False(Directory.Exists(Path.Combine(kit, "03 - LEGISLACAO")));
+        Assert.False(Directory.Exists(Path.Combine(c.Dados, "indices-kit")));
+    }
+
+    [Fact]
+    public void recibo_antigo_com_tamanho_e_data_corretos_nao_conserva_topicos_incompletos()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var caminho = c.Original("lei-alteradora.pdf");
+        const string texto = "Art. 1º Nova redação:\n“Art. 34 - Disposição.”";
+        File.WriteAllBytes(caminho, PdfLegislacaoFicticio.Gerar([["Art. 1º Nova redação:", "“Art. 34 - Disposição.”"]]));
+        var lei = c.Acervo.Confirmar(c.Acervo.Preparar(caminho), new ResultadoExtracao([texto]));
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var pdf = Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single();
+        var indice = Path.ChangeExtension(pdf, ".json");
+        var recibo = Path.Combine(c.Dados, "indices-kit", lei.Id + ".json");
+        var completo = JsonNode.Parse(File.ReadAllText(indice))!;
+        Assert.Equal(2, completo["dispositivos"]!.AsArray().Count);
+        var anterior = completo.DeepClone();
+        anterior["dispositivos"]!.AsArray().RemoveAt(1);
+        File.WriteAllText(indice, anterior.ToJsonString());
+        var r = JsonNode.Parse(File.ReadAllText(recibo))!.AsObject();
+        r.Remove("versao_dispositivos");
+        r["bytes"] = new FileInfo(indice).Length;
+        r["gravado"] = File.GetLastWriteTimeUtc(indice).Ticks;
+        File.WriteAllText(recibo, r.ToJsonString());
+
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.True(JsonNode.DeepEquals(completo, JsonNode.Parse(File.ReadAllText(indice))));
+        Assert.Equal(lei.Sha256, Sha(pdf));
+        var corrigido = JsonNode.Parse(File.ReadAllText(recibo))!;
+        Assert.Equal(2, corrigido["esquema"]!.GetValue<int>()); // continua legível por versões anteriores
+        Assert.NotNull(corrigido["versao_dispositivos"]);
+        Assert.Equal(new FileInfo(indice).Length, corrigido["bytes"]!.GetValue<long>());
+        Assert.Equal(File.GetLastWriteTimeUtc(indice).Ticks, corrigido["gravado"]!.GetValue<long>());
+        var marca = File.GetLastWriteTimeUtc(indice);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Equal(marca, File.GetLastWriteTimeUtc(indice));
+    }
+
+    [Fact]
+    public void atualizar_recibo_antigo_nao_regrava_norma_com_topicos_corretos()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var lei = AnexarNorma();
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var indice = Path.ChangeExtension(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single(), ".json");
+        var recibo = Path.Combine(c.Dados, "indices-kit", lei.Id + ".json");
+        var r = JsonNode.Parse(File.ReadAllText(recibo))!.AsObject();
+        r.Remove("versao_dispositivos");
+        File.WriteAllText(recibo, r.ToJsonString());
+        var marca = (File.GetLastWriteTimeUtc(indice), File.GetLastWriteTimeUtc(inventario));
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Equal(marca, (File.GetLastWriteTimeUtc(indice), File.GetLastWriteTimeUtc(inventario)));
+        Assert.NotNull(JsonNode.Parse(File.ReadAllText(recibo))!["versao_dispositivos"]);
+    }
+
+    [Fact]
+    public void IndiceDoKitToleraLeitorTemporarioDuranteSubstituicao()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var lei = AnexarNorma();
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var pdf = Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single();
+        var indice = Path.ChangeExtension(pdf, ".json");
+        File.WriteAllText(indice, "{}");
+        using var leitor = File.OpenRead(indice);
+        var liberar = new Thread(() =>
+        {
+            Thread.Sleep(200);
+            leitor.Dispose();
+        });
+        liberar.Start();
+        try { NormaDoKit.Sincronizar(kit, c.Acervo, lei); }
+        finally { liberar.Join(); }
+        Assert.Equal(lei.Sha256, JsonNode.Parse(File.ReadAllText(indice))!["sha256"]?.ToString());
+        Assert.Empty(Directory.GetFiles(kit, "*.tmp", SearchOption.AllDirectories));
+    }
+
     [Fact]
     public void IndiceDoKitAcompanhaInclusaoSubstituicaoERecuperacao()
     {
@@ -25,7 +201,7 @@ public sealed class AcervoTestes : IDisposable
         var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
         Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
         File.WriteAllText(inventario, """{"arquivos":[]}""");
-        var lei = c.Anexar(Cenario.Lei);
+        var lei = AnexarNorma();
         void Conferir(Anexo a)
         {
             NormaDoKit.Sincronizar(kit, c.Acervo, a);
@@ -33,19 +209,86 @@ public sealed class AcervoTestes : IDisposable
             var indice = JsonNode.Parse(File.ReadAllText(Path.ChangeExtension(pdf, ".json")))!;
             Assert.Equal(a.Sha256, Sha(pdf));
             Assert.Equal(a.Sha256, indice["sha256"]?.ToString());
+            Assert.Equal(a.Titulo, indice["titulo"]?.ToString());
             Assert.Equal(a.Paginas, indice["paginas"]!.AsArray().Count);
             // O consultar-norma.mjs exige "arquivo" = nome do JSON com .pdf; o inventário ganha o gerado_em da publicação.
             Assert.Equal(Path.GetFileName(pdf), indice["arquivo"]?.ToString());
             var inv = JsonNode.Parse(File.ReadAllText(inventario))!;
             Assert.Equal(2, inv["arquivos"]!.AsArray().Count);
+            Assert.Equal(a.Titulo, inv["arquivos"]!.AsArray().Single(x => x!["tipo"]?.ToString() == "pdf")!["o_que_e"]?.ToString());
             Assert.True(DateTime.TryParse(inv["gerado_em"]?.ToString(), out var gerado) && (DateTime.Now - gerado).TotalMinutes < 5);
         }
         Conferir(lei);
-        var entrada = c.Acervo.Preparar(c.Original(Cenario.Lei2), lei.Id);
-        var nova = c.Acervo.ConfirmarSubstituicao(lei.Id, entrada, c.Extrair(entrada.Caminho));
+        var renomeada = c.Acervo.Renomear(lei.Id, "Título atualizado");
+        Assert.Equal("Título atualizado", renomeada.Titulo);
+        Conferir(renomeada);
+        File.Delete(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single());
+        Conferir(Assert.Single(c.Acervo.Listar()));
+        var nova = AnexarNorma("norma-atualizada.pdf", lei);
         Conferir(nova);
         File.Delete(Path.ChangeExtension(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single(), ".json"));
         Conferir(nova);
+    }
+
+    [Theory]
+    [InlineData("NBR9050.pdf")]
+    [InlineData("ABNT_NBR_9050.pdf")]
+    [InlineData("ABNTNBR9050.pdf")]
+    [InlineData("norma_nbr9050_2020.pdf")]
+    [InlineData("ABNTNBRISO9001.pdf")]
+    public void siglas_de_normas_licenciadas_sem_espacos_geram_apenas_referencia(string nome)
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var lei = AnexarNorma(nome);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        Assert.Empty(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories));
+        var referencia = Assert.Single(Directory.GetFiles(kit, "referencia.json", SearchOption.AllDirectories));
+        var indice = JsonNode.Parse(File.ReadAllText(referencia))!;
+        Assert.Equal("referencia_licenciada", indice["modo"]?.ToString());
+        Assert.Equal(nome, indice["arquivo_original"]?.ToString());
+        Assert.False(indice["pdf_no_kit"]!.GetValue<bool>());
+        Assert.Empty(indice["paginas"]!.AsArray());
+        Assert.Empty(indice["dispositivos"]!.AsArray());
+    }
+
+    [Fact]
+    public void nao_recria_pdf_externo_nem_sobrescreve_arquivo_modificado()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        var lei = AnexarNorma();
+        var pdf = Path.Combine(kit, "03 - LEGISLACAO", "original.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
+        File.Copy(c.Original(lei.ArquivoOriginal), pdf);
+        File.WriteAllText(inventario, $$$"""{"arquivos":[{"tipo":"pdf","caminho":"03 - LEGISLACAO/original.pdf","sha256":"{{{lei.Sha256}}}"}]}""");
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        File.Delete(pdf);
+        Assert.Throws<FileNotFoundException>(() => NormaDoKit.Sincronizar(kit, c.Acervo, lei));
+        Assert.False(File.Exists(pdf));
+        File.Copy(c.Original(Cenario.Lei2), pdf);
+        File.Delete(Path.ChangeExtension(pdf, ".json"));
+        Assert.Throws<IOException>(() => NormaDoKit.Sincronizar(kit, c.Acervo, lei));
+        Assert.Equal(Sha(c.Original(Cenario.Lei2)), Sha(pdf));
+    }
+
+    [Fact]
+    public void restaurar_copia_do_kit_exige_sha_da_lei_local()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var lei = AnexarNorma();
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var pdf = Assert.Single(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories));
+        File.Delete(pdf);
+        File.Copy(c.Original(Cenario.Lei2), c.Acervo.CaminhoPdf(lei.Id)!, overwrite: true);
+        Assert.Throws<IOException>(() => NormaDoKit.Sincronizar(kit, c.Acervo, lei));
+        Assert.False(File.Exists(pdf));
     }
 
     [Fact]
@@ -342,14 +585,16 @@ public sealed class AcervoTestes : IDisposable
         Assert.Single(c.Acervo.Listar());
     }
 
-    [Fact]
-    public void catalogo_corrompido_usa_o_bak()
+    [Theory]
+    [InlineData("lixo { não é json")]
+    [InlineData("""{"versao_catalogo":1,"anexos":[],"anexos":[]}""")]
+    public void catalogo_corrompido_usa_o_bak(string conteudo)
     {
         var lei = c.Anexar(Cenario.Lei);
         var nt = c.Anexar(Cenario.Nt);
         c.Acervo.Renomear(lei.Id, "Título novo"); // o .bak guarda o catálogo anterior (com os dois anexos)
         var doBak = c.Novo();
-        File.WriteAllBytes(Catalogo, "lixo { não é json"u8.ToArray());
+        File.WriteAllText(Catalogo, conteudo);
         var esperado = JsonNode.Parse(File.ReadAllText(Bak))!["anexos"]!.AsArray().Select(n => n!["id"]!.GetValue<string>()).ToArray();
 
         var lista = doBak.Listar();
@@ -451,6 +696,52 @@ public sealed class AcervoTestes : IDisposable
         c.Acervo.Excluir(lei.Id);
         Assert.Empty(c.Acervo.Listar());
         Assert.False(File.Exists(Path.Combine(c.Dados, lei.Sha256 + ".texto.json.gz")));
+    }
+
+    [Fact]
+    public void substituir_restaura_copia_ausente_sem_trocar_versao_nem_duplicar()
+    {
+        var lei = c.Anexar(Cenario.Lei);
+        var original = c.Original(Cenario.Lei);
+        var catalogo = File.ReadAllBytes(Catalogo);
+        var copia = c.Acervo.CaminhoPdf(lei.Id)!;
+        File.Delete(copia);
+        File.Delete(Path.Combine(c.Dados, lei.Sha256 + ".texto.json.gz"));
+        Assert.Throws<AnexoRecusadoException>(() => c.Acervo.Preparar(original));
+
+        var outra = c.Novo();
+        var entrada = c.Acervo.Preparar(original, lei.Id);
+        var atrasada = outra.Preparar(original, lei.Id);
+        var resultado = c.Extrair(entrada.Caminho);
+        var restaurada = c.Acervo.ConfirmarSubstituicao(lei.Id, entrada, resultado);
+
+        Assert.Equal(lei.Id, restaurada.Id);
+        Assert.Equal(MensagensAnexo.Igual, Assert.Throws<AnexoRecusadoException>(() =>
+            outra.ConfirmarSubstituicao(lei.Id, atrasada, resultado)).Message);
+        Assert.Empty(Directory.GetFileSystemEntries(c.PastaEntrada));
+        Assert.Equal(catalogo, File.ReadAllBytes(Catalogo));
+        Assert.Equal(lei.Sha256, Sha(copia));
+        Assert.Equal(EstadoAnexo.Pronto, outra.Estado(lei.Id));
+    }
+
+    [Fact]
+    public void falha_no_indice_ao_restaurar_desfaz_somente_a_copia_nova()
+    {
+        var lei = c.Anexar(Cenario.Lei);
+        var copia = c.Acervo.CaminhoPdf(lei.Id)!;
+        var indice = Path.Combine(c.Dados, lei.Sha256 + ".texto.json.gz");
+        var antes = File.ReadAllBytes(indice);
+        File.Delete(copia);
+        Directory.CreateDirectory(indice + ".tmp"); // impede a gravação antes da troca atômica
+
+        var entrada = c.Acervo.Preparar(c.Original(Cenario.Lei), lei.Id);
+        var resultado = c.Extrair(entrada.Caminho);
+        var erro = Record.Exception(() => c.Acervo.ConfirmarSubstituicao(lei.Id, entrada, resultado));
+        Assert.True(erro is IOException or UnauthorizedAccessException, erro?.ToString());
+        Assert.Equal(EstadoAnexo.SemCopia, c.Novo().Estado(lei.Id));
+        Assert.Equal(antes, File.ReadAllBytes(indice));
+        Assert.False(File.Exists(copia));
+        Assert.False(File.Exists(entrada.Caminho));
     }
 
     [Fact]

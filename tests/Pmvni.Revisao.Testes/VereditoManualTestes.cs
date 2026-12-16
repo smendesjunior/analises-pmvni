@@ -74,6 +74,17 @@ public class VereditoManualTestes
     }
 
     [Fact]
+    public void veredito_desconhecido_nao_bloqueia_o_recalculo_da_linha()
+    {
+        var s = Indices();
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirVeredito(TO, (Veredito)99, "Motivo.")));
+        Assert.Empty(s.Pendentes);
+        Assert.False(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, TO, "projeto", "70%").Comando);
+        Assert.Equal("NAO_ATENDE", Sit(s, TO));
+    }
+
+    [Fact]
     public void editar_no_projeto_depois_do_manual_nao_muda_a_situacao()
     {
         var s = Indices();

@@ -216,13 +216,16 @@ export function larguraNoPlano(largura: Pick<Largura, 'pedida' | 'largos' | 'are
     if (folha === 0) folha = 1;
     registrar({ folha, ref, escala: (l.direita - largura.esquerda) / largura.area, larguraMm: mm(l.direita - largura.esquerda) });
   });
-  if (largura.largos.length === 0 && largura.pedida > 1) {
+  // A escala global pode revelar texto solto sem marcador, mesmo havendo outras caixas largas.
+  const excede = (escala: number) => escala > ENCOLHIMENTO_MAXIMO + 1e-9;
+  if ((avisos.size === 0 && largura.pedida > 1)
+    || (excede(largura.pedida) && ![...avisos.values()].some((a) => excede(a.escala)))) {
     registrar({ folha: 1, ref: null, escala: largura.pedida, larguraMm: mm(largura.pedida * largura.area) });
   }
   const avisosLargura = [...avisos.values()].sort((a, b) => a.folha - b.folha || b.escala - a.escala);
   const estouros: Estouro[] = [];
   for (const a of avisosLargura) {
-    if (a.escala > ENCOLHIMENTO_MAXIMO + 1e-9) {
+    if (excede(a.escala)) {
       const area = areas[a.folha - 1];
       estouros.push({ folha: a.folha, ref: a.ref, alturaMm: area ? mm(alturaConteudo(area)) : 0, larguraMm: a.larguraMm });
     }

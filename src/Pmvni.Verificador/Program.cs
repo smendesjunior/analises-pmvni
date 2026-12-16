@@ -80,9 +80,9 @@ internal static class Program
             return 1;
         }
 
-        foreach (var antigo in new[] { caminhoPacote, caminhoPacote + ".bak" }) if (File.Exists(antigo)) File.Delete(antigo);
-        if (Directory.Exists(pastaAssets)) Directory.Delete(pastaAssets, true);
-        Pacote.Gravar(caminhoPacote, conteudo, null);
+        // A pasta de saída pode conter arquivos do usuário. Os assets do pacote já têm nomes pelo hash.
+        var anterior = File.Exists(caminhoPacote) ? EstadoDisco.Ler(caminhoPacote) : null;
+        Pacote.Gravar(caminhoPacote, conteudo, anterior);
         var lido = Pacote.Ler(caminhoPacote).Conteudo;
         lido.ExtrairAssets(pastaAssets);
 

@@ -22,12 +22,16 @@ public sealed partial class PainelQuebra : Panel
         alturaMaxima = 0;
         foreach (var filho in Children)
         {
+            // O WinUI precisa medir também o filho recolhido para invalidar a linha quando
+            // ele voltar a aparecer, inclusive se for o único filho (pesquisa do e-mail).
             filho.Measure(new Size(disponivel.Width, double.PositiveInfinity));
+            if (filho.Visibility == Visibility.Collapsed) continue;
             alturaMaxima = Math.Max(alturaMaxima, filho.DesiredSize.Height);
         }
         double x = 0, y = 0, alturaLinha = 0, larguraMax = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             var d = filho.DesiredSize;
             if (x > 0 && x + d.Width > disponivel.Width + 0.5)
             {
@@ -49,6 +53,7 @@ public sealed partial class PainelQuebra : Panel
         double x = 0, y = 0, alturaLinha = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             var d = filho.DesiredSize;
             if (x > 0 && x + d.Width > final.Width + 0.5)
             {
@@ -70,6 +75,7 @@ public sealed partial class PainelQuebra : Panel
         double x = 0, altura = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             var d = filho.DesiredSize;
             if (x > 0 && x + d.Width > final.Width + 0.5)
             {

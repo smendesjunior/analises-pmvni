@@ -49,6 +49,32 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         finally { raiz.Delete(true); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task recibo_bloqueado_preserva_o_pdf_anterior(bool haviaPdf)
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-recibo-bloqueado-");
+        var pdf = Path.Combine(pasta.FullName, "relatorio.pdf");
+        var recibo = Exportador.CaminhoReciboDe(pdf);
+        try
+        {
+            if (haviaPdf) await File.WriteAllTextAsync(pdf, "PDF anterior");
+            await File.WriteAllTextAsync(recibo, "Recibo anterior");
+            using (File.Open(recibo, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var erro = await Record.ExceptionAsync(() =>
+                    Exportador.ExportarAnaliseAsync(CaminhoCorpus("curto"), pdf, impressaoNativa: true));
+                Assert.True(erro is IOException or UnauthorizedAccessException, erro?.ToString());
+            }
+            Assert.Equal("Recibo anterior", await File.ReadAllTextAsync(recibo));
+            Assert.Equal(haviaPdf, File.Exists(pdf));
+            if (haviaPdf) Assert.Equal("PDF anterior", await File.ReadAllTextAsync(pdf));
+            Assert.Equal(haviaPdf ? 2 : 1, pasta.GetFiles().Length);
+        }
+        finally { pasta.Delete(true); }
+    }
+
     [Fact]
     public void conferencia_identifica_as_duas_linhas_quando_to_e_tp_sao_trocadas()
     {
@@ -293,6 +319,46 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         finally { File.Delete(temp); File.Delete(pdf); File.Delete(recibo); }
     }
 
+    [Fact]
+    public void comparacao_de_folhas_considera_caminhos_e_alturas_das_figuras_por_valor()
+    {
+        var plano = new PlanoQuebras(1, [new PosicaoFluxo([0], null, null, false)], [], "abc", 1, []);
+        Assert.True(Exportador.MesmasFolhas(plano, plano with { Figuras = [] }));
+        var tela = plano with { Figuras = [new AjusteFigura([1, 2], 160)] };
+        static PlanoQuebras Ler(PlanoQuebras p) => PlanoQuebras.DeJson(JsonSerializer.SerializeToElement(p, Mensagens.Opcoes));
+        Assert.True(Exportador.MesmasFolhas(tela, Ler(tela)));
+        Assert.False(Exportador.MesmasFolhas(tela, plano));
+        Assert.False(Exportador.MesmasFolhas(tela, plano with { Figuras = [new AjusteFigura([1, 2], 161)] }));
+        Assert.False(Exportador.MesmasFolhas(tela, plano with { Figuras = [new AjusteFigura([1, 3], 160)] }));
+        foreach (var ajuste in new[] { new AjusteFigura([], 100), new AjusteFigura([1, -1], 100),
+            new AjusteFigura([1], 0), new AjusteFigura([1], -1), null! })
+            Assert.Throws<InvalidDataException>(() => Ler(plano with { Figuras = [ajuste] }));
+    }
+
+    [Fact]
+    public async Task divergencia_de_figura_avisa_no_editor_e_no_recibo_mas_recusa_na_exportacao_estrita()
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-aviso-figura-");
+        var pdf = Path.Combine(pasta.FullName, "relatorio.pdf");
+        try
+        {
+            var caminho = CaminhoCorpus("curto");
+            var preparado = new Preparado(await File.ReadAllBytesAsync(caminho), caminho, RenderCorpus("curto"), Cfg("curto"), [], []);
+            var plano = await PlanoDaTela(preparado.Render, preparado.Config);
+            var outro = plano with { Figuras = [new AjusteFigura([1, 2], 157)] };
+            var erro = await Assert.ThrowsAsync<ExportacaoDivergenteException>(() =>
+                Exportador.ExportarFinalAsync(caminho, preparado.Config, pdf, outro, Modelo));
+            Assert.Equal(ExportacaoDivergenteException.ComposicaoDiferente, erro.Message);
+            Assert.Empty(pasta.GetFiles());
+            var x = await Exportador.ExportarPreparadoAsync(preparado, pdf, Modelo, Sha(preparado.Dados), outro);
+            Assert.True(File.Exists(x.CaminhoPdf));
+            var aviso = Assert.Single(x.Avisos, a => a.Contains("figuras"));
+            using var recibo = JsonDocument.Parse(await File.ReadAllBytesAsync(x.CaminhoRecibo));
+            Assert.Contains(aviso, recibo.RootElement.GetProperty("avisos_impressao").EnumerateArray().Select(a => a.GetString()));
+        }
+        finally { pasta.Delete(true); }
+    }
+
     /// <summary>Conteúdo além da borda lateral da área (nada cortado): aplicarPlano informa as folhas, só informativo.</summary>
     [Fact]
     public async Task conteudo_alem_da_borda_da_area_e_informado()
@@ -474,8 +540,10 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         Assert.Throws<InvalidDataException>(() => InfoPdf.Ler([1, 2, 3]));
     }
 
-    [Fact]
-    public void leitor_de_pdf_abre_os_fluxos_de_objetos_do_word()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void leitor_de_pdf_abre_os_fluxos_de_objetos_do_word(bool comprimir)
     {
         // Como o Word grava (2026-12-07): as páginas, o nó /Pages e a fonte dentro de um /ObjStm comprimido; antes o leitor recusava.
         var objetos = new[]
@@ -491,11 +559,12 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         var dados = System.Text.Encoding.Latin1.GetBytes(cabecalho.ToString() + corpo);
         using var comprimido = new MemoryStream();
         using (var z = new System.IO.Compression.ZLibStream(comprimido, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) z.Write(dados);
-        var fluxo = comprimido.ToArray();
+        var fluxo = comprimir ? comprimido.ToArray() : dados;
+        var filtro = comprimir ? "/Filter/FlateDecode" : "";
         var pdf = new MemoryStream();
         void Escrever(string s) => pdf.Write(System.Text.Encoding.Latin1.GetBytes(s));
         Escrever("%PDF-1.7\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n");
-        Escrever($"6 0 obj\n<</Type/ObjStm/N 4/First {cabecalho.Length}/Filter/FlateDecode/Length {fluxo.Length}>>\nstream\n");
+        Escrever($"6 0 obj\n<</Type/ObjStm/N 4/First {cabecalho.Length}{filtro}/Length {fluxo.Length}>>\nstream\n");
         pdf.Write(fluxo);
         Escrever("\nendstream\nendobj\ntrailer\n<</Root 1 0 R>>\n%%EOF");
         var bytes = pdf.ToArray();
@@ -504,6 +573,16 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         Assert.Equal(2, info.Paginas);
         Assert.InRange(info.LarguraMm, 209.9, 210.1);
         Assert.Equal(new[] { "Verdana" }, InfoPdf.Fontes(bytes));
+    }
+
+    [Theory]
+    [InlineData("2147483647", "4", "4")]
+    [InlineData("1", "4", "2147483647")]
+    [InlineData("1", "999999999999999", "4")]
+    public void leitor_recusa_indices_de_fluxos_fora_dos_limites(string n, string primeiro, string tamanho)
+    {
+        var texto = $"%PDF-1.7\n1 0 obj\n<</Type/ObjStm/N {n}/First {primeiro}/Length {tamanho}>>\nstream\n2 0 \nendstream\nendobj\n%%EOF";
+        Assert.Throws<InvalidDataException>(() => InfoPdf.Ler(System.Text.Encoding.Latin1.GetBytes(texto)));
     }
 
     // ---------- apoio ----------

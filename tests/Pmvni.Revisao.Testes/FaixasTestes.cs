@@ -4,14 +4,28 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>Faixa de opções por dados (Tarefa 8): uma definição por módulo, Arquivo primeiro e Ajuda por último, aba padrão a segunda.</summary>
+/// <summary>Faixa de opções por dados: Página Inicial primeiro e Ajuda por último em cada módulo.</summary>
 public class FaixasTestes
 {
+    [Fact]
+    public void FormularioEMonitorNaoOferecemComandosDaFolha()
+    {
+        Assert.True(Faixas.FormularioAnalise.AcoesDaPagina);
+        Assert.False(Faixas.MonitorAnalise.AcoesDaPagina);
+        foreach (var faixa in new[] { Faixas.FormularioAnalise, Faixas.MonitorAnalise })
+        {
+            Assert.Null(faixa.Primario);
+            Assert.Null(faixa.Secundario);
+            Assert.Empty(faixa.Abas[0].Comandos);
+            Assert.Equal(["Página Inicial", "Ajuda"], faixa.Abas.Select(a => a.Nome));
+        }
+    }
+
     /// <summary>Os módulos com faixa: os disponíveis no trilho (Relatórios e Ajustes, o último embaixo).</summary>
     private static IEnumerable<Modulo> ComFaixa() => Faixas.Disponiveis.Append(Modulo.Ajustes).Distinct();
 
     [Fact]
-    public void toda_faixa_comeca_em_arquivo_e_termina_em_ajuda()
+    public void toda_faixa_comeca_na_pagina_inicial_e_termina_em_ajuda()
     {
         Assert.NotEmpty(Faixas.Disponiveis);
         Assert.Contains(Modulo.Relatorios, Faixas.Disponiveis);
@@ -19,13 +33,10 @@ public class FaixasTestes
         {
             var f = Faixas.Para(m);
             Assert.Equal(m, f.Modulo);
-            if (m == Modulo.Correio) Assert.Equal("Página Inicial", f.Abas[0].Nome);
-            else if (m != Modulo.Ajustes) Assert.Equal("Arquivo", f.Abas[0].Nome); // Ajustes não abre relatórios: só a Ajuda (2026-11-17)
+            Assert.Equal("Página Inicial", f.Abas[0].Nome);
             Assert.Equal("Ajuda", f.Abas[^1].Nome);
-            Assert.All(f.Abas, a => Assert.NotEmpty(a.Comandos));
+            Assert.All(f.Abas.Where(a => m != Modulo.Ajustes || a.Nome != "Página Inicial"), a => Assert.NotEmpty(a.Comandos));
         }
-        Assert.Equal(new[] { "Ajuda" }, Faixas.Para(Modulo.Ajustes).Abas.Select(a => a.Nome));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Revisão", "Figuras", "Exibir", "Ajuda" }, Faixas.Para(Modulo.Relatorios).Abas.Select(a => a.Nome));
     }
 
     [Fact]
@@ -39,14 +50,73 @@ public class FaixasTestes
     }
 
     [Fact]
-    public void aba_padrao_e_a_segunda_exceto_ajustes()
+    public void pdf_distingue_os_comandos_de_cada_aba_sem_rotulos()
+    {
+        var faixa = Faixas.Para(Modulo.Pdf);
+        foreach (var aba in faixa.Abas)
+        {
+            var glifos = aba.Comandos.Select(c => c.Glifo).Append(faixa.Primario!.Glifo).ToArray();
+            Assert.DoesNotContain("", glifos);
+            Assert.Equal(glifos.Length, glifos.Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void aba_padrao_e_a_pagina_inicial_em_todos_os_modulos()
     {
         foreach (var m in ComFaixa())
         {
             var f = Faixas.Para(m);
-            Assert.Equal(m is Modulo.Ajustes or Modulo.Correio ? 0 : 1, f.AbaPadrao);
-            Assert.InRange(f.AbaPadrao, 0, f.Abas.Count - 1);
+            Assert.Equal(0, f.AbaPadrao);
+            Assert.Equal("Página Inicial", f.Abas[Faixas.IndiceDaAba(f, null)].Nome);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void correio_contextual_abre_na_pagina_inicial_mesmo_sem_comandos_nela(bool comandosIniciais)
+    {
+        var abas = new List<AbaFaixa>
+        {
+            new("Exibir", [new("correio.ui.exibir", "Exibir", Glifos.Painel)]),
+            new("Arquivo", [new("correio.ui.arquivo", "Arquivo", Glifos.Abrir)]),
+        };
+        if (comandosIniciais) abas.Add(new("Página Inicial", [new("correio.ui.novo", "Novo", Glifos.Adicionar)]));
+
+        var f = Faixas.ParaCorreioContextual(abas);
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Exibir", "Navegação", "Ajuda" }, f.Abas.Select(a => a.Nome));
+        // 2026-12-11: Atualizar (do Editor) vem sempre à frente dos comandos do contexto; Novo e-mail e Pesquisar ficam nas vagas da faixa.
+        Assert.Equal(comandosIniciais ? 2 : 1, f.Abas[0].Comandos.Count);
+        Assert.Equal(ComandosApp.CorreioAtualizar, f.Abas[0].Comandos[0].Id);
+        Assert.Equal(ComandosApp.CorreioNovo, f.Primario?.Id);
+        Assert.Equal(ComandosApp.CorreioPesquisar, f.Secundario?.Id);
+        Assert.Equal(0, Faixas.IndiceDaAba(f, "Aba removida"));
+        Assert.Equal(2, Faixas.IndiceDaAba(f, "Exibir"));
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.arquivo");
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.exibir");
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == ComandosApp.CorreioEmail);
+    }
+
+    [Theory]
+    [InlineData("addressbook", false)]
+    [InlineData("calendar", false)]
+    [InlineData("tasks", false)]
+    [InlineData("chat", false)]
+    [InlineData("settings", false)]
+    [InlineData("mail-list", true)]
+    [InlineData("account", true)]
+    [InlineData("message", true)]
+    [InlineData("search", true)]
+    public void correio_exibe_comandos_de_mensagem_apenas_nas_paginas_aplicaveis(string categoria, bool mensagens)
+    {
+        var acao = new ComandoFaixa("correio.ui.local", "Ação local", Glifos.Adicionar);
+        var f = Faixas.ParaCorreioContextual([new("Página Inicial", [acao])], categoria);
+        Assert.Equal(mensagens ? ComandosApp.CorreioNovo : null, f.Primario?.Id);
+        Assert.Equal(mensagens ? ComandosApp.CorreioPesquisar : null, f.Secundario?.Id);
+        Assert.Equal(mensagens ? 1 : 0, f.Abas[0].Comandos.Count(c => c.Id == ComandosApp.CorreioAtualizar));
+        Assert.Contains(acao, f.Abas[0].Comandos);
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == ComandosApp.CorreioCalendario && c.Rotulo == "Agenda");
     }
 
     [Fact]
@@ -56,6 +126,8 @@ public class FaixasTestes
             .Where(c => c.IsLiteral && c.FieldType == typeof(string))
             .Select(c => (string)c.GetRawConstantValue()!)
             .ToHashSet(StringComparer.Ordinal);
+        conhecidos.UnionWith(CatalogoPdf.Acoes.Keys);
+        conhecidos.UnionWith(CatalogoPdf.Faixa.Abas.SelectMany(a => a.Comandos).Where(c => c.Tipo == TipoComando.Menu).Select(c => c.Id));
         Assert.Contains("arquivo.importar", conhecidos);
         Assert.Contains("ajuda.sobre", conhecidos);
         foreach (var m in ComFaixa())
@@ -69,6 +141,64 @@ public class FaixasTestes
             }
             Assert.All(Faixas.Para(m).Abas.SelectMany(a => a.Comandos), c => Assert.False(string.IsNullOrWhiteSpace(c.Rotulo)));
         }
+    }
+
+    [Fact]
+    public void acompanhamento_preserva_acoes_e_dicas_na_faixa_compacta()
+    {
+        var f = Faixas.Para(Modulo.Acompanhamento);
+        Assert.Equal(ComandosApp.AcompanhamentoNovo, f.Primario!.Id);
+        Assert.Equal("Novo processo", f.Primario.Rotulo);
+        Assert.Equal("Novo processo na planilha", f.Primario.TextoCompleto);
+        var botoes = f.Abas[0].Comandos;
+        Assert.Equal(new[] { "Editar", "Detectar local e autor", "Atualizar", "Abrir no Excel", "Planilha", "Excluir" },
+            botoes.Select(c => c.Rotulo));
+        Assert.Equal(ComandosApp.AcompanhamentoEditar, botoes[0].Id);
+        Assert.Equal("Editar processo…", botoes[0].TextoCompleto);
+        Assert.Equal("Ler a planilha de novo", botoes[2].TextoCompleto);
+        Assert.Equal(ComandosApp.AcompanhamentoExcluir, botoes[^1].Id);
+        Assert.Equal("Excluir processo", botoes[^1].TextoCompleto);
+        var menu = Assert.Single(botoes, c => c.Tipo == TipoComando.Menu);
+        Assert.Equal(ComandosApp.AcompanhamentoPlanilha, menu.Id);
+        Assert.Equal(new[] { ComandosApp.AcompanhamentoImportar, ComandosApp.AcompanhamentoConfigurar }, menu.Itens!.Select(c => c.Id));
+        Assert.Equal(new[] { "Escolher planilha…", "Local da planilha" }, menu.Itens!.Select(c => c.Rotulo));
+        Assert.Equal(9, Faixas.IdsAcompanhamento.Count);
+        Assert.All(Faixas.IdsAcompanhamento, id => Assert.False(string.IsNullOrWhiteSpace(DicasComandos.Descricao(id))));
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, true, true, true)]
+    public void acompanhamento_edicao_exige_selecao_e_planilha_pode_ser_escolhida_mesmo_quando_ausente(
+        bool configurada, bool lida, bool selecao, bool abaAusente)
+    {
+        bool Ativo(string id) => Faixas.HabilitarAcompanhamento(id, configurada, lida, selecao, abaAusente);
+        Assert.Equal(lida && selecao, Ativo(ComandosApp.AcompanhamentoEditar));
+        Assert.Equal(lida && selecao, Ativo(ComandosApp.AcompanhamentoExcluir));
+        Assert.Equal(lida, Ativo(ComandosApp.AcompanhamentoNovo));
+        Assert.Equal(lida && !abaAusente, Ativo(ComandosApp.AcompanhamentoDetectar));
+        Assert.Equal(configurada, Ativo(ComandosApp.AcompanhamentoRecarregar));
+        Assert.Equal(configurada, Ativo(ComandosApp.AcompanhamentoAbrirExcel));
+        Assert.True(Ativo(ComandosApp.AcompanhamentoPlanilha));
+        Assert.True(Ativo(ComandosApp.AcompanhamentoImportar));
+        Assert.True(Ativo(ComandosApp.AcompanhamentoConfigurar));
+    }
+
+    [Theory]
+    [InlineData("Solicitações de alvará de licença de obra — ADHOC", "2026", "ADHOC · 2026")]
+    [InlineData("Controle mensal", "Abril", "Controle mensal · Abril")]
+    [InlineData("Cadastro — sem sigla", "", "Cadastro — sem sigla")]
+    [InlineData("", "", "Controle de tramitação")]
+    public void acompanhamento_mostra_sigla_e_aba_com_identificacao_completa_na_dica(string assunto, string aba, string esperado)
+    {
+        var (texto, dica) = Faixas.ContextoAcompanhamento("Acompanhamento de processos", assunto, aba);
+        Assert.Equal(esperado, texto);
+        Assert.Contains("Acompanhamento de processos", dica);
+        Assert.Contains(assunto, dica);
+        Assert.Contains(aba, dica);
     }
 
     [Fact]
@@ -90,8 +220,8 @@ public class FaixasTestes
         Assert.Equal(TipoComando.Alternar, inicio.Comandos.Single(c => c.Id == ComandosApp.InicioOriginal).Tipo);
 
         var revisao = f.Abas.Single(a => a.Nome == "Revisão");
-        Assert.Equal(new[] { ComandosApp.RevisaoMarcas, ComandosApp.RevisaoSomenteAlterados, ComandosApp.RevisaoConferencia, ComandosApp.RevisaoComparar, ComandosApp.RevisaoReauditar, ComandosApp.RevisaoRefazerVistas }, revisao.Comandos.Select(c => c.Id));
-        Assert.Equal(new[] { TipoComando.Alternar, TipoComando.Alternar, TipoComando.Botao, TipoComando.Botao, TipoComando.Botao, TipoComando.Botao }, revisao.Comandos.Select(c => c.Tipo));
+        Assert.Equal(new[] { ComandosApp.RevisaoMarcas, ComandosApp.RevisaoSomenteAlterados, ComandosApp.RevisaoConferencia, ComandosApp.RevisaoComparar, ComandosApp.RevisaoReauditar }, revisao.Comandos.Select(c => c.Id));
+        Assert.Equal(new[] { TipoComando.Alternar, TipoComando.Alternar, TipoComando.Botao, TipoComando.Botao, TipoComando.Botao }, revisao.Comandos.Select(c => c.Tipo));
         Assert.True(ComandosApp.SoDoRelatorio(ComandosApp.RevisaoReauditar));
 
         var exibir = f.Abas.Single(a => a.Nome == "Exibir");
@@ -101,10 +231,11 @@ public class FaixasTestes
     [Fact]
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
-        // Ajustes é módulo do trilho (embaixo) e tem faixa própria, só com a Ajuda (auditoria de interface 2026-11-17: a aba Arquivo confundia).
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        // Ajustes é módulo do trilho (embaixo) e tem faixa própria, com Página Inicial e Ajuda.
+        Assert.Equal(new[] { Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
-        Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre }, Faixas.Para(Modulo.Ajustes).Abas[0].Comandos.Select(c => c.Id));
+        Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre },
+            Faixas.Para(Modulo.Ajustes).Abas.Single(a => a.Nome == "Ajuda").Comandos.Select(c => c.Id));
 
         var arquivo = Faixas.Para(Modulo.Relatorios).Abas.Single(a => a.Nome == "Arquivo");
         var recentes = arquivo.Comandos.Single(c => c.Id == ComandosApp.ArquivoRecentes);
@@ -143,8 +274,8 @@ public class FaixasTestes
     [Fact]
     public void trilho_na_ordem_do_desenho()
     {
-        // E-mail e Relatórios abrem o trilho. Ajustes fica embaixo.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        // E-mail e WhatsApp abrem o trilho. Ajustes fica embaixo.
+        Assert.Equal(new[] { Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 
@@ -152,12 +283,12 @@ public class FaixasTestes
     public void cada_modulo_tem_a_faixa_do_desenho()
     {
         static string[] Abas(Modulo m) => Faixas.Para(m).Abas.Select(a => a.Nome).ToArray();
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Revisão", "Figuras", "Exibir", "Ajuda" }, Abas(Modulo.Relatorios));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Ajuda" }, Abas(Modulo.Despachos));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Processos));
-        Assert.Equal(new[] { "Ajuda" }, Abas(Modulo.Ajustes));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Revisão", "Figuras", "Exibir", "Ajuda" }, Abas(Modulo.Relatorios));
+        Assert.Equal(new[] { "Página Inicial", "Ajuda" }, Abas(Modulo.Despachos));
+        Assert.Equal(new[] { "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Processos));
+        Assert.Equal(new[] { "Página Inicial", "Ajuda" }, Abas(Modulo.Ajustes));
         Assert.Equal(new[] { "Página Inicial", "Navegação", "Ajuda" }, Abas(Modulo.Correio));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Legislacao));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Exibir", "Ajuda" }, Abas(Modulo.Legislacao));
 
         // Processos (desenho §9.1).
         var processos = Faixas.Para(Modulo.Processos);
@@ -165,7 +296,7 @@ public class FaixasTestes
         Assert.Equal(new[]
         {
             ComandosApp.ProcessosAbrirRelatorio, ComandosApp.ProcessosImportarAnalise, ComandosApp.DespachosNovo, ComandosApp.ProcessosAbrirArquivo,
-            ComandosApp.ArquivoImprimir, ComandosApp.ProcessosAbrirPasta, ComandosApp.ProcessosAtualizar, ComandosApp.ProcessosAno,
+            ComandosApp.ArquivoImprimir, ComandosApp.ProcessosAnalisarPdf, ComandosApp.ProcessosAbrirPasta, ComandosApp.ProcessosAtualizar, ComandosApp.ProcessosAno,
         }, inicioP.Comandos.Select(c => c.Id));
         Assert.Equal(TipoComando.Menu, inicioP.Comandos.Single(c => c.Id == ComandosApp.ProcessosAno).Tipo);
         // O menu do ano é dinâmico (os anos vêm da pasta): a definição o deixa vazio, como Recentes.
@@ -188,14 +319,31 @@ public class FaixasTestes
             ComandosApp.DespachosAtualizar, ComandosApp.DespachosFiltro, ComandosApp.DespachosDoProcesso, ComandosApp.DespachosAgrupar, ComandosApp.DespachosOrdenar,
         })
             Assert.DoesNotContain(Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m))), c => c.Id == id);
+    }
 
-        // Arquivo (Importar, Abrir, Recentes) vale em todos; Ajuda é a de sempre.
-        foreach (var m in new[] { Modulo.Despachos, Modulo.Processos })
+    [Fact]
+    public void ferramentas_de_arquivo_do_relatorio_so_aparecem_em_relatorios()
+    {
+        foreach (var modulo in ComFaixa())
         {
-            Assert.Equal(new[] { ComandosApp.ArquivoImportar, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoRecentes },
-                Faixas.Para(m).Abas[0].Comandos.Select(c => c.Id));
-            Assert.Equal(1, Faixas.Para(m).AbaPadrao);
+            var comandos = Faixas.Comandos(Faixas.Para(modulo)).Select(c => c.Id).ToList();
+            foreach (var id in new[]
+            {
+                ComandosApp.ArquivoImportar, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoRecentes,
+                ComandosApp.ArquivoSalvar, ComandosApp.ArquivoSalvarComo, ComandosApp.ArquivoExportarPdf,
+                ComandosApp.ArquivoDescartar, ComandosApp.ArquivoFechar,
+            })
+            {
+                Assert.Equal(modulo == Modulo.Relatorios, comandos.Contains(id));
+                Assert.True(ComandosApp.SoNoModuloRelatorios(id), id);
+                if (modulo != Modulo.Relatorios) Assert.Null(Atalhos.Tecla(id, modulo));
+            }
+            if (modulo != Modulo.Relatorios)
+                Assert.DoesNotContain(comandos, ComandosApp.SoNoModuloRelatorios);
         }
+        Assert.Equal(ComandosApp.ProcessosImportarAnalise, Atalhos.Comando("Ctrl+I", Modulo.Processos));
+        Assert.Equal(ComandosApp.ProcessosAbrirArquivo, Atalhos.Comando("Ctrl+O", Modulo.Processos));
+        Assert.Equal(ComandosApp.DespachosAbrir, Atalhos.Comando("Ctrl+O", Modulo.Despachos));
     }
 
     [Fact]
@@ -256,7 +404,7 @@ public class FaixasTestes
             ComandosApp.ExibirPainel, ComandosApp.ExibirPropriedades, ComandosApp.JanelaRegioes,
         })
             Assert.True(ComandosApp.SoDoRelatorio(id), id);
-        // Arquivo (Salvar, Abrir…), a pesquisa e os comandos dos outros módulos seguem valendo.
+        // Os comandos de arquivo não dependem das folhas do relatório estarem à vista.
         foreach (var id in new[]
         {
             ComandosApp.ArquivoAbrir, ComandosApp.ArquivoSalvar, ComandosApp.PesquisaFocar, ComandosApp.AjudaSobre, ComandosApp.ExibirTemaEscuro,
@@ -267,7 +415,7 @@ public class FaixasTestes
         Assert.True(ComandosApp.SoNoModuloRelatorios(ComandosApp.ArquivoExportarPdf));
         Assert.False(ComandosApp.SoDoRelatorio(ComandosApp.ArquivoExportarPdf));
         Assert.True(ComandosApp.SoNoModuloRelatorios(ComandosApp.EditarDesfazer));
-        Assert.False(ComandosApp.SoNoModuloRelatorios(ComandosApp.ArquivoSalvar));
+        Assert.True(ComandosApp.SoNoModuloRelatorios(ComandosApp.ArquivoSalvar));
         Assert.False(ComandosApp.SoNoModuloRelatorios(ComandosApp.ImoveisSalvarPdf));
     }
 
@@ -405,7 +553,7 @@ public class FaixasTestes
             Assert.Equal(vizinho, inicio[imprimir - 1].Id);
         }
         // Relatórios: também em Arquivo, depois de Exportar PDF.
-        var arquivo = Faixas.Para(Modulo.Relatorios).Abas[0].Comandos.Select(c => c.Id).ToList();
+        var arquivo = Faixas.Para(Modulo.Relatorios).Abas.Single(a => a.Nome == "Arquivo").Comandos.Select(c => c.Id).ToList();
         Assert.Equal(arquivo.IndexOf(ComandosApp.ArquivoExportarPdf) + 1, arquivo.IndexOf(ComandosApp.ArquivoImprimir));
         // Imóveis segue com o seu Imprimir (relatório do imóvel).
         Assert.Contains(Faixas.Comandos(Faixas.Para(Modulo.Imoveis)), c => c.Id == ComandosApp.ImoveisImprimir);
@@ -427,15 +575,13 @@ public class FaixasTestes
     {
         var f = Faixas.Para(Modulo.Legislacao);
         Assert.Equal(Modulo.Legislacao, f.Modulo);
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, f.Abas.Select(a => a.Nome));
-        Assert.Equal(1, f.AbaPadrao);
         static (string, string, TipoComando)[] Linhas(AbaFaixa a) => a.Comandos.Select(c => (c.Id, c.Rotulo, c.Tipo)).ToArray();
 
         Assert.Equal(new[]
         {
             ("legislacao.gerenciar", "Gerenciar anexos", TipoComando.Botao),
-            ("arquivo.importar", "Importar análise da IA…", TipoComando.Botao), ("arquivo.abrir", "Abrir", TipoComando.Botao), ("arquivo.recentes", "Recentes", TipoComando.Menu),
-        }, Linhas(f.Abas[0]));
+        }, Linhas(f.Abas.Single(a => a.Nome == "Arquivo")));
+        var inicio = f.Abas[0];
         Assert.Equal(new[]
         {
             ("legislacao.copiar", "Copiar", TipoComando.Botao), ("legislacao.copiarCitacao", "Copiar citação", TipoComando.Botao),
@@ -443,8 +589,8 @@ public class FaixasTestes
             ("legislacao.paginaAnterior", "Página anterior", TipoComando.Botao), ("legislacao.paginaProxima", "Próxima página", TipoComando.Botao),
             ("legislacao.escopo", "Pesquisar em", TipoComando.Menu),
             ("legislacao.ocorrenciaAnterior", "Ocorrência anterior", TipoComando.Botao), ("legislacao.ocorrenciaProxima", "Próxima ocorrência", TipoComando.Botao),
-        }, Linhas(f.Abas[1]));
-        var escopo = f.Abas[1].Comandos.Single(c => c.Id == "legislacao.escopo");
+        }, Linhas(inicio));
+        var escopo = inicio.Comandos.Single(c => c.Id == "legislacao.escopo");
         Assert.Equal(new[] { ("legislacao.escopo.lei", "Nesta lei"), ("legislacao.escopo.todas", "Em todas as leis") }, escopo.Itens!.Select(i => (i.Id, i.Rotulo)));
         Assert.Equal(new[]
         {

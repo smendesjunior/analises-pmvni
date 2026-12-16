@@ -17,6 +17,24 @@ public class ListasPastasTestes
     static string[] Pastas(IEnumerable<LinhaProcesso> l) => l.Select(x => x.Processo.NomePasta[..4]).ToArray();
 
     [Fact]
+    public void caminho_relativo_distingue_dois_pontos_no_nome_de_subir_um_nivel()
+    {
+        var pasta = Path.GetFullPath("processo");
+        Assert.Equal("..documentos", ListasPastas.PastaRelativa(pasta, Path.Combine(pasta, "..documentos", "a.pdf")));
+        Assert.Empty(ListasPastas.PastaRelativa(pasta, Path.Combine(pasta, "..", "documentos", "a.pdf")));
+    }
+
+    [Fact]
+    public void mesma_pasta_com_capitalizacao_diferente_tem_um_grupo_de_despachos()
+    {
+        var processo = new Processo("PROCESSO", "PROCESSO", 7, 2026, "TESTE");
+        var d = new Despacho("pasta", 1, new DateOnly(2026, 11, 3), TipoDespacho.Correcao, [], processo);
+        var outro = d with { Numero = 2, Processo = processo with { Pasta = "processo" } };
+        var grupos = ListasPastas.OrganizarDespachos([d, outro], FiltroTipoDespacho.Todos, "", AgrupamentoDespachos.Processo, true, [processo]);
+        Assert.Equal(new[] { 2, 1 }, Assert.Single(grupos).Linhas.Select(l => l.Despacho.Numero));
+    }
+
+    [Fact]
     public void processos_por_numero_data_e_requerente()
     {
         var linhas = Linhas();

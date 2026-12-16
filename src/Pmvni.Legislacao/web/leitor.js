@@ -373,7 +373,8 @@ function nomeDoAtalho(e) {
     tecla = "Minus";
     shift = false;
   } else tecla = e.key;
-  return [e.ctrlKey ? "Ctrl" : "", e.altKey ? "Alt" : "", shift ? "Shift" : "", tecla].filter((p) => p !== "").join("+");
+  const nome = [e.ctrlKey ? "Ctrl" : "", e.altKey ? "Alt" : "", shift ? "Shift" : "", tecla].filter((p) => p !== "").join("+");
+  return nome === "Ctrl+K" ? "Ctrl+F" : nome;
 }
 window.addEventListener("keydown", (e) => {
   const nome = nomeDoAtalho(e);

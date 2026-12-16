@@ -1,16 +1,33 @@
-using System.Reflection;
 using System.Xml.Linq;
 using Pmvni.App;
 using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>Trilho colorido (auditoria da interface, §1): ícone de cada módulo, paleta nos três temas, atalhos Ctrl+1 … Ctrl+5 (M2).
-/// Desde 2026-12-01 (8e2af8b, 9b9ab12) o trilho desenha a imagem <c>Recursos\Modulos26\&lt;Modulo&gt;.png</c> (<c>Trilho.NovoIcone</c>), uma por
-/// escala; os <c>DataTemplate</c> vetoriais de <c>IconesModulos.xaml</c> continuam no dicionário, mas já não são o que o trilho mostra.</summary>
+/// <summary>Glifos dos módulos, temas e atalhos do trilho.</summary>
 public class TrilhoTestes
 {
     static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    [Fact]
+    public void destaque_e_foco_acompanham_o_arco_da_barra_flutuante()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var trilho = XDocument.Load(Path.Combine(app, "Controles", "Trilho.xaml"));
+        XElement Elemento(string id) => trilho.Descendants().Single(e => (string?)e.Attribute(X + "Name") == id);
+        var vidro = Elemento("Vidro");
+        var margem = int.Parse(vidro.Attribute("Margin")!.Value);
+        var lista = Elemento("Lista").Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+        Assert.Equal(lista[0], lista[1]);
+        Assert.Equal(lista[0], lista[3]);
+        var estilos = XDocument.Load(Path.Combine(app, "Estilos.xaml"));
+        XElement Recurso(string id) => estilos.Descendants().Single(e => (string?)e.Attribute(X + "Key") == id);
+        var raio = int.Parse(Recurso("PmvniRaioItemTrilho").Value);
+        Assert.Equal(int.Parse(vidro.Attribute("CornerRadius")!.Value), raio + lista[0] - margem);
+        foreach (var id in new[] { "PmvniTrilhoItemStyle", "PmvniTrilhoFundoInativoStyle" })
+            Assert.Contains(Recurso(id).Elements(), s => (string?)s.Attribute("Property") == "CornerRadius" &&
+                (string?)s.Attribute("Value") == "{StaticResource PmvniRaioItemTrilho}");
+    }
 
     static XDocument Dicionario() =>
         XDocument.Load(Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App", "Recursos", "IconesModulos.xaml"));
@@ -30,17 +47,104 @@ public class TrilhoTestes
     }
 
     [Fact]
-    public void todo_modulo_tem_a_imagem_que_o_trilho_desenha()
+    public void faixa_tem_recuo_superior_igual_ao_lateral_sem_sobrepor_a_moldura()
     {
-        // Trilho.NovoIcone abre ms-appx:///Recursos/Modulos26/{Modulo}.png; o MRT escolhe o arquivo pela escala da tela.
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
-        Assert.Contains("ms-appx:///Recursos/Modulos26/{m}.png", File.ReadAllText(Path.Combine(app, "Controles", "Trilho.xaml.cs")));
-        var escalas = new[] { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400 };
-        foreach (var m in Enum.GetValues<Modulo>())
-        foreach (var e in escalas)
+        var janela = XDocument.Load(Path.Combine(app, "MainWindow.xaml"));
+        var raiz = janela.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Raiz");
+        var moldura = raiz.Elements().Single(e => (string?)e.Attribute(X + "Name") == "MolduraBarras");
+        var faixa = XDocument.Load(Path.Combine(app, "Controles", "FaixaDeOpcoes.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Name") == "CartaoFaixa");
+        var coluna = int.Parse(raiz.Attribute("ColumnDefinitions")!.Value.Split(',')[1]);
+        var lateral = coluna - int.Parse(moldura.Attribute("Margin")!.Value.Split(',')[0]);
+        Assert.True(lateral > 0);
+        Assert.Equal(lateral, int.Parse(faixa.Attribute("Margin")!.Value.Split(',')[1]));
+        Assert.Equal("0", faixa.Attribute("BorderThickness")!.Value.Split(',')[1]);
+    }
+
+    [Fact]
+    public void sombra_superior_das_barras_fica_na_margem_sem_cobrir_os_comandos()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var estilo = XDocument.Load(Path.Combine(app, "Estilos.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Key") == "PmvniSombraTopoFaixa");
+        string Valor(string nome) => estilo.Elements().Single(e => (string?)e.Attribute("Property") == nome).Attribute("Value")!.Value;
+        Assert.Equal("False", Valor("IsHitTestVisible"));
+        Assert.Equal("Top", Valor("VerticalAlignment"));
+        Assert.Equal("{ThemeResource PmvniGradienteTopoFaixa}", Valor("Background"));
+        var altura = int.Parse(Valor("Height"));
+        Assert.InRange(altura, 1, 4);
+        foreach (var arquivo in new[] { "Controles/FaixaDeOpcoes.xaml", "Paginas/PaginaLegislacao.xaml" })
         {
-            var png = Path.Combine(app, "Recursos", "Modulos26", $"{m}.scale-{e}.png");
-            Assert.True(File.Exists(png), png);
+            var sombra = XDocument.Load(Path.Combine(app, arquivo)).Descendants()
+                .Single(e => (string?)e.Attribute("Style") == "{StaticResource PmvniSombraTopoFaixa}");
+            static int Topo(XElement e) => int.Parse(e.Attribute("Margin")!.Value.Split(',')[1]);
+            var barra = sombra.ElementsAfterSelf().First();
+            Assert.Contains(barra.Descendants(), e => e.Name.LocalName == "CommandBar");
+            Assert.Equal(Topo(barra), Topo(sombra) + altura);
+        }
+        var temas = Dicionario().Descendants().Where(e => (string?)e.Attribute(X + "Key") == "PmvniGradienteTopoFaixa")
+            .ToDictionary(e => e.Parent!.Attribute(X + "Key")!.Value);
+        foreach (var tema in new[] { "Light", "Dark" })
+        {
+            var cores = temas[tema].Elements().Select(e => e.Attribute("Color")!.Value).ToArray();
+            Assert.Equal("#00000000", cores.First());
+            Assert.InRange(Convert.ToInt32(cores.Last().Substring(1, 2), 16), 1, 64);
+        }
+        Assert.Equal("{ThemeResource SystemColorWindowTextColor}", temas["HighContrast"].Elements().Last().Attribute("Color")!.Value);
+    }
+
+    [Fact]
+    public void todos_usam_glifos_no_trilho_e_os_navegadores_dispensam_cabecalho()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var glifos = File.ReadAllText(Path.Combine(app, "Controles", "IconeDeModulo.cs"));
+        foreach (var modulo in Enum.GetValues<Modulo>())
+            Assert.Equal(3, glifos.Split($"Modulo.{modulo} =>", StringSplitOptions.None).Length);
+
+        var trilho = File.ReadAllText(Path.Combine(app, "Controles", "Trilho.xaml.cs"));
+        Assert.Contains("new IconeDeModulo { Modulo = m }", trilho);
+        Assert.DoesNotContain("Modulos26", trilho);
+        Assert.Contains("i.Icone.MostrarPreenchido(sim, animar)", trilho);
+        // Os rótulos agora ficam ao lado dos ícones, inclusive o do módulo selecionado.
+        Assert.Contains("Grid.SetColumn(rotulo, 1)", trilho);
+        Assert.Contains("i.Rotulo.Visibility = aberta ? Visibility.Visible : Visibility.Collapsed", trilho);
+
+        var xaml = Directory.EnumerateFiles(Path.Combine(app, "Paginas"), "*.xaml")
+            .Append(Path.Combine(app, "MainWindow.xaml"))
+            .SelectMany(pagina => XDocument.Load(pagina).Descendants()
+                .Where(e => e.Name.LocalName == "IconeDeModulo")
+                .Select(e => (string?)e.Attribute("Modulo")))
+            .ToHashSet();
+        // O glifo da faixa compartilhada acompanha o módulo do cabeçalho ativo.
+        var faixa = Path.Combine(app, "Controles", "FaixaDeOpcoes.xaml");
+        Assert.Single(XDocument.Load(faixa).Descendants(), e => e.Name.LocalName == "IconeDeModulo"
+            && (string?)e.Attribute(X + "Name") == "IconePagina");
+        Assert.Contains("IconePagina.Modulo = ativo.Modulo", File.ReadAllText(faixa + ".cs"));
+        var integracao = File.ReadAllText(Path.Combine(app, "MainWindow.Cabecalhos.cs"));
+        var cadastro = integracao[..integracao.IndexOf("Faixa.Integrar(origem, modulo)", StringComparison.Ordinal)];
+        foreach (var m in Enum.GetValues<Modulo>())
+        {
+            var temTopo = !Modulos.EhSite(m) && m != Modulo.WhatsApp;
+            Assert.Equal(temTopo, cadastro.Contains($", Modulo.{m})"));
+            if (!temTopo) Assert.DoesNotContain(m.ToString(), xaml);
+        }
+        var area = XDocument.Load(Path.Combine(app, "MainWindow.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Name") == "AreaWhatsApp");
+        Assert.Empty(area.Elements());
+        Assert.Null(area.Attribute("RowDefinitions"));
+        Assert.DoesNotContain("PmvniCabecalhoModulo", File.ReadAllText(Path.Combine(app, "Paginas", "PaginaSites.cs")));
+    }
+
+    [Fact]
+    public void baloes_do_trilho_tem_nome_descricao_e_atalho_quando_disponivel()
+    {
+        foreach (var m in Faixas.Disponiveis)
+        {
+            var dica = DicasComandos.DoComando(Modulos.Comando(m), Modulos.Rotulo(m), m);
+            Assert.Equal(Modulos.TemAtalho(m) ? Modulos.Dica(m) : Modulos.Rotulo(m), dica.Titulo);
+            Assert.False(string.IsNullOrWhiteSpace(dica.Descricao));
+            Assert.NotEqual(Modulos.Rotulo(m), dica.Descricao);
         }
     }
 
@@ -75,8 +179,8 @@ public class TrilhoTestes
     public void cada_modulo_tem_atalho_e_comando()
     {
         // Os sistemas da Prefeitura (2026-11-16) ficam no trilho sem atalho: Ctrl+1 … Ctrl+5 continuam os mesmos.
-        // O E-mail (12, sem atalho) abre o trilho desde 2026-12-02 (17949c6, 5.8.1); o resto da ordem não mudou.
-        Assert.Equal(new[] { 12, 1, 2, 3, 4, 10, 11, 9, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
+        // E-mail e WhatsApp abrem o trilho. Acompanhamento vem logo depois de Processos.
+        Assert.Equal(new[] { 12, 14, 1, 2, 3, 10, 4, 11, 9, 13, 15, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
         Assert.Equal(new[] { Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco }, Faixas.Disponiveis.Where(Modulos.EhSite));
         Assert.All(Faixas.Disponiveis.Where(Modulos.EhSite), m => Assert.StartsWith("http", Modulos.Endereco(m), StringComparison.Ordinal));
         foreach (var m in Faixas.Disponiveis.Where(Modulos.TemAtalho))
@@ -90,6 +194,8 @@ public class TrilhoTestes
         }
         Assert.Equal("Relatórios (Ctrl+1)", Modulos.Dica(Modulo.Relatorios));
         Assert.Equal("Ajustes (Ctrl+5)", Modulos.Dica(Modulo.Ajustes));
+        Assert.Equal("Acompanhamento", Modulos.Rotulo(Modulo.Acompanhamento));
+        Assert.Equal("Alvarás", Modulos.Rotulo(Modulo.Alvaras));
         Assert.Null(Modulos.DoComando(ComandosApp.ArquivoAbrir));
     }
 }

@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Xml.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace Pmvni.Imoveis;
 
@@ -10,14 +12,33 @@ public static class MapaParaAnalise
 {
     public const string Comando = "--mapa-qgis";
 
+    public static bool ApenasPdf(JsonObject? consulta, JsonNode? localizacao) =>
+        consulta?["modalidade"]?.ToString() == "RELATORIO_PDF" ||
+        (localizacao?["origem_grafica"]?.ToString() == "relatorio_pdf" && consulta?["situacao"]?.ToString() != "CONSULTADA");
+
+    /// <summary>Uma única inscrição nos campos próprios do documento. Matrícula, feição histórica e texto livre
+    /// do PDF não identificam o lote. A abertura, a importação e a atualização devem consultar a mesma chave.</summary>
+    public static string? InscricaoDoDocumento(JsonObject? consulta, JsonArray? dados)
+    {
+        static bool Rotulo(string? nome) => Regex.Replace((nome ?? "").Trim().ToLowerInvariant()
+            .Normalize(System.Text.NormalizationForm.FormD), @"\p{Mn}", "")
+            is "inscricao" or "inscricao municipal" or "inscricao imobiliaria" or "inscricao do imovel";
+        var inscricoes = (dados ?? []).OfType<JsonObject>()
+            .Where(d => Rotulo(d["rotulo"]?.ToString())).Select(d => d["valor"]?.ToString())
+            .Append(consulta?["inscricao"]?.ToString()).Append(consulta?["inscricao_imobiliaria"]?.ToString())
+            .Where(s => s is not null && Regex.IsMatch(s.Trim(), @"^[0-9.\- /]+$"))
+            .Select(Inscricoes.Normalizar).OfType<string>().Distinct().Take(2).ToArray();
+        return inscricoes.Length == 1 ? inscricoes[0] : null;
+    }
+
     /// <summary>As opções do mapa da análise (a importação e a janela do mapa partem delas): cotas ligadas e sem os nomes do cadastro.</summary>
-    public static OpcoesMapa OpcoesPadrao { get; } = new() { Cotas = true, ComDonos = false };
+    public static OpcoesMapa OpcoesPadrao { get; } = new() { Cotas = true, ComDonos = false, ManterEnquadramento = true };
 
     /// <param name="opcoes">As escolhas da janela do mapa (quadro do terreno, aproximação, nomes dos vizinhos, cotas); null =
     /// <see cref="OpcoesPadrao"/>. <see cref="OpcoesMapa.Candidato"/> segue sempre <paramref name="confirmado"/>.</param>
     public static MapaGerado Gerar(string pastaBase, int indice, bool confirmado, CancellationToken ct = default, bool exigirCompleto = true, OpcoesMapa? opcoes = null)
     {
-        var b = BaseQgis.Carregar(pastaBase, ct: ct);
+        var b = CacheBaseQgis.Sessao.Obter(pastaBase, ct: ct);
         var lote = b[Camada.Lotes]?.Feicoes.FirstOrDefault(f => f.Indice == indice);
         if (lote?.Geometria is not { IsEmpty: false } geometria)
             throw new InvalidDataException($"A feição {indice} não foi encontrada na camada Lotes.");
@@ -29,7 +50,7 @@ public static class MapaParaAnalise
     /// <summary>A janela do mapa num relatório sem a feição registrada: o lote pela inscrição (como o kit), com as mesmas opções.</summary>
     public static MapaGerado PorInscricao(string pastaBase, string inscricao, bool confirmado, OpcoesMapa? opcoes = null, CancellationToken ct = default, bool exigirCompleto = true)
     {
-        var b = BaseQgis.Carregar(pastaBase, ct: ct);
+        var b = CacheBaseQgis.Sessao.Obter(pastaBase, ct: ct);
         ConferirCamadas(b, exigirCompleto);
         ct.ThrowIfCancellationRequested();
         try { return MapaLocalizacao.PorInscricao(b, inscricao, (opcoes ?? OpcoesPadrao) with { Candidato = !confirmado }); }

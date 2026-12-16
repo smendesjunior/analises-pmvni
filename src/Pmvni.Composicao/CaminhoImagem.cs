@@ -40,7 +40,7 @@ public static class CaminhoImagem
         return completo;
     }
 
-    /// <summary>Quantos níveis acima da pasta do dados.json a pasta do processo pode estar (o kit grava em <c>&lt;processo&gt;\.pmvni-ainalise</c>: 2).</summary>
+    /// <summary>Quantos níveis acima da pasta do dados.json a pasta do processo pode estar (o kit grava em <c>&lt;processo&gt;\.pmvni-ai\analise</c>: 2).</summary>
     const int NiveisAcima = 3;
 
     /// <summary>A pasta do processo: o ancestral (a própria pasta incluída, até <see cref="NiveisAcima"/> acima) que contém <c>.pmvni-ai</c>; sem ele, a
@@ -112,6 +112,16 @@ public static class CaminhoImagem
         if (b.Length >= 12 && b[..4].SequenceEqual("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8)) return "webp";
         return null;
     }
+
+    /// <summary>O tipo usado nas URIs do relatório vem dos bytes, mesmo se a extensão do arquivo for outra.</summary>
+    public static string? MimePelaAssinatura(ReadOnlySpan<byte> b) => ExtensaoPelaAssinatura(b) switch
+    {
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => null,
+    };
 
     /// <summary>Imagem aceita pelo renderizador: extensão permitida, o arquivo existe e a assinatura (lida do início) confere.</summary>
     public static bool ImagemAceita(string relativo, string caminho)

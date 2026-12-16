@@ -90,8 +90,20 @@ public class OrganizacaoArquivosTestes
     [InlineData(@"DOCUMENTOS\ART", @"DOCUMENTOS\ART")]
     [InlineData("DESPACHO 01 - 2026-08-18", "Despacho 01 · 18/08/2026")]
     [InlineData("despacho 12 - 2026-11-03", "Despacho 12 · 03/11/2026")]
+    [InlineData("DESPACHO ٠١ - 2026-11-03", "DESPACHO ٠١ - 2026-11-03")]
+    [InlineData("DESPACHO 1000 - 2026-11-03 - Revisão final", "Despacho 1000 · 03/11/2026 · Revisão final")]
     [InlineData(@".pmvni-ai\REVISAO_2099-01-10", "Análises da IA")]
     public void titulo_da_etapa_ou_pasta(string pasta, string esperado) => Assert.Equal(esperado, OrganizacaoArquivos.RotuloDaPasta(pasta));
+
+    [Fact]
+    public void subpastas_com_nome_da_raiz_nao_misturam_arquivos_de_mesmo_nome()
+    {
+        var grupos = OrganizacaoArquivos.Organizar(
+            [Arq(@"PROJETO\DOCUMENTOS\a.pdf"), Arq(@"DOCUMENTOS\a.pdf"), Arq(@"PROJETO\PROJETO\a.pdf"), Arq(@"PROJETO\a.pdf")],
+            ExibicaoArquivos.Padrao, Hoje);
+        Assert.Equal(new[] { "PROJETO", @"PROJETO\DOCUMENTOS", @"PROJETO\PROJETO", "DOCUMENTOS" }, grupos.Select(g => g.Titulo));
+        Assert.All(grupos, g => Assert.Single(g.Itens));
+    }
 
     static List<LinhaDetalhe> Projeto() =>
     [

@@ -5,13 +5,12 @@ namespace Pmvni.App;
 /// <summary>Módulo Acompanhamento de processos: só a casca; a janela preenche e reage (MainWindow.Acompanhamento.cs).</summary>
 public sealed partial class PaginaAcompanhamento : UserControl
 {
-    void AoDimensionarCabecalho(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e)
+    // Em telas baixas, reserva espaço para pelo menos duas linhas de processo e mantém a contagem à vista.
+    void AoDimensionarTabela(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e)
     {
-        bool estreito = e.NewSize.Width < 990;
-        Grid.SetRow(Acoes, estreito ? 1 : 0);
-        Grid.SetColumn(Acoes, estreito ? 0 : 2);
-        Grid.SetColumnSpan(Acoes, estreito ? 3 : 1);
-        Cabecalho.RowSpacing = estreito ? 8 : 0;
+        var compacta = e.NewSize.Height < 242;
+        TituloLista.Visibility = compacta ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
+        ContagemCompacta.Visibility = compacta ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     }
 
     void AoDimensionarCartoes(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e) => DistribuirCartoes();

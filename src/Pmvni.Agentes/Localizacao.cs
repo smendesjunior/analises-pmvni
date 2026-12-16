@@ -8,11 +8,15 @@ namespace Pmvni.Agentes;
 public sealed record OpcoesLocalizacao(string LocalAppData, string CodexHome, IReadOnlyList<string> Path, string PastaKit, string? CodexEscolhido,
     string? PastaClaude = null, string? PerfilClaude = null)
 {
+    public IReadOnlyList<string> KitsAlternativos { get; init; } = [];
     public string? PastaKitAnalise { get; init; }
     /// <summary>2026-12-05: as pastas de instalação do app Codex (pacote OpenAI.Codex da Store). Desde o runtime 26.1205 o app deixou de copiar a
     /// CLI para <c>%LOCALAPPDATA%\OpenAI\Codex\bin</c> (a pasta ficou vazia) e roda o <c>app\resources\codex.exe</c> do próprio pacote, que
     /// também executa fora dele. Lidas do registro do usuário (o Explorer não lista WindowsApps); null = não procurar (testes).</summary>
     public IReadOnlyList<string>? PastasAppCodex { get; init; }
+    /// <summary>2026-12-11: a pasta <c>.gemini</c> do usuário (os plugins instalados no Antigravity ficam em <c>config\plugins</c>); null = não
+    /// procurar (testes).</summary>
+    public string? PastaGemini { get; init; }
     /// <summary>O ambiente real: <c>%LOCALAPPDATA%</c>, <c>CODEX_HOME</c> (ou <c>%USERPROFILE%\.codex</c>), o <c>PATH</c> e o Claude Code
     /// (<c>CLAUDE_CONFIG_DIR</c>, ou <c>%USERPROFILE%\.claude</c> e <c>%USERPROFILE%\.claude.json</c>).</summary>
     public static OpcoesLocalizacao DoAmbiente(string pastaKit, string? codex)
@@ -22,13 +26,16 @@ public sealed record OpcoesLocalizacao(string LocalAppData, string CodexHome, IR
             home = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
         var path = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var perfil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var oneDrive = Environment.GetEnvironmentVariable("OneDriveConsumer") ?? System.IO.Path.Combine(perfil, "OneDrive");
         var configClaude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         var (pastaClaude, perfilClaude) = string.IsNullOrWhiteSpace(configClaude)
             ? (System.IO.Path.Combine(perfil, ".claude"), System.IO.Path.Combine(perfil, ".claude.json"))
             : (configClaude, System.IO.Path.Combine(configClaude, ".claude.json"));
         return new OpcoesLocalizacao(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), home, path, pastaKit, codex, pastaClaude, perfilClaude)
         {
+            KitsAlternativos = [Localizacao.KitNaRede, System.IO.Path.Combine(oneDrive, "PMVNI", "SIDNEY JUNIOR", System.IO.Path.GetFileName(Localizacao.KitNaRede))],
             PastasAppCodex = PastasDoPacoteCodex(),
+            PastaGemini = System.IO.Path.Combine(perfil, ".gemini"),
         };
     }
 
@@ -63,16 +70,24 @@ public sealed record Pecas(string? Codex, string? Claude)
     /// <summary>A pasta da skill do plugin analise-claude achado (no kit ou no Claude Code); null = não achado.</summary>
     public string? AnaliseClaude { get; init; }
     public string? VersaoAnaliseClaude { get; init; }
-    internal string? SkillDoPlugin(Provedor p) => p == Provedor.Claude ? AnaliseClaude : AnaliseChatGpt;
-    internal string? VersaoDoPluginAtual(Provedor p) => p == Provedor.Claude ? VersaoAnaliseClaude : VersaoAnaliseChatGpt;
+    /// <summary>2026-12-11: o Antigravity CLI (<c>agy.exe</c>, em <c>%LOCALAPPDATA%\agy\bin</c> ou no PATH); null = não achado.</summary>
+    public string? Antigravity { get; init; }
+    /// <summary>2026-12-11: a pasta da skill do plugin analise-antigravity achado (no kit ou nos plugins do Antigravity); null = não achado.</summary>
+    public string? AnaliseAntigravity { get; init; }
+    public string? VersaoAnaliseAntigravity { get; init; }
+    internal string? SkillDoPlugin(Provedor p) => p switch { Provedor.Claude => AnaliseClaude, Provedor.Antigravity => AnaliseAntigravity, _ => AnaliseChatGpt };
+    internal string? VersaoDoPluginAtual(Provedor p) => p switch { Provedor.Claude => VersaoAnaliseClaude, Provedor.Antigravity => VersaoAnaliseAntigravity, _ => VersaoAnaliseChatGpt };
+    /// <summary>O programa que roda a análise do provedor (Codex, Claude Code ou agy); null = não achado.</summary>
+    internal string? Executavel(Provedor p) => p switch { Provedor.Claude => Claude, Provedor.Antigravity => Antigravity, _ => Codex };
     /// <summary>2026-12-06: a pasta da skill do plugin comparativo-chatgpt (Relatórios › Comparar projetos); null = não achado.</summary>
     public string? ComparativoChatGpt { get; init; }
     public string? VersaoComparativoChatGpt { get; init; }
     /// <summary>2026-12-06: a pasta da skill do plugin comparativo-claude; null = não achado.</summary>
     public string? ComparativoClaude { get; init; }
     public string? VersaoComparativoClaude { get; init; }
-    internal string? SkillDoComparativo(Provedor p) => p == Provedor.Claude ? ComparativoClaude : ComparativoChatGpt;
-    internal string? VersaoDoComparativo(Provedor p) => p == Provedor.Claude ? VersaoComparativoClaude : VersaoComparativoChatGpt;
+    // O comparativo de projetos não tem versão Antigravity.
+    internal string? SkillDoComparativo(Provedor p) => p switch { Provedor.Claude => ComparativoClaude, Provedor.ChatGpt => ComparativoChatGpt, _ => null };
+    internal string? VersaoDoComparativo(Provedor p) => p switch { Provedor.Claude => VersaoComparativoClaude, Provedor.ChatGpt => VersaoComparativoChatGpt, _ => null };
     public string? Node { get; init; }
 
     /// <summary>A pasta do Codex (<c>CODEX_HOME</c> ou <c>%USERPROFILE%\.codex</c>): o <c>config.toml</c> que a rota "herdar" lê (<see cref="RotaCodex"/>).</summary>
@@ -96,9 +111,7 @@ public static class Localizacao
         // tem ele fica sem plugin, e a análise pede para atualizar o kit (OrquestradorAnalise.MotivoDoPlugin).
         var cacheKit = Path.Combine(o.CodexHome, "plugins", "cache", "pmvni-kit");
         var nomeChatGpt = OrquestradorAnalise.NomeAnaliseChatGpt;
-        var pessoal = Environment.GetEnvironmentVariable("OneDriveConsumer") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive");
-        var raizes = new[] { o.PastaKitAnalise, KitNaRede, Path.Combine(pessoal, "PMVNI", "SIDNEY JUNIOR", Path.GetFileName(KitNaRede)) };
+        string?[] raizes = [o.PastaKitAnalise, .. o.KitsAlternativos];
         var fontes = raizes.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p!, "01 - PLUGINS", "plugins", nomeChatGpt));
         var (_, repositorioChatGpt) = MaiorVersao(Path.Combine(cacheKit, nomeChatGpt));
         // 2026-11-28: entre as origens válidas (kit configurado, rede, OneDrive, cache) vale a maior versão; no empate, a ordem acima.
@@ -119,11 +132,22 @@ public static class Localizacao
             .Where(p => Version.TryParse(p.Versao, out var v) && v >= new Version(OrquestradorAnalise.VersaoMinimaAnaliseClaude)
                 && File.Exists(Path.Combine(p.Skill, "SKILL.md")))
             .OrderByDescending(p => VersaoComparavel(p.Versao)).FirstOrDefault();
+        // 2026-12-11: o analise-antigravity, no kit (raízes acima) ou instalado nos plugins do Antigravity (~\.gemini\config\plugins); o manifesto
+        // é o plugin.json da raiz do plugin, como o agy lê.
+        const string nomeAgy = OrquestradorAnalise.NomeAnaliseAntigravity;
+        var fontesAgy = raizes.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p!, "01 - PLUGINS", "plugins", nomeAgy));
+        if (o.PastaGemini is not null) fontesAgy = fontesAgy.Append(Path.Combine(o.PastaGemini, "config", "plugins", nomeAgy));
+        var (skillAgy, versaoAgy) = fontesAgy
+            .Select(p => (Skill: Path.Combine(p, "skills", nomeAgy), Versao: VersaoDoPluginJson(Path.Combine(p, "plugin.json"))))
+            .Where(p => Version.TryParse(p.Versao, out var v) && v >= new Version(OrquestradorAnalise.VersaoMinimaAnaliseAntigravity)
+                && new[] { "SKILL.md", "references/grupos.json", "scripts/delegar.mjs", "scripts/gerar-rpmvni.mjs" }.All(a => File.Exists(Path.Combine(p.Skill, a))))
+            .OrderByDescending(p => VersaoComparavel(p.Versao)).FirstOrDefault();
         var node = NoPath(o, "node.exe");
         var (cmpChatGpt, versaoCmpChatGpt) = Comparativo(o, raizes, Provedor.ChatGpt);
         var (cmpClaude, versaoCmpClaude) = Comparativo(o, raizes, Provedor.Claude);
         return new Pecas(codex, claude)
         {
+            Antigravity = AcharAntigravity(o), AnaliseAntigravity = skillAgy, VersaoAnaliseAntigravity = versaoAgy,
             CodexHome = o.CodexHome, AnaliseChatGpt = skillChatGpt, VersaoAnaliseChatGpt = versaoChatGpt, AnaliseClaude = skillClaude, VersaoAnaliseClaude = versaoClaude, Node = node,
             ComparativoChatGpt = cmpChatGpt, VersaoComparativoChatGpt = versaoCmpChatGpt, ComparativoClaude = cmpClaude, VersaoComparativoClaude = versaoCmpClaude,
         };
@@ -152,6 +176,18 @@ public static class Localizacao
         pastaPlugin is null ? null : VersaoDoPluginJson(Path.Combine(pastaPlugin, ".codex-plugin", "plugin.json"));
 
     static bool EhExe(string caminho) => caminho.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>2026-12-11: o Antigravity CLI do instalador oficial (<c>%LOCALAPPDATA%\agy\bin\agy.exe</c>); senão <c>agy.exe</c> no PATH.</summary>
+    static string? AcharAntigravity(OpcoesLocalizacao o)
+    {
+        try
+        {
+            var oficial = Path.Combine(o.LocalAppData, "agy", "bin", "agy.exe");
+            if (File.Exists(oficial)) return oficial;
+        }
+        catch (ArgumentException) { }
+        return NoPath(o, "agy.exe");
+    }
 
     static string? NoPath(OpcoesLocalizacao o, string nome)
     {

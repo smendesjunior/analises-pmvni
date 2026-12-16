@@ -24,8 +24,6 @@ public static class Glifos
     public const string Conferir = "\uE9D5";
     /// <summary>2026-11-29: Reauditar (refazer a auditoria final): o "processando", distinto do Atualizar e do Conferir.</summary>
     public const string Reauditar = "\uE9F5";
-    /// <summary>2026-11-30: Refazer as vistas do Diagrama dos \u00EDndices (a "imagem").</summary>
-    public const string RefazerVistas = "\uE8B9";
     public const string Copiar = "\uE8C8";
     public const string Diminuir = "\uE71F";
     public const string Editar = "\uE70F";
@@ -88,8 +86,6 @@ public static class Glifos
     public const string Enviar = "\uE724";
     /// <summary>Valor calculado (somente leitura) e o grupo Valores da janela de uma linha de taxas (docs/esbocos-janela/0-padroes.png).</summary>
     public const string Calculadora = "\uE8EF";
-    /// <summary>Chamada do diagrama ligada a um índice (28/11/2026, docs/esbocos-janela/4-chamada.png).</summary>
-    public const string Ligado = "\uE71B";
     public const string Tema = "\uE790";
     public const string Inicio = "\uE80F";
     public const string Ia = "\uE99A";
@@ -163,6 +159,15 @@ public static class Glifos
     public const string Parar = "\uE71A";
     /// <summary>Olho (View): ver um documento sem sair da lista.</summary>
     public const string Visualizar = "\uE890";
+    // CAD \u203A Editar (2026-12-11). O Arrastar (al\u00E7a, E76F) \u00E9 reordenar numa lista; mover no desenho s\u00E3o as quatro setas.
+    /// <summary>Quatro setas (Move): mover a sele\u00E7\u00E3o no desenho.</summary>
+    public const string Mover = "\uE7C2";
+    /// <summary>Seta em volta (Rotate): girar a sele\u00E7\u00E3o.</summary>
+    public const string Girar = "\uE7AD";
+    /// <summary>Alvo: Encaixe em pontos not\u00E1veis (extremidade, ponto m\u00E9dio, interse\u00E7\u00E3o, centro).</summary>
+    public const string Encaixe = "\uF272";
+    /// <summary>Esquadro: modo Ortogonal (o segundo ponto na horizontal ou na vertical do primeiro).</summary>
+    public const string Ortogonal = "\uEB3C";
 
     internal static string DoModulo(Modulo m) => m switch
     {

@@ -6,12 +6,24 @@ namespace Pmvni.App;
 
 /// <summary>O formato único das dicas do app (correções 2026-11-15): título em negrito com o nome do botão e o atalho entre parênteses,
 /// embaixo uma frase curta dizendo o que ele faz e, se o botão está desabilitado, o motivo em itálico. A dica fica no
-/// <see cref="ToolTip.Tag"/> como <see cref="TextoDica"/> (o roteiro confere por <see cref="De"/>), e a descrição vai também para o
+/// controle como <see cref="TextoDica"/> (o roteiro confere por <see cref="De"/>), e a descrição vai também para o
 /// <see cref="AutomationProperties.HelpTextProperty"/> (o Narrador lê).
 /// <para>Em XAML: <c>local:Dicas.Descricao="Abre …"</c> (o título vem do <c>AutomationProperties.Name</c> ou do texto do botão);
 /// opcionais <c>local:Dicas.Titulo</c> e <c>local:Dicas.Atalho</c>. Em código: <see cref="Aplicar(DependencyObject, TextoDica)"/>.</para></summary>
 public static class Dicas
 {
+    static readonly DependencyProperty ConteudoProperty = DependencyProperty.RegisterAttached(
+        "Conteudo", typeof(object), typeof(Dicas), new PropertyMetadata(null));
+
+    // Diálogos e menus são árvores XAML separadas da página que os abriu.
+    public static readonly DependencyProperty AreaProperty = DependencyProperty.RegisterAttached(
+        "Area", typeof(bool), typeof(Dicas), new PropertyMetadata(false, (o, e) =>
+        {
+            if (e.NewValue is true && o is FrameworkElement area) Baloes.Acompanhar(area);
+        }));
+    public static bool GetArea(DependencyObject o) => (bool)o.GetValue(AreaProperty);
+    public static void SetArea(DependencyObject o, bool valor) => o.SetValue(AreaProperty, valor);
+
     /// <summary>Uma dica no formato do app.</summary>
     public static ToolTip Criar(TextoDica d)
     {
@@ -20,13 +32,19 @@ public static class Dicas
         if (d.Descricao.Length > 0) painel.Children.Add(new TextBlock { Text = d.Descricao, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextWrapping = TextWrapping.Wrap });
         if (d.Motivo is { Length: > 0 } motivo)
             painel.Children.Add(new TextBlock { Text = motivo, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], FontStyle = Windows.UI.Text.FontStyle.Italic, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-        return new ToolTip { Content = painel, Tag = d };
+        return new ToolTip { Content = painel, Tag = d, IsHitTestVisible = false, IsTabStop = false };
     }
 
     /// <summary>Põe a dica no elemento (e a descrição como texto de ajuda acessível).</summary>
     public static void Aplicar(DependencyObject alvo, TextoDica d)
     {
-        ToolTipService.SetToolTip(alvo, Criar(d));
+        if (alvo is FrameworkElement elemento && Baloes.EhBotao(elemento))
+        {
+            if (alvo.GetValue(ConteudoProperty) is null) Baloes.Preparar(elemento);
+            alvo.SetValue(ConteudoProperty, d);
+            if (ToolTipService.GetToolTip(alvo) is not null) ToolTipService.SetToolTip(alvo, null);
+        }
+        else ToolTipService.SetToolTip(alvo, Criar(d));
         AutomationProperties.SetHelpText(alvo, d.Motivo is { Length: > 0 } m ? $"{d.Descricao} {m}".Trim() : d.Descricao);
     }
 
@@ -39,12 +57,12 @@ public static class Dicas
         Aplicar(alvo, DicasComandos.DoComando(id, nome, m, motivo));
 
     /// <summary>A dica no formato do app que está no elemento, ou null (sem dica, ou dica de texto simples).</summary>
-    public static TextoDica? De(DependencyObject alvo) => ToolTipService.GetToolTip(alvo) is ToolTip { Tag: TextoDica d } ? d : null;
+    public static TextoDica? De(DependencyObject alvo) => alvo.GetValue(ConteudoProperty) as TextoDica
+        ?? (ToolTipService.GetToolTip(alvo) as ToolTip)?.Tag as TextoDica;
 
     /// <summary>O texto da dica do elemento, qualquer que seja o formato (texto simples ou o do app), ou "".</summary>
-    public static string Texto(DependencyObject alvo) => ToolTipService.GetToolTip(alvo) switch
+    public static string Texto(DependencyObject alvo) => De(alvo)?.ToString() ?? ToolTipService.GetToolTip(alvo) switch
     {
-        ToolTip { Tag: TextoDica d } => d.ToString(),
         string s => s,
         ToolTip { Content: string s } => s,
         _ => "",
@@ -99,12 +117,19 @@ public static class Dicas
     }
 
     /// <summary>O nome do botão para o título: o <c>Dicas.Titulo</c>, o nome acessível, o texto do conteúdo ou o primeiro texto dentro dele.</summary>
-    static string NomeDe(DependencyObject o)
+    internal static string NomeDe(DependencyObject o)
     {
         if (GetTitulo(o) is { Length: > 0 } t) return t;
         if (AutomationProperties.GetName(o) is { Length: > 0 } n) return n;
         return o switch
         {
+            AppBarButton b => b.Label ?? "",
+            AppBarToggleButton alternar => alternar.Label ?? "",
+            MenuFlyoutItem item => item.Text,
+            MenuFlyoutSubItem menu => menu.Text,
+            ToggleSwitch { Header: string cabecalho } => cabecalho,
+            SelectorBarItem aba => aba.Text,
+            SplitButton { Content: string texto } => texto,
             ContentControl { Content: string s } when s.Length > 0 => s,
             ContentControl { Content: DependencyObject d } when PrimeiroTexto(d) is { Length: > 0 } s => s,
             _ => "",

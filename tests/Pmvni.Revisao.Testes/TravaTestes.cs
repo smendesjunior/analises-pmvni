@@ -25,6 +25,22 @@ public class TravaTestes
     }
 
     [Fact]
+    public void trava_recente_com_chave_duplicada_e_considerada_ilegivel()
+    {
+        using var pasta = Ambiente.PastaDeTeste("trava-chave-duplicada");
+        var pacote = Path.Combine(pasta, "a.rpmvni");
+        var caminho = Trava.CaminhoDe(pacote);
+        const string parcial = """{"maquina":"PC","maquina":"PC2"}""";
+        File.WriteAllText(caminho, parcial);
+
+        var resultado = Trava.Adquirir(pacote, Eu("ana", 11), () => T0);
+
+        Assert.Null(resultado.Adquirida);
+        Assert.Equal("?", resultado.Ocupada!.Maquina);
+        Assert.Equal(parcial, File.ReadAllText(caminho));
+    }
+
+    [Fact]
     public void trava_abandonada_e_retomada()
     {
         using var pasta = Ambiente.PastaDeTeste("trava-abandonada");

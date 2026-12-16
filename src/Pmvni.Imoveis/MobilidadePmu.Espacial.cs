@@ -11,6 +11,13 @@ public sealed partial class MobilidadePmu
     sealed record Elemento(string Via, Geometry Forma, Registro Dados);
     readonly STRtree<Elemento> espacial = new();
     readonly List<(string Tema,string Via,Geometry Forma,Registro Registro)> feicoes = [];
+    readonly Dictionary<int,(double Metros,bool SemPavimento)> largurasDoVisor = [];
+    // Códigos de domínio do GeoJSON. A tradução ou ausência do CSV não altera o desenho.
+    readonly Dictionary<int,(int Piso,string? Placa,bool Abrigo)> detalhesDoVisor = [];
+    internal (int Piso,string? Placa,bool Abrigo) DetalhesDoVisor(int indice) =>
+        detalhesDoVisor.GetValueOrDefault(indice);
+    internal (double Metros,bool SemPavimento)? LarguraDoVisor(int indice) =>
+        largurasDoVisor.TryGetValue(indice,out var largura) ? largura : null;
     internal IEnumerable<(string Tema,string Via,Geometry Forma,int Indice)> FeicoesDoVisor() =>
         feicoes.Select((f,i)=>(f.Tema,f.Via,f.Forma,i));
 
@@ -38,29 +45,50 @@ public sealed partial class MobilidadePmu
         {
             var caminho = Path.Combine(pasta,arquivo+".geojson");
             if (!File.Exists(caminho)) return;
+            var pesquisa = tabela.Length == 0;
             try
             {
-                var pesquisa = tabela.Length == 0;
                 var campos = chaves.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-                var rotulos = campos.ToArray();
+                // O GeoJSON pode estar disponível sem o CSV de apoio. Evite mostrar as chaves internas na ficha.
+                var rotulos = campos.Select(c => c switch
+                {
+                    "hierarquia" => "Hierarquia", "dist" => "Comprimento", "larg_via" => "Largura da via",
+                    "tipo_pav" => "Tipo de pavimentação", "cond_pav" => "Condições da pavimentação",
+                    "boca_lobo" => "Existência de boca de lobo", "ilum_publica" => "Existência de iluminação pública",
+                    "esg_sanitario" => "Esgotamento sanitário", "agua_pot" => "Água potável", "gas" => "Encanamento de gás",
+                    "pav_calcad" => "Pavimentação da calçada", "sin_tatil" => "Sinalização tátil", "rampa" => "Rampa",
+                    "servicos" => "Serviços", "tipo_sinal" => "Tipo de Sinalização", "tipo_placa" => "Tipo de Placa",
+                    "placa" => "Placa", "sinaliz" => "Sinalização", "abrigo" => "Abrigo", "condicao" => "Condição",
+                    "linhas" => "Linhas", _ => c
+                }).ToArray();
                 var dominios = campos.Select(_=>new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)).ToArray();
                 var csv = Path.Combine(pasta,tabela+".csv");
-                if (!pesquisa && File.Exists(csv))
+                // Se o inventário já detectou erro no CSV, mantenha os rótulos padrão do GeoJSON.
+                if (!pesquisa && Totais.ContainsKey(tabela) && File.Exists(csv))
                 {
-                    using var leitor = new TextFieldParser(csv, System.Text.Encoding.UTF8);
-                    leitor.SetDelimiters(";");
-                    var titulos = leitor.ReadFields() ?? [];
-                    for(int i=0;i<campos.Length && inicio+i<titulos.Length;i++) rotulos[i]=titulos[inicio+i];
-                    while(!leitor.EndOfData)
+                    try
                     {
-                        string[] linha;
-                        try { linha = leitor.ReadFields() ?? []; }
-                        catch (MalformedLineException) { avisos.Add($"Linha SQLink inválida: {leitor.ErrorLineNumber}."); continue; }
-                        for(int i=0;i<campos.Length && inicio+i<linha.Length;i++)
+                        using var leitor = new TextFieldParser(csv, System.Text.Encoding.UTF8);
+                        leitor.SetDelimiters(";");
+                        var titulos = leitor.ReadFields() ?? [];
+                        while (!leitor.EndOfData)
                         {
-                            var par=linha[inicio+i].Split(':',2);
-                            if(par.Length==2) dominios[i].TryAdd(par[0].Trim(),par[1].Trim());
+                            ct.ThrowIfCancellationRequested();
+                            string[] linha;
+                            try { linha = leitor.ReadFields() ?? []; }
+                            catch (MalformedLineException) { avisos.Add($"Linha SQLink inválida: {leitor.ErrorLineNumber}."); continue; }
+                            for (int i = 0; i < campos.Length && inicio + i < linha.Length; i++)
+                            {
+                                var par = linha[inicio + i].Split(':', 2);
+                                if (par.Length == 2) dominios[i].TryAdd(par[0].Trim(), par[1].Trim());
+                            }
                         }
+                        for (int i = 0; i < campos.Length && inicio + i < titulos.Length; i++) rotulos[i] = titulos[inicio + i];
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MalformedLineException)
+                    {
+                        foreach (var dominio in dominios) dominio.Clear();
+                        avisos.Add($"Leitura incompleta de SQLink PMU/{tabela}.csv.");
                     }
                 }
                 using var stream=File.OpenRead(caminho);
@@ -68,7 +96,10 @@ public sealed partial class MobilidadePmu
                 if(!pesquisa && !doc.RootElement.GetProperty("crs").ToString().Contains("31984",StringComparison.Ordinal))
                     throw new InvalidDataException("Sistema de coordenadas diferente de EPSG:31984.");
                 var pontosPesquisa=new HashSet<Coordinate>();
-                foreach(var f in doc.RootElement.GetProperty("features").EnumerateArray())
+                // O inventário conta os registros originais, antes de descartar pontos repetidos.
+                var itens = doc.RootElement.GetProperty("features");
+                if (pesquisa) Totais[arquivo + " (pontos no GeoJSON)"] = itens.GetArrayLength();
+                foreach(var f in itens.EnumerateArray())
                 {
                     ct.ThrowIfCancellationRequested();
                     try
@@ -111,6 +142,19 @@ public sealed partial class MobilidadePmu
                         var id=Campo("id2");
                         if(pesquisa) { via = ""; id = ""; }
                         var registro = new Registro(tema,id,valores);
+                        if (tema is "Via" or "Calçada")
+                        {
+                            if (int.TryParse(Campo(tema == "Via" ? "tipo_pav" : "pav_calcad"), out var piso) && piso is >= 1 and <= 5)
+                                detalhesDoVisor[feicoes.Count] = (piso, null, false);
+                        }
+                        else if (tema == "Sinalização viária" && Campo("tipo_sinal") == "2")
+                            detalhesDoVisor[feicoes.Count] = (0, Campo("placa"), false);
+                        else if (tema == "Ponto de ônibus")
+                            detalhesDoVisor[feicoes.Count] = (0, null, Campo("abrigo").Equals("Sim", StringComparison.OrdinalIgnoreCase));
+                        if (tema is "Via" or "Calçada" &&
+                            double.TryParse(Campo(tema == "Via" ? "larg_via" : "larg_calca"), NumberStyles.Float,
+                                CultureInfo.InvariantCulture, out var largura) && double.IsFinite(largura) && largura > 0)
+                            largurasDoVisor[feicoes.Count] = (largura, tema == "Calçada" && Campo("pav_calcad") == "5");
                         feicoes.Add((tema,via,forma,registro));
                         espacial.Insert(forma.EnvelopeInternal,new(Chave(via),forma,registro));
                     }
@@ -119,7 +163,10 @@ public sealed partial class MobilidadePmu
                 }
             }
             catch(Exception e) when(e is IOException or JsonException or InvalidDataException or KeyNotFoundException or UnauthorizedAccessException or InvalidOperationException)
-            { avisos.Add($"Falha na camada SQLink {arquivo}: {e.Message}"); }
+            {
+                if (pesquisa) avisos.Add($"Inventário indisponível para {arquivo}.geojson.");
+                avisos.Add($"Falha na camada SQLink {arquivo}: {e.Message}");
+            }
         }
     }
 
@@ -211,11 +258,12 @@ public sealed partial class MobilidadePmu
 
     public ReferenciaLogradouro ReferenciaDoLogradouro(Geometry? lote, string nome)
     {
-        var todos = RegistrosDoLogradouro(nome);
-        if (todos.Count == 0) return new([], [], null);
+        var chave = ResolverChave(Chave(nome), chavesDasVias);
+        if (chave is null) return new([], [], null);
+        var todos = RegistrosDaChave(chave);
         var proximos = new List<Registro>();
         double? distancia = null;
-        if (lote is { IsEmpty: false } && ResolverNome(nome, vias.Keys.Concat(feicoes.Select(f => f.Via))) is {} chave)
+        if (lote is { IsEmpty: false })
         {
             var area = lote.EnvelopeInternal.Copy();
             area.ExpandBy(AlcanceReferencia);
@@ -232,31 +280,47 @@ public sealed partial class MobilidadePmu
                 }
             }
         }
-        // Rua com um único ID no tema (ex.: calçada só na tabela, sem geometria): não há o que escolher.
+        // Rua com um único ID no tema e SEM geometria (ex.: calçada só na tabela): não há o que escolher. 2026-12-07 (usuário): com
+        // geometria, o trecho único só entra se estiver a até 40 m do lote (já veio em "proximos"); longe, fica em "outros".
+        // Algumas calçadas do mapa não têm ID. O ID da tabela não prova que seja
+        // a mesma calçada e não pode acrescentar outra medida nem contornar os 40 m.
+        var geometrias = geometriasPorVia[chave];
         foreach (var grupo in todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0).GroupBy(r => r.Tabela))
-            if (grupo.DistinctBy(r => r.Id).Count() == 1 && !proximos.Any(p => p.Tabela == grupo.Key && p.Id == grupo.First().Id))
+            if (grupo.DistinctBy(r => r.Id).Take(2).Count() == 1 && !proximos.Any(p => p.Tabela == grupo.Key)
+                && (lote is not { IsEmpty: false } || !geometrias.Any(r => r.Tabela == grupo.Key)))
                 proximos.Add(grupo.First());
-        var outros = todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0 && !proximos.Contains(r))
-            .DistinctBy(r => (r.Tabela, r.Id)).OrderBy(r => r.Tabela).ToList();
+        proximos = proximos.DistinctBy(r => r.Id.Length > 0 ? (r.Tabela, r.Id) : (r.Tabela, r.GetHashCode().ToString())).ToList();
+        var outros = todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0 && !proximos.Any(p => p.Tabela == r.Tabela && p.Id == r.Id))
+            .DistinctBy(r => (r.Tabela, r.Id)).OrderBy(r => r.Tabela).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
         return new(proximos, outros, distancia);
     }
 
-    public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false)
+    /// <summary>2026-12-07 (usuário): o resultado do caminho pela testada — os registros do trecho da frente (uma via, uma calçada e os
+    /// pontos do trecho) e os demais trechos da mesma via achados ao longo da testada, só para listar os IDs.</summary>
+    public sealed record TrechoDaTestada(IReadOnlyList<Registro> Registros, IReadOnlyList<Registro> OutrosTrechos);
+
+    public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false) =>
+        FrenteNaTestada(b,a,via,aceitarInscricaoAnterior).Registros;
+
+    /// <summary>O trecho do SQLink em que o imóvel faz frente: a via e a calçada com a MAIOR extensão de testada projetada (um lote longo ou
+    /// uma esquina com a mesma via dava 2+ IDs, todos com quadro); os demais IDs da mesma via ficam em <see cref="TrechoDaTestada.OutrosTrechos"/>.
+    /// Feições com o mesmo id2 contam como um trecho só.</summary>
+    public TrechoDaTestada FrenteNaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false)
     {
         var referenciaAnterior = aceitarInscricaoAnterior && a.Vinculo == VinculoMapa.InscricaoAnterior;
-        if((!a.Conclusivo && !referenciaAnterior) || a.Lote is not {} lote || b[Camada.Logradouros] is not {} ruas) return [];
+        if((!a.Conclusivo && !referenciaAnterior) || a.Lote is not {} lote || b[Camada.Logradouros] is not {} ruas) return new([],[]);
         var area=lote.EnvelopeInternal.Copy();
         area.ExpandBy(AlcanceVia);
         var candidatos=ruas.Perto(area).Where(f=>f.Geometria!.IsWithinDistance(lote,AlcanceVia)).ToList();
         var chave=Chave(via);
 
         var frentesPossiveis=new HashSet<Feicao>();
-        var encontrados=new List<(string Rua,HashSet<Elemento> Linhas)>();
+        var encontrados=new List<(string Rua,Dictionary<Elemento,int> Linhas)>();   // cada elemento com o nº de pontos da testada que caíram nele
         var vizinhos=b[Camada.Lotes]?.Perto(area).Where(f=>!a.Lotes.Contains(f)).ToArray() ?? [];
         foreach(var f in candidatos)
         {
             var eixo=f.Geometria!;
-            var linhas=new HashSet<Elemento>();
+            var linhas=new Dictionary<Elemento,int>();
             var limite=Math.Min(AlcanceVia,eixo.Distance(lote)+3);
             var borda=lote.Boundary;
             for(int j=0;j<borda.NumGeometries;j++)
@@ -289,7 +353,8 @@ public sealed partial class MobilidadePmu
                                 .Where(x=>x.Projecao.HasValue).OrderBy(x=>x.Projecao!.Value.Distancia).Take(2).ToArray();
                             if(correspondencias.Length==0 || (correspondencias.Length==2 &&
                                 correspondencias[1].Projecao!.Value.Distancia-correspondencias[0].Projecao!.Value.Distancia<1)) continue;
-                            linhas.Add(correspondencias[0].Elemento);
+                            var achado=correspondencias[0].Elemento;
+                            linhas[achado]=linhas.GetValueOrDefault(achado)+1;
                         }
                     }
                 }
@@ -300,12 +365,27 @@ public sealed partial class MobilidadePmu
         // Se os nomes divergem em ambas as bases, só há vínculo com uma única frente possível.
         var cadastro=ResolverNome(chave,candidatos.Select(f=>f.Atributo("NomeLogra")??""));
         if(cadastro!=null) encontrados.RemoveAll(g=>g.Rua!=cadastro);
-        else if(ResolverNome(chave,encontrados.SelectMany(g=>g.Linhas).Select(e=>e.Via)) is {} nomePmu)
-            encontrados.RemoveAll(g=>!g.Linhas.Any(e=>e.Via==nomePmu));
-        else if(referenciaAnterior || frentesPossiveis.Count!=1) return [];
-        if(encontrados.Select(g=>g.Rua).Distinct().Count()!=1) return [];
-        var resultado=encontrados.SelectMany(g=>g.Linhas).ToHashSet();
-        foreach(var v in resultado.Where(e=>e.Dados.Tabela=="Via").ToArray()) resultado.UnionWith(PontosDoTrecho(v));
-        return resultado.Select(e=>e.Dados).ToArray();
+        else if(ResolverNome(chave,encontrados.SelectMany(g=>g.Linhas.Keys).Select(e=>e.Via)) is {} nomePmu)
+            encontrados.RemoveAll(g=>!g.Linhas.Keys.Any(e=>e.Via==nomePmu));
+        else if(referenciaAnterior || frentesPossiveis.Count!=1) return new([],[]);
+        if(encontrados.Select(g=>g.Rua).Distinct().Count()!=1) return new([],[]);
+        // Por tabela (Via, Calçada), o trecho com mais pontos da testada projetados nele (maior extensão de frente); empate: o mais perto
+        // do lote. Feições com o mesmo id2 são o mesmo trecho: somam os pontos e saem uma vez.
+        var pontos=new Dictionary<Elemento,int>();
+        foreach(var (elemento,n) in encontrados.SelectMany(g=>g.Linhas)) pontos[elemento]=pontos.GetValueOrDefault(elemento)+n;
+        var escolhidos=new List<Elemento>();
+        var outros=new List<Registro>();
+        foreach(var tabela in pontos.Keys.GroupBy(e=>e.Dados.Tabela))
+        {
+            var trechos=tabela.GroupBy(e=>e.Dados.Id.Length>0 ? e.Dados.Id : Guid.NewGuid().ToString("N"))
+                .Select(g=>(Elemento:g.OrderBy(e=>e.Forma.Distance(lote)).First(),Pontos:g.Sum(e=>pontos[e]),Dist:g.Min(e=>e.Forma.Distance(lote))))
+                .OrderByDescending(t=>t.Pontos).ThenBy(t=>t.Dist).ToList();
+            escolhidos.Add(trechos[0].Elemento);
+            outros.AddRange(trechos.Skip(1).Select(t=>t.Elemento.Dados));
+        }
+        var resultado=escolhidos.ToList();
+        foreach(var v in escolhidos.Where(e=>e.Dados.Tabela=="Via")) resultado.AddRange(PontosDoTrecho(v));
+        return new(resultado.Select(e=>e.Dados).DistinctBy(r=>r.Id.Length>0 ? (r.Tabela,r.Id) : (r.Tabela,r.GetHashCode().ToString())).ToArray(),
+            outros.OrderBy(r=>r.Tabela).ThenBy(r=>r.Id,StringComparer.Ordinal).ToArray());
     }
 }

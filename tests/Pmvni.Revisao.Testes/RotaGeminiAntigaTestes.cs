@@ -23,7 +23,7 @@ public class RotaGeminiAntigaTestes
         Assert.Single(a.Recentes);
         Assert.Equal("4.0.0", a.PluginsVistos["chatgpt.analise"]);
         // Só os agentes do editor; o modo "conta_gemini" (que só o Gemini tinha) volta ao padrão, a conta.
-        Assert.Equal([Provedor.ChatGpt, Provedor.Claude], a.Agentes.Keys.Order());
+        Assert.Equal([Provedor.ChatGpt, Provedor.Claude, Provedor.Antigravity], a.Agentes.Keys.Order());
         Assert.Equal(ModoAcesso.Conta, a.Agentes[Provedor.ChatGpt].Modo);
         Assert.Equal(Ajustes.VersaoAviso, a.Agentes[Provedor.ChatGpt].AvisoVersao);
         Assert.Equal(ModoAcesso.Chave, a.Agentes[Provedor.Claude].Modo);
@@ -34,7 +34,7 @@ public class RotaGeminiAntigaTestes
         // Gravado de novo, o trecho do Gemini some e nada mais muda.
         a.Salvar(pasta.Caminho);
         var j = JsonNode.Parse(File.ReadAllText(arquivo))!;
-        Assert.Equal(["chatgpt", "claude"], j["agentes"]!.AsObject().Select(k => k.Key).Order());
+        Assert.Equal(["antigravity", "chatgpt", "claude"], j["agentes"]!.AsObject().Select(k => k.Key).Order());
         Assert.Equal("conta", (string?)j["agentes"]!["chatgpt"]!["modo"]);
         Assert.Equal("chave", (string?)j["agentes"]!["claude"]!["modo"]);
         Assert.DoesNotContain("perfil_api", j.ToJsonString(), StringComparison.Ordinal);

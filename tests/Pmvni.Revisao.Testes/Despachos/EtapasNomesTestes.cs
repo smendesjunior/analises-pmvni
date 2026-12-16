@@ -32,6 +32,36 @@ public sealed class EtapasNomesTestes
     }
 
     [Fact]
+    public void descricao_da_etapa_continua_visivel_em_processos_e_despachos_depois_de_999()
+    {
+        var (pasta, a) = Arvore("etapa-descricao");
+        using var _ = pasta;
+        Directory.CreateDirectory(Path.Combine(a.Processo.Pasta, "DESPACHO 999 - 2099-03-09"));
+        var sugestao = Etapas.Nova(a.Processo.Pasta, Hoje).Nome;
+        var nome = Etapas.NomeParaCriar("Revisão final", sugestao);
+        Assert.Equal("DESPACHO 1000 - 2099-03-10 - Revisão final", nome);
+        var destino = Path.Combine(a.Processo.Pasta, nome!);
+        Directory.CreateDirectory(destino);
+        File.WriteAllText(Path.Combine(destino, "Despacho_correcao_exemplo.docx"), "Fictício");
+
+        var etapa = Assert.Single(Etapas.Existentes(a.Processo.Pasta), e => e.Pasta == destino);
+        Assert.Equal((1000, Hoje), (etapa.Numero, etapa.Data));
+        var despacho = Assert.Single(Processos.Detalhar(a.Processo, CancellationToken.None).Despachos, d => d.Pasta == destino);
+        Assert.Equal((etapa.Numero, etapa.Data), (despacho.Numero, despacho.Data));
+        Assert.Equal(1001, Etapas.Nova(a.Processo.Pasta, Hoje).Numero);
+    }
+
+    [Theory]
+    [InlineData("DESPACHO 12 - 2099-02-28", "DESPACHO 12 - 2099-02-28")]
+    [InlineData("DESPACHO 12 - 2099-02-30", null)]
+    [InlineData("DESPACHO 12", null)]
+    [InlineData("..", null)]
+    [InlineData(@"..\fora", null)]
+    [InlineData("dentro/fora", null)]
+    public void nome_completo_exige_data_valida_e_uma_unica_pasta(string entrada, string? esperado) =>
+        Assert.Equal(esperado, Etapas.NomeParaCriar(entrada, "DESPACHO 03 - 2099-03-10"));
+
+    [Fact]
     public void pasta_sem_data_tambem_conta_no_numero()
     {
         var (pasta, a) = Arvore("etapa-sem-data");

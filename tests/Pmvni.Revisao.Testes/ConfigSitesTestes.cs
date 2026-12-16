@@ -7,6 +7,36 @@ namespace Pmvni.Revisao.Testes;
 public class ConfigSitesTestes
 {
     [Fact]
+    public void erro_em_segundo_plano_fica_no_site_certo_ate_a_proxima_tentativa()
+    {
+        var alfresco = new NavegacaoSite();
+        var essencial = new NavegacaoSite();
+        alfresco.Iniciar(1);
+        essencial.Iniciar(1);
+        Assert.True(alfresco.Concluir(1, "Sem conexão"));
+        Assert.True(essencial.Concluir(1, null));
+        Assert.Equal("Sem conexão", alfresco.Erro);
+        Assert.Null(essencial.Erro);
+        alfresco.Iniciar(2);
+        Assert.Null(alfresco.Erro);
+        Assert.True(alfresco.Concluir(2, null));
+        Assert.False(alfresco.Carregando);
+    }
+
+    [Fact]
+    public void conclusao_antiga_nao_apaga_progresso_nem_erro_de_navegacao_mais_recente()
+    {
+        var site = new NavegacaoSite();
+        site.Iniciar(10);
+        site.Iniciar(11);
+        Assert.False(site.Concluir(10, null));
+        Assert.True(site.Carregando);
+        Assert.True(site.Concluir(11, "Indisponível"));
+        Assert.False(site.Concluir(10, null));
+        Assert.Equal("Indisponível", site.Erro);
+    }
+
+    [Fact]
     public void navegador_nao_preenche_login_por_conta_propria()
     {
         Assert.False(ConfigSites.PreenchimentoDoNavegador);

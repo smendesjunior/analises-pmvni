@@ -16,6 +16,9 @@ public sealed partial class MainWindow
     static readonly string CaminhoEstadoCorreio = Path.Combine(RaizCorreio, "Perfil", "pmvni-ui-status.json");
     readonly bool[] acoesCorreioDisponiveis = new bool[AcoesCorreio.Length];
     DateTime ultimaGravacaoEstadoCorreio;
+    bool interfaceCorreioPronta;
+    bool leituraCorreioIncompleta;
+    string motivoEsperaCorreio = "A extensão ainda não publicou o estado da interface.";
     bool buscaGlobalDisponivel;
     string? contextoDaBuscaAberta;
 
@@ -30,18 +33,43 @@ public sealed partial class MainWindow
                 return Task.CompletedTask;
             };
         }
+        // 2026-12-11 (uma barra só): o Pesquisar da faixa abre o campo de busca do cabeçalho.
+        manipuladores[ComandosApp.CorreioPesquisar] = () =>
+        {
+            AbrirBuscaDoCorreio();
+            return Task.CompletedTask;
+        };
         LimparEstadoDoCorreio();
+    }
+
+    static bool PodeAbrirPainelDoCorreio(string id) =>
+        id is ComandosApp.CorreioPesquisar or ComandosApp.CorreioNovo or ComandosApp.CorreioAtualizar;
+
+    bool PrepararComandoCorreio(string id)
+    {
+        if (fechada || encerrandoCorreio || moduloAtual != Modulo.Correio) return false;
+        if (!LerEstadoDoCorreio())
+        {
+            AvisarIndisponivel(id);
+            return false;
+        }
+        // A pesquisa geral pode mudar de módulo e executar um comando antes do próximo
+        // tique do Thunderbird. Operações sobre uma mensagem exigem a seleção já visível.
+        if (PodeAbrirPainelDoCorreio(id) && !exibindoCorreio && janelaCorreio != 0 && interfaceCorreioPronta)
+        {
+            AreaDeLeituraCorreio.UpdateLayout();
+            AjustarGeometriaCorreio();
+        }
+        if (exibindoCorreio && janelaCorreio != 0 && interfaceCorreioPronta && Faixa.Habilitado(id)) return true;
+        AvisarIndisponivel(id);
+        return false;
     }
 
     void ExecutarAcaoDoCorreio(int indice)
     {
-        if (moduloAtual != Modulo.Correio || janelaCorreio == 0 || !exibindoCorreio) return;
-        LerEstadoDoCorreio();
-        if (acoesCorreioDisponiveis[indice]) SelecionarDestinoCorreio(6 + indice);
+        var id = "correio." + AcoesCorreio[indice];
+        if (PrepararComandoCorreio(id) && acoesCorreioDisponiveis[indice]) SelecionarDestinoCorreio(6 + indice);
     }
-
-    void AoCriarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(0);
-    void AoAtualizarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(1);
 
     void AtualizarBuscaDoCorreio(bool disponivel)
     {
@@ -49,20 +77,25 @@ public sealed partial class MainWindow
             categoriaDoCorreio is "mail-list" or "account" or "message" or "search";
         if (contextoDaBuscaAberta != null && (!buscaGlobalDisponivel || contextoDaBuscaAberta != contextoDoCorreio))
             FecharBuscaDoCorreio();
-        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel && contextoDaBuscaAberta == null ? Visibility.Visible : Visibility.Collapsed;
+        Faixa.Habilitar(ComandosApp.CorreioPesquisar, buscaGlobalDisponivel);
     }
 
-    void AoAbrirBuscaDoCorreio(object sender, RoutedEventArgs e)
+    void AbrirBuscaDoCorreio()
     {
-        LerEstadoDoCorreio();
-        if (!buscaGlobalDisponivel || moduloAtual != Modulo.Correio || !exibindoCorreio)
+        if (!PrepararComandoCorreio(ComandosApp.CorreioPesquisar) || !buscaGlobalDisponivel)
         {
             FecharBuscaDoCorreio();
             return;
         }
+        MostrarCampoDeBuscaDoCorreio();
+    }
+
+    void MostrarCampoDeBuscaDoCorreio()
+    {
         contextoDaBuscaAberta = contextoDoCorreio;
-        BotaoBuscarCorreio.Visibility = Visibility.Collapsed;
-        TermoDeBuscaCorreio.Visibility = Visibility.Visible;
+        PesquisaCorreio.Visibility = Visibility.Visible;
+        AjustarBuscaDoCorreio(Faixa.ActualWidth);
+        Movimento.Faixa(PesquisaCorreio);
         TermoDeBuscaCorreio.Focus(FocusState.Programmatic);
     }
 
@@ -70,8 +103,7 @@ public sealed partial class MainWindow
     {
         contextoDaBuscaAberta = null;
         TermoDeBuscaCorreio.Text = "";
-        TermoDeBuscaCorreio.Visibility = Visibility.Collapsed;
-        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel ? Visibility.Visible : Visibility.Collapsed;
+        PesquisaCorreio.Visibility = Visibility.Collapsed;
     }
 
     async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
@@ -80,7 +112,6 @@ public sealed partial class MainWindow
         {
             e.Handled = true;
             FecharBuscaDoCorreio();
-            BotaoBuscarCorreio.Focus(FocusState.Keyboard);
             return;
         }
         if (e.Key != VirtualKey.Enter) return;
@@ -94,12 +125,13 @@ public sealed partial class MainWindow
 
     void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
     {
-        if (RotuloNovoCorreio is null || RotuloAtualizarCorreio is null || RotuloBuscarCorreio is null) return;
-        TermoDeBuscaCorreio.Width = Math.Clamp(e.NewSize.Width - 270, 80, 320);
-        var visibilidade = e.NewSize.Width < 560 ? Visibility.Collapsed : Visibility.Visible;
-        RotuloBuscarCorreio.Visibility = visibilidade;
-        RotuloAtualizarCorreio.Visibility = visibilidade;
-        RotuloNovoCorreio.Visibility = visibilidade;
+        if (PesquisaCorreio?.Visibility == Visibility.Visible) AjustarBuscaDoCorreio(e.NewSize.Width);
+    }
+
+    void AjustarBuscaDoCorreio(double largura)
+    {
+        // A própria faixa quebra a linha das ações quando não há espaço para título e abas.
+        PesquisaCorreio.Width = Math.Max(0, Math.Min(largura - 24, Math.Clamp(largura * .42, 240, 400)));
     }
 
     void ReiniciarEstadoDoCorreio()
@@ -161,6 +193,8 @@ public sealed partial class MainWindow
 
     void LimparEstadoDoCorreio()
     {
+        interfaceCorreioPronta = false;
+        leituraCorreioIncompleta = false;
         contextoDoCorreio = "";
         categoriaDoCorreio = "";
         acoesDoContexto = [];
@@ -168,7 +202,6 @@ public sealed partial class MainWindow
         if (Faixa.Definicao?.Modulo == Modulo.Correio && moduloAtual == Modulo.Correio)
             Faixa.AtualizarAbasDoCorreio(Faixas.Para(Modulo.Correio));
         ultimaGravacaoEstadoCorreio = default;
-        AjustarAcoesDoCabecalho("account");
         AtualizarBuscaDoCorreio(false);
         AtualizarCabecalhoDoCorreio("E-mail", "Consulte mensagens, contatos e compromissos.");
         for (int i = 0; i < AcoesCorreio.Length; i++) HabilitarAcaoDoCorreio(i, false);
@@ -177,9 +210,8 @@ public sealed partial class MainWindow
     void HabilitarAcaoDoCorreio(int indice, bool habilitar)
     {
         acoesCorreioDisponiveis[indice] = habilitar;
-        if (indice == 0) BotaoNovoCorreio.IsEnabled = habilitar;
-        else if (indice == 1) BotaoAtualizarCorreio.IsEnabled = habilitar;
-        else Faixa.Habilitar("correio." + AcoesCorreio[indice], habilitar);
+        // Novo e-mail (primário) e Atualizar também são comandos da faixa desde 2026-12-11.
+        Faixa.Habilitar("correio." + AcoesCorreio[indice], habilitar);
     }
 
     void AtualizarCabecalhoDoCorreio(string titulo, string resumo)
@@ -188,44 +220,63 @@ public sealed partial class MainWindow
         // O título fica numa linha só (reticências): a dica mostra o assunto ou o nome da pasta por inteiro.
         Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(TituloPastaCorreio, titulo);
         ResumoPastaCorreio.Text = resumo;
+        Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(ResumoPastaCorreio, resumo.Length > 0 ? resumo : null);
         ResumoPastaCorreio.Visibility = resumo.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    void LerEstadoDoCorreio()
+    // Um erro breve na troca do arquivo não precisa apagar o painel já desenhado.
+    // Comandos, porém, só podem agir sobre uma leitura válida da sessão atual.
+    bool LerEstadoDoCorreio()
     {
-        if (!UsandoCorreio) return;
+        if (!UsandoCorreio) return false;
+        bool FalhouLeitura()
+        {
+            if (interfaceCorreioPronta && exibindoCorreio && !leituraCorreioIncompleta)
+                leituraCorreioIncompleta = true;
+            else if (interfaceCorreioPronta) LimparEstadoDoCorreio();
+            return false;
+        }
         try
         {
             var arquivo = new FileInfo(CaminhoEstadoCorreio);
-            if (!arquivo.Exists)
+            if (!arquivo.Exists || inicioSessaoCorreio == default || arquivo.LastWriteTimeUtc < inicioSessaoCorreio)
             {
-                if (ultimaGravacaoEstadoCorreio != default) LimparEstadoDoCorreio();
-                return;
+                motivoEsperaCorreio = arquivo.Exists ? "A extensão só publicou o estado de uma sessão anterior."
+                    : "A extensão não publicou o estado da interface.";
+                if (!arquivo.Exists) return FalhouLeitura();
+                if (interfaceCorreioPronta) LimparEstadoDoCorreio();
+                return false;
             }
-            if (PreferenciasCorreio && (!aguardandoPreferencias || arquivo.LastWriteTimeUtc < inicioSessaoCorreio)) return;
-            if (!PreferenciasCorreio && arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return;
+            if (!leituraCorreioIncompleta && interfaceCorreioPronta &&
+                (PreferenciasCorreio ? !aguardandoPreferencias : arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio))
+                return true;
+            if (!interfaceCorreioPronta && arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return false;
             using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(fluxo);
             var dados = doc.RootElement;
-            if (PreferenciasCorreio)
-            {
-                if (dados.ValueKind == JsonValueKind.Object && dados.TryGetProperty("context", out var contexto)
-                    && contexto.ValueKind == JsonValueKind.Object && TextoEstado(contexto, "kind") == "settings") aguardandoPreferencias = false;
-                return;
-            }
-            // Selo de não lidas no trilho: vale mesmo que o resto do estado não sirva.
-            DefinirSeloDoCorreio(NaoLidasDoCorreio(dados));
-            carimboSeloDoCorreio = arquivo.LastWriteTimeUtc;
+            // Só o complemento da sessão incorporada publica este contexto. A primeira conta pode ter a barra vazia.
             if (dados.ValueKind != JsonValueKind.Object ||
                 !dados.TryGetProperty("version", out var versao) || versao.ValueKind != JsonValueKind.Number ||
                 !versao.TryGetInt32(out int numero) || numero != 1 ||
-                !dados.TryGetProperty("commands", out var comandos) || comandos.ValueKind != JsonValueKind.Object)
+                !dados.TryGetProperty("commands", out var comandos) || comandos.ValueKind != JsonValueKind.Object ||
+                !dados.TryGetProperty("context", out var contexto) || contexto.ValueKind != JsonValueKind.Object ||
+                TextoEstado(contexto, "kind").Length == 0 || TextoEstado(contexto, "token").Length == 0 ||
+                !dados.TryGetProperty("toolbar", out var barra) || barra.ValueKind != JsonValueKind.Array)
             {
-                LimparEstadoDoCorreio();
-                return;
+                motivoEsperaCorreio = "A extensão respondeu sem a barra de comandos esperada. Atualize o kit PMVNI.";
+                return FalhouLeitura();
             }
-            string titulo = dados.TryGetProperty("folder", out var pasta) && pasta.ValueKind == JsonValueKind.String
-                ? pasta.GetString()?.Trim() ?? "" : "";
+            leituraCorreioIncompleta = false;
+            if (PreferenciasCorreio)
+            {
+                interfaceCorreioPronta = true;
+                aguardandoPreferencias = TextoEstado(contexto, "kind") != "settings";
+                return true;
+            }
+            string titulo = TextoEstado(dados, "folder");
+            if (EsperarEntrada(TextoEstado(contexto, "kind"), titulo)) return false;
+            DefinirSeloDoCorreio(NaoLidasDoCorreio(dados));
+            carimboSeloDoCorreio = arquivo.LastWriteTimeUtc;
             if (titulo.Length == 0 && dados.TryGetProperty("title", out var secao) &&
                 secao.ValueKind == JsonValueKind.String) titulo = secao.GetString()?.Trim() ?? "";
             string resumo = dados.TryGetProperty("sender", out var remetente) && remetente.ValueKind == JsonValueKind.String ? remetente.GetString()?.Trim() ?? "" : "";
@@ -235,16 +286,21 @@ public sealed partial class MainWindow
                 var formato = CultureInfo.GetCultureInfo("pt-BR");
                 resumo = quantidade == 1 ? "1 mensagem" : quantidade.ToString("N0", formato) + " mensagens";
             }
-            AtualizarCabecalhoDoCorreio(titulo.Length == 0 ? "E-mail" : titulo, resumo);
             for (int i = 0; i < AcoesCorreio.Length; i++)
                 HabilitarAcaoDoCorreio(i, comandos.TryGetProperty(AcoesCorreio[i], out var ativo) && ativo.ValueKind == JsonValueKind.True);
             LerFaixaContextual(dados);
+            if (categoriaDoCorreio == "calendar" && titulo == "Calendário") titulo = Faixas.NomeAgendaCorreio;
+            AtualizarCabecalhoDoCorreio(titulo.Length == 0 ? "E-mail" : titulo, resumo);
             AtualizarBuscaDoCorreio(Verdadeiro(comandos, "globalSearch"));
             ultimaGravacaoEstadoCorreio = arquivo.LastWriteTimeUtc;
+            interfaceCorreioPronta = true;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            LimparEstadoDoCorreio();
+            motivoEsperaCorreio = ex is JsonException ? "O estado da interface veio incompleto."
+                : "O Windows não permitiu ler o estado da interface.";
+            return FalhouLeitura();
         }
     }
 }

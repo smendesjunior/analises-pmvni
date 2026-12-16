@@ -11,7 +11,7 @@
     1. baixa a Release do GitHub para a pasta da cópia de uso (sem internet: copia Aplicativo\, que depois se atualiza pelo GitHub);
     2. cria os atalhos no Menu Iniciar e na Área de Trabalho apontando para a cópia de uso;
     3. associa .rpmvni (e o formato antigo .pmvrel) à cópia de uso (HKCU\Software\Classes);
-    4. instala (primeira vez, em janela visível) ou atualiza o kit PMVNI pelo INSTALAR_KIT_PMVNI.cmd e confere os plugins analise-chatgpt
+    4. instala (primeira vez, em janela visível) ou atualiza o kit PMVNI pelo INSTALAR_KIT_PMVNI.exe e confere os plugins analise-chatgpt
        e analise-claude; código do instalador diferente de 0 e 4, ou plugin ausente, fica como PENDENTE no resultado;
     5. abre o editor anexando as leis do kit (03 - LEGISLACAO) à Legislação (as já anexadas não se repetem).
   Resultado em tools\instalar-resultado.txt.
@@ -43,10 +43,11 @@ try {
 
     # 1. Cópia de uso a partir do GitHub (a cópia aberta é fechada antes da troca).
     Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ieq $exe } | ForEach-Object {
-        # O fechamento grava o trabalho em curso: espera até 30 s antes de encerrar à força, e só segue com o processo fora
-        # (antes eram 3 s, e a troca do .exe corria com ele ainda saindo e falhava com a mensagem errada).
+        # Se houver um documento em edição ou um diálogo aberto, preserve a sessão do usuário.
         $_.CloseMainWindow() | Out-Null
-        if (-not $_.WaitForExit(30000)) { $_.Kill(); $_.WaitForExit(10000) | Out-Null }
+        if (-not $_.WaitForExit(30000)) {
+            throw 'O Editor continua aberto. Salve o trabalho e feche a janela para concluir a instalação.'
+        }
     }
     $temp = "$exe.baixando"
     try {
@@ -102,25 +103,23 @@ try {
     #    perguntar); com ele, "atualizar" em segundo plano. Códigos de saída do instalador do kit (tabela comum, 29/11/2026): 0 concluído,
     #    1 falha, 2 uso incorreto, 3 cancelado, 4 adiado (análise em curso), 10 concluído com pendências, 41 sem fonte, 42 pacote inválido.
     #    0, 4 e 41 (kit local usado) contam como resolvidos; 10 e os demais viram pendência no resultado.
-    $instalarKit = Join-Path $kit 'INSTALAR_KIT_PMVNI.cmd'
+    $instalarKit = Join-Path $kit 'INSTALAR_KIT_PMVNI.exe'
     if (-not $SemKit) {
         if (Test-Path -LiteralPath $instalarKit) {
             $primeira = -not (Test-Path -LiteralPath $configKit)
             $modo = if ($primeira) { 'instalar' } else { 'atualizar' }
-            $janela = if ($primeira) { 'Normal' } else { 'Hidden' }
-            # 2026-11-29: em janela oculta ninguém aperta a tecla da pausa final do instalador do kit: sem --sem-pausa, a espera nunca acabava.
-            $argsKit = if ($primeira) { "`"$instalarKit`" $modo" } else { "`"$instalarKit`" $modo --sem-pausa" }
-            $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $argsKit -WindowStyle $janela -Wait -PassThru
+            $argsKit = if ($primeira) { 'instalar --janela' } else { 'atualizar --nao-interativo' }
+            $p = Start-Process -FilePath $instalarKit -ArgumentList $argsKit -Wait -PassThru
             $codigo = $p.ExitCode
             $sentido = switch ($codigo) {
                 0 { 'concluído' } 1 { 'falha' } 2 { 'uso incorreto' } 3 { 'cancelado' } 4 { 'adiado: há uma análise em curso' }
                 10 { 'concluído com pendências' } 41 { 'servidor fora do alcance: usado o kit local' } 42 { 'pacote do kit inválido' }
                 default { 'código não previsto' }
             }
-            Registrar "kit: INSTALAR_KIT_PMVNI.cmd $modo (código $codigo, $sentido)"
-            if ($codigo -notin 0, 4, 41) { $pendencias.Add("kit: o instalador terminou com o código $codigo ($sentido); rode o INSTALAR_KIT_PMVNI.cmd de novo e leia o registro dele") }
+            Registrar "kit: INSTALAR_KIT_PMVNI.exe $modo (código $codigo, $sentido)"
+            if ($codigo -notin 0, 4, 41) { $pendencias.Add("kit: o instalador terminou com o código $codigo ($sentido); rode o INSTALAR_KIT_PMVNI.exe de novo e leia o registro dele") }
         }
-        else { $pendencias.Add("kit: INSTALAR_KIT_PMVNI.cmd não encontrado em $kit") }
+        else { $pendencias.Add("kit: INSTALAR_KIT_PMVNI.exe não encontrado em $kit") }
     }
     function MaiorVersao([string]$pasta) {
         Get-ChildItem -LiteralPath $pasta -Directory -ErrorAction SilentlyContinue |

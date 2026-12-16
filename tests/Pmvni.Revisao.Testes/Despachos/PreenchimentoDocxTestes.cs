@@ -75,6 +75,43 @@ public sealed class PreenchimentoDocxTestes
         Assert.NotEqual('﻿', xml[0]);
     }
 
+    [Theory]
+    [InlineData(TipoDespacho.Correcao)]
+    [InlineData(TipoDespacho.Aprovacao)]
+    [InlineData(TipoDespacho.Entrega)]
+    [InlineData(TipoDespacho.Devolucao)]
+    [InlineData(TipoDespacho.Generico)]
+    public void OcultarProtocoloPreservaOsDemaisCamposDoCabecalho(TipoDespacho tipo)
+    {
+        var kit = Ambiente.ExigirKit();
+        var modelo = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit).Modelos.Single(m => m.Tipo == tipo);
+        var bytes = File.ReadAllBytes(modelo.Caminho);
+        var info = PreenchimentoDocx.LerModelo(bytes, tipo);
+        var tx = new TextosFixos(tipo, modelo.CaminhoRelativo, modelo.Sha256, []);
+        var r = ConteudoDespacho.MontarEmBranco(tipo, info, new DateOnly(2099, 1, 1), "9021/2099", "Pessoa Exemplo");
+        if (tipo == TipoDespacho.Correcao) r.AdicionarExigencia("Entregar planta.", grupo: "PROJETO");
+        if (tipo == TipoDespacho.Aprovacao)
+        {
+            r.DefinirArea("140,20");
+            r.DefinirIntervencaoManual("Reforma");
+        }
+        var previa = ConteudoDespacho.Previa(info, r, tx, true);
+        foreach (var t in previa.SelectMany(p => p.TrechosOuTexto).Where(t => t.Chave != null && t.Faltando != null))
+            ConteudoDespacho.AplicarEdicao(r, t.Chave!, "Valor de exemplo");
+        var campos = GruposDespacho.Descrever(previa, r, GruposDespacho.Cabecalho)!.Campos;
+        r.DefinirCampoCabecalhoVisivel("cabecalho:protocolo", false, campos);
+        var tela = ConteudoDespacho.Previa(info, r, tx, true).Where(p => p.Grupo == GruposDespacho.Cabecalho);
+        Assert.Contains(Assert.Single(tela, p => p.Oculto).TrechosOuTexto, t => t.Chave == "cabecalho:protocolo");
+        var final = r.Congelar(tx);
+        var documento = PreenchimentoDocx.Preencher(bytes, final);
+        var texto = string.Join("\n", Paragrafos(Documento(documento)).Select(Texto));
+        Assert.DoesNotContain("9021/2099", texto);
+        Assert.Contains("Pessoa Exemplo", texto);
+        Assert.Empty(ValidacaoDespacho.Conteudo(info.Formulario is not null ? FormularioDespacho.ComFecho(bytes) : bytes, documento, final));
+        r.DefinirCampoCabecalhoVisivel("cabecalho:protocolo", true, campos);
+        Assert.Contains("9021/2099", string.Join("\n", ConteudoDespacho.Previa(info, r, tx).Select(p => p.Texto)));
+    }
+
     static byte[] Bytes(ZipArchiveEntry e)
     {
         using var s = e.Open();
@@ -238,6 +275,27 @@ public sealed class PreenchimentoDocxTestes
         XDocument.Parse(xml);
         var run = Documento(saida).Descendants(W + "r").Single(r => r.Element(W + "t")?.Value == especial);
         Assert.Null(run.Element(W + "rPr")?.Element(W + "b"));
+    }
+
+    [Fact]
+    public void ocultar_cabecalho_remove_titulo_mesmo_com_xml_indentado()
+    {
+        var modelo = ValidacaoDespachoTestes.TrocarXml(DocxFicticio.Correcao(), "</w:p><w:p ", "</w:p>\r\n  <w:p ");
+        var final = Final(TipoDespacho.Correcao) with { CabecalhoOculto = true };
+        var textos = Paragrafos(Documento(PreenchimentoDocx.Preencher(modelo, final))).Select(Texto).ToList();
+
+        Assert.DoesNotContain("TITULO FICTICIO", textos);
+        Assert.Contains("AO DESTINATARIO FICTICIO:", textos);
+    }
+
+    [Fact]
+    public void destinatario_fora_de_run_direto_e_recusado_ao_ler_modelo()
+    {
+        const string run = """<w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">AO DESTINATARIO FICTICIO:</w:t></w:r>""";
+        var modelo = ValidacaoDespachoTestes.TrocarXml(DocxFicticio.Correcao(), run, "<w:hyperlink>" + run + "</w:hyperlink>");
+
+        var erro = Assert.Throws<ModeloForaDoPadraoException>(() => PreenchimentoDocx.LerModelo(modelo, TipoDespacho.Correcao));
+        Assert.Equal("AO …:", erro.Ancora);
     }
 
     [Fact]

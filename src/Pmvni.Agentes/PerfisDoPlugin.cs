@@ -18,25 +18,66 @@ internal sealed record PerfilDoPlugin(string Modelo, string Esforco)
 
 internal static class PerfisDoPlugin
 {
-    static string Arquivo(Provedor provedor) => provedor == Provedor.Claude ? "perfis-do-plugin-claude.local.json" : "perfis-do-plugin.local.json";
+    static string Arquivo(Provedor provedor) => provedor switch
+    {
+        Provedor.Claude => "perfis-do-plugin-claude.local.json",
+        Provedor.Antigravity => "perfis-do-plugin-antigravity.local.json",
+        _ => "perfis-do-plugin.local.json",
+    };
     internal const string Auditoria = "auditoria";
     // 2026-11-28: a cópia Claude da execução recebe nome próprio. O analise-claude do kit também fica instalado
     // para o usuário, e dois plugins com o mesmo nome deixavam ambíguos os subagent_type grupo-NN, auditor e grafico.
     internal const string NomeCopiaClaude = "analise-claude-exec";
-    static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true };
+    static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true, AllowDuplicateProperties = false };
 
-    internal static Dictionary<string, PerfilDoPlugin> Ler(string raiz, Provedor provedor = Provedor.ChatGpt)
+    static void Validar(string etapa, PerfilDoPlugin? perfil)
+    {
+        if (string.IsNullOrWhiteSpace(etapa) || perfil is null || string.IsNullOrWhiteSpace(perfil.Modelo) || string.IsNullOrWhiteSpace(perfil.Esforco))
+            throw new InvalidDataException("Cada etapa precisa de um modelo e de um nível de inteligência.");
+    }
+
+    internal static Dictionary<string, PerfilDoPlugin> Ler(string raiz, Provedor provedor = Provedor.ChatGpt) =>
+        LerArquivo(Path.Combine(raiz, Arquivo(provedor)));
+
+    // A pré-definição é uma cópia completa por provedor. Diferentemente das escolhas ativas, inclui os valores iguais ao padrão.
+    static string ArquivoSalvo(string raiz, Provedor provedor) => Path.Combine(raiz, "predefinicao-" + Arquivo(provedor));
+
+    internal static Dictionary<string, PerfilDoPlugin> LerPreDefinicao(string raiz, Provedor provedor) =>
+        LerArquivo(ArquivoSalvo(raiz, provedor));
+
+    internal static void SalvarPreDefinicao(string raiz, Provedor provedor, IReadOnlyDictionary<string, PerfilDoPlugin> perfis)
+    {
+        if (perfis.Count != 16 || !perfis.ContainsKey(Auditoria) ||
+            Enumerable.Range(1, 15).Any(n => !perfis.ContainsKey(n.ToString(System.Globalization.CultureInfo.InvariantCulture))))
+            throw new InvalidDataException("A pré-definição precisa dos 15 grupos e da auditoria final.");
+        foreach (var (etapa, perfil) in perfis) Validar(etapa, perfil);
+        Directory.CreateDirectory(raiz);
+        GravarArquivo(ArquivoSalvo(raiz, provedor), perfis);
+    }
+
+    static Dictionary<string, PerfilDoPlugin> LerArquivo(string arquivo)
     {
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, PerfilDoPlugin>>(File.ReadAllBytes(Path.Combine(raiz, Arquivo(provedor))))
+            var escolhas = JsonSerializer.Deserialize<Dictionary<string, PerfilDoPlugin>>(File.ReadAllBytes(arquivo), Opcoes)
                 ?? throw new InvalidDataException("Escolhas de modelos inválidas.");
+            foreach (var (etapa, perfil) in escolhas) Validar(etapa, perfil);
+            return escolhas;
         }
         catch (FileNotFoundException) { return []; }
         catch (DirectoryNotFoundException) { return []; }
+        catch (JsonException e) { throw new InvalidDataException("O arquivo de escolhas de modelos é inválido.", e); }
     }
 
-    internal static void Escolher(string raiz, string etapa, PerfilDoPlugin perfil, PerfilDoPlugin padrao, Provedor provedor = Provedor.ChatGpt)
+    internal static void Escolher(string raiz, string etapa, PerfilDoPlugin perfil, PerfilDoPlugin padrao, Provedor provedor = Provedor.ChatGpt) =>
+        Salvar(raiz, [(etapa, perfil, padrao)], provedor);
+
+    /// <summary>Aplica uma pré-definição inteira em uma única troca de arquivo, mantendo as etapas fora do lote.</summary>
+    internal static void EscolherTodos(string raiz, IReadOnlyDictionary<string, PerfilDoPlugin> perfis,
+        IReadOnlyDictionary<string, PerfilDoPlugin> padroes, Provedor provedor) =>
+        Salvar(raiz, perfis.Select(p => (p.Key, p.Value, padroes.GetValueOrDefault(p.Key))), provedor);
+
+    static void Salvar(string raiz, IEnumerable<(string Etapa, PerfilDoPlugin Perfil, PerfilDoPlugin? Padrao)> alteracoes, Provedor provedor)
     {
         Directory.CreateDirectory(raiz);
         using var trava = new Mutex(false, @"Local\PMVNI.EscolhaDeModelos");
@@ -45,18 +86,33 @@ internal static class PerfisDoPlugin
         try
         {
             var escolhas = Ler(raiz, provedor);
-            if (perfil == padrao) escolhas.Remove(etapa);
-            else escolhas[etapa] = perfil;
-            var arquivo = Path.Combine(raiz, Arquivo(provedor));
-            var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            var mudou = false;
+            foreach (var (etapa, perfil, padrao) in alteracoes)
             {
-                File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(escolhas, Opcoes));
-                File.Move(tmp, arquivo, true);
+                Validar(etapa, perfil);
+                if (padrao is null) throw new InvalidDataException("Falta o perfil padrão da etapa " + etapa + ".");
+                Validar(etapa, padrao);
+                if (perfil == padrao) mudou |= escolhas.Remove(etapa);
+                else if (escolhas.GetValueOrDefault(etapa) != perfil)
+                {
+                    escolhas[etapa] = perfil;
+                    mudou = true;
+                }
             }
-            finally { File.Delete(tmp); }
+            if (mudou) GravarArquivo(Path.Combine(raiz, Arquivo(provedor)), escolhas);
         }
         finally { trava.ReleaseMutex(); }
+    }
+
+    static void GravarArquivo(string arquivo, IReadOnlyDictionary<string, PerfilDoPlugin> perfis)
+    {
+        var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(perfis, Opcoes));
+            DiarioAnaliseChatGpt.Trocar(tmp, arquivo);
+        }
+        finally { File.Delete(tmp); }
     }
 
     // O registrador de grupos e o gerador do RPMVNI leem as referências relativas à própria skill.
@@ -90,31 +146,51 @@ internal static class PerfisDoPlugin
 
     internal const string PastaDaCopia = "plugin-da-execucao";
 
+    // O gerador resolve plugin.json a partir de skills/<nome>/scripts. A cópia antiga do Codex continha
+    // só a skill na raiz. Numa retomada, publique o pacote dentro dela, preservando os arquivos antigos.
+    internal static string PastaDoPacote(string copia, Provedor provedor) =>
+        provedor == Provedor.ChatGpt && File.Exists(Path.Combine(copia, "SKILL.md")) ? Path.Combine(copia, "pacote") : copia;
+
+    internal static string SkillDoPacote(string pacote, Provedor provedor) =>
+        Path.Combine(pacote, "skills", OrquestradorAnalise.NomeDoPlugin(provedor));
+
     /// <param name="nomeDaCopia">2026-11-29: a pasta da cópia dentro da execução; a reauditoria com outro provedor usa uma cópia própria
     /// (<see cref="PastaDaCopiaDaReauditoria"/>) e não mexe na da análise.</param>
     internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt,
         Action<string>? aoRecriar = null, IReadOnlyList<string>? instalados = null, string nomeDaCopia = PastaDaCopia)
     {
-        var destino = Path.Combine(pasta, nomeDaCopia);
+        var raiz = Path.Combine(pasta, nomeDaCopia);
+        var destino = PastaDoPacote(raiz, provedor);
+        var migrarCodex = destino != raiz;
         bool claude = provedor == Provedor.Claude;
-        string SkillEm(string raiz) => claude ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseClaude) : raiz;
-        var origem = claude ? Directory.GetParent(skill)!.Parent!.FullName : skill;
+        // 2026-12-11: o analise-antigravity também é copiado inteiro (plugin.json na raiz, a skill em skills\analise-antigravity); os perfis
+        // escolhidos vão para o grupos.json e o perfil-auditoria.json da cópia, que o scripts/delegar.mjs lê. Não há agentes a configurar.
+        bool agy = provedor == Provedor.Antigravity;
+        string SkillEm(string pacote) => SkillDoPacote(pacote, provedor);
+        var pacoteOriginal = Directory.GetParent(skill)?.Parent?.FullName;
+        var pacoteCompleto = claude || agy || (pacoteOriginal is not null
+            && string.Equals(Path.TrimEndingDirectorySeparator(skill), SkillEm(pacoteOriginal), StringComparison.OrdinalIgnoreCase));
+        var origem = pacoteCompleto ? pacoteOriginal! : skill;
         if (Directory.Exists(destino)) return SkillEm(destino);
         // Uma retomada sem a cópia (apagada, ou de antes das cópias): o ChatGPT usa o plugin instalado como antes; o Claude precisa da cópia
         // com nome próprio (os subagentes dela) e a recria a partir do plugin instalado, avisando no pedido. Nunca para a análise.
-        if (retomadaAntiga && !claude) return skill;
-        if (retomadaAntiga) aoRecriar?.Invoke(CopiaRecriada);
+        if (retomadaAntiga && !claude && !agy && !migrarCodex) return skill;
+        if (retomadaAntiga && !migrarCodex) aoRecriar?.Invoke(CopiaRecriada);
+        var relativo = Path.GetRelativePath(origem, pasta);
+        if (!Path.IsPathRooted(relativo) && relativo != ".." && !relativo.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException("A pasta da execução não pode ficar dentro do plugin de origem.");
         Directory.CreateDirectory(pasta);
         var tmp = Directory.CreateDirectory(Path.Combine(pasta, ".plugin-" + Guid.NewGuid().ToString("N")));
         try
         {
+            var baseCopia = pacoteCompleto ? tmp.FullName : SkillEm(tmp.FullName);
             foreach (var arquivo in Directory.EnumerateFiles(origem, "*", SearchOption.AllDirectories))
             {
-                var copia = Path.Combine(tmp.FullName, Path.GetRelativePath(origem, arquivo));
+                var copia = Path.Combine(baseCopia, Path.GetRelativePath(origem, arquivo));
                 Directory.CreateDirectory(Path.GetDirectoryName(copia)!);
                 File.Copy(arquivo, copia);
             }
-            var escolhas = Ler(raizDados, provedor);
+            var escolhas = migrarCodex ? new Dictionary<string, PerfilDoPlugin>() : Ler(raizDados, provedor);
             if (claude || escolhas.Count > 0)
             {
                 var refs = Path.Combine(SkillEm(tmp.FullName), "references");
@@ -127,7 +203,7 @@ internal static class PerfisDoPlugin
                     if (claude)
                     {
                         var nome = $"grupo-{id:00}";
-                        ConfigurarAgenteClaude(tmp.FullName, "grupo", nome, PerfilDoPlugin.Ler(grupo));
+                        PrepararAgenteClaude(tmp.FullName, "grupo", nome, PerfilDoPlugin.Ler(grupo)).Gravar();
                         grupo["subagente"] = $"{NomeCopiaClaude}:{nome}";
                     }
                 }
@@ -140,11 +216,20 @@ internal static class PerfisDoPlugin
                     File.WriteAllText(caminho, registro.ToJsonString(Opcoes));
                 }
             }
-            if (!claude && instalados is { Count: > 0 }) AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados);
+            if (migrarCodex)
+            {
+                foreach (var nome in new[] { "grupos.json", "perfil-auditoria.json", "perfil-grafica.json" })
+                {
+                    var anterior = Path.Combine(raiz, "references", nome);
+                    if (File.Exists(anterior)) File.Copy(anterior, Path.Combine(SkillEm(tmp.FullName), "references", nome), true);
+                }
+            }
+            else if (provedor == Provedor.ChatGpt && instalados is { Count: > 0 })
+                AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados);
             if (claude)
             {
                 var arquivo = Path.Combine(SkillEm(tmp.FullName), "references", "perfil-auditoria.json");
-                ConfigurarAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!));
+                PrepararAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!)).Gravar();
                 RenomearCopiaClaude(tmp.FullName, SkillEm(tmp.FullName));
             }
             // A troca falha por instantes quando o OneDrive ou o antivírus ainda seguram a pasta recém-escrita: tenta de novo.
@@ -180,9 +265,12 @@ internal static class PerfisDoPlugin
         var arquivo = Path.Combine(skillDaCopia, "references", nomeArquivo);
         var registro = File.Exists(arquivo) && JsonNode.Parse(File.ReadAllBytes(arquivo)) is JsonObject atual ? atual : new JsonObject();
         perfil.Aplicar(registro);
+        // Valide também o modelo, o esforço e o cabeçalho Claude antes de alterar a cópia da execução.
+        var agenteClaude = provedor == Provedor.Claude
+            ? PrepararAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, agente, agente, perfil)
+            : null;
         File.WriteAllText(arquivo, registro.ToJsonString(Opcoes));
-        if (provedor == Provedor.Claude)
-            ConfigurarAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, agente, agente, perfil);
+        agenteClaude?.Gravar();
     }
 
     // Nome do plugin da cópia, usado como prefixo dos subagent_type. Cópias gravadas antes de 2026-11-28 mantêm "analise-claude".
@@ -214,15 +302,20 @@ internal static class PerfisDoPlugin
         }
     }
 
-    static void ConfigurarAgenteClaude(string pacote, string baseAgente, string nome, PerfilDoPlugin perfil)
+    sealed record AgenteClaude(string Arquivo, string[] Linhas)
+    {
+        public void Gravar() => File.WriteAllLines(Arquivo, Linhas);
+    }
+
+    static AgenteClaude PrepararAgenteClaude(string pacote, string baseAgente, string nome, PerfilDoPlugin perfil)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(perfil.Modelo, @"^claude-[a-z0-9][a-z0-9.-]*$")
             || perfil.Esforco is not ("low" or "medium" or "high" or "xhigh" or "max"))
             throw new InvalidDataException($"Perfil Claude inválido para {nome}.");
         var agentes = Path.Combine(pacote, "agents");
         var linhas = File.ReadAllLines(Path.Combine(agentes, baseAgente + ".md"));
-        int fim = Array.IndexOf(linhas, "---", 1);
-        if (linhas.FirstOrDefault() != "---" || fim < 1) throw new InvalidDataException("Cabeçalho do agente Claude inválido.");
+        int fim = linhas.FirstOrDefault() == "---" ? Array.IndexOf(linhas, "---", 1) : -1;
+        if (fim < 1) throw new InvalidDataException("Cabeçalho do agente Claude inválido.");
         void Definir(string campo, string valor)
         {
             var i = Array.FindIndex(linhas, 1, fim - 1, l => l.StartsWith(campo + ":", StringComparison.Ordinal));
@@ -232,6 +325,6 @@ internal static class PerfisDoPlugin
         Definir("name", nome);
         Definir("model", perfil.Modelo);
         Definir("effort", perfil.Esforco);
-        File.WriteAllLines(Path.Combine(agentes, nome + ".md"), linhas);
+        return new(Path.Combine(agentes, nome + ".md"), linhas);
     }
 }

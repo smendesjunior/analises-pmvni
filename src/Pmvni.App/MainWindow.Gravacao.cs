@@ -1,5 +1,8 @@
+using System.Text.Json.Nodes;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.Composicao.Web;
 using Pmvni.Revisao;
 
 namespace Pmvni.App;
@@ -76,11 +79,47 @@ public sealed partial class MainWindow
     /// <summary>Fecha o relatório sem gravar nada (quem chamou já decidiu): solta a trava; o diário fica se houver alterações não gravadas.</summary>
     async Task DescartarSessaoAsync(SessaoEdicao s)
     {
-        if (ReferenceEquals(sessao, s)) sessao = null;
+        var eraAtual = ReferenceEquals(sessao, s);
+        if (eraAtual)
+        {
+            sessao = null;
+            if (!novoRelatorioAberto) SelecionarAbaInicialDe(Modulo.Relatorios);
+        }
         if (ReferenceEquals(falhaSalvamentoNotificada, s)) falhaSalvamentoNotificada = null;
-        DesligarSessao(s);
+        try
+        {
+            DesligarSessao(s);
+            if (eraAtual) await ReiniciarRelatorioAsync();
+        }
+        finally { await s.DisposeAsync(); }
+    }
+
+    async Task ReiniciarRelatorioAsync()
+    {
         Reiniciar();
-        await s.DisposeAsync();
+        // A composição pode ter ocorrido mesmo que a abertura tenha falhado antes de assumir a sessão.
+        var descarteHost = DescartarHostComposicaoAsync();
+        try
+        {
+            if (!fechada && documento is not null) await documento.LiberarRelatorioAsync();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("relatorio.liberar", e); }
+        await descarteHost;
+    }
+
+    /// <summary>"Descartar rascunho" (faixa › Arquivo): depois de confirmar, fecha o relatório sem gravar o que mudou desde a última
+    /// gravação e sem guardar a recuperação. O salvamento automático espera a resposta, para não gravar o que está sendo descartado.</summary>
+    async Task DescartarRascunhoDoRelatorioAsync()
+    {
+        if (sessao is not { TemAlteracoesNaoGravadas: true } s) return;
+        autosave.Stop();
+        var descartar = await Perguntas.Atual.ConfirmarAsync("Descartar o rascunho?",
+            "O relatório será fechado sem gravar as alterações feitas desde a última gravação. Esta ação não pode ser desfeita.",
+            "Descartar", "Continuar editando", destrutiva: true);
+        if (!ReferenceEquals(sessao, s)) return;
+        if (!descartar) { ReiniciarAutosave(); return; }
+        s.DescartarAlteracoes = true;
+        await DescartarSessaoAsync(s);
     }
 
     /// <summary>Fecha o relatório aberto. Alterações não gravadas: grava sozinho; só pergunta se a gravação falhar (ou não puder ser
@@ -89,8 +128,14 @@ public sealed partial class MainWindow
     internal async Task<bool> FecharSessaoAsync()
     {
         if (sessao is not { } s) return true;
+        if (HaEdicoesDeFiguraPendentes(s)) return false;
         // O texto digitado no A4 entra antes de gravar e fechar; se a conferência o recusa, ele não se perde em silêncio.
-        if (await ConcluirEdicaoAntesAsync(s) is { } recusada)
+        var recusada = await ConcluirEdicaoAntesAsync(s);
+        if (VoltouNasPendencias || !ReferenceEquals(sessao, s)) return false;
+        // Guarde só as pendências que já existiam antes de pedir a confirmação.
+        var descartadas = pendentes.Todas();
+        var ilegiveis = pendentes.Ilegiveis();
+        if (recusada is not null)
         {
             if (!await Perguntas.Atual.FecharSemOTextoAsync(recusada.Motivo))
             {
@@ -98,7 +143,17 @@ public sealed partial class MainWindow
                 return false;
             }
         }
-        if (VoltouNasPendencias) return false;   // "Voltar" na pergunta das edições não validadas: o relatório fica aberto
+        else if (pendentes.Quantidade > 0)
+        {
+            if (!s.SomenteLeitura)
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Edições pendentes", "Confira as alterações na janela do grupo antes de fechar.");
+                return false;
+            }
+            if (!await Perguntas.Atual.ConfirmarAsync("Fechar sem validar as edições?",
+                    "O relatório está somente para leitura. As edições ainda não validadas na janela do grupo serão descartadas.",
+                    "Fechar sem validar", "Voltar")) return false;
+        }
         if (s.TemAlteracoesNaoGravadas)
         {
             string motivo;
@@ -133,13 +188,94 @@ public sealed partial class MainWindow
                 }
             }
         }
+        if (!await ConfirmarDescarteDosGruposGuardadosAsync()) return false;
+        // Os editores continuam recebendo entradas durante a gravação e os diálogos.
+        if (!ReferenceEquals(sessao, s) || HaEdicoesDeFiguraPendentes(s)) return false;
+        if (pendentes.Ilegiveis().Except(ilegiveis).Any() || pendentes.Todas().Except(descartadas).Any())
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "Edições pendentes", "O relatório continua aberto. Confira as alterações na janela do grupo antes de fechar.");
+            return false;
+        }
         await DescartarSessaoAsync(s);
         return true;
+    }
+
+    // Desfazer pode tirar um grupo da tela sem passar pela pergunta de validação.
+    // As edições guardadas dele não fazem parte do arquivo nem do diário de recuperação.
+    async Task<bool> ConfirmarDescarteDosGruposGuardadosAsync()
+    {
+        var grupos = pendentes.GruposGuardados;
+        if (grupos.Count == 0) return true;
+        var nomes = string.Join(", ", grupos.Select(NomeDoGrupo));
+        return await Perguntas.Atual.ConfirmarAsync("Descartar edições de outros grupos?",
+            $"Há edições não validadas em {nomes}. Elas serão perdidas ao sair deste relatório. Para revê-las, volte e selecione o grupo.",
+            "Descartar edições", "Voltar") && grupos.SequenceEqual(pendentes.GruposGuardados);
     }
 
     // ---------- salvamento automático ----------
 
     void AoRegistrar(RegistroHistorico _) => ReiniciarAutosave();
+
+    // O Enter confirma uma caixa ou, nos quadros da capa, um lote de caixas do mesmo quadro.
+    List<TextBox> CaixasDoRegistro(RegistroHistorico registro)
+    {
+        if (registro.Item != grupoNaJanela) return [];
+        if (registro.Tipo == nameof(DefinirCampo) && registro.Campo is { } campo && CaixaDaJanela(campo) is { } caixa)
+            return [caixa];
+        if (registro.Tipo != nameof(Lote) || registro.Item != Capa ||
+            registro.Depois is not JsonObject depois || depois["passos"] is not JsonArray passos) return [];
+        var caixas = new List<TextBox>();
+        foreach (var passo in passos)
+        {
+            if (passo is not JsonObject p || p["tipo"]?.ToString() != nameof(DefinirCampo) ||
+                p["item"]?.ToString() != Capa || p["campo"]?.ToString() is not { } chave ||
+                !caixasDosQuadros.TryGetValue(chave, out var entrada)) return [];
+            caixas.Add(entrada);
+        }
+        return caixas;
+    }
+
+    // O WinUI pode notificar uma falha nativa depois do Enter. O evento continua registrado.
+    // Só é recuperável quando a caixa em foco, a revisão e os dados da prévia estão de acordo.
+    bool RecuperarCampoValidado(SessaoEdicao aberta, int codigo)
+    {
+        if (aberta.SomenteLeitura || ReferenceEquals(falhaSalvamentoNotificada, aberta) ||
+            aberta.Revisao.HistoricoCompleto.LastOrDefault() is not { } registro) return false;
+        var caixas = CaixasDoRegistro(registro);
+        if (caixas.Count == 0) return false;
+
+        if (aberta.Estado == EstadoGravacao.NaoSalvo && aberta.TemAlteracoesNaoGravadas)
+        {
+            // Fora do evento e da vez atual da fila. A gravação normal preserva avisos de falha ou conflito
+            // e nunca confirma o que o usuário começou a digitar em seguida.
+            using (ExecutionContext.SuppressFlow())
+                if (!DispatcherQueue.TryEnqueue(() => _ = NaFilaAsync(async () =>
+                {
+                    if (fechada || !ReferenceEquals(sessao, aberta) || aberta.SomenteLeitura || aberta.Desatualizada ||
+                        aberta.Estado != EstadoGravacao.NaoSalvo || !aberta.TemAlteracoesNaoGravadas || ReferenceEquals(falhaSalvamentoNotificada, aberta) ||
+                        !ReferenceEquals(aberta.Revisao.HistoricoCompleto.LastOrDefault(), registro)) return;
+                    await GravarNaVezAsync(concluirEdicao: false);
+                }))) return false;
+        }
+        else if (aberta.Estado != EstadoGravacao.Salvando && (aberta.Estado != EstadoGravacao.Salvo || aberta.TemAlteracoesNaoGravadas))
+            return false;
+
+        // A captura das cores do acrílico pode terminar após a validação. Ela só atualiza a imagem
+        // de fundo e trata os próprios erros. Confira o campo e os dados da prévia mesmo durante a captura.
+        if (unchecked((uint)codigo) is not (0x80040154 or 0x8000FFFF) || ocupado ||
+            ultimosErros.Count != 0 || aberta.Atual is not { } previa) return false;
+        try
+        {
+            return caixas.Any(TemFoco) && Raiz.XamlRoot is { } raiz && VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0 &&
+                caixas.All(c => c.Tag is string gravado && TextoEditado.Normalizar(c.Text) == TextoEditado.Normalizar(gravado)) &&
+                previa.Preparado.Dados.AsSpan().SequenceEqual(Recompositor.DadosDaTela(aberta.Revisao.Projeto).Json);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("Conferir campo após evento nativo", e);
+            return false;
+        }
+    }
 
     /// <summary>Conta de novo o intervalo sem comando (cada comando recomeça a contagem).</summary>
     void ReiniciarAutosave()
@@ -166,14 +302,24 @@ public sealed partial class MainWindow
 
     SessaoEdicao? falhaSalvamentoNotificada;
 
+    // Uma edição recusada permanece na caixa. Salvar ou exportar o valor antigo daria a impressão de que foi aceita.
+    async Task<bool> ConcluirParaGravarAsync(SessaoEdicao s, bool salvarComo = false)
+    {
+        if (HaEdicoesDeFiguraPendentes(s)) return false;
+        if (await ConcluirEdicaoAntesAsync(s) is not null || VoltouNasPendencias || !ReferenceEquals(sessao, s))
+            return false;
+        if (pendentes.Quantidade != 0 && !(salvarComo && s.SomenteLeitura))
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "Edições pendentes", "Confira as alterações na janela do grupo antes de continuar.");
+            return false;
+        }
+        return !HaEdicoesDeFiguraPendentes(s);
+    }
+
     async Task<bool> GravarNaVezAsync(bool concluirEdicao = true)
     {
         if (sessao is not { } s) return false;
-        if (concluirEdicao)
-        {
-            await ConcluirEdicaoAntesAsync(s);
-            if (VoltouNasPendencias) return false;   // "Voltar": não grava sem as edições que o usuário quis rever
-        }
+        if (concluirEdicao && !await ConcluirParaGravarAsync(s)) return false;
         if (s.SomenteLeitura)
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível salvar", (s.MotivoSomenteLeitura ?? "O relatório está aberto somente para leitura.") + " Use Salvar como.");
@@ -196,7 +342,7 @@ public sealed partial class MainWindow
         {
             MostrarMensagem(InfoBarSeverity.Error, "Não foi possível salvar", Erro(e) + ". O arquivo no disco não foi alterado"
                 + (s.DiarioAtivo ? "; as alterações continuam guardadas no diário de recuperação e o salvamento será tentado de novo." : "."));
-            AvisarFalhaSalvamento(s, "Abra o Editor para conferir o erro e as opções de salvamento.");
+            AvisarFalhaSalvamento(s, s.DiarioAtivo ? "O diário preservou as alterações. O Editor tentará salvar novamente." : "Use Salvar como para preservar as alterações em outra pasta.");
             return false;
         }
     }
@@ -205,7 +351,7 @@ public sealed partial class MainWindow
     {
         if (ReferenceEquals(falhaSalvamentoNotificada, s)) return;
         falhaSalvamentoNotificada = s;
-        NotificacoesWindows.Mostrar("O relatório não pôde ser salvo", texto);
+        NotificacoesWindows.Mostrar(AssuntoAviso.Gravacao, "O relatório não pôde ser salvo", texto, s.Atual?.Dados.Processo);
     }
 
     // ---------- trava ----------
@@ -296,19 +442,27 @@ public sealed partial class MainWindow
         R.AvisoConflito.IsOpen = true;
     }
 
+    // Um segundo clique que aguardou a fila não deve atingir a cópia nem outro relatório.
+    Task<bool> ResolverConflitoAsync(Func<SessaoEdicao, Task<bool>> acao)
+    {
+        var origem = sessao;
+        return NaFilaAsync(() => origem is { Estado: EstadoGravacao.Conflito } && ReferenceEquals(sessao, origem)
+            ? acao(origem) : Task.FromResult(false));
+    }
+
     /// <summary>"Salvar como cópia": grava as alterações em "&lt;nome&gt; (cópia AAAA-MM-DD HH-MM).rpmvni" ao lado (sem seletor, sem
     /// sobrescrever) e passa a editar a cópia; o original fica como o outro programa o deixou.</summary>
-    internal Task<bool> SalvarCopiaDeConflitoAsync() => NaFilaAsync(async () =>
+    internal Task<bool> SalvarCopiaDeConflitoAsync() => ResolverConflitoAsync(async s =>
     {
-        if (sessao is not { } s) return false;
-        await ConcluirEdicaoAntesAsync(s); // o texto digitado entra na cópia
-        if (VoltouNasPendencias) return false;
+        if (!await ConcluirParaGravarAsync(s)) return false;
         var destino = NomesArquivo.CopiaDeConflito(s.Caminho, DateTime.Now);
         try
         {
             await s.GravarComoAsync(destino);
+            if (!ReferenceEquals(sessao, s)) return false;
             RegistrarRecente(s.Caminho);
             R.AvisoConflito.IsOpen = false;
+            falhaSalvamentoNotificada = null;
             AtualizarBarra();
             MostrarMensagem(InfoBarSeverity.Success, "Cópia salva",
                 $"As suas alterações foram gravadas em {Path.GetFileName(s.Caminho)}, ao lado do original (que não foi alterado). O relatório aberto agora é a cópia.");
@@ -319,9 +473,9 @@ public sealed partial class MainWindow
 
     /// <summary>"Recarregar" (confirma): descarta a sessão e abre o arquivo como está no disco; o diário com as alterações desta sessão é
     /// guardado como órfão, nunca apagado.</summary>
-    internal Task<bool> RecarregarAsync() => NaFilaAsync(async () =>
+    internal Task<bool> RecarregarAsync() => ResolverConflitoAsync(async s =>
     {
-        if (sessao is not { } s) return false;
+        if (!await ConcluirParaGravarAsync(s)) return false;
         if (s.TemAlteracoesNaoGravadas && !s.DiarioAtivo)
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Recarregar não foi feito",
@@ -332,8 +486,18 @@ public sealed partial class MainWindow
                 "O relatório volta a ser o que está gravado no arquivo agora. As alterações desta sessão que não chegaram ao arquivo saem da tela, "
                 + "mas ficam guardadas na pasta de recuperação.", "Recarregar", "Cancelar"))
             return false;
+        if (!await ConfirmarDescarteDosGruposGuardadosAsync()) return false;
+        if (!ReferenceEquals(sessao, s) || s.Estado != EstadoGravacao.Conflito || pendentes.Quantidade != 0 || HaEdicoesDeFiguraPendentes(s))
+            return false;
         var caminho = s.Caminho;
         var orfao = s.ArquivarDiario();
+        if (orfao is null && s.TemAlteracoesNaoGravadas)
+        {
+            s.IniciarDiario();
+            MostrarMensagem(InfoBarSeverity.Warning, "Recarregamento cancelado",
+                "Não foi possível arquivar as alterações na recuperação. Salve uma cópia do relatório antes de recarregar.");
+            return false;
+        }
         await DescartarSessaoAsync(s);
         if (!await AbrirPacoteAsync(caminho)) return false;
         MostrarMensagem(InfoBarSeverity.Informational, "Recarregado do disco", orfao is null

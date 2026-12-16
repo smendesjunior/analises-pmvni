@@ -40,7 +40,11 @@ public class MapaDoRelatorioTestes
         var p = Importar().Projeto;
         Assert.True(TabelasRevisao.Existe(p, Loc));
         Assert.Contains(Loc, TabelasRevisao.Ids(p));
-        Assert.Equal(["texto"], TabelasRevisao.Caminhos(TabelasRevisao.Original(p, Loc)!));
+        // 6.1.0: além do texto da seção, o valor de cada linha da ficha ("Dados do imóvel") é editável em dados/N/valor.
+        var caminhos = TabelasRevisao.Caminhos(TabelasRevisao.Original(p, Loc)!);
+        Assert.Equal("texto", caminhos[0]);
+        Assert.Equal(1 + MapaDoRelatorio.Dados(p).Count, caminhos.Count);
+        Assert.Equal(MapaDoRelatorio.CampoDoValor(0), caminhos[1]);
         Assert.Equal("A_CONFIRMAR", TabelasRevisao.SituacaoOriginal(p, Loc));
         Assert.Equal("LOCALIZAÇÃO", TabelasRevisao.Rotulo(Loc));
         Assert.False(TabelasRevisao.Existe(Importar("curto").Projeto, Loc));   // sem localização no relatório, sem linha
@@ -62,6 +66,49 @@ public class MapaDoRelatorioTestes
         s.Aplicar(new DefinirSituacao(Loc, "A_CONFIRMAR"));
         Assert.False(s.Projeto.Linhas.ContainsKey(Loc));   // voltou à original: sem revisão
         Assert.Equal(["CONFIRMADO", "A_CONFIRMAR"], MapaDoRelatorio.Situacoes.Select(x => x.Codigo));
+    }
+
+    [Fact]
+    public void caminho_incompleto_e_linha_invalida_nao_interrompem_a_leitura_da_ficha()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        p.Documento["localizacao"] = JsonNode.Parse("""{"dados":["linha sem campos",{"rotulo":"Lote","grupo":"Cadastro","valor":"A"}]}""");
+        Assert.Null(MapaDoRelatorio.IndiceDoValor("dados/valor"));
+        Assert.Null(MapaDoRelatorio.IndiceDoValor("dados//valor"));
+        Assert.Null(MapaDoRelatorio.RotuloDoValor(p, "dados/0/valor"));
+        Assert.Equal("", MapaDoRelatorio.GrupoDoValor(p, "dados/0/valor"));
+        Assert.Equal("Lote", MapaDoRelatorio.RotuloDoValor(p, "dados/1/valor"));
+        Assert.Equal("Cadastro", MapaDoRelatorio.GrupoDoValor(p, "dados/1/valor"));
+    }
+
+    [Fact]
+    public void valores_da_ficha_se_editam_e_seguem_o_mapa_refeito()
+    {
+        // 6.1.0 ("Dados do imóvel"): o valor de cada linha da ficha é texto editável (dados/N/valor) com o DefinirCampo de sempre.
+        var s = Sessao(Importar());
+        var documento = s.Projeto.Documento.DeepClone();
+        var campo = MapaDoRelatorio.CampoDoValor(1);
+        Assert.Equal(1, MapaDoRelatorio.IndiceDoValor(campo));
+        Assert.Null(MapaDoRelatorio.IndiceDoValor("dados/Lote / quadra"));
+        Assert.Null(MapaDoRelatorio.IndiceDoValor("texto"));
+        Assert.Equal("Dado 2", MapaDoRelatorio.RotuloDoValor(s.Projeto, campo));
+        Assert.Equal("Identificação", MapaDoRelatorio.GrupoDoValor(s.Projeto, campo));
+        Assert.Equal("Dado 2 da ficha do imóvel", TabelasRevisao.NomeDoCampo(campo));
+        s.Aplicar(new DefinirCampo(Loc, campo, "1.000,00 m²"));
+        Assert.Equal("1.000,00 m²", TabelasRevisao.TextoEfetivo(s.Projeto, Loc, campo));
+        Assert.Equal("1.000,00 m²", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
+        Assert.Equal("Dado 2", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["rotulo"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(documento, s.Projeto.Documento));
+        // A troca direta também mantém a edição no dado de origem.
+        var original = MapaDoRelatorio.Dados(s.Projeto)[1]!["valor"]!.ToString();
+        s.Aplicar(new TrocarMapa(Loc, MapaNovo(s.Projeto)));
+        Assert.Equal("Dado 2", MapaDoRelatorio.RotuloDoValor(s.Projeto, campo));
+        Assert.Equal("1.000,00 m²", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
+        // Restaurar o campo volta ao valor da base.
+        s.Aplicar(new RestaurarCampo(Loc, campo));
+        Assert.Equal(original, Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
+        // Vazio continua recusado, como todo texto de tabela.
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(Loc, campo, "  ")));
     }
 
     [Fact]
@@ -186,6 +233,7 @@ public class MapaDoRelatorioTestes
         s.Aplicar(new TrocarMapa(Loc, MapaNovo(s.Projeto)));
         s.Aplicar(new DefinirSituacao(Loc, "CONFIRMADO"));
         s.Aplicar(new DefinirCampo(Loc, "texto", "Outro texto."));
+        s.Aplicar(new DefinirCampo(Loc, MapaDoRelatorio.CampoDoValor(1), "14 / 03"));
         var depois = DadosEfetivos.Gerar(s.Projeto).Json;
         s.Aplicar(MapaDoRelatorio.Restaurar(s.Projeto));
         Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);

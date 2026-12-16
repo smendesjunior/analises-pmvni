@@ -4,13 +4,13 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>Menu dos Ajustes por categorias (reorganização de 2026-11-23): 8 categorias e uma subpágina, "Sistema" no rodapé.</summary>
+/// <summary>Menu dos Ajustes por categorias, com Sistema no rodapé.</summary>
 public class CategoriasAjustesTestes
 {
     [Fact]
     public void categorias_na_ordem_do_desenho()
     {
-        Assert.Equal(new[] { "Geral", "Profissional e assinatura", "Pastas e fontes de dados", "Relatórios e revisão", "Módulos", "E-mail", "Inteligência artificial", "Modelos da análise", "Kit PMVNI", "Sistema" },
+        Assert.Equal(new[] { "Geral", "Profissional e assinatura", "Pastas e fontes de dados", "Relatórios e revisão", "Módulos", "Legislação", "E-mail", "Inteligência artificial", "Modelos da análise", "Kit PMVNI", "Sistema" },
             CategoriasAjustes.Menu.Select(c => c.Titulo));
         Assert.Null(CategoriasAjustes.De(CategoriasAjustes.Modelos).Pai);
         Assert.Equal(CategoriasAjustes.Ia, CategoriasAjustes.Menu[CategoriasAjustes.Menu.ToList().FindIndex(c => c.Tag == CategoriasAjustes.Modelos) - 1].Tag);
@@ -23,6 +23,45 @@ public class CategoriasAjustesTestes
             Assert.Single(c.Glifo);
             Assert.InRange(c.Glifo[0], (char)0xE000, (char)0xF8FF);
         });
+    }
+
+    [Fact]
+    public void todas_as_categorias_seguem_a_faixa_e_usam_a_largura_entre_os_recuos()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Nome(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == nome);
+        var menu = Nome("Menu");
+        Assert.Equal("{StaticResource PmvniRecuoPaginaModulo}", (string?)menu.Parent!.Attribute("Padding"));
+        var rolagem = Nome("Rolagem");
+        Assert.Equal("Stretch", (string?)rolagem.Attribute("HorizontalContentAlignment"));
+        Assert.Equal("Disabled", (string?)rolagem.Attribute("HorizontalScrollMode"));
+        var recuos = ((string)rolagem.Attribute("Padding")!).Split(',');
+        Assert.Equal(4, recuos.Length);
+        Assert.Equal(recuos[0], recuos[2]);
+        Assert.Equal((string?)rolagem.Attribute("Padding"), (string?)Nome("AreaPreferenciasCorreio").Attribute("Margin"));
+        var grupos = Nome("Paginas");
+        Assert.All(grupos.AncestorsAndSelf().TakeWhile(e => e != rolagem), painel =>
+        {
+            Assert.Null(painel.Attribute("MaxWidth"));
+            Assert.DoesNotContain(painel.Elements().Where(p => p.Name.LocalName == "Grid.ColumnDefinitions")
+                .Elements(), coluna => coluna.Attribute("MaxWidth") != null);
+        });
+    }
+
+    [Fact]
+    public void categorias_do_menu_abrem_as_paginas_corretas_e_legislacao_reune_pesquisa_e_anexos()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var paginas = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "Paginas");
+        // As preferências do Thunderbird usam uma área própria, fora da rolagem das outras categorias.
+        Assert.Equal(CategoriasAjustes.Menu.Where(c => c.Tag != CategoriasAjustes.Correio).Select(c => c.Tag),
+            paginas.Elements().Select(p => (string?)p.Attribute("Tag")));
+        Assert.Equal(Glifos.Livro, CategoriasAjustes.De("legislacao").Glifo);
+        var legislacao = paginas.Elements().Single(p => (string?)p.Attribute("Tag") == CategoriasAjustes.Legislacao);
+        foreach (var nome in new[] { "CaixaEscopo", "SecaoLegislacao", "BotaoAnexarLegislacao", "ListaAnexos" })
+            Assert.Single(legislacao.Descendants(), e => (string?)e.Attribute(x + "Name") == nome);
     }
 
     [Fact]
@@ -49,11 +88,72 @@ public class CategoriasAjustesTestes
     }
 
     [Fact]
+    public void acoes_e_campos_dos_ajustes_se_adaptam_a_largura_do_cartao()
+    {
+        string Pasta(string nome) => Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", nome);
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace local = "using:Pmvni.App";
+        var pagina = XDocument.Load(Path.Combine(Pasta("Paginas"), "PaginaAjustes.xaml"));
+        XElement Campo(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == nome);
+        var resumo = Assert.Single(Campo("BarraKit").Ancestors(local + "LinhaComAcoes"));
+        Assert.Equal(new[] { "BotaoVerificarComponentes", "BotaoAtualizarTodosComponentes" },
+            resumo.Elements().Last().Elements().Select(b => (string?)b.Attribute(x + "Name")));
+        Assert.Equal("Bottom", (string?)Campo("BotaoAbrirRecuperacao").Attribute("VerticalAlignment"));
+        var pedido = Campo("CaixaPedidoPadrao");
+        Assert.Null(pedido.Attribute("Width"));
+        Assert.Equal(local + "GradeAdaptavel", pedido.Parent!.Name);
+        Assert.Equal("Collapsed", (string?)Campo("AvisoDeGravacao").Attribute("Visibility"));
+
+        var agente = XDocument.Load(Path.Combine(Pasta("Controles"), "CartaoAgente.xaml"));
+        var chave = agente.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CaixaChave");
+        Assert.Null(chave.Attribute("MinWidth"));
+        Assert.Single(chave.Parent!.Elements(local + "PainelQuebra"));
+    }
+
+    [Fact]
+    public void pdf_e_cad_tem_cartoes_responsivos_com_seletores_independentes()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var categoria = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CategoriaModelos");
+        var grade = Assert.Single(categoria.Elements(), e => e.Name.LocalName == "GradeAdaptavel");
+        Assert.Equal("2", (string?)grade.Attribute("MaxColunas"));
+        var cartoes = grade.Elements().ToList();
+        Assert.Equal(2, cartoes.Count);
+        foreach (var tipo in new[] { "Pdf", "Cad" })
+        {
+            var nome = tipo.ToUpperInvariant();
+            var cartao = Assert.Single(cartoes, c => c.Descendants().Any(e => (string?)e.Attribute("Text") == "Página " + nome));
+            Assert.Equal("{StaticResource PmvniAjusteGrupo}", (string?)cartao.Attribute("Style"));
+            var seletores = cartao.Descendants().Where(e => e.Name.LocalName == "ComboBox").ToList();
+            Assert.Equal(new[] { "ModeloPagina" + tipo, "NivelPagina" + tipo }, seletores.Select(e => (string?)e.Attribute(x + "Name")));
+            Assert.Equal(new[] { "Modelo", "Esforço" }, seletores.Select(e => (string?)e.Attribute("Header")));
+            Assert.All(seletores, e => Assert.EndsWith(nome, (string?)e.Attribute("AutomationProperties.Name")));
+        }
+        Assert.Single(categoria.Elements(), e => (string?)e.Attribute(x + "Name") == "EstadoModelosPrancha");
+    }
+
+    [Fact]
+    public void realce_dos_seletores_respeita_o_raio_interno_e_a_divisoria()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "SeletoresPerfilPlugin.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var grupo = pagina.Root!.Elements().Single(e => e.Name.LocalName == "Border");
+        var raio = int.Parse(grupo.Attribute("CornerRadius")!.Value) - int.Parse(grupo.Attribute("Padding")!.Value);
+        Assert.True(raio > 0);
+        var botoes = grupo.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
+        Assert.Equal(new[] { "EscolherModelo", "EscolherNivel" }, botoes.Select(e => (string?)e.Attribute(x + "Name")));
+        var recursos = pagina.Descendants().Where(e => e.Name.LocalName == "CornerRadius")
+            .ToDictionary(e => $"{{StaticResource {e.Attribute(x + "Key")!.Value}}}", e => e.Value);
+        Assert.Equal(new[] { $"{raio},{raio},0,0", $"0,0,{raio},{raio}" }, botoes.Select(e => recursos[e.Attribute("CornerRadius")!.Value]));
+    }
+
+    [Fact]
     public void etiqueta_desconhecida_leva_a_geral()
     {
         Assert.Equal(CategoriasAjustes.Modulos, CategoriasAjustes.De("modulos").Tag);
-        // Etiquetas antigas (aparencia, fontes_dados, despachos, legislacao) não existem mais: levam a Geral.
-        Assert.Equal(CategoriasAjustes.Geral, CategoriasAjustes.De("legislacao").Tag);
+        Assert.Equal(CategoriasAjustes.Legislacao, CategoriasAjustes.De("legislacao").Tag);
+        Assert.Equal(CategoriasAjustes.Geral, CategoriasAjustes.De("aparencia").Tag);
         Assert.Equal(CategoriasAjustes.Geral, CategoriasAjustes.De("nada").Tag);
         Assert.Equal(CategoriasAjustes.Geral, CategoriasAjustes.De(null).Tag);
     }

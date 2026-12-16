@@ -8,15 +8,15 @@ namespace Pmvni.Agentes;
 /// (ChatGPT pelo Codex ou Claude pelo Claude Code), o modelo e o nível de inteligência do auditor.</summary>
 public sealed record PerfilReauditoria(Provedor Provedor, string Modelo, string Esforco);
 
-/// <summary>2026-11-30: o que a execução refaz: a auditoria final (Reauditar) ou as vistas de implantação e volumetria (Refazer as vistas).</summary>
-public enum EtapaRefeita { Auditoria, Vistas }
+/// <summary>2026-11-30: o que a execução refaz. Só a auditoria final (Reauditar); 6.1.0: "Refazer as vistas" saiu com o diagrama dos índices.</summary>
+public enum EtapaRefeita { Auditoria }
 
 /// <summary>2026-11-29: refazer só uma etapa (<paramref name="Etapa"/>) de uma execução já gravada. <paramref name="Pasta"/>: a pasta da execução
 /// (<c>pasta_de_trabalho</c> do <c>execucao.json</c>). <paramref name="Itens"/> vazio = o relatório inteiro; senão, só esses ids internos
 /// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
 /// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
-    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null, string? Instrucao = null)
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Instrucao = null, string? ContextoDaJanela = null)
 {
     /// <summary>2026-12-03: o <c>inicio</c> da entrada que esta execução criou em <c>reauditorias[]</c> do <c>execucao.json</c>; null enquanto
     /// não criou. O fim da execução só altera essa entrada (nunca a de uma reauditoria anterior).</summary>
@@ -27,7 +27,7 @@ public sealed partial class OrquestradorAnalise
 {
     internal const string ArquivoAuditoriaFinal = "auditoria-final.json";
     internal const string ArquivoGrafica = "grafica.json";
-    /// <summary>A situação com que a reauditoria (ou as vistas refeitas) termina: o pacote está na pasta da execução, para o Editor aplicar.</summary>
+    /// <summary>A situação com que a reauditoria termina: o pacote está na pasta da execução, para o Editor aplicar.</summary>
     public const string AguardandoAplicacao = "aguardando_aplicacao";
     /// <summary>Lote da auditoria do relatório inteiro (references/auditoria-final.md, "Auditoria em lotes").</summary>
     internal const int ItensPorLote = 15;
@@ -40,6 +40,8 @@ public sealed partial class OrquestradorAnalise
         var claude = provedor == Provedor.Claude;
         var auditor = claude
             ? $"delegando ao auditor com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:auditor)"
+            : provedor == Provedor.Antigravity
+            ? "delegando ao auditor com node scripts/delegar.mjs auditor lote-N --pedido <arquivo com os IDs do lote> desta cópia, no modelo e no esforço de references/perfil-auditoria.json"
             : "delegando ao auditor com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-auditoria.json desta cópia";
         string Item(string id) => gruposDosItens.TryGetValue(id, out var g) ? $"{id} (grupo {g:00})" : id;
         // 2026-11-30: a regra do lote está no kit (auditoria-final.md, "Auditoria em lotes"); o pedido só diz o lote.
@@ -57,37 +59,21 @@ public sealed partial class OrquestradorAnalise
     }
 
     /// <summary>2026-11-30: o pedido da reauditoria de itens quando a própria sessão é o auditor (prática e econômica): lê só o registro de cada
-    /// item e, se ele for decisivo, o recorte já registrado; grava o lote em auditoria-final.json e gera a entrega.</summary>
+    /// item e, se ele for decisivo ou de prioridade 1, o recorte já registrado; grava o lote em auditoria-final.json. O Editor identifica a sessão e gera a entrega.</summary>
     internal static string PedidoDoAuditorDireto(Provedor provedor, string skillMd, string plugin, string idExecucao,
-        IReadOnlyList<string> itens, IReadOnlyDictionary<string, int> gruposDosItens, string? pendencia = null)
+        IReadOnlyList<string> itens, IReadOnlyDictionary<string, int> gruposDosItens, string? pendencia = null,
+        JsonObject? prioridades = null)
     {
         string Item(string id) => gruposDosItens.TryGetValue(id, out var g) ? $"{id} (grupo {g:00})" : id;
+        string Identificar(string id) => prioridades?[id] is JsonValue p && p.TryGetValue<int>(out var n) && n == 1
+            ? Item(id) + " [prioridade 1]" : Item(id);
         var scripts = Path.Combine(plugin, "scripts");
         var texto = $"""
-            Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Você é o próprio auditor final (não delegue). Reaudite só: {string.Join(", ", itens.Select(Item))}.
-            Siga references/auditoria-final.md, seção "Auditoria em lotes": confira cada item pelo próprio registro (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID> e o item em itens-grupo-NN.json); reabra o original pelo recorte registrado no achado só se o item for decisivo; recalcule com conferir-calculos.mjs quando houver conta.
+            Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Você é o próprio auditor final (não delegue). Reaudite só: {string.Join(", ", itens.Select(Identificar))}.
+            Siga references/auditoria-final.md, seção "Auditoria em lotes". Consulte só os IDs pedidos em lotes de até {ItensPorLote}, com um comando por lote (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID>, repetindo --id para cada item). Consulte o item em itens-grupo-NN.json. Para cada item decisivo ou de prioridade 1, confira o original pelo recorte já registrado no achado. Reutilize o mesmo recorte se ele servir a mais de um item. Recalcule com conferir-calculos.mjs quando houver conta.
             Não leia outros grupos, a matriz inteira, o SKILL.md nem outras referências, e não imprima arquivos inteiros. Não refaça a análise.
             Grave os itens do lote em {ArquivoAuditoriaFinal} (id, auditado, evidencia; id_execucao="{idExecucao}") sem apagar os demais; o que não puder ser confirmado vai para o campo conferir do item.
-            Depois rode node "{Path.Combine(scripts, "gerar-rpmvni.mjs")}" dados.json conferencia.json entrega-plugin.rpmvni e corrija na mesma sessão o que ele apontar. Termine com uma linha de resumo.
-            """;
-        return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
-    }
-
-    /// <summary>2026-11-30 (Refazer as vistas): só o agente gráfico (references/composicao-grafica.md, perfil de references/perfil-grafica.json desta
-    /// cópia) e a nova entrega pelo gerador do plugin; nem os grupos nem a auditoria são refeitos.</summary>
-    internal static string PedidoDasVistas(Provedor provedor, string skillMd, string idExecucao, string? copiaClaude, string? pendencia = null)
-    {
-        var grafico = provedor == Provedor.Claude
-            ? $"delegando ao agente gráfico com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:grafico)"
-            : "delegando ao agente gráfico com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-grafica.json desta cópia";
-        // 2026-12-03: o gerador pelo caminho completo (a sessão roda na pasta da execução, onde não há a pasta scripts).
-        var gerador = Path.Combine(Path.GetDirectoryName(skillMd) ?? "", "scripts", "gerar-rpmvni.mjs");
-        var texto = $"""
-            Vistas refeitas na execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Não refaça a análise dos grupos nem a auditoria final: os registros já gravados continuam valendo.
-            Refaça apenas as vistas de implantação e volumetria do Diagrama dos índices conforme references/composicao-grafica.md, {grafico}.
-            O agente gráfico grava {ArquivoGrafica}; registre a sessão dele com node "{gerador}" --anotar-sessao {ArquivoGrafica} <sessão>.
-            Use id_execucao="{idExecucao}" e gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin; corrija na mesma sessão o que a conferência de publicação do gerador apontar.
-            A entrega é sempre o relatório final: a vista que não passar na conferência sai com o motivo no campo conferir do item dos índices, sem interromper.
+            Não gere o pacote. O Editor registra a sessão e executa gerar-rpmvni.mjs localmente. Termine com uma linha de resumo.
             """;
         return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
     }
@@ -98,7 +84,7 @@ public sealed partial class OrquestradorAnalise
 
         Pedido do analista para esta reauditoria (siga-o; ele prevalece sobre a regra de não refazer a análise, só no que pedir):
         "{instrucao.Trim()}"
-        Interprete o pedido e aplique-o ao relatório inteiro: refaça o que ele exigir (contas, valores, enquadramento, limites, situação e textos) nos itens de dados.json e nas tabelas do relatório (índices urbanísticos, iluminação e ventilação e as chamadas do diagrama), com base nos documentos do processo e na legislação do kit.
+        Interprete o pedido e aplique-o ao relatório inteiro: refaça o que ele exigir (contas, valores, enquadramento, limites, situação e textos) nos itens de dados.json e nas tabelas do relatório (índices urbanísticos e iluminação e ventilação), com base nos documentos do processo e na legislação do kit.
         Mantenha os ids dos itens e a ordem e a quantidade das linhas das tabelas. No campo conferir de cada item mudado por causa do pedido, diga em uma frase que a mudança veio do pedido do analista.
         Se o pedido não puder ser cumprido (falta de dado, contradição com a lei ou com os documentos), não invente: explique no conferir do item afetado.
         Depois audite o relatório inteiro e gere a entrega.
@@ -143,13 +129,12 @@ public sealed partial class OrquestradorAnalise
         var skill = PerfisDoPlugin.PrepararExecucao(instalado, pasta, pe.RaizDados, retomadaAntiga: false, pe.Provedor, aviso,
             pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome).Rota) : null, nome);
         var perfil = new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco);
-        if (r.Etapa == EtapaRefeita.Vistas) PerfisDoPlugin.DefinirGrafica(skill, pe.Provedor, perfil);
-        else PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);
+        PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);
         return skill;
     }
 
     static string SkillDaCopia(string copia, Provedor provedor) =>
-        provedor == Provedor.Claude ? Path.Combine(copia, "skills", NomeAnaliseClaude) : copia;
+        PerfisDoPlugin.SkillDoPacote(PerfisDoPlugin.PastaDoPacote(copia, provedor), provedor);
 
     /// <summary>A cópia tem as mesmas regras de auditoria e de vistas e o mesmo gerador do plugin instalado (na cópia Claude, os nomes dos
     /// subagentes trocados pela cópia não contam como diferença).</summary>
@@ -174,10 +159,12 @@ public sealed partial class OrquestradorAnalise
         var r = pe.Reauditoria!;
         if (MotivoSemReauditoria(pasta) is { } motivo) return Falha(motivo);
         var claude = pe.Provedor == Provedor.Claude;
-        var servico = claude ? "Claude Code" : "Codex";
-        var conexao = claude ? new RotaResolvida("claude", servico, null) : RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome);
+        var agy = pe.Provedor == Provedor.Antigravity;
+        var codex = pe.Provedor == Provedor.ChatGpt;
+        var servico = ServicoDo(pe.Provedor);
+        var conexao = codex ? RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome) : new RotaResolvida(Provedores.Sufixo(pe.Provedor), servico, null);
         if (conexao.Rota is not { } rota) throw new InvalidOperationException(conexao.Recusa);
-        var executavel = (claude ? pe.Pecas.Claude : pe.Pecas.Codex)!;
+        var executavel = pe.Pecas.Executavel(pe.Provedor)!;
         void Informar(string etapa, string texto, PerfilRodadaChatGpt? rodada = null)
         {
             diario.Registrar("etapa", texto, etapa);
@@ -188,6 +175,7 @@ public sealed partial class OrquestradorAnalise
             if (AmbienteExtra is not null)
                 foreach (var (chave, valor) in AmbienteExtra) env[chave] = valor;
             if (claude) LimparAmbienteClaude(env);
+            else if (agy) LimparAmbienteAntigravity(env, executavel);
             else LimparAmbienteChatGpt(env, pe.Pecas.CodexHome);
             AmbienteFilho.AplicarKit(env, pe.PastaKitSessao ?? pe.PastaKit);
         }
@@ -202,22 +190,22 @@ public sealed partial class OrquestradorAnalise
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
         var resposta = Path.Combine(pasta, "ultima-mensagem.md");
-        var vistas = r.Etapa == EtapaRefeita.Vistas;
-        // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor) ou grafica.json (agente gráfico).
-        var registroDaEtapa = vistas ? ArquivoGrafica : ArquivoAuditoriaFinal;
+        // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor).
+        var registroDaEtapa = ArquivoAuditoriaFinal;
         var auditoria = Path.Combine(pasta, registroDaEtapa);
         var inicio = DateTime.UtcNow;
         bool AuditoriaRefeita() => File.Exists(auditoria) && File.GetLastWriteTimeUtc(auditoria) >= inicio;
-        var nomeEtapa = vistas ? "As vistas" : "A reauditoria";
+        var nomeEtapa = "A reauditoria";
 
         // 2026-11-30: itens pedidos = a sessão é o próprio auditor (sem coordenador nem subagente), no perfil escolhido.
         // 2026-12-02: com instrução do analista, o coordenador conduz (o pedido pode exigir refazer contas e tabelas, não só conferir).
-        var direto = !vistas && r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao);
-        var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta,
+        // 2026-12-11: no Antigravity o perfil do auditor só se confirma pela sessão aberta pelo delegar.mjs; por isso ele sempre delega.
+        var direto = r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao) && !agy;
+        var prioridades = direto ? LerRegistroParcial(Path.Combine(pasta, "prioridades.json")) : null;
+        var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta,
             auditorDireto: direto ? new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco) : null);
-        var comInstrucao = !vistas && !string.IsNullOrWhiteSpace(r.Instrucao);
-        var alcance = vistas ? "Vistas de implantação e volumetria refeitas"
-            : (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
+        var comInstrucao = !string.IsNullOrWhiteSpace(r.Instrucao);
+        var alcance = (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
         var marca = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
         pe.Registro.Atualizar(o =>
         {
@@ -225,7 +213,7 @@ public sealed partial class OrquestradorAnalise
             lista.Add(new JsonObject
             {
                 ["inicio"] = marca,
-                ["etapa"] = vistas ? "vistas" : "auditoria",
+                ["etapa"] = "auditoria",
                 ["provedor"] = Provedores.Sufixo(pe.Provedor),
                 ["modelo"] = r.Perfil.Modelo,
                 ["esforco"] = r.Perfil.Esforco,
@@ -238,12 +226,12 @@ public sealed partial class OrquestradorAnalise
         });
         r.EntradaNoRegistro = marca;
 
-        await AguardarContaAsync(claude, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
+        await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao, progresso).ConfigureAwait(false);
         Informar("auditar_relatorio", $"{alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
         using var acompanhamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");
         Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, Ambiente, token);
-        var observar = diario.AcompanharAsync(executavel, pasta, Ambiente, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: !claude);
+        var observar = diario.AcompanharAsync(executavel, pasta, Ambiente, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: codex);
         string? pendencia = null;
         try
         {
@@ -253,19 +241,17 @@ public sealed partial class OrquestradorAnalise
                 File.Delete(resposta);
                 if (File.Exists(entrega)) File.Move(entrega, entrega + ".anterior", overwrite: true);
                 var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
-                var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
-                    : direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
+                var pedido = direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia, prioridades)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                if (!string.IsNullOrEmpty(r.ContextoDaJanela)) pedido += r.ContextoDaJanela;
                 if (comInstrucao) pedido += PedidoDaInstrucao(r.Instrucao!);
-                if (vistas && r.Vista == VistasDoDiagrama.Volumetria)
-                    pedido += "\nRemodele somente a volumetria. Abra a planta baixa, a cobertura, os cortes e as fachadas nas pranchas originais do projeto. Reconstrua livremente o contorno, os níveis, a cobertura e os volumes técnicos com base nessas vistas. Registre a prancha e as evidências usadas. Se faltarem fontes, informe a limitação; não entregue uma casa genérica. Pedido do analista: " + r.InstrucaoGrafica;
                 // 2026-11-30: cada tentativa começa sem pendência; a que vale é a desta volta (antes a velha voltava no pedido seguinte).
                 pendencia = null;
                 string? sessaoDaIa = null;
                 diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();
                 int codigo;
-                using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedido, Ambiente,
+                using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, EntradaDoCoordenador(pe.Provedor, pedido), Ambiente,
                     linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                         "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
@@ -280,14 +266,9 @@ public sealed partial class OrquestradorAnalise
                     var anotada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "--anotar-sessao", ArquivoAuditoriaFinal, sessaoDaIa],
                         pasta, Ambiente, TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
                     if (anotada.Codigo != 0) diario.Registrar("aviso", "Sessão do auditor não registrada", anotada.Saida);
-                    else
-                    {
-                        var montada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "dados.json", "conferencia.json", "entrega-plugin.rpmvni"],
-                            pasta, Ambiente, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-                        if (montada.Codigo != 0) pendencia = "Corrija a montagem: " + montada.Saida[..Math.Min(montada.Saida.Length, 1600)];
-                    }
                 }
-                // Sem entrega, mas com a auditoria refeita e a revisão integral fechada: o gerador do plugin remonta aqui.
+                // Um único caminho de montagem atômica, inclusive no modo direto. Se houver erro
+                // o diagnóstico vai ao analista sem rodar o gerador outra vez nos mesmos dados.
                 if (!File.Exists(entrega) && (AuditoriaRefeita() || File.GetLastWriteTimeUtc(Path.Combine(pasta, "dados.json")) >= inicio))
                 {
                     var (_, saida) = await RemontarAuditadoChatGptAsync(pe, pasta, plugin, idExecucao, Ambiente, diario, ct).ConfigureAwait(false);
@@ -316,7 +297,7 @@ public sealed partial class OrquestradorAnalise
                     diario.Registrar("diagnostico", "Retorno da reauditoria", mensagem);
                     pendencia ??= mensagem[..Math.Min(mensagem.Length, 1600)];
                 }
-                pendencia ??= vistas ? "Conclua as vistas e gere entrega-plugin.rpmvni." : "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
+                pendencia ??= "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
                 if (direto)
                 {
                     diario.Registrar("diagnostico", "Reauditoria pontual encerrada após uma sessão", pendencia);
@@ -350,10 +331,10 @@ public sealed partial class OrquestradorAnalise
     }
 
     static readonly System.Text.RegularExpressions.Regex IdDaSessao =
-        new(@"""(?:thread_id|session_id)""\s*:\s*""(?<id>[0-9a-fA-F-]{20,})""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new(@"""(?:thread_id|session_id|conversation_id)""\s*:\s*""(?<id>[0-9a-fA-F-]{20,})""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>O id da sessão na saída do Codex (<c>thread.started</c>) ou do Claude Code (<c>system/init</c>); null nas outras linhas.</summary>
     internal static string? SessaoDaLinha(string linha) =>
-        linha.Contains("thread_id", StringComparison.Ordinal) || linha.Contains("session_id", StringComparison.Ordinal)
+        linha.Contains("thread_id", StringComparison.Ordinal) || linha.Contains("session_id", StringComparison.Ordinal) || linha.Contains("conversation_id", StringComparison.Ordinal)
             ? IdDaSessao.Match(linha) is { Success: true } m ? m.Groups["id"].Value : null : null;
 }

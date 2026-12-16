@@ -55,8 +55,12 @@ internal sealed class PerfilAoVivoCodex
         using var arquivo = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var anterior = registros.GetValueOrDefault(caminho);
         var tamanho = arquivo.Length;
+        if (anterior.Tamanho > tamanho)
+        {
+            registros.Remove(caminho);
+            anterior = default;
+        }
         if (anterior.Tamanho == tamanho) return anterior.Ativa;
-        if (anterior.Tamanho > tamanho) anterior = default;
         // Só consumir linhas completas, inclusive quando o Codex ainda está escrevendo a última.
         arquivo.Position = tamanho - 1;
         if (arquivo.ReadByte() != '\n') return anterior.Ativa;

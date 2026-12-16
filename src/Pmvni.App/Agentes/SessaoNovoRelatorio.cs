@@ -94,6 +94,7 @@ public sealed class ExecucaoEmCurso
     public SituacaoKit? Situacao { get; private set; }
 
     internal Task<FimAnalise>? Conclusao { get; set; }
+    internal FimAnalise? ResultadoDaEntrega { get; set; }
     public Task<FimAnalise> Fim { get; internal set; } = null!;
 
     public Pecas Pecas { get; }
@@ -114,9 +115,6 @@ public sealed class ExecucaoEmCurso
     internal PedidoReauditoria? Reauditoria { get; init; }
     public string UltimaMensagem => Path.Combine(PastaAnaliseChatGpt ?? RegistroDeTrabalho, "ultima-mensagem.md");
 
-    /// <summary>Os anexos recusados no plano do clique (ficaram ilegíveis entre a prévia e a partida): não foram copiados nem enviados.</summary>
-    public IReadOnlyList<string> Recusas { get; internal init; } = [];
-
     internal void Aplicar(LoteProgresso lote)
     {
         var novas = lote.Linhas;
@@ -134,7 +132,7 @@ public sealed class ExecucaoEmCurso
         if (lote.Situacao is { } situacao)
         {
             Situacao = situacao;
-            if (situacao.Codigo is "AGUARDANDO_COTA" or "PAUSADO_COTA" or "DECISAO") relogio.EmEspera(true);
+            if (PrevisaoDoPlugin.EmEspera(situacao.Codigo)) relogio.EmEspera(true);
             else if (situacao.Codigo is "EM_ANDAMENTO" or "RODANDO") relogio.EmEspera(false);
         }
     }
@@ -172,10 +170,11 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
         var pc = pecas();
         if (FluxoNovoRelatorio.MotivoDesabilitado(p, pr, EmAndamento(pr.Pasta), pc) is { } motivo)
             throw new AnaliseRecusadaException(motivo);
-        texto = string.IsNullOrWhiteSpace(texto) ? null : texto;
+        // Na retomada, null pede o original. Uma edição vazia apaga a instrução nesta rodada.
+        if (registroAnterior is null && string.IsNullOrWhiteSpace(texto)) texto = null;
 
         var orq = orquestrador();
-        var (trava, registro, arquivados, recusas) = await Task.Run(() =>
+        var (trava, registro, arquivados) = await Task.Run(() =>
         {
             var t = TravaExecucao.Tentar(pr.Pasta, p) ?? throw new AnaliseRecusadaException(FluxoNovoRelatorio.EmAndamento);
             try
@@ -188,21 +187,35 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
                     if (registroAnterior is not null && OrquestradorAnalise.ProvedorDoRegistro(registroAnterior) != p)
                         throw new AnaliseRecusadaException("A retomada precisa usar o plugin original.");
                     var selecao = registroPlugin.LerAnexosCategorizados();
-                    var avisos = new List<string>();
                     if (registroAnterior is null)
                     {
                         var trabalho = Path.Combine(registroPlugin.Pasta, "pecas-anexadas");
-                        Directory.CreateDirectory(trabalho);
                         var planoLocal = Arquivamento.Planejar(trabalho, anexos);
-                        selecao = Arquivamento.Arquivar(trabalho, planoLocal, CancellationToken.None);
-                        avisos.AddRange(planoLocal.Where(a => a.Recusa is not null).Select(a => a.Recusa!));
+                        // Se a seleção mudou no disco depois da prévia, preserve o formulário inteiro.
+                        foreach (var item in planoLocal)
+                        {
+                            if (item.Recusa is { } motivoAnexo) throw new AnaliseRecusadaException(motivoAnexo);
+                            if (new FileInfo(item.Origem).Length == 0)
+                                throw new AnaliseRecusadaException(Path.GetFileName(item.Origem) + " está vazio.");
+                        }
+                        Directory.CreateDirectory(trabalho);
+                        try
+                        {
+                            selecao = Arquivamento.Arquivar(trabalho, planoLocal, CancellationToken.None);
+                            if (selecao.FirstOrDefault(a => a.Tamanho == 0) is { } vazio)
+                                throw new IOException(Path.GetFileName(vazio.Origem) + " ficou vazio durante a cópia.");
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            throw new CopiaInterrompidaException(trabalho, ex);
+                        }
                         registroPlugin.Atualizar(o => { o["plugin"] = OrquestradorAnalise.NomeDoPlugin(p); o["area_local_solicitada"] = false; });
                         registroPlugin.GravarAnexos(selecao);
                     }
-                    if (registroAnterior is not null && texto == FluxoNovoRelatorio.PedidoContinuar)
+                    if (registroAnterior is not null && texto is null)
                         texto = registroPlugin.PedidoOriginal();
                     registroPlugin.GravarPedido(texto ?? "");
-                    return (t, registroPlugin, selecao, avisos);
+                    return (t, registroPlugin, selecao);
                 }
                 catch { registroPlugin.Dispose(); throw; }
             }
@@ -219,9 +232,8 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
             throw new AnaliseRecusadaException("A janela foi fechada antes da partida; nada foi iniciado.");
         }
         // A trava pega antes de copiar os anexos passa ao orquestrador, que a segura até o fim (nunca fica um instante sem dono).
-        var e = new ExecucaoEmCurso(p, pr, registro, DateTime.UtcNow, pc, texto, orq, retomada: false)
+        var e = new ExecucaoEmCurso(p, pr, registro, DateTime.UtcNow, pc, texto, orq, retomada: registroAnterior is not null)
         {
-            Recusas = recusas,
             PastaAnaliseChatGpt = OrquestradorAnalise.PastaAnaliseChatGpt(raizDados, pr.Pasta, registro.Pasta, p),
         };
         var progresso = Progresso(e);

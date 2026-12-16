@@ -53,6 +53,8 @@ public sealed class Coluna
 public sealed record Celula(string Texto, double? Numero, string? Formula)
 {
     public static readonly Celula Vazia = new("", null, null);
+    // O número permanece como está no arquivo, inclusive para as regras de cor.
+    internal int DeslocamentoData { get; init; }
     public bool EhVazia => Texto.Length == 0 && Numero is null && Formula is null;
 }
 
@@ -94,18 +96,33 @@ public sealed class PlanilhaLida
 {
     public required string Caminho { get; init; }
     public required string Aba { get; init; }
-    /// <summary>Todas as abas da pasta de trabalho, na ordem do arquivo.</summary>
+    /// <summary>As abas de processos da pasta de trabalho, na ordem do arquivo.</summary>
     public IReadOnlyList<string> Abas { get; init; } = [];
-    /// <summary>A aba pedida não existe mais (renomeada ou apagada no Excel): esta é a primeira, só para mostrar.</summary>
+    /// <summary>A aba pedida foi renomeada, apagada ou deixou de seguir o modelo. A primeira aba compatível serve apenas para consulta.</summary>
     public bool AbaPedidaAusente { get; init; }
     public string Titulo { get; init; } = "";
     public string Subtitulo { get; init; } = "";
     public required IReadOnlyList<Coluna> Colunas { get; init; }
     public required IReadOnlyList<LinhaProcesso> Linhas { get; init; }
     public required int LinhaCabecalho { get; init; }
+    internal int InicioProximaTabela { get; init; } = int.MaxValue;
     public DateTime LidoEm { get; init; } = DateTime.Now;
 
     public Coluna? Coluna(ChaveColuna k) => k == ChaveColuna.Outra ? null : Colunas.FirstOrDefault(c => c.Chave == k);
+
+    /// <summary>Ao filtrar ou ordenar, preserva a linha, mesmo com processos repetidos. Depois de uma
+    /// releitura, só restaura a seleção se o número ainda identificar uma única linha na mesma aba.</summary>
+    public LinhaProcesso? Reencontrar(LinhaProcesso? anterior)
+    {
+        if (anterior is null) return null;
+        if (ReferenceEquals(anterior.Dono, this)) return anterior;
+        if (anterior.Dono is not { } origem || !string.Equals(origem.Caminho, Caminho, StringComparison.OrdinalIgnoreCase)
+            || origem.Aba != Aba || anterior.ProcessoNormalizado.Length == 0) return null;
+        var numero = anterior.ProcessoNormalizado;
+        bool MesmoProcesso(LinhaProcesso l) => string.Equals(l.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase);
+        if (origem.Linhas.Count(MesmoProcesso) != 1) return null;
+        return Linhas.Where(MesmoProcesso).Take(2).ToList() is [var unica] ? unica : null;
+    }
 
     public string TextoDe(LinhaProcesso l, Coluna c)
     {
@@ -122,16 +139,24 @@ public sealed class PlanilhaLida
         var c = Coluna(k);
         if (c is null) return [];
         if (c.Opcoes.Count > 0) return c.Opcoes;
-        return Linhas.Select(l => l.Texto(k)).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return Planilha.OpcoesUnicas(Linhas.Select(l => TextoDe(l, c)));
+    }
+
+    /// <summary>O filtro inclui os valores antigos ainda presentes, mesmo se tiverem saído da lista de edição.</summary>
+    public IReadOnlyList<string> OpcoesDeFiltro(ChaveColuna k)
+    {
+        var c = Coluna(k);
+        if (c is null) return [];
+        return Planilha.OpcoesUnicas(c.Opcoes.Concat(Linhas.Select(l => TextoDe(l, c))));
     }
 
     /// <summary>Quantos processos em cada opção da coluna (todas as opções da lista aparecem, mesmo com zero).</summary>
     public IReadOnlyList<(string Valor, int Quantidade)> Contagem(ChaveColuna k)
     {
-        var ops = Opcoes(k);
-        if (ops.Count == 0) return [];
-        var totais = Linhas.CountBy(l => Planilha.Normal(l.Texto(k)), StringComparer.Ordinal).ToDictionary();
-        return ops.Select(o => (o, totais.GetValueOrDefault(Planilha.Normal(o)))).ToList();
+        var c = Coluna(k);
+        if (c is null) return [];
+        var totais = Linhas.CountBy(l => Planilha.Normal(TextoDe(l, c)), StringComparer.Ordinal).ToDictionary();
+        return OpcoesDeFiltro(k).Select(o => (o, totais.GetValueOrDefault(Planilha.Normal(o)))).ToList();
     }
 }
 
@@ -182,12 +207,68 @@ public static class Planilha
 
     public static string ProcessoNormal(string s) => new(s.Where(ch => !char.IsWhiteSpace(ch) && ch != ' ').ToArray());
 
+    /// <summary>As primeiras colunas da tabela ficam visíveis mesmo sem dados, a menos que sejam ocultadas pelo usuário.</summary>
+    public static System.Collections.ObjectModel.ReadOnlyCollection<ChaveColuna> ColunasIniciais { get; } = Array.AsReadOnly<ChaveColuna>(
+    [
+        ChaveColuna.Numero, ChaveColuna.Processo, ChaveColuna.Requerente, ChaveColuna.DiasSemAtualizacao,
+        ChaveColuna.Status, ChaveColuna.DataInicial, ChaveColuna.Profissional, ChaveColuna.Recebido,
+    ]);
+
+    /// <summary>A ordem da tabela não altera os índices da planilha. A ordem salva em perfis antigos
+    /// vale só para as demais colunas. Ao mover uma coluna novamente, a escolha passa a valer para todas.</summary>
+    public static IReadOnlyList<Coluna> ColunasDaTabela(IEnumerable<Coluna> visiveis, IList<string> salvas, bool personalizada)
+    {
+        static int Padrao(Coluna c) => ColunasIniciais.IndexOf(c.Chave) is var i && i >= 0 ? i : int.MaxValue;
+        int PosicaoSalva(Coluna c) => salvas.IndexOf(Normal(c.Titulo)) is var i && i >= 0 ? i : int.MaxValue;
+        var ordenadas = personalizada
+            ? visiveis.OrderBy(PosicaoSalva).ThenBy(Padrao)
+            : visiveis.OrderBy(Padrao).ThenBy(PosicaoSalva);
+        return ordenadas.ThenBy(c => c.Indice).ToList();
+    }
+
+    /// <summary>O CSV preserva quebras dentro de aspas. Na cópia tabulada cada processo cabe em uma linha.</summary>
+    public static string CampoExportado(string valor, char separador)
+    {
+        if (separador == '\t') return valor.Replace('\t', ' ').ReplaceLineEndings(" ");
+        return valor.Contains(separador) || valor.IndexOfAny(['"', '\r', '\n']) >= 0
+            ? "\"" + valor.Replace("\"", "\"\"") + "\""
+            : valor;
+    }
+
+    /// <summary>Uma opção por chave do filtro, na ordem e grafia da primeira ocorrência.</summary>
+    public static IReadOnlyList<string> OpcoesUnicas(IEnumerable<string> valores) =>
+        valores.Where(v => !string.IsNullOrWhiteSpace(v)).DistinctBy(Normal, StringComparer.Ordinal).ToList();
+
+    /// <summary>Ordena primeiro pelo ano e depois pelo número, sem impor um limite de seis dígitos por ano.
+    /// Números inválidos ficam no fim da ordem crescente.</summary>
+    public static (int Ano, long Numero) OrdemProcesso(string processoNormalizado)
+    {
+        var barra = processoNormalizado.IndexOf('/');
+        if (barra > 0 && processoNormalizado.Length - barra >= 5
+            && int.TryParse(processoNormalizado.AsSpan(barra + 1, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var ano)
+            && long.TryParse(processoNormalizado.AsSpan(0, barra), NumberStyles.None, CultureInfo.InvariantCulture, out var numero))
+            return (ano, numero);
+        return (int.MaxValue, long.MaxValue);
+    }
+
     public static DateTime? ComoData(Celula c)
     {
-        if (c.Numero is { } n && n > 1 && n < 2958465) return DateTime.FromOADate(n);
+        if (c.Numero is { } n)
+        {
+            var serial = n + c.DeslocamentoData;
+            if (serial > 1 && serial < 2958465) return DateTime.FromOADate(serial);
+        }
         if (c.Texto.Length > 0 && DateTime.TryParseExact(c.Texto.Trim(), ["dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return d;
         return null;
     }
+
+    static readonly string[] InicioDeInscricao =
+        ["inscricao imob", "insc. imob", "insc imob", "inscricao munic", "insc. munic", "insc munic", "inscricao cadastral", "insc. cadastral"];
+
+    /// <summary>O mesmo título de coluna? Pelo papel, quando o título tem um papel conhecido ("Insc. Imobiliária" = "INSCRIÇÃO IMOBILIÁRIA");
+    /// senão, pelo texto sem acento, caixa, quebras de linha nem espaços a mais.</summary>
+    public static bool MesmoTitulo(string a, string b) =>
+        ChaveDe(a) is var k && k != ChaveColuna.Outra ? ChaveDe(b) == k : ChaveDe(b) == ChaveColuna.Outra && Normal(a) == Normal(b);
 
     /// <summary>O papel da coluna pelo título do cabeçalho.</summary>
     public static ChaveColuna ChaveDe(string titulo)
@@ -209,6 +290,9 @@ public static class Planilha
             "observacao" or "observacoes" or "obs" or "obs." => ChaveColuna.Observacao,
             "inscricao" or "inscricao imobiliaria" or "inscricao municipal" or "insc. imobiliaria" or "insc imobiliaria" or "inscricao do imovel"
                 or "inscricao cadastral" => ChaveColuna.Inscricao,
+            // Variações do título da inscrição ("Insc. Imob.", "Inscrição imobiliária (BCI)", "Insc. municipal"): sem isso o app não
+            // reconhecia a coluna que já existe e tentava criar outra.
+            _ when InicioDeInscricao.Any(i => t.StartsWith(i, StringComparison.Ordinal)) => ChaveColuna.Inscricao,
             _ when t.StartsWith("dias", StringComparison.Ordinal) => ChaveColuna.DiasSemAtualizacao,
             _ => ChaveColuna.Outra,
         };

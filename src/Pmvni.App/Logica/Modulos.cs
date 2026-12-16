@@ -4,7 +4,8 @@ namespace Pmvni.App;
 /// Os sistemas da Prefeitura (2026-11-16) vêm depois de Ajustes no enum, para Ctrl+1 … Ctrl+5 e o número de Ajustes não mudarem.
 /// Imóveis (consulta à base QGIS, 2026-11-16) e Acompanhamento de processos (2026-11-17) também vêm no fim do enum, sem atalho.
 /// Consulta de alvarás (2026-12-02) entra no fim, sem atalho.
-public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio }
+/// WhatsApp Web (2026-12-11) entra no fim, sem atalho: navegador próprio (perfil e extensões só dele), fora dos sistemas da Prefeitura.
+public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio, Cad, WhatsApp, Pdf }
 
 /// <summary>Rótulo, ícone e atalho de cada módulo no trilho. Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Modulos
@@ -20,9 +21,12 @@ public static class Modulos
         Modulo.Gpi => "GPI",
         Modulo.Alfresco => "Alfresco",
         Modulo.Imoveis => "Imóveis",
+        Modulo.Cad => "CAD",
+        Modulo.Pdf => "PDF",
         Modulo.Acompanhamento => "Acompanhamento",
         Modulo.Correio => "E-mail",
-        Modulo.Alvaras => "Consulta de alvarás",
+        Modulo.Alvaras => "Alvarás",
+        Modulo.WhatsApp => "WhatsApp",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -36,9 +40,12 @@ public static class Modulos
         Modulo.Ajustes => Glifos.Engrenagem,
         Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco => Glifos.Globo,
         Modulo.Imoveis => Glifos.Mapa,
+        Modulo.Pdf => Glifos.Documento,
+        Modulo.Cad => Glifos.Cotas,
         Modulo.Acompanhamento => Glifos.Grafico,
         Modulo.Correio => Glifos.Despacho,
         Modulo.Alvaras => Glifos.Certificado,
+        Modulo.WhatsApp => Glifos.Comentario,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -60,9 +67,12 @@ public static class Modulos
         Modulo.Gpi => ComandosApp.ModuloGpi,
         Modulo.Alfresco => ComandosApp.ModuloAlfresco,
         Modulo.Imoveis => ComandosApp.ModuloImoveis,
+        Modulo.Pdf => ComandosApp.ModuloPdf,
+        Modulo.Cad => ComandosApp.ModuloCad,
         Modulo.Acompanhamento => ComandosApp.ModuloAcompanhamento,
         Modulo.Correio => ComandosApp.ModuloCorreio,
         Modulo.Alvaras => ComandosApp.ModuloAlvaras,
+        Modulo.WhatsApp => ComandosApp.ModuloWhatsApp,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -84,6 +94,7 @@ public static class Modulos
         Modulo.Essencial => "https://vendanova.essencialbpms.com.br/login.html#!/minhamesa",
         Modulo.Gpi => "https://gpi12.cloud.el.com.br/ServerExec/acessoBase/",
         Modulo.Alfresco => "http://alfresco.vendanova.es.gov.br:8080/share/page/repository#filter=path%7C%2FSites%2Fpmvni%2FdocumentLibrary%2FObras&page=1",
+        Modulo.WhatsApp => "https://web.whatsapp.com/",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -94,9 +105,12 @@ public static class Modulos
         Modulo.Gpi => "Gestão pública integrada (GPI)",
         Modulo.Alfresco => "Documentos de Obras no Alfresco",
         Modulo.Imoveis => "Consulta de imóveis na base QGIS",
+        Modulo.Pdf => "Análise pontual de projetos em PDF",
+        Modulo.Cad => "Desenhos DWG, medições e conferência de projetos",
         Modulo.Acompanhamento => "Acompanhamento de processos (planilha de tramitação)",
         Modulo.Correio => "Caixa de entrada, mensagens e calendário",
         Modulo.Alvaras => "Alvarás expedidos desde 1978 (lista do cadastro municipal)",
+        Modulo.WhatsApp => "Conversas do WhatsApp Web, com extensões do Chrome",
         _ => "",
     };
 

@@ -43,6 +43,7 @@ static class MenuTexto
         var m = new MenuFlyout();
         var copiar = new MenuFlyoutItem { Text = "Copiar", Icon = new FontIcon { Glyph = Glifos.Copiar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, KeyboardAcceleratorTextOverride = "Ctrl+C" };
         var tudo = new MenuFlyoutItem { Text = "Selecionar tudo", Icon = new FontIcon { Glyph = Glifos.SelecionarTudo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, KeyboardAcceleratorTextOverride = "Ctrl+A" };
+        Dicas.Aplicar(tudo, tudo.Text, "Seleciona todo o texto deste bloco.", "Ctrl+A");
         m.Items.Add(tudo);
         m.Items.Add(new MenuFlyoutSeparator());
         m.Items.Add(copiar);
@@ -50,6 +51,7 @@ static class MenuTexto
         {
             var tb = m.Target as TextBlock;
             copiar.Text = tb is not null && string.IsNullOrEmpty(tb.SelectedText) ? "Copiar parágrafo" : "Copiar";
+            Dicas.Aplicar(copiar, copiar.Text, string.IsNullOrEmpty(tb?.SelectedText) ? "Copia o parágrafo inteiro." : "Copia o trecho selecionado.", "Ctrl+C");
         };
         copiar.Click += (_, _) =>
         {

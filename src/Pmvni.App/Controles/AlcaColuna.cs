@@ -11,7 +11,7 @@ namespace Pmvni.App;
 internal sealed class AlcaColuna : Grid
 {
     double inicioX, inicioLargura;
-    bool arrastando;
+    uint? ponteiro;
 
     /// <summary>Durante o arraste, a cada movimento (a largura nova, já dentro dos limites).</summary>
     public event Action<double>? Mudando;
@@ -35,27 +35,28 @@ internal sealed class AlcaColuna : Grid
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(this, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         PointerPressed += (_, e) =>
         {
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-            arrastando = CapturePointer(e.Pointer);
+            if (ponteiro is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;
+            ponteiro = e.Pointer.PointerId;
             inicioX = e.GetCurrentPoint(null).Position.X;
             inicioLargura = larguraAtual();
             e.Handled = true;
         };
         PointerMoved += (_, e) =>
         {
-            if (!arrastando) return;
+            if (ponteiro != e.Pointer.PointerId) return;
             Mudando?.Invoke(Limitar(inicioLargura + e.GetCurrentPoint(null).Position.X - inicioX));
             e.Handled = true;
         };
         PointerReleased += (_, e) =>
         {
-            if (!arrastando) return;
-            arrastando = false;
+            if (ponteiro != e.Pointer.PointerId) return;
+            ponteiro = null;
             ReleasePointerCapture(e.Pointer);
             Mudou?.Invoke(Limitar(inicioLargura + e.GetCurrentPoint(null).Position.X - inicioX));
             e.Handled = true;
         };
-        PointerCaptureLost += (_, _) => arrastando = false;
+        PointerCaptureLost += (_, e) => { if (ponteiro == e.Pointer.PointerId) ponteiro = null; };
+        PointerCanceled += (_, e) => { if (ponteiro == e.Pointer.PointerId) ponteiro = null; };
         DoubleTapped += (_, e) => { Restaurar?.Invoke(); e.Handled = true; };
         Tapped += (_, e) => e.Handled = true; // não ordena a coluna ao clicar na alça
     }

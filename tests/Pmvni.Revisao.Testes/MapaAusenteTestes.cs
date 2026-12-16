@@ -70,7 +70,7 @@ public sealed class MapaAusenteTestes
 
         var r = Renderizar(c, Path.Combine(pasta, "aberto"));
         Assert.True(r.Ok, string.Join("; ", r.Erros));
-        Assert.Contains("Obs.: resultado a conferir pelo analista — mapa de localização ainda não gerado (pasta da base QGIS não configurada)", r.Html,
+        Assert.DoesNotContain("mapa de localização ainda não gerado (pasta da base QGIS não configurada)", r.Html,
             StringComparison.Ordinal);
 
         // Salvo pelo analista: a mudança vai para o arquivo; reaberto, nada se repete.
@@ -86,6 +86,91 @@ public sealed class MapaAusenteTestes
         var foraDoAlcance = Pacote.Ler(Corpus(nome), gerarMapa: OrquestradorAnalise.MapaNativoAoAbrir(Path.Combine(pasta, "base-ausente")));
         Assert.Contains("(pasta da base QGIS fora do alcance)", foraDoAlcance.MapaCompletado!.Obs[0], StringComparison.Ordinal);
         Assert.True(Renderizar(foraDoAlcance.Conteudo, Path.Combine(pasta, "fora")).Ok);
+    }
+
+    [Fact]
+    public void retomada_sem_base_repoe_o_png_ausente_no_pacote_sem_repetir_a_pendencia()
+    {
+        using var pasta = Ambiente.PastaDeTeste("mapa-retomada");
+        var semBase = OrquestradorAnalise.MapaNativoAoAbrir(null);
+        var c = Pacote.Ler(Corpus("gerador-claude-mapa-nativo-sem-imagem.rpmvni"), gerarMapa: semBase).Conteudo;
+        c.Projeto.Documento["_conferencia_chatgpt"] = JsonNode.Parse("""{"consulta_qgis":{"resultado":"CONFIRMADO","feicao":1}}""");
+        var nota = Assert.Single(Conferir(c.Projeto));
+        var imagens = new Dictionary<string, byte[]>(c.Assets);
+        Assert.True(imagens.Remove(MapaAusente.ChaveDoAviso));
+        var incompleto = Path.Combine(pasta, "incompleto.rpmvni");
+        Pacote.Gravar(incompleto, c with { Assets = imagens }, null);
+
+        var recuperado = Pacote.Ler(incompleto, gerarMapa: semBase).Conteudo;
+        Assert.Equal(nota, Assert.Single(Conferir(recuperado.Projeto)));
+        Assert.Equal(MapaAusente.AvisoPng, recuperado.Assets[MapaAusente.ChaveDoAviso]);
+        var salvo = Path.Combine(pasta, "recuperado.rpmvni");
+        Pacote.Gravar(salvo, recuperado, null);
+        var relido = Pacote.Ler(salvo, completarMapa: false).Conteudo;
+        Assert.Equal(MapaAusente.ChaveDoAviso, MapaDoRelatorio.Imagem(relido.Projeto));
+        Assert.Equal(MapaAusente.AvisoPng, relido.Assets[MapaAusente.ChaveDoAviso]);
+        Assert.Equal(nota, Assert.Single(Conferir(relido.Projeto)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void retomada_com_mapa_retira_so_o_aviso_automatico_intacto(bool avisoEditado)
+    {
+        using var pasta = Ambiente.PastaDeTeste("mapa-notas");
+        var aberto = Pacote.Ler(Corpus("gerador-chatgpt-mapa-nativo-sem-imagem.rpmvni"), gerarMapa: OrquestradorAnalise.MapaNativoAoAbrir(null));
+        var c = aberto.Conteudo;
+        c.Projeto.Documento["_conferencia_chatgpt"] = JsonNode.Parse("""{"consulta_qgis":{"resultado":"CANDIDATO","feicao":1}}""");
+        var item = Assert.Single(c.Projeto.Itens, i => ObsAConferir.Texto(i) is not null);
+        var aviso = aberto.MapaCompletado!.Obs[0];
+        var texto = avisoEditado ? aviso.Replace("pasta da base QGIS não configurada", "aguardar o levantamento") : aviso;
+        var manual = "Conferir divisa; consultar o croqui";
+        item.Outros[ObsAConferir.Campo] = $"{manual}; {texto}; {ObsDasLinhas}";
+        var salvo = Path.Combine(pasta, "retomar.rpmvni");
+        Pacote.Gravar(salvo, c, null);
+
+        var retomado = Pacote.Ler(salvo, gerarMapa: (JsonObject _, JsonObject _, out string motivo) =>
+        {
+            motivo = "";
+            return ModeloOficial.LerArquivo("exemplo_mapa.png");
+        });
+        Assert.True(retomado.MapaCompletado!.MapaGerado);
+        Assert.Equal(avisoEditado ? $"{manual}; {texto}; {ObsDasLinhas}" : $"{manual}; {ObsDasLinhas}",
+            Assert.Single(Conferir(retomado.Conteudo.Projeto)));
+        Assert.DoesNotContain("_aviso_pendente_mapa_nativo", System.Text.Encoding.UTF8.GetString(DadosEfetivos.Gerar(c.Projeto).Json));
+    }
+
+    [Fact]
+    public void mapa_nativo_nao_reaproveita_edificacoes_retiradas_pelo_gerador()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        p.Documento["localizacao"] = JsonNode.Parse("""{"origem_grafica":"mapa_nativo","edificacoes":{"total":"2"}}""");
+        var ajuste = MapaAusente.Completar(p, new Dictionary<string, byte[]>(), (JsonObject _, JsonObject loc, out string motivo) =>
+        {
+            motivo = "";
+            loc.Remove("edificacoes");
+            return ModeloOficial.LerArquivo("exemplo_mapa.png");
+        });
+        Assert.True(ajuste?.MapaGerado);
+        Assert.Null(p.Documento["localizacao"]!["edificacoes"]);
+    }
+
+    [Fact]
+    public void assinatura_png_corrompida_nao_confirma_a_geracao_do_mapa()
+    {
+        var p = RelatorioFicticio.Curto().Projeto;
+        p.Documento["localizacao"] = JsonNode.Parse("""{"origem_grafica":"mapa_nativo","edificacoes":{"total":"2"}}""");
+        var imagens = new Dictionary<string, byte[]>();
+        var ajuste = MapaAusente.Completar(p, imagens, (JsonObject _, JsonObject loc, out string motivo) =>
+        {
+            motivo = "";
+            loc.Remove("edificacoes");
+            return [0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 1];
+        });
+        Assert.False(ajuste?.MapaGerado);
+        Assert.Equal(MapaAusente.ChaveDoAviso, MapaDoRelatorio.Imagem(p));
+        Assert.Equal("2", p.Documento["localizacao"]!["edificacoes"]!["total"]!.ToString());
+        Assert.Equal(MapaAusente.AvisoPng, Assert.Single(imagens).Value);
     }
 
     [Fact]
@@ -107,7 +192,7 @@ public sealed class MapaAusenteTestes
         var loc = gerado.Conteudo.Projeto.Documento["localizacao"]!;
         Assert.Equal(MapaAusente.Chave(png), loc["imagem"]!.GetValue<string>());
         Assert.Single(loc["legenda"]!.AsArray());
-        Assert.Null(loc["origem_grafica"]);
+        Assert.Equal("mapa_nativo", loc["origem_grafica"]!.GetValue<string>());
         Assert.True(gerado.MapaCompletado!.MapaGerado);
         // 2026-11-29: com o mapa nativo gerado, as linhas do obs_mapa vão desenhadas no quadro do lote (o gerador as recebe): nenhuma Obs.
         Assert.Empty(gerado.MapaCompletado.Obs);

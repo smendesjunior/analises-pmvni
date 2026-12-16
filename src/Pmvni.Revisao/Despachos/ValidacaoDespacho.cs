@@ -15,7 +15,7 @@ public static class ValidacaoDespacho
 
     /// <param name="tamanhosDoEditor">Os tamanhos de letra (pt) escolhidos no editor de texto do despacho (<see cref="DespachoFinal.TamanhosDoEditor"/>):
     /// o <c>w:sz</c>/<c>w:szCs</c> deles é aceito além dos que o modelo já tem.</param>
-    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento, IEnumerable<double>? tamanhosDoEditor)
+    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento, IEnumerable<double>? tamanhosDoEditor, IEnumerable<string>? fontesDoEditor = null)
     {
         ArgumentNullException.ThrowIfNull(modelo);
         ArgumentNullException.ThrowIfNull(documento);
@@ -57,6 +57,7 @@ public static class ValidacaoDespacho
                 foreach (var t in tags)
                     foreach (var e in x.Descendants(W + t)) permitidos[t].Add(Atributos(e));
             }
+            foreach (var nome in fontesDoEditor ?? []) permitidos["rFonts"].Add(Atributos(TextoRicoDocx.FonteDoEditor(nome)));
             foreach (var pt in tamanhosDoEditor ?? [])
                 foreach (var t in new[] { "sz", "szCs" })
                     permitidos[t].Add(Atributos(new XElement(W + t, new XAttribute(W + "val", TextoRicoDocx.MeiosPontos(pt)))));
@@ -99,15 +100,21 @@ public static class ValidacaoDespacho
             }
             else
             {
-                var textos = Xml(saida[PreenchimentoDocx.Documento]).Root!.Element(W + "body")!.Elements(W + "p").Select(PreenchimentoDocx.Texto).ToList();
+                var textos = Xml(saida[PreenchimentoDocx.Documento]).Root!.Element(W + "body")!.Elements()
+                    .Where(e => e.Name == W + "p" || e.Name == W + "tbl").Select(TextoRicoDocx.TextoBloco).ToList();
 
                 foreach (var resto in new[] { PreenchimentoDocx.MarcaData, "XX", "[ ]", "{{", TextosFixos.LacunaIntervencao, TextosFixos.LacunaArea })
                     if (textos.Any(t => t.Contains(resto, StringComparison.Ordinal)))
                         erros.Add("Texto do modelo não preenchido: " + resto);
 
-                void Valor(string rotulo, string nome, string valor)
+                void Valor(string rotulo, string nome, string valor, string chave)
                 {
                     var p = textos.FirstOrDefault(t => t.TrimStart().StartsWith(rotulo, StringComparison.Ordinal));
+                    if (d.CamposCabecalhoOcultos.Contains(chave))
+                    {
+                        if (p is not null) erros.Add("O campo excluído continua no despacho: " + nome + ".");
+                        return;
+                    }
                     if (valor.Length == 0 || p is null || !p.Contains(valor, StringComparison.Ordinal)) erros.Add("O despacho não traz o valor de " + nome + ".");
                 }
                 // O cabeçalho fora do despacho (2026-12-06): os rótulos não podem estar lá; dentro, cada um com o valor.
@@ -118,9 +125,9 @@ public static class ValidacaoDespacho
                 }
                 else
                 {
-                    Valor(PreenchimentoDocx.RotuloProtocolo, "Protocolo nº", d.Protocolo);
-                    Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente);
-                    Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto);
+                    Valor(PreenchimentoDocx.RotuloProtocolo, "Protocolo nº", d.Protocolo, "cabecalho:protocolo");
+                    Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente, "cabecalho:requerente");
+                    Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto, "cabecalho:assunto");
                 }
                 if (!textos.Any(t => t.Contains(d.DataPorExtenso, StringComparison.Ordinal))) erros.Add("O despacho não traz o valor de data.");
 
@@ -135,11 +142,11 @@ public static class ValidacaoDespacho
                 // Texto formatado: os parágrafos dele em seguida, a partir do primeiro (o último devolvido).
                 int AcharSequencia(IReadOnlyList<string> esperados)
                 {
-                    var i = Achar(esperados[0]);
-                    if (i < 0) return -1;
-                    for (var k = 1; k < esperados.Count; k++)
-                        if (i + k >= textos.Count || textos[i + k] != esperados[k]) return -1;
-                    return i + esperados.Count - 1;
+                    if (esperados.Count == 0) return -1;
+                    for (var i = cursor; i <= textos.Count - esperados.Count; i++)
+                        if (textos[i] == esperados[0] && textos.Skip(i).Take(esperados.Count).SequenceEqual(esperados))
+                            return i + esperados.Count - 1;
+                    return -1;
                 }
                 foreach (var g in d.Grupos)
                 {

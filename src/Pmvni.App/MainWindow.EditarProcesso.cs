@@ -11,12 +11,12 @@ using Coluna = Pmvni.Acompanhamento.Coluna;
 
 namespace Pmvni.App;
 
-/// <summary>O formulário "Novo processo" / "Editar processo" do Acompanhamento (redesenhado em 2026-12-06).
+/// <summary>O formulário "Novo processo" / "Editar processo" do Acompanhamento.
 /// <list type="bullet">
 /// <item>Cabeçalho próprio: o número do processo em destaque, requerente e profissional, a etiqueta do status (muda ao escolher outro),
-/// os dias sem atualização e o contador de alterações.</item>
-/// <item>Cartões por seção (Identificação, Andamento, Observação e marcas), em duas colunas quando a janela é larga e empilhados quando
-/// estreita; uma rolagem só, a do corpo, quando a janela é baixa (sem rolagem dentro de cartão).</item>
+/// os dias sem atualização. O contador de alterações acompanha os comandos no rodapé.</item>
+/// <item>Identificação e notas à esquerda, andamento à direita. Em janelas estreitas os cartões se empilham.
+/// Só o corpo rola quando a janela é baixa.</item>
 /// <item>Inscrição imobiliária, Local e Profissional preenchidos sozinhos ao abrir (relatório, consulta QGIS, BCI, carimbo da prancha; o
 /// endereço vem do cadastro pela inscrição), com a lâmpada no rótulo e a origem no pé do cartão; a coluna da inscrição é criada na
 /// planilha ao gravar o primeiro valor.</item>
@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     /// o controle que recebe o foco e o lápis que aparece no rótulo quando o valor muda.</summary>
     sealed record CampoDoProcesso(Coluna Coluna, ValorNovo Antes, Func<ValorNovo?> Ler, Control Controle, UIElement? Alterado);
 
-    const double LarguraLarga = 940, LarguraEstreita = 640, EspacoEtiquetas = 8, MargemRolagem = 14;
+    const double LarguraLarga = 960, LarguraEstreita = 640, EspacoEtiquetas = 7, MargemRolagem = 14;
 
     static Style Estilo(string chave) => (Style)Application.Current.Resources[chave];
 
@@ -58,13 +58,16 @@ public sealed partial class MainWindow
     /// <summary>O formulário do processo (todas as colunas, menos as calculadas). <paramref name="l"/> null = processo novo.</summary>
     async Task EditarProcessoAsync(LinhaAc? l)
     {
-        if (planilha is not { } p) return;
+        if (planilha is not { AbaPedidaAusente: false } p || !PodeEditarPlanilha(p)) return;
+        if (l is not null && !p.Linhas.Contains(l)) return;
         var novo = l is null;
         var hoje = DateTime.Today;
         var campos = new List<CampoDoProcesso>();
         Action atualizar = () => { };
         void Mudou() => atualizar();
-        TextBox? caixaProcesso = null;
+        CampoDoProcesso? campoProcesso = null;
+        string NumeroNoFormulario() => campoProcesso is null ? l?.ProcessoNormalizado ?? ""
+            : FormularioProcesso.NumeroDoProcesso(campoProcesso.Ler() ?? ValorNovo.Vazio);
         Control? focoInicial = null;
         CheckBox? atualizarHoje = null;
         var colAtualizacao = p.Coluna(ChaveColuna.Atualizacao);
@@ -85,13 +88,13 @@ public sealed partial class MainWindow
             resumoOrigens.Mostrar(partes.Count == 0 ? null : "Preenchido sozinho — " + string.Join(" · ", partes));
         }
 
-        // ---- cabeçalho: número, pessoas, status, dias e alterações ----
+        // ---- cabeçalho: número, pessoas, status e dias ----
         var seloStatus = new Border { VerticalAlignment = VerticalAlignment.Center };
         void MostrarStatus(string valor) =>
             seloStatus.Child = valor.Length == 0 || colStatus is null ? null : EtiquetaStatus(valor, colStatus.CorDe(valor, null));
         MostrarStatus(novo ? (colStatus is null ? "" : FormularioProcesso.ValorInicialNovo(colStatus)) : l!.Status);
-        var contador = new TextBlock { Style = Estilo("PmvniSecondaryTextStyle"), HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right };
-        var cabecalho = CabecalhoDoProcesso(p, l, novo, seloStatus, contador);
+        var contador = new TextBlock { Name = "AlteracoesProcesso", Style = Estilo("PmvniSecondaryTextStyle"), TextWrapping = TextWrapping.Wrap };
+        var cabecalho = CabecalhoDoProcesso(p, l, novo, seloStatus);
 
         // ---- um campo por coluna ----
         FrameworkElement Campo(Coluna c)
@@ -137,31 +140,30 @@ public sealed partial class MainWindow
                 painel.Children.Add(aviso);
                 return painel;
             }
-            var multilinha = c.Chave == ChaveColuna.Observacao;
+            var multilinha = c.Chave == ChaveColuna.Observacao || textoAtual.Contains('\n') || textoAtual.Contains('\r');
             // AcceptsReturn antes do texto: com ele desligado, a caixa corta o texto na primeira quebra de linha.
             var tb = new TextBox { AcceptsReturn = multilinha, TextWrapping = multilinha || c.Chave is ChaveColuna.Local or ChaveColuna.Requerente ? TextWrapping.Wrap : TextWrapping.NoWrap };
             tb.Text = multilinha ? FormularioProcesso.TextoParaCaixa(textoAtual) : textoAtual;
+            var textoInicial = tb.Text; // antes de sugerir o próximo Nº no formulário de inclusão
             if (multilinha)
             {
-                tb.MinHeight = 64;
+                tb.MinHeight = 56;
                 tb.VerticalAlignment = VerticalAlignment.Stretch;
                 tb.MaxHeight = 140;
-                tb.PlaceholderText = "Anotações do andamento (Enter quebra a linha)";
+                if (c.Chave == ChaveColuna.Observacao) tb.PlaceholderText = "Anotações do andamento (Enter quebra a linha)";
                 ScrollViewer.SetVerticalScrollBarVisibility(tb, ScrollBarVisibility.Auto);
             }
-            if (c.Chave == ChaveColuna.Processo) { tb.PlaceholderText = "00000/" + hoje.Year; caixaProcesso = tb; }
-            if (c.Tipo == TipoColuna.Numero)
+            if (c.Chave == ChaveColuna.Processo) tb.PlaceholderText = "00000/" + hoje.Year;
+            if (c.Tipo == TipoColuna.Numero && c.Chave is not (ChaveColuna.Processo or ChaveColuna.Inscricao))
             {
+                if (c.Chave == ChaveColuna.Numero) tb.MinWidth = 0;
                 tb.InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } };
                 if (novo && c.Chave == ChaveColuna.Numero)
                     tb.Text = ((int)(p.Linhas.Select(x => x.Celula(c.Indice).Numero ?? 0).DefaultIfEmpty(0).Max() + 1)).ToString(CultureInfo.InvariantCulture);
             }
             tb.TextChanged += (_, _) => Mudou();
-            var maiusculas = FormularioProcesso.EmMaiusculas(c);
             var inscricao = c.Chave == ChaveColuna.Inscricao;
-            campos.Add(new(c, antes, () => c.Tipo == TipoColuna.Numero ? FormularioProcesso.ValorDeNumero(tb.Text)
-                : inscricao ? FormularioProcesso.ValorDeTexto(tb.Text.Trim().Length == 0 ? "" : DadosDoProcesso.InscricaoParaPlanilha(tb.Text), false)
-                : FormularioProcesso.ValorDeTexto(tb.Text, maiusculas), tb, lapis));
+            campos.Add(new(c, antes, () => FormularioProcesso.ValorDaCaixa(c, antes, textoInicial, tb.Text), tb, lapis));
             var painelTexto = ComRotulo(rotulo, GlifoDoCampo(c.Chave), lapis, tb);
             if (c.Chave is ChaveColuna.Local or ChaveColuna.Profissional or ChaveColuna.Inscricao)
             {
@@ -189,9 +191,13 @@ public sealed partial class MainWindow
                 tb.PlaceholderText = "00.00.000.0000.000";
                 tb.LostFocus += (_, _) =>
                 {
-                    if (tb.Text.Trim().Length > 0 && DadosDoProcesso.SoInscricao(tb.Text) is { } d) tb.Text = DadosDoProcesso.InscricaoParaPlanilha(d);
+                    if (tb.Text != textoInicial && DadosDoProcesso.SoInscricao(tb.Text) is { } d) tb.Text = DadosDoProcesso.InscricaoParaPlanilha(d);
                 };
-                tb.TextChanged += (_, _) => { if (DadosDoProcesso.SoInscricao(tb.Text) is { Length: 14 } d) _ = EnderecoPelaInscricaoAsync(d); };
+                tb.TextChanged += (_, _) =>
+                {
+                    if (ajustes.AcompanhamentoDetectar && DadosDoProcesso.SoInscricao(tb.Text) is { Length: 14 } d)
+                        _ = EnderecoPelaInscricaoAsync(d);
+                };
             }
             return painelTexto;
         }
@@ -205,6 +211,8 @@ public sealed partial class MainWindow
             if (atual.Length > 0 && !string.Equals(atual, localAutomatico, StringComparison.Ordinal)) return;
             var b = await BaseDoCadastroAsync();
             if (fechado || b is null || await Task.Run(() => DetectorProcesso.EnderecoDoCadastro(b, inscricao)) is not { } endereco) return;
+            if (fechado || !ajustes.AcompanhamentoDetectar || !automaticos.TryGetValue(ChaveColuna.Inscricao, out var campo) ||
+                DadosDoProcesso.SoInscricao(campo.Caixa.Text) != inscricao) return;
             atual = local.Caixa.Text.Trim();
             if (atual.Length > 0 && !string.Equals(atual, localAutomatico, StringComparison.Ordinal)) return;
             localAutomatico = DadosDoProcesso.ParaPlanilha(endereco);
@@ -215,7 +223,7 @@ public sealed partial class MainWindow
         // Ao abrir: o que falta (local, profissional, inscrição) é procurado na pasta do processo e entra sozinho, com a origem embaixo.
         async Task DetectarNoDialogoAsync()
         {
-            if (l is null || string.IsNullOrWhiteSpace(ajustes.PastaProcessos)) return;
+            if (l is null || !ajustes.AcompanhamentoDetectar) return;
             if (!automaticos.Values.Any(a => a.Caixa.Text.Trim().Length == 0)) return;
             if (NumeroAno(l.Processo) is not { } na) return;
             var pasta = (await PastasDeProcessoAsync()).FirstOrDefault(x => x.Numero == na.Numero && x.Ano == na.Ano);
@@ -224,7 +232,8 @@ public sealed partial class MainWindow
             Descoberta d;
             try { d = await Task.Run(() => DetectorProcesso.Descobrir(pasta, b)); }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("acompanhamento.detectar-dialogo", e); return; }
-            if (fechado) return;
+            if (fechado || !ajustes.AcompanhamentoDetectar ||
+                !string.Equals(NumeroNoFormulario(), l.ProcessoNormalizado, StringComparison.OrdinalIgnoreCase)) return;
             void Por(ChaveColuna k, string? valor, string? fonte)
             {
                 if (string.IsNullOrWhiteSpace(valor) || !automaticos.TryGetValue(k, out var a) || a.Caixa.Text.Trim().Length > 0) return;
@@ -239,7 +248,8 @@ public sealed partial class MainWindow
 
         FrameworkElement Marcador(Coluna c)
         {
-            var marca = FormularioProcesso.MarcaDe(p, c);
+            var antes = FormularioProcesso.ValorAtual(p, l, c);
+            var marca = FormularioProcesso.MarcaDe(p, c, antes.Texto);
             var rotulo = FormularioProcesso.Rotulo(c);
             var conteudo = new Grid { ColumnSpacing = 8 };
             conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -248,32 +258,13 @@ public sealed partial class MainWindow
             var t = new TextBlock { Text = rotulo, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(t, 1);
             conteudo.Children.Add(t);
-            var b = new ToggleButton { Content = conteudo, IsChecked = l is not null && FormularioProcesso.Marcado(p.TextoDe(l, c)) };
+            var b = new ToggleButton { Content = conteudo, IsChecked = FormularioProcesso.Marcado(antes.Texto) };
             AutomationProperties.SetName(b, rotulo);
-            ToolTipService.SetToolTip(b, $"Ligado grava \"{marca}\" na coluna {c.Titulo}; desligado deixa a célula em branco.");
+            Dicas.Aplicar(b, rotulo, $"Grava “{marca}” na coluna {c.Titulo}. Desmarque para deixar a célula em branco.");
             b.Checked += (_, _) => Mudou();
             b.Unchecked += (_, _) => Mudou();
-            campos.Add(new(c, FormularioProcesso.ValorAtual(p, l, c), () => FormularioProcesso.ValorDoMarcador(b.IsChecked == true, marca), b, null));
+            campos.Add(new(c, antes, () => FormularioProcesso.ValorDoMarcador(b.IsChecked == true, marca), b, null));
             return b;
-        }
-
-        Grid Grade(int colunas, IEnumerable<(FrameworkElement El, int Largura)> itens, double espaco = 12)
-        {
-            var g = new Grid { ColumnSpacing = espaco, RowSpacing = 14 };
-            for (var i = 0; i < colunas; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
-            int linha = 0, coluna = 0;
-            foreach (var (el, largura0) in itens)
-            {
-                var largura = Math.Min(largura0, colunas);
-                if (coluna + largura > colunas) { linha++; coluna = 0; }
-                while (g.RowDefinitions.Count <= linha) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(el, linha);
-                Grid.SetColumn(el, coluna);
-                Grid.SetColumnSpan(el, largura);
-                g.Children.Add(el);
-                coluna += largura;
-            }
-            return g;
         }
 
         // ---- Identificação ----
@@ -281,32 +272,75 @@ public sealed partial class MainWindow
         // linha inteira. A Inscrição vem para o lado do Nº mesmo que a planilha a tenha em outra posição.
         var ident = FormularioProcesso.Campos(p, SecaoFormulario.Identificacao)
             .OrderBy(c => c.Chave switch { ChaveColuna.Processo => 0, ChaveColuna.Numero => 1, ChaveColuna.Inscricao => 2, _ => 3 }).ToList();
-        var corpoIdent = new StackPanel { Spacing = 12 };
-        corpoIdent.Children.Add(Grade(6, ident.Select(c => (Campo(c), c.Chave switch { ChaveColuna.Processo => 2, ChaveColuna.Numero => 1, ChaveColuna.Inscricao => 3, _ => 6 }))));
+        var corpoIdent = new StackPanel { Spacing = 10 };
+        var curtos = new Grid { ColumnSpacing = 8 };
+        foreach (var c in ident)
+        {
+            var campo = Campo(c);
+            if (c.Chave is ChaveColuna.Processo or ChaveColuna.Numero or ChaveColuna.Inscricao)
+            {
+                // O número do processo deve caber mesmo com o botão de limpar do TextBox visível.
+                var largura = c.Chave switch
+                {
+                    ChaveColuna.Numero => new GridLength(52),
+                    ChaveColuna.Inscricao => new GridLength(1.12, GridUnitType.Star),
+                    _ => new GridLength(1, GridUnitType.Star),
+                };
+                Grid.SetColumn(campo, curtos.ColumnDefinitions.Count);
+                curtos.ColumnDefinitions.Add(new ColumnDefinition { Width = largura });
+                curtos.Children.Add(campo);
+            }
+            else corpoIdent.Children.Add(campo);
+        }
+        if (curtos.Children.Count > 0)
+        {
+            corpoIdent.Children.Insert(0, curtos);
+            curtos.SizeChanged += (_, e) =>
+            {
+                // Em larguras muito pequenas, nem o número nem a inscrição cabem ao lado dos outros campos.
+                var empilhar = e.NewSize.Width < 332;
+                if (empilhar == (curtos.RowDefinitions.Count > 0)) return;
+                curtos.RowDefinitions.Clear();
+                curtos.RowSpacing = empilhar ? 10 : 0;
+                for (var i = 0; i < curtos.Children.Count; i++)
+                {
+                    if (empilhar) curtos.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var campo = (FrameworkElement)curtos.Children[i];
+                    Grid.SetRow(campo, empilhar ? i : 0);
+                    Grid.SetColumn(campo, empilhar ? 0 : i);
+                    Grid.SetColumnSpan(campo, empilhar ? curtos.ColumnDefinitions.Count : 1);
+                }
+            };
+        }
+        campoProcesso = campos.FirstOrDefault(x => x.Coluna.Chave == ChaveColuna.Processo);
         corpoIdent.Children.Add(resumoOrigens.Nota);
-        var cartaoIdent = ident.Count == 0 ? null : CartaoDeSecao(Glifos.Cadastro, "Identificação", corpoIdent);
 
         // ---- Andamento: etiquetas em cima, datas embaixo ----
         var andamento = FormularioProcesso.Campos(p, SecaoFormulario.Andamento);
-        var corpoAndamento = new StackPanel { Spacing = 14 };
+        var corpoAndamento = new StackPanel { Spacing = 12 };
         foreach (var c in andamento.Where(c => c.Tipo == TipoColuna.Lista)) corpoAndamento.Children.Add(Campo(c));
         var datas = andamento.Where(c => c.Tipo != TipoColuna.Lista).ToList();
-        if (datas.Count > 0) corpoAndamento.Children.Add(Grade(3, datas.Select(c => (Campo(c), 1)), EspacoEtiquetas));
+        if (datas.Count > 0)
+        {
+            if (corpoAndamento.Children.Count > 0) corpoAndamento.Children.Add(new Border { Style = Estilo("PmvniAjusteDivisoria") });
+            var linhaDatas = new GradeAdaptavel { MaxColunas = Math.Min(3, datas.Count), LarguraMinima = 132, Espaco = EspacoEtiquetas };
+            foreach (var c in datas) linhaDatas.Children.Add(Campo(c));
+            corpoAndamento.Children.Add(linhaDatas);
+        }
         if (!novo && colAtualizacao is not null && datas.Contains(colAtualizacao))
         {
-            atualizarHoje = new CheckBox { Content = $"Ao gravar, a Atualização passa a ser hoje ({hoje:dd/MM})", IsChecked = true };
+            atualizarHoje = new CheckBox { Content = $"Atualizar para hoje ao gravar ({hoje:dd/MM})", IsChecked = true };
             ToolTipService.SetToolTip(atualizarHoje, "Só quando algum campo mudar. Uma data de Atualização digitada vale mais.");
             atualizarHoje.Checked += (_, _) => Mudou();
             atualizarHoje.Unchecked += (_, _) => Mudou();
             corpoAndamento.Children.Add(atualizarHoje);
         }
-        var cartaoAndamento = andamento.Count == 0 ? null : CartaoDeSecao(Glifos.Atividade, "Andamento", corpoAndamento);
 
         // ---- Observação e marcas; outras colunas de texto ----
         var outras = FormularioProcesso.Campos(p, SecaoFormulario.Outras);
         var marcadores = outras.Where(c => FormularioProcesso.EhMarcador(p, c)).ToList();
         // A Observação estica para o cartão acabar na mesma altura do Andamento (os dois cartões alinhados embaixo).
-        var corpoObs = new Grid { RowSpacing = 14 };
+        var corpoObs = new Grid { RowSpacing = 10 };
         void NoCorpoObs(FrameworkElement el, bool estica)
         {
             corpoObs.RowDefinitions.Add(new RowDefinition { Height = estica ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -321,38 +355,39 @@ public sealed partial class MainWindow
             foreach (var c in marcadores) linhaMarcas.Children.Add(Marcador(c));
             NoCorpoObs(ComRotulo("Marcas", Glifos.Etiqueta, null, null, linhaMarcas), false);
         }
-        var cartaoObs = corpoObs.Children.Count == 0 ? null
-            : CartaoDeSecao(Glifos.Comentario, marcadores.Count > 0 ? "Observação e marcas" : "Observação", corpoObs);
-
-        var erro = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false, IsOpen = false };
-
-        // ---- disposição: duas colunas na janela larga, uma na estreita ----
-        var larga = Raiz.ActualWidth >= LarguraLarga + 120;
-        FrameworkElement corpo;
-        if (larga)
+        // Uma superfície por coluna. O espaço que sobra à esquerda vai para a anotação.
+        var esquerda = new Grid { RowSpacing = 12 };
+        if (ident.Count > 0)
         {
-            var g = new Grid { ColumnSpacing = 12, Width = LarguraLarga };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) }); // etiquetas e datas pedem mais largura
-            var esquerda = new Grid { RowSpacing = 12 };
             esquerda.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            esquerda.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            if (cartaoIdent is not null) esquerda.Children.Add(cartaoIdent);
-            if (cartaoObs is not null) { Grid.SetRow(cartaoObs, 1); esquerda.Children.Add(cartaoObs); }
-            var direita = new StackPanel { Spacing = 12 };
-            if (cartaoAndamento is not null) direita.Children.Add(cartaoAndamento);
-            Grid.SetColumn(direita, 1);
-            g.Children.Add(esquerda);
-            g.Children.Add(direita);
-            corpo = g;
+            esquerda.Children.Add(SecaoDoProcesso(Glifos.Cadastro, "Identificação", corpoIdent));
         }
-        else
+        if (corpoObs.Children.Count > 0)
         {
-            var s = new StackPanel { Spacing = 12, Width = LarguraEstreita };
-            foreach (var cartao in new[] { cartaoIdent, cartaoAndamento, cartaoObs }) if (cartao is not null) s.Children.Add(cartao);
-            corpo = s;
+            if (ident.Count > 0)
+            {
+                var linha = new Border { Style = Estilo("PmvniAjusteDivisoria") };
+                Grid.SetRow(linha, esquerda.RowDefinitions.Count);
+                esquerda.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                esquerda.Children.Add(linha);
+            }
+            var titulo = marcadores.Count > 0 ? "Observação e marcas" : "Observação";
+            var notas = SecaoDoProcesso(Glifos.Comentario, titulo, corpoObs);
+            Grid.SetRow(notas, esquerda.RowDefinitions.Count);
+            esquerda.RowDefinitions.Add(new RowDefinition());
+            esquerda.Children.Add(notas);
         }
-        var pilha = new StackPanel { Spacing = 12 };
+        var corpo = new Grid();
+        corpo.ColumnDefinitions.Add(new ColumnDefinition());
+        corpo.ColumnDefinitions.Add(new ColumnDefinition());
+        corpo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        corpo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var dados = CartaoDoProcesso(esquerda);
+        var situacao = CartaoDoProcesso(SecaoDoProcesso(Glifos.Atividade, "Andamento", corpoAndamento));
+        if (esquerda.Children.Count > 0) corpo.Children.Add(dados);
+        if (andamento.Count > 0) corpo.Children.Add(situacao);
+        var erro = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false, IsOpen = false };
+        var pilha = new StackPanel();
         pilha.Children.Add(corpo);
         pilha.Children.Add(erro);
         // Uma rolagem só, a do corpo: o ContentDialog do WinUI não rola o conteúdo (o que passa da altura era cortado em janelas baixas).
@@ -360,6 +395,7 @@ public sealed partial class MainWindow
         var conteudo = new ScrollViewer
         {
             Content = pilha, Padding = new Thickness(0, 0, MargemRolagem, 0),
+            Margin = new Thickness(0, 0, -MargemRolagem, 0),
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollMode = ScrollMode.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
@@ -367,13 +403,32 @@ public sealed partial class MainWindow
         var dlg = new ContentDialog
         {
             XamlRoot = Raiz.XamlRoot, Title = cabecalho,
-            Content = conteudo,
+            Content = conteudo, Style = Estilo("PmvniDialogoAcrilico"),
             PrimaryButtonText = "Gravar na planilha", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme, IsPrimaryButtonEnabled = false,
         };
         AutomationProperties.SetName(dlg, novo ? "Novo processo" : "Editar processo " + l!.Processo);
-        dlg.Resources["ContentDialogMaxWidth"] = (larga ? LarguraLarga : LarguraEstreita) + 64.0 + MargemRolagem;
-        cabecalho.Width = larga ? LarguraLarga : LarguraEstreita;
+        // O corpo nativo tem um recorte próprio e, no tema claro, um preenchimento branco opaco.
+        dlg.Resources["OverlayCornerRadius"] = Application.Current.Resources["PmvniRaioJanelaFlutuante"];
+        dlg.Resources["ContentDialogTopOverlay"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        dlg.Resources["ContentDialogPadding"] = new Thickness(20, 14, 20, 14);
+        dlg.Resources["ContentDialogMaxWidth"] = LarguraLarga + 48;
+        dlg.Resources["ContentDialogMaxHeight"] = 860d;
+
+        // Conservar os controles (e o que já foi digitado) ao mudar o tamanho ou a escala da janela.
+        void Dispor(double largura)
+        {
+            var disponivel = Math.Max(278, largura - 64);
+            var ladoALado = disponivel >= 828 && corpo.Children.Count == 2;
+            cabecalho.Width = corpo.Width = Math.Min(disponivel, ladoALado ? LarguraLarga : LarguraEstreita);
+            corpo.ColumnSpacing = ladoALado ? 12 : 0;
+            corpo.RowSpacing = !ladoALado && corpo.Children.Count == 2 ? 12 : 0;
+            corpo.ColumnDefinitions[1].Width = ladoALado ? new GridLength(1.2, GridUnitType.Star) : new GridLength(0);
+            Grid.SetRow(situacao, !ladoALado && corpo.Children.Count == 2 ? 1 : 0);
+            Grid.SetColumn(situacao, ladoALado ? 1 : 0);
+        }
+        void Redimensionar(object sender, SizeChangedEventArgs e) => Dispor(e.NewSize.Width);
+        Dispor(Raiz.ActualWidth);
 
         Dictionary<int, ValorNovo> Calcular(out bool invalido)
         {
@@ -397,55 +452,149 @@ public sealed partial class MainWindow
             var mud = Calcular(out var invalido);
             contador.Text = novo ? "Processo novo" : alterados switch { 0 => "Sem alterações", 1 => "1 campo alterado", _ => $"{alterados} campos alterados" };
             // Novo: grava quando há número de processo. Edição: só com alguma mudança (um processo apagado mostra o aviso ao gravar).
-            dlg.IsPrimaryButtonEnabled = !invalido && (novo ? (caixaProcesso?.Text.Trim().Length ?? 0) > 0 : mud.Count > 0);
+            dlg.IsPrimaryButtonEnabled = !invalido && (novo ? NumeroNoFormulario().Length > 0 : mud.Count > 0);
             erro.IsOpen = false;
         };
 
         Dictionary<int, ValorNovo>? mudancas = null;
+        int[] automaticas = [];
         dlg.PrimaryButtonClick += (_, e) =>
         {
             var mud = Calcular(out var invalido);
-            var numero = Planilha.ProcessoNormal(caixaProcesso?.Text ?? "");
+            var numero = NumeroNoFormulario();
             string? problema = null;
             if (invalido) problema = "Há uma data inválida. Use dd/mm/aaaa (ou deixe em branco).";
             else if (numero.Length == 0) problema = "Informe o número do processo (ex.: 00123/" + hoje.Year + ").";
-            else if (p.Linhas.Any(x => x != l && string.Equals(x.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase))) problema = $"O processo {numero} já está na planilha.";
+            else if (FormularioProcesso.NumeroEmUso(p, l, numero)) problema = $"O processo {numero} já está na planilha.";
             if (problema is not null)
             {
                 erro.Title = "Não dá para gravar ainda";
                 erro.Message = problema;
                 erro.IsOpen = true;
-                if (!invalido) caixaProcesso?.Focus(FocusState.Programmatic); // o foco volta ao campo do problema
+                if (!invalido) campoProcesso?.Controle.Focus(FocusState.Programmatic); // o foco volta ao campo do problema
                 e.Cancel = true;
                 return;
             }
             mudancas = mud;
+            automaticas = campos.Where(x => x.Antes.EhVazio && origens.ContainsKey(x.Coluna.Chave))
+                .Select(x => x.Coluna.Indice).ToArray();
         };
-        dlg.Closed += (_, _) => fechado = true;
+        dlg.Closed += (_, _) =>
+        {
+            fechado = true;
+            Raiz.SizeChanged -= Redimensionar;
+        };
         dlg.Opened += (_, _) =>
         {
+            Raiz.SizeChanged += Redimensionar;
+            DisporRodapeDoProcesso(dlg, contador);
+            AplicarSombraDoProcesso(dlg);
             atualizar();
             _ = DetectarNoDialogoAsync();
             // Na edição, o foco vai para o Status (o que mais se muda); no novo, para o número do processo.
-            if (novo) caixaProcesso?.Focus(FocusState.Programmatic);
-            else (focoInicial ?? caixaProcesso)?.Focus(FocusState.Programmatic);
+            if (novo) campoProcesso?.Controle.Focus(FocusState.Programmatic);
+            else (focoInicial ?? campoProcesso?.Controle)?.Focus(FocusState.Programmatic);
         };
-        if (await dlg.ShowAsync() != ContentDialogResult.Primary || mudancas is null) return;
+        // Ao recuperar o foco, o WinUI pode deslocar a tabela para o primeiro item.
+        // Cancelar devolve a posição anterior, desde que a lista não tenha mudado.
+        var vertical = LocalizarRolagem(Ac.Lista)?.VerticalOffset ?? 0;
+        var horizontal = Ac.RolagemTabela.HorizontalOffset;
+        var linhasAoAbrir = processosNaTela;
+        if (await dlg.ShowAsync() != ContentDialogResult.Primary || mudancas is null)
+        {
+            if (l is not null && (vertical > 0 || horizontal > 0))
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (fechada || moduloAtual != Modulo.Acompanhamento || LinhaEscolhida?.ProcessoNormalizado != l.ProcessoNormalizado ||
+                        !linhasAoAbrir.SequenceEqual(processosNaTela)) return;
+                    LocalizarRolagem(Ac.Lista)?.ChangeView(null, vertical, null, disableAnimation: true);
+                    Ac.RolagemTabela.ChangeView(horizontal, null, null, disableAnimation: true);
+                });
+            return;
+        }
         if (mudancas.Count == 0) { MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada mudou", "A planilha ficou como estava."); return; }
         var numeroFinal = mudancas.TryGetValue(p.Coluna(ChaveColuna.Processo)!.Indice, out var np) ? np.Texto : l?.Processo;
-        await GravarNaPlanilhaAsync([new Alteracao(l?.Linha, l?.Processo, mudancas)], novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado",
-            FormularioProcesso.NovaColunaPara(p, mudancas));
-        if (novo && planilha?.Linhas.FirstOrDefault(x => string.Equals(x.ProcessoNormalizado, Planilha.ProcessoNormal(numeroFinal ?? ""), StringComparison.OrdinalIgnoreCase)) is { } criado)
+        var lote = FormularioProcesso.AlteracoesParaGravar(l, mudancas, automaticas);
+        var gravadas = await GravarNaPlanilhaAsync(lote, novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado",
+            FormularioProcesso.NovaColunaPara(p, mudancas), origem: p);
+        if (gravadas is { Count: > 0 } && gravadas.All(n => n == gravadas[0]) && planilha is { } relida && PodeEditarPlanilha(relida) &&
+            string.Equals(relida.Caminho, p.Caminho, StringComparison.OrdinalIgnoreCase) && relida.Aba == p.Aba &&
+            relida.Linhas.FirstOrDefault(x => x.Linha == gravadas[0] && string.Equals(x.ProcessoNormalizado, Planilha.ProcessoNormal(numeroFinal ?? ""), StringComparison.OrdinalIgnoreCase)) is { } gravada)
         {
-            linhaEscolhida = criado;
-            PreencherLista();
-            if (ajustes.AcompanhamentoDetectar) await DetectarLocalEAutorAsync(manual: false, so: criado.ProcessoNormalizado);
+            // A releitura pode mover a linha pela classificação ou o usuário pode ter corrigido o número.
+            // Reaproveitar a tabela já filtrada, sem abrir outra edição nem limpar a busca.
+            if (Ac.Lista.Items.OfType<FrameworkElement>().FirstOrDefault(f => ReferenceEquals(f.Tag, gravada)) is { } item)
+            {
+                Ac.Lista.SelectedItem = item;
+                Ac.Lista.ScrollIntoView(item);
+            }
+            if (novo && ajustes.AcompanhamentoDetectar) await DetectarLocalEAutorAsync(manual: false, so: gravada.ProcessoNormalizado);
         }
     }
 
+    // Manter os botões do ContentDialog preserva Enter, Esc, validação e automação do WinUI.
+    // A grade nativa reserva a coluna central para o botão secundário, que aqui não é usado.
+    static void DisporRodapeDoProcesso(ContentDialog dlg, TextBlock contador)
+    {
+        if (VisualTreeHelper.GetChildrenCount(dlg) == 0 ||
+            VisualTreeHelper.GetChild(dlg, 0) is not FrameworkElement raiz ||
+            raiz.FindName("CommandSpace") is not Grid rodape || rodape.ColumnDefinitions.Count != 5 ||
+            raiz.FindName("PrimaryButton") is not Button gravar || raiz.FindName("CloseButton") is not Button cancelar)
+        {
+            if (dlg.Content is ScrollViewer { Content: StackPanel pilha }) pilha.Children.Insert(0, contador);
+            return;
+        }
+        rodape.Background = null; // o acrílico já cobre a janela inteira
+        rodape.Padding = new Thickness(20, 12, 20, 12);
+        rodape.ColumnDefinitions[2].Width = GridLength.Auto;
+        rodape.ColumnDefinitions[4].Width = GridLength.Auto;
+        Grid.SetColumn(cancelar, 2);
+        Grid.SetColumn(gravar, 4);
+        contador.Margin = new Thickness(0, 0, 8, 0);
+        rodape.Children.Add(contador);
+        rodape.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rodape.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Ajustar(double largura)
+        {
+            var compacto = largura < 480;
+            cancelar.MinWidth = compacto ? 86 : 110;
+            gravar.MinWidth = compacto ? 148 : 180;
+            Grid.SetRow(cancelar, compacto ? 1 : 0);
+            Grid.SetRow(gravar, compacto ? 1 : 0);
+            Grid.SetColumnSpan(contador, compacto ? 5 : 1);
+            rodape.RowSpacing = compacto ? 6 : 0;
+        }
+        Ajustar(rodape.ActualWidth);
+        rodape.SizeChanged += (_, e) => Ajustar(e.NewSize.Width);
+    }
+
+    // O ContentDialog ocupa a tela toda. Só o cartão interno deve projetar a sombra sobre o véu.
+    // Se o modelo do WinUI mudar, mantém-se a sombra nativa.
+    static void AplicarSombraDoProcesso(ContentDialog dlg)
+    {
+        if (VisualTreeHelper.GetChildrenCount(dlg) == 0 ||
+            VisualTreeHelper.GetChild(dlg, 0) is not FrameworkElement raiz ||
+            raiz.FindName("BackgroundElement") is not Border fundo || VisualTreeHelper.GetParent(fundo) is not Grid grade) return;
+        var indice = grade.Children.IndexOf(fundo);
+        if (indice < 0) return;
+        var sombra = new Border
+        {
+            Style = Estilo("PmvniSombraJanela"),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Width = fundo.ActualWidth, Height = fundo.ActualHeight,
+        };
+        grade.Children.Insert(indice, sombra);
+        fundo.Shadow = null;
+        fundo.SizeChanged += (_, args) =>
+        {
+            sombra.Width = args.NewSize.Width;
+            sombra.Height = args.NewSize.Height;
+        };
+    }
+
     /// <summary>O título do diálogo: selo com o glifo de edição, "Editar processo" pequeno e o número grande, requerente · profissional
-    /// embaixo; à direita, a etiqueta do status, os dias sem atualização e o contador de alterações.</summary>
-    FrameworkElement CabecalhoDoProcesso(PlanilhaLida p, LinhaAc? l, bool novo, Border seloStatus, TextBlock contador)
+    /// embaixo; à direita, a etiqueta do status e os dias sem atualização.</summary>
+    FrameworkElement CabecalhoDoProcesso(PlanilhaLida p, LinhaAc? l, bool novo, Border seloStatus)
     {
         var g = new Grid { ColumnSpacing = 14 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -468,15 +617,33 @@ public sealed partial class MainWindow
         Grid.SetColumn(textos, 1);
         g.Children.Add(textos);
 
-        var direita = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        var etiquetas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        var etiquetas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         etiquetas.Children.Add(seloStatus);
         if (l is not null && p.Coluna(ChaveColuna.DiasSemAtualizacao) is { } dias && l.Dias(DateTime.Today) is { } d)
-            etiquetas.Children.Add(Etiqueta(d == 1 ? "1 dia parado" : $"{d} dias parado", dias.CorDe("", d)));
-        direita.Children.Add(etiquetas);
-        direita.Children.Add(contador);
-        Grid.SetColumn(direita, 2);
-        g.Children.Add(direita);
+        {
+            var prazo = Etiqueta(d switch { 0 => "Atualizado hoje", 1 => "Parado há 1 dia", _ => $"Parado há {d} dias" }, dias.CorDe("", d));
+            if (prazo is Border { Child: TextBlock legenda } fundo)
+            {
+                var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                fundo.Child = linha;
+                linha.Children.Add(new FontIcon { Glyph = Glifos.Relogio, FontSize = 12, Foreground = legenda.Foreground });
+                linha.Children.Add(legenda);
+            }
+            etiquetas.Children.Add(prazo);
+        }
+        Grid.SetColumn(etiquetas, 2);
+        g.Children.Add(etiquetas);
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.SizeChanged += (_, e) =>
+        {
+            var abaixo = e.NewSize.Width < 450;
+            etiquetas.Orientation = e.NewSize.Width < 620 ? Orientation.Vertical : Orientation.Horizontal;
+            Grid.SetRow(etiquetas, abaixo ? 1 : 0);
+            Grid.SetColumn(etiquetas, abaixo ? 0 : 2);
+            Grid.SetColumnSpan(etiquetas, abaixo ? 3 : 1);
+            g.RowSpacing = abaixo ? 6 : 0;
+        };
         return g;
     }
 
@@ -501,7 +668,7 @@ public sealed partial class MainWindow
     /// <summary>Rótulo à esquerda (glifo, texto e o lápis de alterado) em cima do controle.</summary>
     static Grid ComRotulo(string rotulo, string glifo, UIElement? lapis, Control? controle, FrameworkElement? conteudo = null)
     {
-        var linha = new Grid { ColumnSpacing = 6 };
+        var linha = new Grid { ColumnSpacing = 5 };
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // o lápis logo depois do texto
@@ -510,6 +677,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         linha.Children.Add(icone);
         var texto = new TextBlock { Text = rotulo, Style = Estilo("PmvniSecondaryTextStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
+        ToolTipService.SetToolTip(texto, rotulo);
         Grid.SetColumn(texto, 1);
         linha.Children.Add(texto);
         if (lapis is FrameworkElement l) { Grid.SetColumn(l, 2); linha.Children.Add(l); }
@@ -518,7 +686,7 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(controle, rotulo);
             AutomationProperties.SetLabeledBy(controle, texto);
         }
-        var pilha = new Grid { RowSpacing = 6 };
+        var pilha = new Grid { RowSpacing = 4 };
         pilha.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         pilha.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         pilha.Children.Add(linha);
@@ -551,104 +719,120 @@ public sealed partial class MainWindow
     /// <summary>A base QGIS para achar o endereço pela inscrição: a já carregada ou, se a pasta estiver configurada, lida agora.</summary>
     async Task<Imoveis.BaseQgis?> BaseDoCadastroAsync()
     {
-        if (baseImoveis is not null) return baseImoveis;
-        try { return await ajustes.ResolverPastaQgisAsync() is { } pasta ? await CarregarBaseAsync(pasta) : null; }
+        try { return await PastaQgisEmUsoAsync() is { } pasta ? await CarregarBaseAsync(pasta) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Um cartão de seção: selo tonal com o glifo e o título; o corpo embaixo, esticando até o fim do cartão.</summary>
-    static Border CartaoDeSecao(string glifo, string titulo, FrameworkElement corpo)
+    static Border CartaoDoProcesso(FrameworkElement conteudo) => new()
+    {
+        Style = Estilo("PmvniCartaoStyle"), CornerRadius = new CornerRadius(14),
+        Padding = new Thickness(16, 14, 16, 16), Child = conteudo,
+    };
+
+    static Grid SecaoDoProcesso(string glifo, string titulo, FrameworkElement corpo)
     {
         var cab = new Grid { ColumnSpacing = 10 };
         cab.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cab.ColumnDefinitions.Add(new ColumnDefinition());
-        cab.Children.Add(SeloDeGlifo(glifo, 28, 14));
-        var t = new TextBlock { Text = titulo, Style = Estilo("BodyStrongTextBlockStyle"), TextAlignment = TextAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        var icone = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeDestaqueStyle"), FontSize = 18 };
+        AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        cab.Children.Add(icone);
+        var t = new TextBlock { Text = titulo, Style = Estilo("BodyStrongTextBlockStyle"), FontSize = 17, TextAlignment = TextAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         Grid.SetColumn(t, 1);
         cab.Children.Add(t);
-        var grade = new Grid { RowSpacing = 16 };
+        var grade = new Grid { RowSpacing = 12 };
         grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grade.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grade.Children.Add(cab);
         Grid.SetRow(corpo, 1);
         grade.Children.Add(corpo);
-        var b = new Border { Style = Estilo("PmvniCartaoStyle"), Child = grade };
-        b.Padding = new Thickness(16, 14, 16, 16);
-        return b;
+        return grade;
     }
 
-    /// <summary>As opções de uma lista como botões coloridos, numa grade de colunas iguais (todos do mesmo tamanho). Cada botão tem o fundo
-    /// e o texto da regra da planilha (no tema escuro, invertidos, como na tabela): o não escolhido em tom suave, o escolhido no tom cheio,
-    /// com borda na cor do texto e o visto. Uma só fica escolhida; clicar de novo nela deixa o campo em branco.</summary>
+    /// <summary>As cores da planilha identificam o ponto do status e a opção escolhida.
+    /// Clicar de novo nela deixa o campo em branco. O visto também funciona em alto contraste.</summary>
     (FrameworkElement Painel, Func<ItemMenu?> Escolhido, Control Primeiro) GrupoDeEtiquetas(Coluna c, string rotulo, IReadOnlyList<ItemMenu> menu, int inicial, int colunas, Action<ItemMenu?> mudou)
     {
-        var grade = new Grid { ColumnSpacing = EspacoEtiquetas, RowSpacing = EspacoEtiquetas };
-        for (var k = 0; k < colunas; k++) grade.ColumnDefinitions.Add(new ColumnDefinition());
-        var botoes = new List<(ToggleButton B, ItemMenu I, FontIcon Visto)>();
+        var status = c.Chave == ChaveColuna.Status;
+        var grade = new GradeAdaptavel { MaxColunas = colunas, LarguraMinima = status ? 202 : 106, Espaco = EspacoEtiquetas };
+        var botoes = new List<(ToggleButton B, ItemMenu I)>();
         ItemMenu? escolhido = inicial >= 0 && !menu[inicial].Vazio ? menu[inicial] : null;
         var mexendo = false;
-        var i = 0;
         foreach (var item in menu.Where(m => !m.Vazio))
         {
-            var cores = CoresEtiqueta(c.CorDe(item.Valor, null));
+            var cor = c.CorDe(item.Valor, null);
+            var cores = CoresEtiqueta(cor);
             var conteudo = new Grid { ColumnSpacing = 6 };
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             conteudo.ColumnDefinitions.Add(new ColumnDefinition());
             conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var t = new TextBlock { Text = Titulo(item.Valor) + (item.ForaDaLista ? " *" : ""), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (status)
+            {
+                var ponto = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center,
+                    Fill = cores?.Texto ?? CorDaFatia(cor, botoes.Count) };
+                AutomationProperties.SetAccessibilityView(ponto, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                conteudo.Children.Add(ponto);
+            }
+            var t = new TextBlock
+            {
+                Text = Titulo(item.Valor) + (item.ForaDaLista ? " *" : ""),
+                VerticalAlignment = VerticalAlignment.Center, TextAlignment = status ? TextAlignment.Left : TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2,
+            };
+            Grid.SetColumn(t, 1);
             conteudo.Children.Add(t);
             var marcado = ReferenceEquals(item, escolhido);
-            var visto = new FontIcon { Glyph = Glifos.Concluido, Style = Estilo("PmvniIconeAcao"), Visibility = marcado ? Visibility.Visible : Visibility.Collapsed };
+            var visto = new FontIcon { Glyph = Glifos.Validar, Style = Estilo("PmvniIconeAcao"), FontSize = 14 };
             AutomationProperties.SetAccessibilityView(visto, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            Grid.SetColumn(visto, 1);
+            Grid.SetColumn(visto, 2);
             conteudo.Children.Add(visto);
-            var b = new ToggleButton { Content = conteudo, IsChecked = marcado, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            void Destacar(bool ativo)
+            {
+                visto.Visibility = ativo ? Visibility.Visible : Visibility.Collapsed;
+                t.FontWeight = ativo ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            }
+            Destacar(marcado);
+            var b = new ToggleButton
+            {
+                Content = conteudo, IsChecked = marcado, Padding = new Thickness(8, 4, 8, 4),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch, MinHeight = 32,
+            };
             if (cores is { Fundo: SolidColorBrush fundo, Texto: SolidColorBrush texto })
             {
-                // Não escolhido: o fundo da regra em tom suave, sem borda; passar o mouse mostra o tom cheio.
-                var suave = new SolidColorBrush(fundo.Color) { Opacity = .5 };
-                var borda = new SolidColorBrush(texto.Color);
-                var semBorda = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-                b.Resources["ToggleButtonBackground"] = suave;
-                b.Resources["ToggleButtonBackgroundPointerOver"] = fundo;
-                b.Resources["ToggleButtonBackgroundPressed"] = fundo;
-                b.Resources["ToggleButtonBorderBrush"] = semBorda;
-                b.Resources["ToggleButtonBorderBrushPointerOver"] = new SolidColorBrush(texto.Color) { Opacity = .35 };
-                b.Resources["ToggleButtonBorderBrushPressed"] = borda;
+                // Não substituir os pincéis nativos de repouso, foco nem alto contraste.
+                var borda = new SolidColorBrush(texto.Color) { Opacity = .8 };
                 foreach (var estado in new[] { "", "PointerOver", "Pressed" })
                 {
-                    b.Resources["ToggleButtonForeground" + estado] = texto;
                     b.Resources["ToggleButtonBackgroundChecked" + estado] = fundo;
                     b.Resources["ToggleButtonForegroundChecked" + estado] = texto;
                     b.Resources["ToggleButtonBorderBrushChecked" + estado] = borda;
                 }
-                b.BorderThickness = new Thickness(1.5);
             }
             AutomationProperties.SetName(b, $"{rotulo}: {Titulo(item.Valor)}");
-            ToolTipService.SetToolTip(b, item.ForaDaLista ? "Valor que está na planilha, mas fora da lista dela" : "Clique de novo para deixar em branco");
+            Dicas.Aplicar(b, Titulo(item.Valor), item.ForaDaLista
+                ? "Este valor veio da planilha e está fora da lista. Desmarque para limpar o campo."
+                : "Seleciona este valor. Clique novamente para deixar o campo em branco.");
             b.Checked += (_, _) =>
             {
-                visto.Visibility = Visibility.Visible;
+                Destacar(true);
                 if (mexendo) return;
                 mexendo = true;
-                foreach (var (outro, _, _) in botoes) if (outro != b) outro.IsChecked = false;
+                foreach (var (outro, _) in botoes) if (outro != b) outro.IsChecked = false;
                 mexendo = false;
                 escolhido = item;
                 mudou(item);
             };
             b.Unchecked += (_, _) =>
             {
-                visto.Visibility = Visibility.Collapsed;
+                Destacar(false);
                 if (mexendo || !ReferenceEquals(escolhido, item)) return;
                 escolhido = null;
                 mudou(null);
             };
-            while (grade.RowDefinitions.Count <= i / colunas) grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(b, i / colunas);
-            Grid.SetColumn(b, i % colunas);
             grade.Children.Add(b);
-            botoes.Add((b, item, visto));
-            i++;
+            botoes.Add((b, item));
         }
         var primeiro = botoes.FirstOrDefault(x => ReferenceEquals(x.I, escolhido)).B ?? botoes[0].B;
         return (grade, () => escolhido, primeiro);
@@ -670,7 +854,7 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 5, 6, 5),
         };
         AutomationProperties.SetName(botao, "Escolher " + rotulo + " no calendário");
-        ToolTipService.SetToolTip(botao, "Escolher no calendário");
+        Dicas.Aplicar(botao, "Escolher data", $"Abre o calendário para preencher o campo {rotulo}.");
         var preparando = false;
         janela.Opening += (_, _) =>
         {

@@ -49,18 +49,47 @@ public sealed class Diario : IDisposable
     {
         var caminho = CaminhoDe(raizDados, pacote);
         Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
-        // Nunca apaga em silêncio um diário que tem trabalho: guarda-o como órfão antes de começar outro.
-        if (File.Exists(caminho) && Ler(raizDados, pacote, sha256Base) is not null) Arquivar(raizDados, pacote);
-        var f = new FileStream(ArquivoGerado.Caminho(caminho), FileMode.Create, FileAccess.Write, FileShare.Read);
-        var d = new Diario(caminho, f);
-        d.Acrescentar(new JsonObject
+        var modo = FileMode.CreateNew;
+        if (File.Exists(caminho))
         {
-            ["tipo"] = "cabecalho",
-            ["pacote"] = Path.GetFullPath(pacote),
-            ["sha256_base"] = sha256Base,
-            ["iniciado_utc"] = Manifesto.TextoUtc(DateTimeOffset.UtcNow),
-        }.ToJsonString());
-        return d;
+            if (VazioOuSoCabecalho(caminho)) modo = FileMode.Truncate;
+            else Arquivar(raizDados, pacote);
+        }
+        var f = new FileStream(ArquivoGerado.Caminho(caminho), modo, FileAccess.Write, FileShare.Read);
+        var d = new Diario(caminho, f);
+        try
+        {
+            d.Acrescentar(new JsonObject
+            {
+                ["tipo"] = "cabecalho",
+                ["pacote"] = Path.GetFullPath(pacote),
+                ["sha256_base"] = sha256Base,
+                ["iniciado_utc"] = Manifesto.TextoUtc(DateTimeOffset.UtcNow),
+            }.ToJsonString());
+            return d;
+        }
+        catch { d.Dispose(); throw; }
+    }
+
+    // Ler devolve null também se houver falha de leitura ou o primeiro registro estiver
+    // truncado. Só reutiliza o arquivo quando sabemos que não há trabalho a preservar.
+    private static bool VazioOuSoCabecalho(string caminho)
+    {
+        using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var leitor = new StreamReader(f, Encoding.UTF8);
+        var cabecalho = false;
+        while (leitor.ReadLine() is { } linha)
+        {
+            if (string.IsNullOrWhiteSpace(linha)) continue;
+            if (cabecalho) return false;
+            try
+            {
+                if (JsonFiel.Ler(Encoding.UTF8.GetBytes(linha))["tipo"]?.GetValue<string>() != "cabecalho") return false;
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
+            cabecalho = true;
+        }
+        return true;
     }
 
     public void Registrar(RegistroHistorico r)
@@ -97,30 +126,34 @@ public sealed class Diario : IDisposable
     {
         var caminho = CaminhoDe(raizDados, pacote);
         if (!File.Exists(caminho)) return null;
-        string texto;
+        using var memoria = new MemoryStream();
         try
         {
             using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var sr = new StreamReader(f, new UTF8Encoding(false), false);
-            texto = sr.ReadToEnd();
+            f.CopyTo(memoria);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
 
-        var linhas = texto.Split('\n').Where(l => l.Trim().Length > 0).ToList();
-        if (linhas.Count == 0) return null;
+        // Valide os bytes de cada linha antes de decodificar. Um byte inválido não pode virar texto recuperado.
+        ReadOnlySpan<byte> bytes = memoria.GetBuffer().AsSpan(0, (int)memoria.Length);
+        var linhas = bytes.Split((byte)'\n');
+        do
+        {
+            if (!linhas.MoveNext()) return null;
+        } while (string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(bytes[linhas.Current])));
         string? sha;
         try
         {
-            var cab = JsonFiel.Ler(Encoding.UTF8.GetBytes(linhas[0]));
+            var cab = JsonFiel.Ler(bytes[linhas.Current].ToArray());
             if (cab["tipo"]?.GetValue<string>() != "cabecalho") return null;
             sha = cab["sha256_base"]?.GetValue<string>();
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return null; }
 
         var registros = new List<RegistroHistorico>();
-        foreach (var l in linhas.Skip(1))
+        while (linhas.MoveNext())
         {
-            try { registros.AddRange(HistoricoJsonl.Ler(Encoding.UTF8.GetBytes(l))); }
+            try { registros.AddRange(HistoricoJsonl.Ler(bytes[linhas.Current].ToArray())); }
             catch (JsonException) { break; }
         }
         if (registros.Count == 0) return null;

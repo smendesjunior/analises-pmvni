@@ -1,0 +1,79 @@
+using Xunit;
+
+namespace Pmvni.App.Cad;
+
+public sealed class QuadroAreasCadTestes
+{
+    [Theory]
+    [InlineData("Área impermeável 15,50 m²", "outra", 15.5)]
+    [InlineData("ÁREA NÃO PERMEÁVEL 18,00 m²", "outra", 18)]
+    [InlineData("Área não computável do pavimento 50,25 m²", "outra", 50.25)]
+    [InlineData("Área permeável 10 m²", "permeavel", 10)]
+    [InlineData("Área computável 1.080,30 m²", "computavel", 1080.30)]
+    [InlineData("Área do 2º pavimento 20m2", "pavimento", 20)]
+    [InlineData("Área do terreno 1.000 m²", "terreno", 1000)]
+    [InlineData("Área do terreno (m2) 1.000", "terreno", 1000)]
+    [InlineData("Área do terreno: 1 234,56 m²", "terreno", 1234.56)]
+    [InlineData("ÁREA TOTAL 2 120,00 m2", "construida", 2120)]
+    [InlineData("Área do pavimento 2 120,00 m²", "pavimento", 120)]
+    [InlineData("C.A. = 1,8", "ca", 1.8)]
+    [InlineData("T.O. = 20%", "to", 20)]
+    [InlineData("Taxa de permeabilidade = 5,75 %", "tp", 5.75)]
+    public void InterpretaARotulagemDaArea(string texto, string chave, double esperado)
+    {
+        var normal = ConferenciaAutomaticaCad.Normal(texto);
+        var tipo = ConferenciaAutomaticaCad.RotuloDeArea(normal);
+        Assert.NotNull(tipo);
+        Assert.Equal(chave, tipo.Chave);
+        Assert.Equal(esperado, ConferenciaAutomaticaCad.NumeroDaArea(normal, tipo.Indice));
+    }
+
+    [Theory]
+    [InlineData("Taxa de ocupação 45 m²")]
+    [InlineData("Área do 2º pavimento")]
+    [InlineData("Área do terreno 20%")]
+    [InlineData("Área do terreno 80 m² ou 120 m²")]
+    [InlineData("Área do terreno 45 m")]
+    [InlineData("Área do terreno 900 cm²")]
+    [InlineData("Área do terreno -12,50 m²")]
+    [InlineData("Área total 3 × 150,00 m²")]
+    [InlineData("Área total 1,5 x 80m2")]
+    [InlineData("Área do terreno 50 + 120 m²")]
+    [InlineData("Área do terreno 50-120 m²")]
+    [InlineData("Área do terreno 1.45.50 m²")]
+    [InlineData("Área do terreno 100,5.0 m²")]
+    public void NaoAssumeUnidadeErradaOuAmbigua(string texto)
+    {
+        var normal = ConferenciaAutomaticaCad.Normal(texto);
+        var tipo = ConferenciaAutomaticaCad.RotuloDeArea(normal);
+        Assert.NotNull(tipo);
+        Assert.Null(ConferenciaAutomaticaCad.NumeroDaArea(normal, tipo.Indice));
+    }
+
+    [Theory]
+    [InlineData("Área do terreno (m2)", true)]
+    [InlineData("Área do 2º pavimento", true)]
+    [InlineData("Área de projeção 2 × 100 m²", false)]
+    [InlineData("Área do terreno 80 m² ou 120 m²", false)]
+    [InlineData("Área do terreno 15 m", false)]
+    public void BuscaValorNaCelulaVizinhaApenasParaRotuloSemMedida(string texto, bool esperado) =>
+        Assert.Equal(esperado, ConferenciaAutomaticaCad.RotuloSemMedida(ConferenciaAutomaticaCad.Normal(texto)));
+
+    [Fact]
+    public void TaxaSemPorcentagemNaoEntraComoValorDeclarado()
+    {
+        static double? Ler(string texto)
+        {
+            var normal = ConferenciaAutomaticaCad.Normal(texto);
+            var tipo = ConferenciaAutomaticaCad.RotuloDeArea(normal)!;
+            return ConferenciaAutomaticaCad.SemTaxaAmbigua(tipo, ConferenciaAutomaticaCad.NumeroDaArea(normal, tipo.Indice), texto);
+        }
+        Assert.Null(Ler("T.O. = 0,20"));
+        Assert.Null(Ler("Taxa de permeabilidade 0,15"));
+        Assert.Equal(15, Ler("T.P. = 15%"));
+        Assert.Equal(0.5, Ler("T.O. = 0,5 %"));
+        Assert.Equal(45, Ler("T.O. = 45"));
+        Assert.Equal(0.8, Ler("C.A. = 0,8"));
+        Assert.Null(Ler("C.A. = 80%"));
+    }
+}

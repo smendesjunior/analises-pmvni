@@ -1,10 +1,11 @@
-// Tela (Tarefa 10): visualização contínua das folhas no WebView2 visível: fundo cinza, sombra, vão entre folhas, zoom,
+// Tela (Tarefa 10): visualização contínua das folhas no WebView2 visível: fundo Mica, sombra, vão entre folhas, zoom,
 // rolagem e indicador de folha. TODA a aparência fica fora das folhas e só vale na mídia de tela (@media screen): as folhas
 // compostas (section.folha) não ganham nenhuma regra de impressão, então o PDF sai igual com ou sem a tela. O zoom é um
 // transform: scale() no <body> com o tamanho da rolagem ajustado por --pmvni-tela-altura; nada é medido nem recomposto.
 // Ativação: a primeira mensagem `definirZoom` injeta o <style> da tela (os testes de composição, que não pedem zoom, ficam
 // como estavam).
 
+import { posicionarEtiquetas } from './marcas';
 import { ErroComposicao } from './plano';
 import type { Manipulador } from './index';
 import type { TipoHost, TipoWeb } from './mensagens';
@@ -14,14 +15,14 @@ const ATR_TRANSBORDA = 'data-pmvni-transborda';
 const PX_POR_MM = 96 / 25.4;
 const LARGURA_FOLHA_PX = 210 * PX_POR_MM;
 const ALTURA_FOLHA_PX = 297 * PX_POR_MM;
-const MARGEM_AJUSTE_PX = 16;
+const MARGEM_AJUSTE_PX = 24;
 const ZOOM_MIN = 0.5; // zoom manual (botões)
 const ZOOM_MIN_AJUSTE = 0.25; // Ajustar largura / Página inteira podem ir mais abaixo
 const ZOOM_MAX = 3;
 const ESPERA_FOLHA_VISIVEL_MS = 120;
-/** Vão mínimo à esquerda: a faixa vermelha das folhas que transbordam fica na margem cinza, nunca fora da janela. */
-export const GOLA_ESQUERDA_PX = 12;
-/** Com as marcas de revisão visíveis (marcas.ts), o traço azul mora na margem cinza: vão maior. Havendo item excluído,
+/** Espaço para a sombra e a faixa vermelha das folhas que transbordam. */
+export const GOLA_ESQUERDA_PX = MARGEM_AJUSTE_PX;
+/** Com as marcas de revisão visíveis (marcas.ts), o traço azul mora na margem: vão maior. Havendo item excluído,
  * o vão cresce até caber a etiqueta "ITEM EXCLUÍDO NN" (golaDosExcluidos, em marcas.ts). */
 export const GOLA_COM_MARCAS_PX = 72;
 
@@ -29,19 +30,34 @@ export const GOLA_COM_MARCAS_PX = 72;
  * --pmvni-tela-x e --pmvni-tela-altura são definidas no <html> e só são usadas aqui. */
 const CSS_TELA = `
 @media screen {
-  :root { --pmvni-zoom: 1; --pmvni-tela-x: 0px; --pmvni-tela-fundo: #e4e4e4; --pmvni-tela-sombra: rgba(0, 0, 0, .30); }
-  html { background: var(--pmvni-tela-fundo) !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
+  :root {
+    --pmvni-zoom: 1;
+    --pmvni-tela-x: 0px;
+    --pmvni-pixel: calc(1px / var(--pmvni-zoom));
+    --pmvni-sombra-ampla: rgba(0, 0, 0, .16);
+    --pmvni-sombra-curta: rgba(0, 0, 0, .08);
+    --pmvni-tela-sombra:
+      0 0 0 var(--pmvni-pixel) rgba(0, 0, 0, .09),
+      0 calc(2 * var(--pmvni-pixel)) calc(6 * var(--pmvni-pixel)) var(--pmvni-sombra-curta),
+      0 calc(8 * var(--pmvni-pixel)) calc(22 * var(--pmvni-pixel)) calc(-4 * var(--pmvni-pixel)) var(--pmvni-sombra-ampla);
+  }
+  /* O fundo da janela aparece ao redor do papel. A sombra mantém o mesmo alcance ao mudar o zoom. */
+  html { background: transparent !important; height: var(--pmvni-tela-altura, auto); overflow-y: scroll; }
   body {
     background: transparent !important; margin: 0 !important; padding: 8mm 0 !important; width: 210mm !important;
     box-sizing: content-box !important; transform-origin: 0 0; transform: translateX(var(--pmvni-tela-x)) scale(var(--pmvni-zoom));
   }
-  section.folha { margin: 0 0 8mm 0 !important; box-shadow: 0 1px 4px var(--pmvni-tela-sombra), 0 0 0 1px rgba(0, 0, 0, .08); }
+  section.folha { margin: 0 0 8mm 0 !important; box-shadow: var(--pmvni-tela-sombra); }
   section.folha:last-of-type { margin-bottom: 0 !important; }
-  /* Folha que transborda: faixa vermelha fina na margem cinza, fora da folha. */
-  section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, 0 1px 4px var(--pmvni-tela-sombra), 0 0 0 1px rgba(0, 0, 0, .08); }
+  section.folha[${ATR_TRANSBORDA}] { box-shadow: -5px 0 0 0 #c42b1c, var(--pmvni-tela-sombra); }
 }
 @media screen and (prefers-color-scheme: dark) {
-  :root { --pmvni-tela-fundo: #1f1f1f; --pmvni-tela-sombra: rgba(0, 0, 0, .75); }
+  :root { --pmvni-sombra-ampla: rgba(0, 0, 0, .36); --pmvni-sombra-curta: rgba(0, 0, 0, .18); }
+}
+@media screen and (forced-colors: active) {
+  html { background: Canvas !important; }
+  section.folha { outline: 1px solid CanvasText; }
+  section.folha[${ATR_TRANSBORDA}] { outline: 3px solid Highlight; }
 }
 `;
 
@@ -129,7 +145,10 @@ function aplicarZoom(novo: number): void {
   centralizar();
   // offsetHeight é o layout sem transform; a rolagem acompanha o tamanho escalado.
   raiz.style.setProperty('--pmvni-tela-altura', `${document.body.offsetHeight * zoom}px`);
-  if (antes !== zoom) window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: 'instant' });
+  if (antes !== zoom) {
+    posicionarEtiquetas(zoom);
+    window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: 'instant' });
+  }
 }
 
 function limitar(z: number, minimo = ZOOM_MIN): number {
@@ -187,7 +206,8 @@ export function registrarTela(registrar: Registrar, enviar: Enviar): void {
       aplicarZoom(zoomDoAjuste(ajustar, maximo));
     } else {
       if (pedido !== undefined) ajusteVigente = null;
-      aplicarZoom(limitar(pedido ?? zoom, ZOOM_MIN));
+      // Atualizar só a faixa de transbordamento preserva ajustes abaixo do mínimo manual.
+      aplicarZoom(pedido === undefined ? zoom : limitar(pedido));
     }
     observar(enviar);
     return { tipo: 'folhaVisivel', dados: estado() };

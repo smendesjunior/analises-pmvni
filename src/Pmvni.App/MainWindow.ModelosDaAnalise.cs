@@ -6,41 +6,65 @@ using Pmvni.Composicao.Web;
 
 namespace Pmvni.App;
 
-/// <summary>Ajustes › Modelos da análise: os grupos do plugin escolhido (analise-chatgpt ou analise-claude), lidos do <c>grupos.json</c> dele, com o modelo
+/// <summary>Ajustes › Modelos da análise: os grupos do plugin escolhido (analise-chatgpt, analise-claude ou analise-antigravity), lidos do <c>grupos.json</c> dele, com o modelo
 /// e o esforço de cada grupo e da auditoria final (<see cref="PerfisDoPlugin"/>). A escolha fica nos dados do Editor (<see cref="PastaDados.Raiz"/>).</summary>
 public sealed partial class MainWindow
 {
     void IniciarModelosDaAnalise()
     {
         var p = PaginaDeAjustes;
+        p.ModeloPaginaPdf.SelectionChanged += EscolherModeloPrancha;
+        p.ModeloPaginaCad.SelectionChanged += EscolherModeloPrancha;
+        p.NivelPaginaPdf.SelectionChanged += EscolherModeloPrancha;
+        p.NivelPaginaCad.SelectionChanged += EscolherModeloPrancha;
         p.GruposDoPlugin.SizeChanged += (_, e) => DistribuirCartoes(p.GruposDoPlugin, e.NewSize.Width, 255, 3);
         // Um cartão só, com a largura de um cartão dos grupos (a grade tem três colunas; as outras ficam vazias).
         p.GradeComparativo.SizeChanged += (_, e) => DistribuirCartoesComo(p.GradeComparativo, e.NewSize.Width, 255, 3);
+        p.SalvarPreDefinicao.Click += async (_, _) =>
+        {
+            if (salvarPreDefinicao is { } salvar) await salvar();
+        };
         p.CaixaPreDefinicao.SelectionChanged += (_, _) =>
         {
-            if (montandoPreDefinicao || p.CaixaPreDefinicao.SelectedItem is not ComboBoxItem { Tag: string id } || id == PreDefinicoesModelos.Personalizada) return;
-            // Fora do SelectionChanged: aplicar remonta os itens desta mesma caixa.
-            DispatcherQueue.TryEnqueue(() => aplicarPreDefinicao?.Invoke(id));
+            if (montandoPreDefinicao || p.CaixaPreDefinicao.SelectedItem is not ComboBoxItem { IsEnabled: true, Tag: string id }) return;
+            // A escolha atualiza apenas os valores dos cartões, sem remover o item em uso pelo WinUI.
+            aplicarPreDefinicao?.Invoke(id);
         };
-        p.CaixaPluginDoComparativo.SelectionChanged += (_, _) =>
+        p.CaixaPluginDoComparativo.SelectionChanged += (_, e) =>
         {
-            if (montandoComparativo || p.CaixaPluginDoComparativo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+            if (montandoComparativo || p.CaixaPluginDoComparativo.SelectedItem is not ComboBoxItem { Tag: string tag } item) return;
             var provedor = tag == "claude" ? Provedor.Claude : Provedor.ChatGpt;
             try { AjustesDoComparativo.EscolherPlugin(PastaDados.Raiz, provedor); }
             catch (Exception erro) when (erro is IOException or UnauthorizedAccessException)
             {
                 p.ResumoComparativo.Text = "Não foi possível salvar o plugin do comparativo. " + erro.Message;
+                // O cartão continua com o provedor anterior. Desfaça a seleção após o fechamento do menu.
+                if (e.RemovedItems.OfType<ComboBoxItem>().FirstOrDefault() is { } anterior)
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                    {
+                        if (fechada || !ReferenceEquals(p.CaixaPluginDoComparativo.SelectedItem, item)) return;
+                        montandoComparativo = true;
+                        try { p.CaixaPluginDoComparativo.SelectedItem = anterior; }
+                        finally { montandoComparativo = false; }
+                    });
                 return;
             }
-            DispatcherQueue.TryEnqueue(() => MostrarComparativoDoPlugin(p));
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (!fechada && p.CategoriaAtual == CategoriasAjustes.Modelos && !AguardarSeletoresDeModelo())
+                    MostrarComparativoDoPlugin(p);
+            });
         };
         p.CategoriaMostrada += async tag =>
         {
             if (tag != CategoriasAjustes.Modelos) return;
-            await LerPecasAsync();
+            var instalacao = await LerPecasAsync();
+            if (fechada || p.CategoriaAtual != tag) return;
+            _ = AtualizarAgyPranchasAsync(instalacao);
             MostrarModelosDaAnalise();
             // 2026-11-30: a lista guardada (ou a reserva) aparece na hora; a da conta é relida em seguida e a seção é remontada.
-            if (await AtualizarListasAntigasAsync(FonteIa.Codex, FonteIa.ClaudeCode, FonteIa.AnthropicApi)) MostrarModelosDaAnalise();
+            if (await AtualizarListasAntigasAsync(FonteIa.Codex, FonteIa.ClaudeCode, FonteIa.AnthropicApi) && p.CategoriaAtual == tag)
+                MostrarModelosDaAnalise();
         };
     }
 
@@ -62,12 +86,48 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Monta a seção: os grupos do plugin escolhido.</summary>
+    bool aguardandoSeletor;
+
     void MostrarModelosDaAnalise()
     {
-        if (fechada) return;
+        if (fechada || PaginaDeAjustes.CategoriaAtual != CategoriasAjustes.Modelos || AguardarSeletoresDeModelo()) return;
+        MostrarModelosPrancha();
         MostrarGruposDoPlugin(PaginaDeAjustes);
         MostrarComparativoDoPlugin(PaginaDeAjustes);
+    }
+
+    // A leitura em segundo plano pode terminar durante uma escolha. Só refazer os cartões quando
+    // o WinUI tiver encerrado o menu e devolvido o foco ao botão. Várias leituras geram uma só atualização.
+    bool AguardarSeletoresDeModelo()
+    {
+        if (aguardandoSeletor) return true;
+        var p = PaginaDeAjustes;
+        void Retomar()
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                aguardandoSeletor = false;
+                MostrarModelosDaAnalise();
+            });
+        }
+        foreach (var caixa in new[] { p.CaixaPluginDaAnalise, p.CaixaPreDefinicao, p.CaixaPluginDoComparativo,
+                     p.ModeloPaginaCad, p.ModeloPaginaPdf, p.NivelPaginaCad, p.NivelPaginaPdf })
+        {
+            if (!caixa.IsDropDownOpen) continue;
+            aguardandoSeletor = true;
+            void Fechou(object? sender, object args) { caixa.DropDownClosed -= Fechou; Retomar(); }
+            caixa.DropDownClosed += Fechou;
+            return true;
+        }
+        foreach (var item in p.GruposDoPlugin.Children.Concat(p.GradeComparativo.Children).OfType<ContentPresenter>())
+        {
+            if (item.Content is not CartaoGrupoAnalise { Seletores.MenuAberto: { } menu }) continue;
+            aguardandoSeletor = true;
+            void Fechou(object? sender, object args) { menu.Closed -= Fechou; Retomar(); }
+            menu.Closed += Fechou;
+            return true;
+        }
+        return false;
     }
 
     bool montandoComparativo;
@@ -133,18 +193,20 @@ public sealed partial class MainWindow
 
     /// <summary>2026-12-02: a pré-definição escolhida em Ajustes › Modelos da análise, gravada pelos perfis do plugin (montada a cada exibição).</summary>
     Action<string>? aplicarPreDefinicao;
+    Func<Task>? salvarPreDefinicao;
     bool montandoPreDefinicao;
 
-    Provedor ProvedorDaAnalise => ajustes.PluginDaAnalise == "claude" ? Provedor.Claude : Provedor.ChatGpt;
+    Provedor ProvedorDaAnalise => ajustes.PluginDaAnalise switch { "claude" => Provedor.Claude, "antigravity" => Provedor.Antigravity, _ => Provedor.ChatGpt };
 
     void MostrarGruposDoPlugin(PaginaAjustes pagina)
     {
         pagina.GruposDoPlugin.Children.Clear();
         aplicarPreDefinicao = null;
-        MontarPreDefinicoes(pagina, ProvedorDaAnalise, [], new Dictionary<string, PerfilDoPlugin>());
+        salvarPreDefinicao = null;
         var provedor = ProvedorDaAnalise;
         if (pecasAgentes.SkillDoPlugin(provedor) is not { } skill)
         {
+            MontarPreDefinicoes(pagina, provedor, [], null, null);
             pagina.ResumoGrupos.Text = "Instale o kit PMVNI para consultar os grupos da análise.";
             return;
         }
@@ -156,24 +218,33 @@ public sealed partial class MainWindow
             // 2026-11-29: no Codex, os modelos são os do Codex instalado; perfil com modelo que ele não conhece aparece (e roda,
             // PerfisDoPlugin.AjustarAoCodexInstalado) como o mais novo da mesma família.
             var ids = catalogo.Select(m => m.Id).ToList();
-            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor == Provedor.Claude || ids.Count == 0 || ids.Contains(p.Modelo) ? p
+            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor != Provedor.ChatGpt || ids.Count == 0 || ids.Contains(p.Modelo) ? p
                 : ModelosInstalados.FamiliaDe(p.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? p with { Modelo = novo } : p;
             // O perfil de cada etapa agora e o padrão do plugin: a pré-definição se reconhece por eles e grava cada etapa contra o padrão.
             var atuais = new Dictionary<string, PerfilDoPlugin>();
             var padroes = new Dictionary<string, PerfilDoPlugin>();
+            var exibir = new Dictionary<string, Action<PerfilDoPlugin>>();
+            var resumo = "";
             SeletoresPerfilPlugin Seletores(string chave, string nome, System.Text.Json.JsonElement perfil)
             {
-                var padrao = Instalado(new PerfilDoPlugin(perfil.GetProperty("modelo").GetString()!, perfil.GetProperty("esforco").GetString()!));
+                var modelo = perfil.GetProperty("modelo").GetString();
+                var esforco = perfil.GetProperty("esforco").GetString();
+                if (string.IsNullOrWhiteSpace(modelo) || string.IsNullOrWhiteSpace(esforco) || padroes.ContainsKey(chave))
+                    throw new InvalidDataException("Etapa ou perfil de modelo inválido.");
+                var padrao = Instalado(new PerfilDoPlugin(modelo, esforco));
                 var seletores = new SeletoresPerfilPlugin();
                 padroes[chave] = padrao;
                 atuais[chave] = Instalado(escolhas.GetValueOrDefault(chave) ?? padrao);
-                seletores.Configurar(nome, atuais[chave], padrao, catalogo, escolhido =>
+                exibir[chave] = seletores.Configurar(nome, atuais[chave], padrao, catalogo, escolhido =>
                 {
+                    if (fechada || provedor != ProvedorDaAnalise) return false;
                     try
                     {
                         PerfisDoPlugin.Escolher(PastaDados.Raiz, chave, escolhido, padrao, provedor);
                         atuais[chave] = escolhido;
-                        MontarPreDefinicoes(pagina, provedor, catalogo, atuais);
+                        // Não selecione um ComboBoxItem desativado. O WinUI pode conservar o nome da família anterior.
+                        MarcarPreDefinicao(pagina.CaixaPreDefinicao, PreDefinicoesModelos.Personalizada);
+                        pagina.ResumoGrupos.Text = resumo;
                         return true;
                     }
                     catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
@@ -196,7 +267,7 @@ public sealed partial class MainWindow
                 cartoes.Add(new($"Grupo {id:00}", nome, descricao, Seletores(id.ToString(CultureInfo.InvariantCulture), nome, grupo), icone));
             }
             if (cartoes.Count == 0) throw new InvalidDataException();
-            pagina.ResumoGrupos.Text = $"{cartoes.Count} grupos · {secoes.Count} verificações";
+            pagina.ResumoGrupos.Text = resumo = $"{cartoes.Count} grupos · {secoes.Count} verificações";
             var arquivoAuditoria = Path.Combine(skill, "references", "perfil-auditoria.json");
             if (File.Exists(arquivoAuditoria))
             {
@@ -204,62 +275,142 @@ public sealed partial class MainWindow
                 cartoes.Add(new("Auditoria", "Auditoria final", "Confere os 15 grupos, as evidências e o relatório completo.",
                     Seletores(PerfisDoPlugin.Auditoria, "Auditoria final", auditoria.RootElement), Glifos.Conferir));
             }
+            if (!PreDefinicoesModelos.Completa(atuais.Keys))
+                throw new InvalidDataException("O plano precisa dos 15 grupos e da auditoria final.");
             var modeloCartao = (DataTemplate)pagina.Resources["ModeloGrupoAnalise"];
             foreach (var cartao in cartoes)
                 pagina.GruposDoPlugin.Children.Add(new ContentPresenter { Content = cartao, ContentTemplate = modeloCartao,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch });
             DistribuirCartoes(pagina.GruposDoPlugin, pagina.GruposDoPlugin.ActualWidth, 255, 3);
-            MontarPreDefinicoes(pagina, provedor, catalogo, atuais);
-            aplicarPreDefinicao = id =>
+            static Dictionary<string, (string Modelo, string Esforco)> Valores(IReadOnlyDictionary<string, PerfilDoPlugin> perfis) =>
+                perfis.ToDictionary(a => a.Key, a => (a.Value.Modelo, a.Value.Esforco));
+
+            Dictionary<string, PerfilDoPlugin> salva = [];
+            string? erroLeitura = null;
+            try { salva = PerfisDoPlugin.LerPreDefinicao(PastaDados.Raiz, provedor); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                var pre = PreDefinicoesModelos.Do(provedor == Provedor.Claude).FirstOrDefault(x => x.Id == id);
-                if (pre is null || PreDefinicoesModelos.Perfis(pre, catalogo, atuais.Keys, provedor == Provedor.Claude) is not { } perfis) return;
+                // Um erro na cópia salva não deve impedir a edição das escolhas ativas.
+                erroLeitura = "Não foi possível ler a configuração salva. " + e.Message;
+                pagina.ResumoGrupos.Text = erroLeitura;
+            }
+            string? impedimento = null;
+            string Identificar() => PreDefinicoesModelos.Identificar(Valores(atuais), catalogo, provedor, Valores(padroes),
+                impedimento is null ? Valores(salva) : null);
+            void Montar()
+            {
+                impedimento = erroLeitura ?? PreDefinicoesModelos.Impedimento(Valores(salva), catalogo, Valores(padroes));
+                MontarPreDefinicoes(pagina, provedor, catalogo, Identificar(), impedimento);
+            }
+            Montar();
+            salvarPreDefinicao = async () =>
+            {
+                if (fechada || provedor != ProvedorDaAnalise) return;
+                // Não substitua a cópia por um perfil que o próprio seletor recusará restaurar.
+                if (PreDefinicoesModelos.Impedimento(Valores(atuais), catalogo, Valores(padroes)) is { } motivo)
+                {
+                    pagina.ResumoGrupos.Text = "Não foi possível salvar a pré-definição. " + motivo;
+                    return;
+                }
+                var salvar = salvarPreDefinicao;
+                if ((salva.Count > 0 || erroLeitura is not null) && !await Perguntas.Atual.ConfirmarAsync("Substituir a configuração salva?",
+                    $"Os modelos e níveis atuais dos 15 grupos e da auditoria substituirão a configuração salva do {Provedores.Nome(provedor)}.",
+                    "Substituir", "Cancelar")) return;
+                if (fechada || provedor != ProvedorDaAnalise || salvar != salvarPreDefinicao) return;
                 try
                 {
-                    foreach (var (chave, (modelo, esforco)) in perfis)
-                        PerfisDoPlugin.Escolher(PastaDados.Raiz, chave, new PerfilDoPlugin(modelo, esforco), padroes[chave], provedor);
-                    MostrarGruposDoPlugin(pagina);
+                    PerfisDoPlugin.SalvarPreDefinicao(PastaDados.Raiz, provedor, atuais);
+                    salva = new(atuais);
+                    erroLeitura = null;
+                    Montar();
+                    pagina.ResumoGrupos.Text = resumo + " · " + (impedimento ?? "Configuração salva.");
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+                {
+                    pagina.ResumoGrupos.Text = "Não foi possível salvar a pré-definição. " + e.Message;
+                }
+            };
+            aplicarPreDefinicao = id =>
+            {
+                if (fechada || provedor != ProvedorDaAnalise) return;
+                IReadOnlyDictionary<string, PerfilDoPlugin> novos;
+                if (id == PreDefinicoesModelos.Padrao) novos = padroes;
+                else if (id == PreDefinicoesModelos.Salva && impedimento is null) novos = salva;
+                else
+                {
+                    var pre = PreDefinicoesModelos.Do(provedor).FirstOrDefault(x => x.Id == id);
+                    if (pre is null || PreDefinicoesModelos.Perfis(pre, catalogo, atuais.Keys, provedor) is not { } perfis) return;
+                    novos = perfis.ToDictionary(par => par.Key, par => new PerfilDoPlugin(par.Value.Modelo, par.Value.Esforco));
+                }
+                try
+                {
+                    PerfisDoPlugin.EscolherTodos(PastaDados.Raiz, novos, padroes, provedor);
+                    foreach (var (chave, perfil) in novos)
+                    {
+                        atuais[chave] = perfil;
+                        exibir[chave](perfil);
+                    }
+                    pagina.ResumoGrupos.Text = resumo;
                 }
                 catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
                 {
-                    pagina.ResumoGrupos.Text = "Não foi possível aplicar a pré-definição " + pre.Nome + ". " + erro.Message;
-                    MostrarGruposDoPlugin(pagina);
+                    pagina.ResumoGrupos.Text = "Não foi possível aplicar a pré-definição. " + erro.Message;
+                    var aplicar = aplicarPreDefinicao;
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                    {
+                        if (!fechada && provedor == ProvedorDaAnalise && aplicar == aplicarPreDefinicao)
+                            MarcarPreDefinicao(pagina.CaixaPreDefinicao, Identificar());
+                    });
                 }
             };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException or InvalidDataException)
         {
-            pagina.ResumoGrupos.Text = "Não foi possível ler os grupos do plugin. Confira a instalação em Kit PMVNI.";
+            MontarPreDefinicoes(pagina, provedor, [], null, null);
+            pagina.ResumoGrupos.Text = "Não foi possível ler os grupos ou os perfis salvos do plugin. Confira a instalação em Kit PMVNI.";
         }
     }
 
-    /// <summary>2026-12-02: os itens do seletor de pré-definição do plugin, com a que as escolhas de agora reproduzem (ou "Personalizada").
-    /// Família ausente da lista do provedor: o item fica desabilitado, com o motivo na dica.</summary>
-    void MontarPreDefinicoes(PaginaAjustes pagina, Provedor provedor, IReadOnlyList<ModeloIa> catalogo, IReadOnlyDictionary<string, PerfilDoPlugin> atuais)
+    void MontarPreDefinicoes(PaginaAjustes pagina, Provedor provedor, IReadOnlyList<ModeloIa> catalogo, string? atual, string? impedimento)
     {
-        var claude = provedor == Provedor.Claude;
         var caixa = pagina.CaixaPreDefinicao;
         montandoPreDefinicao = true;
         try
         {
-            caixa.Items.Clear();
-            var etapas = atuais.Keys.ToList();
-            foreach (var pre in PreDefinicoesModelos.Do(claude))
+            // Reutilize os itens mesmo ao trocar de plugin ou renovar o catálogo durante o fechamento do menu.
+            var opcoes = PreDefinicoesModelos.Do(provedor);
+            while (caixa.Items.Count < opcoes.Count + 2) caixa.Items.Add(new ComboBoxItem());
+            void Opcao(int indice, string id, string nome, string descricao, string? motivo = null)
             {
-                var modelo = PreDefinicoesModelos.MaisNovo(catalogo.Select(m => m.Id), pre.Familia, claude);
-                var item = new ComboBoxItem { Content = pre.Nome, Tag = pre.Id, IsEnabled = etapas.Count > 0 && modelo is not null };
-                var nomeModelo = modelo is null ? null : catalogo.First(m => m.Id == modelo).Nome;
-                Dicas.Aplicar(item, nomeModelo is null ? pre.Nome : $"{pre.Nome} ({nomeModelo})", pre.Descricao,
-                    motivo: etapas.Count == 0 ? "Instale o kit PMVNI para consultar os grupos da análise."
-                        : modelo is null ? "A lista de modelos deste computador não tem essa família." : null);
-                caixa.Items.Add(item);
+                var item = (ComboBoxItem)caixa.Items[indice];
+                item.Content = nome;
+                item.Tag = id;
+                item.IsEnabled = atual is not null && motivo is null;
+                Dicas.Aplicar(item, nome, descricao, motivo: motivo);
             }
-            var atual = PreDefinicoesModelos.Identificar(atuais.ToDictionary(a => a.Key, a => (a.Value.Modelo, a.Value.Esforco)), catalogo, claude);
-            var personalizada = new ComboBoxItem { Content = "Personalizada", Tag = PreDefinicoesModelos.Personalizada, IsEnabled = false };
-            Dicas.Aplicar(personalizada, "Personalizada", "Algum grupo foi escolhido à mão. As escolhas continuam guardadas até você aplicar uma pré-definição.");
-            if (atual == PreDefinicoesModelos.Personalizada && etapas.Count > 0) caixa.Items.Add(personalizada);
+            for (int i = 0; i < opcoes.Count; i++)
+            {
+                var pre = opcoes[i];
+                var id = PreDefinicoesModelos.MaisNovo(catalogo.Select(m => m.Id), pre.Familia, provedor);
+                var modelo = catalogo.FirstOrDefault(m => m.Id == id);
+                Opcao(i, pre.Id, pre.Nome, modelo is null ? pre.Descricao : pre.Descricao + " Modelo selecionado: " + modelo.Nome + ".",
+                    modelo is null ? "A lista de modelos deste computador não tem essa família." : null);
+            }
+            Opcao(opcoes.Count, PreDefinicoesModelos.Padrao, "Padrão do plugin", "Restaura as escolhas de cada grupo e da auditoria do plugin instalado.");
+            Opcao(opcoes.Count + 1, PreDefinicoesModelos.Salva, "Configuração salva", "Recupera os modelos e níveis guardados com Salvar atual.", impedimento);
+            caixa.IsEnabled = pagina.SalvarPreDefinicao.IsEnabled = atual is not null;
+        }
+        finally { montandoPreDefinicao = false; }
+        MarcarPreDefinicao(caixa, atual);
+    }
+
+    void MarcarPreDefinicao(ComboBox caixa, string? atual)
+    {
+        montandoPreDefinicao = true;
+        try
+        {
+            caixa.PlaceholderText = atual is null ? "Indisponível" : "Personalizado";
             caixa.SelectedItem = caixa.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, atual));
-            caixa.IsEnabled = etapas.Count > 0;
         }
         finally { montandoPreDefinicao = false; }
     }

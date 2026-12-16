@@ -16,6 +16,7 @@ public sealed record PastasDaBase(string Rede, string Alternativa)
     {
         foreach (var raiz in new[] { Rede, Alternativa }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
+            if (string.IsNullOrWhiteSpace(raiz)) continue;
             var caminho = relativo is null ? raiz : Path.Combine(raiz, relativo);
             try
             {

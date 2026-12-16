@@ -8,9 +8,8 @@ using Pmvni.Revisao;
 namespace Pmvni.App;
 
 /// <summary>A janela da capa (28/11/2026, docs/esbocos-janela/7-capa.png). A capa é a linha <c>capa/01</c>: Identificação (tipo e data com
-/// menu e calendário; processo, requerente e protocolo em caixas), os quadros (menu de cor e título, destaque e apoio, um ✓ por quadro =
-/// um Desfazer) e os pontos a confirmar. A capa não tem situação e está sempre no relatório. Como nas outras caixas, escolher ou digitar
-/// não aplica: só o ✓ (ou Enter).</summary>
+/// menu e calendário), quadros e pontos a confirmar. A cor de um quadro é confirmada no clique.
+/// O ✓ ou Enter continua validando em conjunto os textos do quadro.</summary>
 public sealed partial class MainWindow
 {
     const string Capa = TabelasRevisao.ProtocoloCapa;
@@ -22,8 +21,8 @@ public sealed partial class MainWindow
     string assinaturaCapa = "";
     /// <summary>As vagas das caixas de texto comuns da capa (processo, requerente, protocolo, pontos a confirmar).</summary>
     readonly Dictionary<string, StackPanel> vagasDaCapa = new(StringComparer.Ordinal);
-    /// <summary>Os menus da capa: o tipo (<c>rotulo_data</c>) e a cor de cada quadro (<c>quadros/N/cor</c>).</summary>
-    readonly Dictionary<string, ComboBox> menusDaCapa = new(StringComparer.Ordinal);
+    ComboBox? tipoDaCapa;
+    readonly Dictionary<string, List<(Button Botao, FontIcon Marca)>> coresDosQuadros = new(StringComparer.Ordinal);
     CalendarDatePicker? dataDaCapa;
     /// <summary>As caixas dos quadros (<c>quadros/N/titulo|destaque|apoio</c>).</summary>
     readonly Dictionary<string, TextBox> caixasDosQuadros = new(StringComparer.Ordinal);
@@ -40,7 +39,7 @@ public sealed partial class MainWindow
         : campo.StartsWith("quadros/", StringComparison.Ordinal) && campo.Split('/') is { Length: 3 } p ? "quadros/" + p[1] : null;
 
     static IEnumerable<string> CamposDaLinhaDaCapa(string linha) =>
-        linha == LinhaTipoEData ? new[] { "rotulo_data", "data" } : new[] { "cor", "titulo", "destaque", "apoio" }.Select(c => linha + "/" + c);
+        linha == LinhaTipoEData ? new[] { "rotulo_data", "data" } : new[] { "titulo", "destaque", "apoio" }.Select(c => linha + "/" + c);
 
     void MontarPropriedadesCapa(Projeto p)
     {
@@ -54,11 +53,7 @@ public sealed partial class MainWindow
         R.PropNoPdf.IsOn = true;
         R.PropNoPdf.IsEnabled = false;
         itemNasPropriedades = Capa;
-        if (grupoNaJanela != Capa)
-        {
-            pendentes.Limpar();
-            grupoNaJanela = Capa;
-        }
+        TrocarGrupoNaJanela(Capa);
         p.Linhas.TryGetValue(Capa, out var rev);
         var caminhos = TabelasRevisao.Caminhos(TabelasRevisao.Original(p, Capa)!);
         var assinatura = editavel + "|" + string.Join(",", caminhos);
@@ -93,7 +88,8 @@ public sealed partial class MainWindow
         assinaturaCapa = "";
         R.PropCapa.Children.Clear();
         vagasDaCapa.Clear();
-        menusDaCapa.Clear();
+        tipoDaCapa = null;
+        coresDosQuadros.Clear();
         caixasDosQuadros.Clear();
         validarDaCapa.Clear();
         cabecalhosDosQuadros.Clear();
@@ -102,27 +98,14 @@ public sealed partial class MainWindow
 
     static Style EstiloDaCapa(string chave) => (Style)Application.Current.Resources[chave];
 
-    /// <summary>O resumo do cabeçalho de um quadro: na largura normal, ao lado do título, numa linha com reticências; na janela estreita,
-    /// embaixo do ponto e do título, quebrando linha.</summary>
-    static void AjustarResumoDoQuadro(TextBlock resumo, bool estreita)
+    static Grid TituloDeSecao(string glifo, string texto, bool primeiro = false)
     {
-        Grid.SetRow(resumo, estreita ? 1 : 0);
-        Grid.SetColumn(resumo, estreita ? 0 : 2);
-        Grid.SetColumnSpan(resumo, estreita ? 3 : 1);
-        resumo.TextWrapping = estreita ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        resumo.TextTrimming = TextTrimming.CharacterEllipsis;
-        resumo.MaxLines = estreita ? 0 : 1;   // estreita: sem limite de linhas (nada é cortado)
-        if (resumo.Parent is not Grid g) return;
-        g.RowSpacing = estreita ? 2 : 0;
-        // Estreita, o título também quebra (a coluna dele passa a ocupar o resto da linha).
-        g.ColumnDefinitions[1].Width = estreita ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-    }
-
-    static StackPanel TituloDeSecao(string glifo, string texto, bool primeiro = false)
-    {
-        var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, primeiro ? 0 : 8, 0, 0) };
+        var s = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, primeiro ? 0 : 8, 0, 0) };
+        s.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        s.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         s.Children.Add(new FontIcon { Glyph = glifo, Style = EstiloDaCapa("PmvniIconeAcaoSecundario") });
-        var t = new TextBlock { Text = texto, Style = EstiloDaCapa("PmvniJanelaRotulo") };
+        var t = RotuloDaCapa(texto);
+        Grid.SetColumn(t, 1);
         AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
         s.Children.Add(t);
         return s;
@@ -131,21 +114,21 @@ public sealed partial class MainWindow
     static TextBlock RotuloDaCapa(string texto) => new() { Text = texto, Style = EstiloDaCapa("PmvniJanelaRotulo") };
 
     /// <summary>A linha da janela com o ✓ à direita (a marca da esquerda fica vazia: estes campos não saem da capa).</summary>
-    Border LinhaComValidar(UIElement meio, string linha, string nome, bool editavel)
+    Border LinhaComValidar(FrameworkElement cabecalho, StackPanel meio, string linha, string nome, bool editavel)
     {
-        var grade = new Grid { ColumnSpacing = 12 };
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        var grade = new Grid();
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
-        Grid.SetColumn((FrameworkElement)meio, 1);
+        GradeDoCampo.Montar(grade, cabecalho, 0, meio);
         grade.Children.Add(meio);
-        var validar = new Button { Style = EstiloDaCapa("PmvniJanelaBotaoIcone"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 26, 0, 0),
+        var validar = new Button { Style = EstiloDaCapa("PmvniJanelaBotaoIcone"), VerticalAlignment = VerticalAlignment.Top,
             Content = new FontIcon { Glyph = Glifos.Validar, Style = EstiloDaCapa("PmvniIconeAcao") }, IsEnabled = editavel };
         AutomationProperties.SetName(validar, "Validar " + nome);
-        Dicas.Aplicar(validar, "Validar", "Aplica a escolha ao relatório (também com Enter). Pode ser desfeita.");
+        Dicas.Aplicar(validar, "Validar", linha == LinhaTipoEData
+            ? "Aplica o tipo e a data ao relatório."
+            : "Aplica os textos deste quadro. A situação é confirmada ao clicar na cor.");
         validar.Click += async (_, _) => await ValidarLinhaDaCapaAsync(linha);
-        Grid.SetColumn(validar, 2);
+        Grid.SetColumn(validar, 1);
         grade.Children.Add(validar);
         validarDaCapa[linha] = validar;
         return new Border { Style = EstiloDaCapa("PmvniJanelaLinha"), Child = grade };
@@ -155,7 +138,8 @@ public sealed partial class MainWindow
     {
         R.PropCapa.Children.Clear();
         vagasDaCapa.Clear();
-        menusDaCapa.Clear();
+        tipoDaCapa = null;
+        coresDosQuadros.Clear();
         caixasDosQuadros.Clear();
         validarDaCapa.Clear();
         cabecalhosDosQuadros.Clear();
@@ -167,11 +151,13 @@ public sealed partial class MainWindow
             return v;
         }
 
-        R.PropCapa.Children.Add(TituloDeSecao(Glifos.Texto, "Identificação", primeiro: true));
+        // 6.1.0: a ordem lógica da identificação (FichaDoImovel.OrdemDaCapa): processo, requerente e protocolo primeiro; tipo e data depois.
+        R.PropCapa.Children.Add(TituloDeSecao(Glifos.Texto, FichaDoImovel.TituloDaIdentificacaoDaCapa, primeiro: true));
+        foreach (var campo in FichaDoImovel.OrdemDaCapa.Where(c => c != LinhaTipoEData))
+            if (caminhos.Contains(campo)) R.PropCapa.Children.Add(Vaga(campo));
         if (caminhos.Contains("rotulo_data") || caminhos.Contains("data"))
         {
             var meio = new StackPanel { Spacing = 6 };
-            meio.Children.Add(RotuloDaCapa("Tipo e data"));
             // 5.2.1: o menu do tipo e o calendário quebram para a linha de baixo numa janela estreita (antes o calendário era cortado).
             var escolhas = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
             if (caminhos.Contains("rotulo_data"))
@@ -179,7 +165,7 @@ public sealed partial class MainWindow
                 var tipo = new ComboBox { MinWidth = 120, IsEnabled = editavel, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(tipo, "Tipo do relatório");
                 tipo.SelectionChanged += (_, _) => { if (tipo.SelectedItem is string t) RegistrarNaCapa("rotulo_data", t); };
-                menusDaCapa["rotulo_data"] = tipo;
+                tipoDaCapa = tipo;
                 escolhas.Children.Add(tipo);
             }
             if (caminhos.Contains("data"))
@@ -192,10 +178,8 @@ public sealed partial class MainWindow
             }
             meio.Children.Add(escolhas);
             meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa(LinhaTipoEData)));
-            R.PropCapa.Children.Add(LinhaComValidar(meio, LinhaTipoEData, "tipo e data", editavel));
+            R.PropCapa.Children.Add(LinhaComValidar(RotuloDaCapa("Tipo e data"), meio, LinhaTipoEData, "tipo e data", editavel));
         }
-        foreach (var campo in new[] { "processo", "requerente", "protocolo" })
-            if (caminhos.Contains(campo)) R.PropCapa.Children.Add(Vaga(campo));
 
         var quadros = caminhos.Where(c => c.StartsWith("quadros/", StringComparison.Ordinal))
             .Select(c => int.Parse(c.Split('/')[1], Formatos.Cultura)).Distinct().Order().ToList();
@@ -210,67 +194,88 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Um quadro recolhível: no cabeçalho o ponto da cor, o título e o resumo; dentro, o menu de cor, o título, o destaque e o
-    /// apoio, com um ✓ para o quadro inteiro.</summary>
+    /// <summary>O quadro mostra situação, título e resumo. As cores são imediatas e o ✓ confirma os textos.</summary>
     Expander MontarQuadroDaCapa(int n, IReadOnlyList<string> caminhos, bool editavel)
     {
         var prefixo = "quadros/" + n.ToString(Formatos.Cultura);
         var ponto = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
         var titulo = new TextBlock { Style = EstiloDaCapa("PmvniJanelaRotulo"), VerticalAlignment = VerticalAlignment.Center };
         var resumo = new TextBlock { Style = EstiloDaCapa("PmvniSecondaryTextStyle"), VerticalAlignment = VerticalAlignment.Center };
-        // O ponto, o título e o resumo numa linha; o resumo longo termina em reticências. Na janela estreita (revisão 5.2.1, M7/N5) o
-        // resumo desce para a linha de baixo e quebra, em vez de ser cortado.
-        var cabecalho = new Grid { ColumnSpacing = 10 };
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Título e resumo usam a largura do quadro, inclusive quando há texto longo nos dois.
+        var cabecalho = new Grid { Margin = new Thickness(0, 10, 8, 10), ColumnSpacing = 8, RowSpacing = 4 };
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        titulo.TextWrapping = TextWrapping.Wrap;
         Grid.SetColumn(titulo, 1);
+        Grid.SetColumn(resumo, 1);
+        Grid.SetRow(resumo, 1);
+        resumo.TextWrapping = TextWrapping.Wrap;
+        resumo.TextTrimming = TextTrimming.None;
         cabecalho.Children.Add(ponto);
         cabecalho.Children.Add(titulo);
         cabecalho.Children.Add(resumo);
-        AjustarResumoDoQuadro(resumo, janelaGrupoEstreita);
         cabecalhosDosQuadros[n] = (ponto, titulo, resumo);
 
-        var meio = new StackPanel { Spacing = 6 };
-        // 2026-11-29: o rótulo diz o que a linha é (antes só "Quadro 2", que não se entendia).
-        meio.Children.Add(RotuloDaCapa("Cor e título do quadro " + (n + 1).ToString(Formatos.Cultura) + " da capa"));
-        FrameworkElement? menuDaCor = null, caixaDoTitulo = null;
+        var numero = (n + 1).ToString(Formatos.Cultura);
+        var conteudo = new StackPanel { Spacing = 10 };
         if (caminhos.Contains(prefixo + "/cor"))
-        {
-            var cor = new ComboBox { MinWidth = 170, IsEnabled = editavel, PlaceholderText = "Cor" };
-            AutomationProperties.SetName(cor, "Cor do quadro " + (n + 1).ToString(Formatos.Cultura));
-            // 2026-11-29: itens só com texto. Com um painel (ponto + texto) como conteúdo, a lista aberta saía em branco; a cor já aparece
-            // no ponto do cabeçalho do quadro.
-            foreach (var (codigo, nome) in TabelasRevisao.CoresDosQuadros)
-                cor.Items.Add(new ComboBoxItem { Content = nome + (codigo == "g" ? " (confere)" : " (a conferir)"), Tag = codigo });
-            cor.SelectionChanged += (_, _) => { if (cor.SelectedItem is ComboBoxItem { Tag: string c }) RegistrarNaCapa(prefixo + "/cor", c); };
-            menusDaCapa[prefixo + "/cor"] = cor;
-            menuDaCor = cor;
-        }
+            conteudo.Children.Add(AcoesDeCor(prefixo + "/cor", numero, editavel));
+        var meio = new StackPanel { Spacing = 6 };
         if (caminhos.Contains(prefixo + "/titulo"))
-            caixaDoTitulo = CaixaDoQuadro(prefixo + "/titulo", "Título do quadro " + (n + 1).ToString(Formatos.Cultura), editavel);
-        // 5.2.1: estreita, a caixa do título desce para baixo do menu da cor.
-        if (menuDaCor is not null && caixaDoTitulo is not null) meio.Children.Add(Empilhamento.Linha(menuDaCor, caixaDoTitulo, 260));
-        else if ((menuDaCor ?? caixaDoTitulo) is { } sozinho) meio.Children.Add(sozinho);
-        meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa("quadro")));
+        {
+            meio.Children.Add(CaixaDoQuadro(prefixo + "/titulo", "Título do quadro " + numero, editavel));
+            meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa("quadro")));
+        }
         foreach (var (parte, nome) in new[] { ("destaque", "Destaque"), ("apoio", "Apoio") })
         {
             if (!caminhos.Contains(prefixo + "/" + parte)) continue;
-            meio.Children.Add(RotuloDaCapa(nome));
-            meio.Children.Add(CaixaDoQuadro(prefixo + "/" + parte, nome + " do quadro " + (n + 1).ToString(Formatos.Cultura), editavel));
+            meio.Children.Add(RotuloDaCapa(parte == "apoio" ? "Apoio (opcional)" : nome));
+            meio.Children.Add(CaixaDoQuadro(prefixo + "/" + parte, nome + " do quadro " + numero, editavel));
             meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa(parte)));
+        }
+        if (meio.Children.Count > 0)
+        {
+            var rotulo = RotuloDaCapa(caminhos.Contains(prefixo + "/titulo") ? "Título" : "Textos do quadro");
+            conteudo.Children.Add(LinhaComValidar(rotulo, meio, prefixo, "textos do quadro " + numero, editavel));
         }
         var expander = new Expander
         {
-            Header = cabecalho, Content = LinhaComValidar(meio, prefixo, "quadro " + (n + 1).ToString(Formatos.Cultura), editavel),
+            Header = cabecalho, Content = conteudo, Tag = prefixo,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsExpanded = quadrosAbertos.Contains(n),
         };
         expander.Expanding += (_, _) => quadrosAbertos.Add(n);
         expander.Collapsed += (_, _) => quadrosAbertos.Remove(n);
         return expander;
+    }
+
+    PainelQuebra AcoesDeCor(string campo, string numero, bool editavel)
+    {
+        var painel = new PainelQuebra { Espaco = 8, EspacoLinhas = 8 };
+        var opcoes = coresDosQuadros[campo] = [];
+        foreach (var (codigo, nome) in TabelasRevisao.CoresDosQuadros)
+        {
+            var rotulo = codigo == "g" ? "Confere" : "A conferir";
+            var ponto = new Ellipse { Width = 10, Height = 10, Fill = PincelDaCor(codigo), VerticalAlignment = VerticalAlignment.Center };
+            var marca = new FontIcon { Glyph = Glifos.Validar, FontSize = 14, Opacity = 0 };
+            var botao = new Button
+            {
+                Tag = codigo, IsEnabled = editavel,
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                    Children = { ponto, new TextBlock { Text = rotulo, VerticalAlignment = VerticalAlignment.Center }, marca } },
+            };
+            AutomationProperties.SetName(botao, $"{rotulo}, {nome}, quadro {numero}");
+            Dicas.Aplicar(botao, rotulo, "Confirma a situação deste quadro sem aplicar os textos em edição.");
+            botao.Click += async (_, _) =>
+            {
+                if (!Editavel || atualizandoPropriedades || grupoNaJanela != Capa || coresDosQuadros.GetValueOrDefault(campo) != opcoes) return;
+                // O comando da cor passa sozinho pela fila da revisão. Os rascunhos de texto continuam pendentes.
+                await TentarAsync(() => EditarTextoAsync(Capa, campo, codigo));
+            };
+            opcoes.Add((botao, marca));
+            painel.Children.Add(botao);
+        }
+        return painel;
     }
 
     static Brush PincelDaCor(string? codigo) =>
@@ -281,7 +286,10 @@ public sealed partial class MainWindow
     {
         var caixa = CartoesDePainel.Caixa("", nome, editavel);
         // Digitar só marca a edição como não validada; Enter aplica o quadro inteiro; Esc volta ao texto gravado.
-        caixa.TextChanged += (_, _) => RegistrarNaCapa(campo, caixa.Text);
+        caixa.TextChanging += (_, _) =>
+        {
+            if (caixasDosQuadros.GetValueOrDefault(campo) == caixa) RegistrarNaCapa(campo, caixa.Text);
+        };
         caixa.KeyDown += async (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarLinhaDaCapaAsync(LinhaDoCampoDaCapa(campo)!); }
@@ -295,9 +303,7 @@ public sealed partial class MainWindow
     void RegistrarNaCapa(string campo, string texto)
     {
         if (atualizandoPropriedades || grupoNaJanela != Capa || sessao?.Revisao.Projeto is not { } p) return;
-        pendentes.Digitado(campo, texto, TabelasRevisao.TextoEfetivo(p, Capa, campo) ?? "");
-        AtualizarMarcasDaCapa();
-        AtualizarRodapeDaJanela();
+        RegistrarDigitacaoDaJanela(campo, texto, TabelasRevisao.TextoEfetivo(p, Capa, campo) ?? "");
     }
 
     void AtualizarMarcasDaCapa()
@@ -315,7 +321,7 @@ public sealed partial class MainWindow
             if (pendentes.Texto(c) is { } emEspera) pendentes.Digitado(c, emEspera, Gravado(c));
             return pendentes.Texto(c) ?? Gravado(c);
         }
-        if (menusDaCapa.TryGetValue("rotulo_data", out var tipo))
+        if (tipoDaCapa is { } tipo)
         {
             var valor = Mostrar("rotulo_data");
             var opcoes = TabelasRevisao.TiposDaCapa.Append(TabelasRevisao.TextoOriginal(p, Capa, "rotulo_data") ?? "").Append(valor)
@@ -334,12 +340,18 @@ public sealed partial class MainWindow
             var lida = TabelasRevisao.LerDataDaCapa(texto);
             if (data.Date?.Date != lida) data.Date = lida is { } d ? new DateTimeOffset(d) : null;
         }
-        foreach (var (campo, menu) in menusDaCapa.Where(m => m.Key.EndsWith("/cor", StringComparison.Ordinal)))
+        foreach (var (campo, opcoes) in coresDosQuadros)
         {
-            var valor = Mostrar(campo);
-            var item = menu.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, valor));
-            menu.PlaceholderText = item is null ? valor : "";
-            if (!ReferenceEquals(menu.SelectedItem, item)) menu.SelectedItem = item;
+            var valor = Gravado(campo);
+            foreach (var (botao, marca) in opcoes)
+            {
+                var atual = Equals(botao.Tag, valor);
+                botao.IsEnabled = editavel;
+                marca.Opacity = atual ? 1 : 0;
+                AutomationProperties.SetItemStatus(botao, atual ? "Selecionado" : "");
+                if (atual) botao.BorderBrush = PincelDaCor(valor);
+                else botao.ClearValue(Control.BorderBrushProperty);
+            }
         }
         foreach (var (campo, caixa) in caixasDosQuadros)
         {
@@ -350,10 +362,12 @@ public sealed partial class MainWindow
         foreach (var (n, (ponto, titulo, resumo)) in cabecalhosDosQuadros)
         {
             var prefixo = "quadros/" + n.ToString(Formatos.Cultura);
-            ponto.Fill = PincelDaCor(Mostrar(prefixo + "/cor"));
-            titulo.Text = Mostrar(prefixo + "/titulo");
-            var destaque = Mostrar(prefixo + "/destaque");
-            var apoio = Mostrar(prefixo + "/apoio");
+            ponto.Fill = PincelDaCor(Gravado(prefixo + "/cor"));
+            // A confirmação da cor recompõe a janela. O cabeçalho mostra os textos confirmados,
+            // mesmo se ainda houver rascunhos nas caixas abaixo dele.
+            titulo.Text = Gravado(prefixo + "/titulo");
+            var destaque = Gravado(prefixo + "/destaque");
+            var apoio = Gravado(prefixo + "/apoio");
             resumo.Text = destaque.Length > 0 && apoio.Length > 0 ? destaque + " · " + apoio : destaque + apoio;
         }
         foreach (var b in validarDaCapa.Values) b.IsEnabled = editavel;
@@ -378,14 +392,17 @@ public sealed partial class MainWindow
         if (atualizandoPropriedades || !Editavel || grupoNaJanela != Capa) return;
         var campos = CamposDaLinhaDaCapa(linha).Select(c => (Campo: c, Texto: pendentes.Texto(c))).Where(x => x.Texto is not null).ToList();
         if (campos.Count == 0) return;
-        if (campos.Count == 1) await TentarAsync(() => EditarTextoAsync(Capa, campos[0].Campo, campos[0].Texto!));
+        var aplicou = false;
+        if (campos.Count == 1) await TentarAsync(async () => aplicou = await EditarTextoAsync(Capa, campos[0].Campo, campos[0].Texto!));
         else
         {
             var descricao = linha == LinhaTipoEData ? "Capa: tipo e data" : "Capa: quadro " + (int.Parse(linha.Split('/')[1], Formatos.Cultura) + 1).ToString(Formatos.Cultura);
-            await TentarAsync(() => NaFilaAsync(() => AplicarAsync(new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao))));
+            await TentarAsync(async () => aplicou = await NaFilaAsync(() => AplicarAsync(new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao))));
         }
-        if (ultimosErros.Count == 0)
-            foreach (var (campo, _) in campos) pendentes.Validado(campo);
+        // 6.1.0: a pendência só sai se a edição entrou (não aplicada sem aviso, a janela avisa e o texto fica na caixa).
+        if (grupoNaJanela != Capa) return;
+        foreach (var (campo, texto) in campos)
+            if (pendentes.Texto(campo) == texto) ConcluirValidacao(campo, aplicou);
         if (sessao?.Revisao.Projeto is { } p) AtualizarEscolhasDaCapa(p, Editavel);
         AtualizarRodapeDaJanela();
     }

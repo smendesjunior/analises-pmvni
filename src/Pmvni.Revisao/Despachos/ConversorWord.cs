@@ -76,8 +76,48 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
         }
     }
 
-    /// <summary>Os WINWORD.EXE abertos pela conversão em curso (para <see cref="EncerrarEmCurso"/>).</summary>
-    static readonly HashSet<int> abertos = [];
+    static readonly object trava = new();
+    static Thread? conversao;
+    static Process? wordDaCopia;
+
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(nint janela, out int pid);
+
+    internal static bool DaConversao(int pidJanela, int pid, string nome, IReadOnlySet<int> antes) =>
+        pidJanela > 0 && pidJanela == pid && !antes.Contains(pid) && nome.Equals("WINWORD", StringComparison.OrdinalIgnoreCase);
+
+    // Outro Word pode ser aberto pelo usuário durante a ativação COM. Só a janela da cópia
+    // identifica o nosso processo. Sem essa confirmação, fica apenas o Quit normal da automação.
+    static void RegistrarWord(object documento, HashSet<int> antes)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Process? processo = null;
+        object? janelaWord = null;
+        try
+        {
+            janelaWord = ((dynamic)documento).ActiveWindow;
+            if (janelaWord is null) return;
+            var janela = (nint)(int)((dynamic)janelaWord).Hwnd;
+            if (GetWindowThreadProcessId(janela, out var pid) == 0) return;
+            processo = Process.GetProcessById(pid);
+            _ = processo.Handle; // mantém a identidade mesmo se o Word sair e o PID for reutilizado
+            if (GetWindowThreadProcessId(janela, out var dono) == 0 || !DaConversao(dono, processo.Id, processo.ProcessName, antes)) return;
+            lock (trava)
+            {
+                if (conversao != Thread.CurrentThread) return;
+                wordDaCopia = processo;
+                processo = null;
+            }
+        }
+        catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
+            or InvalidCastException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        finally
+        {
+            processo?.Dispose();
+            if (janelaWord is not null)
+                try { Marshal.ReleaseComObject(janelaWord); } catch (Exception) { }
+        }
+    }
 
     static HashSet<int> PidsDoWord()
     {
@@ -86,17 +126,16 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
         return s;
     }
 
-    /// <summary>Encerra já os WINWORD.EXE que a conversão em curso abriu (o app fechando). Sem conversão, nada.</summary>
+    /// <summary>Encerra apenas o processo identificado pela janela da cópia em conversão.</summary>
     public static void EncerrarEmCurso()
     {
-        int[] pids;
-        lock (abertos) pids = [.. abertos];
-        foreach (var pid in pids)
+        lock (trava)
         {
+            if (wordDaCopia is not { } p) return;
             try
             {
-                using var p = Process.GetProcessById(pid);
-                p.Kill(entireProcessTree: true);
+                if (p.HasExited) return;
+                p.Kill();
                 p.WaitForExit(5_000);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
@@ -110,6 +149,7 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
     {
         ArgumentNullException.ThrowIfNull(docx);
         ArgumentNullException.ThrowIfNull(pastaTrabalho);
+        ct.ThrowIfCancellationRequested();
         if (!Disponivel) return new ResultadoConversao(null, "SEM_LIBREOFFICE", "Word não encontrado");
         var conv = Path.Combine(pastaTrabalho, "conv-word");
         if (Directory.Exists(conv)) Directory.Delete(conv, true);
@@ -130,6 +170,7 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
                 try { comMutex = mutex.WaitOne(250); }
                 catch (AbandonedMutexException) { comMutex = true; }
             }
+            ct.ThrowIfCancellationRequested();
             return Executar(copia, pdf, ct);
         }
         finally
@@ -142,16 +183,20 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
     {
         string? erro = null;
         var antes = PidsDoWord();
-        var t = new Thread(() => erro = Exportar(copia, pdf, antes)) { IsBackground = true, Name = "PMVNI Word PDF" };
+        using var parar = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var token = parar.Token;
+        var t = new Thread(() => erro = Exportar(copia, pdf, antes, token)) { IsBackground = true, Name = "PMVNI Word PDF" };
         if (OperatingSystem.IsWindows()) t.SetApartmentState(ApartmentState.STA);
-        t.Start();
         var relogio = Stopwatch.StartNew();
         try
         {
+            lock (trava) conversao = t;
+            t.Start();
             while (!t.Join(250))
             {
                 if (ct.IsCancellationRequested || relogio.Elapsed > _limite)
                 {
+                    parar.Cancel();
                     EncerrarEmCurso();
                     t.Join(5_000);
                     ct.ThrowIfCancellationRequested();
@@ -161,33 +206,42 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
         }
         finally
         {
-            lock (abertos) abertos.Clear();
+            lock (trava)
+            {
+                conversao = null;
+                wordDaCopia?.Dispose();
+                wordDaCopia = null;
+            }
         }
+        ct.ThrowIfCancellationRequested();
         var bytes = File.Exists(pdf) ? File.ReadAllBytes(pdf) : Array.Empty<byte>();
         if (bytes.Length >= TamanhoMinimoPdf && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8)) return new ResultadoConversao(bytes, null, null);
         return new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: " + (erro ?? "o PDF não foi gerado"));
     }
 
     /// <summary>Roda na thread STA: abre o Word invisível, exporta e fecha tudo. Devolve a mensagem de erro, ou null.</summary>
-    static string? Exportar(string copia, string pdf, HashSet<int> antes)
+    static string? Exportar(string copia, string pdf, HashSet<int> antes, CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows()) return "o Word só existe no Windows";
         dynamic? app = null;
         dynamic? doc = null;
         try
         {
+            ct.ThrowIfCancellationRequested();
             var tipo = Type.GetTypeFromProgID("Word.Application") ?? throw new InvalidOperationException("Word não registrado");
             app = Activator.CreateInstance(tipo)!;
-            // Os WINWORD.EXE novos são desta conversão: só eles podem ser encerrados à força.
-            lock (abertos) foreach (var pid in PidsDoWord()) if (!antes.Contains(pid)) abertos.Add(pid);
+            ct.ThrowIfCancellationRequested();
             app.Visible = false;
             app.DisplayAlerts = WdAlertsNone;
             try { app.AutomationSecurity = MsoAutomationSecurityForceDisable; } catch (COMException) { }
             try { app.Options.SaveNormalPrompt = false; } catch (COMException) { }
             // Open(FileName, ConfirmConversions, ReadOnly, AddToRecentFiles, PasswordDocument, PasswordTemplate, Revert,
             //      WritePasswordDocument, WritePasswordTemplate, Format, Encoding, Visible)
+            ct.ThrowIfCancellationRequested();
             doc = app.Documents.Open(copia, false, true, false, Type.Missing, Type.Missing, Type.Missing, Type.Missing, Type.Missing,
                 Type.Missing, Type.Missing, false);
+            RegistrarWord((object)doc, antes);
+            ct.ThrowIfCancellationRequested();
             // ExportAsFixedFormat(OutputFileName, ExportFormat, OpenAfterExport, OptimizeFor, Range, From, To, Item, IncludeDocProps,
             //      KeepIRM, CreateBookmarks, DocStructureTags, BitmapMissingFonts, UseISO19005_1)
             doc.ExportAsFixedFormat(pdf, WdExportFormatPdf, false, WdExportOptimizeForPrint, WdExportAllDocument, 1, 1,
@@ -229,14 +283,18 @@ public sealed class ConversorPreferido(IConversorPdf principal, IConversorPdf re
     public ResultadoConversao Converter(string docx, string pastaTrabalho, CancellationToken ct)
     {
         Usado = null;
+        ct.ThrowIfCancellationRequested();
         ResultadoConversao? primeiro = null;
         if (Principal.Disponivel)
         {
+            ct.ThrowIfCancellationRequested();
             try { primeiro = Principal.Converter(docx, pastaTrabalho, ct); }
             catch (Exception e) when (e is not OperationCanceledException) { primeiro = new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: " + e.Message); }
+            ct.ThrowIfCancellationRequested();
             if (primeiro.Pdf is not null)
             {
                 var problema = ProblemaDoPdf(primeiro.Pdf);
+                ct.ThrowIfCancellationRequested();
                 if (problema is null || !Reserva.Disponivel) { Usado = Principal; return primeiro; }
                 // O Word gerou um PDF que não vale: o LibreOffice tenta; se ele também não der, fica o do Word (a emissão explica o porquê).
                 var alternativo = TentarReserva(docx, pastaTrabalho, ct);
@@ -255,8 +313,12 @@ public sealed class ConversorPreferido(IConversorPdf principal, IConversorPdf re
 
     ResultadoConversao TentarReserva(string docx, string pastaTrabalho, CancellationToken ct)
     {
-        try { return Reserva.Converter(docx, pastaTrabalho, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { return new ResultadoConversao(null, "CONVERSAO_FALHOU", "LibreOffice: " + e.Message); }
+        ct.ThrowIfCancellationRequested();
+        ResultadoConversao r;
+        try { r = Reserva.Converter(docx, pastaTrabalho, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { r = new ResultadoConversao(null, "CONVERSAO_FALHOU", "LibreOffice: " + e.Message); }
+        ct.ThrowIfCancellationRequested();
+        return r;
     }
 
     /// <summary>O mesmo critério da emissão: o PDF abre e usa a Verdana. Null se vale.</summary>

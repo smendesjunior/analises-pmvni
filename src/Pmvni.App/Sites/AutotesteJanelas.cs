@@ -35,7 +35,7 @@ internal static class AutotesteJanelas
         </script></body></html>
         """;
 
-    public static async Task<Dictionary<string, object?>> ConferirAsync()
+    public static async Task<Dictionary<string, object?>> ConferirAsync(PaginaSites sites)
     {
         var r = new Dictionary<string, object?> { ["ok"] = false };
         Window? origem = null;
@@ -45,10 +45,27 @@ internal static class AutotesteJanelas
             var web = new WebView2();
             origem.Content = web;
             try { origem.AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 320)); } catch (Exception) { }
-            origem.Activate();
+            App.MostrarJanela(origem);
             // O mesmo ambiente e o mesmo perfil dos sites (como no app de verdade).
             await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
             var core = web.CoreWebView2;
+            // Só exercitar "Sair" com o perfil descartável da validação, sem visitar os portais.
+            var dados = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+            if (Autoteste.Ativo && !string.IsNullOrWhiteSpace(dados) &&
+                Path.GetFullPath(dados).StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase) &&
+                !Directory.Exists(Path.Combine(dados, "segredos")))
+            {
+                var gestor = core.CookieManager;
+                var host = new Uri(Modulos.Endereco(Modulo.Gpi)).Host;
+                gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_saida", "1", host, "/"));
+                gestor.AddOrUpdateCookie(gestor.CreateCookie("teste_outro", "2", "outro.pmvni.invalid", "/"));
+                if (!(await gestor.GetCookiesAsync(null)).Any(c => c.Name == "teste_saida"))
+                    throw new InvalidOperationException("Não foi possível preparar a saída de teste.");
+                await sites.SairAsync(Modulo.Gpi);
+                var restantes = await gestor.GetCookiesAsync(null);
+                if (sites.TemNavegadores || restantes.Any(c => c.Name == "teste_saida") || !restantes.Any(c => c.Name == "teste_outro"))
+                    throw new InvalidOperationException("A saída sem site aberto não isolou o perfil ou deixou um navegador aberto.");
+            }
             var pedidos = 0;
             core.NewWindowRequested += (s, e) => { pedidos++; JanelaPopupSite.Atender(s, e, "Autoteste", ElementTheme.Default, null); };
             var resposta = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -62,6 +79,20 @@ internal static class AutotesteJanelas
             string S(string p) => raiz.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
             var opener = raiz.TryGetProperty("opener", out var o) && o.ValueKind == JsonValueKind.True;
             var titulo = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("document.title")) ?? "";
+            await core.ExecuteScriptAsync("document.body.innerHTML='<input>'; document.querySelector('input').value='rascunho'");
+            var ocupado = true;
+            using (var navegador = new NavegadorSite(web, () => ocupado, TimeSpan.FromMilliseconds(150)))
+            {
+                navegador.Exibir(false);
+                await Task.Delay(400);
+                if (core.IsSuspended) throw new InvalidOperationException("O site foi suspenso durante uma operação.");
+                ocupado = false;
+                for (var i = 0; i < 50 && !core.IsSuspended; i++) await Task.Delay(100);
+                if (!core.IsSuspended || !navegador.Indisponivel) throw new InvalidOperationException("O site oculto não entrou em suspensão.");
+                navegador.Exibir(true);
+                if (navegador.Indisponivel || core.IsSuspended || await core.ExecuteScriptAsync("document.querySelector('input').value") != "\"rascunho\"")
+                    throw new InvalidOperationException("O site não retomou o formulário preenchido.");
+            }
             r["pedidos_de_janela"] = pedidos;
             r["modelo_preenchido"] = S("nome") == Nome && S("paginas") == "3";
             r["texto_no_visualizador"] = S("nome");

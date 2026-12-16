@@ -42,8 +42,7 @@ public static class Processos
     static readonly Regex PastaAno = new(@"^[0-9]{4}$", RegexOptions.CultureInvariant);
     static readonly Regex NomeProcesso = new(@"^\s*(?:FINALIZADO\s*-\s*)?(?:PROCC?(?:\s*\.\s*|\s+|(?=\d)))?(?<num>[\p{L}\p{Nd}][\p{L}\p{Nd}._-]*)\s*[-_/]\s*(?<ano>[0-9]{4})\s*-\s*(?<req>\S.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     // Só algarismos ASCII: o \d aceitava "٠١" e o int.Parse do número lançava FormatException (fora do catch) e parava o detalhe.
-    static readonly Regex NomeDespacho = new(@"^DESPACHO\s+(?<n>[0-9]{1,3})\s+-\s+(?<data>[0-9]{4}-[0-9]{2}-[0-9]{2})$",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    static readonly Regex NomeDespacho = Etapas.ComData;
     static readonly string[] ExtensoesDespacho = { ".docx", ".doc", ".pdf" };
 
     static bool Ilegivel(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
@@ -149,7 +148,8 @@ public static class Processos
             var antes = Regex.Replace(livre[..par.Index], @"\b(?:processo|proc\.?)\s*(?:n[º°o]\.?\s*)?$", "", RegexOptions.IgnoreCase);
             var requerente = string.Join(" ", new[] { antes, livre[(par.Index + par.Length)..] }
                 .Select(p => p.Trim(' ', '-', '_', '(', ')')).Where(p => p.Length > 0));
-            return new Processo(pasta, nome, numeroLivre, int.TryParse(anoLivre, out var ano) ? ano : null, requerente) { Identificador = idLivre };
+            return new Processo(pasta, nome, numeroLivre, int.TryParse(anoLivre, out var ano) ? ano : null,
+                requerente.Length == 0 ? null : requerente) { Identificador = idLivre };
         }
         var id = m.Groups["num"].Value;
         if (id.StartsWith("PMVNI-ID-", StringComparison.Ordinal))
@@ -158,10 +158,11 @@ public static class Processos
             // 2026-11-28 (auditoria LIB-16): o arquivo preso ou ilegível não tira o processo da lista; fica o identificador do nome da pasta.
             try
             {
+                if (!File.Exists(arquivo)) arquivo = Path.Combine(pasta, CriacaoProcesso.ArquivoIdentificador.ToLowerInvariant());
                 if (File.Exists(arquivo) && !EhLink(arquivo))
                 {
                     var original = File.ReadAllText(arquivo);
-                    if (CriacaoProcesso.Componente(original) == id) id = original;
+                    if (CriacaoProcesso.ComponenteDaPasta(original) == id) id = original;
                 }
             }
             catch (Exception e) when (Ilegivel(e)) { }
@@ -187,31 +188,40 @@ public static class Processos
     /// "26") ou com dígitos do requerente; palavra com letras casa com o requerente ou o nome da pasta, sem acento e sem caixa. Assim
     /// "15004/2026", "15004-2026", "15.004/2026", "15004 2026", "2026", "fulano 2026" e "jose" (para JOSÉ) funcionam. O termo inteiro
     /// também vale contra o nome da pasta, para quem cola o nome dela.</summary>
-    public static bool Filtrar(Processo p, string termo)
+    public static bool Filtrar(Processo p, string termo) => CriarFiltro(termo)(p);
+
+    /// <summary>Prepara a pesquisa uma vez a cada edição do termo, mesmo quando há milhares de processos na lista.</summary>
+    public static Func<Processo, bool> CriarFiltro(string? termo)
     {
-        var t = Normalizar(PontoDeMilhar.Replace(termo ?? "", "")).Trim();
-        if (t.Length == 0) return true;
-        var pasta = Normalizar(p.NomePasta);
-        if (pasta.Contains(t, StringComparison.Ordinal) || p.Protocolo is { } protocolo && Normalizar(protocolo).Contains(t, StringComparison.Ordinal)) return true;
+        var t = TextoDeBusca(termo ?? "").Trim();
+        if (t.Length == 0) return static _ => true;
+        var palavras = Regex.Split(t, @"[^\p{L}\p{Nd}]+").Where(x => x.Length > 0).ToArray();
+        return p => Filtrar(p, t, palavras);
+    }
+
+    static string TextoDeBusca(string texto) =>
+        Normalizar(texto.Contains('.') ? PontoDeMilhar.Replace(texto, "") : texto);
+
+    static bool Filtrar(Processo p, string t, string[] palavras)
+    {
+        var pasta = TextoDeBusca(p.NomePasta);
+        if (pasta.Contains(t, StringComparison.Ordinal)) return true;
+        var protocolo = TextoDeBusca(p.Protocolo ?? p.Identificador ?? p.Ano?.ToString(CultureInfo.InvariantCulture) ?? "");
+        if (protocolo.Contains(t, StringComparison.Ordinal)) return true;
+        if (palavras.Length == 0) return false;
         var requerente = Normalizar(p.Requerente ?? (p.Numero is null ? p.NomePasta : ""));
         var numero = p.Numero?.ToString(CultureInfo.InvariantCulture);
-        var ano = p.Ano?.ToString(CultureInfo.InvariantCulture);
-        var palavras = Regex.Split(t, @"[^\p{L}\p{Nd}]+").Where(x => x.Length > 0).ToArray();
-        if (palavras.Length == 0) return false;
         foreach (var w in palavras)
         {
-            bool casa;
+            if (protocolo.Contains(w, StringComparison.Ordinal) || requerente.Contains(w, StringComparison.Ordinal)) continue;
             if (w.All(char.IsAsciiDigit))
             {
                 var semZeros = w.TrimStart('0');
                 if (semZeros.Length == 0) semZeros = "0";
-                casa = (numero is not null && (numero.Contains(semZeros, StringComparison.Ordinal) || numero == w))
-                    || (ano is not null && ano.Contains(w, StringComparison.Ordinal))
-                    || requerente.Contains(w, StringComparison.Ordinal)
-                    || (p.Numero is null && pasta.Contains(w, StringComparison.Ordinal));
+                if (numero is not null && numero.Contains(semZeros, StringComparison.Ordinal)) continue;
+                if (p.Numero is not null) return false;
             }
-            else casa = requerente.Contains(w, StringComparison.Ordinal) || pasta.Contains(w, StringComparison.Ordinal);
-            if (!casa) return false;
+            if (!pasta.Contains(w, StringComparison.Ordinal)) return false;
         }
         return true;
     }
@@ -224,25 +234,22 @@ public static class Processos
 
         try
         {
-            // Os relatórios ficam nas pastas DESPACHO NN - AAAA-MM-DD (regra do kit); os antigos, na raiz do processo, continuam valendo.
+            // Além de RELATÓRIO NN, manter os pacotes antigos da raiz e das pastas de despacho.
             var pastasDeRelatorio = new List<string> { p.Pasta };
             foreach (var d in Directory.EnumerateDirectories(p.Pasta))
+            {
+                ct.ThrowIfCancellationRequested();
                 if ((NomeDespacho.IsMatch(Path.GetFileName(d)) || Etapas.PastaDeRelatorio(d)) && !EhLink(d)) pastasDeRelatorio.Add(d);
+            }
             foreach (var pasta in pastasDeRelatorio)
-                foreach (var f in Directory.EnumerateFiles(pasta, "*.rpmvni").Concat(Directory.EnumerateFiles(pasta, "*.pmvrel")))  // .pmvrel: formato antigo
-                {
-                    ct.ThrowIfCancellationRequested();
-                    if (EhLink(f)) continue;
-                    relatorios.Add(new RelatorioEncontrado(f, TipoRelatorio.Pacote, File.GetLastWriteTimeUtc(f)));
-                }
+                LerRelatorios(pasta, TipoRelatorio.Pacote, "*.rpmvni", "*.pmvrel");
             var ia = controlesIa ?? Path.Combine(p.Pasta, ".pmvni-ai");
             if (Directory.Exists(ia) && !EhLink(ia))
                 foreach (var revisao in Directory.EnumerateDirectories(ia))
                 {
                     ct.ThrowIfCancellationRequested();
                     if (EhLink(revisao)) continue;
-                    foreach (var f in Directory.EnumerateFiles(revisao, "dados*.json").Concat(Directory.EnumerateFiles(revisao, "relatorio_dados*.json")))
-                        if (!EhLink(f)) relatorios.Add(new RelatorioEncontrado(f, TipoRelatorio.AnaliseIa, File.GetLastWriteTimeUtc(f)));
+                    LerRelatorios(revisao, TipoRelatorio.AnaliseIa, "dados*.json", "relatorio_dados*.json");
                 }
         }
         catch (Exception e) when (Ilegivel(e))
@@ -257,6 +264,24 @@ public static class Processos
             ArquivosAte3Niveis(p, "PROJETO", avisos, ct),
             ArquivosAte3Niveis(p, "DOCUMENTOS", avisos, ct),
             avisos);
+
+        // Uma etapa que saiu da rede durante a leitura não impede mostrar as outras.
+        void LerRelatorios(string pasta, TipoRelatorio tipo, string padrao, string alternativo)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(pasta, padrao).Concat(Directory.EnumerateFiles(pasta, alternativo)))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!EhLink(f)) relatorios.Add(new RelatorioEncontrado(f, tipo, File.GetLastWriteTimeUtc(f)));
+                }
+            }
+            catch (Exception e) when (Ilegivel(e))
+            {
+                avisos.Add($"Os relatórios de {Path.GetFileName(pasta)} não puderam ser lidos. {MensagensDeErro.Traduzir(e)}.");
+            }
+        }
     }
 
     static bool TemRelatorio(string pasta)
@@ -284,8 +309,12 @@ public static class Processos
                 try
                 {
                     foreach (var f in Directory.EnumerateFiles(pasta))
-                        if (ExtensoesDespacho.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase) && !EhLink(f))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (!Path.GetFileName(f).StartsWith("~$", StringComparison.Ordinal)
+                            && ExtensoesDespacho.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase) && !EhLink(f))
                             arquivos.Add(f);
+                    }
                 }
                 catch (Exception e) when (Ilegivel(e))
                 {
@@ -439,9 +468,17 @@ public static class Processos
             {
                 foreach (var f in Directory.EnumerateFiles(dir))
                 {
-                    if (incluir?.Invoke(f) == false || EhLink(f)) continue;
-                    var info = new FileInfo(f);
-                    lista.Add(new ArquivoEncontrado(f, Path.GetRelativePath(p.Pasta, f), info.Length, info.LastWriteTimeUtc));
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (incluir?.Invoke(f) == false || EhLink(f)) continue;
+                        var info = new FileInfo(f);
+                        lista.Add(new ArquivoEncontrado(f, Path.GetRelativePath(p.Pasta, f), info.Length, info.LastWriteTimeUtc));
+                    }
+                    catch (Exception e) when (Ilegivel(e))
+                    {
+                        avisos.Add($"O arquivo {f} não pôde ser lido: {e.Message}");
+                    }
                 }
                 if (nivel < profundidade)
                     foreach (var sub in Directory.EnumerateDirectories(dir))

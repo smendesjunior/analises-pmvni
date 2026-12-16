@@ -9,7 +9,21 @@ public static class AbrirExterno
         ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".png", ".jpg", ".jpeg", ".dwg", ".dxf", ".txt",
     };
 
-    public static bool Permitido(string caminho, out string? motivo)
+    // O verbo "print" tem uma lista própria. Permitir imprimir não libera o comando Abrir arquivo.
+    static readonly HashSet<string> ExtensoesImpressaoWindows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".doc", ".docx", ".rtf", ".odt", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".tif", ".tiff",
+    };
+
+    public static bool ExtensaoDeImpressaoWindows(string extensao) => ExtensoesImpressaoWindows.Contains(extensao);
+
+    public static bool Permitido(string caminho, out string? motivo) =>
+        Validar(caminho, paraImpressao: false, out motivo);
+
+    public static bool PermitidoParaImpressaoWindows(string caminho, out string? motivo) =>
+        Validar(caminho, paraImpressao: true, out motivo);
+
+    static bool Validar(string caminho, bool paraImpressao, out string? motivo)
     {
         motivo = null;
         if (string.IsNullOrWhiteSpace(caminho)) { motivo = "Nenhum arquivo informado."; return false; }
@@ -23,9 +37,10 @@ public static class AbrirExterno
         }
 
         var ext = Path.GetExtension(caminho);
-        if (!Extensoes.Contains(ext))
+        if (!(paraImpressao ? ExtensaoDeImpressaoWindows(ext) : Extensoes.Contains(ext)))
         {
-            motivo = $"Este tipo de arquivo não é aberto pelo editor ({(ext.Length == 0 ? "sem extensão" : ext)}). Use Mostrar no Explorador.";
+            var acao = paraImpressao ? "impresso pelo programa do Windows" : "aberto pelo editor";
+            motivo = $"Este tipo de arquivo não é {acao} ({(ext.Length == 0 ? "sem extensão" : ext)}). Use Mostrar no Explorador.";
             return false;
         }
 

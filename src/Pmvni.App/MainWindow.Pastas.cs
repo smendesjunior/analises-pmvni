@@ -63,14 +63,13 @@ public sealed partial class MainWindow
         processos.ListaProcessos.SelectionChanged += (_, _) =>
         {
             if (atualizandoListas) return;
-            if (processos.ListaProcessos.SelectedItem is LinhaProcesso l) _ = TentarAsync(() => EscolherProcessoAsync(l.Processo));
+            var processo = (processos.ListaProcessos.SelectedItem as LinhaProcesso)?.Processo;
+            _ = TentarAsync(() => EscolherProcessoAsync(processo));
         };
         processos.ListaDetalhe.SelectionChanged += (_, _) => AoEscolherEntrada();
         processos.ListaDetalhe.DoubleTapped += async (_, _) =>
         {
-            if (entradaEscolhida is null) return;
-            await ExecutarComandoAsync(entradaEscolhida.Tipo is TipoLinhaDetalhe.Relatorio or TipoLinhaDetalhe.Analise
-                ? ComandosApp.ProcessosAbrirRelatorio : ComandosApp.ProcessosAbrirArquivo);
+            await FazerNoArquivoEscolhidoAsync(AcaoArquivo.Abrir);
         };
         // Duplo clique, Enter ou menu de contexto num arquivo (nas colunas da Lista ou na grade de Miniaturas).
         processos.AcaoPedida += async acao => await FazerNoArquivoEscolhidoAsync(acao);
@@ -97,7 +96,8 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.ProcessosAbrirArquivo] = () => { AbrirNoPrograma(entradaEscolhida?.Caminho); return Task.CompletedTask; };
         manipuladores[ComandosApp.ProcessosAbrirPasta] = () =>
         {
-            if (processoEscolhido is { } p) AberturaExterna.MostrarNoExplorador(p.Pasta);
+            if (processoEscolhido is { } p && !AberturaExterna.AbrirPasta(p.Pasta))
+                MostrarMensagem(InfoBarSeverity.Warning, "A pasta não foi aberta", "Não foi possível iniciar o Explorador de Arquivos.");
             return Task.CompletedTask;
         };
         // A leitura corre em segundo plano e não prende a fila de comandos (Salvar, por exemplo, não espera uma pasta grande).
@@ -120,7 +120,7 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.DespachosAbrirPdf] = () => { AbrirNoPrograma(despachoEscolhido?.ArquivoPdf); return Task.CompletedTask; };
         manipuladores[ComandosApp.DespachosMostrar] = () =>
         {
-            if (despachoEscolhido is { } d) AberturaExterna.MostrarNoExplorador(d.CaminhoNoExplorador);
+            if (despachoEscolhido is { } d) MostrarArquivoNoExplorador(d.CaminhoNoExplorador);
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.DespachosIrAoProcesso] = IrAoProcessoDoDespachoAsync;
@@ -157,28 +157,28 @@ public sealed partial class MainWindow
         switch (acao)
         {
             case AcaoArquivo.Abrir:
-                await ExecutarComandoAsync(entrada.Tipo is TipoLinhaDetalhe.Relatorio or TipoLinhaDetalhe.Analise
-                    ? ComandosApp.ProcessosAbrirRelatorio : ComandosApp.ProcessosAbrirArquivo);
+                // A seleção pode ter mudado enquanto o comando aguardava sua vez.
+                await NaFilaAsync(() => ReferenceEquals(entradaEscolhida, entrada)
+                    ? ExecutarComandoAsync(Atalhos.AbrirEntrada(entrada.Tipo)) : Task.CompletedTask);
                 break;
             case AcaoArquivo.MostrarNoExplorador:
-                AberturaExterna.MostrarNoExplorador(caminho);
+                MostrarArquivoNoExplorador(caminho);
                 break;
             case AcaoArquivo.CopiarCaminho:
-                try { AreaTransferencia.Copiar(caminho); }
-                catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
-                {
-                    MostrarMensagem(InfoBarSeverity.Warning, "O caminho não foi copiado", Erro(e));
-                }
+                if (!AreaTransferencia.Copiar(caminho))
+                    MostrarMensagem(InfoBarSeverity.Warning, "O caminho não foi copiado", "Verifique a área de transferência e tente de novo.");
                 break;
         }
     }
 
-    /// <summary>"Abrir Ajustes" do aviso de pasta ausente: Ajustes › Pastas e fontes de dados, onde a pasta se escolhe.</summary>
-    Task AbrirAjustesAsync() => NaFilaAsync(() => TentarAsync(async () =>
+    void MostrarArquivoNoExplorador(string caminho)
     {
-        await MudarModuloAsync(Modulo.Ajustes);
-        PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Pastas);
-    }));
+        if (!AberturaExterna.MostrarNoExplorador(caminho))
+            MostrarMensagem(InfoBarSeverity.Warning, "O arquivo não foi mostrado", "Não foi possível iniciar o Explorador de Arquivos.");
+    }
+
+    /// <summary>"Abrir Ajustes" do aviso de pasta ausente: Ajustes › Pastas e fontes de dados, onde a pasta se escolhe.</summary>
+    Task AbrirAjustesAsync() => NaFilaAsync(() => TentarAsync(() => IrParaCategoriaAsync(CategoriasAjustes.Pastas)));
 
     // ---------- entrada e saída de um módulo ----------
 
@@ -219,13 +219,29 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A pasta de processos mudou nos Ajustes: o que estava lido não vale mais (e o processo escolhido, que era da outra pasta, sai).</summary>
-    internal void DefinirPastaProcessos(string? pasta)
+    internal bool DefinirPastaProcessos(string? pasta)
     {
+        var anterior = ajustes.PastaProcessos;
         ajustes.PastaProcessos = string.IsNullOrWhiteSpace(pasta) ? null : pasta;
-        SalvarAjustes();
+        if (!SalvarAjustes())
+        {
+            ajustes.PastaProcessos = anterior;
+            return false;
+        }
+        InvalidarPastaProcessos();
+        AtualizarPaginaDePastas();
+        AtualizarComandos();
+        return true;
+    }
+
+    void InvalidarPastaProcessos()
+    {
         CancelarLeituras();
+        InvalidarPastasDaPesquisaGeral();
         processosLidos = despachosLidos = false;
         pastaLida = null;
+        anoProcessos = null;
+        despachosDoProcesso = false;
         linhasProcessos = [];
         todosDespachos = [];
         processoEscolhido = null;
@@ -250,8 +266,6 @@ public sealed partial class MainWindow
         PaginaDeProcessos.TextoSemProcesso.Visibility = Visibility.Visible;
         PaginaDeProcessos.TextoContagem.Text = PaginaDeDespachos.TextoContagem.Text = "";
         PaginaDeProcessos.TextoListaVazia.Visibility = PaginaDeDespachos.TextoListaVazia.Visibility = Visibility.Collapsed;
-        AtualizarPaginaDePastas();
-        AtualizarComandos();
     }
 
     /// <summary>Ajustes › Pasta de processos › Escolher pasta…: o seletor de pastas do Windows (o roteiro troca por uma resposta fixa).</summary>
@@ -266,8 +280,7 @@ public sealed partial class MainWindow
     internal async Task<bool> TrocarPastaProcessosAsync(string? pasta)
     {
         if (!await SairDoNovoDespachoAsync()) return false;
-        DefinirPastaProcessos(pasta);
-        return true;
+        return DefinirPastaProcessos(pasta);
     }
 
     /// <summary>Mostra na página Ajustes a pasta de processos em uso (e se ela é a padrão) e avisa, sem travar a tela, se ela não existe.</summary>
@@ -313,22 +326,17 @@ public sealed partial class MainWindow
             pastaLida = raiz;
             pastaAusente = !r.Existe;
             MostrarAvisoDePasta(raiz);
-            if (processoEscolhido is { } escolhido && !linhasProcessos.Any(l => string.Equals(l.Processo.Pasta, escolhido.Pasta, StringComparison.OrdinalIgnoreCase)))
-            {
-                processoEscolhido = null;
-                detalheAtual = null;
-                entradaEscolhida = null;
-            }
             RenderizarProcessos();
             RenderizarDespachos();
-            if (processoEscolhido is null) RenderizarDetalhe();
             if (r.Avisos.Count > 0)
                 MostrarAvisoDeLeitura("Parte da pasta de processos não pôde ser lida", string.Join(Environment.NewLine, r.Avisos.Take(4)));
             if (moduloAtual == Modulo.Processos && processoEscolhido is { } p) tarefaDoDetalhe = CarregarDetalheAsync(p);
         }
         catch (OperationCanceledException) { /* trocou de módulo ou atualizou: a leitura nova assume */ }
-        catch (Exception e) when (!fechada)
+        catch (Exception e)
         {
+            if (ct.IsCancellationRequested || fechada) return;
+            PaginaDeProcessos.TextoContagem.Text = PaginaDeDespachos.TextoContagem.Text = "Falha ao atualizar.";
             MostrarAvisoDeLeitura("Não foi possível ler a pasta de processos", Erro(e));
         }
         finally
@@ -366,25 +374,34 @@ public sealed partial class MainWindow
         return new LeituraDePastas(true, linhas, despachos, avisos);
     }
 
-    internal async Task EscolherProcessoAsync(Processo? p)
+    internal Task EscolherProcessoAsync(Processo? p)
     {
+        if (p is null)
+        {
+            LimparEscolhaDeProcesso();
+            return Task.CompletedTask;
+        }
         processoEscolhido = p;
-        entradaEscolhida = null;
-        detalheAtual = null;
         tarefaDoDetalhe = CarregarDetalheAsync(p);
-        await tarefaDoDetalhe;
+        return tarefaDoDetalhe;
     }
 
-    async Task CarregarDetalheAsync(Processo? p)
+    void LimparEscolhaDeProcesso()
+    {
+        leituraDoDetalhe?.Cancel();
+        leituraDoDetalhe = null;
+        tarefaDoDetalhe = Task.CompletedTask;
+        processoEscolhido = null;
+        entradaEscolhida = null;
+        detalheAtual = null;
+        RenderizarDetalhe();
+    }
+
+    async Task CarregarDetalheAsync(Processo p)
     {
         leituraDoDetalhe?.Cancel();
         leituraDoDetalhe = null;
         var pagina = PaginaDeProcessos;
-        if (p is null)
-        {
-            RenderizarDetalhe();
-            return;
-        }
         entradaEscolhida = null;
         detalheAtual = null;
         pagina.TextoTituloDetalhe.Text = p.Requerente ?? p.NomePasta;
@@ -406,8 +423,9 @@ public sealed partial class MainWindow
                 MostrarAvisoDeLeitura("Parte do processo não pôde ser lida", string.Join(Environment.NewLine, d.Avisos.Take(4)));
         }
         catch (OperationCanceledException) { /* outro processo foi escolhido, ou trocou de módulo */ }
-        catch (Exception e) when (!fechada)
+        catch (Exception e)
         {
+            if (ct.IsCancellationRequested || fechada) return;
             pagina.TextoSemProcesso.Text = "O processo não pôde ser lido.";
             MostrarAvisoDeLeitura("Não foi possível ler o processo", Erro(e));
         }
@@ -417,6 +435,7 @@ public sealed partial class MainWindow
     void MostrarAvisoDeLeitura(string titulo, string mensagem)
     {
         var aviso = moduloAtual == Modulo.Despachos ? PaginaDeDespachos.AvisoMensagem : PaginaDeProcessos.AvisoMensagem;
+        aviso.ActionButton = null;
         aviso.Severity = InfoBarSeverity.Warning;
         aviso.Title = titulo;
         aviso.Message = mensagem;
@@ -442,12 +461,18 @@ public sealed partial class MainWindow
         var termo = TermoDe(Modulo.Processos);
         if (pagina.FiltroAcervo.Text != termo) pagina.FiltroAcervo.Text = termo;
         var mostradas = ListasPastas.FiltrarProcessos(linhasProcessos, termo, anoProcessos, ordemProcessos);
+        var selecionada = processoEscolhido is null ? null
+            : mostradas.FirstOrDefault(l => string.Equals(l.Processo.Pasta, processoEscolhido.Pasta, StringComparison.OrdinalIgnoreCase));
+        // Filtro, pasta removida ou atualização: nem os comandos nem uma leitura atrasada devem usar a seleção anterior.
+        if (processoEscolhido is not null && selecionada is null)
+            LimparEscolhaDeProcesso();
+        else if (selecionada is not null)
+            processoEscolhido = selecionada.Processo;
         atualizandoListas = true;
         try
         {
             pagina.ListaProcessos.ItemsSource = mostradas;
-            pagina.ListaProcessos.SelectedItem = processoEscolhido is null ? null
-                : mostradas.FirstOrDefault(l => string.Equals(l.Processo.Pasta, processoEscolhido.Pasta, StringComparison.OrdinalIgnoreCase));
+            pagina.ListaProcessos.SelectedItem = selecionada;
         }
         finally { atualizandoListas = false; }
         var filtrado = termo.Trim().Length > 0 || anoProcessos is not null;
@@ -495,8 +520,10 @@ public sealed partial class MainWindow
         if (fechada) return;
         var pagina = PaginaDeDespachos;
         IEnumerable<Despacho> fonte = todosDespachos;
-        if (despachosDoProcesso && processoEscolhido is { } p)
-            fonte = fonte.Where(d => d.Processo is { } dp && string.Equals(dp.Pasta, p.Pasta, StringComparison.OrdinalIgnoreCase));
+        if (despachosDoProcesso)
+            fonte = processoEscolhido is { } p
+                ? fonte.Where(d => d.Processo is { } dp && string.Equals(dp.Pasta, p.Pasta, StringComparison.OrdinalIgnoreCase))
+                : [];
         var grupos = ListasPastas.OrganizarDespachos(fonte, tipoDespachos, TermoDe(Modulo.Despachos), agrupamentoDespachos, despachosRecentesPrimeiro,
             linhasProcessos.Select(l => l.Processo).ToList());
         var itens = ListasPastas.Achatar(grupos);
@@ -509,7 +536,7 @@ public sealed partial class MainWindow
                 : itens.FirstOrDefault(i => i.Linha is { } l && string.Equals(l.Despacho.Pasta, despachoEscolhido.Despacho.Pasta, StringComparison.OrdinalIgnoreCase));
             // Correção 2026-11-16 (2): a lista fica oculta (Despachos só cria), então nada é escolhido sozinho; antes o primeiro
             // despacho (de outro processo) vinha escolhido e «Abrir» abria ele.
-            if (pagina.ListaDespachos.SelectedItem is null) despachoEscolhido = null;
+            despachoEscolhido = (pagina.ListaDespachos.SelectedItem as ItemDespacho)?.Linha;
         }
         finally { atualizandoListas = false; }
         AtualizarDespachoSemPdf();
@@ -678,14 +705,7 @@ public sealed partial class MainWindow
     async Task IrAoProcessoDoDespachoAsync()
     {
         if (despachoEscolhido?.Despacho.Processo is not { } p) return;
-        // O processo tem de estar à vista na lista: sem filtro de ano nem de termo.
-        anoProcessos = null;
-        termosPesquisa[Modulo.Processos] = "";
-        processoEscolhido = p;
-        entradaEscolhida = null;
-        detalheAtual = null;
-        SincronizarPastas();
-        await MudarModuloAsync(Modulo.Processos); // a leitura do detalhe segue em segundo plano
+        await IrAoProcessoPelaPesquisaAsync(p);
     }
 
     Task DefinirFiltroDeDespachos(FiltroTipoDespacho tipo)

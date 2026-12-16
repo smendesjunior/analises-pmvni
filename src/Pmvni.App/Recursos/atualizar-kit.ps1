@@ -1,4 +1,4 @@
-﻿param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$Modulo, [string]$Eventos, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
+param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$Modulo, [string]$Eventos, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
 $ErrorActionPreference = 'Stop'
 # -Automatico (30/11/2026): a verificação que o Editor faz sozinho ao abrir, sem janela. Não faz perguntas e nunca publica o espelho
 # do kit mestre no servidor (a publicação continua manual ou pela tarefa do espelho).
@@ -15,24 +15,21 @@ function Test-CaminhoComPrazo([string]$caminho, [int]$segundos = 15) {
     try { return [bool]($ps.EndInvoke($espera) | Select-Object -First 1) } finally { $ps.Dispose() }
 }
 
-$instalador = Join-Path $KitLocal 'INSTALAR_KIT_PMVNI.cmd'
+$instalador = Join-Path $KitLocal '00 - INDICE DO KIT\instalador.ps1'
 # Fora do PC do kit mestre, vale o instalador publicado na fonte (ele conhece a versao nova); sem a fonte, nada e feito.
 $cfgPath = Join-Path $PastaPmvni 'instalacao.json'
 if (!(Test-Path -LiteralPath $cfgPath -PathType Leaf) -and $Automatico) { $extras += @('--kit-local', $KitLocal) }
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
     if ($cfg.modo_kit -notin @('local', 'espelho') -and $cfg.fonte) {
-        $publicado = Join-Path $cfg.fonte 'INSTALAR_KIT_PMVNI.cmd'
+        $publicado = Join-Path $cfg.fonte '00 - INDICE DO KIT\instalador.ps1'
         if (-not (Test-CaminhoComPrazo $publicado)) { exit $COD.SEM_FONTE }
         $instalador = $publicado
     }
 }
 if (-not (Test-CaminhoComPrazo $instalador)) { exit $COD.SEM_FONTE }
-# 2026-12-06: -Eventos (o andamento para o cartão do Editor) e -Modulo (modelos, poppler ou pdf) só valem com o instalador que os conhece;
-# o instalador antigo ainda publicado na fonte recebe a chamada de antes (sem eventos; o módulo avulso vira a atualização completa).
-$novo = [bool](Select-String -LiteralPath $instalador -SimpleMatch "'eventos'" -Quiet -ErrorAction SilentlyContinue)
-$evt = if ($Eventos -and $novo) { @('--eventos', $Eventos) } else { @() }
-if ($Modulo -and $novo) {
+$evt = if ($Eventos) { @('--eventos', $Eventos) } else { @() }
+if ($Modulo) {
     & $instalador $Modulo --sem-pausa --pasta-local $PastaPmvni @evt
     exit $LASTEXITCODE
 }

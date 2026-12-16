@@ -60,7 +60,7 @@ public static class EmissaoDespacho
             : PreenchimentoDocx.ComProfissional(modelo, Pmvni.Composicao.Profissional.Atual);
 
         var docx = PreenchimentoDocx.Preencher(modelo, d);
-        var erros = ValidacaoDespacho.Comparar(modelo, docx, d.TamanhosDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, docx, d)).ToList();
+        var erros = ValidacaoDespacho.Comparar(modelo, docx, d.TamanhosDoEditor, d.FontesDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, docx, d)).ToList();
         if (erros.Count > 0) return Erro(erros.ToArray());
 
         var caminho = Path.Combine(pastaTrabalho, "despacho.docx");
@@ -72,7 +72,7 @@ public static class EmissaoDespacho
             relido = File.ReadAllBytes(caminho);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Erro(Trabalho(e)); }
-        erros = ValidacaoDespacho.Comparar(modelo, relido, d.TamanhosDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, relido, d)).ToList();
+        erros = ValidacaoDespacho.Comparar(modelo, relido, d.TamanhosDoEditor, d.FontesDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, relido, d)).ToList();
         if (erros.Count > 0 || !relido.AsSpan().SequenceEqual(docx)) return Erro(erros.Count > 0 ? erros.ToArray() : new[] { DocxMudou });
 
         return Converter(pastaTrabalho, caminho, docx, conv, assinador, ct);
@@ -87,8 +87,24 @@ public static class EmissaoDespacho
     static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct)
     {
         var sha = RegistroModelos.Sha(docx);
+        var fontePdf = caminhoDocx;
+        var shaFontePdf = sha;
         ResultadoConversao r;
-        try { r = conv.Disponivel ? conv.Converter(caminhoDocx, pastaTrabalho, ct) : new ResultadoConversao(null, "SEM_LIBREOFFICE", null); }
+        try
+        {
+            var disponivel = conv.Disponivel;
+            if (disponivel && assinador?.TitularVisivel is { } titular)
+            {
+                var paraPdf = PreenchimentoDocx.SemNomeRedundanteNaAssinatura(docx, titular);
+                if (!ReferenceEquals(paraPdf, docx))
+                {
+                    fontePdf = Path.Combine(pastaTrabalho, "despacho-para-assinatura.docx");
+                    File.WriteAllBytes(ArquivoGerado.Caminho(fontePdf), paraPdf);
+                    shaFontePdf = RegistroModelos.Sha(paraPdf);
+                }
+            }
+            r = disponivel ? conv.Converter(fontePdf, pastaTrabalho, ct) : new ResultadoConversao(null, "SEM_LIBREOFFICE", null);
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Falha do conversor (arquivo preso, disco cheio, processo que não abre): sem PDF, com o motivo; nunca uma exceção crua.
@@ -96,7 +112,11 @@ public static class EmissaoDespacho
         }
         ct.ThrowIfCancellationRequested();
         bool mudou;
-        try { mudou = !File.Exists(caminhoDocx) || RegistroModelos.Sha(File.ReadAllBytes(caminhoDocx)) != sha; }
+        try
+        {
+            mudou = !File.Exists(caminhoDocx) || RegistroModelos.Sha(File.ReadAllBytes(caminhoDocx)) != sha ||
+                (fontePdf != caminhoDocx && (!File.Exists(fontePdf) || RegistroModelos.Sha(File.ReadAllBytes(fontePdf)) != shaFontePdf));
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { mudou = true; }
         if (mudou) return new Preparacao(pastaTrabalho, docx, null, null, Array.Empty<string>(), null, null, new[] { DocxMudou });
 
@@ -106,7 +126,7 @@ public static class EmissaoDespacho
         if (r.Pdf is null)
             return r.Motivo == "SEM_LIBREOFFICE" || r.Motivo is null
                 ? SemPdf("SEM_LIBREOFFICE", "Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. "
-                                            + "Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e gere o despacho de novo.")
+                                            + "Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.exe) e gere o despacho de novo.")
                 : SemPdf(r.Motivo, Falhou(r.Motivo == "TEMPO_ESGOTADO" ? "tempo esgotado" : r.Detalhe ?? "sem detalhe"));
 
         InfoPdf info;
@@ -135,7 +155,7 @@ public static class EmissaoDespacho
     }
 
     static string Falhou(string detalhe) =>
-        "Não foi possível gerar o PDF (" + detalhe + "). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.";
+        "Não foi possível gerar o PDF (" + detalhe + "). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.";
 
     static void ExigirPaginas(int paginas, IReadOnlyList<int>? conferidas)
     {
@@ -293,26 +313,38 @@ public static class EmissaoDespacho
         ExigirPaginas(p.Paginas ?? 0, paginasConferidas);
         var atual = File.ReadAllBytes(docxGravado);
         if (!ConfereComRecibo(recibo, docxGravado, atual)) throw new InvalidOperationException(DocxNaoConfere);
-        if (RegistroModelos.Sha(atual) != RegistroModelos.Sha(p.Docx)) throw new InvalidOperationException(DocxMudou);
+        var shaPreparado = RegistroModelos.Sha(p.Docx);
+        if (RegistroModelos.Sha(atual) != shaPreparado) throw new InvalidOperationException(DocxMudou);
 
         var pasta = Path.GetDirectoryName(Path.GetFullPath(docxGravado))!;
         var caminhoPdf = Path.Combine(pasta, Path.GetFileNameWithoutExtension(docxGravado).ToUpperInvariant() + ".PDF");
         var caminhoRecibo = ReciboDespacho.CaminhoDe(Path.GetFullPath(docxGravado));
         var criados = new List<string>();
-        try { Mover(pasta, p.Pdf, caminhoPdf, criados); }
-        catch (NomeOcupadoException) { throw new IOException("Já existe um PDF com o nome do despacho: " + Path.GetFileName(caminhoPdf)); }
-
-        var tmp = Path.Combine(pasta, Path.GetFileName(caminhoRecibo) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+        var tmp = ArquivoGerado.Caminho(Path.Combine(pasta, Path.GetFileName(caminhoRecibo) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
+        var criouTmp = false;
         try
         {
-            // Dentro do try: uma falha ao montar o recibo (relógio, fontes) também tira o PDF movido agora.
+            // Mover pode falhar depois de registrar o PDF, ao retirar o atributo oculto.
+            try { Mover(pasta, p.Pdf, caminhoPdf, criados); }
+            catch (NomeOcupadoException) { throw new IOException("Já existe um PDF com o nome do despacho: " + Path.GetFileName(caminhoPdf)); }
+
             recibo["pdf"] = ReciboDespacho.Pdf(caminhoPdf, p.Pdf, p.Paginas!.Value, p.Fontes, motorPdf, p.Assinatura);
             recibo["sem_pdf_motivo"] = null;
             recibo["paginas_conferidas"] = ReciboDespacho.Conferidas(paginasConferidas, u);
-            File.WriteAllBytes(ArquivoGerado.Caminho(tmp), ReciboDespacho.Escrever(recibo));
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                criouTmp = true;
+                fs.Write(ReciboDespacho.Escrever(recibo));
+                fs.Flush(true);
+            }
             File.SetAttributes(tmp, File.GetAttributes(tmp) | FileAttributes.Hidden);
             antesDaTroca?.Invoke(caminhoRecibo);
+            // Confira novamente e mantenha o DOCX aberto somente para leitura até a troca do recibo.
+            using var docx = File.OpenRead(docxGravado);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(docx)) != shaPreparado)
+                throw new InvalidOperationException(DocxMudou);
             File.Move(tmp, ArquivoGerado.Caminho(caminhoRecibo), overwrite: true);
+            criouTmp = false;
         }
         catch
         {
@@ -322,7 +354,7 @@ public static class EmissaoDespacho
         }
         finally
         {
-            if (File.Exists(tmp)) ApagarSeguro(tmp);
+            if (criouTmp) ApagarSeguro(tmp);
         }
         try { File.SetAttributes(caminhoRecibo, File.GetAttributes(caminhoRecibo) & ~FileAttributes.Hidden); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* o recibo já foi trocado; o atributo é só cosmético */ }

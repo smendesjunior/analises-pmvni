@@ -21,6 +21,8 @@ public sealed partial class MainWindow
     bool definindoPesquisa;
     int pesquisaTotal, pesquisaAtual;
     string? pesquisaRef;
+    string termoDaContagem = "";
+    bool pesquisandoNasFolhas;
     /// <summary>A pesquisa do módulo à vista vale (folhas com relatório aberto, listas, planilha, leis). A caixa em si fica sempre habilitada:
     /// a pesquisa geral (<see cref="IniciarPesquisaGeral"/>) vale em todo módulo.</summary>
     bool pesquisaDoModuloHabilitada;
@@ -50,7 +52,9 @@ public sealed partial class MainWindow
             // A tabela espera a digitação assentar (auditoria APP-14, 2026-11-28).
             if (moduloAtual == Modulo.Acompanhamento) { DigitarNaBuscaDoAcompanhamento(CaixaPesquisa.Text); return; }
             // Vazio limpa na hora; o resto espera a digitação assentar (cada letra não refaz a busca no relatório inteiro).
-            if (CaixaPesquisa.Text.Length == 0) _ = TentarAsync(() => PesquisarAsync("", 0));
+            var termo = CaixaPesquisa.Text;
+            if (termo.Length == 0 || (NaTelaDasFolhas && string.IsNullOrWhiteSpace(termo)))
+                _ = TentarAsync(() => PesquisarAsync(termo, 0));
             else esperaPesquisa.Start();
         };
         CaixaPesquisa.KeyDown += AoTeclarNaPesquisa;
@@ -83,7 +87,7 @@ public sealed partial class MainWindow
             e.Handled = true;
             esperaPesquisa.Stop();
             if (CaixaPesquisa.Text.Length > 0) CaixaPesquisa.Text = ""; // o TextChanged limpa o realce
-            if (sessao?.Atual is not null && moduloAtual == Modulo.Relatorios) R.Navegador.Focus(FocusState.Programmatic);
+            if (NaTelaDasFolhas && sessao?.Atual is not null) R.Navegador.Focus(FocusState.Programmatic);
         }
     }
 
@@ -101,7 +105,9 @@ public sealed partial class MainWindow
         // 2026-11-28 (auditoria APP-25): o módulo é o da hora do pedido. Antes era lido quando a fila chegava a ele, e um pedido feito em
         // Relatórios podia rodar já em outro módulo (o termo ia para a busca de lá). Mudou de módulo enquanto esperava: descarta.
         var modulo = moduloAtual;
-        return NaFilaAsync(() => moduloAtual == modulo ? PesquisarNoModuloAsync(termo, passo, manter) : Task.CompletedTask);
+        return NaFilaAsync(() => !fechada && moduloAtual == modulo && CaixaPesquisa.Text == termo
+            && (modulo != Modulo.Relatorios || NaTelaDasFolhas)
+            ? PesquisarNoModuloAsync(termo, passo, manter) : Task.CompletedTask);
     }
 
     async Task PesquisarNoModuloAsync(string termo, int passo, int? manter)
@@ -111,14 +117,18 @@ public sealed partial class MainWindow
         if (moduloAtual == Modulo.Acompanhamento) { Ac.CaixaBusca.Text = termo; return; }
         // Legislação: "Nesta lei" (PDFFindController do leitor) ou "Em todas as leis" (índice do app), pelo menu "Pesquisar em".
         if (moduloAtual == Modulo.Legislacao) { await PesquisarNaLegislacaoAsync(termo, passo); return; }
-        if (documento is null || sessao?.Atual is null || moduloAtual != Modulo.Relatorios)
+        if (!NaTelaDasFolhas) return;
+        if (documento is null || sessao?.Atual is null)
         {
             MostrarResultadoDaPesquisa(0, 0, null, termo);
             return;
         }
+        var relatorio = sessao.Atual;
         var d = manter is { } m
             ? await documento.ChamarAsync("pesquisar", new { termo, passo, atual = m }, LimiteTela)
             : await documento.ChamarAsync("pesquisar", new { termo, passo }, LimiteTela);
+        // A busca no WebView pode terminar depois da troca de tela, relatório ou termo.
+        if (fechada || !NaTelaDasFolhas || !ReferenceEquals(relatorio, sessao?.Atual) || CaixaPesquisa.Text != termo) return;
         var total = d.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetInt32() : 0;
         var atual = d.TryGetProperty("atual", out var a) && a.ValueKind == JsonValueKind.Number ? a.GetInt32() : 0;
         var @ref = d.TryGetProperty("ref", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
@@ -128,16 +138,17 @@ public sealed partial class MainWindow
     void MostrarResultadoDaPesquisa(int total, int atual, string? @ref, string termo)
     {
         if (fechada) return;
+        termoDaContagem = termo;
         pesquisaTotal = total;
         pesquisaAtual = atual;
         pesquisaRef = @ref;
-        TextoPesquisa.Text = termo.Length == 0 ? "" : total == 0 ? "Nenhum resultado" : $"{atual.ToString(CultureInfo.InvariantCulture)} de {total.ToString(CultureInfo.InvariantCulture)}";
+        TextoPesquisa.Text = string.IsNullOrWhiteSpace(termo) ? "" : total == 0 ? "Nenhum resultado" : $"{atual.ToString(CultureInfo.InvariantCulture)} de {total.ToString(CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>Depois de recompor, as folhas são outras: refaz o realce com o termo da caixa (a ocorrência atual não muda e a tela não rola).</summary>
     void ReaplicarPesquisa()
     {
-        if (moduloAtual != Modulo.Relatorios || CaixaPesquisa.Text.Length == 0 || sessao?.Atual is null) return;
+        if (!NaTelaDasFolhas || string.IsNullOrWhiteSpace(CaixaPesquisa.Text) || sessao?.Atual is null) return;
         var atual = pesquisaAtual;
         _ = TentarAsync(() => PesquisarAsync(CaixaPesquisa.Text, 0, atual > 0 ? atual : null));
     }
@@ -145,12 +156,13 @@ public sealed partial class MainWindow
     /// <summary>Relatório fechado: a caixa e o resultado voltam a vazio.</summary>
     void LimparPesquisa()
     {
-        esperaPesquisa?.Stop();
         termosPesquisa[Modulo.Relatorios] = "";
+        termoDaContagem = "";
         pesquisaTotal = pesquisaAtual = 0;
         pesquisaRef = null;
-        // Com Processos, Despachos ou o Acompanhamento à vista, a caixa é do filtro deles: não se mexe nela.
-        if (moduloAtual is Modulo.Processos or Modulo.Despachos or Modulo.Acompanhamento) return;
+        // A caixa e o temporizador podem já pertencer à busca de outra tela.
+        if (!NaTelaDasFolhas) return;
+        esperaPesquisa?.Stop();
         definindoPesquisa = true;
         try { CaixaPesquisa.Text = ""; }
         finally { definindoPesquisa = false; }
@@ -163,6 +175,22 @@ public sealed partial class MainWindow
         // aberta ou todas as leis; Ajustes: nada.
         var habilitada = moduloAtual switch { Modulo.Relatorios => temRelatorio, _ => TemPesquisaPropria(moduloAtual) };
         pesquisaDoModuloHabilitada = habilitada;
+        if (pesquisandoNasFolhas != NaTelaDasFolhas)
+        {
+            pesquisandoNasFolhas = NaTelaDasFolhas;
+            if (moduloAtual == Modulo.Relatorios)
+            {
+                // Uma pesquisa interrompida pela navegação não pode herdar a contagem do termo anterior.
+                esperaPesquisa?.Stop();
+                TextoPesquisa.Text = "";
+                if (pesquisandoNasFolhas && sessao?.Atual != null)
+                {
+                    if (CaixaPesquisa.Text == termoDaContagem)
+                        MostrarResultadoDaPesquisa(pesquisaTotal, pesquisaAtual, pesquisaRef, termoDaContagem);
+                    else esperaPesquisa?.Start();
+                }
+            }
+        }
         // Pesquisa geral (2026-11-17): a caixa fica sempre à vista e habilitada (ajustes, funções, arquivos e leis valem em todo módulo).
         CaixaPesquisa.IsEnabled = true;
         var comPesquisa = TemPesquisaPropria(moduloAtual);
@@ -204,9 +232,8 @@ public sealed partial class MainWindow
     void TrocarPesquisaDeModulo(Modulo anterior, Modulo novo)
     {
         if (anterior != novo) termosPesquisa[anterior] = TemPesquisaPropria(anterior) ? CaixaPesquisa.Text : "";
-        // O texto de espera é sempre o da pesquisa geral; o alvo do módulo fica guardado (dica e roteiro).
+        // AjustarPesquisa adapta o texto de espera à largura. A dica continua específica do módulo.
         dicaDoModulo = DicaDaPesquisaDe(novo);
-        CaixaPesquisa.PlaceholderText = PesquisaGeral.Placeholder;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaixaPesquisa, PesquisaGeral.NomeAcessivel);
         AplicarDicaDaPesquisa(null, novo); // o motivo (Relatórios sem relatório) vem de AtualizarPesquisaHabilitada
         esperaPesquisa?.Stop();
@@ -214,8 +241,7 @@ public sealed partial class MainWindow
         definindoPesquisa = true;
         try { CaixaPesquisa.Text = TemPesquisaPropria(novo) ? TermoDe(novo) : ""; }
         finally { definindoPesquisa = false; }
-        if (novo == Modulo.Relatorios) MostrarResultadoDaPesquisa(pesquisaTotal, pesquisaAtual, pesquisaRef, TermoDe(Modulo.Relatorios));
-        else TextoPesquisa.Text = "";
+        if (anterior != novo || novo != Modulo.Relatorios) TextoPesquisa.Text = "";
     }
 
     /// <summary>A dica da caixa no módulo: na Legislação ela segue "Pesquisar em" ("Pesquisar nesta lei" / "Pesquisar em todas as leis").</summary>
