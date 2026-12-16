@@ -1034,6 +1034,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // 2026-12-11: o CAD usa a faixa do app como os outros módulos (a página dele não tem mais barra própria).
         var faixaPropria = moduloAtual == Modulo.Despachos && novo != null && N.DocumentoEditavel.Visibility == Visibility.Visible;
         Faixa.Visibility = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
+        // A barra do despacho já ocupa a base da janela, sem o recuo da moldura das outras páginas.
+        AreaPaginas.Margin = new Thickness(0, 0, 0, faixaPropria ? 0 : 6);
     }
 
     void MontarModulo(Modulo m, Action? selecionarAjuste = null)

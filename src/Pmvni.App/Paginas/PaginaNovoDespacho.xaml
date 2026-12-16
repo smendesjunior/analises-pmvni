@@ -149,11 +149,17 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação">
+          <!-- No WinUI 3 a ponte de composição pinta um fundo próprio sob o HTML (microsoft-ui-xaml#6527).
+               A chave é local ao WebView2 do despacho. O alto contraste usa a chave _HC do sistema. -->
+          <WebView2.Resources>
+            <SolidColorBrush x:Key="BrushForThemeBackgroundColor" Color="#00000000"/>
+          </WebView2.Resources>
+        </WebView2>
       </Grid>
 
-      <Grid x:Name="BarraRodape" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
-            Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+      <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+            Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
             Visibility="Collapsed" SizeChanged="AcomodarBarra">
         <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
           <Button Tag="zoomMenos" Click="AcaoBarra" Width="32" Height="32" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"

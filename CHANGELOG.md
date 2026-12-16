@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.6
+
+- O Mica da janela aparece também nas margens da folha dos despachos. A barra de status ficou mais baixa, sem o espaço extra abaixo do zoom.
+
 ## 7.2.5
 
 - **Enter** abre um parágrafo na mesma exigência, sem repetir o número ou a bolinha. Use **Nova exigência** para iniciar outro item.

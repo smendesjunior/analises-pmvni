@@ -69,9 +69,18 @@ internal static class AutotesteGrupoDespacho
         if (pagina.ControleZoom.Value != 52)
             throw new InvalidOperationException("A barra não acompanhou o zoom da folha do despacho.");
 
-        // Compare o vão ao lado da folha com o papel na mesma linha do PNG do WebView2.
+        pagina.UpdateLayout();
+        var barra = pagina.BarraRodape;
+        if (barra.ActualHeight == 0 || (barra.ActualWidth >= 960 && barra.ActualHeight > 34))
+            throw new InvalidOperationException($"Altura inesperada da barra do despacho: {barra.ActualHeight}.");
+
+        // O PNG do Chromium não inclui o fundo que o WinUI coloca atrás do navegador.
+        // Verifique a camada nativa e a imagem do documento separadamente.
         if (await web.ExecuteScriptAsync("matchMedia('(forced-colors: active)').matches") == "false")
         {
+            if (!web.Resources.TryGetValue("BrushForThemeBackgroundColor", out var fundo) ||
+                fundo is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: 0 })
+                throw new InvalidOperationException("A superfície nativa do despacho está cobrindo o Mica.");
             await Task.Delay(250);
             using var imagem = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await core.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, imagem);
