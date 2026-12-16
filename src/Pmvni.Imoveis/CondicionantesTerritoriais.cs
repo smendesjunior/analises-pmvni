@@ -128,9 +128,15 @@ internal static partial class CondicionantesTerritoriais
         {
             if (b[camada] is not { } c) continue;
             foreach (var f in c.Perto(lote.EnvelopeInternal))
-                if (f.Atributo(campo) is { } nome && Preservacao().IsMatch(DeteccaoPesquisa.Chave(nome)) &&
-                    f.Geometria!.Relate(lote, "T********"))
-                    marcas.Add(nome.Trim());
+                if (f.Atributo(campo) is { } nome && Preservacao().IsMatch(DeteccaoPesquisa.Chave(nome)))
+                {
+                    try
+                    {
+                        if (f.Geometria!.Relate(lote, "T********"))
+                            marcas.Add(nome.Trim());
+                    }
+                    catch (TopologyException) { }
+                }
         }
         return marcas.Count == 0 ? null : string.Join(" / ", marcas);
     }

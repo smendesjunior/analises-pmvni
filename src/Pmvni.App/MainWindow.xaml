@@ -327,6 +327,7 @@
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Style="{StaticResource AccentButtonStyle}" Content="Abrir e-mail" HorizontalAlignment="Center" Visibility="Collapsed" Click="ReabrirCorreio"
                   local:Dicas.Descricao="Tenta abrir novamente o Thunderbird dentro do Editor."/>
         </StackPanel>
+        <Border x:Name="PreviaCorreio" CornerRadius="8" Visibility="Collapsed" IsHitTestVisible="False"/>
       </Grid>
       </Grid>
       <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>

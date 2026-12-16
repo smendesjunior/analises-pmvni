@@ -1,9 +1,13 @@
 using Pmvni.Revisao;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 
 namespace Pmvni.App;
@@ -55,6 +59,7 @@ public sealed partial class MainWindow
         if (!ativo)
         {
             if (contextoDaBuscaAberta != null) FecharBuscaDoCorreio();
+            LimparPreviaCorreio();
             if (janelaCorreio != 0) CorreioWin.ShowWindow(janelaCorreio, 0);
             exibindoCorreio = false;
             // 2026-12-04 (usuário: a tela do e-mail apareceu por cima de Relatórios): o Thunderbird pode se mostrar de novo sozinho
@@ -643,11 +648,16 @@ public sealed partial class MainWindow
         ajustandoGeometriaCorreio = true;
         try
         {
-            // A janela embutida é uma janela do Windows por cima do Editor: com a lista da pesquisa geral ou um diálogo aberto, ela fica
-            // escondida (o relógio volta aqui a cada tique e só a reexibe quando nada mais a encobre).
-            if (!interfaceCorreioPronta || CorreioEncoberto || (PreferenciasCorreio && aguardandoPreferencias))
+            // A janela embutida é uma janela do Windows por cima do Editor: com a lista da pesquisa geral,
+            // um diálogo ou um popup interno aberto sobre ela, fica escondida atrás da prévia estática.
+            if (!interfaceCorreioPronta || (PreferenciasCorreio && aguardandoPreferencias))
             {
                 OcultarPainelCorreio();
+                return;
+            }
+            if (CorreioEncoberto)
+            {
+                OcultarPainelCorreio(preservarPrevia: true);
                 return;
             }
             var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -665,6 +675,7 @@ public sealed partial class MainWindow
             // opaco sobre os módulos. Mantenha a janela inteira depois do trilho, com a direita fixa.
             double fimTrilho = TrilhoModulos.Visibility == Visibility.Visible
                 ? TrilhoModulos.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(TrilhoModulos.ActualWidth, 0)).X : 0;
+            recuoEsquerdoPreviaCorreio = Math.Max(0, fimTrilho - canto.X);
             int x = Math.Clamp(Px(Math.Max(canto.X, fimTrilho)), 0, areaEditor.Right);
             int y = Math.Clamp(Px(canto.Y), 0, areaEditor.Bottom);
             int largura = Math.Min(Px(canto.X + area.ActualWidth), areaEditor.Right) - x;
@@ -713,11 +724,18 @@ public sealed partial class MainWindow
             }
             if (!exibindoCorreio || !visivel)
             {
-                // SWP_SHOWWINDOW, sem mover, redimensionar, ativar ou alterar a ordem das janelas.
-                if (!visivel && !CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x457)) return;
+                // SWP_SHOWWINDOW, sem mover, redimensionar ou ativar. Se já há um popup flutuante
+                // do Editor aberto, nasce abaixo dele para nunca cobrir menus ou balões.
+                if (!visivel)
+                {
+                    var popupAbaixo = CorreioWin.PopupMaisBaixoAcimaDoCorreio(editor, janelaCorreio, Environment.ProcessId, out _);
+                    uint flagsExibir = popupAbaixo != 0 ? 0x453u : 0x457u;
+                    if (!CorreioWin.SetWindowPos(janelaCorreio, popupAbaixo, 0, 0, 0, 0, flagsExibir)) return;
+                }
                 exibindoCorreio = sessaoDoCorreioJaExibida = true;
                 tempoDoCorreioEsgotado = false;
-                // Ao abrir a pesquisa geral o painel nativo se oculta e revela esta camada.
+                LimparPreviaCorreio();
+                // Ao abrir a pesquisa geral o painel nativo se oculta e revela a prévia nesta camada.
                 EstadoDoCorreio.Text = "";
                 if (destinoCorreioPendente is int indice)
                 {
@@ -725,32 +743,131 @@ public sealed partial class MainWindow
                     SelecionarDestinoCorreio(indice);
                 }
             }
+            GarantirOrdemDoCorreio();
         }
         finally { ajustandoGeometriaCorreio = false; }
     }
 
-    void OcultarPainelCorreio()
+    double recuoEsquerdoPreviaCorreio;
+
+    void OcultarPainelCorreio(bool preservarPrevia = false)
     {
+        if (preservarPrevia && UsandoCorreio && janelaCorreio != 0 && CorreioWin.IsWindowVisible(janelaCorreio))
+            CapturarPreviaCorreio();
+        else if (!preservarPrevia)
+            LimparPreviaCorreio();
         // Também quando o Thunderbird se mostrou sozinho (fim do arranque, aviso de mensagem) com o Editor achando-o escondido.
         if (janelaCorreio != 0 && (exibindoCorreio || CorreioWin.IsWindowVisible(janelaCorreio))) CorreioWin.ShowWindow(janelaCorreio, 0);
         exibindoCorreio = false;
     }
 
+    void CapturarPreviaCorreio()
+    {
+        var alvo = PreferenciasCorreio ? PaginaDeAjustes.PreviaPreferenciasCorreio : PreviaCorreio;
+        if (alvo.Visibility == Visibility.Visible) return;
+        if (!CorreioWin.CapturarCliente(janelaCorreio, out int largura, out int altura, out var pixels) || pixels is null)
+            return;
+        try
+        {
+            var imagem = new WriteableBitmap(largura, altura);
+            using (var fluxo = imagem.PixelBuffer.AsStream()) fluxo.Write(pixels, 0, pixels.Length);
+            alvo.Margin = new Thickness(recuoEsquerdoPreviaCorreio, 0, 0, 0);
+            alvo.Background = new ImageBrush { ImageSource = imagem, Stretch = Stretch.Fill };
+            alvo.Visibility = Visibility.Visible;
+        }
+        catch (Exception erro) { RegistroErros.Gravar("correio.previa", erro); }
+    }
+
+    void LimparPreviaCorreio()
+    {
+        if (PreviaCorreio.Visibility != Visibility.Collapsed || PreviaCorreio.Background is not null)
+        {
+            PreviaCorreio.Visibility = Visibility.Collapsed;
+            PreviaCorreio.Background = null;
+            PreviaCorreio.Margin = default;
+        }
+        if (PaginaDeAjustes.PreviaPreferenciasCorreio.Visibility != Visibility.Collapsed ||
+            PaginaDeAjustes.PreviaPreferenciasCorreio.Background is not null)
+        {
+            PaginaDeAjustes.PreviaPreferenciasCorreio.Visibility = Visibility.Collapsed;
+            PaginaDeAjustes.PreviaPreferenciasCorreio.Background = null;
+            PaginaDeAjustes.PreviaPreferenciasCorreio.Margin = default;
+        }
+    }
+
+    /// <summary>Mantém o HWND do Thunderbird abaixo de qualquer popup flutuante visível pertencente ao Editor
+    /// (balões de dica, menus suspensos, overflow da faixa e caixas de seleção), sem ativar nem roubar foco.</summary>
+    internal void GarantirOrdemDoCorreio(bool recalcularSeEncoberto = false)
+    {
+        if (fechada || trocandoPacoteDoCorreio || !UsandoCorreio || janelaCorreio == 0 || !CorreioWin.IsWindow(janelaCorreio))
+            return;
+        if (recalcularSeEncoberto && CorreioEncoberto)
+        {
+            AjustarGeometriaCorreio();
+            return;
+        }
+        if (!exibindoCorreio || !CorreioWin.IsWindowVisible(janelaCorreio)) return;
+        var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var popups = CorreioWin.PopupsDoEditor(editor, janelaCorreio, Environment.ProcessId, out bool correioAcima);
+        if (popups.Count == 0 || !correioAcima) return;
+        var popupMaisBaixo = popups[^1];
+        // Coloca o HWND do Thunderbird imediatamente abaixo do popup nativo mais baixo do Editor
+        // (balões, menus, overflow da faixa e caixas de seleção), sem ativar nem mover.
+        CorreioWin.SetWindowPos(janelaCorreio, popupMaisBaixo, 0, 0, 0, 0, 0x413); // NOSIZE | NOMOVE | NOACTIVATE | NOSENDCHANGING
+        // Se o Thunderbird estiver em primeiro plano em outro processo e o Windows resistir a rebaixá-lo,
+        // promove os popups do Editor logo acima dele preservando a ordem entre eles.
+        if (!CorreioWin.EstaAcimaNaOrdem(popupMaisBaixo, janelaCorreio))
+        {
+            var acimaDoCorreio = CorreioWin.GetWindow(janelaCorreio, 3); // GW_HWNDPREV
+            for (int i = popups.Count - 1; i >= 0; i--)
+                CorreioWin.SetWindowPos(popups[i], acimaDoCorreio, 0, 0, 0, 0, 0x413);
+        }
+    }
+
     // 2026-12-04: pop-ups do Editor que a janela embutida do e-mail cobriria (ela é uma janela do Windows acima do conteúdo XAML).
     int popupsSobreCorreio;
 
-    /// <summary>Há algo do Editor que precisa ficar por cima do e-mail: um pedido explícito (<see cref="SuspenderCorreio"/>), a lista da
-    /// pesquisa geral ou qualquer ContentDialog aberto na janela (os que não passam pelas Perguntas também contam).</summary>
-    bool CorreioEncoberto =>
-        popupsSobreCorreio > 0 || ListaGeralAberta ||
-        (Raiz.XamlRoot is { } raiz && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz)
-            .Any(p => p.Child is Microsoft.UI.Xaml.Controls.ContentDialog));
+    /// <summary>Há algo renderizado dentro do HWND do Editor que precisa ficar por cima do e-mail: um pedido explícito
+    /// (<see cref="SuspenderCorreio"/>), a lista da pesquisa geral, qualquer ContentDialog aberto ou qualquer popup
+    /// restrito à janela (ex.: ToolTip nativo) cujo retângulo intercepte a área do e-mail.</summary>
+    bool CorreioEncoberto => popupsSobreCorreio > 0 || ListaGeralAberta || PopupInternoSobreCorreio();
+
+    bool PopupInternoSobreCorreio()
+    {
+        if (Raiz.XamlRoot is not { } raiz) return false;
+        FrameworkElement area = PreferenciasCorreio ? PaginaDeAjustes.AreaPreferenciasCorreio : AreaDeLeituraCorreio;
+        Windows.Foundation.Rect? caixaArea = null;
+        foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz))
+        {
+            if (p.Child is ContentDialog) return true;
+            if (!p.IsOpen || !p.ShouldConstrainToRootBounds) continue;
+            if (p.Child is not FrameworkElement { Visibility: Visibility.Visible } filho ||
+                filho.ActualWidth <= 0 || filho.ActualHeight <= 0) continue;
+            if (caixaArea is null)
+            {
+                if (!area.IsLoaded || area.ActualWidth <= 0 || area.ActualHeight <= 0) continue;
+                caixaArea = area.TransformToVisual(Raiz).TransformBounds(
+                    new Windows.Foundation.Rect(0, 0, area.ActualWidth, area.ActualHeight));
+            }
+            try
+            {
+                var caixaPopup = filho.TransformToVisual(Raiz).TransformBounds(
+                    new Windows.Foundation.Rect(0, 0, filho.ActualWidth, filho.ActualHeight));
+                if (Intercepta(caixaPopup, caixaArea.Value)) return true;
+            }
+            catch (Exception) { return true; }
+        }
+        return false;
+    }
+
+    static bool Intercepta(Windows.Foundation.Rect a, Windows.Foundation.Rect b) =>
+        a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
 
     /// <summary>Esconde a janela embutida do e-mail antes de abrir um pop-up do Editor; cada chamada pede um <see cref="RetomarCorreio"/>.</summary>
     internal void SuspenderCorreio()
     {
         popupsSobreCorreio++;
-        if (UsandoCorreio) OcultarPainelCorreio();
+        if (UsandoCorreio) OcultarPainelCorreio(preservarPrevia: true);
     }
 
     /// <summary>O pop-up fechou: sem outro aberto, o e-mail volta ao lugar (o relógio do e-mail também o reexibe no tique seguinte).</summary>
@@ -847,6 +964,132 @@ public sealed partial class MainWindow
         [DllImport("user32")] internal static extern bool SetWindowPos(nint h,nint depois,int x,int y,int w,int altura,uint flags);
         [DllImport("user32")] internal static extern bool ShowWindow(nint h,int cmd);
         [DllImport("user32")] internal static extern bool PostMessage(nint h,uint msg,nint w,nint l);
+        [DllImport("user32")] static extern bool PrintWindow(nint h, nint hdc, uint flags);
+        [DllImport("gdi32")] static extern nint CreateCompatibleDC(nint hdc);
+        [DllImport("gdi32")] static extern bool DeleteDC(nint hdc);
+        [DllImport("gdi32")] static extern nint SelectObject(nint hdc, nint objeto);
+        [DllImport("gdi32")] static extern nint CreateDIBSection(nint hdc, ref BitmapInfo pbmi, uint uso, out nint bits, nint secao, uint deslocamento);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BitmapInfoHeader
+        {
+            public uint biSize;
+            public int biWidth, biHeight;
+            public ushort biPlanes, biBitCount;
+            public uint biCompression, biSizeImage;
+            public int biXPelsPerMeter, biYPelsPerMeter;
+            public uint biClrUsed, biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BitmapInfo { public BitmapInfoHeader bmiHeader; }
+
+        static bool PertenceAoEditor(nint h, nint editor)
+        {
+            var atual = h;
+            for (var i = 0; i < 4; i++)
+            {
+                atual = GetWindow(atual, 4); // GW_OWNER
+                if (atual == 0) return false;
+                if (atual == editor) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Lista os popups nativos visíveis pertencentes ao Editor (em ordem Z, do topo para a base),
+        /// indicando se o HWND do correio está atualmente acima do mais baixo deles.</summary>
+        internal static List<nint> PopupsDoEditor(nint editor, nint correio, int pidEditor, out bool correioAcima)
+        {
+            int ordem = 0, ordemCorreio = -1, ordemUltimo = -1;
+            var lista = new List<nint>();
+            EnumWindows((h, _) =>
+            {
+                ordem++;
+                if (h == correio) { ordemCorreio = ordem; return true; }
+                if (h == editor || !IsWindowVisible(h)) return true;
+                GetWindowThreadProcessId(h, out int dono);
+                if (dono != pidEditor || !PertenceAoEditor(h, editor)) return true;
+                lista.Add(h);
+                ordemUltimo = ordem;
+                return true;
+            }, 0);
+            correioAcima = lista.Count > 0 && ordemCorreio >= 0 && ordemCorreio < ordemUltimo;
+            return lista;
+        }
+
+        internal static nint PopupMaisBaixoAcimaDoCorreio(nint editor, nint correio, int pidEditor, out bool correioAcima)
+        {
+            var lista = PopupsDoEditor(editor, correio, pidEditor, out correioAcima);
+            return lista.Count > 0 ? lista[^1] : 0;
+        }
+
+        /// <summary>Verdadeiro quando <paramref name="superior"/> aparece antes de <paramref name="inferior"/> na ordem Z.</summary>
+        internal static bool EstaAcimaNaOrdem(nint superior, nint inferior)
+        {
+            int ordem = 0, posSuperior = -1, posInferior = -1;
+            EnumWindows((h, _) =>
+            {
+                ordem++;
+                if (h == superior) posSuperior = ordem;
+                else if (h == inferior) posInferior = ordem;
+                return posSuperior < 0 || posInferior < 0;
+            }, 0);
+            return posSuperior >= 0 && posInferior >= 0 && posSuperior < posInferior;
+        }
+
+        internal static bool CapturarCliente(nint janela, out int largura, out int altura, out byte[]? pixels)
+        {
+            largura = altura = 0;
+            pixels = null;
+            if (!GetWindowRect(janela, out var externa) || !GetClientRect(janela, out var cliente)) return false;
+            var inicioCliente = new Ponto();
+            if (!ClientToScreen(janela, ref inicioCliente)) return false;
+            int wExt = externa.Right - externa.Left, hExt = externa.Bottom - externa.Top;
+            int mx = inicioCliente.X - externa.Left, my = inicioCliente.Y - externa.Top;
+            int w = cliente.Right, h = cliente.Bottom;
+            if (w <= 0 || h <= 0 || wExt <= 0 || hExt <= 0 || mx < 0 || my < 0 || mx + w > wExt || my + h > hExt)
+                return false;
+            nint dc = CreateCompatibleDC(0);
+            if (dc == 0) return false;
+            nint bmp = 0, antigo = 0;
+            try
+            {
+                var info = new BitmapInfo
+                {
+                    bmiHeader = new BitmapInfoHeader
+                    {
+                        biSize = (uint)Marshal.SizeOf<BitmapInfoHeader>(),
+                        biWidth = wExt,
+                        biHeight = -hExt, // top-down BGRA32
+                        biPlanes = 1,
+                        biBitCount = 32,
+                    }
+                };
+                bmp = CreateDIBSection(dc, ref info, 0, out nint bits, 0, 0);
+                if (bmp == 0 || bits == 0) return false;
+                antigo = SelectObject(dc, bmp);
+                if (!PrintWindow(janela, dc, 2)) return false; // PW_RENDERFULLCONTENT
+                var saida = new byte[w * h * 4];
+                int strideExt = wExt * 4;
+                int strideCli = w * 4;
+                for (int y = 0; y < h; y++)
+                {
+                    Marshal.Copy(bits + (nint)((my + y) * strideExt + mx * 4), saida, y * strideCli, strideCli);
+                    int baseLinha = y * strideCli;
+                    for (int x = 3; x < strideCli; x += 4) saida[baseLinha + x] = 0xFF;
+                }
+                largura = w;
+                altura = h;
+                pixels = saida;
+                return true;
+            }
+            finally
+            {
+                if (antigo != 0) SelectObject(dc, antigo);
+                if (bmp != 0) DeleteObject(bmp);
+                DeleteDC(dc);
+            }
+        }
         internal static bool JanelaDoEditor(nint janela, int pid, nint editor)
         {
             if (janela == 0 || !IsWindow(janela) || GetWindow(janela, 4) != editor) return false;

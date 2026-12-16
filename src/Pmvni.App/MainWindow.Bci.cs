@@ -415,21 +415,24 @@ public sealed partial class MainWindow
     /// <summary>Abre o PDF numa janela do app (o visualizador do WebView2 tem salvar e imprimir); se falhar, no programa padrão de PDF.</summary>
     async void AbrirBoletim(string arquivo, string inscricao)
     {
+        var janelaFechada = false;
         try
         {
             var janela = new Window { Title = "Boletim cadastral " + inscricao };
             var web = new WebView2();
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "PDF do boletim cadastral");
             janela.Content = web;
-            janela.Closed += (_, _) => web.Close();
+            janela.Closed += (_, _) => { janelaFechada = true; web.Close(); };
             GuardarJanelaSolta(janela);
             janela.AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 1100));
             janela.Activate();
             await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+            if (janelaFechada || fechada) return;
             web.CoreWebView2.Navigate(new Uri(arquivo).AbsoluteUri);
         }
         catch (Exception e)
         {
+            if (janelaFechada || fechada) return;
             RegistroErros.Gravar("sites.bci.abrir", e);
             try { TravaDeProgramas.Iniciar(new System.Diagnostics.ProcessStartInfo(arquivo) { UseShellExecute = true })?.Dispose(); }
             catch (Exception ex) { RegistroErros.Gravar("sites.bci.abrir2", ex); }

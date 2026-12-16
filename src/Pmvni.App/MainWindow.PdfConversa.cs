@@ -78,6 +78,18 @@ public sealed partial class MainWindow
 
     static Button BotaoDaPrancha(Panel painel,string texto,Action executar)
     {
+        var b=CriarBotaoDaPrancha(painel,texto);
+        b.Click+=(_,_)=>executar();
+        return b;
+    }
+    Button BotaoDaPranchaAsync(Panel painel,string texto,Func<Task> executar)
+    {
+        var b=CriarBotaoDaPrancha(painel,texto);
+        b.Click+=async (_,_)=>await TentarAsync(executar);
+        return b;
+    }
+    static Button CriarBotaoDaPrancha(Panel painel,string texto)
+    {
         var b=new Button { Content=texto,Padding=new Thickness(9,5,9,5) };
         // Estes rótulos também aparecem com outras funções no restante do Editor.
         var descricao = texto switch
@@ -94,15 +106,22 @@ public sealed partial class MainWindow
             _ => null,
         };
         if (descricao is not null) Dicas.Aplicar(b, texto, descricao);
-        b.Click+=(_,_)=>executar();
         painel.Children.Add(b);
         return b;
     }
-    static void CopiarDaPrancha(string texto)
+    void CopiarDaPrancha(string texto)
     {
-        var pacote=new DataPackage();
-        pacote.SetText(texto);
-        Clipboard.SetContent(pacote);
+        try
+        {
+            var pacote=new DataPackage();
+            pacote.SetText(texto);
+            Clipboard.SetContent(pacote);
+        }
+        catch (System.Runtime.InteropServices.COMException erro)
+        {
+            RegistroErros.Gravar("pdf.copiar", erro);
+            StatusPdf.Text = "A área de transferência está ocupada. Tente copiar novamente.";
+        }
     }
     void EvidenciaPdf(Panel painel,JsonElement item,string nome)
     {
@@ -184,7 +203,7 @@ public sealed partial class MainWindow
                 painel.Children.Add(TextoDaPrancha(texto));
                 var linha=new PainelQuebra { CentrarNaLinha=true };
                 BotaoDaPrancha(linha,"Perguntar",()=>IniciarPerguntaPdf(texto));
-                BotaoDaPrancha(linha,"Editar",async ()=>
+                BotaoDaPranchaAsync(linha,"Editar",async ()=>
                 {
                     var entrada=new TextBox { Text=texto, TextWrapping=TextWrapping.Wrap, AcceptsReturn=true, MaxHeight=260 };
                     var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Editar pergunta",Content=entrada,PrimaryButtonText="Salvar",CloseButtonText="Cancelar" };
@@ -242,7 +261,7 @@ public sealed partial class MainWindow
                 int n=0;
                 foreach(var item in t.Regioes) EvidenciaPdf(referencias,item,"Ver "+(char)('A'+n++));
                 foreach(var fonte in t.Fontes)
-                    BotaoDaPrancha(referencias,$"Fonte {fonte.Numero} · pág. {fonte.Pagina}",async ()=>
+                    BotaoDaPranchaAsync(referencias,$"Fonte {fonte.Numero} · pág. {fonte.Pagina}",async ()=>
                     {
                         if(fonte.Id.StartsWith("kit/",StringComparison.Ordinal))
                         {

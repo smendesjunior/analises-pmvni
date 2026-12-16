@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -15,17 +16,36 @@ internal sealed class Baloes
 {
     static readonly ConditionalWeakTable<UIElement, Baloes> janelas = new();
     readonly Popup popup = new() { IsHitTestVisible = false, ShouldConstrainToRootBounds = true, IsLightDismissEnabled = false };
+    readonly Popup popupFlutuante = new() { IsHitTestVisible = false, ShouldConstrainToRootBounds = false, IsLightDismissEnabled = false };
     readonly DispatcherTimer espera = new() { Interval = TimeSpan.FromMilliseconds(450) };
     readonly Border cartao = (Border)((DataTemplate)Application.Current.Resources["PmvniBalao"]).LoadContent();
     FrameworkElement? alvo;
     object? dicaNativa;
     TextoDica? dicaPendente;
     bool porTeclado;
+    bool usandoFlutuante;
+    nint janelaDona;
+    nint hwndFlutuante;
+    HashSet<nint>? visiveisAntesDeAbrir;
+    Func<bool>? camadaNativaAtiva;
+    Action? aoAbrirFlutuante;
+
+    Popup PopupAtivo => usandoFlutuante ? popupFlutuante : popup;
 
     Baloes()
     {
         espera.Tick += (_, _) => Exibir();
-        cartao.Loaded += (_, _) => Movimento.Dica(cartao, popup.DesiredPlacement == PopupPlacementMode.Right);
+        cartao.Loaded += (_, _) => Movimento.Dica(cartao, PopupAtivo.DesiredPlacement == PopupPlacementMode.Right);
+        popupFlutuante.Opened += (_, _) => PrepararJanelaFlutuante();
+    }
+
+    internal static void ConfigurarCamadaNativa(Window janela, Func<bool> ativa, Action aoAbrir)
+    {
+        if (janela.Content is not UIElement raiz) return;
+        var b = janelas.GetValue(raiz, _ => new Baloes());
+        b.janelaDona = WinRT.Interop.WindowNative.GetWindowHandle(janela);
+        b.camadaNativaAtiva = ativa;
+        b.aoAbrirFlutuante = aoAbrir;
     }
 
     internal static bool EhBotao(FrameworkElement elemento) =>
@@ -201,13 +221,57 @@ internal sealed class Baloes
         // Preserve a associação durante a transição de saída da dica anterior.
         if (alvo != botao) return;
         if (!botao.IsLoaded || botao.XamlRoot != raiz) { Ocultar(); return; }
-        if (popup.XamlRoot != raiz) popup.XamlRoot = raiz;
-        popup.Child ??= cartao;
-        popup.DesiredPlacement = (lateral && (direita || esquerda)) || !(abaixo || acima)
+        var flutuante = camadaNativaAtiva?.Invoke() == true && janelaDona != 0;
+        usandoFlutuante = flutuante;
+        var ativo = PopupAtivo;
+        var outro = flutuante ? popup : popupFlutuante;
+        if (outro.IsOpen) outro.IsOpen = false;
+        outro.PlacementTarget = null;
+        if (outro.Child is not null) outro.Child = null;
+        if (ativo.XamlRoot != raiz) ativo.XamlRoot = raiz;
+        ativo.Child ??= cartao;
+        ativo.DesiredPlacement = (lateral && (direita || esquerda)) || !(abaixo || acima)
             ? (direita ? PopupPlacementMode.Right : PopupPlacementMode.Left)
             : (abaixo ? PopupPlacementMode.Bottom : PopupPlacementMode.Top);
-        popup.PlacementTarget = botao;
-        popup.IsOpen = true;
+        ativo.PlacementTarget = botao;
+        if (flutuante && (hwndFlutuante == 0 || !BalaoWin.IsWindow(hwndFlutuante)))
+            visiveisAntesDeAbrir = BalaoWin.VisiveisDaThread(janelaDona);
+        ativo.IsOpen = true;
+        if (flutuante)
+        {
+            PrepararJanelaFlutuante();
+            botao.DispatcherQueue?.TryEnqueue(PrepararJanelaFlutuante);
+        }
+    }
+
+    void PrepararJanelaFlutuante()
+    {
+        if (!popupFlutuante.IsOpen || janelaDona == 0) return;
+        if (hwndFlutuante == 0 || !BalaoWin.IsWindow(hwndFlutuante) || !BalaoWin.IsWindowVisible(hwndFlutuante))
+        {
+            hwndFlutuante = 0;
+            var agora = BalaoWin.VisiveisDaThread(janelaDona);
+            if (visiveisAntesDeAbrir is { } antes)
+            {
+                foreach (var h in agora)
+                {
+                    if (!antes.Contains(h)) { hwndFlutuante = h; break; }
+                }
+            }
+            else if (agora.Count == 1)
+                foreach (var h in agora) hwndFlutuante = h;
+        }
+        if (hwndFlutuante != 0 && BalaoWin.IsWindow(hwndFlutuante))
+        {
+            visiveisAntesDeAbrir = null;
+            const int gwlExStyle = -20;
+            const int wsExTransparent = 0x00000020;
+            const int wsExNoActivate = 0x08000000;
+            int estilo = BalaoWin.GetWindowLong(hwndFlutuante, gwlExStyle);
+            if ((estilo & (wsExTransparent | wsExNoActivate)) != (wsExTransparent | wsExNoActivate))
+                BalaoWin.SetWindowLong(hwndFlutuante, gwlExStyle, estilo | wsExTransparent | wsExNoActivate);
+        }
+        aoAbrirFlutuante?.Invoke();
     }
 
     static Trilho? NoTrilho(FrameworkElement botao)
@@ -231,6 +295,10 @@ internal sealed class Baloes
         botao.Unloaded -= AoPerderFoco;
         popup.IsOpen = false;
         popup.PlacementTarget = null;
+        popupFlutuante.IsOpen = false;
+        popupFlutuante.PlacementTarget = null;
+        visiveisAntesDeAbrir = null;
+        usandoFlutuante = false;
         if (dicaNativa is not null && ToolTipService.GetToolTip(botao) is null)
             ToolTipService.SetToolTip(botao, dicaNativa);
         dicaNativa = null;
@@ -243,6 +311,7 @@ internal sealed class Baloes
         // Não consumir o evento nem tocar no foco ou na captura do botão.
         b.espera.Stop();
         b.popup.IsOpen = false;
+        b.popupFlutuante.IsOpen = false;
         b.porTeclado = false;
     }
 
@@ -265,9 +334,35 @@ internal sealed class Baloes
             throw new InvalidOperationException("Dica de ponteiro sem a espera prevista.");
         if (!exibir) return;
         Exibir();
-        if (espera.IsEnabled || !popup.IsOpen || popup.Child != cartao || popup.PlacementTarget != botao)
+        var ativo = PopupAtivo;
+        if (espera.IsEnabled || !ativo.IsOpen || ativo.Child != cartao || ativo.PlacementTarget != botao)
             throw new InvalidOperationException($"Dica ausente ou em outro alvo ({botao.Tag}). Botão carregado: {botao.IsLoaded}, " +
-                $"espera ativa: {espera.IsEnabled}, alvo mantido: {alvo == botao}, aberta: {popup.IsOpen}.");
+                $"espera ativa: {espera.IsEnabled}, alvo mantido: {alvo == botao}, aberta: {ativo.IsOpen}.");
+    }
+
+    internal static async Task ConferirSobreCamadaNativaAsync(FrameworkElement botao, nint janelaNativa, Func<nint, nint, bool> estaAcima)
+    {
+        await AguardarAlvoDoTesteAsync(botao);
+        var raiz = botao.XamlRoot.Content;
+        var b = janelas.GetValue(raiz, _ => new Baloes());
+        try
+        {
+            b.Ocultar();
+            Abrir(botao, teclado: true);
+            for (var i = 0; i < 20 && (b.hwndFlutuante == 0 || !BalaoWin.IsWindowVisible(b.hwndFlutuante)); i++)
+                await Task.Delay(20);
+            b.PrepararJanelaFlutuante();
+            if (!b.usandoFlutuante || !b.popupFlutuante.IsOpen || b.popupFlutuante.ShouldConstrainToRootBounds)
+                throw new InvalidOperationException("A dica sobre o E-mail não abriu em janela flutuante.");
+            if (b.hwndFlutuante == 0 || !BalaoWin.IsWindowVisible(b.hwndFlutuante))
+                throw new InvalidOperationException("O HWND flutuante da dica sobre o E-mail não foi encontrado.");
+            const int wsExTransparent = 0x00000020;
+            if ((BalaoWin.GetWindowLong(b.hwndFlutuante, -20) & wsExTransparent) == 0)
+                throw new InvalidOperationException("A dica flutuante sobre o E-mail não está transparente a cliques.");
+            if (!estaAcima(b.hwndFlutuante, janelaNativa))
+                throw new InvalidOperationException("A dica flutuante ficou atrás da janela embutida do E-mail.");
+        }
+        finally { b.Ocultar(); }
     }
 
     internal static async Task ConferirAsync(Button botao)
@@ -336,5 +431,35 @@ internal sealed class Baloes
     {
         if (area.XamlRoot?.Content is { } raiz && janelas.TryGetValue(raiz, out var baloes) && !baloes.porTeclado)
             baloes.Ocultar();
+    }
+
+    static class BalaoWin
+    {
+        delegate bool Enumerador(nint h, nint estado);
+        [DllImport("kernel32")] static extern uint GetCurrentThreadId();
+        [DllImport("user32")] static extern bool EnumThreadWindows(uint threadId, Enumerador callback, nint estado);
+        [DllImport("user32")] internal static extern bool IsWindow(nint h);
+        [DllImport("user32")] internal static extern bool IsWindowVisible(nint h);
+        [DllImport("user32")] static extern nint GetWindow(nint h, uint cmd);
+        [DllImport("user32")] internal static extern int GetWindowLong(nint h, int n);
+        [DllImport("user32")] internal static extern int SetWindowLong(nint h, int n, int v);
+
+        internal static HashSet<nint> VisiveisDaThread(nint dona)
+        {
+            var conjunto = new HashSet<nint>();
+            EnumThreadWindows(GetCurrentThreadId(), (h, _) =>
+            {
+                if (h == dona || !IsWindowVisible(h)) return true;
+                var atual = h;
+                for (var i = 0; i < 4; i++)
+                {
+                    atual = GetWindow(atual, 4); // GW_OWNER
+                    if (atual == 0) break;
+                    if (atual == dona) { conjunto.Add(h); break; }
+                }
+                return true;
+            }, 0);
+            return conjunto;
+        }
     }
 }

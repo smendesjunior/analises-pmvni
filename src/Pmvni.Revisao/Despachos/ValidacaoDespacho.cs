@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -77,6 +78,9 @@ public static class ValidacaoDespacho
         return erros;
     }
 
+    // Captura lacunas do modelo (XX/XXXX, XX,XX, XX.XX, XXXX) sem bloquear numerais romanos (XX, XXI, XXII, XXIV, XXX).
+    static readonly Regex LacunaXx = new(@"(?<![A-Za-zÀ-ÿ])(?:XXXX+|XX(?:[/.,:\-]XX+)+)(?![A-Za-zÀ-ÿ])", RegexOptions.Compiled);
+
     /// <summary>Conferência do conteúdo: nenhum resto do modelo, os valores congelados presentes (na ordem), a linha em branco antes da
     /// assinatura e toda parte ≠ <c>word/document.xml</c> igual à do modelo.</summary>
     public static IReadOnlyList<string> Conteudo(byte[] modelo, byte[] documento, DespachoFinal d)
@@ -103,9 +107,11 @@ public static class ValidacaoDespacho
                 var textos = Xml(saida[PreenchimentoDocx.Documento]).Root!.Element(W + "body")!.Elements()
                     .Where(e => e.Name == W + "p" || e.Name == W + "tbl").Select(TextoRicoDocx.TextoBloco).ToList();
 
-                foreach (var resto in new[] { PreenchimentoDocx.MarcaData, "XX", "[ ]", "{{", TextosFixos.LacunaIntervencao, TextosFixos.LacunaArea })
+                foreach (var resto in new[] { PreenchimentoDocx.MarcaData, "[ ]", "{{", TextosFixos.LacunaIntervencao, TextosFixos.LacunaArea })
                     if (textos.Any(t => t.Contains(resto, StringComparison.Ordinal)))
                         erros.Add("Texto do modelo não preenchido: " + resto);
+                if (textos.Any(t => LacunaXx.IsMatch(t)))
+                    erros.Add("Texto do modelo não preenchido: XX");
 
                 void Valor(string rotulo, string nome, string valor, string chave)
                 {

@@ -104,7 +104,7 @@ public sealed partial class MainWindow
         busca.TextChanged += (_, _) => lista.ItemsSource = candidatos.Where(p => p.NomePasta.Contains(busca.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
             p.Protocolo?.Contains(busca.Text.Trim(), StringComparison.OrdinalIgnoreCase) == true).ToList();
         lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItem is Processo;
-        var escolha = await d.ShowAsync();
+        var escolha = await filaDialogos.MostrarAsync(d);
         if (escolha == ContentDialogResult.Secondary && permiteCriar)
         {
             var criado = await CriarPastaProcessoAsync();
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
         nova.TextChanged += (_, _) => Validar();
         opcoes.SelectionChanged += (_, _) => Validar();
         Validar();
-        if (await d.ShowAsync() != ContentDialogResult.Primary) return 0;
+        if (await filaDialogos.MostrarAsync(d) != ContentDialogResult.Primary) return 0;
         var sub = Escolhida()!;
         var destino = AnexosDoCorreio.CaminhoDaSubpasta(processo.Pasta, sub);
         await File.WriteAllTextAsync(Path.Combine(origem, "download"), "");
@@ -169,13 +169,20 @@ public sealed partial class MainWindow
         });
         if (copia.Salvos.Count == 0) throw new IOException(string.Join(Environment.NewLine, copia.Falhas));
         ajustes.CorreioUltimaSubpasta = sub;
-        ajustes.Salvar(PastaDados.Itinerante);
+        SalvarAjustes();
         var aviso = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme,
             Title = copia.Salvos.Count == 1 ? "1 arquivo salvo" : $"{copia.Salvos.Count} arquivos salvos",
             Content = string.Join(Environment.NewLine, new[] { Path.Combine(processo.NomePasta, sub) }.Concat(copia.Falhas)),
             PrimaryButtonText = "Abrir pasta", SecondaryButtonText = "Desfazer", CloseButtonText = "Fechar" };
-        var resultado = await aviso.ShowAsync();
-        if (resultado == ContentDialogResult.Primary) Process.Start(new ProcessStartInfo(destino) { UseShellExecute = true });
+        var resultado = await filaDialogos.MostrarAsync(aviso);
+        if (resultado == ContentDialogResult.Primary)
+        {
+            try
+            {
+                using var _ = TravaDeProgramas.Iniciar(new ProcessStartInfo(destino) { UseShellExecute = true });
+            }
+            catch (Exception erro) { RegistroErros.Gravar("correio.abrir-pasta", erro); }
+        }
         if (resultado == ContentDialogResult.Secondary)
         {
             var (_, mantidos) = await Task.Run(() => AnexosDoCorreio.Desfazer(copia.Salvos));

@@ -509,6 +509,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             throw new ExportacaoDivergenteException(TextoDesatualizada);
         // 2026-11-29: itens incompletos (erros finais) não bloqueiam mais: a tela avisa e o PDF sai como está (em rascunho).
         if (Estado == EstadoGravacao.Conflito) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
+        if (TemAlteracoesNaoGravadas) throw new ExportacaoDivergenteException(TextosGravacao.ExportarSemGravar(false));
         var caminho = Caminho;
         var agora = await Task.Run(() => EstadoDisco.Ler(caminho));
         if (!agora.MesmoConteudo(Disco)) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);

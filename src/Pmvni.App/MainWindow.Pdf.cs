@@ -210,8 +210,8 @@ public sealed partial class MainWindow
     }
     void TemaPdf()
     {
-        if (webPdf?.CoreWebView2 is { } core)
-            core.Profile.PreferredColorScheme = Raiz.ActualTheme == ElementTheme.Dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
+        if (fechada || webPdf?.CoreWebView2 is not { } core) return;
+        _ = AplicarTemaWebViewAsync(core, Raiz.ActualTheme == ElementTheme.Dark);
     }
     static (bool compacto, double largura) DimensoesPainelPdf(double janela, double preferida)
     {

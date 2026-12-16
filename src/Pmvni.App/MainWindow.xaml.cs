@@ -74,8 +74,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(BarraTitulo);
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
-        CaixaPesquisa.GotFocus += (_, _) => MolduraPesquisa.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        CaixaPesquisa.LostFocus += (_, _) => MolduraPesquisa.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        void AtualizarBordaPesquisa()
+        {
+            if (CaixaPesquisa.FocusState == FocusState.Unfocused)
+                MolduraPesquisa.ClearValue(Grid.BorderBrushProperty);
+            else if (Raiz.Resources.TryGetValue("AccentFillColorDefaultBrush", out var b) && b is Microsoft.UI.Xaml.Media.Brush p)
+                MolduraPesquisa.BorderBrush = p;
+            else if (Application.Current.Resources.ThemeDictionaries.TryGetValue(
+                Raiz.ActualTheme == ElementTheme.Light ? "Light" : "Default", out var d) &&
+                d is ResourceDictionary rd && rd.TryGetValue("AccentFillColorDefaultBrush", out var tb) && tb is Microsoft.UI.Xaml.Media.Brush pt)
+                MolduraPesquisa.BorderBrush = pt;
+            else
+                MolduraPesquisa.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        }
+        CaixaPesquisa.GotFocus += (_, _) => AtualizarBordaPesquisa();
+        CaixaPesquisa.LostFocus += (_, _) => AtualizarBordaPesquisa();
+        Raiz.ActualThemeChanged += (_, _) => AtualizarBordaPesquisa();
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         BarraTitulo.Loaded += (_, _) =>
         {
@@ -183,6 +197,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarComparativo();
         IntegrarCabecalhos();
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
+        Faixa.AoAbrirPopup += () => GarantirOrdemDoCorreio(recalcularSeEncoberto: true);
+        Faixa.AoFecharPopup += AjustarGeometriaCorreio;
         TrilhoModulos.Montar(Faixas.Disponiveis);
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
         TrilhoModulos.SizeChanged += (_, _) => AjustarGeometriaCorreio();
@@ -191,6 +207,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (e.Key == VirtualKey.Escape && TrilhoModulos.FecharPrevia()) e.Handled = true;
         };
         Baloes.Instalar(this);
+        Baloes.ConfigurarCamadaNativa(this, () => UsandoCorreio && exibindoCorreio, () => GarantirOrdemDoCorreio());
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
@@ -206,6 +223,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             }
         };
         AreaDeLeituraCorreio.SizeChanged += (_, _) => AjustarGeometriaCorreio();
+        PaginaDeAjustes.AreaPreferenciasCorreio.SizeChanged += (_, _) => AjustarGeometriaCorreio();
         AreaDeLeituraCorreio.Loaded += (_, _) =>
         {
             if (AreaDeLeituraCorreio.XamlRoot is { } raiz)
@@ -230,6 +248,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(moduloAtual));
             if (janelaAtiva) AtualizarRegioesDaBarraDeTitulo();
             if (janelaAtiva) AtualizarTituloAnalise();
+            if (UsandoCorreio && exibindoCorreio) GarantirOrdemDoCorreio(recalcularSeEncoberto: true);
         };
         AppWindow.Closing += AoFecharJanela;
         Closed += (_, _) =>
@@ -245,6 +264,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             PararVigiaPlanilha();
             ProcessoInterno.EncerrarSessao();
             sessaoNR.Encerrar();      // nenhum Codex fica sem dono (nem um que ainda ia partir)
+            EncerrarComparativoAoFechar();
             leituraDaLista?.Cancel(); // a leitura das pastas de processos em segundo plano para junto com a janela
             leituraDoDetalhe?.Cancel();
             // Um preparo em curso para (até ~3 s; senão a árvore do soffice é encerrada já, antes de o processo terminar) e a pasta de
@@ -398,8 +418,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var direita = (int)Math.Floor(BarraTitulo.ActualWidth * escala) - reservaDireita;
         if (direita <= esquerda) return;
 
-        controlesDaBarraDeTitulo ??= [BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
-            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];   // a faixa recebe o cursor (pausa e dica)
+        controlesDaBarraDeTitulo ??= [BlocoProcesso, BlocoCad, SeloGravacao, BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
+            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];   // a faixa e os selos recebem o cursor (pausa e dicas)
         var regioes = new List<RectInt32>(controlesDaBarraDeTitulo.Length);
         foreach (var controle in controlesDaBarraDeTitulo)
         {
@@ -910,21 +930,27 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
     }
 
-    /// <summary>O tema do app vai para a página (prefers-color-scheme): só o fundo fora das folhas muda; as folhas seguem brancas.
-    /// O perfil InPrivate não repassa <c>Profile.PreferredColorScheme</c> à página depois de criado: o tema vai também pela
-    /// emulação do CDP (só a característica prefers-color-scheme; a mídia continua a de tela).</summary>
-    async void AplicarTemaWeb()
+    internal static async Task AplicarTemaWebViewAsync(Microsoft.Web.WebView2.Core.CoreWebView2 web, bool escuro)
     {
         try
         {
-            if (R.Navegador.CoreWebView2 is not { } web) return;
-            var escuro = Raiz.ActualTheme == ElementTheme.Dark;
             web.Profile.PreferredColorScheme = escuro ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
             await web.CallDevToolsProtocolMethodAsync("Emulation.setEmulatedMedia",
                 "{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"" + (escuro ? "dark" : "light") + "\"}]}");
         }
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("[tema] " + e.Message); }
+    }
+
+    /// <summary>O tema do app vai para a página (prefers-color-scheme): só o fundo fora das folhas muda; as folhas seguem brancas.
+    /// O perfil InPrivate não repassa <c>Profile.PreferredColorScheme</c> à página depois de criado: o tema vai também pela
+    /// emulação do CDP (só a característica prefers-color-scheme; a mídia continua a de tela).</summary>
+    async void AplicarTemaWeb()
+    {
+        if (R.Navegador.CoreWebView2 is { } web)
+            await AplicarTemaWebViewAsync(web, Raiz.ActualTheme == ElementTheme.Dark);
         AplicarTemaLeitor();
+        PaginaDeNovoDespacho.AplicarTemaDocumento();
+        AplicarTemaVisor();
     }
 
     /// <summary>O ambiente do WebView2 da tela, quando ficar pronto (o leitor da Legislação e o extrator esperam por ele, 2026-11-16: abrir o
@@ -1847,6 +1873,15 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             && !await Perguntas.Atual.ConfirmarAsync(paraImprimir ? "Imprimir com avisos?" : "Exportar com avisos?", string.Join(Environment.NewLine, avisos),
                 paraImprimir ? "Imprimir" : "Exportar", "Cancelar", destrutiva: false))
             return (false, null, paraImprimir ? "Impressão cancelada." : "Exportação cancelada.", null);
+        // Durante o diálogo de confirmação o batimento da trava pode ter colocado a sessão em somente leitura ou conflito.
+        if (sessao.TemAlteracoesNaoGravadas && (sessao.SomenteLeitura || sessao.Estado == EstadoGravacao.Conflito))
+        {
+            var semGravar = new ExportacaoDivergenteException(TextosGravacao.ExportarSemGravar(sessao.Estado == EstadoGravacao.Conflito));
+            if (sessao.Estado == EstadoGravacao.Conflito) MostrarConflito();
+            MostrarMensagem(InfoBarSeverity.Error, recusada, semGravar.Message);
+            AvisarFalhaNaExportacao("Há alterações sem salvar. Salve uma cópia do relatório antes de prosseguir.");
+            return (false, null, semGravar.Message, semGravar);
+        }
         Ocupar(paraImprimir ? "Preparando a impressão…" : "Exportando o PDF…");
         R.AvisoMensagem.IsOpen = false;
         try

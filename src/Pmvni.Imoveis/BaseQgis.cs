@@ -250,9 +250,13 @@ public sealed class BaseQgis
         foreach (var lote in lotes.Perto(g.EnvelopeInternal))
         {
             var poligono = lote.Geometria!;
-            if (!poligono.Relate(g, "T********")) continue; // tocar a borda do vizinho não ocupa o vizinho
-            if (encontrado is not null || !poligono.Covers(g)) return null;
-            encontrado = lote;
+            try
+            {
+                if (!poligono.Relate(g, "T********")) continue; // tocar a borda do vizinho não ocupa o vizinho
+                if (encontrado is not null || !poligono.Covers(g)) return null;
+                encontrado = lote;
+            }
+            catch (NetTopologySuite.Geometries.TopologyException) { continue; }
         }
         return encontrado;
     }

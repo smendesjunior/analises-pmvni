@@ -618,7 +618,7 @@ internal sealed class JanelaAprovacao : Window
             var nova = new TextBox { Header = "Criar nova observação", AcceptsReturn = true };
             var referencia = new TextBox { Header = "Referência (opcional)" };
             painel.Children.Add(nova); painel.Children.Add(referencia);
-            var dialogo = new ContentDialog { XamlRoot = raiz.XamlRoot, Title = noLugar ? "Alterar observações" : "Adicionar observações",
+            var dialogo = new ContentDialog { XamlRoot = raiz.XamlRoot, RequestedTheme = raiz.ActualTheme, Title = noLugar ? "Alterar observações" : "Adicionar observações",
                 Content = new ScrollViewer { Content = painel, MaxHeight = 520 }, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar" };
             if (await dialogo.ShowAsync() != ContentDialogResult.Primary) return;
             ObservacaoPrancha? criada = null;
@@ -760,7 +760,7 @@ internal sealed class JanelaAprovacao : Window
             texto += "\n\nAs cópias abaixo serão substituídas.\n" + string.Join("\n", substituir);
         var dialogo = new ContentDialog
         {
-            XamlRoot = raiz.XamlRoot, Title = "Emitir as pranchas aprovadas?",
+            XamlRoot = raiz.XamlRoot, RequestedTheme = raiz.ActualTheme, Title = "Emitir as pranchas aprovadas?",
             Content = new ScrollViewer { MaxHeight = 440, Content = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left } },
             PrimaryButtonText = substituir.Length > 0 ? "Substituir e emitir" : "Emitir",
             CloseButtonText = "Voltar",

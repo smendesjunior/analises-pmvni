@@ -262,7 +262,12 @@ public static class MapaLocalizacao
     {
         if (b[Camada.FaixaDominioDer] is not { } der) return null;
         var faixas = der.Perto(lote.EnvelopeInternal).Select(f => f.Geometria)
-            .Where(g => g is Polygon or MultiPolygon && g.Relate(lote, "T********")).Cast<Geometry>().ToArray();
+            .Where(g =>
+            {
+                if (g is not (Polygon or MultiPolygon)) return false;
+                try { return g.Relate(lote, "T********"); }
+                catch (TopologyException) { return false; }
+            }).Cast<Geometry>().ToArray();
         if (faixas.Length == 0) return null;
         // Geometria inválida na base: a faixa já atinge o interior do lote; sem a união, fica a frase de atingimento parcial.
         try

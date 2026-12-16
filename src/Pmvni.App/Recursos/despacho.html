@@ -2093,7 +2093,7 @@ SOFTWARE.
         item('Excluir exigência', () => enviar('excluir'), { perigo: true });
         sep();
       } else if (info && (g !== 'cabecalho' || campo)) {
-        const que = g === 'cabecalho' ? 'campo' : g.startsWith('grupo:') ? 'grupo de exigências' : 'parágrafo',
+        const que = g === 'cabecalho' ? 'campo' : (g.startsWith('grupo:') || g.startsWith('titulo:')) ? 'grupo de exigências' : 'parágrafo',
           dentro = g === 'cabecalho' ? !fora : !!info.visivel;
         item(dentro ? 'Ocultar ' + que : 'Incluir o ' + que + ' no despacho', () => enviar('visibilidade', { incluir: !dentro }));
         sep();

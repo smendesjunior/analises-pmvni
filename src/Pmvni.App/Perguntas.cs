@@ -283,6 +283,8 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         {
             if (raiz() is not { } atual) return ContentDialogResult.None;
             d.XamlRoot = atual;
+            if (d.RequestedTheme == ElementTheme.Default && atual.Content is FrameworkElement fe)
+                d.RequestedTheme = fe.ActualTheme;
             var fila = d.DispatcherQueue;
             using var cancelar = ct.Register(() => fila.TryEnqueue(() => d.Hide()));
             // No módulo E-mail, a janela embutida do e-mail cobriria o diálogo: fica escondida enquanto ele está aberto.

@@ -73,6 +73,7 @@ public sealed partial class PaginaNovoDespacho
             var ambiente = await FabricaWebView2.CriarAmbienteAsync();
             await DocumentoEditavel.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
             var web = DocumentoEditavel.CoreWebView2;
+            await MainWindow.AplicarTemaWebViewAsync(web, ActualTheme == ElementTheme.Dark);
             await DicasWeb.InstalarAsync(web);
             // 6.3.0: o menu do navegador continua sem aparecer (Handled), mas o pedido chega aqui para a folha receber as sugestões do
             // corretor ortográfico da palavra clicada (itens "spellCheck") e mostrá-las no menu dela.
@@ -109,6 +110,12 @@ public sealed partial class PaginaNovoDespacho
             MostrarAviso(InfoBarSeverity.Error, "Não foi possível abrir a folha", MensagensDeErro.ParaUsuario(erro));
             documentoInicializando = false;
         }
+    }
+
+    internal void AplicarTemaDocumento()
+    {
+        if (DocumentoEditavel.CoreWebView2 is { } web)
+            _ = MainWindow.AplicarTemaWebViewAsync(web, ActualTheme == ElementTheme.Dark);
     }
 
     internal void OcultarDocumento()

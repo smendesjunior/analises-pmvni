@@ -179,6 +179,8 @@ public sealed partial class MainWindow
         {
             TravaDeProgramas.Permitidos = [];
             janelaCorreio = WinRT.Interop.WindowNative.GetWindowHandle(painel);
+            // A janela de teste representa o HWND do Thunderbird: associada ao Editor como janela proprietária.
+            CorreioWin.SetWindowLongPtr(janelaCorreio, -8, WinRT.Interop.WindowNative.GetWindowHandle(this));
             var funcoes = PesquisaGeral.Funcoes();
             var comandos = new[] { ComandosApp.CorreioPesquisar, ComandosApp.CorreioNovo, ComandosApp.CorreioAtualizar };
             async Task EscolherAsync(string id)
@@ -226,6 +228,7 @@ public sealed partial class MainWindow
                         $"espera={motivoEsperaCorreio}.");
             }
             ConferirBarraSobreCorreio();
+            await ConferirSobreposicaoSobreCorreioAsync();
 
             // O complemento pode publicar a central da conta enquanto monta a lista.
             // O Editor deve manter o painel oculto até receber a Entrada da mesma sessão.
@@ -319,6 +322,74 @@ public sealed partial class MainWindow
             trilho.Expandido = fixado;
             Raiz.UpdateLayout();
         }
+    }
+
+    async Task ConferirSobreposicaoSobreCorreioAsync()
+    {
+        // A aba "Arquivo" (ou a primeira aba da faixa) gera um balão que desce sobre a área do E-mail.
+        // Mesmo elevando o HWND do correio antes, o balão deve abrir em janela flutuante, transparente a cliques e acima dele.
+        var abas = (SelectorBar)Faixa.FindName("Abas");
+        var alvoAba = abas.Items.FirstOrDefault(i => (string?)i.Tag == "Arquivo") ?? abas.Items.First();
+        CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x413); // HWND_TOP sem ativar
+        await Baloes.ConferirSobreCamadaNativaAsync(alvoAba, janelaCorreio, CorreioWin.EstaAcimaNaOrdem);
+
+        // Um menu flutuante (ShouldConstrainToRootBounds = false) já aberto sobre o E-mail não pode receber WS_EX_TRANSPARENT
+        // quando um balão de dica abre simultaneamente, e ambos devem ficar acima do HWND do E-mail.
+        var menuFlutuante = new Microsoft.UI.Xaml.Controls.Primitives.Popup
+        {
+            XamlRoot = Raiz.XamlRoot,
+            ShouldConstrainToRootBounds = false,
+            Child = new Border { Width = 180, Height = 80, Background = new SolidColorBrush(Microsoft.UI.Colors.White) },
+            PlacementTarget = alvoAba,
+            DesiredPlacement = Microsoft.UI.Xaml.Controls.Primitives.PopupPlacementMode.Bottom,
+        };
+        try
+        {
+            menuFlutuante.IsOpen = true;
+            Raiz.UpdateLayout();
+            await Task.Delay(40);
+            GarantirOrdemDoCorreio();
+            var popupsAntes = CorreioWin.PopupsDoEditor(WinRT.Interop.WindowNative.GetWindowHandle(this), janelaCorreio, Environment.ProcessId, out _);
+            if (popupsAntes.Count == 0)
+                throw new InvalidOperationException("O menu flutuante de teste sobre o E-mail não abriu.");
+            var hwndMenu = popupsAntes[0];
+            if (!CorreioWin.EstaAcimaNaOrdem(hwndMenu, janelaCorreio))
+                throw new InvalidOperationException("O menu flutuante ficou atrás da janela embutida do E-mail.");
+            await Baloes.ConferirSobreCamadaNativaAsync(alvoAba, janelaCorreio, CorreioWin.EstaAcimaNaOrdem);
+            if ((CorreioWin.GetWindowLong(hwndMenu, -20) & 0x00000020) != 0)
+                throw new InvalidOperationException("A dica flutuante aplicou WS_EX_TRANSPARENT no menu flutuante já aberto.");
+        }
+        finally
+        {
+            menuFlutuante.IsOpen = false;
+            Raiz.UpdateLayout();
+        }
+
+        // Um popup interno restrito à janela que intercepta a área do E-mail deve suspender o HWND nativo com prévia.
+        var popupInterno = new Microsoft.UI.Xaml.Controls.Primitives.Popup
+        {
+            XamlRoot = Raiz.XamlRoot,
+            ShouldConstrainToRootBounds = true,
+            Child = new Border { Width = 240, Height = 120, Background = new SolidColorBrush(Microsoft.UI.Colors.White) },
+            PlacementTarget = alvoAba,
+            DesiredPlacement = Microsoft.UI.Xaml.Controls.Primitives.PopupPlacementMode.Bottom,
+        };
+        try
+        {
+            popupInterno.IsOpen = true;
+            Raiz.UpdateLayout();
+            AjustarGeometriaCorreio();
+            if (!CorreioEncoberto || exibindoCorreio || CorreioWin.IsWindowVisible(janelaCorreio))
+                throw new InvalidOperationException("O HWND do E-mail ficou visível sobre um popup interno da janela.");
+        }
+        finally
+        {
+            popupInterno.IsOpen = false;
+            Raiz.UpdateLayout();
+            AjustarGeometriaCorreio();
+        }
+        if (CorreioEncoberto || !exibindoCorreio || !CorreioWin.IsWindowVisible(janelaCorreio) || PreviaCorreio.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("O painel do E-mail não voltou limpo após fechar o popup interno.");
     }
 
     void ConferirBuscaCorreio()

@@ -157,7 +157,7 @@ public sealed partial class MainWindow
 
             var dialogo = new ContentDialog
             {
-                XamlRoot = Raiz.XamlRoot, Title = "Marcar o terreno no mapa", Content = conteudo,
+                XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme, Title = "Marcar o terreno no mapa", Content = conteudo,
                 PrimaryButtonText = "Usar este terreno", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
                 IsPrimaryButtonEnabled = false,
             };
@@ -188,7 +188,13 @@ public sealed partial class MainWindow
             Instruir();
             MostrarEscolha(null, "Escolha o terreno no mapa.");
 
-            web = new WebView2 { DefaultBackgroundColor = Windows.UI.Color.FromArgb(255, 250, 250, 248) };
+            var escuroSeletor = Raiz.ActualTheme == ElementTheme.Dark;
+            web = new WebView2
+            {
+                DefaultBackgroundColor = escuroSeletor
+                    ? Windows.UI.Color.FromArgb(255, 32, 32, 32)
+                    : Windows.UI.Color.FromArgb(255, 250, 250, 248)
+            };
             AutomationProperties.SetName(web, "Mapa da base municipal para marcar o terreno");
             CoreWebView2? core = null;
             var visivel = false;
@@ -319,6 +325,7 @@ public sealed partial class MainWindow
                     await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
                     if (tokenBusca.IsCancellationRequested) return;
                     core = web.CoreWebView2!;
+                    await AplicarTemaWebViewAsync(core, Raiz.ActualTheme == ElementTheme.Dark);
                     await DicasWeb.InstalarAsync(core);
                     if (tokenBusca.IsCancellationRequested) return;
                     var cfg = core.Settings;
@@ -395,7 +402,7 @@ public sealed partial class MainWindow
 
             ContentDialogResult resultado;
             Raiz.SizeChanged += AoRedimensionarSeletor;
-            try { resultado = await dialogo.ShowAsync(); }
+            try { resultado = await filaDialogos.MostrarAsync(dialogo); }
             catch (Exception x)
             {
                 RegistroErros.Gravar("mapa.seletor", x);   // outro diálogo aberto: o clique não derruba o editor

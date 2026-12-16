@@ -30,6 +30,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         AbasMonitor.SelectedItem = AbasMonitor.MenuItems[0];
         ListaLinhas.Loaded += (_, _) => RolarLinhasAoFim();
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarAcoesRetomada());
+        ActualThemeChanged += (_, _) => AtualizarMonitor(forcar: true);
     }
 
     void AjustarFormulario()

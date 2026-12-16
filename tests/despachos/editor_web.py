@@ -136,6 +136,21 @@ class DespachoWeb(unittest.TestCase):
         self.assertLessEqual(caixa["x"] + caixa["width"], 480)
         self.assertLessEqual(caixa["y"] + caixa["height"], 350)
 
+    def test_menu_contextual_de_titulo_de_grupo_usa_rotulo_de_grupo(self):
+        self.js("""() => {
+            const campos = [{chave:'grupo:GERAL', rotulo:'GERAL'}];
+            receber({tipo:'documento', versao:2,
+                grupos:[{id:'titulo:GERAL', visivel:true, campos}],
+                paragrafos:[{grupo:'titulo:GERAL',
+                    formato:{antesPt:0, depoisPt:6, recuoEsquerdoPt:0, entrelinha:1, tamanhoPt:11},
+                    trechos:[{chave:'grupo:GERAL', rotulo:'GERAL', texto:'GERAL', direto:true, curto:true, formatavel:false}]}]});
+            escolher('grupo:GERAL');
+            abrirContexto(120, 120);
+        }""")
+        itens = self.page.locator("#contexto button").all_inner_texts()
+        self.assertIn("Ocultar grupo de exigências", itens)
+        self.assertNotIn("Ocultar parágrafo", itens)
+
     def test_troca_de_aba_preserva_a_opacidade_e_respeita_movimento_reduzido(self):
         for reduzir in [False, True]:
             self.page.emulate_media(reduced_motion="reduce" if reduzir else "no-preference")

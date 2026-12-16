@@ -33,13 +33,22 @@ public sealed partial class FaixaDeOpcoes : UserControl
         InitializeComponent();
         PrepararRx();
         SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
-        PrepararMaisComandos(Barra);
+        PrepararMaisComandos(Barra, () => AoAbrirPopup?.Invoke(), () => AoFecharPopup?.Invoke());
     }
 
-    internal static void PrepararMaisComandos(CommandBar barra)
+    internal event Action? AoAbrirPopup;
+    internal event Action? AoFecharPopup;
+
+    internal static void PrepararMaisComandos(CommandBar barra, Action? aoAbrirPopup = null, Action? aoFecharPopup = null)
     {
         barra.Loaded += (_, _) =>
         {
+            if (Descendente(barra, "OverflowPopup") is Microsoft.UI.Xaml.Controls.Primitives.Popup overflow)
+            {
+                overflow.ShouldConstrainToRootBounds = false;
+                if (aoAbrirPopup is not null) overflow.Opened += (_, _) => aoAbrirPopup();
+                if (aoFecharPopup is not null) overflow.Closed += (_, _) => aoFecharPopup();
+            }
             if (Descendente(barra, "MoreButton") is not Button mais) return;
             Movimento.SetPressao(mais, true);
             mais.Height = 32;
@@ -547,6 +556,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (c.Tipo == TipoComando.Menu && c.Itens is { Count: > 0 } itens)
         {
             var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+            menu.Opened += (_, _) => AoAbrirPopup?.Invoke();
+            menu.Closed += (_, _) => AoFecharPopup?.Invoke();
             foreach (var i in itens)
             {
                 var mi = CriarItemMenu(c, i);
@@ -712,6 +723,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (c.Tipo == TipoComando.Menu && c.Itens is { } itens)
         {
             var menu = new MenuFlyout();
+            menu.Opened += (_, _) => AoAbrirPopup?.Invoke();
+            menu.Closed += (_, _) => AoFecharPopup?.Invoke();
             if (itens.Count == 0)
             {
                 menu.Opening += (_, _) => PreencherMenuDinamico(c.Id, menu);

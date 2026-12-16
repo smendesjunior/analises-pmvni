@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.0
+
+- No E-mail, os balões de dica das abas e botões da faixa agora abrem em janela flutuante transparente a cliques acima do painel do Thunderbird, sem cortar rótulos nem bloquear botões vizinhos. Menus suspensos e o menu de comandos extras permanecem acima do correio, e a Pesquisa Geral ou diálogos exibem a prévia da tela de e-mail atrás do aviso em vez de apagar o painel.
+- Em Despachos, textos com numerais romanos como XX, XXI, XXII e XXIV deixam de ser bloqueados na validação (apenas lacunas reais de modelo como XX/XXXX ou XX,XX continuam impedidas). O editor rico do despacho acompanha automaticamente o tema Claro/Escuro do aplicativo e o menu de contexto sobre títulos de grupo exibe “Ocultar grupo de exigências”.
+- Em Relatórios e Comparar projetos, a exportação em PDF valida novamente alterações pendentes após o diálogo de confirmação, o comparativo impede execuções duplicadas simultâneas e cancelamentos no instante da conclusão não geram erro.
+- Em Imóveis, PDF, CAD e Ajustes, polígonos inválidos na base QGIS deixam de travar buscas e geração de mapas, os visualizadores acompanham a troca de tema do aplicativo (incluindo o monitor nativo de análise e os diálogos do sistema), a cópia e os links do painel de conversa do PDF estão protegidos contra falhas, a consulta GPI anterior é cancelada ao trocar de feição no mapa, e os selos da barra de título exibem dicas ao passar o cursor.
+
 ## 7.1.16
 
 - O Editor abre os sites municipais quando você precisa deles. A contagem de pendências do Essencial continua em segundo plano. O primeiro acesso a um site pode levar alguns segundos a mais.

@@ -500,7 +500,7 @@ public sealed partial class MainWindow
         var vertical = LocalizarRolagem(Ac.Lista)?.VerticalOffset ?? 0;
         var horizontal = Ac.RolagemTabela.HorizontalOffset;
         var linhasAoAbrir = processosNaTela;
-        if (await dlg.ShowAsync() != ContentDialogResult.Primary || mudancas is null)
+        if (await filaDialogos.MostrarAsync(dlg) != ContentDialogResult.Primary || mudancas is null)
         {
             if (l is not null && (vertical > 0 || horizontal > 0))
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>

@@ -54,6 +54,26 @@ public sealed partial class MainWindow
         relatorioTerrenoPendente = null;
     }
 
+    void CancelarConsultaFichaVisor()
+    {
+        var anterior = consultaFichaVisor;
+        consultaFichaVisor = null;
+        inscricaoDaConsultaFichaVisor = null;
+        if (anterior is not null)
+            try { anterior.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    void AplicarTemaVisor()
+    {
+        if (fechada || webVisor is not { } web) return;
+        var escuro = Raiz.ActualTheme == ElementTheme.Dark;
+        web.DefaultBackgroundColor = escuro
+            ? Windows.UI.Color.FromArgb(255, 32, 32, 32)
+            : Windows.UI.Color.FromArgb(255, 243, 243, 243);
+        if (web.CoreWebView2 is { } core)
+            _ = AplicarTemaWebViewAsync(core, escuro);
+    }
+
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
@@ -122,7 +142,8 @@ public sealed partial class MainWindow
                 I.BotaoCotas.Visibility = Visibility.Collapsed;
                 AtualizarComandosDeImoveis();
                 var leitor = await GarantirLeitorImoveisAsync();
-                if (pedido == pedidoRelatorioImoveis) NavegarRelatorioImoveis(leitor, html);
+                if (pedido == pedidoRelatorioImoveis && !fechada) NavegarRelatorioImoveis(leitor, html);
+                else if (I.VistaRelatorio.Visibility != Visibility.Visible) FecharLeitorImoveis();
             }
             catch (Exception e)
             {
@@ -717,13 +738,7 @@ public sealed partial class MainWindow
 #else
         cfg.AreDevToolsEnabled = false;
 #endif
-        try
-        {
-            core.Profile.PreferredColorScheme = escuro ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
-            await core.CallDevToolsProtocolMethodAsync("Emulation.setEmulatedMedia",
-                "{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"" + (escuro ? "dark" : "light") + "\"}]}");
-        }
-        catch (Exception e) { System.Diagnostics.Debug.WriteLine("[visor.tema] " + e.Message); }
+        await AplicarTemaWebViewAsync(core, escuro);
 
         // A página e as camadas vêm da memória; o resto (só os ladrilhos do satélite) vai à rede normalmente.
         core.AddWebResourceRequestedFilter("https://" + HostDoVisor + "/*", CoreWebView2WebResourceContext.All);
@@ -851,9 +866,6 @@ public sealed partial class MainWindow
                     var html = await Task.Run(() => RelatorioHtml.GerarTerreno(baseTerreno, IndicacaoTerreno.DaRegiao(vertices),
                         Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png")));
                     if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
-                    var leitor = await GarantirLeitorImoveisAsync();
-                    if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
-                    NavegarRelatorioImoveis(leitor, html);
                     CoreVisor?.PostWebMessageAsJson("""{"tipo":"fimRelatorioTerreno"}""");
                     relatorioDoVisor = true;
                     relatorioAberto = "Terreno demarcado";
@@ -863,6 +875,13 @@ public sealed partial class MainWindow
                     I.TextoVoltar.Text = "Voltar ao mapa";
                     I.BotaoCotas.Visibility = Visibility.Collapsed;
                     AtualizarComandosDeImoveis();
+                    var leitor = await GarantirLeitorImoveisAsync();
+                    if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !ReferenceEquals(baseTerreno, baseDoVisor))
+                    {
+                        if (I.VistaRelatorio.Visibility != Visibility.Visible) FecharLeitorImoveis();
+                        break;
+                    }
+                    NavegarRelatorioImoveis(leitor, html);
                 }
                 catch (Exception erro)
                 {
@@ -931,6 +950,7 @@ public sealed partial class MainWindow
                 break;
             case "loteamento" when m.TryGetProperty("nome", out var nomeLoteamento):
                 CancelarRelatorioTerreno();
+                CancelarConsultaFichaVisor();
                 pedidoFichaVisor++;
                 I.RolagemFichaVisor.ChangeView(null, 0, null, true);
                 MostrarFichaNativa(null);
@@ -943,6 +963,7 @@ public sealed partial class MainWindow
                 break;
             case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):
                 CancelarRelatorioTerreno();
+                CancelarConsultaFichaVisor();
                 pedidoFichaVisor++;
                 var trecho = m.TryGetProperty("trechoQgis", out var refTrecho) && refTrecho.TryGetInt32(out var indiceTrecho)
                     ? baseRua.Mobilidade.TrechoDoEixo(indiceTrecho) : null;
@@ -972,7 +993,7 @@ public sealed partial class MainWindow
                 var pedido = ++pedidoFichaVisor;
                 I.RolagemFichaVisor.ChangeView(null, 0, null, true);
                 AtualizarVisibilidadeDaFicha(indice >= 0);
-                if (indice < 0) { MostrarFichaNativa(null); return; }   // clique fora de um lote
+                if (indice < 0) { CancelarConsultaFichaVisor(); MostrarFichaNativa(null); return; }   // clique fora de um lote
                 MostrarFichaNativa(null, edificacao ? "Consultando a edificação…" : "Consultando o lote…");
                 I.ProgressoFichaVisor.IsActive = true;
                 FichaLote? ficha;
@@ -988,6 +1009,7 @@ public sealed partial class MainWindow
                 if (ficha is not null) _ = PrepararStreetViewAsync(b, ficha, pedido);
                 if (ficha is not { NoCadastro: true })
                 {
+                    CancelarConsultaFichaVisor();
                     MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
                     break;
                 }
@@ -997,18 +1019,20 @@ public sealed partial class MainWindow
                 var guardada = FichaGuardada(ficha.Inscricao);
                 var fresca = FichaFresca(guardada);
                 MostrarFichaNativa(ficha with { Linhas = guardada is null ? linhasBase : DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(guardada.Dados)) });
-                if (fresca) { StatusDaFicha(TextoBci(guardada!.LidaEm)); break; }
+                if (fresca) { CancelarConsultaFichaVisor(); StatusDaFicha(TextoBci(guardada!.LidaEm)); break; }
                 StatusDaFicha(guardada is null ? "Consultando GPI…" : TextoBci(guardada.LidaEm) + " · atualizando pelo GPI…", consultando: true);
                 // Clicar de novo no MESMO lote não cancela a consulta dele (antes a ficha mostrava "Emissão cancelada" sem nova consulta).
                 CancellationTokenSource cancelar;
+                var criouCancelamento = false;
                 var chaveFicha = ChaveBci.Estrita(ficha.Inscricao) ?? ficha.Inscricao;
                 if (consultaFichaVisor is { IsCancellationRequested: false } emCurso && inscricaoDaConsultaFichaVisor == chaveFicha && leiturasFicha.ContainsKey(chaveFicha))
                     cancelar = emCurso;
                 else
                 {
-                    consultaFichaVisor?.Cancel();   // o lote anterior não segura mais a fila do GPI
+                    CancelarConsultaFichaVisor();   // o lote anterior não segura mais a fila do GPI
                     cancelar = consultaFichaVisor = new CancellationTokenSource();
                     inscricaoDaConsultaFichaVisor = chaveFicha;
+                    criouCancelamento = true;
                 }
                 // 2026-12-02: a ficha se completa enquanto o GPI responde (contribuinte, endereço e situação vêm no cabeçalho, antes das abas).
                 FichaLote fichaBase = ficha;
@@ -1023,7 +1047,16 @@ public sealed partial class MainWindow
                     StatusDaFicha("Lendo o BCI no GPI…", consultando: true);
                     I.RolagemFichaVisor.ChangeView(null, posicao, null, true);
                 }
-                var leitura = await FichaCadastralAsync(ficha.Inscricao, cancelar.Token, Parcial);
+                LeituraFicha leitura;
+                try { leitura = await FichaCadastralAsync(ficha.Inscricao, cancelar.Token, Parcial); }
+                finally
+                {
+                    if (criouCancelamento)
+                    {
+                        if (ReferenceEquals(consultaFichaVisor, cancelar)) { consultaFichaVisor = null; inscricaoDaConsultaFichaVisor = null; }
+                        cancelar.Dispose();
+                    }
+                }
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
                 var rolagem = I.RolagemFichaVisor.VerticalOffset;
                 if (leitura.Aviso is null)

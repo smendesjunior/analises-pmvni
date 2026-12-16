@@ -14,6 +14,7 @@ public sealed partial class MainWindow
 {
     /// <summary>A comparação em curso (uma de cada vez).</summary>
     ComparativoEmCurso? comparativo;
+    bool preparandoComparativo;
 
     sealed class ComparativoEmCurso
     {
@@ -34,6 +35,10 @@ public sealed partial class MainWindow
     async Task CompararProjetosAsync()
     {
         if (comparativo is { } emCurso) { await MostrarAndamentoComparativoAsync(emCurso); return; }
+        if (preparandoComparativo) return;
+        preparandoComparativo = true;
+        try
+        {
         var raizDados = PastaDados.Raiz;
         var provedor = AjustesDoComparativo.Plugin(raizDados);
         var pecas = await LerPecasAsync();
@@ -85,7 +90,10 @@ public sealed partial class MainWindow
         });
         var tarefa = Task.Run(() => new OrquestradorComparativo().ExecutarAsync(pedido, progresso, c.Cancelamento.Token));
         _ = ConcluirComparativoAsync(c, tarefa);
+        preparandoComparativo = false;
         await MostrarAndamentoComparativoAsync(c);
+        }
+        finally { preparandoComparativo = false; }
     }
 
     static Task<(LadoComparado A, LadoComparado B)> PrepararLadosComparativoAsync(FormularioComparativo f)
@@ -167,9 +175,20 @@ public sealed partial class MainWindow
         var resposta = await filaDialogos.MostrarAsync(d);
         c.Dialogo = null;
         c.Texto = null;
-        if (resposta == ContentDialogResult.None && comparativo == c && !c.Cancelamento.IsCancellationRequested
-            && await Perguntas.Atual.ConfirmarAsync("Cancelar a comparação?", "A sessão da IA é encerrada e nenhum relatório é criado.", "Cancelar comparação", "Continuar"))
-            c.Cancelamento.Cancel();
+        if (resposta == ContentDialogResult.None && ReferenceEquals(comparativo, c) && !c.Cancelamento.IsCancellationRequested
+            && await Perguntas.Atual.ConfirmarAsync("Cancelar a comparação?", "A sessão da IA é encerrada e nenhum relatório é criado.", "Cancelar comparação", "Continuar")
+            && ReferenceEquals(comparativo, c))
+        {
+            try { c.Cancelamento.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    void EncerrarComparativoAoFechar()
+    {
+        if (comparativo is not { } c) return;
+        try { c.Cancelamento.Cancel(); }
+        catch (ObjectDisposedException) { }
     }
 
     async Task ConcluirComparativoAsync(ComparativoEmCurso c, Task<FimComparativo> tarefa)
@@ -178,7 +197,7 @@ public sealed partial class MainWindow
         Exception? erro = null;
         try { fim = await tarefa; }
         catch (Exception e) { erro = e; }
-        comparativo = null;
+        if (ReferenceEquals(comparativo, c)) comparativo = null;
         c.Dialogo?.Hide();
         c.Cancelamento.Dispose();
         if (fechada) return;

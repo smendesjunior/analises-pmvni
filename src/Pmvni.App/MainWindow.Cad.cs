@@ -63,13 +63,8 @@ public sealed partial class MainWindow
     /// <summary>Os painéis do CAD acompanham o tema do app. O desenho mantém fundo preto e as cores do arquivo.</summary>
     void AplicarTemaCad()
     {
-        try
-        {
-            if (fechada || webCad?.CoreWebView2 is not { } core) return;
-            core.Profile.PreferredColorScheme = Raiz.ActualTheme == ElementTheme.Dark
-                ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
-        }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("[cad.tema] " + ex.Message); }
+        if (fechada || webCad?.CoreWebView2 is not { } core) return;
+        _ = AplicarTemaWebViewAsync(core, Raiz.ActualTheme == ElementTheme.Dark);
     }
 
     /// <summary>Página Inicial › Layout: os layouts do desenho à vista, com o atual marcado.</summary>

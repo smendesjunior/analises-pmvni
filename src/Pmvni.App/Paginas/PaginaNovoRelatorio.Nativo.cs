@@ -203,8 +203,9 @@ public sealed partial class PaginaNovoRelatorio
         var relogio = (Decorrido: TextoTempoDecorrido.Text, Previsao: concluida ? "Concluída" : TextoTempoEstimado.Text);
         var dicaPrevisao = AutomationProperties.GetHelpText(TextoTempoEstimado);
 
+        var temaMonitor = $"{ActualTheme}:{AltoContraste}";
         var trilha = string.Join(";", etapasMostradas.Select(e => e.Nome + ":" + e.Estado));
-        var cabecalho = string.Join("|", TituloStatus.Text, emCurso, execucaoAtivaNaBarra, TextoEtapaAtual.Text,
+        var cabecalho = string.Join("|", temaMonitor, TituloStatus.Text, emCurso, execucaoAtivaNaBarra, TextoEtapaAtual.Text,
             string.IsNullOrWhiteSpace(TextoTotalEtapas.Text), RotuloEstimado.Visibility, trilha, MonitorChatGpt is not null, ProvedorDoMonitor);
         if (forcar || cabecalho != chaveCabecalho)
         {
@@ -244,7 +245,7 @@ public sealed partial class PaginaNovoRelatorio
             conteudo += $"|plugin|{esperaPlugin}|{ProvedorDoMonitor}|{chatGpt.Auditoria}|{chatGpt.Reauditoria}|{chatGpt.Qgis}|{chatGpt.Candidatos}|{AtividadeChatGpt}|{PerfilChatGptAtivo}|"
                 + string.Join(";", chatGpt.Rodadas.Select(r => $"{r.Perfil}:{r.Confirmada}:{r.PerfilConfirmado}")) + "|"
                 + string.Join(";", chatGpt.Rodadas.SelectMany(r => r.Plano).Select(p => p.Secao + ":" + p.Estado));
-        conteudo = aba + "|" + execucaoHtml + "|" + conteudo;
+        conteudo = temaMonitor + "|" + aba + "|" + execucaoHtml + "|" + conteudo;
         if (!forcar && conteudo == chaveConteudo)
         {
             if (aba == "Etapas")

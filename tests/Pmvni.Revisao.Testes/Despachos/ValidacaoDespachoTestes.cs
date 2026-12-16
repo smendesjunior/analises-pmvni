@@ -108,6 +108,24 @@ public sealed class ValidacaoDespachoTestes
     }
 
     [Fact]
+    public void numerais_romanos_com_xx_nao_bloqueiam_despacho_mas_lacunas_xx_sim()
+    {
+        var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Aprovacao);
+        var f = PreenchimentoDocxTestes.Final(TipoDespacho.Aprovacao) with
+        {
+            Corpo = ["Conforme inciso XX, anexo XXI e art. XXIV do Século XXI.", "Corpo dois."]
+        };
+        var valido = PreenchimentoDocx.Preencher(modelo, f);
+        Assert.Empty(ValidacaoDespacho.Conteudo(modelo, valido, f));
+
+        var comLacunaProtocolo = TrocarXml(valido, "Corpo dois.", "Protocolo XX/XXXX pendente.");
+        Assert.Contains("Texto do modelo não preenchido: XX", ValidacaoDespacho.Conteudo(modelo, comLacunaProtocolo, f));
+
+        var comLacunaArea = TrocarXml(valido, "Corpo dois.", "Área de XX,XX m².");
+        Assert.Contains("Texto do modelo não preenchido: XX", ValidacaoDespacho.Conteudo(modelo, comLacunaArea, f));
+    }
+
+    [Fact]
     public void falta_de_linha_antes_da_assinatura_e_apontada()
     {
         var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Correcao);

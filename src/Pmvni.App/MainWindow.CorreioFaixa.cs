@@ -102,6 +102,9 @@ public sealed partial class MainWindow
         }
         catch (FileNotFoundException) { return false; }
         catch (DirectoryNotFoundException) { return false; }
+        // Enquanto o Thunderbird lê ou apaga o arquivo no Windows (STATUS_DELETE_PENDING),
+        // o pedido ainda está em processamento: aguarde o próximo ciclo sem falhar a busca.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return true; }
     }
 
     Task PedirAcaoContextualAsync(string id)
@@ -155,8 +158,10 @@ public sealed partial class MainWindow
             }
             finally
             {
-                File.Delete(temporario);
-                if (publicado && PedidoDoCorreioPendente(nonce)) File.Delete(CaminhoAcaoCorreio);
+                try { File.Delete(temporario); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                try { if (publicado && PedidoDoCorreioPendente(nonce)) File.Delete(CaminhoAcaoCorreio); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }));
     }
