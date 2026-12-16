@@ -77,13 +77,8 @@ public sealed partial class PaginaNovoDespacho
             await DocumentoEditavel.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
             var web = DocumentoEditavel.CoreWebView2;
             await MainWindow.AplicarTemaWebViewAsync(web, ActualTheme == ElementTheme.Dark);
-            // O controlador já existe aqui. Preserve o alfa da área sem papel também na composição do Chromium.
-            try
-            {
-                await web.CallDevToolsProtocolMethodAsync("Emulation.setDefaultBackgroundColorOverride",
-                    """{"color":{"r":0,"g":0,"b":0,"a":0}}""");
-            }
-            catch (Exception erro) { System.Diagnostics.Debug.WriteLine("[fundo do despacho] " + erro.Message); }
+            // Com o controlador InPrivate pronto, aplique o fundo também à superfície nativa.
+            DocumentoEditavel.DefaultBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
             await DicasWeb.InstalarAsync(web);
             // 6.3.0: o menu do navegador continua sem aparecer (Handled), mas o pedido chega aqui para a folha receber as sugestões do
             // corretor ortográfico da palavra clicada (itens "spellCheck") e mostrá-las no menu dela.
@@ -219,7 +214,19 @@ public sealed partial class PaginaNovoDespacho
             if (JsonNode.Parse(json) is not JsonObject m) return;
             string S(string nome) => m[nome]?.GetValue<string>() ?? "";
             var tipo = S("tipo");
-            if (tipo == "pronto") { documentoPronto = true; AtualizarDocumento(); return; }
+            if (tipo == "pronto")
+            {
+                // Navegar cria uma nova superfície no Chromium. Aplique a transparência nela antes de montar as folhas.
+                try
+                {
+                    await DocumentoEditavel.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setDefaultBackgroundColorOverride",
+                        """{"color":{"r":0,"g":0,"b":0,"a":0}}""");
+                }
+                catch (Exception erro) { System.Diagnostics.Debug.WriteLine("[fundo do despacho] " + erro.Message); }
+                documentoPronto = true;
+                AtualizarDocumento();
+                return;
+            }
             if (m["versao"]?.GetValue<int>() != versaoFolha || DocumentoEditavel.Visibility != Visibility.Visible)
             {
                 if (tipo == "ia") EnviarDocumento(new { tipo = "fimIa", pedido = S("pedido") });

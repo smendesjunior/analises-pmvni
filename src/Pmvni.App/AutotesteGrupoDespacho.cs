@@ -58,27 +58,34 @@ internal static class AutotesteGrupoDespacho
             if (web.CoreWebView2 is not null && await web.ExecuteScriptAsync("!!document.querySelector('[contenteditable=true]')") == "true") break;
             await Task.Delay(50);
         }
+        var core = web.CoreWebView2 ?? throw new InvalidOperationException("A folha do despacho não carregou.");
         pagina.ControleZoom.Value = 123;
         for (var i = 0; i < 50 && await web.ExecuteScriptAsync("zoom === 1.23") != "true"; i++) await Task.Delay(50);
         if (await web.ExecuteScriptAsync("zoom === 1.23") != "true")
             throw new InvalidOperationException("O zoom da barra não chegou à folha do despacho.");
-        await web.ExecuteScriptAsync("definirZoom(1.12)");
-        for (var i = 0; i < 50 && pagina.ControleZoom.Value != 112; i++) await Task.Delay(50);
-        if (pagina.ControleZoom.Value != 112)
+        // A folha tem de caber na largura, com margem visível para a leitura dos pixels.
+        await web.ExecuteScriptAsync("definirZoom(0.52)");
+        for (var i = 0; i < 50 && pagina.ControleZoom.Value != 52; i++) await Task.Delay(50);
+        if (pagina.ControleZoom.Value != 52)
             throw new InvalidOperationException("A barra não acompanhou o zoom da folha do despacho.");
 
-        // O PNG do próprio WebView2 distingue uma margem transparente de uma cor sólida parecida com Mica.
+        // Compare o vão ao lado da folha com o papel na mesma linha do PNG do WebView2.
         if (await web.ExecuteScriptAsync("matchMedia('(forced-colors: active)').matches") == "false")
         {
+            await Task.Delay(250);
             using var imagem = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            await web.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, imagem);
+            await core.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, imagem);
             imagem.Seek(0);
             var decoder = await BitmapDecoder.CreateAsync(imagem);
             var pixels = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, new BitmapTransform(),
                 ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
-            var alfa = pixels[(decoder.PixelHeight * 3 / 4 * decoder.PixelWidth + 1) * 4 + 3];
-            if (alfa > 32) throw new InvalidOperationException($"Margem opaca atrás do despacho (alfa {alfa}).");
+            var linha = decoder.PixelHeight / 2 * decoder.PixelWidth;
+            var margem = pixels[(linha + 1) * 4 + 3];
+            var papel = pixels[(linha + decoder.PixelWidth / 2) * 4 + 3];
+            if (margem > 32 || papel != 255)
+                throw new InvalidOperationException($"Transparência do despacho incorreta (alfa da margem {margem}, folha {papel}).");
         }
+        await web.ExecuteScriptAsync("ajustarFolha('largura')");
         web.Focus(FocusState.Programmatic);
         var ok = await web.ExecuteScriptAsync("""
             (() => {
