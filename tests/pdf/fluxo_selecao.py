@@ -461,6 +461,10 @@ def conferir(page):
     botao("next")
     assert page.locator("#num").input_value()=="2"
     page.locator("#num").fill("1")
+    # O ajuste de largura adiado pela abertura das miniaturas pode ocorrer entre digitar e confirmar.
+    page.evaluate("()=>{window.anterior=document.getElementById('sheet');enviar({type:'tool',name:'Ajustar largura'})}")
+    page.wait_for_function("()=>document.getElementById('sheet')!==anterior")
+    assert page.locator("#num").input_value()=="1", "O redesenho apagou o número digitado"
     page.locator("#num").press("Enter")
     page.wait_for_function("()=>document.getElementById('next').disabled===false")
     botao("thumb")

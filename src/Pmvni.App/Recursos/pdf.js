@@ -176,12 +176,13 @@ function dimensions(v,limit){
   c.height=Math.ceil(v.height*q);
   return {c,q};
 }
-function sizePage(){
+function sizePage(same){
   $('page').hidden=false;
   $('page').style.width=vp.width+'px';
   $('page').style.height=vp.height+'px';
   $('fit').textContent=fmt(Math.round(active.zoom*1000)/10)+'%';
-  $('num').value=active.page;
+  // Reajustar a mesma folha não deve apagar o número que ainda está sendo digitado.
+  if (!same || document.activeElement!==$('num')) $('num').value=active.page;
   $('num').max=active.doc.numPages;
   $('total').textContent='/ '+active.doc.numPages;
   $('prev').disabled=active.page===1;
@@ -217,7 +218,7 @@ async function render(n,mode='',position){
         mode==='page'?(scroll.clientHeight-folga)/base.height:Infinity));
     }
     vp=p.getViewport({scale:d.zoom,rotation});
-    sizePage();
+    sizePage(same);
     paint();
     if (position?.pt){
       const [x,y]=map(position.pt), r=svg.getBoundingClientRect();

@@ -7,6 +7,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - O E-mail abre direto na Caixa de entrada, inclusive ao voltar de outro módulo ou dos Ajustes. As abas de mensagens e pesquisas continuam abertas. Depois de entrar, você pode navegar entre as pastas normalmente.
 - A troca de módulos mantém a área de leitura estável. A barra lateral acompanha mudanças de direção e as animações de abas, botões, painéis, menus e janelas flutuantes ficaram mais suaves.
 - O mapa 2D permanece visível ao redimensionar a janela. Também foram ajustados os indicadores de andamento, a abertura da janela de escrever e-mail e os avisos do WhatsApp.
+- Os ícones dos cartões de Relatórios e Despachos são preparados antes da primeira troca. No PDF, o ajuste de largura ao abrir as miniaturas preserva o número de página que você está digitando.
 
 ## 7.1.12
 
