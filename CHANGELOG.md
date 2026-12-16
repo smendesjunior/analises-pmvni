@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.14
+
+- A recuperação de relatórios preserva as edições anteriores a um registro danificado. Os recortes de imagem pendentes ficam protegidos mesmo depois de sete dias.
+- O Acompanhamento preserva números e fórmulas do cabeçalho ao incluir a inscrição imobiliária e respeita o limite de colunas da planilha. Você pode editar outros campos de uma linha com número repetido. Sugestões automáticas preservam os valores preenchidos por outra pessoa durante a edição.
+- Em Despachos, a colagem é interrompida se o destino mudar durante a leitura. A substituição avança para a próxima ocorrência e a revisão com F7 distingue células e parágrafos. Também corrigimos o duplo clique na faixa e a posição dos menus ao reduzir a janela.
+- No CAD, desfazer restaura a seleção apenas na folha atual e em camadas visíveis. A régua respeita o modo Ortogonal (F8) e a medida exibida acompanha a escala ao ocultar ou exibir uma camada.
+- No PDF, uma referência inválida preserva a referência anterior e as marcações. A busca aceita termos como “constructor”. Se o histórico estiver bloqueado, o Editor protege o arquivo anterior e avisa que é preciso reabrir o PDF ou o Editor.
+- No WhatsApp, os atalhos do RX conferem a conversa e o texto antes de inserir ou limpar conteúdo, protegendo os rascunhos durante a troca de conversa.
+
 ## 7.1.13
 
 - O E-mail abre direto na Caixa de entrada, inclusive ao voltar de outro módulo ou dos Ajustes. As abas de mensagens e pesquisas continuam abertas. Depois de entrar, você pode navegar entre as pastas normalmente.

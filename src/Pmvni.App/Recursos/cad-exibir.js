@@ -289,7 +289,9 @@
       const e = d.byId.get(id);
       if (e && hidden.has(chave(e.camada))) { selecao.delete(id); mudou = true; }
     }
-    if (medida?.contorno && hidden.has(chave(medida.contorno.camada))) { medida.contorno = null; atualizarBarra(); }
+    if (medida?.contorno && hidden.has(chave(medida.contorno.camada))) medida.contorno = null;
+    // Uma camada pode conter a janela que define a escala da medida na folha.
+    if (medida) atualizarBarra();
     if (mudou) api.updateSelection();
     resumoCamadas();
     api.draw();
@@ -500,7 +502,10 @@
   function encaixe(x, y) {
     let p = null;
     try { p = api.pickAt(x, y, true); } catch { p = null; }
-    return pt(p) ? { p: [p[0], p[1]], encaixe: true } : { p: api.world(x, y), encaixe: false };
+    if (pt(p)) return { p: [p[0], p[1]], encaixe: true };
+    const base = medida && !medida.concluida && !medida.contorno ? medida.pontos.at(-1) : null;
+    const livre = api.world(x, y);
+    return { p: globalThis.cadEncaixe?.restringir(livre, base) ?? livre, encaixe: false };
   }
   function clique(x, y, ctrl) {
     const m = medida;

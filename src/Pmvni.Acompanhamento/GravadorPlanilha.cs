@@ -450,8 +450,10 @@ public static class GravadorPlanilha
         else
         {
             // Sem tabela, a coluna não precisa encostar na última: pula as que têm valores soltos.
-            while (TemValores(dados, cab, c)) c++;
+            while (!Titulo(c).EhVazia || TemValores(dados, cab, c)) c++;
         }
+        if (c >= 16384)
+            throw new ConflitoPlanilhaException($"Não há coluna livre para \"{titulo}\" até XFD, a última coluna do Excel.");
         if (!jaExiste) Escrever(p, row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
 
         var fimDados = comTabela ? ultimaLinha : lida.Linhas.LastOrDefault()?.Linha ?? cab;

@@ -55,6 +55,8 @@ public sealed partial class MainWindow
     PreferenciasDaPrancha preferenciasPdf = new();
     HistoricoPdf historicoPdf = new();
 
+    readonly HashSet<string> leiturasPdfFalhas = new(StringComparer.OrdinalIgnoreCase);
+
     T LerDadosPdf<T>(string arquivo) where T:new()
     {
         // Regiões são JSON livre. Verifique os campos usados ao montar os botões de evidência
@@ -67,7 +69,7 @@ public sealed partial class MainWindow
 
         try
         {
-            if (!File.Exists(arquivo)) return new();
+            leiturasPdfFalhas.Remove(arquivo);
             var valor = JsonSerializer.Deserialize<T>(File.ReadAllText(arquivo), jsonPdf);
             if (valor is null ||
                 valor is PreferenciasDaPrancha p && (p.Ocultas is null || p.Recentes is null || p.Favoritos is null) ||
@@ -78,14 +80,35 @@ public sealed partial class MainWindow
                 throw new JsonException("Dados incompletos da página PDF.");
             return valor;
         }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new(); }
         catch (JsonException e)
         {
             try { File.Copy(arquivo, arquivo + "." + Guid.NewGuid().ToString("N") + ".bak"); }
-            catch (Exception copia) { System.Diagnostics.Debug.WriteLine(copia.Message); }
+            catch (Exception copia) { leiturasPdfFalhas.Add(arquivo); System.Diagnostics.Debug.WriteLine(copia.Message); }
             StatusPdf.Text = "Não foi possível recuperar os dados. " + e.Message;
         }
-        catch (Exception e) { StatusPdf.Text = "Não foi possível recuperar os dados. " + e.Message; }
+        catch (Exception e)
+        {
+            leiturasPdfFalhas.Add(arquivo);
+            StatusPdf.Text = "Não foi possível recuperar os dados. " + e.Message;
+        }
         return new();
+    }
+    void GravarDadosPdf(string arquivo, object dados)
+    {
+        // O valor inicial de uma leitura frustrada não pode substituir o último arquivo válido.
+        if (leiturasPdfFalhas.Contains(arquivo))
+        {
+            StatusPdf.Text = "Não foi possível ler o arquivo anterior. As alterações não foram salvas. Reabra o PDF ou o Editor.";
+            return;
+        }
+        var temp = arquivo + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(temp,JsonSerializer.Serialize(dados,jsonPdf));
+            File.Move(temp,arquivo,true);
+        }
+        finally { File.Delete(temp); }
     }
     void SalvarPdf()
     {
@@ -93,22 +116,12 @@ public sealed partial class MainWindow
         try
         {
             Directory.CreateDirectory(DadosPdf);
-            void Gravar(string arquivo, object dados)
-            {
-                var temp = arquivo + "." + Guid.NewGuid().ToString("N");
-                try
-                {
-                    File.WriteAllText(temp,JsonSerializer.Serialize(dados,jsonPdf));
-                    File.Move(temp,arquivo,true);
-                }
-                finally { File.Delete(temp); }
-            }
             preferenciasPdf.Largura = larguraPdf;
-            Gravar(PreferenciasPdf,preferenciasPdf);
+            GravarDadosPdf(PreferenciasPdf,preferenciasPdf);
             if (chavePdf.Length>0 && prontoPdf)
             {
                 historicoPdf.Rascunho = PedidoPdf.Text;
-                Gravar(SessaoPdf,historicoPdf);
+                GravarDadosPdf(SessaoPdf,historicoPdf);
             }
         }
         catch (Exception e) { StatusPdf.Text = "Não foi possível salvar o histórico. " + e.Message; }
@@ -323,6 +336,7 @@ public sealed partial class MainWindow
                 var file=new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
                 Stream? stream=null;
                 if (file=="doc/"+chavePdf && bytesPdf!=null) stream=new MemoryStream(bytesPdf,false);
+                else if(candidataPdf is { } candidata && file=="ref/"+candidata.Hash) stream=new MemoryStream(candidata.Dados,false);
                 else if(file=="ref/"+hashReferenciaPdf && referenciaPdf!=null) stream=new MemoryStream(referenciaPdf,false);
                 else if (file is "pdf.html" or "pdf.js" or "pdf-inicio.js") stream=typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App."+file);
                 else if (file.StartsWith("pdfjs/") && RecursosLegislacao.ShaPdfJs.ContainsKey(file[6..]) && RecursosLegislacao.Ler(file) is { } data)
@@ -388,11 +402,15 @@ public sealed partial class MainWindow
                     aberturaReferenciaPdf=null;
                     if(m.TryGetProperty("error",out var falha))
                     {
-                        LimparReferenciaPdf();
                         MostrarLateralPdf();
                         StatusPdf.Text=falha.GetString() ?? "Não foi possível abrir a referência.";
                     }
-                    else StatusPdf.Text="Selecione no PDF de referência. Use Principal para voltar.";
+                    else if(candidataPdf is { } aceita)
+                    {
+                        (hashReferenciaPdf,referenciaPdf)=aceita;
+                        StatusPdf.Text="Selecione no PDF de referência. Use Principal para voltar.";
+                    }
+                    candidataPdf=null;
                     AtualizarModeloPdf();
                     break;
                 case "items":

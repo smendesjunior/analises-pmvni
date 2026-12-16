@@ -55,6 +55,87 @@ class DespachoWeb(unittest.TestCase):
         self.page.close()
         self.assertEqual([], self.erros)
 
+    def test_colagem_pendente_respeita_campo_selecao_e_documento(self):
+        self.js("""() => Object.defineProperty(navigator, 'clipboard', {value:{
+            readText: () => new Promise(r => window.liberar = () => r('Novo')),
+            read: () => new Promise(r => window.liberar = () => r([{
+                types:['text/html'], getType:async () => new Blob(['<b>Novo</b>'])
+            }]))
+        }})""")
+        for acao in ("outro", "cursor", "reabrir", "texto", "rico"):
+            with self.subTest(acao=acao):
+                self.js("abrir()")
+                self.page.click("[data-action=colar]" if acao in ("reabrir", "rico") else "[data-action=colarTexto]")
+                if acao == "outro":
+                    self.page.keyboard.press("Tab")
+                    self.page.keyboard.press("Control+a")
+                elif acao == "cursor":
+                    self.page.keyboard.press("End")
+                elif acao == "reabrir":
+                    self.js("abrir()")
+                self.js("() => { liberar(); return new Promise(requestAnimationFrame) }")
+                deve_colar = acao in ("texto", "rico")
+                self.assertEqual("Novo" if deve_colar else "Conferir área", self.js("buscar('texto').textContent"))
+                self.assertEqual("Conferir área", self.js("buscar('outro').textContent"))
+                if not deve_colar:
+                    self.assertFalse(self.js("mensagens.some(m=>m.tipo==='editar')"))
+
+    def test_substituicao_avanca_para_o_proximo_trecho_original(self):
+        for inteira, novo in ((True, "áreas"), (False, "área área"), (False, "")):
+            with self.subTest(novo=novo):
+                self.js("abrir()")
+                self.page.keyboard.press("Control+h")
+                self.page.fill("#buscaTexto", "área")
+                self.page.set_checked("#buscaInteira", inteira)
+                self.page.fill("#trocaTexto", novo)
+                self.page.click("[data-b=um]")
+                self.assertEqual("outro", self.js("campoDoAchado(achados[achado]).dataset.chave"))
+                self.page.keyboard.press("Enter")
+                self.assertEqual("simples", self.js("campoDoAchado(achados[achado]).dataset.chave"))
+                self.page.keyboard.press("Escape")
+
+    def test_revisao_separa_celulas_e_blocos_mas_mantem_formatacao_continua(self):
+        self.js("""() => {
+            buscar('texto').innerHTML='<div>(Notas:</div><div>Arquitetura)</div>';
+            buscar('outro').innerHTML='<table><tr><td>Zona:</td><td>Urbana</td></tr></table>Área<b>:</b>Interna';
+        }""")
+        self.page.keyboard.press("F7")
+        self.assertEqual([["Falta espaço depois da pontuação", "outro", ":"]],
+                         self.js("achadosDoTexto().map(a => [a.rotulo, a.campo.dataset.chave, a.intervalo?.toString()])"))
+        self.assertIn("Área:Interna", self.page.inner_text("#achadosTexto"))
+
+    def test_duplo_clique_alterna_faixa_e_clique_simples_expande(self):
+        aba = self.page.locator("[data-tab=inicio]")
+        recolhida = "document.querySelector('#faixa').classList.contains('recolhida')"
+        aba.dblclick()
+        self.assertTrue(self.js(recolhida))
+        aba.dblclick()
+        self.assertFalse(self.js(recolhida))
+        self.page.keyboard.press("Control+F1")
+        self.page.click("[data-tab=exibir]")
+        self.assertFalse(self.js(recolhida))
+        self.assertTrue(self.page.is_visible("[data-action=recolher]"))
+
+    def test_paleta_reduzir_janela_nao_deixa_menu_fora_da_tela(self):
+        self.page.click("[data-pop=popCor]")
+        self.page.wait_for_selector("#popCor")
+        self.page.set_viewport_size({"width": 350, "height": 350})
+        self.js("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        caixa = self.page.locator("#popCor").bounding_box()
+        self.assertIsNotNone(caixa)
+        self.assertGreaterEqual(min(caixa["x"], caixa["y"]), 0)
+        self.assertLessEqual(caixa["x"] + caixa["width"], 350)
+        self.assertLessEqual(caixa["y"] + caixa["height"], 350)
+
+    def test_menu_contextual_acompanha_reducao_da_janela(self):
+        self.js("abrirContexto(960, 680)")
+        self.page.set_viewport_size({"width": 480, "height": 350})
+        self.js("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        caixa = self.page.locator("#popContexto").bounding_box()
+        self.assertIsNotNone(caixa)
+        self.assertLessEqual(caixa["x"] + caixa["width"], 480)
+        self.assertLessEqual(caixa["y"] + caixa["height"], 350)
+
     def test_troca_de_aba_preserva_a_opacidade_e_respeita_movimento_reduzido(self):
         for reduzir in [False, True]:
             self.page.emulate_media(reduced_motion="reduce" if reduzir else "no-preference")

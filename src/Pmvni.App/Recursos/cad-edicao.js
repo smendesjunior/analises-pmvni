@@ -142,7 +142,9 @@
     const achado = encaixe ? procurar(x, y, opcoes) : null;
     marca = achado ? { p: achado.p, tipo: achado.tipo } : null;
     if (achado) return achado.p.slice();
-    const p = api.world(x, y);
+    return restringir(api.world(x, y), base);
+  }
+  function restringir(p, base) {
     if (ortogonal && pt(base)) return Math.abs(p[0] - base[0]) >= Math.abs(p[1] - base[1]) ? [p[0], base[1]] : [base[0], p[1]];
     return p;
   }
@@ -506,7 +508,7 @@
     if (d && api.source === "main" && Array.isArray(m.selecionar)) {
       const quais = new Set(m.selecionar), sel = api.selected;
       sel.clear();
-      if (quais.size) for (const e of d.data.entidades || []) if (quais.has(e.id) || (e.bloco && quais.has(e.bloco))) sel.add(e.id);
+      if (quais.size) for (const e of api.contents()) if (quais.has(e.id) || (e.bloco && quais.has(e.bloco))) sel.add(e.id);
       api.updateSelection(); api.draw();
     }
     if (m.mensagem) api.message(m.mensagem + " Use Salvar cópia… para gravar.");
@@ -544,7 +546,7 @@
 
   globalThis.CadEdicao = { iniciar, comando, estado, pintar, encerrar };
   globalThis.cadEncaixe = {
-    ponto, achar, limpar,
+    ponto, achar, limpar, restringir,
     get ativo() { return encaixe; },
     get ortogonal() { return ortogonal; },
   };

@@ -28,7 +28,7 @@ function swap(id,c){
   release(old);
 }
 
-let key='', main, reference, active, pg, vp, renderId=0, pageTask, detailTask, detailTimer;
+let key='', main, reference, pendingReference, active, pg, vp, renderId=0, pageTask, detailTask, detailTimer;
 let items=[], tool='Retângulo', template, multi=false, snap=false, points=[], gesture, space=false, snapped;
 let pendingScale, vertices=[], snapId=0, searchId=0, thumbObserver, comparison;
 const captures = new Map();
@@ -88,7 +88,8 @@ async function open(m){
   stopView();
   dispose(main);
   dispose(reference);
-  active=main=reference=null;
+  dispose(pendingReference);
+  active=main=reference=pendingReference=null;
   key=m.key;
   items=[];
   multi=snap=false;
@@ -121,26 +122,28 @@ async function openReference(m){
   if (!hash || url.origin!==location.origin || url.href!==location.origin+'/ref/'+hash)
     throw Error('Endereço de referência inválido.');
   if (reference?.id===hash && reference.doc) return activate(reference);
-  const previous=reference;
-  if (previous===active) await activate(main);
-  if (previous!==reference || m.key!==key) return;
-  dispose(previous);
-  items=items.filter(i=>!i.reference);
-  sync();
-  $('documents').hidden=true;
-  const d=reference=documentState(hash,m.filename,url.href);
+  if (pendingReference) throw Error('Aguarde a abertura da referência.');
+  // Preserve a referência e as marcações até conseguir mostrar a substituta.
+  const previous=reference, d=pendingReference=documentState(hash,m.filename,url.href);
+  let anterior;
   try{
     d.doc=await d.loading.promise;
-    if (reference!==d) return;
-    multi=true;
+    if (pendingReference!==d) return;
+    anterior=active;
+    reference=d;
     await activate(d);
+    if (pendingReference!==d) return;
+    items=items.filter(i=>!i.reference || i.reference===hash);
+    sync();
   }catch(e){
-    if (reference!==d) return;
+    if (pendingReference!==d) return;
+    reference=previous;
     dispose(d);
-    reference=null;
-    $('documents').hidden=true;
-    if (active===d) await activate(main);
+    if (active===d) await activate(anterior);
     throw friendlyError(e);
+  }finally{
+    if (pendingReference===d) pendingReference=null;
+    if (reference!==previous) dispose(previous);
   }
 }
 async function activate(d,n=d.page){
@@ -787,7 +790,7 @@ async function locate(text){
   if (!query) return note('Informe o texto ou código a localizar.');
   const id=searchId, term=normalize(query);
   if (!term) return note('Informe um termo de busca válido.');
-  const terms=[term,...(synonyms[term]||[])].map(q=>q.replaceAll(' ',''));
+  const terms=[term,...(Object.hasOwn(synonyms,term)?synonyms[term]:[])].map(q=>q.replaceAll(' ',''));
   $('find').value=query;
   const matches=[];
   try{
@@ -1291,7 +1294,7 @@ document.onkeydown=e=>{
 };
 document.onkeyup=e=>{if (e.key===' ') {space=false;svg.style.cursor='';}};
 window.onblur=()=>{space=false;svg.style.cursor='';if (gesture) cancelGesture();};
-window.onpagehide=()=>{stopView();dispose(main);dispose(reference);};
+window.onpagehide=()=>{stopView();dispose(main);dispose(reference);dispose(pendingReference);};
 
 host.addEventListener('message',async({data:m})=>{
   if (!m || typeof m!=='object') return;

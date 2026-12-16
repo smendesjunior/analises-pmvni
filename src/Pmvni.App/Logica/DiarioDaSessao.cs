@@ -33,7 +33,33 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
             }
             catch (Exception e) when (Falha(e)) { }
         }
+        try { LimparRecortes(raizDados, pasta, agoraUtc.AddDays(-7)); }
+        catch (Exception e) when (Falha(e)) { System.Diagnostics.Debug.WriteLine(e.Message); }
         return n;
+    }
+
+    // A pasta de imagens é compartilhada. Até um diário antigo pode precisar de todos os seus recortes.
+    // Só faça a limpeza depois de ler todos os diários que restaram, inclusive os órfãos.
+    static void LimparRecortes(string raiz, string diarios, DateTime limite)
+    {
+        var pasta = Path.Combine(raiz, "recuperacao-imagens");
+        if (!Directory.Exists(pasta)) return;
+        var antigos = Directory.EnumerateFiles(pasta)
+            .Where(f => File.GetLastWriteTimeUtc(f) < limite)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (antigos.Count == 0) return;
+        foreach (var diario in Directory.EnumerateFiles(diarios, "*.jsonl"))
+        {
+            using var arquivo = new FileStream(diario, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var leitor = new StreamReader(arquivo);
+            while (leitor.ReadLine() is { } linha)
+            {
+                antigos.RemoveWhere(f => linha.Contains(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase));
+                if (antigos.Count == 0) return;
+            }
+        }
+        foreach (var f in antigos)
+            if (File.GetLastWriteTimeUtc(f) < limite) File.Delete(f);
     }
 
     /// <summary>O diário está aberto e recebendo os registros.</summary>

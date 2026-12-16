@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     byte[]? referenciaPdf;
     string hashReferenciaPdf="";
     string? aberturaReferenciaPdf;
+    (string Hash, byte[] Dados)? candidataPdf;
     readonly Dictionary<string,string> documentosPdf=new();
     string? compararModeloPdf;
     bool? compactoPdf;
@@ -80,8 +81,7 @@ public sealed partial class MainWindow
         if(chave!=chavePdf || !PodeAplicarEscolhaPdf(sessao,conversa))return false;
         if(hash==chave)throw new InvalidOperationException("Escolha um PDF diferente da prancha principal.");
         // O leitor precisa dos bytes para abrir o arquivo. Só a confirmação do PDF.js libera a consulta.
-        hashReferenciaPdf=hash;
-        referenciaPdf=dados;
+        candidataPdf=(hash,dados);
         aberturaReferenciaPdf=Guid.NewGuid().ToString("N");
         AtualizarModeloPdf();
         StatusPdf.Text="Abrindo referência…";
@@ -93,7 +93,8 @@ public sealed partial class MainWindow
         }
         catch
         {
-            LimparReferenciaPdf();
+            candidataPdf=null;
+            aberturaReferenciaPdf=null;
             AtualizarModeloPdf();
             throw;
         }
@@ -102,6 +103,7 @@ public sealed partial class MainWindow
     void LimparReferenciaPdf()
     {
         aberturaReferenciaPdf=null;
+        candidataPdf=null;
         hashReferenciaPdf="";
         referenciaPdf=null;
     }

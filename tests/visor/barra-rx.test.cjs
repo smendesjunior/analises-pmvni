@@ -347,6 +347,29 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         assert.deepEqual(await p.evaluate(()=>cliques),[]);
         await p.close();
     });
+    for(const [momento,trocar,esperado] of [
+        ["controle",false,"Atalho"],
+        ["deleteContentBackward",true,""],
+        ["insertFromPaste",true,"Rascunho de Beta"],
+        ["insertFromPaste",false,"Atalho editado"]
+    ]) await t.test("atalho preserva a conversa e a digitação após "+momento+" / "+esperado,async()=>{
+        const p=await prepararConversa("",{shortcuts:[{label:"Teste",text:"Atalho"}]});
+        await p.evaluate(({momento,trocar,esperado})=>{
+            const campo=document.querySelector("[contenteditable]");
+            campo.addEventListener("input",function mudou(e){
+                if(e.inputType!==momento) return;
+                campo.removeEventListener("input",mudou);
+                if(trocar) document.querySelector("#main header").innerHTML='<span title="Beta">Beta</span>';
+                campo.innerText=esperado;
+            });
+        },{momento,trocar,esperado});
+        await executar(p,"atalhos");
+        await p.locator("#rxwa-shortcut-panel button").first().click();
+        await p.waitForSelector("#rxwa-toast.show");
+        assert.equal(await p.locator("[contenteditable]").innerText(),esperado);
+        assert.deepEqual(await p.evaluate(()=>cliques),[]);
+        await p.close();
+    });
     await t.test("interrompe o envio se a conversa mudar durante o preparo da assinatura",async()=>{
         for(const trocarCaixa of [false,true]){
             const p=await prepararConversa("Mensagem de Alfa");

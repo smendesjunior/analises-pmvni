@@ -126,30 +126,34 @@ public sealed class Diario : IDisposable
     {
         var caminho = CaminhoDe(raizDados, pacote);
         if (!File.Exists(caminho)) return null;
-        string texto;
+        using var memoria = new MemoryStream();
         try
         {
             using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var sr = new StreamReader(f, new UTF8Encoding(false), false);
-            texto = sr.ReadToEnd();
+            f.CopyTo(memoria);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
 
-        var linhas = texto.Split('\n').Where(l => l.Trim().Length > 0).ToList();
-        if (linhas.Count == 0) return null;
+        // Valide os bytes de cada linha antes de decodificar. Um byte inválido não pode virar texto recuperado.
+        ReadOnlySpan<byte> bytes = memoria.GetBuffer().AsSpan(0, (int)memoria.Length);
+        var linhas = bytes.Split((byte)'\n');
+        do
+        {
+            if (!linhas.MoveNext()) return null;
+        } while (string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(bytes[linhas.Current])));
         string? sha;
         try
         {
-            var cab = JsonFiel.Ler(Encoding.UTF8.GetBytes(linhas[0]));
+            var cab = JsonFiel.Ler(bytes[linhas.Current].ToArray());
             if (cab["tipo"]?.GetValue<string>() != "cabecalho") return null;
             sha = cab["sha256_base"]?.GetValue<string>();
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return null; }
 
         var registros = new List<RegistroHistorico>();
-        foreach (var l in linhas.Skip(1))
+        while (linhas.MoveNext())
         {
-            try { registros.AddRange(HistoricoJsonl.Ler(Encoding.UTF8.GetBytes(l))); }
+            try { registros.AddRange(HistoricoJsonl.Ler(bytes[linhas.Current].ToArray())); }
             catch (JsonException) { break; }
         }
         if (registros.Count == 0) return null;

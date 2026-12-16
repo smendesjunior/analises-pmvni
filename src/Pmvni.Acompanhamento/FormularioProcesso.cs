@@ -241,6 +241,20 @@ public static partial class FormularioProcesso
         return texto.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: texto);
     }
 
+    public static bool NumeroEmUso(PlanilhaLida p, LinhaProcesso? l, string numero) =>
+        !string.Equals(l?.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase) &&
+        p.Linhas.Any(x => string.Equals(x.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase));
+
+    public static IReadOnlyList<Alteracao> AlteracoesParaGravar(LinhaProcesso? l,
+        IReadOnlyDictionary<int, ValorNovo> mudancas, IReadOnlyCollection<int> automaticas)
+    {
+        if (l is null || automaticas.Count == 0) return [new Alteracao(l?.Linha, l?.Processo, mudancas)];
+        // Mesmo lote e mesma linha. Só as sugestões devem ceder a valores digitados no Excel durante a espera.
+        return mudancas.GroupBy(kv => automaticas.Contains(kv.Key))
+            .Select(g => new Alteracao(l.Linha, l.Processo, g.ToDictionary(), SomenteSeVazias: g.Key))
+            .ToList();
+    }
+
     // ---------- o que mudou ----------
 
     /// <summary>Iguais? Com <paramref name="semCaixa"/>, textos que só diferem na caixa, no acento ou no tipo de quebra de linha também.</summary>

@@ -418,9 +418,6 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         {
             Directory.CreateDirectory(PastaImagensRecuperacao);
             File.WriteAllBytes(ArquivoGerado.Caminho(Path.Combine(PastaImagensRecuperacao, Path.GetFileName(destino))), png);
-            // As cópias antigas (mais de 7 dias) não servem mais a nenhuma recuperação.
-            foreach (var velho in Directory.GetFiles(PastaImagensRecuperacao).Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-7)))
-                File.Delete(velho);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine("[imagem recuperacao] " + e.Message); }
         return chave;

@@ -18,6 +18,17 @@ public sealed partial class MainWindow
             File.WriteAllText(arquivo, valido);
             if (LerDadosPdf<HistoricoPdf>(arquivo).Turnos.Count != 1)
                 throw new InvalidOperationException("O histórico PDF válido sem nome de referência foi recusado.");
+            HistoricoPdf bloqueado;
+            using (File.Open(arquivo, FileMode.Open, FileAccess.Read, FileShare.None))
+                bloqueado = LerDadosPdf<HistoricoPdf>(arquivo);
+            GravarDadosPdf(arquivo, bloqueado);
+            if (File.ReadAllText(arquivo) != valido)
+                throw new InvalidOperationException("A falha de leitura apagou o histórico PDF válido.");
+            var relido = LerDadosPdf<HistoricoPdf>(arquivo);
+            relido.Rascunho = "Edição após a releitura";
+            GravarDadosPdf(arquivo, relido);
+            if (LerDadosPdf<HistoricoPdf>(arquivo).Rascunho != relido.Rascunho)
+                throw new InvalidOperationException("O histórico PDF ficou bloqueado após a releitura.");
             foreach (var invalido in new[] {
                 valido.Replace("""{"page":1}""", "{}"),
                 valido.Replace("""{"page":1}""", """{"page":1,"filename":12}"""),
@@ -298,5 +309,22 @@ public sealed partial class MainWindow
         TrocarConversaPdf(outraConversa);
         TrocarConversaPdf(conversaInicial);
         if(alcancePdf!="Somente seleção")throw new InvalidOperationException("Retomar a conversa ampliou a seleção estrita.");
+
+        // A ponte só deve substituir os bytes da referência ao confirmar a abertura.
+        async Task TestarReferencia(byte[] dados)
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(dados));
+            candidataPdf = (hash, dados);
+            aberturaReferenciaPdf = Guid.NewGuid().ToString("N");
+            PostPdf(new { type = "reference", key = chavePdf, request = aberturaReferenciaPdf, url = HostPdf + "ref/" + hash, filename = "Anexo.pdf" });
+            for (var i = 0; i < 200 && aberturaReferenciaPdf != null; i++) await Task.Delay(50);
+            if (aberturaReferenciaPdf != null || candidataPdf != null)
+                throw new InvalidOperationException("A troca de referência não terminou.");
+        }
+        byte[] anexoValido = [.. memoria.ToArray(), 10];
+        await TestarReferencia(anexoValido);
+        if (referenciaPdf != anexoValido) throw new InvalidOperationException("Não abriu a referência válida.");
+        await TestarReferencia("%PDF-1.7\nINCOMPLETO"u8.ToArray());
+        if (referenciaPdf != anexoValido) throw new InvalidOperationException("O PDF inválido descartou a referência anterior.");
     }
 }

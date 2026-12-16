@@ -457,6 +457,7 @@ public sealed partial class MainWindow
         };
 
         Dictionary<int, ValorNovo>? mudancas = null;
+        int[] automaticas = [];
         dlg.PrimaryButtonClick += (_, e) =>
         {
             var mud = Calcular(out var invalido);
@@ -464,7 +465,7 @@ public sealed partial class MainWindow
             string? problema = null;
             if (invalido) problema = "Há uma data inválida. Use dd/mm/aaaa (ou deixe em branco).";
             else if (numero.Length == 0) problema = "Informe o número do processo (ex.: 00123/" + hoje.Year + ").";
-            else if (p.Linhas.Any(x => x != l && string.Equals(x.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase))) problema = $"O processo {numero} já está na planilha.";
+            else if (FormularioProcesso.NumeroEmUso(p, l, numero)) problema = $"O processo {numero} já está na planilha.";
             if (problema is not null)
             {
                 erro.Title = "Não dá para gravar ainda";
@@ -475,6 +476,8 @@ public sealed partial class MainWindow
                 return;
             }
             mudancas = mud;
+            automaticas = campos.Where(x => x.Antes.EhVazio && origens.ContainsKey(x.Coluna.Chave))
+                .Select(x => x.Coluna.Indice).ToArray();
         };
         dlg.Closed += (_, _) =>
         {
@@ -511,9 +514,10 @@ public sealed partial class MainWindow
         }
         if (mudancas.Count == 0) { MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada mudou", "A planilha ficou como estava."); return; }
         var numeroFinal = mudancas.TryGetValue(p.Coluna(ChaveColuna.Processo)!.Indice, out var np) ? np.Texto : l?.Processo;
-        var gravadas = await GravarNaPlanilhaAsync([new Alteracao(l?.Linha, l?.Processo, mudancas)], novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado",
+        var lote = FormularioProcesso.AlteracoesParaGravar(l, mudancas, automaticas);
+        var gravadas = await GravarNaPlanilhaAsync(lote, novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado",
             FormularioProcesso.NovaColunaPara(p, mudancas), origem: p);
-        if (gravadas is { Count: 1 } && planilha is { } relida && PodeEditarPlanilha(relida) &&
+        if (gravadas is { Count: > 0 } && gravadas.All(n => n == gravadas[0]) && planilha is { } relida && PodeEditarPlanilha(relida) &&
             string.Equals(relida.Caminho, p.Caminho, StringComparison.OrdinalIgnoreCase) && relida.Aba == p.Aba &&
             relida.Linhas.FirstOrDefault(x => x.Linha == gravadas[0] && string.Equals(x.ProcessoNormalizado, Planilha.ProcessoNormal(numeroFinal ?? ""), StringComparison.OrdinalIgnoreCase)) is { } gravada)
         {

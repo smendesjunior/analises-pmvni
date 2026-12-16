@@ -83,6 +83,69 @@ public sealed class ColunaNovaTestes : IDisposable
 
     static string[] NomesDaTabela(XDocument t) => t.Root!.Element(N + "tableColumns")!.Elements(N + "tableColumn").Select(x => (string)x.Attribute("name")!).ToArray();
 
+    [Theory]
+    [InlineData("<v>12345</v>")]
+    [InlineData("<f>SUM(A3:A4)</f><v>0</v>")]
+    public void Sem_tabela_nao_sobrescreve_numero_ou_formula_do_cabecalho(string valor)
+    {
+        Criar($"""<c r="D2">{valor}</c>""", comTabela: false);
+        XElement D2() => Ler("xl/worksheets/p.xml").Descendants(N + "c").Single(c => (string?)c.Attribute("r") == "D2");
+        var antes = D2();
+        var p = GravarInscricao("0123");
+        Assert.True(XNode.DeepEquals(antes, D2()));
+        Assert.Equal("E", p.Coluna(ChaveColuna.Inscricao)!.Letra);
+        Assert.Equal("0123", p.Linhas[0].Celula(4).Texto);
+    }
+
+    [Fact]
+    public void Recusa_coluna_apos_XFD_sem_modificar_o_arquivo()
+    {
+        Criar("""<c r="XFD2" t="str"><v>Notas</v></c>""", comTabela: false);
+        var antes = File.ReadAllBytes(Arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravarInscricao());
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+    }
+
+    [Fact]
+    public void Permite_criar_a_ultima_coluna_do_Excel()
+    {
+        Criar("""<c r="XFC2" t="str"><v>Notas</v></c>""", comTabela: false);
+        var p = GravarInscricao("0123");
+        Assert.Equal("XFD", p.Coluna(ChaveColuna.Inscricao)!.Letra);
+        Assert.Equal("0123", p.Linhas[0].Celula(16383).Texto);
+    }
+
+    [Fact]
+    public void Formulario_so_rejeita_duplicidade_ao_incluir_ou_mudar_o_numero()
+    {
+        Criar();
+        GravadorPlanilha.Gravar(Arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [0] = new(Texto: "01/2026") })]);
+        var p = LeitorPlanilha.Ler(Arquivo);
+        var repetida = p.Linhas.Single(l => l.Linha == 3);
+        Assert.False(FormularioProcesso.NumeroEmUso(p, repetida, repetida.ProcessoNormalizado));
+        Assert.True(FormularioProcesso.NumeroEmUso(p, null, repetida.ProcessoNormalizado));
+        Assert.True(FormularioProcesso.NumeroEmUso(p, repetida, p.Linhas.Single(l => l.Linha == 4).ProcessoNormalizado));
+        Assert.False(FormularioProcesso.NumeroEmUso(p, repetida, "03/2026"));
+    }
+
+    [Theory]
+    [InlineData(true, "USUÁRIO")]
+    [InlineData(false, "SUGESTÃO")]
+    public void Formulario_respeita_edicao_concorrente_somente_em_campos_automaticos(bool automatico, string esperado)
+    {
+        Criar();
+        var p = LeitorPlanilha.Ler(Arquivo);
+        var l = p.Linhas[0];
+        var mudancas = new Dictionary<int, ValorNovo> { [1] = new(Texto: "FINALIZADO"), [2] = new(Texto: "SUGESTÃO") };
+        var lote = FormularioProcesso.AlteracoesParaGravar(l, mudancas, automatico ? [2] : []);
+        GravadorPlanilha.Gravar(Arquivo, [new Alteracao(l.Linha, l.Processo, new Dictionary<int, ValorNovo> { [2] = new(Texto: "USUÁRIO") })]);
+        GravadorPlanilha.Gravar(Arquivo, lote, cabecalhosOriginais: p.Colunas.ToDictionary(c => c.Indice, c => c.Titulo));
+        var relida = LeitorPlanilha.Ler(Arquivo).Linhas[0];
+        Assert.Equal("FINALIZADO", relida.Celula(1).Texto);
+        Assert.Equal(esperado, relida.Celula(2).Texto);
+        Assert.Single(FormularioProcesso.AlteracoesParaGravar(null, mudancas, [2]));
+    }
+
     [Fact]
     public void Titulo_fora_da_tabela_nao_impede_a_coluna_nova_que_vai_para_a_primeira_livre()
     {

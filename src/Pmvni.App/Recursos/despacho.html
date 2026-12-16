@@ -2683,6 +2683,9 @@ SOFTWARE.
     fluxo.addEventListener('drop', (e) => e.preventDefault());
     async function colar(simples) {
       if (!retomar()) return;
+      const campo = ativo, conteudo = campo.innerHTML, sel = getSelection();
+      if (!sel.rangeCount || !campo.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
+      const { startContainer, startOffset, endContainer, endOffset } = sel.getRangeAt(0);
       try {
         if (!navigator.clipboard) throw new Error('sem acesso');
         let html = '',
@@ -2693,7 +2696,12 @@ SOFTWARE.
             if (it.types.includes('text/plain')) txt = await (await it.getType('text/plain')).text();
           }
         } else txt = await navigator.clipboard.readText();
-        if (retomar()) inserirColado(html, txt, simples);
+        // A leitura pode terminar depois de uma troca de folha, de campo ou de seleção.
+        if (ativo !== campo || document.activeElement !== campo || campo.innerHTML !== conteudo || !sel.rangeCount) return;
+        const atual = sel.getRangeAt(0);
+        if (atual.startContainer !== startContainer || atual.startOffset !== startOffset ||
+            atual.endContainer !== endContainer || atual.endOffset !== endOffset) return;
+        inserirColado(html, txt, simples);
       } catch {
         avisar(simples ? 'Use Ctrl+Shift+V para colar somente o texto.' : 'Use Ctrl+V para colar.');
       }
@@ -2979,27 +2987,37 @@ SOFTWARE.
       if (expandir) $('#faixa').classList.remove('recolhida');
     }
     aba('inicio');
+    let recolhidaAntesDoClique = false;
     $('#abas').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
-      if (b) aba(b.dataset.tab, true);
+      if (!b) return;
+      if (e.detail === 1) recolhidaAntesDoClique = $('#faixa').classList.contains('recolhida');
+      aba(b.dataset.tab, true);
     });
     $('#abas').addEventListener('dblclick', (e) => {
-      if (e.target.closest('[data-tab]')) $('#faixa').classList.toggle('recolhida');
+      if (e.target.closest('[data-tab]')) $('#faixa').classList.toggle('recolhida', !recolhidaAntesDoClique);
     });
     function fecharPopups() {
       for (const p of $$('.popup')) p.hidden = true;
     }
+    window.addEventListener('resize', () => {
+      for (const p of $$('.popup:not([hidden])')) posicionarPopup(p, $('[data-pop="' + p.id + '"]'));
+    });
     function abrirPopup(id, ancora) {
       const p = $('#' + id),
         aberto = !p.hidden;
       fecharPopups();
       if (aberto) return;
       p.hidden = false;
-      const a = ancora.getBoundingClientRect(),
-        topo = a.bottom + 2;
       p.scrollTop = 0;
+      posicionarPopup(p, ancora);
+    }
+    function posicionarPopup(p, ancora) {
+      const a = ancora?.getBoundingClientRect(),
+        esquerda = a ? a.left : p.offsetLeft,
+        topo = a ? a.bottom + 2 : p.offsetTop;
       // A animação de entrada altera getBoundingClientRect por alguns quadros.
-      p.style.left = Math.max(6, Math.min(a.left, innerWidth - p.offsetWidth - 6)) + 'px';
+      p.style.left = Math.max(6, Math.min(esquerda, innerWidth - p.offsetWidth - 6)) + 'px';
       p.style.top = Math.max(6, Math.min(topo, innerHeight - p.offsetHeight - 6)) + 'px';
     }
     // Os botões não tiram o foco nem a seleção da folha.
@@ -3384,7 +3402,7 @@ SOFTWARE.
       achado = -1;
     const limitesBusca = [...BLOCOS, 'br', 'ul', 'ol', 'table', 'tr', 'td', 'th'].join(',');
     // Juntar os nós da mesma linha mesmo que a formatação mude. Entrar e sair de um bloco interrompe a busca.
-    function trechosDaBusca() {
+    function trechosDaBusca(raiz = fluxo) {
       const trechos = [];
       let atual;
       function visitar(n) {
@@ -3402,7 +3420,7 @@ SOFTWARE.
           if (separa) atual = null;
         }
       }
-      visitar(fluxo);
+      visitar(raiz);
       return trechos;
     }
     function ponto(nos, pos, fim) {
@@ -3525,11 +3543,13 @@ SOFTWARE.
       if (b === 'um') {
         if (!trocar(achados[achado], novo)) avisar('Este trecho é fixo do modelo e não pode ser alterado.');
         else {
-          const q = $('#buscaTexto').value,
-            contem = $('#buscaCaixa').checked ? novo.includes(q) : novo.toLowerCase().includes(q.toLowerCase());
-          procurar(true);
-          // O texto novo pode conter o termo procurado: a vez passa à ocorrência seguinte, não à recém-escrita.
-          if (achados.length) irAchado(contem ? 1 : 0);
+          // O cursor fica depois do texto inserido, que pode gerar zero, uma ou várias ocorrências.
+          const sel = getSelection(), cursor = sel.rangeCount ? sel.getRangeAt(0) : null;
+          procurar(false);
+          if (achados.length) {
+            const proximo = cursor ? achados.findIndex(r => r.compareBoundaryPoints(Range.START_TO_START, cursor) >= 0) : 0;
+            irAchado(Math.max(0, proximo));
+          }
         }
         $('#trocaTexto').focus();
       } else {
@@ -3808,12 +3828,12 @@ SOFTWARE.
       ['Falta espaço depois da pontuação', /[,;:!?](?=\p{L})/gu],
     ];
     function textoComNos(campo) {
-      const w = document.createTreeWalker(campo, NodeFilter.SHOW_TEXT),
-        nos = [];
+      const nos = [];
       let texto = '';
-      for (let n; (n = w.nextNode()); ) {
-        nos.push([n, texto.length]);
-        texto += n.data;
+      for (const trecho of trechosDaBusca(campo)) {
+        if (texto) texto += '\n';
+        for (const [n, inicio] of trecho.nos) nos.push([n, texto.length + inicio]);
+        texto += trecho.texto;
       }
       return { texto, nos };
     }

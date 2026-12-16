@@ -136,6 +136,8 @@ def conferir(page):
     comando("goto","items",item=dict(page=1,pts=[[12,380],[190,380],[190,488],[12,488]],kind="Retângulo",measure=""))
     assert "60 cm" in captura(local=True)["refs"][0]["text"], "Região sem o campo closed deve ser lida como área"
     comando("tool","items",name="Limpar seleção")
+    for termo in ("constructor", "__proto__"):
+        assert comando("search","matches",text=termo)["items"] == []
     achados = comando("search","matches",text="projecao horizontal")["items"]
     assert len(achados)==1 and achados[0]["page"]==1 and achados[0]["kind"]=="Busca"
     page.wait_for_function("()=>out.some(m=>m.type==='items'&&m.items.length===1)")
@@ -410,6 +412,13 @@ def conferir(page):
     assert "ANTIGO" not in str(tres["refs"])
     for j,cor in enumerate((vermelho,verde,azul)):
         conferir_pixel(tres,j,(20,220),cor)
+    # Uma substituição malsucedida não deve apagar o anexo anterior nem as suas marcações.
+    arquivos["ref/"+"d"*64] = b"%PDF-1.7\nINCOMPLETO"
+    erro = comando("reference","referenceResult",request="ruim",url=ORIGIN+"/ref/"+"d"*64,filename="Incompleto.pdf")
+    assert erro.get("error")
+    preservadas = captura(scope="Somente seleção")
+    assert len(preservadas["refs"]) == 3 and preservadas["refs"][2]["reference"] == ref
+    assert page.locator("#ref").is_visible()
     ref_completa=captura(scope="PDF completo")
     assert len(ref_completa["texts"])==2 and all("ANEXO" in p["text"] for p in ref_completa["texts"])
     assert all(i["reference"]==ref for i in ref_completa["refs"])

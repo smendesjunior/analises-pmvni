@@ -312,18 +312,18 @@
     return aBreaks >= dBreaks;
   }
 
-  async function clearComposerForShortcut(el) {
-    if (!el) return false;
-    editingNow = true;
+  async function clearComposerForShortcut(el, current) {
+    const before = getTextPreserveBreaks(el);
     try {
+      if (!current()) return false;
       el.focus();
+      if (!current() || getTextPreserveBreaks(el) !== before) return false;
       // Limpa DOM e conteúdo visual de forma atômica. Isso evita que uma tentativa
       // anterior permaneça no editor e seja somada à próxima.
       el.replaceChildren();
       dispatchComposerInput(el, "", "deleteContentBackward");
       await sleep(80);
-      placeCaretAtEnd(el);
-      return !canonicalShortcutLayout(composerDomLayoutText(el)) && !canonicalShortcutLayout(getTextPreserveBreaks(el));
+      return current() && !canonicalShortcutLayout(composerDomLayoutText(el)) && !canonicalShortcutLayout(getTextPreserveBreaks(el));
     } catch (_) {
       return false;
     }
@@ -346,24 +346,29 @@
 
     editingNow = true;
     try {
-      if (!await clearComposerForShortcut(el)) return false;
+      const {current} = sendTarget(el);
+      if (!await clearComposerForShortcut(el, current) || !current()) return false;
 
       el.focus();
+      if (!current() || canonicalShortcutLayout(getTextPreserveBreaks(el)) || canonicalShortcutLayout(composerDomLayoutText(el))) return false;
       el.replaceChildren(buildShortcutFragment(desired));
       placeCaretAtEnd(el);
 
       // Um único input após o DOM já estar completo. Não há fallback que reinsira o texto.
       dispatchComposerInput(el, desired, "insertFromPaste");
       await sleep(180);
-      placeCaretAtEnd(el);
+      if (!current()) return false;
 
       // Primeiro valida pela estrutura real do DOM; innerText fica só como apoio.
       const domText = composerDomLayoutText(el);
       if (shortcutLayoutMatches(domText, desired)) return true;
       if (shortcutLayoutMatches(getTextPreserveBreaks(el), desired)) return true;
 
-      // Se o WhatsApp reconciliou e achatou, limpa para não deixar conteúdo incorreto.
-      await clearComposerForShortcut(el);
+      // Só remova o próprio atalho achatado. O atendente pode já ter editado o rascunho.
+      const flat = canonicalShortcutLayout(desired).replace(/\n+/g, " ");
+      if (desired.includes("\n") && canonicalShortcutLayout(domText) === flat &&
+          canonicalShortcutLayout(getTextPreserveBreaks(el)) === flat)
+        await clearComposerForShortcut(el, current);
       return false;
     } finally {
       setTimeout(() => { editingNow = false; }, 140);

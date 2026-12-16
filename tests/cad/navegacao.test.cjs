@@ -207,6 +207,71 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
     assert.equal(atual.selecao,0);
     assert.equal(atual.edicao.excluivel,false);
   });
+  await t.test("Desfazer só restaura seleção na folha atual e em camadas visíveis", async () => {
+    const es = [linha("A",0), linha("B",10,"P")];
+    await abrir(...es);
+    const restaurar = async () => {
+      await receber({tipo:"documento",atualizacao:true,dados:doc(...es)});
+      await receber({tipo:"edicao",selecionar:["A"]});
+      await quadro();
+      return (await estado()).selecao;
+    };
+    assert.equal(await restaurar(),1);
+    await comando("layout","P");
+    assert.equal(await restaurar(),0);
+    await comando("layout","Model");
+    await ocultar();
+    assert.equal(await restaurar(),0);
+    await page.locator("#canvas").focus();
+    const exclusoes = () => page.evaluate(()=>saidas.filter(m=>m.tipo==="edicao" && m.op==="excluir").length);
+    const antes = await exclusoes();
+    await page.keyboard.press("Delete");
+    assert.equal(await exclusoes(),antes);
+  });
+  await t.test("Medir distância respeita Ortogonal nos dois eixos", async () => {
+    await abrir(linha("A",0));
+    await page.locator("#canvas").focus();
+    const medir = async (x,y) => {
+      await comando("exibir.medirDistancia");
+      await page.mouse.click(...await ponto(40,0));
+      await page.mouse.click(...await ponto(x,y));
+      const rotulo = await page.locator(".exibir-barra [data-texto]").innerText();
+      await page.keyboard.press("Escape");
+      return Number(rotulo.match(/[\d,]+/)[0].replace(",","."));
+    };
+    await page.keyboard.press("F3");
+    try {
+      assert.ok(Math.abs(await medir(56,12)-20)<0.2);
+      await page.keyboard.press("F8");
+      assert.ok(Math.abs(await medir(56,12)-16)<0.2);
+      assert.ok(Math.abs(await medir(52,16)-16)<0.2);
+    } finally {
+      if (!await page.evaluate(()=>cadEncaixe.ativo)) await page.keyboard.press("F3");
+      if (await page.evaluate(()=>cadEncaixe.ortogonal)) await page.keyboard.press("F8");
+    }
+  });
+  await t.test("A medida exibida e a copiada acompanham a camada da janela", async () => {
+    const janela = {id:"J",tipo:"viewport",camada:"Quadro",layout:"P",fechada:true,
+      pontos:[[0,0],[0,100],[100,100],[100,0]],centroModelo:[50,50],fatorViewport:0.1};
+    await abrir(linha("A",20),janela);
+    await comando("layout","P");
+    if (await camadas.isHidden()) await comando("exibir.camadas");
+    const quadroVisivel = page.getByLabel("Exibir a camada Quadro");
+    await comando("exibir.medirDistancia");
+    await page.mouse.click(...await ponto(35,50));
+    await page.mouse.click(...await ponto(65,50));
+    await page.keyboard.press("Enter");
+    for (const visivel of [true,false,true]) {
+      await quadroVisivel.setChecked(visivel);
+      const texto = await page.locator(".exibir-barra [data-texto]").innerText();
+      await page.getByRole("button",{name:"Copiar medida"}).click();
+      assert.equal(texto,await page.evaluate(()=>saidas.findLast(m=>m.tipo==="copiar").texto));
+      assert.match(texto,visivel ? /no modelo/ : /da folha/);
+    }
+    await page.locator("#canvas").focus();
+    await page.keyboard.press("Escape");
+    if (await camadas.isVisible()) await comando("exibir.camadas");
+  });
   await t.test("Trocar de folha descarta o centro lembrado pelo encaixe", async () => {
     await abrir({...linha("A",0),tipo:"circulo",fechada:true,pontos:[[0,50],[50,100],[100,50],[50,0]]},
       linha("B",0,"P"),linha("C",100,"P"));
