@@ -62,6 +62,13 @@ class DespachoWeb(unittest.TestCase):
                 types:['text/html'], getType:async () => new Blob(['<b>Novo</b>'])
             }]))
         }})""")
+        # A leitura do Blob pode terminar depois do próximo quadro. Aguarde a ação disparada pelo clique.
+        self.js("""() => {
+            for (const nome of ['colar','colarTexto']) {
+                const acao = acoes[nome];
+                acoes[nome] = () => window.colagem = acao();
+            }
+        }""")
         for acao in ("outro", "cursor", "reabrir", "texto", "rico"):
             with self.subTest(acao=acao):
                 self.js("abrir()")
@@ -73,7 +80,7 @@ class DespachoWeb(unittest.TestCase):
                     self.page.keyboard.press("End")
                 elif acao == "reabrir":
                     self.js("abrir()")
-                self.js("() => { liberar(); return new Promise(requestAnimationFrame) }")
+                self.js("() => { liberar(); return window.colagem }")
                 deve_colar = acao in ("texto", "rico")
                 self.assertEqual("Novo" if deve_colar else "Conferir área", self.js("buscar('texto').textContent"))
                 self.assertEqual("Conferir área", self.js("buscar('outro').textContent"))
