@@ -400,7 +400,7 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
     t.after(()=>browser.close());
     const contexto=await browser.newContext({offline:true,serviceWorkers:"block"});
     const erros=[];
-    const html=`<!doctype html><title>(15) WhatsApp</title>
+    const html=`<!doctype html><meta charset="utf-8"><title>(15) WhatsApp</title>
         <div id="pane-side"><div role="row" id="equipe">
             <img width="40" height="40"><span dir="auto" title="Equipe">Equipe</span>
             <span data-testid="last-msg">Anterior</span><span aria-label="2 mensagens não lidas">2</span>
@@ -465,6 +465,40 @@ test("Avisos de mensagens no WhatsApp do Editor, sem depender da extensão RX", 
         assert.deepEqual(await p.evaluate(async src=>{
             const img=new Image();img.src=src;await img.decode();return [img.width,img.height];
         },a.foto),[64,64]);
+        await p.close();
+    });
+    await t.test("a prévia da lista separa o texto do título do ícone e do contador de não lidas",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>receber("Anterior",1));
+        await quadro(p);
+        await p.evaluate(()=>{
+            document.querySelector("#equipe").innerHTML='<span dir="auto" title="Equipe">Equipe</span>'+
+                '<span dir="ltr"><span data-icon="status-dblcheck"><svg><title>wds-ic-delivered</title></svg></span>'+
+                '<span dir="auto">Recebemos seu pedido.</span><span aria-label="2 mensagens não lidas"><span>2</span></span></span>';
+        });
+        await p.waitForFunction(()=>eventos.length>=2);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>e.mensagem)),["Recebemos seu pedido."]);
+        await p.close();
+    });
+    await t.test("mantém emoji e número da mensagem mesmo quando o contador tem o mesmo valor",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            document.querySelector("#equipe").innerHTML='<span dir="auto" title="Equipe">Equipe</span>'+
+                '<span data-testid="cell-frame-secondary"><svg><title>wds-ic-read</title></svg>'+
+                '<span>Ana: <img class="emoji" alt="👍"><br>Portão 3</span><span data-testid="unread-count">3</span></span>';
+        });
+        await p.waitForFunction(()=>eventos.length>=2);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>e.mensagem)),["Ana: 👍 Portão 3"]);
+        await p.close();
+    });
+    await t.test("ignora o número dentro do selo e aceita uma mensagem só de números",async()=>{
+        const p=await pagina();
+        await p.evaluate(()=>{
+            document.querySelector("#equipe").innerHTML='<span dir="auto" title="Equipe">Equipe</span>'+
+                '<span aria-label="3 mensagens não lidas"><span dir="auto">3</span></span><span dir="auto">2026</span>';
+        });
+        await p.waitForFunction(()=>eventos.length>=2);
+        assert.deepEqual(await p.evaluate(()=>eventos.slice(1).map(e=>e.mensagem)),["2026"]);
         await p.close();
     });
     await t.test("não avisa por rolagem, conversa silenciada ou em foco e respeita a opção de privacidade",async()=>{

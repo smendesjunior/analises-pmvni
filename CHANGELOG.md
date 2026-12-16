@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.1
+
+- As notificações do WhatsApp agora separam o texto da mensagem do nome interno do ícone de entrega e do contador de não lidas. Números e emojis da mensagem são preservados.
+
 ## 7.2.0
 
 - Atualização obrigatória na abertura: sempre que o aplicativo é aberto, ele verifica imediatamente se há nova versão e exibe um aviso para “Atualizar agora” ou “Lembrar em 10 minutos” (repetindo a cada 10 minutos até a atualização).

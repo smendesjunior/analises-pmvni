@@ -10,6 +10,8 @@
     const silenciada = '[data-icon*="muted"],[data-testid="muted"],[aria-label*="silenciad" i],[aria-label*="muted" i]';
     const saida = '[data-icon^="msg-check"],[data-icon^="msg-dblcheck"],[data-icon="msg-time"],[data-testid="draft"]';
     const citacao = '[data-testid*="quoted"],[data-quoted-message]';
+    const seloPorId = '[data-testid*="unread-count"],[data-testid*="unread-badge"]';
+    const rotuloNaoLidas = /não lid[ao]|no leíd[ao]|unread/i;
     const nomeDe = el => {
         const titulo = el?.querySelector('[data-testid="cell-frame-title"] [title],span[dir][title]')
             || el?.querySelector('[data-testid="cell-frame-title"],span[title],span[dir="auto"]');
@@ -19,28 +21,43 @@
         let n = 0;
         for (const selo of el.querySelectorAll('[aria-label],[data-testid*="unread"]')) {
             const texto = limpar(selo.getAttribute("aria-label"));
-            if (!/não lid[ao]|no leíd[ao]|unread/i.test(texto) &&
-                !selo.matches('[data-testid*="unread-count"],[data-testid*="unread-badge"]')) continue;
+            if (!rotuloNaoLidas.test(texto) && !selo.matches(seloPorId)) continue;
             const numero = (texto.match(/\d+\+?/) || [limpar(selo.textContent)])[0];
             if (/^\d{1,7}\+?$/.test(numero)) n = Math.max(n, parseInt(numero,10) + Number(numero.endsWith("+")));
         }
         return n;
     }
-    function textoDe(el) {
+    // A prévia pode dividir o contêiner com o título do SVG e o selo.
+    // Um rótulo de não lidas também pode descrever a linha inteira.
+    function acessorio(el) {
+        return el.matches('svg,[data-icon],[data-testid="cell-frame-meta"],[data-testid="msg-meta"],' + seloPorId) ||
+            rotuloNaoLidas.test(limpar(el.getAttribute("aria-label"))) && /^\d{1,7}\+?$/.test(limpar(el.textContent));
+    }
+    function textoDe(el, linha) {
         if (!el) return "";
-        if (el.title) return limpar(el.title);
-        // Preserve emojis sem criar cópias de imagens ou consultar suas URLs.
-        const lerNo = no => no.nodeType === 3 ? no.nodeValue : no.tagName === "IMG" ? no.alt :
-            no.tagName === "BR" ? " " : Array.from(no.childNodes,lerNo).join("");
+        // Um span com direção própria pode estar dentro do selo.
+        if (linha) {
+            for (let pai = el.parentElement; pai && pai !== linha; pai = pai.parentElement)
+                if (acessorio(pai)) return "";
+        }
+        function lerNo(no) {
+            if (no.nodeType === 3) return no.nodeValue;
+            if (no.nodeType !== 1 || acessorio(no)) return "";
+            if (no === el && no.title) return no.title;
+            // Preserve emojis sem criar cópias de imagens ou consultar suas URLs.
+            if (no.tagName === "IMG") return no.alt;
+            if (no.tagName === "BR") return " ";
+            return Array.from(no.childNodes,lerNo).join("");
+        }
         return limpar(lerNo(el));
     }
     function trecho(el, nome) {
         const resumo = el.querySelector('[data-testid="last-msg"],[data-testid="msg-preview"]')
             || el.querySelector('[data-testid="cell-frame-secondary"]');
-        if (resumo) return textoDe(resumo);
+        if (resumo) return textoDe(resumo, el);
         for (const item of el.querySelectorAll('span[title],span[dir]')) {
-            if (item.closest("button,[role=button],[data-icon],[aria-label*=unread i]")) continue;
-            const texto = textoDe(item);
+            if (item.closest("button,[role=button]")) continue;
+            const texto = textoDe(item, el);
             if (texto && texto !== nome && !/^\d\d?:\d\d$/.test(texto)) return texto;
         }
         return "";
