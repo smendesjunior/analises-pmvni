@@ -59,12 +59,37 @@ public static class EdificacoesDoRelatorio
 
     internal static void ConferirTroca(Projeto p, JsonObject? mapa)
     {
+        if (p.Linhas.ContainsKey(Linha)) ConferirTerreno(p, mapa);
         if (TemEdicaoDaTabela(p)) ConferirLinhas(Quadro(p, p.Mapa), Quadro(p, mapa));
     }
 
     public static void ConferirPendencias(Projeto p, Projeto candidato, IReadOnlyList<string> campos)
     {
+        if (campos.Count > 0) ConferirTerreno(p, candidato.Mapa);
         if (campos.Any(c => c != "texto")) ConferirLinhas(Quadro(p, p.Mapa), Quadro(candidato, candidato.Mapa));
+    }
+
+    // Uma declaração sobre o lote independe dos blocos desenhados, mas não pode seguir para outro terreno.
+    static void ConferirTerreno(Projeto p, JsonObject? novo)
+    {
+        var loc = p.Documento["localizacao"] as JsonObject;
+        JsonObject? Indicacao(JsonObject? m) =>
+            (m is null ? loc?[MapaDoRelatorio.ChaveIndicacao] : m["indicacao"]) as JsonObject;
+        string Inscricao(JsonObject? m)
+        {
+            var ficha = (m?["dados"] ?? loc?["dados"]) as JsonArray;
+            var valor = Indicacao(m)?["inscricao"] ?? ficha?.OfType<JsonObject>()
+                .FirstOrDefault(d => d["rotulo"]?.ToString() == "Inscrição" && !MapaDoRelatorio.DasPecas(d))?["valor"];
+            return new string((valor?.ToString() ?? "").Where(char.IsAsciiDigit).ToArray());
+        }
+        var antes = Indicacao(p.Mapa);
+        var depois = Indicacao(novo);
+        var atual = Inscricao(p.Mapa);
+        var destino = Inscricao(novo);
+        if (!JsonNode.DeepEquals(antes?["poligono_utm"], depois?["poligono_utm"])
+            || (atual.Length > 0 && destino.Length > 0 ? atual != destino
+                : !JsonNode.DeepEquals(antes?["feicao"], depois?["feicao"])))
+            throw new ComandoRecusadoException("O mapa indica outro terreno. Restaure o grupo Edificações existentes ou descarte a edição pendente antes de trocar o lote.");
     }
 
     static void ConferirLinhas(JsonObject? antes, JsonObject? depois)

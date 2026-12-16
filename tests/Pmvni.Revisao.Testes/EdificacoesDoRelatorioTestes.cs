@@ -119,6 +119,27 @@ public sealed class EdificacoesDoRelatorioTestes
     }
 
     [Fact]
+    public void declaracao_do_lote_nao_acompanha_outra_inscricao_ou_regiao()
+    {
+        var s = Sessao();
+        var mapa = Atualizar(s.Projeto, null);
+        mapa.Mapa!["indicacao"] = new JsonObject
+        {
+            ["origem"] = MapaDoRelatorio.OrigemIndicacao, ["modo"] = "LOTE", ["inscricao"] = "222", ["feicao"] = 5,
+        };
+        var candidato = s.Testar(mapa);
+        Assert.Throws<ComandoRecusadoException>(() => EdificacoesDoRelatorio.ConferirPendencias(s.Projeto, candidato, ["texto"]));
+        s.Aplicar(new DefinirCampo(Id, "texto", Sem));
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(mapa));
+        mapa.Mapa["indicacao"]!["inscricao"] = "11.1";
+        Assert.NotNull(s.Aplicar(mapa));
+        Assert.Equal(Sem, Localizacao(s.Projeto)["edificacoes"]!["texto"]!.ToString());
+        mapa.Mapa["indicacao"]!["modo"] = "REGIAO";
+        mapa.Mapa["indicacao"]!["poligono_utm"] = JsonNode.Parse("[[1,2],[3,4],[5,6]]");
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(mapa));
+    }
+
+    [Fact]
     public void nao_mistura_revisao_de_outra_inscricao_ao_trocar_mapa()
     {
         var s = Sessao();
