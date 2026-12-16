@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Pmvni.Revisao;
-using Windows.Graphics.Imaging;
 
 namespace Pmvni.App;
 
@@ -81,16 +80,7 @@ internal static class AutotesteGrupoDespacho
             if (!web.Resources.TryGetValue("BrushForThemeBackgroundColor", out var fundo) ||
                 fundo is not Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: 0 })
                 throw new InvalidOperationException("A superfície nativa do despacho está cobrindo o Mica.");
-            await Task.Delay(250);
-            using var imagem = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            await core.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, imagem);
-            imagem.Seek(0);
-            var decoder = await BitmapDecoder.CreateAsync(imagem);
-            var pixels = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, new BitmapTransform(),
-                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
-            var linha = decoder.PixelHeight / 2 * decoder.PixelWidth;
-            var margem = pixels[(linha + 1) * 4 + 3];
-            var papel = pixels[(linha + decoder.PixelWidth / 2) * 4 + 3];
+            var (margem, papel) = await CapturaXaml.MedirAlfaDaFolhaAsync(core);
             if (margem > 32 || papel != 255)
                 throw new InvalidOperationException($"Transparência do despacho incorreta (alfa da margem {margem}, folha {papel}).");
         }

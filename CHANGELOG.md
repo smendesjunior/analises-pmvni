@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.8
+
+- Em Relatórios, o fundo da janela aparece nas margens e entre as folhas. A barra de status ficou mais baixa, sem o espaço extra acima e abaixo dos controles.
+
 ## 7.2.7
 
 - A moldura externa do editor de despachos agora envolve a faixa de opções, a folha, o painel lateral e a barra de status. As margens da folha mantêm o Mica da janela.

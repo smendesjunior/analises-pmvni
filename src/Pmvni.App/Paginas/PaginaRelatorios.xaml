@@ -199,7 +199,12 @@
 
       <!-- Só as folhas A4 e suas sombras são pintadas. Nos vãos aparece o Mica da janela. -->
       <Grid Grid.Column="1" x:Name="AreaCentral" x:FieldModifier="internal">
-        <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal" DefaultBackgroundColor="Transparent"/>
+        <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal" DefaultBackgroundColor="Transparent">
+          <!-- A ponte do WinUI pinta outra camada atrás do HTML. Preserve a chave de alto contraste do sistema. -->
+          <controls:WebView2.Resources>
+            <SolidColorBrush x:Key="BrushForThemeBackgroundColor" Color="#00000000"/>
+          </controls:WebView2.Resources>
+        </controls:WebView2>
         <!-- 2026-11-29: vista congelada durante a recomposição (a página é recarregada e nasce no topo): a imagem do que a tela mostrava
              cobre o WebView até a âncora de rolagem voltar, e a vista não "vai e volta". Ver MainWindow (CongelarAsync/DescongelarAsync). -->
         <Image x:Name="TelaCongelada" x:FieldModifier="internal" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False"
@@ -440,7 +445,7 @@
 
     <!-- Rodapé (o mesmo padrão da Legislação, M4): zoom com ícones e atalhos na dica, o indicador de layout (A2), a situação da composição e
          "Folha n de M" com caixa para ir direto à folha. -->
-    <Grid x:Name="BarraRodape" Grid.Row="3" RowDefinitions="Auto,Auto" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="3" RowDefinitions="Auto,Auto" Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>

@@ -185,6 +185,23 @@ public sealed partial class MainWindow
 
         Clicar(R.BotaoPagina);
         await Esperar(() => modoZoom == "pagina", "Página inteira");
+        Raiz.UpdateLayout();
+        var barra = R.BarraRodape;
+        var linhas = Grid.GetRow(R.PainelFolha) + 1;
+        Conferir(R.PainelFolha.Visibility == Visibility.Visible && barra.ActualHeight > 0 && barra.ActualHeight <= 32 * linhas + 2,
+            $"Barra do relatório com {linhas} linha(s): {barra.ActualHeight:F1} DIP");
+        await CapturaXaml.CapturarXamlAsync(barra, Path.Combine(pasta, "barra-relatorio.png"));
+
+        // A captura do Chromium não inclui a camada nativa do WinUI. Confira as duas após a recomposição.
+        var web = R.Navegador;
+        if (await web.ExecuteScriptAsync("matchMedia('(forced-colors: active)').matches") == "false")
+        {
+            Conferir(web.Resources.TryGetValue("BrushForThemeBackgroundColor", out var fundo) &&
+                fundo is SolidColorBrush { Color.A: 0 } && web.DefaultBackgroundColor.A == 0,
+                "Fundo nativo transparente nas margens do relatório");
+            var (margem, papel) = await CapturaXaml.MedirAlfaDaFolhaAsync(web.CoreWebView2);
+            Conferir(margem <= 32 && papel == 255, $"Alfa da margem do relatório {margem}, papel {papel}");
+        }
         Clicar(R.BotaoLargura);
         await Esperar(() => modoZoom == "largura", "Ajustar largura");
         R.ControleZoom.Value = 110;
