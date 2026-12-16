@@ -39,7 +39,11 @@ public sealed partial class MainWindow
         async Task Responder(string nome)
         {
             var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("Faltou a pergunta ao fechar.");
-            Clicar(NosDe(dialogo).OfType<Button>().Single(b => b.Name == nome));
+            // O popup pode existir antes de o WinUI carregar os botões do ContentDialog.
+            Button? Botao() => NosDe(dialogo).OfType<Button>().SingleOrDefault(b => b.Name == nome);
+            await Esperar(() => Botao() is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible },
+                "Botão de fechamento disponível " + nome);
+            Clicar(Botao()!);
             await Esperar(() => !dialogo.IsLoaded, "Resposta ao fechamento " + nome);
         }
         LinhaDeCampo Linha(string chave = "titulo") => camposNoPainel[chave].Linha;
