@@ -154,6 +154,8 @@ public static class RelatorioRenderer
         var textos = editarTextos || revisoes.Count > 0 ? new TextosDoModelo(revisoes) : null;
         var fonte = NovasLinhas(m.Html);
         if (comparativo) fonte = Comparativo.AplicarAoMolde(fonte);
+        if (loc is not null && Dados.Obter(loc, "edificacoes") is IReadOnlyDictionary<string, object?> quadro)
+            fonte = PrepararEdificacoes(fonte, !string.IsNullOrWhiteSpace(Dados.Obter(quadro, "texto") as string));
         if (loc is not null && Dados.Obter(loc, "origem_grafica") is ("mapa_nativo" or "relatorio_pdf"))
         {
             fonte = fonte.Replace("{% if localizacao.origem_grafica %}{% else %}{{ localizacao.situacao|pill }}{% endif %}",
@@ -191,6 +193,25 @@ public static class RelatorioRenderer
 
     static readonly Regex PrimeiroTextoDoModelo = new("data-texto-modelo=\"([^\"]+)\"", RegexOptions.CultureInvariant);
     const string ImagemDoMapa = "<img alt=\"Mapa de localização do lote na base municipal\"";
+
+    /// <summary>A seção inteira é um único grupo editável. As classes se repetem nas tabelas para o paginador
+    /// reconhecer também as continuações. O texto do analista substitui os dois quadros, sem renumerar o modelo.</summary>
+    static string PrepararEdificacoes(string fonte, bool substituir)
+    {
+        const string abertura = "<!--sem-slot-->{% if localizacao.edificacoes %}";
+        var inicio = fonte.IndexOf(abertura, StringComparison.Ordinal);
+        if (inicio < 0) return fonte;
+        inicio += abertura.Length;
+        var fim = fonte.IndexOf("{% endif %}<!--/sem-slot-->", inicio, StringComparison.Ordinal);
+        if (fim < 0) throw new MoldeErro("O modelo não fecha a seção de edificações existentes.");
+        var bloco = substituir
+            ? """<div class="sec edificacoes"><div><h2>EDIFICAÇÕES EXISTENTES</h2><p>{{ localizacao.edificacoes.texto }}</p></div></div>"""
+            : fonte[inicio..fim]
+                .Replace("<div class=\"sec\">", "<div class=\"sec edificacoes\">", StringComparison.Ordinal)
+                .Replace("<table class=\"tb\">", "<table class=\"tb edificacoes\">", StringComparison.Ordinal)
+                .Replace("<table class=\"lft bci-pares\">", "<table class=\"lft bci-pares edificacoes\">", StringComparison.Ordinal);
+        return fonte[..inicio] + bloco + fonte[fim..];
+    }
 
     /// <summary>Na tela de edição (28/11/2026, janela do mapa): a imagem do mapa leva a chave do primeiro texto do bloco da localização,
     /// para o clique nela abrir a janela da localização (como o clique nos textos do bloco). O impresso não muda.</summary>

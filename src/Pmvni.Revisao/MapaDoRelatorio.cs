@@ -76,6 +76,9 @@ public static class MapaDoRelatorio
     static JsonObject? LinhaDoValor(Projeto p, string campo) =>
         IndiceDoValor(campo) is { } i && Efetivo(p, "dados") is JsonArray dados && i < dados.Count ? dados[i] as JsonObject : null;
 
+    internal static string? ValorDeEdificacao(Projeto p, string campo) =>
+        LinhaDoValor(p, campo) is { } dado && EdificacoesDoRelatorio.DadoDaBase(dado) ? EdificacoesDoRelatorio.ValorDaFicha(p) : null;
+
     /// <summary>O rótulo da linha da ficha a que o campo <c>dados/N/valor</c> pertence (a chave da visibilidade); null fora da ficha.</summary>
     public static string? RotuloDoValor(Projeto p, string campo) =>
         LinhaDoValor(p, campo) is { } linha ? Rotulo(linha) : null;
@@ -139,8 +142,9 @@ public static class MapaDoRelatorio
     // Na importação, só a origem distingue uma linha documental de outra da base com o mesmo grupo e rótulo.
     // A marca acompanha a linha mesmo após reposicionamento e não sai no dados.json efetivo.
     const string DadoDasPecas = "_dado_das_pecas";
+    internal static bool DasPecas(JsonObject dado) => dado[DadoDasPecas] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
     static (string Grupo, string Rotulo, bool Pecas) Chave(JsonObject dado) =>
-        (dado["grupo"]?.ToString() ?? "", Rotulo(dado), dado[DadoDasPecas] is JsonValue v && v.TryGetValue<bool>(out var b) && b);
+        (dado["grupo"]?.ToString() ?? "", Rotulo(dado), DasPecas(dado));
 
     /// <summary>Na importação, guarde as divergências das peças. Na atualização, a base pode substituir um valor único
     /// do mesmo grupo e rótulo. Recuse a troca se faltarem dados para distinguir as origens.</summary>
@@ -211,6 +215,7 @@ public static class MapaDoRelatorio
                 throw new ComandoRecusadoException("A indicação do terreno no mapa é inválida.");
         }
         var novo = c.Mapa?.DeepClone().AsObject();
+        EdificacoesDoRelatorio.ConferirTroca(p, novo);
         IEnumerable<string> campos = c.CamposDaJanela ?? [];
         if (p.Linhas.TryGetValue(Linha, out var revisao)) campos = campos.Concat(revisao.Campos.Keys);
         if (novo?["dados"] is JsonArray ficha) PreservarPosicoes(p, ficha, campos);
@@ -273,15 +278,18 @@ public static class MapaDoRelatorio
     /// <summary>Atualiza as edificações da base sem substituir o BCI registrado pela análise.</summary>
     public static void AplicarEdificacoes(JsonObject loc, JsonObject? quadro)
     {
-        var bci = (loc["edificacoes"] as JsonObject)?["bci"]?.DeepClone();
-        if (quadro is null && bci is null)
-        {
-            loc.Remove("edificacoes");
-            return;
-        }
+        var mesclado = MesclarEdificacoes(loc["edificacoes"] as JsonObject, quadro);
+        if (mesclado is null) loc.Remove("edificacoes");
+        else loc["edificacoes"] = mesclado;
+    }
+
+    internal static JsonObject? MesclarEdificacoes(JsonObject? recebido, JsonObject? quadro)
+    {
+        var bci = recebido?["bci"]?.DeepClone();
+        if (quadro is null && bci is null) return null;
         var atualizado = quadro?.DeepClone().AsObject() ?? new JsonObject();
         atualizado["bci"] = bci;
-        loc["edificacoes"] = atualizado;
+        return atualizado;
     }
 
     /// <summary>Põe o mapa revisado e tira as linhas ocultas no documento efetivo; "No relatório" desligado tira a seção.</summary>
@@ -320,6 +328,7 @@ public static class MapaDoRelatorio
         if (loc["dados"] is JsonArray ficha && p.Linhas.TryGetValue(Linha, out var r))
             foreach (var (campo, texto) in r.Campos)
                 if (IndiceDoValor(campo) is { } i && i < ficha.Count && ficha[i] is JsonObject d && d["valor"] is JsonValue) d["valor"] = texto;
+        EdificacoesDoRelatorio.Aplicar(p, loc);
         if (loc["dados"] is JsonArray publicadas)
             foreach (var dado in publicadas.OfType<JsonObject>()) dado.Remove(DadoDasPecas);
         var ocultos = Ocultos(p);

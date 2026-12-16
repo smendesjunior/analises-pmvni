@@ -1086,13 +1086,15 @@ var Paginador = (() => {
   var ATR_CAMPO = "data-campo";
   var SELETOR_LINHAS = `section.folha .area tr[${ATR_LINHA}]`;
   var PROTOCOLO_CAPA = "capa/01";
-  var SELETOR_BLOCOS = `${SELETOR_LINHAS}, section.folha .cover .dates [${ATR_LINHA}]`;
+  var EDIFICACOES = "edificacoes/01";
+  var SELETOR_EDIFICACOES = "section.folha .area :is(.sec, table).edificacoes";
+  var SELETOR_BLOCOS = `section.folha .area [${ATR_LINHA}], section.folha .cover .dates [${ATR_LINHA}]`;
   var SELETOR_CARDS = "section.folha .area .card[data-ref]";
   var SEPARADOR_VAO = " • ";
   var PREFIXO_AREA = "ÁREA: ";
   var TAG_TRECHO = "pmvni-trecho";
   var TABELAS = [["ind", "indices"], ["ilu", "ambientes"]];
-  var ehLinha = (ref) => ref === PROTOCOLO_CAPA || typeof ref === "string" && /^(indices|ambientes)\/\d{2,}$/.test(ref);
+  var ehLinha = (ref) => ref === PROTOCOLO_CAPA || ref === EDIFICACOES || typeof ref === "string" && /^(indices|ambientes)\/\d{2,}$/.test(ref);
   var ehCaminho = (v) => typeof v === "string" && /^[a-z_]+(\/([0-9]+|[a-z_]+))*$/.test(v);
   var visivel2 = (e) => !e.closest(`[${ATR_OCULTO}]`);
   function pedacosDoBloco(ref) {
@@ -1109,6 +1111,9 @@ var Paginador = (() => {
     return null;
   }
   function marcarLinhas() {
+    for (const parte of Array.from(document.querySelectorAll(SELETOR_EDIFICACOES))) {
+      if (visivel2(parte)) parte.setAttribute(ATR_LINHA, EDIFICACOES);
+    }
     for (const [classe, bloco] of TABELAS) {
       for (const t of Array.from(document.querySelectorAll(`section.folha .area table.tb.${classe}`))) {
         const linhas = Array.from(t.tBodies).flatMap((b) => Array.from(b.rows));
@@ -1182,8 +1187,33 @@ var Paginador = (() => {
       situacao.querySelectorAll(":scope > .st:not(.sb):not(.pendencia-nominal)").forEach((s, i) => marcar(s, `textos/${i}`));
     }
   }
+  function marcarEdificacoes() {
+    for (const parte of Array.from(document.querySelectorAll(`${SELETOR_EDIFICACOES}[${ATR_LINHA}]`))) {
+      if (!(parte instanceof HTMLTableElement)) {
+        marcar(parte.querySelector("p"), "texto");
+        continue;
+      }
+      const bci = parte.classList.contains("bci-pares");
+      const linhas = Array.from(parte.tBodies).flatMap((b) => Array.from(b.rows));
+      linhas.forEach((tr, i) => {
+        if (!visivel2(tr)) return;
+        if (bci) marcar(tr.cells[1], `bci/${i}/valor`);
+        else if (tr.cells[0]?.colSpan === 3) {
+          marcar(tr.cells[0], "total");
+          marcar(tr.cells[1], "total_area_unidades");
+          marcar(tr.cells[2], "total_projecao");
+        } else {
+          marcar(tr.cells[1], `linhas/${i}/inscricao`);
+          marcar(tr.cells[2], `linhas/${i}/cadastro`);
+          marcar(tr.cells[3], `linhas/${i}/area_unidade`);
+          marcar(tr.cells[4], `linhas/${i}/projecao`);
+        }
+      });
+    }
+  }
   function marcarCamposLinhas() {
     marcarLinhas();
+    marcarEdificacoes();
     for (const grupo of Array.from(document.querySelectorAll("section.folha .cover .dates > div"))) {
       if (grupo.querySelector(":scope > span")?.textContent?.trim().toUpperCase() !== "PROTOCOLO") continue;
       grupo.setAttribute(ATR_LINHA, PROTOCOLO_CAPA);
@@ -1566,12 +1596,12 @@ var Paginador = (() => {
   var AZUL = "26, 115, 232";
   var SEM_EDICAO = `:where(:root:not(:has([${ATR_EDITANDO}])) section.folha .area)`;
   var BLOCOS = `:where(.card[data-ref], .fig[data-ref], [${ATR_CLICAVEL}])`;
-  var LINHAS = `:where(tr[data-pmvni-linha])`;
+  var LINHAS = `:where([data-pmvni-linha])`;
   var CSS_EDICAO = `
 @media screen {
   section.folha [data-texto-modelo]:hover { outline: 1px solid rgba(${AZUL}, .55); cursor: text; }
   .cover .dates b[data-campo="protocolo"] { cursor: text; min-inline-size: 3em; min-block-size: 1em; }
-  ${SEM_EDICAO} :where(.card[data-ref], .fig[data-ref], tr[data-pmvni-linha], [${ATR_CLICAVEL}]) { cursor: pointer; }
+  ${SEM_EDICAO} :where(.card[data-ref], .fig[data-ref], [data-pmvni-linha], [${ATR_CLICAVEL}]) { cursor: pointer; }
   ${SEM_EDICAO} ${BLOCOS}:hover { outline: 1px solid rgba(${AZUL}, .45); outline-offset: 1px; }
   ${SEM_EDICAO} ${LINHAS}:hover { outline: 1px solid rgba(${AZUL}, .45); outline-offset: -1px; }
   ${SEM_EDICAO} :where([${ATR_CAMPO2}]):hover {

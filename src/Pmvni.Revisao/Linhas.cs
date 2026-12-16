@@ -55,14 +55,20 @@ public static class TabelasRevisao
     /// <summary>A LOCALIZAÇÃO NA BASE MUNICIPAL (janela do mapa, 28/11/2026): uma linha só (<see cref="MapaDoRelatorio.Linha"/>), com a
     /// situação da identificação e o texto da seção; o mapa refeito fica em <see cref="Projeto.Mapa"/>.</summary>
     public const string Localizacao = "localizacao";
+    public const string Edificacoes = "edificacoes";
 
-    public static IReadOnlyList<string> Blocos { get; } = new[] { Indices, Ambientes, "capa", Localizacao };
+    public static IReadOnlyList<string> Blocos { get; } = new[] { Indices, Ambientes, "capa", Localizacao, Edificacoes };
 
     /// <summary>Chaves da linha que não são texto editável (o ícone e a situação, que tem comando próprio).</summary>
     private static readonly HashSet<string> NaoEditaveis = new(StringComparer.Ordinal) { "icone", "situacao" };
 
     /// <summary>Campo de texto que a tecla F2 edita quando nenhum foi clicado.</summary>
-    public static string CampoPadrao(string id) => id == ProtocoloCapa ? "protocolo" : Bloco(id) == Ambientes ? "nome" : Bloco(id) == Localizacao ? "texto" : "calculo";
+    public static string CampoPadrao(string id) => id == ProtocoloCapa ? "protocolo" : Bloco(id) switch
+    {
+        Ambientes => "nome",
+        Localizacao or Edificacoes => "texto",
+        _ => "calculo",
+    };
 
     // ---------- ids ----------
 
@@ -83,6 +89,7 @@ public static class TabelasRevisao
         var n = id[(barra + 1)..];
         if (n.Length < 2 || !n.All(char.IsAsciiDigit) || !int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out var p) || p < 1) return false;
         if (Id(b, p) != id || b == "capa" && id != ProtocoloCapa) return false; // uma só grafia por linha
+        if (b == Edificacoes && p != 1) return false;
         bloco = b;
         posicao = p;
         return true;
@@ -123,6 +130,7 @@ public static class TabelasRevisao
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(id);
+        if (id == EdificacoesDoRelatorio.Linha) return EdificacoesDoRelatorio.Original(p);
         var l = Linha(p.Documento, id);
         if (id == ProtocoloCapa && l is not null) return OriginalDaCapa(l);
         if (id == MapaDoRelatorio.Linha && l is not null) return OriginalDaLocalizacao(l, p.Mapa);
@@ -332,7 +340,11 @@ public static class TabelasRevisao
         ArgumentNullException.ThrowIfNull(p);
         var ids = new List<string>();
         foreach (var bloco in Blocos)
-            if (Unico(p.Documento, bloco) is not null) ids.Add(Id(bloco, 1));
+            if (bloco == Edificacoes)
+            {
+                if (EdificacoesDoRelatorio.Presente(p)) ids.Add(EdificacoesDoRelatorio.Linha);
+            }
+            else if (Unico(p.Documento, bloco) is not null) ids.Add(Id(bloco, 1));
             else if (Lista(p.Documento, bloco) is { } lista)
             {
                 for (var i = 0; i < lista.Count; i++)
@@ -352,6 +364,7 @@ public static class TabelasRevisao
         ArgumentNullException.ThrowIfNull(linha);
         if (linha[MarcaDaCapa] is not null) return CaminhosDaCapa(linha);
         if (linha[MarcaDaLocalizacao] is not null) return CaminhosDaLocalizacao(linha);
+        if (linha[EdificacoesDoRelatorio.Marca] is not null) return EdificacoesDoRelatorio.Caminhos(linha);
         var lista = new List<string>();
         foreach (var (chave, valor) in linha)
         {
@@ -422,6 +435,7 @@ public static class TabelasRevisao
     {
         ArgumentNullException.ThrowIfNull(p);
         if (p.Linhas.TryGetValue(id, out var r) && r.Campos.TryGetValue(caminho, out var revisado)) return revisado;
+        if (id == MapaDoRelatorio.Linha && MapaDoRelatorio.ValorDeEdificacao(p, caminho) is { } calculado) return calculado;
         return TextoOriginal(p, id, caminho);
     }
 
@@ -500,6 +514,7 @@ public static class TabelasRevisao
             Ambientes => "AMBIENTE " + n.ToString("D2", CultureInfo.InvariantCulture),
             "capa" => "CAPA",
             Localizacao => "LOCALIZAÇÃO",
+            Edificacoes => "EDIFICAÇÕES EXISTENTES",
             _ => id,
         } : id;
 
@@ -533,6 +548,18 @@ public static class TabelasRevisao
             "requerente" when p.Length == 1 => "Requerente",
             "pontos_confirmar" when p.Length == 1 => "Pontos a confirmar",
             "dados" when p.Length == 3 && numero is not null && p[2] == "valor" => "Dado " + numero + " da ficha do imóvel",
+            "linhas" when p.Length == 3 && numero is not null => "Linha " + numero + " — " + p[2] switch
+            {
+                "inscricao" => "inscrição do bloco",
+                "cadastro" => "cadastro da inscrição",
+                "area_unidade" => "área da unidade",
+                "projecao" => "projeção no lote",
+                _ => p[2],
+            },
+            "total" => "Descrição do total",
+            "total_area_unidades" => "Área total das unidades",
+            "total_projecao" => "Projeção total no lote",
+            "bci" when p.Length == 3 && numero is not null => "Edificação no BCI — dado " + numero,
             "quadros" when p.Length == 3 && numero is not null => "Quadro " + numero + " — " + p[2] switch
             {
                 "cor" => "cor",
@@ -644,6 +671,8 @@ internal static class MotorLinhas
         var original = TabelasRevisao.Original(p, c.Item) ?? throw new ComandoRecusadoException("A linha não existe na tabela do relatório.");
         if (c.Item == TabelasRevisao.ProtocoloCapa && c is not (DefinirCampo or RestaurarCampo or RestaurarItemOriginal))
             throw new ComandoRecusadoException("A capa não tem situação: só os textos dela podem ser alterados.");
+        if (c.Item == EdificacoesDoRelatorio.Linha && c is not (DefinirCampo or RestaurarCampo or RestaurarItemOriginal))
+            throw new ComandoRecusadoException("Em Edificações existentes, edite os dados da tabela ou o texto que a substitui.");
         if (c.Item == MapaDoRelatorio.Linha && c is not (DefinirSituacao or DefinirCampo or RestaurarCampo or RestaurarItemOriginal or DefinirJustificativa))
             throw new ComandoRecusadoException("Na localização mudam a situação da identificação, o texto da seção e o mapa.");
         p.Linhas.TryGetValue(c.Item, out var r);
@@ -930,11 +959,16 @@ internal static class MotorLinhas
         var texto = TextoEditado.Normalizar(d.Texto ?? "");
         // Nos quadros da capa, apagar o apoio é uma revisão. Restaurar o original é um comando separado.
         var apoioDaCapa = d.Item == TabelasRevisao.ProtocoloCapa && d.Campo.EndsWith("/apoio", StringComparison.Ordinal);
-        if (texto.Length == 0 && !apoioDaCapa)
+        var voltarAoQuadro = d.Item == EdificacoesDoRelatorio.Linha && d.Campo == "texto";
+        if (texto.Length == 0 && !apoioDaCapa && !voltarAoQuadro)
             throw new ComandoRecusadoException(TabelasRevisao.NomeDoCampo(d.Campo) + ": o texto não pode ficar vazio.");
         if (d.Item == TabelasRevisao.ProtocoloCapa && TabelasRevisao.RecusaDaCapa(p, d.Campo, texto) is { } recusa) throw new ComandoRecusadoException(recusa);
         var antes = TabelasRevisao.TextoEfetivo(p, d.Item, d.Campo);
         if (antes == texto) return null;
+        // Desfazer deve voltar a acompanhar o quadro, sem transformar o valor calculado em edição manual da ficha.
+        if (d.Item == MapaDoRelatorio.Linha && MapaDoRelatorio.ValorDeEdificacao(p, d.Campo) is not null
+            && (!p.Linhas.TryGetValue(d.Item, out var ficha) || !ficha.Campos.ContainsKey(d.Campo)))
+            antes = TabelasRevisao.TextoOriginal(p, d.Item, d.Campo);
         return new Efeito(nameof(DefinirCampo), d.Item, d.Campo, new JsonObject { ["texto"] = antes }, new JsonObject { ["texto"] = texto });
     }
 

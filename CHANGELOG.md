@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.2
+
+- Em Relatórios, clique no título ou na tabela de **Edificações existentes** para editar o grupo. Você pode corrigir os dados e totais, escrever uma observação ou escolher **Sem edificação no lote**. A ficha do imóvel acompanha a correção. **Usar tabela** traz os dados de volta e mantém as edições das células.
+
 ## 7.2.1
 
 - As notificações do WhatsApp agora separam o texto da mensagem do nome interno do ícone de entrega e do contador de não lidas. Números e emojis da mensagem são preservados.

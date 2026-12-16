@@ -287,6 +287,70 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task edificacoes_formam_um_grupo_do_titulo_ate_o_bci_mesmo_em_varias_folhas()
+    {
+        using var a = await AbrirAsync("longo", p =>
+        {
+            p.Documento["localizacao"]!["edificacoes"] = JsonSerializer.SerializeToNode(new
+            {
+                linhas = Enumerable.Range(1, 80).Select(n => new
+                {
+                    numero = n, inscricao = $"0000{n:00}", cadastro = $"Unidade {n}",
+                    area_unidade = "20,00 m²", projecao = "10,00 m²", esta = n == 1,
+                }),
+                total = "Total de 80 unidades", total_area_unidades = "1.600,00 m²", total_projecao = "800,00 m²",
+                bci = new[] { new { rotulo = "Pavimentos", valor = "2" } },
+            });
+        });
+        using var ev = new Eventos(tela.Documento);
+        var antes = await TextoPorFolhaNormalizadoAsync();
+        await EstadoAsync(null, true);
+        Assert.Equal(antes, await TextoPorFolhaNormalizadoAsync());
+
+        // A linha final fica em outra folha. Os índices dos campos precisam corresponder ao quadro original.
+        var folhas = await Js("""
+            (() => {
+                const tabelas = [...document.querySelectorAll('section.folha table.tb.edificacoes')].filter(t => t.getClientRects().length);
+                document.querySelector('section.folha .sec.edificacoes h2').click();
+                const linhas = tabelas.flatMap(t => [...t.tBodies[0].rows]).filter(r => r.getClientRects().length);
+                const linha = linhas.find(r => r.cells[0].textContent === '80');
+                for (const celula of [...linha.cells].slice(1)) celula.click();
+                for (const celula of linhas.at(-1).cells) celula.querySelector('b').click();
+                document.querySelector('section.folha table.lft.edificacoes .lfv b').click();
+                return new Set(tabelas.map(t => t.closest('section.folha'))).size;
+            })()
+            """);
+        Assert.True(folhas.GetInt32() > 1);
+        foreach (var campo in new string?[] { null, "linhas/79/inscricao", "linhas/79/cadastro", "linhas/79/area_unidade",
+                     "linhas/79/projecao", "total", "total_area_unidades", "total_projecao", "bci/0/valor" })
+        {
+            var m = await ev.ProximoAsync("selecionado");
+            Assert.Equal("edificacoes/01", m.Dados.GetProperty("ref").GetString());
+            Assert.Equal(campo, m.Dados.GetProperty("campo").GetString());
+        }
+        Assert.True((await Js("""
+            [...document.querySelectorAll('section.folha .edificacoes')].filter(e => e.getClientRects().length)
+                .every(e => e.hasAttribute('data-pmvni-selecionado'))
+            """)).GetBoolean());
+    }
+
+    [Fact]
+    public async Task texto_que_substitui_a_tabela_de_edificacoes_continua_clicavel()
+    {
+        using var a = await AbrirAsync("longo", p =>
+        {
+            p.Documento["localizacao"]!["edificacoes"] = JsonSerializer.SerializeToNode(new { texto = "Não há edificação no lote." });
+        });
+        using var ev = new Eventos(tela.Documento);
+        await EstadoAsync(null, true);
+        Assert.Equal(0, (await Js("document.querySelectorAll('section.folha table.edificacoes').length")).GetInt32());
+        await Js("document.querySelector('section.folha .sec.edificacoes p').click()");
+        var m = await ev.ProximoAsync("selecionado");
+        Assert.Equal("edificacoes/01", m.Dados.GetProperty("ref").GetString());
+        Assert.Equal("texto", m.Dados.GetProperty("campo").GetString());
+    }
+
+    [Fact]
     public async Task pendencia_nominal_nao_desloca_os_textos_editaveis_do_ambiente()
     {
         using var a = await AbrirAsync("longo", p =>

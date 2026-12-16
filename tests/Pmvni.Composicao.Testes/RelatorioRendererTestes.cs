@@ -170,6 +170,36 @@ public class RelatorioRendererTestes : IDisposable
         Assert.Equal(sem.Textos.OrderBy(t => t.Key).Select(t => t.Key + "=" + t.Value),
                      com.Textos.OrderBy(t => t.Key).Select(t => t.Key + "=" + t.Value));
         Assert.Contains("<h2>EDIFICAÇÕES EXISTENTES</h2>", com.Html);
+        Assert.Contains("<div class=\"sec edificacoes\">", com.Html);
+        Assert.Contains("<table class=\"tb edificacoes\">", com.Html);
+        Assert.Contains("<table class=\"lft bci-pares edificacoes\">", com.Html);
+        Assert.Single(com.Refs, r => r.Seletor == ".sec" && r.Rotulo == "EDIFICAÇÕES EXISTENTES");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void texto_da_revisao_substitui_apenas_o_quadro_de_edificacoes(bool editar)
+    {
+        var opcoes = new OpcoesRender(false, true, EditarTextos: editar);
+        var original = RelatorioRenderer.Renderizar(GravarModelo(ComEdificacoes), opcoes, _modelo);
+        var caminho = GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(ComEdificacoes(json))!;
+            dados["localizacao"]!["edificacoes"]!["texto"] = "Não há edificação no lote. <Conferência> & revisão.";
+            return dados.ToJsonString();
+        });
+        var r = RelatorioRenderer.Renderizar(caminho, opcoes, _modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        Assert.Equal(original.Refs, r.Refs);
+        Assert.Equal(original.Textos.Keys, r.Textos.Keys);
+        Assert.Contains("<h2>EDIFICAÇÕES EXISTENTES</h2><p>Não há edificação no lote. &lt;Conferência&gt; &amp; revisão.</p>", r.Html);
+        Assert.DoesNotContain("Projeção das edificações desenhadas", r.Html);
+        Assert.DoesNotContain("02010220033002", r.Html);
+        Assert.DoesNotContain("<b>230,00 m²</b>", r.Html);
+        Assert.DoesNotContain("Edificação no BCI", r.Html);
+        Assert.DoesNotContain("data-pmvni-linha", r.Html);
+        Assert.DoesNotContain("data-campo=", r.Html);
     }
 
     [Fact]

@@ -123,6 +123,9 @@ public static class MapaAusente
                                     ficha.Add(dado.DeepClone());
                             copia["dados"] = ficha;
                         }
+                        // O novo desenho não pode deslocar células já revisadas para outra inscrição.
+                        if (EdificacoesDoRelatorio.TemEdicaoDaTabela(p))
+                            copia["edificacoes"] = loc["edificacoes"]?.DeepClone();
                         foreach (var (k, v) in copia) if (k != "imagem") loc[k] = v?.DeepClone();
                         // O gerador remove o quadro antigo quando a base já não traz edificações e não há BCI.
                         if (!copia.ContainsKey("edificacoes")) loc.Remove("edificacoes");

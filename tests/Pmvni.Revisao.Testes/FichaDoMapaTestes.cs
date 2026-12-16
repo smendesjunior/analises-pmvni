@@ -69,6 +69,28 @@ public sealed class FichaDoMapaTestes
     }
 
     [Fact]
+    public void desfazer_mapa_nao_transfere_edicao_pendente_para_outra_inscricao()
+    {
+        const string grupo = EdificacoesDoRelatorio.Linha, campo = "linhas/0/projecao";
+        var s = Sessao(Ficha());
+        s.Projeto.Documento["localizacao"]!["edificacoes"] = JsonNode.Parse("""{"linhas":[{"inscricao":"111","projecao":"15 m²"}]}""");
+        var mapa = MapaDoRelatorio.Novo("assets/" + new string('a', 64) + ".png", new JsonArray(), Ficha(), null, null);
+        mapa["edificacoes"] = JsonNode.Parse("""{"linhas":[{"inscricao":"222","projecao":"25 m²"}]}""");
+        s.Aplicar(new TrocarMapa(Loc, mapa));
+        var pendentes = new EdicoesPendentes();
+        pendentes.Digitado(campo, "30 m²", "25 m²");
+        Assert.Throws<ComandoRecusadoException>(() => pendentes.AplicarHistorico(s, grupo, false));
+        pendentes.Guardar(grupo);
+        Assert.Throws<ComandoRecusadoException>(() => pendentes.AplicarHistorico(s, Loc, false));
+        Assert.Equal("25 m²", TabelasRevisao.TextoEfetivo(s.Projeto, grupo, campo));
+        Assert.Equal(1, pendentes.Retomar(grupo, c => TabelasRevisao.TextoEfetivo(s.Projeto, grupo, c)!));
+        Assert.Equal("30 m²", pendentes.Texto(campo));
+        pendentes.Validado(campo);
+        Assert.NotNull(pendentes.AplicarHistorico(s, grupo, false));
+        Assert.Equal("15 m²", TabelasRevisao.TextoEfetivo(s.Projeto, grupo, campo));
+    }
+
+    [Fact]
     public void historico_continua_funcionando_quando_o_dado_pendente_nao_muda_de_lugar()
     {
         var s = Sessao(Ficha());

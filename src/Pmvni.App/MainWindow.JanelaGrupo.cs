@@ -406,7 +406,7 @@ public sealed partial class MainWindow
                     if (versao != versaoJanelaGrupo || !ReferenceEquals(sessao, s)) { VoltouNasPendencias = true; break; }
                     if (pendentes.Texto(campo) != texto) continue;
                     if (campo == VersoesDoMapa.Campo)
-                        MapaDoRelatorio.ConferirPendencias(s.Revisao.Projeto, candidato, pendentes.CamposDaFicha(grupo));
+                        pendentes.ConferirPendenciasDoMapa(s.Revisao.Projeto, candidato, grupo);
                     mudou |= s.Revisao.Aplicar(c) is not null;
                     FinalizarPendenciaDoGrupo(campo, texto);
                     if (campo == VersoesDoMapa.Campo) AtualizarPropriedades();
@@ -693,6 +693,7 @@ public sealed partial class MainWindow
     void MontarPropriedadesLinha(Projeto p, string linha)
     {
         if (linha == TabelasRevisao.ProtocoloCapa) { MontarPropriedadesCapa(p); return; }
+        if (linha == EdificacoesDoRelatorio.Linha) { MontarPropriedadesEdificacoes(p); return; }
         var editavel = Editavel;
         R.PropVazio.Visibility = Visibility.Collapsed;
         R.PropRolagem.Visibility = Visibility.Visible;
@@ -770,6 +771,59 @@ public sealed partial class MainWindow
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
         MostrarReauditarComInstrucaoNaJanela(linha);   // 2026-12-02: só nas tabelas grandes, num relatório reauditável
+    }
+
+    void MontarPropriedadesEdificacoes(Projeto p)
+    {
+        const string id = EdificacoesDoRelatorio.Linha;
+        PrepararPropriedadesDeTexto("Localização", "Edificações existentes", TextosRevisados.CampoVisivel(p, id, ""));
+        p.Linhas.TryGetValue(id, out var rev);
+        var caminhos = TabelasRevisao.Caminhos(TabelasRevisao.Original(p, id)!);
+        var temTabela = caminhos.Count > 1;
+        string Rotulo(string campo)
+        {
+            if (campo == "texto") return temTabela ? "Texto no lugar da tabela" : "Texto da seção";
+            if (campo.StartsWith("bci/", StringComparison.Ordinal) &&
+                TabelasRevisao.TextoOriginal(p, id, campo.Replace("/valor", "/rotulo", StringComparison.Ordinal)) is { Length: > 0 } rotulo)
+                return "BCI · " + rotulo;
+            return TabelasRevisao.NomeDoCampo(campo);
+        }
+        var orientacao = temTabela
+            ? "O texto substitui a tabela no relatório. Para voltar à tabela, apague o texto e confirme. Se alterar as áreas, confira os totais."
+            : "Informe a situação do lote. Esta seção não tem tabela para exibir.";
+        MontarCampos(id, caminhos.Select(c => (c, Rotulo(c))).ToList(), Editavel,
+            efetivo: c => TabelasRevisao.TextoEfetivo(p, id, c) ?? "",
+            original: c => TabelasRevisao.TextoOriginal(p, id, c) ?? "",
+            alterado: c => rev?.Campos.ContainsKey(c) == true,
+            dicaRestaurar: "Restaura o valor original do campo.",
+            orientacao: c => c == "texto" ? orientacao : "");
+        R.PropRestaurarOriginal.IsEnabled = Editavel && rev?.Revisada == true;
+        AtualizarDicasDasAcoesDePropriedades();
+        MontarHistoricoDoPainel(p, id);
+    }
+
+    // Os atalhos validam só o campo de texto. Os dados da base e as demais edições continuam disponíveis.
+    static PainelQuebra AcoesDasEdificacoes(LinhaDeCampo linha, bool temTabela)
+    {
+        var acoes = new PainelQuebra { Espaco = 8, EspacoLinhas = 8 };
+        void Adicionar(string nome, string glifo, string dica, string texto)
+        {
+            var botao = new Button { Content = nome };
+            IconeDeAcao.SetGlifo(botao, glifo);
+            Dicas.Aplicar(botao, nome, dica);
+            void Atualizar() => botao.IsEnabled = !linha.Caixa.IsReadOnly && TextoEditado.Normalizar(linha.Caixa.Text) != texto;
+            Atualizar();
+            linha.Caixa.TextChanged += (_, _) => Atualizar();
+            botao.Click += async (_, _) =>
+            {
+                linha.Caixa.Text = texto;
+                await linha.ValidarAsync();
+            };
+            acoes.Children.Add(botao);
+        }
+        Adicionar("Sem edificação no lote", Glifos.Marca, "Registra no relatório que o lote não tem edificação.", EdificacoesDoRelatorio.SemEdificacao);
+        if (temTabela) Adicionar("Usar tabela", Glifos.Tabela, "Limpa o texto e volta a exibir os dados da tabela.", "");
+        return acoes;
     }
 
     void AtualizarDicasDasAcoesDePropriedades(string? motivoOriginal = null)
@@ -860,10 +914,16 @@ public sealed partial class MainWindow
                 }
                 // A marca "aparece no relatório" da esquerda: nos textos de um bloco do modelo, nos itens, linhas e figuras (não nas notas,
                 // que têm a inclusão no cartão, nem no texto avulso do modelo, que usa a chave da faixa).
+                var edificacoes = id == EdificacoesDoRelatorio.Linha;
                 var podeOcultar = ehGrupo ? TextosDoRelatorio?.ContainsKey(campo) == true
-                    : chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal);
+                    : !edificacoes && chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal);
                 var ajuda = orientacao?.Invoke(campo) ?? OrientacaoDosCampos.Para(campo, id);
-                var linha = new LinhaDeCampo(campo, rotulo, ajuda, editavel, podeOcultar);
+                var linha = new LinhaDeCampo(campo, rotulo, ajuda, editavel, podeOcultar, semColunaDaMarca: edificacoes);
+                if (edificacoes)
+                {
+                    linha.Ia.Visibility = Visibility.Collapsed;
+                    if (campo == "texto") destino.Children.Add(AcoesDasEdificacoes(linha, campos.Count > 1));
+                }
                 ToolTipService.SetToolTip(linha.Restaurar, dicaRestaurar);
                 linha.AoDigitar += (c, texto) =>
                 {

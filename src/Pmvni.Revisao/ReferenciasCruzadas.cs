@@ -329,10 +329,13 @@ public static partial class ReferenciasCruzadas
     {
         if (!TextosRevisados.CampoVisivel(p, id, "")) yield break;
         if (TabelasRevisao.Original(p, id) is not { } original) yield break;
+        var textoNoLugarDoQuadro = id == EdificacoesDoRelatorio.Linha && !string.IsNullOrWhiteSpace(TabelasRevisao.TextoEfetivo(p, id, "texto"));
+        if (id == EdificacoesDoRelatorio.Linha && !TextosRevisados.CampoVisivel(p, MapaDoRelatorio.Linha, "")) yield break;
         // A maioria das linhas não cita itens. Só ordene a lista se houver citação nova.
         IReadOnlyList<ItemRevisao>? incluidos = null;
         foreach (var caminho in TabelasRevisao.Caminhos(original))
         {
+            if (textoNoLugarDoQuadro && caminho != "texto") continue;
             var texto = TabelasRevisao.TextoEfetivo(p, id, caminho);
             if (string.IsNullOrEmpty(texto)) continue;
             var numeros = NumerosDeItem(texto);

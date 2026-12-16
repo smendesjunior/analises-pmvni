@@ -82,18 +82,20 @@ public sealed class EdicoesPendentes
     /// <summary>Quantas pendências estão guardadas para o grupo.</summary>
     public int Guardadas(string grupo) => guardadas.TryGetValue(grupo, out var g) ? g.Count : 0;
 
-    /// <summary>Valores da ficha que ainda dependem da posição, mesmo com outro grupo na janela.</summary>
-    public IReadOnlyList<string> CamposDaFicha(string? grupoAtivo)
+    /// <summary>Um mapa novo pode trocar as posições da ficha ou as inscrições da tabela, inclusive com o rascunho em outro grupo.</summary>
+    public void ConferirPendenciasDoMapa(Projeto atual, Projeto candidato, string? grupoAtivo)
     {
-        var lista = grupoAtivo == MapaDoRelatorio.Linha ? pendentes : guardadas.GetValueOrDefault(MapaDoRelatorio.Linha);
-        return lista?.Where(t => MapaDoRelatorio.IndiceDoValor(t.Campo) is not null).Select(t => t.Campo).ToArray() ?? [];
+        List<(string Campo, string Texto)>? DoGrupo(string id) => grupoAtivo == id ? pendentes : guardadas.GetValueOrDefault(id);
+        if (DoGrupo(MapaDoRelatorio.Linha) is { Count: > 0 } ficha)
+            MapaDoRelatorio.ConferirPendencias(atual, candidato, ficha.Where(t => MapaDoRelatorio.IndiceDoValor(t.Campo) is not null).Select(t => t.Campo).ToArray());
+        if (DoGrupo(EdificacoesDoRelatorio.Linha) is { Count: > 0 } edificacoes)
+            EdificacoesDoRelatorio.ConferirPendencias(atual, candidato, edificacoes.Select(t => t.Campo).ToArray());
     }
 
     public RegistroHistorico? AplicarHistorico(SessaoRevisao revisao, string? grupoAtivo, bool refazer)
     {
-        var campos = CamposDaFicha(grupoAtivo);
-        if (campos.Count > 0 && revisao.TestarHistorico(refazer) is { } candidato)
-            MapaDoRelatorio.ConferirPendencias(revisao.Projeto, candidato, campos);
+        if ((Quantidade > 0 || guardadas.Count > 0) && revisao.TestarHistorico(refazer) is { } candidato)
+            ConferirPendenciasDoMapa(revisao.Projeto, candidato, grupoAtivo);
         return refazer ? revisao.Refazer() : revisao.Desfazer();
     }
 

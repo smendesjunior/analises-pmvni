@@ -1,4 +1,4 @@
-// Linhas das tabelas ÍNDICES URBANÍSTICOS (table.tb.ind) e ILUMINAÇÃO E VENTILAÇÃO (table.tb.ilu) editáveis como os itens.
+// Linhas das tabelas de índices e de iluminação e ventilação, e o grupo das edificações existentes, editáveis como os itens.
 // Como o data-campo dos itens, tudo aqui vale só no DOM da tela: o atributo da linha (data-pmvni-linha), o data-campo de cada
 // texto e os elementos <pmvni-trecho> (inline) que separam dois textos impressos no mesmo elemento ("J3 • 2,00 × 1,70 m", "ÁREA: 3,40 m²") nunca existem
 // no HTML exportado nem no fluxo de medida, e não mudam o texto nem a medida (elemento inline).
@@ -15,7 +15,9 @@ export const ATR_ENVOLTO = 'data-pmvni-envolto';
 const ATR_CAMPO = 'data-campo';
 const SELETOR_LINHAS = `section.folha .area tr[${ATR_LINHA}]`;
 export const PROTOCOLO_CAPA = 'capa/01';
-const SELETOR_BLOCOS = `${SELETOR_LINHAS}, section.folha .cover .dates [${ATR_LINHA}]`;
+const EDIFICACOES = 'edificacoes/01';
+const SELETOR_EDIFICACOES = 'section.folha .area :is(.sec, table).edificacoes';
+const SELETOR_BLOCOS = `section.folha .area [${ATR_LINHA}], section.folha .cover .dates [${ATR_LINHA}]`;
 const SELETOR_CARDS = 'section.folha .area .card[data-ref]';
 const SEPARADOR_VAO = ' • ';
 const PREFIXO_AREA = 'ÁREA: ';
@@ -26,7 +28,8 @@ const TAG_TRECHO = 'pmvni-trecho';
 const TABELAS: readonly [string, string][] = [['ind', 'indices'], ['ilu', 'ambientes']];
 
 /** O id tem a forma de linha de tabela. */
-export const ehLinha = (ref: unknown): ref is string => ref === PROTOCOLO_CAPA || (typeof ref === 'string' && /^(indices|ambientes)\/\d{2,}$/.test(ref));
+export const ehLinha = (ref: unknown): ref is string => ref === PROTOCOLO_CAPA || ref === EDIFICACOES
+  || (typeof ref === 'string' && /^(indices|ambientes)\/\d{2,}$/.test(ref));
 
 /** Caminho de texto dentro da linha: chaves e índices separados por "/". */
 export const ehCaminho = (v: unknown): v is string => typeof v === 'string' && /^[a-z_]+(\/([0-9]+|[a-z_]+))*$/.test(v);
@@ -54,6 +57,9 @@ export function blocoDe(alvo: Element): { el: HTMLElement; ref: string; linha: b
 /** Dá a cada linha das duas tabelas, em todas as folhas, o seu id. Idempotente. O número vem do rótulo impresso ("ÍNDICE 02");
  * sem rótulo legível, a posição da linha no corpo da tabela. */
 export function marcarLinhas(): void {
+  for (const parte of Array.from(document.querySelectorAll(SELETOR_EDIFICACOES))) {
+    if (visivel(parte)) parte.setAttribute(ATR_LINHA, EDIFICACOES);
+  }
   for (const [classe, bloco] of TABELAS) {
     for (const t of Array.from(document.querySelectorAll<HTMLTableElement>(`section.folha .area table.tb.${classe}`))) {
       const linhas = Array.from(t.tBodies).flatMap((b) => Array.from(b.rows));
@@ -141,9 +147,37 @@ function marcarAmbiente(tr: HTMLTableRowElement): void {
   }
 }
 
+/** As linhas fora da página continuam no corpo como marcadores ocultos. O índice inclui essas linhas
+ * para endereçar a mesma posição do quadro original nas continuações. */
+function marcarEdificacoes(): void {
+  for (const parte of Array.from(document.querySelectorAll(`${SELETOR_EDIFICACOES}[${ATR_LINHA}]`))) {
+    if (!(parte instanceof HTMLTableElement)) {
+      marcar(parte.querySelector('p'), 'texto');
+      continue;
+    }
+    const bci = parte.classList.contains('bci-pares');
+    const linhas = Array.from(parte.tBodies).flatMap((b) => Array.from(b.rows));
+    linhas.forEach((tr, i) => {
+      if (!visivel(tr)) return;
+      if (bci) marcar(tr.cells[1], `bci/${i}/valor`);
+      else if (tr.cells[0]?.colSpan === 3) {
+        marcar(tr.cells[0], 'total');
+        marcar(tr.cells[1], 'total_area_unidades');
+        marcar(tr.cells[2], 'total_projecao');
+      } else {
+        marcar(tr.cells[1], `linhas/${i}/inscricao`);
+        marcar(tr.cells[2], `linhas/${i}/cadastro`);
+        marcar(tr.cells[3], `linhas/${i}/area_unidade`);
+        marcar(tr.cells[4], `linhas/${i}/projecao`);
+      }
+    });
+  }
+}
+
 /** Marca os textos de todas as linhas das tabelas nas folhas (data-campo = caminho). Idempotente. */
 export function marcarCamposLinhas(): void {
   marcarLinhas();
+  marcarEdificacoes();
   for (const grupo of Array.from(document.querySelectorAll<HTMLElement>('section.folha .cover .dates > div'))) {
     if (grupo.querySelector(':scope > span')?.textContent?.trim().toUpperCase() !== 'PROTOCOLO') continue;
     grupo.setAttribute(ATR_LINHA, PROTOCOLO_CAPA);

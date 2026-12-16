@@ -44,11 +44,32 @@ public sealed partial class MainWindow
             App.MostrarJanela(janela);
             await ConferirCampoFicticioAsync(painel);
             painel.Children.Clear();
+            await ConferirAcoesEdificacoesAsync(painel);
+            painel.Children.Clear();
             await ConferirDespachoFicticioAsync(painel);
             painel.Children.Clear();
             await ConferirControlesTextoRicoAsync(painel);
         }
         finally { janela.Close(); }
+    }
+
+    static async Task ConferirAcoesEdificacoesAsync(StackPanel painel)
+    {
+        var linha = new LinhaDeCampo("texto", "Texto no lugar da tabela", "", true, false);
+        var acoes = AcoesDasEdificacoes(linha, true);
+        painel.Children.Add(acoes);
+        painel.Children.Add(linha);
+        painel.UpdateLayout();
+        var aplicados = new List<string>();
+        linha.AoValidar += (_, texto) => { aplicados.Add(texto); return Task.CompletedTask; };
+        foreach (var botao in acoes.Children.OfType<Button>())
+        {
+            new ButtonAutomationPeer(botao).Invoke();
+            await Task.Yield();
+            painel.UpdateLayout();
+        }
+        if (!aplicados.SequenceEqual([EdificacoesDoRelatorio.SemEdificacao, ""]))
+            throw new InvalidOperationException("Os atalhos de Edificações existentes não alternaram entre o texto e a tabela.");
     }
 
     static async Task ConferirPranchaFicticiaAsync()

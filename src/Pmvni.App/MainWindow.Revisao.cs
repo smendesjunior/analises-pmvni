@@ -197,8 +197,9 @@ public sealed partial class MainWindow
         var linha = temRelatorio ? LinhaSelecionada : null;
         // Uma linha de tabela se revisa como um item incluído (situação, texto, original), mas não se exclui.
         var incluido = it is { Incluido: true } || linha is not null;
-        Faixa.Habilitar(ComandosApp.InicioSituacao, editavel && incluido);
-        foreach (var c in Faixas.OrdemSituacoes) Faixa.Habilitar(ComandosApp.ComandoDaSituacao(c), editavel && incluido);
+        var podeMudarSituacao = editavel && incluido && linha != EdificacoesDoRelatorio.Linha;
+        Faixa.Habilitar(ComandosApp.InicioSituacao, podeMudarSituacao);
+        foreach (var c in Faixas.OrdemSituacoes) Faixa.Habilitar(ComandosApp.ComandoDaSituacao(c), podeMudarSituacao);
         Faixa.Habilitar(ComandosApp.InicioNovoItem, editavel);
         Faixa.Habilitar(ComandosApp.InicioExcluirRestaurar, editavel && it is not null);
         Faixa.DefinirRotulo(ComandosApp.InicioExcluirRestaurar, it is { Incluido: false } ? "Restaurar item" : "Excluir item");
@@ -487,12 +488,13 @@ public sealed partial class MainWindow
                     var candidato = testar(s);
                     preparado = await Task.Run(() => s.Recompositor.Preparar(candidato));
                     // Inclui quem começou a digitar enquanto o candidato era preparado, inclusive ao restaurar o original.
-                    MapaDoRelatorio.ConferirPendencias(s.Revisao.Projeto, candidato, pendentes.CamposDaFicha(grupoNaJanela));
+                    pendentes.ConferirPendenciasDoMapa(s.Revisao.Projeto, candidato, grupoNaJanela);
                 }
                 var mapa = s.Revisao.Projeto.Mapa;
                 if (aplicar(s) is not null) recompor = true; // sem efeito: o candidato é o projeto de agora e vale como preparado
                 // Antes do próximo await, substitua as caixas antigas para que não recebam digitação na ficha nova.
-                if (grupoNaJanela == MapaDoRelatorio.Linha && !ReferenceEquals(mapa, s.Revisao.Projeto.Mapa)) AtualizarPropriedades();
+                if (grupoNaJanela is MapaDoRelatorio.Linha or EdificacoesDoRelatorio.Linha && !ReferenceEquals(mapa, s.Revisao.Projeto.Mapa))
+                    AtualizarPropriedades();
             }
             catch (ComandoRecusadoException e) { Recusar([e.Message]); preparado = null; }
             catch (RecomposicaoRecusadaException e) { Recusar(e.Erros); preparado = null; }
@@ -928,7 +930,7 @@ public sealed partial class MainWindow
             situacao.Items.Add(i);
         }
         AdicionarVisualizacaoAoMenu(menu);
-        menu.Items.Add(situacao);
+        if (linha != EdificacoesDoRelatorio.Linha) menu.Items.Add(situacao);
         menu.Items.Add(ItemDoMenu("Editar…", Glifos.Editar, ComandosApp.InicioEditarTexto));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(ItemDoMenu("Restaurar original", Glifos.Desfazer, ComandosApp.InicioRestaurarOriginal));

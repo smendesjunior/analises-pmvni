@@ -61,12 +61,12 @@ const ATR_CLICAVEL = 'data-pmvni-clicavel';
 const AZUL = '26, 115, 232';
 const SEM_EDICAO = `:where(:root:not(:has([${ATR_EDITANDO}])) section.folha .area)`;
 const BLOCOS = `:where(.card[data-ref], .fig[data-ref], [${ATR_CLICAVEL}])`;
-const LINHAS = `:where(tr[data-pmvni-linha])`;
+const LINHAS = `:where([data-pmvni-linha])`;
 const CSS_EDICAO = `
 @media screen {
   section.folha [data-texto-modelo]:hover { outline: 1px solid rgba(${AZUL}, .55); cursor: text; }
   .cover .dates b[data-campo="protocolo"] { cursor: text; min-inline-size: 3em; min-block-size: 1em; }
-  ${SEM_EDICAO} :where(.card[data-ref], .fig[data-ref], tr[data-pmvni-linha], [${ATR_CLICAVEL}]) { cursor: pointer; }
+  ${SEM_EDICAO} :where(.card[data-ref], .fig[data-ref], [data-pmvni-linha], [${ATR_CLICAVEL}]) { cursor: pointer; }
   ${SEM_EDICAO} ${BLOCOS}:hover { outline: 1px solid rgba(${AZUL}, .45); outline-offset: 1px; }
   ${SEM_EDICAO} ${LINHAS}:hover { outline: 1px solid rgba(${AZUL}, .45); outline-offset: -1px; }
   ${SEM_EDICAO} :where([${ATR_CAMPO}]):hover {
