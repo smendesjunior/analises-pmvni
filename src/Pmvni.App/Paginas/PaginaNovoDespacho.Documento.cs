@@ -121,11 +121,31 @@ public sealed partial class PaginaNovoDespacho
             _ = MainWindow.AplicarTemaWebViewAsync(web, ActualTheme == ElementTheme.Dark);
     }
 
+    bool atualizandoZoom;
+
+    void AcomodarBarra(object sender, SizeChangedEventArgs e)
+    {
+        var estreita = e.NewSize.Width < 960;
+        Grid.SetColumnSpan(GrupoZoom, estreita ? 3 : 1);
+        Grid.SetRow(EstadoFolha, estreita ? 1 : 0);
+        Grid.SetRow(EstadoCampo, estreita ? 1 : 0);
+        Grid.SetColumn(EstadoCampo, estreita ? 0 : 1);
+        Grid.SetColumnSpan(EstadoCampo, estreita ? 2 : 1);
+    }
+
+    void AcaoBarra(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string acao }) return;
+        if (acao is "pendencia" or "contar") DocumentoEditavel.Focus(FocusState.Programmatic);
+        EnviarDocumento(new { tipo = "barra", versao = versaoFolha, acao });
+    }
+
     internal void OcultarDocumento()
     {
         versaoFolha++;
         CancelarIaNaFolha();
         chaveAnterior = chaveRenomeada = null;
+        BarraRodape.Visibility = Visibility.Collapsed;
         DocumentoEditavel.Visibility = Visibility.Collapsed;
         previa = [];
         layout = null;
@@ -204,6 +224,20 @@ public sealed partial class PaginaNovoDespacho
                 || DescreverNaFolha?.Invoke(grupo)?.Campos.Any(c => c.Chave == chave) == true;
             switch (tipo)
             {
+                case "estadoBarra":
+                    var zoom = m["zoom"]!.GetValue<int>();
+                    var faltando = m["faltando"]!.GetValue<int>();
+                    atualizandoZoom = true;
+                    try { ControleZoom.Value = zoom; }
+                    finally { atualizandoZoom = false; }
+                    TextoZoom.Text = $"{zoom} %";
+                    EstadoPagina.Content = S("pagina");
+                    EstadoPalavras.Content = S("palavras");
+                    Pendentes.Content = $"{faltando} a preencher";
+                    Pendentes.Visibility = faltando > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    EstadoCampo.Text = S("campo");
+                    BarraRodape.Visibility = Visibility.Visible;
+                    break;
                 case "editar" when CampoValido() && TextoRicoJson.Ler(m["rico"]) is { } rico:
                     recebendoDigitacao = true;
                     EdicaoContinua = m["continua"] is JsonValue continua && continua.TryGetValue<bool>(out var juntar) && juntar;

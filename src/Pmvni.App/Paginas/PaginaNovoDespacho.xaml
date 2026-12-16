@@ -7,7 +7,7 @@
        (cabeçalho, exigências, parágrafos) como os relatórios (2026-12-06): clicar num grupo abre a janela flutuante dele. Passo 3: as páginas do PDF gerado na pasta de trabalho, cada uma com a sua caixa "Conferi". Nada é
        gravado na pasta do processo antes de "Gravar na pasta do processo". Quem liga os controles é a janela (MainWindow.NovoDespacho.cs). -->
   <!-- A faixa, as folhas e o painel flutuam sobre o mesmo Mica da janela. -->
-  <Grid Padding="4">
+  <Grid Padding="4,4,4,0">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
@@ -21,7 +21,7 @@
     </local:AreaDeAvisos>
 
     <!-- Passos 1 e 2. -->
-    <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1" ColumnSpacing="8" Margin="0,0,2,0">
+    <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1" RowDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,2,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="380"/>
@@ -149,8 +149,40 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" Background="Transparent" DefaultBackgroundColor="Transparent" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+      </Grid>
 
+      <Grid x:Name="BarraRodape" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+            Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+            Visibility="Collapsed" SizeChanged="AcomodarBarra">
+        <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button Tag="zoomMenos" Click="AcaoBarra" Width="32" Height="32" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
+                  AutomationProperties.Name="Diminuir o zoom" ToolTipService.ToolTip="Diminuir o zoom">
+            <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="16"/>
+          </Button>
+          <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="10" Maximum="250" Value="100"
+                  StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center"
+                  AutomationProperties.Name="Zoom do despacho em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do despacho"/>
+          <Button Tag="zoom100" Click="AcaoBarra" Width="52" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Voltar a 100%">
+            <TextBlock x:Name="TextoZoom" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+          </Button>
+          <Button Tag="zoomMais" Click="AcaoBarra" Width="32" Height="32" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
+                  AutomationProperties.Name="Aumentar o zoom" ToolTipService.ToolTip="Aumentar o zoom">
+            <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="16"/>
+          </Button>
+          <Button Tag="zoomLargura" Click="AcaoBarra" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ajustar}" Style="{StaticResource PmvniBarraButtonStyle}"
+                  Content="Ajustar largura" Margin="10,0,0,0" ToolTipService.ToolTip="Ajustar o zoom à largura disponível"/>
+          <Button Tag="zoomPagina" Click="AcaoBarra" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.PaginaInteira}" Style="{StaticResource PmvniBarraButtonStyle}"
+                  Content="Página inteira" ToolTipService.ToolTip="Ver a página inteira"/>
+        </StackPanel>
+        <TextBlock x:Name="EstadoCampo" Grid.Column="1" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <StackPanel x:Name="EstadoFolha" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="Pendentes" Tag="pendencia" Click="AcaoBarra" Style="{StaticResource PmvniBarraButtonStyle}"
+                  Foreground="{ThemeResource SystemFillColorCriticalBrush}" ToolTipService.ToolTip="Ir ao próximo campo a preencher (F8)"/>
+          <Button x:Name="EstadoPalavras" Tag="contar" Click="AcaoBarra" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Contar palavras"/>
+          <Button x:Name="EstadoPagina" Tag="contar" Click="AcaoBarra" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Página do cursor e total de páginas"/>
+        </StackPanel>
       </Grid>
     </Grid>
 

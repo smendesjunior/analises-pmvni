@@ -77,6 +77,28 @@ public sealed class TextoRicoTestes
         Assert.Equal(CorMarcaTexto.Nenhuma, TextoRico.DeRgb(0, 255, 255, 0));
     }
 
+    [Theory]
+    [InlineData(false, "01. ", "02. ")]
+    [InlineData(true, "• ", "• ")]
+    public void novo_paragrafo_nao_recebe_marcador_nem_avanca_numeracao(bool bolinhas, string primeiro, string segundo)
+    {
+        var t = TipoDespacho.Correcao;
+        var info = ConteudoDespachoTestes.Info(t);
+        var r = ConteudoDespacho.Montar(t, RelatorioFicticio.Curto("0001/2099").Projeto, info, Etapa);
+        r.ExigenciasComBolinhas = bolinhas;
+        var chave = "exigencia:" + r.Pendencias[0].ItemId + ":texto";
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, chave, TextoRico.DeTexto("Conferir a área.\nApresentar a planta")));
+        var d = r.Congelar(TextosFixos.Ler(Ambiente.ExigirKit(), t));
+        var modelo = PreenchimentoDocxTestes.Modelo(t);
+        var docx = PreenchimentoDocx.Preencher(modelo, d);
+        Assert.Empty(ValidacaoDespacho.Conteudo(modelo, docx, d));
+        var ps = Paragrafos(docx);
+        var i = ps.FindIndex(p => Texto(p) == primeiro + "Conferir a área.");
+        Assert.True(i >= 0);
+        Assert.Equal("Apresentar a planta" + d.Grupos[0].Exigencias[0].Fundamento, Texto(ps[i + 1]));
+        Assert.StartsWith(segundo, Texto(ps[i + 2]), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void correcao_exigencia_formatada_vai_ao_docx_e_passa_na_validacao()
     {

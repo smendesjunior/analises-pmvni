@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.5
+
+- **Enter** abre um parágrafo na mesma exigência, sem repetir o número ou a bolinha. Use **Nova exigência** para iniciar outro item.
+- Todos os despachos usam a barra de status do aplicativo, com zoom, **Ajustar largura**, **Página inteira**, página atual, palavras e campos a preencher.
+- O fundo ao redor das folhas deixa aparecer o Mica da janela.
+
 ## 7.2.4
 
 - Se uma atualização do Codex interromper as verificações, o Editor preserva o progresso e oferece **Retomar análise**. O arquivo parcial fica na pasta de trabalho até a conferência dos grupos e a revisão final.

@@ -28,7 +28,7 @@ class DespachoWeb(unittest.TestCase):
         self.js("""() => {
           window.mensagens = [];
           window.chrome.webview = {
-            postMessage: d => mensagens.push(d),
+            postMessage: d => d.tipo === 'estadoBarra' ? window.barra = d : mensagens.push(d),
             addEventListener: (_, f) => window.receber = data => f({data})
           };
         }""")
@@ -571,6 +571,47 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual(esperado, "".join(t["texto"] for t in ts))
                 self.assertEqual({"texto": esperado[:2], "negrito": True}, ts[0])
                 self.assertEqual(esperado, self.js("getSelection().toString()"))
+
+    def test_enter_cria_paragrafo_e_so_o_comando_cria_exigencia(self):
+        for marcador in ("01. ", "• "):
+            with self.subTest(marcador=marcador):
+                self.js("""marcador => {
+                    const formato = dados.paragrafos[0].formato;
+                    receber({...dados, versao:dados.versao+1, exigenciasComBolinhas:marcador==='• ',
+                        paragrafos:[{grupo:'exigencia:1', formato, trechos:[
+                            {texto:marcador,negrito:true},
+                            {chave:'exigencia:1:texto',texto:'Conferir área',direto:true,formatavel:true},
+                            {chave:'exigencia:1:fundamento',texto:' (Lei).',curto:true}]}]});
+                    escolher('exigencia:1:texto');
+                    reporSelecao(ativo, [8,8]);
+                    mensagens.length=0;
+                }""", marcador)
+                self.page.keyboard.press("Enter")
+                self.page.keyboard.press("End")
+                self.page.keyboard.press("Enter")
+                self.page.keyboard.insert_text("Anexar planta")
+                self.assertEqual(["Conferir", "área", "Anexar planta"], self.js(
+                    "mensagens.at(-1).rico.map(p=>p.trechos.map(t=>t.texto).join('').trim())"))
+                self.assertEqual([marcador], self.js("[...fluxo.children].map(p=>p.firstChild.textContent)"))
+                self.assertTrue(self.js("mensagens.every(m=>m.tipo==='editar' && m.chave==='exigencia:1:texto')"))
+                self.page.click("[data-tab=inserir]")
+                self.page.click("[data-action=exigencia]:visible")
+                self.assertEqual("exigenciaSeguinte", self.js("mensagens.at(-1).tipo"))
+
+    def test_barra_nativa_segue_zoom_e_rejeita_acoes_de_outra_versao(self):
+        self.js("() => new Promise(resolve => setTimeout(resolve, 320))")
+        self.assertTrue(self.js("barra.palavras.endsWith('6 palavras')"))
+        self.assertEqual("Página 1 de 1", self.js("barra.pagina"))
+        self.js("receber({tipo:'barra', versao:1, acao:'zoom', valor:123})")
+        self.assertEqual(123, self.js("barra.zoom"))
+        self.js("receber({tipo:'barra', versao:0, acao:'zoom100'})")
+        self.assertEqual(123, self.js("barra.zoom"))
+        self.js("receber({tipo:'barra', versao:1, acao:'zoomPagina'})")
+        self.assertLess(self.js("barra.zoom"), 100)
+        self.js("receber({tipo:'barra', versao:1, acao:'zoomLargura'})")
+        self.assertGreater(self.js("barra.zoom"), 100)
+        self.js("receber({tipo:'barra', versao:1, acao:'zoom100'})")
+        self.assertEqual(100, self.js("barra.zoom"))
 
     def test_itens_da_faixa_separam_exigencias_das_listas_do_texto(self):
         itens = self.page.locator("#itens button:visible")

@@ -18,7 +18,6 @@
       --realce: #226840;
       --realce2: #26844b25;
       --passa: #65937322;
-      color-scheme: light dark;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -48,6 +47,8 @@
     }
     /* O WebView2 deixa ver o Mica da janela entre a faixa e as folhas. */
     body {
+      /* Na raiz, color-scheme permite que o navegador pinte o fundo da janela. */
+      color-scheme: light dark;
       display: flex;
       flex-direction: column;
       background: transparent;
@@ -203,8 +204,7 @@
     header select,
     header input,
     #busca button,
-    #busca input,
-    footer button {
+    #busca input {
       color: inherit;
       font: inherit;
       border: 1px solid transparent;
@@ -222,8 +222,7 @@
     }
     header .painel button,
     #ia button,
-    #busca button,
-    footer button {
+    #busca button {
       min-width: 26px;
       cursor: pointer;
       display: inline-flex;
@@ -233,8 +232,7 @@
       white-space: nowrap;
     }
     header .painel button:hover:enabled,
-    #busca button:hover:enabled,
-    footer button:hover:enabled {
+    #busca button:hover:enabled {
       background: var(--passa);
     }
     header button[aria-pressed='true'] {
@@ -243,7 +241,6 @@
     }
     header :focus-visible,
     #busca :focus-visible,
-    footer :focus-visible,
     .popup :focus-visible {
       outline: 2px solid var(--realce);
       outline-offset: -2px;
@@ -253,8 +250,7 @@
       cursor: default !important;
     }
     header svg,
-    #busca svg,
-    footer svg {
+    #busca svg {
       width: 20px;
       height: 20px;
       fill: currentColor;
@@ -420,7 +416,6 @@
       header input,
       header label,
       .popup button,
-      footer button,
       #busca button,
       #navegacao button {
         transition:
@@ -433,7 +428,6 @@
       }
       header button:not(:disabled):active,
       .popup button:not(:disabled):active,
-      footer button:not(:disabled):active,
       #busca button:not(:disabled):active {
         transform: scale(0.98);
       }
@@ -610,6 +604,20 @@
     .par > span + [data-direto='true'] > :is(div, p):first-child {
       display: inline;
     }
+    /* O fundamento segue a última frase, como no Word. */
+    [data-chave^='exigencia:'][data-chave$=':texto']:not(:focus):has(+ [data-chave$=':fundamento']) > :is(div, p):last-child:not(:first-child):not([style*='text-align']) {
+      display: inline;
+      &::before {
+        content: '';
+        display: block;
+        margin-top: var(--entre-paragrafos);
+      }
+    }
+    /* O Chromium só divide o parágrafo na posição do cursor se o campo e o primeiro bloco
+       forem blocos durante insertParagraph. Depois o texto volta à linha do marcador. */
+    .dividindo, .dividindo > :is(div, p) {
+      display: block !important;
+    }
     [data-direto='true']:empty:focus::before {
       content: '\200b';
       cursor: text;
@@ -765,66 +773,6 @@
       gap: 12px;
     }
 
-    /* ---------- Barra de status ---------- */
-    footer {
-      flex: none;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      background: var(--faixa);
-      border-top: 1px solid var(--borda);
-      padding: 0 8px;
-      min-height: 26px;
-      flex-wrap: wrap;
-      font-size: 12px;
-      user-select: none;
-    }
-    footer .estado,
-    footer .zoom {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      min-height: 25px;
-      max-width: 100%;
-      overflow-x: auto;
-      scrollbar-width: thin;
-    }
-    footer .zoom {
-      margin-left: auto;
-    }
-    footer button {
-      flex: none;
-      height: 22px;
-      font-size: 12px;
-    }
-    footer svg {
-      width: 15px;
-      height: 15px;
-    }
-    footer .estica {
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--suave);
-      padding: 0 8px;
-    }
-    #pendentes.tem {
-      color: #b33828;
-      font-weight: 600;
-    }
-    @media (prefers-color-scheme: dark) {
-      #pendentes.tem {
-        color: #ff9d8c;
-      }
-    }
-    #zoomBarra {
-      width: 110px;
-      accent-color: var(--realce);
-    }
-    #zoomValor {
-      min-width: 44px;
-    }
     #aviso {
       position: absolute;
       left: 50%;
@@ -1278,7 +1226,7 @@ SOFTWARE.
       </div>
       <div class="grupo" role="group" aria-label="Despacho" id="grupoExigencia">
         <div class="corpo">
-          <button class="grande" data-action="exigencia" data-i="exigencia" title="Nova exigência depois da atual (Enter no texto de uma exigência)">Nova<br />exigência</button>
+          <button class="grande" data-action="exigencia" data-i="exigencia" title="Nova exigência depois da atual">Nova<br />exigência</button>
         </div>
         <div class="legenda">Despacho</div>
       </div>
@@ -1423,21 +1371,6 @@ SOFTWARE.
     </aside>
     <div id="aviso" role="status" hidden></div>
   </div>
-
-  <footer aria-label="Barra de status">
-    <div class="estado">
-      <button data-action="contar" id="estadoPagina" title="Página do cursor e total de páginas">Página 1 de 1</button>
-      <button data-action="contar" id="estadoPalavras" title="Contar palavras">0 palavras</button>
-      <button data-action="pendencia" id="pendentes" data-i="pendente" title="Ir para o próximo campo a preencher (F8)" hidden></button>
-    </div>
-    <span class="estica" id="estadoCampo"></span>
-    <div class="zoom">
-      <button data-action="zoomMenos" title="Reduzir">−</button>
-      <input aria-label="Zoom" id="zoomBarra" max="250" min="10" step="1" type="range" value="100" />
-      <button data-action="zoomMais" title="Ampliar">+</button>
-      <button data-action="zoom100" id="zoomValor" title="Voltar a 100%">100%</button>
-    </div>
-  </footer>
 
   <!-- Menus suspensos -->
   <div class="popup" id="popMarca" hidden>
@@ -2312,7 +2245,12 @@ SOFTWARE.
         !naLista()
       ) {
         e.preventDefault();
-        if (!e.repeat) enviar('exigenciaSeguinte');
+        campo.classList.add('dividindo');
+        try {
+          comando('insertParagraph');
+        } finally {
+          campo.classList.remove('dividindo');
+        }
         return;
       }
       if (ctrl && !e.altKey && ['z', 'y'].includes(letra)) {
@@ -2745,7 +2683,7 @@ SOFTWARE.
     function comando(cmd, arg) {
       if (!retomar()) return;
       // O Chromium precisa de um parágrafo dentro do campo quando há um rótulo fixo na mesma linha.
-      if (['insertOrderedList', 'insertUnorderedList'].includes(cmd) && !ativo.querySelector('div,p,li,table')) {
+      if (['insertParagraph', 'insertOrderedList', 'insertUnorderedList'].includes(cmd) && !ativo.querySelector('div,p,li,table')) {
         const sel = getSelection();
         const { anchorNode, anchorOffset, focusNode, focusOffset } = sel;
         const bloco = node('div');
@@ -3044,7 +2982,7 @@ SOFTWARE.
     }
     // Os botões não tiram o foco nem a seleção da folha.
     document.addEventListener('mousedown', (e) => {
-      if (e.target.closest('header button, .popup button, .popup i, footer button')) e.preventDefault();
+      if (e.target.closest('header button, .popup button, .popup i')) e.preventDefault();
       if (!e.target.closest('.popup, [data-pop]')) fecharPopups();
     });
     const acoes = {
@@ -3291,14 +3229,11 @@ SOFTWARE.
       zoom = z;
       // Escalar a folha pronta evita que o arredondamento das fontes mude as quebras do texto.
       mesa.style.transform = 'scale(' + z + ')';
-      $('#zoomBarra').value = Math.round(z * 100);
-      $('#zoomValor').textContent = Math.round(z * 100) + '%';
       paginar();
       area.scrollTop = noTopo ? 0 : meio * area.scrollHeight - area.clientHeight / 2;
       // A folha ampliada fica centralizada entre a borda esquerda e a barra de rolagem.
       area.scrollLeft = Math.max(0, area.scrollWidth - area.clientWidth) / 2;
     }
-    $('#zoomBarra').oninput = (e) => definirZoom(e.target.value / 100);
     let giro = 0;
     area.addEventListener(
       'wheel',
@@ -3338,24 +3273,31 @@ SOFTWARE.
         estado();
       }, 250);
     }
+    let ultimoEstado;
     function estado() {
+      if (!dados) return;
       const sel = getSelection();
       let pagina = 1;
       const noFluxo = sel.rangeCount && fluxo.contains(sel.focusNode);
       if (noFluxo) pagina = paginaDe((retCursor() || fluxo.getBoundingClientRect()).top + 2);
       else pagina = paginaDe(area.getBoundingClientRect().top + area.clientHeight / 3);
-      $('#estadoPagina').textContent = 'Página ' + pagina + ' de ' + totalPaginas;
       const trecho = noFluxo && !sel.isCollapsed ? numeros(sel.toString()).palavras : 0;
-      $('#estadoPalavras').textContent = (trecho ? trecho + ' de ' : '') + palavras + (palavras === 1 ? ' palavra' : ' palavras');
-      const p = pendencias().length,
-        el = $('#pendentes');
-      el.hidden = !p;
-      el.classList.toggle('tem', p > 0);
-      el.lastChild.nodeType === 3 ? (el.lastChild.data = p + ' a preencher') : el.append(p + ' a preencher');
       const g = ativo && grupos.get(ativo.closest('[data-grupo]')?.dataset.grupo);
-      $('#estadoCampo').textContent = ativo?.dataset?.chave
-        ? [g?.tipo, ativo.getAttribute('aria-label'), ativo.dataset.formatavel === 'true' ? '' : 'texto simples'].filter(Boolean).join(' · ')
-        : 'Clique no texto para editar. Os campos em vermelho ainda precisam ser preenchidos.';
+      const barra = {
+        tipo: 'estadoBarra',
+        versao: dados.versao,
+        zoom: Math.round(zoom * 100),
+        pagina: 'Página ' + pagina + ' de ' + totalPaginas,
+        palavras: (trecho ? trecho + ' de ' : '') + palavras + (palavras === 1 ? ' palavra' : ' palavras'),
+        faltando: pendencias().length,
+        campo: ativo?.dataset?.chave
+          ? [g?.tipo, ativo.getAttribute('aria-label'), ativo.dataset.formatavel === 'true' ? '' : 'texto simples'].filter(Boolean).join(' · ')
+          : 'Clique no texto para editar. Os campos em vermelho ainda precisam ser preenchidos.',
+      };
+      const estadoAtual = JSON.stringify(barra);
+      if (estadoAtual === ultimoEstado) return;
+      ultimoEstado = estadoAtual;
+      chrome.webview.postMessage(barra);
     }
     area.addEventListener('scroll', () => {
       if (!fluxo.contains(getSelection().focusNode)) estado();
@@ -3967,7 +3909,7 @@ SOFTWARE.
       ['Ctrl+A ou Ctrl+T', 'Selecionar todo o trecho'],
       ['Ctrl+F / Ctrl+H', 'Localizar / Substituir'],
       ['Shift+Enter', 'Quebra de linha no mesmo parágrafo'],
-      ['Enter (na exigência)', 'Nova exigência depois da atual'],
+      ['Enter (na exigência)', 'Novo parágrafo na mesma exigência'],
       ['Backspace (logo após uma autocorreção)', 'Desfaz a autocorreção'],
       ['Ctrl+*', 'Mostrar marcas de parágrafo'],
       ['Ctrl+F1', 'Recolher ou fixar a faixa'],
@@ -4025,6 +3967,11 @@ SOFTWARE.
     /* ================= Mensagens do aplicativo ================= */
     estadoDoCampo(null);
     chrome.webview.addEventListener('message', ({ data: d }) => {
+      if (d.tipo === 'barra' && dados && d.versao === dados.versao) {
+        if (d.acao === 'zoom' && Number.isFinite(d.valor)) definirZoom(d.valor / 100);
+        else if (['zoomMenos', 'zoomMais', 'zoom100', 'zoomLargura', 'zoomPagina', 'contar', 'pendencia'].includes(d.acao))
+          acoes[d.acao]();
+      }
       if (d.tipo === 'estadoInstrucao') {
         documentoOcupado = !!d.ocupado;
         $('#escopo').disabled = documentoOcupado || !!pendenteIA;

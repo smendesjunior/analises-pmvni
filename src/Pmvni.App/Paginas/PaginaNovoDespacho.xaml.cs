@@ -17,6 +17,10 @@ public sealed partial class PaginaNovoDespacho : UserControl
     public PaginaNovoDespacho()
     {
         InitializeComponent();
+        ControleZoom.ValueChanged += (_, e) =>
+        {
+            if (!atualizandoZoom) EnviarDocumento(new { tipo = "barra", versao = versaoFolha, acao = "zoom", valor = e.NewValue });
+        };
         Loaded += (_, _) => AtualizarDicasDaEdicao();
         PainelEdicao.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => { AcomodarRodape(); AtualizarFaltando(); });
         AcomodarRodape();
