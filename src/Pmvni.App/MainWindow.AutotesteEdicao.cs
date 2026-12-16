@@ -60,16 +60,21 @@ public sealed partial class MainWindow
         painel.Children.Add(acoes);
         painel.Children.Add(linha);
         painel.UpdateLayout();
-        var aplicados = new List<string>();
-        linha.AoValidar += (_, texto) => { aplicados.Add(texto); return Task.CompletedTask; };
-        foreach (var botao in acoes.Children.OfType<Button>())
+        var validacao = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        linha.AoValidar += (_, texto) => { validacao.TrySetResult(texto); return Task.CompletedTask; };
+        async Task Conferir(string acao, string esperado)
         {
+            var botao = acoes.Children.OfType<Button>().Single(b => Equals(b.Content, acao));
+            // O WinUI entrega o clique e depois o TextChanged que habilita a ação inversa.
+            for (var i = 0; i < 100 && !botao.IsEnabled; i++) await Task.Delay(20);
+            if (!botao.IsEnabled) throw new InvalidOperationException($"O botão {acao} não foi habilitado.");
+            validacao = new(TaskCreationOptions.RunContinuationsAsynchronously);
             new ButtonAutomationPeer(botao).Invoke();
-            await Task.Yield();
-            painel.UpdateLayout();
+            if (await validacao.Task.WaitAsync(TimeSpan.FromSeconds(5)) != esperado || linha.Caixa.Text != esperado)
+                throw new InvalidOperationException($"O botão {acao} não validou o texto esperado.");
         }
-        if (!aplicados.SequenceEqual([EdificacoesDoRelatorio.SemEdificacao, ""]))
-            throw new InvalidOperationException("Os atalhos de Edificações existentes não alternaram entre o texto e a tabela.");
+        await Conferir("Sem edificação no lote", EdificacoesDoRelatorio.SemEdificacao);
+        await Conferir("Usar tabela", "");
     }
 
     static async Task ConferirPranchaFicticiaAsync()
