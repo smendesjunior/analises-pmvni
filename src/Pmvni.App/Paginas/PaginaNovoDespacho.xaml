@@ -21,7 +21,7 @@
     </local:AreaDeAvisos>
 
     <!-- Passos 1 e 2. -->
-    <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1" RowDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,2,0">
+    <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1" RowDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,2,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="380"/>

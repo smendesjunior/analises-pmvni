@@ -33,7 +33,10 @@ public sealed partial class MainWindow
                     case "agentes": ExigirSucesso(AutotesteDosAgentes()); break;
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;
                     case "edicao": await ConferirJanelasDeEdicaoAsync(); break;
-                    case "despacho": await AutotesteGrupoDespacho.ConferirAsync(); break;
+                    case "despacho":
+                        ConferirMolduraDoDespacho();
+                        await AutotesteGrupoDespacho.ConferirAsync();
+                        break;
                     case "correio":
                         await ConferirComandosDoCorreioAsync();
                         ConferirBuscaCorreio();
@@ -54,6 +57,38 @@ public sealed partial class MainWindow
         {
             if (dados.GetValueOrDefault("ok") is not true)
                 throw new InvalidOperationException(JsonSerializer.Serialize(dados));
+        }
+    }
+
+    void ConferirMolduraDoDespacho()
+    {
+        var anterior = moduloAtual;
+        var visibilidade = PaginaDeNovoDespacho.Visibility;
+        var faixa = Faixa.Visibility;
+        try
+        {
+            moduloAtual = Modulo.Despachos;
+            PaginaDeNovoDespacho.Visibility = Visibility.Visible;
+            Faixa.Visibility = Visibility.Collapsed;
+            AtualizarMolduraDasPaginas();
+            Raiz.UpdateLayout();
+            var origem = AreaPaginas.TransformToVisual(MolduraBarras).TransformPoint(default);
+            if (MolduraBarras.Opacity != 1 || MolduraBarras.BorderBrush is null || MolduraBarras.Background is not null ||
+                Grid.GetRowSpan(MolduraBarras) != 2 || origem.X <= 0 || origem.X + AreaPaginas.ActualWidth >= MolduraBarras.ActualWidth ||
+                origem.Y + AreaPaginas.ActualHeight >= MolduraBarras.ActualHeight)
+                throw new InvalidOperationException("A moldura deve envolver o despacho inteiro e deixar o Mica visível.");
+
+            PaginaDeNovoDespacho.Visibility = Visibility.Collapsed;
+            AtualizarMolduraDasPaginas();
+            if (MolduraBarras.Background is null)
+                throw new InvalidOperationException("A lista de despachos perdeu o fundo do tema.");
+        }
+        finally
+        {
+            moduloAtual = anterior;
+            PaginaDeNovoDespacho.Visibility = visibilidade;
+            Faixa.Visibility = faixa;
+            AtualizarMolduraDasPaginas();
         }
     }
 

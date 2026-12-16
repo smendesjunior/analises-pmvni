@@ -1014,19 +1014,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     bool janelaAtiva;
 
-    // Mantém a geometria da faixa. Nas vistas com folhas, o fundo vem diretamente do MicaBackdrop,
-    // que usa a cor sólida do sistema em alto contraste ou com os efeitos de transparência desligados.
+    // No despacho, só o preenchimento sai para mostrar o Mica. Ao sair, o estilo volta a seguir o tema.
     void AtualizarMolduraDasPaginas()
     {
-        var comFolhas = moduloAtual switch
+        if (moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel)
+            MolduraBarras.Background = null;
+        else
+            MolduraBarras.ClearValue(Border.BackgroundProperty);
+
+        var ocultarMoldura = moduloAtual switch
         {
             Modulo.Relatorios => !novoRelatorioAberto && R.TextoVazio.Visibility == Visibility.Collapsed,
-            Modulo.Despachos => PaginaNovoDespachoVisivel,
             Modulo.Imoveis => I.VistaRelatorio.Visibility == Visibility.Visible,
             Modulo.Legislacao or Modulo.Pdf => true,
             _ => false,
         };
-        MolduraBarras.Opacity = comFolhas ? 0 : 1;
+        MolduraBarras.Opacity = ocultarMoldura ? 0 : 1;
     }
 
     void AtualizarVisibilidadeDaFaixa()
@@ -1034,8 +1037,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // 2026-12-11: o CAD usa a faixa do app como os outros módulos (a página dele não tem mais barra própria).
         var faixaPropria = moduloAtual == Modulo.Despachos && novo != null && N.DocumentoEditavel.Visibility == Visibility.Visible;
         Faixa.Visibility = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
-        // A barra do despacho já ocupa a base da janela, sem o recuo da moldura das outras páginas.
-        AreaPaginas.Margin = new Thickness(0, 0, 0, faixaPropria ? 0 : 6);
     }
 
     void MontarModulo(Modulo m, Action? selecionarAjuste = null)

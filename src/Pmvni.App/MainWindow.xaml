@@ -225,8 +225,14 @@
     </Grid>
 
     <Border x:Name="MolduraBarras" Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Grid.ColumnSpan="3"
-            Margin="5,0,5,5" CornerRadius="10" Background="{ThemeResource LayerFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" IsHitTestVisible="False"/>
+            Margin="5,0,5,5" CornerRadius="10" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1" IsHitTestVisible="False">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}"/>
+        </Style>
+      </Border.Style>
+    </Border>
     <local:FaixaDeOpcoes x:Name="Faixa" Grid.Row="1" Grid.Column="2"/>
 
     <!-- Ao passar o ponteiro, só o trilho cresce. A página conserva a largura e a posição de rolagem. -->
