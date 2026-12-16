@@ -463,12 +463,7 @@ public sealed partial class MainWindow
             SalvarAjustes();
         };
         p.BotaoVerificarAtualizacoes.Click += async (_, _) => await Atualizador.VerificarAsync();
-        p.BotaoReiniciarAtualizacao.Click += (_, _) =>
-        {
-            Atualizador.PedirReabertura();
-            // Fecha pelo mesmo caminho do X da janela (grava e pergunta o que for preciso); desistir de fechar cancela a reabertura em 10 min.
-            PostMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
-        };
+        p.BotaoReiniciarAtualizacao.Click += (_, _) => ReiniciarParaAtualizacao();
         var fila = DispatcherQueue;
         Atualizador.SincronizarComponentes = entrega => SincronizarEntregaAsync(entrega, fila);
         Atualizador.AutomaticaLigada = () => ajustes.AtualizarAutomaticamente;
@@ -476,6 +471,7 @@ public sealed partial class MainWindow
         Atualizador.EstadoMudou += EstadoMudou;
         Closed += (_, _) =>
         {
+            relogioLembreteAtualizacao?.Stop();
             Atualizador.Agendar(false);
             Atualizador.EstadoMudou -= EstadoMudou;
             Atualizador.AutomaticaLigada = () => false;
@@ -1140,7 +1136,100 @@ public sealed partial class MainWindow
         {
             notificouAtualizacaoPronta = true;
             NotificacoesWindows.Mostrar(AssuntoAviso.Atualizacao, "Atualização do Editor pronta", e.Texto);
+            if (Raiz.XamlRoot is not null) _ = PerguntarAtualizacaoObrigatoriaAsync(e);
+            else
+            {
+                void AoCarregar(object s, RoutedEventArgs a)
+                {
+                    Raiz.Loaded -= AoCarregar;
+                    if (!fechada && Atualizador.UltimoEstado is { Etapa: EtapaAtualizacao.Pronta } pronto)
+                        _ = PerguntarAtualizacaoObrigatoriaAsync(pronto);
+                }
+                Raiz.Loaded += AoCarregar;
+            }
         }
+    }
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? relogioLembreteAtualizacao;
+    bool avisoAtualizacaoAberto;
+
+    void ReiniciarParaAtualizacao()
+    {
+        relogioLembreteAtualizacao?.Stop();
+        Atualizador.PedirReabertura();
+        // Fecha pelo mesmo caminho do X da janela (grava e pergunta o que for preciso); desistir de fechar cancela a reabertura em 10 min.
+        PostMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    async Task PerguntarAtualizacaoObrigatoriaAsync(EstadoAtualizacao e)
+    {
+        if (fechada || avisoAtualizacaoAberto || Autoteste.Ativo || Raiz.XamlRoot is null) return;
+        avisoAtualizacaoAberto = true;
+        relogioLembreteAtualizacao?.Stop();
+        try
+        {
+            var painel = new StackPanel { Spacing = 10, MaxWidth = 460 };
+            painel.Children.Add(new TextBlock
+            {
+                Text = e.Texto,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Left,
+            });
+            if (!string.IsNullOrWhiteSpace(e.Notas))
+            {
+                painel.Children.Add(new ScrollViewer
+                {
+                    MaxHeight = 240,
+                    Content = new TextBlock
+                    {
+                        Text = e.Notas,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = TextAlignment.Left,
+                        Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
+                    },
+                });
+            }
+            var dialogo = new ContentDialog
+            {
+                Title = "Atualização disponível",
+                Content = painel,
+                PrimaryButtonText = "Atualizar agora",
+                CloseButtonText = "Lembrar em 10 minutos",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            var resposta = await filaDialogos.MostrarAsync(dialogo);
+            if (fechada) return;
+            if (resposta == ContentDialogResult.Primary)
+            {
+                ReiniciarParaAtualizacao();
+                return;
+            }
+            AgendarLembreteAtualizacao(e);
+        }
+        catch (Exception erro)
+        {
+            RegistroErros.Gravar("atualizacao.prompt", erro);
+            if (!fechada) AgendarLembreteAtualizacao(e);
+        }
+        finally { avisoAtualizacaoAberto = false; }
+    }
+
+    void AgendarLembreteAtualizacao(EstadoAtualizacao e)
+    {
+        if (fechada) return;
+        if (relogioLembreteAtualizacao is null)
+        {
+            relogioLembreteAtualizacao = DispatcherQueue.CreateTimer();
+            relogioLembreteAtualizacao.Interval = TimeSpan.FromMinutes(10);
+            relogioLembreteAtualizacao.IsRepeating = false;
+            relogioLembreteAtualizacao.Tick += (_, _) =>
+            {
+                if (!fechada && Atualizador.UltimoEstado is { Etapa: EtapaAtualizacao.Pronta } estado)
+                    _ = PerguntarAtualizacaoObrigatoriaAsync(estado);
+            };
+        }
+        relogioLembreteAtualizacao.Stop();
+        relogioLembreteAtualizacao.Start();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

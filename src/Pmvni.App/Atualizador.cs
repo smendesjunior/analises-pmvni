@@ -92,7 +92,7 @@ internal static class Atualizador
         if (!Habilitado) return;
         relogio = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         relogio.IsRepeating = false;
-        proxima = DateTimeOffset.UtcNow + RegrasAtualizacao.PrimeiraConsulta;
+        proxima = DateTimeOffset.UtcNow + RegrasAtualizacao.ProximaConsulta(0);
         relogio.Tick += async (_, _) =>
         {
             consultando = true;
@@ -107,6 +107,8 @@ internal static class Atualizador
                 Agendar(ativa);
             }
         };
+        // Verificação obrigatória sempre que o aplicativo é aberto.
+        _ = VerificarAsync();
     }
 
     static Microsoft.UI.Dispatching.DispatcherQueueTimer? relogio;

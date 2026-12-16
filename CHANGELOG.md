@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 7.2.0
 
+- Atualização obrigatória na abertura: sempre que o aplicativo é aberto, ele verifica imediatamente se há nova versão e exibe um aviso para “Atualizar agora” ou “Lembrar em 10 minutos” (repetindo a cada 10 minutos até a atualização).
 - Nas páginas de PDF e DWG (CAD), o painel lateral passou a ser flutuante em vidro translúcido sobre a prancha/desenho, com botão de recolher/reabrir, preservando toda a largura útil do documento. No CAD, o painel recolhe automaticamente ao marcar pontos no desenho e volta ao concluir.
 - No E-mail, os balões de dica das abas e botões da faixa agora abrem em janela flutuante transparente a cliques acima do painel do Thunderbird, sem cortar rótulos nem bloquear botões vizinhos. Menus suspensos e o menu de comandos extras permanecem acima do correio, e a Pesquisa Geral ou diálogos exibem a prévia da tela de e-mail atrás do aviso em vez de apagar o painel.
 - Em Despachos, textos com numerais romanos como XX, XXI, XXII e XXIV deixam de ser bloqueados na validação (apenas lacunas reais de modelo como XX/XXXX ou XX,XX continuam impedidas). O editor rico do despacho acompanha automaticamente o tema Claro/Escuro do aplicativo e o menu de contexto sobre títulos de grupo exibe “Ocultar grupo de exigências”.
