@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.15
+
+- Em Relatórios, deixar apenas espaços na caixa de pesquisa agora limpa os destaques e o contador. Os espaços entre as palavras deixam de aparecer em amarelo.
+
 ## 7.1.14
 
 - A recuperação de relatórios preserva as edições anteriores a um registro danificado. Os recortes de imagem pendentes ficam protegidos mesmo depois de sete dias.

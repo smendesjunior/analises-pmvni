@@ -106,6 +106,28 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task pesquisa_so_com_espacos_limpa_realces_sem_mover_a_folha()
+    {
+        using var a = await AbrirAsync("curto");
+        foreach (var termo in new[] { " ", "   ", "\t\u00a0 ", " \u0301" })
+        {
+            var frase = await PesquisarAsync("verificação técnica", 0);
+            Assert.True(frase.GetProperty("total").GetInt32() > 0);
+            var y = (await Js("window.scrollY")).GetDouble();
+
+            var limpa = await PesquisarAsync(termo, 0);
+            Assert.Equal(0, limpa.GetProperty("total").GetInt32());
+            Assert.Equal(0, limpa.GetProperty("atual").GetInt32());
+            Assert.Equal(JsonValueKind.Null, limpa.GetProperty("ref").ValueKind);
+            Assert.Equal(0, (await Js("CSS.highlights.size")).GetInt32());
+            Assert.Equal(y, (await Js("window.scrollY")).GetDouble());
+
+            await Js("window.dispatchEvent(new Event('afterprint'))");
+            Assert.Equal(0, (await Js("CSS.highlights.size")).GetInt32());
+        }
+    }
+
+    [Fact]
     public async Task pesquisa_com_acentos_decompostos_realca_os_intervalos_originais()
     {
         using var a = await AbrirAsync("curto");

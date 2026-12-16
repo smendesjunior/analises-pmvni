@@ -52,7 +52,9 @@ public sealed partial class MainWindow
             // A tabela espera a digitação assentar (auditoria APP-14, 2026-11-28).
             if (moduloAtual == Modulo.Acompanhamento) { DigitarNaBuscaDoAcompanhamento(CaixaPesquisa.Text); return; }
             // Vazio limpa na hora; o resto espera a digitação assentar (cada letra não refaz a busca no relatório inteiro).
-            if (CaixaPesquisa.Text.Length == 0) _ = TentarAsync(() => PesquisarAsync("", 0));
+            var termo = CaixaPesquisa.Text;
+            if (termo.Length == 0 || (NaTelaDasFolhas && string.IsNullOrWhiteSpace(termo)))
+                _ = TentarAsync(() => PesquisarAsync(termo, 0));
             else esperaPesquisa.Start();
         };
         CaixaPesquisa.KeyDown += AoTeclarNaPesquisa;
@@ -140,13 +142,13 @@ public sealed partial class MainWindow
         pesquisaTotal = total;
         pesquisaAtual = atual;
         pesquisaRef = @ref;
-        TextoPesquisa.Text = termo.Length == 0 ? "" : total == 0 ? "Nenhum resultado" : $"{atual.ToString(CultureInfo.InvariantCulture)} de {total.ToString(CultureInfo.InvariantCulture)}";
+        TextoPesquisa.Text = string.IsNullOrWhiteSpace(termo) ? "" : total == 0 ? "Nenhum resultado" : $"{atual.ToString(CultureInfo.InvariantCulture)} de {total.ToString(CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>Depois de recompor, as folhas são outras: refaz o realce com o termo da caixa (a ocorrência atual não muda e a tela não rola).</summary>
     void ReaplicarPesquisa()
     {
-        if (!NaTelaDasFolhas || CaixaPesquisa.Text.Length == 0 || sessao?.Atual is null) return;
+        if (!NaTelaDasFolhas || string.IsNullOrWhiteSpace(CaixaPesquisa.Text) || sessao?.Atual is null) return;
         var atual = pesquisaAtual;
         _ = TentarAsync(() => PesquisarAsync(CaixaPesquisa.Text, 0, atual > 0 ? atual : null));
     }

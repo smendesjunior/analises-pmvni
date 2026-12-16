@@ -3,7 +3,7 @@
 // paginação, o texto por folha e o PDF/HTML exportados não mudam (as regras ::highlight valem só em @media screen).
 //
 // Protocolo: o host manda `pesquisar {termo, passo}` e a web responde `pesquisado {total, atual, ref}`.
-//   - termo vazio limpa os realces e responde total 0;
+//   - termo vazio ou só com espaços limpa os realces e responde total 0;
 //   - a busca é feita dentro de cada nó de texto da área útil das folhas (nada atravessa dois nós), sem diferenciar
 //     maiúsculas nem acentos. Os intervalos de realce usam as posições originais, inclusive com acentos decompostos;
 //   - passo 0: busca de novo e mantém a ocorrência atual se o termo é o mesmo (a primeira se o termo mudou, e então rola até ela);
@@ -93,11 +93,9 @@ function nosDeTexto(): Text[] {
   return nos;
 }
 
-/** Todas as ocorrências (não sobrepostas) do termo, na ordem do documento. */
-function buscar(termo: string): Range[] {
-  const alvo = normalizarBusca(termo);
+/** Todas as ocorrências (não sobrepostas) do termo normalizado, na ordem do documento. */
+function buscar(alvo: string): Range[] {
   const achadas: Range[] = [];
-  if (alvo === '') return achadas;
   for (const no of nosDeTexto()) {
     const texto = normalizarBusca(no.data);
     const primeira = texto.indexOf(alvo);
@@ -169,7 +167,8 @@ export function registrarPesquisa(registrar: Registrar): void {
     if (manter !== undefined && (typeof manter !== 'number' || !Number.isInteger(manter) || manter < 1 || passo !== 0)) {
       throw new ErroComposicao('pesquisa_invalida', '"atual" deve ser um inteiro a partir de 1 e só vale com passo 0.');
     }
-    if (termo === '') {
+    const alvo = normalizarBusca(termo);
+    if (alvo.trim() === '') {
       termoAtual = '';
       limparRealces();
       return { tipo: 'pesquisado', dados: resposta() };
@@ -178,7 +177,7 @@ export function registrarPesquisa(registrar: Registrar): void {
     const mudou = termo !== termoAtual;
     const anterior = indice;
     termoAtual = termo;
-    ocorrencias = buscar(termo);
+    ocorrencias = buscar(alvo);
     const n = ocorrencias.length;
     if (n === 0) indice = 0;
     else if (manter !== undefined) indice = Math.min(manter - 1, n - 1);

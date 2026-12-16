@@ -2038,10 +2038,8 @@ ${CSS_MARCAS}`;
     }
     return nos;
   }
-  function buscar(termo) {
-    const alvo = normalizarBusca(termo);
+  function buscar(alvo) {
     const achadas = [];
-    if (alvo === "") return achadas;
     for (const no of nosDeTexto2()) {
       const texto2 = normalizarBusca(no.data);
       const primeira = texto2.indexOf(alvo);
@@ -2103,7 +2101,8 @@ ${CSS_MARCAS}`;
       if (manter !== void 0 && (typeof manter !== "number" || !Number.isInteger(manter) || manter < 1 || passo !== 0)) {
         throw new ErroComposicao("pesquisa_invalida", '"atual" deve ser um inteiro a partir de 1 e só vale com passo 0.');
       }
-      if (termo === "") {
+      const alvo = normalizarBusca(termo);
+      if (alvo.trim() === "") {
         termoAtual = "";
         limparRealces();
         return { tipo: "pesquisado", dados: resposta() };
@@ -2112,7 +2111,7 @@ ${CSS_MARCAS}`;
       const mudou = termo !== termoAtual;
       const anterior = indice;
       termoAtual = termo;
-      ocorrencias = buscar(termo);
+      ocorrencias = buscar(alvo);
       const n = ocorrencias.length;
       if (n === 0) indice = 0;
       else if (manter !== void 0) indice = Math.min(manter - 1, n - 1);
