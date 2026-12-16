@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.3
+
+- Em **Despachos › Página Inicial › Parágrafo**, escolha **Números** ou **Bolinhas**. Na correção, as exigências começam numeradas e a escolha vale para todo o despacho. Para criar uma lista dentro do texto de uma exigência, use **Inserir › Lista interna**. Nos demais modelos, use os botões para formatar os itens selecionados. O rascunho guarda a formatação para o Word e o PDF.
+
 ## 7.2.2
 
 - Em Relatórios, clique no título ou na tabela de **Edificações existentes** para editar o grupo. Você pode corrigir os dados e totais, escrever uma observação ou escolher **Sem edificação no lote**. A ficha do imóvel acompanha a correção. **Usar tabela** traz os dados de volta e mantém as edições das células.

@@ -197,7 +197,7 @@ internal static class AutotesteGrupoDespacho
         var textos = new TextosFixos(modelo.Tipo, "", "", []);
         var rascunho = ConteudoDespacho.MontarEmBranco(modelo.Tipo, modelo, new DateOnly(2026, 12, 14), "", "");
         rascunho.AdicionarExigencia("Conferir a área.");
-        void MostrarCorrecao() => pagina.MostrarPrevia(ConteudoDespacho.Previa(modelo, rascunho, textos, comOcultos: true), layout);
+        void MostrarCorrecao() => pagina.MostrarPrevia(ConteudoDespacho.Previa(modelo, rascunho, textos, comOcultos: true), layout, rascunho.ExigenciasComBolinhas);
         pagina.DescreverNaFolha = id => GruposDespacho.Descrever(pagina.ParagrafosNaFolha, rascunho, id);
         pagina.GrupoEditado += edicoes =>
         {
@@ -213,6 +213,18 @@ internal static class AutotesteGrupoDespacho
         await web.ExecuteScriptAsync("ativo.textContent = 'Final'; gravar(ativo); ativo.blur();");
         await EsperarNaFolhaAsync("!!buscar('grupo:Final')", "Ao perder o foco, o título não foi atualizado.");
         if (rico.TextoPlano != "Final") throw new InvalidOperationException("O título salvo na folha diverge do rascunho.");
+
+        pagina.MarcadorExigenciasAlterado += bolinhas =>
+        {
+            rascunho.ExigenciasComBolinhas = bolinhas;
+            MostrarCorrecao();
+        };
+        await web.ExecuteScriptAsync("document.querySelector('[data-bolinhas=true]').click()");
+        await EsperarNaFolhaAsync("fluxo.innerText.includes('• Conferir') && document.querySelector('[data-bolinhas=true]').ariaPressed === 'true'",
+            "A opção Bolinhas não mudou a exigência.");
+        await web.ExecuteScriptAsync("document.querySelector('[data-bolinhas=false]').click()");
+        await EsperarNaFolhaAsync("fluxo.innerText.includes('01. Conferir') && document.querySelector('[data-bolinhas=false]').ariaPressed === 'true'",
+            "A opção Números não restaurou a numeração.");
 
         // O botão conserva o foco no título. A edição e a inserção precisam chegar na mesma versão da folha.
         pagina.NovaExigencia += () =>

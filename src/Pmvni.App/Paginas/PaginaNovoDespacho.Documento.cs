@@ -16,6 +16,8 @@ public sealed partial class PaginaNovoDespacho
     internal event Action<string, bool>? GrupoVisibilidade;
     internal event Action<string, bool, IReadOnlyList<CampoGrupo>>? CampoCabecalhoVisibilidade;
     internal event Action<string>? CampoRestaurado;
+    internal event Action<bool>? MarcadorExigenciasAlterado;
+    bool? exigenciasComBolinhas;
     internal event Action<string, int>? ExigenciaMovida;
     internal event Action? DesfazerPedido, RefazerPedido;
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
@@ -31,8 +33,9 @@ public sealed partial class PaginaNovoDespacho
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
     internal void AbrirGrupo(string grupo, string? chave) => EnviarDocumento(new { tipo = "focar", grupo, chave });
-    internal void MostrarPrevia(IReadOnlyList<ParagrafoPrevia> paragrafos, LayoutDespacho? modelo)
+    internal void MostrarPrevia(IReadOnlyList<ParagrafoPrevia> paragrafos, LayoutDespacho? modelo, bool? bolinhas = null)
     {
+        exigenciasComBolinhas = bolinhas;
         previa = paragrafos;
         layout = modelo;
         if (modelo is not null && paragrafos.Count > 0) ExibirDocumento();
@@ -163,7 +166,7 @@ public sealed partial class PaginaNovoDespacho
         // Uma reconstrução troca os nós e os intervalos de seleção. Uma resposta antiga
         // nunca pode atingir a nova folha nem impedir o início de outra consulta.
         CancelarIaNaFolha();
-        EnviarDocumento(new { tipo = "documento", versao = ++versaoFolha, grupos, paragrafos, chaveAnterior, chaveRenomeada });
+        EnviarDocumento(new { tipo = "documento", versao = ++versaoFolha, grupos, paragrafos, exigenciasComBolinhas, chaveAnterior, chaveRenomeada });
         chaveAnterior = chaveRenomeada = null;
     }
 
@@ -217,6 +220,9 @@ public sealed partial class PaginaNovoDespacho
                     break;
                 case "exigenciaSeguinte" when GruposDespacho.IdDaExigencia(grupo) is { } origem && chave == grupo + ":texto":
                     ExigenciaSeguinte?.Invoke(origem);
+                    break;
+                case "marcadorExigencias" when exigenciasComBolinhas.HasValue && m["bolinhas"] is JsonValue valor && valor.TryGetValue<bool>(out var bolinhas):
+                    MarcadorExigenciasAlterado?.Invoke(bolinhas);
                     break;
                 case "primeiraExigencia":
                     PrimeiraExigencia?.Invoke();

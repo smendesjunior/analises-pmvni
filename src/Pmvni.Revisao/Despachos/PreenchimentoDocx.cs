@@ -256,12 +256,12 @@ public static class PreenchimentoDocx
                 if (Rico("grupo:" + g.Titulo) is { } tituloRico) TrocarTextoRico(titulo, tituloRico);
                 else TrocarTexto(titulo, g.Titulo);
                 novos.Add(titulo);
-                // Cada exigência começa pelo número em negrito ("01. "), seguido do texto e do fundamento (correções 2026-11-15).
+                // O marcador em negrito vem antes do texto e do fundamento.
                 foreach (var e in g.Exigencias)
                 {
-                    var numeroTexto = ConteudoDespacho.Numero(++numero);
-                    if (e.Rico is { } rico) novos.AddRange(VagasRicas(rico, new TrechoRico(numeroTexto, Negrito: true), new TrechoRico(e.Fundamento)).ToList());
-                    else novos.Add(Vaga(new[] { (numeroTexto, true), (e.Texto, false), (e.Fundamento, false) }));
+                    var marcador = ConteudoDespacho.MarcadorExigencia(++numero, d.ExigenciasComBolinhas);
+                    if (e.Rico is { } rico) novos.AddRange(VagasRicas(rico, new TrechoRico(marcador, Negrito: true), new TrechoRico(e.Fundamento)).ToList());
+                    else novos.Add(Vaga(new[] { (marcador, true), (e.Texto, false), (e.Fundamento, false) }));
                 }
             }
             if (primeiro) grupo.Remove();

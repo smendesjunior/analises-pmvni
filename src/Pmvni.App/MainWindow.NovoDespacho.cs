@@ -876,7 +876,8 @@ public sealed partial class MainWindow
     {
         if (novo is not { } s || fechada) return;
         GuardarRascunho(s);
-        N.MostrarPrevia(s.Previa(comOcultos: true), s.Layout); // antes do rascunho, o modelo do kit com os campos a preencher (nunca a folha em branco)
+        N.MostrarPrevia(s.Previa(comOcultos: true), s.Layout,
+            s.Tipo == TipoDespacho.Correcao ? s.Rascunho?.ExigenciasComBolinhas : null);
         AtualizarDesfazerDoDespacho();
         if (s.Rascunho is not { } r) return;
         N.MostrarFaltando(r.Faltando());

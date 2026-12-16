@@ -21,6 +21,56 @@ public sealed class EdicaoNaPreviaTestes
     static List<string> TextosDoDocx(byte[] docx) => PreenchimentoDocxTestes.Paragrafos(PreenchimentoDocxTestes.Documento(docx)).Select(PreenchimentoDocxTestes.Texto).ToList();
 
     [Fact]
+    public void BolinhasSeguemORascunhoAPreviaEOArquivoSemMudarOsItens()
+    {
+        const TipoDespacho t = TipoDespacho.Correcao;
+        var info = ConteudoDespachoTestes.Info(t);
+        var tx = TextosFixos.Ler(Ambiente.ExigirKit(), t);
+        var modelo = PreenchimentoDocxTestes.Modelo(t);
+        var r = Montar(t);
+        var original = r.Salvar();
+        Assert.False(r.ExigenciasComBolinhas);
+        r.ExigenciasComBolinhas = true;
+        Assert.True(r.TemAlteracoes);
+        Assert.False(original.Igual(r.Salvar()));
+        var antiga = original.ParaJson();
+        antiga.Remove("exigencias_com_bolinhas");
+        r.Restaurar(RascunhoDespacho.Estado.DeJson(antiga));
+        Assert.True(original.Igual(r.Salvar()));
+
+        r.Marcar(r.Pendencias[0].ItemId, false);
+        r.ExigenciasComBolinhas = true;
+        var id = r.AdicionarExigencia("Conferir a área.", grupo: "PROJETO");
+        var rico = new TextoRico([new ParagrafoRico([new("Conferir a área.", Negrito: true)])]);
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, "exigencia:" + id + ":texto", rico));
+        var salvo = r.Salvar();
+        r.Restaurar(original);
+        r.RecuperarEdicoes(RascunhoDespacho.Estado.DeJson(salvo.ParaJson()));
+        Assert.True(salvo.Igual(r.Salvar()));
+
+        var itens = ConteudoDespacho.Previa(info, r, tx, comOcultos: true)
+            .Where(p => p.Grupo?.StartsWith("exigencia:", StringComparison.Ordinal) == true).ToList();
+        Assert.Empty(itens.Single(p => p.Oculto).TrechosOuTexto.First().Texto);
+        var incluidos = itens.Where(p => !p.Oculto).ToList();
+        Assert.Equal(2, incluidos.Count);
+        var d = r.Congelar(tx);
+        var docx = PreenchimentoDocx.Preencher(modelo, d);
+        var textos = TextosDoDocx(docx);
+        foreach (var item in incluidos)
+        {
+            Assert.StartsWith("• ", item.Texto, StringComparison.Ordinal);
+            Assert.Contains(item.Texto, textos);
+        }
+        Assert.Empty(ValidacaoDespacho.Conteudo(modelo, docx, d));
+        Assert.NotEmpty(ValidacaoDespacho.Conteudo(modelo, docx, d with { ExigenciasComBolinhas = false }));
+
+        r.ExigenciasComBolinhas = false;
+        var numerados = TextosDoDocx(PreenchimentoDocx.Preencher(modelo, r.Congelar(tx)));
+        Assert.Contains("01. " + incluidos[0].Texto[2..], numerados);
+        Assert.Contains("02. " + incluidos[1].Texto[2..], numerados);
+    }
+
+    [Fact]
     public void correcao_todo_texto_variavel_e_editavel_e_volta_ao_docx()
     {
         var kit = Ambiente.ExigirKit();

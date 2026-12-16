@@ -34,6 +34,7 @@ public sealed partial class MainWindow
         n.CampoCabecalhoVisibilidade += (chave, visivel, campos) =>
             MudarPeloGrupo(r => r.DefinirCampoCabecalhoVisivel(chave, visivel, campos));
         n.CampoRestaurado += chave => MudarPeloGrupo(r => r.RestaurarCampo(chave));
+        n.MarcadorExigenciasAlterado += bolinhas => MudarPeloGrupo(r => r.ExigenciasComBolinhas = bolinhas);
         n.ExigenciaMovida += (id, delta) => MudarPeloGrupo(r => r.Mover(id, delta));
         n.ExigenciaExcluida += id => MudarPeloGrupo(r => r.ExcluirExigencia(id));
         n.DescartarRascunhoPedido += () => NaOrigem(DescartarRascunhoNaVezAsync);

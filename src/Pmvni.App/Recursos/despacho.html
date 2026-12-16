@@ -1220,8 +1220,16 @@ SOFTWARE.
       <div class="grupo" role="group" aria-label="Parágrafo" id="formatoParagrafo">
         <div class="linhas">
           <div class="linha">
-            <button data-cmd="insertUnorderedList" data-i="marcadores" data-req="bloco" title="Lista com marcadores (Ctrl+Shift+L)"></button>
-            <button data-cmd="insertOrderedList" data-i="numerada" data-req="bloco" title="Lista numerada"></button>
+            <div class="linha" id="itens" role="group" aria-label="Itens">
+              <div class="linha" id="marcadoresExigencias" hidden>
+                <button data-bolinhas="false" data-i="numerada" title="Numerar todas as exigências do despacho"></button>
+                <button data-bolinhas="true" data-i="marcadores" title="Usar bolinhas em todas as exigências do despacho"></button>
+              </div>
+              <div class="linha" id="listasTexto">
+                <button data-cmd="insertOrderedList" data-i="numerada" data-req="bloco" title="Lista numerada"></button>
+                <button data-cmd="insertUnorderedList" data-i="marcadores" data-req="bloco" title="Lista com marcadores (Ctrl+Shift+L)"></button>
+              </div>
+            </div>
             <span class="sep"></span>
             <button data-action="marcas" id="btMarcas" title="Mostrar marcas de parágrafo e os campos editáveis (Ctrl+*)"><span class="glifo">¶</span></button>
           </div>
@@ -1264,6 +1272,9 @@ SOFTWARE.
           <button class="grande" data-action="extenso" data-i="extenso" data-req="campo" title="Escreve por extenso, entre parênteses, o número selecionado ou o que está logo antes do cursor: 30 (trinta)">Número por<br />extenso</button>
         </div>
         <div class="legenda">Texto</div>
+      </div>
+      <div class="grupo" role="group" aria-label="Lista interna" id="listasInternas" hidden>
+        <div class="legenda">Lista interna</div>
       </div>
       <div class="grupo" role="group" aria-label="Despacho" id="grupoExigencia">
         <div class="corpo">
@@ -1553,7 +1564,7 @@ SOFTWARE.
     /* ================= Conversa com o aplicativo ================= */
     function enviar(tipo, extra = {}) {
       // Estes comandos já redesenham a folha. Um "atualizar" após a edição mudaria a versão antes do comando.
-      if (renomear && ['desfazer', 'novaExigencia', 'exigenciaSeguinte', 'primeiraExigencia'].includes(tipo))
+      if (renomear && ['desfazer', 'marcadorExigencias', 'novaExigencia', 'exigenciaSeguinte', 'primeiraExigencia'].includes(tipo))
         chrome.webview.postMessage(retirarRenomeacao());
       chrome.webview.postMessage({
         tipo,
@@ -1855,9 +1866,20 @@ SOFTWARE.
         blocos.push(fecho);
       }
       fluxo.replaceChildren(...blocos);
-      const aceitaExigencia = d.paragrafos.some(
+      const aceitaExigencia = typeof d.exigenciasComBolinhas === 'boolean' || d.paragrafos.some(
         (p) => (p.grupo || '').startsWith('exigencia:') || p.trechos.some((t) => !t.chave && t.faltando),
       );
+      // Na correção o marcador vale para todas as exigências. Listas dentro do texto são independentes.
+      const automaticos = $('#marcadoresExigencias'), listas = $('#listasTexto'), internas = $('#listasInternas');
+      automaticos.hidden = !aceitaExigencia;
+      internas.hidden = !aceitaExigencia;
+      if (aceitaExigencia && listas.parentElement !== internas) internas.prepend(listas);
+      if (!aceitaExigencia && listas.parentElement === internas) automaticos.after(listas);
+      for (const b of listas.querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+      for (const b of $$('[data-bolinhas]')) {
+        b.disabled = typeof d.exigenciasComBolinhas !== 'boolean';
+        b.setAttribute('aria-pressed', String((b.dataset.bolinhas === 'true') === !!d.exigenciasComBolinhas));
+      }
       $('#grupoExigencia').hidden = !aceitaExigencia;
       for (const botao of $$('[data-action=exigencia]')) botao.hidden = botao.disabled = !aceitaExigencia;
       if (key) {
@@ -3100,6 +3122,11 @@ SOFTWARE.
       const b = e.target.closest('button');
       if (!b || b.disabled || b.closest('dialog, #busca, #navegacao, #abas > [data-tab]')) return;
       if (b.dataset.pop) return abrirPopup(b.dataset.pop, b);
+      if (b.dataset.bolinhas) {
+        const bolinhas = b.dataset.bolinhas === 'true';
+        if (bolinhas !== dados.exigenciasComBolinhas) enviar('marcadorExigencias', { bolinhas });
+        return;
+      }
       if (b.dataset.cmd) return comando(b.dataset.cmd);
       if (b.dataset.tabOp) return tabelaOp(b.dataset.tabOp);
       if (b.dataset.action) return acoes[b.dataset.action]?.();

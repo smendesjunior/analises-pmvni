@@ -161,7 +161,7 @@ public static class ValidacaoDespacho
                     for (var n = 0; n < g.Exigencias.Count; n++)
                     {
                         var e = g.Exigencias[n];
-                        var num = ConteudoDespacho.Numero(++numero);
+                        var num = ConteudoDespacho.MarcadorExigencia(++numero, d.ExigenciasComBolinhas);
                         var i = titulo < 0 ? -1
                             : e.Rico is { } rico ? AcharSequencia(TextoRicoDocx.Textos(rico, num, e.Fundamento))
                             : Achar(num + e.Texto + e.Fundamento);

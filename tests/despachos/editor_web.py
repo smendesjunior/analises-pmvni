@@ -572,6 +572,34 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual({"texto": esperado[:2], "negrito": True}, ts[0])
                 self.assertEqual(esperado, self.js("getSelection().toString()"))
 
+    def test_itens_da_faixa_separam_exigencias_das_listas_do_texto(self):
+        itens = self.page.locator("#itens button:visible")
+        self.assertEqual(["", ""], itens.all_inner_texts())
+        self.assertEqual(2, self.page.locator("#itens button:visible svg").count())
+        itens.first.click()
+        self.assertEqual("Numerada", self.js("ler(ativo)[0].lista"))
+        itens.last.click()
+        self.assertEqual("Marcadores", self.js("ler(ativo)[0].lista"))
+        self.js("""() => {
+            receber({...dados, versao:2, exigenciasComBolinhas:false,
+                paragrafos:[{formato:dados.paragrafos[0].formato,grupo:'exigencia:1',
+                    trechos:[{texto:'01. '},{chave:'exigencia:1:texto',texto:'Exemplo',direto:true,formatavel:true}]}]});
+            mensagens.length = 0;
+        }""")
+        self.assertEqual(["numerada", "marcadores"], itens.evaluate_all("bs => bs.map(b=>b.dataset.i)"))
+        self.assertEqual(["", ""], itens.all_inner_texts())
+        self.assertEqual(0, self.page.locator("[data-painel=inicio] [data-cmd$=List]").count())
+        self.assertEqual(2, self.page.locator("[data-painel=inserir] #listasInternas button").count())
+        self.assertEqual("true", itens.first.get_attribute("aria-pressed"))
+        itens.first.click()
+        itens.last.click()
+        self.assertEqual([["marcadorExigencias", True, 2]], self.js("mensagens.map(m=>[m.tipo,m.bolinhas,m.versao])"))
+        self.js("receber({...dados, versao:3, exigenciasComBolinhas:true})")
+        self.assertEqual("true", itens.last.get_attribute("aria-pressed"))
+        self.assertEqual("false", itens.first.get_attribute("aria-pressed"))
+        self.js("abrir()")
+        self.assertEqual(2, self.page.locator("#itens button[data-cmd]:visible").count())
+
     def test_nova_exigencia_confirma_o_titulo_antes_do_redesenho(self):
         self.js("""() => {
             const formato = dados.paragrafos[0].formato;

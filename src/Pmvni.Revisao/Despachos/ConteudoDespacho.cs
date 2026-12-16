@@ -48,6 +48,7 @@ public sealed record GrupoFinal(string Titulo, IReadOnlyList<ExigenciaFinal> Exi
 public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string Requerente, string Assunto, string DataPorExtenso,
     IReadOnlyList<GrupoFinal> Grupos, IReadOnlyList<string> Corpo, string? Destinatario = null)
 {
+    public bool ExigenciasComBolinhas { get; init; }
     public IReadOnlyDictionary<string, string>? ValoresFormulario { get; init; }
 
     /// <summary>Os parágrafos do <see cref="Corpo"/> formatados no editor (mesma ordem; null = texto puro). Um item pode virar vários
@@ -143,6 +144,7 @@ public sealed class RascunhoDespacho
     public string Assunto { get; private set; }
     public string? Destinatario { get; private set; }
     public DateOnly Data { get; }
+    public bool ExigenciasComBolinhas { get; set; }
     public IReadOnlyList<PendenciaDespacho> Pendencias => _pendencias;
     public IReadOnlySet<Intervencao> Intervencoes => _intervencoes;
     readonly Dictionary<string, string> textosDoCorpo = new(StringComparer.Ordinal);
@@ -173,6 +175,7 @@ public sealed class RascunhoDespacho
     public void CopiarFormatacao(RascunhoDespacho de)
     {
         ArgumentNullException.ThrowIfNull(de);
+        ExigenciasComBolinhas = de.ExigenciasComBolinhas;
         foreach (var (k, v) in de.ricos) ricos[k] = v;
     }
 
@@ -422,13 +425,14 @@ public sealed class RascunhoDespacho
         internal HashSet<Intervencao> Intervencoes = [];
         internal Dictionary<string, string> Corpo = new(StringComparer.Ordinal);
         internal Dictionary<string, TextoRico> Ricos = new(StringComparer.Ordinal);
+        internal bool ExigenciasComBolinhas;
         internal bool Cabecalho = true;
         internal SortedSet<string> Ocultos = new(StringComparer.Ordinal);
         /// <summary>2026-12-07: o resumo da IA já foi aplicado, e os itens do relatório que ele trocou.</summary>
         internal bool ResumoIa;
         internal SortedSet<string> Substituidos = new(StringComparer.Ordinal);
         internal string Assinatura => string.Join("\u0001", Protocolo, Requerente, Assunto, Area, IntervencaoManual, Destinatario, Data, Cabecalho,
-            ResumoIa, string.Join(",", Substituidos),
+            ExigenciasComBolinhas, ResumoIa, string.Join(",", Substituidos),
             string.Join(",", Intervencoes.Order()), string.Join(",", Ocultos),
             string.Join("|", Pendencias.Select(p => $"{p.ItemId}\u0002{p.Grupo}\u0002{p.Texto}\u0002{p.Fundamento}\u0002{p.Incluida}")),
             string.Join("|", Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)),
@@ -443,6 +447,7 @@ public sealed class RascunhoDespacho
                 (p.ItemId, p.Grupo, p.Texto, p.Fundamento, p.Incluida);
             return outro is not null && Protocolo == outro.Protocolo && Requerente == outro.Requerente && Assunto == outro.Assunto
                 && Area == outro.Area && IntervencaoManual == outro.IntervencaoManual && Destinatario == outro.Destinatario
+                && ExigenciasComBolinhas == outro.ExigenciasComBolinhas
                 && Data == outro.Data && Cabecalho == outro.Cabecalho && ResumoIa == outro.ResumoIa
                 && Substituidos.SetEquals(outro.Substituidos) && Intervencoes.SetEquals(outro.Intervencoes) && Ocultos.SetEquals(outro.Ocultos)
                 && Pendencias.Select(Dados).SequenceEqual(outro.Pendencias.Select(Dados))
@@ -461,6 +466,7 @@ public sealed class RascunhoDespacho
                 ["intervencao_manual"] = IntervencaoManual, ["destinatario"] = Destinatario, ["data"] = Data, ["cabecalho"] = Cabecalho,
                 ["intervencoes"] = new JsonArray(Intervencoes.Order().Select(i => (JsonNode)JsonValue.Create(i.ToString())).ToArray()),
                 ["ocultos"] = new JsonArray(Ocultos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+                ["exigencias_com_bolinhas"] = ExigenciasComBolinhas,
                 ["resumo_ia"] = ResumoIa,
                 ["substituidos"] = new JsonArray(Substituidos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
                 ["corpo"] = new JsonObject(Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)c.Value))),
@@ -492,6 +498,7 @@ public sealed class RascunhoDespacho
                 ProtocoloEditado = Editado("protocolo_editado"), RequerenteEditado = Editado("requerente_editado"), AssuntoEditado = Editado("assunto_editado"),
                 IntervencaoManual = S(o["intervencao_manual"]), Destinatario = N(o["destinatario"]), Data = N(o["data"]),
                 Cabecalho = o["cabecalho"] is not JsonValue c || !c.TryGetValue<bool>(out var cab) || cab,
+                ExigenciasComBolinhas = o["exigencias_com_bolinhas"] is JsonValue b && b.TryGetValue<bool>(out var bolinhas) && bolinhas,
                 ResumoIa = o["resumo_ia"] is JsonValue ri && ri.TryGetValue<bool>(out var resumo) && resumo,
             };
             foreach (var x in (o["substituidos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Substituidos.Add(x);
@@ -517,7 +524,7 @@ public sealed class RascunhoDespacho
     /// <summary>O usuário mudou algo que vale guardar (campo, formatação, exigência escrita, marcada fora ou fora de ordem, grupo oculto).</summary>
     public bool TemAlteracoes =>
         CamposEditados.Count > 0 || ricos.Count > 0 || _intervencoes.Count > 0 || AreaTotal.Length > 0 || IntervencaoManual.Length > 0
-        || ResumoIaAplicado || substituidos.Count > 0
+        || ExigenciasComBolinhas || ResumoIaAplicado || substituidos.Count > 0
         || _pendencias.Any(p => !p.Incluida || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))
         || !_pendencias.Select(p => p.Numero).SequenceEqual(_pendencias.Select(p => p.Numero).Order());
 
@@ -532,6 +539,7 @@ public sealed class RascunhoDespacho
         Protocolo = Protocolo, Requerente = Requerente, Assunto = Assunto, Area = AreaTotal, IntervencaoManual = IntervencaoManual,
         ProtocoloEditado = ProtocoloEditado, RequerenteEditado = RequerenteEditado, AssuntoEditado = AssuntoEditado,
         Destinatario = Destinatario, Data = _dataEditada, Pendencias = _pendencias.Select(Copia).ToList(), Intervencoes = [.. _intervencoes],
+        ExigenciasComBolinhas = ExigenciasComBolinhas,
         Corpo = new(textosDoCorpo, StringComparer.Ordinal), Ricos = new(ricos, StringComparer.Ordinal), Cabecalho = CabecalhoVisivel,
         Ocultos = new(ocultos, StringComparer.Ordinal), ResumoIa = ResumoIaAplicado, Substituidos = new(substituidos, StringComparer.Ordinal),
     };
@@ -556,6 +564,7 @@ public sealed class RascunhoDespacho
         textosDoCorpo.Clear(); foreach (var (k, v) in e.Corpo) textosDoCorpo[k] = v;
         ricos.Clear(); foreach (var (k, v) in e.Ricos) ricos[k] = v;
         ocultos.Clear(); ocultos.UnionWith(e.Ocultos);
+        ExigenciasComBolinhas = e.ExigenciasComBolinhas;
         ResumoIaAplicado = e.ResumoIa;
         substituidos.Clear(); substituidos.UnionWith(e.Substituidos);
     }
@@ -744,6 +753,7 @@ public sealed class RascunhoDespacho
             .ToDictionary(x => x.Indice!.Value, x => Rico(x.Chave, textosDoCorpo[x.Chave]) ?? TextoRico.DeTexto(textosDoCorpo[x.Chave]));
         return new DespachoFinal(Tipo, Protocolo, Requerente, Assunto, DataPorExtenso, grupos, corpo, Destinatario)
         {
+            ExigenciasComBolinhas = ExigenciasComBolinhas,
             CabecalhoOculto = !CabecalhoVisivel,
             CamposCabecalhoOcultos = ocultos.Where(k => k.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal))
                 .Select(k => k[PrefixoCampoCabecalho.Length..]).ToHashSet(StringComparer.Ordinal),
@@ -990,6 +1000,8 @@ public static class ConteudoDespacho
 
     /// <summary>O número da exigência no despacho ("01. "), em negrito antes do texto (correções 2026-11-15: como os despachos do kit).</summary>
     public static string Numero(int n) => n.ToString("D2", CultureInfo.InvariantCulture) + ". ";
+
+    internal static string MarcadorExigencia(int n, bool bolinhas) => bolinhas ? "• " : Numero(n);
 
     /// <summary>As chaves dos trechos editáveis na prévia (correções 2026-11-15).</summary>
     public const string ChaveIntervencao = "aprovacao:intervencao", ChaveArea = "aprovacao:area";
@@ -1238,7 +1250,7 @@ public static class ConteudoDespacho
             {
                 var chave = "exigencia:" + p.ItemId;
                 var idGrupo = GruposDespacho.Exigencia(p.ItemId);
-                var numero = p.Incluida ? Numero(++n) : "";
+                var numero = p.Incluida ? MarcadorExigencia(++n, r.ExigenciasComBolinhas) : "";
                 if (p.Texto.Length == 0)
                 {
                     var falta = p.Rotulo + ": texto da exigência";
