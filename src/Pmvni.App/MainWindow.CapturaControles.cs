@@ -44,7 +44,8 @@ public sealed partial class MainWindow
             await Esperar(() => Botao() is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible },
                 "Botão de fechamento disponível " + nome);
             Clicar(Botao()!);
-            await Esperar(() => !dialogo.IsLoaded, "Resposta ao fechamento " + nome);
+            // O popup pode sair da árvore antes de o grupo terminar de processar a resposta.
+            await Esperar(() => !dialogo.IsLoaded && !perguntandoPendencias, "Resposta ao fechamento " + nome);
         }
         LinhaDeCampo Linha(string chave = "titulo") => camposNoPainel[chave].Linha;
 
@@ -194,12 +195,13 @@ public sealed partial class MainWindow
 
         // A captura do Chromium não inclui a camada nativa do WinUI. Confira as duas após a recomposição.
         var web = R.Navegador;
-        if (await web.ExecuteScriptAsync("matchMedia('(forced-colors: active)').matches") == "false")
+        var core = web.CoreWebView2 ?? throw new InvalidOperationException("O relatório não carregou.");
+        if (await core.ExecuteScriptAsync("matchMedia('(forced-colors: active)').matches") == "false")
         {
             Conferir(web.Resources.TryGetValue("BrushForThemeBackgroundColor", out var fundo) &&
                 fundo is SolidColorBrush { Color.A: 0 } && web.DefaultBackgroundColor.A == 0,
                 "Fundo nativo transparente nas margens do relatório");
-            var (margem, papel) = await CapturaXaml.MedirAlfaDaFolhaAsync(web.CoreWebView2);
+            var (margem, papel) = await CapturaXaml.MedirAlfaDaFolhaAsync(core);
             Conferir(margem <= 32 && papel == 255, $"Alfa da margem do relatório {margem}, papel {papel}");
         }
         Clicar(R.BotaoLargura);
