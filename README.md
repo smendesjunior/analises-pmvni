@@ -32,6 +32,10 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 
 Em **Ajustes › Geral**, escolha o módulo de abertura ou mantenha **Último usado**. Em **Ajustes › Módulos**, você pode inverter a ordem dos arquivos do processo e desativar o preenchimento automático do Acompanhamento. A busca manual continua disponível.
 
+Em **Ajustes › Geral › Na próxima abertura**, você pode reduzir o uso de memória. Por padrão, os sites municipais abrem sob demanda. O contador do Essencial faz uma consulta temporária a cada cinco minutos quando o site está fechado. Ative **Pré-carregar sites municipais** para antecipar o login e a preparação do GED. O E-mail e o WhatsApp continuam iniciando em segundo plano por padrão. Se desativar uma dessas opções, as contagens e os avisos correspondentes começam quando você abre o módulo. O módulo escolhido como inicial sempre abre.
+
+Depois de um minuto fora da tela, o Editor pede ao WebView2 que suspenda a página do portal municipal. O pedido espera o carregamento e o login terminarem e as janelas auxiliares fecharem. Ao voltar, o Editor retoma a página sem recarregá-la. O servidor do portal ainda pode exigir novo login. O WhatsApp e o E-mail ficam fora dessa suspensão.
+
 Em **Ajustes › Legislação**, escolha o alcance da pesquisa e gerencie as leis anexadas. A pesquisa geral também encontra seções e opções dos Ajustes.
 
 Em **Ajustes › Modelos da análise**, selecione o plugin do relatório. A pré-definição aplica o modelo e os níveis aos grupos e à auditoria de uma vez. Alterar só um grupo pode deixar a seleção como **Personalizada**. Cada plugin guarda as próprias escolhas.

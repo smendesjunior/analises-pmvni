@@ -113,6 +113,9 @@ public sealed class Ajustes
     public string AbrirEm { get; set; } = "ultimo";
     /// <summary>Reabrir a janela com a posição e o tamanho de quando fechou (desligado: 1600 x 1000, como sempre).</summary>
     public bool LembrarJanela { get; set; }
+    public bool AnteciparSites { get; set; }
+    public bool IniciarCorreio { get; set; } = true;
+    public bool IniciarWhatsApp { get; set; } = true;
     public bool PreviaWhatsApp { get; set; } = true;
     public JanelaGuardada? Janela { get; set; }
     /// <summary>Rótulos da faixa: <c>automatico</c> (só ícones abaixo de 1000 px), <c>sempre</c> ou <c>icones</c>.</summary>
@@ -247,6 +250,9 @@ public sealed class Ajustes
         if (Recentes.Count <= p.RecentesMax) RecentesMax = p.RecentesMax;
         AbrirEm = p.AbrirEm;
         LembrarJanela = p.LembrarJanela;
+        AnteciparSites = p.AnteciparSites;
+        IniciarCorreio = p.IniciarCorreio;
+        IniciarWhatsApp = p.IniciarWhatsApp;
         Janela = null;
         // PreviaWhatsApp é uma escolha de privacidade e fica preservada na restauração.
         FaixaRotulos = p.FaixaRotulos;
@@ -575,6 +581,9 @@ public sealed class Ajustes
             ["execucoes_chatgpt"] = new JsonArray(ExecucoesChatGpt.Select(e => (JsonNode)new JsonObject { ["processo"] = e.Processo, ["registro"] = e.Registro }).ToArray()),
             ["abrir_em"] = AbrirEm,
             ["lembrar_janela"] = LembrarJanela,
+            ["antecipar_sites"] = AnteciparSites,
+            ["iniciar_correio"] = IniciarCorreio,
+            ["iniciar_whatsapp"] = IniciarWhatsApp,
             ["previa_whatsapp"] = PreviaWhatsApp,
             ["janela"] = Janela is { } jg ? new JsonObject { ["x"] = jg.X, ["y"] = jg.Y, ["l"] = jg.Largura, ["a"] = jg.Altura, ["max"] = jg.Maximizada } : null,
             ["faixa_rotulos"] = FaixaRotulos,
@@ -678,6 +687,9 @@ public sealed class Ajustes
         bool Logico(JsonObject o, string chave, bool atual) => o[chave] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : atual;
         a.AbrirEm = Escolha("abrir_em", OpcoesAbrirEm, a.AbrirEm);
         a.LembrarJanela = Logico(j, "lembrar_janela", a.LembrarJanela);
+        a.AnteciparSites = Logico(j, "antecipar_sites", a.AnteciparSites);
+        a.IniciarCorreio = Logico(j, "iniciar_correio", a.IniciarCorreio);
+        a.IniciarWhatsApp = Logico(j, "iniciar_whatsapp", a.IniciarWhatsApp);
         a.PreviaWhatsApp = Logico(j, "previa_whatsapp", a.PreviaWhatsApp);
         if (j["janela"] is JsonObject jo && Inteiro(jo, "x") is { } x && Inteiro(jo, "y") is { } y && Inteiro(jo, "l") is { } l && Inteiro(jo, "a") is { } al)
         {

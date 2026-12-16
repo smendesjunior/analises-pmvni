@@ -21,6 +21,25 @@ public class EvidenciasPdfTestes
     static JsonElement Regiao(string tipo = "Distância", int pagina = 1, string? arquivo = null) =>
         JsonSerializer.SerializeToElement(new { page = pagina, reference = arquivo, kind = tipo, pts = new[] { new[] { 1, 2 }, new[] { 1, 30 } } });
 
+    [Fact]
+    public void Historico_preserva_as_regioes_sem_reter_o_documento_com_as_imagens_da_captura()
+    {
+        var mensagem = JsonSerializer.Serialize(new { refs = new[] { Regiao(), Regiao("Página", 2, "anexo") }, data = new[] { Imagem, Imagem } });
+        using var recebido = JsonDocument.Parse(mensagem);
+        var captura = recebido.RootElement.Clone();
+        var originais = captura.GetProperty("refs");
+
+        var historico = EvidenciasPdf.RegioesDaCaptura(captura);
+
+        Assert.Equal(2, historico.Length);
+        for (var i = 0; i < historico.Length; i++)
+        {
+            Assert.True(JsonElement.DeepEquals(originais[i], historico[i]));
+            // Equals distingue a mesma posição no mesmo documento, mesmo quando o conteúdo é idêntico.
+            Assert.NotEqual(originais[i], historico[i]);
+        }
+    }
+
     [Theory]
     [InlineData("Somente seleção")]
     [InlineData("Seleção e entorno")]

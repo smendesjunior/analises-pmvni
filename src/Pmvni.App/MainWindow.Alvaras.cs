@@ -84,7 +84,7 @@ public sealed partial class MainWindow
 
     async Task EntrarEmAlvarasAsync()
     {
-        PrepararGedEmSegundoPlano();   // a lista do GED sai mais rápido com o Essencial já aberto na tela de protocolos
+        if (ajustes.AnteciparSites) PrepararGedEmSegundoPlano();
         await Task.WhenAll(AtualizarConsultaAlvarasAsync(forcar: false), PrepararMapaDosAlvarasAsync());
     }
 

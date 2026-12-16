@@ -19,6 +19,11 @@ internal static class EvidenciasPdf
         }).ToArray();
     }
 
+    // A ponte já clonou a captura inteira. Outro Clone em cada região pode manter o mesmo
+    // documento (incluindo os PNGs em base64) vivo em cada turno do histórico.
+    internal static JsonElement[] RegioesDaCaptura(JsonElement captura) =>
+        captura.GetProperty("refs").Deserialize<JsonElement[]>() ?? throw new JsonException("Captura sem regiões.");
+
     // Uma consulta só segue se cada região tiver sua própria imagem, na ordem da captura.
     internal static JsonElement[] Conferir(string alcance, JsonElement[] regioes, IReadOnlyList<string> imagens, bool comparar)
     {

@@ -92,6 +92,9 @@ public sealed partial class MainWindow
             if (!atualizandoAjustes && p.CaixaTema.SelectedItem is ComboBoxItem { Tag: string tema } && tema != ajustes.Tema) EscolherTema(tema);
         };
         AoEscolher(p.CaixaAbrirEm, v => ajustes.AbrirEm = (string)v);
+        AoAlternar(p.AlternarAnteciparSites, sim => ajustes.AnteciparSites = sim);
+        AoAlternar(p.AlternarIniciarCorreio, sim => ajustes.IniciarCorreio = sim);
+        AoAlternar(p.AlternarIniciarWhatsApp, sim => ajustes.IniciarWhatsApp = sim);
         AoAlternar(p.AlternarPreviaWhatsApp, sim =>
         {
             ajustes.PreviaWhatsApp = sim;
@@ -281,6 +284,11 @@ public sealed partial class MainWindow
             MostrarArquivosNosAjustes();
             MostrarModelosIa();
             p.AlternarJanela.IsOn = ajustes.LembrarJanela;
+            p.AlternarAnteciparSites.IsOn = ajustes.AnteciparSites;
+            p.AlternarIniciarCorreio.IsOn = ajustes.IniciarCorreio;
+            p.AlternarIniciarWhatsApp.IsOn = ajustes.IniciarWhatsApp;
+            p.AlternarAnteciparSites.IsEnabled = p.AlternarIniciarCorreio.IsEnabled =
+                p.AlternarIniciarWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarPreviaWhatsApp.IsOn = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
             p.AlternarPreviaWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarMarcas.IsOn = ajustes.MarcasRevisao;

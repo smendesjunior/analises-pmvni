@@ -103,6 +103,23 @@ public sealed class DocumentoWeb : IDisposable
     /// <summary>URLs respondidas com 403 pelo filtro de requisições, as últimas 200.</summary>
     public IReadOnlyList<string> RequisicoesBloqueadas => bloqueadas.ToArray();
 
+    /// <summary>Depois de fechar o relatório, solta as figuras e as folhas sem desmontar o controle nem a sandbox.
+    /// A página vazia substitui também a cópia de sessão, pela mesma navegação restrita de <see cref="CarregarAsync"/>.</summary>
+    public Task LiberarRelatorioAsync() => naThread(async () =>
+    {
+        ObjectDisposedException.ThrowIf(desanexado != 0, this);
+        if (Render is null) return;
+        Render = null;
+        Config = null;
+        pronto = null;
+        const string vazio = """<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'"></head><body></body></html>""";
+        await File.WriteAllTextAsync(ArquivoGerado.Caminho(Path.Combine(PastaSessao, "documento.html")), vazio);
+        await NavegarNaThreadAsync(UrlDaProximaCarga(), TimeSpan.FromSeconds(3));
+    });
+
+    // Uma URL nova a cada carga evita que o WebView2 trate a navegação como recarga do mesmo documento.
+    string UrlDaProximaCarga() => Seguranca.UrlBase + "documento.html?c=" + Interlocked.Increment(ref carregamentos);
+
     /// <summary>Grava a cópia de sessão do HTML, navega até ela e espera o <c>pronto</c> do paginador.
     /// O HTML do <paramref name="r"/> não é alterado.</summary>
     public Task CarregarAsync(ResultadoRender r, ConfigFolhas cfg, TimeSpan? limiteNavegacao = null)
@@ -123,8 +140,7 @@ public sealed class DocumentoWeb : IDisposable
             Config = cfg;
             var espera = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             pronto = espera;
-            // O parâmetro evita que o WebView2 trate a navegação como recarga do mesmo documento.
-            await NavegarNaThreadAsync(Seguranca.UrlBase + "documento.html?c=" + Interlocked.Increment(ref carregamentos), limiteNavegacao);
+            await NavegarNaThreadAsync(UrlDaProximaCarga(), limiteNavegacao);
             await espera.Task.WaitAsync(limiteNavegacao ?? LimiteProntoPadrao);
         });
     }

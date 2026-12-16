@@ -11,6 +11,52 @@ namespace Pmvni.Revisao.Testes;
 public class AjustesOpcoesTestes
 {
     [Fact]
+    public void perfil_antigo_conserva_os_avisos_e_deixa_sites_sob_demanda()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-memoria");
+        var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
+        File.WriteAllText(arquivo, """{"abrir_em":"Gpi","previa_whatsapp":false}""");
+        var ajustes = Ajustes.Carregar(pasta);
+        ajustes.Salvar(pasta);
+        var salvo = JsonNode.Parse(File.ReadAllText(arquivo))!;
+        Assert.False(salvo["antecipar_sites"]?.GetValue<bool>());
+        Assert.True(salvo["iniciar_correio"]?.GetValue<bool>());
+        Assert.True(salvo["iniciar_whatsapp"]?.GetValue<bool>());
+        Assert.False(ajustes.PreviaWhatsApp);
+        Assert.Equal(Modulo.Gpi, ajustes.ModuloAoAbrir());
+    }
+
+    [Theory]
+    [InlineData("Correio", false, true)]
+    [InlineData("WhatsApp", true, false)]
+    [InlineData("Alvaras", false, false)]
+    public void opcoes_de_segundo_plano_sao_independentes_do_modulo_inicial(string inicio, bool correio, bool whatsApp)
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-segundo-plano");
+        var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
+        File.WriteAllText(arquivo, new JsonObject
+        {
+            ["abrir_em"] = inicio, ["antecipar_sites"] = true,
+            ["iniciar_correio"] = correio, ["iniciar_whatsapp"] = whatsApp
+        }.ToJsonString());
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.Equal(inicio, ajustes.ModuloAoAbrir().ToString());
+        Assert.True(ajustes.AnteciparSites);
+        Assert.Equal(correio, ajustes.IniciarCorreio);
+        Assert.Equal(whatsApp, ajustes.IniciarWhatsApp);
+        ajustes.Salvar(pasta);
+        var relido = Ajustes.Carregar(pasta);
+        Assert.True(relido.AnteciparSites);
+        Assert.Equal(correio, relido.IniciarCorreio);
+        Assert.Equal(whatsApp, relido.IniciarWhatsApp);
+        ajustes.Salvar(pasta, restaurar: true);
+        var salvo = JsonNode.Parse(File.ReadAllText(arquivo))!;
+        Assert.False(salvo["antecipar_sites"]?.GetValue<bool>());
+        Assert.True(salvo["iniciar_correio"]?.GetValue<bool>());
+        Assert.True(salvo["iniciar_whatsapp"]?.GetValue<bool>());
+    }
+
+    [Fact]
     public void cada_modulo_de_trabalho_pode_ser_escolhido_como_inicial()
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes-inicio");

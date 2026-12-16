@@ -138,7 +138,10 @@ public sealed partial class MainWindow
         await ExecutarComandoAsync(ComandosApp.EditarRefazer);
         if (Linha().Caixa.Text != revisado) throw new InvalidOperationException("Refazer não restaurou o texto ajustado.");
         await SalvarAsync();
-        if (!await FecharSessaoAsync() || !await AbrirPacoteAsync(pacote)) throw new InvalidOperationException("Falha ao reabrir o pacote de teste.");
+        if (!await FecharSessaoAsync()) throw new InvalidOperationException("Falha ao fechar o pacote de teste.");
+        if (hostComposicao is not null || documento?.Render is not null || documento?.Config is not null)
+            throw new InvalidOperationException("O relatório fechado continuou carregado na tela ou no host de composição.");
+        if (!await AbrirPacoteAsync(pacote)) throw new InvalidOperationException("Falha ao reabrir o pacote de teste.");
         await SelecionarAsync(item);
         AbrirJanelaGrupo(campo);
         if (Gravado() != revisado || Linha().Caixa.Text != revisado) throw new InvalidOperationException("O ajuste da IA não sobreviveu à reabertura.");

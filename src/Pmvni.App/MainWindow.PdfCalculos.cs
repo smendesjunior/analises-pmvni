@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             if(prontoPdf && (selecao.Length>0 || !EvidenciasPdf.ExigeSelecao(alcancePdf)))
             {
                 var m=await CapturarPdfAsync(alcancePdf,ct,local:true);
-                refs=m.GetProperty("refs").EnumerateArray().Select(r=>r.Clone()).ToArray();
+                refs=EvidenciasPdf.RegioesDaCaptura(m);
             }
             var dados=await Task.Run(()=>CalculoDaSelecaoPdf.Ler(nome,refs),ct);
             ct.ThrowIfCancellationRequested();

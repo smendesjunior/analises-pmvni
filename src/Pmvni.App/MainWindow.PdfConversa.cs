@@ -359,7 +359,7 @@ public sealed partial class MainWindow
             var m=await CapturarPdfAsync(scope,ct);
             ct.ThrowIfCancellationRequested();
             var imagens=m.GetProperty("data").EnumerateArray().Select(v=>v.GetString()!).ToList();
-            var refs=m.GetProperty("refs").EnumerateArray().Select(v=>v.Clone()).ToArray();
+            var refs=EvidenciasPdf.RegioesDaCaptura(m);
             var comparar=acao?.Grupo=="Revisões" || acao?.Nome is "Seleções A e B" or "Comparar seleções";
             var selecionadas=EvidenciasPdf.Conferir(scope,refs,imagens,comparar);
             TurnoPdf? conta=null;

@@ -126,6 +126,45 @@
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>
+            <TextBlock TextAlignment="Left" Text="Na próxima abertura" Style="{StaticResource PmvniTituloSecao}"/>
+            <local:PainelCartoesAjustes>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock TextAlignment="Left" Text="Pré-carregar sites municipais" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock TextAlignment="Left" Text="Deixe desativado para abrir o Essencial, o GPI, o Alfresco e o GED sob demanda. O contador do Essencial continua consultando as pendências." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="AlternarAnteciparSites" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
+                      AutomationProperties.Name="Pré-carregar sites municipais" local:Dicas.Descricao="Deixe desativado para abrir o Essencial, o GPI, o Alfresco e o GED sob demanda. O contador do Essencial continua consultando as pendências."/>
+                </Grid>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock TextAlignment="Left" Text="Iniciar E-mail em segundo plano" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock TextAlignment="Left" Text="Se desativar, a contagem de e-mails não lidos só começa quando você abre o E-mail." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="AlternarIniciarCorreio" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
+                      AutomationProperties.Name="Iniciar E-mail em segundo plano" local:Dicas.Descricao="Se desativar, a contagem de e-mails não lidos só começa quando você abre o E-mail."/>
+                </Grid>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock TextAlignment="Left" Text="Iniciar WhatsApp em segundo plano" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock TextAlignment="Left" Text="Se desativar, os avisos e a contagem de mensagens só começam quando você abre o WhatsApp." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="AlternarIniciarWhatsApp" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
+                      AutomationProperties.Name="Iniciar WhatsApp em segundo plano" local:Dicas.Descricao="Se desativar, os avisos e a contagem de mensagens só começam quando você abre o WhatsApp."/>
+                </Grid>
+              </Border>
+            </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Aparência" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
               <Border Style="{StaticResource PmvniAjusteGrupo}">

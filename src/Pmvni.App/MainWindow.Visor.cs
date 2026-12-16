@@ -656,7 +656,7 @@ public sealed partial class MainWindow
             referenciasStreetView = null;
             ExibirDestinoStreetView(null);
             visorPronto = false;
-            PrepararGpiEmSegundoPlano();   // 2026-12-02: o GPI abre e fica na tela da manutenção enquanto o mapa carrega (1º clique mais rápido)
+            if (ajustes.AnteciparSites) PrepararGpiEmSegundoPlano();
             I.VazioVisor.Visibility = Visibility.Collapsed;
             I.ProgressoVisor.IsActive = false;
             core.Navigate(UrlDoVisor);

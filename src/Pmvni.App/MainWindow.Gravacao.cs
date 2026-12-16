@@ -79,7 +79,8 @@ public sealed partial class MainWindow
     /// <summary>Fecha o relatório sem gravar nada (quem chamou já decidiu): solta a trava; o diário fica se houver alterações não gravadas.</summary>
     async Task DescartarSessaoAsync(SessaoEdicao s)
     {
-        if (ReferenceEquals(sessao, s))
+        var eraAtual = ReferenceEquals(sessao, s);
+        if (eraAtual)
         {
             sessao = null;
             if (!novoRelatorioAberto) SelecionarAbaInicialDe(Modulo.Relatorios);
@@ -88,9 +89,22 @@ public sealed partial class MainWindow
         try
         {
             DesligarSessao(s);
-            Reiniciar();
+            if (eraAtual) await ReiniciarRelatorioAsync();
         }
         finally { await s.DisposeAsync(); }
+    }
+
+    async Task ReiniciarRelatorioAsync()
+    {
+        Reiniciar();
+        // A composição pode ter ocorrido mesmo que a abertura tenha falhado antes de assumir a sessão.
+        var descarteHost = DescartarHostComposicaoAsync();
+        try
+        {
+            if (!fechada && documento is not null) await documento.LiberarRelatorioAsync();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("relatorio.liberar", e); }
+        await descarteHost;
     }
 
     /// <summary>"Descartar rascunho" (faixa › Arquivo): depois de confirmar, fecha o relatório sem gravar o que mudou desde a última

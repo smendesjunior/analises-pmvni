@@ -29,7 +29,7 @@ public sealed partial class MainWindow
                         await Baloes.ConferirAsync(TrilhoModulos.Botao(Modulo.Relatorios)!);
                         await Baloes.ConferirTrocaDeAbaAsync(Faixa);
                         break;
-                    case "sites": ExigirSucesso(await AutotesteJanelas.ConferirAsync()); break;
+                    case "sites": ExigirSucesso(await AutotesteJanelas.ConferirAsync(PaginaDeSites)); break;
                     case "agentes": ExigirSucesso(AutotesteDosAgentes()); break;
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;
                     case "edicao": await ConferirJanelasDeEdicaoAsync(); break;

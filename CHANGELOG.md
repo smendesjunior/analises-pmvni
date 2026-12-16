@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.1.16
+
+- O Editor abre os sites municipais quando você precisa deles. A contagem de pendências do Essencial continua em segundo plano. O primeiro acesso a um site pode levar alguns segundos a mais.
+- Depois de um minuto fora da tela, os portais municipais podem entrar em suspensão. Ao voltar, você retoma a página sem recarregá-la. O WhatsApp e o E-mail continuam ativos.
+- Em Ajustes › Geral, você pode voltar a pré-carregar os sites e escolher se o E-mail e o WhatsApp iniciam com o Editor. Os dois continuam ligados por padrão.
+- Fechar um relatório libera as páginas e a prévia de composição. O histórico do PDF guarda as referências das regiões sem reter as imagens da captura.
+
 ## 7.1.15
 
 - Em Relatórios, deixar apenas espaços na caixa de pesquisa agora limpa os destaques e o contador. Os espaços entre as palavras deixam de aparecer em amarelo.

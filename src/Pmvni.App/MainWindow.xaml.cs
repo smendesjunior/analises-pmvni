@@ -194,7 +194,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
-        if (TravaDeProgramas.Permitidos is null && !UsandoCorreio && Environment.GetCommandLineArgs().Length == 1)
+        if (ajustes.IniciarCorreio && TravaDeProgramas.Permitidos is null && !UsandoCorreio && Environment.GetCommandLineArgs().Length == 1)
             _ = IniciarCorreioAsync();
         AplicarPaineisDosAjustes();
         AppWindow.Changed += (_, e) =>
@@ -278,12 +278,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         void AoCarregar(object sender, RoutedEventArgs e)
         {
             Raiz.Loaded -= AoCarregar;
-            if (!Autoteste.Ativo)
+            // Sem antecipação, o módulo inicial e os serviços que precisarem de um site
+            // abrem o próprio navegador. O selo do Essencial já usa uma consulta temporária.
+            if (ajustes.AnteciparSites && !Autoteste.Ativo)
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PrepararSitesAoAbrirAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = IniciarAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, IniciarSelos);
             // Uma sessão já configurada pode receber mensagens antes da primeira visita ao módulo.
-            if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null } && Directory.Exists(PastaWhatsApp))
+            if (ajustes.IniciarWhatsApp && !Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null } && Directory.Exists(PastaWhatsApp))
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => Soltar(EntrarNoWhatsAppAsync));
         }
     }
@@ -1028,6 +1030,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeLegislacao.Visibility = m == Modulo.Legislacao ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAjustes.Visibility = m == Modulo.Ajustes ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
+        if (!Modulos.EhSite(m)) PaginaDeSites.Ocultar();
         PainelPdf.Visibility = m == Modulo.Pdf ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
         AreaWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
@@ -1518,7 +1521,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             // A montagem dos painéis também pode falhar depois de a janela assumir a sessão.
             if (sessao is { } incompleta) await DescartarSessaoAsync(incompleta);
-            else Reiniciar();
+            else await ReiniciarRelatorioAsync();
             if (e is PacoteInvalidoException)
                 MostrarMensagem(InfoBarSeverity.Error, "O arquivo não é um relatório válido", e.Message);
             else
