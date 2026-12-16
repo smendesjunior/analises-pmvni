@@ -78,6 +78,13 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     window.chrome.webview = bridge;
   });
   await pagina.goto(pathToFileURL(path.resolve(__dirname, "../../src/Pmvni.App/Recursos/cad.html")).href);
+  // Compare as divisas na mesma escala, depois do primeiro ajuste do canvas.
+  await pagina.waitForFunction(() => {
+    const canvas = document.querySelector("#canvas");
+    const r = canvas.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && canvas.width === Math.round(r.width * devicePixelRatio)
+      && canvas.height === Math.round(r.height * devicePixelRatio);
+  });
   const receber = m => pagina.evaluate(d => window.chrome.webview.dispatchEvent(new MessageEvent("message", {data:d})), m);
   const comando = id => receber({tipo:"comando",id});
   const abrir = (dados=doc(lote,casa), atualizacao=false) => receber({tipo:"documento",dados,atualizacao});
@@ -140,6 +147,7 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     const antes = await pintura();
     assert.equal(antes.preenchimentos, 2);
     assert.ok(antes.linhas > 2);
+    assert.equal(antes.rotulos, 4);
     await comando("exibir.camadas");
     const camada = pagina.getByRole("checkbox", {name:"Exibir a camada LOTE", exact:true});
     await camada.uncheck({timeout:3000});
