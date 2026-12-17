@@ -76,7 +76,7 @@ function executarCenarios(){
   const camada=(id,tipo,...f)=>({id,tipo,f,nome:id,visivel:true});
   const dados={origem:[270000,7750000],extensao:[0,0,800,600],bairros:[],camadas:[
     camada('limite','poligono',{g:[caixa(0,0,800,600)]}),
-    camada('zoneamento','poligono',{r:'Z1',g:[caixa(0,0,270,600)]}),
+    camada('zoneamento','poligono',{r:'Z1',l:[135,300],g:[caixa(0,0,270,600)]}),
     camada('bairros','poligono',{r:'Centro',l:[40,150],g:[caixa(0,0,100,200)]}),
     camada('lotes','poligono',{g:[],r:'1234'},{g:[caixa(50,50,700,500)],r:'12345'},
       {g:[caixa(350,240,110,120)],r:'12346'}),
@@ -91,7 +91,7 @@ function executarCenarios(){
   window.onerror=m=>finalizar(m);
   function conferir(){
     try{
-      const {quadro,escolherNoPonto,porId,vis,telaX,telaY,atualizarEscala,larguraLivre}=window.apiTeste;
+      const {quadro,escolherNoPonto,clicarNoNome,porId,vis,telaX,telaY,atualizarEscala,larguraLivre}=window.apiTeste;
       const verificar=(ok,mensagem)=>{if(!ok)throw Error(mensagem);};
       const $=id=>document.getElementById(id);
       const post=(tipo,params={})=>receber({tipo,...params});
@@ -165,6 +165,28 @@ function executarCenarios(){
       const cor=(x,y)=>[...ctx.getImageData(telaX(x)*devicePixelRatio,telaY(y)*devicePixelRatio,1,1).data].slice(0,3).join(',');
       verificar(cor(130,420)==='239,242,238','lote na zona');
       verificar(cor(590,420)==='250,250,248','não colorir lote fora da zona');
+      // A tag da zona: vermelha, presente mesmo com o ponto do rótulo fora da vista, e o clique pede o relatório do PDM.
+      const tagZona=()=>window.apiTeste.alvos.find(a=>a.zona);
+      const corNaTela=(x,y)=>[...ctx.getImageData(x*devicePixelRatio,y*devicePixelRatio,1,1).data].slice(0,3).join(',');
+      const corDaTag=()=>{const c=tagZona().caixa; return corNaTela(c[0]+4,(c[1]+c[3])/2);};
+      verificar(tagZona(),'tag da zona no ponto do rótulo');
+      verificar(corDaTag()==='226,45,40','tag da zona em vermelho');
+      verificar(porId.zoneamento.est.traco==='#E22D28','limite das zonas em vermelho');
+      const vista=[vis.cx,vis.cy,vis.s];
+      vis.cx=135; vis.cy=520; vis.s=8; quadro();
+      verificar(telaY(300)>window.innerHeight,'o ponto do rótulo precisa estar fora da vista neste cenário');
+      verificar(tagZona(),'zona visível sem tag quando o ponto do rótulo sai da vista');
+      const c=tagZona().caixa, meio=[(c[0]+c[2])/2,(c[1]+c[3])/2];
+      verificar(clicarNoNome(...meio) && ultimo().tipo==='zona' && ultimo().nome==='Z1','o clique na tag pede o relatório da zona');
+      quadro();
+      verificar(corDaTag()==='255,255,255','tag da zona aberta fica invertida');
+      verificar(clicarNoNome(...meio) && ultimo().tipo==='zona' && ultimo().nome===null,'outro clique fecha o relatório da zona');
+      verificar(clicarNoNome(...meio) && ultimo().nome==='Z1','reabrir o relatório');
+      post('fecharFicha');
+      verificar(ultimo().tipo==='lote' && ultimo().i===-1,'fechar a ficha');
+      quadro();
+      verificar(corDaTag()==='226,45,40','fechar a ficha tira o destaque da zona');
+      [vis.cx,vis.cy,vis.s]=vista; quadro();
       post('camada',{id:'edificacoes',visivel:false});
       verificar(!visorTerreno.camadas3d().edificacoes,'herdar visibilidade em 3D');
       clicar(200,300);
@@ -199,7 +221,7 @@ test('integração 2D com a WebView simulada no Edge', {skip:!edge && 'Edge não
   try{
     const arquivo=path.join(pasta,'mapa.html');
     const html=pagina.replace('<script>', '<script>('+executarCenarios.toString()+')();</script><script>')
-      .replace('fetch("camadas.json")','window.apiTeste={quadro,escolherNoPonto,get porId(){return porId;},vis,telaX,telaY,atualizarEscala,larguraLivre};fetch("camadas.json")');
+      .replace('fetch("camadas.json")','window.apiTeste={quadro,escolherNoPonto,clicarNoNome,get alvos(){return alvosNaTela;},get porId(){return porId;},vis,telaX,telaY,atualizarEscala,larguraLivre};fetch("camadas.json")');
     fs.writeFileSync(arquivo,html);
     // Evita aguardar os descritores de pipe herdados por auxiliares do Edge.
     const saida=path.join(pasta,'resultado.html'), fd=fs.openSync(saida,'w');

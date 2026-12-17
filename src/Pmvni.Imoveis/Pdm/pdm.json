@@ -1,0 +1,1380 @@
+{
+  "versao": "16/10/2026",
+  "fonte": "Lei Municipal nº 1.382/2020 · PDM de Venda Nova do Imigrante · Texto compilado da Câmara Municipal",
+  "url": "https://camaravni.camarasempapel.com.br/Arquivo/Documents/legislacao/HTML_IMPRESSAO/L13822020.html",
+  "regrasGerais": [
+    "Confira a atividade pelo CNAE no Anexo III e as restrições da macrozona no Anexo IV. O quadro de usos do Anexo V não substitui o licenciamento nem a análise de impacto (arts. 37 a 45 e 58 a 59).",
+    "O original da Lei 1.507/2022 traz uma ressalva sobre o CNAE 55.1 sem indicar a célula correspondente no Anexo V. Confirme a aplicação com o Município.",
+    "Atividades proibidas de interesse municipal dependem do procedimento do art. 45. A tolerância de atividades já licenciadas segue o art. 47.",
+    "Se o lote ocupar mais de uma zona, vale a de maior área no lote. Em partes iguais, vale a de maior potencial construtivo (arts. 35 e 36).",
+    "Nas esquinas, exige-se o afastamento frontal integral em cada testada. Confira as exclusões do coeficiente de aproveitamento e os avanços permitidos nos arts. 68 e 69.",
+    "O afastamento de fundos vale em todos os pavimentos. Em aclive frente a encosta de cota superior a 2,50 m, o mínimo é 2,00 m, salvo muro de arrimo conforme as normas técnicas (art. 70, § 1º).",
+    "Em lotes voltados para APP, o afastamento de fundos é obrigatório apenas com abertura, salvo quando a APP atende ao sistema viário, inclusive ciclovia (art. 70, § 4º).",
+    "Confira os critérios para terraços, elevadores, subsolos e vagas nos arts. 71 a 74 e no Anexo VIII."
+  ],
+  "zonas": {
+    "ZCC-1": {
+      "nome": "Zona Corredor Consolidado 1",
+      "alias": [
+        "ZCC1"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "80%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "4,20"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "7 pavimentos *3"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "23,50 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "O existente *2"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *2 · Nas ruas e avenidas cujas edificações atingirem mais de 50% dos lotes, considera-se o afastamento do alinhamento já existente. Devendo ser realizado um levantamento no local pelo município.",
+        "Nota *3 · O 7º pavimento só poderá ser ocupado por terraço de uso comum ou em, no máximo, 50% da área do pavimento para apartamento duplex, sendo que, neste último caso, o acesso somente poderá ser pelo 6º pavimento. O 7º pavimento deverá seguir os afastamentos acima previstos, assim como as características dos pavimentos inferiores.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 2º. Corredor residencial, comercial e de serviços ao longo das principais vias urbanas."
+      ]
+    },
+    "ZCC-2": {
+      "nome": "Zona Corredor Consolidado 2",
+      "alias": [
+        "ZCC2"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "75%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "4,00"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "7 pavimentos *3"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "23,50 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *3 · O 7º pavimento só poderá ser ocupado por terraço de uso comum ou em, no máximo, 50% da área do pavimento para apartamento duplex, sendo que, neste último caso, o acesso somente poderá ser pelo 6º pavimento. O 7º pavimento deverá seguir os afastamentos acima previstos, assim como as características dos pavimentos inferiores.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 2º. Corredor residencial, comercial e de serviços ao longo das principais vias urbanas.",
+        "O Município define os estudos específicos necessários à instalação de CS3, como os de ruído, poluição do ar e impacto no trânsito (art. 40, III).",
+        "As atividades de AP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZCN-1": {
+      "nome": "Zona Corredor Não Consolidado 1",
+      "alias": [
+        "ZCN1"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "75%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "3,00"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "5 pavimentos *4"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "17,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "600,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "15,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Permitido"
+        }
+      ],
+      "observacoes": [
+        "Nota *4 · O 5º pavimento só poderá ser ocupado por terraço de uso comum ou em, no máximo, 50% da área do pavimento para apartamento duplex, sendo que, neste último caso, o acesso somente poderá ser pelo 4º pavimento. O 5º pavimento deverá seguir os afastamentos acima previstos, assim como as características dos pavimentos inferiores.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 3º. Expansão dos corredores consolidados para empreendimentos de médio e grande porte.",
+        "O Município define os estudos específicos necessários à instalação de CS3, como os de ruído, poluição do ar e impacto no trânsito (art. 40, III).",
+        "Para I3, são exigidos Estudo de Impacto de Vizinhança (EIV) e Estudo de Impacto Ambiental com relatório (EIA/RIMA), conforme arts. 41, III, e 59, I.",
+        "As atividades de AP e PP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZCN-2": {
+      "nome": "Zona Corredor Não Consolidado 2",
+      "alias": [
+        "ZCN2"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "75%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "4,50"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "6 pavimentos ou 4 nas localidades da nota *5"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "22,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "360,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Permitido"
+        }
+      ],
+      "observacoes": [
+        "Nota *5 · Nas zonas urbanas, classificadas como ZCN 2 de Vargem Grande, Caxixe e São José do Alto Viçosa o número de pavimentos fica limitado a 4 pavimentos.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 3º. Expansão dos corredores consolidados para empreendimentos de médio e grande porte.",
+        "O Município define os estudos específicos necessários à instalação de CS3, como os de ruído, poluição do ar e impacto no trânsito (art. 40, III).",
+        "Para I3, são exigidos Estudo de Impacto de Vizinhança (EIV) e Estudo de Impacto Ambiental com relatório (EIA/RIMA), conforme arts. 41, III, e 59, I.",
+        "As atividades de AP e PP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZRC-1": {
+      "nome": "Zona Residencial Consolidada 1",
+      "alias": [
+        "ZRC1"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "75%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "3,50"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "4 no art. 4º e 5 no Anexo VI (*4)"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "17,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Gabarito divergente. O art. 4º da Lei 1.743/2025 indica 4 pavimentos. O Anexo VI indica 5 com a condição da nota *4. Confirme o limite com o Município antes de aplicá-lo.",
+        "Nota *4 · O 5º pavimento só poderá ser ocupado por terraço de uso comum ou em, no máximo, 50% da área do pavimento para apartamento duplex, sendo que, neste último caso, o acesso somente poderá ser pelo 4º pavimento. O 5º pavimento deverá seguir os afastamentos acima previstos, assim como as características dos pavimentos inferiores.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 4º. Área predominantemente residencial com alta densidade construtiva.",
+        "Em zona residencial, a área vinculada à atividade I1 é de até 80 m². Acima disso, a classificação passa a I2 (art. 41, I e II)."
+      ]
+    },
+    "ZRC-2": {
+      "nome": "Zona Residencial Consolidada 2",
+      "alias": [
+        "ZRC2"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "70%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "4,50"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "7 pavimentos *3"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "23,50 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *3 · O 7º pavimento só poderá ser ocupado por terraço de uso comum ou em, no máximo, 50% da área do pavimento para apartamento duplex, sendo que, neste último caso, o acesso somente poderá ser pelo 6º pavimento. O 7º pavimento deverá seguir os afastamentos acima previstos, assim como as características dos pavimentos inferiores.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 4º. Área predominantemente residencial com alta densidade construtiva.",
+        "Em zona residencial, a área vinculada à atividade I1 é de até 80 m². Acima disso, a classificação passa a I2 (art. 41, I e II)."
+      ]
+    },
+    "ZRN-1": {
+      "nome": "Zona Residencial Não Consolidada 1",
+      "alias": [
+        "ZRN1"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "65%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "3,50"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "6 pavimentos"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "22,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 5º. Área de expansão residencial e de atividades complementares.",
+        "Em zona residencial, a área vinculada à atividade I1 é de até 80 m². Acima disso, a classificação passa a I2 (art. 41, I e II).",
+        "Loteamentos de interesse social exigem declividade máxima de 30% e até 100 lotes (art. 98, § 1º).",
+        "As atividades de AP e PP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZRN-2": {
+      "nome": "Zona Residencial Não Consolidada 2",
+      "alias": [
+        "ZRN2"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "65%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "2,50"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "4 pavimentos"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "15,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 5º. Área de expansão residencial e de atividades complementares.",
+        "Em zona residencial, a área vinculada à atividade I1 é de até 80 m². Acima disso, a classificação passa a I2 (art. 41, I e II).",
+        "Loteamentos de interesse social exigem declividade máxima de 30% e até 100 lotes (art. 98, § 1º).",
+        "As atividades de AP e PP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZRE": {
+      "nome": "Zona Residencial Especial",
+      "alias": [],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "65%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "1,80"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "3 pavimentos *6"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "12,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "2,00 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *6 · Um dos pavimentos só poderá ser ocupado exclusivamente por garagem.",
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 6º. Área de declividade acentuada, de uso estritamente residencial."
+      ]
+    },
+    "ZDI": {
+      "nome": "Zona de Desenvolvimento Industrial",
+      "alias": [],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "80%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "2,40"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "3 pavimentos"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "12,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "500,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "20,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Permitido"
+        }
+      ],
+      "observacoes": [
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 8º. Área para empreendimentos produtivos de interesse do Município.",
+        "O Município define os estudos específicos necessários à instalação de CS3, como os de ruído, poluição do ar e impacto no trânsito (art. 40, III).",
+        "Para I3, são exigidos Estudo de Impacto de Vizinhança (EIV) e Estudo de Impacto Ambiental com relatório (EIA/RIMA), conforme arts. 41, III, e 59, I.",
+        "As atividades de AP e PP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZIE": {
+      "nome": "Zonas de Interesse Específico",
+      "alias": [],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "65%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "3,50"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "6 pavimentos"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "22,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "300,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "12,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 9º. Área consolidada predominantemente residencial que demanda regularização fundiária sem caracterização de interesse social.",
+        "As atividades de AP e PP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZEIS": {
+      "nome": "Zonas de Especial Interesse Social",
+      "alias": [],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "75%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "2,40"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "4 pavimentos"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "13,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "3,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "1,50 m se houver abertura"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "1,50 m"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "180,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "9,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 10. Núcleo urbano de menor renda com carência de infraestrutura e serviços, irregularidade fundiária e prioridade para políticas habitacionais.",
+        "As atividades de AP devem atender às condições ambientais do art. 42 e obter a permissão das secretarias competentes quando necessária."
+      ]
+    },
+    "ZRUR": {
+      "nome": "Zona Rurbana",
+      "alias": [],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º. Arts. 66 a 73 e 86, II. Anexo VI, Lei 1.743/2025, art. 4º.",
+      "indices": [
+        {
+          "rotulo": "Taxa de ocupação máxima",
+          "valor": "30%"
+        },
+        {
+          "rotulo": "Coeficiente de aproveitamento máximo",
+          "valor": "1,40"
+        },
+        {
+          "rotulo": "Taxa de permeabilidade mínima",
+          "valor": "10%"
+        },
+        {
+          "rotulo": "Gabarito máximo",
+          "valor": "2 pavimentos"
+        },
+        {
+          "rotulo": "Altura máxima",
+          "valor": "8,00 m"
+        },
+        {
+          "rotulo": "Afastamento frontal mínimo",
+          "valor": "5,00 m"
+        },
+        {
+          "rotulo": "Afastamento lateral mínimo",
+          "valor": "2,00 m obrigatório"
+        },
+        {
+          "rotulo": "Afastamento de fundos mínimo",
+          "valor": "2,00 m obrigatório"
+        },
+        {
+          "rotulo": "Área mínima do lote",
+          "valor": "1000,00 m²"
+        },
+        {
+          "rotulo": "Testada mínima",
+          "valor": "20,00 m"
+        }
+      ],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Permitido"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Nota *1 · Os mezaninos não serão computados como pavimento quanto ocuparem até 50% da área do pavimento inferior, quando forem destinados a área de lazer em edificações residenciais ou quando utilizados como complemento ao comércio, desde que o acesso seja exclusivo pelo respectivo estabelecimento, observada, em todos os casos, a altura máxima estabelecida para cada zona.",
+        "Art. 34, § 11. Faixa de transição entre as áreas urbana e rural para ordenar a expansão urbana."
+      ]
+    },
+    "ZN-1": {
+      "nome": "Zona Natural 1",
+      "alias": [
+        "ZN1"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º.",
+      "indices": [],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Ver art. 34, § 7º"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Art. 34, § 7º, a. A área deve ser preservada por sua localização e seus atributos naturais. A coluna ZN do Anexo V, por si só, não autoriza construir.",
+        "A coluna ZN do Anexo V indica RU como uso permitido para o grupo. Observe as restrições específicas desta zona. O Anexo VI não fixa índices para ela."
+      ]
+    },
+    "ZN-2": {
+      "nome": "Zona Natural 2",
+      "alias": [
+        "ZN2"
+      ],
+      "referencia": "Arts. 34 e 38 a 47. Anexo V, Lei 1.507/2022, art. 2º.",
+      "indices": [],
+      "usos": [
+        {
+          "rotulo": "RU · Residência unifamiliar",
+          "valor": "Ver art. 34, § 7º"
+        },
+        {
+          "rotulo": "RM · Residência multifamiliar",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS1 · Comércio e serviços 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS2 · Comércio e serviços 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "CS3 · Comércio e serviços 3",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "AP · Agricultura e produção florestal",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "PP · Pecuária e pesca",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I1 · Indústria diversificada 1",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I2 · Indústria diversificada 2",
+          "valor": "Proibido"
+        },
+        {
+          "rotulo": "I3 · Indústria especial",
+          "valor": "Proibido"
+        }
+      ],
+      "observacoes": [
+        "Art. 34, § 7º, b, e art. 46. O regime de ocupação depende do caso. O Conselho Municipal do Plano Diretor e o órgão ambiental municipal devem apreciar o uso, a ocupação e os projetos.",
+        "A coluna ZN do Anexo V indica RU como uso permitido para o grupo. Observe as restrições específicas desta zona. O Anexo VI não fixa índices para ela."
+      ]
+    }
+  }
+}

@@ -162,7 +162,12 @@ canvas.medindo{cursor:crosshair}
 "use strict";
 (() => {
 const web = window.chrome && window.chrome.webview;
-const enviar = m => { if (web) web.postMessage(m); };
+// 2026-12-17: a zona cujo relatório do PDM está na ficha nativa; outra ficha (lote, edificação, rua, loteamento) toma o lugar dela.
+let zonaNaFicha = null;
+const enviar = m => {
+  if (["lote", "edificacao", "viaPmu", "loteamento"].includes(m.tipo)) zonaNaFicha = null;
+  if (web) web.postMessage(m);
+};
 const $ = id => document.getElementById(id);
 const tela = $("tela"), ctx = tela.getContext("2d");
 let lugares=null;
@@ -200,14 +205,16 @@ const COR = {
   edif:"#DED8CF", inscEdif:"#7A5230", edifBorda:"#C6BEB3", loteLinha:"#B2AA9E", quadraLinha:"#8C8478",
   agua:"#78BAF0", aguaLinha:"#2884DE", aguaTxt:"#1660B0", dnit:"#F29628", bordaFaixa:"#A35B15",
   texto:"#2C2C30", texto2:"#6E6860", vermelho:"#E22D28", edifLote:"#5C5650",
-  fundoZona:"#EFF2EE", limiteZona:"#89988E", rotuloZona:"#506359", halo:"rgba(255,255,255,.92)",
+  fundoZona:"#EFF2EE", halo:"rgba(255,255,255,.92)",
   // 2026-11-30: o verde dos parques do Apple Maps claro, para as APPs e as áreas verdes documentadas; os cursos d'água seguem azuis
   verde:"#C4E5AC", verdeBorda:"#94C47C", verdeTxt:"#3B7A34", verdeClaro:"#E2F0D5",
 };
 // Larguras em pixels de tela; tracejados em pixels de tela. "amostra" é a cor da camada no mapa (a da legenda do relatório, quando há).
 const ESTILO = {
   // MapaSvg: zonas com FundoZona, limite LimiteZona 2,5 (grade dobrada) tracejado 9 7; o nome em pílula RotuloZona, letra branca 14 negrito
-  zoneamento:{ preenche:COR.fundoZona, traco:COR.limiteZona, largura:1.25*R, tracejado:[4.5*R, 3.5*R], amostra:COR.fundoZona, nome:"Zoneamento" },
+  // 2026-12-17 (pedido do usuário): aqui o limite das zonas é vermelho, como a tag; o tracejado fino o separa do contorno contínuo da
+  // zona destacada. O mapa do relatório segue LimiteZona.
+  zoneamento:{ preenche:COR.fundoZona, traco:COR.vermelho, largura:1.25*R, tracejado:[4.5*R, 3.5*R], amostra:COR.fundoZona, nome:"Zoneamento" },
   // sem desenho no relatório: tons da mesma paleta, discretos
   auc:{ traco:COR.quadraLinha, largura:1.25*R, tracejado:[6*R, 4*R], amostra:COR.quadraLinha },
   perimetro:{ traco:COR.texto2, largura:1.5*R, tracejado:[8*R, 4*R], amostra:COR.texto2 },
@@ -260,7 +267,8 @@ const ROTULO = {
   rua:{ tam:19*R, menor:16*R, cor:COR.texto },
   rio:{ tam:18*R, menor:15*R, cor:COR.aguaTxt },
   numero:{ tam:16*R, cor:COR.texto2, halo:COR.fundo, larguraHalo:2*R },
-  zona:{ tam:14*R, cor:"#FFFFFF", fundo:COR.rotuloZona },
+  // 2026-12-17 (pedido do usuário): a tag da zona em vermelho (no mapa do relatório segue RotuloZona); a da zona aberta fica invertida
+  zona:{ tam:14*R, cor:"#FFFFFF", fundo:COR.vermelho },
   quadra:{ tam:13*R, cor:COR.texto2 },
 };
 const ROTULOS_LISTA = { app:"Faixas hídricas estimadas pelo eixo (maior largura informada)", areasVerdes:"Áreas verdes e APP indicadas em quadras e lotes", rural:"Área externa ao perímetro urbano (ilustrativa)", rotulos:"Rótulos", limites:"Rótulos dos limites tracejados" };
@@ -307,7 +315,7 @@ let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
 // 2026-11-30: a zona ou o bairro destacado pelo clique no nome (o contorno inteiro em vermelho) e os nomes clicáveis desenhados no
-// último quadro ({ f, caixa } em pixels de tela)
+// último quadro ({ f, caixa } em pixels de tela; zona:true nas tags de zona, que também abrem o relatório do PDM)
 let destaque = null, alvosNaTela = [];
 const ligadas = { app:true, areasVerdes:true, rural:true, rotulos:true, limites:true };
 // 2026-11-29: o seletor do terreno (janela da localização do Editor). Fora dele (aba Imóveis), modoSel fica null e nada muda. "lote": o
@@ -597,6 +605,7 @@ function mudarCamada(id, visivel){
   else if (porId[id]){
     const c = porId[id]; c.visivel = visivel;
     if (!visivel && botoesTerritoriais[id]){
+      if (id === "zoneamento") largarZonaDaFicha(true);
       destaque = null;
       c.colorida = false;
       const botao = $(botoesTerritoriais[id]);
@@ -1035,12 +1044,14 @@ function desenharRotulos(visiveis){
     return [x - r, y - q, x + r, y + q];
   };
   // a pílula dos nomes das zonas: fundo RotuloZona, letra branca negrito, folga 0,65 × 0,45 da altura (Medida com fundo)
-  const pilula = (t, x, y, tam, cor, fundo) => {
+  const larguraPilula = (t, tam) => { ctx.font = fonte(tam, true); return ctx.measureText(t).width + 2*Math.floor(tam*.9*.65); };
+  const pilula = (t, x, y, tam, cor, fundo, borda) => {
     ctx.font = fonte(tam, true);
     const a = tam*.9, fx = Math.floor(a*.65), fy = Math.floor(a*.45);
     const w = ctx.measureText(t).width + 2*fx, h = a + 2*fy;
     if (!livre(x - w/2 - 1, y - h/2 - 1, x + w/2 + 1, y + h/2 + 1)) return false;
     ctx.beginPath(); ctx.roundRect(x - w/2, y - h/2, w, h, h/2); ctx.fillStyle = fundo; ctx.fill();
+    if (borda){ ctx.lineWidth = 1.5; ctx.strokeStyle = borda; ctx.stroke(); }
     ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = cor; ctx.fillText(t, x, y + tam*.04);
     return [x - w/2, y - h/2, x + w/2, y + h/2];
   };
@@ -1091,7 +1102,41 @@ function desenharRotulos(visiveis){
     if (bairros) for (const f of visiveis(bairros)) if (f.l) nomeBairro(f.r, ...f.l, f);
     for (const b of dados.rotulosCadastro) nomeBairro(b.nome, b.x, b.y, b.p ? b : null);
   }
-  // Depois, nomes de ruas e de rios, números dos lotes e nomes das zonas.
+  // 2026-12-17: as tags das zonas vêm logo depois dos bairros. Antes saíam por último e perdiam o lugar para ruas, lotes e quadras; e,
+  // com o ponto do rótulo fora da vista (de perto, quase sempre), a zona ficava sem tag. Agora cada zona visível tenta o ponto do
+  // rótulo e, sem lugar ali, os nós de uma malha fixa no mundo (não acompanha o arrasto) que caiam dentro da parte visível da zona:
+  // primeiro com a tag inteira dentro da zona, depois só com o centro. As maiores na tela escolhem antes. Ficam guardadas para o clique.
+  const zon = porId.zoneamento, z = ROTULO.zona;
+  if (zon && zon.visivel && vis.s >= .0015){
+    const [vx0, vy0] = mundo(0, H), [vx1, vy1] = mundo(largura, 0);
+    const area = f => (f.b[2] - f.b[0])*(f.b[3] - f.b[1]);
+    const zonas = visiveis(zon).filter(f => f.r && f.l && f.b).sort((a, b) => area(b) - area(a));
+    for (const f of zonas){
+      const aberta = f === destaque;
+      const por = (wx, wy) => pilula(f.r, telaX(wx), telaY(wy), z.tam, aberta ? z.fundo : z.cor, aberta ? z.cor : z.fundo, aberta ? z.fundo : null);
+      let caixa = por(f.l[0], f.l[1]);
+      if (!caixa){
+        const x0 = Math.max(vx0, f.b[0]), x1 = Math.min(vx1, f.b[2]), y0 = Math.max(vy0, f.b[1]), y1 = Math.min(vy1, f.b[3]);
+        const naVista = f.l[0] >= vx0 && f.l[0] <= vx1 && f.l[1] >= vy0 && f.l[1] <= vy1;
+        const [rx, ry] = naVista ? f.l : [(x0 + x1)/2, (y0 + y1)/2];
+        const meia = larguraPilula(f.r, z.tam)/2;
+        const base = 2 ** Math.ceil(Math.log2(150/vis.s));   // de 150 a 300 px na tela
+        busca: for (const inteira of [true, false]) for (const passo of [base, base/2, base/4]){
+          const cands = [];
+          for (let y = Math.ceil(y0/passo)*passo; y <= y1; y += passo) for (let x = Math.ceil(x0/passo)*passo; x <= x1; x += passo)
+            cands.push([x, y, Math.hypot(x - rx, y - ry)]);
+          cands.sort((a, b) => a[2] - b[2]);
+          for (const [x, y] of cands.slice(0, 60)){
+            const px = telaX(x), py = telaY(y);
+            if (!pontoInterno(f, px, py) || (inteira && !(pontoInterno(f, px - meia, py) && pontoInterno(f, px + meia, py)))) continue;
+            if ((caixa = por(x, y))) break busca;
+          }
+        }
+      }
+      if (caixa) alvosNaTela.push({ f, caixa, zona:true });
+    }
+  }
+  // Depois, nomes de ruas e de rios e números dos lotes.
   const ruas = porId.logradouros;
   if (ruas && ruas.visivel && vis.s >= .006) aoLongo(ruas, ROTULO.rua, true);
   const ag = porId.agerh;
@@ -1208,17 +1253,10 @@ function desenharRotulos(visiveis){
     if (!c || !c.visivel || vis.s < min) return;
     for (const f of visiveis(c)) if (f.r && f.l) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
   };
-  const q = ROTULO.quadra, z = ROTULO.zona;
+  const q = ROTULO.quadra;
   // as quadras de área verde ou APP com o nome em verde, como os parques do Apple Maps
   noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, ehAreaVerde(t) && ligadas.areasVerdes ? COR.verdeTxt : q.cor));
   noPonto(porId.loteamentos, .02,(t, x, y) => texto(t, x, y, q.tam, true, q.cor, COR.halo, larguraHalo(q.tam), 0, true));
-  // as pílulas das zonas (a da zona destacada em vermelho) ficam guardadas para o clique
-  const zon = porId.zoneamento;
-  if (zon && zon.visivel && vis.s >= .0015)
-    for (const f of visiveis(zon)) if (f.r && f.l){
-      const caixa = pilula(f.r, telaX(f.l[0]), telaY(f.l[1]), z.tam, z.cor, f === destaque ? COR.vermelho : z.fundo);
-      if (caixa) alvosNaTela.push({ f, caixa });
-    }
   // 2026-11-30: o que cada linha tracejada é, em letra pequena e itálica ao longo dela, na cor da linha (pedido do usuário). Um rótulo
   // por feição, no maior trecho reto visível que comporte o texto; prioridade menor que os demais rótulos, sem sobreposição.
   if (ligadas.limites){
@@ -1364,6 +1402,30 @@ function alvoEm(px, py){
   }
   return null;
 }
+// Clique no nome de uma zona ou de um bairro: destaca o contorno dele (de novo no mesmo nome, ou Esc, tira o destaque).
+// 2026-12-17: a tag da zona também abre na ficha nativa o que o PDM diz dela ({tipo:"zona", nome}); outro clique na mesma tag fecha
+// ({tipo:"zona", nome:null}). Se outra ficha tomou o lugar do relatório, o clique na tag ainda destacada o reabre.
+function clicarNoNome(px, py){
+  const alvo = modoSel ? null : alvoEm(px, py);
+  if (!alvo) return false;
+  if (alvo.lugar){ lugares.selecionar(alvo.lugar); return true; }
+  if (alvo.zona){
+    const fechar = alvo.f === destaque && alvo.f === zonaNaFicha;
+    destaque = zonaNaFicha = fechar ? null : alvo.f;
+    desenhar();
+    enviar({ tipo:"zona", nome:fechar ? null : alvo.f.r });
+    return true;
+  }
+  destaque = alvo.f === destaque ? null : alvo.f; desenhar();
+  return true;
+}
+// A ficha do relatório da zona saiu de cena (Esc, botão Fechar ou a camada desligada): o destaque sai junto.
+function largarZonaDaFicha(avisar){
+  if (!zonaNaFicha) return;
+  if (destaque === zonaNaFicha) destaque = null;
+  zonaNaFicha = null;
+  if (avisar) enviar({ tipo:"zona", nome:null });
+}
 function cancelarArrasto(e){
   if (!e.isPrimary || (!arrasto && !retangulo)) return;
   arrasto=null; moveu=false;
@@ -1388,10 +1450,7 @@ tela.addEventListener("pointerup", e => {
   arrasto = null;
   if (!clique){ if (moveu){ clearTimeout(esperaQuieto); desenhar(); } return; }
   if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
-  // clique no nome de uma zona ou de um bairro: destaca o contorno dele (de novo no mesmo nome, ou Esc, tira o destaque)
-  const alvo = alvoEm(e.offsetX, e.offsetY);
-  if(alvo?.lugar&&!modoSel){lugares.selecionar(alvo.lugar);return}
-  if (alvo && !modoSel){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
+  if (clicarNoNome(e.offsetX, e.offsetY)) return;
   if (modoSel === "poligono"){
     if (regiaoFechada){ regiao = []; regiaoFechada = false; enviar({ tipo:"regiaoLimpa" }); }
     if (regiao.length >= 200) return;
@@ -1418,7 +1477,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Backspace" && modoSel === "poligono" && !regiaoFechada && regiao.length){ regiao.pop(); $("medida").style.display = "none"; desenhar(); e.preventDefault(); return; }
     if (e.key === "Escape" && (regiao.length || retangulo)){ limparRegiao(true); e.preventDefault(); return; }
   }
-  if (e.key === "Escape"){ if (medindo || pontosMedida.length) terminarMedida(true); else if (destaque){ destaque = null; desenhar(); } }
+  if (e.key === "Escape"){ if (medindo || pontosMedida.length) terminarMedida(true); else if (destaque){ largarZonaDaFicha(true); destaque = null; desenhar(); } }
   else if (e.key === "+" || e.key === "="){ $("mais").click(); e.preventDefault(); }
   else if (e.key === "-"){ $("menos").click(); e.preventDefault(); }
   else if (e.target === tela && e.key === "Home"){ $("tudo").click(); e.preventDefault(); }
@@ -1812,7 +1871,7 @@ if (web) web.addEventListener("message", e => {
     selecaoDoApp = m;
     redimensionar();  // mede a vista atual; se ainda estiver oculta, o ResizeObserver entrega o pedido depois
   }
-  else if (m.tipo === "fecharFicha") escolherLote(-1);
+  else if (m.tipo === "fecharFicha"){ largarZonaDaFicha(false); escolherLote(-1); }
   else if (m.tipo === "paineis"){
     $("terreno").style.display = "grid";
     $("mapa").classList.toggle("com-camadas-nativas",!!m.camadas);

@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.12
+
+- No mapa de **Imóveis**, clicar na tag de uma zona abre, no painel ao lado, o que o PDM diz dela: índices urbanísticos (Anexo VI), usos do solo (Anexo V), notas e condições da zona, regras gerais e a fonte, com o atalho **Abrir a lei no site da Câmara**. O limite da zona continua destacado. Outro clique na mesma tag, Esc ou o botão de fechar encerram o relatório.
+- As tags das zonas e os limites das zonas ficaram vermelhos. A tag da zona aberta aparece invertida, com letra vermelha em fundo branco.
+- Toda zona à vista passa a ter tag. Antes a tag ficava presa a um ponto fixo da zona e sumia quando esse ponto saía da tela ou quando nomes de ruas, lotes e quadras ocupavam o lugar. De perto, quase nenhuma zona mostrava a sigla.
+
 ## 7.2.11
 
 - Em **Emitir processo aprovado**, ao clicar em **Escolher pasta…** a janela avisa que está abrindo a janela do Windows para escolher a pasta, em vez de ficar parada sem dizer nada.

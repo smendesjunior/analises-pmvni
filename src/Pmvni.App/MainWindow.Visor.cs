@@ -564,6 +564,53 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>O relatório da zona clicada no mapa (2026-12-17), no painel da ficha: índices urbanísticos (Anexo VI), usos do solo
+    /// (Anexo V), notas e condições da zona, regras gerais e a fonte, com o atalho para a lei no site da Câmara (<see cref="ZonasPdm"/>).</summary>
+    void MostrarFichaZona(string zonaDoMapa)
+    {
+        MostrarFichaNativa(null);
+        var fonte = ZonasPdm.Fonte;
+        var zona = ZonasPdm.Consultar(zonaDoMapa);
+        I.RotuloFichaVisor.Text = "Zona · PDM de Venda Nova do Imigrante";
+        I.TituloFichaVisor.Text = zona is null ? zonaDoMapa : $"{zona.Sigla} · {zona.Nome}";
+        I.TituloFichaVisor.Visibility = Visibility.Visible;
+        I.VazioFichaVisor.Visibility = Visibility.Collapsed;
+        if (zona is null)
+            AdicionarTextoFicha("Zona sem correspondência no quadro do PDM. Confira a sigla e o zoneamento na legislação municipal.", alerta: true);
+        else
+        {
+            AdicionarGrupoFicha("Índices urbanísticos · Anexo VI");
+            if (zona.Indices.Count == 0) AdicionarTextoFicha($"O Anexo VI não fixa índices para {zona.Sigla}.");
+            foreach (var linha in zona.Indices) AdicionarLinhaFicha(linha);
+            AdicionarGrupoFicha("Usos do solo · Anexo V");
+            foreach (var linha in zona.Usos) AdicionarLinhaFicha(linha);
+            AdicionarGrupoFicha($"Condições e observações · {zona.Sigla}");
+            foreach (var nota in zona.Observacoes) AdicionarTextoFicha(nota);
+        }
+        AdicionarGrupoFicha("Regras gerais do PDM");
+        foreach (var regra in fonte.RegrasGerais) AdicionarTextoFicha(regra);
+        AdicionarGrupoFicha($"Fonte · versão de {fonte.Versao}");
+        AdicionarTextoFicha(fonte.Fonte);
+        if (zona is not null) AdicionarTextoFicha(zona.Referencia);
+        if (fonte.Url is { } lei)
+            I.LinhasFichaVisor.Children.Add(new HyperlinkButton
+            {
+                Content = "Abrir a lei no site da Câmara", NavigateUri = lei, Padding = new Thickness(0, 4, 0, 4), Margin = new Thickness(0, 6, 0, 0),
+            });
+    }
+
+    /// <summary>Um parágrafo na ficha (notas e regras do PDM): texto corrido, selecionável, na largura do painel.</summary>
+    void AdicionarTextoFicha(string texto, bool alerta = false)
+    {
+        var paragrafo = new TextBlock
+        {
+            Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Margin = new Thickness(0, 6, 0, 2),
+            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+        };
+        if (alerta) paragrafo.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
+        I.LinhasFichaVisor.Children.Add(paragrafo);
+    }
+
     void AdicionarGrupoFicha(string titulo) =>
         I.LinhasFichaVisor.Children.Add(new TextBlock
         {
@@ -959,6 +1006,21 @@ public sealed partial class MainWindow
                 I.TituloFichaVisor.Visibility = Visibility.Visible;
                 I.VazioFichaVisor.Visibility = Visibility.Collapsed;
                 AdicionarLinhaFicha(new("Origem", "Camada Loteamentos da base QGIS"));
+                AtualizarVisibilidadeDaFicha(true);
+                break;
+            case "zona" when m.TryGetProperty("nome", out var nomeZona):
+                // 2026-12-17: a tag da zona abre o que o PDM diz dela; nome nulo = outro clique na mesma tag (ou Esc) fechou o relatório.
+                CancelarRelatorioTerreno();
+                CancelarConsultaFichaVisor();
+                pedidoFichaVisor++;
+                I.RolagemFichaVisor.ChangeView(null, 0, null, true);
+                if (nomeZona.ValueKind != JsonValueKind.String || nomeZona.GetString() is not { Length: > 0 and <= 60 } zonaDoMapa)
+                {
+                    MostrarFichaNativa(null);
+                    AtualizarVisibilidadeDaFicha(false);
+                    break;
+                }
+                MostrarFichaZona(zonaDoMapa);
                 AtualizarVisibilidadeDaFicha(true);
                 break;
             case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):

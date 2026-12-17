@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Pmvni.Imoveis;
 
 namespace Pmvni.App;
@@ -17,6 +18,7 @@ public sealed partial class MainWindow
             I.VistaPesquisa.Visibility = Visibility.Collapsed;
             I.VistaVisor.Visibility = Visibility.Visible;
             ConferirDisposicaoDoVisor();
+            await ConferirFichaDaZonaAsync();
             relatorioAberto = "Ensaio";
             registroAberto = new RegistroCadastro(1, new Dictionary<string, string?>());
             MostrarVistaDoRelatorioDeImoveis();
@@ -42,6 +44,36 @@ public sealed partial class MainWindow
             I.VistaVisor.Visibility = mapa;
             I.VistaPesquisa.Visibility = pesquisa;
             I.Visibility = visibilidade;
+        }
+    }
+
+    // 2026-12-17: a mensagem da tag da zona abre na ficha o que o PDM diz dela; sigla desconhecida avisa; nome nulo fecha a ficha.
+    async Task ConferirFichaDaZonaAsync()
+    {
+        try
+        {
+            await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZCC1"}""");
+            var linhas = I.LinhasFichaVisor.Children;
+            var textos = linhas.OfType<TextBlock>().Select(t => t.Text).ToList();
+            if (I.PainelFichaVisor.Visibility != Visibility.Visible || I.TituloFichaVisor.Visibility != Visibility.Visible ||
+                I.TituloFichaVisor.Text != "ZCC-1 · Zona Corredor Consolidado 1" || I.VazioFichaVisor.Visibility == Visibility.Visible ||
+                I.AcoesFichaVisor.Visibility == Visibility.Visible || linhas.OfType<Grid>().Count() != 20 ||
+                !textos.Any(t => t.StartsWith("Índices urbanísticos")) || !textos.Any(t => t.StartsWith("Usos do solo")) ||
+                !textos.Any(t => t.StartsWith("Regras gerais")) || !textos.Any(t => t.StartsWith("Fonte")) ||
+                linhas.OfType<HyperlinkButton>().SingleOrDefault()?.NavigateUri?.Host != "camaravni.camarasempapel.com.br")
+                throw new InvalidOperationException("O relatório da zona não abriu completo na ficha do mapa.");
+            await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZZZ"}""");
+            if (I.TituloFichaVisor.Text != "ZZZ" || I.LinhasFichaVisor.Children.OfType<Grid>().Any() ||
+                !I.LinhasFichaVisor.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("Zona sem correspondência")))
+                throw new InvalidOperationException("A zona fora do quadro do PDM não avisou a falta de correspondência.");
+            await AoReceberDoVisorAsync("""{"tipo":"zona","nome":null}""");
+            if (I.PainelFichaVisor.Visibility == Visibility.Visible || I.LinhasFichaVisor.Children.Count != 0)
+                throw new InvalidOperationException("Fechar o relatório da zona não ocultou a ficha.");
+        }
+        finally
+        {
+            MostrarFichaNativa(null);
+            AtualizarVisibilidadeDaFicha(false);
         }
     }
 
