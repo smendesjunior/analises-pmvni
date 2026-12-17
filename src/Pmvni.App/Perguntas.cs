@@ -96,12 +96,15 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
 
     IntPtr Janela => WinRT.Interop.WindowNative.GetWindowHandle(janela);
 
+    /// <summary>Todo seletor do Windows passa pelo <see cref="VigiaDoSeletor"/>, que registra o que estava em andamento quando a janela demora a aparecer.</summary>
+    Task<T> Acompanhar<T>(string qual, Func<Task<T>> pedir) => VigiaDoSeletor.AcompanharAsync(qual, janela.DispatcherQueue, pedir);
+
     public async Task<string?> AbrirArquivoAsync(string extensao)
     {
         var seletor = new FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(seletor, Janela);
         foreach (var e in extensao.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) seletor.FileTypeFilter.Add(e);
-        return (await seletor.PickSingleFileAsync())?.Path;
+        return (await Acompanhar("abrir arquivo", () => seletor.PickSingleFileAsync().AsTask()))?.Path;
     }
 
     public async Task<IReadOnlyList<string>?> AbrirArquivosAsync()
@@ -109,7 +112,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         var seletor = new FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(seletor, Janela);
         seletor.FileTypeFilter.Add("*");
-        var arquivos = await seletor.PickMultipleFilesAsync();
+        var arquivos = await Acompanhar("abrir arquivos", () => seletor.PickMultipleFilesAsync().AsTask());
         if (arquivos is null || arquivos.Count == 0) return null;
         return arquivos.Select(a => a.Path).Where(c => !string.IsNullOrEmpty(c)).ToList();
     }
@@ -119,7 +122,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         var seletor = new FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(seletor, Janela);
         seletor.FileTypeFilter.Add(extensao);
-        var arquivos = await seletor.PickMultipleFilesAsync();
+        var arquivos = await Acompanhar("abrir arquivos", () => seletor.PickMultipleFilesAsync().AsTask());
         if (arquivos is null || arquivos.Count == 0) return [];
         return arquivos.Select(a => a.Path).Where(c => !string.IsNullOrEmpty(c)).ToList();
     }
@@ -180,7 +183,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         seletor.SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary;
         seletor.FileTypeChoices.Add(Tipos.TryGetValue(extensao, out var t) ? t : extensao, [extensao.ToUpperInvariant()]);
         seletor.SuggestedFileName = Path.GetFileNameWithoutExtension(nomeSugerido).ToUpperInvariant();
-        var escolhido = await seletor.PickSaveFileAsync();
+        var escolhido = await Acompanhar("salvar arquivo", () => seletor.PickSaveFileAsync().AsTask());
         return escolhido is null ? null : ArquivoGerado.Caminho(escolhido.Path);
     }
 
@@ -189,7 +192,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         var seletor = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         WinRT.Interop.InitializeWithWindow.Initialize(seletor, Janela);
         seletor.FileTypeFilter.Add("*");
-        return (await seletor.PickSingleFolderAsync())?.Path;
+        return (await Acompanhar("escolher pasta", () => seletor.PickSingleFolderAsync().AsTask()))?.Path;
     }
 
     /// <summary>Destrutiva (descartar, cancelar a análise, excluir, fechar): Enter escolhe "não" (Ruling FD-I3), nunca a ação. Não destrutiva

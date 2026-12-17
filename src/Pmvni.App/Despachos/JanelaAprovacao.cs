@@ -677,6 +677,7 @@ internal sealed class JanelaAprovacao : Window
     }
 
     const string NomeDoBotaoRepetir = "RepetirObservacoes";
+    const string AbrindoSeletor = "Abrindo a janela do Windows para escolher a pasta…";
 
     void PreencherNotas()
     {
@@ -773,6 +774,8 @@ internal sealed class JanelaAprovacao : Window
     async Task EmitirAsync()
     {
         if (previas is null) return;
+        // A janela de escolha é do Windows e pode demorar com unidade de rede fora do ar: diga o que está acontecendo.
+        estado.Text = AbrindoSeletor;
         var perguntas = new PerguntasDaJanela(this, () => raiz.XamlRoot);
         var pasta = await perguntas.EscolherPastaAsync();
         if (pasta is null || fechada) return;
@@ -951,6 +954,40 @@ internal sealed class JanelaAprovacao : Window
             janela.modo = Colocacao.Selo; janela.Posicionar(120, 110, true);
             await Acionar(janela.conferir);
             if (!janela.EmRevisao) throw new InvalidOperationException(janela.orientacao.Text);
+            // O seletor de pasta de verdade, pelo mesmo caminho do botão "Escolher pasta…": quanto tempo leva para aparecer. É fechado
+            // sem escolher nada (a confirmação abaixo usa a pasta da captura).
+            // Com o limite do vigia em zero, esta abertura também prova que a demora de um seletor fica registrada em logs.
+            var limiteDoVigia = VigiaDoSeletor.Limite;
+            VigiaDoSeletor.Limite = TimeSpan.Zero;
+            var inicioDoSeletor = DateTime.UtcNow.AddSeconds(-1);
+            var antesDoSeletor = VigiaDoSeletor.Abertos();
+            var relogio = System.Diagnostics.Stopwatch.StartNew();
+            var escolhendo = janela.ExecutarAsync(janela.EmitirAsync);
+            VigiaDoSeletor.Limite = limiteDoVigia;
+            if (janela.estado.Text != AbrindoSeletor) throw new InvalidOperationException("A janela não avisou que o seletor de pasta estava abrindo.");
+            nint seletor = 0;
+            while (seletor == 0 && relogio.Elapsed < TimeSpan.FromMinutes(3))
+            {
+                await Task.Delay(50);
+                seletor = VigiaDoSeletor.Abertos().Except(antesDoSeletor).FirstOrDefault();
+            }
+            relato.Add(seletor == 0 ? "seletor de pasta: não apareceu em 3 min" : $"seletor de pasta: visível em {relogio.Elapsed.TotalSeconds:0.0} s");
+            if (seletor != 0) VigiaDoSeletor.Fechar(seletor);
+            await escolhendo.WaitAsync(TimeSpan.FromSeconds(30));
+            relato.Add($"seletor de pasta: devolvido em {relogio.Elapsed.TotalSeconds:0.0} s");
+            string? registro = null;
+            for (var espera = 0; registro is null && espera < 450; espera++)
+            {
+                await Task.Delay(100);
+                registro = Directory.Exists(RegistroErros.Pasta)
+                    ? new DirectoryInfo(RegistroErros.Pasta).GetFiles("erro-*.txt").Where(f => f.LastWriteTimeUtc >= inicioDoSeletor)
+                        .Select(f => File.ReadAllText(f.FullName)).FirstOrDefault(t => t.Contains("origem: " + VigiaDoSeletor.Origem))
+                    : null;
+            }
+            if (registro is null || !registro.Contains("seletor: escolher pasta") || !registro.Contains("janela: visível em ")
+                || !registro.Contains("PickerHost") || !registro.Contains("tela do Editor respondeu") || !registro.Contains("unidades: C:"))
+                throw new InvalidOperationException("O vigia não registrou a abertura do seletor de pasta:\n" + registro);
+            relato.Add("vigia do seletor: " + string.Join(" | ", registro.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("janela:") || l.StartsWith("aos ") || l.StartsWith("unidades:"))));
             var confirmacao = janela.ExecutarAsync(() => janela.ConfirmarAsync(pasta));
             await Task.Delay(600);
             var final = VisualTreeHelper.GetOpenPopupsForXamlRoot(janela.raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>().Single();

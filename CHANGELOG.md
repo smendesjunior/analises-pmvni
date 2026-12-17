@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.11
+
+- Em **Emitir processo aprovado**, ao clicar em **Escolher pasta…** a janela avisa que está abrindo a janela do Windows para escolher a pasta, em vez de ficar parada sem dizer nada.
+- Quando uma janela do Windows para abrir, salvar ou escolher pasta leva mais de 5 segundos para aparecer, o Editor passa a registrar o que estava em andamento (se a tela ficou presa, se o seletor do Windows já tinha iniciado e quanto cada unidade de disco e de rede levou para responder). Uma demora de minutos aconteceu uma vez e não se repetiu nas medições; o registro serve para localizar a causa se voltar a acontecer.
+
 ## 7.2.10
 
 - Em **Emitir processo aprovado**, o diálogo **Observações…** troca a caixa **Repetir nas outras folhas** pelo botão **Repetir as observações da folha 1**, no rodapé. Ele traz para a folha aberta a mesma seleção da primeira folha com observações, para você posicionar nela. As outras folhas não mudam. A caixa anterior, marcada numa folha sem nada escolhido, retirava as observações das outras folhas.
