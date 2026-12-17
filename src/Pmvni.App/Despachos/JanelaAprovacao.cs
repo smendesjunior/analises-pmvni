@@ -511,11 +511,7 @@ internal sealed class JanelaAprovacao : Window
         if (!aceita) return;
         aviso = null;
         if (carimbo) { Atual.X = px; Atual.Y = py; Atual.TemCarimbo = true; }
-        else
-        {
-            Atual.Nx = px; Atual.Ny = py; Atual.NotasPosicionadas = true;
-            if (Atual.RepetirAoPosicionar) RepetirNotasNasOutras();
-        }
+        else { Atual.Nx = px; Atual.Ny = py; Atual.NotasPosicionadas = true; }
         modo = Colocacao.Nenhuma;
         Atualizar();
     }
@@ -598,7 +594,6 @@ internal sealed class JanelaAprovacao : Window
         orientacao.Text = aviso ?? modo switch
         {
             Colocacao.Selo => "Clique na folha para posicionar o carimbo de aprovação.",
-            Colocacao.Notas when Atual.RepetirAoPosicionar => "Clique na folha para posicionar as observações; elas serão repetidas nas outras folhas. Esc descarta a seleção ainda sem posição.",
             Colocacao.Notas => "Clique na folha para posicionar as observações. Esc descarta a seleção ainda sem posição.",
             _ when EmRevisao => "Prévia dos PDFs. Confira as folhas, volte à edição se precisar ou escolha a pasta para confirmar a emissão.",
             _ when Atual.Marcada => "Arraste as marcas para movê-las ou puxe as laterais para ajustar a largura. Clique nas observações para alterá-las. As marcações ficam guardadas ao mudar de folha.",
@@ -607,7 +602,9 @@ internal sealed class JanelaAprovacao : Window
     }
 
     /// <summary>Abre a escolha das observações com as atuais marcadas. Com o bloco já posto nesta página, a nova escolha o substitui na
-    /// mesma posição (só sobe o necessário para caber na folha); sem bloco posto, a escolha passa a ser posicionada com um clique.</summary>
+    /// mesma posição (só sobe o necessário para caber na folha); sem bloco posto, a escolha passa a ser posicionada com um clique.
+    /// Quando outra folha, antes desta, já tem observações, um botão no rodapé traz a mesma seleção para esta folha, no lugar de escolher
+    /// de novo: a posição continua sendo escolhida nesta folha e nenhuma outra folha muda.</summary>
     async Task EscolherNotasAsync()
     {
         if (escolhendoNotas) return;
@@ -623,40 +620,45 @@ internal sealed class JanelaAprovacao : Window
             var nova = new TextBox { Header = "Criar nova observação", AcceptsReturn = true };
             var referencia = new TextBox { Header = "Referência (opcional)" };
             painel.Children.Add(nova); painel.Children.Add(referencia);
-            // Com mais de uma folha na emissão, a escolha pode ser repetida nas outras. A caixa fica fora da rolagem, sempre à vista, e só
-            // vem marcada quando o pedido já foi feito e o bloco ainda espera a posição nesta folha.
-            var outras = lote.Folhas.Length - 1;
-            var repetir = new CheckBox
-            {
-                Name = NomeDaCaixaRepetir, IsChecked = Atual.RepetirAoPosicionar,
-                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = outras == 1
-                    ? "Repetir na outra folha (substitui as observações dela)"
-                    : $"Repetir nas outras {outras} folhas (substitui as observações delas)" },
-            };
             var rolagem = new ScrollViewer { Content = painel, MaxHeight = 520, VerticalAlignment = VerticalAlignment.Top };
             var conteudo = new Grid { RowSpacing = 12 };
             conteudo.RowDefinitions.Add(new RowDefinition());
             conteudo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             conteudo.Children.Add(rolagem);
-            Grid.SetRow(repetir, 1);
-            if (outras > 0) conteudo.Children.Add(repetir);
             var dialogo = new ContentDialog { XamlRoot = raiz.XamlRoot, RequestedTheme = raiz.ActualTheme, Title = noLugar ? "Alterar observações" : "Adicionar observações",
                 Content = conteudo, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar" };
-            if (await dialogo.ShowAsync() != ContentDialogResult.Primary) return;
-            var repetirNasOutras = outras > 0 && repetir.IsChecked == true;
-            Atual.RepetirAoPosicionar = false;
-            ObservacaoPrancha? criada = null;
-            if (!string.IsNullOrWhiteSpace(nova.Text))
+            // O botão fica fora da rolagem, sempre à vista acima de Aplicar e Cancelar, e só existe quando há de onde repetir.
+            var origem = lote.PrimeiraComNotas(Atual);
+            var repetirDaOrigem = false;
+            if (origem is not null)
             {
-                criada = new ObservacaoPrancha(nova.Text.Trim(), referencia.Text.Trim());
-                if (!itens.Contains(criada)) personalizadas.Add(criada);
+                var numero = Array.IndexOf(lote.Folhas, origem) + 1;
+                var repetir = new Button { Name = NomeDoBotaoRepetir, Content = $"Repetir as observações da folha {numero}", HorizontalAlignment = HorizontalAlignment.Stretch };
+                AutomationProperties.SetName(repetir, $"Repetir as observações da folha {numero}");
+                ToolTipService.SetToolTip(repetir, noLugar
+                    ? $"Troca as observações desta folha pelas mesmas da folha {numero}, no lugar em que o bloco já está."
+                    : $"Traz as mesmas observações da folha {numero} para você posicionar nesta folha.");
+                repetir.Click += (_, _) => { repetirDaOrigem = true; dialogo.Hide(); };
+                Grid.SetRow(repetir, 1);
+                conteudo.Children.Add(repetir);
             }
-            Atual.Escolhidas = MarcasAprovacao.Reescolher(itens, caixas.Select(c => c.IsChecked == true).ToArray(), criada);
+            var resposta = await dialogo.ShowAsync();
+            if (repetirDaOrigem && origem is not null) Atual.RepetirNotasDe(origem);
+            else if (resposta != ContentDialogResult.Primary) return;
+            else
+            {
+                ObservacaoPrancha? criada = null;
+                if (!string.IsNullOrWhiteSpace(nova.Text))
+                {
+                    criada = new ObservacaoPrancha(nova.Text.Trim(), referencia.Text.Trim());
+                    if (!itens.Contains(criada)) personalizadas.Add(criada);
+                }
+                Atual.Escolhidas = MarcasAprovacao.Reescolher(itens, caixas.Select(c => c.IsChecked == true).ToArray(), criada);
+            }
             PreencherNotas();
             if (Atual.Escolhidas.Count == 0)
             {
                 Atual.NotasPosicionadas = false; modo = Colocacao.Nenhuma;
-                if (repetirNasOutras) RepetirNotasNasOutras();
             }
             else if (noLugar)
             {
@@ -665,44 +667,16 @@ internal sealed class JanelaAprovacao : Window
                 notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
                 (Atual.Nx, Atual.Ny) = MarcasAprovacao.Limitar(Atual.Nx, Atual.Ny, folha.Width, folha.Height, largura, notas.DesiredSize.Height);
                 modo = Colocacao.Nenhuma;
-                if (repetirNasOutras) RepetirNotasNasOutras();
             }
             else
             {
-                // Ainda sem posição: o clique que posiciona o bloco nesta folha é que o repete nas outras.
                 Atual.NotasPosicionadas = false; modo = Colocacao.Notas;
-                Atual.RepetirAoPosicionar = repetirNasOutras;
             }
         }
         finally { escolhendoNotas = false; }
     }
 
-    const string NomeDaCaixaRepetir = "RepetirObservacoes";
-
-    /// <summary>Repete as observações desta folha nas outras (ver <see cref="LoteAprovacao.RepetirNotas"/>) e atualiza a lista de folhas.
-    /// O bloco desta folha precisa estar à vista: a altura dele em cada largura é medida no próprio texto da tela.</summary>
-    void RepetirNotasNasOutras()
-    {
-        lote.RepetirNotas(Atual, largura =>
-        {
-            var antes = notas.Width;
-            notas.Width = largura;
-            notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
-            var altura = notas.DesiredSize.Height;
-            notas.Width = antes;
-            return altura;
-        });
-        for (int i = 0; i < lote.Folhas.Length; i++)
-            if (i != indice) ((ComboBoxItem)seletor.Items[i]).Content = Rotulo(lote.Folhas[i]);
-        var outras = lote.Folhas.Length - 1;
-        aviso = (Atual.TemNotas, outras) switch
-        {
-            (true, 1) => "As observações desta folha foram repetidas na outra folha, no mesmo lugar. Cada folha continua podendo ser alterada à parte.",
-            (true, _) => $"As observações desta folha foram repetidas nas outras {outras} folhas, no mesmo lugar. Cada folha continua podendo ser alterada à parte.",
-            (false, 1) => "As observações foram retiradas desta folha e da outra.",
-            _ => $"As observações foram retiradas desta folha e das outras {outras}.",
-        };
-    }
+    const string NomeDoBotaoRepetir = "RepetirObservacoes";
 
     void PreencherNotas()
     {
@@ -922,7 +896,7 @@ internal sealed class JanelaAprovacao : Window
             await Task.Delay(900);
             var dialogo = VisualTreeHelper.GetOpenPopupsForXamlRoot(janela.raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>().FirstOrDefault();
             if (dialogo is null) { relato.Add("ERRO: o clique no bloco não reabriu a escolha."); return; }
-            var caixas = Descendentes(dialogo).OfType<CheckBox>().Where(c => c.Name != NomeDaCaixaRepetir).ToList();
+            var caixas = Descendentes(dialogo).OfType<CheckBox>().ToList();
             var livre = Descendentes(dialogo).OfType<TextBox>().First(t => t.AcceptsReturn);
             livre.Focus(FocusState.Programmatic);
             livre.Text = "Nota livre da captura.";
@@ -1023,76 +997,88 @@ internal sealed class JanelaAprovacao : Window
                     DestinationWidth = 1400,
                 });
         }
-        // Repetir as observações nas outras folhas (três folhas em dois PDFs, uma delas de outro tamanho e outra com nota própria).
+        // Repetir numa folha as observações da primeira (três folhas em dois PDFs, a segunda de outro tamanho e a terceira com nota própria).
         async Task RoteiroRepetir(JanelaAprovacao janela)
         {
             await Task.Delay(800);
             var folhas = janela.lote.Folhas;
-            var propria = new ObservacaoPrancha("Nota própria da terceira folha.", "");
-            folhas[2].Escolhidas = [propria];
-            folhas[2].NotasPosicionadas = true;
-            async Task<(ContentDialog Dialogo, List<CheckBox> Caixas, CheckBox Repetir, Task Escolha)> Abrir()
+            async Task<(ContentDialog Dialogo, List<CheckBox> Caixas, Button? Repetir, Task Escolha)> Abrir()
             {
                 var escolha = janela.ExecutarAsync(janela.EscolherNotasAsync);
                 await Task.Delay(900);
                 var dialogo = VisualTreeHelper.GetOpenPopupsForXamlRoot(janela.raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>().Single();
-                var todas = Descendentes(dialogo).OfType<CheckBox>().ToList();
-                var repetir = todas.Single(c => c.Name == NomeDaCaixaRepetir);
-                if (repetir.IsChecked != false) throw new InvalidOperationException("A caixa de repetir não veio desmarcada.");
-                return (dialogo, todas.Where(c => c != repetir).ToList(), repetir, escolha);
+                return (dialogo, Descendentes(dialogo).OfType<CheckBox>().ToList(),
+                    Descendentes(dialogo).OfType<Button>().SingleOrDefault(b => b.Name == NomeDoBotaoRepetir), escolha);
             }
-            static async Task Aplicar(ContentDialog dialogo, Task escolha)
+            static async Task Acionar(Button botao, Task escolha)
             {
-                var aplicar = Descendentes(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton");
-                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(aplicar)).Invoke();
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(botao)).Invoke();
                 await escolha.WaitAsync(TimeSpan.FromSeconds(4));
                 await Task.Delay(300);
             }
+            static Button Aplicar(ContentDialog dialogo) => Descendentes(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton");
+            async Task Avancar()
+            {
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(janela.proxima)).Invoke();
+                await Task.Delay(200);
+                for (int i = 0; i < 100 && janela.carregando; i++) await Task.Delay(100);
+                await Task.Delay(400);
+            }
+            // Primeira folha: escolha comum. Sem observações em nenhuma folha, não há botão de repetir.
             var (dialogo, caixas, repetir, escolha) = await Abrir();
+            if (repetir is not null) throw new InvalidOperationException("O botão de repetir apareceu sem haver de onde repetir.");
             caixas[1].IsChecked = caixas[2].IsChecked = true;
-            repetir.IsChecked = true;
-            await Task.Delay(300);
-            // A caixa fica fora da rolagem: inteira à vista, abaixo da lista e acima dos botões do diálogo.
+            await Acionar(Aplicar(dialogo), escolha);
+            var f = janela.folha;
+            janela.Posicionar(f.Width - 500, f.Height - 420, true);
+            folhas[0].LarguraNotas = 360;
+            var primeira = (folhas[0].Nx, folhas[0].Ny, Escolhidas: folhas[0].Escolhidas.ToArray());
+            var propria = new ObservacaoPrancha("Nota própria da terceira folha.", "");
+            folhas[2].Escolhidas = [propria];
+            folhas[2].NotasPosicionadas = true;
+            folhas[2].Nx = 90; folhas[2].Ny = 70;
+            // Segunda folha, sem observações: o botão traz as da primeira para posicionar aqui; as outras folhas não mudam.
+            await Avancar();
+            (dialogo, caixas, repetir, escolha) = await Abrir();
+            if (repetir is null || (string)repetir.Content != "Repetir as observações da folha 1")
+                throw new InvalidOperationException("O botão de repetir não aponta para a primeira folha.");
+            // O botão fica fora da rolagem: inteiro à vista, abaixo da lista e acima de Aplicar e Cancelar.
             var limite = repetir.TransformToVisual(dialogo).TransformBounds(new Rect(0, 0, repetir.ActualWidth, repetir.ActualHeight));
             var rolagem = Descendentes(dialogo).OfType<ScrollViewer>().First(s => s.Content is StackPanel);
             var baseDaLista = rolagem.TransformToVisual(dialogo).TransformBounds(new Rect(0, 0, rolagem.ActualWidth, rolagem.ActualHeight)).Bottom;
-            var topoDosBotoes = Descendentes(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton").TransformToVisual(dialogo).TransformPoint(new Point(0, 0)).Y;
+            var topoDosBotoes = Aplicar(dialogo).TransformToVisual(dialogo).TransformPoint(new Point(0, 0)).Y;
             if (repetir.ActualHeight <= 0 || limite.Top < baseDaLista || limite.Bottom > topoDosBotoes)
-                throw new InvalidOperationException($"A caixa de repetir ficou cortada no diálogo: lista até {baseDaLista:0}, caixa {limite.Top:0}–{limite.Bottom:0}, botões em {topoDosBotoes:0}.");
-            relato.Add($"repetir: \"{((TextBlock)repetir.Content).Text}\"");
+                throw new InvalidOperationException($"O botão de repetir ficou cortado no diálogo: lista até {baseDaLista:0}, botão {limite.Top:0}–{limite.Bottom:0}, Aplicar em {topoDosBotoes:0}.");
+            relato.Add($"repetir: \"{repetir.Content}\"");
             await Gravar(dialogo, "aprovacao-9-repetir.png");
-            await Aplicar(dialogo, escolha);
-            if (janela.modo != Colocacao.Notas || !janela.Atual.RepetirAoPosicionar || folhas[1].Escolhidas.Count != 0 || folhas[2].Escolhidas.Single() != propria)
-                throw new InvalidOperationException("A repetição não esperou a posição do bloco nesta folha.");
-            var f = janela.folha;
-            janela.Posicionar(f.Width - 500, f.Height - 420, true);
+            await Acionar(repetir, escolha);
+            if (janela.indice != 1 || janela.modo != Colocacao.Notas || !janela.Atual.FaltaPosicionar || janela.Atual.LarguraNotas != 360 ||
+                !janela.Atual.Escolhidas.SequenceEqual(primeira.Escolhidas))
+                throw new InvalidOperationException("O botão não trouxe as observações da primeira folha para posicionar nesta.");
+            janela.Posicionar(60, 60, true);
             await Task.Delay(400);
-            var escolhidas = janela.Atual.Escolhidas.ToArray();
-            if (escolhidas.Length != 2 || folhas.Any(x => !x.TemNotas || x.RepetirAoPosicionar || !x.Escolhidas.SequenceEqual(escolhidas)))
-                throw new InvalidOperationException("As observações não foram repetidas em todas as folhas.");
-            // A segunda folha é um A4 em pé: o bloco continua inteiro dentro dela; a terceira tem o tamanho da primeira e fica no mesmo lugar.
-            if (folhas[1].Nx + folhas[1].LarguraNotas > folhas[1].Largura * DipPorPonto + .01 || folhas[1].Nx >= folhas[0].Nx ||
-                folhas[2].Nx != folhas[0].Nx || folhas[2].Ny != folhas[0].Ny)
-                throw new InvalidOperationException("A posição repetida não foi ajustada à folha.");
-            var rotulos = janela.seletor.Items.Cast<ComboBoxItem>().Select(i => (string)i.Content).ToArray();
-            if (rotulos.Any(r => !r.Contains("Observações", StringComparison.Ordinal)) || janela.aviso?.Contains("repetidas nas outras 2 folhas") != true)
-                throw new InvalidOperationException("A lista de folhas ou o aviso não mostram a repetição.");
-            relato.Add($"repetidas: {escolhidas.Length} observações em {folhas.Length} folhas; bloco em ({folhas[0].Nx:0},{folhas[0].Ny:0}), ({folhas[1].Nx:0},{folhas[1].Ny:0}) e ({folhas[2].Nx:0},{folhas[2].Ny:0}) DIP");
-            // Sem marcar a caixa, a escolha continua valendo só para a folha em que foi feita.
+            if (!janela.Atual.TemNotas || janela.Atual.Nx != 60 || janela.Atual.Ny != 60 || janela.notas.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("As observações repetidas não ficaram na posição escolhida nesta folha.");
+            if ((folhas[0].Nx, folhas[0].Ny) != (primeira.Nx, primeira.Ny) || !folhas[0].Escolhidas.SequenceEqual(primeira.Escolhidas) || !folhas[0].TemNotas ||
+                folhas[2].Escolhidas.Single() != propria)
+                throw new InvalidOperationException("Repetir numa folha alterou as outras.");
+            await Gravar(janela.raiz, "aprovacao-10-repetida.png");
+            relato.Add($"repetida: {janela.Atual.Escolhidas.Count} observações da folha 1 na folha 2, em ({janela.Atual.Nx:0},{janela.Atual.Ny:0}) DIP; folha 1 em ({folhas[0].Nx:0},{folhas[0].Ny:0})");
+            // Terceira folha, com nota própria já posta: o botão troca a seleção e o bloco fica onde estava.
+            await Avancar();
+            (dialogo, caixas, repetir, escolha) = await Abrir();
+            if (repetir is null) throw new InvalidOperationException("A terceira folha não oferece repetir.");
+            await Acionar(repetir, escolha);
+            if (janela.indice != 2 || janela.modo != Colocacao.Nenhuma || !janela.Atual.TemNotas || janela.Atual.Nx != 90 || janela.Atual.Ny != 70 ||
+                !janela.Atual.Escolhidas.SequenceEqual(primeira.Escolhidas))
+                throw new InvalidOperationException("A nota própria não foi trocada no mesmo lugar.");
+            // A escolha comum continua valendo só para a folha em que é feita.
             (dialogo, caixas, repetir, escolha) = await Abrir();
             caixas[2].IsChecked = false;
-            await Aplicar(dialogo, escolha);
-            if (janela.Atual.Escolhidas.Count != 1 || folhas[1].Escolhidas.Count != 2 || folhas[2].Escolhidas.Count != 2)
+            await Acionar(Aplicar(dialogo), escolha);
+            if (janela.Atual.Escolhidas.Count != 1 || folhas[0].Escolhidas.Count != 2 || folhas[1].Escolhidas.Count != 2)
                 throw new InvalidOperationException("A escolha individual alterou as outras folhas.");
-            janela.proxima.IsEnabled = true;
-            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(janela.proxima)).Invoke();
-            await Task.Delay(200);
-            for (int i = 0; i < 100 && janela.carregando; i++) await Task.Delay(100);
-            await Task.Delay(400);
-            if (janela.indice != 1 || janela.notas.Visibility != Visibility.Visible || janela.modo != Colocacao.Nenhuma)
-                throw new InvalidOperationException("A segunda folha não mostra as observações repetidas.");
-            await Gravar(janela.raiz, "aprovacao-10-repetida.png");
-            relato.Add("Repetição nas outras folhas ao posicionar, substituindo a nota própria; escolha individual preservada.");
+            relato.Add("Botão de repetir: ausente sem origem, posiciona na folha sem bloco, troca no lugar na folha com bloco; outras folhas intactas.");
         }
         var repetida = PranchaDaCaptura(duasFolhas: true);
         await SelecionarAsync(new LoteAprovacao([

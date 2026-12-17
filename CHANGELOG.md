@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.10
+
+- Em **Emitir processo aprovado**, o diálogo **Observações…** troca a caixa **Repetir nas outras folhas** pelo botão **Repetir as observações da folha 1**, no rodapé. Ele traz para a folha aberta a mesma seleção da primeira folha com observações, para você posicionar nela. As outras folhas não mudam. A caixa anterior, marcada numa folha sem nada escolhido, retirava as observações das outras folhas.
+
 ## 7.2.9
 
 - Em **Emitir processo aprovado**, o diálogo **Observações…** ganhou a caixa **Repetir nas outras folhas**. Marcada, ela leva a mesma seleção para as outras folhas de todos os PDFs, no mesmo lugar e na mesma largura, e substitui as observações que elas tiverem. Sem marcar, a escolha continua valendo só para a folha em que foi feita, e cada folha pode ser alterada à parte depois.

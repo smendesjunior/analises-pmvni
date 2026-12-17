@@ -75,81 +75,63 @@ public class MarcasAprovacaoTestes
     }
 
     [Fact]
-    public void Observacoes_de_uma_folha_se_repetem_nas_outras_no_mesmo_lugar_substituindo_as_que_havia()
+    public void Outra_folha_repete_as_observacoes_da_primeira_que_as_tem_e_escolhe_a_propria_posicao()
     {
-        // Em DIP: A tem 1066,67 × 800 e 800 × 1066,67; B tem 320 × 266,67 (mais estreita que o bloco).
         var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (600, 800)]);
-        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(240, 200)]);
+        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(900, 700)]);
         var lote = new LoteAprovacao([a, b]);
-        var origem = lote.Folhas[0];
+        // Sem observações em nenhuma folha, não há de onde repetir.
+        Assert.Null(lote.PrimeiraComNotas(lote.Folhas[1]));
+        var primeira = lote.Folhas[0];
         var livre = new ObservacaoPrancha("Nota livre.", "");
-        origem.TemCarimbo = origem.NotasPosicionadas = true;
-        origem.X = 10;
-        origem.Nx = 500;
-        origem.Ny = 600;
-        origem.LarguraNotas = 380;
-        origem.Escolhidas = [ObservacaoPrancha.Predefinidas[1], livre];
-        lote.Folhas[1].TemCarimbo = true;
-        lote.Folhas[1].X = 77;
-        lote.Folhas[2].NotasPosicionadas = true;
-        lote.Folhas[2].Nx = 5;
-        lote.Folhas[2].Escolhidas = [new("Nota antiga do segundo PDF.", "")];
+        primeira.TemCarimbo = primeira.NotasPosicionadas = true;
+        primeira.X = 10;
+        primeira.Nx = 500;
+        primeira.Ny = 600;
+        primeira.LarguraNotas = 380;
+        primeira.Escolhidas = [ObservacaoPrancha.Predefinidas[1], livre];
+        var terceira = lote.Folhas[2];
+        terceira.TemCarimbo = terceira.NotasPosicionadas = true;
+        terceira.X = 77;
+        terceira.Nx = 40;
+        terceira.Ny = 50;
+        terceira.Escolhidas = [new("Nota antiga do segundo PDF.", "")];
+        // A origem é sempre a primeira folha com observações; nela mesma não há o que repetir.
+        Assert.Same(primeira, lote.PrimeiraComNotas(lote.Folhas[1]));
+        Assert.Same(primeira, lote.PrimeiraComNotas(terceira));
+        Assert.Null(lote.PrimeiraComNotas(primeira));
 
-        // A altura do bloco depende só da largura: 150 DIP em 380 de largura, 250 DIP em 320.
-        lote.RepetirNotas(origem, largura => largura == 380 ? 150 : 250);
-
-        foreach (var folha in lote.Folhas)
-        {
-            Assert.Equal([ObservacaoPrancha.Predefinidas[1], livre], folha.Escolhidas);
-            Assert.True(folha.TemNotas);
-            Assert.Equal(380, folha.LarguraNotas);
-        }
-        Assert.Equal((500d, 600d), (origem.Nx, origem.Ny)); // a origem não muda
-        // Folha mais estreita: o bloco encosta na borda direita e fica na mesma altura.
-        Assert.Equal((420d, 600d), (lote.Folhas[1].Nx, lote.Folhas[1].Ny));
-        // Folha menor que o bloco: ele ocupa a largura da folha e sobe só o necessário para caber.
-        Assert.Equal(0, lote.Folhas[2].Nx);
-        Assert.Equal(200 * MarcasAprovacao.DipPorPonto - 250, lote.Folhas[2].Ny, 6);
-        Assert.Equal(240, b.Marcacoes()[0].Bloco!.Value.Width, 6);
-        // O carimbo de cada folha fica como estava.
-        Assert.True(lote.Folhas[1].TemCarimbo);
-        Assert.Equal(77, lote.Folhas[1].X);
-        Assert.False(lote.Folhas[2].TemCarimbo);
-        // Depois de repetidas, cada folha volta a ser independente.
-        lote.Folhas[1].Desfazer();
-        Assert.Equal(2, origem.Escolhidas.Count);
-        Assert.Equal(2, lote.Folhas[2].Escolhidas.Count);
+        // Folha sem observações: recebe a seleção e a largura, e fica esperando a posição nela.
+        var segunda = lote.Folhas[1];
+        segunda.RepetirNotasDe(primeira);
+        Assert.Equal([ObservacaoPrancha.Predefinidas[1], livre], segunda.Escolhidas);
+        Assert.Equal(380, segunda.LarguraNotas);
+        Assert.True(segunda.FaltaPosicionar);
+        Assert.False(segunda.TemCarimbo);
+        // Folha que já tinha bloco: a seleção é substituída e o bloco fica onde estava, com o carimbo dela.
+        terceira.RepetirNotasDe(primeira);
+        Assert.Equal(primeira.Escolhidas, terceira.Escolhidas);
+        Assert.True(terceira.TemNotas);
+        Assert.Equal((40d, 50d, 77d), (terceira.Nx, terceira.Ny, terceira.X));
+        // A primeira folha não muda, e cada folha continua independente.
+        Assert.Equal((500d, 600d, 380d), (primeira.Nx, primeira.Ny, primeira.LarguraNotas));
+        segunda.Desfazer();
+        terceira.Escolhidas.RemoveAt(0);
+        Assert.Equal(2, primeira.Escolhidas.Count);
+        Assert.Single(terceira.Escolhidas);
+        Assert.Empty(segunda.Escolhidas);
     }
 
     [Fact]
-    public void Repetir_sem_observacoes_retira_as_das_outras_folhas_e_mantem_os_carimbos()
+    public void Primeira_com_observacoes_pode_ser_uma_folha_adiante_ainda_sem_posicao()
     {
-        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600)]);
-        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(800, 600)]);
-        var lote = new LoteAprovacao([a, b]);
-        var outra = lote.Folhas[1];
-        outra.TemCarimbo = outra.NotasPosicionadas = true;
-        outra.Escolhidas = [new("Nota do segundo PDF.", "")];
-        lote.RepetirNotas(lote.Folhas[0], _ => 0);
-        Assert.Empty(outra.Escolhidas);
-        Assert.False(outra.TemNotas);
-        Assert.False(outra.FaltaPosicionar);
-        Assert.True(outra.TemCarimbo);
-    }
-
-    [Fact]
-    public void Repetir_espera_a_posicao_do_bloco_e_desfazer_cancela_o_pedido()
-    {
-        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (800, 600)]);
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (800, 600), (800, 600)]);
         var lote = new LoteAprovacao([a]);
-        var origem = lote.Folhas[0];
-        origem.Escolhidas = [new("Ainda sem posição.", "")];
-        origem.RepetirAoPosicionar = true;
-        // Sem posição nesta folha, não há o que repetir nas outras.
-        Assert.Throws<InvalidOperationException>(() => lote.RepetirNotas(origem, _ => 100));
-        Assert.Empty(lote.Folhas[1].Escolhidas);
-        origem.Desfazer(); // Esc ou Desfazer descartam a seleção e o pedido de repetir
-        Assert.False(origem.RepetirAoPosicionar);
+        lote.Folhas[1].Escolhidas = [new("Escolhida e ainda sem posição.", "")];
+        lote.Folhas[2].Escolhidas = [new("Outra nota.", "")];
+        Assert.Same(lote.Folhas[1], lote.PrimeiraComNotas(lote.Folhas[0]));
+        Assert.Same(lote.Folhas[1], lote.PrimeiraComNotas(lote.Folhas[2]));
+        Assert.Null(lote.PrimeiraComNotas(lote.Folhas[1]));
     }
 
     [Fact]
