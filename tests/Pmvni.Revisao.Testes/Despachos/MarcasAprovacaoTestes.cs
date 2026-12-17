@@ -75,6 +75,84 @@ public class MarcasAprovacaoTestes
     }
 
     [Fact]
+    public void Observacoes_de_uma_folha_se_repetem_nas_outras_no_mesmo_lugar_substituindo_as_que_havia()
+    {
+        // Em DIP: A tem 1066,67 × 800 e 800 × 1066,67; B tem 320 × 266,67 (mais estreita que o bloco).
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (600, 800)]);
+        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(240, 200)]);
+        var lote = new LoteAprovacao([a, b]);
+        var origem = lote.Folhas[0];
+        var livre = new ObservacaoPrancha("Nota livre.", "");
+        origem.TemCarimbo = origem.NotasPosicionadas = true;
+        origem.X = 10;
+        origem.Nx = 500;
+        origem.Ny = 600;
+        origem.LarguraNotas = 380;
+        origem.Escolhidas = [ObservacaoPrancha.Predefinidas[1], livre];
+        lote.Folhas[1].TemCarimbo = true;
+        lote.Folhas[1].X = 77;
+        lote.Folhas[2].NotasPosicionadas = true;
+        lote.Folhas[2].Nx = 5;
+        lote.Folhas[2].Escolhidas = [new("Nota antiga do segundo PDF.", "")];
+
+        // A altura do bloco depende só da largura: 150 DIP em 380 de largura, 250 DIP em 320.
+        lote.RepetirNotas(origem, largura => largura == 380 ? 150 : 250);
+
+        foreach (var folha in lote.Folhas)
+        {
+            Assert.Equal([ObservacaoPrancha.Predefinidas[1], livre], folha.Escolhidas);
+            Assert.True(folha.TemNotas);
+            Assert.Equal(380, folha.LarguraNotas);
+        }
+        Assert.Equal((500d, 600d), (origem.Nx, origem.Ny)); // a origem não muda
+        // Folha mais estreita: o bloco encosta na borda direita e fica na mesma altura.
+        Assert.Equal((420d, 600d), (lote.Folhas[1].Nx, lote.Folhas[1].Ny));
+        // Folha menor que o bloco: ele ocupa a largura da folha e sobe só o necessário para caber.
+        Assert.Equal(0, lote.Folhas[2].Nx);
+        Assert.Equal(200 * MarcasAprovacao.DipPorPonto - 250, lote.Folhas[2].Ny, 6);
+        Assert.Equal(240, b.Marcacoes()[0].Bloco!.Value.Width, 6);
+        // O carimbo de cada folha fica como estava.
+        Assert.True(lote.Folhas[1].TemCarimbo);
+        Assert.Equal(77, lote.Folhas[1].X);
+        Assert.False(lote.Folhas[2].TemCarimbo);
+        // Depois de repetidas, cada folha volta a ser independente.
+        lote.Folhas[1].Desfazer();
+        Assert.Equal(2, origem.Escolhidas.Count);
+        Assert.Equal(2, lote.Folhas[2].Escolhidas.Count);
+    }
+
+    [Fact]
+    public void Repetir_sem_observacoes_retira_as_das_outras_folhas_e_mantem_os_carimbos()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600)]);
+        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(800, 600)]);
+        var lote = new LoteAprovacao([a, b]);
+        var outra = lote.Folhas[1];
+        outra.TemCarimbo = outra.NotasPosicionadas = true;
+        outra.Escolhidas = [new("Nota do segundo PDF.", "")];
+        lote.RepetirNotas(lote.Folhas[0], _ => 0);
+        Assert.Empty(outra.Escolhidas);
+        Assert.False(outra.TemNotas);
+        Assert.False(outra.FaltaPosicionar);
+        Assert.True(outra.TemCarimbo);
+    }
+
+    [Fact]
+    public void Repetir_espera_a_posicao_do_bloco_e_desfazer_cancela_o_pedido()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (800, 600)]);
+        var lote = new LoteAprovacao([a]);
+        var origem = lote.Folhas[0];
+        origem.Escolhidas = [new("Ainda sem posição.", "")];
+        origem.RepetirAoPosicionar = true;
+        // Sem posição nesta folha, não há o que repetir nas outras.
+        Assert.Throws<InvalidOperationException>(() => lote.RepetirNotas(origem, _ => 100));
+        Assert.Empty(lote.Folhas[1].Escolhidas);
+        origem.Desfazer(); // Esc ou Desfazer descartam a seleção e o pedido de repetir
+        Assert.False(origem.RepetirAoPosicionar);
+    }
+
+    [Fact]
     public void Arraste_move_a_marca_pelo_deslocamento_do_ponteiro()
     {
         var arraste = new ArrasteMarca();

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.9
+
+- Em **Emitir processo aprovado**, o diálogo **Observações…** ganhou a caixa **Repetir nas outras folhas**. Marcada, ela leva a mesma seleção para as outras folhas de todos os PDFs, no mesmo lugar e na mesma largura, e substitui as observações que elas tiverem. Sem marcar, a escolha continua valendo só para a folha em que foi feita, e cada folha pode ser alterada à parte depois.
+
 ## 7.2.8
 
 - Em Relatórios, o fundo da janela aparece nas margens e entre as folhas. A barra de status ficou mais baixa, sem o espaço extra acima e abaixo dos controles.

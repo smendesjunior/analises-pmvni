@@ -511,7 +511,11 @@ internal sealed class JanelaAprovacao : Window
         if (!aceita) return;
         aviso = null;
         if (carimbo) { Atual.X = px; Atual.Y = py; Atual.TemCarimbo = true; }
-        else { Atual.Nx = px; Atual.Ny = py; Atual.NotasPosicionadas = true; }
+        else
+        {
+            Atual.Nx = px; Atual.Ny = py; Atual.NotasPosicionadas = true;
+            if (Atual.RepetirAoPosicionar) RepetirNotasNasOutras();
+        }
         modo = Colocacao.Nenhuma;
         Atualizar();
     }
@@ -594,6 +598,7 @@ internal sealed class JanelaAprovacao : Window
         orientacao.Text = aviso ?? modo switch
         {
             Colocacao.Selo => "Clique na folha para posicionar o carimbo de aprovação.",
+            Colocacao.Notas when Atual.RepetirAoPosicionar => "Clique na folha para posicionar as observações; elas serão repetidas nas outras folhas. Esc descarta a seleção ainda sem posição.",
             Colocacao.Notas => "Clique na folha para posicionar as observações. Esc descarta a seleção ainda sem posição.",
             _ when EmRevisao => "Prévia dos PDFs. Confira as folhas, volte à edição se precisar ou escolha a pasta para confirmar a emissão.",
             _ when Atual.Marcada => "Arraste as marcas para movê-las ou puxe as laterais para ajustar a largura. Clique nas observações para alterá-las. As marcações ficam guardadas ao mudar de folha.",
@@ -618,9 +623,28 @@ internal sealed class JanelaAprovacao : Window
             var nova = new TextBox { Header = "Criar nova observação", AcceptsReturn = true };
             var referencia = new TextBox { Header = "Referência (opcional)" };
             painel.Children.Add(nova); painel.Children.Add(referencia);
+            // Com mais de uma folha na emissão, a escolha pode ser repetida nas outras. A caixa fica fora da rolagem, sempre à vista, e só
+            // vem marcada quando o pedido já foi feito e o bloco ainda espera a posição nesta folha.
+            var outras = lote.Folhas.Length - 1;
+            var repetir = new CheckBox
+            {
+                Name = NomeDaCaixaRepetir, IsChecked = Atual.RepetirAoPosicionar,
+                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = outras == 1
+                    ? "Repetir na outra folha (substitui as observações dela)"
+                    : $"Repetir nas outras {outras} folhas (substitui as observações delas)" },
+            };
+            var rolagem = new ScrollViewer { Content = painel, MaxHeight = 520, VerticalAlignment = VerticalAlignment.Top };
+            var conteudo = new Grid { RowSpacing = 12 };
+            conteudo.RowDefinitions.Add(new RowDefinition());
+            conteudo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            conteudo.Children.Add(rolagem);
+            Grid.SetRow(repetir, 1);
+            if (outras > 0) conteudo.Children.Add(repetir);
             var dialogo = new ContentDialog { XamlRoot = raiz.XamlRoot, RequestedTheme = raiz.ActualTheme, Title = noLugar ? "Alterar observações" : "Adicionar observações",
-                Content = new ScrollViewer { Content = painel, MaxHeight = 520 }, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar" };
+                Content = conteudo, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar" };
             if (await dialogo.ShowAsync() != ContentDialogResult.Primary) return;
+            var repetirNasOutras = outras > 0 && repetir.IsChecked == true;
+            Atual.RepetirAoPosicionar = false;
             ObservacaoPrancha? criada = null;
             if (!string.IsNullOrWhiteSpace(nova.Text))
             {
@@ -632,6 +656,7 @@ internal sealed class JanelaAprovacao : Window
             if (Atual.Escolhidas.Count == 0)
             {
                 Atual.NotasPosicionadas = false; modo = Colocacao.Nenhuma;
+                if (repetirNasOutras) RepetirNotasNasOutras();
             }
             else if (noLugar)
             {
@@ -640,13 +665,43 @@ internal sealed class JanelaAprovacao : Window
                 notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
                 (Atual.Nx, Atual.Ny) = MarcasAprovacao.Limitar(Atual.Nx, Atual.Ny, folha.Width, folha.Height, largura, notas.DesiredSize.Height);
                 modo = Colocacao.Nenhuma;
+                if (repetirNasOutras) RepetirNotasNasOutras();
             }
             else
             {
+                // Ainda sem posição: o clique que posiciona o bloco nesta folha é que o repete nas outras.
                 Atual.NotasPosicionadas = false; modo = Colocacao.Notas;
+                Atual.RepetirAoPosicionar = repetirNasOutras;
             }
         }
         finally { escolhendoNotas = false; }
+    }
+
+    const string NomeDaCaixaRepetir = "RepetirObservacoes";
+
+    /// <summary>Repete as observações desta folha nas outras (ver <see cref="LoteAprovacao.RepetirNotas"/>) e atualiza a lista de folhas.
+    /// O bloco desta folha precisa estar à vista: a altura dele em cada largura é medida no próprio texto da tela.</summary>
+    void RepetirNotasNasOutras()
+    {
+        lote.RepetirNotas(Atual, largura =>
+        {
+            var antes = notas.Width;
+            notas.Width = largura;
+            notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
+            var altura = notas.DesiredSize.Height;
+            notas.Width = antes;
+            return altura;
+        });
+        for (int i = 0; i < lote.Folhas.Length; i++)
+            if (i != indice) ((ComboBoxItem)seletor.Items[i]).Content = Rotulo(lote.Folhas[i]);
+        var outras = lote.Folhas.Length - 1;
+        aviso = (Atual.TemNotas, outras) switch
+        {
+            (true, 1) => "As observações desta folha foram repetidas na outra folha, no mesmo lugar. Cada folha continua podendo ser alterada à parte.",
+            (true, _) => $"As observações desta folha foram repetidas nas outras {outras} folhas, no mesmo lugar. Cada folha continua podendo ser alterada à parte.",
+            (false, 1) => "As observações foram retiradas desta folha e da outra.",
+            _ => $"As observações foram retiradas desta folha e das outras {outras}.",
+        };
     }
 
     void PreencherNotas()
@@ -867,7 +922,7 @@ internal sealed class JanelaAprovacao : Window
             await Task.Delay(900);
             var dialogo = VisualTreeHelper.GetOpenPopupsForXamlRoot(janela.raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>().FirstOrDefault();
             if (dialogo is null) { relato.Add("ERRO: o clique no bloco não reabriu a escolha."); return; }
-            var caixas = Descendentes(dialogo).OfType<CheckBox>().ToList();
+            var caixas = Descendentes(dialogo).OfType<CheckBox>().Where(c => c.Name != NomeDaCaixaRepetir).ToList();
             var livre = Descendentes(dialogo).OfType<TextBox>().First(t => t.AcceptsReturn);
             livre.Focus(FocusState.Programmatic);
             livre.Text = "Nota livre da captura.";
@@ -968,6 +1023,88 @@ internal sealed class JanelaAprovacao : Window
                     DestinationWidth = 1400,
                 });
         }
+        // Repetir as observações nas outras folhas (três folhas em dois PDFs, uma delas de outro tamanho e outra com nota própria).
+        async Task RoteiroRepetir(JanelaAprovacao janela)
+        {
+            await Task.Delay(800);
+            var folhas = janela.lote.Folhas;
+            var propria = new ObservacaoPrancha("Nota própria da terceira folha.", "");
+            folhas[2].Escolhidas = [propria];
+            folhas[2].NotasPosicionadas = true;
+            async Task<(ContentDialog Dialogo, List<CheckBox> Caixas, CheckBox Repetir, Task Escolha)> Abrir()
+            {
+                var escolha = janela.ExecutarAsync(janela.EscolherNotasAsync);
+                await Task.Delay(900);
+                var dialogo = VisualTreeHelper.GetOpenPopupsForXamlRoot(janela.raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>().Single();
+                var todas = Descendentes(dialogo).OfType<CheckBox>().ToList();
+                var repetir = todas.Single(c => c.Name == NomeDaCaixaRepetir);
+                if (repetir.IsChecked != false) throw new InvalidOperationException("A caixa de repetir não veio desmarcada.");
+                return (dialogo, todas.Where(c => c != repetir).ToList(), repetir, escolha);
+            }
+            static async Task Aplicar(ContentDialog dialogo, Task escolha)
+            {
+                var aplicar = Descendentes(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton");
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(aplicar)).Invoke();
+                await escolha.WaitAsync(TimeSpan.FromSeconds(4));
+                await Task.Delay(300);
+            }
+            var (dialogo, caixas, repetir, escolha) = await Abrir();
+            caixas[1].IsChecked = caixas[2].IsChecked = true;
+            repetir.IsChecked = true;
+            await Task.Delay(300);
+            // A caixa fica fora da rolagem: inteira à vista, abaixo da lista e acima dos botões do diálogo.
+            var limite = repetir.TransformToVisual(dialogo).TransformBounds(new Rect(0, 0, repetir.ActualWidth, repetir.ActualHeight));
+            var rolagem = Descendentes(dialogo).OfType<ScrollViewer>().First(s => s.Content is StackPanel);
+            var baseDaLista = rolagem.TransformToVisual(dialogo).TransformBounds(new Rect(0, 0, rolagem.ActualWidth, rolagem.ActualHeight)).Bottom;
+            var topoDosBotoes = Descendentes(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton").TransformToVisual(dialogo).TransformPoint(new Point(0, 0)).Y;
+            if (repetir.ActualHeight <= 0 || limite.Top < baseDaLista || limite.Bottom > topoDosBotoes)
+                throw new InvalidOperationException($"A caixa de repetir ficou cortada no diálogo: lista até {baseDaLista:0}, caixa {limite.Top:0}–{limite.Bottom:0}, botões em {topoDosBotoes:0}.");
+            relato.Add($"repetir: \"{((TextBlock)repetir.Content).Text}\"");
+            await Gravar(dialogo, "aprovacao-9-repetir.png");
+            await Aplicar(dialogo, escolha);
+            if (janela.modo != Colocacao.Notas || !janela.Atual.RepetirAoPosicionar || folhas[1].Escolhidas.Count != 0 || folhas[2].Escolhidas.Single() != propria)
+                throw new InvalidOperationException("A repetição não esperou a posição do bloco nesta folha.");
+            var f = janela.folha;
+            janela.Posicionar(f.Width - 500, f.Height - 420, true);
+            await Task.Delay(400);
+            var escolhidas = janela.Atual.Escolhidas.ToArray();
+            if (escolhidas.Length != 2 || folhas.Any(x => !x.TemNotas || x.RepetirAoPosicionar || !x.Escolhidas.SequenceEqual(escolhidas)))
+                throw new InvalidOperationException("As observações não foram repetidas em todas as folhas.");
+            // A segunda folha é um A4 em pé: o bloco continua inteiro dentro dela; a terceira tem o tamanho da primeira e fica no mesmo lugar.
+            if (folhas[1].Nx + folhas[1].LarguraNotas > folhas[1].Largura * DipPorPonto + .01 || folhas[1].Nx >= folhas[0].Nx ||
+                folhas[2].Nx != folhas[0].Nx || folhas[2].Ny != folhas[0].Ny)
+                throw new InvalidOperationException("A posição repetida não foi ajustada à folha.");
+            var rotulos = janela.seletor.Items.Cast<ComboBoxItem>().Select(i => (string)i.Content).ToArray();
+            if (rotulos.Any(r => !r.Contains("Observações", StringComparison.Ordinal)) || janela.aviso?.Contains("repetidas nas outras 2 folhas") != true)
+                throw new InvalidOperationException("A lista de folhas ou o aviso não mostram a repetição.");
+            relato.Add($"repetidas: {escolhidas.Length} observações em {folhas.Length} folhas; bloco em ({folhas[0].Nx:0},{folhas[0].Ny:0}), ({folhas[1].Nx:0},{folhas[1].Ny:0}) e ({folhas[2].Nx:0},{folhas[2].Ny:0}) DIP");
+            // Sem marcar a caixa, a escolha continua valendo só para a folha em que foi feita.
+            (dialogo, caixas, repetir, escolha) = await Abrir();
+            caixas[2].IsChecked = false;
+            await Aplicar(dialogo, escolha);
+            if (janela.Atual.Escolhidas.Count != 1 || folhas[1].Escolhidas.Count != 2 || folhas[2].Escolhidas.Count != 2)
+                throw new InvalidOperationException("A escolha individual alterou as outras folhas.");
+            janela.proxima.IsEnabled = true;
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(janela.proxima)).Invoke();
+            await Task.Delay(200);
+            for (int i = 0; i < 100 && janela.carregando; i++) await Task.Delay(100);
+            await Task.Delay(400);
+            if (janela.indice != 1 || janela.notas.Visibility != Visibility.Visible || janela.modo != Colocacao.Nenhuma)
+                throw new InvalidOperationException("A segunda folha não mostra as observações repetidas.");
+            await Gravar(janela.raiz, "aprovacao-10-repetida.png");
+            relato.Add("Repetição nas outras folhas ao posicionar, substituindo a nota própria; escolha individual preservada.");
+        }
+        var repetida = PranchaDaCaptura(duasFolhas: true);
+        await SelecionarAsync(new LoteAprovacao([
+            new("PRANCHA REPETIDA.pdf", repetida, "00044/2026", CarimboAprovado.DimensoesVisiveis(repetida)),
+            new("OUTRA REPETIDA.pdf", outra, "00045/2026", CarimboAprovado.DimensoesVisiveis(outra))]), tema, analista.Info.Titular,
+            (a, marcas) => CarimboAprovado.DesenharLote(a.Original, marcas, a.Peticao, analista,
+                DateTimeOffset.Now, mostrarCertificado: true, matricula: "123456"), async janela =>
+        {
+            try { await RoteiroRepetir(janela); }
+            catch (Exception e) { relato.Add("ERRO no roteiro de repetir: " + e); }
+            finally { janela.fim.TrySetResult(null); }
+        });
         await File.WriteAllLinesAsync(Path.Combine(pasta, "aprovacao.txt"), relato);
         if (relato.Any(linha => linha.StartsWith("ERRO", StringComparison.Ordinal)))
             throw new InvalidOperationException(string.Join(Environment.NewLine, relato));

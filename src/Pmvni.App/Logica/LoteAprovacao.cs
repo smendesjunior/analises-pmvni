@@ -11,6 +11,8 @@ internal sealed class FolhaAprovacao(PranchaAprovacao arquivo, int pagina, doubl
     internal double Altura { get; } = altura;
 
     internal bool TemCarimbo, NotasPosicionadas;
+    // Pedido na escolha das observações enquanto o bloco ainda não tem posição: o clique que o posiciona repete-o nas outras folhas.
+    internal bool RepetirAoPosicionar;
     internal double X, Y, Nx, Ny;
     internal double LarguraSelo = CarimboAprovado.LarguraPt * MarcasAprovacao.DipPorPonto;
     internal double LarguraNotas = MarcasAprovacao.LarguraNotasDip;
@@ -21,6 +23,7 @@ internal sealed class FolhaAprovacao(PranchaAprovacao arquivo, int pagina, doubl
 
     internal void Desfazer()
     {
+        RepetirAoPosicionar = false;
         if (Escolhidas.Count == 0) TemCarimbo = false;
         else
         {
@@ -81,6 +84,28 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
 {
     internal IReadOnlyList<PranchaAprovacao> Arquivos { get; } = arquivos;
     internal FolhaAprovacao[] Folhas { get; } = arquivos.SelectMany(a => a.Folhas).ToArray();
+
+    /// <summary>Repete nas outras folhas de todos os PDFs as observações de <paramref name="origem"/>, substituindo as que elas tiverem: a
+    /// mesma escolha, a mesma largura e a mesma posição, ajustada só o necessário para o bloco caber em folhas de outro tamanho. Sem
+    /// observações na origem, as outras folhas também ficam sem. O carimbo de cada folha não muda, e depois cada folha segue independente.
+    /// <paramref name="altura"/> dá a altura do bloco (DIP) na largura em que ele é mostrado.</summary>
+    internal void RepetirNotas(FolhaAprovacao origem, Func<double, double> altura)
+    {
+        if (origem.FaltaPosicionar) throw new InvalidOperationException("Posicione as observações desta folha antes de repeti-las.");
+        origem.RepetirAoPosicionar = false;
+        foreach (var folha in Folhas)
+        {
+            if (ReferenceEquals(folha, origem)) continue;
+            folha.RepetirAoPosicionar = false;
+            folha.Escolhidas = [.. origem.Escolhidas];
+            folha.NotasPosicionadas = origem.TemNotas;
+            if (!origem.TemNotas) continue;
+            folha.LarguraNotas = origem.LarguraNotas;
+            double larguraFolha = folha.Largura * MarcasAprovacao.DipPorPonto, alturaFolha = folha.Altura * MarcasAprovacao.DipPorPonto;
+            var largura = Math.Min(origem.LarguraNotas, larguraFolha);
+            (folha.Nx, folha.Ny) = MarcasAprovacao.Limitar(origem.Nx, origem.Ny, larguraFolha, alturaFolha, largura, altura(largura));
+        }
+    }
 
     // Como antes, um PDF pode ter folhas sem marcas ou só com notas. O resumo as identifica antes da emissão.
     internal (FolhaAprovacao Folha, string Motivo)? Pendencia()
