@@ -48,6 +48,66 @@ public class PastasTestes
     }
 
     [Fact]
+    public void busca_complementar_separa_historico_e_pacotes_das_pecas_vigentes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pastas-pecas-vigentes");
+        var processo = Processos.DaPasta(pasta);
+        string[] vigentes = ["RELATÓRIO DE SONDAGEM.pdf", "DOCUMENTOS/Relatório ambiental.pdf",
+            "DOCUMENTOS/ART-RRT/assinada.pdf", "PROJETO/PROJETO-01.pdf"];
+        string[] historico = ["DESPACHO_10.pdf", "PARECER_TECNICO_01.pdf", "RELATORIO_12.pdf", "RELATÓRIO-10.pdf",
+            "relatorio.rpmvni", "antigo.pmvrel", "DESPACHO_02_2099-01-01/copia.pdf",
+            "RELATORIO 03 - 2099-03-10 - CONFERENCIA/imagem.png", "RELATÓRIO_1_2099-04-03/figura.jpg",
+            "DESPACHO 03 - 2099-05-02/anexo.pdf", "DOCUMENTOS/.pmvni-ai/controle.json"];
+        foreach (var nome in vigentes.Concat(historico))
+        {
+            var caminho = Path.Combine(pasta, nome);
+            Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
+            File.WriteAllText(caminho, "amostra");
+        }
+        var pecas = Processos.PecasParaAnalise(processo, new HashSet<string> { "bci" }, default);
+        Assert.Equal(vigentes.Order(), pecas.Select(a => a.Relativo.Replace('\\','/')).Order());
+        File.SetLastWriteTimeUtc(Path.Combine(pasta, vigentes[0]), new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        Assert.NotEqual(Path.Combine(pasta, vigentes[0]), Processos.UltimoEmitido(pasta, default));
+    }
+
+    [Fact]
+    public void reanalise_ordena_pela_data_da_etapa_mesmo_com_sublinhado_e_rejeita_minutas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pastas-ultimo-emitido");
+        string Criar(string nome, int dia)
+        {
+            var caminho = Path.GetFullPath(Path.Combine(pasta, nome));
+            Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
+            File.WriteAllText(caminho, "documento de ensaio");
+            File.SetLastWriteTimeUtc(caminho, new DateTime(2098, 1, dia, 12, 0, 0, DateTimeKind.Utc));
+            return caminho;
+        }
+        Criar("DESPACHO 01 - 2099-01-10/DESPACHO 01.pdf", 30);
+        Criar("DESPACHO_02_2099-01-11/DESPACHO_02.docx", 20);
+        var ultimo = Criar("DESPACHO_02_2099-01-11/DESPACHO_02.pdf", 10);
+        Criar("DESPACHO 03 - 2099-01-12/DESPACHO_MINUTA.pdf", 28);
+        Assert.Equal(ultimo, Processos.UltimoEmitido(pasta, default));
+        Assert.Throws<OperationCanceledException>(() => Processos.UltimoEmitido(Path.Combine(pasta, "ausente"), new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void leitura_das_pecas_nao_atravessa_uma_juncao_entre_subpastas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pecas-juncao");
+        var raiz = Directory.CreateDirectory(Path.Combine(pasta, "processo")).FullName;
+        var projeto = Directory.CreateDirectory(Path.Combine(raiz, "PROJETO")).FullName;
+        var alvo = Directory.CreateDirectory(Path.Combine(pasta, "outro-processo")).FullName;
+        File.WriteAllText(Path.Combine(alvo, "outro.pdf"), "externo");
+        File.WriteAllText(Path.Combine(projeto, "folha.pdf"), "fictício");
+        CriarJuncao(Path.Combine(projeto, "atalho"), alvo);
+        var processo = Processos.DaPasta(raiz);
+        var detalhe = Processos.Detalhar(processo, default);
+        Assert.EndsWith("folha.pdf", Assert.Single(detalhe.Projeto).Relativo);
+        var pecas = Processos.PecasParaAnalise(processo, new HashSet<string> { "bci" }, default);
+        Assert.EndsWith("folha.pdf", Assert.Single(pecas).Relativo);
+    }
+
+    [Fact]
     public void processos_mais_recentes_primeiro()
     {
         var r = Processos.Listar(Raiz, CancellationToken.None);

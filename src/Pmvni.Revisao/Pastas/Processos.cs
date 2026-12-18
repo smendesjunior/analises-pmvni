@@ -60,6 +60,11 @@ public static class Processos
         catch (Exception e) when (Ilegivel(e)) { return true; }
     }
 
+    // Os atributos de uma entrada enumerada já vieram do diretório. Só um ponto
+    // de reanálise exige consultar o destino do link ou distinguir o OneDrive.
+    static bool EhLink(FileSystemInfo entrada) =>
+        (entrada.Attributes & FileAttributes.ReparsePoint) != 0 && entrada.LinkTarget is not null;
+
     public static Leitura<Processo> Listar(string raiz, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -70,23 +75,26 @@ public static class Processos
         var achados = new List<(int AnoPasta, Processo P)>();
         try
         {
-            foreach (var pastaAno in Directory.EnumerateDirectories(raiz))
+            foreach (var ano in new DirectoryInfo(raiz).EnumerateDirectories())
             {
                 ct.ThrowIfCancellationRequested();
-                var nomeAno = Path.GetFileName(pastaAno);
-                if (!PastaAno.IsMatch(nomeAno) || EhLink(pastaAno)
+                var nomeAno = ano.Name;
+                if (!PastaAno.IsMatch(nomeAno)
                     || !int.TryParse(nomeAno, NumberStyles.None, CultureInfo.InvariantCulture, out var anoPasta)) continue;
+                var pastaAno = Path.Combine(raiz, nomeAno);
                 try
                 {
-                    foreach (var pasta in Directory.EnumerateDirectories(pastaAno))
+                    if (EhLink(ano)) continue;
+                    foreach (var dir in ano.EnumerateDirectories())
                     {
                         ct.ThrowIfCancellationRequested();
+                        var pasta = Path.Combine(pastaAno, dir.Name);
                         // 2026-11-28 (auditoria LIB-16): uma pasta que não dá para ler (o PMVNI-ID preso, um link quebrado) só sai ela da
                         // lista, com aviso; antes derrubava o resto do ano.
                         try
                         {
-                            if (EhLink(pasta)) continue;
-                            achados.Add((anoPasta, Interpretar(pasta)));
+                            if (EhLink(dir)) continue;
+                            achados.Add((anoPasta, InterpretarNome(pasta, dir.Name, nomeAno)));
                         }
                         catch (Exception e) when (Ilegivel(e))
                         {
@@ -344,6 +352,11 @@ public static class Processos
         return TipoDespacho.NaoIdentificado;
     }
 
+    // Os documentos de trabalho (sondagem, laudo ambiental etc.) podem trazer "relatório"
+    // no nome. Só reserve para o histórico os padrões de saída do Editor.
+    static bool DocumentoEmitido(string nome) =>
+        Regex.IsMatch(nome, @"^(?:despacho|parecer[ -]+tecnico)\b|^relatorio(?:$|[ -]+(?:de[ -]+analise|pmvni|[0-9]+)\b)");
+
     // Mesmas cinco categorias do registro ANEXOS.JSON e da seleção do kit.
     public static IReadOnlyList<ArquivoEncontrado> PecasParaAnalise(Processo processo, IReadOnlySet<string> atendidas, CancellationToken ct)
     {
@@ -357,9 +370,9 @@ public static class Processos
         return ArquivosAte3Niveis(processo, "", avisos, ct,
             sub =>
             {
-                var nome = Normalizar(Path.GetFileName(sub));
-                if (nome.StartsWith('.') || nome.StartsWith("despacho ", StringComparison.Ordinal) || Etapas.PastaDeRelatorio(nome) ||
-                    nome is "historico" or "backup" or "temp" or "temporarios" or "__pycache__" or "saida ia" or "relatorios" or "despachos" or "relatorios de analise")
+                var nome = Normalizar(Path.GetFileName(sub)).Replace('_', ' ').Trim();
+                if (nome.StartsWith('.') || DocumentoEmitido(nome) ||
+                    nome is "historico" or "backup" or "temp" or "temporarios" or "pycache" or "saida ia" or "relatorios" or "despachos" or "relatorios de analise")
                     return false;
                 var categoria = CategoriaDaPasta(Path.GetRelativePath(processo.Pasta, sub));
                 return categoria is null || !atendidas.Contains(categoria);
@@ -367,8 +380,9 @@ public static class Processos
             arquivo =>
             {
                 var relativo = Path.GetRelativePath(processo.Pasta, arquivo);
-                var nome = Normalizar(Path.GetFileName(arquivo));
-                return !nome.StartsWith('.') && !Regex.IsMatch(nome, @"^(relatorio( de analise| pmvni|\.pdf$|[_-]\d)|despacho|parecer tecnico)\b")
+                var nome = Path.GetFileName(arquivo);
+                return !nome.StartsWith('.') && Path.GetExtension(nome).ToLowerInvariant() is not (".rpmvni" or ".pmvrel")
+                    && !DocumentoEmitido(Normalizar(Path.GetFileNameWithoutExtension(nome)).Replace('_', ' ').Trim())
                     && !atendidas.Contains(CategoriaDoArquivo(relativo));
             }, int.MaxValue);
     }
@@ -377,25 +391,27 @@ public static class Processos
     /// Segue os critérios de ultimo_emitido do kit e só examina a raiz e as pastas de documentos emitidos.</summary>
     public static string? UltimoEmitido(string raiz, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var candidatos = new List<(DateOnly Data, bool Despacho, bool Pdf, DateTime Alterado, string Caminho)>();
         var pastas = Directory.EnumerateDirectories(raiz, "DESPACH*").Concat(Directory.EnumerateDirectories(raiz, "RELAT*"))
             .Where(p => Regex.IsMatch(Normalizar(Path.GetFileName(p)), @"^(despachos?|relatorios?)(\b|_)") && !EhLink(p));
         foreach (var pasta in pastas.Prepend(raiz))
         {
             ct.ThrowIfCancellationRequested();
-            var dataPasta = Regex.Match(Path.GetFileName(pasta), @"\b20\d{2}-\d{2}-\d{2}\b").Value;
+            var dataPasta = Regex.Match(Path.GetFileName(pasta).Replace('_', ' '), @"\b20[0-9]{2}-[0-9]{2}-[0-9]{2}\b").Value;
             var arquivos = pasta == raiz
                 ? new[] { "DESPACH*", "RELAT*", "PARECER*" }.SelectMany(prefixo => Directory.EnumerateFiles(pasta, prefixo))
                 : Directory.EnumerateFiles(pasta);
             foreach (var p in arquivos)
             {
+                ct.ThrowIfCancellationRequested();
                 var ext = Path.GetExtension(p).ToLowerInvariant();
                 if (ext is not (".pdf" or ".docx")) continue;
                 var stem = Normalizar(Path.GetFileNameWithoutExtension(p));
                 var nome = stem.Replace('_', ' ');
                 if (nome.StartsWith('.') || nome.StartsWith('~') || Regex.IsMatch(nome, @"\b(minuta|rascunho|modelo)\b")) continue;
-                if (!Regex.IsMatch(nome, @"^(despacho|relatorio|parecer tecnico)\b")
-                    && (pasta == raiz || stem != Normalizar(Path.GetFileName(raiz)))) continue;
+                if (!DocumentoEmitido(nome) && (pasta == raiz ||
+                    !Regex.IsMatch(nome, @"^relatorio\b") && stem != Normalizar(Path.GetFileName(raiz)))) continue;
                 if (EhLink(p)) continue;
                 var alterado = File.GetLastWriteTimeUtc(p);
                 if (!DateOnly.TryParseExact(dataPasta, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data))
@@ -458,37 +474,42 @@ public static class Processos
         var lista = new List<ArquivoEncontrado>();
         var pasta = Path.Combine(p.Pasta, nome);
         if (!Directory.Exists(pasta) || EhLink(pasta)) return lista;
-        Varrer(pasta, 1);
-        return lista.OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToList();
-
-        void Varrer(string dir, int nivel)
+        // A enumeração já entrega atributos, data e tamanho. Evite consultar a rede
+        // outra vez para cada arquivo e não mantenha as subpastas abertas ao descer.
+        var fila = new Stack<(string Dir, int Nivel)>();
+        fila.Push((pasta, 1));
+        while (fila.TryPop(out var atual))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                foreach (var f in Directory.EnumerateFiles(dir))
+                foreach (var entrada in new DirectoryInfo(atual.Dir).EnumerateFileSystemInfos())
                 {
                     ct.ThrowIfCancellationRequested();
                     try
                     {
-                        if (incluir?.Invoke(f) == false || EhLink(f)) continue;
-                        var info = new FileInfo(f);
-                        lista.Add(new ArquivoEncontrado(f, Path.GetRelativePath(p.Pasta, f), info.Length, info.LastWriteTimeUtc));
+                        if (EhLink(entrada)) continue;
+                        var caminho = entrada.FullName;
+                        if (entrada is DirectoryInfo)
+                        {
+                            if (atual.Nivel < profundidade && entrar?.Invoke(caminho) != false)
+                                fila.Push((caminho, atual.Nivel + 1));
+                        }
+                        else if (entrada is FileInfo f && incluir?.Invoke(caminho) != false)
+                            lista.Add(new ArquivoEncontrado(caminho, Path.GetRelativePath(p.Pasta, caminho), f.Length, f.LastWriteTimeUtc));
                     }
                     catch (Exception e) when (Ilegivel(e))
                     {
-                        avisos.Add($"O arquivo {f} não pôde ser lido: {e.Message}");
+                        avisos.Add($"Não foi possível ler {entrada.FullName}: {e.Message}");
                     }
                 }
-                if (nivel < profundidade)
-                    foreach (var sub in Directory.EnumerateDirectories(dir))
-                        if (entrar?.Invoke(sub) != false && !EhLink(sub)) Varrer(sub, nivel + 1);
             }
             catch (Exception e) when (Ilegivel(e))
             {
-                avisos.Add($"A pasta {dir} não pôde ser lida: {e.Message}");
+                avisos.Add($"A pasta {atual.Dir} não pôde ser lida: {e.Message}");
             }
         }
+        return lista.OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Caminho (sem sobrescrever) do pacote de uma importação: número/ano da pasta, senão o da capa. Regra do kit (correção
