@@ -31,19 +31,24 @@ public static class Importador
         ArgumentNullException.ThrowIfNull(m);
         ArgumentNullException.ThrowIfNull(u);
 
+        var shaRecebido = Sha(dadosJson);
+        if (dadosJson.LongLength > limites.PorEntrada)
+            throw new ImportacaoRecusadaException([$"original/recebido.json passa do limite de {limites.PorEntrada} bytes por entrada."]) { Sha256 = shaRecebido };
+        if (Pacote.MotivoDoTotal(dadosJson.LongLength, limites) is { } excesso)
+            throw new ImportacaoRecusadaException([excesso]) { Sha256 = shaRecebido };
         JsonObject dados;
         try { dados = JsonFiel.Ler(dadosJson); }
-        catch (JsonException e) { throw new ImportacaoRecusadaException(new[] { "O arquivo não é um dados.json válido: " + e.Message }) { Sha256 = Sha(dadosJson) }; }
+        catch (JsonException e) { throw new ImportacaoRecusadaException(new[] { "O arquivo não é um dados.json válido: " + e.Message }) { Sha256 = shaRecebido }; }
 
         if (dados["itens"] is not JsonArray itens || itens.Any(item => item is not JsonObject))
-            throw new ImportacaoRecusadaException(["O relatório precisa de uma lista de itens em formato de objetos."]) { Sha256 = Sha(dadosJson) };
+            throw new ImportacaoRecusadaException(["O relatório precisa de uma lista de itens em formato de objetos."]) { Sha256 = shaRecebido };
         CorrigirTroca(dados);
 
-        ResultadoRender render;
-        try { render = RelatorioRenderer.Renderizar(dadosJson, caminhoDados, new OpcoesRender(false, !entrega, UsarProfissionalLocal: false), m); }
-        catch (MoldeErro e) when (entrega) { render = new ResultadoRender("", ["Confira os campos da seção recebida: " + e.Message], []); }
-        catch (MoldeErro e) { throw new ImportacaoRecusadaException(new[] { "Os dados não têm a estrutura do relatório: " + e.Message }) { Sha256 = Sha(dadosJson) }; }
-        if (!entrega && !render.Ok) throw new ImportacaoRecusadaException(render.Erros) { Sha256 = Sha(dadosJson) };
+        IReadOnlyList<string> erros;
+        try { erros = RelatorioRenderer.ConferirImportacao(dadosJson, caminhoDados, new OpcoesRender(false, !entrega, UsarProfissionalLocal: false), m, limites.PorEntrada); }
+        catch (MoldeErro e) when (entrega) { erros = ["Confira os campos da seção recebida: " + e.Message]; }
+        catch (MoldeErro e) { throw new ImportacaoRecusadaException(new[] { "Os dados não têm a estrutura do relatório: " + e.Message }) { Sha256 = shaRecebido }; }
+        if (!entrega && erros.Count != 0) throw new ImportacaoRecusadaException(erros) { Sha256 = shaRecebido };
 
         var agora = u.Relogio();
         var origem = dados["itens"]!.AsArray();
@@ -62,8 +67,7 @@ public static class Importador
             else projeto.Documento[chave] = valor?.DeepClone();
         }
 
-        var shaRecebido = Sha(dadosJson);
-        var assets = CopiarImagens(projeto.Documento, Path.GetDirectoryName(Path.GetFullPath(caminhoDados))!, shaRecebido, limites.PorEntrada);
+        var assets = CopiarImagens(projeto.Documento, Path.GetDirectoryName(Path.GetFullPath(caminhoDados))!, shaRecebido, limites, dadosJson.LongLength);
 
         var historico = new[]
         {
@@ -73,7 +77,7 @@ public static class Importador
         var avisos = new List<AvisoDoManifesto>();
         if (entrega)
         {
-            foreach (var erro in render.Erros.Concat(IdsDeOrigemRepetidos(projeto)).Distinct())
+            foreach (var erro in erros.Concat(IdsDeOrigemRepetidos(projeto)).Distinct())
                 avisos.Add(new(erro, ObsAConferir.Acrescentar(projeto, null, erro)));
         }
         var bytesProjeto = ProjetoJson.Escrever(projeto);
@@ -153,8 +157,9 @@ public static class Importador
     }
 
     /// <summary>Copia a imagem da localização e as das figuras para <c>assets/&lt;sha256&gt;.&lt;ext&gt;</c> e reescreve o caminho no documento.</summary>
-    private static Dictionary<string, byte[]> CopiarImagens(JsonObject documento, string pastaDados, string shaRecebido, long limite)
+    private static Dictionary<string, byte[]> CopiarImagens(JsonObject documento, string pastaDados, string shaRecebido, LimitesPacote limites, long total)
     {
+        var limite = limites.PorEntrada;
         var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var jaCopiadas = new Dictionary<string, string>(StringComparer.Ordinal);
         var erros = new List<string>();
@@ -181,7 +186,17 @@ public static class Importador
                         erros.Add("Imagem maior que o limite de " + tamanho + ": " + rel + ".");
                         return;
                     }
-                    bytes = new byte[imagem.Length];
+                    if (Pacote.MotivoDoTotal(total + imagem.Length, limites) is { } excesso)
+                    {
+                        // Dois caminhos diferentes podem apontar para o mesmo conteúdo. Confirme
+                        // por fluxo antes de reservar memória para uma cópia que já não caberia.
+                        var prefixo = "assets/" + Convert.ToHexStringLower(SHA256.HashData(imagem)) + ".";
+                        var repetida = assets.Keys.FirstOrDefault(k => k.StartsWith(prefixo, StringComparison.Ordinal));
+                        if (repetida is null) throw new ImportacaoRecusadaException([excesso]) { Sha256 = shaRecebido };
+                        obj["imagem"] = jaCopiadas[rel] = repetida;
+                        return;
+                    }
+                    bytes = GC.AllocateUninitializedArray<byte>(checked((int)imagem.Length));
                     imagem.ReadExactly(bytes);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -196,7 +211,7 @@ public static class Importador
                     return;
                 }
                 destino = "assets/" + Sha(bytes) + "." + ext;
-                assets[destino] = bytes;
+                if (assets.TryAdd(destino, bytes)) total += bytes.LongLength;
                 jaCopiadas[rel] = destino;
             }
             obj["imagem"] = destino;

@@ -61,6 +61,12 @@ public static class RelatorioRenderer
     public static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m) =>
         Renderizar(bytesDados, caminhoDados, op, m, previaComAvisos: false);
 
+    /// <summary>Confere os campos, o molde e as marcações. O importador copia as imagens depois,
+    /// com os limites do pacote. O HTML intermediário não precisa incorporar cópias em base64.</summary>
+    public static IReadOnlyList<string> ConferirImportacao(byte[] bytesDados, string caminhoDados, OpcoesRender op,
+        ModeloCarregado m, long limitePorImagem) =>
+        Renderizar(bytesDados, caminhoDados, op, m, previaComAvisos: false, limiteNaImportacao: limitePorImagem).Erros;
+
     public static ResultadoRender PreviaParaRevisao(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m)
     {
         try { return Renderizar(bytesDados, caminhoDados, op with { Rascunho = true, ImagensSoNaPasta = true }, m, previaComAvisos: true); }
@@ -82,7 +88,8 @@ public static class RelatorioRenderer
         }
     }
 
-    static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m, bool previaComAvisos)
+    static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m, bool previaComAvisos,
+        long? limiteNaImportacao = null)
     {
         ArgumentNullException.ThrowIfNull(bytesDados);
         var arquivo = Path.GetFullPath(caminhoDados);
@@ -99,6 +106,7 @@ public static class RelatorioRenderer
             };
 
         var estrito = op.ImagensSoNaPasta;
+        var conferir = limiteNaImportacao.HasValue;
         var erros = Conferencia.Conferir(d, rel => CaminhoImagem.Resolver(baseDir, rel, estrito) is { } c && CaminhoImagem.ImagemAceita(rel, c), op.Rascunho || op.Instrucoes);
         if (!previaComAvisos && erros.Count > 0) return new ResultadoRender("", erros, Array.Empty<RefElemento>());
         AplicarCamposOcultos(d);
@@ -122,11 +130,11 @@ public static class RelatorioRenderer
             var l = Localizacao.Agrupar(Dados.Dict(loc));
             if (!l.ContainsKey("origem_grafica") && PythonTexto.Verdadeiro(Dados.Obter(loc, "grafica_brilliant")))
                 l["origem_grafica"] = "legado";
-            var imagem = LerImagem(baseDir, Dados.Exigir(loc, "imagem"), estrito);
-            l["imagem_uri"] = DataUriImagem(imagem);
+            var imagem = conferir ? null : LerImagem(baseDir, Dados.Exigir(loc, "imagem"), estrito);
+            l["imagem_uri"] = imagem is null ? new Seguro("data:,") : DataUriImagem(imagem);
             // Os pacotes antigos deste recorte já traziam a legenda no PNG e também nos dados.
             // Só reconhecer o conteúdo conferido: outros mapas vetoriais requerem a legenda do JSON.
-            if (!l.ContainsKey("legenda_na_imagem") && Equals(Dados.Obter(l, "origem_grafica"), "terra_vetorial"))
+            if (imagem is not null && !l.ContainsKey("legenda_na_imagem") && Equals(Dados.Obter(l, "origem_grafica"), "terra_vetorial"))
                 l["legenda_na_imagem"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(imagem))
                     == "E200F404DD28CC2A271B722D91BB3A810DE69BE2348BDD969C8D91AE6A882FCB";
             ctx["localizacao"] = l;
@@ -143,10 +151,19 @@ public static class RelatorioRenderer
             if (Dados.Obter(f, "marcacoes") is { } marcacoes && Figuras.SvgFigura.DoDados(marcacoes) is { Count: > 0 } marcas)
             {
                 temMarcacoesEditaveis = true;
-                try { nova["imagem_uri"] = new Seguro(Figuras.SvgFigura.DataUri(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito), marcas)); }
+                try
+                {
+                    var imagem = LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito, limiteNaImportacao);
+                    if (conferir)
+                    {
+                        Figuras.SvgFigura.Preparar(imagem, marcas);
+                        nova["imagem_uri"] = new Seguro("data:,");
+                    }
+                    else nova["imagem_uri"] = new Seguro(Figuras.SvgFigura.DataUri(imagem, marcas));
+                }
                 catch (InvalidOperationException e) { throw new MoldeErro(e.Message); }
             }
-            else nova["imagem_uri"] = DataUriImagem(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito));
+            else nova["imagem_uri"] = conferir ? new Seguro("data:,") : DataUriImagem(LerImagem(baseDir, Dados.Exigir(f, "imagem"), estrito));
             return (object?)nova;
         }).ToList();
 
@@ -181,6 +198,7 @@ public static class RelatorioRenderer
                 """, StringComparison.Ordinal);
         if (textos is not null) fonte = TextosDoModelo.Instrumentar(fonte);
         var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : FiltrosDeAnalise, textos);
+        if (conferir) return new ResultadoRender("", erros, []);
         if (temMarcacoesEditaveis)
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);
@@ -296,13 +314,16 @@ public static class RelatorioRenderer
     private static Seguro DataUriImagem(byte[] imagem) =>
         new("data:" + CaminhoImagem.MimePelaAssinatura(imagem) + ";base64," + Convert.ToBase64String(imagem));
 
-    private static byte[] LerImagem(string baseDir, object? imagem, bool estrito)
+    private static byte[] LerImagem(string baseDir, object? imagem, bool estrito, long? limite = null)
     {
         var rel = imagem as string ?? throw new MoldeErro("unsupported operand type(s) for /: 'PosixPath' and '" + PythonTexto.NomeTipo(imagem) + "'");
         // A conferência já recusou um caminho inaceitável; esta é a segunda barreira (nunca lê fora do permitido).
         var caminho = CaminhoImagem.Resolver(baseDir, rel, estrito) ?? throw new MoldeErro("caminho de imagem recusado: " + rel);
         if (!CaminhoImagem.ExtensaoPermitida(rel)) throw new MoldeErro("imagem em formato não aceito: " + rel);
-        var bytes = File.ReadAllBytes(caminho);
+        using var origem = File.OpenRead(caminho);
+        if (origem.Length > (limite ?? Array.MaxLength)) throw new MoldeErro("Imagem maior que o limite do relatório: " + rel);
+        var bytes = GC.AllocateUninitializedArray<byte>(checked((int)origem.Length));
+        origem.ReadExactly(bytes);
         if (CaminhoImagem.ExtensaoPelaAssinatura(bytes) is null) throw new MoldeErro("imagem em formato não aceito: " + rel);
         return bytes;
     }

@@ -283,6 +283,33 @@ public class AutosaveTestes
     }
 
     [Fact]
+    public void recuperacao_de_imagens_respeita_o_total_e_nao_publica_um_lote_parcial()
+    {
+        using var pasta = Ambiente.PastaDeTeste("recuperacao-lote");
+        var (s, c) = Sessao();
+        var origem = new ImagensDaSessao(pasta, Path.Combine(pasta, "edicao"), c.Assets);
+        var bytes = File.ReadAllBytes(Ambiente.Corpus("img/mapa.png"));
+        var uma = origem.Adicionar(bytes);
+        var outra = origem.Adicionar([.. bytes, 1]);
+        s.Aplicar(new IncluirFigura("f1", uma, "ARQ", "Primeira", "Folha"));
+        s.Aplicar(new IncluirFigura("f2", outra, "ARQ", "Segunda", "Folha"));
+        var trabalho = Path.Combine(pasta, "leitura");
+        var total = c.Assets.Values.Sum(b => b.LongLength) + bytes.LongLength * 2;
+        var pequena = new ImagensDaSessao(pasta, trabalho, c.Assets, new LimitesPacote(Total: total));
+        Assert.Throws<InvalidOperationException>(() => pequena.Recuperar(s.Projeto));
+        Assert.Empty(pequena.Novas);
+        Assert.False(Directory.Exists(trabalho));
+
+        var completa = new ImagensDaSessao(pasta, trabalho, c.Assets, new LimitesPacote(Total: total + 1));
+        var bloqueio = Directory.CreateDirectory(Path.Combine(trabalho, outra));
+        Assert.Throws<InvalidOperationException>(() => completa.Recuperar(s.Projeto));
+        Assert.Empty(completa.Novas);
+        bloqueio.Delete();
+        completa.Recuperar(s.Projeto);
+        Assert.Equal(2, completa.Novas.Count);
+    }
+
+    [Fact]
     public void limpeza_de_recortes_respeita_diarios_vivos_e_orfaos_ainda_recuperaveis()
     {
         using var pasta = Ambiente.PastaDeTeste("autosave-recortes");

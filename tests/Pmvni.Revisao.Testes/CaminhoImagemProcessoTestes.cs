@@ -6,7 +6,7 @@ namespace Pmvni.Revisao.Testes;
 
 /// <summary>O <c>..</c> de um dados.json do kit só vale dentro da pasta do processo (o ancestral com <c>.pmvni-ai</c>; sem ele, a pasta pai
 /// da pasta do dados.json); junções e links são resolvidos antes da comparação. No disco de verdade, em <c>tests/saida</c>.</summary>
-public class CaminhoImagemProcessoTestes
+public class CaminhoImagemProcessoTestes(Xunit.Abstractions.ITestOutputHelper saida)
 {
     private static readonly ModeloCarregado Modelo = ModeloOficial.Carregar();
 
@@ -162,8 +162,41 @@ public class CaminhoImagemProcessoTestes
         json["localizacao"]!["imagem"] = "img/enorme.png";
         var caminho = Path.Combine(dados, "dados.json");
         File.WriteAllBytes(caminho, JsonFiel.Escrever(json));
+        var antes = GC.GetAllocatedBytesForCurrentThread();
         var ex = Assert.Throws<ImportacaoRecusadaException>(() => Importador.Importar(File.ReadAllBytes(caminho), caminho, Modelo, Ambiente.Contexto()));
+        var alocados = GC.GetAllocatedBytesForCurrentThread() - antes;
+        saida.WriteLine($"Imagem recusada, {alocados} bytes alocados");
         Assert.Contains(ex.Erros, e => e == "Imagem maior que o limite de 50 MB: img/enorme.png.");
+        Assert.True(alocados < new LimitesPacote().PorEntrada, $"A recusa alocou {alocados} bytes com uma imagem de 50 MB.");
+    }
+
+    [Fact]
+    public void imagem_valida_nao_e_transformada_em_html_na_importacao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("imagem-repetida");
+        var (_, _, dados) = Processo(pasta);
+        var json = JsonFiel.Ler(File.ReadAllBytes(Ambiente.Corpus("longo.json")));
+        const int tamanho = 8 * 1024 * 1024;
+        var bytes = File.ReadAllBytes(Ambiente.Corpus("img/mapa.png"));
+        Array.Resize(ref bytes, tamanho);
+        File.WriteAllBytes(Path.Combine(dados, "mapa.png"), bytes);
+        File.WriteAllBytes(Path.Combine(dados, "mapa2.png"), bytes);
+        json["localizacao"]!["imagem"] = "mapa.png";
+        foreach (var f in json["figuras"]!.AsArray()) f!["imagem"] = "mapa2.png";
+        var original = JsonFiel.Escrever(json);
+        var caminho = Path.Combine(dados, "dados.json");
+        var limite = new LimitesPacote(Total: tamanho + (2 * 1024 * 1024));
+        var antes = GC.GetAllocatedBytesForCurrentThread();
+        var resultado = Importador.Importar(original, caminho, Modelo, Ambiente.Contexto(), false, limite);
+        var alocados = GC.GetAllocatedBytesForCurrentThread() - antes;
+        saida.WriteLine($"Imagem repetida, {alocados} bytes alocados");
+        Assert.Equal(bytes, Assert.Single(resultado.Assets).Value);
+        Assert.Equal(original, resultado.Recebido);
+        Assert.True(alocados < 6 * tamanho, $"Foram alocados {alocados} bytes para uma única imagem de 8 MB.");
+        bytes[^1] = 1;
+        File.WriteAllBytes(Path.Combine(dados, "mapa2.png"), bytes);
+        var erro = Assert.Throws<ImportacaoRecusadaException>(() => Importador.Importar(original, caminho, Modelo, Ambiente.Contexto(), false, limite));
+        Assert.Contains(erro.Erros, e => e.Contains("descomprimidos", StringComparison.Ordinal));
     }
 
     [Theory]

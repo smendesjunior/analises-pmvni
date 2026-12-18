@@ -82,7 +82,8 @@ public static class SvgFigura
 {
     public const string Vermelho = "#C00000";
 
-    public static string Compor(byte[] imagem, IReadOnlyList<MarcaDesenho> marcas)
+    internal static (string Mime, MedidasFigura Medidas, IReadOnlyList<FormaMarca> Formas) Preparar(
+        byte[] imagem, IReadOnlyList<MarcaDesenho> marcas)
     {
         ArgumentNullException.ThrowIfNull(imagem);
         ArgumentNullException.ThrowIfNull(marcas);
@@ -90,7 +91,12 @@ public static class SvgFigura
         var mime = CaminhoImagem.MimePelaAssinatura(imagem)
             ?? throw new InvalidOperationException("Imagem da figura em formato não aceito.");
         var m = MedidasFigura.De(tam.Largura, tam.Altura);
-        var formas = GeometriaFigura.Calcular(m, marcas);
+        return (mime, m, GeometriaFigura.Calcular(m, marcas));
+    }
+
+    public static string Compor(byte[] imagem, IReadOnlyList<MarcaDesenho> marcas)
+    {
+        var (mime, m, formas) = Preparar(imagem, marcas);
         var n = GeometriaFigura.N;
         var sb = new StringBuilder();
         sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"").Append(m.LarguraTotal)
