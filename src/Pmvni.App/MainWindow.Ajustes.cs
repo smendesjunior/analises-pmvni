@@ -1611,7 +1611,7 @@ public sealed partial class MainWindow
         if (!confirmou) return false;
         try
         {
-            var aviso = await legislacao.ExcluirAsync(id);
+            var aviso = await legislacao.ExcluirAsync(id, anexo.Sha256);
             if (aviso is not null) MostrarAvisoLegislacao(InfoBarSeverity.Warning, $"“{anexo.Titulo}” foi excluído", aviso);
             else MostrarAvisoLegislacao(InfoBarSeverity.Success, "Excluído", $"“{anexo.Titulo}” foi excluído. O arquivo original não foi alterado.");
             return true;
@@ -1628,6 +1628,7 @@ public sealed partial class MainWindow
     /// mensagem de recusa, ou null (substituído, ou nada escolhido).</summary>
     internal async Task<string?> SubstituirAnexoAsync(string id)
     {
+        var shaEsperado = anexosDoModulo.FirstOrDefault(a => a.Id == id)?.Sha256;
         string? caminho = null;
         CancellationTokenSource? cts = null;
         await NaFilaAsync(() => TentarAsync(async () =>
@@ -1642,7 +1643,7 @@ public sealed partial class MainWindow
         try
         {
             var progresso = new Progress<ProgressoAnexo>(p => MostrarProgressoLegislacao("Substituindo pelo arquivo", p));
-            var recusa = await legislacao.SubstituirAsync(id, caminho, cts.Token, progresso);
+            var recusa = await legislacao.SubstituirAsync(id, caminho, cts.Token, progresso, shaEsperado);
             if (recusa is not null) MostrarAvisoLegislacao(InfoBarSeverity.Warning, "Substituir arquivo", recusa);
             else MostrarAvisoLegislacao(InfoBarSeverity.Success, "Substituir arquivo", $"O arquivo foi substituído por “{Path.GetFileName(caminho)}”.");
             return recusa;

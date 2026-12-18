@@ -253,6 +253,10 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
         bundles.push('legislacao');
     const janelas = [];
+    if (completa || !base || arquivos.some(f => /^(?:src\/Pmvni\.(?:Legislacao\/|App\/(?:Legislacao\/|MainWindow\.(?:LeituraPadronizada|Legislacao|ListaLeis|CapturaLeis)\.cs|Paginas\/PaginaLegislacao\.xaml))|web\/paginador\/src\/legislacao\/|tests\/corpus\/legislacao\/)/i.test(f))) {
+        janelas.push('leis');
+        motivos['Leitor de legislação com PDFs fictícios'] = new Set(['anexos','seleção','pesquisa','sumário','navegação']);
+    }
     if (completa || !base || arquivos.some(f => /^src\/Pmvni\.(?:Acompanhamento\/|App\/(?:MainWindow\.(?:Acompanhamento|(?:Captura)?EditarProcesso)\.cs|Paginas\/PaginaAcompanhamento\.xaml))/.test(f))) {
         janelas.push('acompanhamento');
         motivos['Acompanhamento em planilha fictícia'] = new Set(['edição','conflito','fila após reabertura']);

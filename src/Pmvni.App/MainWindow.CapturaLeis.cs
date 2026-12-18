@@ -38,6 +38,15 @@ public sealed partial class MainWindow
             Conferir(false, etapa);
         }
 
+        var municipal = Path.Combine(pasta, "lei-municipal-ficticia.pdf");
+        var federal = Path.Combine(pasta, "lei-federal-ficticia.pdf");
+        if (File.Exists(municipal) && File.Exists(federal) && (await Task.Run(legislacao.Acervo.Listar)).Count == 0)
+        {
+            using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var (anexos, recusas) = await legislacao.AnexarAsync([municipal, federal], null, prazo.Token);
+            if (recusas.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, recusas));
+            Conferir(anexos.Count == 2, "Anexar e indexar dois PDFs fictícios no perfil isolado");
+        }
         await MudarModuloAsync(Modulo.Legislacao);
         await NaFilaAsync(() => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(70));
         var indice = await legislacao.IndiceAsync().WaitAsync(TimeSpan.FromSeconds(30));
@@ -46,7 +55,7 @@ public sealed partial class MainWindow
         var ids = await Task.Run(() => legislacao.Acervo.Listar()
             .Where(a => a.TemTexto && a.Paginas > 0)
             .OrderByDescending(a => a.Paginas > 1).ThenBy(a => a.Paginas)
-            .Where(a => legislacao.Acervo.TextoPorPagina(a.Id) is { } texto &&
+            .Where(a => legislacao.Acervo.TextoDaVersao(a) is { } texto &&
                 LeituraPadronizada.Estruturar(texto).Any(b => b.Tipo == TipoBlocoLei.Artigo))
             .Select(a => a.Id).Take(2).ToArray());
         Conferir(ids.Length == 2, "Duas leis com artigos no perfil do teste");

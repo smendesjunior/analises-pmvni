@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         var (paginas, figuras, resumos) = await Task.Run(() =>
         {
             var a = legislacao.Acervo;
-            return (a.TextoPorPagina(id), a.Figuras(id), a.Resumos(id));
+            return (a.TextoDaVersao(anexo), a.Figuras(id, anexo.Sha256), a.Resumos(id));
         });
         var blocos = paginas is null ? [] : await Task.Run(() => LeituraPadronizada.Estruturar(paginas, figuras));
         if (fechada || leiAberta?.Id != anexo.Id || leiAberta.Sha256 != anexo.Sha256) return;
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
         var ct = cts.Token;
         try
         {
-            var figuras = await legislacao.FigurasAsync(anexo.Id, ct);
+            var figuras = await legislacao.FigurasAsync(anexo.Id, ct, anexo.Sha256);
             if (fechada || ct.IsCancellationRequested || !ReferenceEquals(figurasLeitura, cts) || leiAberta?.Id != anexo.Id ||
                 leiAberta.Sha256 != anexo.Sha256 || !leituraPadronizadaLigada || paginasLeitura is not { } paginas) return;
             // Sem figuras novas, o texto e a seleção continuam os mesmos. Substituir só o indicador.
@@ -637,9 +637,11 @@ public sealed partial class MainWindow
         {
             Content = new StackPanel { Spacing = 10, Children = { caixa, nota, new PainelQuebra { Espaco = 8, Children = { salvar, automatico } } } },
         };
+        string? anterior = null;
         flyout.Opening += (_, _) =>
         {
-            caixa.Text = resumosEditados.TryGetValue(b.Chave, out var atual) ? atual : b.Resumo;
+            anterior = resumosEditados.GetValueOrDefault(b.Chave);
+            caixa.Text = anterior ?? b.Resumo;
             automatico.IsEnabled = resumosEditados.ContainsKey(b.Chave);
             Dicas.Aplicar(automatico, "Voltar ao automático", "Apaga o seu resumo e volta a usar o tirado do texto do artigo.",
                 motivo: automatico.IsEnabled ? null : "O resumo deste artigo já é automático.");
@@ -647,17 +649,18 @@ public sealed partial class MainWindow
         async void Gravar(string? texto)
         {
             flyout.Hide();
-            var t = System.Text.RegularExpressions.Regex.Replace(texto ?? "", @"\s+", " ").Trim();
+            var esperado = anterior;
+            var t = AcervoLegislacao.NormalizarResumo(texto);
             if (t == b.Resumo) t = ""; // igual ao automático: não precisa guardar
             try
             {
                 await NaFilaAsync(async () =>
                 {
-                    await Task.Run(() => legislacao.Acervo.DefinirResumo(anexo.Id, b.Chave, t));
+                    await Task.Run(() => legislacao.Acervo.DefinirResumo(anexo.Id, b.Chave, t, anexo.Sha256, esperado));
                     // A mesma chave (por exemplo, "Art. 1º") pode existir na próxima lei aberta.
                     if (fechada || leiAberta is not { } atual || atual.Id != anexo.Id || atual.Sha256 != anexo.Sha256) return;
                     if (t.Length == 0) resumosEditados.Remove(b.Chave);
-                    else resumosEditados[b.Chave] = t.Length > AcervoLegislacao.MaximoResumo ? t[..AcervoLegislacao.MaximoResumo].TrimEnd() : t;
+                    else resumosEditados[b.Chave] = t;
                     AplicarResumo(b.Chave);
                 });
             }

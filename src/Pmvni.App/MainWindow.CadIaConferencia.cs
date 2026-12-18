@@ -126,15 +126,7 @@ public sealed partial class MainWindow
                     if (zona.Length == 0) { Falhar("Informe a zona antes de pedir a extração."); return; }
                     if (legislacao is null) { Falhar("A legislação anexada não está disponível agora."); return; }
                     var acervo = legislacao.Acervo;
-                    var contexto = await Task.Run(() => ConferenciaAutomaticaCad.ContextoZona(zona, acervo.Listar()
-                        .Where(a => a.TemTexto)
-                        .Select(a =>
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            return (Lei: a.Titulo, Paginas: acervo.TextoPorPagina(a.Id));
-                        })
-                        .Where(x => x.Paginas is not null)
-                        .Select(x => (x.Lei, Paginas: x.Paginas!)), ct), ct);
+                    var contexto = await Task.Run(() => ConferenciaAutomaticaCad.ContextoZona(zona, acervo.TextosParaConsulta(ct), ct), ct);
                     ct.ThrowIfCancellationRequested();
                     if (contexto is null)
                     {

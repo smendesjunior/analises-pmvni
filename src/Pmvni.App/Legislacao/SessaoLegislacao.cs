@@ -161,7 +161,8 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     public const string NaoEstaMaisAnexada = "Esta lei não está mais anexada.";
 
     /// <summary>"Substituir arquivo…": as mesmas verificações do anexar; mantém id, título e esfera. Devolve a mensagem de recusa ou null.</summary>
-    public async Task<string?> SubstituirAsync(string id, string caminho, CancellationToken ct, IProgress<ProgressoAnexo>? p = null)
+    public async Task<string?> SubstituirAsync(string id, string caminho, CancellationToken ct, IProgress<ProgressoAnexo>? p = null,
+        string? shaEsperado = null)
     {
         var nome = Path.GetFileName(caminho);
         CancelarFiguras(id); // a leitura das figuras do arquivo antigo não segura nem atrapalha a troca
@@ -169,7 +170,7 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
         (Entrada Entrada, ResultadoExtracao Resultado)? r = null;
         try
         {
-            r = await PrepararEExtrairAsync(caminho, id, nome, p, ct);
+            r = await PrepararEExtrairAsync(caminho, id, nome, p, ct, shaEsperado);
             var pronto = r.Value;
             var anexo = await Task.Run(() => Acervo.ConfirmarSubstituicao(id, pronto.Entrada, pronto.Resultado));
             await PublicarIndiceAsync(anexo);
@@ -194,13 +195,15 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     }
 
     async Task<(Entrada Entrada, ResultadoExtracao Resultado)> PrepararEExtrairAsync(string caminho, string? substitui, string nome,
-        IProgress<ProgressoAnexo>? p, CancellationToken ct)
+        IProgress<ProgressoAnexo>? p, CancellationToken ct, string? shaEsperado = null)
     {
-        var entrada = await Task.Run(() => Acervo.Preparar(caminho, substitui), CancellationToken.None);
+        var entrada = await Task.Run(() => Acervo.Preparar(caminho, substitui, ct, shaEsperado), ct);
         try
         {
+            ct.ThrowIfCancellationRequested();
             var progresso = p is null ? null : new Progress<(int Pagina, int Total)>(x => p.Report(new ProgressoAnexo(nome, x.Pagina, x.Total)));
             var resultado = await Extrator.ExtrairAsync(entrada.Caminho, progresso, ct);
+            ct.ThrowIfCancellationRequested();
             return (entrada, resultado);
         }
         catch (ExtracaoRecusadaException e)
@@ -221,10 +224,10 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     }
 
     /// <summary>Exclui o anexo (catálogo, cópia e índice; o original nunca). Devolve o aviso de cópia em uso, ou null.</summary>
-    public async Task<string?> ExcluirAsync(string id)
+    public async Task<string?> ExcluirAsync(string id, string? shaEsperado = null)
     {
         CancelarFiguras(id);
-        var aviso = await Task.Run(() => Acervo.Excluir(id));
+        var aviso = await Task.Run(() => Acervo.Excluir(id, shaEsperado));
         await AvisarMudancaAsync();
         return aviso;
     }
@@ -302,11 +305,11 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
     /// leitura segue sem elas e avisa. Na thread da interface (o extrator real é criado nela). Corre em segundo plano, numa fila própria do
     /// extrator (nunca segura abrir, pesquisar, anexar ou excluir), com tempo limitado por lei, e é cancelada ao excluir ou substituir a lei
     /// (<see cref="CancelarFiguras"/>), ao fechar o app (<see cref="DisposeAsync"/>) e por <paramref name="ct"/> (a lei fechada ou trocada).</summary>
-    public async Task<IReadOnlyList<FiguraPdf>?> FigurasAsync(string id, CancellationToken ct)
+    public async Task<IReadOnlyList<FiguraPdf>?> FigurasAsync(string id, CancellationToken ct, string? shaEsperado = null)
     {
-        var guardadas = await Task.Run(() => Acervo.Figuras(id), ct);
+        var guardadas = await Task.Run(() => Acervo.Figuras(id, shaEsperado), ct);
         if (guardadas is not null) return guardadas;
-        var caminho = await Task.Run(() => Acervo.CaminhoPdf(id), ct);
+        var caminho = await Task.Run(() => Acervo.CaminhoPdf(id, shaEsperado), ct);
         if (caminho is null) return null;
         CancellationTokenSource propria;
         lock (trava)

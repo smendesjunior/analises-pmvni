@@ -13,6 +13,17 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('a entrega verifica o leitor de leis nas mensagens, índices e controles que ele usa', () => {
+    for (const arquivo of ['src/Pmvni.Legislacao/AcervoLegislacao.cs', 'src/Pmvni.App/Legislacao/SessaoLegislacao.cs',
+        'src/Pmvni.App/MainWindow.LeituraPadronizada.cs', 'src/Pmvni.App/MainWindow.ListaLeis.cs',
+        'src/Pmvni.App/MainWindow.CapturaLeis.cs', 'web/paginador/src/legislacao/leitor.ts']) {
+        assert.ok(plano(arquivo).janelas.includes('leis'), arquivo);
+    }
+    assert.ok(planejar(c, {base, arquivos:[], completa:true}).janelas.includes('leis'));
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('leis'));
+});
+
+
 test('a entrega confere na janela a fila de gravação em planilha fictícia', () => {
     for (const arquivo of ['Acompanhamento/GravadorPlanilha.cs', 'App/MainWindow.Acompanhamento.cs',
         'App/MainWindow.EditarProcesso.cs', 'App/Paginas/PaginaAcompanhamento.xaml']) {

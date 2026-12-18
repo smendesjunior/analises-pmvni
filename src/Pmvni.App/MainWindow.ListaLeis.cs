@@ -351,17 +351,18 @@ public sealed partial class MainWindow
     void LerEmentasQueFaltam()
     {
         if (!lendoEmentas.IsCompleted) return;
-        var faltam = anexosDoModulo.Where(a => a.TemTexto && !ementasLeis.ContainsKey(a.Sha256)).Select(a => (a.Id, a.Sha256)).ToList();
+        var faltam = anexosDoModulo.Where(a => a.TemTexto && !ementasLeis.ContainsKey(a.Sha256)).ToList();
         if (faltam.Count == 0) return;
         var acervo = legislacao.Acervo;
         lendoEmentas = Task.Run(() =>
         {
             var lidas = new List<(string Sha, string Ementa)>();
-            foreach (var (id, sha) in faltam)
+            foreach (var anexo in faltam)
             {
+                var sha = anexo.Sha256;
                 try
                 {
-                    var paginas = acervo.TextoPorPagina(id);
+                    var paginas = acervo.TextoDaVersao(anexo);
                     if (paginas is null) continue; // índice ainda não pronto: tenta de novo na próxima montagem
                     var blocos = LeituraPadronizada.Estruturar(paginas.Take(3).ToList());
                     var ementa = blocos.FirstOrDefault(b => b.Tipo == TipoBlocoLei.Ementa)?.Texto.Trim() ?? "";

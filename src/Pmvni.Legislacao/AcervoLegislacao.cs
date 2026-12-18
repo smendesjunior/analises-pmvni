@@ -9,7 +9,10 @@ using System.Text.RegularExpressions;
 namespace Pmvni.Legislacao;
 
 /// <summary>Uma cópia do PDF em processamento (<c>.entrada\&lt;32 hex&gt;.pdf</c>), já verificada e com o sha256 calculado.</summary>
-public sealed record Entrada(string Caminho, string Sha256, long Tamanho, string NomeOriginal, Esfera EsferaSugerida, string? SubstituiId);
+public sealed record Entrada(string Caminho, string Sha256, long Tamanho, string NomeOriginal, Esfera EsferaSugerida, string? SubstituiId)
+{
+    public string? ShaSubstituido { get; init; }
+}
 
 /// <summary>A pasta <c>&lt;dados&gt;\legislacao</c>: o catálogo, as cópias dos PDFs e os índices de texto (desenho §11.1–§11.3).
 /// Síncrono e sem UI (o app chama em <c>Task.Run</c>). Toda alteração é ler, alterar e gravar o catálogo dentro de um
@@ -96,10 +99,11 @@ public sealed class AcervoLegislacao
         !File.Exists(CaminhoCopia(a.Sha256)) ? EstadoAnexo.SemCopia : IndiceValido(a.Sha256) ? EstadoAnexo.Pronto : EstadoAnexo.SemIndice;
 
     /// <summary>A cópia do PDF, ou null se o anexo não existe ou a cópia sumiu.</summary>
-    public string? CaminhoPdf(string id) => ComTrava(() =>
+    public string? CaminhoPdf(string id, string? shaEsperado = null) => ComTrava(() =>
     {
         var a = Carregar().Anexos.FirstOrDefault(x => x.Id == id);
-        return a is not null && File.Exists(CaminhoCopia(a.Sha256)) ? CaminhoCopia(a.Sha256) : null;
+        return a is not null && (shaEsperado is null || a.Sha256 == shaEsperado) && File.Exists(CaminhoCopia(a.Sha256))
+            ? CaminhoCopia(a.Sha256) : null;
     });
 
     /// <summary>Anexos com cópia mas sem índice de texto válido (faltando, de outra versão ou que não confere com o sha).</summary>
@@ -122,26 +126,62 @@ public sealed class AcervoLegislacao
     /// índice falta ou não vale.</summary>
     internal IReadOnlyList<string>? TextoPorSha(string sha) => ComTrava(() => LerIndice(sha)?.Select(ConverterSimbolos).ToList());
 
+    /// <summary>Usa a versão já listada, sem procurar de novo o id que pode ter passado a apontar para outro PDF.</summary>
+    public IReadOnlyList<string>? TextoDaVersao(Anexo anexo, CancellationToken ct = default) =>
+        ComTrava<IReadOnlyList<string>?>(() =>
+        {
+            if (!anexo.TemTexto || !NomePdfDeCopia.IsMatch(anexo.Sha256 + ".pdf") || !File.Exists(CaminhoCopia(anexo.Sha256)))
+                return null;
+            var texto = LerIndice(anexo.Sha256);
+            if (texto is null || texto.Count != anexo.Paginas) return null;
+            ct.ThrowIfCancellationRequested();
+            return texto.Select(ConverterSimbolos).ToList();
+        }, ct);
+
+    /// <summary>Lê o catálogo uma vez. Libera a trava antes de entregar cada lei para a pesquisa.</summary>
+    public IEnumerable<(string Lei, IReadOnlyList<string> Paginas)> TextosParaConsulta(CancellationToken ct)
+    {
+        var lista = ComTrava(() => Ordenar(Carregar().Anexos), ct);
+        foreach (var anexo in lista)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (anexo.TemTexto && TextoDaVersao(anexo, ct) is { } paginas) yield return (anexo.Titulo, paginas);
+        }
+    }
+
     // ---- Anexar ----
 
     /// <summary>Verifica o original (tamanho antes de ler, assinatura, sha256, repetido) e o copia para <c>.entrada</c> numa só
     /// leitura. Recusa com <see cref="AnexoRecusadoException"/> (mensagem já pronta); catálogo de versão mais nova ⇒
     /// <see cref="InvalidOperationException"/>. Com <paramref name="substituiId"/>, vale para "Substituir arquivo…": o mesmo
     /// arquivo já anexado naquela linha é <see cref="MensagensAnexo.Igual"/>, exceto para restaurar uma cópia ausente.</summary>
-    public Entrada Preparar(string caminhoOriginal, string? substituiId = null)
+    public Entrada Preparar(string caminhoOriginal, string? substituiId = null, CancellationToken ct = default, string? shaEsperado = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(caminhoOriginal);
+        ct.ThrowIfCancellationRequested();
         var nome = Path.GetFileName(caminhoOriginal);
-        ComTrava(() =>
+        var anterior = ComTrava(() =>
         {
             var c = Carregar();
             ExigirEscrita(c);
-            if (substituiId is not null) Achar(c, substituiId);
-            return 0;
-        });
+            var sha = substituiId is null ? null : Achar(c, substituiId).Sha256;
+            if (shaEsperado is not null && sha != shaEsperado) throw new AnexoRecusadoException(MensagensAnexo.Alterado);
+            return sha;
+        }, ct);
 
         FileStream origem;
-        try { origem = new FileStream(caminhoOriginal, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.SequentialScan); }
+        bool compartilhada = false;
+        FileStream Abrir(FileShare modo) => new(caminhoOriginal, FileMode.Open, FileAccess.Read, modo | FileShare.Delete, 81920, FileOptions.SequentialScan);
+        try
+        {
+            try { origem = Abrir(FileShare.Read); }
+            catch (IOException e) when ((e.HResult & 0xFFFF) == 32)
+            {
+                // O visualizador pode manter o PDF aberto para escrita. Permitir a leitura e conferir se os bytes ficaram estáveis.
+                origem = Abrir(FileShare.ReadWrite);
+                compartilhada = true;
+            }
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.Security.SecurityException)
         {
             throw new AnexoRecusadoException(MensagensAnexo.Ilegivel(nome, e), e);
@@ -174,13 +214,17 @@ public sealed class AcervoLegislacao
                     int lido;
                     while ((lido = origem.Read(buffer, 0, buffer.Length)) > 0)
                     {
+                        ct.ThrowIfCancellationRequested();
                         total += lido;
                         if (total > LimiteBytes) throw new AnexoRecusadoException(MensagensAnexo.Grande(nome, total));
                         saida.Write(buffer, 0, lido);
                         hash.AppendData(buffer, 0, lido);
                     }
                 }
+                ct.ThrowIfCancellationRequested();
+                if (total != tamanho) throw new IOException("O tamanho do PDF mudou durante a cópia.");
                 var sha = Convert.ToHexStringLower(hash.GetHashAndReset());
+                if (compartilhada) ConferirOrigemCompartilhada(origem, buffer, tamanho, sha, ct);
 
                 ComTrava(() =>
                 {
@@ -193,8 +237,8 @@ public sealed class AcervoLegislacao
                         throw new AnexoRecusadoException(MensagensAnexo.Igual);
                     }
                     throw new AnexoRecusadoException(MensagensAnexo.Repetido(nome, igual.Titulo), repetido: true);
-                });
-                return new Entrada(destino, sha, total, nome, Esferas.Sugerir(caminhoOriginal), substituiId);
+                }, ct);
+                return new Entrada(destino, sha, total, nome, Esferas.Sugerir(caminhoOriginal), substituiId) { ShaSubstituido = anterior };
             }
         }
         catch (Exception e)
@@ -260,6 +304,11 @@ public sealed class AcervoLegislacao
                 }
                 ApagarEntrada(e);
                 throw new AnexoRecusadoException(igual.Id == id ? MensagensAnexo.Igual : MensagensAnexo.Repetido(e.NomeOriginal, igual.Titulo));
+            }
+            if (e.ShaSubstituido != atual.Sha256)
+            {
+                ApagarEntrada(e);
+                throw new AnexoRecusadoException(MensagensAnexo.Alterado);
             }
             var novo = atual with
             {
@@ -360,12 +409,13 @@ public sealed class AcervoLegislacao
     /// tocado. Anexo inexistente: nada a fazer. Se a cópia estiver em uso por outro programa e não puder ser apagada, o
     /// catálogo já está gravado: devolve <see cref="MensagensAnexo.CopiaEmUso"/> e deixa uma marca <c>&lt;sha&gt;.excluir</c>, e a
     /// próxima carga apaga a cópia em vez de "recuperá-la". Sem problema: null.</summary>
-    public string? Excluir(string id) => ComTrava(() =>
+    public string? Excluir(string id, string? shaEsperado = null) => ComTrava(() =>
     {
         var c = Carregar();
         ExigirEscrita(c);
         var a = c.Anexos.FirstOrDefault(x => x.Id == id);
         if (a is null) return null;
+        if (shaEsperado is not null && a.Sha256 != shaEsperado) throw new InvalidOperationException(MensagensAnexo.Alterado);
         SalvarComExclusao(c.Anexos.Where(x => x.Id != id), a.Sha256);
         ApagarSilencioso(CaminhoResumos(a.Id));
         return ApagarArquivosDe(a.Sha256) ? null : MensagensAnexo.CopiaEmUso;
@@ -405,10 +455,10 @@ public sealed class AcervoLegislacao
 
     /// <summary>As figuras guardadas da lei (as da cópia atual do PDF); null se ainda não foram lidas (ou o arquivo não vale) — quem
     /// chama pede ao extrator e grava com <c>GravarFiguras</c>. O PDF nunca muda: as figuras são recortes guardados à parte.</summary>
-    public IReadOnlyList<FiguraPdf>? Figuras(string id) => ComTrava(() =>
+    public IReadOnlyList<FiguraPdf>? Figuras(string id, string? shaEsperado = null) => ComTrava(() =>
     {
         var a = Carregar().Anexos.FirstOrDefault(x => x.Id == id);
-        return a is null ? null : LerFiguras(a.Sha256);
+        return a is null || (shaEsperado is not null && a.Sha256 != shaEsperado) ? null : LerFiguras(a.Sha256);
     });
 
     /// <summary>Guarda as figuras lidas do PDF da lei em <c>&lt;sha&gt;.figuras.json.gz</c> (gravação atômica). Lei inexistente: nada.</summary>
@@ -464,7 +514,7 @@ public sealed class AcervoLegislacao
             return r;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
-            or FormatException or InvalidOperationException or NullReferenceException or InvalidCastException)
+            or FormatException or InvalidOperationException or NullReferenceException or InvalidCastException or ArgumentException)
         {
             return null;
         }
@@ -475,23 +525,36 @@ public sealed class AcervoLegislacao
     /// versões seguintes da mesma lei (Substituir arquivo…) e saem com ela.</summary>
     public IReadOnlyDictionary<string, string> Resumos(string id) => ComTrava(() => LerResumos(id));
 
-    /// <summary>Grava (ou, com texto vazio, apaga) o resumo escrito pelo usuário para um artigo. Até <see cref="MaximoResumo"/> caracteres.</summary>
-    public void DefinirResumo(string id, string chave, string? texto)
+    /// <summary>Aplica o limite de <see cref="MaximoResumo"/> sem separar as duas partes de um caractere UTF-16.</summary>
+    public static string NormalizarResumo(string? texto)
+    {
+        var t = Regex.Replace(texto ?? "", @"\s+", " ").Trim();
+        if (t.Length <= MaximoResumo) return t;
+        int fim = char.IsHighSurrogate(t[MaximoResumo - 1]) ? MaximoResumo - 1 : MaximoResumo;
+        return t[..fim].TrimEnd();
+    }
+
+    /// <summary>Com uma versão informada, só grava ou apaga se o PDF e o resumo desse artigo ainda forem os que o usuário viu.</summary>
+    public void DefinirResumo(string id, string chave, string? texto, string? shaEsperado = null, string? resumoEsperado = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(chave);
-        var t = System.Text.RegularExpressions.Regex.Replace(texto ?? "", @"\s+", " ").Trim();
-        if (t.Length > MaximoResumo) t = t[..MaximoResumo].TrimEnd();
+        var t = NormalizarResumo(texto);
         ComTrava(() =>
         {
             var c = Carregar();
             ExigirEscrita(c);
-            Achar(c, id);
+            var lei = Achar(c, id);
+            if (shaEsperado is not null && lei.Sha256 != shaEsperado) throw new InvalidOperationException(MensagensAnexo.Alterado);
             if (!IdSeguro.IsMatch(id)) throw new ArgumentException("Identificador de lei inválido.", nameof(id));
-            var resumos = new SortedDictionary<string, string>(LerResumos(id).ToDictionary(), StringComparer.Ordinal);
+            var resumos = new SortedDictionary<string, string>(LerResumos(id, paraEdicao: true), StringComparer.Ordinal);
+            var atual = resumos.GetValueOrDefault(chave);
+            if ((atual ?? "") == t) return 0;
+            if (shaEsperado is not null && atual != resumoEsperado)
+                throw new InvalidOperationException("O resumo deste artigo foi alterado em outra janela. Reabra a lei para conferir a nova versão.");
             if (t.Length == 0) resumos.Remove(chave);
             else resumos[chave] = t;
             var caminho = CaminhoResumos(id);
-            if (resumos.Count == 0) { ApagarSilencioso(caminho); return 0; }
+            if (resumos.Count == 0) { File.Delete(caminho); return 0; }
             var objeto = new JsonObject();
             foreach (var (k, v) in resumos) objeto[k] = v;
             var raiz = new JsonObject { ["versao"] = 1, ["resumos"] = objeto };
@@ -503,19 +566,32 @@ public sealed class AcervoLegislacao
         });
     }
 
-    Dictionary<string, string> LerResumos(string id)
+    Dictionary<string, string> LerResumos(string id, bool paraEdicao = false)
     {
         var r = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!IdSeguro.IsMatch(id ?? "")) return r;
         try
         {
-            var caminho = CaminhoResumos(id!);
-            if (!File.Exists(caminho)) return r;
-            if (JsonNode.Parse(File.ReadAllText(caminho, Encoding.UTF8)) is not JsonObject raiz || raiz["resumos"] is not JsonObject lista) return r;
-            foreach (var (k, v) in lista)
-                if (v is JsonValue jv && jv.TryGetValue<string>(out var s) && s.Trim().Length > 0) r[k] = s.Trim();
+            var json = File.ReadAllText(CaminhoResumos(id!), new UTF8Encoding(false, true));
+            if (JsonNode.Parse(json) is not JsonObject raiz || raiz["versao"] is not JsonValue v ||
+                !v.TryGetValue<int>(out var versao) || versao != 1 || raiz["resumos"] is not JsonObject lista)
+                throw new InvalidDataException();
+            foreach (var (k, valor) in lista)
+            {
+                if (string.IsNullOrWhiteSpace(k) || valor is not JsonValue jv ||
+                    !jv.TryGetValue<string>(out var s) || string.IsNullOrWhiteSpace(s))
+                    throw new InvalidDataException();
+                r.Add(k, s.Trim());
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
+        catch (FileNotFoundException) { return r; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
+            or InvalidOperationException or ArgumentException or FormatException)
+        {
+            if (paraEdicao) throw new IOException(MensagensAnexo.ResumosIlegiveis, e);
+            Avisar(MensagensAnexo.ResumosIlegiveis);
+            r.Clear();
+        }
         return r;
     }
 
@@ -656,11 +732,23 @@ public sealed class AcervoLegislacao
         }
     }
 
-    T ComTrava<T>(Func<T> acao)
+    T ComTrava<T>(Func<T> acao, CancellationToken ct = default)
     {
-        try { if (!Trava.WaitOne(TimeSpan.FromSeconds(60))) throw new IOException("O catálogo da legislação está em uso por outra janela do editor."); }
+        try
+        {
+            var prazo = TimeSpan.FromSeconds(60);
+            var bloqueado = ct.CanBeCanceled
+                ? WaitHandle.WaitAny([ct.WaitHandle, Trava], prazo) switch
+                {
+                    0 => throw new OperationCanceledException(ct),
+                    WaitHandle.WaitTimeout => true,
+                    _ => false,
+                }
+                : !Trava.WaitOne(prazo);
+            if (bloqueado) throw new IOException("O catálogo da legislação está em uso por outra janela do editor.");
+        }
         catch (AbandonedMutexException) { /* a outra janela caiu com o catálogo: o mutex é nosso */ }
-        try { return acao(); }
+        try { ct.ThrowIfCancellationRequested(); return acao(); }
         finally { Trava.ReleaseMutex(); }
     }
 
@@ -838,6 +926,23 @@ public sealed class AcervoLegislacao
         }
     }
 
+    internal static void ConferirOrigemCompartilhada(Stream origem, byte[] buffer, long tamanho, string sha, CancellationToken ct)
+    {
+        origem.Position = 0;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        long total = 0;
+        while (total <= tamanho)
+        {
+            ct.ThrowIfCancellationRequested();
+            int lido = origem.Read(buffer, 0, buffer.Length);
+            if (lido == 0) break;
+            total += lido;
+            hash.AppendData(buffer, 0, lido);
+        }
+        if (total != tamanho || Convert.ToHexStringLower(hash.GetHashAndReset()) != sha)
+            throw new IOException("O PDF mudou durante a cópia. Aguarde o término da gravação e tente novamente.");
+    }
+
     static int LerAte(Stream s, byte[] buffer, int quantos)
     {
         var total = 0;
@@ -919,7 +1024,7 @@ public sealed class AcervoLegislacao
                 texto[i] = paginas[i] is JsonValue p && p.TryGetValue<string>(out var t) ? t : throw new FormatException("página inválida");
             return texto;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or FormatException or InvalidOperationException or ArgumentException)
         {
             return null;
         }

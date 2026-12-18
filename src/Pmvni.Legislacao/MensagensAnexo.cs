@@ -6,6 +6,8 @@ namespace Pmvni.Legislacao;
 public static class MensagensAnexo
 {
     public const string Igual = "O arquivo escolhido é igual ao já anexado.";
+    public const string Alterado = "Outra versão da lei foi salva em outra janela. Confira o PDF atual antes de repetir a operação.";
+    public const string ResumosIlegiveis = "Não foi possível ler os resumos desta lei. O arquivo foi preservado. Confira se está em uso ou se precisa ser restaurado.";
     public const string TituloVazio = "O título não pode ficar vazio.";
     public const string TituloLongo = "O título pode ter até 200 caracteres.";
     public const string SomenteLeitura = "O catálogo da legislação foi gravado por uma versão mais nova do editor; os anexos ficam só para leitura.";

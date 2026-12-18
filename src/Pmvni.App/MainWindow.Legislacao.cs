@@ -340,7 +340,7 @@ public sealed partial class MainWindow
             if (Superado()) return false;
             if (anexo is null) { MostrarMensagem(InfoBarSeverity.Warning, "Lei não encontrada", "Esta lei não está mais anexada."); return false; }
             var l = await GarantirLeitorAsync();
-            var caminho = await Task.Run(() => legislacao.Acervo.CaminhoPdf(id));
+            var caminho = await Task.Run(() => legislacao.Acervo.CaminhoPdf(id, anexo.Sha256));
             if (Superado() || !ReferenceEquals(leitorPdf, l)) return false;
             P.AvisoErro.IsOpen = P.AvisoSemCopia.IsOpen = P.AvisoSemTexto.IsOpen = false;
             if (caminho is null)
