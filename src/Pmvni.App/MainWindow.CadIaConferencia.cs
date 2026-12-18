@@ -134,7 +134,7 @@ public sealed partial class MainWindow
                             return (Lei: a.Titulo, Paginas: acervo.TextoPorPagina(a.Id));
                         })
                         .Where(x => x.Paginas is not null)
-                        .Select(x => (x.Lei, Paginas: x.Paginas!))), ct);
+                        .Select(x => (x.Lei, Paginas: x.Paginas!)), ct), ct);
                     ct.ThrowIfCancellationRequested();
                     if (contexto is null)
                     {

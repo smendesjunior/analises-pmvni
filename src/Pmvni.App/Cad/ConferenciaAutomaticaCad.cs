@@ -538,12 +538,13 @@ internal static partial class ConferenciaAutomaticaCad
         "Extraia os parâmetros urbanísticos dessa zona exatamente como constam nos trechos: to_max (taxa de ocupação máxima, em %), ca_max (coeficiente de aproveitamento máximo), " +
         "tp_min (taxa de permeabilidade mínima, em %), afast_frontal, afast_lateral e afast_fundos (afastamentos mínimos, em metros), gabarito (número máximo de pavimentos), " +
         "altura_max (altura máxima, em metros), lote_min (área mínima do lote, em m²) e testada_min (testada mínima, em metros). " +
-        "Para cada um informe valor (número, ou null se o trecho não fixa número), citacao (lei, artigo ou anexo, e a página do trecho) e observacao (condição ou nota; senão \"\"). " +
-        "Não use conhecimento próprio: parâmetro que não estiver nos trechos fica null. " +
-        "Formato: {\"parametros\":{\"to_max\":{\"valor\":60,\"citacao\":\"…\",\"observacao\":\"\"}}}";
+        "Para cada parâmetro informe valor (número), trecho (número do trecho enviado) e evidencia (cópia literal contínua de até 200 caracteres com o nome do parâmetro, o número e a unidade). " +
+        "Se houver mais de uma zona na página, inclua a sigla da zona na evidência. Inclua a condição aplicável no trecho literal. " +
+        "Use null em caso de dúvida ou quando não houver uma passagem que comprove aquele valor para aquela zona. " +
+        "Formato esperado {\"parametros\":{\"to_max\":{\"valor\":60,\"trecho\":1,\"evidencia\":\"Taxa de ocupação máxima 60%\"}}}";
 
     /// <summary>As variantes da sigla nos textos de lei: "ZRC-1", "ZRC 1", "ZRC1".</summary>
-    static Regex SiglaDaZona(string zona)
+    internal static Regex SiglaDaZona(string zona)
     {
         var partes = Regex.Matches(Normal(zona), @"[A-Z]+|\d+").Select(m => Regex.Escape(m.Value));
         return new Regex(@"(?<![A-Z0-9])" + string.Join(@"[\s\-–.]*", partes) + @"(?![A-Z0-9])", RegexOptions.CultureInvariant);
@@ -551,7 +552,7 @@ internal static partial class ConferenciaAutomaticaCad
 
     /// <summary>Os trechos das leis anexadas que falam da zona e dos parâmetros (as páginas com mais palavras-chave primeiro), para a
     /// IA extrair os valores quando o kit não traz a tabela. null = nenhuma lei anexada cita a zona junto com os parâmetros.</summary>
-    internal static JsonObject? ContextoZona(string zona, IEnumerable<(string Lei, IReadOnlyList<string> Paginas)> leis)
+    internal static JsonObject? ContextoZona(string zona, IEnumerable<(string Lei, IReadOnlyList<string> Paginas)> leis, CancellationToken ct = default)
     {
         if (!Regex.IsMatch(Normal(zona), @"[A-Z]")) return null;
         var sigla = SiglaDaZona(zona);
@@ -560,6 +561,7 @@ internal static partial class ConferenciaAutomaticaCad
         foreach (var (lei, paginas) in leis)
             for (var i = 0; i < paginas.Count; i++)
             {
+                ct.ThrowIfCancellationRequested();
                 var normal = Normal(paginas[i]);
                 var m = sigla.Match(normal);
                 if (!m.Success) continue;
@@ -577,7 +579,7 @@ internal static partial class ConferenciaAutomaticaCad
         if (candidatas.Count == 0) return null;
         var trechos = new JsonArray();
         foreach (var c in candidatas.OrderByDescending(c => c.Pontos).ThenBy(c => c.Pagina).Take(4))
-            trechos.Add(new JsonObject { ["lei"] = c.Lei.Length > 120 ? c.Lei[..120] : c.Lei, ["pagina"] = c.Pagina, ["texto"] = c.Texto });
+            trechos.Add(new JsonObject { ["numero"] = trechos.Count + 1, ["lei"] = c.Lei.Length > 120 ? c.Lei[..120] : c.Lei, ["pagina"] = c.Pagina, ["texto"] = c.Texto });
         return new JsonObject { ["zona"] = zona, ["trechos"] = trechos };
     }
 }

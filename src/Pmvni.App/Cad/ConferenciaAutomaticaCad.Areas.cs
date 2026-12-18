@@ -11,18 +11,26 @@ internal static partial class ConferenciaAutomaticaCad
 
     /// <summary>O texto para comparar com os rótulos: maiúsculas e sem acentos, com o MESMO comprimento do original (cada letra acentuada
     /// vira a letra-base), para os índices de um valerem no outro.</summary>
-    internal static string Normal(string s)
+    internal static string Normal(string s) => string.Create(s.Length, s, static (destino, texto) =>
     {
-        var sb = new StringBuilder(s.Length);
-        foreach (var c in s)
+        for (var i = 0; i < texto.Length; i++)
         {
-            // Metade de um par substituto (emoji, símbolo raro) não se normaliza sozinha: passa como está.
-            if (char.IsSurrogate(c)) { sb.Append(c); continue; }
-            var decomposto = c.ToString().Normalize(NormalizationForm.FormD);
-            var letra = decomposto.FirstOrDefault(x => CharUnicodeInfo.GetUnicodeCategory(x) != UnicodeCategory.NonSpacingMark);
-            sb.Append(letra == default ? c : char.ToUpperInvariant(letra));
+            var c = texto[i];
+            destino[i] = c < LetrasLatinas.Length ? LetrasLatinas[c] : LetraBase(c);
         }
-        return sb.ToString();
+    });
+
+    // A mesma conversão atende textos do DWG e páginas inteiras das leis. A faixa mais usada só é decomposta uma vez.
+    static readonly char[] LetrasLatinas = Enumerable.Range(0, 256).Select(i => LetraBase((char)i)).ToArray();
+
+    static char LetraBase(char c)
+    {
+        if (char.IsAscii(c)) return char.ToUpperInvariant(c);
+        if (char.IsSurrogate(c)) return c;
+        var decomposto = c.ToString().Normalize(NormalizationForm.FormD);
+        foreach (var letra in decomposto)
+            if (CharUnicodeInfo.GetUnicodeCategory(letra) != UnicodeCategory.NonSpacingMark) return char.ToUpperInvariant(letra);
+        return c;
     }
 
     /// <summary>O texto com os acentos compostos (um caractere por letra acentuada). Texto com caractere inválido fica como veio.</summary>

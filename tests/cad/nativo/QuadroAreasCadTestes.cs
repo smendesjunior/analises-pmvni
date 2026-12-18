@@ -4,6 +4,16 @@ namespace Pmvni.App.Cad;
 
 public sealed class QuadroAreasCadTestes
 {
+    [Fact]
+    public void normalizacao_preserva_indices_acentos_compostos_e_pares_substitutos()
+    {
+        const string texto = "Projeção 1.236,04 m² — PAÇO ☑ 🏠, ação Á À ê Ó ú Ç Ö ß";
+        var normal = ConferenciaAutomaticaCad.Normal(texto);
+        Assert.Equal(texto.Length, normal.Length);
+        Assert.Equal("PROJECAO 1.236,04 M² — PAÇO ☑ 🏠, ACAO A A E O U C O ß", normal);
+        Assert.Equal("\ud83dÁ".Length, ConferenciaAutomaticaCad.Normal("\ud83dÁ").Length);
+    }
+
     [Theory]
     [InlineData("Área impermeável 15,50 m²", "outra", 15.5)]
     [InlineData("ÁREA NÃO PERMEÁVEL 18,00 m²", "outra", 18)]

@@ -261,47 +261,101 @@ internal static class ParametrosZonaCad
 
     static readonly Regex NumeroNoTexto = new(@"(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)(?![\d])", RegexOptions.CultureInvariant);
 
-    /// <summary>Os parâmetros que a IA extraiu dos trechos de lei (<see cref="ConferenciaAutomaticaCad.ContextoZona"/>), só o que confere:
-    /// chave conhecida, valor dentro da faixa e escrito em algum dos trechos enviados. O que não confere fica em branco para o analista
-    /// preencher. null = resposta sem nenhum valor aproveitável.</summary>
+    // Um artigo, a sigla da zona e outros números da página não são medidas do projeto.
+    static bool ComprovaParametro(string evidencia, string chave, string unidade, double valor, Regex sigla)
+    {
+        var rotulo = chave switch
+        {
+            "to_max" => @"\b(?:T\.?\s*O|OCUPACAO)\b",
+            "ca_max" => @"\b(?:C\.?\s*A|APROVEITAMENTO)\b",
+            "tp_min" => @"\b(?:T\.?\s*P|PERMEABILIDADE)\b",
+            "afast_frontal" => @"\bFRONTAL\b",
+            "afast_lateral" => @"\bLATERA(?:L|IS)\b",
+            "afast_fundos" => @"\bFUNDOS?\b",
+            "gabarito" => @"\b(?:GABARITO|PAVIMENTOS?)\b",
+            "altura_max" => @"\bALTURA\b",
+            "lote_min" => @"\bLOTES?\b",
+            "testada_min" => @"\bTESTADA\b",
+            _ => throw new ArgumentOutOfRangeException(nameof(chave)),
+        };
+        var normal = sigla.Replace(ConferenciaAutomaticaCad.Normal(evidencia), " ");
+        var maximo = chave is "to_max" or "ca_max" or "altura_max" or "gabarito";
+        if (Regex.IsMatch(normal, maximo ? @"[≥>]|\bMIN(?:IM[OA]S?)?\b" : @"[≤<]|\bMAX(?:IM[OA]S?)?\b")) return false;
+        if (chave == "lote_min" && Regex.IsMatch(normal, @"\b(?:TESTADA|FRENTE|LARGURA|PROFUNDIDADE)\b")) return false;
+        var etiqueta = Regex.Match(normal, rotulo);
+        if (!etiqueta.Success) return false;
+        var resto = normal[(etiqueta.Index + etiqueta.Length)..].Replace("M2", "M²", StringComparison.Ordinal);
+        var numeros = NumeroNoTexto.Matches(resto);
+        if (numeros.Count != 1 || ConferenciaAutomaticaCad.LerNumero(numeros[0].Value) != valor) return false;
+        var m = numeros[0];
+        if (Regex.IsMatch(resto[..m.Index], @"\b(?:ART(?:IGO)?|LEI|ANEXO|PAGINA|PAG|INCISO)\b|[−-]\s*$")) return false;
+        var depois = resto[(m.Index + m.Length)..].TrimStart();
+        var medida = Regex.Match(depois, @"^(?:%|M(?:²|\^2)|M(?:ETROS?)?\b|CM\b|MM\b|PAV(?:IMENTOS?)?\b)").Value;
+        return unidade switch
+        {
+            "%" => medida == "%" || medida.Length == 0 && normal.Contains('%'),
+            "" => medida.Length == 0 && !normal.Contains('%'),
+            "m" => medida is "M" or "METRO" or "METROS" || medida.Length == 0 && Regex.IsMatch(normal, @"\(\s*M\s*\)"),
+            "m²" => medida is "M²" or "M^2" || medida.Length == 0 && Regex.IsMatch(normal, @"\(\s*M(?:²|2|\^2)\s*\)"),
+            "pavimentos" => medida is "" or "PAV" or "PAVIMENTO" or "PAVIMENTOS",
+            _ => false
+        };
+    }
+
+    static bool PassagemDaZona(string pagina, string evidencia, Regex sigla)
+    {
+        var texto = Regex.Replace(pagina, @"\s+", " ");
+        var pos = texto.IndexOf(evidencia, StringComparison.Ordinal);
+        if (pos < 0) return false;
+        // Uma citação cortada pode transformar 1,50 em 1, ou uma indicação “m²” em “m”.
+        var fim = pos + evidencia.Length;
+        if (fim < texto.Length && (char.IsLetterOrDigit(texto[fim]) || texto[fim] == '²' ||
+                texto[fim] is ',' or '.' && fim + 1 < texto.Length && char.IsAsciiDigit(texto[fim + 1]))) return false;
+        if (pos > 0 && char.IsLetterOrDigit(texto[pos - 1])) return false;
+        if (char.IsDigit(evidencia[^1]) && Regex.IsMatch(texto[fim..], @"^\s*(?:%|[cdmk]?m(?:²|2|\^2|\b)|pavimentos?\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return false;
+        var normal = ConferenciaAutomaticaCad.Normal(texto);
+        if (!sigla.IsMatch(normal)) return false;
+        foreach (Match codigo in Regex.Matches(normal, @"\bZ[A-Z]{0,7}(?:[-–. ]?\d{1,3})?\b"))
+        {
+            if (codigo.Value is "ZONA" or "ZONAS" or "ZONAL" or "ZONEAMENTO") continue;
+            if (!sigla.IsMatch(codigo.Value) && (codigo.Index >= pos && codigo.Index < fim ||
+                !sigla.IsMatch(ConferenciaAutomaticaCad.Normal(evidencia)))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Somente sugestões comprovadas pela passagem indicada. A referência vem do acervo, e a confirmação continua manual.</summary>
     internal static ParametrosDaZona? DaIa(string zona, string resposta, string ia, JsonNode enviado)
     {
         var o = IaCad.LerJson(resposta, x => x["parametros"] is JsonObject);
-        if (o?["parametros"] is not JsonObject propostos) return null;
+        if (o?["parametros"] is not JsonObject propostos || enviado is not JsonObject pedido ||
+            pedido["trechos"] is not JsonArray trechos || ChaveDaZona(zona).Length == 0 ||
+            ChaveDaZona(Texto(pedido["zona"])) != ChaveDaZona(zona)) return null;
 
-        var numerosDosTrechos = new HashSet<double>();
+        var sigla = ConferenciaAutomaticaCad.SiglaDaZona(zona);
         var leis = new List<string>();
-        if (ConferenciaAutomaticaCad.Filho(enviado, "trechos") is JsonArray trechos)
-            foreach (var trecho in trechos.OfType<JsonObject>())
-            {
-                if (Texto(trecho["lei"]) is { Length: > 0 } lei && !leis.Contains(lei)) leis.Add(lei);
-                foreach (Match m in NumeroNoTexto.Matches(Texto(trecho["texto"]) ?? ""))
-                    if (ConferenciaAutomaticaCad.LerNumero(m.Value) is { } n) numerosDosTrechos.Add(Math.Round(n, 4));
-            }
-
-        var achou = false;
         var itens = new List<ParametroZona>();
         foreach (var (chave, rotulo, unidade, maximo) in Definicoes)
         {
-            double? valor = null;
-            string citacao = "", observacao = "";
-            if (propostos[chave] is JsonObject proposto)
+            ParametroZona item = new(chave, rotulo, unidade, null, "", "", "");
+            if (propostos[chave] is JsonObject p && p["valor"] is JsonValue bruto && !bruto.TryGetValue<string>(out _)
+                && ConferenciaAutomaticaCad.Numero(bruto) is { } v && v >= 0 && v <= maximo
+                && p["trecho"] is JsonValue indice && indice.TryGetValue<int>(out var n) && n > 0 && n <= trechos.Count
+                && trechos[n - 1] is JsonObject trecho && Texto(trecho["lei"]) is { Length: > 0 } lei
+                && trecho["pagina"] is JsonValue folha && folha.TryGetValue<int>(out var pagina) && pagina > 0
+                && Texto(trecho["texto"]) is { } texto && Texto(p["evidencia"])?.Trim() is { Length: > 0 and <= 200 } literal)
             {
-                // Número devolvido como texto ("60%") não vale: a IA foi instruída a devolver número.
-                if (proposto["valor"] is JsonValue bruto && !bruto.TryGetValue<string>(out _) && ConferenciaAutomaticaCad.Numero(bruto) is { } v
-                    && v >= 0 && v <= maximo && numerosDosTrechos.Contains(Math.Round(v, 4)))
+                var trechoCitado = Regex.Replace(literal, @"\s+", " ");
+                if (PassagemDaZona(texto, trechoCitado, sigla) && ComprovaParametro(trechoCitado, chave, unidade, v, sigla))
                 {
-                    valor = v;
-                    achou = true;
+                    if (!leis.Contains(lei)) leis.Add(lei);
+                    item = item with { Valor = v, Texto = trechoCitado, Dispositivo = $"{lei}, página {pagina}" };
                 }
-                citacao = Curto(Texto(proposto["citacao"]), 200);
-                observacao = Curto(Texto(proposto["observacao"]), 300);
             }
-            itens.Add(valor is null
-                ? new ParametroZona(chave, rotulo, unidade, null, "", "", "")
-                : new ParametroZona(chave, rotulo, unidade, valor, "", citacao, observacao));
+            itens.Add(item);
         }
-        if (!achou) return null;
-        return new ParametrosDaZona(Curto(zona, 40), "", "ia", Curto("Extraído por " + ia + " de: " + string.Join("; ", leis), 400), null, itens);
+        return leis.Count == 0 ? null :
+            new ParametrosDaZona(Curto(zona, 40), "", "ia", Curto($"Extraído por {ia} de " + string.Join(", ", leis), 400), null, itens);
     }
 }
