@@ -1232,6 +1232,15 @@
   <Style x:Key="PmvniRolagemFundoStyle" TargetType="ScrollViewer">
     <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
   </Style>
+  <!-- O WinUI sobrepõe a barra ao conteúdo. Use a margem do painel para os 14 DIPs
+       do trilho expandido e mantenha uma folga entre o trilho e a última coluna. -->
+  <Style x:Key="PmvniRolagemFlutuante" TargetType="ScrollViewer">
+    <Setter Property="Margin" Value="0,0,-14,0"/>
+    <Setter Property="Padding" Value="0,0,16,0"/>
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+    <Setter Property="HorizontalScrollMode" Value="Disabled"/>
+    <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+  </Style>
   <Style x:Key="PmvniDivisoriaVerticalStyle" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
   </Style>

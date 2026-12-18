@@ -51,6 +51,10 @@ internal static class VisualDialogos
         }
         if (!recursos.ContainsKey("ContentDialogPadding"))
             recursos["ContentDialogPadding"] = new Thickness(24, 18, 24, 18);
+        // Apenas o corpo de texto sem recuo próprio. Preserve visores com zoom e formulários personalizados.
+        if (dialogo.Content is ScrollViewer { Style: null, ZoomMode: ZoomMode.Disabled,
+                HorizontalScrollBarVisibility: ScrollBarVisibility.Disabled, Padding.Right: 0, Margin.Right: 0 } corpo)
+            corpo.Style = Estilo("PmvniRolagemFlutuante");
         if (!recursos.ContainsKey("ContentDialogMaxWidth") && !string.IsNullOrEmpty(dialogo.SecondaryButtonText))
             recursos["ContentDialogMaxWidth"] = 620d;
     }
@@ -89,8 +93,8 @@ internal static class VisualDialogos
             }
             var grupo = new StackPanel { Spacing = 8 };
             grupo.Children.Add(Texto("Novidades desta versão", "PmvniAjusteTitulo"));
-            grupo.Children.Add(new ScrollViewer { MaxHeight = 232, Content = itens, Padding = new Thickness(0,0,10,0),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled });
+            grupo.Children.Add(new ScrollViewer { MaxHeight = 232, Content = itens,
+                Style = Estilo("PmvniRolagemFlutuante"), Margin = new Thickness(0, 0, -8, 0) });
             painel.Children.Add(new Border { Style = Estilo("PmvniResumoFlutuante"), Child = grupo });
         }
         var dialogo = new ContentDialog

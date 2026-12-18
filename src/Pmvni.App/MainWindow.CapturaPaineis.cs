@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 
 namespace Pmvni.App;
@@ -16,6 +18,16 @@ public sealed partial class MainWindow
         if (indicador.ActualWidth <= 0 || Math.Abs(distancia - 2) > 1 ||
             Math.Abs(canto.Y + indicador.ActualHeight / 2 - painel.ActualHeight / 2) > 1.5)
             throw new InvalidOperationException($"Alça de {painel.Name} fora do lugar. Distância {distancia}, topo {canto.Y}, altura {painel.ActualHeight}.");
+    }
+
+    static void ConferirFaixaRolagem(ScrollViewer visor, FrameworkElement conteudo)
+    {
+        var barra = NosDe(visor).OfType<ScrollBar>().First(b => b.Name == "VerticalScrollBar");
+        var fim = conteudo.TransformToVisual(visor).TransformPoint(default).X + conteudo.ActualWidth;
+        var inicio = barra.TransformToVisual(visor).TransformPoint(default).X;
+        if (visor.ScrollableHeight <= 0 || barra.ActualWidth <= 0 || inicio - fim < 1 ||
+            inicio + barra.ActualWidth > visor.ActualWidth + 1)
+            throw new InvalidOperationException($"Rolagem de {visor.Name}: fim do conteúdo {fim}, início da barra {inicio}, largura {barra.ActualWidth}.");
     }
 
     // Usa os painéis e a disposição do próprio Editor, com a ficha local do PDM e sem carregar o QGIS.
@@ -77,6 +89,21 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("Ficha sem alça para " + sigla);
                 ConferirAlcaInterna(I.AlcaFichaVisor);
                 await CapturaXaml.CapturarXamlAsync(I.PainelFichaVisor, Path.Combine(dir, nome + ".png"));
+            }
+            await AoReceberDoVisorAsync(System.Text.Json.JsonSerializer.Serialize(new { tipo = "zona", nome = "ZRN1" }));
+            foreach (var largura in new[] { 264, 300, 460 })
+            {
+                I.PainelFichaVisor.Width = largura;
+                Raiz.UpdateLayout();
+                var visor = I.RolagemFichaVisor;
+                var testada = NosDe(I.LinhasFichaVisor).OfType<TextBlock>().First(t => t.Text == "Testada mínima");
+                var y = testada.TransformToVisual(I.ConteudoFichaVisor).TransformPoint(default).Y;
+                visor.ChangeView(null, Math.Max(0, y - 80), null, true);
+                await Task.Delay(160);
+                Raiz.UpdateLayout();
+                ConferirFaixaRolagem(visor, I.ConteudoFichaVisor);
+                ConferirAlcaInterna(I.AlcaFichaVisor);
+                await CapturaXaml.CapturarXamlAsync(I.PainelFichaVisor, Path.Combine(dir, $"97-zrn1-{largura}.png"));
             }
         }
         finally

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.0.4
+
+- **Painéis flutuantes.** A barra de rolagem ganhou espaço próprio nas fichas de zona e de lote, nas camadas do mapa, no assistente de PDF e nos painéis de texto. Agora você pode conferir os valores e os usos permitidos sem que a barra cubra o fim da linha.
+
 ## 8.0.3
 
 - **Miniaturas.** No editor de figuras, no recorte de pranchas e em Emitir projeto aprovado, a página atual fica destacada pelo fundo da miniatura, sem a barra verde lateral. A alça cinza continua disponível para ajustar a largura do painel.

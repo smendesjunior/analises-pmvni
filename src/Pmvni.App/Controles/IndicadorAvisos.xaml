@@ -16,8 +16,8 @@
     </StackPanel>
     <DropDownButton.Flyout>
       <Flyout x:Name="Lista" Placement="TopEdgeAlignedLeft">
-        <ScrollViewer MaxHeight="360" MaxWidth="440" VerticalScrollBarVisibility="Auto">
-          <StackPanel x:Name="Linhas" x:FieldModifier="internal" Spacing="10" Padding="0,0,8,0"/>
+        <ScrollViewer MaxHeight="360" MaxWidth="440" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0">
+          <StackPanel x:Name="Linhas" x:FieldModifier="internal" Spacing="10"/>
         </ScrollViewer>
       </Flyout>
     </DropDownButton.Flyout>

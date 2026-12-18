@@ -293,10 +293,10 @@
               <Button Grid.Column="1" x:Name="NovaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Nova conversa"
                       local:Dicas.Descricao="Inicia uma conversa e mantém a anterior no histórico."/>
             </Grid>
-            <ScrollViewer Grid.Row="2" x:Name="RolagemPdf" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="2" x:Name="RolagemPdf" Style="{StaticResource PmvniRolagemFlutuante}">
               <StackPanel x:Name="MensagensPdf" Spacing="10"/>
             </ScrollViewer>
-            <ScrollViewer Grid.Row="3" MaxHeight="128" VerticalScrollBarVisibility="Auto"><StackPanel Spacing="4">
+            <ScrollViewer Grid.Row="3" MaxHeight="128" Style="{StaticResource PmvniRolagemFlutuante}"><StackPanel Spacing="4">
               <TextBlock x:Name="StatusPdf" TextWrapping="Wrap" IsTextSelectionEnabled="True" MaxLines="5" AutomationProperties.LiveSetting="Polite"/>
               <TextBlock x:Name="ContextoPdf" MaxLines="3" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
               <StackPanel x:Name="SelecoesPdf" Spacing="4"/>

@@ -61,7 +61,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="16"/><TextBlock x:Name="TextoFiltrar" x:FieldModifier="internal" Text="Filtrar"/></StackPanel>
         <DropDownButton.Flyout>
           <Flyout Placement="Bottom">
-            <ScrollViewer MaxHeight="520" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer MaxHeight="520" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0">
               <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Spacing="4" MinWidth="260"/>
             </ScrollViewer>
           </Flyout>

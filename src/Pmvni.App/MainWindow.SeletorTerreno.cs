@@ -134,7 +134,7 @@ public sealed partial class MainWindow
             conteudo.RowDefinitions.Add(linhaPainel);
             conteudo.Children.Add(hostMapa);
             var rolagem = new ScrollViewer { Content = painel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                Style = VisualDialogos.Estilo("PmvniRolagemFlutuante") };
             conteudo.Children.Add(rolagem);
 
             void DisporSeletor()

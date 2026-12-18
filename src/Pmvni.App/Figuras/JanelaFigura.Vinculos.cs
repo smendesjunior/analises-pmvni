@@ -7,7 +7,7 @@ namespace Pmvni.App;
 
 internal sealed partial class JanelaFigura
 {
-    readonly ScrollViewer previaNota = new() { MaxHeight = 136, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    readonly ScrollViewer previaNota = new() { MaxHeight = 136, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 16, 0) };
     readonly TextBlock nomeNota = new() { Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], TextWrapping = TextWrapping.Wrap };
     readonly TextBlock solucaoNota = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left, IsTextSelectionEnabled = true };
     readonly StackPanel painelVinculos = new() { Spacing = 6 };

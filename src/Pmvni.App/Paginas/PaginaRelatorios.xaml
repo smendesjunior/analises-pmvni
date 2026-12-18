@@ -268,7 +268,7 @@
                 <FontIcon Glyph="{x:Bind local:Glifos.Recentes}" Style="{StaticResource PmvniIconeAcao}"/>
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedRight">
-                    <ScrollViewer MaxHeight="360" Width="360">
+                    <ScrollViewer MaxHeight="360" Width="360" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0">
                       <StackPanel x:Name="PropHistorico" x:FieldModifier="internal" Spacing="6"/>
                     </ScrollViewer>
                   </Flyout>

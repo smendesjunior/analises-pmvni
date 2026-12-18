@@ -213,7 +213,9 @@
           </StackPanel>
           <TextBlock x:Name="SemCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Margin="0,8" Visibility="Collapsed"
                      Text="Nenhuma camada encontrada." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-          <ScrollViewer x:Name="RolagemCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Padding="0">
+          <!-- Os 10 DIPs mais à direita pertencem à alça de largura. -->
+          <ScrollViewer x:Name="RolagemCamadasVisor" x:FieldModifier="internal" Grid.Row="1"
+                        Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-6,0">
             <StackPanel x:Name="ListaCamadasVisor" x:FieldModifier="internal" Spacing="0" AutomationProperties.Name="Camadas do mapa"/>
           </ScrollViewer>
           <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource PmvniLegendaCurtaStyle}" TextWrapping="Wrap"
@@ -244,7 +246,7 @@
               <TextBlock x:Name="TextoStatusFichaVisor" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </Grid>
           </Grid>
-          <ScrollViewer x:Name="RolagemFichaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="0">
+          <ScrollViewer x:Name="RolagemFichaVisor" x:FieldModifier="internal" Grid.Row="1" Style="{StaticResource PmvniRolagemFlutuante}">
             <StackPanel x:Name="ConteudoFichaVisor" x:FieldModifier="internal">
               <StackPanel x:Name="LinhasFichaVisor" x:FieldModifier="internal" AutomationProperties.Name="Dados do lote"/>
               <StackPanel x:Name="VazioFichaVisor" x:FieldModifier="internal" Spacing="8" Margin="0,8,0,0">
