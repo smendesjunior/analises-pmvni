@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.0.3
+
+- **Miniaturas.** No editor de figuras, no recorte de pranchas e em Emitir projeto aprovado, a página atual fica destacada pelo fundo da miniatura, sem a barra verde lateral. A alça cinza continua disponível para ajustar a largura do painel.
+
 ## 8.0.2
 
 - **Despachos.** Preencha os campos em vermelho na própria folha. Na nova faixa, **Revisar com IA** corrige gramática e ortografia e mostra possíveis inconsistências em separado. **Reescrever com IA** pede uma redação mais clara e concisa. Confira as sugestões e use Desfazer para recuperar o texto anterior.

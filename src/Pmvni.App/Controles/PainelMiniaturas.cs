@@ -35,6 +35,8 @@ internal sealed partial class PainelMiniaturas : Grid
         Margin = new Thickness(6);
         Padding = new Thickness(10, 16, 10, 16);
         Visibility = Visibility.Collapsed;
+        // O fundo do item selecionado já identifica a folha. Preserve o foco nativo e a alça de largura.
+        lista.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
         AutomationProperties.SetName(lista, "Miniaturas");
         lista.ContainerContentChanging += AoPreparar;
         lista.SelectionChanged += (_, _) =>
