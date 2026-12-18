@@ -6,7 +6,10 @@ namespace Pmvni.App;
 internal sealed record CalculoDaSelecaoPdf(double?[] Valores, string[] Origens)
 {
     static string Valor(JsonElement item, string chave) =>
-        item.TryGetProperty(chave, out var v) ? v.ToString() : "";
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(chave, out var v) ? v.ToString() : "";
+
+    internal static bool Sinalizada(JsonElement item, string chave) =>
+        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(chave, out var v) && v.ValueKind == JsonValueKind.True;
 
     internal static bool MesmasRegioes(JsonElement[] a, JsonElement[] b) =>
         a.Length == b.Length && a.Zip(b).All(par =>
@@ -17,15 +20,19 @@ internal sealed record CalculoDaSelecaoPdf(double?[] Valores, string[] Origens)
     {
         // A/B pode ser uma comparação entre versões. Não use o lote de uma na conta da outra.
         var mesmaVista = regioes.Select(r => (Valor(r,"page"), Valor(r,"reference"))).Distinct().Count() == 1;
-        var completo = !regioes.Any(r => r.TryGetProperty("textTruncated",out _) || r.TryGetProperty("textUnavailable",out _));
+        // Uma palavra que ficou na borda pode ser justamente a negação ou a unidade.
+        var completo = regioes.All(r => r.ValueKind == JsonValueKind.Object &&
+            !Sinalizada(r,"textTruncated") && !Sinalizada(r,"textUnavailable") && !Sinalizada(r,"textCut"));
         var texto = mesmaVista && completo
             ? string.Join("\n\n", regioes.Where(r => !r.TryGetProperty("template", out _)).Select(r => Valor(r,"text")))
             : "";
-        if (regioes is [var item] && item.TryGetProperty("scale",out var escala) &&
+        if (regioes is [var item] && item.ValueKind == JsonValueKind.Object &&
+            !item.TryGetProperty("template",out _) && item.TryGetProperty("scale",out var escala) &&
             escala.ValueKind == JsonValueKind.Object && escala.TryGetProperty("k",out var k) && Positivo(k))
         {
             if (nome == "Áreas" && Valor(item,"kind")=="Medir retângulo" &&
-                item.TryGetProperty("sidesM", out var lados) && lados.GetArrayLength()==2 && lados.EnumerateArray().All(Positivo))
+                item.TryGetProperty("sidesM", out var lados) && lados.ValueKind == JsonValueKind.Array &&
+                lados.GetArrayLength()==2 && lados.EnumerateArray().All(Positivo))
                 return new([lados[0].GetDouble(), lados[1].GetDouble()], ["Largura medida", "Comprimento medido"]);
             if (nome == "Unidades" && Valor(item,"kind") is "Distância" or "Perímetro" &&
                 item.TryGetProperty("lengthM",out var comprimento) && Positivo(comprimento))

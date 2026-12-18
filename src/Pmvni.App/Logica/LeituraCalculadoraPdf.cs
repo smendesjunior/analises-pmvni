@@ -30,6 +30,10 @@ internal static partial class CalculadoraPdf
     const string FimUnidade = @"(?![\p{L}\d²³^%]|\s*(?:[²³^/]|[23](?!\w|[.,]\d)))";
     const string Terreno = @"(?:area (?:total )?(?:do |de )?)?(?:terreno|lote)";
     const string Separador = @"\s*(?:[:=…]|\.\.+)?\s*";
+    // Uma alternativa curta ("projeção", "lote") não deve driblar o qualificador
+    // do rótulo inteiro ("área máxima de projeção", "área mínima do lote").
+    const string Qualificador = @"(?<!\b(?:nao[ \p{Pd}]+|(?:minim[ao]|maxim[ao]|exigid[ao]|permitid[ao]) (?:area )?(?:d[aeo] )?))";
+    const string UnidadeIncompativel = @"^\s*(?:%|(?:mm|cm|dm|m|km|ha|ft|in|yd|pes|pol)(?:\b|[²³23]))";
 
     // Na leitura automática, "1.200" pode ser 1,2 ou 1200. A escolha cabe ao analista.
     static bool LerMedida(string numero, string unidade, out decimal metros)
@@ -68,14 +72,14 @@ internal static partial class CalculadoraPdf
             void Campo(int i, string rotulo, string unidade = Linear, decimal fator = 1)
             {
                 string cabecalho = @"(?:\((?<cab>" + unidade + @")\)" + Separador + @")?";
-                string padrao = @"\b(?<!nao[ -]|minima |maxima |exigida )(?:" + rotulo + @")\b" + Separador + cabecalho +
+                string padrao = @"\b" + Qualificador + "(?:" + rotulo + @")\b" + Separador + cabecalho +
                     @"(?<n>" + Numero + @")(?![.,]\d|\d)(?:\s*(?<u>" + unidade + @")" + FimUnidade + @")?";
                 foreach (Match m in Regex.Matches(s, padrao))
                 {
                     string cab = m.Groups["cab"].Value, u = m.Groups["u"].Value;
                     if (u.Length == 0)
                     {
-                        if (cab.Length == 0 || Regex.IsMatch(s[(m.Index + m.Length)..], @"^\s*(?:%|(?:mm|cm|m)(?:\b|[²³23]))")) continue;
+                        if (cab.Length == 0 || Regex.IsMatch(s.AsSpan(m.Index + m.Length), UnidadeIncompativel)) continue;
                         u = cab;
                     }
                     else if (cab.Length > 0 && cab.TrimEnd(' ', '²', '^', '2') != u.TrimEnd(' ', '²', '^', '2')) continue;

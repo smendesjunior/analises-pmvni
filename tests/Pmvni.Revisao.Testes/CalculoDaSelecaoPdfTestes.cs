@@ -51,6 +51,28 @@ public class CalculoDaSelecaoPdfTestes
     }
 
     [Fact]
+    public void Corte_de_palavra_exige_conferencia_antes_da_conta_automatica()
+    {
+        // A palavra cortada pode ser "não", uma unidade ou uma segunda cota.
+        var cortada = JsonSerializer.SerializeToElement(new { page=1, textCut=true,
+            text="Área computável 200 m² Área do terreno 400 m²" });
+        Assert.All(CalculoDaSelecaoPdf.Ler("Aproveitamento",[cortada]).Valores, v=>Assert.Null(v));
+        var integra = JsonSerializer.SerializeToElement(new { page=1, textCut=false, textTruncated=false,
+            textUnavailable=false, text="Área computável 200 m² Área do terreno 400 m²" });
+        Assert.Equal(new double?[] { 200,400 }, CalculoDaSelecaoPdf.Ler("Aproveitamento",[integra]).Valores);
+    }
+
+    [Fact]
+    public void Lados_invalidos_e_medida_simulada_nao_entram_na_conta()
+    {
+        var ret=JsonSerializer.SerializeToElement(new { page=1, kind="Medir retângulo", sidesM="2,4", scale=new{k=.01} });
+        Assert.All(CalculoDaSelecaoPdf.Ler("Áreas",[ret]).Valores, v=>Assert.Null(v));
+        var molde=JsonSerializer.SerializeToElement(new { page=1, kind="Medir retângulo", template=new{width=2,height=3},
+            sidesM=new[]{2,3}, scale=new{k=.01} });
+        Assert.All(CalculoDaSelecaoPdf.Ler("Áreas",[molde]).Valores, v=>Assert.Null(v));
+    }
+
+    [Fact]
     public void Historico_acompanha_somente_a_evidencia_ativa()
     {
         JsonElement[] a=[Regiao("abc")];
