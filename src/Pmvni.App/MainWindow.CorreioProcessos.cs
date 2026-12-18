@@ -61,10 +61,15 @@ public sealed partial class MainWindow
             return await Task.Run(() => HistoricoDoCorreio.Mesclar(pasta, pedido.GetProperty("folders"),
                 () => File.Exists(Path.Combine(pasta, "cancel")) || !Directory.Exists(pasta)));
         if (historico || acao is not ("lookup" or "open" or "save")) throw new IOException("Pedido desconhecido.");
-        if (raizLista != ajustes.PastaProcessos || DateTime.UtcNow >= proximaLista || acao != "lookup")
+        var raizEscolhida = ajustes.PastaProcessosEfetiva;
+        if (raizLista != raizEscolhida || DateTime.UtcNow >= proximaLista || acao != "lookup")
         {
-            raizLista = ajustes.PastaProcessos;
-            listaCorreio = await PastasDeProcessoAsync();
+            var lista = await PastasDeProcessoAsync();
+            if (fechada) return 0;
+            if (raizEscolhida != ajustes.PastaProcessosEfetiva)
+                throw new IOException("A pasta de processos mudou durante a pesquisa. Faça uma nova seleção.");
+            raizLista = raizEscolhida;
+            listaCorreio = lista;
             proximaLista = DateTime.UtcNow.AddSeconds(30);
         }
         var chave = AnexosDoCorreio.DoAssunto(pedido.GetProperty("subject").GetString());
@@ -80,7 +85,7 @@ public sealed partial class MainWindow
             if (acao == "open") { await IrAoProcessoPelaPesquisaAsync(processo); return 1; }
             var nomes = pedido.GetProperty("names").EnumerateArray().Select(x => x.GetString() ?? "anexo").ToList();
             if (nomes.Count == 0) throw new IOException("Nenhum anexo disponível.");
-            return await SalvarNoProcessoAsync(processo, pasta, nomes);
+            return await SalvarNoProcessoAsync(processo, pasta, nomes, raizEscolhida);
         }
         finally { RetomarCorreio(); }
     }
@@ -114,7 +119,7 @@ public sealed partial class MainWindow
         return escolha == ContentDialogResult.Primary ? lista.SelectedItem as Processo : null;
     }
 
-    async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes)
+    async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes, string raizEscolhida)
     {
         var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
         var opcoes = new ComboBox { Header = "Subpasta", ItemsSource = subpastas, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -159,15 +164,15 @@ public sealed partial class MainWindow
         }
         using var estado = JsonDocument.Parse(await File.ReadAllBytesAsync(pronto));
         if (estado.RootElement.GetProperty("error").GetString() is string falha) throw new IOException(falha);
+        if (fechada) return 0;
+        var raizAtual = ajustes.PastaProcessosEfetiva;
         var copia = await Task.Run(() =>
         {
-            if (!Directory.Exists(processo.Pasta)) throw new IOException("A pasta do processo está indisponível.");
-            var raiz = ajustes.PastaProcessosEfetiva;
-            for (var dir = new DirectoryInfo(destino); dir != null && AnexosDoCorreio.Dentro(raiz, dir.FullName); dir = dir.Parent)
-                if (dir.LinkTarget != null) throw new IOException("A subpasta contém um atalho.");
+            AnexosDoCorreio.ValidarDestino(raizEscolhida, raizAtual, processo.Pasta, destino);
             return AnexosDoCorreio.Copiar(destino, nomes.Select((nome, i) => (Path.Combine(origem, i.ToString()), nome)));
         });
         if (copia.Salvos.Count == 0) throw new IOException(string.Join(Environment.NewLine, copia.Falhas));
+        if (fechada) return copia.Salvos.Count;
         ajustes.CorreioUltimaSubpasta = sub;
         SalvarAjustes();
         var aviso = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme,

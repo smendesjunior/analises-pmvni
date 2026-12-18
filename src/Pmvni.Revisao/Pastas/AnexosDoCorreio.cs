@@ -1,11 +1,17 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace Pmvni.Revisao;
 
-/// <summary>Um arquivo que "Salvar no processo" criou, com o tamanho e a data que tinha ao ser gravado: o "Desfazer" só apaga o que
-/// continua igual.</summary>
-public sealed record ArquivoSalvo(string Caminho, long Tamanho, DateTime AlteradoUtc);
+/// <summary>Comprovante em memória de uma cópia feita por "Salvar no processo".</summary>
+public sealed record ArquivoSalvo(string Caminho, long Tamanho, DateTime AlteradoUtc)
+{
+    internal string? Sha256 { get; init; }
+}
 
 /// <summary>Resultado de uma cópia de anexos: os arquivos criados e os que falharam (nome e motivo).</summary>
 public sealed record CopiaDeAnexos(IReadOnlyList<ArquivoSalvo> Salvos, IReadOnlyList<string> Falhas);
@@ -131,10 +137,24 @@ public static class AnexosDoCorreio
     {
         try
         {
-            var p = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta)) + Path.DirectorySeparatorChar;
-            return Path.GetFullPath(caminho).StartsWith(p, StringComparison.OrdinalIgnoreCase);
+            var p = Path.GetFullPath(pasta);
+            if (!Path.EndsInDirectorySeparator(p)) p += Path.DirectorySeparatorChar;
+            var completo = Path.TrimEndingDirectorySeparator(Path.GetFullPath(caminho));
+            return completo.Length > p.Length && completo.StartsWith(p, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception e) when (Ilegivel(e)) { return false; }
+    }
+
+    /// <summary>Depois de baixar os anexos, confira a pasta escolhida antes de criar a subpasta ou gravar.</summary>
+    public static void ValidarDestino(string raizEscolhida, string raizAtual, string processo, string destino)
+    {
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(raizEscolhida)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(raizAtual)), StringComparison.OrdinalIgnoreCase) ||
+            !Dentro(raizAtual, processo) || !Dentro(processo, destino))
+            throw new IOException("A pasta de processos mudou. Confira a seleção antes de salvar novamente.");
+        if (!Directory.Exists(processo)) throw new IOException("A pasta do processo está indisponível.");
+        for (var dir = new DirectoryInfo(destino); dir != null && Dentro(raizAtual, dir.FullName); dir = dir.Parent)
+            if (dir.LinkTarget is not null) throw new IOException("A subpasta contém um atalho.");
     }
 
     /// <summary>Nome de arquivo seguro para o Windows a partir do nome do anexo: caracteres inválidos viram "_", sem ponto ou espaço no fim,
@@ -165,13 +185,14 @@ public static class AnexosDoCorreio
             caminho = Path.Combine(pasta, string.Create(CultureInfo.InvariantCulture, $"{baseNome} ({i}){ext}"));
         return caminho;
 
-        bool Ocupado(string c) => File.Exists(c) || Directory.Exists(c) || reservados?.Contains(c) == true;
+        bool Ocupado(string c) => reservados?.Contains(c) == true || File.Exists(c) || Directory.Exists(c);
     }
 
     /// <summary>Copia cada (origem, nome do anexo) para <paramref name="destino"/> com <see cref="CaminhoLivre"/>: nunca sobrescreve, nem se
     /// outro programa criar o mesmo nome no meio da cópia (tenta o próximo número). Uma falha não para os outros arquivos.</summary>
     public static CopiaDeAnexos Copiar(string destino, IEnumerable<(string Origem, string Nome)> arquivos, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(destino);
         var salvos = new List<ArquivoSalvo>();
         var falhas = new List<string>();
@@ -181,22 +202,7 @@ public static class AnexosDoCorreio
             ct.ThrowIfCancellationRequested();
             try
             {
-                for (var tentativa = 0; ; tentativa++)
-                {
-                    var alvo = CaminhoLivre(destino, nome, prometidos);
-                    try
-                    {
-                        File.Copy(origem, alvo, overwrite: false);
-                        prometidos.Add(alvo);
-                        var info = new FileInfo(alvo);
-                        salvos.Add(new ArquivoSalvo(alvo, info.Length, info.LastWriteTimeUtc));
-                        break;
-                    }
-                    catch (IOException) when (tentativa < 20 && File.Exists(alvo))
-                    {
-                        prometidos.Add(alvo);   // outro programa criou o nome entre a conferência e a cópia: vai o próximo número
-                    }
-                }
+                salvos.Add(CopiarUm(origem, destino, nome, prometidos, ct));
             }
             catch (Exception e) when (Ilegivel(e))
             {
@@ -206,8 +212,41 @@ public static class AnexosDoCorreio
         return new CopiaDeAnexos(salvos, falhas);
     }
 
-    /// <summary>"Desfazer": apaga só os arquivos desta operação que continuam como foram gravados (mesmo tamanho e mesma data). Os que foram
-    /// alterados, movidos ou não puderam ser apagados ficam e voltam em <c>Mantidos</c>.</summary>
+    static ArquivoSalvo CopiarUm(string origem, string destino, string nome, HashSet<string> prometidos, CancellationToken ct)
+    {
+        // A origem local fica estável durante a leitura e a cópia. File.Copy preserva os metadados do anexo.
+        using var leitura = File.Open(origem, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var tamanho = leitura.Length;
+        var hash = Convert.ToHexString(SHA256.HashData(leitura));
+        ct.ThrowIfCancellationRequested();
+        var temporario = Path.Combine(destino, ".pmvni-correio-" + Guid.NewGuid().ToString("N") + ".tmp");
+        File.Copy(origem, temporario, overwrite: false);
+        var publicado = false;
+        try
+        {
+            var info = new FileInfo(temporario);
+            if (info.Length != tamanho) throw new IOException("A cópia do anexo está incompleta.");
+            var data = info.LastWriteTimeUtc;
+            for (int tentativa = 0; ; tentativa++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var alvo = CaminhoLivre(destino, nome, prometidos);
+                prometidos.Add(alvo);
+                try { File.Move(temporario, alvo, overwrite: false); }
+                catch (IOException) when (tentativa < 20 && (File.Exists(alvo) || Directory.Exists(alvo))) { continue; }
+                publicado = true;
+                return new ArquivoSalvo(alvo, tamanho, data) { Sha256 = hash };
+            }
+        }
+        finally
+        {
+            if (!publicado)
+                try { File.Delete(temporario); }
+                catch (Exception e) when (Ilegivel(e)) { /* Somente o temporário desta tentativa. */ }
+        }
+    }
+
+    /// <summary>Preserva os arquivos em uso, sem comprovante ou com data, tamanho ou conteúdo diferente da cópia.</summary>
     public static (int Apagados, IReadOnlyList<string> Mantidos) Desfazer(IEnumerable<ArquivoSalvo> salvos)
     {
         var apagados = 0;
@@ -218,16 +257,37 @@ public static class AnexosDoCorreio
             {
                 var info = new FileInfo(s.Caminho);
                 if (!info.Exists) continue;
-                if (info.Length != s.Tamanho || info.LastWriteTimeUtc != s.AlteradoUtc || info.LinkTarget is not null)
-                {
-                    mantidos.Add(s.Caminho);
-                    continue;
-                }
-                info.Delete();
-                apagados++;
+                if (s.Sha256 is not null && info.LinkTarget is null && ApagarSeIgual(info, s)) apagados++;
+                else mantidos.Add(s.Caminho);
             }
             catch (Exception e) when (Ilegivel(e)) { mantidos.Add(s.Caminho); }
         }
         return (apagados, mantidos);
     }
+
+    static bool ApagarSeIgual(FileInfo info, ArquivoSalvo salvo)
+    {
+        using (var entrada = OperatingSystem.IsWindows()
+            ? info.Create(FileMode.Open, FileSystemRights.Read | FileSystemRights.Delete, FileShare.None, 65536, FileOptions.SequentialScan, null)
+            : info.Open(FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            if (entrada.Length != salvo.Tamanho || File.GetLastWriteTimeUtc(entrada.SafeFileHandle) != salvo.AlteradoUtc ||
+                Convert.ToHexString(SHA256.HashData(entrada)) != salvo.Sha256) return false;
+
+            // No Windows, marque para exclusão pelo mesmo identificador exclusivo usado para conferir os bytes.
+            // Fechar antes e excluir pelo nome permitiria que a ação atingisse outro arquivo.
+            if (OperatingSystem.IsWindows())
+            {
+                const int fileDispositionInfo = 4;
+                byte apagar = 1;
+                return SetFileInformationByHandle(entrada.SafeFileHandle, fileDispositionInfo, ref apagar, sizeof(byte));
+            }
+        }
+        info.Delete();
+        return true;
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool SetFileInformationByHandle(SafeFileHandle arquivo, int classe, ref byte excluir, int tamanho);
 }

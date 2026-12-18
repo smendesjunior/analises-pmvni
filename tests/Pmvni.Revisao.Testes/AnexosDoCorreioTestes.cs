@@ -150,6 +150,101 @@ public sealed class AnexosDoCorreioTestes : IDisposable
     }
 
     [Fact]
+    public void desfazer_preserva_alteracao_de_mesmo_tamanho_e_mesma_data()
+    {
+        var origem = Arquivo(raiz, "origem", "primeira");
+        var pasta = Pasta("processo");
+        var gravado = Assert.Single(AnexosDoCorreio.Copiar(pasta, [(origem, "planta.pdf")]).Salvos);
+        File.WriteAllText(gravado.Caminho, "revisada");
+        File.SetLastWriteTimeUtc(gravado.Caminho, gravado.AlteradoUtc);
+        Assert.Equal(gravado.Tamanho, new FileInfo(gravado.Caminho).Length);
+        Assert.Equal(gravado.AlteradoUtc, File.GetLastWriteTimeUtc(gravado.Caminho));
+
+        var (apagados, mantidos) = AnexosDoCorreio.Desfazer([gravado]);
+        Assert.Equal(0, apagados);
+        Assert.Equal(gravado.Caminho, Assert.Single(mantidos));
+        Assert.Equal("revisada", File.ReadAllText(gravado.Caminho));
+        Assert.Equal("primeira", File.ReadAllText(origem));
+    }
+
+    [Fact]
+    public void desfazer_nao_apaga_com_outra_edicao_aberta()
+    {
+        var origem = Arquivo(raiz, "origem", "rascunho");
+        var pasta = Pasta("processo");
+        var gravado = Assert.Single(AnexosDoCorreio.Copiar(pasta, [(origem, "folha.pdf")]).Salvos);
+        using (File.Open(gravado.Caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var (apagados, mantidos) = AnexosDoCorreio.Desfazer([gravado]);
+            Assert.Equal(0, apagados);
+            Assert.Equal(gravado.Caminho, Assert.Single(mantidos));
+        }
+        Assert.Equal("rascunho", File.ReadAllText(gravado.Caminho));
+        Assert.Equal(1, AnexosDoCorreio.Desfazer([gravado]).Apagados);
+    }
+
+    [Fact]
+    public void cancelamento_antes_do_lote_nao_cria_pasta()
+    {
+        var origem = Arquivo(raiz, "origem");
+        var destino = Path.Combine(raiz, "nao-iniciar");
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            AnexosDoCorreio.Copiar(destino, [(origem, "planta.pdf")], new CancellationToken(true)));
+        Assert.False(Directory.Exists(destino));
+    }
+
+    [Fact]
+    public void caminho_na_raiz_do_volume_e_igualdade_com_barra_final()
+    {
+        var volume = Path.GetPathRoot(raiz)!;
+        Assert.True(AnexosDoCorreio.Dentro(volume, raiz));
+        Assert.False(AnexosDoCorreio.Dentro(volume, volume));
+        Assert.False(AnexosDoCorreio.Dentro(raiz, raiz + Path.DirectorySeparatorChar));
+    }
+
+    [Fact]
+    public void conferencia_suspende_destino_se_a_pasta_de_processos_mudar()
+    {
+        var anterior = Pasta("entrada");
+        var nova = Pasta("outra");
+        var processo = Pasta("entrada", "exemplo");
+        var destino = Path.Combine(processo, "documentos");
+        AnexosDoCorreio.ValidarDestino(anterior, anterior + Path.DirectorySeparatorChar, processo, destino);
+        Assert.Throws<IOException>(() => AnexosDoCorreio.ValidarDestino(anterior, nova, processo, destino));
+        Assert.Throws<IOException>(() => AnexosDoCorreio.ValidarDestino(nova, nova, processo, destino));
+        Assert.Throws<IOException>(() => AnexosDoCorreio.ValidarDestino(anterior, anterior, processo, Path.Combine(anterior, "vizinha")));
+        Assert.False(Directory.Exists(destino));
+    }
+
+    [Fact]
+    public void copias_simultaneas_conservam_todas_as_versoes_e_desfazem_separado()
+    {
+        var pasta = Pasta("paralelo");
+        var fontes = Enumerable.Range(0, 8).Select(i => Arquivo(raiz, $"fonte-{i}", $"documento-{i}")).ToArray();
+        var lotes = new CopiaDeAnexos[fontes.Length];
+        Parallel.For(0, fontes.Length, i => lotes[i] = AnexosDoCorreio.Copiar(pasta, [(fontes[i], "projeto.pdf")]));
+        var salvos = lotes.Select(l => Assert.Single(l.Salvos)).ToArray();
+        Assert.Equal(fontes.Length, Directory.GetFiles(pasta).Length);
+        Assert.Equal(fontes.Select(File.ReadAllText), salvos.Select(x => File.ReadAllText(x.Caminho)));
+        Assert.Equal(1, AnexosDoCorreio.Desfazer([salvos[0]]).Apagados);
+        Assert.All(salvos.Skip(1), x => Assert.True(File.Exists(x.Caminho)));
+        Assert.Equal(fontes.Length - 1, AnexosDoCorreio.Desfazer(salvos.Skip(1)).Apagados);
+        Assert.Empty(Directory.GetFiles(pasta));
+    }
+
+    [Fact]
+    public void desfazer_nao_aceita_apenas_tamanho_e_data_sem_a_prova_da_copia()
+    {
+        var arquivo = Arquivo(raiz, "planta.pdf", "documento");
+        var info = new FileInfo(arquivo);
+        var semProva = new ArquivoSalvo(arquivo, info.Length, info.LastWriteTimeUtc);
+        var (apagados, mantidos) = AnexosDoCorreio.Desfazer([semProva]);
+        Assert.Equal(0, apagados);
+        Assert.Equal(arquivo, Assert.Single(mantidos));
+        Assert.True(File.Exists(arquivo));
+    }
+
+    [Fact]
     public void copia_com_nomes_repetidos_e_desfaz_so_o_que_nao_mudou()
     {
         var origem = Pasta("tmp");
