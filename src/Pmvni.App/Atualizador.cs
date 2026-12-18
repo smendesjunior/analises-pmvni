@@ -73,9 +73,13 @@ internal static class Atualizador
                 {
                     var info = new DirectoryInfo(pasta);
                     if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || DateTime.UtcNow - info.LastWriteTimeUtc < TimeSpan.FromDays(1)) continue;
-                    // Extração em uso: o primeiro arquivo preso interrompe a exclusão; o que já saiu é reextraído se for preciso.
-                    var principal = Directory.EnumerateFiles(pasta, "*.dll").FirstOrDefault();
-                    if (principal is not null) using (new FileStream(principal, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                    // A pasta irmã pode nem ser uma extração do Editor. Confira a identidade e
+                    // teste a DLL principal, não uma biblioteca opcional que pode estar livre.
+                    var principal = Path.Combine(pasta, "Pmvni.App.dll");
+                    if (!File.Exists(Path.Combine(pasta, "Pmvni.App.deps.json")) ||
+                        !File.Exists(Path.Combine(pasta, "Pmvni.App.runtimeconfig.json")) ||
+                        !File.Exists(principal) || (File.GetAttributes(principal) & FileAttributes.ReparsePoint) != 0) continue;
+                    using (new FileStream(principal, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                     Directory.Delete(pasta, true);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -87,9 +91,13 @@ internal static class Atualizador
     /// <summary>Ao abrir: apaga os .exe antigos de trocas anteriores e começa as consultas automáticas.</summary>
     public static void Iniciar()
     {
-        if (ExeAtual is { } exe && Path.GetDirectoryName(exe) is { } pasta) RegrasAtualizacao.LimparAntigos(pasta);
-        _ = Task.Run(LimparExtracoesAntigas);
         if (!Habilitado) return;
+        _ = Task.Run(() =>
+        {
+            if (ExeAtual is { } exe && Path.GetDirectoryName(exe) is { } pasta) RegrasAtualizacao.LimparAntigos(pasta);
+            RegrasAtualizacao.LimparDownloads(Pasta);
+            LimparExtracoesAntigas();
+        });
         relogio = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         relogio.IsRepeating = false;
         proxima = DateTimeOffset.UtcNow + RegrasAtualizacao.ProximaConsulta(0);
@@ -142,12 +150,12 @@ internal static class Atualizador
         if (!Habilitado) return Avisar(new(EtapaAtualizacao.Desligada, Pmvni.Composicao.Web.PastaDados.CopiaDeDesenvolvimento ? "Cópia de desenvolvimento (Aplicativo\\ do projeto): não se atualiza. A cópia de uso, instalada pelo tools\\instalar.cmd, se atualiza pelo GitHub." : "Compilação de desenvolvimento: a atualização automática fica desligada."));
         if (compilacaoInstalada is { } ja)
             return Avisar(new(EtapaAtualizacao.Pronta, $"A versão nova (compilação {ja}) já foi instalada. Ela vale ao abrir o editor de novo.", UltimoEstado?.Notas));
-        var parcial = Baixado + ".part";
+        var parcial = Baixado + "." + Guid.NewGuid().ToString("N") + ".part";
         try
         {
             Avisar(new(EtapaAtualizacao.Verificando, "Procurando…"));
             var m = RegrasAtualizacao.Ler(await LerManifestoAsync())
-                ?? throw new InvalidDataException("O arquivo de controle da atualização está inválido. O editor tenta de novo sozinho em 15 minutos.");
+                ?? throw new InvalidDataException("O arquivo de controle da atualização está inválido. Tente de novo mais tarde.");
             if (string.CompareOrdinal(m.Compilacao, Compilacao) < 0)
                 throw new InvalidDataException("A publicação disponível é anterior à instalação.");
             if (m.Componentes is null) throw new InvalidDataException("A publicação não informa as versões dos componentes.");
@@ -161,7 +169,8 @@ internal static class Atualizador
             var resultado = await RegrasAtualizacao.AplicarEntregaAsync(m, Compilacao!, VersaoExibida, ExeAtual!, Baixado,
                 SincronizarComponentes, e => RegistroErros.Gravar("atualizacao.componentes", e));
             if (resultado.Etapa == EtapaAtualizacao.Pronta) compilacaoInstalada = m.Compilacao;
-            try { File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (resultado.Etapa == EtapaAtualizacao.Pronta)
+                try { File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             falhasSeguidas = 0;
             return Avisar(resultado);
         }
@@ -219,7 +228,7 @@ internal static class Atualizador
         using var resposta = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, parado.Token);
         resposta.EnsureSuccessStatusCode();
         await using var origem = await resposta.Content.ReadAsStreamAsync(parado.Token);
-        await using var arquivo = new FileStream(ArquivoGerado.Caminho(destino), FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
+        await using var arquivo = new FileStream(ArquivoGerado.Caminho(destino), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
         var buffer = new byte[1 << 20];
         long feito = 0;
         int ultimo = 0;
@@ -236,7 +245,8 @@ internal static class Atualizador
         }
     }
 
-    const string TentaDeNovo = " O editor tenta de novo sozinho em 15 minutos.";
+    static string TentaDeNovo => AutomaticaLigada() ? " O Editor tentará de novo na próxima verificação automática." :
+        " Tente de novo em Ajustes.";
     const int DiscoCheio = unchecked((int)0x80070070), DiscoCheio2 = unchecked((int)0x80070027);
 
     /// <summary>Por que a verificação falhou, em português simples (como o <c>UpdateErrorText</c> do WinStatusBar).</summary>
@@ -268,7 +278,7 @@ internal static class Atualizador
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             // Proxy corporativo com login do Windows (NTLM/Kerberos): sem isto, toda consulta falharia com 407.
             DefaultProxyCredentials = CredentialCache.DefaultCredentials,
-        }) { Timeout = TimeSpan.FromSeconds(30) };
+        }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1024 * 1024 }; // só o manifesto é lido inteiro
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EditorRelatoriosPMVNI-Atualizador/" + Versao);
         return http;
     }

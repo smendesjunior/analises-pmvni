@@ -49,19 +49,46 @@ try {
             throw 'O Editor continua aberto. Salve o trabalho e feche a janela para concluir a instalação.'
         }
     }
-    $temp = "$exe.baixando"
+    $temp = "$exe.$([guid]::NewGuid().ToString('N')).baixando"
+    $reserva = "$temp.anterior"
     try {
-        $m = Invoke-RestMethod -Uri $manifestoUrl -UseBasicParsing -TimeoutSec 60
-        if ($m.Url -notmatch '^https://github\.com/smendesjunior/analises-pmvni/releases/download/') { throw "Endereço inesperado no manifesto: $($m.Url)" }
-        Invoke-WebRequest -Uri $m.Url -OutFile $temp -UseBasicParsing -TimeoutSec 900
+        $m = Invoke-RestMethod -Uri $manifestoUrl -UseBasicParsing -TimeoutSec 60 -Headers @{ 'Cache-Control' = 'no-cache' }
+        # Mesmo formato e limites de RegrasAtualizacao. Somente a etiqueta do manifesto e o nome oficial.
+        $data = [datetime]::MinValue
+        if ($m.Build -isnot [string] -or $m.Build -cnotmatch '^[0-9]{14}$' -or
+            ![datetime]::TryParseExact($m.Build, 'yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::None, [ref]$data)) { throw 'Data da compilação inválida.' }
+        $urlEsperada = "https://github.com/smendesjunior/analises-pmvni/releases/download/build-$($m.Build)/EditorRelatoriosPMVNI.exe"
+        if ($m.Url -isnot [string] -or $m.Url -cne $urlEsperada) { throw 'A etiqueta ou o arquivo não corresponde à compilação.' }
+        if (($m.Size -isnot [int] -and $m.Size -isnot [long]) -or $m.Size -le 1000000 -or $m.Size -ge 2000000000 -or
+            $m.Sha256 -isnot [string] -or $m.Sha256 -notmatch '^[0-9a-f]{64}$') { throw 'Tamanho ou SHA-256 inválido na publicação.' }
+        & {
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -Uri $urlEsperada -OutFile $temp -UseBasicParsing -TimeoutSec 900
+        }
+        $entrada = [IO.File]::OpenRead($temp)
+        try {
+            if ($entrada.Length -ne $m.Size -or $entrada.ReadByte() -ne 77 -or $entrada.ReadByte() -ne 90) {
+                throw 'Tamanho ou cabeçalho do executável inválido.'
+            }
+        }
+        finally { $entrada.Dispose() }
         $hash = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash
         if ($hash -ne $m.Sha256) { throw "SHA-256 do download não confere ($hash, esperado $($m.Sha256))." }
-        Move-Item -LiteralPath $temp -Destination $exe -Force
+        if ([IO.File]::Exists($exe)) {
+            [IO.File]::Replace($temp, $exe, $reserva, $true)
+            Remove-Item -LiteralPath $reserva -ErrorAction SilentlyContinue
+        }
+        else { [IO.File]::Move($temp, $exe) }
         Registrar "cópia de uso: Release $($m.Version) / compilação $($m.Build) baixada do GitHub em $exe (SHA-256 conferido)"
     }
     catch {
         Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
-        Registrar "GitHub indisponível ($($_.Exception.Message))"
+        Registrar "Release não instalada ($($_.Exception.Message))"
+        if (![IO.File]::Exists($exe) -and [IO.File]::Exists($reserva)) {
+            [IO.File]::Move($reserva, $exe)
+            Registrar 'restaurada a cópia anterior'
+        }
         if (Test-Path -LiteralPath $exe) { Registrar 'mantida a cópia de uso que já existia (ela se atualiza sozinha pelo GitHub)' }
         elseif (Test-Path -LiteralPath $exeDesenvolvimento) {
             Copy-Item -LiteralPath $exeDesenvolvimento -Destination $exe -Force

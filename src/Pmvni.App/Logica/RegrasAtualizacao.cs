@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -68,14 +69,14 @@ public static class RegrasAtualizacao
     public const string PrefixoAntigo = "antigo-";
     public const string SufixoAntigo = ".exe.old";
 
-    public static readonly TimeSpan PrimeiraConsulta = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan Intervalo = TimeSpan.FromMinutes(15);
 
     /// <summary>Espera da consulta automática: 15 min; depois de 3 falhas seguidas, 6 h.</summary>
     public static TimeSpan ProximaConsulta(int falhasSeguidas) => falhasSeguidas >= 3 ? TimeSpan.FromHours(6) : Intervalo;
 
     /// <summary>Carimbo de compilação válido: 14 dígitos (aaaaMMddHHmmss).</summary>
-    public static bool CompilacaoValida(string? c) => c is { Length: 14 } && c.All(char.IsAsciiDigit);
+    public static bool CompilacaoValida(string? c) => c is { Length: 14 } && c.All(char.IsAsciiDigit) &&
+        DateTime.TryParseExact(c, "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     /// <summary>Lê o manifesto; null se não for um manifesto (HTML de erro, JSON quebrado, campos com tipo errado).</summary>
     public static ManifestoAtualizacao? Ler(string? json)
@@ -115,7 +116,7 @@ public static class RegrasAtualizacao
         MaisNova(m, compilacaoAtual)
         && m.Tamanho is > 1_000_000 and < 2_000_000_000
         && m.Sha256 is { Length: 64 } && m.Sha256.All(char.IsAsciiHexDigit)
-        && m.Url is not null && m.Url.StartsWith(PrefixoDownload, StringComparison.Ordinal) && !m.Url.Contains("..", StringComparison.Ordinal);
+        && m.Url == $"{PrefixoDownload}build-{m.Compilacao}/{NomeExecutavelPublicado}";
 
     /// <summary>Confere tamanho, SHA-256 e cabeçalho de executável (MZ) do arquivo baixado antes de qualquer troca.</summary>
     public static void Conferir(string arquivo, ManifestoAtualizacao m)
@@ -140,43 +141,77 @@ public static class RegrasAtualizacao
     }
 
     /// <summary>
-    /// Troca o executável em uso pelo novo, já conferido: o atual é renomeado para <c>antigo-&lt;guid&gt;.exe.old</c> na mesma pasta (o Windows
-    /// deixa renomear um .exe aberto) e o novo é copiado com nome temporário, conferido e movido para o nome do atual. Se algo falha depois
-    /// de renomear, o atual volta ao nome original: a pasta nunca fica sem o executável.
+    /// Prepara e confere a nova cópia na pasta do programa. A substituição mantém uma cópia de segurança
+    /// e dispensa o intervalo entre dois renomes em que o atalho ficava sem destino.
     /// </summary>
     public static void TrocarExecutavel(string exeAtual, string exeNovo, ManifestoAtualizacao m)
     {
         var pasta = Path.GetDirectoryName(exeAtual) ?? throw new InvalidOperationException("Pasta do executável desconhecida.");
         var temporario = Path.Combine(pasta, "novo-" + Guid.NewGuid().ToString("N") + ".exe.tmp");
         var antigo = Path.Combine(pasta, PrefixoAntigo + Guid.NewGuid().ToString("N") + SufixoAntigo);
-        File.Copy(exeNovo, temporario, overwrite: false);
+        var criou = false;
         try
         {
+            using (var origem = File.OpenRead(exeNovo))
+            using (var destino = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                criou = true;
+                origem.CopyTo(destino);
+                destino.Flush(flushToDisk: true);
+            }
             Conferir(temporario, m);
-            File.Move(exeAtual, antigo);
-            try { File.Move(temporario, exeAtual); }
+            try { File.Replace(temporario, exeAtual, antigo, ignoreMetadataErrors: true); }
+            catch (Exception e) when (e is PlatformNotSupportedException ||
+                e is IOException { HResult: unchecked((int)0x80070032) or unchecked((int)0x80070001) })
+            {
+                // Volumes sem suporte a ReplaceFile. Não retire a versão em uso antes da troca.
+                if (File.Exists(antigo))
+                {
+                    if (!File.Exists(exeAtual)) File.Move(antigo, exeAtual);
+                    throw;
+                }
+                File.Move(temporario, exeAtual, overwrite: true);
+            }
             catch
             {
-                File.Move(antigo, exeAtual);
+                if (!File.Exists(exeAtual) && File.Exists(antigo)) File.Move(antigo, exeAtual);
                 throw;
             }
         }
         finally
         {
-            try { if (File.Exists(temporario)) File.Delete(temporario); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { if (criou) File.Delete(temporario); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         try { File.Delete(antigo); } catch (IOException) { } catch (UnauthorizedAccessException) { } // em uso: sai na próxima abertura
     }
 
-    /// <summary>Apaga os executáveis antigos deixados por trocas anteriores (os que ainda estão em uso ficam para a próxima vez).</summary>
-    public static int LimparAntigos(string pasta)
+    /// <summary>Remove sobras identificadas pelo nome gerado, sem interromper outra janela.</summary>
+    public static int LimparAntigos(string pasta) =>
+        LimparGerados(pasta, PrefixoAntigo, SufixoAntigo, aguardarUmDia: false) +
+        LimparGerados(pasta, "novo-", ".exe.tmp", aguardarUmDia: true);
+
+    internal static int LimparDownloads(string pasta) =>
+        LimparGerados(pasta, NomeExecutavelPublicado + ".", ".part", aguardarUmDia: true);
+
+    static int LimparGerados(string pasta, string prefixo, string sufixo, bool aguardarUmDia)
     {
         int apagados = 0;
+        var limite = DateTime.UtcNow.AddDays(-1);
         try
         {
-            // Também os "novo-*.exe.tmp" de uma troca interrompida (queda de energia entre a cópia e a troca).
-            foreach (var f in Directory.EnumerateFiles(pasta, PrefixoAntigo + "*" + SufixoAntigo).Concat(Directory.EnumerateFiles(pasta, "novo-*.exe.tmp")))
-                try { File.Delete(f); apagados++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            foreach (var f in Directory.EnumerateFiles(pasta, prefixo + "*" + sufixo))
+                try
+                {
+                    var nome = Path.GetFileName(f);
+                    if (nome.Length != prefixo.Length + 32 + sufixo.Length ||
+                        !nome.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase) ||
+                        !nome.EndsWith(sufixo, StringComparison.OrdinalIgnoreCase) ||
+                        !Guid.TryParseExact(nome.AsSpan(prefixo.Length, 32), "N", out _) ||
+                        aguardarUmDia && File.GetLastWriteTimeUtc(f) >= limite) continue;
+                    File.Delete(f);
+                    apagados++;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return apagados;

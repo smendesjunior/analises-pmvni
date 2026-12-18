@@ -64,6 +64,55 @@ public class RegrasAtualizacaoTestes : IDisposable
     }
 
     [Fact]
+    public void Endereco_e_carimbo_precisam_corresponder_a_mesma_entrega()
+    {
+        var bom = new ManifestoAtualizacao("8.0.0", "20261116000000", new string('b', 64), 95_000_000, Url(), null);
+        Assert.False(RegrasAtualizacao.Aceitavel(bom with { Url = Url("build-20261116000001") }, Atual));
+        Assert.False(RegrasAtualizacao.Aceitavel(bom with { Url = Url().Replace("PMVNI.exe", "PMVNI2.exe") }, Atual));
+        Assert.False(RegrasAtualizacao.Aceitavel(bom with { Compilacao = "20261131000000", Url = Url("build-20261131000000") }, Atual));
+        Assert.False(RegrasAtualizacao.CompilacaoValida("20270229010000"));
+        Assert.True(RegrasAtualizacao.CompilacaoValida("20280229010000"));
+    }
+
+    [Fact]
+    public void A_limpeza_so_remove_arquivos_gerados_pelo_atualizador_e_respeita_a_troca_em_curso()
+    {
+        string Criar(string nome, int idadeEmDias)
+        {
+            var caminho = Path.Combine(pasta, nome);
+            File.WriteAllText(caminho, nome);
+            File.SetLastWriteTimeUtc(caminho, DateTime.UtcNow.AddDays(-idadeEmDias));
+            return caminho;
+        }
+        var id = Guid.NewGuid().ToString("N");
+        var copia = Criar("antigo-usuario.exe.old", 10);
+        var outro = Criar("novo-relatorio.exe.tmp", 10);
+        var ativo = Criar($"novo-{id}.exe.tmp", 0);
+        var novo = Criar($"novo-{Guid.NewGuid():N}.exe.tmp", 2);
+        var antigo = Criar($"antigo-{Guid.NewGuid():N}.exe.old", 2);
+        var parcial = Criar($"{RegrasAtualizacao.NomeExecutavelPublicado}.{id}.part", 2);
+        var outroDownload = Criar($"{RegrasAtualizacao.NomeExecutavelPublicado}.{Guid.NewGuid():N}.part", 0);
+        Assert.Equal(2, RegrasAtualizacao.LimparAntigos(pasta));
+        Assert.True(File.Exists(parcial));
+        Assert.Equal(1, RegrasAtualizacao.LimparDownloads(pasta));
+        Assert.True(File.Exists(outroDownload));
+        Assert.False(File.Exists(parcial));
+        Assert.True(File.Exists(copia) && File.Exists(outro) && File.Exists(ativo));
+        Assert.False(File.Exists(novo) || File.Exists(antigo));
+    }
+
+    [Fact]
+    public void Arquivo_bloqueado_impede_a_troca_sem_perder_o_executavel()
+    {
+        var (atual, anterior) = Executavel("Editor.exe", enchimento: 1);
+        var (novo, m) = Executavel("baixado.exe", enchimento: 2);
+        using (File.Open(atual, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => RegrasAtualizacao.TrocarExecutavel(atual, novo, m));
+        RegrasAtualizacao.Conferir(atual, anterior);
+        Assert.Equal(2, Directory.GetFiles(pasta).Length);
+    }
+
+    [Fact]
     public void Confere_tamanho_hash_e_cabecalho()
     {
         var (arquivo, m) = Executavel("novo.exe");
