@@ -5,6 +5,29 @@ namespace Pmvni.Legislacao.Testes;
 
 public sealed class LeituraPadronizadaTestes
 {
+    [Theory]
+    [InlineData("ANEXO I – QUADRO FICTÍCIO", "ANEXO I", "QUADRO FICTÍCIO")]
+    [InlineData("ANEXO ÚNICO — Afastamentos", "ANEXO ÚNICO", "Afastamentos")]
+    [InlineData("ANEXO 2: parâmetros", "ANEXO 2", "parâmetros")]
+    public void Titulo_explicito_de_anexo_nao_faz_parte_do_artigo_nem_do_resumo(string cabecalho, string rotulo, string titulo)
+    {
+        var blocos = LeituraPadronizada.Estruturar(["Art. 3º Taxa máxima de 60%.", cabecalho + "\nZona ZR1 e suas medidas."]);
+        var artigo = Assert.Single(blocos, b => b.Tipo == TipoBlocoLei.Artigo);
+        Assert.Equal("Taxa máxima de 60%.", artigo.Texto);
+        Assert.DoesNotContain("ANEXO", artigo.Resumo);
+        Assert.False(artigo.Ocupa(2));
+        var anexo = Assert.Single(blocos, b => b.Tipo == TipoBlocoLei.Titulo);
+        Assert.Equal((rotulo, titulo, 2), (anexo.Rotulo, anexo.Texto, anexo.Pagina));
+        Assert.Equal("Zona ZR1 e suas medidas.", Assert.Single(blocos, b => b.Tipo == TipoBlocoLei.Texto).Texto);
+    }
+
+    [Fact]
+    public void Referencia_ao_anexo_em_frase_quebrada_nao_cria_titulo()
+    {
+        var bloco = Assert.Single(LeituraPadronizada.Estruturar(["Art. 1º Conforme o\nAnexo I da norma, para o setor urbano."]));
+        Assert.Equal("Conforme o Anexo I da norma, para o setor urbano.", bloco.Texto);
+    }
+
     [Fact]
     public void Estrutura_epigrafe_ementa_divisoes_artigos_paragrafos_e_incisos()
     {

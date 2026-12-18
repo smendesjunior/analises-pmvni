@@ -49,6 +49,10 @@ public static partial class LeituraPadronizada
     [GeneratedRegex(@"^(T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O)\s+([IVXLCDM]+|[ÚU]NIC[OA])\b\s*[-–—.:]?\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Divisao();
 
+    // Distingue um cabeçalho explícito de uma referência como "conforme o / Anexo I da lei".
+    [GeneratedRegex(@"^(ANEXO\s+(?:[IVXLCDM]+|[ÚU]NICO|\d+))\s*[-–—:]\s*(\S.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TituloDeAnexo();
+
     // O "o" usado como ordinal vem junto do número. Em "§ 10 Os lotes" e "Art. 10-Os lotes", o O já é do texto.
     // Leis alteradoras também trazem artigos transcritos entre aspas, por vezes com espaço depois da abertura.
     [GeneratedRegex(@"^((?:[“""]\s*)?(?:Art(?:igo)?|ART(?:IGO)?)\.?\s*\d+(?:\.\d{3}(?!\d))*(?:\s*[º°]|o\b|\.)?(?:-[A-Z](?!\p{L}))?)\s*[-–—.]?\s*(.*)$", RegexOptions.CultureInvariant)]
@@ -150,6 +154,12 @@ public static partial class LeituraPadronizada
                     Fechar();
                     atual = TipoBlocoLei.Ementa;
                     paginaDoBloco = ultimaDoBloco = p + 1;
+                    continue;
+                }
+                if ((m = TituloDeAnexo().Match(linha)).Success)
+                {
+                    Abrir(TipoBlocoLei.Titulo, m.Groups[1].Value.ToUpperInvariant(), m.Groups[2].Value, p + 1);
+                    Fechar();
                     continue;
                 }
                 if ((m = Divisao().Match(linha)).Success)

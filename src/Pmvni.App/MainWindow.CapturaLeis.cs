@@ -74,6 +74,10 @@ public sealed partial class MainWindow
 
         Conferir(await AbrirLeiAsync(ids[0]).WaitAsync(TimeSpan.FromSeconds(60)), "Abrir a primeira lei");
         await ConferirLei(ids[0]);
+        if (File.Exists(municipal) && File.Exists(federal))
+            Conferir(topicosLei.Any(t => t.Bloco is { Tipo: TipoBlocoLei.Titulo, Rotulo: "ANEXO I", Pagina: 3 }) &&
+                topicosLei.All(t => t.Bloco.Tipo != TipoBlocoLei.Artigo || !t.Bloco.Texto.Contains("QUADRO FICTÍCIO")),
+                "Anexo no sumário da página 3, separado do último artigo");
         var cartoes = P.ListaLeis.Items.OfType<Grid>().ToArray();
         async Task ConferirEventoDeLeituraAsync(string controle)
         {
