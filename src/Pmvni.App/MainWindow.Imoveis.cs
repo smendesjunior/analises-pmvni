@@ -661,7 +661,7 @@ public sealed partial class MainWindow
                 var leitura = new LeituraFicha(dados, aviso, DateTime.UtcNow);
                 GuardarFicha(inscricao, leitura);
                 var (totalMs, passos) = (inicio.ElapsedMilliseconds, adaptador.Tempos.ToList());
-                _ = Task.Run(() => DiarioTemposGpi(inscricao, resultado, totalMs, passos));   // o diário também fora da thread da janela
+                _ = Task.Run(() => DiarioTemposGpi(resultado, totalMs, passos));   // o diário também fora da thread da janela
                 return leitura;
             }
             finally
@@ -674,18 +674,17 @@ public sealed partial class MainWindow
     }
 
     /// <summary>2026-12-02: uma linha por consulta ao GPI em <c>&lt;dados&gt;\logs\gpi-tempos.log</c> (as 300 últimas), com o tempo total e o de
-    /// cada passo, para saber onde a consulta demora. Só a inscrição, o estado e os tempos; nenhum dado do contribuinte.</summary>
+    /// cada passo, para saber onde a consulta demora. Só o estado e os tempos.</summary>
     static readonly object travaDiarioGpi = new();
-    static void DiarioTemposGpi(string inscricao, ResultadoBci r, long totalMs, IReadOnlyList<(string Passo, long Ms)> passos)
+    static void DiarioTemposGpi(ResultadoBci r, long totalMs, IReadOnlyList<(string Passo, long Ms)> passos)
     {
         lock (travaDiarioGpi)
         try
         {
             var arquivo = Path.Combine(RegistroErros.Pasta, "gpi-tempos.log");
             Directory.CreateDirectory(RegistroErros.Pasta);
-            var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{ChaveBci.Estrita(inscricao) ?? "?"}\t{r.Estado}\ttotal {totalMs} ms\t"
-                + string.Join(" · ", passos.Select(p => $"{p.Passo} {p.Ms}")) + (r.Passo is { } parou && r.Estado != EstadoBci.Aberto ? "\tparou em: " + parou : "");
-            var linhas = File.Exists(arquivo) ? File.ReadAllLines(arquivo).TakeLast(299).ToList() : [];
+            var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{DiagnosticoGpi.Tempos(r, totalMs, passos)}";
+            var linhas = File.Exists(arquivo) ? File.ReadLines(arquivo).TakeLast(299).ToList() : [];
             linhas.Add(linha);
             File.WriteAllLines(arquivo, linhas);
         }

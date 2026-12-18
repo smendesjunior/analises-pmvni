@@ -5,6 +5,33 @@ namespace Pmvni.Revisao.Testes;
 
 public class BciTestes
 {
+    [Theory]
+    [InlineData(401, "text/html; charset=utf-8", "401", "text/html")]
+    [InlineData(502, "application/json", "502", "application/json")]
+    [InlineData(900, "text/html/01020390100002", "?", "outro")]
+    public void diario_do_boletim_descarta_inscricao_e_resposta_livre(int status, string tipo, string codigo, string formato)
+    {
+        var resposta = System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            status, tipo, erro = "Cadastro 01020390100002\r\nFulano", base64 = "dado-privado"
+        });
+        Assert.Equal($"status {codigo}\t{formato}", DiagnosticoGpi.Boletim(resposta));
+    }
+
+    [Fact]
+    public void diario_de_tempos_preserva_medicoes_sem_conteudo_da_pagina()
+    {
+        var r = new ResultadoBci(EstadoBci.Falha, Detalhe: "Fulano", Passo: "ficha\n01020390100002");
+        var linha = DiagnosticoGpi.Tempos(r, 200, [("sessao", 80), ("aba 01020390100002", 70), ("Fulano", 50)]);
+        Assert.Contains("sessao 80", linha);
+        Assert.Contains("aba 70", linha);
+        Assert.DoesNotContain("01020390100002", linha);
+        Assert.DoesNotContain("Fulano", linha);
+        Assert.DoesNotContain("\n", linha);
+        Assert.Equal("status ?\toutro", DiagnosticoGpi.Boletim(System.Text.Json.JsonSerializer.SerializeToElement(
+            new { status = "200\t01020390100002", tipo = false })));
+    }
+
     sealed class GpiFalso : IAdaptadorGpi
     {
         public bool Sessao = true, Tela = true, Emitiu;
@@ -14,20 +41,44 @@ public class BciTestes
         public int Emissoes, Pesquisas;
         public FichaGpi? Visivel;
         public Task<FichaGpi?> ConferirAbertaAsync(string i, CancellationToken ct) => Task.FromResult(Visivel);
-        public Task<bool> GarantirSessaoAsync(CancellationToken ct) => Task.FromResult(Sessao);
-        public Task<bool> AbrirManutencaoAsync(CancellationToken ct) => Task.FromResult(Tela);
+        public Action<string>? Concluir;
+        Task<T> Resposta<T>(string etapa, T valor)
+        {
+            Concluir?.Invoke(etapa);
+            return Task.FromResult(valor);
+        }
+        public Task<bool> GarantirSessaoAsync(CancellationToken ct) => Resposta("sessão", Sessao);
+        public Task<bool> AbrirManutencaoAsync(CancellationToken ct) => Resposta("manutenção", Tela);
         public async Task<IReadOnlyList<CandidatoGpi>> PesquisarExatoAsync(string i, CancellationToken ct)
         {
             Pesquisas++;
             if (Trava is { } t) await t.Task.WaitAsync(ct);
+            Concluir?.Invoke("pesquisa");
             return Linhas;
         }
-        public Task<FichaGpi?> AbrirConsultaAsync(string i, CancellationToken ct) => Task.FromResult(Ficha);
+        public Task<FichaGpi?> AbrirConsultaAsync(string i, CancellationToken ct) => Resposta("ficha", Ficha);
         public Task<byte[]?> EmitirAsync(string i, CancellationToken ct) { Emissoes++; Emitiu = true; return Task.FromResult<byte[]?>("%PDF-1.4"u8.ToArray()); }
     }
 
     static Task<ResultadoBci> G(GpiFalso g, string insc = "01.02.039.0100.002", CancellationToken ct = default) =>
         new CoordenadorBci(g, _ => { }).GerarAsync(insc, ct);
+
+    [Theory]
+    [InlineData("sessão")]
+    [InlineData("manutenção")]
+    [InlineData("pesquisa")]
+    [InlineData("ficha")]
+    public async Task cancelamento_prevalece_sobre_resposta_tardia_da_pagina(string etapa)
+    {
+        using var cts = new CancellationTokenSource();
+        var g = new GpiFalso { Concluir = p => { if (p == etapa) cts.Cancel(); } };
+        if (etapa == "sessão") g.Sessao = false;
+        if (etapa == "manutenção") g.Tela = false;
+        if (etapa == "pesquisa") g.Linhas.Clear();
+        if (etapa == "ficha") g.Ficha = null;
+        Assert.Equal(EstadoBci.Cancelado, (await G(g, ct: cts.Token)).Estado);
+        Assert.False(g.Emitiu);
+    }
 
     [Theory]
     [InlineData("01020390100002", "01020390100002")]

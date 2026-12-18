@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Pmvni.App;
 
 /// <summary>Boletim de Cadastro Imobiliário (BCI) oficial do GPI (2026-11-17), a partir da linha do módulo Imóveis. O núcleo aqui não conhece o
@@ -9,6 +11,35 @@ public enum EstadoBci { Aberto, LoginNecessario, Ocupado, NaoEncontrado, Ambiguo
 
 /// <summary>O resultado; <see cref="Pdf"/> são os bytes do PDF oficial (só em Aberto) e <see cref="Passo"/> onde parou (diagnóstico).</summary>
 public sealed record ResultadoBci(EstadoBci Estado, string? Ano = null, string? Detalhe = null, byte[]? Pdf = null, string? Passo = null);
+
+/// <summary>Os diários recebem somente códigos conhecidos e durações. A página controla inclusive os títulos das abas.</summary>
+internal static class DiagnosticoGpi
+{
+    public static string Boletim(JsonElement resposta)
+    {
+        string Campo(string nome) => resposta.ValueKind == JsonValueKind.Object && resposta.TryGetProperty(nome, out var v)
+            && v.ValueKind is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : "";
+        var status = Campo("status");
+        if (status.Length != 3 || status[0] is < '1' or > '5' || !status.All(char.IsAsciiDigit)) status = "?";
+        var tipo = Campo("tipo").Split(';', 2)[0].Trim().ToLowerInvariant();
+        if (tipo is not ("text/html" or "text/plain" or "application/pdf" or "application/json" or "application/octet-stream")) tipo = "outro";
+        return $"status {status}\t{tipo}";
+    }
+
+    public static string Tempos(ResultadoBci r, long totalMs, IReadOnlyList<(string Passo, long Ms)> passos)
+    {
+        static string Etapa(string p) => p switch
+        {
+            "sessao" or "conferir ficha" or "fechamento" or "recuperacao" or "manutencao" or "pesquisa" or
+            "abrir a ficha" or "cabecalho" or "emissao" or "aba" or "sessão" or "conferir a ficha aberta" or
+            "abrir a manutenção" or "ficha" or "leitura da ficha" or "emissão" or "conferência do PDF" => p,
+            _ when p.StartsWith("aba ", StringComparison.Ordinal) => "aba",
+            _ => "outra"
+        };
+        return $"{r.Estado}\ttotal {totalMs} ms\t" + string.Join(" · ", passos.Select(p => $"{Etapa(p.Passo)} {p.Ms}"))
+            + (r.Passo is { } parou && r.Estado != EstadoBci.Aberto ? "\tparou em: " + Etapa(parou) : "");
+    }
+}
 
 public static class ChaveBci
 {
@@ -80,7 +111,9 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
             var anterior = ultimaLeitura;
             ultimaLeitura = null;
             token.ThrowIfCancellationRequested();
-            if (!await gpi.GarantirSessaoAsync(token)) return new(EstadoBci.LoginNecessario);
+            var sessao = await gpi.GarantirSessaoAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (!sessao) return new(EstadoBci.LoginNecessario);
             // Apenas a emissão seguinte pode aproveitar a consulta exata. O navegador reconfirma
             // a identidade e o modo da ficha. Não se reutilizam campos, bytes ou PDFs.
             if (lerFicha is null && anterior is { } ultima && ultima.Chave == chave &&
@@ -88,19 +121,25 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
             {
                 passo = "conferir a ficha aberta";
                 var aberta = await gpi.ConferirAbertaAsync(chave, token);
+                token.ThrowIfCancellationRequested();
                 if (aberta is { SomenteConsulta: true } && aberta.Ano == ultima.Ano &&
                     ChaveBci.Estrita(aberta.InscricaoMunicipal) == chave)
                     return await Emitir(aberta);
             }
             passo = "abrir a manutenção";
-            if (!await gpi.AbrirManutencaoAsync(token)) return new(EstadoBci.SemTela, Passo: passo);
+            var manutencao = await gpi.AbrirManutencaoAsync(token);
+            token.ThrowIfCancellationRequested();
+            if (!manutencao) return new(EstadoBci.SemTela, Passo: passo);
             passo = "pesquisa";
-            var exatos = (await gpi.PesquisarExatoAsync(chave, token))
+            var candidatos = await gpi.PesquisarExatoAsync(chave, token);
+            token.ThrowIfCancellationRequested();
+            var exatos = candidatos
                 .Where(c => ChaveBci.Estrita(c.InscricaoMunicipal) == chave && ChaveBci.EhImobiliario(c.TipoCadastro)).ToList();
             if (exatos.Count == 0) return new(EstadoBci.NaoEncontrado);
             if (exatos.Count > 1) return new(EstadoBci.Ambiguo);
             passo = "ficha";
             var ficha = await gpi.AbrirConsultaAsync(chave, token);
+            token.ThrowIfCancellationRequested();
             if (ficha is null) return new(EstadoBci.ConferenciaFalhou, Detalhe: "A ficha não abriu.");
             if (ChaveBci.Estrita(ficha.InscricaoMunicipal) != chave) return new(EstadoBci.ConferenciaFalhou, Detalhe: "Inscrição da ficha: " + ficha.InscricaoMunicipal + ".");
             if (!ficha.SomenteConsulta) return new(EstadoBci.ConferenciaFalhou, Detalhe: "A ficha não está em modo Consulta.");
@@ -127,7 +166,10 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
                     : new(EstadoBci.Falha, Detalhe: "O GPI não devolveu o PDF do boletim.", Passo: passo);
             }
         }
-        catch (OperationCanceledException) { return new(ct.IsCancellationRequested ? EstadoBci.Cancelado : EstadoBci.TempoEsgotado, Detalhe: "parou em: " + passo, Passo: passo); }
+        catch (Exception e) when (e is OperationCanceledException || token.IsCancellationRequested && e is not OutOfMemoryException)
+        {
+            return new(ct.IsCancellationRequested ? EstadoBci.Cancelado : EstadoBci.TempoEsgotado, Detalhe: "parou em: " + passo, Passo: passo);
+        }
         catch (TimeoutException e) { registrar(e); return new(EstadoBci.TempoEsgotado, Detalhe: passo + " · " + e.Message, Passo: passo); }
         catch (Exception e) { registrar(e); return new(EstadoBci.Falha, Detalhe: "Parou em: " + passo + " (" + e.Message + ").", Passo: passo); }
         finally { exclusao.Release(); }

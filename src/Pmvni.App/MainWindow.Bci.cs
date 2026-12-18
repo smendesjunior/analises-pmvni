@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         ct.ThrowIfCancellationRequested();
         var (total, passos) = (tempo.ElapsedMilliseconds, AdaptadorBci.Tempos.ToList());
         var diagnostico = resultado with { Pdf = null, Detalhe = null };
-        _ = Task.Run(() => DiarioTemposGpi(inscricao, diagnostico, total, passos));
+        _ = Task.Run(() => DiarioTemposGpi(diagnostico, total, passos));
         return resultado;
     }
 
@@ -662,24 +662,23 @@ public sealed partial class MainWindow
                 var valido = lidos is { Count: > 0 } && !lidos.Values.Contains(DadosBci.AbaSemCampos) &&
                     lidos.Values.Any(v => !string.IsNullOrWhiteSpace(v));
                 dados[aba] = valido ? lidos! : new() { ["Consulta"] = DadosBci.AbaSemCampos };
-                Marcar("aba " + aba.Split('-', 2)[0].Trim());
+                Marcar("aba");
                 parcial?.Invoke(dados);
                 return valido;
             }
         }
 
         /// <summary>2026-12-07: o boletim que veio como página em vez de PDF, numa linha de <c>logs\gpi-boletim.log</c> (as 100 últimas):
-        /// apenas estado, tipo da resposta e erro técnico, sem campos cadastrais ou texto da página.</summary>
-        static void DiarioBoletimGpi(string inscricao, JsonElement resposta)
+        /// apenas estado e tipo da resposta, sem campos cadastrais ou texto da página.</summary>
+        static void DiarioBoletimGpi(JsonElement resposta)
         {
+            lock (travaDiarioGpi)
             try
             {
                 Directory.CreateDirectory(RegistroErros.Pasta);
                 var arquivo = Path.Combine(RegistroErros.Pasta, "gpi-boletim.log");
-                string Campo(string nome) => resposta.TryGetProperty(nome, out var v) ? v.ToString().ReplaceLineEndings(" ") : "";
-                var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{ChaveBci.Estrita(inscricao) ?? "?"}\tstatus {Campo("status")}\t{Campo("tipo")}\t" +
-                    Campo("erro");
-                var linhas = File.Exists(arquivo) ? File.ReadAllLines(arquivo).TakeLast(99).ToList() : [];
+                var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{DiagnosticoGpi.Boletim(resposta)}";
+                var linhas = File.Exists(arquivo) ? File.ReadLines(arquivo).TakeLast(99).ToList() : [];
                 linhas.Add(linha);
                 File.WriteAllLines(arquivo, linhas);
             }
@@ -695,7 +694,7 @@ public sealed partial class MainWindow
                 Marcar("emissao");
                 if (S(pdf, "tipo") != "application/pdf" || S(pdf, "base64").Length == 0)
                 {
-                    DiarioBoletimGpi(inscricao, pdf);
+                    DiarioBoletimGpi(pdf);
                     var estado = pdf.TryGetProperty("status", out var status) ? status.ToString() : "";
                     throw new InvalidOperationException(estado is "401" or "403"
                         ? "O GPI recusou o acesso ao boletim. Confira a sessão em GPI."
