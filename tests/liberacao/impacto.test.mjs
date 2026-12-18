@@ -13,6 +13,14 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('a janela de andamento do despacho confere o cancelamento ao mudar tela, fluxo ou captura', () => {
+    for (const arq of ['Paginas/PaginaNovoDespacho.xaml', 'Paginas/PaginaNovoDespacho.xaml.cs',
+        'MainWindow.NovoDespacho.cs', 'MainWindow.CapturaEditor.cs'])
+        assert.ok(plano('src/Pmvni.App/' + arq).janelas.includes('progresso'), arq);
+    assert.ok(planejar(c, {base, arquivos:[], completa:true}).janelas.includes('progresso'));
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('progresso'));
+});
+
 test('alterações no instalador selecionam a simulação da instalação em PowerShell', () => {
     for (const arquivo of ['tools/instalar.ps1','tools/instalar.cmd','tests/liberacao/instalador.ps1'])
         assert.ok(plano(arquivo).node.includes('tests/liberacao/instalador.test.mjs'), arquivo);
