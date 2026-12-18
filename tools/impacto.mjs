@@ -71,7 +71,9 @@ const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
 const emissorAprovacao = /^src\/.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
 const deteccaoProcesso = /^src\/Pmvni\.(?:App\/(?:Acompanhamento\/DetectorProcesso|MainWindow\.(?:Acompanhamento|(?:Captura)?EditarProcesso))|Acompanhamento\/(?:DadosDoProcesso|FormularioProcesso|GravadorPlanilha)|Revisao\/Pastas\/Processos)\.cs$/i;
+const telaAnexos = /^src\/Pmvni\.App\/(?:(?:Controles\/LinhaCategoriaAnexos|Paginas\/PaginaNovoRelatorio)\.xaml(?:\.cs)?|MainWindow\.(?:CapturaAnexos|NovoRelatorio)\.cs)$/i;
 const regras = [
+    [telaAnexos, 'agentes comandos', {Revisao:/Compactados|Arquivamento|FluxoNovoRelatorio|InterfaceGeral|PadraoInterface/}],
     [/\/(?:PastaDados|LimpezaDeTemporarios|App\.xaml)\.cs$/i, 'edicao', {Revisao:/MigracaoDePerfil|PastasTestes|Ajustes|ParametrosZonaCad/}],
     [deteccaoProcesso, 'comandos', {Acompanhamento:/DeteccaoProcesso|FormularioProcesso|Planilha/,Revisao:/DetectorProcesso|PastasTestes|ConferenciaAutomaticaCad/}],
     [/\/(?:Recalculo(?:Linha|Indices)|VereditoDaLinha|ContaEditavel|ContaIndice|LinhaDeConta)\.cs$/i, 'edicao',
@@ -258,6 +260,10 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
         bundles.push('legislacao');
     const janelas = [];
+    if (completa || !base || arquivos.some(f => telaAnexos.test(f) || /^src\/Pmvni\.Revisao\/Pastas\/(?:Compactados|Arquivamento)\.cs$/i.test(f))) {
+        janelas.push('anexos');
+        motivos['Anexos do novo relatório'] = new Set(['rolagem','remoção','duplicatas','avisos','limpeza']);
+    }
     if (completa || !base || arquivos.some(f => /^src\/Pmvni\.App\/(?:Paginas\/PaginaNovoDespacho\.xaml|MainWindow\.(?:NovoDespacho|CapturaEditor)\.cs)/.test(f))) {
         janelas.push('progresso');
         motivos['Andamento do despacho'] = new Set(['temas','largura estreita','foco','cancelamento']);

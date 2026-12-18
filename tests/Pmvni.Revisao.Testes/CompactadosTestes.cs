@@ -241,6 +241,29 @@ public sealed class CompactadosTestes : IDisposable
     }
 
     [Fact]
+    public void descarte_so_aceita_o_exemplar_temporario_devolvido_pela_propria_sessao()
+    {
+        var raiz = Path.Combine(pasta, "temporarios");
+        using var sessao = new Compactados.Sessao(raiz);
+        using var outra = new Compactados.Sessao(raiz);
+        var zip = Zip("arquivos.zip", ("projeto.pdf", "documento"));
+        var primeiro = Assert.Single(sessao.Extrair(zip, CancellationToken.None).Arquivos);
+        var repetido = Assert.Single(sessao.Extrair(zip, CancellationToken.None).Arquivos);
+
+        outra.Descartar(primeiro);
+        sessao.Descartar(primeiro with { Caminho = zip });
+        sessao.Descartar(primeiro with { });
+        Assert.True(File.Exists(primeiro.Caminho));
+        Assert.True(File.Exists(zip));
+
+        sessao.Descartar(repetido);
+        sessao.Descartar(repetido);
+        Assert.False(File.Exists(repetido.Caminho));
+        Assert.Equal("documento", File.ReadAllText(primeiro.Caminho));
+        Assert.True(File.Exists(zip));
+    }
+
+    [Fact]
     public void outra_janela_nao_perde_anexos_mesmo_aberta_ha_dias_e_limpa_ao_fechar()
     {
         var raiz = Path.Combine(pasta, "temporarios");

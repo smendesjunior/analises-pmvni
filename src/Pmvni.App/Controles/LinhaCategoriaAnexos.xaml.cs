@@ -9,11 +9,11 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
 {
     public LinhaCategoriaAnexos() => InitializeComponent();
 
-    internal StackPanel Lista => Arquivos;
+    internal event Action<AnexoNovo>? Remover;
     internal event DragEventHandler? ArquivosSoltos;
     internal void Configurar(string nome, string glifo, string? descricao, RoutedEventHandler anexar)
     {
-        Nome.Text = nome;
+        TituloCategoria.Text = nome;
         Icone.Glyph = glifo;
         Descricao.Text = descricao ?? "";
         Descricao.Visibility = descricao is null ? Visibility.Collapsed : Visibility.Visible;
@@ -23,8 +23,20 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
         Botao.Click += anexar;
     }
 
-    internal void AtualizarDica() => Dica.Text = Arquivos.Children.Count > 0
-        ? "Arraste mais arquivos aqui" : "Arraste e solte arquivos aqui";
+    internal void MostrarArquivos(AnexoNovo[] anexos)
+    {
+        if (Arquivos.ItemsSource is AnexoNovo[] anteriores && anteriores.AsSpan().SequenceEqual(anexos)) return;
+        Arquivos.ItemsSource = anexos;
+        Dica.Text = anexos.Length > 0 ? "Arraste mais arquivos aqui" : "Arraste e solte arquivos aqui";
+        Quantidade.Text = anexos.Length > 1 ? $"{anexos.Length} arquivos" : "";
+        Quantidade.Visibility = anexos.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        Identificacao.VerticalAlignment = Botao.VerticalAlignment = anexos.Length > 1 ? VerticalAlignment.Top : VerticalAlignment.Center;
+    }
+
+    void AoRemover(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: AnexoNovo anexo }) Remover?.Invoke(anexo);
+    }
 
     internal const double LarguraTabela = 620;
 
@@ -47,7 +59,7 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
         var aceita = IsEnabled && e.DataView.Contains(StandardDataFormats.StorageItems);
         Realce.Visibility = aceita ? Visibility.Visible : Visibility.Collapsed;
         e.AcceptedOperation = aceita ? DataPackageOperation.Copy : DataPackageOperation.None;
-        if (aceita) e.DragUIOverride.Caption = "Anexar em " + Nome.Text;
+        if (aceita) e.DragUIOverride.Caption = "Anexar em " + TituloCategoria.Text;
         e.Handled = true;
     }
 

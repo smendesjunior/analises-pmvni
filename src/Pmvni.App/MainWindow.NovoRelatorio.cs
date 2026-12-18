@@ -11,6 +11,35 @@ using Windows.Storage;
 
 namespace Pmvni.App;
 
+/// <summary>Uma linha da lista de anexos. O nome e o detalhe acompanham o arquivo no modelo reciclado pelo WinUI.</summary>
+public sealed class AnexoNovo(string origem, long tamanho, DestinoAnexo destino, ArquivoExtraido? extracao = null)
+{
+    public string Origem { get; } = origem;
+    internal ArquivoExtraido? Extracao { get; } = extracao;
+    public string? Compactado => Extracao?.Compactado;
+    public string? Interno => Extracao?.Interno;
+    public string OrigemDaSelecao { get; init; } = origem;
+    public string Nome { get; } = Path.GetFileName(origem);
+    public long Tamanho { get; } = tamanho;
+    public DestinoAnexo Destino { get; set; } = destino;
+    /// <summary>O usuário escolheu o destino (trocar de processo não o muda).</summary>
+    public bool Escolhido { get; set; }
+
+    public string AcaoRemover => "Remover " + Nome + " da lista";
+    public string Detalhe
+    {
+        get
+        {
+            var detalhe = ListasPastas.TextoDoTamanho(Tamanho);
+            if (Compactado is null) return detalhe;
+            detalhe = Path.GetFileName(Compactado) + " · " + detalhe;
+            if (Interno is { } dentro && dentro.Contains('/'))
+                detalhe = "pasta " + dentro[..dentro.LastIndexOf('/')].Replace("/", " › ") + " · " + detalhe;
+            return detalhe;
+        }
+    }
+}
+
 /// <summary>Novo relatório pelos agentes locais (Tarefa 20; desenho §12.2–§12.7, §12.11): "Novo relatório" na faixa de Relatórios e de Processos abre a página
 /// Novo relatório no lugar das folhas (processo, anexos por botão ou arrastando, pedido, "Analisar com o ChatGPT"/"Analisar com o Claude"), o aviso único por
 /// provedor, a vista da execução (andamento, cancelar, registro), as execuções em segundo plano (pertencem à janela; o título mostra a mais antiga), o fechamento
@@ -23,22 +52,6 @@ public sealed partial class MainWindow
     internal sealed record ImportacaoPendente(Provedor Provedor, Processo Processo, string Registro, string? Documento, string? Pdf,
         bool ParaRevisao = false);
     sealed record AcaoEntrega(ImportacaoPendente Pendente, bool Corrigir);
-
-    /// <summary>Uma linha da lista de anexos (nada é gravado antes de Analisar).</summary>
-    sealed class AnexoNovo(string origem, long tamanho, DestinoAnexo destino, string? compactado = null, string? interno = null)
-    {
-        public string Origem { get; } = origem;
-        /// <summary>O compactado de onde o arquivo saiu (.zip, .rar, .7z) e o caminho dentro dele; null num anexo comum.</summary>
-        public string? Compactado { get; } = compactado;
-        public string? Interno { get; } = interno;
-        public string OrigemDaSelecao { get; init; } = origem;
-        public string Nome => Path.GetFileName(Origem);
-        public long Tamanho { get; } = tamanho;
-        public DestinoAnexo Destino { get; set; } = destino;
-        /// <summary>O usuário escolheu o destino (trocar de processo não o muda).</summary>
-        public bool Escolhido { get; set; }
-        public string Previa { get; set; } = "";
-    }
 
     SessaoNovoRelatorio sessaoNR = null!;
     bool novoRelatorioAberto, partindoNR, preenchendoNR;
@@ -64,7 +77,7 @@ public sealed partial class MainWindow
     /// <summary>A pasta temporária desta janela onde os compactados anexados são abertos (apagada ao fechar; sobras de mais de 1 dia, ao abrir outro).</summary>
     Compactados.Sessao? sessaoCompactadosNR;
     readonly List<ImportacaoPendente> importacoesPendentes = [];
-    Task tarefaListaNR = Task.CompletedTask, tarefaPreviaNR = Task.CompletedTask;
+    Task tarefaListaNR = Task.CompletedTask;
     DispatcherQueueTimer relogioAnalise = null!;
     /// <summary>Estados da pílula da análise no cabeçalho (redesign 2026-11-17). Inativa = sem análise (a pílula some).</summary>
     internal enum EstadoPilulaAnalise { Inativa, EmAndamento, Concluida, Pausada, Erro }
@@ -119,12 +132,7 @@ public sealed partial class MainWindow
         set => NR.CaixaPedido.Text = value;
     }
 
-    /// <summary>Espera a leitura da lista de processos e a prévia dos anexos que estão em curso.</summary>
-    internal async Task AguardarNovoRelatorioAsync()
-    {
-        await tarefaListaNR;
-        await tarefaPreviaNR;
-    }
+    internal Task AguardarNovoRelatorioAsync() => tarefaListaNR;
 
     void IniciarNovoRelatorio()
     {
@@ -396,7 +404,8 @@ public sealed partial class MainWindow
             if (p is not null && rascunhosAnexos.Remove(p.Pasta, out var guardados))
                 anexosNR.AddRange(guardados);
             recusasNR.Clear();
-            NR.TextoRecusas.Visibility = Visibility.Collapsed;
+            NR.TextoRecusas.Text = "";
+            NR.DetalhesAnexos.Visibility = Visibility.Collapsed;
             NR.AvisoMensagem.IsOpen = false;
             RenderizarAnexos();
         }
@@ -427,7 +436,7 @@ public sealed partial class MainWindow
                 AtualizarBotoesNR();
             }
         }
-        await AtualizarPreviaNRAsync();
+        AtualizarPreviaNR();
     }
 
     /// <summary>Pergunta número, ano e requerente (sugerido) e cria a pasta do processo (ou usa a existente). null = cancelado ou recusado.
@@ -499,6 +508,7 @@ public sealed partial class MainWindow
         {
             var linha = new LinhaCategoriaAnexos { Tag = destino };
             linha.Configurar(nome, glifo, descricao, async (_, _) => await TentarAsync(() => AnexarAsync(destino)));
+            linha.Remover += RemoverAnexo;
             linha.ArquivosSoltos += (_, e) => AoSoltarAnexos(destino, e);
             AutomationPropertiesNome(linha, nome);
             linhasDeAnexos.Add(destino, linha);
@@ -588,7 +598,8 @@ public sealed partial class MainWindow
                     {
                         if (limparAntigos)
                         {
-                            Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: sessao.Caminho);
+                            if (Argumentos.Atual.Captura is null)
+                                Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: sessao.Caminho);
                             limparAntigos = false;
                         }
                         token.ThrowIfCancellationRequested();
@@ -692,16 +703,69 @@ public sealed partial class MainWindow
                 continue;
             }
             adicionados++;
-            anexosNR.Add(new AnexoNovo(origem, tamanho, destino, extraido?.Compactado, extraido?.Interno)
+            anexosNR.Add(new AnexoNovo(origem, tamanho, destino, extraido)
                 { OrigemDaSelecao = origemDaSelecao, Escolhido = CategoriaDoDestino(destino) != DestinoAnexo.ProjetoInicial });
+            if (deArquivo) deCompactado.Remove(origem);
         }
+        MostrarResultadoDosAnexos(abertos, adicionados);
+        AtualizarPreviaNR();
+        // Restam apenas as cópias recusadas desta abertura. As anteriores podem estar em outros rascunhos.
+        if (deCompactado.Count > 0 && sessaoCompactadosNR is { } dona)
+            await Task.Run(() =>
+            {
+                foreach (var sobra in deCompactado.Values) dona.Descartar(sobra.Arquivo);
+            });
+    }
+
+    void MostrarResultadoDosAnexos(List<string> abertos, int adicionados)
+    {
+        var aviso = NR.AvisoMensagem;
+        var texto = string.Join(Environment.NewLine, recusasNR);
+        bool resumir = recusasNR.Count > 3 || texto.Length > 200 || texto.Count(c => c == '\n') > 2;
+        NR.TextoRecusas.Text = texto;
+        NR.DetalhesAnexos.Visibility = recusasNR.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NR.DetalhesAnexos.IsExpanded = recusasNR.Count > 0 && !resumir;
+        if (recusasNR.Count == 0 && (abertos.Count == 0 || adicionados == 0))
+        {
+            if (aviso.Title == "Confira os anexos") aviso.IsOpen = false;
+            return;
+        }
+
+        // A abertura pode terminar depois de a pessoa ter saído deste módulo.
+        aviso.ActionButton = null;
         if (recusasNR.Count > 0)
-            MostrarMensagem(InfoBarSeverity.Warning, "Confira os anexos", string.Join(Environment.NewLine, recusasNR));
-        else if (abertos.Count > 0 && adicionados > 0)
-            MostrarMensagem(InfoBarSeverity.Informational, "Compactado aberto", string.Join(", ", abertos) + ".");
-        NR.TextoRecusas.Text = string.Join(Environment.NewLine, recusasNR);
-        NR.TextoRecusas.Visibility = recusasNR.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        await AtualizarPreviaNRAsync();
+        {
+            aviso.Severity = InfoBarSeverity.Warning;
+            aviso.Title = "Confira os anexos";
+            if (!resumir) aviso.Message = texto;
+            else
+            {
+                var recebidos = adicionados switch
+                {
+                    0 => "Nenhum arquivo novo.",
+                    1 => "Um arquivo anexado.",
+                    _ => $"{adicionados} arquivos anexados."
+                };
+                aviso.Message = recebidos + (recusasNR.Count == 1 ? " Há um aviso." : $" Há {recusasNR.Count} avisos.");
+                var botao = new Button { Content = "Ver detalhes" };
+                IconeDeAcao.SetGlifo(botao, Glifos.Lista);
+                Dicas.Aplicar(botao, "Ver detalhes", "Mostra a lista completa dos avisos sobre os anexos.");
+                botao.Click += (_, _) =>
+                {
+                    NR.DetalhesAnexos.IsExpanded = true;
+                    NR.DetalhesAnexos.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+                };
+                aviso.ActionButton = botao;
+            }
+        }
+        else
+        {
+            aviso.Severity = InfoBarSeverity.Informational;
+            aviso.Title = abertos.Count == 1 ? "Compactado aberto" : "Compactados abertos";
+            var lista = string.Join(", ", abertos);
+            aviso.Message = lista.Length <= 200 ? lista + "." : $"{abertos.Count} compactados processados.";
+        }
+        aviso.IsOpen = true;
     }
 
     /// <summary>A caixa Destino da linha (começa em 0; o roteiro escolhe pela posição na tela, resolvida na hora).</summary>
@@ -715,61 +779,28 @@ public sealed partial class MainWindow
         if (!anexosNR.Contains(a)) return;
         a.Destino = d;
         a.Escolhido = true;
-        tarefaPreviaNR = AtualizarPreviaNRAsync();
+        AtualizarPreviaNR();
     }
 
     void RemoverAnexo(AnexoNovo a)
     {
         if (!anexosNR.Remove(a)) return;
-        tarefaPreviaNR = AtualizarPreviaNRAsync();
+        if (!FormularioOcupado && !ProcessoEmExecucao && a.Extracao is { } temporario)
+            sessaoCompactadosNR?.Descartar(temporario);
+        AtualizarPreviaNR();
     }
 
-    /// <summary>A prévia de cada linha por <see cref="Arquivamento.Planejar"/> (só lê), recalculada ao mudar destino, linhas ou processo.</summary>
-    Task AtualizarPreviaNRAsync() => tarefaPreviaNR = PreverAsync();
-
-    async Task PreverAsync()
+    void AtualizarPreviaNR()
     {
-        await Task.CompletedTask;
-        foreach (var a in anexosNR) a.Previa = "Anexado para leitura pela IA";
         RenderizarAnexos();
         AtualizarBotoesNR();
     }
 
     void RenderizarAnexos()
     {
-        foreach (var linha in linhasDeAnexos.Values) linha.Lista.Children.Clear();
-        foreach (var a in anexosNR)
-        {
-            var categoria = CategoriaDoDestino(a.Destino);
-            var lista = linhasDeAnexos[categoria].Lista;
-            var grade = new Grid { ColumnSpacing = 6 };
-            grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            grade.Children.Add(new FontIcon { Glyph = Glifos.Relatorio, FontSize = 16 });
-            var nome = new StackPanel();
-            nome.Children.Add(new TextBlock { Text = a.Nome, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap });
-            var detalhe = ListasPastas.TextoDoTamanho(a.Tamanho);
-            if (a.Compactado is { } arquivoZip) detalhe = Path.GetFileName(arquivoZip) + " · " + detalhe;
-            if (a.Compactado is not null && a.Interno is { } dentro && dentro.Contains('/'))
-                detalhe = "pasta " + dentro[..dentro.LastIndexOf('/')].Replace("/", " › ") + " · " + detalhe;
-            nome.Children.Add(new TextBlock { Text = detalhe, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
-            Grid.SetColumn(nome, 1);
-            grade.Children.Add(nome);
-            var remover = new Button
-            {
-                Content = new FontIcon { Glyph = Glifos.Excluir, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
-                Width = 32, Height = 32, MinWidth = 32, MinHeight = 32,
-                VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(0),
-            };
-            AutomationPropertiesNome(remover, "Remover " + a.Nome + " da lista");
-            remover.Click += (_, _) => RemoverAnexo(a);
-            Dicas.Aplicar(remover, "Remover da lista", "Tira este arquivo da análise; o arquivo continua no computador.");
-            Grid.SetColumn(remover, 2);
-            grade.Children.Add(remover);
-            lista.Children.Add(grade);
-        }
-        foreach (var linha in linhasDeAnexos.Values) linha.AtualizarDica();
+        var porCategoria = anexosNR.ToLookup(a => CategoriaDoDestino(a.Destino));
+        foreach (var (categoria, linha) in linhasDeAnexos)
+            linha.MostrarArquivos(porCategoria[categoria].ToArray());
     }
 
     static void AutomationPropertiesNome(DependencyObject d, string nome) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(d, nome);
@@ -943,7 +974,7 @@ public sealed partial class MainWindow
             foreach (var a in enviados) anexosNR.Remove(a);
             recusasNR.Clear();
             NR.TextoRecusas.Text = "";
-            NR.TextoRecusas.Visibility = Visibility.Collapsed;
+            NR.DetalhesAnexos.Visibility = Visibility.Collapsed;
             RenderizarAnexos();
         }
         if (fechada) return e;

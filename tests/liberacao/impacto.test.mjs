@@ -13,6 +13,19 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('importação de anexos verifica a lista e a extração em uma janela isolada', () => {
+    for (const arquivo of ['App/Controles/LinhaCategoriaAnexos.xaml', 'App/Controles/LinhaCategoriaAnexos.xaml.cs',
+        'App/MainWindow.NovoRelatorio.cs', 'App/MainWindow.CapturaAnexos.cs', 'App/Paginas/PaginaNovoRelatorio.xaml',
+        'Revisao/Pastas/Compactados.cs', 'Revisao/Pastas/Arquivamento.cs']) {
+        const p = plano('src/Pmvni.' + arquivo);
+        assert.ok(p.janelas.includes('anexos'), arquivo);
+        const revisao = p.dotnet.find(t => t.projeto.includes('Pmvni.Revisao.Testes'));
+        assert.ok(revisao && (!revisao.classes.length || revisao.classes.includes('CompactadosTestes')), arquivo);
+    }
+    assert.ok(planejar(c, {base, arquivos:[], completa:true}).janelas.includes('anexos'));
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('anexos'));
+});
+
 test('a janela de andamento do despacho confere o cancelamento ao mudar tela, fluxo ou captura', () => {
     for (const arq of ['Paginas/PaginaNovoDespacho.xaml', 'Paginas/PaginaNovoDespacho.xaml.cs',
         'MainWindow.NovoDespacho.cs', 'MainWindow.CapturaEditor.cs'])

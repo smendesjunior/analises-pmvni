@@ -5,10 +5,11 @@
   <Grid x:Name="Linha" ColumnDefinitions="4*,5*,Auto" RowDefinitions="Auto,Auto,Auto"
         ColumnSpacing="12" Padding="12,8" SizeChanged="AjustarLinha"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
+    <Grid x:Name="Identificacao" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
       <FontIcon x:Name="Icone" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
       <StackPanel Grid.Column="1">
-        <TextBlock x:Name="Nome" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="TituloCategoria" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Quantidade" Style="{StaticResource PmvniSecondaryTextStyle}" Visibility="Collapsed" TextWrapping="Wrap"/>
         <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
       </StackPanel>
     </Grid>
@@ -19,7 +20,27 @@
       <Rectangle x:Name="Realce" RadiusX="4" RadiusY="4" StrokeThickness="2" Visibility="Collapsed"
                  Stroke="{ThemeResource AccentFillColorDefaultBrush}" Fill="{ThemeResource SubtleFillColorSecondaryBrush}" IsHitTestVisible="False"/>
       <StackPanel Padding="8" Spacing="4" VerticalAlignment="Center">
-        <StackPanel x:Name="Arquivos" Spacing="4"/>
+        <ItemsRepeater x:Name="Arquivos" VerticalCacheLength="1">
+          <ItemsRepeater.Layout>
+            <StackLayout Spacing="4"/>
+          </ItemsRepeater.Layout>
+          <ItemsRepeater.ItemTemplate>
+            <DataTemplate x:DataType="local:AnexoNovo">
+              <Grid DataContext="{x:Bind}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="{x:Bind Nome}" TextAlignment="Left" TextWrapping="Wrap"/>
+                  <TextBlock Text="{x:Bind Detalhe}" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                </StackPanel>
+                <Button Grid.Column="2" Width="32" Height="32" MinWidth="32" MinHeight="32" VerticalAlignment="Center" Padding="0"
+                        Click="AoRemover" AutomationProperties.Name="{x:Bind AcaoRemover}" local:Dicas.Titulo="Remover da lista"
+                        local:Dicas.Descricao="Retira este arquivo da análise e preserva o original no computador.">
+                  <FontIcon Glyph="{x:Bind local:Glifos.Excluir}" Style="{StaticResource PmvniIconeAcao}"/>
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ItemsRepeater.ItemTemplate>
+        </ItemsRepeater>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Center">
           <FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
           <TextBlock x:Name="Dica" Grid.Column="1" Text="Arraste e solte arquivos aqui" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>

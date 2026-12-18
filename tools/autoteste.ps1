@@ -55,7 +55,7 @@ try {
   if (Test-Path -LiteralPath $janelas) {
     foreach ($nome in ([IO.File]::ReadAllText($janelas).Trim() -split ',')) {
       if (!$nome) { continue }
-      if ($nome -notin 'janela-relatorio', 'aprovacao', 'acompanhamento', 'leis', 'editar-processo', 'progresso') { throw "Janela desconhecida: $nome" }
+      if ($nome -notin 'janela-relatorio', 'aprovacao', 'acompanhamento', 'leis', 'editar-processo', 'progresso', 'anexos') { throw "Janela desconhecida: $nome" }
       $pasta = Join-Path $saida ($nome + '-' + [Guid]::NewGuid().ToString('N'))
       [IO.Directory]::CreateDirectory($pasta) | Out-Null
       $env:PMVNI_DADOS_DIR = Join-Path $pasta 'perfil'
@@ -65,6 +65,9 @@ try {
         $env:PMVNI_CAPTURA_DADOS = Join-Path $raiz 'tests\corpus\longo.json'
         Copy-Item -LiteralPath (Join-Path $raiz 'tests\corpus\comparativo\arquitetura.pdf') -Destination (Join-Path $pasta 'prancha-ficticia.pdf')
         $provas = 'controles.ok','janela-ia.ok','janela-relatorio.ok'
+      } elseif ($nome -eq 'anexos') {
+        $env:PMVNI_CAPTURA_DADOS = $null
+        $provas = 'anexos.ok'
       } elseif ($nome -eq 'progresso') {
         $env:PMVNI_CAPTURA_DADOS = $null
         $provas = 'progresso.ok'
@@ -83,7 +86,19 @@ try {
         $provas = 'aprovacao.ok'
       }
       "Início $nome em $pasta" | Registrar
-      Iniciar-Cenario '--captura' $pasta
+      $tempAnterior = $env:TEMP
+      $tmpAnterior = $env:TMP
+      try {
+        if ($nome -eq 'anexos') {
+          $env:TEMP = Join-Path $pasta 'temporarios'
+          $env:TMP = $env:TEMP
+          [IO.Directory]::CreateDirectory($env:TEMP) | Out-Null
+        }
+        Iniciar-Cenario '--captura' $pasta
+      } finally {
+        $env:TEMP = $tempAnterior
+        $env:TMP = $tmpAnterior
+      }
       $falha = Join-Path $pasta 'falha.txt'
       if (Test-Path -LiteralPath $falha) { throw [IO.File]::ReadAllText($falha) }
       foreach ($prova in $provas) {

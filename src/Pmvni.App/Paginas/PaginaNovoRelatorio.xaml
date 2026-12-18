@@ -151,7 +151,13 @@
                         Style="{StaticResource PmvniSecondaryTextStyle}"/>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelarAbertura" x:FieldModifier="internal" Content="Cancelar abertura" Visibility="Collapsed"
                         local:Dicas.Descricao="Interrompe a extração deste arquivo compactado."/>
-                    <TextBlock x:Name="TextoRecusas" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" Style="{StaticResource PmvniTextoErroStyle}"/>
+                    <Expander x:Name="DetalhesAnexos" x:FieldModifier="internal" Visibility="Collapsed" Header="Avisos ao anexar"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                      <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" IsTabStop="True" AutomationProperties.Name="Avisos sobre os anexos">
+                        <TextBlock x:Name="TextoRecusas" x:FieldModifier="internal" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   Style="{StaticResource PmvniTextoErroStyle}"/>
+                      </ScrollViewer>
+                    </Expander>
                   </StackPanel>
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,8" CornerRadius="4" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                     <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>

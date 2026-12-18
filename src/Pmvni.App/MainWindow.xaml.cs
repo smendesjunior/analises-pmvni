@@ -589,13 +589,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     Application.Current.Exit();
                     return;
                 }
-                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento")
+                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento" or "anexos")
                 {
                     try
                     {
                         if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-mapa") await ConferirJanelaMapaAsync(pastaCaptura);
                         else if (cenarioJanela == "progresso") await ConferirProgressoAsync(pastaCaptura);
+                        else if (cenarioJanela == "anexos") await ConferirAnexosAsync(pastaCaptura);
                         else if (cenarioJanela == "leis") await ConferirNavegacaoLeisAsync(pastaCaptura);
                         else if (cenarioJanela == "acompanhamento") await ConferirListaAcompanhamentoAsync(pastaCaptura);
                         else await ConferirGeracaoComJanelaAbertaAsync(pastaCaptura);

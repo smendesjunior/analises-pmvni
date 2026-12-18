@@ -42,6 +42,7 @@ public static class Compactados
         readonly FileStream reserva;
         readonly CancellationTokenSource fim = new();
         readonly object controle = new();
+        readonly HashSet<ArquivoExtraido> temporarios = new(ReferenceEqualityComparer.Instance);
         bool fechada;
         int referencias = 1;
 
@@ -66,8 +67,23 @@ public static class Compactados
             try
             {
                 using var cancelar = CancellationTokenSource.CreateLinkedTokenSource(ct, fim.Token);
-                return Compactados.Extrair(compactado, Caminho, cancelar.Token);
+                var resultado = Compactados.Extrair(compactado, Caminho, cancelar.Token);
+                lock (controle) temporarios.UnionWith(resultado.Arquivos);
+                return resultado;
             }
+            finally { Liberar(); }
+        }
+
+        /// <summary>Só a instância devolvida por esta sessão identifica uma cópia que pode ser descartada.</summary>
+        public void Descartar(ArquivoExtraido arquivo)
+        {
+            lock (controle)
+            {
+                if (fechada || !temporarios.Remove(arquivo)) return;
+                referencias++;
+            }
+            try { File.Delete(arquivo.Caminho); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* A sessão tenta novamente ao fechar. */ }
             finally { Liberar(); }
         }
 
