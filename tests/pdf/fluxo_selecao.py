@@ -305,16 +305,24 @@ def conferir(page):
     assert page.evaluate("""()=>[...document.querySelectorAll('header button,header input,footer button,footer select')]
         .every(b=>b.hidden || b.getBoundingClientRect().height===32)""")
     page.locator("#reset").click()
+    def area_sobreposta():
+        return page.locator("#stage").bounding_box()
+    area_inicial=area_sobreposta()
     page.locator("#align").click()
     assert page.locator("#factor").is_disabled() and page.locator("#angle").is_disabled()
     for _ in range(2):
         for x in (100,160):
+            assert area_sobreposta()==area_inicial, "Uma instrução deslocou os recortes antes de marcar o ponto"
             page.locator("#stage").click(position={"x":x,"y":40})
     assert "Alinhamento por dois pontos" in page.locator("#quality").text_content()
+    assert area_sobreposta()==area_inicial, "O aviso de conclusão alterou o tamanho dos recortes"
     assert page.locator("#factor").is_enabled()
     transformacao=page.locator("#stage canvas").last.evaluate("c=>c.style.transform")
     page.locator("#factor").fill("-100")
     assert page.locator("#stage canvas").last.evaluate("c=>c.style.transform")==transformacao
+    page.locator("#angle").fill("370")
+    assert page.locator("#stage canvas").last.evaluate("c=>c.style.transform")==transformacao
+    assert page.locator("#factor").input_value()=="100"
     page.locator("#close").click()
     page.set_viewport_size(tamanho)
     atual = captura(scope="Prancha atual")

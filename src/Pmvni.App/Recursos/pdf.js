@@ -1068,6 +1068,21 @@ async function collect(m){
 
 // Sobreposição visual, sem modificar os recortes originais enviados à conversa.
 const stage=$('stage');
+const initialComparison='Alinhamento inicial pelo centro. Arraste B ou use as setas para ajustar. Confira um terceiro ponto antes de comparar.';
+const alignedComparison='Alinhamento por dois pontos. Confira um terceiro ponto e ajuste B. As escalas são visuais, sem validação de medidas.';
+const shortComparison='Referências próximas demais. Escolha dois pontos mais afastados em cada desenho.';
+const scaleComparison='Escala fora do intervalo permitido. Confira os dois pontos em cada desenho.';
+function pointHint(n){
+  return 'Marque o ponto '+(n%2+1)+' em '+(n<2?'A':'B')+'. Use os mesmos dois pontos na mesma ordem.';
+}
+// A altura das instruções não pode mover os desenhos entre um clique e outro.
+// A grade mede a maior mensagem na largura e fonte disponíveis. Só a atual é anunciada.
+for (const text of [initialComparison,alignedComparison,shortComparison,scaleComparison,pointHint(0),pointHint(2)]){
+  const measure=document.createElement('span');
+  measure.setAttribute('aria-hidden','true');
+  measure.textContent=text;
+  $('orientacao').append(measure);
+}
 function updateComparison(){
   const s=comparison;
   if (!s?.b) return;
@@ -1086,8 +1101,8 @@ function updateComparison(){
   s.a.style.opacity=placing>=2?'0':'1';
   s.b.style.opacity=modeA?'0':placing>=2?'1':+$('opacity').value/100;
   stage.style.cursor=s.anchors?'crosshair':'move';
-  $('quality').textContent=s.anchors?'Marque o ponto '+(placing%2+1)+' em '+(modeA?'A':'B')+'. Use os mesmos dois pontos na mesma ordem.':
-    (s.summary||'Alinhamento inicial pelo centro. Arraste B ou use as setas para ajustar. Confira um terceiro ponto antes de comparar.');
+  const text=s.anchors?pointHint(placing):(s.summary||initialComparison);
+  if ($('quality').textContent!==text) $('quality').textContent=text;
 }
 function fitComparison(){
   const s=comparison;
@@ -1149,12 +1164,12 @@ function alignPoint(s,p){
   const [a,b,c,d]=s.anchors;
   s.anchors=null;
   if (Math.min(dist(a,b),dist(c,d))<12){
-    s.summary='Referências próximas demais. Escolha dois pontos mais afastados em cada desenho.';
+    s.summary=shortComparison;
     return;
   }
   const k=dist(a,b)/dist(c,d), angle=Math.atan2(b[1]-a[1],b[0]-a[0])-Math.atan2(d[1]-c[1],d[0]-c[0]);
   if (100*k<+$('factor').min || 100*k>+$('factor').max){
-    s.summary='Escala fora do intervalo permitido. Confira os dois pontos em cada desenho.';
+    s.summary=scaleComparison;
     return;
   }
   const dx=s.x-c[0],dy=s.y-c[1];
@@ -1162,7 +1177,7 @@ function alignPoint(s,p){
   s.y=a[1]+k*(dx*Math.sin(angle)+dy*Math.cos(angle));
   $('angle').value=(angle*180/Math.PI).toFixed(4);
   $('factor').value=(100*k).toFixed(4);
-  s.summary='Alinhamento por dois pontos. Confira um terceiro ponto e ajuste B. As escalas são visuais, sem validação de medidas.';
+  s.summary=alignedComparison;
 }
 stage.onpointerdown=e=>{
   const s=comparison;

@@ -78,6 +78,9 @@ dialog::backdrop{background:#151a1f66}
 #compare:not([open]){display:none}#compare[open]{width:96vw;height:96vh;display:flex;flex-direction:column}
 #stage{flex:1;position:relative;overflow:hidden;background:#8882;touch-action:none;cursor:move}
 #stage canvas{position:absolute;transform-origin:0 0;pointer-events:none}
+#orientacao{display:grid;flex:none}
+#orientacao>span{grid-area:1/1}
+#orientacao [aria-hidden]{visibility:hidden}
 #opacity{width:87px}
 #compare label{display:flex;gap:4px;align-items:center}
 #close{margin-left:auto}
@@ -151,7 +154,7 @@ dialog::backdrop{background:#151a1f66}
     <button id="align">Alinhar por pontos</button><button id="reset">Repor</button><button id="close">Fechar</button>
   </div>
   <div id="stage" tabindex="0" aria-label="Arraste B ou use as setas para mover"></div>
-  <div id="quality" role="status" class="row"></div>
+  <div id="orientacao" class="row"><span id="quality" role="status"></span></div>
 </dialog>
 <script type="module" src="pdf-inicio.js"></script>
 </html>
