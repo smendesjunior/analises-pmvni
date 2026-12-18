@@ -167,6 +167,9 @@
     if (d.marca) return [nome, d.marca === "transparent" ? "Retira o destaque do trecho selecionado." : "Aplica esta cor ao fundo da seleção."];
     if (d.texto) return [nome, "Insere " + nome + " na posição do cursor."];
     if (d.exigencia) return [nome, "Abre o preenchimento desta exigência."];
+    if (d.bolinhas != null) return [nome, d.bolinhas === "true" ?
+      "Troca a numeração de todas as exigências por marcadores, mantendo a ordem." :
+      "Numera as exigências em sequência, da primeira à última."];
     if (b.matches("#navegacao button")) return [nome, "Vai até este trecho no despacho."];
     if (b.matches("#achadosTexto button")) return [b.firstElementChild.innerText, "Localiza no texto o ponto indicado pela revisão."];
     if (b.matches(".sugestao")) return [nome, "Substitui a palavra por esta sugestão do corretor."];

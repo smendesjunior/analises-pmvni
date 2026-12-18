@@ -27,58 +27,30 @@ public sealed partial class MainWindow
         var agora = AgoraDaAssinatura();
         var entradas = new List<PranchaAprovacao>();
         foreach (var caminho in arquivos)
-        {
-            var original = await File.ReadAllBytesAsync(caminho);
-            entradas.Add(await Task.Run(() =>
-            {
-                var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(original, agora);
-                return new PranchaAprovacao(caminho, baseComRodape, PeticaoDaPrancha.Identificar(caminho) ?? "",
-                    CarimboAprovado.DimensoesVisiveis(baseComRodape));
-            }));
-        }
+            entradas.Add(await Task.Run(() => PranchaAprovacao.Abrir(caminho, agora)));
         var mostrarCertificado = ajustes.MostrarCertificadoCarimbo;
         var matricula = pessoal ? ajustes.ProfissionalMatricula : null;
         var emissao = await JanelaAprovacao.SelecionarAsync(new LoteAprovacao(entradas), TemaAtual, signatario.Info.Titular,
             (arquivo, marcas) => CarimboAprovado.DesenharLote(arquivo.Original, marcas, arquivo.Peticao.Trim(),
                 signatario, agora, mostrarCertificado, matricula));
         if (emissao is null) return;
-        var (pasta, marcacoes) = emissao;
-        int emitidas = 0;
-        var preparadas = new List<(string Temporario, string Destino, bool Substituir)>();
+        var relogio = AgoraDaAssinatura;
         try
         {
-            foreach (var item in marcacoes)
-            {
-                // A revisão pode levar tempo. Confira a validade e date cada assinatura no momento de assinar.
-                var quando = AgoraDaAssinatura();
-                var bytes = await Task.Run(() =>
-                    CarimboAprovado.Assinar(item.Desenhada, item.Pagina, signatario, quando).Pdf);
-                var temporario = Path.Combine(pasta, $".PMVNI-{Guid.NewGuid():N}.TMP");
-                preparadas.Add((temporario, item.Destino, item.Substituir));
-                await File.WriteAllBytesAsync(temporario, bytes);
-            }
-            foreach (var item in preparadas)
-            {
-                File.Move(item.Temporario, ArquivoGerado.Caminho(item.Destino), item.Substituir);
-                emitidas++;
-            }
+            await Task.Run(() => emissao.Gravar(
+                item => item.Assinar(signatario, relogio(), mostrarCertificado, matricula),
+                e => RegistroErros.Gravar("aprovacao.temporario", e)));
         }
         catch
         {
             NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Emissão de pranchas interrompida",
-                $"{emitidas} de {marcacoes.Count} PDF(s) gravados. Confira a pasta de destino antes de repetir a emissão.");
+                "Confira o aviso no Editor e a pasta de destino antes de repetir a emissão.");
             throw;
         }
-        finally
-        {
-            // A limpeza não pode trocar o resultado: em pasta de rede o Delete falha depois de tudo emitido.
-            foreach (var item in preparadas)
-                try { File.Delete(item.Temporario); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("aprovacao.temporario", e); }
-        }
-        MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{preparadas.Count} PDF(s) para coassinatura em {pasta}.");
-        NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", preparadas.Count == 1
+        var total = emissao.Itens.Count;
+        MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{total} PDF(s) para coassinatura em {emissao.Pasta}.");
+        NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", total == 1
             ? "A prancha aprovada foi gravada em PDF."
-            : $"{preparadas.Count} pranchas aprovadas foram gravadas em PDF.");
+            : $"{total} pranchas aprovadas foram gravadas em PDF.");
     }
 }

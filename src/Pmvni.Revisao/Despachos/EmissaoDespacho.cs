@@ -207,7 +207,7 @@ public static class EmissaoDespacho
         for (var tentativa = 0; ; tentativa++)
         {
             NomesLivres livres;
-            var criados = new List<string>();
+            var criados = new List<ArquivoDaEmissao>();
             try
             {
                 // Dentro do try: uma falha aqui (pasta ilegível) também desfaz a pasta da etapa criada agora.
@@ -224,16 +224,15 @@ public static class EmissaoDespacho
                     conferidas, u);
                 Mover(etapa.Pasta, ReciboDespacho.Escrever(recibo), livres.Recibo, criados, antesDeMover);
             }
-            catch (NomeOcupadoException) when (tentativa < TentativasDeNome)
+            catch (NomeOcupadoException e) when (tentativa < TentativasDeNome)
             {
                 // Outro processo criou um dos nomes no meio: os que este gravou saem e recomeça com o próximo nome livre.
-                foreach (var c in criados) ApagarSeguro(c);
+                Desfazer(criados, e);
                 continue;
             }
-            catch
+            catch (Exception e)
             {
-                // Qualquer outra falha (disco cheio, OneDrive segurando o arquivo…): nada desta gravação fica pela metade.
-                foreach (var c in criados) ApagarSeguro(c);
+                Desfazer(criados, e);
                 if (criouPasta) ApagarPastaSeVazia(etapa.Pasta);
                 throw;
             }
@@ -244,15 +243,47 @@ public static class EmissaoDespacho
 
     sealed class NomeOcupadoException(string caminho) : IOException("O arquivo já existe: " + caminho);
 
+    sealed record ArquivoDaEmissao(string Caminho, byte[] Conteudo);
+
+    static void Desfazer(List<ArquivoDaEmissao> arquivos, Exception causa)
+    {
+        var pendentes = new List<string>();
+        foreach (var arquivo in arquivos)
+        {
+            try
+            {
+                // A emissão pode ter levado tempo. Uma edição de terceiro nunca é lixo temporário.
+                using var atual = new FileStream(arquivo.Caminho, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (atual.Length != arquivo.Conteudo.LongLength || EstadoDisco.De(atual).Sha256 != RegistroModelos.Sha(arquivo.Conteudo))
+                {
+                    pendentes.Add(Path.GetFileName(arquivo.Caminho));
+                    continue;
+                }
+                File.Delete(arquivo.Caminho);
+            }
+            catch (FileNotFoundException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                MensagensDeErro.ParaUsuario(e);
+                pendentes.Add(Path.GetFileName(arquivo.Caminho));
+            }
+        }
+        if (pendentes.Count > 0)
+            throw new IOException("Emissão interrompida. Confira na pasta os arquivos alterados ou em uso antes de repetir. " +
+                string.Join(", ", pendentes), causa);
+    }
+
     /// <summary>Grava <paramref name="bytes"/> num <c>&lt;nome&gt;.&lt;guid8&gt;.tmp</c> oculto da mesma pasta e o move para <paramref name="final"/>
     /// sem sobrescrever. O <c>.tmp</c> nunca fica.</summary>
-    static void Mover(string pasta, byte[] bytes, string final, List<string> criados, Action<string>? antesDeMover = null)
+    static void Mover(string pasta, byte[] bytes, string final, List<ArquivoDaEmissao> criados, Action<string>? antesDeMover = null)
     {
-        var tmp = Path.Combine(pasta, Path.GetFileName(final) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+        var tmp = ArquivoGerado.Caminho(Path.Combine(pasta, Path.GetFileName(final) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
+        var criouTmp = false;
         try
         {
-            using (var fs = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
+                criouTmp = true;
                 fs.Write(bytes);
                 fs.Flush(true);
             }
@@ -260,12 +291,13 @@ public static class EmissaoDespacho
             antesDeMover?.Invoke(final);
             try { File.Move(tmp, ArquivoGerado.Caminho(final), overwrite: false); }
             catch (IOException) when (File.Exists(final) || Directory.Exists(final)) { throw new NomeOcupadoException(final); }
-            criados.Add(final);
+            criouTmp = false;
+            criados.Add(new(final, bytes));
             File.SetAttributes(final, File.GetAttributes(final) & ~FileAttributes.Hidden);
         }
         finally
         {
-            if (File.Exists(tmp)) ApagarSeguro(tmp);
+            if (criouTmp) ApagarSeguro(tmp);
         }
     }
 
@@ -307,7 +339,7 @@ public static class EmissaoDespacho
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(docxGravado);
         ArgumentNullException.ThrowIfNull(u);
-        var recibo = LerRecibo(docxGravado) ?? throw new InvalidOperationException(SemRecibo);
+        var recibo = LerRecibo(docxGravado, out var hashRecibo) ?? throw new InvalidOperationException(SemRecibo);
         if (p.Erros.Count > 0) throw new InvalidOperationException(string.Join(" ", p.Erros));
         if (p.Pdf is null) throw new InvalidOperationException(p.MensagemSemPdf ?? "Não há PDF para gravar.");
         ExigirPaginas(p.Paginas ?? 0, paginasConferidas);
@@ -319,7 +351,7 @@ public static class EmissaoDespacho
         var pasta = Path.GetDirectoryName(Path.GetFullPath(docxGravado))!;
         var caminhoPdf = Path.Combine(pasta, Path.GetFileNameWithoutExtension(docxGravado).ToUpperInvariant() + ".PDF");
         var caminhoRecibo = ReciboDespacho.CaminhoDe(Path.GetFullPath(docxGravado));
-        var criados = new List<string>();
+        var criados = new List<ArquivoDaEmissao>();
         var tmp = ArquivoGerado.Caminho(Path.Combine(pasta, Path.GetFileName(caminhoRecibo) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
         var criouTmp = false;
         try
@@ -343,13 +375,19 @@ public static class EmissaoDespacho
             using var docx = File.OpenRead(docxGravado);
             if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(docx)) != shaPreparado)
                 throw new InvalidOperationException(DocxMudou);
+            using var pdf = File.OpenRead(caminhoPdf);
+            if (EstadoDisco.De(pdf).Sha256 != RegistroModelos.Sha(p.Pdf))
+                throw new IOException("O PDF mudou durante a gravação do recibo.");
+            // O Windows exige o fechamento do próprio leitor antes de substituir o recibo.
+            if (EstadoDisco.Ler(caminhoRecibo).Sha256 != hashRecibo)
+                throw new IOException("O recibo mudou durante a gravação. Confira a versão atual antes de gerar o PDF.");
             File.Move(tmp, ArquivoGerado.Caminho(caminhoRecibo), overwrite: true);
             criouTmp = false;
         }
-        catch
+        catch (Exception e)
         {
             // O recibo antigo ficou como estava: o PDF movido agora sai, para não haver PDF que o recibo não conhece.
-            foreach (var c in criados) ApagarSeguro(c);
+            Desfazer(criados, e);
             throw;
         }
         finally
@@ -369,12 +407,17 @@ public static class EmissaoDespacho
         && d["sha256"] is JsonValue s && s.TryGetValue<string>(out var sha) && string.Equals(sha, RegistroModelos.Sha(bytes), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>O recibo do editor ao lado do DOCX, ou null se não houver (ou não for um recibo do editor).</summary>
-    static JsonObject? LerRecibo(string docx)
+    static JsonObject? LerRecibo(string docx) => LerRecibo(docx, out _);
+
+    static JsonObject? LerRecibo(string docx, out string? hash)
     {
+        hash = null;
         var caminho = ReciboDespacho.CaminhoDe(docx);
         if (!File.Exists(caminho)) return null;
         try
         {
+            using var leitura = File.OpenRead(caminho);
+            hash = EstadoDisco.De(leitura).Sha256;
             var r = ReciboDespacho.Ler(caminho);
             return r["recibo_versao"] is JsonValue v && v.TryGetValue<int>(out var versao) && versao == ReciboDespacho.Versao
                    && r["docx"] is JsonObject ? r : null;
@@ -411,6 +454,7 @@ public static class EmissaoDespacho
             File.SetAttributes(arquivo, FileAttributes.Normal);
             File.Delete(arquivo);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch (FileNotFoundException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MensagensDeErro.ParaUsuario(e); }
     }
 }

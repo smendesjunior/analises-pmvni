@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Pmvni.Revisao;
 
 namespace Pmvni.App;
@@ -58,6 +59,7 @@ internal sealed class PranchaAprovacao
     internal string Caminho { get; }
     internal string Nome => Path.GetFileName(Caminho);
     internal byte[] Original { get; }
+    internal string? HashDaEntrada { get; private init; }
     internal string Peticao { get; set; }
     internal FolhaAprovacao[] Folhas { get; }
 
@@ -71,6 +73,17 @@ internal sealed class PranchaAprovacao
     }
 
     internal MarcacaoAprovacao[] Marcacoes() => Folhas.Where(f => f.Marcada).Select(f => f.ParaPdf()).ToArray();
+
+    internal static PranchaAprovacao Abrir(string caminho, DateTimeOffset quando)
+    {
+        var entrada = File.ReadAllBytes(caminho);
+        var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);
+        return new(caminho, baseComRodape, PeticaoDaPrancha.Identificar(caminho) ?? "",
+            CarimboAprovado.DimensoesVisiveis(baseComRodape))
+        {
+            HashDaEntrada = Convert.ToHexStringLower(SHA256.HashData(entrada))
+        };
+    }
 
     internal string Resumo()
     {
@@ -121,11 +134,40 @@ internal sealed class LoteAprovacao(IReadOnlyList<PranchaAprovacao> arquivos)
             var destino = Path.GetFullPath(Path.Combine(pasta, nome.ToUpperInvariant() + " - APROVADO - PARA COASSINATURA.PDF"));
             if (!destinos.Add(destino))
                 throw new IOException("Dois arquivos da seleção têm o mesmo destino. Escolha arquivos com nomes distintos.");
-            itens.Add(new CopiaAprovacao(destino, previas[arquivo], arquivo.Folhas.Last(f => f.Marcada).Pagina, File.Exists(destino)));
+            itens.Add(new CopiaAprovacao(destino, previas[arquivo], CopiaAprovacao.EstadoDoDestino(destino),
+                arquivo.Caminho, arquivo.HashDaEntrada, arquivo.Peticao.Trim(), arquivo.Marcacoes()));
         }
         return new EmissaoAprovacao(pasta, itens);
     }
 }
 
-internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, int Pagina, bool Substituir);
-internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovacao> Itens);
+internal sealed record CopiaAprovacao(string Destino, byte[] Desenhada, EstadoDisco? Anterior,
+    string Origem, string? HashDaEntrada, string Peticao, MarcacaoAprovacao[] Marcas)
+{
+    internal bool Substituir => Anterior is not null;
+    internal int Pagina => Marcas[^1].Pagina;
+
+    internal static EstadoDisco? EstadoDoDestino(string caminho)
+    {
+        try { return EstadoDisco.Ler(caminho); }
+        catch (FileNotFoundException) { return null; }
+    }
+
+    internal void ConferirDestino()
+    {
+        var atual = EstadoDoDestino(Destino);
+        if (Anterior is null ? atual is not null : !Anterior.MesmoConteudo(atual))
+            throw new IOException($"O destino {Path.GetFileName(Destino)} mudou desde a confirmação. Confira a pasta antes de emitir novamente.");
+    }
+
+    internal byte[] Assinar(CertificadoAberto signatario, DateTimeOffset quando, bool mostrarCertificado, string? matricula)
+    {
+        // O original pode ser grande. Releia uma prancha por vez e exija o mesmo conteúdo visto na revisão.
+        var entrada = File.ReadAllBytes(Origem);
+        if (Convert.ToHexStringLower(SHA256.HashData(entrada)) != HashDaEntrada)
+            throw new IOException($"A prancha {Path.GetFileName(Origem)} mudou durante a revisão. Abra a versão atual e confira as marcações.");
+        var baseComRodape = CertificacaoPrancha.AplicarRodapeInstitucional(entrada, quando);
+        var definitiva = CarimboAprovado.DesenharLote(baseComRodape, Marcas, Peticao, signatario, quando, mostrarCertificado, matricula);
+        return CarimboAprovado.Assinar(definitiva, Pagina, signatario, quando).Pdf;
+    }
+}

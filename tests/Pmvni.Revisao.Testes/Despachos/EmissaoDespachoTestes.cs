@@ -82,6 +82,48 @@ public sealed class EmissaoDespachoTestes
     }
 
     [Fact]
+    public void desfazer_emissao_nao_apaga_docx_que_outro_programa_alterou()
+    {
+        using var c = new Cena("emissao-docx-externo");
+        var p = c.Preparar(ConversorFalso.Com(PdfVerdana));
+        string? docx = null;
+        var erro = Assert.Throws<IOException>(() => c.GravarCom(p, [1, 2], f =>
+        {
+            if (f.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) docx = f;
+            if (!f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
+            File.WriteAllText(docx!, "edição externa");
+            throw new IOException("Gravação interrompida");
+        }));
+        Assert.True(File.Exists(docx));
+        Assert.Equal("edição externa", File.ReadAllText(docx));
+        Assert.Contains(Path.GetFileName(docx), erro.Message);
+        Assert.Single(Directory.GetFiles(c.Etapa.Pasta));
+    }
+
+    [Fact]
+    public void falha_ao_desfazer_emissao_indica_qual_arquivo_ficou_bloqueado()
+    {
+        using var c = new Cena("emissao-docx-bloqueado");
+        var p = c.Preparar(ConversorFalso.Com(PdfVerdana));
+        string? docx = null;
+        FileStream? trava = null;
+        try
+        {
+            var erro = Assert.Throws<IOException>(() => c.GravarCom(p, [1, 2], f =>
+            {
+                if (f.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) docx = f;
+                if (!f.EndsWith(".recibo-editor.json", StringComparison.OrdinalIgnoreCase)) return;
+                trava = File.OpenRead(docx!);
+                throw new IOException("Falha no recibo");
+            }));
+            Assert.Contains(Path.GetFileName(docx!), erro.Message);
+            Assert.Single(Directory.GetFiles(c.Etapa.Pasta));
+            Assert.Equal(p.Docx, File.ReadAllBytes(docx!));
+        }
+        finally { trava?.Dispose(); }
+    }
+
+    [Fact]
     public void segundo_arquivo_que_nao_grava_desfaz_tudo()
     {
         using var c = new Cena("emissao-falha-pdf");
@@ -181,6 +223,19 @@ public sealed class EmissaoDespachoTestes
         Assert.Contains("O DOCX mudou", erro.Message, StringComparison.Ordinal);
         Assert.Equal(editado, File.ReadAllBytes(e.Docx));
         Assert.Equal(reciboAntes, File.ReadAllBytes(e.Recibo));
+        Assert.Equal(2, Directory.GetFiles(e.Pasta).Length);
+    }
+
+    [Fact]
+    public void gerar_pdf_preserva_recibo_trocado_entre_a_conferencia_e_a_gravacao()
+    {
+        using var c = new Cena("emissao-recibo-externo");
+        var e = c.Gravar(c.Preparar(new ConversorAusente()), null);
+        var p = EmissaoDespacho.PrepararPdf(e.Docx, Path.Combine(c.Pasta, "trabalho-pdf"), ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+        var erro = Assert.Throws<IOException>(() => EmissaoDespacho.GravarPdf(p, e.Docx, [1, 2], "teste", Ambiente.Contexto(),
+            destino => File.WriteAllText(destino, "outra versão")));
+        Assert.Contains("recibo", erro.Message);
+        Assert.Equal("outra versão", File.ReadAllText(e.Recibo));
         Assert.Equal(2, Directory.GetFiles(e.Pasta).Length);
     }
 

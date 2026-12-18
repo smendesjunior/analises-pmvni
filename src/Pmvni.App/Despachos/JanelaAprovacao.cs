@@ -784,10 +784,13 @@ internal sealed class JanelaAprovacao : Window
 
     async Task ConfirmarAsync(string pasta)
     {
-        var emissao = lote.PrepararEmissao(pasta, previas!);
+        var conferidas = previas!;
+        estado.Text = "Conferindo os arquivos de destino…";
+        var emissao = await Task.Run(() => lote.PrepararEmissao(pasta, conferidas));
+        if (fechada || !ReferenceEquals(conferidas, previas)) return;
         var substituir = emissao.Itens.Where(i => i.Substituir).Select(i => Path.GetFileName(i.Destino)).ToArray();
         var resumo = string.Join("\n\n", lote.Arquivos.Select(a => a.Resumo()));
-        var texto = $"{pasta}\n\n{resumo}\n\nPrimeira assinatura de {titular}. Os PDFs ficarão disponíveis para coassinatura.";
+        var texto = $"{pasta}\n\n{resumo}\n\nPrimeira assinatura de {titular}. A data e a hora da prévia serão atualizadas no momento da assinatura. Os PDFs ficarão disponíveis para coassinatura.";
         if (substituir.Length > 0)
             texto += "\n\nAs cópias abaixo serão substituídas.\n" + string.Join("\n", substituir);
         var dialogo = new ContentDialog
@@ -1166,7 +1169,7 @@ internal sealed class JanelaAprovacao : Window
         Func<PranchaAprovacao, MarcacaoAprovacao[], byte[]> desenhar, Func<JanelaAprovacao, Task>? aoCarregar = null)
     {
         var janela = new JanelaAprovacao(lote, tema, titular, desenhar);
-        janela.Activate();
+        App.MostrarJanela(janela);
         try
         {
             using var arte = typeof(CarimboAprovado).Assembly.GetManifestResourceStream("Pmvni.CarimboAprovado.pdf")!;

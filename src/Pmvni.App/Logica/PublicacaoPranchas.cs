@@ -1,0 +1,84 @@
+using System.Security.Cryptography;
+using Pmvni.Revisao;
+
+namespace Pmvni.App;
+
+/// <summary>Prepara todas as assinaturas antes de publicar. Em caso de falha, desfaz em ordem inversa
+/// só as saídas que ainda têm o conteúdo publicado por esta emissão.</summary>
+internal sealed record EmissaoAprovacao(string Pasta, IReadOnlyList<CopiaAprovacao> Itens)
+{
+    sealed record Saida(CopiaAprovacao Item, string Temporario, string Anterior, string Hash);
+
+    internal void Gravar(Func<CopiaAprovacao, byte[]> assinar, Action<Exception>? falhaDeLimpeza = null)
+    {
+        var preparadas = new List<Saida>(Itens.Count);
+        var publicadas = new Stack<Saida>(Itens.Count);
+        void Limpar(string caminho)
+        {
+            try { File.Delete(caminho); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { falhaDeLimpeza?.Invoke(e); }
+        }
+        foreach (var item in Itens) item.ConferirDestino();
+        try
+        {
+            foreach (var item in Itens)
+            {
+                var pdf = assinar(item);
+                var nome = Path.Combine(Pasta, $".PMVNI-{Guid.NewGuid():N}");
+                var saida = new Saida(item, nome + ".TMP", nome + ".BAK", Convert.ToHexStringLower(SHA256.HashData(pdf)));
+                using var arquivo = new FileStream(saida.Temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                preparadas.Add(saida);
+                arquivo.Write(pdf);
+                arquivo.Flush(true);
+            }
+
+            foreach (var saida in preparadas)
+            {
+                var item = saida.Item;
+                item.ConferirDestino();
+                if (item.Substituir) File.Replace(saida.Temporario, item.Destino, saida.Anterior);
+                else File.Move(saida.Temporario, item.Destino);
+                publicadas.Push(saida);
+                // Entre a conferência e a troca um sincronizador ainda poderia ter alterado a versão anterior.
+                if (item.Anterior is not null && !item.Anterior.MesmoConteudo(EstadoDisco.Ler(saida.Anterior)))
+                    throw new IOException($"O arquivo {Path.GetFileName(item.Destino)} mudou durante a gravação.");
+            }
+        }
+        catch (Exception erro)
+        {
+            var pendencias = new List<string>();
+            foreach (var saida in publicadas)
+            {
+                var destino = saida.Item.Destino;
+                try
+                {
+                    var atual = CopiaAprovacao.EstadoDoDestino(destino);
+                    if (atual is null)
+                    {
+                        if (saida.Item.Substituir) File.Move(saida.Anterior, destino);
+                    }
+                    else if (atual.Sha256 != saida.Hash) throw new IOException("O PDF recém-emitido foi alterado por outro programa.");
+                    else if (saida.Item.Substituir) File.Replace(saida.Anterior, destino, null);
+                    else File.Delete(destino);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    falhaDeLimpeza?.Invoke(e);
+                    pendencias.Add(Path.GetFileName(destino));
+                }
+            }
+            // Em rede, uma troca que terminou com erro também pode ter deixado a cópia anterior.
+            foreach (var saida in preparadas.Where(s => File.Exists(s.Anterior)))
+                pendencias.Add($"{Path.GetFileName(saida.Item.Destino)} (cópia anterior em {Path.GetFileName(saida.Anterior)})");
+            if (pendencias.Count > 0)
+                throw new IOException("Emissão interrompida. Confira estes arquivos na pasta de destino antes de repetir. " +
+                    string.Join(", ", pendencias), erro);
+            throw;
+        }
+        finally
+        {
+            foreach (var saida in preparadas) Limpar(saida.Temporario);
+        }
+        foreach (var saida in preparadas.Where(s => s.Item.Substituir)) Limpar(saida.Anterior);
+    }
+}

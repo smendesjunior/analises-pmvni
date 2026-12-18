@@ -374,6 +374,37 @@ public sealed class AssinaturaDigitalTestes
             File.WriteAllBytes(Path.Combine(dest, $"certificado-ficticio-{giro}.pdf"), bytes);
     }
     [Fact]
+    public void Prancha_revisada_na_vespera_recebe_a_data_da_assinatura_e_mantem_as_marcacoes_confirmadas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("hora-da-prancha");
+        using var certificado = Abrir(pasta, AssinaturaFicticia.Pfx("TEC FICTICIO", de: Quando.AddDays(-2), ate: Quando.AddDays(1)));
+        var caminho = Path.Combine(pasta, "Planta.pdf");
+        File.WriteAllBytes(caminho, AssinaturaFicticia.Pdf(2, comLinha: false).Bytes);
+        var antes = Quando.AddDays(-1);
+        var entrada = App.PranchaAprovacao.Abrir(caminho, antes);
+        entrada.Peticao = "PET-ORIGINAL";
+        entrada.Folhas[0].TemCarimbo = true;
+        var previa = CarimboAprovado.DesenharLote(entrada.Original, entrada.Marcacoes(), entrada.Peticao, certificado, antes);
+        var lote = new App.LoteAprovacao([entrada]).PrepararEmissao(pasta,
+            new Dictionary<App.PranchaAprovacao, byte[]> { [entrada] = previa });
+        entrada.Peticao = "PET-ALTERADA";
+        entrada.Folhas[0].Desfazer();
+        var item = Assert.Single(lote.Itens);
+        var bytes = item.Assinar(certificado, Quando, true, null);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(bytes);
+        foreach (var pagina in pdf.GetPages())
+        {
+            Assert.Single(Regex.Matches(pagina.Text, "ASSINATURA DIGITAL, "));
+            Assert.Contains($"ASSINATURA DIGITAL, {Quando:dd/MM/yyyy HH:mm:ss}.", pagina.Text);
+            Assert.DoesNotContain($"{antes:dd/MM/yyyy}", pagina.Text);
+        }
+        Assert.Contains("PET-ORIGINAL", pdf.GetPage(1).Text);
+        Assert.Contains($"{Quando:dd/MM/yyyy} às {Quando:HH:mm}", pdf.GetPage(1).Text);
+        File.WriteAllBytes(caminho, [42]);
+        Assert.ThrowsAny<IOException>(() => item.Assinar(certificado, Quando, true, null));
+    }
+
+    [Fact]
     public void Rodape_institucional_cabe_na_margem_de_todas_as_paginas_e_a_assinatura_admite_coassinatura()
     {
         using var pasta = Ambiente.PastaDeTeste("rodape-coassinatura");
