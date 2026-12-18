@@ -11,11 +11,12 @@ namespace Pmvni.Revisao;
 public sealed class PacoteInvalidoException(string mensagem) : Exception(mensagem);
 
 /// <summary>O arquivo no disco mudou desde o <see cref="EstadoDisco"/> esperado (outra janela, OneDrive, outro PC): a gravação não trocou nada.
-/// <see cref="Atual"/> é o estado que está no disco agora.</summary>
-public sealed class ConflitoNoDiscoException(EstadoDisco atual)
-    : Exception("O arquivo foi alterado fora deste editor desde que foi aberto; nada foi sobrescrito.")
+/// <see cref="Atual"/> é o estado que está no disco agora ou null se o original desapareceu.</summary>
+public sealed class ConflitoNoDiscoException(EstadoDisco? atual)
+    : Exception(atual is null ? "O arquivo original foi removido ou renomeado. Salve as alterações como cópia."
+        : "O arquivo foi alterado fora deste editor desde que foi aberto. Nada foi sobrescrito.")
 {
-    public EstadoDisco Atual { get; } = atual;
+    public EstadoDisco? Atual { get; } = atual;
 }
 
 /// <summary>Como o arquivo está no disco: tamanho, data de gravação (UTC) e sha256 do conteúdo. Serve para detectar mudança de fora.</summary>
@@ -296,9 +297,11 @@ public static class Pacote
 
             antesDeTrocar?.Invoke();
 
-            if (File.Exists(destino))
+            if (esperado is not null || File.Exists(destino))
             {
-                var atual = EstadoDisco.Ler(destino);
+                EstadoDisco atual;
+                try { atual = EstadoDisco.Ler(destino); }
+                catch (FileNotFoundException) { throw new ConflitoNoDiscoException(null); }
                 if (!atual.MesmoConteudo(esperado)) throw new ConflitoNoDiscoException(atual);
                 trocando = true;
                 File.Replace(tmp, destino, ArquivoGerado.Caminho(bak));

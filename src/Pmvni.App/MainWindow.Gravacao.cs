@@ -157,20 +157,21 @@ public sealed partial class MainWindow
         if (s.TemAlteracoesNaoGravadas)
         {
             string motivo;
-            if (s.Estado == EstadoGravacao.Conflito) motivo = "o arquivo mudou no disco depois de aberto";
+            if (s.Estado == EstadoGravacao.Conflito) motivo = "o arquivo mudou ou saiu da pasta após a abertura";
             else if (s.SomenteLeitura) motivo = s.MotivoSomenteLeitura ?? "o relatório está aberto somente para leitura";
             else
             {
                 motivo = "";
                 try { await s.GravarAsync(); }
-                catch (ConflitoNoDiscoException) { motivo = "o arquivo mudou no disco depois de aberto"; MostrarConflito(); }
+                catch (ConflitoNoDiscoException e) { motivo = e.Message; MostrarConflito(); }
                 catch (Exception e) { motivo = Erro(e); }
             }
             if (s.TemAlteracoesNaoGravadas)
             {
                 // Em conflito o diário não será oferecido de novo (o arquivo é outra versão): a pergunta diz isso e oferece a cópia.
                 var conflito = s.Estado == EstadoGravacao.Conflito;
-                switch (await Perguntas.Atual.FecharSemGravarAsync(motivo.Length > 0 ? motivo : "erro desconhecido", conflito))
+                var diarioAtivo = s.DiarioAtivo;
+                switch (await Perguntas.Atual.FecharSemGravarAsync(motivo.Length > 0 ? motivo : "erro desconhecido", conflito, diarioAtivo))
                 {
                     case RespostaFechar.Cancelar:
                         return false;
@@ -182,8 +183,7 @@ public sealed partial class MainWindow
                         if (!await SalvarCopiaDeConflitoAsync() || !ReferenceEquals(sessao, s) || s.TemAlteracoesNaoGravadas) return false;
                         break;
                     case RespostaFechar.FecharSemSalvar:
-                        if (!s.DiarioAtivo)
-                            MostrarMensagem(InfoBarSeverity.Warning, "Fechado sem salvar", "O diário de recuperação não estava sendo gravado: as alterações não gravadas não puderam ser guardadas.");
+                        if (diarioAtivo && !s.DiarioAtivo) return false;
                         break;
                 }
             }
@@ -437,8 +437,10 @@ public sealed partial class MainWindow
     void MostrarConflito()
     {
         if (fechada) return;
-        R.AvisoConflito.Message = "Outro programa (ou o OneDrive) alterou o relatório depois que ele foi aberto; nada foi sobrescrito. "
-            + "Salve as suas alterações numa cópia ao lado do arquivo ou recarregue o arquivo do disco (as alterações desta sessão ficam guardadas na recuperação).";
+        R.AvisoConflito.Message = "O relatório foi alterado, movido ou removido após a abertura. Nada foi sobrescrito. "
+            + "Salve as suas alterações numa cópia." + (sessao?.DiarioAtivo == true
+                ? " Se o original ainda estiver na pasta, você também pode recarregá-lo."
+                : " O diário de recuperação está indisponível.");
         R.AvisoConflito.IsOpen = true;
     }
 
@@ -486,10 +488,26 @@ public sealed partial class MainWindow
                 "O relatório volta a ser o que está gravado no arquivo agora. As alterações desta sessão que não chegaram ao arquivo saem da tela, "
                 + "mas ficam guardadas na pasta de recuperação.", "Recarregar", "Cancelar"))
             return false;
+        // A sincronização pode ter removido o pacote ou deixado um ZIP incompleto.
+        // Só libere a trava e o diário depois de obter uma versão que realmente abra.
+        var caminho = s.Caminho;
+        PacoteAberto lido;
+        try
+        {
+            var mapa = Pmvni.Agentes.OrquestradorAnalise.MapaNativoAoAbrir(await ajustes.ResolverPastaQgisAsync());
+            lido = await Task.Run(() => Pacote.Ler(caminho, gerarMapa: mapa));
+        }
+        catch (Exception e)
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "O relatório continua aberto",
+                "Não foi possível ler o arquivo do disco. Confira a sincronização ou use Salvar como cópia. " + Erro(e));
+            return false;
+        }
+        if (!ReferenceEquals(sessao, s) || s.Estado != EstadoGravacao.Conflito || pendentes.Quantidade != 0 || HaEdicoesDeFiguraPendentes(s))
+            return false;
         if (!await ConfirmarDescarteDosGruposGuardadosAsync()) return false;
         if (!ReferenceEquals(sessao, s) || s.Estado != EstadoGravacao.Conflito || pendentes.Quantidade != 0 || HaEdicoesDeFiguraPendentes(s))
             return false;
-        var caminho = s.Caminho;
         var orfao = s.ArquivarDiario();
         if (orfao is null && s.TemAlteracoesNaoGravadas)
         {
@@ -499,7 +517,7 @@ public sealed partial class MainWindow
             return false;
         }
         await DescartarSessaoAsync(s);
-        if (!await AbrirPacoteAsync(caminho)) return false;
+        if (!await AbrirPacoteAsync(caminho, lido)) return false;
         MostrarMensagem(InfoBarSeverity.Informational, "Recarregado do disco", orfao is null
             ? "O relatório é o que está gravado no arquivo."
             : $"O relatório é o que está gravado no arquivo. As alterações desta sessão ficaram guardadas em {Path.GetFileName(orfao)} (pasta recuperacao dos dados do app).");

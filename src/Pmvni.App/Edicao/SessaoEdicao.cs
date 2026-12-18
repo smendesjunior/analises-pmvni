@@ -61,6 +61,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         MotivoSomenteLeitura = aberto.MotivoSomenteLeitura;
         if (travou is not null) AplicarTrava(travou);
         Recompositor = recompositor;
+        imagens = new ImagensDaSessao(raizDados, recompositor.PastaTrabalho, Conteudo.Assets);
         this.modelo = modelo;
         this.tela = tela;
         Revisao = new SessaoRevisao(aberto.Conteudo.Projeto, aberto.Conteudo.Historico, ContextoUsuario.Atual());
@@ -158,12 +159,12 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// gerador do mapa nativo pela base QGIS dos Ajustes, para um pacote com a localização sem imagem (ver <see cref="MapaAusente"/>);
     /// sem ele, ou se falhar, a leitura põe o aviso de mapa indisponível e a Obs. a conferir. O relatório abre sempre.</summary>
     public static async Task<SessaoEdicao> AbrirAsync(string pmvrel, ModeloCarregado modelo, ITelaEdicao tela, string raizDados,
-        GerarMapaNativo? gerarMapa = null)
+        GerarMapaNativo? gerarMapa = null, PacoteAberto? recarga = null)
     {
         var caminho = Path.GetFullPath(pmvrel);
         var (aberto, travou, rec) = await Task.Run(() =>
         {
-            var a = Pacote.Ler(caminho, gerarMapa: gerarMapa);
+            var a = recarga ?? Pacote.Ler(caminho, gerarMapa: gerarMapa);
             var t = a.SomenteLeitura ? null : Travar(caminho);
             try { return (a, t, new Recompositor(a.Conteudo, modelo)); }
             catch { t?.Adquirida?.Dispose(); throw; }
@@ -185,8 +186,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// <summary>Reaplica o diário (tudo ou nada: <see cref="InvalidOperationException"/> e nada muda) e o estado vira "Não salvo".</summary>
     public void Recuperar(Recuperacao rec)
     {
-        Revisao.Reaplicar(rec.Registros);
-        RecuperarImagens();
+        Revisao.Reaplicar(rec.Registros, imagens.Recuperar);
         if (TemAlteracoesNaoGravadas) DefinirEstado(EstadoGravacao.NaoSalvo);
     }
 
@@ -383,61 +383,24 @@ internal sealed class SessaoEdicao : IAsyncDisposable
 
     // ---------- imagens novas (recortes de prancha) ----------
 
-    readonly Dictionary<string, byte[]> assetsNovos = new(StringComparer.Ordinal);
+    readonly ImagensDaSessao imagens;
 
     /// <summary>As imagens do pacote: as que vieram nele e, das novas, só as que o projeto cita agora (28/11/2026: as versões do mapa que
     /// não foram validadas, ou que um Desfazer tirou, não vão para o arquivo; continuam na memória para um Refazer e entram na próxima
     /// gravação se voltarem a ser usadas).</summary>
     IReadOnlyDictionary<string, byte[]> TodosOsAssets()
     {
-        if (assetsNovos.Count == 0) return Conteudo.Assets;
+        if (imagens.Novas.Count == 0) return Conteudo.Assets;
         var citado = System.Text.Encoding.UTF8.GetString(ProjetoJson.Escrever(Revisao.Projeto));
         var todos = new Dictionary<string, byte[]>(Conteudo.Assets, StringComparer.Ordinal);
-        foreach (var (k, v) in assetsNovos)
+        foreach (var (k, v) in imagens.Novas)
             if (citado.Contains(k, StringComparison.Ordinal)) todos[k] = v;
         return todos;
     }
 
-    /// <summary>Pasta onde as imagens novas ficam guardadas até o pacote ser gravado (para a recuperação depois de uma queda).</summary>
-    string PastaImagensRecuperacao => Path.Combine(raizDados, "recuperacao-imagens");
-
     /// <summary>Guarda uma imagem nova (PNG de um recorte) como <c>assets/&lt;sha256&gt;.png</c>: entra na pasta de trabalho (o render lê de lá),
     /// no próximo Salvar e numa cópia para a recuperação. Devolve a chave.</summary>
-    public string AdicionarImagem(byte[] png)
-    {
-        ArgumentNullException.ThrowIfNull(png);
-        var ext = Pmvni.Composicao.CaminhoImagem.ExtensaoPelaAssinatura(png) ?? throw new InvalidOperationException("A imagem do recorte não é PNG.");
-        var chave = "assets/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)).ToLowerInvariant() + "." + ext;
-        if (Conteudo.Assets.ContainsKey(chave) || assetsNovos.ContainsKey(chave)) return chave;
-        var destino = Path.Combine(Recompositor.PastaTrabalho, chave.Replace('/', Path.DirectorySeparatorChar));
-        Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
-        File.WriteAllBytes(ArquivoGerado.Caminho(destino), png);
-        // Só reutilizar a chave depois de a imagem estar disponível para a prévia. Se a gravação falhar, a próxima tentativa repete a escrita.
-        assetsNovos[chave] = png;
-        try
-        {
-            Directory.CreateDirectory(PastaImagensRecuperacao);
-            File.WriteAllBytes(ArquivoGerado.Caminho(Path.Combine(PastaImagensRecuperacao, Path.GetFileName(destino))), png);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Debug.WriteLine("[imagem recuperacao] " + e.Message); }
-        return chave;
-    }
-
-    /// <summary>Depois de reaplicar o diário: as imagens de recortes que ainda não estavam no pacote voltam da cópia de recuperação.</summary>
-    void RecuperarImagens()
-    {
-        // As das figuras (recortes) e a do mapa refeito na janela da localização.
-        var imagens = (Revisao.Projeto.Figuras ?? new List<FiguraRevisao>()).Select(f => f.Imagem)
-            .Append(MapaDoRelatorio.Imagem(Revisao.Projeto) ?? "").Where(i => i.Length > 0);
-        foreach (var imagem in imagens)
-        {
-            if (Conteudo.Assets.ContainsKey(imagem) || assetsNovos.ContainsKey(imagem)) continue;
-            var copia = Path.Combine(PastaImagensRecuperacao, Path.GetFileName(imagem));
-            if (!File.Exists(copia)) continue;
-            var bytes = File.ReadAllBytes(copia);
-            if (AdicionarImagem(bytes) != imagem) assetsNovos.Remove(imagem); // hash diferente: não é a mesma imagem
-        }
-    }
+    public string AdicionarImagem(byte[] png) => imagens.Adicionar(png);
 
     /// <summary>Grava no mesmo arquivo. As gravações vão em fila (<see cref="GravadorPacote"/>): um Salvar pedido durante outro roda
     /// depois dele, com o conteúdo mais novo e o disco que ele deixou; nunca dá conflito consigo mesmo. Conflito (outro programa mudou o

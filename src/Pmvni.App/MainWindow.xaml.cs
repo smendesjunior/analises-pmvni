@@ -1493,7 +1493,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     /// <summary>Abre o pacote: fecha o atual (gravando o que faltar), lê e trava, oferece a recuperação do diário, recompõe e aplica na
     /// tela, e começa o diário. Devolve false se falhar (o motivo aparece num InfoBar).</summary>
-    internal async Task<bool> AbrirPacoteAsync(string pmvrel)
+    internal async Task<bool> AbrirPacoteAsync(string pmvrel, PacoteAberto? recarga = null)
     {
         if (ocupado || aplicando || documento is null) { AvisarOcupado(); return false; }
         // Abrir um relatório leva a Relatórios: um despacho em edição pergunta antes de ser descartado.
@@ -1508,7 +1508,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             modelo ??= await Task.Run(ModeloOficial.Carregar);
             // Localização sem mapa (gerador novo dos plugins, 29/11/2026): o mapa nativo pela base QGIS dos Ajustes, senão o aviso embutido.
-            nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz, Pmvni.Agentes.OrquestradorAnalise.MapaNativoAoAbrir(await ajustes.ResolverPastaQgisAsync()));
+            var mapa = recarga is null ? Pmvni.Agentes.OrquestradorAnalise.MapaNativoAoAbrir(await ajustes.ResolverPastaQgisAsync()) : null;
+            nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz, mapa, recarga);
             // Diário deixado por uma queda: antes de compor (a recuperação muda o projeto) e antes de começar o diário novo.
             var avisoRecuperacao = await RecuperarSeHouverAsync(nova);
             Ocupar("Compondo as folhas…");

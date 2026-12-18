@@ -131,7 +131,7 @@ public sealed class SessaoRevisao
     /// o histórico e as pilhas. Registros com <c>N</c> já presente no histórico são ignorados (o diário pode repetir o que o pacote já tem).
     /// Tudo ou nada: se um registro não bater com o projeto, <see cref="InvalidOperationException"/> e nada muda. Os registros reaplicados
     /// contam como pendentes (ainda não estão no pacote) e não disparam <see cref="Registrado"/>.</summary>
-    public void Reaplicar(IEnumerable<RegistroHistorico> registros)
+    public void Reaplicar(IEnumerable<RegistroHistorico> registros, Action<Projeto>? conferirAntesDeAplicar = null)
     {
         ArgumentNullException.ThrowIfNull(registros);
         var trabalho = Projeto.Clonar();
@@ -181,6 +181,8 @@ public sealed class SessaoRevisao
             ultimo = r.N;
         }
 
+        // Os recursos externos do diário, como os recortes de pranchas, também precisam estar disponíveis.
+        conferirAntesDeAplicar?.Invoke(trabalho);
         Projeto.Itens = trabalho.Itens;
         Projeto.Documento = trabalho.Documento;
         Projeto.Linhas = trabalho.Linhas;

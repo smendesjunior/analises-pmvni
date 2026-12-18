@@ -160,6 +160,20 @@ public class PacoteTestes
     }
 
     [Fact]
+    public void salvar_apos_renomeacao_externa_nao_recria_versao_paralela()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pacote-renomeado");
+        var c = Importar("curto");
+        var aberto = Path.Combine(pasta, "antes.rpmvni");
+        var renomeado = Path.Combine(pasta, "depois.rpmvni");
+        var disco = Pacote.Gravar(aberto, c, null);
+        Assert.Throws<ConflitoNoDiscoException>(() => Pacote.Gravar(aberto, c, disco,
+            antesDeTrocar: () => File.Move(aberto, renomeado)));
+        Assert.False(File.Exists(aberto));
+        Assert.True(disco.MesmoConteudo(EstadoDisco.Ler(renomeado)));
+    }
+
+    [Fact]
     public void destino_que_apareceu_sem_estado_esperado_e_conflito()
     {
         using var pasta = Ambiente.PastaDeTeste("pacote-apareceu");

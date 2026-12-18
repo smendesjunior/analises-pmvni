@@ -45,8 +45,8 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
         var pasta = Path.Combine(raiz, "recuperacao-imagens");
         if (!Directory.Exists(pasta)) return;
         var antigos = Directory.EnumerateFiles(pasta)
-            .Where(f => File.GetLastWriteTimeUtc(f) < limite)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Where(f => ImagensDaSessao.NomeValido(Path.GetFileName(f)) && File.GetLastWriteTimeUtc(f) < limite)
+            .ToDictionary(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase);
         if (antigos.Count == 0) return;
         foreach (var diario in Directory.EnumerateFiles(diarios, "*.jsonl"))
         {
@@ -54,11 +54,12 @@ public sealed class DiarioDaSessao(string raizDados) : IDisposable
             using var leitor = new StreamReader(arquivo);
             while (leitor.ReadLine() is { } linha)
             {
-                antigos.RemoveWhere(f => linha.Contains(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase));
+                foreach (System.Text.RegularExpressions.Match m in ImagensDaSessao.Nome.Matches(linha))
+                    antigos.Remove(m.Value);
                 if (antigos.Count == 0) return;
             }
         }
-        foreach (var f in antigos)
+        foreach (var f in antigos.Values)
             if (File.GetLastWriteTimeUtc(f) < limite) File.Delete(f);
     }
 
@@ -214,7 +215,10 @@ public static class TextosGravacao
 
     /// <summary>A pergunta de fechar com alterações que não foram gravadas. Em conflito o diário não volta a ser oferecido (o arquivo no disco
     /// é outra versão: na abertura ele vira órfão), então o texto não promete isso e indica Salvar como cópia.</summary>
-    public static string FecharSemGravar(string motivo, bool conflito) => conflito
+    public static string FecharSemGravar(string motivo, bool conflito, bool diarioAtivo = true) => !diarioAtivo
+        ? $"Não foi possível salvar o relatório ({motivo.TrimEnd('.')}). O diário de recuperação está indisponível. " +
+          $"Se fechar agora, você pode perder as alterações. Use {(conflito ? "Salvar como cópia" : "Salvar como")} para preservá-las."
+        : conflito
         ? $"Não foi possível gravar as alterações no arquivo: {motivo.TrimEnd('.')}. Salvar como cópia grava as suas alterações ao lado, sem mexer "
           + "no arquivo. Se fechar sem salvar, elas ficam guardadas na pasta de recuperação dos dados do app, mas não serão oferecidas de novo ao "
           + "abrir o arquivo (ele agora é outra versão)."

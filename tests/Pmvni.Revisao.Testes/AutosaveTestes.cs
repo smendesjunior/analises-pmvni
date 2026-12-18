@@ -240,6 +240,49 @@ public class AutosaveTestes
     // ---------- T10-C1: órfãos com mais de 30 dias saem na abertura do app ----------
 
     [Fact]
+    public void diario_sem_o_recorte_nao_deixa_o_projeto_parcialmente_recuperado()
+    {
+        var (s, c) = Sessao();
+        var original = c.Projeto.Clonar();
+        var titulo = Comando(s, "Revisão com recorte");
+        var figura = s.Aplicar(new IncluirFigura("recorte", "assets/" + new string('d', 64) + ".png",
+            "ARQ", "Detalhe", "Prancha"))!;
+        var nova = new SessaoRevisao(original, c.Historico, Ambiente.Contexto());
+        var antes = ProjetoJson.Escrever(nova.Projeto);
+        using var pasta = Ambiente.PastaDeTeste("recorte-ausente");
+        var imagens = new ImagensDaSessao(pasta, Path.Combine(pasta, "previa"), c.Assets);
+        Assert.Throws<InvalidOperationException>(() => nova.Reaplicar([titulo, figura], imagens.Recuperar));
+        Assert.Equal(antes, ProjetoJson.Escrever(nova.Projeto));
+        Assert.Empty(nova.Pendentes);
+    }
+
+    [Fact]
+    public void recorte_so_fica_disponivel_com_copia_e_a_recuperacao_confere_o_conteudo()
+    {
+        using var pasta = Ambiente.PastaDeTeste("recorte-copia");
+        var (s, c) = Sessao();
+        var recuperacao = Path.Combine(pasta, "recuperacao-imagens");
+        var imagens = new ImagensDaSessao(pasta, Path.Combine(pasta, "previa"), c.Assets);
+        var bytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQH/aT41YQAAAABJRU5ErkJggg==");
+        File.WriteAllText(recuperacao, "pasta bloqueada");
+        Assert.Throws<InvalidOperationException>(() => imagens.Adicionar(bytes));
+        Assert.Empty(imagens.Novas);
+        File.Delete(recuperacao);
+        var chave = imagens.Adicionar(bytes);
+        s.Aplicar(new IncluirFigura("recorte", chave, "ARQ", "Detalhe", "Prancha"));
+        var copia = Path.Combine(recuperacao, Path.GetFileName(chave));
+        Assert.Equal(bytes, File.ReadAllBytes(copia));
+        var reaberta = new ImagensDaSessao(pasta, Path.Combine(pasta, "segunda"), c.Assets);
+        File.WriteAllBytes(copia, bytes[..16]);
+        Assert.Throws<InvalidOperationException>(() => reaberta.Recuperar(s.Projeto));
+        Assert.Empty(reaberta.Novas);
+        File.WriteAllBytes(copia, bytes);
+        reaberta.Recuperar(s.Projeto);
+        Assert.Equal(bytes, reaberta.Novas[chave]);
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(pasta, "segunda", chave)));
+    }
+
+    [Fact]
     public void limpeza_de_recortes_respeita_diarios_vivos_e_orfaos_ainda_recuperaveis()
     {
         using var pasta = Ambiente.PastaDeTeste("autosave-recortes");
@@ -257,6 +300,9 @@ public class AutosaveTestes
         var orfao = Criar('b', 8);
         var antigo = Criar('c', 8);
         var recente = Criar('d', 6);
+        var anotacao = Path.Combine(imagens, "conferir.txt");
+        File.WriteAllText(anotacao, "arquivo que não é um recorte");
+        File.SetLastWriteTimeUtc(anotacao, agora.AddDays(-30));
         File.WriteAllText(Path.Combine(rec, "a.jsonl"), $$"""{"imagem":"assets/{{Path.GetFileName(vivo)}}"}""");
         File.WriteAllText(Path.Combine(rec, "b.orfao-1.jsonl"), $$"""{"imagem":"assets/{{Path.GetFileName(orfao)}}"}""");
 
@@ -265,6 +311,7 @@ public class AutosaveTestes
         Assert.True(File.Exists(vivo));
         Assert.True(File.Exists(orfao));
         Assert.True(File.Exists(recente));
+        Assert.True(File.Exists(anotacao));
         Assert.False(File.Exists(antigo));
     }
 
@@ -488,6 +535,18 @@ public class AutosaveTestes
         Assert.DoesNotContain("oferece recuperá-las", conflito);
         Assert.Contains("não serão oferecidas de novo", conflito);
         Assert.Contains("Salvar como cópia", conflito);
+    }
+
+    [Fact]
+    public void sem_diario_o_aviso_antes_de_fechar_explicita_a_perda()
+    {
+        foreach (var conflito in new[] { false, true })
+        {
+            var texto = TextosGravacao.FecharSemGravar("falha no disco", conflito, diarioAtivo: false);
+            Assert.Contains("perder", texto);
+            Assert.DoesNotContain("ficam guardadas", texto);
+            Assert.Contains(conflito ? "Salvar como cópia" : "Salvar como", texto);
+        }
     }
 
     [Fact]

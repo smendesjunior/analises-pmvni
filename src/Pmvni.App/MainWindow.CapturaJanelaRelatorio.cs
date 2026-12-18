@@ -155,7 +155,43 @@ public sealed partial class MainWindow
         if (sessao is { } aberta && MapaDoRelatorio.Existe(aberta.Revisao.Projeto))
             await ConferirHistoricoDaFichaAsync(aberta.Revisao, pasta);
         await ConferirProtocoloAsync(pacote);
+        await ConferirRecargaAsync(pacote);
         await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+    }
+
+    async Task ConferirRecargaAsync(string pacote)
+    {
+        var atual = sessao ?? throw new InvalidOperationException("Sessão de teste ausente.");
+        if (!string.Equals(atual.Caminho, Path.GetFullPath(pacote), StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")))
+            throw new InvalidOperationException("A recarga exige o pacote isolado da captura.");
+        var movido = pacote + ".movido";
+        var perguntas = Perguntas.Atual;
+        File.Move(pacote, movido);
+        try
+        {
+            Perguntas.Atual = new PerguntasDaFaixaDeTeste { ConfirmarRecarga = true };
+            try { await atual.GravarAsync(); }
+            catch (ConflitoNoDiscoException) { }
+            if (atual.Estado != EstadoGravacao.Conflito || File.Exists(pacote) || await RecarregarAsync() ||
+                !ReferenceEquals(sessao, atual) || !atual.DiarioAtivo)
+                throw new InvalidOperationException("Um arquivo movido deve manter a sessão e a recuperação disponíveis.");
+            await File.WriteAllTextAsync(pacote, "pacote incompleto");
+            if (await RecarregarAsync() || !ReferenceEquals(sessao, atual) || !atual.DiarioAtivo)
+                throw new InvalidOperationException("Um pacote ilegível não pode fechar a sessão atual.");
+        }
+        finally
+        {
+            File.Move(movido, pacote, overwrite: true);
+            Perguntas.Atual = perguntas;
+        }
+        try
+        {
+            Perguntas.Atual = new PerguntasDaFaixaDeTeste { ConfirmarRecarga = true };
+            if (!await RecarregarAsync() || sessao is null || ReferenceEquals(sessao, atual) || !sessao.DiarioAtivo)
+                throw new InvalidOperationException("O pacote restaurado não voltou à edição.");
+        }
+        finally { Perguntas.Atual = perguntas; }
     }
 
     async Task ConferirProtocoloAsync(string pacote)

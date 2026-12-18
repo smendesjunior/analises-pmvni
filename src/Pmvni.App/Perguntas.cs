@@ -53,7 +53,7 @@ internal interface IPerguntas
     /// <summary>Fechar com alterações que não puderam ser gravadas (<paramref name="motivo"/>): "Salvar como…", "Fechar sem salvar (a
     /// recuperação fica guardada)" ou "Cancelar". Em <paramref name="conflito"/>: "Salvar como cópia" (principal), "Fechar sem salvar"
     /// (fica na pasta de recuperação, sem ser oferecida de novo) ou "Cancelar".</summary>
-    Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito);
+    Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito, bool diarioAtivo);
 
     /// <summary>Fechar com um campo em edição no A4 cujo texto a conferência recusou (<paramref name="motivo"/>): "Voltar à edição" (o
     /// padrão; também Esc) ou "Fechar sem ele". true = fechar sem o texto.</summary>
@@ -325,11 +325,11 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         return r == ContentDialogResult.Secondary ? RespostaRecuperacao.Descartar : RespostaRecuperacao.Recuperar;
     }
 
-    public async Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito)
+    public async Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito, bool diarioAtivo)
     {
-        var d = Dialogo("As alterações não foram gravadas", TextosGravacao.FecharSemGravar(motivo, conflito),
+        var d = Dialogo("As alterações não foram gravadas", TextosGravacao.FecharSemGravar(motivo, conflito, diarioAtivo),
             conflito ? "Salvar como cópia" : "Salvar como…", "Cancelar");
-        d.SecondaryButtonText = conflito ? "Fechar sem salvar (fica na pasta de recuperação)" : "Fechar sem salvar (a recuperação fica guardada)";
+        d.SecondaryButtonText = diarioAtivo ? "Fechar sem salvar" : "Descartar e fechar";
         return await Mostrar(d) switch
         {
             ContentDialogResult.Primary => conflito ? RespostaFechar.SalvarCopia : RespostaFechar.SalvarComo,

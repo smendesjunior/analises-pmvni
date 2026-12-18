@@ -174,6 +174,7 @@ public sealed partial class MainWindow
 
     sealed class PerguntasDaFaixaDeTeste : IPerguntas
     {
+        public bool ConfirmarRecarga { get; init; }
         public string? Ultimo { get; private set; }
         public string? Texto { get; private set; }
         public Task<string?> AbrirArquivoAsync(string extensao)
@@ -185,7 +186,7 @@ public sealed partial class MainWindow
         public Task<bool> ConfirmarAsync(string titulo, string texto, string sim, string nao, bool destrutiva = true)
         {
             Ultimo = titulo;
-            return Task.FromResult(false);
+            return Task.FromResult(ConfirmarRecarga && titulo == "Recarregar do disco?");
         }
         public Task InformarAsync(string titulo, string texto)
         {
@@ -200,7 +201,7 @@ public sealed partial class MainWindow
         public Task<string?> EscolherPastaAsync() => Task.FromResult<string?>(null);
         public Task<string?> PedirTextoAsync(string titulo, string rotulo, string sugestao, string botao = "Criar") => Task.FromResult<string?>(null);
         public Task<RespostaRecuperacao> RecuperarAsync(DateTimeOffset ultimo, int comandos) => throw new InvalidOperationException("Recuperação inesperada.");
-        public Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito) => Task.FromResult(RespostaFechar.Cancelar);
+        public Task<RespostaFechar> FecharSemGravarAsync(string motivo, bool conflito, bool diarioAtivo) => Task.FromResult(RespostaFechar.Cancelar);
         public Task<bool> FecharSemOTextoAsync(string motivo) => Task.FromResult(false);
         public RespostaFechamento Fechamento { get; set; } = RespostaFechamento.Voltar;
         public Task<RespostaFechamento> PerguntarFechamentoAsync(int pendentes) => Task.FromResult(Fechamento);
