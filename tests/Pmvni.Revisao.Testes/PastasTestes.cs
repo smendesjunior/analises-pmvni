@@ -7,6 +7,54 @@ namespace Pmvni.Revisao.Testes;
 public class PastasTestes
 {
     [Fact]
+    public void Migracao_e_limpeza_nao_percorrem_atalho_para_outro_perfil()
+    {
+        using var pasta = Ambiente.PastaDeTeste("perfil-juncao");
+        var externo = Directory.CreateDirectory(Path.Combine(pasta, "externo")).FullName;
+        var local = Directory.CreateDirectory(Path.Combine(pasta, "local")).FullName;
+        var antigo = Directory.CreateDirectory(Path.Combine(local, "legislacao")).FullName;
+        var temporarios = Directory.CreateDirectory(Path.Combine(local, "PMVNI/Temporarios")).FullName;
+        var outro = Path.Combine(externo, "arquivo.tmp");
+        File.WriteAllText(outro, "preservar");
+        File.WriteAllText(Path.Combine(externo, "outra.pdf"), "fora do acervo");
+        File.WriteAllText(Path.Combine(antigo, "lei.pdf"), "amostra");
+        CriarJuncao(Path.Combine(antigo, "atalho"), externo);
+        CriarJuncao(Path.Combine(temporarios, "atalho"), externo);
+        var r = Pmvni.Composicao.Web.PastaDados.Migrar(local, Path.Combine(pasta, "destino"));
+        Assert.Equal("amostra", File.ReadAllText(Path.Combine(r.Legislacao, "lei.pdf")));
+        Assert.Empty(Directory.GetDirectories(r.Legislacao));
+        Pmvni.App.LimpezaDeTemporarios.Executar(local, DateTime.UtcNow.AddDays(50));
+        Assert.Equal("preservar", File.ReadAllText(outro));
+    }
+
+    [Fact]
+    public void Limpeza_semanal_preserva_arquivos_em_uso_documentos_e_temporarios_recentes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("temporarios-isolados");
+        var temporarios = Directory.CreateDirectory(Path.Combine(pasta, "PMVNI/Temporarios")).FullName;
+        var agora = DateTime.UtcNow;
+        string Criar(string nome, int dias)
+        {
+            var caminho = Path.Combine(temporarios, nome);
+            File.WriteAllText(caminho, "teste");
+            File.SetLastWriteTimeUtc(caminho, agora.AddDays(-dias));
+            return caminho;
+        }
+        var bloqueado = Criar("em-uso.tmp", 50);
+        var recente = Criar("recente.temp", 1);
+        var original = Criar("relatorio.pdf", 90);
+        var antigo = Criar("antigo.TMP", 31);
+        using (File.OpenRead(bloqueado)) Pmvni.App.LimpezaDeTemporarios.Executar(pasta, agora);
+        Assert.False(File.Exists(antigo));
+        Pmvni.App.LimpezaDeTemporarios.Executar(pasta, agora.AddDays(6));
+        Assert.True(File.Exists(bloqueado));
+        Pmvni.App.LimpezaDeTemporarios.Executar(pasta, agora.AddDays(7));
+        Assert.False(File.Exists(bloqueado));
+        Assert.True(File.Exists(recente));
+        Assert.True(File.Exists(original));
+    }
+
+    [Fact]
     public void Consulta_qgis_nao_percorre_juncao_de_outro_processo()
     {
         using var pasta = Ambiente.PastaDeTeste("qgis-juncao");

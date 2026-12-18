@@ -1371,7 +1371,7 @@ public sealed partial class MainWindow
         // 2026-11-29: o roteiro e o autoteste (pasta de dados própria) nunca publicam normas no kit, nem com PMVNI_KIT_RAIZ apontando para o
         // kit real: as normas fictícias dos passos 57 a 60 ficavam no inventário do kit (NormaDoKit.Sincronizar).
         var perfilReal = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente) is null;
-        legislacao = new SessaoLegislacao(Path.Combine(PastaDados.Itinerante, "legislacao"), CriarExtratorLegislacaoAsync,
+        legislacao = new SessaoLegislacao(PastaDados.PastaLegislacao, CriarExtratorLegislacaoAsync,
             () => perfilReal ? ajustes.PastaKitEfetiva : null,
             pastaOcr: perfilReal || Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "leis"
                 ? Path.Combine(PastaDados.Raiz, "legislacao-ocr") : null, removerExemplos: perfilReal);
@@ -1503,8 +1503,9 @@ public sealed partial class MainWindow
         if (!releituraAdiada) SincronizarLinhas(linhas);
         a.TextoTotalLegislacao.Text = ListaLegislacao.Total(anexos);
         var somenteLeitura = legislacao.Acervo.SomenteLeitura;
-        a.TextoSomenteLeituraLegislacao.Text = somenteLeitura ? MensagensAnexo.SomenteLeitura : "";
-        a.TextoSomenteLeituraLegislacao.Visibility = somenteLeitura ? Visibility.Visible : Visibility.Collapsed;
+        a.TextoSomenteLeituraLegislacao.Text = somenteLeitura ? MensagensAnexo.SomenteLeitura :
+            PastaDados.LegislacaoNaOrigem ? "O Editor está usando a biblioteca local anterior. Feche os arquivos em uso e reabra o Editor para concluir a cópia." : "";
+        a.TextoSomenteLeituraLegislacao.Visibility = a.TextoSomenteLeituraLegislacao.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         a.BotaoAnexarLegislacao.IsEnabled = !somenteLeitura && cancelarAnexo is null;
         a.ConteudoAnexos.IsEnabled = !somenteLeitura && cancelarAnexo is null;
         var avisos = legislacao.Acervo.LerAvisos();

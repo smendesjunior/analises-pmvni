@@ -35,47 +35,97 @@ public static class PastaDados
         }
     }
 
-    /// <summary>Dados que acompanham o usuário em outro PC (2026-11-16): <c>%APPDATA%\EditorRelatoriosPMVNI</c> (AppData\Roaming), com o
-    /// ajustes.json e a legislação anexada. O resto (recuperação, sessões, logs, chaves DPAPI, WebView2, LibreOffice) fica em <see cref="Raiz"/>
-    /// (AppData\Local), que é deste computador. Com <c>PMVNI_DADOS_DIR</c> (testes), tudo fica nessa pasta. Na primeira abertura, o que já
-    /// existia no Local é copiado para cá (o original fica).</summary>
-    public static string Itinerante
+    internal sealed record Perfil(string Ajustes, string Legislacao, bool AjustesLocais = false, bool LeisLocais = false);
+
+    // A primeira leitura pode vir de mais de uma janela. Só divulgar os caminhos depois que as cópias estiverem prontas.
+    static readonly Lazy<Perfil> PerfilDoUsuario = new(() => Migrar(Raiz,
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EditorRelatoriosPMVNI")));
+
+    static Perfil PerfilAtual
     {
         get
         {
-            var configurada = Environment.GetEnvironmentVariable(VariavelAmbiente);
-            if (!string.IsNullOrWhiteSpace(configurada)) return Path.GetFullPath(configurada);
-            if (CopiaDeDesenvolvimento) return Raiz; // a cópia de desenvolvimento não leva nem traz ajustes do usuário
-            var pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EditorRelatoriosPMVNI");
-            Migrar(Raiz, pasta);
-            return pasta;
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(VariavelAmbiente)) && !CopiaDeDesenvolvimento)
+                return PerfilDoUsuario.Value;
+            var raiz = Raiz;
+            return new Perfil(raiz, Path.Combine(raiz, "legislacao"));
         }
     }
 
-    static bool migrado;
+    /// <summary>Ajustes portáteis do usuário. Um perfil explicitamente escolhido continua isolado.</summary>
+    public static string Itinerante => PerfilAtual.Ajustes;
+    public static string PastaLegislacao => PerfilAtual.Legislacao;
+    public static bool AjustesNaOrigem => PerfilAtual.AjustesLocais;
+    public static bool LegislacaoNaOrigem => PerfilAtual.LeisLocais;
 
-    static void Migrar(string local, string itinerante)
+    /// <summary>Ajustes e leis migram separadamente. Enquanto houver um bloqueio continua valendo a origem correspondente.
+    /// A abertura seguinte pode repetir a cópia. Nunca mesclar duas bibliotecas nem sobrescrever o perfil existente.</summary>
+    internal static Perfil Migrar(string local, string itinerante)
     {
-        if (migrado) return;
-        migrado = true;
-        try
+        var ajustes = Path.Combine(local, "ajustes.json");
+        var novo = ArquivoGerado.Caminho(Path.Combine(itinerante, "ajustes.json"));
+        var leis = Path.Combine(local, "legislacao");
+        var leisNovas = Path.Combine(itinerante, "legislacao");
+        bool usarAjustesLocais = false, usarLeisLocais = false;
+        if (!File.Exists(novo) && File.Exists(ajustes))
         {
-            Directory.CreateDirectory(itinerante);
-            var ajustes = Path.Combine(local, "ajustes.json");
-            var novo = Path.Combine(itinerante, "ajustes.json");
-            if (File.Exists(ajustes) && !File.Exists(novo)) File.Copy(ajustes, ArquivoGerado.Caminho(novo));
-            var leis = Path.Combine(local, "legislacao");
-            var leisNovas = Path.Combine(itinerante, "legislacao");
-            if (Directory.Exists(leis) && !Directory.Exists(leisNovas))
+            var tmp = Path.Combine(itinerante, ".ajustes-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
             {
-                foreach (var d in Directory.GetDirectories(leis, "*", SearchOption.AllDirectories))
-                    Directory.CreateDirectory(Path.Combine(leisNovas, Path.GetRelativePath(leis, d)));
-                Directory.CreateDirectory(leisNovas);
-                foreach (var f in Directory.GetFiles(leis, "*", SearchOption.AllDirectories))
-                    File.Copy(f, ArquivoGerado.Caminho(Path.Combine(leisNovas, Path.GetRelativePath(leis, f))), overwrite: false);
+                Directory.CreateDirectory(itinerante);
+                File.Copy(ajustes, tmp);
+                File.Move(tmp, novo);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Outra instância pode ter publicado primeiro. Nesse caso, ambas usam os mesmos ajustes.
+                usarAjustesLocais = !File.Exists(novo);
+                try { File.Delete(tmp); } catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* sem cópia: o app começa do padrão */ }
+        if (!Directory.Exists(leisNovas) && Directory.Exists(leis))
+        {
+            var temporaria = Path.Combine(itinerante, ".migracao-leis-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(temporaria);
+                CopiarAcervo(leis, temporaria);
+                Directory.Move(temporaria, leisNovas);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                usarLeisLocais = !Directory.Exists(leisNovas);
+                try { Directory.Delete(temporaria, recursive: true); }
+                catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        return new Perfil(usarAjustesLocais ? local : itinerante, usarLeisLocais ? leis : leisNovas,
+            usarAjustesLocais, usarLeisLocais);
+    }
+
+    static void CopiarAcervo(string origem, string destino)
+    {
+        var fila = new Stack<(DirectoryInfo Origem, string Destino)>();
+        fila.Push((new DirectoryInfo(origem), destino));
+        while (fila.TryPop(out var par))
+        {
+            if (EhLink(par.Origem)) throw new IOException("A biblioteca contém um atalho de pasta.");
+            foreach (var item in par.Origem.EnumerateFileSystemInfos())
+            {
+                if (item.Name.Equals(".entrada", StringComparison.OrdinalIgnoreCase) ||
+                    item.Extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase) || EhLink(item)) continue;
+                var caminho = Path.Combine(par.Destino, item.Name);
+                if (item is DirectoryInfo sub)
+                {
+                    Directory.CreateDirectory(caminho);
+                    fila.Push((sub, caminho));
+                }
+                else File.Copy(item.FullName, ArquivoGerado.Caminho(caminho));
+            }
+        }
+
+        static bool EhLink(FileSystemInfo item) =>
+            (item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget is not null;
     }
 
     /// <summary>Pasta de dados do usuário do WebView2 (&lt;raiz&gt;\WebView2), criada se faltar.</summary>

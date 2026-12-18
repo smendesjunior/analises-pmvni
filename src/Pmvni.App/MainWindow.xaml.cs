@@ -100,6 +100,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
         ajustes = CarregarAjustes();
         if (ajustes.SomenteLeitura) PaginaDeAjustes.InformarGravacao("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
+        else if (PastaDados.AjustesNaOrigem) PaginaDeAjustes.InformarGravacao("O Editor está usando os ajustes locais anteriores. Reabra o Editor para tentar copiá-los novamente.");
         // 2026-12-02: a largura dos painéis laterais ajustada pela alça fica nos Ajustes (NaN = voltou à de fábrica).
         AlcaDeLargura.LarguraGuardada = chave => ajustes.LargurasPaineis.TryGetValue(chave, out var l) ? l : null;
         AlcaDeLargura.LarguraMudou = (chave, largura) =>
@@ -303,7 +304,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             Raiz.Loaded -= AoCarregar;
             // Sem antecipação, o módulo inicial e os serviços que precisarem de um site
             // abrem o próprio navegador. O selo do Essencial já usa uma consulta temporária.
-            if (ajustes.AnteciparSites && !Autoteste.Ativo)
+            if (ajustes.AnteciparSites && !Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null })
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PrepararSitesAoAbrirAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = IniciarAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, IniciarSelos);

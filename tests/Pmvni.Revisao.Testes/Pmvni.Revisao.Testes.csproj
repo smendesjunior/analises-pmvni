@@ -21,6 +21,7 @@
     <Compile Include="..\..\src\Pmvni.App\Despachos\Ia*.cs" LinkBase="Ia" />
     <Compile Include="..\..\src\Pmvni.App\Cad\ConferenciaAutomaticaCad*.cs;..\..\src\Pmvni.App\Cad\IaCad.cs;..\..\src\Pmvni.App\Cad\ParametrosZonaCad.cs" LinkBase="Cad" />
     <Compile Include="..\..\src\Pmvni.App\Acompanhamento\DetectorProcesso.cs" Link="Acompanhamento\DetectorProcesso.cs" />
+    <Compile Include="..\..\src\Pmvni.App\LimpezaDeTemporarios.cs" Link="LimpezaDeTemporarios.cs" />
     <Compile Include="..\..\src\Pmvni.Composicao.Web\PastaDados.cs" Link="Cad\PastaDados.cs" />
   </ItemGroup>
   <ItemGroup>

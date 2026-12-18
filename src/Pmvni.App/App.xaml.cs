@@ -86,7 +86,9 @@ public partial class App : Application
             if (assunto is { } aviso) aberta.AbrirPorAviso(aviso, chave);
         }));
         MostrarJanela(principal);
-        if (!Autoteste.Ativo) _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);
+        if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null } &&
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Pmvni.Composicao.Web.PastaDados.VariavelAmbiente)))
+            _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);
 
     }
 }

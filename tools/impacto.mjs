@@ -72,6 +72,7 @@ const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho
 const emissorAprovacao = /^src\/.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
 const deteccaoProcesso = /^src\/Pmvni\.(?:App\/(?:Acompanhamento\/DetectorProcesso|MainWindow\.(?:Acompanhamento|(?:Captura)?EditarProcesso))|Acompanhamento\/(?:DadosDoProcesso|FormularioProcesso|GravadorPlanilha)|Revisao\/Pastas\/Processos)\.cs$/i;
 const regras = [
+    [/\/(?:PastaDados|LimpezaDeTemporarios|App\.xaml)\.cs$/i, 'edicao', {Revisao:/MigracaoDePerfil|PastasTestes|Ajustes|ParametrosZonaCad/}],
     [deteccaoProcesso, 'comandos', {Acompanhamento:/DeteccaoProcesso|FormularioProcesso|Planilha/,Revisao:/DetectorProcesso|PastasTestes|ConferenciaAutomaticaCad/}],
     [/\/(?:Recalculo(?:Linha|Indices)|VereditoDaLinha|ContaEditavel|ContaIndice|LinhaDeConta)\.cs$/i, 'edicao',
         {Revisao:/PrecisaoIndices|RecalculoLinha|VereditoDaLinha|ContaEditavel|DependenciasIndices|SemIaPorPadrao/}],
