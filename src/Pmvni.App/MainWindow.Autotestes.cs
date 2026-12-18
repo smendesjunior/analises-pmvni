@@ -685,6 +685,15 @@ public sealed partial class MainWindow
 
     void ConferirComandos()
     {
+        foreach (var (botao, glifo) in new[]
+        {
+            (BotaoPesquisaAnterior, Glifos.Voltar), (BotaoPesquisaProxima, Glifos.Avancar),
+            (BotaoDesfazer, Glifos.Desfazer), (BotaoRefazer, Glifos.Refazer),
+        })
+        {
+            if (botao.Content is not StackPanel painel || !painel.Children.OfType<FontIcon>().Any(i => i.Glyph == glifo))
+                throw new InvalidOperationException($"O botão {botao.Name} abriu sem o ícone do comando.");
+        }
         ConferirPreviaDoTrilho();
         ConferirSeloWhatsApp();
         ConferirSeletorDeModelos();

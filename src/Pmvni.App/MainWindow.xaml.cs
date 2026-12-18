@@ -71,6 +71,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     public MainWindow()
     {
         InitializeComponent();
+        // Nesta Window os x:Bind dos glifos só seriam inicializados na primeira ativação.
+        // Também desenhe os comandos se a janela abrir em segundo plano, sem tomar o foco.
+        Bindings.Initialize();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(BarraTitulo);
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
