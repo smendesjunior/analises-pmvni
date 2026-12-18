@@ -2,27 +2,44 @@
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Venda Nova do Imigrante em 3D</title>
 <style>
- :root{color-scheme:light;--cartao:#fff;--texto:#1b1b1b;--borda:#c8c8c8;--hover:#e0e0e0;--acento:#185fa5;--fundo:#f3f3f3}
+ :root{color-scheme:light;--cartao:#fff;--texto:#1b1b1b;--borda:#c8c8c8;--hover:#ecf5ef;--acento:#1e7a46;--fundo:#f3f3f3;--secundario:#535d57}
  @media(prefers-color-scheme:dark){
-  :root{color-scheme:dark;--cartao:#2c2c2c;--texto:#f2f2f2;--borda:#4a4a4a;--hover:#3a3a3a;--acento:#85b7eb;--fundo:#202020}
+  :root{color-scheme:dark;--cartao:#252827;--texto:#f2f2f2;--borda:#4a4a4a;--hover:#35413b;--acento:#8ddeaf;--fundo:#202020;--secundario:#c3cbc6}
  }
  *{box-sizing:border-box}
  body{margin:0;overflow:hidden;background:#e9eef1;color:var(--texto);font:13px/1.4 "Segoe UI Variable Text","Segoe UI",sans-serif}
  canvas{display:block}
  canvas[tabindex]{cursor:grab}canvas[tabindex]:active{cursor:grabbing}
  :focus-visible{outline:2px solid var(--acento);outline-offset:-2px}
- #paineis{position:fixed;inset:52px 10px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+ #paineis{position:fixed;inset:52px var(--margem,6px) var(--margem,6px);display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
  nav,aside{max-width:100%;background:var(--cartao);border:1px solid var(--borda);border-radius:6px;box-shadow:0 2px 6px #0002;pointer-events:auto;overflow:auto}
  nav{align-self:flex-end;min-height:0;position:relative;overflow:visible;pointer-events:none;background:none;border:0;box-shadow:none}
- aside{margin-top:auto;max-width:min(420px,100%);max-height:45%;flex-shrink:0}
- summary{padding:7px 10px;font-size:13px;font-weight:600;cursor:pointer;user-select:none}
- summary::marker{color:var(--acento)}
- summary:hover,button:enabled:hover,#camadasCena label:hover{background:var(--hover)}
- #camadasCena{display:flex;flex-wrap:wrap;padding:0 6px 4px;gap:2px}
- #camadasCena label{display:flex;align-items:center;gap:5px;cursor:pointer;padding:5px;border-radius:4px}
- #camadasCena input{margin:0;accent-color:var(--acento);width:15px;height:15px}
- #camadasCena p{margin:2px 4px 6px}
- details+details{border-top:1px solid var(--borda)}
+ /* A margem permanece fora da rolagem. A alça ocupa os últimos 10 dos 16 px à direita. */
+ aside{margin-top:auto;position:relative;overflow:visible;width:var(--largura-painel,322px);flex-shrink:0;
+  max-height:min(470px,max(45%,100% - 184px),100vh - var(--fim-lugares,0px) - var(--margem,6px) - var(--reserva-credito,0px));
+  display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);padding:16px 10px 16px 16px;
+  border-radius:26px;box-shadow:0 2px 5px #0001,0 8px 22px -4px #0002}
+ #conteudoCena{display:flex;flex-direction:column;gap:10px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;padding-right:6px;overscroll-behavior:contain}
+ #conteudoCena>*{flex:none;min-width:0}
+ #conteudoCena svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;color:var(--acento)}
+ .alcaPainel{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
+ .alcaPainel::before{content:"";justify-self:end;margin-right:2px;width:3px;height:min(46px,100%);border-radius:3px;background:CanvasText;opacity:.6}
+ .alcaPainel:is(:hover,:focus-visible,:active)::before{background:var(--acento);opacity:1}
+ @media (forced-colors:none) and (prefers-reduced-transparency:no-preference){
+  aside{background:color-mix(in srgb,var(--cartao) 95%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
+ }
+ @media(forced-colors:active){aside{border-color:ButtonText;box-shadow:none;--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
+ summary{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:32px;
+  padding:4px 5px 4px 0;border-radius:5px;font-size:15px;line-height:20px;font-weight:600;cursor:pointer;user-select:none}
+ summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+ details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+ summary:hover,button:enabled:hover,#camadasCena label:has(:enabled):hover{background:var(--hover)}
+ #camadasCena{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:2px 8px;margin-top:6px}
+ #camadasCena label{display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 0;min-height:32px;border-radius:4px}
+ #camadasCena input{margin:0;accent-color:var(--acento);flex:none;width:16px;height:16px}
+ #camadasCena label:has(:disabled){color:var(--secundario);cursor:default}
+ #camadasCena p{grid-column:1/-1;margin:6px 0 0;color:var(--secundario);line-height:1.5}
+ details+details{border-top:1px solid var(--borda);padding-top:8px}
  #cuboVista{display:block;width:168px;height:auto;overflow:visible;pointer-events:none;user-select:none;touch-action:none}
  #cuboVista [role=button]{cursor:pointer;outline:none}
  #cuboVista [data-vista]{cursor:grab}#cuboVista.arrastando,#cuboVista.arrastando [role=button]{cursor:grabbing}
@@ -44,24 +61,30 @@
  .zoom button+button{border-left:1px solid var(--borda)}
  button{font:600 13px "Segoe UI Variable Text","Segoe UI",sans-serif;background:var(--fundo);color:var(--texto);border:0;border-radius:4px;min-height:32px;padding:4px 8px;cursor:pointer}
  button:disabled{opacity:.6;cursor:default}
- #acoesLote{display:flex;flex-wrap:wrap;gap:4px;margin:5px 9px}
+ #acoesLote{display:flex;flex-wrap:wrap;gap:6px}
+ #acoesLote button{border:1px solid var(--borda);background:var(--cartao);min-width:0}
+ #acoesLote button:enabled:hover{background:var(--hover)}
  #acoesLote:has(#lot:disabled){display:none}
  #pano:disabled{display:none}
- #legenda{padding:0 10px 9px;font-size:13px;line-height:1.45}
- #legenda p{margin:0 0 5px}#legenda p:last-child{margin:0}
+ #legenda{color:var(--secundario);font-size:13px;line-height:1.5}
+ #legenda p{margin:6px 0 0}#legenda p:empty{display:none}
+ #legenda h3{color:var(--texto);font-size:14px;line-height:20px;font-weight:600;margin:12px 0 0}
+ #legenda kbd{color:var(--texto);font:inherit;font-weight:600}
  .amostra{display:inline-block;width:13px;height:8px;margin-right:4px;border:1.5px solid #796d63;vertical-align:1px}
  #info,#lotDetails{overflow-wrap:anywhere}
- #info{display:block;margin:7px 10px 4px;font-weight:600}
- #pendencia{display:block;margin:7px 10px;color:var(--texto);border-left:3px solid #b27836;padding-left:7px}
+ #info{display:block;font-size:15px;font-weight:600}
+ #pendencia{display:block;color:var(--texto);border-left:3px solid #b27836;padding-left:9px}
  #pendencia:empty{display:none}
- #avisoTextura{margin:7px 10px;max-width:320px}
- #lotDetails{display:flex;flex-wrap:wrap;gap:4px;margin:4px 10px;font-size:12px}
+ #avisoTextura:not([hidden]){display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--borda);color:var(--secundario)}
+ #conteudoCena #avisoTextura svg{color:light-dark(#9d5900,#ffce79);margin-top:1px}
+ #avisoTextura strong{display:block;font-size:14px;font-weight:600;color:var(--texto);margin-bottom:2px}
+ #lotDetails{display:flex;flex-wrap:wrap;gap:4px;font-size:12px}
  #info:empty,#lotDetails:empty,.ficha-no-painel #lotDetails,.ficha-no-painel:has(#lot:not(:disabled)) #info{display:none}
  #lotDetails span{background:var(--fundo);padding:2px 7px;border-radius:4px}#lotDetails .zone{background:#dce6d2;color:#334c32}
- @media(max-height:420px){#paineis{gap:4px;bottom:6px}summary{padding-block:5px}}
+ @media(max-height:420px){#paineis{gap:4px}}
  @media(max-width:620px),(max-height:500px){#cuboVista{width:144px}}
  @media(max-height:340px){#cuboVista{width:121px}aside{max-height:36%}}
- #paineis{right:calc(10px + var(--ficha-direita,0px))}
+ #paineis{right:calc(var(--margem,6px) + var(--ficha-direita,0px));bottom:calc(var(--margem,6px) + var(--reserva-credito,0px))}
  .visor-estreito #paineis{top:96px}
  .visor-estreito #cuboVista{max-width:min(100%,max(72px,calc((100vh - 155px)*1.2)))}
 </style>
@@ -88,11 +111,15 @@
   <div class="zoom"><button id="far" aria-label="Afastar" title="Afastar">−</button><button id="near" aria-label="Aproximar" title="Aproximar">+</button></div>
  </nav>
  <aside aria-label="Seleção e legenda da cena">
+  <div id="conteudoCena">
   <output id="info" aria-live="polite">Carregando o município…</output><div id="lotDetails"></div>
   <output id="pendencia" aria-live="polite"></output>
-  <p id="avisoTextura" role="status" hidden></p>
+  <div id="avisoTextura" role="status" hidden>
+   <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.8v.4"/></svg>
+   <div><strong>Imagem de cobertura do solo indisponível</strong>O relevo usa cor neutra.</div>
+  </div>
   <div id="acoesLote"><button id="lot" disabled>Ir à seleção</button><button id="pano" disabled>Consultar Street View</button></div>
-  <details><summary>Camadas 3D</summary>
+  <details><summary><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>Camadas 3D</summary>
    <div id="camadasCena">
     <label><input type="checkbox" checked name="lotes">Divisas dos lotes</label>
     <label><input type="checkbox" checked name="edificacoes">Edificações</label>
@@ -102,23 +129,35 @@
     <p>Estas opções valem só para a vista 3D. Consulte o mapa 2D e o relatório para verificar APP, zoneamento e faixas de domínio.</p>
    </div>
   </details>
-  <details id="ajuda"><summary>Como navegar e ler o mapa</summary>
+  <details id="ajuda"><summary><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M7.5 7a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M10 13.8v.3"/></svg>Como navegar e ler o mapa</summary>
    <div id="legenda">
-    <p>Arraste para mover. Use Shift ao arrastar para girar e a roda para ajustar o zoom. Clique no lote para selecioná-lo.</p>
-    <p>Com o mapa em foco, use as setas para mover, + e − para ajustar o zoom e Home para ver o município.</p>
-    <p>Arraste o cubo para girar e inclinar a vista. Clique numa face ou num canto para encaixar a câmera. As letras da bússola alinham o mapa. Use Tab e Enter para escolher pelo teclado.</p>
+    <h3>Mouse e teclado</h3>
+    <p>Arraste para mover. Use <kbd>Shift</kbd> ao arrastar para girar e a roda para ajustar o zoom. Clique no lote para selecioná-lo.</p>
+    <p>Com o mapa em foco, use as setas para mover, <kbd>+</kbd> e <kbd>−</kbd> para ajustar o zoom e <kbd>Home</kbd> para ver o município.</p>
+    <h3>Cubo de orientação</h3>
+    <p>Arraste o cubo para girar e inclinar a vista. Clique numa face ou num canto para encaixar a câmera. As letras da bússola alinham o mapa. Use <kbd>Tab</kbd> e <kbd>Enter</kbd> para escolher pelo teclado.</p>
+    <h3>Edificações e alturas</h3>
     <p><span class="amostra" aria-hidden="true"></span>Contorno marrom indica edificação sem altura ou sem lote confirmado. Blocos brancos representam o cadastro. Alturas, fachadas, árvores, pisos, placas e abrigos têm detalhes estimados.</p>
+    <h3>Vias, calçadas e cursos d’água</h3>
     <p>O eixo da BR-262 segue a camada de logradouros. Os acessos são interpretações da ortofoto. Larguras e cotas das pistas são aproximadas. A água é ilustrativa e não delimita APP.</p>
     <p id="perfilBr"></p>
     <p>As calçadas representam a largura média do trecho no SQLink PMU. Como o eixo não informa o lado, a cena ilustra as duas margens. Uma lacuna pode indicar falta de dados.</p>
-    <p>Alturas estimadas · GlobalBuildingAtlas, Zhu et al. (TUM), CC BY-NC 4.0. Dados complementares aplicados somente a projeções sem altura disponível.</p>
+    <h3>Fonte das alturas estimadas</h3>
+    <p>GlobalBuildingAtlas, Zhu et al. (TUM), CC BY-NC 4.0. Dados complementares aplicados somente a projeções sem altura disponível.</p>
    </div>
   </details>
+  </div>
+  <div role="separator" class="alcaPainel" tabindex="0" aria-orientation="vertical" aria-label="Largura do painel 3D"
+       aria-controls="conteudoCena" title="Arraste ou use as setas. Clique duas vezes para restaurar."></div>
  </aside>
 </div>
-<script src="three.min.js"></script><script src="OrbitControls.js"></script>
+<script src="lugares.js"></script><script src="three.min.js"></script><script src="OrbitControls.js"></script>
 <script src="detalhes.js"></script><script src="marcos.js"></script><script src="mobiliario.js"></script><script src="espacos.js"></script><script>
 "use strict";
+window.LugaresVNI?.habilitarLargura(document.querySelector("#paineis aside"),()=>{
+ if(window.parent!==window)window.parent.visorTerreno?.disporControles3d?.();
+ window.atualizarLugares?.();
+});
 // O identificador do modelo 5.4 é local à exportação. Os índices do SHP podem
 // mudar mesmo quando o prédio não mudou. Compare o contorno antes de usar a altura.
 function caixaAnel(anel){
@@ -904,10 +943,7 @@ async function iniciar(){
   console.warn('A imagem da cobertura do solo não pôde ser lida.');
  }
  carga.signal.throwIfAborted();
- if(!groundTexture){
-  const aviso=document.getElementById('avisoTextura');
-  aviso.hidden=false;aviso.textContent='Imagem de cobertura do solo indisponível. O relevo usa cor neutra.';
- }
+ if(!groundTexture)document.getElementById('avisoTextura').hidden=false;
  const terrain=new THREE.Mesh(ground,new THREE.MeshBasicMaterial({color:groundTexture?0xffffff:0xc4bda8,map:groundTexture,vertexColors:true}));scene.add(terrain);
  let rochaBR=null;
  if(muroBR.length){

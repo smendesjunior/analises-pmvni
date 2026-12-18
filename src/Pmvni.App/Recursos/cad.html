@@ -7,7 +7,7 @@
 <style>
 /* Cores, fonte e cantos do app (não há visual próprio do CAD): os mesmos valores de Recursos/despacho.html (fundo, superfície, texto,
    borda e o verde de realce), o botão tonal de Recursos/IconesModulos.xaml (PmvniTonal*) e as cores de estado do Fluent
-   (SystemFillColorCritical/Caution/Success). Raio 4 px nos controles e 8 px nos diálogos, como em Estilos.xaml. O tema claro ou
+   (SystemFillColorCritical/Caution/Success). Raio 4 px nos controles e 26 px nas superfícies flutuantes. O tema claro ou
    escuro vem do app por prefers-color-scheme. A área de desenho mantém o fundo preto nos dois temas. */
 :root{color-scheme:light dark;--canvas:#000;--paper:#ffffff;--panel:#f3f3f3;--text:#242622;--muted:#5d6a62;--line:#87998b55;--accent:#226840;--soft:#26844b25;--tonal:#d4eedd;--tonalText:#0f5132;--tonalLine:#8fcda6;--tonalOver:#97d3b2;--alert:#c42b1c;--ok:#0f7b0f;--warn:#9d5d00;--gis:#1689d6}
 @media(prefers-color-scheme:dark){:root{--paper:#2a2c2d;--panel:#202020;--text:#f1f2f1;--muted:#a9b8ae;--line:#6b7a7066;--accent:#4fae78;--soft:#4fae7833;--tonal:#1f4d33;--tonalText:#cfebd9;--tonalLine:#3f8a61;--tonalOver:#326d51;--alert:#ff99a4;--ok:#6ccb5f;--warn:#fce100;--gis:#5ab8f2}}
@@ -19,77 +19,118 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .primary{background:var(--tonal);color:var(--tonalText);border-color:var(--tonalLine)}.primary:hover:enabled{background:var(--tonalOver);color:var(--tonalText);border-color:var(--tonalLine)}input,select,textarea{padding:5px;max-width:100%}
 canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;background:var(--canvas)}
 #empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;color:var(--muted)}#empty p{margin:0}#empty h1{font-size:20px;font-weight:600;margin:0;color:var(--text)}
-#nav{position:absolute;left:10px;bottom:10px;display:flex;gap:3px;pointer-events:none}
-#gridStep{align-self:center;color:var(--muted);background:var(--paper);border:1px solid var(--line);padding:3px 6px;border-radius:4px}
-#sourceBadge{position:absolute;right:10px;top:10px;background:var(--tonal);color:var(--tonalText);border:1px solid var(--tonalLine);font-weight:600;padding:4px 10px;border-radius:4px;pointer-events:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pickHint{position:absolute;left:10px;top:10px;background:var(--paper);border:1px solid var(--line);padding:5px 10px;border-radius:4px;pointer-events:none}
-#draftBar{position:absolute;top:9px;left:10px;right:10px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;width:fit-content;max-width:calc(100% - 20px);background:var(--paper);border:1px solid var(--line);padding:5px 8px;border-radius:4px}#draftBar span{color:var(--text)}
+#nav{position:absolute;left:var(--edge);bottom:var(--edge);pointer-events:none}
+#gridStep{display:block;color:var(--muted);background:var(--paper);border:1px solid var(--line);padding:5px var(--inset);border-radius:12px;font-size:12px;font-weight:600}
+#sourceBadge{position:absolute;right:var(--edge);top:var(--edge);background:var(--tonal);color:var(--tonalText);border:1px solid var(--tonalLine);font-weight:600;padding:7px var(--inset);border-radius:12px;pointer-events:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pickHint{position:absolute;left:var(--edge);top:var(--edge);max-width:calc(100% - 12px);background:var(--paper);border:1px solid var(--line);padding:8px var(--inset);border-radius:12px;pointer-events:none;font-weight:600}
+/* A barra de edição também é criada com estilos em linha pelo módulo de edição. */
+#surface :is(#draftBar,#edicaoBarra,.exibir-barra) {
+  position:absolute; top:var(--edge)!important; left:var(--edge)!important; right:var(--edge)!important;
+  display:flex; align-items:center; flex-wrap:wrap; width:fit-content; max-width:calc(100% - 12px)!important;
+  background:var(--paper); border:1px solid var(--line); border-radius:12px!important;
+  gap:8px!important; padding:8px 10px 8px var(--inset)!important;
+}
+#surface :is(#draftBar,#edicaoBarra,.exibir-barra) > span { color:var(--text); font-weight:600; overflow-wrap:anywhere }
 h2{font-size:15px;margin:0 0 6px}p{margin:5px 0 8px}small,.hint{color:var(--muted)}
 .actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
 label.field{display:grid;gap:2px;margin:8px 0}.field input,.field select,.field textarea{width:100%}
 .item{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}.item p,.item strong{display:block}.status{font-size:11px;font-weight:650;color:var(--muted)}.alert{color:var(--alert)}.ok{color:var(--ok)}.review{color:var(--warn)}
-footer{border-top:1px solid var(--line);padding:4px 10px;color:var(--muted);min-height:26px;overflow-wrap:anywhere;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+footer{border-top:1px solid var(--line);padding:4px 16px;color:var(--muted);min-height:26px;overflow-wrap:anywhere;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#activity:empty { display:none }
 footer button{padding:1px 8px}
-dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:8px;width:min(430px,92%);box-shadow:0 8px 30px #0003}dialog::backdrop{background:#0005}
-#notes{white-space:pre-wrap;color:var(--warn);max-height:105px;overflow:auto}summary{cursor:pointer}#activity{color:var(--accent)}#interpretation{white-space:pre-wrap}
-/* O canvas ocupa toda a área e a lateral flutua sobre a direita em vidro translúcido,
-   como nos painéis flutuantes do Visualizador QGIS e do PDF. */
-#workspace {
-  position:relative; display:block; min-height:0; flex:1; padding-bottom:8px;
-}
-#surface {
-  position:relative; width:100%; height:100%; min-width:0; min-height:0;
-  border:1px solid var(--line); border-radius:8px; background:var(--canvas);
-  overflow:hidden; box-shadow:0 1px 2px #0000000d;
-}
-#workspace > aside {
-  position:absolute; top:10px; right:10px; bottom:18px; z-index:10;
-  width:clamp(316px,28%,370px); max-width:calc(100% - 20px);
-  min-width:0; min-height:0;
-  container: lateral / inline-size;
-  display:flex; flex-direction:column; gap:12px; padding:12px;
-  overflow:auto; scroll-padding:12px; scrollbar-width:thin;
-  background:color-mix(in srgb,var(--paper) 84%,transparent);
-  backdrop-filter:blur(22px) saturate(140%); -webkit-backdrop-filter:blur(22px) saturate(140%);
-  border:1px solid color-mix(in srgb,var(--text) 16%,transparent); border-radius:16px;
+dialog, #workspace > aside {
+  color:var(--text); background:color-mix(in srgb,var(--paper) 98%,transparent);
+  backdrop-filter:blur(22px) saturate(140%);
+  border:1px solid color-mix(in srgb,var(--text) 16%,transparent); border-radius:26px;
   box-shadow:0 8px 32px #00000038, 0 2px 6px #0000001c;
   font-size:14px; line-height:1.4; overflow-wrap:anywhere;
 }
-#workspace > aside.recolhida, #workspace > aside.pick-hidden { display:none }
-.aside-topo {
-  flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
-  margin:-4px 0 -4px; padding:0 2px;
+dialog {
+  --preferred:440px; width:min(var(--preferred),96%); padding:20px; scrollbar-width:thin;
+  /* Quando a caixa cabe sobre a vista, centralize-a ali. Em janelas estreitas,
+     deixe-a avançar sobre a lateral para que nenhum campo fique fora da tela. */
+  right:clamp(0px,100vw - var(--drawing-width,100vw) - 2px,100vw - var(--preferred) - 24px);
 }
-.aside-topo span { font-size:12px; font-weight:600; color:var(--muted); letter-spacing:.02em }
-#closeAside { min-height:28px; width:28px; padding:0; border:0; background:transparent; border-radius:6px }
+dialog#iaEnviar { --preferred:600px }
+dialog::backdrop { background:transparent }
+dialog form { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+dialog h2 { margin:0; font-size:20px; font-weight:600 }
+dialog h2::before {
+  content:"\E70F" / ""; display:inline-grid; place-items:center; vertical-align:middle;
+  width:34px; height:34px; margin-right:10px; border-radius:10px; color:var(--tonalText);
+  background:var(--tonal); font:400 17px "Segoe Fluent Icons","Segoe MDL2 Assets";
+}
+#iaEnviar h2::before { content:"\E724" / "" }
+#moveDialog h2::before, #edicaoDialogo h2::before { content:"\E7C2" / "" }
+dialog p, dialog label.field { margin:0 }
+dialog label.field { gap:5px; font-weight:600 }
+dialog :is(input,textarea) { padding:6px 10px; font-weight:400; border-bottom-color:var(--muted) }
+dialog :is(input,textarea):focus { border-bottom-color:var(--accent); box-shadow:inset 0 -1px var(--accent) }
+dialog .actions { justify-content:flex-end; margin:4px 0 0; padding-top:14px; border-top:1px solid var(--line); gap:8px }
+dialog .actions button { min-width:min(100%,104px); font-weight:600; flex:1 1 auto }
+#notes{white-space:pre-wrap;color:var(--warn);max-height:105px;overflow:auto}summary{cursor:pointer}#activity{color:var(--accent)}#interpretation{white-space:pre-wrap}
+/* O fundo continua até a borda. A área útil é o próprio canvas, para a tela inicial,
+   o enquadramento, a seleção e a exportação da vista usarem exatamente os mesmos limites. */
+#workspace {
+  --edge:6px; --inset:16px; --default-width:clamp(316px,28%,370px);
+  /* A alça ocupa os 10 px de recuo após a borda interna do painel (1 px). */
+  --grip:10px; --grip-offset:calc(var(--edge) - 1px - var(--grip));
+  --side-size:clamp(228px,var(--user-width,var(--default-width)),min(720px,48%));
+  position:relative; display:block; min-height:0; flex:1; margin-bottom:8px;
+  border:1px solid var(--line); border-radius:8px; background:var(--canvas);
+  overflow:hidden; box-shadow:0 1px 2px #0000000d;
+}
+#surface { position:absolute; inset:0; overflow:hidden }
+#workspace:has(> aside:not(.recolhida,.pick-hidden)) > #surface { right:calc(var(--side-size) + var(--edge)) }
+#workspace > aside {
+  position:absolute; inset:var(--edge) var(--edge) var(--edge) auto; z-index:10;
+  width:var(--side-size);
+  min-width:0; min-height:0;
+  container: lateral / size;
+  display:flex; flex-direction:column; gap:16px; padding:0 var(--inset) var(--inset);
+  overflow:auto; scroll-padding:72px var(--inset) var(--inset); scrollbar-width:thin;
+}
+#workspace > aside:is(.recolhida,.pick-hidden), aside:is(.recolhida,.pick-hidden) + #resizeAside { display:none }
+#resizeAside {
+  position:absolute; z-index:11; top:50%; right:calc(var(--side-size) + var(--grip-offset));
+  transform:translateY(-50%); width:var(--grip); height:min(70px,100% - 44px);
+  display:grid; place-items:center; cursor:ew-resize; touch-action:none; user-select:none;
+}
+#resizeAside::before { content:""; justify-self:start; margin-left:2px; width:3px; height:min(46px,100%); border-radius:3px; background:var(--muted); opacity:.72 }
+#resizeAside:is(:hover,:focus-visible,:active)::before { background:var(--accent); opacity:1 }
+#resizeAside:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:6px }
+.aside-topo {
+  position:sticky; top:0; z-index:1; flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  margin-inline:calc(-1 * var(--inset)); padding:12px var(--inset);
+  background:var(--paper); border-bottom:1px solid var(--line);
+}
+.aside-topo span { font-size:20px; line-height:26px; font-weight:600 }
+#closeAside { flex:none; min-height:32px; width:32px; padding:0; border:0; background:transparent; border-radius:6px }
 #closeAside:hover { background:var(--soft); color:var(--accent) }
-#closeAside::before { content:"\E711" / ""; font:400 13px/1 "Segoe Fluent Icons","Segoe MDL2 Assets" }
+#closeAside::before { content:"\E711" / ""; font:400 16px/1 "Segoe Fluent Icons","Segoe MDL2 Assets" }
 #openAside {
-  position:absolute; top:10px; right:10px; z-index:9;
+  position:absolute; top:var(--edge); right:var(--edge); z-index:9;
   display:inline-flex; align-items:center; gap:6px;
-  padding:6px 12px; border-radius:999px; font-size:13px; font-weight:600;
-  background:color-mix(in srgb,var(--paper) 86%,transparent);
+  padding:6px var(--inset); border-radius:999px; font-size:13px; font-weight:600;
+  background:color-mix(in srgb,var(--paper) 98%,transparent);
   backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
   border:1px solid color-mix(in srgb,var(--text) 18%,transparent);
   box-shadow:0 4px 16px #0000002e;
 }
 #openAside::before { content:"\E8FD" / ""; font:400 14px/1 "Segoe Fluent Icons","Segoe MDL2 Assets"; color:var(--accent) }
-#workspace:not(.lateral-recolhida) #sourceBadge { right:calc(clamp(316px,28%,370px) + 22px) }
 #workspace.lateral-recolhida #sourceBadge { right:112px }
-aside > :is(section,details) {
-  flex:none; min-width:0; margin:0; padding:0 12px 12px;
-  background:var(--paper); border:1px solid var(--line); border-radius:8px;
-}
+/* Um único recuo rege títulos, textos e campos, inclusive das seções criadas pelos módulos. */
+aside > :is(section,details) { flex:none; min-width:0; margin:0; padding:0 }
+aside > :is(section,details):not([hidden]) ~ :is(section,details) { border-top:1px solid var(--line); padding-top:16px }
 aside > section { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
 aside > section > h2, aside > details > summary {
-  display:flex; align-items:center; gap:8px; min-height:34px;
-  margin:0 -12px; padding:7px 8px 7px 12px; border-radius:7px 7px 0 0;
-  background:color-mix(in srgb,var(--text) 4%,var(--paper));
-  border-bottom:1px solid var(--line);
-  font-size:12px; line-height:18px; font-weight:600; text-transform:uppercase;
+  display:flex; align-items:center; gap:8px; min-height:26px;
+  margin:0; font-size:16px; line-height:22px; font-weight:600;
 }
-aside > details:not([open]) { padding-bottom:0 }
-aside > details:not([open]) > summary { border-bottom:0; border-radius:7px }
+aside > section > h2::before, aside > details > summary::before {
+  display:grid; place-items:center; width:26px; height:26px; border-radius:8px;
+  background:var(--tonal); color:var(--tonalText); font-size:15px;
+}
 aside > details > summary::after { content:"\E70D" / ""; margin-left:auto }
 aside > details[open] > summary::after { transform:rotate(180deg) }
 aside > details > p { margin-top:10px }
@@ -101,15 +142,16 @@ aside :is(h2,button,summary)::before, aside > details > summary::after, #openEmp
 #selection > h2::before { content:"\E8B0" / "" }
 #exibirCamadas > h2::before { content:"\E81E" / "" }
 #exibirPropriedades > h2::before { content:"\E7C4" / "" }
-#warnings > summary::before { content:"\E7BA" / ""; color:var(--warn) }
+#warnings > summary::before { content:"\E7BA" / ""; color:var(--warn); background:color-mix(in srgb,var(--warn) 12%,transparent) }
 :is(#iaAssist,#iaConf) > h2::before { content:"\E99A" / "" }
 #toolName::before, #run::before { content:"\E9D5" / "" }
 #results > h2::before { content:"\E8FD" / "" }
 #copyAi::before, [data-copiar]::before { content:"\E8C8" / "" }
 #openEmpty::before { content:"\E838" / "" }
-aside :is(.hint,small,.status,.ia-quem,.iaConfTag) { font-size:12px; line-height:1.45 }
+aside :is(small,.status,.ia-quem,.iaConfTag) { font-size:12px; line-height:1.45 }
+aside .hint { font-size:14px; line-height:20px }
 aside p, aside .item > :is(p,strong) { margin:0 }
-aside :is(.field > span, .exibir-props dt) { color:var(--muted); font-size:12px; font-weight:600 }
+aside :is(.field > span, .exibir-props dt) { color:var(--text); font-size:13px; font-weight:600 }
 aside :is(button, input:not([type=checkbox]), select, textarea), #openEmpty {
   min-width:0; max-width:100%; min-height:32px; padding:4px 10px;
   font-size:14px; line-height:20px; border-radius:4px;
@@ -161,10 +203,20 @@ aside :is(.ia-chips,.item .actions) { gap:8px }
 aside .ia-chips button { font-size:13px; padding:4px 8px }
 aside .ia-marca input { accent-color:var(--accent) }
 aside summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
-#empty { overflow:auto; color:#bac4cf }
+#empty { overflow:auto; color:#d6e1ea; align-content:safe center; grid-template-columns:minmax(0,1fr) }
 #empty h1 { color:#fff }
 #empty p { max-width:58ch; text-wrap:balance }
+#openEmpty { margin-top:4px; padding:7px 16px; font-weight:600; background:#1e7a46; color:#fff; border-color:#52ab78 }
+#openEmpty:hover:enabled { background:#217f4d; color:#fff; border-color:#94d9b0 }
+#openEmpty:active:enabled { background:#135f36 }
+#openEmpty:focus-visible { outline:2px solid #fff; outline-offset:3px }
 aside textarea::placeholder, aside input::placeholder { color:var(--muted); opacity:1 }
+@container lateral (max-height:200px) {
+  .aside-topo { position:static }
+}
+@container lateral (max-width:240px) {
+  .aside-topo span { font-size:17px; line-height:22px }
+}
 @container lateral (max-width:282px) {
   #iaAssist .ia-abas, #exibirCamadas .actions { display:grid; grid-template-columns:minmax(0,1fr) }
   aside .actions > button { flex-basis:100% }
@@ -173,15 +225,25 @@ aside textarea::placeholder, aside input::placeholder { color:var(--muted); opac
   aside .exibir-props dd + dt { margin-top:4px }
 }
 @media(max-width:700px) {
-  #workspace > aside { width:clamp(228px,44%,290px); padding:8px; scroll-padding:8px }
-  #workspace:not(.lateral-recolhida) #sourceBadge { right:calc(clamp(228px,44%,290px) + 22px) }
+  #workspace { --default-width:clamp(228px,44%,290px) }
+  #empty { padding:8px }
+  #empty h1 { font-size:17px }
 }
 @media(max-width:480px) {
-  #workspace > aside { top:auto; left:8px; right:8px; bottom:14px; width:auto; max-width:none; max-height:48% }
-  #empty { align-content:safe center; padding:8px; gap:4px }
-  #empty h1 { font-size:16px }
+  #workspace { --bottom-size:clamp(min(96px,40%),var(--user-height,42%),min(540px,60%)) }
+  #workspace > aside { top:auto; left:var(--edge); width:auto; height:var(--bottom-size) }
+  #workspace:has(> aside:not(.recolhida,.pick-hidden)) > #surface { right:0; bottom:calc(var(--bottom-size) + var(--edge)) }
+  #resizeAside { inset:auto auto calc(var(--bottom-size) + var(--grip-offset)) 50%; transform:translateX(-50%);
+                 height:var(--grip); width:min(70px,100% - 44px); cursor:ns-resize }
+  #resizeAside::before { justify-self:center; align-self:start; margin:2px 0 0; width:min(46px,100%); height:3px }
+  #empty { gap:4px }
+  dialog { padding:16px }
 }
 @media(forced-colors:active) {
+  dialog, #workspace > aside { background:Canvas; border-color:CanvasText; backdrop-filter:none }
+  #resizeAside::before { background:CanvasText; opacity:1 }
+  #resizeAside:is(:hover,:focus-visible,:active)::before { background:Highlight }
+  #openEmpty:focus-visible { outline-color:Highlight; outline-offset:-4px }
   aside button[aria-pressed=true] { border:2px solid Highlight }
   aside :is(h2,button,summary)::before { color:currentColor }
   aside .exibir-cor, aside .iaConfChip { forced-color-adjust:none; border:1px solid CanvasText }
@@ -199,20 +261,21 @@ aside textarea::placeholder, aside input::placeholder { color:var(--muted); opac
 <main id="workspace">
   <div id="surface">
     <canvas id="canvas" tabindex="0" aria-label="Desenho CAD. Clique para selecionar. Shift adiciona à seleção. Arraste para selecionar uma área."></canvas>
-    <div id="empty"><h1>Nenhum desenho aberto</h1><p>Use Página Inicial › Abrir… (Ctrl+O) ou o botão abaixo.</p><button id="openEmpty">Escolher arquivo…</button></div>
+    <div id="empty"><h1>Nenhum desenho aberto</h1><p>Escolha um arquivo no computador ou pressione Ctrl+O.</p><button id="openEmpty" type="button" aria-keyshortcuts="Control+O">Abrir DWG ou DXF…</button></div>
     <div id="pickHint" hidden></div>
     <div id="sourceBadge" hidden></div>
     <div id="draftBar" hidden><span id="draftHint"></span><button id="undoPoint" title="Retirar o último ponto marcado">Desfazer ponto</button><button id="finishDraft" title="Criar a polilinha com os pontos marcados (Enter)">Concluir</button><button id="cancelDraft" title="Cancelar o comando (Esc)">Cancelar</button></div>
     <div id="nav" hidden><small id="gridStep" title="Espaçamento entre as linhas finas da grade"></small></div>
     <button id="openAside" type="button" hidden title="Mostrar painel lateral flutuante">Painel</button>
   </div>
-  <aside aria-label="Conferência e seleção">
-    <div class="aside-topo"><span>Painel do desenho</span><button id="closeAside" type="button" aria-label="Recolher painel" title="Recolhe o painel flutuante para liberar a área do desenho."></button></div>
+  <aside id="drawingPanel" aria-label="Conferência e seleção">
+    <div class="aside-topo"><span role="heading" aria-level="1">Painel do desenho</span><button id="closeAside" type="button" aria-label="Recolher painel" title="Recolhe o painel flutuante para liberar a área do desenho."></button></div>
     <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><p id="interpretation" role="status" hidden></p><div class="actions"><button id="copyAi" hidden title="Copiar a resposta do Assistente IA para a área de transferência">Copiar resposta</button></div></section>
     <details id="warnings" hidden><summary>Avisos de leitura</summary><p id="notes"></p></details>
     <section id="toolPanel" hidden><h2 id="toolName"></h2><p id="toolTip" class="hint"></p><div id="dependencies"></div><form id="fields"><div id="inputs"></div><div class="actions"><button id="run" class="primary" type="submit">Conferir</button></div></form></section>
     <section id="results" hidden><h2>Resultados</h2><button id="adjust" type="button">Ajustar dados da conferência</button><div id="findings" aria-live="polite"></div></section>
   </aside>
+  <div id="resizeAside" role="separator" tabindex="0" aria-controls="drawingPanel" aria-label="Redimensionar painel do desenho" title="Arraste ou use as setas para ajustar o painel. Clique duas vezes para restaurar o tamanho inicial."></div>
 </main>
 <footer><span id="activity" role="status"></span><button id="cancelAi" hidden title="Interromper a consulta ao Assistente IA">Cancelar consulta</button><span id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</span></footer>
 <dialog id="textDialog"><form id="textForm"><h2>Inserir texto</h2><label class="field">Texto<input id="newText" maxlength="2000" required></label><label class="field">Altura em unidades do desenho<input id="newHeight" type="number" step="any" required></label><div class="actions"><button class="primary">Inserir</button><button type="button" id="cancelText">Cancelar</button></div></form></dialog>
@@ -343,7 +406,11 @@ function candidates(es,name,box){
   // Conservar a ordem de sobreposição e o desempate dos encaixes.
   return ids.sort((a,b)=>a-b).map(i=>es[i]);
 }
+// Só o enquadramento automático acompanha o tamanho do painel. Zoom e deslocamento manuais
+// mantêm a escala e o ponto central, inclusive na passagem do painel lateral para baixo.
+let fittedBox;
 function fit(box){
+  fittedBox=box;
   clearTimeout(navigationTimer);navigationTimer=0;
   if (!box){
     const metres=doc()?.data.metrosPorUnidade||1;
@@ -532,6 +599,7 @@ function paintGeometry(ctx,entities,box,frozen=null,accent=null){
 // O desenho e seus destaques usam a mesma transformação, mas têm invalidações independentes.
 let scene=null, overview=null, navigationTimer=0, marks=null;
 function navigating(){
+  fittedBox=undefined;
   clearTimeout(navigationTimer);
   navigationTimer=setTimeout(()=>{navigationTimer=0;draw();},85);
 }
@@ -654,7 +722,10 @@ function paintGis(){
   ctx.setLineDash([]);
 }
 function paint(){
-  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=palette.canvas;ctx.fillRect(0,0,W,H);drawGrid();
+  // Dimensões percentuais podem terminar em frações de pixel. Limpe todo o bitmap,
+  // inclusive a última linha e coluna, antes de desenhar novamente.
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=palette.canvas;ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(dpr,0,0,dpr,0,0);drawGrid();
   const realceOculto=doc() && paintDrawing();
   paintGis();ctx.strokeStyle=palette.mark;ctx.fillStyle=palette.mark;ctx.lineWidth=2;ctx.setLineDash([6,4]);
   if(!realceOculto)for(const s of segments){stroke(s);for(const p of s)dot(p,3);}
@@ -671,11 +742,66 @@ function paint(){
 function size(){
   const r=canvas.getBoundingClientRect(); const first=!W||!H;
   W=r.width;H=r.height;dpr=window.devicePixelRatio||1;
+  document.body.style.setProperty("--drawing-width",W+"px");
   canvas.width=Math.max(1,Math.round(W*dpr));canvas.height=Math.max(1,Math.round(H*dpr));
-  if(first && W && H && doc()) fitLayout();else draw();
+  if(W && H && doc() && first)fitLayout();
+  else if(W && H && doc() && fittedBox)fit(fittedBox);
+  else draw();
 }
 new ResizeObserver(size).observe(canvas);
-const workspaceEl = $("workspace"), asideEl = document.querySelector("#workspace > aside"), openAsideBtn = $("openAside"), closeAsideBtn = $("closeAside");
+const workspaceEl = $("workspace"), asideEl = $("drawingPanel"), openAsideBtn = $("openAside"), closeAsideBtn = $("closeAside");
+const resizeHandle = $("resizeAside"), compact = matchMedia("(max-width:480px)");
+const dimension = () => compact.matches ? "height" : "width";
+const panelSize = () => asideEl.getBoundingClientRect()[dimension()];
+const axis = e => compact.matches ? e.clientY : e.clientX;
+const preferred = n => workspaceEl.style.setProperty("--user-"+dimension(), n+"px");
+function saveSize(reset=false){
+  const property="--user-"+dimension(), key="cad.painel."+dimension();
+  if(reset)workspaceEl.style.removeProperty(property);
+  else preferred(Math.round(panelSize()));
+  try{
+    if(reset)localStorage.removeItem(key);
+    else localStorage.setItem(key,String(Math.round(panelSize())));
+  }catch{ /* O painel também funciona quando o armazenamento está bloqueado. */ }
+}
+for(const dim of ["width","height"]){
+  try{
+    const value=Number(localStorage.getItem("cad.painel."+dim));
+    if(value>0 && Number.isFinite(value))workspaceEl.style.setProperty("--user-"+dim,value+"px");
+  }catch{ /* Usa o tamanho padrão. */ }
+}
+new ResizeObserver(()=>{
+  const room=compact.matches ? workspaceEl.clientHeight : workspaceEl.clientWidth;
+  resizeHandle.setAttribute("aria-orientation",compact.matches?"horizontal":"vertical");
+  resizeHandle.setAttribute("aria-valuenow",String(room ? Math.round(panelSize()/room*100) : 0));
+  resizeHandle.setAttribute("aria-valuetext",Math.round(panelSize())+" pixels");
+}).observe(asideEl);
+let resizing=null;
+resizeHandle.onpointerdown=e=>{
+  if(e.button!==0 || resizing)return;
+  resizeHandle.setPointerCapture(e.pointerId);
+  resizing={id:e.pointerId,dim:dimension(),start:axis(e),size:panelSize()};
+};
+resizeHandle.onpointermove=e=>{
+  if(resizing?.id===e.pointerId && resizing.dim===dimension())preferred(resizing.size+resizing.start-axis(e));
+};
+resizeHandle.onpointerup=e=>{
+  if(resizing?.id!==e.pointerId || resizing.dim!==dimension())return;
+  if(resizing.size!==panelSize())saveSize();
+  resizing=null;
+};
+resizeHandle.onlostpointercapture=()=>{
+  if(resizing)workspaceEl.style.setProperty("--user-"+resizing.dim,resizing.size+"px");
+  resizing=null;
+};
+resizeHandle.ondblclick=()=>saveSize(true);
+resizeHandle.onkeydown=e=>{
+  const step=compact.matches ? {ArrowUp:1,ArrowDown:-1} : {ArrowLeft:1,ArrowRight:-1};
+  if(!step[e.key] && e.key!=="Home")return;
+  e.preventDefault(); e.stopPropagation();
+  if(step[e.key])preferred(panelSize()+step[e.key]*(e.shiftKey?32:16));
+  saveSize(e.key==="Home");
+};
 function setAsideOpen(open){
   asideEl.classList.toggle("recolhida", !open);
   workspaceEl.classList.toggle("lateral-recolhida", !open);
@@ -1177,7 +1303,7 @@ function handle(m){
     results=[];showResults();
     $("empty").hidden=true;$("nav").hidden=false;$("interpretation").hidden=$("copyAi").hidden=true;
     showSource("main",update?previousLayout:null);
-    if(update){selected=new Set(m.selecionado?[m.selecionado]:previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;updateSelection();draw();}
+    if(update){selected=new Set(m.selecionado?[m.selecionado]:previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;fittedBox=undefined;updateSelection();draw();}
     message(update?"Alteração aplicada. Use Salvar cópia… para gravar.":docs.main.data.nome+" · "+docs.main.byId.size+" entidade(s).");
   }else if(m.tipo==="revisao"){
     docs.revision=wrap(m.dados);

@@ -167,6 +167,25 @@ public class PendenciasWhatsAppTestes
     }
 
     [Fact]
+    public void visual_integrado_e_local_reversivel_e_independente_de_avisos_e_inicializacao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("visual-whatsapp");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo),
+            """{"previa_whatsapp":false,"iniciar_whatsapp":false}""");
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.True(ajustes.VisualWhatsApp);
+        ajustes.VisualWhatsApp = false;
+        ajustes.Salvar(pasta);
+        var relido = Ajustes.Carregar(pasta);
+        Assert.False(relido.VisualWhatsApp);
+        Assert.False(relido.PreviaWhatsApp);
+        Assert.False(relido.IniciarWhatsApp);
+        relido.Salvar(pasta, restaurar: true);
+        Assert.True(Ajustes.Carregar(pasta).VisualWhatsApp);
+        Assert.False(Ajustes.Carregar(pasta).PreviaWhatsApp);
+    }
+
+    [Fact]
     public void preferencia_de_privacidade_fica_na_estacao_e_sobrevive_a_restauracao()
     {
         using var pasta = Ambiente.PastaDeTeste("previa-whatsapp");

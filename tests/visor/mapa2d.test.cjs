@@ -76,7 +76,9 @@ function executarCenarios(){
   const camada=(id,tipo,...f)=>({id,tipo,f,nome:id,visivel:true});
   const dados={origem:[270000,7750000],extensao:[0,0,800,600],bairros:[],camadas:[
     camada('limite','poligono',{g:[caixa(0,0,800,600)]}),
-    camada('zoneamento','poligono',{r:'Z1',l:[135,300],g:[caixa(0,0,270,600)]}),
+    camada('zoneamento','poligono',
+      {r:'Z1',l:[135,300],g:[caixa(0,0,270,600),caixa(65,210,40,50),caixa(306,420,40,42)]},
+      {r:'Z2',l:[675,320],g:[caixa(600,200,150,320)]}),
     camada('bairros','poligono',{r:'Centro',l:[40,150],g:[caixa(0,0,100,200)]}),
     camada('lotes','poligono',{g:[],r:'1234'},{g:[caixa(50,50,700,500)],r:'12345'},
       {g:[caixa(350,240,110,120)],r:'12346'}),
@@ -142,6 +144,13 @@ function executarCenarios(){
       quadro(); // o quadro atualiza os comandos que dependem da seleção
       $('aoLote').click();
       verificar(Math.abs(telaX(400)-larguraLivre()/2)<.1,'recentralizar o lote na parte livre');
+      const moverPonteiro=(x,y)=>$('tela').dispatchEvent(new PointerEvent('pointermove',{isPrimary:true,clientX:x,clientY:y}));
+      $('mais').click();
+      const manual=[vis.cx,vis.cy,vis.s];
+      moverPonteiro(larguraLivre()-2,240);
+      post('paineis',{direita:370,camadas:true,estreita:true,recuo:349,borda:1});
+      verificar([vis.cx,vis.cy,vis.s].every((x,i)=>x===manual[i]),'a alça da ficha não deve substituir o zoom manual nem mover o mapa');
+      post('paineis',{direita:310,camadas:true,estreita:true,recuo:349,borda:1});
       for(const id of ['colorirZonas','colorirBairros','medir']){
         $(id).click();
         verificar($(id).getAttribute('aria-pressed')==='true','ligar '+id);
@@ -157,6 +166,13 @@ function executarCenarios(){
       post('paineis',{direita:0,camadas:true,estreita:false});
       $('tudo').click();
       post('fecharFicha');
+      moverPonteiro(telaX(690),telaY(420));
+      clicar(690,420);
+      post('paineis',{direita:310,camadas:true,estreita:true});
+      verificar(Math.abs(telaX(400)-larguraLivre()/2)<.1,'a primeira abertura ainda revela o lote clicado sob a ficha');
+      post('fecharFicha');
+      post('paineis',{direita:0,camadas:true,estreita:false});
+      $('tudo').click();
       const ctx=$('tela').getContext('2d');
       const textos=[], original=ctx.fillText.bind(ctx);
       ctx.fillText=(t,...args)=>{textos.push(t);original(t,...args);};
@@ -187,6 +203,34 @@ function executarCenarios(){
       quadro();
       verificar(corDaTag()==='226,45,40','fechar a ficha tira o destaque da zona');
       [vis.cx,vis.cy,vis.s]=vista; quadro();
+      const abrirZona=nome=>{
+        const [x0,y0,x1,y1]=window.apiTeste.alvos.find(a=>a.zona&&a.f.r===nome).caixa;
+        verificar(clicarNoNome((x0+x1)/2,(y0+y1)/2),'clicar na tag '+nome);
+        quadro();
+      };
+      const amostras=()=>[cor(130,420),cor(323,442),cor(85,230),cor(690,432)];
+      const base=amostras();
+      abrirZona('Z1');
+      const tingido=amostras();
+      const vermelho=(indice)=>{
+        const [r,g,b]=amostras()[indice].split(',').map(Number);
+        return r>g && g>b && g>210 && g<base[indice].split(',')[1];
+      };
+      verificar(vermelho(0)&&vermelho(1),'véu vermelho leve nas duas partes da zona');
+      verificar(tingido[2]===base[2] && tingido[3]===base[3],'preservar o furo e a outra zona');
+      post('camada',{id:'bairros',visivel:false}); quadro();
+      verificar(amostras()[0]===tingido[0],'alterar bairros mantém a zona');
+      abrirZona('Z2');
+      verificar(vermelho(3) && amostras()[0]===base[0],'a cor acompanha a troca de zona');
+      $('tela').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); quadro();
+      verificar(String(amostras())===String(base),'Esc restaura as cores');
+      abrirZona('Z1'); clicar(130,420);
+      verificar(ultimo().tipo==='lote' && ultimo().i===1,'o destaque não intercepta a escolha do lote');
+      post('fecharFicha'); quadro();
+      verificar(String(amostras())===String(base),'voltar ao estado anterior após fechar');
+      abrirZona('Z1'); post('camada',{id:'zoneamento',visivel:false}); quadro();
+      post('camada',{id:'zoneamento',visivel:true}); quadro();
+      verificar(String(amostras())===String(base),'reativar a camada não restaura a seleção');
       post('camada',{id:'edificacoes',visivel:false});
       verificar(!visorTerreno.camadas3d().edificacoes,'herdar visibilidade em 3D');
       clicar(200,300);

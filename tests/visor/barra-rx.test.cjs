@@ -71,6 +71,59 @@ test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => 
         await p.goto(url);
         return p;
     };
+    await t.test("o visual integrado só aparece com a lista e preserva o editor, o papel de parede e as mensagens", async () => {
+        const p = await pagina();
+        await p.setContent('<!doctype html><style>' +
+            '#app>div{--WDS-background-wash-plain:#fff;--WDS-background-wash-inset:#f7f5f3;' +
+            '--WDS-components-surface-nav-bar:#f7f5f3;--WDS-systems-chat-background-wallpaper:#f5f1eb;' +
+            '--WDS-surface-highlight:rgba(194,189,184,.15)}' +
+            'button{background:var(--WDS-surface-highlight);border-radius:16px}' +
+            '#app>div>nav{background:var(--WDS-components-surface-nav-bar)}' +
+            '#intro{background:var(--WDS-background-wash-inset)}' +
+            '#main{background:var(--WDS-systems-chat-background-wallpaper)}.message-in{background:white}' +
+            '</style><div id="app"><div><nav></nav><div id="side"><div role="tablist"><button role="tab" aria-selected="true">Tudo</button></div></div>' +
+            '<div id="intro"><button>Enviar documento</button></div><div role="dialog"><button>Cancelar</button></div>' +
+            '<div id="main"><div class="message-in">Olá</div><footer><div contenteditable="true">Rascunho</div></footer></div></div></div>');
+        const visual = ligado => p.evaluate(valor => document.documentElement.classList.toggle("pmvni-wa-fluent", valor), ligado);
+        const cor = seletor => p.locator(seletor).evaluate(el => getComputedStyle(el).backgroundColor);
+        await p.evaluate(css => {
+            const folha = new CSSStyleSheet();
+            folha.replaceSync(css);
+            document.adoptedStyleSheets = [folha];
+        }, ler("tema-whatsapp.css"));
+        const original = await cor("#intro"), botao = await cor("#intro button");
+        const papel = await cor("#main"), mensagem = await cor(".message-in");
+        await visual(true);
+        assert.equal(await cor("#intro"), original); // acesso por QR sem lista
+        await p.evaluate(() => {
+            document.querySelector("#side").appendChild(document.createElement("div")).id = "pane-side";
+            const caixa = document.querySelector("[contenteditable]");
+            caixa.focus();
+            getSelection().setBaseAndExtent(caixa.firstChild,1,caixa.firstChild,5);
+        });
+        assert.notEqual(await cor("#intro"), original);
+        assert.notEqual(await cor("nav"), original);
+        assert.equal(await cor("#intro button"), botao);
+        assert.equal(await cor("#main"), papel);
+        assert.equal(await cor(".message-in"), mensagem);
+        await visual(false);
+        assert.equal(await cor("#intro"), original);
+        assert.equal(await cor("nav"), original);
+        assert.deepEqual(await p.evaluate(() => [document.activeElement.innerText, getSelection().toString()]), ["Rascunho","ascu"]);
+        await p.locator("#main").evaluate(el => el.remove());
+        await visual(true);
+        assert.notEqual(await cor("#intro button"), botao);
+        assert.equal(await cor('[role="dialog"] button'), botao);
+        assert.equal(await p.locator('[role="tab"]').evaluate(el => getComputedStyle(el).borderRadius), "6px");
+        const claro = await cor('[role="tab"]');
+        await p.emulateMedia({colorScheme: "dark"});
+        assert.notEqual(await cor('[role="tab"]'), claro);
+        await p.emulateMedia({forcedColors: "active"});
+        assert.equal(await p.locator("#intro").evaluate(el => getComputedStyle(el).getPropertyValue("--WDS-background-wash-inset")), "#f7f5f3");
+        assert.equal(await p.locator('[role="tab"]').evaluate(el => getComputedStyle(el).borderRadius), "16px");
+        assert.equal(await p.locator("#intro button").evaluate(el => getComputedStyle(el).getPropertyValue("--WDS-surface-highlight")), "rgba(194,189,184,.15)");
+        await p.close();
+    });
     await t.test("o aviso anima só posição e opacidade e respeita movimento reduzido", async () => {
         const p = await pagina();
         await montar(p);

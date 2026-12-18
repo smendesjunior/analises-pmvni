@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         }
         f.BotaoArquivosA.Click += async (_, _) => await TentarAsync(() => Escolher(true));
         f.BotaoArquivosB.Click += async (_, _) => await TentarAsync(() => Escolher(false));
-        if (await filaDialogos.MostrarAsync(d) != ContentDialogResult.Primary || !f.Completo || motivo is not null) return;
+        if (await filaDialogos.MostrarAsync(d, Glifos.Comparar) != ContentDialogResult.Primary || !f.Completo || motivo is not null) return;
 
         // O destino: na etapa do processo (RELATÓRIO NN - data), ou onde o usuário escolher.
         var hoje = DateOnly.FromDateTime(DateTime.Now);
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
         f.CaixaTipo.SelectedIndex = f.CaixaTipo.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => Equals(i.Tag, TiposDeComparacao.Disciplinas));
         f.Acrescentar(true, [Path.Combine(corpus, "arquitetura.pdf")]);
         f.Acrescentar(false, [Path.Combine(corpus, "bombeiros.pdf")]);
-        var mostrando = filaDialogos.MostrarAsync(d);
+        var mostrando = filaDialogos.MostrarAsync(d, Glifos.Comparar);
         try
         {
             await Task.Delay(1500);
@@ -156,13 +156,13 @@ public sealed partial class MainWindow
     async Task MostrarAndamentoComparativoAsync(ComparativoEmCurso c)
     {
         if (c.Dialogo is not null) return;
-        var texto = new TextBlock { Text = c.Linha, TextWrapping = TextWrapping.Wrap };
-        var painel = new StackPanel { Spacing = 12, MinWidth = 420 };
+        var texto = VisualDialogos.Texto(c.Linha, "PmvniAjusteTitulo");
+        var painel = new StackPanel { Spacing = 12, MinWidth = Math.Clamp(Raiz.ActualWidth - 112, 0, 420) };
         painel.Children.Add(new ProgressBar { IsIndeterminate = true });
         painel.Children.Add(texto);
         painel.Children.Add(new TextBlock
         {
-            Text = "Você pode continuar trabalhando: ao terminar, o relatório comparativo é criado e aberto. Para ver o andamento de novo, use Comparar projetos.",
+            Text = "Você pode continuar trabalhando. O relatório abrirá ao final da comparação. Para acompanhar o progresso, volte a Comparar projetos.",
             TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
         });
         var d = new ContentDialog
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         };
         c.Dialogo = d;
         c.Texto = texto;
-        var resposta = await filaDialogos.MostrarAsync(d);
+        var resposta = await filaDialogos.MostrarAsync(d, Glifos.Comparar);
         c.Dialogo = null;
         c.Texto = null;
         if (resposta == ContentDialogResult.None && ReferenceEquals(comparativo, c) && !c.Cancelamento.IsCancellationRequested

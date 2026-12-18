@@ -48,12 +48,12 @@
         <TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
       </Grid>
       <!-- O intervalo acompanha a lista para o leitor ocupar toda a largura ao ocultá-la. -->
-      <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Margin="0,0,12,0" Padding="4" Style="{StaticResource PmvniPainelLateral}">
+      <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Margin="0,0,12,0" Padding="4,8,10,8" Style="{StaticResource PmvniPainelLateral}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <local:AlcaDeLargura Borda="Right" Chave="legislacao.painel" Minimo="240" Margin="0,-4,-4,-4"/>
+        <local:AlcaDeLargura Borda="Right" Chave="legislacao.painel" Minimo="240"/>
         <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Margin="8,0,8,2">
           <SelectorBarItem x:Name="AbaLeis" x:FieldModifier="internal" Text="Leis" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaMarcadores" x:FieldModifier="internal" Text="Marcadores" IsEnabled="False" AutomationProperties.Name="Marcadores" local:Dicas.Descricao="Abra um PDF que tenha marcadores para habilitar esta aba."/>

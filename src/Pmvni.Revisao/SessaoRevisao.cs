@@ -11,6 +11,7 @@ public sealed class SessaoRevisao
     private readonly List<RegistroHistorico> _historico;
     private Stack<RegistroHistorico> _desfazer = new();
     private Stack<RegistroHistorico> _refazer = new();
+    private Action<Projeto>? _conferirRecursosDoDiario;
     private readonly Dictionary<string, int> _motivosConferidos = new(StringComparer.Ordinal);
     private int _gravadoAte;
     private int _ultimoN;
@@ -101,6 +102,7 @@ public sealed class SessaoRevisao
     public RegistroHistorico? Desfazer()
     {
         if (_desfazer.Count == 0) return null;
+        _conferirRecursosDoDiario?.Invoke(TestarHistorico(refazer: false)!);
         var o = _desfazer.Pop();
         Motor.Definir(Projeto, o.Tipo, o.Item!, o.Campo, o.Antes);
         _refazer.Push(o);
@@ -112,6 +114,7 @@ public sealed class SessaoRevisao
     public RegistroHistorico? Refazer()
     {
         if (_refazer.Count == 0) return null;
+        _conferirRecursosDoDiario?.Invoke(TestarHistorico(refazer: true)!);
         var o = _refazer.Pop();
         Motor.Definir(Projeto, o.Tipo, o.Item!, o.Campo, o.Depois);
         _desfazer.Push(o);
@@ -130,7 +133,8 @@ public sealed class SessaoRevisao
     /// <summary>Reaplica registros do diário de recuperação sobre o projeto aberto (comandos, desfeitos e refeitos, na ordem), refazendo
     /// o histórico e as pilhas. Registros com <c>N</c> já presente no histórico são ignorados (o diário pode repetir o que o pacote já tem).
     /// Tudo ou nada: se um registro não bater com o projeto, <see cref="InvalidOperationException"/> e nada muda. Os registros reaplicados
-    /// contam como pendentes (ainda não estão no pacote) e não disparam <see cref="Registrado"/>.</summary>
+    /// contam como pendentes (ainda não estão no pacote) e não disparam <see cref="Registrado"/>.
+    /// A conferência também prepara os recursos de estados anteriores antes de desfazer ou refazer.</summary>
     public void Reaplicar(IEnumerable<RegistroHistorico> registros, Action<Projeto>? conferirAntesDeAplicar = null)
     {
         ArgumentNullException.ThrowIfNull(registros);
@@ -183,6 +187,9 @@ public sealed class SessaoRevisao
 
         // Os recursos externos do diário, como os recortes de pranchas, também precisam estar disponíveis.
         conferirAntesDeAplicar?.Invoke(trabalho);
+        // Um recorte desfeito antes da queda só volta a ser necessário ao refazer. Se a cópia faltar,
+        // a conferência deve falhar antes de mudar o projeto, o histórico ou qualquer das pilhas.
+        _conferirRecursosDoDiario = conferirAntesDeAplicar;
         Projeto.Itens = trabalho.Itens;
         Projeto.Documento = trabalho.Documento;
         Projeto.Linhas = trabalho.Linhas;

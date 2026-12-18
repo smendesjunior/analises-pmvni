@@ -524,8 +524,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         SalvarAjustes();
     }
 
+    void MostrarAbertura(bool mostrar)
+    {
+        AberturaEditor.Visibility = mostrar ? Visibility.Visible : Visibility.Collapsed;
+        BarraAbertura.IsIndeterminate = mostrar;
+    }
+
     async Task IniciarAsync()
     {
+        var relogioAbertura = DispatcherQueue.CreateTimer();
+        relogioAbertura.IsRepeating = false;
+        relogioAbertura.Interval = TimeSpan.FromMilliseconds(450);
+        relogioAbertura.Tick += (_, _) =>
+        {
+            if (!fechada && !ambienteDaTela.Task.IsCompleted) MostrarAbertura(true);
+        };
+        if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null, CanalEntrega: null }) relogioAbertura.Start();
         try
         {
             if (FabricaWebView2.VersaoDisponivel() is null)
@@ -549,6 +563,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     throw new InvalidOperationException("O WebView2 não abriu o controlador da janela do Editor.", erroController);
             }
             finally { R.Navegador.CoreWebView2Initialized -= AoInicializar; }
+            relogioAbertura.Stop();
+            MostrarAbertura(false);
             ambienteDaTela.TrySetResult(ambiente);
             if (Autoteste.Ativo)
             {
@@ -582,6 +598,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
                 var cenarioJanela = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS");
+                if (cenarioJanela == "galeria")
+                {
+                    try { await CapturarGaleriaAsync(pastaCaptura); }
+                    catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
+                    Application.Current.Exit();
+                    return;
+                }
                 if (cenarioJanela == "faixas")
                 {
                     try { await CapturarFaixasAsync(pastaCaptura); }
@@ -939,6 +962,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             if (Autoteste.Ativo) { Autoteste.GravarErro(e.ToString()); Application.Current.Exit(); return; }
             MostrarMensagem(InfoBarSeverity.Error, "Não foi possível iniciar a visualização", Erro(e));
+        }
+        finally
+        {
+            relogioAbertura.Stop();
+            if (!fechada) MostrarAbertura(false);
         }
     }
 
@@ -1486,7 +1514,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Action<ImportacaoRecusadaException>? aoRecusar = null)
     {
         if (ocupado || aplicando || documento is null) { AvisarOcupado(); return false; }
-        Ocupar("Importando o dados.json…");
+        Ocupar(OperacaoEditor.Importar);
         try
         {
             modelo ??= await Task.Run(ModeloOficial.Carregar);
@@ -1529,7 +1557,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         FecharPaginaNovoRelatorio();   // o relatório aberto aparece nas folhas (a página Novo relatório fica como estava, por trás)
         // Abrir (ou importar, ou escolher um recente) com os Ajustes à vista: o relatório aparece no módulo Relatórios.
         if (moduloAtual != Modulo.Relatorios) MontarModulo(Modulo.Relatorios);
-        Ocupar("Abrindo o relatório…");
+        Ocupar(OperacaoEditor.Abrir);
         SessaoEdicao? nova = null;
         try
         {
@@ -1539,7 +1567,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz, mapa, recarga);
             // Diário deixado por uma queda: antes de compor (a recuperação muda o projeto) e antes de começar o diário novo.
             var avisoRecuperacao = await RecuperarSeHouverAsync(nova);
-            Ocupar("Compondo as folhas…");
+            Ocupar(OperacaoEditor.Compor);
             zoom = 1;
             modoZoom = "manual";
             var r = await nova.RecomporAsync();
@@ -1913,7 +1941,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             AvisarFalhaNaExportacao("Há alterações sem salvar. Salve uma cópia do relatório antes de prosseguir.");
             return (false, null, semGravar.Message, semGravar);
         }
-        Ocupar(paraImprimir ? "Preparando a impressão…" : "Exportando o PDF…");
+        Ocupar(paraImprimir ? OperacaoEditor.Imprimir : OperacaoEditor.Exportar);
         R.AvisoMensagem.IsOpen = false;
         try
         {
@@ -1977,8 +2005,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     async Task ITelaEdicao.AjustarZoomAsync(bool primeiraVez, ResultadoAplicacao a)
     {
-        // Abrir (Ajustes › Relatórios e revisão › "Zoom ao abrir"): largura = 100 %, ou o que couber na largura se a janela for mais estreita que
-        // a folha (o padrão, como sempre); página inteira; ou 100 % fixo. Recompor: o zoom que estava.
+        // Ao abrir, 100 % por padrão ou a escolha em Ajustes. Recompor mantém o zoom da edição.
         if (primeiraVez && ajustes.ZoomInicial == "pagina") await ZoomAsync(new { ajustar = "pagina" }, "pagina");
         else if (primeiraVez && ajustes.ZoomInicial == "100") await ZoomAsync(new { zoom = 1.0 }, "manual");
         else if (primeiraVez) await ZoomAsync(new { ajustar = "largura", maximo = 1.0, transbordam = a.FolhasMarcadas });
@@ -2142,7 +2169,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     Task MostrarAtalhosAsync()
     {
-        var lista = new StackPanel { Spacing = 6 };
+        var lista = new StackPanel { Spacing = 9, MinWidth = Math.Clamp(Raiz.ActualWidth - 128, 0, 390) };
         // Só os atalhos que fazem algo (todos, desde a pesquisa da Tarefa 11) no módulo à vista: fora de Relatórios, os do relatório
         // (Delete, Ctrl+Z, zoom, Ctrl+E…) não fazem nada (2026-11-28, UI-11).
         foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual, novoRelatorioAberto, entradaEscolhida?.Tipo).Where(a => manipuladores.ContainsKey(a.Value)))
@@ -2151,14 +2178,18 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var linha = new Grid { ColumnSpacing = 24 };
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            linha.Children.Add(new TextBlock { Text = rotulo });
+            linha.Children.Add(VisualDialogos.Texto(rotulo, "BodyTextBlockStyle"));
             var textoTecla = atalho == "Ctrl+F" && id == ComandosApp.PesquisaFocar ? "Ctrl+K ou Ctrl+F" : Atalhos.Legivel(atalho);
-            var tecla = new TextBlock { Text = textoTecla, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
+            var tecla = new Border
+            {
+                Style = VisualDialogos.Estilo("PmvniResumoFlutuante"), Padding = new Thickness(10, 4, 10, 4),
+                Child = VisualDialogos.Texto(textoTecla, "PmvniAjusteTitulo")
+            };
             Grid.SetColumn(tecla, 1);
             linha.Children.Add(tecla);
             lista.Children.Add(linha);
         }
-        return MostrarDialogoAsync("Atalhos de teclado", lista);
+        return MostrarDialogoAsync("Atalhos de teclado", new ScrollViewer { Content = lista, MaxHeight = 506, Padding = new Thickness(0,0,12,0) }, Glifos.Atalhos);
     }
 
     /// <summary>Ajuda › Sobre: leva a Ajustes › Sistema (2026-11-17, como o WinStatusBar).</summary>
@@ -2170,22 +2201,23 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// <summary>As perguntas da janela: os diálogos montados aqui passam pela mesma fila (o WinUI recusa dois ContentDialog abertos).</summary>
     PerguntasDaJanela filaDialogos = null!;
 
-    async Task MostrarDialogoAsync(string titulo, UIElement conteudo)
+    async Task MostrarDialogoAsync(string titulo, UIElement conteudo, string glifo = Glifos.Sobre)
     {
         // A fila esconde a janela embutida do E-mail enquanto o diálogo está aberto (ela o cobriria).
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = titulo, Content = conteudo, CloseButtonText = "Fechar" };
-        await filaDialogos.MostrarAsync(d);
+        await filaDialogos.MostrarAsync(d, glifo);
     }
 
     // ---------- estado da janela ----------
 
     TaskCompletionSource? fimDaOperacao;
 
-    internal void Ocupar(string texto)
+    internal void Ocupar(OperacaoEditor operacao)
     {
         if (fechada) return;
         ocupado = true;
-        R.TextoEspera.Text = texto;
+        R.TituloEspera.Text = operacao.Titulo;
+        R.TextoEspera.Text = operacao.Detalhe;
         R.Anel.IsActive = true;
         R.Espera.Visibility = Visibility.Visible;
         AtualizarComandos();

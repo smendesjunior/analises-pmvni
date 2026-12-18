@@ -184,6 +184,36 @@ public class LinhasTabelaTestes
     // ---------- situação ----------
 
     [Fact]
+    public void conta_nominal_preserva_o_veredito_revisado_na_linha_impressa()
+    {
+        var pacote = Importar("longo");
+        var s = Sessao(pacote);
+        var ambiente = s.Projeto.Documento["iluminacao"]!["ambientes"]![0]!.AsObject();
+        ambiente["minimo"]![0]!["texto"] = "5,00 ÷ 5 = 1,00 m²";
+        ambiente["apresentacao"] = new JsonObject { ["situacao"] = "PENDENTE" };
+        var original = ambiente.DeepClone();
+        using var pasta = Ambiente.PastaDeTeste("situacao-tecnica-ambiente");
+        pacote.ExtrairAssets(pasta);
+        string LinhaImpressa()
+        {
+            var dados = DadosEfetivos.Gerar(s.Projeto, apresentarContaNominal: true);
+            var render = RelatorioRenderer.Renderizar(dados.Json, Path.Combine(pasta, "dados.json"), Rascunho, Modelo);
+            Assert.True(render.Ok, string.Join(", ", render.Erros));
+            return render.Html.Split("<table class=\"tb ilu\">")[1].Split("<tbody>")[1].Split("</tr>")[0];
+        }
+        var antes = LinhaImpressa();
+        Assert.Contains("Conta nominal confere", antes);
+        Assert.DoesNotContain("FALTA COMPROVAR", antes);
+        s.Aplicar(new DefinirSituacao("ambientes/01", "NAO_ATENDE"));
+        var depois = LinhaImpressa();
+        Assert.Contains("Conta nominal confere", depois);
+        Assert.Contains("<span class=\"pill r\"><i></i>NÃO ATENDE</span>", depois);
+        Assert.True(JsonNode.DeepEquals(original, ambiente));
+        s.Desfazer();
+        Assert.Equal(antes, LinhaImpressa());
+    }
+
+    [Fact]
     public void decisao_do_analista_fica_editavel_e_a_exportacao_segue_a_justificativa()
     {
         const string situacao = "DECISAO_DO_ANALISTA", id = "F13-TESTE", nota = "O ANALISTA DEVE DECIDIR. Conferir a peça.";

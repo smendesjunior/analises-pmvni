@@ -14,7 +14,7 @@ public sealed record MarcadorLei(string Titulo, bool Externo, IReadOnlyList<Marc
 /// <summary>Resultado da pesquisa na lei aberta: <see cref="Atual"/> de <see cref="Total"/>, na <see cref="Pagina"/> (null sem ocorrência).</summary>
 public sealed record ProcuraLei(int Total, int Atual, int? Pagina);
 
-/// <summary>O que <c>abrir</c> devolveu: páginas, marcadores, a escala inicial ("page-width") e, com termo, a primeira procura.</summary>
+/// <summary>O que <c>abrir</c> devolveu: páginas, marcadores, a escala inicial (1 = 100%) e, com termo, a primeira procura.</summary>
 public sealed record LeiAberta(int Paginas, IReadOnlyList<MarcadorLei> Marcadores, double Escala, ProcuraLei? Procurado);
 
 /// <summary>A seleção de texto na camada do PDF.js: texto ("" sem seleção) e as páginas do início e do fim.</summary>

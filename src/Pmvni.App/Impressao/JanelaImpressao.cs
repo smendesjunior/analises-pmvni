@@ -28,6 +28,7 @@ internal sealed class JanelaImpressao : Window
         MainWindow.AplicarIconeDaJanela(this);
         Title = "Imprimir — " + titulo;
         Montar(titulo);
+        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
         Content = raiz;
         Baloes.Instalar(this);
         raiz.RequestedTheme = tema;

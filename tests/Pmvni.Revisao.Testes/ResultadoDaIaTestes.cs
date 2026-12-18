@@ -126,6 +126,55 @@ public class ResultadoDaIaTestes
     }
 
     [Fact]
+    public void ReauditoriaNaoMisturaIndicesInvertidosComTextoDoAnalista()
+    {
+        var s = Sessao(Importar());
+        s.Aplicar(new DefinirCampo("indices/02", "texto", "Observação do analista."));
+        var antes = DadosEfetivos.Gerar(s.Projeto).Json;
+        var novo = Importar(d =>
+        {
+            var linhas = d["indices"]!["linhas"]!.AsArray();
+            var primeira = linhas[0]!.DeepClone();
+            linhas[0] = linhas[1]!.DeepClone();
+            linhas[1] = primeira;
+        }).Projeto;
+
+        var mescla = ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao);
+
+        Assert.Equal(2, mescla.SemCorrespondencia);
+        Assert.Null(mescla.Lote);
+        Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReauditoriaRecusaTrocaIncompletaDeAreaSemDescartarLinhaCompativel(bool preencher)
+    {
+        var s = Sessao(Importar());
+        var antes = JsonFiel.Ler(DadosEfetivos.Gerar(s.Projeto).Json)["iluminacao"]!["ambientes"]![0];
+        var novo = Importar(d =>
+        {
+            var ambientes = d["iluminacao"]!["ambientes"]!;
+            var vao = ambientes[0]!["vaos"]![preencher ? 0 : 1]!;
+            vao["area"] = preencher ? "1,20 m²" : "";
+            vao["sem_area"] = preencher ? "" : "VÃO LIVRE NÃO COTADO";
+            ambientes[0]!["resultado"]!["total"] = "4,00 m²";
+            ambientes[0]!["situacao"] = "DIVERGENCIA";
+            ambientes[1]!["textos"]![0] = "Observação válida.";
+        }).Projeto;
+
+        var mescla = ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao);
+
+        Assert.Equal(1, mescla.SemCorrespondencia);
+        Assert.Equal(1, mescla.Alterados);
+        s.Aplicar(Assert.IsType<Lote>(mescla.Lote));
+        var final = JsonFiel.Ler(DadosEfetivos.Gerar(s.Projeto).Json)["iluminacao"]!["ambientes"]!;
+        Assert.True(JsonNode.DeepEquals(antes, final[0]));
+        Assert.Equal("Observação válida.", final[1]!["textos"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
     public void instrucao_atualiza_as_linhas_das_tabelas_sem_desfazer_o_analista()
     {
         const string Linha = "indices/02";

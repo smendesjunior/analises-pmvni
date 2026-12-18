@@ -22,7 +22,11 @@ public sealed record ParagrafoRodape(IReadOnlyList<TrechoFixo> Trechos, string A
 /// <summary>Uma imagem ancorada do cabeçalho (faixas e brasão, tarja lateral), em pontos a partir do canto da página, com o recorte do modelo
 /// (<c>a:srcRect</c>, frações de 0 a 1). Os bytes são lidos do DOCX do kit em tempo de execução; nunca vão para o repositório.</summary>
 public sealed record ImagemPagina(byte[] Bytes, double XPt, double YPt, double LarguraPt, double AlturaPt,
-    double CorteEsquerdo, double CorteTopo, double CorteDireito, double CorteBaixo, bool AtrasDoTexto);
+    double CorteEsquerdo, double CorteTopo, double CorteDireito, double CorteBaixo, bool AtrasDoTexto)
+{
+    /// <summary>Giro do quadro já recortado, em graus no sentido horário ao redor do centro.</summary>
+    public double RotacaoGraus { get; init; }
+}
 
 /// <summary>Uma linha do rodapé (a linha vermelha), em pontos a partir do canto da página; <see cref="Cor"/> em <c>#RRGGBB</c>.</summary>
 public sealed record LinhaPagina(double X1Pt, double Y1Pt, double X2Pt, double Y2Pt, double EspessuraPt, string Cor);
@@ -299,7 +303,13 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
 
         var corte = ancora.Descendants(A + "srcRect").FirstOrDefault();
         double C(string n) => corte?.Attribute(n) is { } a && double.TryParse(a.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v / 100000.0 : 0;
-        return new ImagemPagina(bytes, x, y, w, h, C("l"), C("t"), C("r"), C("b"), (string?)ancora.Attribute("behindDoc") is "1" or "true");
+        // DrawingML expressa o giro em 1/60.000 de grau. A tarja e o brasão podem usar recortes
+        // distintos do mesmo PNG e só o quadro do brasão recebe a rotação.
+        var giro = ancora.Descendants(A + "xfrm").FirstOrDefault()?.Attribute("rot")?.Value;
+        return new ImagemPagina(bytes, x, y, w, h, C("l"), C("t"), C("r"), C("b"), (string?)ancora.Attribute("behindDoc") is "1" or "true")
+        {
+            RotacaoGraus = int.TryParse(giro, NumberStyles.Integer, CultureInfo.InvariantCulture, out var angulo) ? angulo / 60000d : 0
+        };
     }
 
     /// <summary>A linha VML: <c>from</c>/<c>to</c> em pontos a partir da coluna e do parágrafo; <c>strokecolor</c> (nome ou #hex) e

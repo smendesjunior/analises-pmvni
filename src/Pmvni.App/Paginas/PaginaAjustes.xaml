@@ -198,6 +198,18 @@
                   </Grid>
                 </StackPanel>
               </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock TextAlignment="Left" Text="Visual do Editor no WhatsApp" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock TextAlignment="Left" Text="Aplica as cores do Editor aos painéis e filtros. Desative para voltar às cores do WhatsApp." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="AlternarVisualWhatsApp" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
+                      AutomationProperties.Name="Visual do Editor no WhatsApp" local:Dicas.Descricao="Muda as cores neste computador sem recarregar a conversa."/>
+                </Grid>
+              </Border>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Notificações do Windows" Style="{StaticResource PmvniTituloSecao}"/>
             <Border Style="{StaticResource PmvniAjusteGrupo}">

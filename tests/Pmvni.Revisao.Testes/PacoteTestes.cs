@@ -511,6 +511,9 @@ public class PacoteTestes
         var a = Pacote.Ler(novo);
         Assert.True(a.SomenteLeitura);
         Assert.Contains("2.0.0", a.MotivoSomenteLeitura, StringComparison.Ordinal);
+        var recusa = Pmvni.App.TextosGravacao.RecusaSalvarComo(Path.Combine(pasta, "copia.rpmvni"), novo,
+            a.SomenteLeitura, false, a.MotivoSomenteLeitura, esquemaMaisNovo: a.SomenteLeitura);
+        Assert.Contains("formato mais recente", recusa, StringComparison.Ordinal);
         Assert.NotEmpty(a.Conteudo.Projeto.Itens);
 
         // Esquema menor que o conhecido não existe: recusa.

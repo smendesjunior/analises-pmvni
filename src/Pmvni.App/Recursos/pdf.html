@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Prancha PDF</title>
 <style>
-:root{color-scheme:light dark;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#006957,#78dcc5)}
+:root{color-scheme:light dark;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#1e7544,#80d9a2);--glass:light-dark(#fffffff2,#212624f5)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:transparent;color:CanvasText}
@@ -26,8 +26,6 @@ footer .tools button{flex:1 0 auto}
 #num{width:54px}
 #fit{min-width:66px}
 #scale{flex:1 1 96px;text-align:right}
-#warning .row{padding:8px 0 0}
-#warning button{flex:1 1 auto}
 @media(max-width:600px){
  header,footer{gap:6px}
  footer .tools{order:1;flex-basis:100%;gap:8px}
@@ -54,11 +52,21 @@ nav button{flex:1;min-width:0}
 /* Mesmo com as barras em mais de uma linha, mantenha a prancha utilizável. */
 main,#stage{min-height:96px}
 main{display:flex;flex:1;position:relative}
-aside{width:min(118px,30%);overflow:auto;padding:4px}
-aside button{width:100%;height:136px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:4px}
-aside canvas{max-width:100%;max-height:102px;display:block;box-shadow:0 1px 3px #0002}
-#scroll{overflow:auto;flex:1;min-width:0;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable}
-#page{position:relative;margin:12px auto;background:white}
+aside,dialog,#notice{background:var(--glass);color:CanvasText;backdrop-filter:blur(24px) saturate(135%);border:1px solid var(--line);border-radius:26px;box-shadow:0 2px 4px #0001,0 10px 30px #0002}
+aside:has(#thumbs[hidden]){display:none}
+aside{position:relative;display:flex;flex-direction:column;gap:10px;flex:none;width:126px;min-width:min(94px,34vw);max-width:min(300px,40vw);margin:6px;padding:16px 10px 10px}
+#thumbTitle{margin:0 6px;font-size:clamp(13px,3.5vw,16px);font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+#thumbs{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#thumbGrip{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
+#thumbGrip::after{content:"";justify-self:end;margin-right:2px;width:3px;height:46px;max-height:70%;border-radius:3px;background:color-mix(in srgb,CanvasText 50%,transparent)}
+#thumbGrip:is(:hover,:focus-visible,:active)::after{background:var(--accent)}
+aside button{width:100%;height:clamp(136px, var(--thumbHeight,136px),258px);display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:6px;padding-block:6px;border-radius:10px;font-variant-numeric:tabular-nums}
+aside button:last-child{margin-bottom:0}
+aside button[aria-current=page]{font-weight:600}
+aside canvas{max-width:100%;max-height:calc(100% - 24px);margin-block:auto;object-fit:contain;display:block;box-shadow:0 1px 3px #0002}
+/* As duas canaletas equilibram a barra vertical. Se não couber, a borda de cima continua alcançável. */
+#scroll{display:flex;align-items:safe center;overflow:auto;flex:1;min-width:0;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable both-edges;scrollbar-width:thin}
+#page{position:relative;flex:none;margin:12px auto;background:white}
 @media screen{
  #page{
   margin-block:clamp(12px,3vmin,24px);
@@ -72,28 +80,47 @@ aside canvas{max-width:100%;max-height:102px;display:block;box-shadow:0 1px 3px 
 #marks text{font:600 12px "Segoe UI Variable Text","Segoe UI",sans-serif}
 footer{border-top:1px solid var(--line);font-size:13px}
 #tool{font-weight:600}
-#notice{position:absolute;inset:7px 7px auto auto;background:Canvas;color:CanvasText;border:1px solid var(--line);padding:6px 9px;border-radius:5px;max-width:90%;pointer-events:none}
-dialog{padding:8px;border:1px solid var(--line);border-radius:7px;background:Canvas;color:CanvasText}
-dialog::backdrop{background:#151a1f66}
-#compare:not([open]){display:none}#compare[open]{width:96vw;height:96vh;display:flex;flex-direction:column}
-#stage{flex:1;position:relative;overflow:hidden;background:#8882;touch-action:none;cursor:move}
+#notice{position:absolute;inset:6px 6px auto auto;font-weight:600;line-height:1.4;padding:16px;max-width:90%;pointer-events:none}
+dialog{padding:clamp(16px,3vw,22px);max-width:calc(100% - 12px);max-height:calc(100% - 12px)}
+dialog::backdrop{background:transparent}
+dialog h2{font:600 20px/1.3 "Segoe UI Variable Display","Segoe UI",sans-serif;margin:0;display:flex;align-items:center;gap:10px}
+dialog h2 svg{width:34px;height:34px;padding:7px;border-radius:12px;flex:none;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.65;color:var(--accent);background:color-mix(in srgb,currentColor 12%,transparent)}
+#warning{width:450px}
+#warning h2 svg,#warningDelta{color:light-dark(#925500,#ffcf78);font-weight:600}
+#warningText{margin:14px 0 18px}
+#warning p{line-height:1.5;margin:0}
+#warning p+p{margin-top:6px;font-size:13px;color:color-mix(in srgb,CanvasText 76%,Canvas)}
+#warning .row{padding:0}
+#warning button{flex:1 1 auto}
+#warning button[value=cancel],#close{background:var(--accent);color:light-dark(white,#102416);font-weight:600;padding:4px 14px}
+#warning button[value=cancel]:hover,#close:hover{filter:brightness(.92)}
+#compare[open]{width:100%;height:100%;display:flex;flex-direction:column;padding:10px;gap:6px}
+#compare .row{padding:6px}
+#stage{flex:1;position:relative;overflow:hidden;background:light-dark(#f5f9f7,#18201d);border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);touch-action:none;cursor:move}
 #stage canvas{position:absolute;transform-origin:0 0;pointer-events:none}
-#orientacao{display:grid;flex:none}
+#orientacao{display:grid;flex:none;font-size:13px;line-height:1.4;color:color-mix(in srgb,CanvasText 76%,Canvas)}
+#orientacao strong{font-weight:600;color:CanvasText}
 #orientacao>span{grid-area:1/1}
 #orientacao [aria-hidden]{visibility:hidden}
-#opacity{width:87px}
+#opacity{width:87px;accent-color:var(--accent)}
 #compare label{display:flex;gap:4px;align-items:center}
 #close{margin-left:auto}
-#warning{max-width:360px}
 @media(max-height:440px){
- #compare[open]{inset:0;max-width:100vw;max-height:100vh;width:100vw;height:100vh;padding:4px}
- #compare .row{padding:4px;gap:4px;font-size:13px}
+ #compare[open]{gap:2px;padding:6px;border-radius:16px}
+ #compare .row{padding:2px 10px;gap:4px;font-size:13px}
+ #compare .row:first-child{padding-top:10px}
+ #compare #orientacao{padding-bottom:10px}
+ #compare h2{font-size:15px}
+ #compare h2 svg{display:none}
  #compare label{gap:2px}
  #compare input{padding-inline:3px}
  #opacity{width:66px}
 }
 @media(forced-colors:active){
  body{background:Canvas}
+ aside,dialog,#notice{background:Canvas;backdrop-filter:none;border-color:CanvasText}
+ #thumbGrip::after{forced-color-adjust:none;background:CanvasText}
+ #thumbGrip:is(:hover,:focus-visible,:active)::after{background:Highlight}
  #page{outline:1px solid CanvasText}
  button[aria-pressed=true],button[aria-current=page]{outline:2px solid Highlight;outline-offset:-3px}
  #marks{forced-color-adjust:none}
@@ -124,7 +151,11 @@ dialog::backdrop{background:#151a1f66}
   <button id="primary">Principal</button><button id="ref">Referência</button>
 </nav>
 <main>
-  <aside id="thumbs" aria-label="Miniaturas das páginas" hidden></aside>
+  <aside id="thumbPane" aria-label="Miniaturas das páginas">
+    <h2 id="thumbTitle">Páginas</h2>
+    <div id="thumbs" hidden></div>
+    <div id="thumbGrip" role="separator" aria-orientation="vertical" aria-controls="thumbPane" aria-label="Largura das miniaturas" tabindex="0" title="Arraste para ajustar a largura. Duplo clique para restaurar."></div>
+  </aside>
   <div id="scroll" tabindex="0" aria-label="Prancha PDF">
     <div id="page"><canvas id="sheet"></canvas><canvas id="detail" hidden></canvas><svg id="marks" xmlns="http://www.w3.org/2000/svg" aria-label="Seleções e medidas"></svg></div>
   </div>
@@ -141,13 +172,17 @@ dialog::backdrop{background:#151a1f66}
   <span id="scale">Sem calibração</span>
   <select id="unit" aria-label="Unidade de medida"><option>m</option><option>cm</option><option>mm</option></select>
 </footer>
-<dialog id="warning" aria-labelledby="warningText">
-  <p id="warningText"></p>
+<dialog id="warning" aria-labelledby="warningTitle" aria-describedby="warningText">
+  <h2 id="warningTitle"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.7 3a1.5 1.5 0 0 1 2.6 0l7 12.5a1.5 1.5 0 0 1-1.3 2.2H3a1.5 1.5 0 0 1-1.3-2.2zM10 7v4.5M10 14.5v.1"/></svg>Conferir a nova escala</h2>
+  <div id="warningText">
+    <p>A nova escala difere <strong id="warningDelta"></strong> da anterior na mesma região.</p>
+    <p>Confira as cotas e possíveis deformações. As medições anteriores mantêm a escala de origem.</p>
+  </div>
   <form method="dialog" class="row"><button value="cancel" autofocus>Manter anterior</button><button value="replace">Usar nova escala</button></form>
 </dialog>
 <dialog id="compare" aria-label="Sobreposição das seleções A e B">
   <div class="row">
-    <strong>Sobreposição A/B</strong>
+    <h2><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="11" height="11" rx="2"/><rect x="7" y="7" width="11" height="11" rx="2"/></svg>Sobreposição A/B</h2>
     <label>Opacidade B <input type="range" min="0" max="100" id="opacity" value="50"></label>
     <label>Escala B (%) <input id="factor" type="number" min="1" max="10000" step="0.1" value="100"></label>
     <label>Giro (°) <input id="angle" type="number" min="-360" max="360" step="0.1" value="0"></label>

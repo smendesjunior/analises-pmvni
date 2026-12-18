@@ -46,17 +46,18 @@ public sealed class LayoutDespachoTestes
         Assert.True(titulo.Negrito);
         Assert.Equal(15, titulo.TamanhoPt);
 
-        // Cabeçalho: a faixa com o brasão no alto, da largura da página, e a tarja lateral à direita do texto, recortada da imagem.
-        Assert.Equal(2, l.Imagens.Count);
+        // A faixa do alto e o texto da tarja continuam sem giro.
+        Assert.Equal(3, l.Imagens.Count);
         var faixa = l.Imagens.Single(i => i.LarguraPt > 500);
+        Assert.Equal(0, faixa.RotacaoGraus);
         Assert.InRange(faixa.YPt, 0, 40);
         Assert.InRange(faixa.XPt, -1, 1);
         Assert.True(faixa.AtrasDoTexto);
-        var tarja = l.Imagens.Single(i => i.LarguraPt < 100);
+        var tarja = l.Imagens.Single(i => i.LarguraPt < 100 && i.RotacaoGraus == 0);
         Assert.True(tarja.XPt > l.LarguraPt - l.MargemDireitaPt, "a tarja fica fora da coluna de texto, à direita");
         Assert.True(tarja.XPt + tarja.LarguraPt <= l.LarguraPt + 1);
         Assert.Equal(0.79903, tarja.CorteEsquerdo, 5);
-        Assert.Equal(0.30415, tarja.CorteBaixo, 5);
+        Assert.Equal(0.41918, tarja.CorteBaixo, 5);
         Assert.All(l.Imagens, i => Assert.Equal(0x89, i.Bytes[0])); // PNG
 
         // Rodapé: a linha vermelha e o endereço, telefone, CNPJ e site, acima da distância do rodapé.
@@ -71,6 +72,33 @@ public sealed class LayoutDespachoTestes
         Assert.True(l.Rodape[^1].TopoPt + l.Rodape[^1].AlturaPt <= l.AlturaPt - 30);
         Assert.True(l.Rodape[0].TopoPt > l.AlturaPt - l.MargemBaixoPt, "o rodapé fica na margem de baixo");
         Assert.True(linha.Y1Pt > l.AlturaPt - l.MargemBaixoPt);
+    }
+
+    [Fact]
+    public void os_cinco_modelos_giram_apenas_o_brasao_lateral_sem_achatar_nem_sobrepor_o_texto()
+    {
+        var kit = Ambiente.ExigirKit();
+        var registro = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit);
+        Assert.Empty(registro.Indisponiveis);
+        Assert.Equal(5, registro.Modelos.Count);
+        foreach (var modelo in registro.Modelos)
+        {
+            var pagina = LayoutDespacho.Ler(File.ReadAllBytes(modelo.Caminho));
+            var texto = pagina.Imagens.Single(i => i.LarguraPt < 100 && i.RotacaoGraus == 0);
+            var brasao = pagina.Imagens.Single(i => i.RotacaoGraus != 0);
+            Assert.Equal(270, brasao.RotacaoGraus);
+            Assert.Equal(texto.Bytes, brasao.Bytes);
+
+            // A área útil do PNG original de 1055 × 1491 tem a mesma proporção do quadro antes do giro.
+            var largura = 1055 * (1 - brasao.CorteEsquerdo - brasao.CorteDireito);
+            var altura = 1491 * (1 - brasao.CorteTopo - brasao.CorteBaixo);
+            Assert.Equal(largura / altura, brasao.LarguraPt / brasao.AlturaPt, 5);
+            var x = brasao.XPt + (brasao.LarguraPt - brasao.AlturaPt) / 2;
+            var y = brasao.YPt + (brasao.AlturaPt - brasao.LarguraPt) / 2;
+            Assert.InRange(x, pagina.LarguraPt - pagina.MargemDireitaPt, pagina.LarguraPt - brasao.AlturaPt);
+            Assert.Equal(texto.YPt + texto.AlturaPt, y, 3);
+            Assert.True(y + brasao.LarguraPt < pagina.AlturaPt - pagina.MargemBaixoPt);
+        }
     }
 
     [Fact]

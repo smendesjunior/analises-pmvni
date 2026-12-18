@@ -283,6 +283,41 @@ public class AutosaveTestes
     }
 
     [Fact]
+    public void refazer_recorte_apos_recuperar_confere_a_imagem_antes_de_mover_a_pilha()
+    {
+        using var pasta = Ambiente.PastaDeTeste("recorte-refazer");
+        var (s, c) = Sessao();
+        var original = c.Projeto.Clonar();
+        var origem = new ImagensDaSessao(pasta, Path.Combine(pasta, "edicao"), c.Assets);
+        var bytes = File.ReadAllBytes(Ambiente.Corpus("img/mapa.png"));
+        var chave = origem.Adicionar(bytes);
+        s.Aplicar(new IncluirFigura("recorte", chave, "ARQ", "Detalhe", "Prancha"));
+        s.Desfazer();
+
+        // A última versão do diário não cita o recorte. Só o Refazer volta a precisar dele.
+        var trabalho = Path.Combine(pasta, "reaberto");
+        var imagens = new ImagensDaSessao(pasta, trabalho, c.Assets);
+        var nova = new SessaoRevisao(original, c.Historico, Ambiente.Contexto());
+        nova.Reaplicar(HistoricoJsonl.Ler(HistoricoJsonl.Escrever(s.Pendentes)), imagens.Recuperar);
+        var antes = ProjetoJson.Escrever(nova.Projeto);
+        var registros = nova.HistoricoCompleto.Count;
+        var copia = Path.Combine(pasta, "recuperacao-imagens", Path.GetFileName(chave));
+        File.Delete(copia);
+        Assert.Throws<InvalidOperationException>(() => nova.Refazer());
+        Assert.True(nova.PodeRefazer);
+        Assert.Equal(antes, ProjetoJson.Escrever(nova.Projeto));
+        Assert.Equal(registros, nova.HistoricoCompleto.Count);
+
+        File.WriteAllBytes(copia, bytes);
+        Assert.NotNull(nova.Refazer());
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(trabalho, chave)));
+        var pacote = Path.Combine(pasta, "salvo.rpmvni");
+        var assets = new Dictionary<string, byte[]>(c.Assets) { [chave] = imagens.Novas[chave] };
+        Pacote.Gravar(pacote, c with { Projeto = nova.Projeto, Historico = nova.HistoricoCompleto, Assets = assets }, null);
+        Assert.Equal(bytes, Pacote.Ler(pacote).Conteudo.Assets[chave]);
+    }
+
+    [Fact]
     public void recuperacao_de_imagens_respeita_o_total_e_nao_publica_um_lote_parcial()
     {
         using var pasta = Ambiente.PastaDeTeste("recuperacao-lote");

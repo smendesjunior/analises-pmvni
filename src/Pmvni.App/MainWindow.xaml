@@ -275,12 +275,11 @@
                       local:Dicas.Descricao="Lista os últimos PDFs abertos para você escolher qual reabrir."/>
             </StackPanel>
           </Grid>
-          <Thumb x:Name="DivisorPdf" Width="{StaticResource PmvniEspacoModulo}" HorizontalAlignment="Right" VerticalAlignment="Stretch" Canvas.ZIndex="11" AutomationProperties.Name="Redimensionar assistente">
-            <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border Width="3" Height="46" CornerRadius="2" Background="{ThemeResource TextFillColorTertiaryBrush}"/></Grid></ControlTemplate></Thumb.Template>
-          </Thumb>
-          <Grid x:Name="LateralPdf" Width="390" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="10" Canvas.ZIndex="10" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Padding="14" RowSpacing="8" Style="{StaticResource PmvniPainelMapa}">
+          <Grid x:Name="LateralPdf" Width="390" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="6" Canvas.ZIndex="10" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Padding="16" RowSpacing="10" Style="{StaticResource PmvniPainelMapa}">
+            <local:AlcaDeLargura x:Name="DivisorPdf" Borda="Left" Minimo="300" Maximo="820"
+                               AutomationProperties.Name="Redimensionar assistente"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock x:Name="NomeModeloPdf" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteTitulo}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="NomeModeloPdf" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource PmvniTituloFlutuante}" VerticalAlignment="Center"/>
               <Button x:Name="FecharLateralPdf" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" VerticalAlignment="Top"
                       AutomationProperties.Name="Recolher assistente"
                       local:Dicas.Descricao="Recolhe o painel flutuante do assistente sobre o PDF.">
@@ -346,5 +345,20 @@
       <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>
       </Grid>
     </Grid>
+    <!-- Na abertura lenta, acompanha somente a inicialização do visualizador. Não bloqueia o trabalho. -->
+    <ContentControl x:Name="AberturaEditor" Grid.Row="2" Grid.Column="2" Canvas.ZIndex="120"
+                    Visibility="Collapsed" IsHitTestVisible="False" Style="{StaticResource PmvniJanelaProgresso}"
+                    MaxWidth="464" Padding="28,24">
+      <StackPanel Spacing="20">
+        <Image Source="{ThemeResource ImagemCabecalhoPmvni}" Height="62" Stretch="Uniform"
+               AutomationProperties.Name="Análise de Projetos da Prefeitura de Venda Nova do Imigrante"/>
+        <StackPanel Spacing="10">
+          <ProgressBar x:Name="BarraAbertura" IsIndeterminate="False" local:Trabalhando.Automatico="False"
+                       AutomationProperties.Name="Iniciando o Editor"/>
+          <TextBlock Text="Preparando a visualização dos documentos…" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                     Style="{StaticResource PmvniCorpoFlutuante}"/>
+        </StackPanel>
+      </StackPanel>
+    </ContentControl>
   </Grid>
 </Window>

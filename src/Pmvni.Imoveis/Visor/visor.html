@@ -9,12 +9,12 @@
 <style>
 :root{
   --fundo:#f3f3f3;--cartao:#fff;--texto:#1b1b1b;--texto2:#5f5f5f;--borda:#e0e0e0;--borda2:#c8c8c8;
-  --acento:#185fa5;--acento-fundo:#dce9f7;--mapa:#fbfaf6;
+  --acento:#1e7a46;--acento-fundo:#dcefe4;--mapa:#fbfaf6;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
   :root{--fundo:#202020;--cartao:#2c2c2c;--texto:#f2f2f2;--texto2:#c5c5c5;--borda:#3a3a3a;--borda2:#4a4a4a;
-  --acento:#85b7eb;--acento-fundo:#1f3a57;--mapa:#1c1c1a;color-scheme:dark}
+  --acento:#8ddeaf;--acento-fundo:#1f4d33;--mapa:#1c1c1a;color-scheme:dark}
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var(--texto);font:13px "Segoe UI Variable Text","Segoe UI",sans-serif}
@@ -25,26 +25,47 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 #mapa.em3d #ferramentas button:not(#modo3d,#abrirLugares),#mapa.em3d :is(#norte,#rodape,#medida,#atribuicao){display:none!important}
 #mapa.em3d #ferramentas{flex-direction:row}
 #mapa.em3d #ferramentas button{border-bottom:0}
-#painelLugares,#lugarAtual{z-index:3;left:var(--margem);bottom:46px;width:min(322px,calc(100% - var(--ficha-direita) - 2 * var(--margem) - var(--largura-ferramentas) - 8px));max-height:calc(100% - 112px);overflow:auto;padding:12px;overflow-wrap:anywhere}
-#mapa.visor-estreito.com-camadas-nativas :is(#painelLugares,#lugarAtual){max-height:calc(100% - 136px)}
-#mapa.em3d :is(#painelLugares,#lugarAtual){top:60px;bottom:auto;max-height:calc(100% - 218px)}
-#mapa.visor-estreito.em3d :is(#painelLugares,#lugarAtual){top:98px}
+#cartaoLugares{
+  z-index:3;left:calc(var(--margem) + var(--camadas-esquerda,0px));bottom:calc(36px + var(--margem));width:var(--largura-painel,322px);
+  max-width:calc(100% - var(--camadas-esquerda,0px) - var(--ficha-direita) - 2 * var(--margem) - var(--largura-ferramentas) - 8px);
+  max-height:calc(100% - 112px);border-radius:26px;box-shadow:0 2px 5px #0001,0 8px 22px -4px #0002;
+  display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);padding:16px 10px 16px 16px;accent-color:var(--acento)
+}
+#cartaoLugares:not(:has(section:not([hidden]))){display:none}
+#painelLugares,#lugarAtual{padding-right:6px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;overscroll-behavior:contain;line-height:1.45}
+#mapa:not(.em3d) #cartaoLugares{bottom:var(--rodape);max-height:calc(100% - 72px - var(--rodape))}
+#mapa.visor-estreito.com-camadas-nativas:not(.em3d) #cartaoLugares{max-height:calc(100% - 96px - var(--rodape))}
+#mapa.em3d #cartaoLugares{top:calc(var(--margem) + 50px);bottom:auto;max-height:calc(55% - 52px)}
+#mapa.visor-estreito.em3d #cartaoLugares{top:calc(var(--margem) + 88px);max-height:calc(55% - 90px)}
+.alcaPainel{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
+.alcaPainel::before{content:"";justify-self:end;margin-right:2px;width:3px;height:min(46px,100%);border-radius:3px;background:CanvasText;opacity:.6}
+.alcaPainel:is(:hover,:focus-visible,:active)::before{background:var(--acento);opacity:1}
 #mapa :is(#painelLugares,#lugarAtual) button{border:0;color:var(--texto);background:transparent;font:inherit;cursor:pointer;text-align:left;border-radius:4px}
 #mapa :is(#painelLugares,#lugarAtual) button:hover{background:var(--acento-fundo)}
-#mapa :is(#painelLugares,#lugarAtual) .fecharLugar{float:right;font-size:20px;line-height:20px}
-#mapa #lugarAtual .acaoLugar{color:var(--acento);font-weight:600;padding:6px 8px;background:var(--acento-fundo);margin:7px 5px 0 0}
-#lugarAtual summary{cursor:pointer;color:var(--acento);padding-top:6px}
-#lugarAtual p{margin:6px 0;font-size:12px}
-#lugarAtual strong,#painelLugares strong{font-size:15px}
-#buscarLugar,#categoriaLugar{font:inherit;color:var(--texto);background:var(--fundo);border:1px solid var(--borda2);border-radius:4px;padding:6px;width:100%;margin-top:8px}
-#painelLugares label{display:block;margin:8px 0}
-#listaLugares{max-height:min(32vh,280px);overflow:auto;margin-top:6px;border-top:1px solid var(--borda)}
-#listaLugares button{width:100%;display:flex;align-items:center;gap:9px;padding:7px 4px}
-#listaLugares button span{min-width:24px;text-align:center;color:white;line-height:24px;border-radius:50%;font-family:"Segoe UI Symbol"}
-#listaLugares small,.subLugar,#totalLugares{display:block;color:var(--texto2);margin-top:3px;font-size:12px}
-#creditoLugares{right:calc(10px + var(--ficha-direita));bottom:38px;font-size:10px;padding:2px 5px;color:var(--texto2)}
+#cartaoLugares header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+#cartaoLugares h2{margin:0;font-size:17px;font-weight:600;line-height:22px}
+#mapa #cartaoLugares .fecharLugar{font-size:21px;line-height:26px;width:28px;min-height:28px;text-align:center;padding:0}
+#mapa #lugarAtual .acaoLugar{font-weight:600;padding:5px 10px;border:1px solid var(--borda2);min-height:32px;max-width:100%;text-align:center}
+#lugarAtual>.acaoLugar{margin-top:12px}
+#mapa #lugarAtual>.acaoLugar:first-of-type{color:light-dark(white,#102818);background:var(--acento);border-color:transparent;margin-right:8px}
+#mapa #lugarAtual>.acaoLugar:first-of-type:hover{background:light-dark(#166539,#ace6c4)}
+#lugarAtual details{border-top:1px solid var(--borda);margin-top:12px;padding-top:8px}
+#lugarAtual summary{cursor:pointer;color:var(--acento);font-weight:600;padding:4px 0}
+#lugarAtual p{margin:5px 0 0;color:var(--texto2)}
+#lugarAtual details button{margin:6px 6px 0 0}
+#buscarLugar,#categoriaLugar{display:block;font:inherit;color:var(--texto);background:var(--cartao);border:1px solid var(--borda2);border-bottom-color:var(--texto2);border-radius:5px;padding:5px 9px;width:100%;min-height:32px;margin-top:8px}
+#painelLugares label{display:flex;align-items:center;gap:8px;margin:10px 0 12px;cursor:pointer}
+#mostrarLugares{margin:0;width:16px;height:16px;flex:none}
+#listaLugares{margin-top:7px;border-top:1px solid var(--borda)}
+#listaLugares button{width:100%;display:flex;align-items:center;gap:10px;padding:8px 4px}
+#listaLugares button div{font-weight:600;min-width:0}
+#listaLugares button span{min-width:26px;text-align:center;color:white;line-height:26px;border-radius:50%;font-family:"Segoe UI Symbol"}
+#listaLugares small,.subLugar,#totalLugares{display:block;color:var(--texto2);margin-top:2px;font-size:12px;font-weight:400}
+#totalLugares{font-weight:600}
+@media(min-height:640px){#mapa:not(.em3d) #listaLugares{max-height:min(44vh,320px);overflow:auto;scrollbar-width:thin}}
+#creditoLugares{right:calc(var(--margem) + var(--ficha-direita));bottom:38px;font-size:10px;padding:2px 5px;color:var(--texto2)}
 #mapa.sobre-foto #creditoLugares{bottom:62px}
-#mapa.em3d #creditoLugares{bottom:8px}
+#mapa.em3d #creditoLugares{bottom:var(--margem)}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
@@ -53,8 +74,8 @@ canvas.medindo{cursor:crosshair}
 #busca input{display:block;width:100%;height:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:6px}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
 #busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2;pointer-events:none}
-#sugestoes{top:calc(100% + 9px);left:-1px;right:-1px;max-height:min(280px,calc(100vh - 64px));overflow:auto;display:none;overflow-wrap:anywhere}
-#sugestoes button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--texto);font:inherit;padding:6px 10px;cursor:pointer}
+#sugestoes{top:calc(100% + 9px);left:-1px;right:-1px;max-height:min(280px,calc(100vh - 64px));overflow:auto;display:none;overflow-wrap:anywhere;border-radius:10px;padding:6px;scrollbar-width:thin}
+#sugestoes button{display:block;width:100%;text-align:left;border:0;border-radius:5px;background:transparent;color:var(--texto);font:inherit;padding:8px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
 #ferramentas{top:var(--topo-ferramentas);display:flex;flex-direction:column;max-height:calc(100% - var(--topo-ferramentas) - var(--rodape));overflow:auto;scrollbar-width:thin}
 /* A faixa de ferramentas fica dentro do mapa, ao lado da ficha nativa do lote. */
@@ -62,9 +83,10 @@ canvas.medindo{cursor:crosshair}
 @supports (backdrop-filter:blur(18px)){
   @media (forced-colors:none) and (prefers-reduced-transparency:no-preference){
     #ferramentas.flutua{background:color-mix(in srgb,var(--cartao) 80%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
+    #cartaoLugares{background:color-mix(in srgb,var(--cartao) 95%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
   }
 }
-@media (forced-colors:active){#ferramentas.flutua{border-color:ButtonText;box-shadow:none}}
+@media (forced-colors:active){#ferramentas.flutua,#cartaoLugares{border-color:ButtonText;box-shadow:none}#cartaoLugares{--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
 #ferramentas button:focus-visible{outline:2px solid var(--acento);outline-offset:-4px;border-radius:12px}
 #ferramentas button{width:36px;height:36px;flex:none;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);font:600 13px "Segoe UI",sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
 #ferramentas button[hidden]{display:none}
@@ -73,17 +95,17 @@ canvas.medindo{cursor:crosshair}
 #ferramentas button:enabled:hover{background:var(--borda)}
 #ferramentas button.ligado{background:var(--acento-fundo);color:var(--acento)}
 #ferramentas svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#rodape{left:10px;bottom:10px;padding:4px 10px;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--texto2);max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden}
+#rodape{left:var(--margem);bottom:var(--margem);padding:4px 10px;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--texto2);white-space:nowrap;overflow:hidden}
 #escala{display:flex;align-items:center;gap:6px}
 #barra{height:6px;border:1.5px solid var(--texto);border-top:0}
-#atribuicao{right:10px;bottom:10px;padding:2px 8px;font-size:10.5px;color:var(--texto2);display:none}
+#atribuicao{bottom:var(--margem);padding:2px 8px;font-size:10.5px;color:var(--texto2);display:none}
 #norte{position:absolute;left:14px;top:58px;width:22px;text-align:center;font-size:11px;font-weight:600;color:#2C2C30;pointer-events:none;filter:drop-shadow(0 0 2px white)}
 #medida{position:absolute;padding:3px 8px;font-size:12px;font-weight:600;pointer-events:none;display:none;background:var(--cartao);border:1px solid var(--acento);border-radius:4px;color:var(--acento)}
 #aviso{position:absolute;inset:0;display:grid;place-items:center;color:var(--texto2);font-size:14px;text-align:center;padding:24px;background:var(--mapa)}
 /* O WebView começa dentro da borda nativa. A busca, os botões e a ficha compartilham
-   margem de 10 DIP, altura da linha de 32 e intervalo de 8 em coordenadas da superfície. */
+   a margem do host, altura da linha de 32 e intervalo de 8 em coordenadas da superfície. */
 #mapa{
-  --margem:10px;--altura-controle:32px;--linha:calc(var(--altura-controle) + 8px);
+  --margem:6px;--altura-controle:32px;--linha:calc(var(--altura-controle) + 8px);
   --recuo-busca:var(--margem);--ficha-direita:0px;
   --topo-ferramentas:var(--margem);--largura-ferramentas:38px;--rodape:46px;
 }
@@ -91,7 +113,7 @@ canvas.medindo{cursor:crosshair}
 #mapa.em3d{--largura-ferramentas:74px}
 #busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - var(--margem) - var(--largura-ferramentas) - 8px))}
 #ferramentas,#atribuicao{right:calc(var(--margem) + var(--ficha-direita))}
-#rodape{max-width:calc(100% - var(--ficha-direita) - 20px)}
+#rodape{max-width:calc(100% - var(--ficha-direita) - 2 * var(--margem))}
 #mapa.visor-estreito{--recuo-busca:var(--margem);--topo-ferramentas:calc(var(--margem) + var(--linha))}
 #mapa.visor-estreito #busca{width:min(340px,calc(100% - var(--ficha-direita) - 2 * var(--margem)))}
 #mapa.visor-estreito.com-camadas-nativas #sugestoes{
@@ -141,16 +163,19 @@ canvas.medindo{cursor:crosshair}
       <button id="medir" aria-pressed="false" title="Medir distância. Clique nos pontos, use duplo clique para concluir ou Esc para limpar." aria-label="Medir distância"><svg viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9z"/><path d="M5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></svg></button>
     </div>
     <div id="medida"></div>
-    <section class="flutua" id="painelLugares" hidden aria-label="Lugares de Venda Nova">
-      <button class="fecharLugar" id="fecharLugares" aria-label="Fechar lugares">×</button>
-      <strong>Lugares de Venda Nova</strong>
+    <div class="flutua" id="cartaoLugares">
+    <section id="painelLugares" hidden aria-label="Lugares de Venda Nova">
+      <header><h2>Lugares de Venda Nova</h2><button class="fecharLugar" id="fecharLugares" aria-label="Fechar lugares">×</button></header>
       <input type="search" id="buscarLugar" placeholder="Nome, bairro ou endereço" aria-label="Pesquisar lugar" autocomplete="off">
       <select id="categoriaLugar" aria-label="Categoria do lugar"><option value="">Todas as categorias</option></select>
       <label><input id="mostrarLugares" type="checkbox" checked> Mostrar lugares no mapa</label>
       <div id="totalLugares" aria-live="polite"></div>
       <div id="listaLugares"></div>
     </section>
-    <section class="flutua" id="lugarAtual" aria-live="polite" hidden></section>
+    <section id="lugarAtual" aria-live="polite" hidden></section>
+    <div role="separator" class="alcaPainel" tabindex="0" aria-orientation="vertical" aria-label="Largura do painel de lugares"
+         aria-controls="cartaoLugares" title="Arraste ou use as setas. Clique duas vezes para restaurar."></div>
+    </div>
     <div class="flutua" id="creditoLugares" hidden title="openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</div>
     <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span class="sistema">SIRGAS 2000 / UTM 24S</span><span id="cursor" title="SIRGAS 2000 / UTM 24S"></span></div>
     <div id="atribuicao" class="flutua">Imagem: Google</div>
@@ -171,6 +196,12 @@ const enviar = m => {
 const $ = id => document.getElementById(id);
 const tela = $("tela"), ctx = tela.getContext("2d");
 let lugares=null;
+window.LugaresVNI?.habilitarLargura($("cartaoLugares"),()=>{
+  if(!lugares)return;
+  garantirEspacoLugares();
+  disporControles3d();
+  desenhar();$("cena3d")?.contentWindow?.atualizarLugares?.();
+});
 function centralizarLugar(p){
   if(!p.utm)return;
   const [x,y]=utmParaMundo(...p.utm),raio=p.id==="cnefe-39933304"?1150:p.modelos.length>4?910:640;
@@ -372,6 +403,7 @@ function redimensionar(){
   const r = tela.getBoundingClientRect();
   W = r.width; H = r.height; dpr = window.devicePixelRatio || 1;
   posicionarFerramentas();
+  garantirEspacoLugares();
   // A vista inicial (o município inteiro) só com a tela já medida: antes disso a escala sairia de uma largura zero.
   if (dados && W > 50 && H > 50){
     if (!enquadrado){ enquadrado = true; enquadrar(dados.extensao.length === 4 ? dados.extensao : null); }
@@ -606,7 +638,7 @@ function mudarCamada(id, visivel){
     const c = porId[id]; c.visivel = visivel;
     if (!visivel && botoesTerritoriais[id]){
       if (id === "zoneamento") largarZonaDaFicha(true);
-      destaque = null;
+      if (destaque !== zonaNaFicha) destaque = null;
       c.colorida = false;
       const botao = $(botoesTerritoriais[id]);
       botao.classList.remove("ligado"); botao.setAttribute("aria-pressed","false");
@@ -910,8 +942,16 @@ function quadro(){
       for (const f of visiveis(c)) if (f.g[0].length === 2) marcarPontoPmu(ctx,f,px,c.est.traco);
     }
   }
-  // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
   const lotes = porId.lotes, sel = ESTILO.selecao;
+  // O véu acompanha a feição da tag, inclusive suas partes e vazios. Os contornos e rótulos são desenhados por cima.
+  if (zonaNaFicha && destaque === zonaNaFicha){
+    ctx.save();
+    ctx.globalAlpha = sel.opacPreenche;
+    ctx.fillStyle = sel.preenche;
+    ctx.fill(zonaNaFicha.p, "evenodd");
+    ctx.restore();
+  }
+  // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
   if (loteamentoSelecionado || (lotes && selecao.length)){
     const fs = loteamentoSelecionado ? [loteamentoSelecionado] : selecao.map(i => lotes.f[i]).filter(Boolean);
     ctx.lineCap = "round"; ctx.setLineDash([]);
@@ -1584,6 +1624,7 @@ function pontosDaCena(parte,ox,oy){
   return pontos;
 }
 window.visorTerreno = {
+  disporControles3d,
   lugares:()=>lugares,
   mobiliario(ox,oy){
     const pontos=[];
@@ -1663,6 +1704,11 @@ function disporControles3d(){
   const raiz=$("cena3d")?.contentDocument?.documentElement;
   if(!raiz)return;
   raiz.style.setProperty("--ficha-direita",$("mapa").style.getPropertyValue("--ficha-direita"));
+  raiz.style.setProperty("--margem",$("mapa").style.getPropertyValue("--margem"));
+  raiz.style.setProperty("--fim-lugares",Math.ceil($("cartaoLugares").getBoundingClientRect().bottom+8)+"px");
+  const credito=$("creditoLugares").getBoundingClientRect(), painel=raiz.querySelector("aside")?.getBoundingClientRect();
+  const reserva=credito.width && painel && credito.left < painel.right+8 ? credito.height+8 : 0;
+  raiz.style.setProperty("--reserva-credito",reserva+"px");
   raiz.classList.toggle("visor-estreito",$("mapa").classList.contains("visor-estreito"));
 }
 for (const [id, botaoId] of Object.entries(botoesTerritoriais)){
@@ -1847,6 +1893,17 @@ campo.addEventListener("blur", () => setTimeout(() => {
   if (!$("busca").contains(document.activeElement)) ocultarSugestoes();
 }, 150));
 campo.addEventListener("focus", () => { enviar({tipo:"focarBusca"}); if (campo.value.trim()) mostrarSugestoes(); });
+// Camadas pode abrir depois da busca ou da identificação. Peça a liberação uma única
+// vez enquanto o WinUI ainda não confirmou a nova disposição, sem trocar a seleção.
+let aguardandoEspacoLugares=false;
+function garantirEspacoLugares(){
+  const largura=$("cartaoLugares").offsetWidth;
+  const falta=largura>0 && largura<216 && parseFloat($("mapa").style.getPropertyValue("--camadas-esquerda"))>0;
+  const pedir=falta && !aguardandoEspacoLugares;
+  aguardandoEspacoLugares=falta;
+  if(pedir)enviar({tipo:"focarBusca"});
+}
+$("buscarLugar").addEventListener("focus",garantirEspacoLugares);
 
 // ---------- mensagens do app ----------
 if (web) web.addEventListener("message", e => {
@@ -1878,16 +1935,19 @@ if (web) web.addEventListener("message", e => {
     $("mapa").classList.toggle("visor-estreito",!!m.estreita);
     const direita = Math.max(0,m.direita||0);
     // Um segundo clique no mesmo ponto deve continuar no terreno original.
-    // Só deslocar a vista se a pesquisa pediu enquadramento ou a ficha cobrir o clique.
-    const coberto = direita>larguraFicha && cursorMundo && telaX(cursorMundo[0]) >= W-direita;
+    // Só a abertura pode ocultar o clique. Ao alargar a ficha o cursor aponta para a alça.
+    const coberto = larguraFicha === 0 && direita > 0 && cursorMundo && telaX(cursorMundo[0]) >= W-direita;
     larguraFicha = direita;
     if (direita && (enquadrarComFicha || coberto) && !$("cena3d")) irAoLote();
     enquadrarComFicha = false;
     recuoNativo = Number.isFinite(m.recuo) ? Math.max(10,m.recuo) : 222;
-    $("mapa").style.setProperty("--margem",m.borda === 1 ? "9px" : "10px");
+    const margem=Number.isFinite(m.margem) ? m.margem : 10; // Compatibilidade com o host anterior.
+    $("mapa").style.setProperty("--margem",Math.max(0,margem-(m.borda === 1 ? 1 : 0))+"px");
     $("mapa").style.setProperty("--barra-nativa",recuoNativo+"px");
     posicionarFerramentas();
     $("mapa").style.setProperty("--ficha-direita",larguraFicha+"px");
+    $("mapa").style.setProperty("--camadas-esquerda",Math.max(0,m.esquerda||0)+"px");
+    garantirEspacoLugares();
     disporControles3d();
     desenhar();
   }
@@ -1920,6 +1980,9 @@ fetch("camadas.json").then(r => { if (!r.ok) throw new Error(r.status + ""); ret
   enviar({ tipo:"erroCarga", mensagem:String(err && err.message || err) });
 });
 new ResizeObserver(redimensionar).observe($("mapa"));
+const observadorControles3d=new ResizeObserver(disporControles3d);
+observadorControles3d.observe($("mapa"));
+observadorControles3d.observe($("creditoLugares"));
 })();
 </script>
 </body>

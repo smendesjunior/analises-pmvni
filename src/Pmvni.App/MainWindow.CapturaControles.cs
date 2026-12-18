@@ -435,6 +435,7 @@ public sealed partial class MainWindow
             try
             {
                 janelaFigura!.ConferirFerramentasParaCaptura();
+                await janelaFigura.ConferirMiniaturasAsync();
                 var abas = NosDe(janelaFigura.Content).OfType<SelectorBar>().Single(b => b.Items.Any(i => i.Text == "Marcações"));
                 abas.SelectedItem = abas.Items.Single(i => i.Text == "Exibir");
                 await CapturarJanela(janelaFigura, "figura-exibir");
@@ -449,6 +450,7 @@ public sealed partial class MainWindow
                 var titulo = ((StackPanel)dados.Content).Children.OfType<TextBox>().Single(c => Equals(c.Header, "Título da figura"));
                 await Esperar(() => titulo.IsLoaded && titulo.ActualWidth > 0, "Abrir os dados da figura");
                 var concluir = NosDe(painel).OfType<Button>().Single(b => Equals(b.Content, "Concluir"));
+                await janelaFigura.ConferirRetomadaDoTituloAsync();
                 Conferir(titulo.Focus(FocusState.Programmatic), "Focar o título da figura");
                 const string novoTitulo = "Entrada do pavimento térreo";
                 titulo.Text = novoTitulo;
@@ -473,6 +475,12 @@ public sealed partial class MainWindow
             }
             janelaPrancha!.ConferirFerramentasParaCaptura();
             await CapturarJanela(janelaPrancha, "prancha");
+            if (janelaPrancha.PranchaParaCaptura)
+            {
+                janelaPrancha.EnquadrarParaCaptura();
+                await Task.Delay(450);
+                await CapturaXaml.CapturarXamlAsync((FrameworkElement)janelaPrancha.Content, Path.Combine(pasta, "prancha-inteira.png"));
+            }
         }
         finally { janelaPrancha?.Close(); }
         await SelecionarAsync(item);

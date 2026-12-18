@@ -1,0 +1,165 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {join} = require('node:path');
+let chromium;
+try { ({chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright')); } catch {}
+const base = join(__dirname, '../../src/Pmvni.Imoveis/Visor');
+
+// O Editor envia dimensões em DIPs, incluindo a moldura de um pixel do WebView.
+// Só há formas sintéticas nestes testes. Nenhum serviço de mapas é consultado.
+const pontos = ['Praça das Flores','Parque do Lago','Praça das Acácias','Jardim Municipal','Parque das Águas'].map((nome,i)=>({
+    id:'exemplo-'+i,nome,categoria:'praca',bairro:'Exemplo',prioridade:1,aliases:[],modelos:[],
+    situacao:'Demonstração',utm:[270040+24*i,7750030+8*i],confianca:{},levantamento:'dados de teste'
+}));
+const caixa=(x,y,w,h)=>[x,y,x+w,y,x+w,y+h,x,y+h,x,y];
+const camadas={origem:[270000,7750000],extensao:[0,0,1600,900],bairros:[],camadas:[
+    {id:'limite',nome:'Limite',tipo:'poligono',visivel:true,f:[{g:[caixa(0,0,1600,900)]}]},
+    {id:'lotes',nome:'Lotes',tipo:'poligono',visivel:true,f:Array.from({length:40},(_,i)=>({
+        g:[caixa(i%8*200,Math.floor(i/8)*180,180,160)]
+    }))},
+    {id:'hidro',nome:'Rio',tipo:'linha',visivel:true,f:[{g:[[0,40,530,130,840,335,1060,380,1600,760]],w:10}]}
+]};
+
+async function arrastar(pagina,alca,delta){
+    const {x,y,width,height}=await alca.boundingBox();
+    assert.equal(width,10);
+    assert.ok(await alca.evaluate(e=>{
+        const a=e.getBoundingClientRect(), p=e.parentElement.getBoundingClientRect();
+        const conteudo=e.parentElement.querySelector('#conteudoCena,section:not([hidden])');
+        const s=getComputedStyle(e,'::before');
+        return p.right-a.right===1 && conteudo.getBoundingClientRect().right<=a.left
+            && s.justifySelf==='end' && s.marginRight==='2px' && s.width==='3px';
+    }));
+    await pagina.mouse.move(x+width/2,y+height/2);
+    await pagina.mouse.down();
+    await pagina.mouse.move(x+width/2+delta,y+height/2,{steps:5});
+    await pagina.mouse.up();
+}
+
+// O texto preserva 16 px de distância da moldura, inclusive na última linha rolável.
+async function conferirMargens(conteudo){
+    const medidas=await conteudo.evaluate(e=>{
+        const p=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();
+        const antes=e.scrollTop;
+        e.scrollTop=e.scrollHeight;
+        const sobra=e.scrollHeight-e.scrollTop-e.clientHeight;
+        e.scrollTop=antes;
+        return [r.top-p.top,r.left-p.left,p.bottom-r.bottom,p.right-r.right+parseFloat(getComputedStyle(e).paddingRight),
+            e.scrollWidth-e.clientWidth,Math.round(sobra)];
+    });
+    for(const folga of medidas.slice(0,4))assert.ok(folga>=16,'Margens do painel '+medidas);
+    assert.deepEqual(medidas.slice(4),[0,0]);
+}
+
+test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha nativa',
+    {skip: !chromium && 'Requer Playwright e Edge'}, async t => {
+    const navegador=await chromium.launch({channel:'msedge',headless:true});
+    t.after(()=>navegador.close());
+    const pagina=await navegador.newPage({viewport:{width:960,height:620}});
+    const erros=[];
+    pagina.on('pageerror',e=>erros.push(e.message));
+    await pagina.route('**/*',rota=>{
+        const url=new URL(rota.request().url()),nome=url.pathname.slice(1);
+        if(url.host!=='visor.test')return rota.abort();
+        if(nome==='camadas.json')return rota.fulfill({json:camadas});
+        if(nome==='lugares.json')return rota.fulfill({json:{crs:31984,origem:[0,0],pontos}});
+        if(nome==='trevos.json'||nome==='alturas.json')return rota.fulfill({json:[]});
+        if(nome==='municipio3d.json')return rota.fulfill({json:{
+            ox:270000,oy:7750090,nx:16,ny:16,dx:10,dy:10,buildings:[],roads:[],terrain:Buffer.alloc(512).toString('base64')
+        }});
+        if(/^[\w.-]+\.(?:html|js)$/.test(nome))return rota.fulfill({path:join(base,nome)});
+        return rota.abort();
+    });
+    await pagina.addInitScript(()=>{
+        window.chrome??={};
+        window.pedidosEspaco=0;
+        window.chrome.webview={
+            addEventListener(_,f){window.receber=data=>f({data});},
+            postMessage(m){if(m.tipo==='focarBusca')window.pedidosEspaco++;}
+        };
+    });
+    await pagina.goto('https://visor.test/visor.html');
+    const reservar=(direita,esquerda=0)=>pagina.evaluate(([direita,esquerda])=>receber({tipo:'paineis',margem:6,borda:1,direita,esquerda}),[direita,esquerda]);
+    const painel=pagina.locator('#cartaoLugares'),alca=painel.getByRole('separator');
+    const largura=async el=>(await el.boundingBox()).width;
+    await reservar(306,270);
+    await pagina.locator('#abrirLugares').click();
+    assert.equal((await painel.boundingBox()).x,275);
+    await conferirMargens(pagina.locator('#painelLugares'));
+    const pedidos=()=>pagina.evaluate(()=>window.pedidosEspaco);
+    assert.equal(await pedidos(),0);
+    // O painel de 264 e a ficha de 300 cabiam antes de estreitar a janela.
+    await pagina.locator('#buscarLugar').fill('Parque');
+    await pagina.setViewportSize({width:638,height:500});
+    await pagina.waitForFunction(()=>window.pedidosEspaco===1,null,{timeout:3000});
+    await reservar(306,270);
+    await reservar(306,270);
+    assert.equal(await pedidos(),1);
+    await reservar(306);
+    assert.ok(await largura(painel)>=216);
+    assert.equal(await pagina.locator('#buscarLugar').inputValue(),'Parque');
+    await pagina.locator('#buscarLugar').fill('');
+    await pagina.locator('#fecharLugares').click();
+    await reservar(306,270);
+    assert.equal(await pedidos(),1,'Lugares fechado não recolhe Camadas');
+    await pagina.setViewportSize({width:960,height:620});
+    await reservar(306,400);
+    await pagina.locator('#abrirLugares').click();
+    assert.equal(await pedidos(),2);
+    await reservar(0);
+    assert.equal((await painel.boundingBox()).x,5);
+    assert.equal((await pagina.locator('#busca').boundingBox()).y,5);
+    await arrastar(pagina,alca,80);
+    assert.equal(await largura(painel),402);
+    await alca.press('ArrowLeft');
+    assert.equal(await largura(painel),386);
+    await pagina.locator('#listaLugares button').first().click();
+    assert.ok(await pagina.locator('#lugarAtual').isVisible());
+    assert.equal(await largura(painel),386);
+    await reservar(306);
+    // Camadas abre por último enquanto a identificação do lugar está visível.
+    const nome=await pagina.locator('#lugarAtual h2').innerText();
+    await pagina.setViewportSize({width:638,height:500});
+    await reservar(306,270);
+    await reservar(306,270);
+    assert.equal(await pedidos(),3);
+    await reservar(306);
+    assert.equal(await pagina.locator('#lugarAtual h2').innerText(),nome);
+    assert.ok(await largura(painel)>=216);
+    await pagina.locator('#lugarAtual .fecharLugar').click({trial:true});
+    await pagina.setViewportSize({width:580,height:370});
+    await conferirMargens(pagina.locator('#lugarAtual'));
+    const ferramentas=await pagina.locator('#ferramentas').boundingBox();
+    assert.ok(5+await largura(painel)+8<=ferramentas.x);
+    assert.equal(ferramentas.x+ferramentas.width,580-306-5);
+    await pagina.setViewportSize({width:960,height:620});
+    await reservar(0);
+    assert.equal(await largura(painel),386);
+    await pagina.emulateMedia({forcedColors:'active'});
+    assert.equal(await alca.evaluate(e=>getComputedStyle(e,'::before').width),'3px');
+    await alca.dblclick();
+    assert.equal(await largura(painel),322);
+    await pagina.emulateMedia({forcedColors:'none'});
+    await pagina.locator('#modo3d').click();
+    const cena=pagina.frameLocator('#cena3d'),legenda=cena.locator('aside');
+    await cena.getByText('Camadas 3D',{exact:true}).click();
+    await arrastar(pagina,legenda.getByRole('separator'),-50);
+    assert.equal(await largura(legenda),272);
+    const foto=await painel.boundingBox();
+    assert.ok(foto.y+foto.height<=(await legenda.boundingBox()).y);
+    await pagina.locator('#modo3d').click();
+    await pagina.locator('#modo3d').click();
+    await legenda.waitFor();
+    assert.equal(await largura(legenda),272);
+    await legenda.getByRole('separator').press('Home');
+    assert.equal(await largura(legenda),322);
+    await pagina.emulateMedia({colorScheme:'dark'});
+    await pagina.setViewportSize({width:406,height:476});
+    await arrastar(pagina,legenda.getByRole('separator'),-100);
+    await cena.locator('#ajuda summary').click();
+    await conferirMargens(cena.locator('#conteudoCena'));
+    const canto=await legenda.boundingBox(),credito=await pagina.locator('#creditoLugares').boundingBox();
+    assert.ok(canto.y+canto.height<=credito.y,'A legenda 3D não deve encobrir a atribuição do mapa.');
+    await pagina.locator('#modo3d').click();
+    assert.deepEqual(erros,[]);
+});

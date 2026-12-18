@@ -136,13 +136,18 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         var numero = new TextBox { Header = "Número do processo", PlaceholderText = "Ex.: 123" };
         var ano = new TextBox { Header = "Ano do protocolo", Text = anoAtual.ToString(CultureInfo.InvariantCulture), MaxLength = 4, InputScope = Numerico() };
         var requerente = new TextBox { Header = "Requerente", PlaceholderText = "Nome do requerente", Text = sugestao ?? "" };
-        var painel = new StackPanel { Spacing = 10, MinWidth = 360 };
-        painel.Children.Add(numero);
-        painel.Children.Add(ano);
+        var painel = new StackPanel { Spacing = 14, MaxWidth = 420 };
+        var protocolo = new Grid { ColumnSpacing = 12 };
+        protocolo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        protocolo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        Grid.SetColumn(ano, 1);
+        protocolo.Children.Add(numero);
+        protocolo.Children.Add(ano);
+        painel.Children.Add(protocolo);
         painel.Children.Add(requerente);
         painel.Children.Add(new TextBlock
         {
-            Text = "A pasta é criada na pasta de processos, no ano do protocolo, com DOCUMENTOS e PROJETO\\INICIAL. Se o processo já existe, a pasta dele é usada.",
+            Text = "Se o processo já existir, o Editor usará a pasta atual. Caso contrário, criará as subpastas DOCUMENTOS e PROJETO\\INICIAL.",
             TextWrapping = TextWrapping.Wrap,
             Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
         });
@@ -157,7 +162,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
             IsPrimaryButtonEnabled = false,
         };
         // "Criar" desabilitado diz por quê (auditoria de textos).
-        var motivo = new TextBlock { Text = "Preencha o número, o ano (4 dígitos) e o requerente para criar.", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
+        var motivo = new TextBlock { Text = "Informe o número, o ano com quatro dígitos e o requerente.", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
         painel.Children.Add(motivo);
         void Conferir()
         {
@@ -167,7 +172,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         numero.TextChanged += (_, _) => Conferir();
         ano.TextChanged += (_, _) => Conferir();
         requerente.TextChanged += (_, _) => Conferir();
-        if (await Mostrar(d) != ContentDialogResult.Primary) return null;
+        if (await Mostrar(d, glifo: Glifos.Pasta) != ContentDialogResult.Primary) return null;
         return FluxoNovoRelatorio.LerNovoProcesso(numero.Text, ano.Text, requerente.Text, anoAtual);
     }
 
@@ -202,27 +207,28 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     /// (consentimento, exportar, emitir): Enter aciona o botão principal.</summary>
     public async Task<string?> PedirTextoAsync(string titulo, string rotulo, string sugestao, string botao = "Criar")
     {
-        var caixa = new TextBox { Header = rotulo, Text = sugestao, MinWidth = 360 };
+        var caixa = new TextBox { Header = rotulo, Text = sugestao, MinWidth = Math.Clamp(raiz()?.Size.Width - 104 ?? 0, 0, 360) };
         var d = new ContentDialog
         {
             XamlRoot = raiz(), Title = titulo, Content = caixa, PrimaryButtonText = botao, CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
         };
         caixa.Loaded += (_, _) => caixa.SelectAll();
-        return await Mostrar(d) == ContentDialogResult.Primary ? caixa.Text : null;
+        return await Mostrar(d, glifo: Glifos.Editar) == ContentDialogResult.Primary ? caixa.Text : null;
     }
 
     /// <summary>A caixa de senha do certificado (2026-11-16): <see cref="PasswordBox"/> (nunca mostra o que foi digitado, sem botão de
     /// revelar) e a caixa "Lembrar neste computador". "Assinar" só com alguma senha digitada.</summary>
     public async Task<RespostaSenha?> PedirSenhaAsync(string titulo, string texto, bool lembrar)
     {
-        var senha = new PasswordBox { Header = "Senha", PasswordRevealMode = PasswordRevealMode.Hidden, MinWidth = 360 };
+        var senha = new PasswordBox { Header = "Senha", PasswordRevealMode = PasswordRevealMode.Hidden, HorizontalAlignment = HorizontalAlignment.Stretch };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(senha, "Senha do certificado");
-        var caixa = new CheckBox { Content = "Lembrar neste computador (guardada cifrada, só para este usuário do Windows)", IsChecked = lembrar };
+        var caixa = new CheckBox { Content = "Lembrar neste computador", IsChecked = lembrar };
         var painel = new StackPanel { Spacing = 12 };
-        painel.Children.Add(new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
+        painel.Children.Add(VisualDialogos.Texto(texto, "PmvniAjusteTitulo"));
         painel.Children.Add(senha);
         painel.Children.Add(caixa);
+        painel.Children.Add(VisualDialogos.Texto("A senha fica criptografada e disponível apenas para este usuário do Windows.", "PmvniSecondaryTextStyle"));
         var d = new ContentDialog
         {
             XamlRoot = raiz(), Title = titulo, Content = painel, PrimaryButtonText = "Assinar", CloseButtonText = "Cancelar",
@@ -230,7 +236,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         };
         senha.PasswordChanged += (_, _) => d.IsPrimaryButtonEnabled = senha.Password.Length > 0;
         senha.Loaded += (_, _) => senha.Focus(FocusState.Programmatic);
-        var ok = await Mostrar(d) == ContentDialogResult.Primary && senha.Password.Length > 0;
+        var ok = await Mostrar(d, glifo: Glifos.Certificado) == ContentDialogResult.Primary && senha.Password.Length > 0;
         var resposta = ok ? new RespostaSenha(senha.Password, caixa.IsChecked == true) : null;
         senha.Password = ""; // a caixa não fica com a senha depois de fechada
         return resposta;
@@ -241,9 +247,9 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     public async Task<int?> EscolherNaListaAsync(string titulo, string texto, IReadOnlyList<string> itens, int selecionado, string botao, string secundario = "")
     {
         var lista = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 320 };
-        foreach (var i in itens) lista.Items.Add(new TextBlock { Text = i, TextWrapping = TextWrapping.Wrap });
-        var painel = new StackPanel { Spacing = 12, MinWidth = 420 };
-        painel.Children.Add(new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap });
+        foreach (var i in itens) lista.Items.Add(VisualDialogos.Texto(i, "BodyTextBlockStyle"));
+        var painel = new StackPanel { Spacing = 12, MinWidth = Math.Clamp(raiz()?.Size.Width - 104 ?? 0, 0, 420) };
+        painel.Children.Add(VisualDialogos.Texto(texto));
         painel.Children.Add(lista);
         var d = new ContentDialog
         {
@@ -260,10 +266,10 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
             lista.SelectionMode = ListViewSelectionMode.None;
             lista.IsItemClickEnabled = true;
             lista.ItemClick += (_, e) => { clicado = lista.Items.IndexOf(e.ClickedItem); d.Hide(); };
-            await Mostrar(d);
+            await Mostrar(d, glifo: Glifos.Lista);
             return clicado is >= 0 ? clicado : null;
         }
-        var resultado = await Mostrar(d);
+        var resultado = await Mostrar(d, glifo: Glifos.Lista);
         if (resultado == ContentDialogResult.Secondary) return itens.Count;
         return resultado == ContentDialogResult.Primary && lista.SelectedIndex >= 0 ? lista.SelectedIndex : null;
     }
@@ -272,7 +278,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     {
         var d = Dialogo(titulo, texto, sim, nao);
         d.DefaultButton = destrutiva ? ContentDialogButton.Close : ContentDialogButton.Primary;
-        return await Mostrar(d) == ContentDialogResult.Primary;
+        return await Mostrar(d, glifo: destrutiva ? Glifos.Avisos : Glifos.Conferir) == ContentDialogResult.Primary;
     }
 
     /// <summary>Um diálogo de cada vez (o WinUI recusa dois ContentDialog abertos): quem chega com outro aberto espera a vez em vez de falhar.</summary>
@@ -280,9 +286,9 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
 
     /// <summary>Um diálogo montado pela janela (atalhos, ampliar, escolher perfil) na mesma fila destas perguntas: com outro aberto, espera
     /// a vez em vez de falhar.</summary>
-    public Task<ContentDialogResult> MostrarAsync(ContentDialog d) => Mostrar(d);
+    public Task<ContentDialogResult> MostrarAsync(ContentDialog d, string glifo = Glifos.Sobre) => Mostrar(d, glifo: glifo);
 
-    async Task<ContentDialogResult> Mostrar(ContentDialog d, CancellationToken ct = default)
+    async Task<ContentDialogResult> Mostrar(ContentDialog d, CancellationToken ct = default, string glifo = Glifos.Sobre)
     {
         await umDialogo.WaitAsync(ct);
         try
@@ -291,6 +297,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
             d.XamlRoot = atual;
             if (d.RequestedTheme == ElementTheme.Default && atual.Content is FrameworkElement fe)
                 d.RequestedTheme = fe.ActualTheme;
+            VisualDialogos.Preparar(d, glifo);
             var fila = d.DispatcherQueue;
             using var cancelar = ct.Register(() => fila.TryEnqueue(() => d.Hide()));
             // No módulo E-mail, a janela embutida do e-mail cobriria o diálogo: fica escondida enquanto ele está aberto.
@@ -308,7 +315,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         {
             XamlRoot = raiz(),
             Title = titulo,
-            Content = new ScrollViewer { MaxHeight = 480, Content = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } },
+            Content = new ScrollViewer { MaxHeight = 480, Content = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left, IsTextSelectionEnabled = true } },
             CloseButtonText = "Fechar",
         };
         await Mostrar(d);
@@ -324,7 +331,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         d.CloseButtonText = "";
         d.SecondaryButtonText = "Descartar";
         d.DefaultButton = ContentDialogButton.Primary;
-        var r = await Mostrar(d);
+        var r = await Mostrar(d, glifo: Glifos.Restaurar);
         return r == ContentDialogResult.Secondary ? RespostaRecuperacao.Descartar : RespostaRecuperacao.Recuperar;
     }
 
@@ -333,7 +340,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         var d = Dialogo("As alterações não foram gravadas", TextosGravacao.FecharSemGravar(motivo, conflito, diarioAtivo),
             conflito ? "Salvar como cópia" : "Salvar como…", "Cancelar");
         d.SecondaryButtonText = diarioAtivo ? "Fechar sem salvar" : "Descartar e fechar";
-        return await Mostrar(d) switch
+        return await Mostrar(d, glifo: Glifos.SalvarComo) switch
         {
             ContentDialogResult.Primary => conflito ? RespostaFechar.SalvarCopia : RespostaFechar.SalvarComo,
             ContentDialogResult.Secondary => RespostaFechar.FecharSemSalvar,
@@ -345,7 +352,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     {
         var d = Dialogo("Há edições não validadas", OrientacaoDosCampos.RotuloDoRodape(pendentes) + " nesta janela.", "Validar tudo", "Voltar");
         d.SecondaryButtonText = "Descartar";
-        return await Mostrar(d) switch
+        return await Mostrar(d, glifo: Glifos.Conferir) switch
         {
             ContentDialogResult.Primary => RespostaFechamento.Validar,
             ContentDialogResult.Secondary => RespostaFechamento.Descartar,
@@ -357,14 +364,14 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     {
         var d = Dialogo("O texto em edição não foi aplicado", TextosGravacao.FecharSemOTexto(motivo), "Voltar à edição", "");
         d.SecondaryButtonText = "Fechar sem ele";
-        return await Mostrar(d) == ContentDialogResult.Secondary; // Esc e o resto voltam à edição: o texto nunca se perde sem pedir
+        return await Mostrar(d, glifo: Glifos.Avisos) == ContentDialogResult.Secondary; // Esc e o resto voltam à edição: o texto nunca se perde sem pedir
     }
 
     ContentDialog Dialogo(string titulo, string texto, string sim, string nao) => new()
     {
         XamlRoot = raiz(),
         Title = titulo,
-        Content = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap },
+        Content = VisualDialogos.Texto(texto, "BodyTextBlockStyle"),
         PrimaryButtonText = sim,
         CloseButtonText = nao,
         DefaultButton = ContentDialogButton.Primary,

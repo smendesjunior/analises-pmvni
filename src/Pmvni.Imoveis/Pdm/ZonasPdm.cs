@@ -9,7 +9,38 @@ public sealed record FontePdm(string Versao, string Fonte, Uri? Url, IReadOnlyLi
 /// <summary>O que o PDM diz de uma zona: os índices do Anexo VI e os usos do Anexo V como a lei escreve, as notas e condições da zona
 /// e os dispositivos consultados. Nos usos, o tom é <c>ok</c> (Permitido), <c>erro</c> (Proibido) ou <c>alerta</c> (condicionado).</summary>
 public sealed record ZonaPdm(string Sigla, string Nome, string Referencia, IReadOnlyList<LinhaFicha> Indices,
-    IReadOnlyList<LinhaFicha> Usos, IReadOnlyList<string> Observacoes);
+    IReadOnlyList<LinhaFicha> Usos, IReadOnlyList<string> Observacoes)
+{
+    // A chave é o nome do campo no quadro, nunca a posição da linha ou o índice de outra zona.
+    static readonly (string Campo, string Rotulo)[] Campos =
+    [
+        ("Altura máxima", "Altura máxima"),
+        ("Gabarito máximo", "Gabarito máximo"),
+        ("Taxa de ocupação máxima", "TO/CO · Ocupação máx."),
+        ("Coeficiente de aproveitamento máximo", "CA · Aproveitamento máx."),
+        ("Taxa de permeabilidade mínima", "TP · Permeabilidade mín."),
+        ("Afastamento frontal mínimo", "Afast. frontal mínimo"),
+        ("Afastamento lateral mínimo", "Afast. lateral mínimo"),
+        ("Afastamento de fundos mínimo", "Afast. de fundos mínimo"),
+        ("Área mínima do lote", "Área mínima do lote"),
+        ("Testada mínima", "Testada mínima"),
+    ];
+
+    /// <summary>As zonas naturais têm regime próprio no art. 34, § 7º. Uma lacuna em outra zona exige conferência.</summary>
+    public bool SemQuadroNoAnexoVI => Indices.Count == 0 && Sigla is "ZN-1" or "ZN-2";
+
+    /// <summary>A ficha exibe os dez campos também nas duas zonas naturais, ausentes do Anexo VI.
+    /// Os textos de apresentação não entram em <see cref="Indices"/>, que preserva apenas os dados transcritos.</summary>
+    public IEnumerable<(string Campo, LinhaFicha Linha)> IndicesDaFicha()
+    {
+        var ausente = SemQuadroNoAnexoVI ? "Não consta" : "A conferir";
+        foreach (var (campo, rotulo) in Campos)
+        {
+            var valor = Indices.FirstOrDefault(i => i.Rotulo == campo)?.Valor;
+            yield return (campo, new LinhaFicha(rotulo, string.IsNullOrWhiteSpace(valor) ? ausente : valor));
+        }
+    }
+}
 
 /// <summary>O relatório da zona aberto pela tag do mapa no Visualizador QGIS (2026-12-17). Os dados ficam em <c>Pdm\pdm.json</c>,
 /// embutido no programa: é o mesmo quadro usado na consulta de campo, transcrito do texto compilado da Lei 1.382/2020. Ao atualizar a

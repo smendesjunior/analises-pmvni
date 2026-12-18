@@ -11,7 +11,9 @@
       --sombra-ampla: rgba(0, 0, 0, 0.16);
       --sombra-curta: rgba(0, 0, 0, 0.08);
       --faixa: #ffffff;
-      --abas: #f3f4f5;
+      --azul-icone: #0876c9;
+      --laranja-icone: #c9600c;
+      --separador: #00000031;
       --texto: #242622;
       --suave: #5d6a62;
       --borda: #87998b55;
@@ -24,7 +26,9 @@
         --sombra-ampla: rgba(0, 0, 0, 0.36);
         --sombra-curta: rgba(0, 0, 0, 0.18);
         --faixa: #2a2c2d;
-        --abas: #222425;
+        --azul-icone: #74c4ff;
+        --laranja-icone: #ffb268;
+        --separador: #ffffff47;
         --texto: #f1f2f1;
         --suave: #a9b8ae;
         --borda: #6b7a7066;
@@ -59,82 +63,76 @@
     }
 
     /* ---------- Faixa de opções ---------- */
-    /* A faixa flutua sobre a mesa, como a barra de botões do aplicativo: cartão com cantos e sombra. */
+    /* As guias ficam no Mica. Apenas os grupos de ferramentas formam o cartão elevado. */
     header {
       flex: none;
       /* O contêiner do módulo já dá 4 DIP de folga. Alinhar com o painel de origem. */
-      margin: 2px 2px 0;
-      background: var(--faixa);
-      border: 1px solid var(--borda);
-      border-radius: 8px;
-      box-shadow: 0 1px 2px #152c1d1a;
-      overflow: hidden;
+      margin: 2px 2px 6px;
       position: relative;
       z-index: 5;
       user-select: none;
+      font: 14px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+      --intervalo: clamp(6px, 1vw, 18px);
+      --lado: clamp(27px, 2.32vw, 33px);
     }
     #abas {
       display: flex;
       /* Com o painel de origem aberto, preserve o acesso às últimas abas e à IA. */
       overflow-x: auto;
       scrollbar-width: thin;
-      align-items: stretch;
+      align-items: center;
       gap: 2px;
-      background: var(--abas);
-      padding: 4px 8px 0;
-      min-height: 34px;
-      border-radius: 7px 7px 0 0;
+      padding: 0 4px 3px;
     }
     #abas > button {
       flex: none;
       font: inherit;
+      font-size: 15px;
       color: inherit;
       border: 0;
       background: transparent;
-      padding: 5px 12px 6px;
-      border-radius: 5px 5px 0 0;
+      position: relative;
+      padding: 0 var(--intervalo);
+      height: 34px;
+      border-radius: 5px;
       cursor: pointer;
       white-space: nowrap;
-      border-bottom: 3px solid transparent;
     }
     #abas > button:hover {
       background: var(--passa);
     }
     #abas > button[aria-selected='true'] {
-      background: var(--faixa);
-      border-bottom-color: var(--realce);
       font-weight: 600;
+    }
+    #abas > button[aria-selected='true']::after {
+      content: '';
+      position: absolute;
+      inset: auto var(--intervalo) 0;
+      height: 3px;
+      border-radius: 3px;
+      background: var(--realce);
     }
     #abas > button.contextual {
       color: var(--realce);
     }
     #abas > #menuDespacho {
-      background: var(--realce);
-      color: #fff;
-      border-radius: 5px;
-      margin: 0 6px 4px 0;
-      padding: 4px 12px;
-      border: 0;
+      padding-inline: 6px;
       display: flex;
       align-items: center;
       gap: 6px;
     }
-    @media (prefers-color-scheme: dark) {
-      #abas > #menuDespacho {
-        color: #10210f;
-      }
-    }
-    #abas > #menuDespacho:hover {
-      filter: brightness(0.9);
+    #menuDespacho svg {
+      color: var(--realce);
     }
     #ia {
       margin-left: auto;
       display: flex;
       align-items: center;
       gap: 4px;
-      padding: 0 0 4px 12px;
+      padding-left: 8px;
       flex: 0 1 470px;
       min-width: min(330px, 100%);
+      font-size: 13px;
     }
     #ia svg {
       color: var(--realce);
@@ -147,13 +145,25 @@
     #ia select {
       max-width: min(138px, 44%);
     }
+    #ia :is(select, input, button) {
+      height: 28px;
+      background-color: var(--faixa);
+    }
+    #ia button {
+      padding-inline: 10px;
+      font-weight: 600;
+    }
     .painel {
       display: none;
       align-items: stretch;
       overflow-x: auto;
       overflow-y: hidden;
-      padding: 5px 4px 3px;
-      min-height: 86px;
+      padding: 5px 0;
+      min-height: 110px;
+      background: var(--faixa);
+      border: 1px solid var(--borda);
+      border-radius: 10px;
+      box-shadow: 0 1px 3px var(--sombra-ampla), 0 5px 12px var(--sombra-curta);
       scrollbar-width: thin;
     }
     .painel.ativa {
@@ -166,17 +176,18 @@
       flex: none;
       display: grid;
       grid-template-rows: 1fr auto;
-      padding: 0 10px;
-      border-inline-end: 1px solid var(--borda);
+      padding: 0 var(--intervalo);
+      border-inline-end: 1px solid var(--separador);
     }
     .grupo:last-child {
       border: 0;
     }
     .legenda {
       text-align: center;
-      font-size: 11px;
-      color: var(--suave);
-      margin-top: 2px;
+      font-size: 12px;
+      color: var(--texto);
+      line-height: 16px;
+      margin-top: 3px;
       white-space: nowrap;
     }
     .corpo {
@@ -187,7 +198,7 @@
     .linhas {
       display: grid;
       align-content: center;
-      gap: 3px;
+      gap: 6px;
     }
     .linha {
       display: flex;
@@ -196,8 +207,8 @@
     }
     .sep {
       width: 1px;
-      height: 18px;
-      background: var(--borda);
+      height: 21px;
+      background: var(--separador);
       margin: 0 3px;
     }
     header button,
@@ -235,9 +246,9 @@
     #busca button:hover:enabled {
       background: var(--passa);
     }
-    header button[aria-pressed='true'] {
+    header .painel button[aria-pressed='true'] {
       background: var(--realce2);
-      box-shadow: inset 0 -2px var(--realce);
+      border-color: var(--realce);
     }
     header :focus-visible,
     #busca :focus-visible,
@@ -256,27 +267,316 @@
       fill: currentColor;
       flex: none;
     }
-    header button.grande {
+    .painel button,
+    .painel select {
+      height: 30px;
+    }
+    .painel select {
+      border-color: color-mix(in srgb, var(--texto) 42%, transparent);
+      border-radius: 5px;
+      background-color: var(--faixa);
+    }
+    header .painel button:has(> svg:only-child),
+    header .painel button:has(> .glifo:only-child) {
+      min-width: var(--lado);
+      padding-inline: 2px;
+    }
+    header .painel button.grande {
       flex-direction: column;
-      height: 62px;
+      height: 76px;
       min-width: 54px;
-      padding: 4px 6px;
-      gap: 2px;
-      font-size: 12px;
+      padding: 4px 7px;
+      gap: 4px;
+      font-size: 13px;
       line-height: 1.15;
     }
     header button.grande svg {
-      width: 28px;
-      height: 28px;
+      width: 31px;
+      height: 31px;
     }
-    header button.seta {
-      min-width: 14px;
-      width: 14px;
+    #transferencia .corpo {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 2px;
+    }
+    #transferencia .linhas {
+      gap: 0;
+    }
+    #transferencia button {
+      height: 26px;
+    }
+    #transferencia button[data-action='colar'] {
+      height: 55px;
+      font-size: 14px;
+      gap: 1px;
+    }
+    #transferencia button[data-action='colarTexto'] {
+      font-size: 11px;
+      height: 23px;
+      padding-inline: 2px;
+    }
+    #transferencia button[data-action='colar'] svg {
+      width: 35px;
+      height: 35px;
+    }
+    #formatoFonte .glifo {
+      font-size: 16px;
+      font-weight: 400;
+    }
+    #formatoFonte [data-cmd='bold'] .glifo {
+      font-weight: 700;
+    }
+    #formatoFonte [data-cmd='italic'] .glifo {
+      font-family: Georgia, serif;
+      font-style: italic;
+    }
+    #formatoFonte [data-cmd='underline'] .glifo {
+      text-decoration: underline;
+    }
+    #formatoFonte [data-cmd='strikeThrough'] .glifo {
+      font-size: 14px;
+      text-decoration: line-through;
+    }
+    #formatoFonte :is(sub, sup) {
+      color: var(--azul-icone);
+      font: 600 10px 'Segoe UI', sans-serif;
+    }
+    #formatoFonte .linha:first-child {
+      gap: 3px;
+    }
+    #formatoFonte .linha:last-child {
+      justify-content: space-between;
+    }
+    #formatoFonte .paleta {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    #formatoParagrafo .linha:first-child {
+      justify-content: space-between;
+    }
+    #formatoParagrafo svg {
+      width: 22px;
+      height: 22px;
+    }
+    #btMarcas .glifo {
+      font-size: 18px;
+    }
+    #grupoSelecao {
+      border-inline-end: 0;
+    }
+    #grupoRevisaoIa {
+      margin-inline-start: auto;
+      border-inline-start: 1px solid var(--separador);
+      grid-template-rows: 1fr;
+      padding-inline: 12px;
+    }
+    #revisarComIa {
+      --tinta: #202020;
+      --lapis: #8c8c8c;
+      --fundo: #fff;
+      --desfoque-externo: 3.3px;
+      --ciclo: 6s;
+      position: relative;
+      width: 140px;
+      height: 84px;
+      padding: 0;
+      gap: 6px;
+      flex-direction: column;
+      color: var(--tinta);
+      background: var(--fundo);
+      border: 0;
+      border-radius: 10px;
+      box-shadow: 0 1px 2px #00000010;
+      font: 600 14px/18px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+    }
+    /* Paleta e movimento do ContourGlow da WinStatusBar. Só os gradientes se movem,
+       atrás da máscara fixa e sem alterar a cor do texto ou do ícone. */
+    #revisarComIa .contorno,
+    #revisarComIa .halo,
+    #revisarComIa .haloExterno {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+    #revisarComIa .contorno {
+      overflow: hidden;
+      padding: 1px;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    #revisarComIa .contorno::before {
+      content: '';
+      position: absolute;
+      /* Um disco maior que a diagonal da máscara, com a mesma cor em 0 e 360 graus.
+         Borda e halos giram em fase, sem reposicionar ou repetir uma textura linear. */
+      left: 50%;
+      top: 50%;
+      width: 132%;
+      aspect-ratio: 1;
+      background: conic-gradient(from -36deg, #ff4242, #a0ff42, #42a0ff, #42cfff, #a042ff, #ff4242);
+      opacity: .86;
+      transform: translate(-50%, -50%);
+    }
+    #revisarComIa > .contorno::before {
+      opacity: .66;
+    }
+    #revisarComIa .halo {
+      filter: blur(5px);
+      clip-path: inset(0 round 10px);
+      opacity: .34;
+    }
+    #revisarComIa .halo .contorno {
+      padding: 4px;
+    }
+    /* O halo da pílula ultrapassa a borda. A fita reserva a expansão e três
+       desvios do desfoque para o brilho desaparecer antes do recorte. */
+    #revisarComIa .haloExterno {
+      inset: -2px;
+      border-radius: 12px;
+      filter: blur(var(--desfoque-externo));
+      opacity: .62;
+    }
+    #revisarComIa .haloExterno .contorno {
+      padding: 2px;
+    }
+    @keyframes arcoRevisao {
+      from { transform: translate(-50%, -50%) rotate(0turn); }
+      to { transform: translate(-50%, -50%) rotate(1turn); }
+    }
+    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+      #revisarComIa .contorno::before {
+        animation: arcoRevisao var(--ciclo) linear infinite;
+      }
+    }
+    #revisarComIa .iconeRevisao {
+      width: 40px;
+      height: 40px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    #revisarComIa .rotuloRevisao {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #revisarComIa .setaRevisao {
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.6;
+    }
+    #revisarComIa:hover:enabled,
+    #revisarComIa[aria-expanded='true'] {
+      background: color-mix(in srgb, var(--tinta) 6%, var(--fundo));
+      color: var(--tinta);
+    }
+    #revisarComIa:focus-visible {
+      outline: 2px solid var(--tinta);
+      outline-offset: 2px;
+    }
+    #revisarComIa:active:enabled,
+    #revisarComIa[aria-expanded='true'] {
+      background: color-mix(in srgb, var(--tinta) 9%, var(--fundo));
+      box-shadow: none;
+    }
+    #revisarComIa[aria-expanded='true'] .setaRevisao {
+      transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #revisarComIa .setaRevisao {
+        transition: transform 140ms ease-out;
+      }
+    }
+    @media (prefers-color-scheme: dark) {
+      #revisarComIa {
+        --tinta: #f7f7f7;
+        --lapis: #adadad;
+        --fundo: #2e2e2e;
+      }
+    }
+    @media (max-width: 980px) {
+      #grupoRevisaoIa {
+        padding-inline: 10px;
+      }
+      #revisarComIa {
+        --desfoque-externo: 2.6px;
+        width: 120px;
+        font-size: 13px;
+      }
+    }
+    @media (max-height: 500px) {
+      #revisarComIa {
+        --desfoque-externo: 2.6px;
+        height: 64px;
+        gap: 3px;
+      }
+      #revisarComIa .iconeRevisao {
+        width: 34px;
+        height: 34px;
+      }
+    }
+    @media (forced-colors: active) {
+      #revisarComIa {
+        --tinta: ButtonText;
+        --lapis: Highlight;
+        --fundo: ButtonFace;
+        border: 1px solid ButtonText;
+        background: ButtonFace;
+      }
+      #revisarComIa .contorno,
+      #revisarComIa .halo,
+      #revisarComIa .haloExterno {
+        display: none;
+      }
+      #revisarComIa[aria-expanded='true'] {
+        outline: 2px solid Highlight;
+      }
+    }
+    #popRevisaoIa {
+      width: 294px;
+      padding: 5px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--faixa) 95%, transparent);
+      backdrop-filter: blur(24px) saturate(135%);
+    }
+    #popRevisaoIa button {
+      display: grid;
+      grid-template-columns: 22px 1fr;
+      align-items: center;
+      gap: 3px 10px;
+      padding: 9px 10px;
+      border-radius: 7px;
+      font-weight: 600;
+    }
+    #popRevisaoIa svg {
+      width: 20px;
+      height: 20px;
+      grid-row: span 2;
+      color: var(--realce);
+      fill: currentColor;
+    }
+    #popRevisaoIa small {
+      color: var(--suave);
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.4;
+    }
+    header .painel button.seta {
+      min-width: 16px;
+      width: 16px;
       padding: 0;
       font-size: 9px;
       margin-left: -2px;
     }
-    header button.comBarra {
+    header .painel button.comBarra {
       flex-direction: column;
       gap: 0;
       padding: 1px 4px;
@@ -301,10 +601,10 @@
       text-align: center;
     }
     #fonte {
-      width: 132px;
+      width: clamp(104px, 9.8vw, 164px);
     }
     #size {
-      width: 58px;
+      width: clamp(50px, 4.5vw, 72px);
     }
     #campos {
       width: 170px;
@@ -314,6 +614,97 @@
       font-size: 11px;
       color: var(--suave);
       overflow-wrap: anywhere;
+    }
+    @media (max-width: 1100px) {
+      header {
+        --intervalo: 6px;
+        font-size: 13px;
+      }
+      #abas > button {
+        font-size: 14px;
+      }
+      #grupoSelecao button {
+        font-size: 12px;
+        padding-inline: 2px;
+      }
+      #ia {
+        min-width: min(300px, 100%);
+      }
+      #ia > svg {
+        display: none;
+      }
+      #ia button {
+        padding-inline: 6px;
+      }
+    }
+    @media (max-width: 940px) {
+      #grupoSelecao .detalhe {
+        display: none;
+      }
+      .legenda {
+        font-size: 11px;
+      }
+    }
+    @media (max-width: 890px) {
+      #grupoSelecao button > span {
+        display: none;
+      }
+      #grupoSelecao .linha {
+        justify-content: center;
+      }
+    }
+    @media (max-height: 500px) {
+      .painel {
+        min-height: 0;
+        padding-block: 3px;
+      }
+      .painel button,
+      .painel select {
+        height: 26px;
+      }
+      .linhas {
+        gap: 2px;
+      }
+      header .painel button.grande {
+        height: 62px;
+        padding-block: 0;
+        gap: 2px;
+      }
+      header button.grande svg {
+        width: 26px;
+        height: 26px;
+      }
+      #transferencia button,
+      #transferencia button[data-action='colarTexto'] {
+        height: 20px;
+        padding-block: 0;
+      }
+      #transferencia button:not(.grande) svg {
+        width: 18px;
+        height: 18px;
+      }
+      #transferencia button[data-action='colar'] {
+        height: 40px;
+        font-size: 12px;
+      }
+      #transferencia button[data-action='colar'] svg {
+        width: 22px;
+        height: 22px;
+      }
+    }
+    @media (forced-colors: active) {
+      #abas > button[aria-selected='true']::after {
+        forced-color-adjust: none;
+        background: Highlight;
+      }
+      .painel,
+      .grupo {
+        border-color: CanvasText;
+      }
+      header .painel button[aria-pressed='true'] {
+        border-color: Highlight;
+        outline: 1px solid Highlight;
+      }
     }
     .acao {
       background: var(--realce) !important;
@@ -589,7 +980,15 @@
     [data-placeholder]:empty:before {
       content: attr(data-placeholder);
       color: #b33828;
-      cursor: pointer;
+      cursor: text;
+      user-select: none;
+    }
+    [data-chave][data-placeholder]:not([data-placeholder='']):empty:focus {
+      background: #1e7a4610;
+      box-shadow: 0 1px 0 #1e7a46;
+    }
+    [data-placeholder]:empty:focus:before {
+      color: #6f514c;
     }
     [data-direto='true'] {
       display: inline;
@@ -706,17 +1105,76 @@
     }
 
     /* ---------- Navegação e busca ---------- */
-    #navegacao {
-      width: min(230px, 48vw);
+    #lateral,
+    #busca,
+    dialog {
+      background: color-mix(in srgb, var(--faixa) 95%, transparent);
+      backdrop-filter: blur(24px) saturate(135%);
+      color: var(--texto);
+      border: 1px solid var(--borda);
+      border-radius: 26px;
+      box-shadow: 0 2px 4px var(--sombra-curta), 0 10px 30px var(--sombra-ampla);
+    }
+    #lateral:has(#navegacao[hidden]) {
+      display: none;
+    }
+    #lateral {
+      display: flex;
+      position: relative;
+      width: 230px;
+      min-width: min(144px, 36vw);
+      max-width: min(520px, 48vw);
+      padding: 16px 10px 10px;
+      margin: 6px;
       flex: none;
+    }
+    #navegacao,
+    #busca .conteudoBusca {
+      flex: 1;
+      min-width: 0;
       overflow: auto;
-      background: var(--faixa);
-      border-right: 1px solid var(--borda);
-      padding: 8px 6px;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    .alcaPainel {
+      position: absolute;
+      top: 50%;
+      right: 0;
+      transform: translateY(-50%);
+      height: min(70px, 100% - 32px);
+      width: 10px;
+      display: grid;
+      place-items: center;
+      cursor: ew-resize;
+      touch-action: none;
+      user-select: none;
+    }
+    .alcaPainel::after {
+      content: '';
+      justify-self: end;
+      margin-right: 2px;
+      width: 3px;
+      height: 46px;
+      max-height: 70%;
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--texto) 50%, transparent);
+    }
+    .alcaPainel:is(:hover, :active, :focus-visible)::after {
+      background: var(--realce);
+    }
+    #busca .alcaPainel {
+      right: auto;
+      left: 0;
+    }
+    #busca .alcaPainel::after {
+      justify-self: start;
+      margin: 0 0 0 2px;
     }
     #navegacao h3 {
-      margin: 2px 6px 8px;
-      font-size: 13px;
+      margin: 0 6px 12px;
+      font-size: clamp(14px, 3vw, 17px);
+      line-height: 1.3;
+      font-weight: 600;
     }
     #navegacao button {
       display: block;
@@ -727,7 +1185,7 @@
       background: transparent;
       border: 0;
       border-radius: 4px;
-      padding: 4px 6px 4px 18px;
+      padding: 6px 6px 6px 18px;
       cursor: pointer;
       white-space: normal;
       overflow-wrap: anywhere;
@@ -741,25 +1199,27 @@
     }
     #busca {
       position: absolute;
-      top: 8px;
-      right: 26px;
+      top: 6px;
+      right: 6px;
       z-index: 20;
-      width: min(356px, calc(100% - 34px));
+      width: 356px;
+      min-width: min(280px, 100vw - 12px);
+      max-width: min(620px, 100vw - 12px);
       /* Deixar uma linha da folha à vista sem esconder os controles nas janelas mais baixas. */
-      max-height: min(100% - 16px, max(50px, 100% - 48px));
-      overflow: auto;
+      max-height: min(100% - 12px, max(50px, 100% - 48px));
+      display: flex;
+      padding: 10px;
+      border-radius: 18px;
+    }
+    #busca .conteudoBusca {
       grid-template-columns: minmax(0, 1fr);
-      background: var(--faixa);
-      border: 1px solid var(--borda);
-      border-radius: 8px;
-      box-shadow: 0 8px 28px #00000033;
-      padding: 8px;
       display: grid;
       gap: 6px;
     }
     #busca input[type='text'] {
       flex: 1;
       width: 0;
+      min-width: 0;
     }
     #buscaConta {
       font-size: 11px;
@@ -770,7 +1230,8 @@
     #busca .opcoes {
       flex-wrap: wrap;
       font-size: 12px;
-      gap: 12px;
+      margin: 0 6px 6px;
+      gap: 6px 10px;
     }
 
     #aviso {
@@ -781,23 +1242,22 @@
       z-index: 40;
       background: #24302a;
       color: #fff;
-      padding: 7px 14px;
-      border-radius: 6px;
+      padding: 12px 16px;
+      border-radius: 10px;
       box-shadow: 0 4px 16px #0005;
       max-width: 80%;
     }
 
     /* ---------- Caixas de diálogo ---------- */
     dialog {
-      border: 1px solid #98a99d;
-      border-radius: 9px;
-      padding: 18px;
-      width: min(380px, 90vw);
-      box-shadow: 0 8px 32px #14261a33;
-      font-size: 14px;
+      padding: clamp(16px, 3vw, 22px);
+      width: 428px;
+      max-width: calc(100% - 12px);
+      max-height: calc(100% - 12px);
+      font: 14px/1.45 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
     }
     dialog::backdrop {
-      background: #22362822;
+      background: transparent;
     }
     dialog form {
       display: grid;
@@ -805,76 +1265,111 @@
       overflow-wrap: anywhere;
       gap: 12px;
     }
-    dialog label,
-    dialog h3 {
-      font-weight: 600;
+    dialog .titulo {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font: 600 20px/1.3 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
       margin: 0;
     }
-    dialog textarea {
-      width: 100%;
-      font: inherit;
+    dialog .titulo svg {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
       padding: 7px;
-      resize: vertical;
+      background: var(--realce2);
+      color: var(--realce);
+    }
+    dialog button:focus-visible,
+    dialog .rolavel:focus-visible {
+      outline: 2px solid var(--realce);
+      outline-offset: 2px;
     }
     dialog table {
       width: 100%;
       border-collapse: collapse;
     }
     dialog td {
-      padding: 4px 2px;
-      border-bottom: 1px solid #8884;
+      padding: 7px 2px;
+      border-bottom: 1px solid var(--borda);
+    }
+    dialog tr:last-child td {
+      border-bottom: 0;
     }
     dialog td:last-child {
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+    #numeros td:last-child {
+      font-weight: 600;
+    }
     #verificacao,
     #atalhos {
-      width: min(520px, 92vw);
+      width: 564px;
     }
     #resumoVerificacao {
       margin: 0;
-      color: var(--suave, #5b6660);
+      color: var(--suave);
     }
     #achadosTexto,
     dialog .rolavel {
       max-height: min(46vh, 380px);
       overflow: auto;
+      scrollbar-width: thin;
+      overscroll-behavior: contain;
+    }
+    dialog .rolavel {
+      border-radius: 8px;
+      padding-inline: 6px;
     }
     #achadosTexto {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 2px;
+      gap: 6px;
     }
     #achadosTexto button {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       text-align: left;
-      gap: 1px;
-      padding: 6px 8px;
-      border: 0;
-      border-radius: 5px;
-      background: transparent;
+      gap: 3px;
+      padding: 8px 10px;
+      border: 1px solid var(--borda);
+      border-radius: 10px;
+      background: var(--faixa);
       color: inherit;
       font: inherit;
       cursor: pointer;
+      outline-offset: -2px;
     }
     #achadosTexto button:hover,
     #achadosTexto button:focus-visible {
-      background: #1f6b3d1f;
+      background: var(--passa);
     }
     #achadosTexto b {
       font-weight: 600;
     }
     #achadosTexto small {
-      opacity: 0.75;
+      font-size: 13px;
+      color: var(--suave);
       white-space: normal;
       overflow-wrap: anywhere;
     }
+    #listaAtalhos {
+      table-layout: fixed;
+    }
     #listaAtalhos td:first-child {
-      white-space: nowrap;
-      font-family: Consolas, monospace;
-      font-size: 12.5px;
+      width: 45%;
+    }
+    #listaAtalhos kbd {
+      display: inline-block;
+      max-width: 100%;
+      font: 600 13px 'Segoe UI', sans-serif;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--borda);
+      border-bottom-width: 2px;
+      background: var(--faixa);
     }
     #listaAtalhos td:last-child {
       text-align: left;
@@ -887,13 +1382,44 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: 6px;
+      gap: 8px;
+      margin-top: 4px;
     }
     .acoes button {
       font: inherit;
-      border: 1px solid #9ba79e;
+      border: 1px solid var(--borda);
       border-radius: 4px;
-      padding: 5px 12px;
+      padding: 4px 12px;
+      min-height: 32px;
+      min-width: min(112px, 100%);
+      cursor: pointer;
+      background: var(--faixa);
+      color: inherit;
+    }
+    .acoes .acao {
+      font-weight: 600;
+    }
+    .acoes button:hover {
+      background: var(--passa);
+    }
+    @media (forced-colors: active) {
+      #busca,
+      #lateral,
+      dialog {
+        background: Canvas;
+        backdrop-filter: none;
+        border-color: CanvasText;
+      }
+      .alcaPainel::after {
+        forced-color-adjust: none;
+        background: CanvasText;
+      }
+      .alcaPainel:is(:hover, :active, :focus-visible)::after {
+        background: Highlight;
+      }
+      [data-chave]:focus {
+        outline: 2px solid Highlight;
+      }
     }
   </style>
   <!-- Ícones de preenchimento: Microsoft Fluent UI System Icons 1.1.348
@@ -924,17 +1450,24 @@ SOFTWARE.
     <symbol id="i-desfazer" viewBox="0 0 20 20"><path d="M5 2.5a.5.5 0 0 0-1 0v4.9c0 .33.27.6.6.6h4.9a.5.5 0 0 0 0-1H5.9l3.48-3.02a4 4 0 0 1 5.25 6.04l-8.17 7.1a.5.5 0 0 0 .65.76l8.17-7.1a5 5 0 0 0-6.56-7.55L5 6.46z" /></symbol>
     <symbol id="i-refazer" viewBox="0 0 20 20"><path d="M15 2.5a.5.5 0 0 1 1 0v4.9a.6.6 0 0 1-.6.6h-4.9a.5.5 0 0 1 0-1h3.6l-3.48-3.02a4 4 0 1 0-5.24 6.04l8.17 7.1a.5.5 0 1 1-.66.76l-8.17-7.1a5 5 0 1 1 6.56-7.55L15 6.46z" /></symbol>
     <symbol id="i-tabela" viewBox="0 0 20 20"><path d="M17 5.5A2.5 2.5 0 0 0 14.5 3h-9A2.5 2.5 0 0 0 3 5.5v9A2.5 2.5 0 0 0 5.5 17h9a2.5 2.5 0 0 0 2.5-2.5zm-13 9V13h3v3H5.36A1.5 1.5 0 0 1 4 14.5m8-1.5v3H8v-3zm2.5 3H13v-3h3v1.64A1.5 1.5 0 0 1 14.5 16M12 8v4H8V8zm1 0h3v4h-3zm-1-4v3H8V4zm1 0h1.64A1.5 1.5 0 0 1 16 5.5V7h-3zM7 4v3H4V5.36A1.5 1.5 0 0 1 5.5 4zm0 4v4H4V8z" /></symbol>
-    <symbol id="i-negrito" viewBox="0 0 20 20"><path d="M15 4.25a1.25 1.25 0 1 0-2.5 0v7.3L7.3 3.57a1.25 1.25 0 0 0-2.3.7v11.48a1.25 1.25 0 1 0 2.5 0v-7.3l5.2 7.98a1.25 1.25 0 0 0 2.3-.68z" /></symbol>
-    <symbol id="i-italico" viewBox="0 0 20 20"><path d="M16 3a.5.5 0 0 1 0 1h-3.16L8.23 16h3.27a.5.5 0 0 1 0 1H4a.5.5 0 0 1 0-1h3.16l4.61-12H8.5a.5.5 0 0 1 0-1z" /></symbol>
-    <symbol id="i-sublinhado" viewBox="0 0 20 20"><path d="M8.07 5.83C7.83 5.17 8.25 4 9.79 4c.84 0 1.43.23 1.8.45a3 3 0 0 1 .5.39l.02.02a.5.5 0 0 0 .78-.63c-.21-.27 0 0 0 0v-.01l-.02-.02-.2-.2a4 4 0 0 0-.57-.41A4.5 4.5 0 0 0 9.8 3C7.57 3 6.64 4.83 7.12 6.17c.22.61.62 1.06 1.07 1.42.4.3.86.57 1.29.82l.15.09c.98.56 1.84 1.11 2.24 2.18.25.64.13 1.2-.21 1.62-.35.42-1 .74-1.88.74-1.08 0-1.6-.44-1.88-.83a2 2 0 0 1-.33-.8.5.5 0 0 0-1 .1s.01.04 0 0v.01l.03.12q0 .1.07.29.1.36.41.86c.46.65 1.29 1.25 2.7 1.25 1.12 0 2.07-.4 2.65-1.1s.74-1.66.38-2.62c-.55-1.43-1.7-2.13-2.68-2.7l-.15-.08c-.45-.25-.84-.47-1.17-.74a2 2 0 0 1-.75-.97M5.5 16a.5.5 0 0 0 0 1h9a.5.5 0 1 0 0-1z" /></symbol>
-    <symbol id="i-tachado" viewBox="0 0 20 20"><path d="M6.53 4.03A6 6 0 0 1 10 3a6.2 6.2 0 0 1 4.9 2.2.5.5 0 0 1-.8.6A5.2 5.2 0 0 0 10 4c-1.15 0-2.18.35-2.9.85C6.36 5.35 6 5.98 6 6.5c0 .9.43 1.48 1.17 1.93q.54.32 1.25.57H6.23A3 3 0 0 1 5 6.5c0-.98.64-1.86 1.53-2.47M16.5 10a.5.5 0 0 1 0 1h-2.73A3 3 0 0 1 15 13.5c0 1.23-.72 2.12-1.68 2.68-.94.56-2.16.82-3.32.82a7 7 0 0 1-2.9-.48 4.6 4.6 0 0 1-2.02-1.74.5.5 0 0 1 .84-.56c.45.68.96 1.11 1.58 1.38.64.28 1.44.4 2.5.4 1.03 0 2.06-.24 2.82-.68.74-.44 1.18-1.05 1.18-1.82 0-.9-.43-1.48-1.17-1.93q-.54-.32-1.25-.57H3.5a.5.5 0 0 1 0-1z" /></symbol>
-    <symbol id="i-sub" viewBox="0 0 20 20"><path d="M13.54 4.12c.2.18.23.5.05.7L9.16 10l4.08 4.77q-.29.43-.42 1.04L8.5 10.77l-4.34 5.06a.5.5 0 1 1-.75-.66L7.84 10 3.41 4.83a.5.5 0 1 1 .75-.66L8.5 9.23l4.33-5.06a.5.5 0 0 1 .7-.05M15.58 12c-.46 0-.83.42-.83.86a.5.5 0 0 1-1 0 1.87 1.87 0 0 1 3.42-1.04c.36.55.37 1.27-.04 1.98q-.34.53-.79.86l-.42.3-.06.05-.34.24q-.49.34-.67.75h2.1a.5.5 0 1 1 0 1h-2.7a.5.5 0 0 1-.5-.5c0-1.04.6-1.62 1.17-2.05l.36-.26.06-.04.38-.28q.36-.27.55-.58c.25-.43.19-.73.07-.92a.9.9 0 0 0-.76-.37" /></symbol>
-    <symbol id="i-sup" viewBox="0 0 20 20"><path d="M15.58 3c-.46 0-.83.42-.83.86a.5.5 0 0 1-1 0 1.87 1.87 0 0 1 3.42-1.04c.36.55.37 1.27-.04 1.98q-.34.53-.79.86l-.42.3-.06.05-.34.24q-.49.34-.67.75h2.1a.5.5 0 1 1 0 1h-2.7a.5.5 0 0 1-.5-.5c0-1.04.6-1.62 1.17-2.05l.36-.26.06-.04.38-.28q.36-.28.55-.58c.25-.43.19-.73.07-.92a.9.9 0 0 0-.76-.37M12.8 4.22q.15.54.58.86L9.16 10l4.43 5.17a.5.5 0 1 1-.76.66L8.5 10.77l-4.34 5.06a.5.5 0 0 1-.75-.66L7.84 10 3.41 4.83a.5.5 0 1 1 .75-.66L8.5 9.23z" /></symbol>
     <symbol id="i-marca" viewBox="0 0 20 20"><path d="M3.5 2c.28 0 .5.22.5.5v4c0 .28.22.5.5.5h11a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 1 0v4c0 .65-.42 1.2-1 1.41V9a2 2 0 0 1-2 2v2.07a2 2 0 0 1-1.1 1.8l-6.18 3.08A.5.5 0 0 1 6 17.5V11a2 2 0 0 1-2-2V7.91c-.58-.2-1-.76-1-1.41v-4c0-.28.22-.5.5-.5M5 8v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8zm2 3v5.7l5.45-2.73a1 1 0 0 0 .55-.9V11z" /></symbol>
     <symbol id="i-cor" viewBox="0 0 20 20"><path d="M10.46 2.31a.5.5 0 0 0-.92 0l-3 7.5a.5.5 0 1 0 .92.38L8.54 7.5h2.92l1.08 2.69a.5.5 0 1 0 .92-.38zM10 3.85l1.06 2.65H8.94zM4.5 12c-.83 0-1.5.67-1.5 1.5v3c0 .83.67 1.5 1.5 1.5h11c.83 0 1.5-.67 1.5-1.5v-3c0-.83-.67-1.5-1.5-1.5zM4 13.5c0-.28.22-.5.5-.5h11c.28 0 .5.22.5.5v3a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5z" /></symbol>
-    <symbol id="i-limpar" viewBox="0 0 20 20"><path d="M6 2c.2 0 .4.13.47.32l3.5 8.95a.5.5 0 0 1-.94.37L8.01 9H4l-1.04 2.68a.5.5 0 1 1-.94-.36l3.5-9A.5.5 0 0 1 6 2m0 1.88L4.4 8H7.6zM11.5 2c.28 0 .5.22.5.5v3.52a2.5 2.5 0 0 1 2.26-1.3q1.33 0 2.15 1 .82.99.82 2.64l-.01.42-.05-.05a2.5 2.5 0 0 0-1.15-.65 3 3 0 0 0-.53-1.62q-.54-.7-1.48-.7-.9 0-1.47.72-.44.56-.54 1.37v1.03q.08.64.37 1.12L11 11.37V2.5c0-.28.22-.5.5-.5M9.44 16.47a1.5 1.5 0 0 1 0-2.13l4.9-4.9a1.5 1.5 0 0 1 2.13 0l2.1 2.1a1.5 1.5 0 0 1-.01 2.12L14.22 18h2.53a.5.5 0 1 1 0 1h-4.1a1.5 1.5 0 0 1-1.12-.44zm5.61-6.32-3.6 3.6 2.8 2.8 3.6-3.6a.5.5 0 0 0 0-.7l-2.1-2.1a.5.5 0 0 0-.7 0m-1.5 7.1-2.8-2.8-.6.6a.5.5 0 0 0 0 .7l2.1 2.1c.19.2.5.2.7 0z" /></symbol>
-    <symbol id="i-marcadores" viewBox="0 0 20 20"><path d="M3 5.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2m3-1c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m.5 4.5a.5.5 0 0 0 0 1h11a.5.5 0 0 0 0-1zm-2.5.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0m-1-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2" /></symbol>
-    <symbol id="i-numerada" viewBox="0 0 20 20"><path d="M5 1.5a.5.5 0 0 0-.39-.49.5.5 0 0 0-.56.27l-.07.12-.25.35c-.22.28-.54.6-.95.8a.5.5 0 1 0 .44.9q.45-.23.78-.53V5.5a.5.5 0 0 0 1 0zM2.65 7.65a.5.5 0 0 0 .7.7l.05-.04.2-.12C3.76 8.09 4 8 4.3 8q.35 0 .53.15.15.1.16.35a.5.5 0 0 1-.21.44q-.22.17-.62.35l-.14.08c-.32.15-.7.36-1 .7q-.51.51-.53 1.43c0 .28.22.5.5.5h2.5a.5.5 0 0 0 0-1H3.59q.06-.16.17-.27a2.4 2.4 0 0 1 .83-.53c.27-.13.59-.29.84-.5.33-.27.57-.65.57-1.2 0-.5-.22-.9-.57-1.15A2 2 0 0 0 4.33 7h-.01a2.5 2.5 0 0 0-1.66.63zm.01-.02-.01.02s.1-.1.01-.02M4.25 15a.5.5 0 1 0 0 1c.34 0 .53.1.63.18q.14.14.13.3c-.01.2-.19.52-.76.52-.41 0-.63-.1-.72-.17l-.1-.07a.5.5 0 0 0-.88.46v.01l.02.02.1.15q.1.12.3.27c.28.18.7.33 1.28.33 1.03 0 1.73-.67 1.76-1.48.01-.37-.12-.74-.4-1.02.28-.28.41-.65.4-1.02-.03-.8-.73-1.48-1.76-1.48-.59 0-1 .15-1.28.33a1.4 1.4 0 0 0-.4.42l-.01.01v.01a.5.5 0 0 0 .87.48l.1-.08c.1-.07.3-.17.72-.17.57 0 .75.33.76.52q0 .16-.13.3c-.1.08-.29.18-.63.18m-.82-.75.01-.02zM8.5 4a.5.5 0 1 0 0 1h8a.5.5 0 0 0 0-1zm0 5a.5.5 0 1 0 0 1h8a.5.5 0 0 0 0-1zM8 14.5c0-.28.22-.5.5-.5h8a.5.5 0 1 1 0 1h-8a.5.5 0 0 1-.5-.5" /></symbol>
+    <symbol id="i-limpar" viewBox="0 0 20 20">
+      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 15.5 7.3 2.5l3.2 7M4 10.5h5"/>
+        <path d="m9 13.8 5.8-6 3.7 3.7-5.8 6zM12 11l3.4 3.5" fill="var(--faixa)"/>
+        <path d="m9 13.8 3-2.9 3.4 3.5-2.7 3.1z" fill="#d981cf" stroke="#952880"/>
+      </g>
+    </symbol>
+    <symbol id="i-marcadores" viewBox="0 0 20 20">
+      <g stroke="currentColor" stroke-width="1.2"><path d="M6.5 4.5H18M6.5 10H18M6.5 15.5H18" /></g>
+      <path fill="var(--azul-icone)" d="M1.5 3h3v3h-3zM1.5 8.5h3v3h-3zM1.5 14h3v3h-3z" />
+    </symbol>
+    <symbol id="i-numerada" viewBox="0 0 20 20">
+      <g stroke="currentColor" stroke-width="1.2"><path d="M7 4.5H18M7 10H18M7 15.5H18" /></g>
+      <path fill="none" stroke="var(--azul-icone)" stroke-linecap="round" stroke-linejoin="round"
+        d="M2 3.6 3.4 2.7v3.5M2 9a1.3 1.2 0 0 1 2.5.2c0 .75-.6 1.1-2.5 2.5h2.5M2 14h2.5L3 15.4c2.4-.1 1.7 2.6-.9 1.9" />
+    </symbol>
     <symbol id="i-esq" viewBox="0 0 20 20"><path d="M2 4.5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 5c0-.28.22-.5.5-.5h15a.5.5 0 0 1 0 1h-15a.5.5 0 0 1-.5-.5m.5 4.5a.5.5 0 0 0 0 1h9a.5.5 0 0 0 0-1z" /></symbol>
     <symbol id="i-centro" viewBox="0 0 20 20"><path d="M4 4.5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m-2 5c0-.28.22-.5.5-.5h15a.5.5 0 0 1 0 1h-15a.5.5 0 0 1-.5-.5M6.5 14a.5.5 0 0 0 0 1h7a.5.5 0 0 0 0-1z" /></symbol>
     <symbol id="i-dir" viewBox="0 0 20 20"><path d="M6 4.5c0-.28.22-.5.5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m-4 5c0-.28.22-.5.5-.5h15a.5.5 0 0 1 0 1h-15a.5.5 0 0 1-.5-.5M9.5 14a.5.5 0 0 0 0 1h8a.5.5 0 0 0 0-1z" /></symbol>
@@ -946,15 +1479,16 @@ SOFTWARE.
     <!-- Ícones de traço, desenhados para esta faixa. -->
     <symbol id="i-colar" viewBox="0 0 20 20">
       <g fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round">
-        <rect x="4" y="4" width="12" height="14" rx="1.5" />
-        <rect x="7" y="2.5" width="6" height="3" rx="1" fill="currentColor" fill-opacity=".15" />
-        <path d="M7 10h6M7 13h6" stroke-linecap="round" />
+        <rect x="2.5" y="3.75" width="12.5" height="13.5" rx="1" stroke="var(--laranja-icone)" fill="var(--laranja-icone)" fill-opacity=".12"/>
+        <path d="M5 5.4v-2h1.7a2 2 0 0 1 4 0h1.8v2Z" fill="var(--faixa)" />
+        <rect x="8" y="8" width="9.5" height="10.6" rx=".8" fill="var(--faixa)" />
+        <path d="M10.5 11.5H15M10.5 14.3h3" stroke-linecap="round" />
       </g>
     </symbol>
     <symbol id="i-recortar" viewBox="0 0 20 20">
       <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
-        <circle cx="6" cy="15" r="2" />
-        <circle cx="14" cy="15" r="2" />
+        <circle cx="6" cy="15" r="2" stroke="var(--azul-icone)" />
+        <circle cx="14" cy="15" r="2" stroke="var(--azul-icone)" />
         <path d="M7.2 13.4 14 3M12.8 13.4 6 3" />
       </g>
     </symbol>
@@ -966,7 +1500,7 @@ SOFTWARE.
     </symbol>
     <symbol id="i-pincel" viewBox="0 0 20 20">
       <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3.5" y="3" width="10" height="4" rx="1" />
+        <rect x="3.5" y="3" width="10" height="4" rx="1" stroke="var(--laranja-icone)" fill="var(--laranja-icone)" fill-opacity=".25" />
         <path d="M13.5 5H16v4h-6v2" />
         <rect x="8.5" y="11" width="3" height="6" rx="1" />
       </g>
@@ -1110,34 +1644,19 @@ SOFTWARE.
 
     <!-- Página Inicial -->
     <div class="painel" data-painel="inicio">
-      <div class="grupo" role="group" aria-label="Área de Transferência">
+      <div class="grupo" role="group" aria-label="Área de Transferência" id="transferencia">
         <div class="corpo">
-          <button class="grande" data-action="colar" data-i="colar" data-req="campo" title="Colar (Ctrl+V)">Colar</button>
           <div class="linhas">
-            <div class="linha">
-              <button data-action="recortar" data-i="recortar" data-req="campo" title="Recortar (Ctrl+X)"></button>
-              <button data-action="copiar" data-i="copiar" title="Copiar (Ctrl+C)"></button>
-            </div>
-            <div class="linha">
-              <button data-action="pincel" data-i="pincel" data-req="rico" id="btPincel" title="Pincel de formatação: copia a formatação do texto no cursor e aplica na próxima seleção"></button>
-              <button data-action="colarTexto" data-req="campo" title="Colar somente o texto (Ctrl+Shift+V)"><span class="glifo">T</span></button>
-            </div>
+            <button class="grande" data-action="colar" data-i="colar" data-req="campo" title="Colar (Ctrl+V)">Colar</button>
+            <button data-action="colarTexto" data-req="campo" title="Colar somente o texto (Ctrl+Shift+V)">Só texto</button>
+          </div>
+          <div class="linhas">
+            <button data-action="recortar" data-i="recortar" data-req="campo" title="Recortar (Ctrl+X)"></button>
+            <button data-action="copiar" data-i="copiar" title="Copiar (Ctrl+C)"></button>
+            <button data-action="pincel" data-i="pincel" data-req="rico" id="btPincel" title="Pincel de formatação: copia a formatação do texto no cursor e aplica na próxima seleção"></button>
           </div>
         </div>
         <div class="legenda">Área de Transferência</div>
-      </div>
-      <div class="grupo" role="group" aria-label="Edição">
-        <div class="linhas">
-          <div class="linha">
-            <button data-action="undo" data-i="desfazer" title="Desfazer (Ctrl+Z)"></button>
-            <button data-action="redo" data-i="refazer" title="Refazer (Ctrl+Y)"></button>
-          </div>
-          <div class="linha">
-            <button data-action="localizar" data-i="localizar" title="Localizar (Ctrl+F)"></button>
-            <button data-action="substituir" data-i="substituir" title="Substituir (Ctrl+H)"></button>
-          </div>
-        </div>
-        <div class="legenda">Edição</div>
       </div>
       <div class="grupo" role="group" aria-label="Fonte" id="formatoFonte">
         <div class="linhas">
@@ -1150,17 +1669,21 @@ SOFTWARE.
             <button data-cmd="removeFormat" data-i="limpar" data-req="rico" title="Limpar formatação (Ctrl+Espaço)"></button>
           </div>
           <div class="linha">
-            <button data-cmd="bold" data-i="negrito" data-req="rico" title="Negrito (Ctrl+B)"></button>
-            <button data-cmd="italic" data-i="italico" data-req="rico" title="Itálico (Ctrl+I)"></button>
-            <button data-cmd="underline" data-i="sublinhado" data-req="rico" title="Sublinhado (Ctrl+U)"></button>
-            <button data-cmd="strikeThrough" data-i="tachado" data-req="rico" title="Tachado"></button>
-            <button data-cmd="subscript" data-i="sub" data-req="rico" title="Subscrito (Ctrl+=)"></button>
-            <button data-cmd="superscript" data-i="sup" data-req="rico" title="Sobrescrito (Ctrl+Shift++)"></button>
+            <button data-cmd="bold" data-req="rico" title="Negrito (Ctrl+B)"><span class="glifo">N</span></button>
+            <button data-cmd="italic" data-req="rico" title="Itálico (Ctrl+I)"><span class="glifo">I</span></button>
+            <button data-cmd="underline" data-req="rico" title="Sublinhado (Ctrl+U)"><span class="glifo">S</span></button>
+            <button data-cmd="strikeThrough" data-req="rico" title="Tachado"><span class="glifo">ab</span></button>
+            <button data-cmd="subscript" data-req="rico" title="Subscrito (Ctrl+=)"><span class="glifo">x<sub>2</sub></span></button>
+            <button data-cmd="superscript" data-req="rico" title="Sobrescrito (Ctrl+Shift++)"><span class="glifo">x<sup>2</sup></span></button>
             <span class="sep"></span>
-            <button class="comBarra" data-action="marcaAplicar" data-i="marca" data-req="rico" id="btMarca" title="Marca-texto"></button>
-            <button class="seta" data-pop="popMarca" data-req="rico" title="Cores do marca-texto">▾</button>
-            <button class="comBarra" data-action="corAplicar" data-i="cor" data-req="rico" id="btCor" title="Cor do texto"></button>
-            <button class="seta" data-pop="popCor" data-req="rico" title="Cores do texto">▾</button>
+            <span class="paleta">
+              <button class="comBarra" data-action="marcaAplicar" data-i="marca" data-req="rico" id="btMarca" title="Marca-texto"></button>
+              <button class="seta" data-pop="popMarca" data-req="rico" title="Cores do marca-texto">▾</button>
+            </span>
+            <span class="paleta">
+              <button class="comBarra" data-action="corAplicar" data-i="cor" data-req="rico" id="btCor" title="Cor do texto"></button>
+              <button class="seta" data-pop="popCor" data-req="rico" title="Cores do texto">▾</button>
+            </span>
           </div>
         </div>
         <div class="legenda">Fonte</div>
@@ -1190,16 +1713,50 @@ SOFTWARE.
         </div>
         <div class="legenda">Parágrafo</div>
       </div>
-      <div class="grupo" role="group" aria-label="Seleção">
+      <div class="grupo" role="group" aria-label="Edição">
         <div class="linhas">
           <div class="linha">
-            <button data-action="selTudo" data-i="seltudo" data-req="campo" title="Selecionar todo o trecho (Ctrl+T ou Ctrl+A)">Selecionar tudo</button>
+            <button data-action="undo" data-i="desfazer" title="Desfazer (Ctrl+Z)"></button>
+            <button data-action="redo" data-i="refazer" title="Refazer (Ctrl+Y)"></button>
           </div>
           <div class="linha">
-            <button data-action="pendencia" data-i="pendente" title="Ir para o próximo campo a preencher (F8)">Próximo a preencher</button>
+            <button data-action="localizar" data-i="localizar" title="Localizar (Ctrl+F)"></button>
+            <button data-action="substituir" data-i="substituir" title="Substituir (Ctrl+H)"></button>
+          </div>
+        </div>
+        <div class="legenda">Edição</div>
+      </div>
+      <div class="grupo" role="group" aria-label="Seleção" id="grupoSelecao">
+        <div class="linhas">
+          <div class="linha">
+            <button data-action="selTudo" data-i="seltudo" data-req="campo" title="Selecionar todo o trecho (Ctrl+T ou Ctrl+A)"><span>Selecionar tudo</span></button>
+          </div>
+          <div class="linha">
+            <button data-action="pendencia" data-i="pendente" title="Ir para o próximo campo a preencher (F8)"><span>Próximo<span class="detalhe"> a preencher</span></span></button>
           </div>
         </div>
         <div class="legenda">Seleção</div>
+      </div>
+      <div class="grupo" id="grupoRevisaoIa" role="group" aria-label="Revisão do despacho inteiro">
+        <div class="corpo">
+          <button id="revisarComIa" data-pop="popRevisaoIa" aria-label="Revisar com IA"
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="popRevisaoIa" title="Reescrever ou revisar o despacho inteiro com IA">
+            <span class="haloExterno" aria-hidden="true"><span class="contorno"></span></span>
+            <span class="halo" aria-hidden="true"><span class="contorno"></span></span>
+            <span class="contorno" aria-hidden="true"></span>
+            <svg class="iconeRevisao" viewBox="0 0 40 40" aria-hidden="true">
+              <path d="M22 5H8a3 3 0 0 0-3 3v24a3 3 0 0 0 3 3h17a3 3 0 0 0 3-3v-3" fill="var(--fundo)" />
+              <path d="M10 12h10M10 18h10M10 24h5" />
+              <path d="m18.7 30.7 1.1-5.2L31.5 13.8a2.85 2.85 0 0 1 4 4L23.8 29.5Z" fill="var(--lapis)" />
+              <path d="m20 25.4 3.8 4.1-5.1 1.2Z" fill="var(--fundo)" stroke-width="1.4" />
+              <path d="m29.6 15.8 4 4" stroke="var(--fundo)" />
+              <path d="M28 1.8c1 4.2 1.8 5 6 6-4.2 1-5 1.8-6 6-1-4.2-1.8-5-6-6 4.2-1 5-1.8 6-6Z" stroke-width="1.2" fill="currentColor" />
+            </svg>
+            <span class="rotuloRevisao">Revisar com IA<svg class="setaRevisao" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="m2 4 4 4 4-4" />
+            </svg></span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1343,7 +1900,11 @@ SOFTWARE.
   </header>
 
   <div id="centro">
-    <nav id="navegacao" aria-label="Navegação" hidden></nav>
+    <div id="lateral">
+      <nav id="navegacao" aria-label="Navegação" hidden></nav>
+      <div class="alcaPainel" role="separator" aria-orientation="vertical" aria-controls="lateral"
+        aria-label="Largura da navegação" tabindex="0" title="Arraste para ajustar a largura. Duplo clique para restaurar."></div>
+    </div>
     <main aria-label="Folhas do despacho">
       <div id="escala">
         <div id="mesa">
@@ -1353,27 +1914,41 @@ SOFTWARE.
       </div>
     </main>
     <aside id="busca" aria-label="Localizar e substituir" hidden>
-      <div class="linha">
-        <input aria-label="Localizar" id="buscaTexto" placeholder="Localizar" type="text" />
-        <span id="buscaConta"></span>
-        <button data-b="ant" title="Anterior (Shift+Enter)">▲</button>
-        <button data-b="prox" title="Próximo (Enter)">▼</button>
-        <button data-b="fechar" data-i="fechar" title="Fechar (Esc)"></button>
+      <div class="conteudoBusca">
+        <div class="linha">
+          <input aria-label="Localizar" id="buscaTexto" placeholder="Localizar" type="text" />
+          <span id="buscaConta"></span>
+          <button data-b="ant" title="Anterior (Shift+Enter)">▲</button>
+          <button data-b="prox" title="Próximo (Enter)">▼</button>
+          <button data-b="fechar" data-i="fechar" title="Fechar (Esc)"></button>
+        </div>
+        <div class="linha" id="buscaTroca" hidden>
+          <input aria-label="Substituir por" id="trocaTexto" placeholder="Substituir por" type="text" />
+          <button data-b="um" title="Substituir esta ocorrência">Substituir</button>
+          <button data-b="todos" title="Substituir todas as ocorrências editáveis">Todas</button>
+        </div>
+        <div class="linha opcoes">
+          <label><input id="buscaCaixa" type="checkbox" />Diferenciar maiúsculas</label>
+          <label><input id="buscaInteira" type="checkbox" />Palavra inteira</label>
+        </div>
       </div>
-      <div class="linha" id="buscaTroca" hidden>
-        <input aria-label="Substituir por" id="trocaTexto" placeholder="Substituir por" type="text" />
-        <button data-b="um" title="Substituir esta ocorrência">Substituir</button>
-        <button data-b="todos" title="Substituir todas as ocorrências editáveis">Todas</button>
-      </div>
-      <div class="linha opcoes">
-        <label><input id="buscaCaixa" type="checkbox" />Diferenciar maiúsculas</label>
-        <label><input id="buscaInteira" type="checkbox" />Palavra inteira</label>
-      </div>
+      <div class="alcaPainel" role="separator" aria-orientation="vertical" aria-controls="busca"
+        aria-label="Largura da busca" tabindex="0" title="Arraste para ajustar a largura. Duplo clique para restaurar."></div>
     </aside>
     <div id="aviso" role="status" hidden></div>
   </div>
 
   <!-- Menus suspensos -->
+  <div class="popup menu" id="popRevisaoIa" role="menu" aria-label="Revisão do despacho inteiro" hidden>
+    <button role="menuitem" tabindex="-1" data-revisao="reescrever" data-i="ia" aria-label="Reescrever com IA">
+      Reescrever com IA
+      <small>Deixa o texto mais claro, conciso e profissional, mantendo as informações.</small>
+    </button>
+    <button role="menuitem" tabindex="-1" data-revisao="revisar" data-i="ortografia" aria-label="Revisar com IA">
+      Revisar com IA
+      <small>Corrige gramática e ortografia e aponta inconsistências, sem mudar o estilo.</small>
+    </button>
+  </div>
   <div class="popup" id="popMarca" hidden>
     <h4>Marca-texto</h4>
     <div class="cores" id="coresMarca"></div>
@@ -1407,18 +1982,9 @@ SOFTWARE.
   <div class="popup" id="popData" hidden><div class="menu" id="datas"></div></div>
   <div class="popup" id="popContexto" hidden><div class="menu" id="contexto" role="menu" aria-label="Comandos do trecho"></div></div>
 
-  <dialog id="preenchimento" aria-labelledby="rotuloValor">
-    <form method="dialog">
-      <label id="rotuloValor" for="valor"></label>
-      <textarea id="valor" rows="1" required></textarea>
-      <div class="acoes">
-        <button type="button" id="cancelarValor">Cancelar</button><button class="acao">Preencher</button>
-      </div>
-    </form>
-  </dialog>
   <dialog id="contagem" aria-labelledby="tituloContagem">
     <form method="dialog">
-      <h3 id="tituloContagem">Contar palavras</h3>
+      <h3 class="titulo" data-i="contar" id="tituloContagem">Contar palavras</h3>
       <table id="numeros"></table>
       <div class="acoes"><button class="acao">Fechar</button></div>
     </form>
@@ -1426,7 +1992,7 @@ SOFTWARE.
 
   <dialog id="verificacao" aria-labelledby="tituloVerificacao">
     <form method="dialog">
-      <h3 id="tituloVerificacao">Revisar o texto</h3>
+      <h3 class="titulo" data-i="verificar" id="tituloVerificacao">Revisar o texto</h3>
       <p id="resumoVerificacao"></p>
       <div id="achadosTexto"></div>
       <div class="acoes">
@@ -1436,7 +2002,7 @@ SOFTWARE.
   </dialog>
   <dialog id="atalhos" aria-labelledby="tituloAtalhos">
     <form method="dialog">
-      <h3 id="tituloAtalhos">Atalhos do teclado</h3>
+      <h3 class="titulo" data-i="teclado" id="tituloAtalhos">Atalhos do teclado</h3>
       <div class="rolavel"><table id="listaAtalhos"></table></div>
       <div class="acoes"><button class="acao">Fechar</button></div>
     </form>
@@ -1487,7 +2053,7 @@ SOFTWARE.
       renomear = null,
       seq = 0,
       zoom = 1,
-      ajuste = 'inicial',
+      ajuste = null,
       totalPaginas = 1,
       pincel = null,
       semFormato = false,
@@ -1498,7 +2064,7 @@ SOFTWARE.
     /* ================= Conversa com o aplicativo ================= */
     function enviar(tipo, extra = {}) {
       // Estes comandos já redesenham a folha. Um "atualizar" após a edição mudaria a versão antes do comando.
-      if (renomear && ['desfazer', 'marcadorExigencias', 'novaExigencia', 'exigenciaSeguinte', 'primeiraExigencia'].includes(tipo))
+      if (renomear && ['desfazer', 'refazer', 'marcadorExigencias', 'novaExigencia', 'exigenciaSeguinte', 'primeiraExigencia'].includes(tipo))
         chrome.webview.postMessage(retirarRenomeacao());
       chrome.webview.postMessage({
         tipo,
@@ -1545,6 +2111,7 @@ SOFTWARE.
           top: pt(i.yPt),
           width: pt(i.larguraPt),
           height: pt(i.alturaPt),
+          transform: i.rotacaoGraus ? 'rotate(' + i.rotacaoGraus + 'deg)' : 'none',
         });
         const img = node('img');
         img.alt = '';
@@ -1594,7 +2161,9 @@ SOFTWARE.
         fluxo.style.setProperty('column-height', pt(altura));
         fluxo.style.setProperty('row-gap', pt(m.margemBaixoPt + VAO + m.topoDoCorpoPt));
       }
-      if (!ajustarFolha()) paginar();
+      // A mensagem de modelo inicia outro despacho. A digitação só redesenha o conteúdo.
+      area.scrollTop = 0;
+      definirZoom(1);
     }
     // Sem a paginação nativa: um espaçador antes de cada bloco que cruzaria o fim da folha. Refeito do zero a cada vez,
     // de modo que o texto volta para a folha anterior assim que cabe nela.
@@ -1753,7 +2322,7 @@ SOFTWARE.
         s.dataset.curto = String(t.curto);
         s.dataset.direto = String(t.direto);
         s.dataset.formatavel = String(t.formatavel);
-        s.dataset.placeholder = t.faltando ? t.texto : '';
+        if (t.faltando) definirMarcador(s, t.texto);
         s.contentEditable = t.formatavel ? 'true' : 'plaintext-only';
         s.spellcheck = ortografia;
         s.setAttribute(
@@ -1761,7 +2330,7 @@ SOFTWARE.
           grupos.get(p.grupo)?.campos.find((c) => c.chave === t.chave)?.rotulo || t.rotulo || t.chave,
         );
         // A exigência é pontuada junto com o fundamento pelo mesmo compositor do DOCX.
-        const v = !t.faltando && textoDeExigencia(s) ? t.texto : (t.valor ?? t.texto);
+        const v = !t.faltando && textoDeExigencia(s) ? t.texto : (t.valor ?? (t.faltando ? '' : t.texto));
         if (t.rico) rico(s, t.rico);
         else s.textContent = v;
         if (v && t.texto !== v && !t.faltando) {
@@ -1775,7 +2344,7 @@ SOFTWARE.
       return el;
     }
     function desenhar(d) {
-      if (caixaValor.open) caixaValor.close();
+      campoEmPreenchimento = null;
       fecharPopups();
       dados = d;
       grupos = new Map(d.grupos.map((g) => [g.id, g]));
@@ -1849,42 +2418,57 @@ SOFTWARE.
       contarDepois();
     }
 
-    /* ================= Preenchimento dos marcadores vermelhos ================= */
-    let campoEmPreenchimento;
-    const caixaValor = $('#preenchimento');
+    /* ================= Preenchimento na própria folha ================= */
+    let campoEmPreenchimento = null;
     function textoDeExigencia(campo) {
       return campo.matches('[data-chave^="exigencia:"][data-chave$=":texto"]');
     }
-    function abrirPreenchimento(campo) {
-      if (!campo.dataset.placeholder || campo.textContent.trim() || campo.dataset.direto === 'true') return;
-      campoEmPreenchimento = campo;
-      $('#rotuloValor').textContent = campo.getAttribute('aria-label');
-      $('#valor').value = '';
-      $('#valor').rows = campo.dataset.curto === 'true' ? 1 : 3;
-      caixaValor.showModal();
-      $('#valor').focus();
+    function definirMarcador(campo, texto) {
+      campo.dataset.placeholder = texto;
+      campo.setAttribute('role', 'textbox');
+      campo.setAttribute('aria-placeholder', texto);
+      campo.setAttribute('aria-multiline', String(campo.dataset.curto !== 'true'));
     }
-    $('#cancelarValor').onclick = () => caixaValor.close();
-    $('#valor').onkeydown = (e) => {
-      if (e.key === 'Enter' && !e.isComposing && ($('#valor').rows === 1 || e.ctrlKey)) {
-        e.preventDefault();
-        caixaValor.querySelector('form').requestSubmit();
+    function restaurarMarcador(d) {
+      if (!dados || d.versao !== dados.versao || !d.chave || !d.texto) return;
+      const campo = buscar(d.chave);
+      // A resposta do Editor pode chegar depois de Tab ou da próxima digitação.
+      if (!campo || campo.textContent.trim() || campo.querySelector('table') || campo.dataset.placeholder === d.texto) return;
+      if (campo.hasChildNodes()) campo.replaceChildren();
+      definirMarcador(campo, d.texto);
+      if (campo === document.activeElement && campo.dataset.direto !== 'true') campoEmPreenchimento = campo;
+      agendar();
+      estado();
+    }
+    function confirmarTitulo(d) {
+      if (!dados || d.versao !== dados.versao || !d.chaveRenomeada || !Array.isArray(d.grupos)) return;
+      const campo = buscar(d.chaveAnterior);
+      if (!campo || !campo.dataset.chave.startsWith('grupo:')) return;
+      campo.dataset.chave = d.chaveRenomeada;
+      campo.closest('[data-grupo]').dataset.grupo = d.grupo;
+      if (renomear?.chave === d.chaveAnterior) {
+        renomear.chave = d.chaveRenomeada;
+        renomear.grupo = d.grupo;
       }
-    };
-    caixaValor.querySelector('form').onsubmit = (e) => {
-      e.preventDefault();
-      const campo = campoEmPreenchimento;
-      let valor = $('#valor').value.trim();
-      if (!valor || !campo?.isConnected) return;
-      caixaValor.close();
-      if (campo.dataset.curto === 'true') valor = valor.replace(/\s*\n\s*/g, ' ');
-      campo.innerText = valor;
-      selecionar(campo);
-      gravar(campo);
-      concluirRenomeacao();
-      campo.focus();
-      getSelection().collapse(campo, campo.childNodes.length);
-    };
+      dados.grupos = d.grupos;
+      grupos = new Map(d.grupos.map(g => [g.id, g]));
+      if (d.marcador) restaurarMarcador({ versao: d.versao, chave: d.chaveRenomeada, texto: d.marcador });
+      if (ativo === campo) selecionar(campo);
+      if (!$('#navegacao').hidden) montarNavegacao();
+    }
+    function marcadorVazio(campo) {
+      return !!campo?.dataset.placeholder && !campo.textContent.trim() && !campo.querySelector('table');
+    }
+    function cancelarPreenchimento(campo) {
+      // O texto vai ao rascunho a cada entrada, como nos outros campos. Esc só
+      // recompõe um marcador que estava vazio quando recebeu o foco.
+      if (campo.hasChildNodes()) {
+        campo.replaceChildren();
+        if (renomear?.chave === campo.dataset.chave) renomear = null;
+        else gravar(campo);
+      }
+      campo.blur();
+    }
 
     /* ================= Campo ativo ================= */
     function buscar(key) {
@@ -1949,7 +2533,10 @@ SOFTWARE.
       }
     }
     fluxo.addEventListener('focusin', (e) => {
-      if (e.target.dataset?.chave) selecionar(e.target);
+      const campo = e.target;
+      if (!campo.dataset?.chave) return;
+      campoEmPreenchimento = marcadorVazio(campo) && campo.dataset.direto !== 'true' ? campo : null;
+      selecionar(campo);
     });
 
     /* ================= Mouse: o cursor vai ao campo mais próximo ================= */
@@ -2002,7 +2589,7 @@ SOFTWARE.
       }
       const campo = e.target.closest('[data-chave]');
       if (campo) {
-        abrirPreenchimento(campo);
+        if (campo === campoEmPreenchimento && !campo.hasChildNodes()) cursorNaPonta(campo, false);
         return;
       }
       if (!getSelection().isCollapsed || e.target.closest('.popup, #busca')) return; // texto fixo sendo selecionado para copiar
@@ -2027,8 +2614,8 @@ SOFTWARE.
         itens = [];
       const item = (rotulo, fazer, o = {}) => itens.push({ rotulo, fazer, ...o }),
         sep = () => itens.length && itens.at(-1) && itens.push(null);
-      if (campo?.dataset.placeholder && !campo.textContent.trim() && campo.dataset.direto !== 'true') {
-        item('Preencher…', () => abrirPreenchimento(campo));
+      if (marcadorVazio(campo)) {
+        item('Preencher na folha', () => irCampo(campo, false));
         sep();
       }
       const sel = getSelection(),
@@ -2097,7 +2684,7 @@ SOFTWARE.
       // Num campo editável com a ortografia ligada o pedido segue para o aplicativo: ele não mostra o menu do navegador e devolve
       // as sugestões do corretor para a palavra clicada (mensagem "sugestoes").
       if (!(ortografia && e.target.closest?.('[data-chave]')?.isContentEditable)) e.preventDefault();
-      if (caixaValor.open || e.target.closest('.popup, #busca')) return;
+      if (e.target.closest('.popup, #busca')) return;
       const campo = e.target.closest('[data-chave]'),
         p = e.target.closest('.par'),
         sel = getSelection();
@@ -2284,10 +2871,19 @@ SOFTWARE.
         enviar(e.shiftKey || letra === 'y' ? 'refazer' : 'desfazer');
         return;
       }
-      if (k === 'Enter' && campo.dataset.placeholder && !campo.textContent && campo.dataset.direto !== 'true') {
-        e.preventDefault();
-        abrirPreenchimento(campo);
-        return;
+      if (campo === campoEmPreenchimento && !e.isComposing) {
+        if (k === 'Escape' && !$('.popup:not([hidden])') && !pincel && $('#busca').hidden) {
+          e.preventDefault();
+          cancelarPreenchimento(campo);
+          return;
+        }
+        if (k === 'Enter' && !e.altKey && (campo.dataset.curto === 'true' || ctrl)) {
+          e.preventDefault();
+          const proximo = vizinho(1);
+          if (proximo) irCampo(proximo, false);
+          else campo.blur();
+          return;
+        }
       }
       if (k === 'Enter' && campo.dataset.curto === 'true') {
         e.preventDefault();
@@ -2374,7 +2970,7 @@ SOFTWARE.
         return;
       }
       if ($('dialog[open]')) {
-        // O histórico do campo de preenchimento e o Escape continuam a cargo do navegador.
+        // O Escape dos diálogos continua a cargo do navegador.
         if (
           ['F1', 'F7', 'F8'].includes(e.key) ||
           (ctrl && !e.altKey && ['f', 'h', 'l'].includes(letra)) ||
@@ -2561,6 +3157,9 @@ SOFTWARE.
       const s = e.target.closest('[data-chave]');
       if (!s || e.isComposing) return;
       s.classList.remove('dividindo');
+      // O Chromium pode deixar um <br> quando a última letra é apagada.
+      // O marcador deve voltar imediatamente, inclusive na contagem do F8.
+      if (e.inputType?.startsWith('delete') && marcadorVazio(s) && !s.textContent) s.replaceChildren();
       fixarTamanho(s);
       const tipo = e.inputType || '',
         classe =
@@ -2578,14 +3177,22 @@ SOFTWARE.
     });
     fluxo.addEventListener('compositionend', (e) => gravar(e.target.closest('[data-chave]')));
     fluxo.addEventListener('focusout', (e) => {
-      if (!emLote && renomear && e.target.dataset?.chave === renomear.chave) concluirRenomeacao();
+      const campo = e.target;
+      if (campo === campoEmPreenchimento) campoEmPreenchimento = null;
+      // Ao trocar a folha, replaceChildren dispara focusout no nó antigo com
+      // a versão nova já em dados. Nunca envie esse conteúdo ao novo rascunho.
+      if (campo === ativo && campo.hasChildNodes() && marcadorVazio(campo)) {
+        campo.replaceChildren();
+        gravar(campo);
+      }
+      if (!emLote && renomear && e.target.dataset?.chave === renomear.chave) concluirRenomeacao(true);
     });
     let emLote = false; // várias trocas seguidas (Substituir todas): o redesenho fica para o fim
-    function concluirRenomeacao() {
+    function concluirRenomeacao(aoSair = false) {
       if (!renomear) return;
-      enviar('editar', renomear);
+      enviar('editar', aoSair ? { ...renomear, confirmarTitulo: true } : renomear);
       renomear = null;
-      enviar('atualizar');
+      if (!aoSair) enviar('atualizar');
     }
 
     /* ================= Colar ================= */
@@ -3020,6 +3627,7 @@ SOFTWARE.
     });
     function fecharPopups() {
       for (const p of $$('.popup')) p.hidden = true;
+      $('#revisarComIa').setAttribute('aria-expanded', 'false');
     }
     window.addEventListener('resize', () => {
       for (const p of $$('.popup:not([hidden])')) posicionarPopup(p, $('[data-pop="' + p.id + '"]'));
@@ -3032,11 +3640,34 @@ SOFTWARE.
       p.hidden = false;
       p.scrollTop = 0;
       posicionarPopup(p, ancora);
+      if (id === 'popRevisaoIa') ancora.setAttribute('aria-expanded', 'true');
     }
+    const menuRevisao = $('#popRevisaoIa'), botaoRevisao = $('#revisarComIa');
+    botaoRevisao.addEventListener('keydown', (e) => {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) return;
+      e.preventDefault();
+      if (menuRevisao.hidden) abrirPopup(menuRevisao.id, botaoRevisao);
+      (e.key === 'ArrowUp' ? menuRevisao.lastElementChild : menuRevisao.firstElementChild).focus();
+    });
+    menuRevisao.addEventListener('keydown', (e) => {
+      const sair = e.key === 'Escape' || e.key === 'Tab',
+        busca = e.ctrlKey && !e.altKey && !e.shiftKey && ['f', 'l', 'h'].includes(e.key.toLowerCase());
+      if (sair || busca || ['F1', 'F7', 'F8'].includes(e.key)) {
+        fecharPopups();
+        // Ctrl+F1 oculta o botão. Deixe o foco na guia e o atalho seguir até o documento.
+        const destino = e.ctrlKey && e.key === 'F1' ? $('#abas [aria-selected="true"]') : botaoRevisao;
+        destino.focus({ preventScroll: true });
+        if (sair) e.stopPropagation();
+      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const primeiro = menuRevisao.firstElementChild, ultimo = menuRevisao.lastElementChild;
+        (e.key === 'Home' || (e.key !== 'End' && e.target === ultimo) ? primeiro : ultimo).focus();
+      }
+    });
     function posicionarPopup(p, ancora) {
       const a = ancora?.getBoundingClientRect(),
         esquerda = a ? a.left : p.offsetLeft,
-        topo = a ? a.bottom + 2 : p.offsetTop;
+        topo = p.id === 'popRevisaoIa' ? $('#faixa').getBoundingClientRect().bottom + 4 : a ? a.bottom + 2 : p.offsetTop;
       // A animação de entrada altera getBoundingClientRect por alguns quadros.
       p.style.left = Math.max(6, Math.min(esquerda, innerWidth - p.offsetWidth - 6)) + 'px';
       p.style.top = Math.max(6, Math.min(topo, innerHeight - p.offsetHeight - 6)) + 'px';
@@ -3121,7 +3752,19 @@ SOFTWARE.
     document.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || b.disabled || b.closest('dialog, #busca, #navegacao, #abas > [data-tab]')) return;
-      if (b.dataset.pop) return abrirPopup(b.dataset.pop, b);
+      if (b.dataset.pop) {
+        abrirPopup(b.dataset.pop, b);
+        // Mesmo após um clique, as setas e o Enter devem atuar no menu, preservando a seleção da folha.
+        if (b === botaoRevisao)
+          (menuRevisao.hidden ? botaoRevisao : menuRevisao.firstElementChild).focus({ preventScroll: true });
+        return;
+      }
+      if (b.dataset.revisao) {
+        if (menuRevisao.hidden || pendenteIA || documentoOcupado || !dados) return;
+        if (menuRevisao.contains(document.activeElement)) botaoRevisao.focus({ preventScroll: true });
+        fecharPopups();
+        return enviar('revisarDocumento', { acao: b.dataset.revisao });
+      }
       if (b.dataset.bolinhas) {
         const bolinhas = b.dataset.bolinhas === 'true';
         if (bolinhas !== dados.exigenciasComBolinhas) enviar('marcadorExigencias', { bolinhas });
@@ -3275,7 +3918,6 @@ SOFTWARE.
         altura = area.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
       let z = largura / (modelo.larguraPt * PX);
       if (modo === 'pagina') z = Math.min(z, altura / (modelo.alturaPt * PX));
-      if (modo === 'inicial') z = Math.min(z, 1.5);
       ajuste = modo;
       z = Math.max(0.1, Math.min(2.5, Math.floor(z * 100) / 100));
       if (z === zoom) return false;
@@ -3312,8 +3954,8 @@ SOFTWARE.
 
     /* ================= Barra de status, contagem e pendências ================= */
     function pendencias() {
-      return [...fluxo.querySelectorAll('.marcador, [data-placeholder]:empty')].filter(
-        (c) => (c.matches('.marcador') || c.dataset.placeholder) && !c.closest('.fora'),
+      return [...fluxo.querySelectorAll('.marcador, [data-placeholder]:not([data-placeholder=""])')].filter(
+        (c) => (c.matches('.marcador') || marcadorVazio(c)) && !c.closest('.fora'),
       );
     }
     function numeros(texto) {
@@ -3403,6 +4045,50 @@ SOFTWARE.
     }
 
     /* ================= Painel de navegação ================= */
+    function alcaPainel(alca, painel, sentido) {
+      let origem;
+      const ajustar = (largura) => {
+        const css = getComputedStyle(painel);
+        painel.style.width = Math.max(parseFloat(css.minWidth), Math.min(parseFloat(css.maxWidth), largura)) + 'px';
+      };
+      alca.onpointerdown = (e) => {
+        if (e.button || origem) return;
+        alca.setPointerCapture(e.pointerId);
+        origem = { id: e.pointerId, x: e.clientX, largura: painel.offsetWidth, anterior: painel.style.width };
+        e.preventDefault();
+      };
+      alca.onpointermove = (e) => {
+        if (origem?.id === e.pointerId) ajustar(origem.largura + (e.clientX - origem.x) * sentido);
+      };
+      alca.onpointerup = (e) => {
+        if (origem?.id === e.pointerId) origem = null;
+      };
+      alca.onpointercancel = alca.onlostpointercapture = (e) => {
+        if (origem?.id !== e.pointerId) return;
+        painel.style.width = origem.anterior;
+        origem = null;
+      };
+      alca.ondblclick = () => painel.style.removeProperty('width');
+      alca.onkeydown = (e) => {
+        if (e.key === 'Home') { e.preventDefault(); alca.ondblclick(); return; }
+        const largura = { ArrowLeft: painel.offsetWidth - sentido * 16, ArrowRight: painel.offsetWidth + sentido * 16, End: Infinity }[e.key];
+        if (typeof largura !== 'number') return;
+        e.preventDefault();
+        ajustar(largura);
+      };
+      const medir = new ResizeObserver(() => {
+        if (!painel.offsetWidth) return;
+        const css = getComputedStyle(painel);
+        alca.setAttribute('aria-valuemin', Math.round(parseFloat(css.minWidth)));
+        alca.setAttribute('aria-valuemax', Math.round(parseFloat(css.maxWidth)));
+        alca.setAttribute('aria-valuenow', painel.offsetWidth);
+      });
+      medir.observe(painel);
+      medir.observe(painel.parentElement);
+    }
+    alcaPainel($('#lateral .alcaPainel'), $('#lateral'), 1);
+    alcaPainel($('#busca .alcaPainel'), $('#busca'), -1);
+
     function montarNavegacao() {
       const n = $('#navegacao'),
         titulo = node('h3');
@@ -3651,7 +4337,7 @@ SOFTWARE.
         salvo && !salvo.collapsed && ativo.contains(salvo.commonAncestorContainer) ? salvo.cloneRange() : null;
       const trecho = r ? lerSelecao(ativo, r) : ler(ativo);
       pendenteIA = { s: ativo, r, antes: ativo.innerHTML, pedido: String(++seq) };
-      $('#escopo').disabled = $('#instrucao').disabled = true;
+      botaoRevisao.disabled = $('#escopo').disabled = $('#instrucao').disabled = true;
       $('#pedir').textContent = 'Cancelar IA';
       enviar('ia', {
         instrucao: $('#instrucao').value,
@@ -3663,7 +4349,7 @@ SOFTWARE.
     $('#instrucao').onkeydown = (e) => {
       if (e.key === 'Enter' && !e.repeat && !e.isComposing && !pendenteIA) pedirIa();
     };
-    let documentoOcupado = false;
+    let documentoOcupado = false, escopoAnterior;
     function instruirDocumento() {
       if (pendenteIA) return;
       if (documentoOcupado) {
@@ -3675,11 +4361,14 @@ SOFTWARE.
       if (instrucao) enviar('instruirDocumento', { instrucao });
       else $('#instrucaoDocumento').focus();
     }
-    $('#escopo').onchange = () => {
+    function exibirEscopo() {
+      // A revisão atua no documento sem apagar o pedido livre nem trocar a seleção do usuário.
+      // Mesmo com o escopo anterior em "trecho", deixe o cancelamento do documento acessível.
       const trecho = $('#escopo').value === 'trecho';
       for (const id of ['instrucao', 'pedir']) $('#' + id).hidden = !trecho;
       for (const id of ['instrucaoDocumento', 'aplicarDocumento']) $('#' + id).hidden = trecho;
-    };
+    }
+    $('#escopo').onchange = exibirEscopo;
     $('#menuDespacho').onclick = () => {
       const pos = $('#menuDespacho').getBoundingClientRect();
       enviar('menuDespacho', { x: pos.left, y: pos.bottom });
@@ -3989,7 +4678,11 @@ SOFTWARE.
       $('#listaAtalhos').replaceChildren(
         ...ATALHOS.map(([tecla, acao]) => {
           const tr = node('tr');
-          tr.insertCell().textContent = tecla;
+          const celula = tr.insertCell();
+          for (const grupo of tecla.split(' / ')) {
+            if (celula.childNodes.length) celula.append(' / ');
+            celula.append(Object.assign(node('kbd'), { textContent: grupo }));
+          }
           tr.insertCell().textContent = acao;
           return tr;
         }),
@@ -4042,8 +4735,14 @@ SOFTWARE.
           acoes[d.acao]();
       }
       if (d.tipo === 'estadoInstrucao') {
+        if (d.ocupado && !documentoOcupado) {
+          escopoAnterior = $('#escopo').value;
+          $('#escopo').value = 'documento';
+        } else if (!d.ocupado && documentoOcupado) $('#escopo').value = escopoAnterior;
         documentoOcupado = !!d.ocupado;
-        $('#escopo').disabled = documentoOcupado || !!pendenteIA;
+        if (documentoOcupado && !menuRevisao.hidden) fecharPopups();
+        botaoRevisao.disabled = $('#escopo').disabled = documentoOcupado || !!pendenteIA;
+        exibirEscopo();
         $('#instrucaoDocumento').disabled = documentoOcupado;
         $('#aplicarDocumento').disabled = false;
         $('#aplicarDocumento').textContent = documentoOcupado ? 'Cancelar IA' : 'Aplicar';
@@ -4054,6 +4753,8 @@ SOFTWARE.
         moldura();
       }
       if (d.tipo === 'documento') desenhar(d);
+      if (d.tipo === 'marcador') restaurarMarcador(d);
+      if (d.tipo === 'tituloConfirmado') confirmarTitulo(d);
       if (d.tipo === 'sugestoes') mostrarSugestoes(d.itens);
       if (d.tipo === 'focar') escolher(d.chave, d.grupo);
       if (
@@ -4093,7 +4794,7 @@ SOFTWARE.
       }
       if (d.tipo === 'fimIa' && (!d.pedido || d.pedido === pendenteIA?.pedido)) {
         pendenteIA = null;
-        $('#escopo').disabled = documentoOcupado;
+        botaoRevisao.disabled = $('#escopo').disabled = documentoOcupado;
         $('#pedir').textContent = 'Aplicar';
         estadoDoCampo(ativo);
       }

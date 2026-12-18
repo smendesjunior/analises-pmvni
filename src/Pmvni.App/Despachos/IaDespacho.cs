@@ -50,10 +50,15 @@ internal static class IaDespacho
             "\nDespacho atual (JSON):\n" + JsonSerializer.Serialize(atual) + "\nInstrução: " + instrucao;
     }
 
-    internal sealed record EdicaoDoDespacho(IReadOnlyDictionary<string, string> Campos, Resposta? Lista);
-
-    internal static EdicaoDoDespacho? LerEdicao(string saida, TipoDespacho tipo, IReadOnlyList<CampoDaPrevia> campos)
+    internal sealed record EdicaoDoDespacho(IReadOnlyDictionary<string, string> Campos, Resposta? Lista)
     {
+        internal IReadOnlyList<string> Inconsistencias { get; init; } = [];
+        internal IReadOnlyList<string> Correcoes { get; init; } = [];
+    }
+
+    internal static EdicaoDoDespacho? LerEdicao(string saida, TipoDespacho tipo, IReadOnlyList<CampoDaPrevia> campos, RevisaoDespacho? revisao = null)
+    {
+        if (revisao == RevisaoDespacho.Revisar) return IaRevisaoDespacho.LerCorrecoes(saida, campos);
         var objeto = RespostaJson.Objeto(saida, o => o.ContainsKey("campos") || o["exigencias"] is JsonArray);
         if (objeto is null || objeto.ContainsKey("campos") && objeto["campos"] is not JsonObject) return null;
         var edicoes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -64,6 +69,7 @@ internal static class IaDespacho
                 if (!chaves.Contains(chave) || valor is not JsonValue v || !v.TryGetValue<string>(out var texto)) return null;
                 edicoes.Add(chave, texto);
             }
+        if (revisao == RevisaoDespacho.Reescrever) return IaRevisaoDespacho.Conferir(objeto, edicoes, campos);
         if (!objeto.ContainsKey("exigencias")) return new(edicoes, null);
         if (tipo != TipoDespacho.Correcao || edicoes.Keys.Any(c => c.StartsWith("grupo:") || c.StartsWith("exigencia:"))) return null;
         return Ler(objeto.ToJsonString()) is { } lista ? new(edicoes, lista) : null;

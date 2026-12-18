@@ -41,8 +41,12 @@ public static class DadosEfetivos
                 var linha = TabelasRevisao.Id(TabelasRevisao.Ambientes, i + 1);
                 if (Esquadrias.Calcular(p, linha) is not { } conta || conta.Situacao is not { } nominal) continue;
                 ambiente["_situacao_nominal"] = nominal;
-                if (ambiente["situacao"]?.ToString() is { } tecnica && tecnica != nominal)
+                // Com apresentação, a revisão muda o veredito exibido e preserva a situação de origem.
+                var revisada = p.Linhas.GetValueOrDefault(linha)?.Situacao;
+                var tecnica = revisada ?? ambiente["situacao"]?.ToString();
+                if (tecnica is not null && tecnica != nominal)
                     ambiente["_situacao_tecnica"] = tecnica;
+                else if (revisada is not null) ambiente.Remove("_situacao_tecnica");
                 if (nominal == "PENDENTE") ambiente["_pendencia_nominal"] = "Conta nominal pendente: falta " + conta.TextoPendencia + ".";
             }
         // Figuras: a camada de edição, se houver; senão as do documento, com o "(item NN)" das notas renumerado.

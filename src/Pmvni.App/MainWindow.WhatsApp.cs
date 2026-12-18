@@ -186,6 +186,21 @@ public sealed partial class MainWindow
         catch (Exception e) { if (!fechada) RegistroErros.Gravar("whatsapp.tema", e); }
     }
 
+    // A cor dos painéis é uma preferência desta estação. Uma troca não recarrega o documento nem muda a conta.
+    void ConfigurarVisualWhatsApp()
+    {
+        if (fechada || NucleoWhatsApp is not { } core) return;
+        try
+        {
+            if (!PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new
+            {
+                tipo = "pmvni-whatsapp-visual", integrado = ajustes.VisualWhatsApp
+            }));
+        }
+        catch (Exception e) { if (!fechada) RegistroErros.Gravar("whatsapp.visual", e); }
+    }
+
     static string ScriptTemaWhatsApp()
     {
         using var recurso = typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App.tema-whatsapp.css")!;
@@ -199,12 +214,19 @@ public sealed partial class MainWindow
               const folha = new CSSStyleSheet();
               folha.replaceSync({{JsonSerializer.Serialize(leitor.ReadToEnd())}});
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, folha];
+              let integrado = false;
+              if (!rx) window.chrome?.webview?.addEventListener("message", ({data}) => {
+                if (data?.tipo !== "pmvni-whatsapp-visual" || typeof data.integrado !== "boolean") return;
+                integrado = data.integrado;
+                document.documentElement?.classList.toggle("pmvni-wa-fluent", integrado);
+              });
               function aplicar() {
                 const raiz = document.documentElement;
                 if (!raiz) return;
                 raiz.classList.toggle("pmvni-rx", rx);
                 raiz.style.colorScheme = modo.matches ? "dark" : "light";
                 if (rx) return;
+                raiz.classList.toggle("pmvni-wa-fluent", integrado);
                 // Apenas a aparência desta visualização. Mantém intactas as preferências da conta.
                 for (const el of [raiz, document.body]) {
                   if (!el) continue;
@@ -297,6 +319,7 @@ public sealed partial class MainWindow
                 if (e.IsSuccess && PendenciasWhatsApp.EhWhatsApp(core.Source))
                 {
                     relogioWhatsApp.Start();
+                    ConfigurarVisualWhatsApp();
                     ConfigurarAvisosWhatsApp();
                     Soltar(AtualizarSeloWhatsAppAsync);
                 }
@@ -876,6 +899,27 @@ public sealed partial class MainWindow
         GravarExtensoesWhatsApp(guardadas, exigirGravacao: true);
     }
 
+    (ContentDialog Dialogo, StackPanel Painel, TextBlock Vazio, ScrollViewer Conteudo, Button Reinstalar) DialogoExtensoesWhatsApp(bool semExtensoes, bool temRx)
+    {
+        var painel = new StackPanel { Spacing = 12, MinWidth = Math.Clamp(Raiz.ActualWidth - 112, 0, 460) };
+        painel.Children.Add(VisualDialogos.Texto(AjudaExtensoesWhatsApp, "PmvniSecondaryTextStyle"));
+        var vazio = new TextBlock
+        {
+            Text = "Nenhuma extensão instalada no WhatsApp.", TextWrapping = TextWrapping.Wrap,
+            Visibility = semExtensoes ? Visibility.Visible : Visibility.Collapsed,
+        };
+        painel.Children.Add(vazio);
+        var reinstalar = new Button
+        {
+            Content = $"Reinstalar RX Assistente {VersaoRxAssistente}",
+            Visibility = temRx ? Visibility.Collapsed : Visibility.Visible,
+        };
+        painel.Children.Add(reinstalar);
+        var conteudo = new ScrollViewer { MaxHeight = 480, Content = painel };
+        var dialogo = new ContentDialog { Title = "Extensões do WhatsApp", CloseButtonText = "Fechar", Content = conteudo };
+        return (dialogo, painel, vazio, conteudo, reinstalar);
+    }
+
     /// <summary>"Extensões": as instaladas no perfil do WhatsApp, cada uma com ligar/desligar, opções (se o manifesto tem página) e remover.</summary>
     async Task GerenciarExtensoesWhatsAppAsync()
     {
@@ -884,21 +928,12 @@ public sealed partial class MainWindow
         {
             var instaladas = (await core.Profile.GetBrowserExtensionsAsync()).ToList();
             var guardadas = LerExtensoesWhatsApp(exigirLeitura: true);
-            var estiloAjuda = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
-            var painel = new StackPanel { Spacing = 12, MinWidth = 460 };
-            painel.Children.Add(new TextBlock { Text = AjudaExtensoesWhatsApp, TextWrapping = TextWrapping.Wrap, Style = estiloAjuda });
-            var vazio = new TextBlock
-            {
-                Text = "Nenhuma extensão instalada no WhatsApp.", TextWrapping = TextWrapping.Wrap,
-                Visibility = instaladas.Count == 0 ? Visibility.Visible : Visibility.Collapsed,
-            };
-            painel.Children.Add(vazio);
-            var conteudo = new ScrollViewer { MaxHeight = 480, Content = painel };
-            var dialogo = new ContentDialog
-            {
-                XamlRoot = Raiz.XamlRoot, Title = "Extensões do WhatsApp", CloseButtonText = "Fechar",
-                Content = conteudo,
-            };
+            // O WebView2 pode atribuir outro ID à cópia. A pasta importada mantém o ID do navegador.
+            var idsRx = guardadas.Where(EhRxAssistente)
+                .Select(g => g.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            idsRx.Add(IdRxAssistente);
+            var (dialogo, painel, vazio, conteudo, reinstalar) =
+                DialogoExtensoesWhatsApp(instaladas.Count == 0, instaladas.Any(x => idsRx.Contains(x.Id)));
             // Fechar ou usar Esc pode terminar o diálogo antes de o WebView confirmar a alteração.
             // A lista só aceita uma ação de cada vez. Antes de recarregar, aguardamos a última.
             Task alteracao = Task.CompletedTask;
@@ -912,18 +947,8 @@ public sealed partial class MainWindow
             var mudou = false;
             var restantes = instaladas.Count;
             string? abrir = null;
-            // O WebView2 pode atribuir outro ID à cópia. A pasta importada mantém o ID do navegador.
-            var idsRx = guardadas.Where(EhRxAssistente)
-                .Select(g => g.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            idsRx.Add(IdRxAssistente);
-            var reinstalar = new Button
-            {
-                Content = $"Reinstalar RX Assistente {VersaoRxAssistente}",
-                Visibility = instaladas.Any(x => idsRx.Contains(x.Id)) ? Visibility.Collapsed : Visibility.Visible,
-            };
             var reinstalarRx = false;
             reinstalar.Click += (_, _) => { reinstalarRx = true; dialogo.Hide(); };
-            painel.Children.Add(reinstalar);
             foreach (var extensao in instaladas.OrderByDescending(x => idsRx.Contains(x.Id)))
             {
                 var ext = extensao;
@@ -1017,7 +1042,7 @@ public sealed partial class MainWindow
                 linha.Children.Add(remover);
                 painel.Children.Add(linha);
             }
-            await filaDialogos.MostrarAsync(dialogo);
+            await filaDialogos.MostrarAsync(dialogo, Glifos.Gerenciar);
             await alteracao;
             if (fechada || NucleoWhatsApp is not { } agora) return;
             if (reinstalarRx) mudou |= await InstalarRxIncluidaAsync(agora.Profile, reinstalar: true);

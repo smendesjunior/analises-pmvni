@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.0.2
+
+- **Despachos.** Preencha os campos em vermelho na própria folha. Na nova faixa, **Revisar com IA** corrige gramática e ortografia e mostra possíveis inconsistências em separado. **Reescrever com IA** pede uma redação mais clara e concisa. Confira as sugestões e use Desfazer para recuperar o texto anterior.
+- **Relatórios.** A reanálise confere a correspondência das linhas antes de atualizar as tabelas. A prévia e o PDF mostram a decisão técnica revisada ao lado do resultado do cálculo. A recuperação verifica as imagens antes de refazer um recorte.
+- **Visualização.** Os documentos começam em 100%. PDF e CAD centralizam o conteúdo no espaço livre. Arraste a alça interna dos painéis para ajustar a largura.
+- **Miniaturas.** Em Emitir projeto aprovado, no recorte de pranchas e no editor de figuras, navegue pelo painel flutuante. Você pode redimensionar ou recolher a lista.
+- **Imóveis.** A zona selecionada no mapa 2D fica destacada em vermelho translúcido. A ficha de cada zona exibe dez parâmetros do PDM. Nas zonas naturais, mostra a regra específica e identifica quais valores não constam no Anexo VI.
+- **Janelas.** O Editor identifica cada etapa da geração de documentos e mantém a folha visível. A atualização obrigatória destaca as novidades e as opções de reinício.
+- **WhatsApp.** Em Configurações, você pode ativar ou desligar o visual do Editor na página de conversas.
+
 ## 8.0.1
 
 - **Despachos.** O botão **Rascunhos** mostra as edições salvas neste computador, das mais recentes às mais antigas. É possível retomar a edição ou descartar um rascunho por vez, com confirmação. A lista também inclui os despachos sem processo.

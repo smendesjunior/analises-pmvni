@@ -90,7 +90,7 @@ function iniciarVisor(v: BibliotecaVisor): void {
     removePageBorders: false,
   });
   links.setViewer(viewer);
-  eventBus.on('pagesinit', () => { viewer.currentScaleValue = 'page-width'; });
+  eventBus.on('pagesinit', () => { viewer.currentScale = 1; });
   eventBus.on('pagechanging', (e: { pageNumber: number }) => {
     evento('paginaMudou', { atual: e.pageNumber, total: viewer.pagesCount });
   });
@@ -135,7 +135,6 @@ async function abrir(id: string, url: string, pagina: number | null, termo: stri
     viewer.setDocument(doc);
     links.setDocument(doc, null);
     await iniciou;
-    viewer.currentScaleValue = 'page-width';
     outline = ((await doc.getOutline()) ?? []) as unknown as ItemOutline[];
     if (minha !== geracao) return;
     if (pagina !== null) viewer.currentPageNumber = Math.min(Math.max(1, Math.trunc(pagina)), doc.numPages);

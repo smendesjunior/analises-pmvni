@@ -32,6 +32,21 @@ public class ZonasPdmTestes
         Assert.NotEmpty(zona.Referencia);
         Assert.Equal(10, zona.Usos.Count);
         Assert.NotEmpty(zona.Observacoes);
+        var ficha = zona.IndicesDaFicha().ToList();
+        Assert.Equal(10, ficha.Count);
+        Assert.Equal(10, ficha.Select(x => x.Campo).Distinct().Count());
+        if (sigla is "ZN-1" or "ZN-2")
+        {
+            Assert.Empty(zona.Indices);
+            Assert.All(ficha, x => Assert.Equal("Não consta", x.Linha.Valor));
+            Assert.Contains(sigla == "ZN-1" ? "preservada" : "art. 46", zona.Observacoes[0]);
+        }
+        else
+        {
+            Assert.Equal(10, zona.Indices.Count);
+            foreach (var (campo, linha) in ficha)
+                Assert.Equal(zona.Indices.Single(i => i.Rotulo == campo).Valor, linha.Valor);
+        }
     }
 
     [Fact]
@@ -42,6 +57,33 @@ public class ZonasPdmTestes
         Assert.Null(ZonasPdm.Consultar("ZZZ"));
         Assert.Null(ZonasPdm.Consultar(""));
         Assert.Null(ZonasPdm.Consultar(null));
+    }
+
+    [Fact]
+    public void a_ficha_prioriza_altura_gabarito_e_taxas_e_preserva_as_ressalvas_do_quadro()
+    {
+        var ficha = ZonasPdm.Consultar("ZCC1")!.IndicesDaFicha().Select(x => x.Linha).ToList();
+        Assert.Equal(["23,50 m", "7 pavimentos *3", "80%", "4,20", "10%"], ficha.Take(5).Select(x => x.Valor));
+        Assert.StartsWith("TO/CO", ficha[2].Rotulo);
+        Assert.StartsWith("CA", ficha[3].Rotulo);
+        Assert.StartsWith("TP", ficha[4].Rotulo);
+        Assert.Contains(ficha, x => x.Valor == "O existente *2");
+        Assert.Contains(ZonasPdm.Consultar("ZRC1")!.IndicesDaFicha(), x =>
+            x.Campo == "Gabarito máximo" && x.Linha.Valor == "4 no art. 4º e 5 no Anexo VI (*4)");
+    }
+
+    [Fact]
+    public void uma_lacuna_na_transcricao_nao_vira_ausencia_de_limite_nem_desloca_os_outros_valores()
+    {
+        var zona = ZonasPdm.Consultar("ZCC1")!;
+        var parcial = zona with { Indices = zona.Indices.Where(i => i.Rotulo != "Altura máxima").Reverse().ToList() };
+        var ficha = parcial.IndicesDaFicha().ToDictionary(x => x.Campo, x => x.Linha.Valor);
+        Assert.Equal("A conferir", ficha["Altura máxima"]);
+        Assert.Equal("7 pavimentos *3", ficha["Gabarito máximo"]);
+        Assert.Equal("12,00 m", ficha["Testada mínima"]);
+        var semDados = zona with { Indices = [] };
+        Assert.False(semDados.SemQuadroNoAnexoVI);
+        Assert.All(semDados.IndicesDaFicha(), x => Assert.Equal("A conferir", x.Linha.Valor));
     }
 
     [Fact]

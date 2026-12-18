@@ -1584,13 +1584,11 @@ public sealed partial class MainWindow
             MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "A planilha ainda não pôde ser gravada", motivoPendentes ?? "Feche-a no Excel; o app grava sozinho quando ela for liberada.");
     }
 
-    async Task ConferirConflitoDaPlanilhaAsync()
+    Task<ContentDialogResult> PerguntarConflitoPlanilhaAsync(string mensagem, bool excluir)
     {
-        if (conflitoCelula is not { } conflito || pendentesPlanilha.Count == 0 || tentandoPendentes) return;
-        var p = pendentesPlanilha[0];
         var corpo = new TextBlock
         {
-            Text = conflito.Message + "\n\nManter a planilha descarta toda esta edição pendente. As outras continuam na fila.",
+            Text = mensagem + "\n\nManter a planilha descarta toda esta edição pendente. As outras continuam na fila.",
             TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
         };
         var dialogo = new ContentDialog
@@ -1598,10 +1596,17 @@ public sealed partial class MainWindow
             XamlRoot = Raiz.XamlRoot, Title = "Confira a alteração pendente", Style = Estilo("PmvniDialogoAcrilico"),
             RequestedTheme = Raiz.ActualTheme, DefaultButton = ContentDialogButton.Close,
             Content = new ScrollViewer { Content = corpo, MaxHeight = Math.Max(120, Raiz.ActualHeight - 300) },
-            PrimaryButtonText = p.Alteracoes.Any(a => a.Excluir) ? "Excluir linha" : "Usar edição",
+            PrimaryButtonText = excluir ? "Excluir linha" : "Usar edição",
             SecondaryButtonText = "Manter planilha", CloseButtonText = "Decidir depois",
         };
-        var resposta = await filaDialogos.MostrarAsync(dialogo);
+        return filaDialogos.MostrarAsync(dialogo, Glifos.Avisos);
+    }
+
+    async Task ConferirConflitoDaPlanilhaAsync()
+    {
+        if (conflitoCelula is not { } conflito || pendentesPlanilha.Count == 0 || tentandoPendentes) return;
+        var p = pendentesPlanilha[0];
+        var resposta = await PerguntarConflitoPlanilhaAsync(conflito.Message, p.Alteracoes.Any(a => a.Excluir));
         if (resposta == ContentDialogResult.None || fechada || !ReferenceEquals(conflitoCelula, conflito) ||
             !ReferenceEquals(pendentesPlanilha.FirstOrDefault(), p)) return;
         if (resposta == ContentDialogResult.Primary)

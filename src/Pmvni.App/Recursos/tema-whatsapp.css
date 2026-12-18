@@ -1,4 +1,48 @@
-/* O marcador só é colocado nas páginas da extensão. Na aba do WhatsApp, os quatro elementos do RX são independentes. */
+/* Somente no módulo do Editor e com a lista de conversas presente. O próprio site
+   fornece a base clara ou escura. Assim o contraste continua coerente mesmo se
+   a preferência da página demorar a acompanhar o tema do Windows. */
+@media screen and (forced-colors: none) {
+  @supports (color: color-mix(in srgb, black, white)) {
+    html.pmvni-wa-fluent #app:has(#pane-side) > div {
+      --pmvni-wa-base: var(--WDS-background-wash-plain, var(--WDS-surface-default, Canvas));
+      --pmvni-wa-painel: color-mix(in srgb, var(--pmvni-wa-base) 92%, #4b678c);
+      --pmvni-wa-selecao: color-mix(in srgb, var(--pmvni-wa-base) 83%, #009b37);
+      --pmvni-wa-foco: color-mix(in srgb, var(--WDS-surface-inverse, CanvasText) 50%, #00864b);
+      /* Variáveis de cor do WhatsApp. Nenhuma regra sobre mensagens, papel de
+         parede, mídia, caixa de edição, posicionamento ou eventos do mouse. */
+      --WDS-components-surface-nav-bar: color-mix(in srgb, var(--pmvni-wa-base) 88%, #4b678c);
+      --WDS-background-wash-inset: var(--pmvni-wa-painel);
+      --WDS-background-elevated-wash-inset: var(--pmvni-wa-painel);
+      --WDS-surface-emphasized: var(--pmvni-wa-painel);
+      --WDS-surface-elevated-emphasized: var(--pmvni-wa-painel);
+      --WDS-components-filter-surface-selected: var(--pmvni-wa-selecao);
+    }
+    @media (prefers-color-scheme: dark) {
+      html.pmvni-wa-fluent #app:has(#pane-side) > div {
+        --pmvni-wa-selecao: color-mix(in srgb, var(--pmvni-wa-base) 66%, #30a063);
+      }
+    }
+    /* Fundo translúcido das ações iniciais. Abrir uma conversa desativa a regra. */
+    html.pmvni-wa-fluent #app:has(#pane-side):not(:has(#main)) > div
+        :is(button,[role="button"]):not(#side *,#pane-side *,[role="dialog"] *) {
+      --WDS-surface-highlight-RGB: 124, 146, 174;
+      --WDS-surface-highlight: rgba(var(--WDS-surface-highlight-RGB), .15);
+    }
+    html.pmvni-wa-fluent #app:has(#pane-side) #side [role="tablist"] [role="tab"] {
+      border-radius: 6px;
+    }
+    html.pmvni-wa-fluent #app:has(#pane-side) #side [role="tablist"] [role="tab"][aria-selected="true"] {
+      background-color: var(--pmvni-wa-selecao);
+    }
+    html.pmvni-wa-fluent #app:has(#pane-side) :is(nav,[role="navigation"],#side [role="tablist"])
+        :is(button,[role="tab"],[role="button"]):focus-visible {
+      outline: 2px solid var(--pmvni-wa-foco);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* O marcador pmvni-rx só é colocado nas páginas da extensão. Na aba do WhatsApp, os quatro elementos do RX são independentes. */
 html.pmvni-rx, body #rxwa-toolbar, body #rxwa-shortcut-panel, body #rxwa-attendant-panel, body #rxwa-toast {
   color-scheme: light;
   --rx-font: "Segoe UI Variable Text","Segoe UI",sans-serif;

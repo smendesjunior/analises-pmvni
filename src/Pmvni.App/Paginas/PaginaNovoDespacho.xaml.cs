@@ -53,7 +53,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
         Grid.SetColumnSpan(AcoesRodape, noPainel ? 2 : 1);
         AcoesRodape.ColumnDefinitions[0].Width = AcoesRodape.ColumnDefinitions[2].Width =
             noPainel ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        Rodape.Padding = noPainel ? new Thickness(12, 8, 12, 8) : new Thickness(2, 8, 2, 2);
+        Rodape.Padding = noPainel ? new Thickness(16, 8, 16, 16) : new Thickness(2, 8, 2, 2);
     }
 
     /// <summary>As pendências ficam no painel lateral; no rodapé, numa linha, só quando o painel não está à vista (conferência).</summary>
@@ -177,16 +177,17 @@ public sealed partial class PaginaNovoDespacho : UserControl
         };
     }
 
-    internal void MostrarEspera(string? texto, bool interromper)
+    internal void MostrarEspera(OperacaoEditor? operacao)
     {
-        Espera.Visibility = texto is null ? Visibility.Collapsed : Visibility.Visible;
-        Anel.IsActive = texto is not null;
-        TextoEspera.Text = texto ?? "";
-        BotaoInterromper.Visibility = interromper ? Visibility.Visible : Visibility.Collapsed;
-        BotaoCancelar.IsEnabled = BotaoVoltar.IsEnabled = texto is null;
-        if (texto is not null) BotaoGerar.IsEnabled = BotaoGravar.IsEnabled = false;
+        Espera.Visibility = operacao is null ? Visibility.Collapsed : Visibility.Visible;
+        Anel.IsActive = operacao is not null;
+        TituloEspera.Text = operacao?.Titulo ?? "";
+        TextoEspera.Text = operacao?.Detalhe ?? "";
+        BotaoInterromper.Visibility = operacao?.Cancelavel == true ? Visibility.Visible : Visibility.Collapsed;
+        BotaoCancelar.IsEnabled = BotaoVoltar.IsEnabled = operacao is null;
+        if (operacao is not null) BotaoGerar.IsEnabled = BotaoGravar.IsEnabled = false;
         AtualizarDicasDaEdicao();
-        if (texto is not null) AtualizarDicaDeGravacao("Aguarde a operação em andamento.");
+        if (operacao is not null) AtualizarDicaDeGravacao("Aguarde a operação em andamento.");
     }
 
     internal void AtualizarDicasDaEdicao()

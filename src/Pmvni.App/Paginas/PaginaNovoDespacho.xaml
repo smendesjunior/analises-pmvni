@@ -27,12 +27,14 @@
     <Grid x:Name="PainelEdicao" x:FieldModifier="internal" Grid.Row="1" RowDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,2,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="380"/>
+        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <!-- A faixa do documento começa 2 DIP abaixo do topo do WebView. Só a superfície externa do painel projeta sombra. -->
-      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="0,2,0,2" RowDefinitions="*,Auto,Auto" Canvas.ZIndex="1">
+      <Grid Grid.Column="1" Width="380" Style="{StaticResource PmvniPainelLateral}" Margin="0,2,0,2" RowDefinitions="*,Auto,Auto" Canvas.ZIndex="1">
+        <local:AlcaDeLargura Borda="Left" Chave="despachos.origem" Minimo="330" Maximo="620"
+                             AutomationProperties.Name="Redimensionar painel do despacho"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-          <StackPanel Padding="12,8" Spacing="8">
+          <StackPanel Padding="16,16,16,8" Spacing="10">
             <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Tag="PmvniCabecalhoModulo">
               <local:IconeDeModulo Modulo="Despachos"/>
               <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
@@ -135,7 +137,7 @@
 
           </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="1" Padding="12,8" Visibility="{Binding Visibility, ElementName=BotaoAutomatico}">                <!-- Correção automática (2026-11-16): só no tipo Correção; a janela mostra e liga o botão. -->
+        <Border Grid.Row="1" Padding="16,8" Visibility="{Binding Visibility, ElementName=BotaoAutomatico}">                <!-- Correção automática (2026-11-16): só no tipo Correção; a janela mostra e liga o botão. -->
                 <!-- 2026-12-04: altura automática (mínimo 32) e Grid (Auto,*): no painel estreito o rótulo quebra em duas linhas, e em 32 px
                      fixos a segunda era cortada. -->
                 <Button x:Name="BotaoAutomatico" x:FieldModifier="internal" HorizontalAlignment="Stretch" Height="Auto" Visibility="Collapsed"
@@ -222,14 +224,23 @@
     </Grid>
 
     <!-- Espera (gerar, gravar): Cancelar interrompe a geração e apaga a pasta de trabalho. -->
-    <Grid x:Name="Espera" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource SmokeFillColorDefaultBrush}">
+    <Grid x:Name="Espera" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Background="Transparent">
       <ContentControl x:Name="JanelaProgresso" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaProgresso}">
-        <StackPanel Spacing="16">
-          <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32" HorizontalAlignment="Center"/>
-          <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoInterromper" x:FieldModifier="internal" Content="Cancelar geração" HorizontalAlignment="Center"
-                  local:Dicas.Descricao="Interrompe a geração e apaga a pasta de trabalho."/>
-        </StackPanel>
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Border Style="{StaticResource PmvniEmblema}">
+                <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="24" Height="24"
+                              Foreground="{ThemeResource PmvniTonalTexto}" local:Trabalhando.Automatico="False"
+                              AutomationProperties.AccessibilityView="Raw"/>
+              </Border>
+              <TextBlock x:Name="TituloEspera" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniTituloFlutuante}"
+                         AutomationProperties.LiveSetting="Polite"/>
+            </Grid>
+            <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
+            <Button x:Name="BotaoInterromper" x:FieldModifier="internal" Content="Cancelar geração" HorizontalAlignment="Right"
+                    local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" Margin="0,4,0,0"
+                    local:Dicas.Descricao="Interrompe a geração e apaga a pasta de trabalho."/>
+          </StackPanel>
       </ContentControl>
     </Grid>
 

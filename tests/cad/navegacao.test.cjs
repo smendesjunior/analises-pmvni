@@ -70,6 +70,139 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
     return {preto,vermelho,ciano};
   },[x,y]);
 
+  await t.test("A abertura de DWG ou DXF permanece legível e solicita um único arquivo por vez",async()=>{
+    const botao=page.getByRole("button",{name:/Abrir DWG ou DXF/});
+    for(const colorScheme of ["light","dark"]){
+      await page.emulateMedia({colorScheme});
+      assert.ok(await botao.evaluate(b=>{
+        const s=getComputedStyle(b);
+        const luz=cor=>cor.match(/\d+/g).slice(0,3).reduce((n,c,i)=>{
+          const v=c/255;
+          return n+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+        },0);
+        const a=luz(s.color),f=luz(s.backgroundColor);
+        return (Math.max(a,f)+.05)/(Math.min(a,f)+.05)>=4.5;
+      }));
+    }
+    await botao.click();
+    await comando("abrir");
+    assert.ok(await botao.isDisabled());
+    assert.equal(await page.evaluate(()=>saidas.filter(m=>m.tipo==="abrir").length),1);
+    await receber({tipo:"cancelado"});
+    assert.ok(await botao.isEnabled());
+    await page.emulateMedia({colorScheme:"light"});
+  });
+  await t.test("O aviso e o desenho acompanham a área livre, inclusive após recolher e mover a alça",async()=>{
+    const canvas=page.locator("#canvas"), painel=page.locator("aside"), alca=page.getByRole("separator");
+    const perto=(a,b)=>assert.ok(Math.abs(a-b)<1, a+" ≠ "+b);
+    const conferir=async (aberto,desenho,baixo=false)=>{
+      await quadro();
+      const r=await canvas.boundingBox(), p=await painel.boundingBox(), area=await page.locator("#workspace").boundingBox();
+      if(aberto){
+        const a=await alca.boundingBox();
+        perto(baixo?a.y:a.x,(baixo?p.y:p.x)+1);
+        perto(baixo?a.height:a.width,10);
+        assert.deepEqual(await alca.evaluate((e,baixo)=>{
+          const estilo=getComputedStyle(e,'::before');
+          return baixo?[estilo.alignSelf,estilo.marginTop,estilo.height]:[estilo.justifySelf,estilo.marginLeft,estilo.width];
+        },baixo),['start','2px','3px']);
+        perto(baixo?a.x+a.width/2:a.y+a.height/2,baixo?p.x+p.width/2:p.y+p.height/2);
+        perto(baixo?r.y+r.height:r.x+r.width,baixo?p.y:p.x);
+        perto(p.x+p.width,area.x+area.width-7); perto(p.y+p.height,area.y+area.height-7);
+        perto(baixo?p.x:p.y,baixo?area.x+7:area.y+7);
+      }else{
+        assert.equal(p,null); perto(r.width,area.width-2);
+        assert.ok(await alca.isHidden());
+      }
+      if(desenho){
+        const [x,y]=await ponto(50,0); perto(x,r.x+r.width/2); perto(y,r.y+r.height/2);
+        perto((await ponto(100,0))[0],r.x+r.width-28);
+      }else{
+        const botao=await page.locator("#openEmpty").boundingBox();
+        perto(botao.x+botao.width/2,r.x+r.width/2);
+      }
+    };
+    await conferir(true,false);
+    const antes=await painel.boundingBox(), a=await alca.boundingBox();
+    await page.mouse.move(a.x+a.width/2,a.y+a.height/2);await page.mouse.down();
+    await page.mouse.move(a.x+a.width/2-90,a.y+a.height/2,{steps:4});await page.mouse.up();
+    perto((await painel.boundingBox()).width,antes.width+90);
+    await conferir(true,false);
+    await page.locator("#closeAside").click(); await conferir(false,false);
+    await abrir(linha("Eixo",0)); await conferir(false,true);
+    await page.locator("#openAside").click(); await conferir(true,true);
+    await alca.dblclick(); await conferir(true,true);
+    perto((await painel.boundingBox()).width,antes.width);
+    await page.setViewportSize({width:445,height:690});
+    await conferir(true,true,true);
+    const altura=(await painel.boundingBox()).height;
+    await alca.press("ArrowUp"); await conferir(true,true,true);
+    perto((await painel.boundingBox()).height,altura+16);
+    await alca.press("Home");
+    await page.setViewportSize({width:1300,height:830});
+    await conferir(true,true);
+    await comando("aproximar");
+    const zoom=await page.evaluate(()=>CadExibirApi.view.s);
+    await alca.press("ArrowLeft"); await quadro();
+    assert.equal(await page.evaluate(()=>CadExibirApi.view.s),zoom);
+    await alca.press("Home");
+    await receber({tipo:"fechado"});
+  });
+  await t.test("O painel de conferência mantém um recuo único e a última ação acessível após rolar",async()=>{
+    try{
+      await abrir(linha("A",0));
+      await comando("areas");
+      for(const width of [1150,510,420]){
+        await page.setViewportSize({width,height:470}); await quadro();
+        const medidas=await page.locator("#drawingPanel").evaluate(p=>{
+          const area=p.getBoundingClientRect(), caixa=s=>p.querySelector(s).getBoundingClientRect();
+          p.scrollTop=0;
+          const inicio=caixa(".aside-topo span").top-area.top;
+          const recuos=[".aside-topo span","#selection > h2","#selectionHint","#toolPanel > h2","#toolTip","#results > h2"]
+            .map(s=>caixa(s).left-area.left);
+          const tamanhos=[".aside-topo span","#selection > h2","#selectionHint"].map(s=>parseFloat(getComputedStyle(p.querySelector(s)).fontSize));
+          p.scrollTop=p.scrollHeight;
+          const fim=caixa("#results");
+          return {inicio,recuos,tamanhos,rolou:p.scrollTop>0,fim:area.bottom-fim.bottom,excesso:p.scrollWidth-p.clientWidth};
+        });
+        assert.ok(medidas.rolou);
+        assert.equal(medidas.excesso,0);
+        assert.ok(medidas.inicio>=15);
+        assert.ok(medidas.recuos.every(x=>Math.abs(x-17)<1));
+        assert.ok(Math.abs(medidas.fim-17)<1);
+        const [titulo,secao,corpo]=medidas.tamanhos;
+        assert.ok(titulo>secao && secao>corpo);
+      }
+    }finally{
+      await receber({tipo:"fechado"});
+      await page.setViewportSize({width:1300,height:830});await quadro();
+    }
+  });
+  await t.test("A alça tem contraste e a caixa de texto mantém a folha visível e bloqueada",async()=>{
+    for(const colorScheme of ["light","dark"]){
+      await page.emulateMedia({colorScheme,forcedColors:"active"});
+      const cores=await page.evaluate(()=>[
+        getComputedStyle(document.querySelector("#resizeAside"),"::before").backgroundColor,
+        getComputedStyle(document.querySelector("#drawingPanel")).backgroundColor
+      ]);
+      assert.notEqual(cores[0],cores[1]);
+    }
+    await page.emulateMedia({colorScheme:"light",forcedColors:"none"});
+    await abrir(linha("A",0));
+    await comando("texto");
+    await page.mouse.click(...await ponto(38,4));
+    const dialogo=page.locator("#textDialog[open]");
+    await dialogo.waitFor();
+    assert.equal(await dialogo.evaluate(d=>getComputedStyle(d,"::backdrop").backgroundColor),"rgba(0, 0, 0, 0)");
+    const area=await page.locator("#canvas").boundingBox(), caixa=await dialogo.boundingBox();
+    assert.ok(Math.abs(area.x+area.width/2-caixa.x-caixa.width/2)<1);
+    await comando("fechar");
+    assert.ok(await dialogo.isVisible());
+    await page.keyboard.press("Escape");
+    await quadro();
+    assert.ok(await dialogo.isHidden());
+    assert.ok(await page.evaluate(()=>!saidas.some(m=>["criar","fechar"].includes(m.tipo))));
+  });
   await t.test("Fundo preto e cores do arquivo em ambos os temas, no modelo e na janela da folha",async()=>{
     await abrir({...linha("A",20),cor:"#ff0000"},{...linha("B",80),cor:"#00ffff"},
       {id:"J",tipo:"viewport",camada:"Quadro",layout:"P",pontos:[[0,0],[0,100],[100,100],[100,0]],

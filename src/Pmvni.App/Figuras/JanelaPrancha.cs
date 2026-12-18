@@ -42,6 +42,12 @@ internal sealed class JanelaPrancha : Window
     readonly Grid raiz = new();
     readonly ComboBox arquivos = new() { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolha o PDF das pranchas" };
     readonly Button escolher = new() { Content = "Escolher arquivo…" };
+    readonly PainelMiniaturas miniaturas = new("prancha.miniaturas");
+    readonly AppBarButton alternarMiniaturas = new()
+    {
+        Label = "Miniaturas", LabelPosition = CommandBarLabelPosition.Collapsed,
+        Icon = new FontIcon { Glyph = Glifos.Painel, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] },
+    };
     readonly AppBarButton anterior = new() { Icon = new FontIcon { Glyph = Glifos.Anterior, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Página anterior" };
     readonly AppBarButton proxima = new() { Icon = new FontIcon { Glyph = Glifos.Proximo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Próxima página" };
     readonly TextBlock textoPagina = new() { VerticalAlignment = VerticalAlignment.Center, Text = "Nenhuma página", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
@@ -78,6 +84,11 @@ internal sealed class JanelaPrancha : Window
 
     PdfDocument? documento;
     IRandomAccessStream? fonteDocumento;
+    // A coluna de miniaturas tem seu próprio leitor. O refino da página ativa e a exportação
+    // podem acontecer ao mesmo tempo, sem mover a posição do fluxo das miniaturas.
+    readonly SemaphoreSlim leitorMiniaturas = new(1, 1);
+    PdfDocument? documentoMiniaturas;
+    IRandomAccessStream? fonteMiniaturas;
     string? caminhoPdf;
     HashPrancha? hash;
     readonly CancellationTokenSource fechar = new();
@@ -120,6 +131,7 @@ internal sealed class JanelaPrancha : Window
         MainWindow.AplicarIconeDaJanela(this);
         Title = "Inserir região da prancha — Editor de Relatórios PMVNI";
         Montar();
+        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
         Content = raiz;
         Baloes.Instalar(this);
         raiz.RequestedTheme = host.TemaAtual;
@@ -142,6 +154,7 @@ internal sealed class JanelaPrancha : Window
         {
             fechada = true;
             sessao.TravaMudou -= AoMudarTrava;
+            miniaturas.Fechar();
             fechar.Cancel();
             CancelarHash();
             // A abertura, a prévia rápida e a exportação também usam a fonte, além do refino.
@@ -156,23 +169,49 @@ internal sealed class JanelaPrancha : Window
     internal async Task ConferirPaginasParaCapturaAsync()
     {
         if (!PranchaParaCaptura || documento is null || documento.PageCount < 2) return;
-        async Task Acionar(AppBarButton botao, Func<bool> mudou)
+        if (rolagem.ZoomFactor != 1f) throw new InvalidOperationException("A prancha não abriu em 100%.");
+        async Task Aguardar(string comando, Func<bool> mudou)
         {
-            if (!botao.IsEnabled) throw new InvalidOperationException("Comando indisponível: " + botao.Label);
-            new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();
             var inicio = Environment.TickCount64;
             do
             {
                 await Task.Delay(40);
-                if (PranchaParaCaptura && mudou()) return;
+                if (PranchaParaCaptura && mudou() && miniaturas.IndiceSelecionado == (int)indicePagina) return;
             } while (!fechada && Environment.TickCount64 - inicio < 10000);
-            throw new InvalidOperationException(botao.Label + " — " + estado.Text);
+            throw new InvalidOperationException(comando + " — " + estado.Text);
         }
+        Task Acionar(AppBarButton botao, Func<bool> mudou)
+        {
+            if (!botao.IsEnabled) throw new InvalidOperationException("Comando indisponível: " + botao.Label);
+            new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();
+            return Aguardar(botao.Label, mudou);
+        }
+        static bool TemPrevia(DependencyObject elemento)
+        {
+            if (elemento is Image { Source: not null, ActualWidth: > 0 }) return true;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(elemento); i++)
+                if (TemPrevia(VisualTreeHelper.GetChild(elemento, i))) return true;
+            return false;
+        }
+        await Aguardar("Carregar a miniatura do PDF", () => miniaturas.Visibility == Visibility.Visible && TemPrevia(miniaturas));
         await Acionar(proxima, () => indicePagina == 1 && anterior.IsEnabled);
         await Acionar(anterior, () => indicePagina == 0 && !anterior.IsEnabled);
         await Acionar(selecionarTudo, () => recorte is not null && inserir.IsEnabled);
+        var regiao = recorte;
+        await Acionar(alternarMiniaturas, () => miniaturas.Visibility == Visibility.Collapsed);
+        await Acionar(alternarMiniaturas, () => miniaturas.Visibility == Visibility.Visible && TemPrevia(miniaturas));
+        miniaturas.AcionarParaCaptura(0);
+        await Aguardar("Manter o recorte na página atual", () => indicePagina == 0 && Equals(recorte, regiao) && inserir.IsEnabled);
         await Acionar(limpar, () => recorte is null && !inserir.IsEnabled);
+        miniaturas.AcionarParaCaptura(1);
+        await Aguardar("Abrir a segunda página pela miniatura", () => indicePagina == 1 && anterior.IsEnabled);
+        miniaturas.AcionarParaCaptura(0);
+        await Aguardar("Voltar pela primeira miniatura", () => indicePagina == 0 && !anterior.IsEnabled && TemPrevia(miniaturas));
+        if (rolagem.ZoomFactor != 1f)
+            throw new InvalidOperationException("Navegar pelas miniaturas alterou o zoom da prancha.");
     }
+
+    internal void EnquadrarParaCaptura() => AjustarZoom();
 
     internal void ConferirFerramentasParaCaptura()
     {
@@ -223,11 +262,48 @@ internal sealed class JanelaPrancha : Window
     async Task LiberarDocumentoAsync()
     {
         CancelarHash();
+        if (!fechada) miniaturas.Definir(0, _ => "", (_, _) => Task.FromResult<byte[]?>(null));
         await PararRefinamentoAsync();
         documento = null;
+        await leitorMiniaturas.WaitAsync();
+        try
+        {
+            documentoMiniaturas = null;
+            fonteMiniaturas?.Dispose();
+            fonteMiniaturas = null;
+        }
+        finally { leitorMiniaturas.Release(); }
         fonteDocumento?.Dispose();
         fonteDocumento = null;
         caminhoPdf = null;
+    }
+
+    async Task<byte[]?> CarregarMiniaturaAsync(PdfDocument origem, string caminho, int indice, CancellationToken cancelar)
+    {
+        await leitorMiniaturas.WaitAsync(cancelar);
+        try
+        {
+            if (fechada || !ReferenceEquals(origem, documento)) return null;
+            if (documentoMiniaturas is null)
+            {
+                var leitura = await Task.Run(() => File.OpenRead(caminho), cancelar);
+                try
+                {
+                    fonteMiniaturas = leitura.AsRandomAccessStream();
+                    documentoMiniaturas = await PdfDocument.LoadFromStreamAsync(fonteMiniaturas).AsTask(cancelar);
+                }
+                catch
+                {
+                    fonteMiniaturas?.Dispose();
+                    fonteMiniaturas = null;
+                    leitura.Dispose();
+                    throw;
+                }
+            }
+            cancelar.ThrowIfCancellationRequested();
+            return await PainelMiniaturas.RenderizarAsync(documentoMiniaturas, (uint)indice, cancelar);
+        }
+        finally { leitorMiniaturas.Release(); }
     }
 
     void Montar()
@@ -239,7 +315,7 @@ internal sealed class JanelaPrancha : Window
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var colunaDetalhes = new ColumnDefinition();
+        var colunaDetalhes = new ColumnDefinition { Width = GridLength.Auto };
         raiz.ColumnDefinitions.Add(colunaDetalhes);
         var linhaDetalhes = new RowDefinition { Height = new GridLength(0) };
         raiz.RowDefinitions.Insert(3, linhaDetalhes);
@@ -289,6 +365,10 @@ internal sealed class JanelaPrancha : Window
         ferramentas.PrimaryCommands.Add(selecionarTudo);
         ferramentas.PrimaryCommands.Add(limpar);
         ferramentas.PrimaryCommands.Insert(0, new AppBarElementContainer { Content = textoPagina, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(alternarMiniaturas, alternarMiniaturas.Label);
+        Dicas.Aplicar(alternarMiniaturas, alternarMiniaturas.Label, "Mostra ou recolhe as miniaturas das páginas do PDF.");
+        alternarMiniaturas.Click += (_, _) => miniaturas.Alternar();
+        ferramentas.PrimaryCommands.Insert(0, alternarMiniaturas);
         topo.Children.Add(PainelPrancha.Faixa(ferramentas));
         progresso.Margin = new Thickness(16, 6, 16, 6);
         topo.Children.Add(progresso);
@@ -327,11 +407,12 @@ internal sealed class JanelaPrancha : Window
         });
         area.Children.Add(vazio);
         var desenho = PainelPrancha.Quadro(new TextBlock { Text = "Pré-visualização da prancha", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] }, area, Glifos.Recortar);
-        desenho.Margin = new Thickness(12, 12, 6, 12);
-        Grid.SetRow(desenho, 2);
-        raiz.Children.Add(desenho);
+        desenho.Margin = new Thickness(6);
+        var previaComMiniaturas = miniaturas.AoLadoDe(desenho);
+        Grid.SetRow(previaComMiniaturas, 2);
+        raiz.Children.Add(previaComMiniaturas);
 
-        var lateral = new StackPanel { Spacing = 10, Padding = new Thickness(16, 6, 16, 12) };
+        var lateral = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
         lateral.Children.Add(caixaPrancha);
         lateral.Children.Add(caixaTitulo);
         lateral.Children.Add(vincular);
@@ -356,8 +437,18 @@ internal sealed class JanelaPrancha : Window
             Content = lateral, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        var dados = PainelPrancha.Quadro(new TextBlock { Text = "Nova figura", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] }, painel, Glifos.Recortar);
-        dados.Margin = new Thickness(6, 12, 12, 12);
+        var dados = PainelPrancha.Quadro(new TextBlock { Text = "Nova figura", Style = (Style)Application.Current.Resources["PmvniTituloFlutuante"] }, painel, Glifos.Recortar);
+        dados.Margin = new Thickness(6);
+        var alca = new AlcaDeLargura { Borda = HorizontalAlignment.Left, Chave = "prancha.dados", Minimo = 275, Maximo = 560 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(alca, "Redimensionar dados da figura");
+        dados.Children.Add(alca);
+        void DimensionarDados()
+        {
+            var estreita = raiz.ActualWidth < 680;
+            alca.Visibility = estreita ? Visibility.Collapsed : Visibility.Visible;
+            dados.Width = estreita ? double.NaN : Math.Min(alca.Preferida, raiz.ActualWidth * .42);
+        }
+        alca.Ligar(dados, 360, DimensionarDados);
         Grid.SetRow(dados, 2);
         Grid.SetColumn(dados, 1);
         raiz.Children.Add(dados);
@@ -382,12 +473,11 @@ internal sealed class JanelaPrancha : Window
         raiz.SizeChanged += (_, e) =>
         {
             var estreita = e.NewSize.Width < 680;
-            colunaDetalhes.Width = new GridLength(estreita ? 0 : Math.Clamp(e.NewSize.Width * .28, 275, 420));
+            DimensionarDados();
+            colunaDetalhes.Width = estreita ? new GridLength(0) : GridLength.Auto;
             linhaDetalhes.Height = estreita ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Grid.SetRow(dados, estreita ? 3 : 2);
             Grid.SetColumn(dados, estreita ? 0 : 1);
-            dados.Margin = estreita ? new Thickness(12, 0, 12, 4) : new Thickness(6, 12, 12, 12);
-            desenho.Margin = estreita ? new Thickness(12, 4, 12, 8) : new Thickness(12, 12, 6, 12);
             // Em larguras pequenas a mensagem e o caminho não disputam espaço com as ações.
             var empilhar = e.NewSize.Width < 560;
             Grid.SetColumn(escolher, empilhar ? 0 : 1);
@@ -412,8 +502,9 @@ internal sealed class JanelaPrancha : Window
         IconeDeAcao.SetGlifo(inserir, Glifos.Adicionar);
         IconeDeAcao.SetGlifo(cancelar, Glifos.NaoConfigurado);
         escolher.Click += async (_, _) => await EscolherArquivoAsync();
-        anterior.Click += async (_, _) => { if (!ocupado && documento is not null && indicePagina > 0) { indicePagina--; await MostrarPaginaAsync(); await AtenderPedidoPendenteAsync(); } };
-        proxima.Click += async (_, _) => { if (!ocupado && documento is not null && indicePagina + 1 < documento.PageCount) { indicePagina++; await MostrarPaginaAsync(); await AtenderPedidoPendenteAsync(); } };
+        anterior.Click += async (_, _) => await IrParaPaginaAsync((int)indicePagina - 1);
+        proxima.Click += async (_, _) => await IrParaPaginaAsync((int)indicePagina + 1);
+        miniaturas.Escolheu += async indice => await IrParaPaginaAsync(indice);
         limpar.Click += (_, _) => LimparRecorte();
         selecionarTudo.Click += (_, _) =>
         {
@@ -475,6 +566,7 @@ internal sealed class JanelaPrancha : Window
         arquivos.IsEnabled = escolher.IsEnabled = abrirNoCentro.IsEnabled = livre;
         vazio.Visibility = documento is null && !ocupado ? Visibility.Visible : Visibility.Collapsed;
         ferramentas.IsEnabled = livre && documento is not null;
+        miniaturas.IsHitTestVisible = livre && documento is not null;
         selecionarTudo.IsEnabled = livre && paginaPronta;
         anterior.IsEnabled = livre && documento is not null && indicePagina > 0;
         proxima.IsEnabled = livre && documento is not null && indicePagina + 1 < documento.PageCount;
@@ -526,6 +618,7 @@ internal sealed class JanelaPrancha : Window
     void LimparPagina()
     {
         paginaPronta = paginaNitida = false;
+        miniaturas.Selecionar(-1);
         pagina.Source = null;
         textoPagina.Text = "Sem página";
         LimparRecorte();
@@ -663,6 +756,9 @@ internal sealed class JanelaPrancha : Window
             hash = new HashPrancha(caminho);
             _ = hash.ObterAsync(); // Em paralelo com a primeira imagem, em um fluxo próprio.
             indicePagina = 0;
+            var origem = documento;
+            miniaturas.Definir((int)origem.PageCount, i => $"Página {i + 1}",
+                (i, token) => CarregarMiniaturaAsync(origem, caminho, i, token));
             var sugestao = RecortePrancha.SugerirPrancha(caminho);
             if (string.IsNullOrWhiteSpace(caixaPrancha.Text) || caixaPrancha.Text == ultimaSugestao)
                 caixaPrancha.Text = sugestao;
@@ -677,7 +773,7 @@ internal sealed class JanelaPrancha : Window
             Avisar("Não foi possível abrir o PDF", e);
         }
         finally { FinalizarOperacao(); }
-        if (documento is not null) await MostrarPaginaAsync();
+        if (documento is not null) await MostrarPaginaAsync(novoDocumento: true);
         await AtenderPedidoPendenteAsync();
     }
 
@@ -688,7 +784,17 @@ internal sealed class JanelaPrancha : Window
         if (!string.Equals(c, caminhoPdf, StringComparison.OrdinalIgnoreCase)) await AbrirPdfAsync(c);
     }
 
-    async Task MostrarPaginaAsync()
+    async Task IrParaPaginaAsync(int indice)
+    {
+        if (fechada || documento is null) return;
+        if (!SessaoValida || ocupado || escolhendo || inicio is not null || (uint)indice >= documento.PageCount ||
+            (paginaPronta && indicePagina == (uint)indice)) return;
+        indicePagina = (uint)indice;
+        await MostrarPaginaAsync();
+        await AtenderPedidoPendenteAsync();
+    }
+
+    async Task MostrarPaginaAsync(bool novoDocumento = false)
     {
         if (documento is null || ocupado || !SessaoValida) return;
         ocupado = true;
@@ -717,9 +823,13 @@ internal sealed class JanelaPrancha : Window
             selecao.Visibility = Visibility.Collapsed;
             inserir.IsEnabled = false;
             paginaPronta = true;
+            miniaturas.Selecionar((int)indicePagina);
             textoPagina.Text = "Página " + (indicePagina + 1).ToString(CultureInfo.InvariantCulture) + " de " + documento.PageCount.ToString(CultureInfo.InvariantCulture);
             estado.Text = "Arraste sobre a prancha para recortar a nova figura.";
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AjustarZoom);
+            // O zoom é de visualização. A resolução da imagem e as coordenadas normalizadas do recorte permanecem as mesmas.
+            if (novoDocumento) zoomAjustado = 0;
+            if (Math.Abs(rolagem.ZoomFactor - zoomAjustado) < .001f) AjustarZoom();
+            else rolagem.ChangeView(0, 0, novoDocumento ? 1f : null, disableAnimation: true);
             paginaNitida = fator >= .95;
             if (!paginaNitida) IniciarRefinamento(documento, indicePagina, largura, altura);
         }

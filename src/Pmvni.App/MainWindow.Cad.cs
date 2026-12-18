@@ -416,19 +416,20 @@ public sealed partial class MainWindow
         return true;
     }
 
+    static ContentDialog DialogoSalvarDesenho(string nome) => new()
+    {
+        Title = "Salvar as alterações no desenho?",
+        Content = nome,
+        PrimaryButtonText = "Salvar cópia",
+        SecondaryButtonText = "Descartar",
+        CloseButtonText = "Cancelar",
+        DefaultButton = ContentDialogButton.Close
+    };
+
     async Task<bool> ResolverAlteracoesCadAsync()
     {
         if (!cadModificado || documentoCad is not { } doc) return true;
-        var dialogo = new ContentDialog
-        {
-            Title = "Salvar as alterações no desenho?",
-            Content = doc.Nome,
-            PrimaryButtonText = "Salvar cópia",
-            SecondaryButtonText = "Descartar",
-            CloseButtonText = "Cancelar",
-            DefaultButton = ContentDialogButton.Close
-        };
-        var escolha = await filaDialogos.MostrarAsync(dialogo);
+        var escolha = await filaDialogos.MostrarAsync(DialogoSalvarDesenho(doc.Nome), Glifos.SalvarComo);
         return escolha == ContentDialogResult.Secondary || (escolha == ContentDialogResult.Primary && await SalvarCopiaCadAsync());
     }
 

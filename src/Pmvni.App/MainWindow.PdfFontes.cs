@@ -21,15 +21,23 @@ public sealed partial class MainWindow
             .Where(f=>!string.Equals(f,principal,StringComparison.OrdinalIgnoreCase)).Take(300).ToList());
         if (!PodeAplicarEscolhaPdf(sessao,conversa)) return false;
         if(caminhos.Count==0){StatusPdf.Text="Nenhum PDF adicional nesta pasta. Para incluir as outras páginas, use PDF completo.";return false;}
-        var lista=new ListView {ItemsSource=caminhos.Select(f=>Path.GetRelativePath(pasta,f)).ToArray(),SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=340};
+        var selecionados = await PerguntarAnexosPdfAsync(nome, caminhos.Select(f=>Path.GetRelativePath(pasta,f)).ToArray());
+        if (selecionados.Count == 0 || !PodeAplicarEscolhaPdf(sessao, conversa)) return false;
+        documentosPdf.Clear();
+        foreach (var relativo in selecionados) documentosPdf[relativo] = Path.Combine(pasta, relativo);
+        return true;
+    }
+
+    async Task<IReadOnlyList<string>> PerguntarAnexosPdfAsync(string nome, string[] caminhosRelativos)
+    {
+        var lista=new ListView {ItemsSource=caminhosRelativos,SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=340};
         var bloco=new StackPanel { Spacing=8 };
         bloco.Children.Add(TextoDaPrancha("Selecione os PDFs cujo texto pode acompanhar a próxima pergunta. O limite conjunto é de 40 mil caracteres. Confira os nomes antes de enviar."));
         bloco.Children.Add(lista);
-        var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title=nome,Content=bloco,PrimaryButtonText="Incluir",CloseButtonText="Cancelar"};
-        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || !PodeAplicarEscolhaPdf(sessao,conversa) || lista.SelectedItems.Count==0)return false;
-        documentosPdf.Clear();
-        foreach(string relativo in lista.SelectedItems)documentosPdf[relativo]=Path.Combine(pasta,relativo);
-        return true;
+        var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title=nome,Content=bloco,PrimaryButtonText="Incluir",CloseButtonText="Cancelar",IsPrimaryButtonEnabled=false};
+        lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItems.Count > 0;
+        return await filaDialogos.MostrarAsync(d, Glifos.Anexar) == ContentDialogResult.Primary
+            ? lista.SelectedItems.Cast<string>().ToArray() : [];
     }
 
     async Task<List<object>> ExtrairAnexosPdfAsync((string Caminho, string Nome)[] arquivos,CancellationToken ct)

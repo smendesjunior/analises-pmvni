@@ -14,7 +14,7 @@
         <GradientStop Offset="1" Color="#16000000"/>
       </LinearGradientBrush>
       <!-- A folha branca fica visível como luz e cor difusas. A opacidade dos controles é independente. -->
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FAFAFB" TintOpacity="0.15" TintLuminosityOpacity="0.56" FallbackColor="#F7F7F8"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#FFFFFF" TintOpacity="0.28" TintLuminosityOpacity="0.88" FallbackColor="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="#42136B"/>
@@ -157,7 +157,7 @@
         <GradientStop Offset="0.5" Color="#12000000"/>
         <GradientStop Offset="1" Color="#40000000"/>
       </LinearGradientBrush>
-      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#202124" TintOpacity="0.28" TintLuminosityOpacity="0.77" FallbackColor="#292A2C"/>
+      <AcrylicBrush x:Key="PmvniAcrilicoFlutuante" TintColor="#182420" TintOpacity="0.38" TintLuminosityOpacity="0.80" FallbackColor="#202724"/>
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
       <SolidColorBrush x:Key="PmvniConferirTexto" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniConferirBorda" Color="#E9D5FF"/>

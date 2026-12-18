@@ -29,6 +29,22 @@ public sealed partial class AlcaDeLargura : Grid
     /// <summary>O painel mudou de largura pela alça (quem depende dele, como uma coluna, acompanha).</summary>
     public event Action<double>? Redimensionado;
 
+    // Painéis sobre o conteúdo têm limites próprios, calculados em relação à área de trabalho.
+    // A preferência sobrevive à redução temporária dessa área e só é gravada ao soltar a alça.
+    Action? dispor;
+    internal double Preferida => larguraPreferida;
+    // A borda oposta de uma janela móvel limita o gesto e permanece fixa até a reversão ou a soltura.
+    internal Func<double?>? LimiteDeAjuste { get; set; }
+    internal double? LimiteAoPressionar { get; private set; }
+    internal void Ligar(FrameworkElement painel, double padrao, Action atualizar, double? inicial = null)
+    {
+        Alvo = painel;
+        dispor = atualizar;
+        larguraDeFabrica = padrao;
+        larguraPreferida = Math.Clamp(inicial ?? LarguraGuardada?.Invoke(Chave) ?? padrao, Minimo, Maximo);
+    }
+
+    double antesDoArraste;
     double inicioX, inicioLargura, larguraDeFabrica = double.NaN, larguraPreferida = double.NaN;
     XamlRoot? raizObservada;
     bool ajusteAgendado;
@@ -36,19 +52,45 @@ public sealed partial class AlcaDeLargura : Grid
 
     public AlcaDeLargura()
     {
-        Width = 8;
+        Width = 10;
+        Height = 72;
+        var traco = new Border { Style = (Style)Application.Current.Resources["PmvniIndicadorLargura"], Margin = new Thickness(2, 0, 2, 0) };
+        Children.Add(traco);
+        IsTabStop = true;
+        UseSystemFocusVisuals = true;
+        KeyDown += (_, e) =>
+        {
+            if (Painel is not { } p) return;
+            if (e.Key == Windows.System.VirtualKey.Home) Restaurar(p);
+            else if (e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)
+            {
+                var aumentar = (e.Key == Windows.System.VirtualKey.Right) == (Borda == HorizontalAlignment.Right);
+                Aplicar(p, Math.Min(p.ActualWidth + (aumentar ? 16 : -16), LimiteDeAjuste?.Invoke() ?? Maximo));
+                Guardar(p);
+            }
+            else return;
+            e.Handled = true;
+        };
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        VerticalAlignment = VerticalAlignment.Stretch;
+        VerticalAlignment = VerticalAlignment.Center;
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
         ToolTipService.SetToolTip(this, "Arraste para ajustar a largura (duplo clique volta ao tamanho padrão)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, "Ajustar a largura do painel");
         Loaded += (_, _) =>
         {
-            HorizontalAlignment = Borda;
+            Canvas.SetZIndex(this, 100);
+            HorizontalAlignment = traco.HorizontalAlignment = Borda;
             Grid.SetRowSpan(this, 99);
             Grid.SetColumnSpan(this, 99);
-            Canvas.SetZIndex(this, 100);
-            if (Painel is not { } p) return;
+            // A faixa de toque ocupa os primeiros 10 DIPs internos, inclusive quando há padding.
+            if (Parent is Grid grade)
+            {
+                var recuo = grade.Padding;
+                Margin = Borda == HorizontalAlignment.Left
+                    ? new Thickness(-recuo.Left, 0, 0, 0)
+                    : new Thickness(0, 0, -recuo.Right, 0);
+            }
+            if (dispor is not null || Painel is not { } p) return;
             if (double.IsNaN(larguraDeFabrica)) larguraDeFabrica = p.Width;
             if (double.IsNaN(larguraPreferida)) larguraPreferida = larguraDeFabrica;
             if (Chave.Length > 0 && LarguraGuardada?.Invoke(Chave) is { } guardada && double.IsFinite(guardada))
@@ -63,6 +105,7 @@ public sealed partial class AlcaDeLargura : Grid
             if (raizObservada is not null) raizObservada.Changed -= AoMudarRaiz;
             raizObservada = null;
             ponteiro = null;
+            LimiteAoPressionar = null;
         };
         PointerPressed += AoPressionar;
         PointerMoved += AoMover;
@@ -72,11 +115,23 @@ public sealed partial class AlcaDeLargura : Grid
         DoubleTapped += (_, e) =>
         {
             if (Painel is not { } p || double.IsNaN(larguraDeFabrica)) return;
-            larguraPreferida = larguraDeFabrica;
-            Aplicar(p, larguraPreferida);
-            if (Chave.Length > 0) LarguraMudou?.Invoke(Chave, double.NaN);
+            Restaurar(p);
             e.Handled = true;
         };
+    }
+
+    void Restaurar(FrameworkElement p)
+    {
+        larguraPreferida = larguraDeFabrica;
+        Aplicar(p, larguraPreferida);
+        if (Chave.Length > 0) LarguraMudou?.Invoke(Chave, double.NaN);
+    }
+
+    void Guardar(FrameworkElement p)
+    {
+        if (!double.IsFinite(p.Width)) return;
+        if (dispor is null) larguraPreferida = p.Width;
+        if (Chave.Length > 0) LarguraMudou?.Invoke(Chave, larguraPreferida);
     }
 
     FrameworkElement? Painel => Alvo ?? Parent as FrameworkElement;
@@ -97,6 +152,12 @@ public sealed partial class AlcaDeLargura : Grid
     {
         // A janela limita a largura visível sem sobrescrever a preferência do usuário.
         if (!double.IsFinite(largura)) return;
+        if (dispor is not null)
+        {
+            larguraPreferida = Math.Clamp(largura, Minimo, Maximo);
+            dispor();
+            return;
+        }
         var janela = XamlRoot?.Size.Width ?? 0;
         var teto = janela > 0 ? Math.Min(Maximo, janela * 0.4) : Maximo;
         if (Chave == "relatorios.secoes" && janela is > 0 and < 1400)
@@ -111,6 +172,8 @@ public sealed partial class AlcaDeLargura : Grid
     {
         if (ponteiro is not null || Painel is not { } p || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;
         ponteiro = e.Pointer.PointerId;
+        antesDoArraste = larguraPreferida;
+        LimiteAoPressionar = LimiteDeAjuste?.Invoke();
         inicioX = e.GetCurrentPoint(null).Position.X;
         inicioLargura = double.IsFinite(p.Width) ? p.Width : p.ActualWidth;
         e.Handled = true;
@@ -121,7 +184,7 @@ public sealed partial class AlcaDeLargura : Grid
         if (ponteiro != e.Pointer.PointerId || Painel is not { } p) return;
         var dx = e.GetCurrentPoint(null).Position.X - inicioX;
         if (Borda == HorizontalAlignment.Left) dx = -dx;
-        Aplicar(p, inicioLargura + dx);
+        Aplicar(p, Math.Min(inicioLargura + dx, LimiteAoPressionar ?? Maximo));
         e.Handled = true;
     }
 
@@ -129,7 +192,8 @@ public sealed partial class AlcaDeLargura : Grid
     {
         if (ponteiro != e.Pointer.PointerId) return;
         ponteiro = null;
-        if (Painel is { } p) Aplicar(p, larguraPreferida);
+        if (Painel is { } p) Aplicar(p, antesDoArraste);
+        LimiteAoPressionar = null;
     }
 
     void Soltar(PointerRoutedEventArgs e)
@@ -139,13 +203,10 @@ public sealed partial class AlcaDeLargura : Grid
         ReleasePointerCapture(e.Pointer);
         if (Painel is { } p)
         {
-            if (double.IsFinite(p.Width) && p.Width != inicioLargura)
-            {
-                larguraPreferida = p.Width;
-                if (Chave.Length > 0) LarguraMudou?.Invoke(Chave, larguraPreferida);
-            }
-            Aplicar(p, larguraPreferida);
+            if (p.Width != inicioLargura) Guardar(p);
+            else Aplicar(p, antesDoArraste);
         }
+        LimiteAoPressionar = null;
         e.Handled = true;
     }
 }

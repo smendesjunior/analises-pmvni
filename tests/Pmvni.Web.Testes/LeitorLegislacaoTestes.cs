@@ -110,8 +110,9 @@ public sealed class LeitorLegislacaoTestes : IAsyncLifetime
         Assert.Equal(["Art. 1º", "Art. 2º", "Art. 3º", "Anexo I"], a.Marcadores.Select(m => m.Titulo));
         Assert.All(a.Marcadores, m => Assert.False(m.Externo));
         Assert.Null(a.Procurado);
-        Assert.True(a.Escala > 0);
-        Assert.Equal(a.Escala, await leitor.ZoomAsync("largura"), 3); // a escala inicial é a de "page-width"
+        Assert.Equal(1, a.Escala, 3);
+        Assert.True(await leitor.ZoomAsync("mais") > 1);
+        Assert.Equal(1, (await leitor.AbrirAsync(Fixture(Lei))).Escala, 3);
         Assert.Matches(@"^https://leg\.pmvni\.invalid/pdf/[0-9a-f]{32}\.pdf$", leitor.UrlAberta);
     }
 

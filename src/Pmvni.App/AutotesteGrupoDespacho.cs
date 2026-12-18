@@ -139,6 +139,32 @@ internal static class AutotesteGrupoDespacho
         await cancelou.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await EsperarNaFolhaAsync("!document.querySelector('#instrucaoDocumento').disabled",
             "O comando do despacho inteiro não foi reativado após cancelar.");
+        foreach (var (id, esperado) in new[] { ("reescrever", RevisaoDespacho.Reescrever), ("revisar", RevisaoDespacho.Revisar) })
+        {
+            var comando = new TaskCompletionSource<RevisaoDespacho>(TaskCreationOptions.RunContinuationsAsynchronously);
+            pagina.RevisarDocumento = modo =>
+            {
+                pagina.EstadoInstrucao(true);
+                comando.TrySetResult(modo);
+                return Task.CompletedTask;
+            };
+            await web.ExecuteScriptAsync($$"""
+                (() => {
+                    const escopo = document.querySelector('#escopo');
+                    escopo.value = 'trecho';
+                    escopo.dispatchEvent(new Event('change'));
+                    document.querySelector('#revisarComIa').click();
+                    document.querySelector('[data-revisao="{{id}}"]').click();
+                })()
+                """);
+            if (await comando.Task.WaitAsync(TimeSpan.FromSeconds(5)) != esperado)
+                throw new InvalidOperationException("Comando de revisão trocado na faixa.");
+            await EsperarNaFolhaAsync("document.querySelector('#revisarComIa').disabled && !document.querySelector('#aplicarDocumento').hidden",
+                "O cancelamento da revisão do documento ficou oculto no escopo de trecho.");
+            await web.ExecuteScriptAsync("document.querySelector('#aplicarDocumento').click()");
+            await EsperarNaFolhaAsync("!document.querySelector('#revisarComIa').disabled && !document.querySelector('#pedir').hidden",
+                "A faixa não voltou ao escopo de trecho ao cancelar a revisão.");
+        }
         await web.ExecuteScriptAsync("""
             (() => {
                 const el = document.querySelector('[data-chave]');

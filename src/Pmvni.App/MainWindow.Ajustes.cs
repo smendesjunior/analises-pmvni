@@ -95,6 +95,11 @@ public sealed partial class MainWindow
         AoAlternar(p.AlternarAnteciparSites, sim => ajustes.AnteciparSites = sim);
         AoAlternar(p.AlternarIniciarCorreio, sim => ajustes.IniciarCorreio = sim);
         AoAlternar(p.AlternarIniciarWhatsApp, sim => ajustes.IniciarWhatsApp = sim);
+        AoAlternar(p.AlternarVisualWhatsApp, sim =>
+        {
+            ajustes.VisualWhatsApp = sim;
+            ConfigurarVisualWhatsApp();
+        });
         AoAlternar(p.AlternarPreviaWhatsApp, sim =>
         {
             ajustes.PreviaWhatsApp = sim;
@@ -287,6 +292,8 @@ public sealed partial class MainWindow
             p.AlternarAnteciparSites.IsOn = ajustes.AnteciparSites;
             p.AlternarIniciarCorreio.IsOn = ajustes.IniciarCorreio;
             p.AlternarIniciarWhatsApp.IsOn = ajustes.IniciarWhatsApp;
+            p.AlternarVisualWhatsApp.IsOn = ajustes.VisualWhatsApp;
+            p.AlternarVisualWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarAnteciparSites.IsEnabled = p.AlternarIniciarCorreio.IsEnabled =
                 p.AlternarIniciarWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarPreviaWhatsApp.IsOn = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
@@ -431,6 +438,7 @@ public sealed partial class MainWindow
         PaginaDeAjustes.TextoTesteSoffice.Visibility = Visibility.Collapsed;
         if (tinhaKit) AplicarPastaKit(qgisAnterior);
         AplicarTemaDosAjustes();
+        ConfigurarVisualWhatsApp();
         ReiniciarAutosave();
         AplicarLargura(Raiz.ActualWidth);
         if (tinhaSoffice) conversor = null;
@@ -1168,36 +1176,8 @@ public sealed partial class MainWindow
         relogioLembreteAtualizacao?.Stop();
         try
         {
-            var painel = new StackPanel { Spacing = 10, MaxWidth = 460 };
-            painel.Children.Add(new TextBlock
-            {
-                Text = e.Texto,
-                TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Left,
-            });
-            if (!string.IsNullOrWhiteSpace(e.Notas))
-            {
-                painel.Children.Add(new ScrollViewer
-                {
-                    MaxHeight = 240,
-                    Content = new TextBlock
-                    {
-                        Text = e.Notas,
-                        TextWrapping = TextWrapping.Wrap,
-                        TextAlignment = TextAlignment.Left,
-                        Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
-                    },
-                });
-            }
-            var dialogo = new ContentDialog
-            {
-                Title = "Atualização disponível",
-                Content = painel,
-                PrimaryButtonText = "Atualizar agora",
-                CloseButtonText = "Lembrar em 10 minutos",
-                DefaultButton = ContentDialogButton.Primary,
-            };
-            var resposta = await filaDialogos.MostrarAsync(dialogo);
+            var dialogo = VisualDialogos.Atualizacao(e);
+            var resposta = await filaDialogos.MostrarAsync(dialogo, Glifos.Atualizar);
             if (fechada) return;
             if (resposta == ContentDialogResult.Primary)
             {

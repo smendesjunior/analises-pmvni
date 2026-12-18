@@ -50,7 +50,7 @@ function documentState(id,filename,url){
   const base=location.origin+'/pdfjs/';
   const loading=pdfjs.getDocument({url,standardFontDataUrl:base+'standard_fonts/',cMapUrl:base+'cmaps/',
     cMapPacked:true,wasmUrl:base+'wasm/',isEvalSupported:false});
-  return {id,filename,loading,page:1,turn:0,zoom:1,fit:'width',scales:[],recent:new Map(),
+  return {id,filename,loading,page:1,turn:0,zoom:1,fit:'',scales:[],recent:new Map(),
     query:'',matches:[],hit:-1};
 }
 async function getPage(d,n){
@@ -146,9 +146,15 @@ async function openReference(m){
     if (reference!==previous) dispose(previous);
   }
 }
+const centroHorizontal=()=>Math.max(0,scroll.scrollWidth-scroll.clientWidth)/2;
 async function activate(d,n=d.page){
   if (!d.doc) return;
-  if (active && vp) active.position=[scroll.scrollLeft,scroll.scrollTop];
+  if (active && vp){
+    // A lateral pode mudar de largura enquanto este documento estiver oculto.
+    // X nulo pede o centro da nova área. Zero é um deslocamento manual válido.
+    const x=scroll.scrollLeft;
+    active.position={x:Math.abs(x-centroHorizontal())<=1?null:x,y:scroll.scrollTop};
+  }
   searchId++;
   active=d;
   pg=vp=null;
@@ -223,10 +229,12 @@ async function render(n,mode='',position){
     vp=p.getViewport({scale:d.zoom,rotation});
     sizePage(same);
     paint();
-    if (position?.pt){
+    if (position?.busca) centralizarRegiao(position.busca.item);
+    else if (position?.pt){
       const [x,y]=map(position.pt), r=svg.getBoundingClientRect();
       scroll.scrollBy(r.left+x-position.x,r.top+y-position.y);
-    }else scroll.scrollTo(...(position||[0,0]));
+    }else scroll.scrollTo(position?.x??centroHorizontal(),position?.y??0);
+    registrarPosicao(position?.busca);
     if (!same){
       release($('sheet'));
       selectThumb();
@@ -269,12 +277,56 @@ async function detail(){
 function magnify(f,x,y){
   if (!vp) return;
   const r=scroll.getBoundingClientRect();
-  x??=r.left+scroll.clientWidth/2;
+  x??=r.left+r.width/2;
   y??=r.top+scroll.clientHeight/2;
   const pt=toPdf(x,y);
   active.zoom=clamp(active.zoom*f,.001,Math.min(40,1e7*active.zoom/Math.max(vp.width,vp.height)));
   return render(active.page,'',{pt,x,y});
 }
+function ajustarMiniaturas(alca, painel) {
+  let origem;
+  const ajustar = (largura) => {
+    const css = getComputedStyle(painel);
+    painel.style.width = Math.max(parseFloat(css.minWidth), Math.min(parseFloat(css.maxWidth), largura)) + 'px';
+  };
+  alca.onpointerdown = (e) => {
+    if (e.button || origem) return;
+    alca.setPointerCapture(e.pointerId);
+    origem = { id: e.pointerId, x: e.clientX, largura: painel.offsetWidth, anterior: painel.style.width };
+    e.preventDefault();
+  };
+  alca.onpointermove = (e) => {
+    if (origem?.id === e.pointerId) ajustar(origem.largura + e.clientX - origem.x);
+  };
+  alca.onpointerup = (e) => {
+    if (origem?.id === e.pointerId) origem = null;
+  };
+  alca.onpointercancel = alca.onlostpointercapture = (e) => {
+    if (origem?.id !== e.pointerId) return;
+    painel.style.width = origem.anterior;
+    origem = null;
+  };
+  alca.ondblclick = () => painel.style.removeProperty('width');
+  alca.onkeydown = (e) => {
+    if (e.key === 'Home') { e.preventDefault(); alca.ondblclick(); return; }
+    const largura = { ArrowLeft: painel.offsetWidth - 16, ArrowRight: painel.offsetWidth + 16, End: Infinity }[e.key];
+    if (typeof largura !== 'number') return;
+    e.preventDefault();
+    ajustar(largura);
+  };
+  const medir = new ResizeObserver(() => {
+    if (!painel.offsetWidth) return;
+    painel.style.setProperty('--thumbHeight', painel.offsetWidth + 10 + 'px');
+    const css = getComputedStyle(painel);
+    alca.setAttribute('aria-valuemin', Math.round(parseFloat(css.minWidth)));
+    alca.setAttribute('aria-valuemax', Math.round(parseFloat(css.maxWidth)));
+    alca.setAttribute('aria-valuenow', painel.offsetWidth);
+  });
+  medir.observe(painel);
+  medir.observe(painel.parentElement);
+}
+ajustarMiniaturas($('thumbGrip'), $('thumbPane'));
+
 function selectThumb(){
   const pane=$('thumbs');
   pane.querySelector('[aria-current]')?.removeAttribute('aria-current');
@@ -550,7 +602,7 @@ async function calibrated(s){
   if (![main,reference].includes(d)) return;
   const old=d.scales.find(a=>a.page===s.page && a.area.every((x,i)=>Math.abs(x-area[i])<.001));
   if (old && Math.abs(s.k/old.k-1)>.01){
-    $('warningText').textContent='A nova escala difere '+fmt(Math.abs(s.k/old.k-1)*100)+'% da anterior na mesma região. Confira as cotas e possíveis deformações. Medições anteriores conservam a escala de origem.';
+    $('warningDelta').textContent=fmt(Math.abs(s.k/old.k-1)*100)+'%';
     const dialog=$('warning');
     dialog.returnValue='cancel';
     dialog.showModal();
@@ -866,10 +918,14 @@ async function go(i,search){
     if (items.length>=12) return note('Remova uma das 12 seleções para restaurar a evidência.');
     items.push(selectionOnly(i,d));
   }
+  centralizarRegiao(i);
+  registrarPosicao(search!=null ? {item:index<0?items.at(-1):items[index],id:search} : null);
+  sync();
+}
+function centralizarRegiao(i){
   const [x,y,r,b]=bounds(i.pts.map(p=>map(p)));
   const s=scroll.getBoundingClientRect(), a=svg.getBoundingClientRect();
-  scroll.scrollBy(a.left+(x+r)/2-s.left-scroll.clientWidth/2,a.top+(y+b)/2-s.top-scroll.clientHeight/2);
-  sync();
+  scroll.scrollBy(a.left+(x+r)/2-s.left-s.width/2,a.top+(y+b)/2-s.top-scroll.clientHeight/2);
 }
 
 function beginJob(){
@@ -1075,12 +1131,19 @@ const scaleComparison='Escala fora do intervalo permitido. Confira os dois ponto
 function pointHint(n){
   return 'Marque o ponto '+(n%2+1)+' em '+(n<2?'A':'B')+'. Use os mesmos dois pontos na mesma ordem.';
 }
+function showComparisonHint(target,text){
+  const split=text.indexOf('. ')+1;
+  if (!split) { target.textContent=text; return; }
+  const summary=document.createElement('strong');
+  summary.textContent=text.slice(0,split);
+  target.replaceChildren(summary,text.slice(split));
+}
 // A altura das instruções não pode mover os desenhos entre um clique e outro.
 // A grade mede a maior mensagem na largura e fonte disponíveis. Só a atual é anunciada.
 for (const text of [initialComparison,alignedComparison,shortComparison,scaleComparison,pointHint(0),pointHint(2)]){
   const measure=document.createElement('span');
   measure.setAttribute('aria-hidden','true');
-  measure.textContent=text;
+  showComparisonHint(measure,text);
   $('orientacao').append(measure);
 }
 function updateComparison(){
@@ -1102,7 +1165,7 @@ function updateComparison(){
   s.b.style.opacity=modeA?'0':placing>=2?'1':+$('opacity').value/100;
   stage.style.cursor=s.anchors?'crosshair':'move';
   const text=s.anchors?pointHint(placing):(s.summary||initialComparison);
-  if ($('quality').textContent!==text) $('quality').textContent=text;
+  if ($('quality').textContent!==text) showComparisonHint($('quality'),text);
 }
 function fitComparison(){
   const s=comparison;
@@ -1282,18 +1345,49 @@ $('unit').onchange=()=>{
   items.forEach(a=>a.measure=measureText(a));
   sync();
 };
-scroll.onscroll=scheduleDetail;
+let resizeTimer, posicaoAnterior;
+function registrarPosicao(busca=null){
+  const largura=scroll.clientWidth, altura=scroll.clientHeight;
+  if (!vp || !largura || !altura) return;
+  posicaoAnterior={largura,altura,limite:scroll.scrollWidth-largura,x:scroll.scrollLeft,y:scroll.scrollTop,busca};
+}
+scroll.onscroll=()=>{
+  // O navegador pode limitar a rolagem antes de avisar o ResizeObserver.
+  // Só uma mudança de posição na mesma área representa uma rolagem independente.
+  const p=posicaoAnterior;
+  if (p && scroll.clientWidth===p.largura && scroll.clientHeight===p.altura &&
+      (scroll.scrollLeft!==p.x || scroll.scrollTop!==p.y)) registrarPosicao();
+  scheduleDetail();
+};
 scroll.onwheel=e=>{
   if (!e.ctrlKey) return;
   e.preventDefault();
   run(magnify)(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY);
 };
-let resizeTimer;
 new ResizeObserver(()=>{
+  const p=posicaoAnterior, largura=scroll.clientWidth, altura=scroll.clientHeight;
+  if (vp && p && largura>0 && altura>0 && (largura!==p.largura || altura!==p.altura)){
+    const limite=scroll.scrollWidth-largura;
+    // Com duas canaletas reservadas o Edge pode limitar o avanço antes de
+    // scrollWidth - clientWidth. A largura total inclui essas canaletas.
+    const preservada=(Math.abs(scroll.scrollLeft-p.x)<=1 ||
+      (scroll.scrollLeft<p.x && scroll.scrollLeft>=scroll.scrollWidth-scroll.offsetWidth-1)) &&
+      Math.abs(scroll.scrollTop-Math.min(p.y,scroll.scrollHeight-altura))<=1;
+    // O painel de resultados abre depois de localizar o texto na largura anterior.
+    const busca=preservada && p.busca?.id===searchId && items.includes(p.busca.item) ? p.busca : null;
+    if (busca) centralizarRegiao(busca.item);
+    else if (!active.fit && preservada && largura!==p.largura && Math.abs(p.x-p.limite/2)<=1)
+      scroll.scrollLeft=limite/2;
+    registrarPosicao(busca);
+  }
   clearTimeout(resizeTimer);
   resizeTimer=setTimeout(run(()=>{
     if (!vp || scroll.clientWidth<32 || scroll.clientHeight<32) return;
-    if (active.fit) return render(active.page,active.fit,[scroll.scrollLeft,scroll.scrollTop]);
+    if (active.fit){
+      const busca=posicaoAnterior?.busca;
+      return render(active.page,active.fit,busca?.id===searchId && items.includes(busca.item)
+        ? {busca} : {x:scroll.scrollLeft,y:scroll.scrollTop});
+    }
     scheduleDetail();
   }),120);
 }).observe(scroll);

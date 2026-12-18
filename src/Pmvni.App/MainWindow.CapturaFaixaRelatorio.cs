@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             }
             var ajuda = ExecutarComandoAsync(ComandosApp.AjudaAtalhos);
             var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("Os atalhos não abriram.");
-            var abriu = Equals(dialogo.Title, "Atalhos de teclado") && dialogo.Content is StackPanel lista && lista.Children.Count > 0;
+            var abriu = Equals(dialogo.Title, "Atalhos de teclado") && dialogo.Content is ScrollViewer { Content: StackPanel lista } && lista.Children.Count > 0;
             dialogo.Hide();
             await ajuda.WaitAsync(TimeSpan.FromSeconds(5));
             Conferir(abriu, "Abrir e fechar a lista de atalhos");

@@ -193,7 +193,11 @@ public sealed partial class MainWindow
         RecentesPdf.Click += async (_,_) => await EscolherPdfAsync(false);
         AlternarPdf.Click += (_,_) => MostrarLateralPdf(LateralPdf.Visibility != Visibility.Visible);
         FecharLateralPdf.Click += (_,_) => MostrarLateralPdf(false);
-        DivisorPdf.DragDelta += (_,e) => { larguraPdf = Math.Clamp(larguraPdf-e.HorizontalChange,300,820); AjustarPainelPdf(); };
+        DivisorPdf.Ligar(LateralPdf, 390, () =>
+        {
+            larguraPdf = DivisorPdf.Preferida;
+            AjustarPainelPdf();
+        }, larguraPdf);
         CorpoPdf.SizeChanged += (_,_) => AjustarPainelPdf();
         EnviarPdf.Click += async (_,_) => await EnviarPedidoPdfAsync();
         CancelarPdf.Click += (_,_) => CancelarConsultaPdf();
@@ -216,9 +220,10 @@ public sealed partial class MainWindow
     }
     static (bool compacto, double largura) DimensoesPainelPdf(double janela, double preferida)
     {
+        const double margem = DisposicaoVisor.Margem;
+        // Só sobrepor a prancha quando não houver lugar para os dois lados.
         var compacto = janela < 700;
-        // Em modo normal, reservar 340 DIP para a prancha além do divisor.
-        var maximo = compacto ? janela : janela - 340 - (double)Application.Current.Resources["PmvniEspacoModulo"];
+        var maximo = Math.Max(0, janela - 2 * margem - (compacto ? (janela >= 582 ? 270 : 0) : 340));
         return (compacto, Math.Min(Math.Clamp(preferida, 300, 820), maximo));
     }
 
@@ -227,13 +232,13 @@ public sealed partial class MainWindow
         var w = CorpoPdf.ActualWidth;
         if (w <= 0) return;
         var (compacto, largura) = DimensoesPainelPdf(w, larguraPdf);
-        var margem = compacto ? 6.0 : 10.0;
-        var larguraEfetiva = Math.Max(0, Math.Min(largura, w - 2 * margem));
-        LateralPdf.HorizontalAlignment = HorizontalAlignment.Right;
-        LateralPdf.Margin = new Thickness(margem);
-        LateralPdf.Width = larguraEfetiva;
-        DivisorPdf.Visibility = compacto ? Visibility.Collapsed : LateralPdf.Visibility;
-        DivisorPdf.Margin = new Thickness(0, margem, margem + larguraEfetiva, margem);
+        var visivel = LateralPdf.Visibility == Visibility.Visible;
+        LateralPdf.Width = largura;
+        DivisorPdf.Visibility = w <= 300 + 2 * DisposicaoVisor.Margem ? Visibility.Collapsed : Visibility.Visible;
+        // O mesmo contêiner dispõe o estado vazio e o WebView2. A folha, a busca e o recorte
+        // passam a usar a área disponível sem converter as coordenadas do documento.
+        var reserva = visivel && (!compacto || w >= 582) ? largura + 2 * DisposicaoVisor.Margem : 0;
+        AreaPdf.Margin = new Thickness(0, 0, reserva, 0);
     }
     void MostrarLateralPdf(bool sim=true)
     {

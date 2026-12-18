@@ -237,8 +237,12 @@ public static class TextosGravacao
 
     /// <summary>"Salvar como" escolhendo o próprio arquivo aberto: com a sessão somente leitura (esquema mais novo, trava de outro, sem
     /// trava, trava perdida) ou em conflito, gravar por cima furaria a proteção; devolve o motivo da recusa (null = pode seguir).</summary>
-    public static string? RecusaSalvarComo(string destino, string atual, bool somenteLeitura, bool conflito, string? motivoSomenteLeitura)
+    public static string? RecusaSalvarComo(string destino, string atual, bool somenteLeitura, bool conflito, string? motivoSomenteLeitura,
+        bool esquemaMaisNovo = false)
     {
+        // Regravar em outro nome descartaria as partes que esta versão não sabe interpretar.
+        if (esquemaMaisNovo)
+            return "O relatório usa um formato mais recente. Atualize o Editor para salvá-lo sem perder dados. Para manter uma cópia idêntica, use o Explorador de Arquivos.";
         if (!string.Equals(Path.GetFullPath(destino), Path.GetFullPath(atual), StringComparison.OrdinalIgnoreCase)) return null;
         if (conflito)
             return "O arquivo mudou no disco depois de aberto: gravar por cima dele apagaria a versão que está lá. Use Salvar como cópia ou escolha outro nome.";

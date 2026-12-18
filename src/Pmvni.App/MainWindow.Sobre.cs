@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
 
                 PDF.js
                 """ + Environment.NewLine + licenca + Environment.NewLine + "Three.js" + Environment.NewLine + leitor?.ReadToEnd(),
-            TextWrapping = TextWrapping.Wrap,
+            TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left,
             IsTextSelectionEnabled = true,
             Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
         };

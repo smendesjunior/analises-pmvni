@@ -48,17 +48,19 @@ globalThis.LugaresVNI=(()=>{
   }
   function detalhes(p){
    ficha.replaceChildren();
+   ficha.scrollTop=0;
    const fechar=elemento('button','×','fecharLugar');
    fechar.setAttribute('aria-label','Fechar identificação');fechar.onclick=()=>limpar(true);
-   const nome=elemento('strong',p.nome);
+   const topo=elemento('header','');
+   topo.append(elemento('h2',p.nome),fechar);
    const sub=elemento('div',[p.endereco,p.bairro].filter(Boolean).join(' • ')||categorias[p.categoria][0],'subLugar');
    const info=elemento('details','');
    info.append(elemento('summary',p.situacao+' · '+(p.modelos.length?'modelo em revisão':p.utm?'posição de referência':'sem posição confirmada')));
+   const confianca=Object.entries(p.confianca||{}).map(([k,v])=>({posicao:'posição'}[k]||k)+' '+v).join(', ');
    for(const t of [p.observacao,p.verificacao,p.precisao,p.utm&&'UTM 24S · '+p.utm.join(' E  ')+' N',
-    p.utm&&[p.latitude,p.longitude].join(', '),p.modelos.length&&'Modelos · '+p.modelos.join(', '),
-    'Confiança · '+Object.entries(p.confianca).map(([k,v])=>({posicao:'posição'}[k]||k)+' '+v).join(', '),
-    'Levantamento em '+p.levantamento,p.fonte,...(p.referencias||[]),p.licenca])if(t)info.append(elemento('p',t));
-   ficha.append(fechar,nome,sub,info);
+    p.utm&&p.latitude!=null&&p.longitude!=null&&[p.latitude,p.longitude].join(', '),p.modelos.length&&'Modelos · '+p.modelos.join(', '),
+    confianca&&'Confiança · '+confianca,p.levantamento&&'Levantamento em '+p.levantamento,p.fonte,...(p.referencias||[]),p.licenca])if(t)info.append(elemento('p',t));
+   ficha.append(topo,sub,info);
    const ir=elemento('button',janela()?'Ver no 2D':'Ver no 3D','acaoLugar');
    ir.hidden=!p.utm||$('modo3d').hidden;ir.onclick=()=>{$('modo3d').click();detalhes(p)};
    ficha.append(ir);
@@ -98,7 +100,7 @@ globalThis.LugaresVNI=(()=>{
   }
   function listar(){
    visiveis=pesquisar(lista,campo.value,filtro.value);
-   $('totalLugares').textContent=visiveis.length+' resultados · '+visiveis.filter(p=>p.utm).length+' no mapa';
+   $('totalLugares').textContent=visiveis.length?visiveis.length+(visiveis.length===1?' resultado':' resultados')+' · '+visiveis.filter(p=>p.utm).length+' no mapa':'Nenhum lugar encontrado. Revise o nome ou a categoria.';
    listaUI.replaceChildren();
    let inicio=0;
    function mais(){
@@ -180,5 +182,61 @@ globalThis.LugaresVNI=(()=>{
    identificar(id){const grupo=indice.get(id);if(!grupo?.length||!ativos){limpar();return}
     selecionar(grupo.includes(atual)?atual:grupo[0],true)}};
  }
- return {criar,indexar,pesquisar,categorias};
+ // A alça fica fora da região de rolagem. O CSS limita a largura à área que
+ // sobrou após a ficha do lote, sem perder a preferência ao estreitar o mapa.
+ function habilitarLargura(painel,redesenhar){
+  const alca=painel.querySelector('[role=separator]');
+  const largura=()=>painel.getBoundingClientRect().width;
+  const definir=valor=>painel.style.setProperty('--largura-painel',Math.round(Math.max(216,Math.min(640,valor)))+'px');
+  const chave='visor.largura.'+alca.getAttribute('aria-controls');
+  function guardar(){
+   try{
+    if(painel.style.getPropertyValue('--largura-painel'))localStorage.setItem(chave,String(Math.round(largura())));
+    else localStorage.removeItem(chave);
+   }catch{ /* Em modo privado, a largura vale durante a sessão. */ }
+  }
+  const restaurar=()=>{painel.style.removeProperty('--largura-painel');guardar()};
+  try{
+   const anterior=Number(localStorage.getItem(chave));
+   if(anterior>0&&Number.isFinite(anterior))definir(anterior);
+  }catch{ /* Usa a largura padrão. */ }
+  let arraste=null;
+  alca.onpointerdown=e=>{
+   if(arraste||e.button!==0)return;
+   alca.setPointerCapture(e.pointerId);
+   arraste={id:e.pointerId,x:e.clientX,largura:largura(),anterior:painel.style.getPropertyValue('--largura-painel')};
+  };
+  alca.onpointermove=e=>{
+   if(arraste?.id===e.pointerId)definir(arraste.largura+e.clientX-arraste.x);
+  };
+  alca.onpointerup=e=>{
+   if(arraste?.id!==e.pointerId)return;
+   if(arraste.largura!==largura())guardar();
+   arraste=null;
+  };
+  alca.onpointercancel=alca.onlostpointercapture=e=>{
+   if(arraste?.id!==e.pointerId)return;
+   painel.style.setProperty('--largura-painel',arraste.anterior);
+   arraste=null;
+  };
+  alca.ondblclick=restaurar;
+  alca.onkeydown=e=>{
+   if(e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.key==='ArrowLeft')definir(largura()-16);
+   else if(e.key==='ArrowRight')definir(largura()+16);
+   else if(e.key==='Home')restaurar();
+   else return;
+   if(e.key!=='Home')guardar();
+   e.preventDefault();e.stopPropagation();
+  };
+  new ResizeObserver(()=>{
+   const w=largura();
+   if(w){
+    alca.setAttribute('aria-valuenow',Math.round(100*w/painel.parentElement.clientWidth));
+    alca.setAttribute('aria-valuetext',Math.round(w)+' pixels');
+   }
+   redesenhar();
+  }).observe(painel);
+ }
+ return {criar,indexar,pesquisar,categorias,habilitarLargura};
 })();

@@ -22,6 +22,7 @@ public sealed partial class PaginaNovoDespacho
     internal event Action? DesfazerPedido, RefazerPedido;
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
     internal Func<string, Task>? InstruirDocumento { get; set; }
+    internal Func<RevisaoDespacho, Task>? RevisarDocumento { get; set; }
     internal event Action? CancelarInstrucao, EstadoIaNaFolhaAlterado;
     internal event Action<Windows.Foundation.Point>? MenuDespachoPedido;
     internal event Action? PrimeiraExigencia, NovaExigencia;
@@ -157,8 +158,10 @@ public sealed partial class PaginaNovoDespacho
         EnviarDocumento(new { tipo = "barra", versao = versaoFolha, acao });
     }
 
-    internal void OcultarDocumento()
+    internal void OcultarDocumento(bool trocarDespacho = false)
     {
+        // Trocar de processo pode reutilizar o modelo. A conferência do mesmo despacho conserva o zoom.
+        if (trocarDespacho) molduraEnviada = null;
         versaoFolha++;
         CancelarIaNaFolha();
         chaveAnterior = chaveRenomeada = null;
@@ -173,7 +176,7 @@ public sealed partial class PaginaNovoDespacho
         if (documentoPronto) DocumentoEditavel.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(mensagem, JsonFolha));
     }
 
-    void AtualizarDocumento()
+    void AtualizarDocumento(bool apenasTitulo = false)
     {
         if (layout is not { } l || DocumentoEditavel.Visibility != Visibility.Visible) return;
         if (!ReferenceEquals(molduraEnviada, l))
@@ -181,13 +184,23 @@ public sealed partial class PaginaNovoDespacho
             molduraEnviada = l;
             EnviarDocumento(new { tipo = "modelo", l.LarguraPt, l.AlturaPt, l.TopoDoCorpoPt, l.MargemDireitaPt, l.MargemBaixoPt,
                 l.MargemEsquerdaPt, l.Fonte, l.TamanhoPt, l.Linhas, l.Rodape, imagens = l.Imagens.Select(i => new { i.Bytes, i.XPt, i.YPt,
-                    i.LarguraPt, i.AlturaPt, i.CorteEsquerdo, i.CorteDireito, i.CorteTopo, i.CorteBaixo,
+                    i.LarguraPt, i.AlturaPt, i.CorteEsquerdo, i.CorteDireito, i.CorteTopo, i.CorteBaixo, i.RotacaoGraus,
                     mime = i.Bytes.AsSpan().StartsWith("<svg"u8) || i.Bytes.AsSpan().StartsWith("<?xml"u8) ? "image/svg+xml" :
                         i.Bytes.Length > 1 && i.Bytes[0] == 0xff ? "image/jpeg" : "image/png" }) });
         }
         var grupos = previa.Select(p => p.Grupo).OfType<string>().Distinct().Select(id => DescreverNaFolha?.Invoke(id))
             .OfType<GrupoDespacho>().Select(g => new { g.Id, g.Tipo, g.Visivel, g.Situacao,
                 campos = g.Campos.Select(c => new { c.Chave, c.Rotulo, c.Valor }) });
+        // Ao passar do título para a exigência, uma colagem já pode estar a caminho.
+        // Sincronize a chave sem invalidar a versão ou reconstruir os outros campos.
+        if (apenasTitulo && chaveAnterior is not null && chaveRenomeada is not null &&
+            previa.FirstOrDefault(p => p.Chave == chaveRenomeada) is { Grupo: not null } titulo)
+        {
+            EnviarDocumento(new { tipo = "tituloConfirmado", versao = versaoFolha, chaveAnterior, chaveRenomeada,
+                grupo = titulo.Grupo, grupos, marcador = titulo.Faltando is null ? null : titulo.Texto });
+            chaveAnterior = chaveRenomeada = null;
+            return;
+        }
         // TrocarData ajusta somente a data dos modelos de correção e aprovação.
         FormatoParagrafo FormatoNaFolha(ParagrafoPrevia p) =>
             p is { Estilo: EstiloPrevia.Data, Chave: "cabecalho:data" }
@@ -272,14 +285,23 @@ public sealed partial class PaginaNovoDespacho
                     BarraRodape.Visibility = Visibility.Visible;
                     break;
                 case "editar" when CampoValido() && TextoRicoJson.Ler(m["rico"]) is { } rico:
+                    var totalAnterior = previa.Count;
                     recebendoDigitacao = true;
                     EdicaoContinua = m["continua"] is JsonValue continua && continua.TryGetValue<bool>(out var juntar) && juntar;
                     try { GrupoEditado?.Invoke([new(chave, rico.TextoPlano, ConteudoDespacho.AceitaFormatacao(chave) ? rico : null)]); }
                     finally { recebendoDigitacao = false; EdicaoContinua = false; }
+                    // Durante a digitação só a prévia nativa é recomposta. Ela determina se
+                    // um campo apagado é obrigatório, sem reconstruir a folha nem mover o cursor.
+                    if (string.IsNullOrWhiteSpace(rico.TextoPlano) &&
+                        previa.SelectMany(p => p.TrechosOuTexto).FirstOrDefault(t => t.Chave == chave && t.Faltando is not null) is { } marcador)
+                        EnviarDocumento(new { tipo = "marcador", versao = versaoFolha, chave, texto = marcador.Texto });
                     if (chave.StartsWith("grupo:", StringComparison.Ordinal))
                     {
                         chaveAnterior = chave;
                         chaveRenomeada = "grupo:" + TextoEditado.Normalizar(rico.TextoPlano);
+                        // Se o nome já existia, houve fusão dos grupos e a folha precisa ser recomposta.
+                        if (m["confirmarTitulo"]?.GetValue<bool>() == true)
+                            AtualizarDocumento(apenasTitulo: previa.Count == totalAnterior);
                     }
                     break;
                 case "menuDespacho":
@@ -298,6 +320,10 @@ public sealed partial class PaginaNovoDespacho
                     NovaExigencia?.Invoke();
                     break;
                 case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
+                case "revisarDocumento" when RevisarDocumento is { } revisar:
+                    if (S("acao") == "reescrever") await revisar(RevisaoDespacho.Reescrever);
+                    else if (S("acao") == "revisar") await revisar(RevisaoDespacho.Revisar);
+                    break;
                 case "cancelarInstrucao": CancelarInstrucao?.Invoke(); break;
                 case "atualizar": AtualizarDocumento(); break;
                 case "visibilidade" when DescreverNaFolha?.Invoke(grupo) is { } g:
@@ -311,7 +337,12 @@ public sealed partial class PaginaNovoDespacho
                 case "rascunhos": RascunhosPedidos?.Invoke(); break;
                 case "restaurar" when CampoValido(): CampoRestaurado?.Invoke(chave); break;
                 case "desfazer": DesfazerPedido?.Invoke(); break;
-                case "refazer": RefazerPedido?.Invoke(); break;
+                case "refazer":
+                    RefazerPedido?.Invoke();
+                    // Uma edição nova invalida Refazer. Se o histórico não redesenhou
+                    // a folha, sincronize a chave que contém o novo título do grupo.
+                    if (chaveAnterior is not null) AtualizarDocumento();
+                    break;
                 case "cancelarIa": CancelarIaNaFolha(); break;
                 case "ia":
                     var pedido = S("pedido");

@@ -25,7 +25,8 @@ function pagina(endereco, iframe = false) {
             },
         };
     }
-    const window = {};
+    const mensagens = [];
+    const window = { chrome: { webview: { addEventListener(tipo, fn) { if(tipo === "message") mensagens.push(fn); } } } };
     window.top = iframe ? {} : window;
     const modo = { matches: false, addEventListener(evento, fn) { this[evento] = fn; } };
     const document = {
@@ -40,8 +41,31 @@ function pagina(endereco, iframe = false) {
     tema.runInNewContext({ window, location: new URL(endereco), document, matchMedia: () => modo, CSSStyleSheet, MutationObserver });
     document.body = elemento();
     document.DOMContentLoaded?.();
-    return { doc: document, raiz: document.documentElement, mudar(escuro) { modo.matches = escuro; modo.change?.(); } };
+    return { doc: document, raiz: document.documentElement, mudar(escuro) { modo.matches = escuro; modo.change?.(); },
+        configurar(data) { for (const fn of mensagens) fn({ data }); } };
 }
+
+test("O visual do Editor pode ser ligado e desligado sem recarregar ou interferir com a configuração de avisos", () => {
+    const { doc, raiz, mudar, configurar } = pagina(whatsapp);
+    const folha = doc.adoptedStyleSheets[1];
+    const ativo = () => raiz.classList.contains("pmvni-wa-fluent");
+    assert.equal(ativo(), false);
+    configurar({tipo: "pmvni-whatsapp-config", previa: true});
+    configurar({tipo: "pmvni-whatsapp-visual", integrado: "false"});
+    assert.equal(ativo(), false);
+    configurar({tipo: "pmvni-whatsapp-visual", integrado: true});
+    mudar(true);
+    raiz.classList.remove("pmvni-wa-fluent");
+    raiz.alterado("class");
+    assert.equal(ativo(), true);
+    configurar({tipo: "pmvni-whatsapp-config", previa: false});
+    assert.equal(ativo(), true);
+    configurar({tipo: "pmvni-whatsapp-visual", integrado: false});
+    assert.equal(ativo(), false);
+    assert.ok(raiz.classList.contains("dark"));
+    assert.equal(doc.adoptedStyleSheets[1], folha);
+    assert.equal(doc.adoptedStyleSheets.length, 2);
+});
 
 test("O WhatsApp acompanha claro, escuro e claro com o mesmo documento e sem perder classes externas", () => {
     const { doc, raiz, mudar } = pagina(whatsapp);
@@ -70,7 +94,9 @@ test("Uma troca tardia de tema pela página não desfaz a escolha do Editor", ()
 });
 
 test("A página de opções do RX recebe sua folha própria com os dois temas", () => {
-    const { doc, raiz, mudar } = pagina("chrome-extension://" + id + "/options.html");
+    const { doc, raiz, mudar, configurar } = pagina("chrome-extension://" + id + "/options.html");
+    configurar({ tipo: "pmvni-whatsapp-visual", integrado: true });
+    assert.equal(raiz.classList.contains("pmvni-wa-fluent"), false);
     assert.equal(doc.adoptedStyleSheets[1].css, css);
     assert.match(css, /@media\s*\(prefers-color-scheme:\s*dark\)/);
     assert.ok(raiz.classList.contains("pmvni-rx"));
@@ -81,8 +107,10 @@ test("A página de opções do RX recebe sua folha própria com os dois temas", 
 });
 
 test("Outras extensões, links externos e quadros secundários mantêm os próprios estilos", () => {
-    for (const { doc, raiz, mudar } of [pagina("chrome-extension://outro/"), pagina("https://web.whatsapp.com.exemplo.invalid/"), pagina(whatsapp, true)]) {
+    for (const { doc, raiz, mudar, configurar } of [pagina("chrome-extension://outro/"), pagina("https://web.whatsapp.com.exemplo.invalid/"), pagina(whatsapp, true)]) {
         mudar(true);
+        configurar({ tipo: "pmvni-whatsapp-visual", integrado: true });
+        assert.equal(raiz.classList.contains("pmvni-wa-fluent"), false);
         assert.deepEqual(doc.adoptedStyleSheets, ["original"]);
         assert.equal(raiz.style.colorScheme, undefined);
     }

@@ -29,7 +29,10 @@ internal sealed partial class JanelaFigura : Window
 
     readonly IHostFiguras host;
     readonly SessaoEdicao sessao;
-    readonly string figuraId;
+    string figuraId;
+    readonly PainelMiniaturas miniaturas = new("figuras.miniaturas");
+    (string Id, string Imagem, string Titulo)[] figurasDaLista = [];
+    bool trocandoFigura;
 
     // ---------- controles ----------
     readonly TextBlock tituloPrancha = new() { Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], TextWrapping = TextWrapping.Wrap };
@@ -91,6 +94,7 @@ internal sealed partial class JanelaFigura : Window
         MainWindow.AplicarIconeDaJanela(this);
         Title = "Editar figura — Editor de Relatórios PMVNI";
         Montar();
+        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
         Content = raiz;
         Baloes.Instalar(this);
         raiz.RequestedTheme = host.TemaAtual;
@@ -107,6 +111,7 @@ internal sealed partial class JanelaFigura : Window
         Closed += (_, _) =>
         {
             fechada = true;
+            miniaturas.Fechar();
             sessao.Revisao.Registrado -= AoRegistrar;
             sessao.TravaMudou -= AoMudarTrava;
             if (desenhoPendente) CompositionTarget.Rendering -= DesenharNoQuadro;
@@ -123,6 +128,7 @@ internal sealed partial class JanelaFigura : Window
 
     internal void ConferirFerramentasParaCaptura()
     {
+        if (rolagem.ZoomFactor != 1f) throw new InvalidOperationException("A figura não abriu em 100%.");
         var original = ferramenta;
         var mensagem = estado.Text;
         var aberto = avisoErro.IsOpen;
@@ -273,9 +279,11 @@ internal sealed partial class JanelaFigura : Window
         Grid.SetColumn(modoAtual, 1);
         faixaPrancha.Children.Add(modoAtual);
         var desenho = PainelPrancha.Quadro(faixaPrancha, MontarPrevia(), Glifos.Recortar);
-        desenho.Margin = new Thickness(12, 12, 6, 12);
-        Grid.SetRow(desenho, 1);
-        raiz.Children.Add(desenho);
+        desenho.Margin = new Thickness(6);
+        var area = miniaturas.AoLadoDe(desenho);
+        Grid.SetRow(area, 1);
+        raiz.Children.Add(area);
+        miniaturas.Escolheu += async indice => await TrocarFiguraAsync(indice);
         // As alças têm tamanho fixo na tela: redesenha ao terminar uma mudança de zoom.
         // Conserva o ajuste à janela ao empilhar o painel, sem substituir o zoom manual.
         rolagem.SizeChanged += (_, _) =>
@@ -299,7 +307,7 @@ internal sealed partial class JanelaFigura : Window
         camada.PointerCaptureLost += (_, e) => { if (gesto.Ativo && !e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) CancelarArrasto(); };
 
         // Painel lateral
-        var painel = new StackPanel { Spacing = 10, Padding = new Thickness(14) };
+        var painel = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
         var dados = new StackPanel { Spacing = 8 };
         dados.Children.Add(caixaPrancha);
         dados.Children.Add(caixaTitulo);
@@ -341,10 +349,13 @@ internal sealed partial class JanelaFigura : Window
         };
         // A recusa fica fixa no alto da coluna, fora da rolagem: dentro dela, ficava escondida quando o painel estava rolado até o
         // "Remover marcação" e a alteração parecia simplesmente não acontecer.
-        var coluna = new Grid { Style = (Style)Application.Current.Resources["PmvniPainelLateral"], Margin = new Thickness(6, 12, 12, 12) };
+        var coluna = new Grid { Style = (Style)Application.Current.Resources["PmvniPainelLateral"], Margin = new Thickness(6) };
+        var alca = new AlcaDeLargura { Borda = HorizontalAlignment.Left, Minimo = 280, Maximo = 620, Chave = "figuras.dados" };
+        alca.Ligar(coluna, 350, Dispor);
+        coluna.Children.Add(alca);
         coluna.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         coluna.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        avisoErro.Margin = new Thickness(14, 10, 14, 0);
+        avisoErro.Margin = new Thickness(16, 12, 16, 0);
         coluna.Children.Add(avisoErro);
         Grid.SetRow(lateral, 1);
         lateral.Content = painel;
@@ -354,16 +365,17 @@ internal sealed partial class JanelaFigura : Window
         raiz.Children.Add(coluna);
 
         // Em meia tela a coluna fica abaixo da figura, com rolagem própria para as legendas.
-        raiz.SizeChanged += (_, e) =>
+        raiz.SizeChanged += (_, _) => Dispor();
+        void Dispor()
         {
-            var estreita = e.NewSize.Width < 680;
-            colunaDetalhes.Width = new GridLength(estreita ? 0 : Math.Clamp(e.NewSize.Width * .29, 292, 440));
+            var estreita = raiz.ActualWidth < 760;
+            alca.Visibility = estreita ? Visibility.Collapsed : Visibility.Visible;
+            coluna.Width = estreita ? double.NaN : Math.Min(alca.Preferida, raiz.ActualWidth * .44);
+            colunaDetalhes.Width = estreita ? new GridLength(0) : GridLength.Auto;
             linhaDetalhes.Height = estreita ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Grid.SetRow(coluna, estreita ? 2 : 1);
             Grid.SetColumn(coluna, estreita ? 0 : 1);
-            coluna.Margin = estreita ? new Thickness(12, 0, 12, 8) : new Thickness(6, 12, 12, 12);
-            desenho.Margin = estreita ? new Thickness(12, 4, 12, 8) : new Thickness(12, 12, 6, 12);
-        };
+        }
 
         // Teclado: Delete remove; Esc volta a Selecionar; Ctrl+Z / Ctrl+Y.
         raiz.KeyDown += async (_, e) =>
@@ -414,6 +426,8 @@ internal sealed partial class JanelaFigura : Window
             b.Click += (_, _) => acao();
             return b;
         }
+        barra.PrimaryCommands.Insert(0, Acao("Miniaturas", Glifos.Painel, "Mostra ou recolhe as figuras do relatório.", miniaturas.Alternar));
+        vista.PrimaryCommands.Add(Acao("Miniaturas", Glifos.Painel, "Mostra ou recolhe as figuras do relatório.", miniaturas.Alternar));
         vista.PrimaryCommands.Add(Acao("Figura inteira", Glifos.PaginaInteira, "Ajusta a figura à janela.", AjustarZoom));
         vista.PrimaryCommands.Add(Acao("100%", Glifos.Zoom, "Volta o zoom para 100%.", () => rolagem.ChangeView(null, null, 1f)));
         vista.PrimaryCommands.Add(enquadrar);
@@ -577,6 +591,17 @@ internal sealed partial class JanelaFigura : Window
         var p = sessao.Revisao.Projeto;
         var camadaFiguras = p.Figuras ?? CamadaFiguras.Inicial(p);
         figura = camadaFiguras.FirstOrDefault(f => f.Id == figuraId);
+        var atuais = camadaFiguras.Where(f => f.Incluida).Select(f => (f.Id, f.Imagem, f.TextoBase("titulo"))).ToArray();
+        if (!figurasDaLista.SequenceEqual(atuais))
+        {
+            figurasDaLista = atuais;
+            miniaturas.Definir(atuais.Length, i => $"Figura {i + 1} · {atuais[i].Item3}", async (i, token) =>
+            {
+                var arquivo = Pmvni.Composicao.CaminhoImagem.Resolver(sessao.Recompositor.PastaTrabalho, atuais[i].Imagem, soNaPasta: true);
+                return arquivo is null ? null : await File.ReadAllBytesAsync(arquivo, token);
+            });
+        }
+        miniaturas.Selecionar(Array.FindIndex(atuais, f => f.Id == figuraId));
         var disponivel = figura is { Incluida: true };
         var somenteLeitura = sessao.SomenteLeitura || !disponivel;
         foreach (var b in botoes.Values) b.IsEnabled = !somenteLeitura;
@@ -661,6 +686,75 @@ internal sealed partial class JanelaFigura : Window
         Desenhar();
     }
 
+    async Task TrocarFiguraAsync(int indice)
+    {
+        if (trocandoFigura || fechada || host.Sessao != sessao || (uint)indice >= figurasDaLista.Length) return;
+        var destino = figurasDaLista[indice].Id;
+        trocandoFigura = true;
+        try
+        {
+            if (FocoEmTexto()) rolagem.Focus(FocusState.Programmatic);
+            var aguardou = edicoesPendentes > 0;
+            await filaEdicoes.WaitAsync();
+            filaEdicoes.Release();
+            // A espera permite voltar a digitar na figura atual. Mudar o ID com um campo focado
+            // levaria o texto anterior para a próxima figura quando esse campo perdesse o foco.
+            if (fechada || host.Sessao != sessao || FocoEmTexto() || edicoesPendentes > 0 || aguardou && avisoErro.IsOpen ||
+                !figurasDaLista.Any(f => f.Id == destino)) return;
+            CancelarArrasto();
+            selecionada = null;
+            proximoVinculo.Tag = null;
+            proximoVinculo.IsChecked = false;
+            original.IsChecked = false;
+            camada.Visibility = Visibility.Visible;
+            avisoErro.IsOpen = false;
+            figuraId = destino;
+            Escolher(FerramentaFigura.Selecionar);
+            Atualizar();
+            rolagem.ChangeView(0, 0, null, disableAnimation: true);
+        }
+        finally { trocandoFigura = false; }
+    }
+
+    internal async Task ConferirMiniaturasAsync()
+    {
+        if (figurasDaLista.Length == 0) throw new InvalidOperationException("Lista de figuras vazia.");
+        var atual = miniaturas.IndiceSelecionado;
+        if (atual < 0 || figurasDaLista[atual].Id != figuraId) throw new InvalidOperationException("Miniatura inicial incorreta.");
+        miniaturas.Alternar();
+        if (miniaturas.Visibility != Visibility.Collapsed) throw new InvalidOperationException("A barra de figuras não recolheu.");
+        miniaturas.Alternar();
+        for (var i = 0; i < 100 && !miniaturas.TemImagem; i++) await Task.Delay(50);
+        if (!miniaturas.TemImagem) throw new InvalidOperationException("A figura não tem miniatura.");
+        if (figurasDaLista.Length < 2) return;
+        foreach (var indice in new[] { (atual + 1) % figurasDaLista.Length, atual })
+        {
+            miniaturas.AcionarParaCaptura(indice);
+            if (figuraId != figurasDaLista[indice].Id || miniaturas.IndiceSelecionado != indice ||
+                selecionada is not null || rolagem.ZoomFactor != 1f)
+                throw new InvalidOperationException("A navegação por figuras perdeu a seleção ou o zoom.");
+        }
+    }
+
+    internal async Task ConferirRetomadaDoTituloAsync()
+    {
+        if (figurasDaLista.Length < 2) return;
+        var anterior = figuraId;
+        var indice = miniaturas.IndiceSelecionado;
+        if (!filaEdicoes.Wait(0)) throw new InvalidOperationException("Fila de edição da figura ocupada.");
+        Task troca;
+        try
+        {
+            troca = TrocarFiguraAsync((indice + 1) % figurasDaLista.Length);
+            if (troca.IsCompleted || !caixaTitulo.Focus(FocusState.Programmatic))
+                throw new InvalidOperationException("Não foi possível retomar a edição enquanto a troca aguardava.");
+        }
+        finally { filaEdicoes.Release(); }
+        await troca;
+        if (figuraId != anterior || miniaturas.IndiceSelecionado != indice || !FocoEmTexto())
+            throw new InvalidOperationException("A troca de figura interrompeu a edição retomada.");
+    }
+
     static void AtualizarTexto(TextBox caixa, string texto)
     {
         // Uma recomposição de outra alteração não pode apagar o campo que ainda está sendo digitado.
@@ -705,7 +799,7 @@ internal sealed partial class JanelaFigura : Window
             bmp.SetSource(fluxo.AsRandomAccessStream());
         imagem.Source = bmp;
         imagemCarregada = chave;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AjustarZoom);
+        // O ScrollViewer abre em 100%. Atualizar a imagem durante a edição conserva o zoom da janela.
     }
 
     float zoomAjustado;

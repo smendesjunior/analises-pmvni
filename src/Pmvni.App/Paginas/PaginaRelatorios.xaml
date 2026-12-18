@@ -88,7 +88,7 @@
       </Grid.ColumnDefinitions>
 
       <!-- Painel lateral (recolhível por Exibir › Painel lateral): abas Seções, Excluídos (n) e Histórico. -->
-      <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Style="{StaticResource PmvniPainelLateral}" Padding="0,4,0,4" Margin="0,0,12,0">
+      <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Style="{StaticResource PmvniPainelLateral}" Padding="0,8,10,8" Margin="0,0,12,0">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
@@ -104,7 +104,7 @@
         </SelectorBar>
         <!-- Painel de navegação (correções 2026-11-15): pesquisa por texto ou situação e filtro rápido dos apontamentos. Os botões do
              filtro são montados pela janela (FiltroNavegacao.Ordem), com a contagem de cada situação. -->
-        <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Grid.Row="1" Spacing="8" Margin="12,4,12,8">
+        <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Grid.Row="1" Spacing="8" Margin="16,6,6,8">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
             <TextBlock Text="Seções do relatório" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
@@ -233,6 +233,9 @@
               <Border.Shadow><ThemeShadow/></Border.Shadow>
             </Border>
 
+            <local:AlcaDeLargura x:Name="AlcaGrupo" x:FieldModifier="internal" Borda="Left" HorizontalAlignment="Left"
+                                 Grid.RowSpan="3" Padding="1,0,0,0" Chave="relatorios.grupo" Minimo="320" Maximo="960" Canvas.ZIndex="11"
+                                 AutomationProperties.Name="Redimensionar janela do grupo"/>
             <!-- Cabeçalho: arrastar move a janela. -->
             <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" ColumnSpacing="4" Background="Transparent">
               <Grid.Resources>
@@ -427,14 +430,6 @@
             </Grid>
           </Grid>
         </Canvas>
-        <Grid x:Name="Espera" x:FieldModifier="internal" Canvas.ZIndex="10" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
-          <ContentControl Style="{StaticResource PmvniJanelaProgresso}">
-            <StackPanel Spacing="16">
-              <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="32" Height="32" HorizontalAlignment="Center"/>
-              <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
-            </StackPanel>
-          </ContentControl>
-        </Grid>
       </Grid>
 
     </Grid>
@@ -442,6 +437,22 @@
     <!-- Nada aberto: a tela inicial (Novo relatório, Abrir relatório, Importar análise da IA e Recentes) ocupa a área inteira, com o painel
          de seções escondido enquanto ela está à vista (PaginaRelatorios.xaml.cs); montada pela janela (IniciarEstadoVazio). -->
     <local:TelaInicial x:Name="TextoVazio" x:FieldModifier="internal" Grid.Row="2"/>
+    <Grid x:Name="Espera" Grid.Row="2" x:FieldModifier="internal" Canvas.ZIndex="10" Visibility="Collapsed" Background="Transparent">
+      <ContentControl x:Name="JanelaProgresso" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaProgresso}">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+            <Border Style="{StaticResource PmvniEmblema}">
+              <ProgressRing x:Name="Anel" x:FieldModifier="internal" IsActive="False" Width="24" Height="24"
+                            Foreground="{ThemeResource PmvniTonalTexto}" local:Trabalhando.Automatico="False"
+                            AutomationProperties.AccessibilityView="Raw"/>
+            </Border>
+            <TextBlock x:Name="TituloEspera" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniTituloFlutuante}"
+                       AutomationProperties.LiveSetting="Polite"/>
+          </Grid>
+          <TextBlock x:Name="TextoEspera" x:FieldModifier="internal" Style="{StaticResource PmvniMensagemProgresso}" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+      </ContentControl>
+    </Grid>
 
     <!-- Rodapé (o mesmo padrão da Legislação, M4): zoom com ícones e atalhos na dica, o indicador de layout (A2), a situação da composição e
          "Folha n de M" com caixa para ir direto à folha. -->

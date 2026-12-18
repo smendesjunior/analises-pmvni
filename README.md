@@ -20,6 +20,20 @@ Em **Despachos**, clique em **Rascunhos** ao lado de **Novo despacho**. Durante 
 
 As edições são salvas neste computador, com um rascunho por processo e tipo. Em **Sem processo**, há um rascunho por tipo. A lista mantém a escolha do relatório base, inclusive quando a edição começou sem relatório. A emissão concluída retira o rascunho correspondente. Se o Editor avisar que não conseguiu salvar, mantenha a edição aberta e confira o acesso à pasta de dados.
 
+## Editar e revisar um despacho
+
+Clique no campo vermelho e digite na folha. Enter confirma campos curtos, Tab muda de campo e Esc cancela a edição atual. As alterações aceitas chegam ao rascunho durante a edição. Para retomar, use **Rascunhos** na barra de Despachos.
+
+Na aba **Página Inicial**, o botão **Revisar com IA** abre dois comandos para o despacho inteiro. **Revisar com IA** recebe correções pontuais de gramática e ortografia. **Reescrever com IA** permite reformular a redação. Confira o resultado antes de emitir o documento. As observações sobre inconsistências ficam fora do texto. Use **Desfazer** para recuperar a versão anterior.
+
+## Visualização
+
+O zoom inicial dos documentos é 100%. Na transição para a versão 8.0.2, o antigo padrão **Ajustar largura** de Relatórios passa para 100%. A opção pode ser escolhida novamente em Ajustes. O zoom do visor não muda o tamanho da impressão.
+
+Arraste o traço vertical interno para redimensionar os painéis laterais. Nos painéis nativos, o duplo clique restaura a largura original. Em PDF e CAD, recolher o painel libera a área para o documento.
+
+Use **Miniaturas** para mostrar ou recolher a lista de páginas em **Emitir projeto aprovado** e no recorte de pranchas. No editor de figuras, a lista permite trocar de figura no mesmo relatório. O painel fica ao lado da área de pré-visualização. Ao mudar de página durante um recorte, faça uma nova seleção.
+
 ## Módulos (trilho à esquerda)
 
 | Módulo | Para quê |

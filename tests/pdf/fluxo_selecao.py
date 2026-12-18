@@ -93,6 +93,94 @@ def conferir(page):
     page.locator("#find").press("Enter")
     assert not erros, erros
     comando("open", "opened", filename="Fictício.pdf")
+    assert page.locator("#fit").inner_text() == "100%"
+    assert abs(page.locator("#page").bounding_box()["width"] - 500) < 1
+    # Mesmo com a alça e a barra vertical, a prancha ajustada fica no centro da área livre.
+    tamanho_inicial = page.viewport_size
+    def centro():
+        page.wait_for_function("""()=>{
+            const s = document.querySelector('#scroll').getBoundingClientRect();
+            const p = document.querySelector('#page').getBoundingClientRect();
+            return p.width > 0 && Math.abs(p.x+p.width/2-s.x-s.width/2)<1
+                && Math.abs(p.y+p.height/2-s.y-s.height/2)<1;
+        }""", timeout=4000)
+    page.set_viewport_size({"width":430, "height":860})
+    centro()
+    assert page.locator("#fit").inner_text()=="100%"
+    # Com zoom fixo e a folha maior que a área livre, preserve uma posição manual.
+    page.evaluate("document.querySelector('#scroll').scrollLeft=12")
+    page.set_viewport_size({"width":390, "height":860})
+    page.wait_for_function("document.querySelector('#scroll').clientWidth < 400")
+    assert page.evaluate("document.querySelector('#scroll').scrollLeft")==12
+    # Fechar o painel reduz a faixa de rolagem. O navegador já limitou scrollLeft
+    # antes do ResizeObserver, tanto para o centro como para a ponta direita.
+    page.set_viewport_size({"width":430,"height":860})
+    visor=page.locator("#scroll")
+    def aguardar_quadro():
+        page.evaluate("()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)))")
+    aguardar_quadro()
+    for barra in ("none","thin"):
+        visor.evaluate("(s,barra)=>s.style.scrollbarWidth=barra",barra)
+        aguardar_quadro()
+        limite=visor.evaluate("s=>{s.scrollLeft=s.scrollWidth;return s.scrollLeft}")
+        assert limite>0
+        for direita in (True,False):
+            page.locator("#thumb").click()
+            aguardar_quadro()
+            assert visor.evaluate("s=>s.scrollWidth-s.clientWidth")>2*limite
+            visor.evaluate("(s,direita)=>s.scrollLeft=(s.scrollWidth-s.clientWidth)/(direita?1:2)",direita)
+            aguardar_quadro()
+            page.locator("#thumb").click()
+            aguardar_quadro()
+            if direita:
+                assert abs(visor.evaluate("s=>s.scrollLeft")-limite)<=1, "A ponta direita saiu do lugar"
+            else:
+                centro()
+    visor.evaluate("s=>s.style.removeProperty('scrollbar-width')")
+    page.set_viewport_size(tamanho_inicial)
+    page.evaluate("enviar({type:'tool',name:'Ajustar página'})")
+    centro()
+    page.locator("#thumb").click()
+    alca = page.locator("#thumbGrip")
+    assert alca.evaluate("""e=>{
+        const a=e.getBoundingClientRect(), p=e.parentElement.getBoundingClientRect();
+        const s=getComputedStyle(e,'::after');
+        return a.width===10 && p.right-a.right===1 && document.querySelector('#thumbs').getBoundingClientRect().right<=a.left
+            && s.justifySelf==='end' && s.marginRight==='2px' && s.width==='3px';
+    }""")
+    largura = page.locator("#thumbPane").bounding_box()["width"]
+    alca.press("ArrowRight")
+    assert page.locator("#thumbPane").bounding_box()["width"] == largura + 16
+    alca.dblclick()
+    assert page.locator("#thumbPane").bounding_box()["width"] == largura
+    alca.press("End")
+    assert page.locator("#thumbPane").bounding_box()["width"] > largura
+    page.wait_for_function("()=>{const list=document.querySelector('#thumbs');return list.scrollHeight>list.clientHeight}",timeout=3000)
+    assert page.locator("#thumbPane").evaluate("""pane=>{
+        const frame=pane.getBoundingClientRect(), title=pane.querySelector('h2').getBoundingClientRect();
+        const list=pane.querySelector('#thumbs'), scroll=list.scrollTop;
+        list.scrollTop=list.scrollHeight;
+        const number=document.createRange();
+        number.selectNodeContents(list.lastElementChild.lastChild);
+        const bottom=number.getBoundingClientRect().bottom;
+        list.scrollTop=scroll;
+        return title.left-frame.left>=16 && title.top-frame.top>=16 && frame.bottom-bottom>=16;
+    }"""), "Título ou última legenda das miniaturas encostou na borda"
+    alca.press("Home")
+    assert page.locator("#thumbPane").bounding_box()["width"] == largura
+    page.emulate_media(forced_colors="active")
+    assert alca.evaluate("(e)=>getComputedStyle(e,'::after').backgroundColor!==getComputedStyle(e.parentElement).backgroundColor")
+    page.emulate_media(forced_colors="none")
+    centro()
+    page.set_viewport_size({"width":480, "height":860})
+    centro()
+    page.locator("#thumb").click()
+    page.set_viewport_size(tamanho_inicial)
+    page.locator("#fit").click()
+    page.wait_for_function("""()=>{
+        const s=document.querySelector('#scroll'), p=document.querySelector('#page');
+        return Math.abs(s.clientWidth-p.offsetWidth-2*parseFloat(getComputedStyle(p).marginTop))<1;
+    }""")
     def selecionar(pts, **dados):
         return comando("goto","items",item={"page":1,"pts":pts,"closed":True,"kind":"Retângulo","measure":"",**dados})
     def items_atuais():
@@ -216,6 +304,9 @@ def conferir(page):
         base=receber("calibrate")
         page.evaluate("scale=>enviar({type:'calibrated',scale})",
                       {"page":1,"k":comprimento/base["length"],"area":base["area"]})
+        page.wait_for_selector("#warning[open]")
+        assert page.locator("#warningDelta").inner_text().endswith("%")
+        assert page.evaluate("getComputedStyle(document.querySelector('#warning'),'::backdrop').backgroundColor")=="rgba(0, 0, 0, 0)"
         page.locator(f"#warning button[value='{escolha}']").click()
         if escolha=="replace":
             assert str(comprimento) in receber("note")["text"]
@@ -282,6 +373,11 @@ def conferir(page):
     tamanho=page.viewport_size
     page.locator("#overlay").click()
     page.wait_for_function("()=>document.querySelectorAll('#stage canvas').length===2")
+    assert page.locator("#compare").evaluate("""dialog=>{
+        const frame=dialog.getBoundingClientRect(), hint=dialog.querySelector('#quality').getBoundingClientRect();
+        return hint.left-frame.left>=16 && frame.bottom-hint.bottom>=16 && !!dialog.querySelector('#quality strong');
+    }"""), "Orientação da sobreposição sem recuo ou sem destaque"
+    assert page.evaluate("getComputedStyle(document.querySelector('#compare'),'::backdrop').backgroundColor")=="rgba(0, 0, 0, 0)"
     page.locator("#stage").press("Shift+ArrowRight")
     def proporcao():
         return page.evaluate("""()=>{
@@ -497,6 +593,52 @@ def conferir(page):
         .filter(id=>id && !botoesPdf.has(id))""")
     assert not sem_clique, sem_clique
     print("PDF.js OK · todos os botões HTML, painel compacto, teclas, busca, comparação e troca de calibração")
+    # O host só abre a lateral depois de receber os resultados da barra HTML.
+    with pymupdf.open() as larga:
+        larga.new_page(width=1200,height=560).insert_text((1090,285),"SUL")
+        arquivos["doc/larga"]=larga.tobytes()
+    page.set_viewport_size({"width":900,"height":860})
+    comando("open","opened",key="larga",filename="Larga.pdf")
+    page.locator("#find").fill("SUL")
+    page.locator("#search").click()
+    page.wait_for_function("()=>out.some(m=>m.type==='matches') && document.querySelector('#marks polygon')")
+    aguardar_quadro()
+    def termo_visivel():
+        return visor.evaluate("""s=>{
+            const r=s.getBoundingClientRect(), item=s.querySelector('polygon').getBoundingClientRect();
+            return item.left>=r.left && item.right<=r.right && item.top>=r.top && item.bottom<=r.bottom;
+        }""")
+    assert termo_visivel()
+    page.set_viewport_size({"width":498,"height":860})
+    aguardar_quadro()
+    assert termo_visivel(), "A abertura assíncrona da lateral ocultou o resultado da busca"
+    visor.evaluate("s=>s.scrollLeft=82")
+    aguardar_quadro()
+    page.set_viewport_size({"width":450,"height":860})
+    aguardar_quadro()
+    assert visor.evaluate("s=>s.scrollLeft")==82, "A busca desfez uma rolagem manual"
+    print("PDF.js OK · centro, borda direita e resultado visível ao abrir e fechar painéis")
+    # A largura pode mudar enquanto a prancha principal está oculta pela referência.
+    page.set_viewport_size({"width":1150,"height":430})
+    comando("open","opened",key="larga",filename="Larga.pdf")
+    visor.evaluate("s=>s.scrollTop=47")
+    antes=visor.evaluate("s=>s.scrollLeft")
+    comando("reference","referenceResult",request="ref",url=ORIGIN+"/ref/"+ref,filename="Anexo.pdf")
+    for centralizada in (True,False):
+        page.locator("#thumb").click()
+        aguardar_quadro()
+        page.locator("#primary").click()
+        page.wait_for_function("()=>document.querySelector('#page').offsetWidth===1200")
+        aguardar_quadro()
+        x,y,meio=visor.evaluate("s=>[s.scrollLeft,s.scrollTop,(s.scrollWidth-s.clientWidth)/2]")
+        if centralizada:
+            assert meio>antes and abs(x-meio)<=1 and y==47, (x,y,meio)
+            visor.evaluate("s=>s.scrollTo(12,63)")
+            page.locator("#ref").click()
+            page.wait_for_function("()=>document.querySelector('#page').offsetWidth===300")
+        else:
+            assert (x,y)==(12,63), "A troca de PDF desfez o deslocamento manual"
+    print("PDF.js OK · centro e rolagem manual ao alternar a referência com miniaturas")
     assert not erros, erros
 
 if __name__ == "__main__":

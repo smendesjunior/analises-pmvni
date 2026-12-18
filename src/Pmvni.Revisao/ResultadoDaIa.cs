@@ -132,6 +132,19 @@ public static class ResultadoDaIa
     /// ventilação (ambientes).</summary>
     public static IReadOnlyList<string> BlocosDaInstrucao { get; } = [TabelasRevisao.Indices, TabelasRevisao.Ambientes];
 
+    // A posição só identifica a linha enquanto o índice ou ambiente e seus vãos ainda correspondem.
+    // Compare as fontes recebidas, sem incluir os vãos acrescentados pelo analista. Campos vazios
+    // não admitem DefinirCampo. Se a área substituir o aviso sem área, por exemplo, não traga
+    // o novo total e a situação sem trazer também a medida que os justifica.
+    static bool LinhasCompativeis(JsonObject original, JsonObject nova, IReadOnlyList<string> caminhosNovos)
+    {
+        static IEnumerable<string?> Codigos(JsonObject linha) =>
+            (linha["vaos"] as JsonArray ?? []).Select(v => Texto((v as JsonObject)?["codigo"]));
+        return Texto(original["nome"]) == Texto(nova["nome"]) && Texto(original["icone"]) == Texto(nova["icone"])
+            && Codigos(original).SequenceEqual(Codigos(nova))
+            && TabelasRevisao.Caminhos(original).ToHashSet(StringComparer.Ordinal).SetEquals(caminhosNovos);
+    }
+
     /// <summary>2026-12-02: o resultado nas linhas das tabelas (<paramref name="blocos"/>), casadas pela posição (a IA mantém a ordem e a
     /// quantidade). Como nos itens: muda só o que o analista não revisou (ou o que a IA revisou antes); o resto fica em
     /// <see cref="Mescla.Preservados"/>. Linhas que só existem de um lado contam em <see cref="Mescla.SemCorrespondencia"/>.</summary>
@@ -152,13 +165,16 @@ public static class ResultadoDaIa
         var semParNoAberto = Recebidas(aberto).ToHashSet(StringComparer.Ordinal);
         foreach (var id in Recebidas(novo))
         {
-            if (!semParNoAberto.Remove(id) || TabelasRevisao.Original(novo, id) is not { } linhaNova)
+            if (!semParNoAberto.Remove(id) || TabelasRevisao.Linha(aberto.Documento, id) is not { } original
+                || TabelasRevisao.Linha(novo.Documento, id) is not { } linhaNova)
+            { semCorrespondencia++; continue; }
+            var caminhos = TabelasRevisao.Caminhos(linhaNova);
+            if (!LinhasCompativeis(original, linhaNova, caminhos))
             { semCorrespondencia++; continue; }
             aberto.Linhas.TryGetValue(id, out var rev);
             var rotulo = TabelasRevisao.Rotulo(id);
-            foreach (var campo in TabelasRevisao.Caminhos(linhaNova))
+            foreach (var campo in caminhos)
             {
-                if (!TabelasRevisao.Editavel(aberto, id, campo)) continue;
                 var textoNovo = TabelasRevisao.TextoOriginal(novo, id, campo);
                 if (textoNovo is null || TextoEditado.Normalizar(textoNovo).Length == 0) continue;
                 var revisado = rev is not null && rev.Campos.TryGetValue(campo, out var rv) ? rv : null;

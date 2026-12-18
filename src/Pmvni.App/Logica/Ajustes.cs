@@ -116,6 +116,7 @@ public sealed class Ajustes
     public bool AnteciparSites { get; set; }
     public bool IniciarCorreio { get; set; } = true;
     public bool IniciarWhatsApp { get; set; } = true;
+    public bool VisualWhatsApp { get; set; } = true;
     public bool PreviaWhatsApp { get; set; } = true;
     public JanelaGuardada? Janela { get; set; }
     /// <summary>Rótulos da faixa: <c>automatico</c> (só ícones abaixo de 1000 px), <c>sempre</c> ou <c>icones</c>.</summary>
@@ -125,7 +126,7 @@ public sealed class Ajustes
     /// <summary>Avisos de layout: <c>indicador</c> no rodapé ou <c>faixas</c> no topo (<see cref="global::Pmvni.App.AvisosLayout.Modos"/>).</summary>
     public string AvisosLayout { get; set; } = global::Pmvni.App.AvisosLayout.ModoPadrao;
     /// <summary>Zoom ao abrir um relatório: <c>largura</c> (cabe na janela, no máximo 100 %), <c>pagina</c> ou <c>100</c>.</summary>
-    public string ZoomInicial { get; set; } = "largura";
+    public string ZoomInicial { get; set; } = "100";
     /// <summary>Abrir o painel lateral e as Propriedades como ficaram da última vez (desligado: os dois abertos, como sempre).</summary>
     public bool LembrarPaineis { get; set; }
     public bool PainelLateral { get; set; } = true;
@@ -253,6 +254,7 @@ public sealed class Ajustes
         AnteciparSites = p.AnteciparSites;
         IniciarCorreio = p.IniciarCorreio;
         IniciarWhatsApp = p.IniciarWhatsApp;
+        VisualWhatsApp = p.VisualWhatsApp;
         Janela = null;
         // PreviaWhatsApp é uma escolha de privacidade e fica preservada na restauração.
         FaixaRotulos = p.FaixaRotulos;
@@ -600,6 +602,7 @@ public sealed class Ajustes
             ["antecipar_sites"] = AnteciparSites,
             ["iniciar_correio"] = IniciarCorreio,
             ["iniciar_whatsapp"] = IniciarWhatsApp,
+            ["visual_whatsapp"] = VisualWhatsApp,
             ["previa_whatsapp"] = PreviaWhatsApp,
             ["janela"] = Janela is { } jg ? new JsonObject { ["x"] = jg.X, ["y"] = jg.Y, ["l"] = jg.Largura, ["a"] = jg.Altura, ["max"] = jg.Maximizada } : null,
             ["faixa_rotulos"] = FaixaRotulos,
@@ -771,6 +774,7 @@ public sealed class Ajustes
         a.AnteciparSites = Logico(j, "antecipar_sites", a.AnteciparSites);
         a.IniciarCorreio = Logico(j, "iniciar_correio", a.IniciarCorreio);
         a.IniciarWhatsApp = Logico(j, "iniciar_whatsapp", a.IniciarWhatsApp);
+        a.VisualWhatsApp = Logico(j, "visual_whatsapp", a.VisualWhatsApp);
         a.PreviaWhatsApp = Logico(j, "previa_whatsapp", a.PreviaWhatsApp);
         if (j["janela"] is JsonObject jo && Inteiro(jo, "x") is { } x && Inteiro(jo, "y") is { } y && Inteiro(jo, "l") is { } l && Inteiro(jo, "a") is { } al)
         {
@@ -781,6 +785,10 @@ public sealed class Ajustes
         a.TrilhoExpandido = Logico(j, "trilho_expandido", a.TrilhoExpandido);
         a.AvisosLayout = Escolha("avisos_layout", global::Pmvni.App.AvisosLayout.Modos, a.AvisosLayout);
         a.ZoomInicial = Escolha("zoom_inicial", OpcoesZoomInicial, a.ZoomInicial);
+        // Até a 8.0.1 o Editor gravava "largura" mesmo sem escolha. A partir da 8.0.2 a opção é explícita.
+        if (a.ZoomInicial == "largura" && Version.TryParse(Texto(j, "versao_gravada"), out var anterior) &&
+            anterior < new Version(8, 0, 2))
+            a.ZoomInicial = "100";
         a.LembrarPaineis = Logico(j, "lembrar_paineis", a.LembrarPaineis);
         if (j["paineis"] is JsonObject po)
         {

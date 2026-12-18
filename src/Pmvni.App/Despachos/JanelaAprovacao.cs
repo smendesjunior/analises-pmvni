@@ -60,7 +60,8 @@ internal sealed class JanelaAprovacao : Window
     readonly TextBlock estado = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock orientacao = new() { TextAlignment = TextAlignment.Left, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock zoom = new() { Text = "100%" };
-    readonly Button anterior, proxima, conferir, emitir, editar, posicionar, adicionarNotas, desfazer;
+    readonly Button mostrarMiniaturas, anterior, proxima, conferir, emitir, editar, posicionar, adicionarNotas, desfazer;
+    readonly PainelMiniaturas miniaturas = new("aprovacao.miniaturas");
     readonly ComboBox seletor = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox peticao = new() { Width = 155, PlaceholderText = "Número/ano" };
     readonly LoteAprovacao lote;
@@ -89,6 +90,7 @@ internal sealed class JanelaAprovacao : Window
         MainWindow.AplicarIconeDaJanela(this);
         Title = "Emitir processo aprovado";
         raiz.RequestedTheme = tema;
+        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
         Content = raiz;
         Baloes.Instalar(this);
         var estilos = Application.Current.Resources;
@@ -130,6 +132,11 @@ internal sealed class JanelaAprovacao : Window
         conferir = Acao(barra, "Conferir pranchas", Glifos.Conferir, "Verifica as marcações e abre a prévia de todos os PDFs sem assinar.", ConferirAsync, destaque: true);
         emitir = Acao(barra, "Escolher pasta…", Glifos.AbrirPasta, "Escolha o destino e confirme a emissão do conjunto.", EmitirAsync, destaque: true);
         barra.Children.Add(PainelPrancha.Separador());
+        mostrarMiniaturas = Acao(barra, "Miniaturas", Glifos.Painel, "Mostra ou recolhe a lista de folhas de todos os PDFs.", () =>
+        {
+            miniaturas.Alternar();
+            return Task.CompletedTask;
+        }, apenasIcone: true);
         anterior = Acao(barra, "Página anterior", Glifos.Voltar, "Volta uma folha mantendo as marcações.", () => NavegarAsync(indice - 1),
             apenasIcone: true, dicaQuandoDesabilitado: true);
         proxima = Acao(barra, "Próxima página", Glifos.Avancar, "Avança uma folha, inclusive para o próximo PDF.", () => NavegarAsync(indice + 1),
@@ -143,6 +150,11 @@ internal sealed class JanelaAprovacao : Window
         barra.Children.Add(zoom);
         Acao(barra, "Aumentar o zoom", Glifos.Aumentar, "Amplia a prancha.", () => { vista.ChangeView(null, null, Math.Min(5, vista.ZoomFactor * 1.25f)); return Task.CompletedTask; },
             apenasIcone: true);
+        Acao(barra, "Página inteira", Glifos.PaginaInteira, "Ajusta a prancha à janela para ver todas as marcações.", () =>
+        {
+            AjustarPagina();
+            return Task.CompletedTask;
+        }, apenasIcone: true);
         var separador = PainelPrancha.Separador();
         barra.Children.Add(separador);
         editar = Acao(marcas, "Voltar à edição", Glifos.Editar, "Ajuste qualquer folha e confira novamente.", () => ExibirAsync(indice, null));
@@ -177,7 +189,12 @@ internal sealed class JanelaAprovacao : Window
             modo = Colocacao.Nenhuma; Atualizar(); a.Handled = true;
         };
         raiz.KeyboardAccelerators.Add(esc);
-        Closed += (_, _) => { fechada = true; if (!carregando) fim.TrySetResult(null); };
+        Closed += (_, _) =>
+        {
+            fechada = true;
+            miniaturas.Fechar();
+            if (!carregando) fim.TrySetResult(null);
+        };
         folha.Background = new SolidColorBrush(Colors.White);
         folha.Children.Add(pagina); folha.Children.Add(selo); folha.Children.Add(alcaEsquerda); folha.Children.Add(alcaDireita); folha.Children.Add(notas);
         folha.Children.Add(alcaNotasEsquerda); folha.Children.Add(alcaNotasDireita);
@@ -196,6 +213,11 @@ internal sealed class JanelaAprovacao : Window
             if (!carregando && destino >= 0 && destino != indice)
                 await ExecutarAsync(() => NavegarAsync(destino));
         };
+        miniaturas.Escolheu += async destino =>
+        {
+            if (destino != indice && !carregando && !fechada)
+                await ExecutarAsync(() => NavegarAsync(destino));
+        };
         var cabecalho = new Grid { ColumnSpacing = 10, Padding = new Thickness(16, 12, 16, 12) };
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition());
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -212,9 +234,10 @@ internal sealed class JanelaAprovacao : Window
         quadro.Children.Add(cabecalho);
         Grid.SetRow(vista, 1);
         quadro.Children.Add(vista);
-        quadro.Margin = new Thickness(12);
-        Grid.SetRow(quadro, 1);
-        raiz.Children.Add(quadro);
+        quadro.Margin = new Thickness(6);
+        var area = miniaturas.AoLadoDe(quadro);
+        Grid.SetRow(area, 1);
+        raiz.Children.Add(area);
         orientacao.Margin = new Thickness(20, 8, 20, 12);
         Grid.SetRow(orientacao, 2);
         raiz.Children.Add(orientacao);
@@ -540,7 +563,7 @@ internal sealed class JanelaAprovacao : Window
             if (ponteiroDoTamanho is not null) CancelarRedimensionamento();
             if (ponteiroDeArraste is not null) { ponteiroDeArraste = null; folha.ReleasePointerCaptures(); }
             if (!EmRevisao) Atual.Arquivo.Peticao = peticao.Text.Trim();
-            seletor.IsEnabled = peticao.IsEnabled = false;
+            miniaturas.IsHitTestVisible = mostrarMiniaturas.IsEnabled = seletor.IsEnabled = peticao.IsEnabled = false;
             await acao();
         }
         catch (Exception e)
@@ -570,6 +593,7 @@ internal sealed class JanelaAprovacao : Window
         Canvas.SetLeft(selo, Atual.X); Canvas.SetTop(selo, Atual.Y); Canvas.SetLeft(notas, Atual.Nx); Canvas.SetTop(notas, Atual.Ny);
         PosicionarAlcas();
         bool pronta = !carregando && pagina.Source is not null;
+        miniaturas.IsHitTestVisible = mostrarMiniaturas.IsEnabled = pronta;
         anterior.IsEnabled = pronta && indice > 0;
         proxima.IsEnabled = pronta && indice + 1 < lote.Folhas.Length;
         DicasDeBotoesDoDespacho.Atualizar(anterior, pronta ? "Esta é a primeira folha." : "Aguarde o carregamento.");
@@ -590,6 +614,7 @@ internal sealed class JanelaAprovacao : Window
             opcao.Content = rotulo;
         }
         seletor.SelectedIndex = indice;
+        if (pronta) miniaturas.Selecionar(indice);
         estado.Text = pagina.Source is null ? "Carregando…" : $"Folha {indice + 1} de {lote.Folhas.Length} · {lote.Folhas.Count(f => f.TemCarimbo)} com carimbo";
         orientacao.Text = aviso ?? modo switch
         {
@@ -597,7 +622,7 @@ internal sealed class JanelaAprovacao : Window
             Colocacao.Notas => "Clique na folha para posicionar as observações. Esc descarta a seleção ainda sem posição.",
             _ when EmRevisao => "Prévia dos PDFs. Confira as folhas, volte à edição se precisar ou escolha a pasta para confirmar a emissão.",
             _ when Atual.Marcada => "Arraste as marcas para movê-las ou puxe as laterais para ajustar a largura. Clique nas observações para alterá-las. As marcações ficam guardadas ao mudar de folha.",
-            _ => "Posicione o carimbo e as observações nas folhas desejadas. Use as setas ou a lista para navegar e confira o conjunto ao final.",
+            _ => "Posicione o carimbo e as observações nas folhas desejadas. Use as miniaturas, as setas ou a lista para navegar e confira o conjunto ao final.",
         };
     }
 
@@ -642,6 +667,7 @@ internal sealed class JanelaAprovacao : Window
                 Grid.SetRow(repetir, 1);
                 conteudo.Children.Add(repetir);
             }
+            VisualDialogos.Preparar(dialogo, Glifos.Editar);
             var resposta = await dialogo.ShowAsync();
             if (repetirDaOrigem && origem is not null) Atual.RepetirNotasDe(origem);
             else if (resposta != ContentDialogResult.Primary) return;
@@ -694,6 +720,32 @@ internal sealed class JanelaAprovacao : Window
 
     Task NavegarAsync(int nova) => ExibirAsync(nova, previas);
 
+    // A fila de miniaturas trabalha com o mesmo conjunto exibido (original ou conferido).
+    // Cada leitura tem seu próprio fluxo. Trocar de PDF no visor não interrompe uma miniatura em curso.
+    void DefinirMiniaturas(Dictionary<PranchaAprovacao, byte[]>? revisao)
+    {
+        miniaturas.Definir(lote.Folhas.Length, i =>
+        {
+            var item = lote.Folhas[i];
+            return $"{item.Arquivo.Nome} · página {item.Pagina + 1} de {item.Arquivo.Folhas.Length}";
+        }, async (i, cancelar) =>
+        {
+            cancelar.ThrowIfCancellationRequested();
+            var item = lote.Folhas[i];
+            var dados = revisao is null ? item.Arquivo.Original : revisao[item.Arquivo];
+            using var entrada = new MemoryStream(dados, writable: false).AsRandomAccessStream();
+            var documento = await PdfDocument.LoadFromStreamAsync(entrada).AsTask(cancelar);
+            return await PainelMiniaturas.RenderizarAsync(documento, (uint)item.Pagina, cancelar);
+        });
+    }
+
+    void AjustarPagina()
+    {
+        if (pagina.Source is null) return;
+        var escala = Math.Min(Math.Max(1, vista.ActualWidth - 24) / folha.Width, Math.Max(1, vista.ActualHeight - 24) / folha.Height);
+        vista.ChangeView(0, 0, (float)Math.Clamp(escala, vista.MinZoomFactor, 1), disableAnimation: true);
+    }
+
     // Só troca a folha e o modo depois de renderizar. Se a prévia falhar, a edição continua utilizável.
     async Task ExibirAsync(int nova, Dictionary<PranchaAprovacao, byte[]>? revisao)
     {
@@ -724,6 +776,9 @@ internal sealed class JanelaAprovacao : Window
                 pdf = documento;
                 origem = bytes;
             }
+            var outroArquivo = pagina.Source is null || !ReferenceEquals(Atual.Arquivo, item.Arquivo);
+            var outraPagina = nova != indice;
+            var trocarMiniaturas = pagina.Source is null || !ReferenceEquals(previas, revisao);
             indice = nova;
             previas = revisao;
             modo = item.FaltaPosicionar ? Colocacao.Notas : Colocacao.Nenhuma;
@@ -734,7 +789,14 @@ internal sealed class JanelaAprovacao : Window
             folha.Height = pagina.Height = item.Altura * DipPorPonto;
             pagina.Stretch = Stretch.Fill;
             pagina.Source = imagem;
-            vista.ChangeView(0, 0, (float)Math.Clamp(Math.Min(Math.Max(1, vista.ActualWidth - 24) / folha.Width, Math.Max(1, vista.ActualHeight - 24) / folha.Height), .1, 1));
+            if (trocarMiniaturas) DefinirMiniaturas(revisao);
+            if (outroArquivo || outraPagina)
+            {
+                // As dimensões da folha e a fonte da imagem invalidam a medida. O ScrollViewer pode
+                // descartar o novo zoom durante esse layout, sobretudo logo após "Página inteira".
+                vista.UpdateLayout();
+                vista.ChangeView(0, 0, outroArquivo ? 1f : null, disableAnimation: true);
+            }
         }
         finally { novoFluxo?.Dispose(); }
     }
@@ -803,6 +865,7 @@ internal sealed class JanelaAprovacao : Window
             CloseButtonText = "Voltar",
             DefaultButton = substituir.Length > 0 ? ContentDialogButton.Close : ContentDialogButton.Primary,
         };
+        VisualDialogos.Preparar(dialogo, Glifos.Conferir);
         if (await dialogo.ShowAsync() == ContentDialogResult.Primary && !fechada)
             fim.TrySetResult(emissao);
     }
@@ -844,6 +907,26 @@ internal sealed class JanelaAprovacao : Window
                 janela.emitir.Style != (Style)recursos["PmvniBotaoPrimarioStyle"])
                 throw new InvalidOperationException("Confira a barra de marcações e a barra de prévia das pranchas.");
             await Task.Delay(800);
+            if (janela.vista.ZoomFactor != 1f) throw new InvalidOperationException("A prancha de aprovação não abriu em 100%.");
+            if (janela.miniaturas.Visibility != Visibility.Visible || janela.miniaturas.IndiceSelecionado != 0)
+                throw new InvalidOperationException("As miniaturas da aprovação não acompanharam a primeira folha.");
+            await Acionar(janela.mostrarMiniaturas);
+            if (janela.miniaturas.Visibility != Visibility.Collapsed) throw new InvalidOperationException("As miniaturas não recolheram.");
+            await Acionar(janela.mostrarMiniaturas);
+            if (janela.miniaturas.Visibility != Visibility.Visible || janela.vista.ZoomFactor != 1f)
+                throw new InvalidOperationException("Reabrir as miniaturas alterou o zoom ou não devolveu a lista.");
+            async Task ConferirImagemAsync()
+            {
+                for (var tentativa = 0; tentativa < 50; tentativa++)
+                {
+                    if (Descendentes(janela.miniaturas).OfType<Image>().Any(i => i.Source is not null && i.ActualWidth > 0)) return;
+                    await Task.Delay(100);
+                }
+                throw new InvalidOperationException("A barra lateral abriu sem renderizar as miniaturas de aprovação.");
+            }
+            await ConferirImagemAsync();
+            await Gravar(janela.miniaturas, "aprovacao-miniaturas.png");
+            janela.AjustarPagina();
             var f = janela.folha;
             janela.modo = Colocacao.Selo;
             janela.Posicionar(f.Width - janela.selo.Width - 60, f.Height - janela.selo.Height - 60, true);
@@ -925,16 +1008,30 @@ internal sealed class JanelaAprovacao : Window
                 for (int i = 0; i < 100 && janela.carregando; i++) await Task.Delay(100);
                 if (janela.carregando || janela.fechada) throw new InvalidOperationException("A ação não terminou com a janela aberta.");
             }
+            async Task EscolherMiniatura(int destino)
+            {
+                janela.miniaturas.AcionarParaCaptura(destino);
+                for (var i = 0; i < 100 && (janela.carregando || janela.indice != destino); i++) await Task.Delay(100);
+                if (janela.carregando || janela.indice != destino || janela.miniaturas.IndiceSelecionado != destino ||
+                    janela.seletor.SelectedIndex != destino)
+                    throw new InvalidOperationException($"A miniatura da folha {destino + 1} não acompanhou a navegação.");
+            }
             var primeira = janela.Atual.ParaPdf();
-            await Acionar(janela.proxima);
+            var zoomPrimeira = janela.vista.ZoomFactor;
+            await EscolherMiniatura(1);
             if (janela.indice != 1 || janela.Atual.Marcada) throw new InvalidOperationException("A segunda folha herdou marcas.");
+            if (janela.vista.ZoomFactor != zoomPrimeira) throw new InvalidOperationException("A troca entre folhas do mesmo PDF alterou o zoom.");
             janela.modo = Colocacao.Selo; janela.Posicionar(80, 80, true);
             janela.Atual.Escolhidas = [new("Anotação da segunda folha.", "")];
-            await Acionar(janela.proxima);
+            await EscolherMiniatura(2);
             if (janela.indice != 2 || janela.Atual.Pagina != 0) throw new InvalidOperationException("Não avançou ao segundo PDF.");
+            // ChangeView pode concluir no próximo ciclo de composição, mesmo sem animação.
+            for (var i = 0; i < 40 && janela.vista.ZoomFactor != 1f; i++) await Task.Delay(50);
+            if (janela.peticao.Text != "00043/2026" || janela.vista.ZoomFactor != 1f)
+                throw new InvalidOperationException($"Troca de PDF por miniatura: petição '{janela.peticao.Text}', zoom {janela.vista.ZoomFactor:P2}. {janela.aviso}");
             janela.modo = Colocacao.Selo; janela.Posicionar(110, 90, true);
             await Acionar(janela.conferir);
-            if (janela.indice != 1 || janela.modo != Colocacao.Notas || janela.EmRevisao)
+            if (janela.indice != 1 || janela.miniaturas.IndiceSelecionado != 1 || janela.modo != Colocacao.Notas || janela.EmRevisao)
                 throw new InvalidOperationException("Não retornou à nota sem posição.");
             // Altura e sobreposição são verificadas pelo próprio desenho. Um erro não pode fechar a janela.
             janela.Posicionar(85, 85, true);
@@ -951,10 +1048,16 @@ internal sealed class JanelaAprovacao : Window
                 throw new InvalidOperationException("A primeira folha perdeu as marcações.");
             await Acionar(janela.conferir);
             if (!janela.EmRevisao || janela.previas?.Count != 2) throw new InvalidOperationException(janela.orientacao.Text);
+            await ConferirImagemAsync();
+            if (janela.miniaturas.IndiceSelecionado != 0) throw new InvalidOperationException("A conferência não voltou à primeira miniatura.");
+            await EscolherMiniatura(2);
+            if (!janela.EmRevisao || !janela.peticao.IsReadOnly) throw new InvalidOperationException("As miniaturas saíram do modo de conferência.");
+            await EscolherMiniatura(0);
+            await ConferirImagemAsync();
             await Gravar(janela.raiz, "aprovacao-7-conferencia.png");
             await Acionar(janela.proxima);
             await Acionar(janela.editar);
-            if (janela.EmRevisao || janela.indice != 1 || !janela.Atual.TemNotas)
+            if (janela.EmRevisao || janela.indice != 1 || janela.miniaturas.IndiceSelecionado != 1 || !janela.Atual.TemNotas)
                 throw new InvalidOperationException("O retorno à edição perdeu as anotações.");
             janela.modo = Colocacao.Selo; janela.Posicionar(120, 110, true);
             await Acionar(janela.conferir);

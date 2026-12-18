@@ -422,7 +422,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
 
     /// <summary>O motivo de recusar um Salvar como para <paramref name="destino"/> (null = pode).</summary>
     public string? RecusaSalvarComo(string destino) =>
-        TextosGravacao.RecusaSalvarComo(destino, Caminho, SomenteLeitura, Estado == EstadoGravacao.Conflito, MotivoSomenteLeitura);
+        TextosGravacao.RecusaSalvarComo(destino, Caminho, SomenteLeitura, Estado == EstadoGravacao.Conflito, MotivoSomenteLeitura, somenteLeituraDoPacote);
 
     async Task GravarNaFilaAsync(Func<Func<ConteudoPacote>, Task<EstadoDisco>> gravar, string? destino = null)
     {

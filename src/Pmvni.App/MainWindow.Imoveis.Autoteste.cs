@@ -62,6 +62,12 @@ public sealed partial class MainWindow
                 !textos.Any(t => t.StartsWith("Regras gerais")) || !textos.Any(t => t.StartsWith("Fonte")) ||
                 linhas.OfType<HyperlinkButton>().SingleOrDefault()?.NavigateUri?.Host != "camaravni.camarasempapel.com.br")
                 throw new InvalidOperationException("O relatório da zona não abriu completo na ficha do mapa.");
+            await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZN1"}""");
+            var campos = linhas.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).Select(t => t.Text).ToList();
+            if (linhas.OfType<Grid>().Count() != 20 || campos.Count(t => t == "Não consta") != 10 ||
+                !campos.Contains("Altura máxima") || !campos.Contains("Gabarito máximo") ||
+                !linhas.OfType<TextBlock>().Any(t => t.Text.Contains("preservada")))
+                throw new InvalidOperationException("A ficha da ZN-1 deve exibir os dez campos sem valores numéricos e destacar a regra de preservação.");
             await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZZZ"}""");
             if (I.TituloFichaVisor.Text != "ZZZ" || I.LinhasFichaVisor.Children.OfType<Grid>().Any() ||
                 !I.LinhasFichaVisor.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("Zona sem correspondência")))
@@ -103,13 +109,14 @@ public sealed partial class MainWindow
                 DisporPaineisDoVisor();
                 Raiz.UpdateLayout();
                 var layout = new DisposicaoVisor(mapa.ActualWidth, mapa.ActualHeight, true);
+                ConferirAlcaInterna(I.AlcaFichaVisor);
                 var origem = new Windows.Foundation.Point();
                 var topo = ficha.TransformToVisual(mapa).TransformPoint(origem).Y;
-                if (Math.Abs(mapa.ActualHeight - altura) > 1 || Math.Abs(topo - 10) > 1 ||
-                    Math.Abs(mapa.ActualHeight - topo - ficha.ActualHeight - 10) > 1 ||
+                if (Math.Abs(mapa.ActualHeight - altura) > 1 || Math.Abs(topo - DisposicaoVisor.Margem) > 1 ||
+                    Math.Abs(mapa.ActualHeight - topo - ficha.ActualHeight - DisposicaoVisor.Margem) > 1 ||
                     !ReferenceEquals(I.AcoesFichaVisor.Parent, layout.RodapeFixo ? ficha : (FrameworkElement)I.ConteudoFichaVisor))
                     throw new InvalidOperationException($"Ficha fora da superfície {largura} × {altura}. Topo {topo}, altura {ficha.ActualHeight}.");
-                double esquerda = 10;
+                double esquerda = DisposicaoVisor.Margem;
                 foreach (var botao in new FrameworkElement[] { I.AlternarCamadasVisor, I.AlternarSateliteVisor, I.AbrirStreetViewVisor })
                 {
                     var p = botao.TransformToVisual(mapa).TransformPoint(origem);

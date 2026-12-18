@@ -22,17 +22,26 @@ public sealed partial class PaginaAlvaras : UserControl
             ExplorerEscolhido?.Invoke(linha, null);
     }
 
-    internal async Task<string?> EscolherArquivoNoExplorerAsync(LinhaAlvara linha)
+    internal static ContentDialog DialogoArquivosAlvara(LinhaAlvara linha)
     {
         var lista = new ListView { ItemsSource = linha.Arquivos, SelectionMode = ListViewSelectionMode.Single, MaxHeight = 350 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(lista, "Arquivos do Alfresco");
         var dialogo = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = $"Escolha o arquivo · {linha.Numero}{linha.SufixoAno}",
+            Title = $"Escolha o arquivo · {linha.Numero}{linha.SufixoAno}",
             Content = lista, PrimaryButtonText = "Abrir no Explorer", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false
         };
         lista.SelectionChanged += (_, _) => dialogo.IsPrimaryButtonEnabled = lista.SelectedItem is string;
-        return await dialogo.ShowAsync() == ContentDialogResult.Primary ? lista.SelectedItem as string : null;
+        return dialogo;
+    }
+
+    internal async Task<string?> EscolherArquivoNoExplorerAsync(LinhaAlvara linha)
+    {
+        var dialogo = DialogoArquivosAlvara(linha);
+        dialogo.XamlRoot = XamlRoot;
+        dialogo.RequestedTheme = ActualTheme;
+        VisualDialogos.Preparar(dialogo, Glifos.Documento);
+        return await dialogo.ShowAsync() == ContentDialogResult.Primary ? ((ListView)dialogo.Content).SelectedItem as string : null;
     }
 
 

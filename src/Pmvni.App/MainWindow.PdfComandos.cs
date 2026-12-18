@@ -66,7 +66,26 @@ public sealed partial class MainWindow
                     e.Cancel=true;break;
                 }
         };
-        return await filaDialogos.MostrarAsync(d)==ContentDialogResult.Primary?valores:null;
+        return await filaDialogos.MostrarAsync(d, Glifos.Cotas)==ContentDialogResult.Primary?valores:null;
+    }
+
+    async Task<string?> SegundaOpiniaoPdfAsync(string modelo, IEnumerable<ModeloPrancha> alternativas)
+    {
+        var lista = new ComboBox { Header = "Segunda opinião nesta consulta, sem histórico", PlaceholderText = "Escolha outro modelo", HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var m in alternativas)
+            lista.Items.Add(new ComboBoxItem { Content = m.Nome, Tag = m.Chave });
+        var d = new ContentDialog { Title = "Comparar com " + modelo, Content = lista,
+            PrimaryButtonText = "Comparar ao enviar", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false };
+        lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItem is ComboBoxItem { Tag: string };
+        return await filaDialogos.MostrarAsync(d, Glifos.Comparar) == ContentDialogResult.Primary &&
+            lista.SelectedItem is ComboBoxItem { Tag: string outro } ? outro : null;
+    }
+
+    async Task<string?> PedirBuscaPdfAsync(string nome, string texto)
+    {
+        var entrada = new TextBox { Header = "Texto ou cota na prancha", Text = texto };
+        var d = new ContentDialog { Title = nome, Content = entrada, PrimaryButtonText = "Buscar", CloseButtonText = "Cancelar" };
+        return await filaDialogos.MostrarAsync(d, Glifos.Pesquisar) == ContentDialogResult.Primary ? entrada.Text.Trim() : null;
     }
 
     async Task<bool> ReferenciaPdfAsync()
@@ -208,12 +227,8 @@ public sealed partial class MainWindow
                     await AtualizarAgyPranchasAsync(await LerPecasAsync());
                     if(!PodeAplicarEscolhaPdf(sessao,conversa))return;
                     MostrarModelosPrancha();
-                    var lista=new ComboBox { Header="Segunda opinião nesta consulta, sem histórico",HorizontalAlignment=HorizontalAlignment.Stretch };
-                    foreach(var m in opcoesPrancha.Where(x=>x.Chave!=ajustes.ModeloPdf))
-                        lista.Items.Add(new ComboBoxItem {Content=m.Nome,Tag=m.Chave});
-                    var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title="Comparar com "+NomeModeloPdf.Text,Content=lista,PrimaryButtonText="Comparar ao enviar",CloseButtonText="Cancelar"};
-                    if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || !PodeAplicarEscolhaPdf(sessao,conversa) ||
-                        lista.SelectedItem is not ComboBoxItem {Tag:string outro})return;
+                    var outro = await SegundaOpiniaoPdfAsync(NomeModeloPdf.Text, opcoesPrancha.Where(x => x.Chave != ajustes.ModeloPdf));
+                    if (outro is null || !PodeAplicarEscolhaPdf(sessao, conversa)) return;
                     compararModeloPdf=outro;
                 }
                 else compararModeloPdf=null;
@@ -243,10 +258,8 @@ public sealed partial class MainWindow
             if(grupo=="Revisões"&&nome is "Alinhar versões" or "Sobrepor"){FerramentaPdf("Sobreposição");return;}
             if(grupo=="Localizar"&&nome is "Texto ou elemento livre" or "Janelas por código" or "Medida específica")
             {
-                var entrada=new TextBox {Header="Texto ou cota na prancha",Text=PedidoPdf.Text.Trim()};
-                var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title=nome,Content=entrada,PrimaryButtonText="Buscar",CloseButtonText="Cancelar"};
-                if(await filaDialogos.MostrarAsync(d)==ContentDialogResult.Primary&&entrada.Text.Trim()!="")
-                    PostPdf(new {type="search",key=chavePdf,text=entrada.Text.Trim()});
+                if (await PedirBuscaPdfAsync(nome, PedidoPdf.Text.Trim()) is { Length: > 0 } busca)
+                    PostPdf(new {type="search",key=chavePdf,text=busca});
                 return;
             }
             await PerguntarPelaFaixaPdfAsync(acao,PerguntasPdf.Criar(acao));
@@ -299,8 +312,9 @@ public sealed partial class MainWindow
         var conversa=sessao.Conversa;
         var itens=CatalogoPdf.Acoes.Values.Where(a=>a.Grupo=="Varredura").Skip(1).SkipLast(2).ToList();
         var lista=new ListView { SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=350,ItemsSource=itens.Select(a=>a.Nome).ToList() };
-        var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Verificações da prancha",Content=lista,PrimaryButtonText="Verificar agora",CloseButtonText="Cancelar" };
-        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || !PodeAplicarEscolhaPdf(sessao,conversa) || lista.SelectedItems.Count==0)return;
+        var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Verificações da prancha",Content=lista,PrimaryButtonText="Verificar agora",CloseButtonText="Cancelar",IsPrimaryButtonEnabled=false };
+        lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItems.Count > 0;
+        if(await filaDialogos.MostrarAsync(d, Glifos.Conferir)!=ContentDialogResult.Primary || !PodeAplicarEscolhaPdf(sessao,conversa) || lista.SelectedItems.Count==0)return;
         IniciarPerguntaPdf("Verifique por tema dentro do alcance escolhido e indique a localização e a evidência de cada ocorrência.\n"+string.Join("\n",itens.Where(a=>lista.SelectedItems.Contains(a.Nome)).Select(PerguntasPdf.Criar)));
     }
     async Task PersonalizarPdfAsync()
@@ -309,7 +323,7 @@ public sealed partial class MainWindow
         foreach(var aba in CatalogoPdf.Faixa.Abas.Skip(1).SkipLast(1))
             bloco.Children.Add(new CheckBox {Content=aba.Nome,IsChecked=!preferenciasPdf.Ocultas.Contains(aba.Nome)});
         var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title="Categorias visíveis",Content=bloco,PrimaryButtonText="Aplicar",CloseButtonText="Cancelar"};
-        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary)return;
+        if(await filaDialogos.MostrarAsync(d, Glifos.Filtro)!=ContentDialogResult.Primary)return;
         preferenciasPdf.Ocultas=bloco.Children.OfType<CheckBox>().Where(c=>c.IsChecked!=true).Select(c=>(string)c.Content).ToList();
         SalvarPdf();Faixa.Montar(FaixaPdfVisivel(),0);HabilitarFaixaPdf();
     }

@@ -12,6 +12,17 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     PaginaAlvaras Al => PaginaDeAlvaras;
+
+    async Task<int> EscolherImovelDoAlvaraAsync(LinhaAlvara linha, IReadOnlyList<string> imoveis)
+    {
+        var lista = new ListView { MaxHeight = 350, SelectionMode = ListViewSelectionMode.Single,
+            ItemsSource = imoveis, SelectedIndex = imoveis.Count == 1 ? 0 : -1 };
+        var dialogo = new ContentDialog { Title = $"Localizar imóvel · {linha.Numero}{linha.SufixoAno}",
+            Content = lista, PrimaryButtonText = "Mostrar no mapa", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = lista.SelectedIndex >= 0 };
+        lista.SelectionChanged += (_, _) => dialogo.IsPrimaryButtonEnabled = lista.SelectedIndex >= 0;
+        return await filaDialogos.MostrarAsync(dialogo, Glifos.Mapa) == ContentDialogResult.Primary ? lista.SelectedIndex : -1;
+    }
+
     IReadOnlyList<Alvara> alvaras = [];
     string? arquivoAlvaras;
     DateTime marcaAlvaras;
@@ -512,13 +523,10 @@ public sealed partial class MainWindow
                 if (ReferenceEquals(baseImoveis, baseMapa)) await MostrarSelecaoNoVisorAsync("mostrar", [posicao]);
                 return;
             }
-            var lista = new ListView { MaxHeight = 350, SelectionMode = ListViewSelectionMode.Single,
-                ItemsSource = encontrados.Select(r => $"{Inscricoes.Formatar(r.InscricaoMunicipal)} · {r.Endereco}").ToList(), SelectedIndex = encontrados.Count == 1 ? 0 : -1 };
-            var dialogo = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"Localizar imóvel · {linha.Numero}{linha.SufixoAno}",
-                Content = lista, PrimaryButtonText = "Mostrar no mapa", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = lista.SelectedIndex >= 0 };
-            lista.SelectionChanged += (_, _) => dialogo.IsPrimaryButtonEnabled = lista.SelectedIndex >= 0;
-            if (await filaDialogos.MostrarAsync(dialogo) != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
-            var registro = encontrados[lista.SelectedIndex];
+            var indiceImovel = await EscolherImovelDoAlvaraAsync(linha,
+                encontrados.Select(r => $"{Inscricoes.Formatar(r.InscricaoMunicipal)} · {r.Endereco}").ToList());
+            if (indiceImovel < 0) return;
+            var registro = encontrados[indiceImovel];
             await MudarModuloAsync(Modulo.Imoveis);
             if (relatorioAberto is not null) VoltarAPesquisaDeImoveis();
             await MostrarNoVisorAsync(registro);

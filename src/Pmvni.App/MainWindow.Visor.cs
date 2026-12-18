@@ -88,6 +88,8 @@ public sealed partial class MainWindow
             if (relatorioAberto is null) SelecionarAbaInicialDe(Modulo.Imoveis);
             await MostrarVistaDeImoveisAsync();
         };
+        I.AlcaFichaVisor.Ligar(I.PainelFichaVisor, 300, DisporPaineisDoVisor);
+        I.AlcaCamadasVisor.Ligar(I.PainelCamadasVisor, 264, DisporPaineisDoVisor);
         I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
         I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();
         I.FiltroCamadasVisor.TextChanged += (_, _) =>
@@ -579,12 +581,14 @@ public sealed partial class MainWindow
         else
         {
             AdicionarGrupoFicha("Índices urbanísticos · Anexo VI");
-            if (zona.Indices.Count == 0) AdicionarTextoFicha($"O Anexo VI não fixa índices para {zona.Sigla}.");
-            foreach (var linha in zona.Indices) AdicionarLinhaFicha(linha);
+            // Nas zonas naturais, a primeira nota explica o regime aplicável antes da consulta aos índices.
+            if (zona.SemQuadroNoAnexoVI)
+                AdicionarTextoFicha($"O Anexo VI não fixa índices para {zona.Sigla}. {zona.Observacoes.FirstOrDefault()}");
+            foreach (var (campo, linha) in zona.IndicesDaFicha()) AdicionarLinhaFicha(linha, campo);
             AdicionarGrupoFicha("Usos do solo · Anexo V");
             foreach (var linha in zona.Usos) AdicionarLinhaFicha(linha);
             AdicionarGrupoFicha($"Condições e observações · {zona.Sigla}");
-            foreach (var nota in zona.Observacoes) AdicionarTextoFicha(nota);
+            foreach (var nota in zona.Observacoes.Skip(zona.SemQuadroNoAnexoVI ? 1 : 0)) AdicionarTextoFicha(nota);
         }
         AdicionarGrupoFicha("Regras gerais do PDM");
         foreach (var regra in fonte.RegrasGerais) AdicionarTextoFicha(regra);
@@ -613,28 +617,35 @@ public sealed partial class MainWindow
     void AdicionarGrupoFicha(string titulo) =>
         I.LinhasFichaVisor.Children.Add(new TextBlock
         {
-            Text = titulo, Margin = new Thickness(0, 14, 0, 2), TextWrapping = TextWrapping.Wrap,
+            Text = titulo, Margin = new Thickness(0, 16, 0, 4), TextWrapping = TextWrapping.Wrap, FontSize = 16,
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
         });
 
-    void AdicionarLinhaFicha(LinhaFicha l)
+    void AdicionarLinhaFicha(LinhaFicha l, string? campoDoIndice = null)
     {
         {
+            var indice = campoDoIndice is not null;
             var linha = new Grid
             {
-                ColumnSpacing = 12, Padding = new Thickness(0, 7, 0, 7), BorderThickness = new Thickness(0, 0, 0, 1),
+                ColumnSpacing = indice ? 8 : 12, Padding = indice ? new Thickness(0, 5, 0, 5) : new Thickness(0, 7, 0, 7),
+                BorderThickness = new Thickness(0, 0, 0, 1),
                 BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
             };
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.42, GridUnitType.Star) });
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.58, GridUnitType.Star) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indice ? 0.56 : 0.42, GridUnitType.Star) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indice ? 0.44 : 0.58, GridUnitType.Star) });
             var rotulo = new TextBlock { Text = l.Rotulo, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"] };
-            var valor = new TextBlock { Text = l.Valor, Style = (Style)Application.Current.Resources[l.Tom is null ? "PmvniPainelValor" : "PmvniPainelValorForte"], TextAlignment = TextAlignment.Right };
+            if (campoDoIndice is not null && campoDoIndice != l.Rotulo)
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(rotulo, campoDoIndice);
+                ToolTipService.SetToolTip(rotulo, campoDoIndice);
+            }
+            var valor = new TextBlock { Text = l.Valor, Style = (Style)Application.Current.Resources[l.Tom is null && !indice ? "PmvniPainelValor" : "PmvniPainelValorForte"], TextAlignment = TextAlignment.Right };
             if (l.Tom is { } tom)
-                valor.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[tom switch
+                valor.Style = (Style)Application.Current.Resources[tom switch
                 {
-                    "erro" => "SystemFillColorCriticalBrush",
-                    "alerta" => "SystemFillColorCautionBrush",
-                    _ => "SystemFillColorSuccessBrush",
+                    "erro" => "PmvniUsoProibido",
+                    "alerta" => "PmvniUsoCondicionado",
+                    _ => "PmvniUsoPermitido",
                 }];
             FrameworkElement conteudo = valor;
             var fonte = l.Valor.StartsWith("(BCI) ") ? "BCI" : l.Valor.StartsWith("(QGis) ") ? "QGIS" : l.Valor.StartsWith("(SQLink) ") ? "SQLink" : null;
@@ -1312,7 +1323,7 @@ public sealed partial class MainWindow
     {
         var ficha = I.PainelFichaVisor;
         var layout = new DisposicaoVisor(I.SuperficieMapaVisor.ActualWidth, I.SuperficieMapaVisor.ActualHeight,
-            ficha.Visibility == Visibility.Visible);
+            ficha.Visibility == Visibility.Visible, I.AlcaFichaVisor.Preferida, I.AlcaCamadasVisor.Preferida);
         ficha.Width = layout.LarguraFicha;
         // Em uma ficha baixa, os comandos rolam junto com os dados. Em uma ficha alta, ficam sempre à vista.
         var acoes = I.AcoesFichaVisor;
@@ -1321,7 +1332,6 @@ public sealed partial class MainWindow
         {
             origem.Children.Remove(acoes);
             rodape.Children.Add(acoes);
-            acoes.Margin = ReferenceEquals(rodape, ficha) ? new Thickness(16, 12, 16, 0) : new Thickness(0, 12, 0, 0);
         }
         var camadas = visorPronto && !visorEm3d;
         Faixa.Habilitar(ComandosApp.ImoveisDemarcar, PodeDemarcarTerreno);
@@ -1337,13 +1347,14 @@ public sealed partial class MainWindow
         Posicionar(I.AbrirStreetViewVisor, I.RotuloStreetViewVisor, layout.InicioRua, layout.Rua);
         I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         I.PainelCamadasVisor.Width = layout.LarguraPainel;
-        I.PainelCamadasVisor.Margin = new Thickness(DisposicaoVisor.Margem, layout.TopoCamadas, DisposicaoVisor.Margem, 38);
+        I.PainelCamadasVisor.Margin = new Thickness(DisposicaoVisor.Margem, layout.TopoCamadas, DisposicaoVisor.Margem, 32 + DisposicaoVisor.Margem);
         // As ferramentas HTML acompanham a área ocupada pelos cartões XAML. O canvas mantém toda a extensão.
         if (visorPronto)
             CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new
             {
                 tipo = "paineis", camadas, direita = layout.Direita, estreita = layout.Estreita,
-                recuo = layout.RecuoBusca, borda = DisposicaoVisor.Borda
+                esquerda = I.PainelCamadasVisor.Visibility == Visibility.Visible ? layout.LarguraPainel + DisposicaoVisor.Margem : 0,
+                recuo = layout.RecuoBusca, borda = DisposicaoVisor.Borda, margem = DisposicaoVisor.Margem
             }, JsonVisor));
     }
 }

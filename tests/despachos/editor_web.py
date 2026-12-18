@@ -57,6 +57,161 @@ class DespachoWeb(unittest.TestCase):
         self.assertEqual(["rascunhos"], self.js("mensagens.map(m=>m.tipo)"))
         self.assertEqual(1, self.js("mensagens[0].versao"))
 
+    def test_rotacao_do_brasao_fica_no_recorte_ao_editar_e_revisar_o_despacho(self):
+        self.js("""() => {
+            const imagem = {mime:'image/svg+xml', bytes:btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 14"><rect width="20" height="14"/></svg>'),
+                xPt:15,yPt:15,larguraPt:20,alturaPt:14,corteEsquerdo:0,corteDireito:0,corteTopo:0,corteBaixo:0};
+            receber({...modelo, imagens:[imagem,{...imagem,xPt:70,rotacaoGraus:270}]});
+        }""")
+        self._campos_vermelhos()
+        self.page.locator('[data-chave="cabecalho:protocolo"]').click()
+        self.page.keyboard.type("145")
+        self.page.keyboard.press("Enter")
+        self.page.keyboard.insert_text("14/05/2099")
+        self.page.locator("#revisarComIa").click()
+        self.page.locator('[data-revisao="revisar"]').click()
+        self.assertEqual("revisarDocumento", self.js("mensagens.at(-1).tipo"))
+        self.assertEqual(["145", "14/05/2099"],
+                         self.js("['protocolo','data'].map(k=>buscar('cabecalho:'+k).textContent)"))
+        self.assertEqual(1, self.js("zoom"))
+        self.assertEqual(["none", "rotate(270deg)"],
+                         self.js("[...document.querySelectorAll('.folha:first-child .decor img')].map(e=>e.parentElement.style.transform)"))
+
+    def test_revisao_usa_o_despacho_inteiro_sem_perder_a_instrucao_livre(self):
+        self.js("""() => {
+            $('#instrucaoDocumento').value = 'Instrução guardada';
+            $('#escopo').value = 'trecho'; $('#escopo').dispatchEvent(new Event('change'));
+            $('#instrucao').value = 'Outra instrução';
+        }""")
+        botao = self.page.locator("#revisarComIa")
+        menu = self.page.locator("#popRevisaoIa")
+        self.assertEqual(0, self.page.locator("#grupoRevisaoIa .legenda").count())
+        self.assertEqual("Despacho inteiro", self.page.inner_text("#escopo option[value=documento]"))
+        self.assertIn("despacho inteiro", botao.get_attribute("title"))
+        for acao in ("reescrever", "revisar"):
+            self.js("mensagens.length = 0")
+            botao.click()
+            self.assertTrue(menu.is_visible())
+            self.assertEqual(2, menu.get_by_role("menuitem").count())
+            self.assertEqual("Conferir área", self.js("getSelection().toString()"))
+            self.assertEqual([], self.js("mensagens"))
+            self.page.locator("[data-revisao=" + acao + "]").click()
+            self.assertFalse(menu.is_visible())
+            self.assertEqual([["revisarDocumento", acao, 1]], self.js("mensagens.map(m=>[m.tipo, m.acao, m.versao])"))
+            self.js("receber({tipo:'estadoInstrucao', ocupado:true})")
+            self.assertTrue(botao.is_disabled())
+            self.assertEqual("documento", self.page.input_value("#escopo"))
+            self.assertTrue(self.page.is_visible("#aplicarDocumento"))
+            self.page.click("#aplicarDocumento")
+            self.assertEqual("cancelarInstrucao", self.js("mensagens.at(-1).tipo"))
+            self.js("receber({tipo:'estadoInstrucao', ocupado:false})")
+            self.assertTrue(self.page.is_visible("#pedir"))
+            self.assertEqual("trecho", self.page.input_value("#escopo"))
+            self.assertEqual("Instrução guardada", self.page.input_value("#instrucaoDocumento"))
+            self.assertEqual("Outra instrução", self.page.input_value("#instrucao"))
+        self.page.click("#pedir")
+        self.assertEqual("ia", self.js("mensagens.at(-1).tipo"))
+        self.assertTrue(botao.is_disabled())
+        self.js("receber({tipo:'fimIa'})")
+        self.assertTrue(botao.is_enabled())
+
+    def test_revisao_centralizada_com_contorno_continuo_mesmo_em_repouso(self):
+        self.page.emulate_media(reduced_motion="no-preference",forced_colors="none")
+        self.page.mouse.move(0,0)
+        for largura,altura,tema in [(900,460,"light"),(1350,720,"dark"),(1800,720,"light")]:
+            self.page.emulate_media(color_scheme=tema)
+            self.page.set_viewport_size(dict(width=largura,height=altura))
+            self.assertTrue(self.js("""() => {
+                const r = s => $(s).getBoundingClientRect(), fita = r('.painel.ativa'), grupo = r('#grupoRevisaoIa'),
+                    b = r('#revisarComIa'), icone = r('.iconeRevisao'), texto = r('.rotuloRevisao'),
+                    x = e => e.left + e.width / 2, y = e => e.top + e.height / 2,
+                    halo = r('#revisarComIa .haloExterno'), estilo = getComputedStyle($('#revisarComIa')),
+                    margem = 3 * parseFloat(estilo.getPropertyValue('--desfoque-externo')),
+                    neutra = cor => new Set(cor.match(/[0-9]+/g)).size===1;
+                return neutra(estilo.color) && neutra(estilo.backgroundColor)
+                    && getComputedStyle($('#revisarComIa > .contorno')).padding==='1px'
+                    && halo.left<b.left && halo.top<b.top && halo.right>b.right && halo.bottom>b.bottom
+                    && Math.min(halo.left-grupo.left,grupo.right-halo.right,halo.top-fita.top,fita.bottom-halo.bottom)>=margem
+                    && Math.abs(x(grupo)-x(b))<=1 && Math.abs(y(fita)-y(b))<=1
+                    && Math.abs(x(b)-x(icone))<=1 && Math.abs(x(b)-x(texto))<=1
+                    && Math.abs(y(b)-(icone.top+texto.bottom)/2)<=1 && texto.width<b.width;
+            }"""), largura)
+        self.assertTrue(self.js("""async () => {
+            const b = $('#revisarComIa'), cores = () => getComputedStyle(b.querySelector(':scope > .contorno'),'::before').transform,
+                previa = cores(), letras = getComputedStyle(b).color;
+            await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
+            return !b.matches(':hover,:focus,:active') && b.getAttribute('aria-expanded')==='false'
+                && cores()!==previa && letras===getComputedStyle(b).color
+                && b.getAnimations({subtree:true}).filter(a=>a.animationName==='arcoRevisao' && a.effect.getTiming().iterations===Infinity).length===3;
+        }"""))
+        # A volta completa traz as três máscaras ao mesmo ângulo, sem saltar ou inverter o sentido.
+        self.assertTrue(self.js("""() => {
+            const camadas = $('#revisarComIa').getAnimations({subtree:true}).filter(a=>a.animationName==='arcoRevisao');
+            const tempo = camadas[0].effect.getTiming().duration;
+            if (!camadas.every(a=>a.effect.getTiming().duration===tempo)) return false;
+            function posicao(t) {
+                camadas.forEach(a=>{ a.pause(); a.currentTime=t; });
+                return Array.from(document.querySelectorAll('#revisarComIa .contorno'),
+                    e=>new DOMMatrix(getComputedStyle(e,'::before').transform));
+            }
+            const antes=posicao(tempo-16), meio=posicao(tempo), depois=posicao(tempo+16);
+            return meio.length===3 && meio.every((m,i)=>Math.abs(m.a-1)<.001 && Math.abs(m.b)<.001 &&
+                antes[i].b<0 && depois[i].b>0 && Math.abs(antes[i].b+depois[i].b)<.001 &&
+                Math.abs(antes[i].b)<.05 && Math.abs(m.e-antes[i].e)<.01 && Math.abs(m.f-depois[i].f)<.01);
+        }"""))
+        self.page.emulate_media(reduced_motion="reduce")
+        self.assertEqual("none",self.js("getComputedStyle($('#revisarComIa > .contorno'),'::before').animationName"))
+        self.page.emulate_media(reduced_motion="no-preference",forced_colors="active")
+        self.assertEqual("none",self.js("getComputedStyle($('#revisarComIa > .contorno')).display"))
+
+    def test_menu_revisao_com_teclado_e_em_janela_estreita(self):
+        self.page.set_viewport_size({"width": 530, "height": 390})
+        botao = self.page.locator("#revisarComIa")
+        botao.focus()
+        botao.press("ArrowDown")
+        self.assertEqual("reescrever", self.js("document.activeElement.dataset.revisao"))
+        self.assertNotIn("inset", self.js("getComputedStyle($('#revisarComIa')).boxShadow"))
+        self.assertTrue(self.js("""() => {
+            const r = $('#popRevisaoIa').getBoundingClientRect();
+            return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        }"""))
+        self.page.keyboard.press("ArrowDown")
+        self.assertEqual("revisar", self.js("document.activeElement.dataset.revisao"))
+        self.page.keyboard.press("Escape")
+        self.assertEqual("false", botao.get_attribute("aria-expanded"))
+        self.assertEqual([], self.js("mensagens"))
+        self.page.keyboard.press("Enter")
+        self.page.keyboard.press("Enter")
+        self.assertEqual(["reescrever"], self.js("mensagens.map(m=>m.acao)"))
+
+    def test_menu_revisao_por_clique_recebe_o_teclado_sem_editar_a_selecao(self):
+        self.page.click("#revisarComIa")
+        self.assertEqual("reescrever", self.js("document.activeElement.dataset.revisao"))
+        self.assertEqual("Conferir área", self.js("getSelection().toString()"))
+        self.page.keyboard.press("ArrowDown")
+        self.page.keyboard.press("Enter")
+        self.assertEqual([["revisarDocumento", "revisar"]], self.js("mensagens.map(m=>[m.tipo,m.acao])"))
+        self.assertEqual("Conferir área", self.js("buscar('texto').textContent"))
+
+    def test_menu_revisao_fecha_antes_dos_atalhos_de_busca_e_da_faixa(self):
+        botao = self.page.locator("#revisarComIa")
+        for atalho in ("Control+f", "Control+l", "Control+h"):
+            with self.subTest(atalho=atalho):
+                botao.press("ArrowUp")
+                self.assertEqual("revisar", self.js("document.activeElement.dataset.revisao"))
+                self.page.keyboard.press(atalho)
+                self.assertTrue(self.page.is_hidden("#popRevisaoIa"))
+                self.assertEqual("buscaTexto", self.js("document.activeElement.id"))
+                self.page.keyboard.press("Escape")
+                self.assertTrue(self.page.is_hidden("#busca"))
+        botao.press("ArrowDown")
+        self.page.keyboard.press("Control+F1")
+        self.assertTrue(self.page.is_hidden("#popRevisaoIa"))
+        self.assertEqual("false", botao.get_attribute("aria-expanded"))
+        self.assertTrue(botao.is_hidden())
+        self.assertEqual("inicio", self.js("document.activeElement.dataset.tab"))
+        self.assertEqual([], self.js("mensagens"))
+
     def tearDown(self):
         self.page.close()
         self.assertEqual([], self.erros)
@@ -116,6 +271,23 @@ class DespachoWeb(unittest.TestCase):
         self.assertEqual([["Falta espaço depois da pontuação", "outro", ":"]],
                          self.js("achadosDoTexto().map(a => [a.rotulo, a.campo.dataset.chave, a.intervalo?.toString()])"))
         self.assertIn("Área:Interna", self.page.inner_text("#achadosTexto"))
+
+    def test_faixa_inicial_cabe_e_mantem_os_nomes_na_versao_compacta(self):
+        self.page.emulate_media(reduced_motion="reduce")
+        for largura in [866, 890, 891, 900, 1350, 1800]:
+            with self.subTest(largura=largura):
+                self.page.set_viewport_size({"width": largura, "height": 700})
+                self.assertTrue(self.js("""() => {
+                    const abas = $('#abas'), fita = $('.painel.ativa');
+                    return [abas, fita].every(e=>e.scrollWidth === e.clientWidth && e.scrollHeight === e.clientHeight)
+                        && abas.getBoundingClientRect().bottom <= fita.getBoundingClientRect().top
+                        && $('#transferencia [data-action=colar]').offsetHeight > $('#transferencia [data-action=copiar]').offsetHeight
+                        && $('#formatoFonte').offsetLeft < $('#formatoParagrafo').offsetLeft
+                        && getComputedStyle($('[data-tab=inicio]'),'::after').height === '3px';
+                }"""))
+        self.page.set_viewport_size({"width": 700, "height": 500})
+        self.assertTrue(self.js("""() => $$('#grupoSelecao button').every(b=>
+            b.title && b.getAttribute('aria-label')===b.title && b.querySelector('svg').getBoundingClientRect().width > 0)"""))
 
     def test_duplo_clique_alterna_faixa_e_clique_simples_expande(self):
         aba = self.page.locator("[data-tab=inicio]")
@@ -180,7 +352,20 @@ class DespachoWeb(unittest.TestCase):
             }""")
             self.assertEqual(["1", 0 if reduzir else 1], estado)
 
-    def test_folha_acompanha_a_janela_ate_o_zoom_manual(self):
+    def test_abrir_em_100_e_preservar_o_zoom_manual_durante_edicao(self):
+        self.assertEqual(1, self.js("zoom"))
+        self.page.set_viewport_size({"width": 590, "height": 710})
+        self.page.wait_for_function("() => area.scrollWidth > area.clientWidth")
+        self.assertEqual(1, self.js("zoom"))
+        self.js("definirZoom(1.23); abrir()")
+        self.assertEqual(1.23, self.js("zoom"))
+        self.js("receber({...modelo})")
+        self.assertEqual(1, self.js("zoom"))
+        self.assertEqual(0, self.js("area.scrollTop"))
+
+    def test_ajustar_largura_acompanha_a_janela_ate_o_zoom_manual(self):
+        self.page.click('[data-tab="exibir"]')
+        self.page.click('[data-action="zoomLargura"]')
         for largura in [1076, 742, 567, 915, 320, 1100]:
             with self.subTest(largura=largura):
                 self.page.set_viewport_size({"width": largura, "height": 710})
@@ -235,6 +420,7 @@ class DespachoWeb(unittest.TestCase):
             with self.subTest(tecla=tecla):
                 self.page.keyboard.press(tecla)
                 self.page.wait_for_selector(f"#{dialogo}[open]")
+                self.assertEqual("rgba(0, 0, 0, 0)", self.js("getComputedStyle($('dialog[open]'),'::backdrop').backgroundColor"))
                 for atalho in ["Control+z", "Control+y", "Control+Shift+z", "Control+h", outra]:
                     self.page.keyboard.press(atalho)
                 self.assertEqual([], self.js("mensagens.map(m=>m.tipo)"))
@@ -246,14 +432,185 @@ class DespachoWeb(unittest.TestCase):
         self.page.keyboard.press("Control+z")
         self.assertEqual(["desfazer"], self.js("mensagens.map(m=>m.tipo)"))
 
-    def test_preenchimento_usa_o_historico_do_proprio_campo(self):
-        self.js("caixaValor.showModal()")
+    def _campos_vermelhos(self):
+        self.js("""() => {
+            const campos = [
+                {chave:'cabecalho:protocolo',rotulo:'Protocolo',curto:true,formatavel:true,negrito:true},
+                {chave:'cabecalho:data',rotulo:'Data',curto:true,formatavel:false},
+                {chave:'grupo:',rotulo:'Grupo',curto:true,formatavel:true},
+            ];
+            receber({...dados,versao:2,grupos:[{id:'teste',visivel:true,campos}],
+                paragrafos:campos.map(c=>({grupo:'teste',formato:dados.paragrafos[0].formato,
+                    trechos:[{texto:c.rotulo+' '},{...c,faltando:c.rotulo,
+                        texto:'[preencher: '+c.rotulo+']',valor:'',direto:false},{texto:'.'}]}))});
+            mensagens.length=0;
+        }""")
+
+    def test_campo_vermelho_escreve_na_folha_e_envia_antes_de_perder_o_foco(self):
+        self._campos_vermelhos()
+        protocolo = self.page.locator('[data-chave="cabecalho:protocolo"]')
+        protocolo.click()
+        self.assertFalse(self.js("!!$('dialog[open]')"))
+        self.page.keyboard.type("42")
+        self.assertEqual("Protocolo 42.", self.js("ativo.parentElement.textContent"))
+        self.assertEqual("700", self.js("getComputedStyle(ativo).fontWeight"))
+        # É o mesmo ponto de sincronização chamado pelo Editor antes de gerar o PDF.
+        self.assertIsNone(self.js("retirarRenomeacao()"))
+        ultimo = self.js("mensagens.at(-1)")
+        self.assertEqual(("editar", "cabecalho:protocolo", 2, "42"),
+                         (ultimo["tipo"], ultimo["chave"], ultimo["versao"], ultimo["rico"][0]["trechos"][0]["texto"]))
+        self.assertTrue(ultimo["continua"])
+        self.page.keyboard.press("Enter")
+        self.assertEqual("cabecalho:data", self.js("document.activeElement.dataset.chave"))
+        self.page.keyboard.insert_text("1 de janeiro de 2099")
+        self.page.keyboard.press("Tab")
+        self.assertEqual("grupo:", self.js("document.activeElement.dataset.chave"))
         self.page.keyboard.insert_text("Vistoria")
+        self.assertEqual("Vistoria", self.js("retirarRenomeacao().rico[0].trechos[0].texto"))
+        self.assertIsNone(self.js("retirarRenomeacao()"))
+        self.page.keyboard.press("Shift+Tab")
+        self.assertEqual("cabecalho:data", self.js("document.activeElement.dataset.chave"))
+        self.assertEqual([], self.js("pendencias().map(c=>c.dataset.chave)"))
+
+    def test_protocolo_apagado_volta_ao_f8_sem_roubar_o_foco(self):
+        self._campos_vermelhos()
+        self.js("""() => {
+            const novo = structuredClone(dados);
+            novo.versao=3;
+            novo.paragrafos.pop();
+            for (const p of novo.paragrafos)
+                Object.assign(p.trechos[1], {texto:'42',valor:'42',faltando:null});
+            receber(novo);
+        }""")
+        chave = "cabecalho:protocolo"
+        campo = self.page.locator('[data-chave="cabecalho:protocolo"]')
+        campo.click()
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.press("Backspace")
+        self.assertEqual([], self.js("mensagens.at(-1).rico[0].trechos"))
+        self.page.keyboard.press("Tab")
+        marcador = dict(tipo="marcador", versao=3, chave=chave, texto="[preencher: Protocolo]")
+        self.js("receber", dict(marcador, versao=2))
+        self.js("receber", dict(marcador, chave="inexistente"))
+        self.assertEqual(0, self.js("pendencias().length"))
+        self.js("receber", marcador)
+        self.assertEqual("cabecalho:data", self.js("document.activeElement.dataset.chave"))
+        self.assertEqual(marcador["texto"], campo.get_attribute("aria-placeholder"))
+        self.assertEqual(1, self.js("barra.faltando"))
+        self.page.keyboard.press("F8")
+        self.assertEqual(chave, self.js("document.activeElement.dataset.chave"))
+        self.page.keyboard.insert_text("Novo")
+        self.js("receber", dict(marcador, texto="Resposta atrasada"))
+        self.assertEqual("Novo", campo.text_content())
+        self.assertEqual(marcador["texto"], campo.get_attribute("data-placeholder"))
+        self.assertEqual(0, self.js("pendencias().length"))
+
+        # O marcador também pode voltar antes que o usuário deixe o campo.
+        self.js("""() => {const novo = structuredClone(dados); novo.versao=4; receber(novo);}""")
+        campo.click()
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.press("Backspace")
+        self.js("receber", dict(marcador, versao=4))
+        self.page.keyboard.insert_text("Outro")
+        self.page.keyboard.press("Enter")
+        self.assertEqual("cabecalho:data", self.js("document.activeElement.dataset.chave"))
+
+    def test_confirmar_titulo_com_enter_preserva_colagem_imediata_na_exigencia(self):
+        self.js("""() => {
+            const formato = dados.paragrafos[0].formato;
+            const campos = [
+                {grupo:'titulo:',chave:'grupo:',curto:true,direto:false,faltando:'Grupo',texto:'[preencher: Grupo]'},
+                {grupo:'exigencia:1',chave:'exigencia:1:texto',curto:false,direto:true,faltando:'Texto',texto:'[preencher: Texto]'}
+            ];
+            receber({tipo:'documento',versao:4,
+                grupos:campos.map(c=>({id:c.grupo,visivel:true,campos:[{chave:c.chave,rotulo:c.faltando}]})),
+                paragrafos:campos.map(c=>({grupo:c.grupo,formato,trechos:[{...c,valor:'',formatavel:true}]}))});
+            mensagens.length=0;
+        }""")
+        self.page.locator('[data-chave="grupo:"]').click()
+        self.page.keyboard.insert_text("Teste")
+        self.page.keyboard.press("Enter")
+        self.js("""() => {
+            const d = new DataTransfer();
+            d.setData('text/html','<b>Conferir</b> a área.');
+            document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
+        }""")
+        self.assertEqual([["editar", "grupo:", 4], ["editar", "exigencia:1:texto", 4]],
+                         self.js("mensagens.map(m=>[m.tipo,m.chave,m.versao])"))
+        self.assertTrue(self.js("mensagens[0].confirmarTitulo"))
+        self.js("""() => {
+            const grupos = structuredClone(dados.grupos);
+            grupos[0].id='titulo:Teste';
+            grupos[0].campos[0].chave='grupo:Teste';
+            const m={tipo:'tituloConfirmado',versao:4,chaveAnterior:'grupo:',chaveRenomeada:'grupo:Teste',
+                     grupo:'titulo:Teste',grupos};
+            receber({...m,versao:3,chaveRenomeada:'grupo:Antigo'});
+            receber(m);
+        }""")
+        self.assertEqual("exigencia:1:texto", self.js("document.activeElement.dataset.chave"))
+        self.assertEqual("Conferir a área.", self.js("document.activeElement.textContent"))
+        self.assertEqual(self.js("mensagens[1].rico"), self.js("ler(ativo)"))
+        self.assertTrue(self.js("ler(ativo)[0].trechos[0].negrito"))
+        self.page.keyboard.press("Shift+Tab")
+        self.assertEqual("grupo:Teste", self.js("document.activeElement.dataset.chave"))
+        self.assertEqual("titulo:Teste", self.js("ativo.closest('[data-grupo]').dataset.grupo"))
+
+    def test_esc_recupera_o_marcador_sem_apagar_um_preenchimento_concluido(self):
+        self._campos_vermelhos()
+        self.page.keyboard.press("F8")
+        self.assertEqual("cabecalho:protocolo", self.js("document.activeElement.dataset.chave"))
+        self.page.keyboard.insert_text("123")
+        self.page.keyboard.press("Escape")
+        self.assertEqual([], self.js("mensagens.at(-1).rico[0].trechos"))
+        self.assertEqual(3, self.js("pendencias().length"))
+        self.page.keyboard.press("F8")
+        self.assertEqual("cabecalho:data", self.js("document.activeElement.dataset.chave"))
+        self.page.keyboard.insert_text("Hoje")
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.insert_text("Cancelar grupo")
+        self.page.keyboard.press("Escape")
+        self.assertIsNone(self.js("retirarRenomeacao()"))
+        self.page.locator('[data-chave="cabecalho:data"]').click()
+        self.page.keyboard.press("Escape")
+        self.assertEqual("Hoje", self.js("ativo.textContent"))
         self.page.keyboard.press("Control+z")
-        self.assertEqual("", self.page.input_value("#valor"))
         self.page.keyboard.press("Control+y")
-        self.assertEqual("Vistoria", self.page.input_value("#valor"))
-        self.assertEqual([], self.js("mensagens.map(m=>m.tipo)"))
+        self.assertEqual(["desfazer", "refazer"], self.js("mensagens.slice(-2).map(m=>m.tipo)"))
+
+    def test_marcador_com_espacos_nao_apaga_campo_homonimo_ao_trocar_a_folha(self):
+        self._campos_vermelhos()
+        self.page.locator('[data-chave="cabecalho:protocolo"]').click()
+        self.page.keyboard.insert_text("  ")
+        self.page.keyboard.press("Tab")
+        self.assertEqual(3, self.js("pendencias().length"))
+        self.page.keyboard.insert_text("  ")
+        self.js("""() => {
+            mensagens.length=0;
+            const novo = structuredClone(dados);
+            novo.versao += 1;
+            Object.assign(novo.paragrafos[1].trechos[1], {texto:'Hoje',valor:'Hoje',faltando:null});
+            receber(novo);
+        }""")
+        self.assertEqual([], self.js("mensagens"))
+        self.assertEqual("Hoje", self.js("buscar('cabecalho:data').textContent"))
+
+    def test_preenchimento_colado_preserva_formatacao_mas_campo_curto_nao_quebra(self):
+        self._campos_vermelhos()
+        self.page.locator('[data-chave="cabecalho:protocolo"]').click()
+        self.js("""() => { const d = new DataTransfer();
+            d.setData('text/html', '<p><b>ABC</b></p><p><i>123</i></p>');
+            ativo.dispatchEvent(new ClipboardEvent('paste', {clipboardData:d, bubbles:true, cancelable:true})); }""")
+        self.assertEqual("ABC 123", self.js("ativo.textContent"))
+        self.assertEqual(1, self.js("mensagens.at(-1).rico.length"))
+        trechos = self.js("mensagens.at(-1).rico[0].trechos")
+        self.assertTrue(trechos[0]["negrito"])
+        self.assertTrue(trechos[-1]["italico"])
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.press("Backspace")
+        self.assertEqual(3, self.js("pendencias().length"))
+        self.assertEqual("", self.js("ativo.innerHTML"))
+        self.page.keyboard.insert_text("42")
+        self.assertEqual("42", self.js("ativo.textContent"))
 
     def test_atalhos_de_formatacao_conferem_com_ajuda_e_dicas(self):
         self.page.keyboard.press("F1")
@@ -497,6 +854,40 @@ class DespachoWeb(unittest.TestCase):
         self.assertEqual(3, self.js("fluxo.textContent.split('fachada').length-1"))
         self.page.click('[data-b=fechar]')
         self.assertTrue(self.page.is_hidden("#busca"))
+
+    def test_alcas_da_busca_e_navegacao(self):
+        self.js("acoes.navegacao(); acoes.substituir()")
+        for seletor, sentido in [("#lateral", 1), ("#busca", -1)]:
+            with self.subTest(seletor=seletor):
+                painel = self.page.locator(seletor)
+                alca = painel.locator(".alcaPainel")
+                self.assertTrue(alca.evaluate("""e=>{
+                    const a=e.getBoundingClientRect(), p=e.parentElement.getBoundingClientRect();
+                    const c=e.parentElement.querySelector('#navegacao,.conteudoBusca').getBoundingClientRect();
+                    const s=getComputedStyle(e,'::after');
+                    return a.width===10 && s.width==='3px' &&
+                      ((p.right-a.right===1 && c.right<=a.left && s.justifySelf==='end' && s.marginRight==='2px') ||
+                       (a.left-p.left===1 && c.left>=a.right && s.justifySelf==='start' && s.marginLeft==='2px'));
+                }"""))
+                anterior = painel.bounding_box()["width"]
+                alca.press("ArrowRight")
+                self.assertEqual(anterior + sentido * 16, painel.bounding_box()["width"])
+                pos = alca.bounding_box()
+                self.page.mouse.move(pos["x"] + 5, pos["y"] + pos["height"]/2)
+                self.page.mouse.down()
+                self.page.mouse.move(pos["x"] + 5 + sentido * 44, pos["y"] + pos["height"]/2)
+                self.page.mouse.up()
+                self.assertEqual(anterior + sentido * 16 + 44, painel.bounding_box()["width"])
+                alca.dblclick()
+                self.assertEqual(anterior, painel.bounding_box()["width"])
+                alca.press("End")
+                self.assertGreater(painel.bounding_box()["width"], anterior)
+                alca.press("Home")
+                self.assertEqual(anterior, painel.bounding_box()["width"])
+                self.page.emulate_media(forced_colors="active")
+                self.assertTrue(alca.evaluate("(e)=>getComputedStyle(e,'::after').backgroundColor!==getComputedStyle(e.parentElement).backgroundColor"))
+                self.page.emulate_media(forced_colors="none")
+        self.assertEqual([], self.js("mensagens.filter(m=>m.tipo==='editar')"))
 
     def test_navegacao_e_conferencia_sem_cortar(self):
         self.page.set_viewport_size({"width": 320, "height": 340})
@@ -763,6 +1154,36 @@ class DespachoWeb(unittest.TestCase):
         self.assertEqual("área", self.js("getSelection().toString()"))
         self.page.keyboard.press("Control+t")
         self.assertEqual("Conferir área", self.js("getSelection().toString()"))
+
+    def test_refazer_confirma_o_novo_titulo_e_preserva_a_chave_para_continuar(self):
+        for tecla in ["Control+y", "Control+Shift+z", "botão"]:
+            with self.subTest(tecla=tecla):
+                self._campos_vermelhos()
+                self.page.locator('[data-chave="grupo:"]').click()
+                self.page.keyboard.insert_text("A")
+                self.page.keyboard.press("Control+z")
+                self.assertEqual(["editar", "desfazer"], self.js("mensagens.map(m=>m.tipo)"))
+                self.js("""() => {
+                    receber({...dados, versao:3, chaveAnterior:'grupo:', chaveRenomeada:'grupo:A'});
+                    mensagens.length=0;
+                }""")
+                self.page.keyboard.insert_text("B")
+                if tecla == "botão":
+                    self.page.click("[data-action=redo]")
+                else:
+                    self.page.keyboard.press(tecla)
+                self.assertEqual([["editar", 3], ["refazer", 3]], self.js("mensagens.map(m=>[m.tipo,m.versao])"))
+                self.assertEqual("B", self.js("mensagens[0].rico[0].trechos[0].texto"))
+                self.assertIsNone(self.js("renomear"))
+                # A edição de B invalida o histórico de Refazer. A prévia devolve a chave nova.
+                self.js("""() => {
+                    const novo=structuredClone(dados);
+                    Object.assign(novo.paragrafos[2].trechos[1],{chave:'grupo:B',valor:'B',texto:'B',faltando:null});
+                    receber({...novo,versao:4,chaveAnterior:'grupo:',chaveRenomeada:'grupo:B'});
+                }""")
+                self.page.keyboard.insert_text("C")
+                self.assertEqual("grupo:B", self.js("renomear.chave"))
+                self.assertEqual("BC", self.js("renomear.rico[0].trechos[0].texto"))
 
     def test_desfazer_e_refazer_enviam_um_comando_por_vez(self):
         self.page.click("[data-action=undo]")

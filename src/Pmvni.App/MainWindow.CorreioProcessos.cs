@@ -109,7 +109,7 @@ public sealed partial class MainWindow
         busca.TextChanged += (_, _) => lista.ItemsSource = candidatos.Where(p => p.NomePasta.Contains(busca.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
             p.Protocolo?.Contains(busca.Text.Trim(), StringComparison.OrdinalIgnoreCase) == true).ToList();
         lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItem is Processo;
-        var escolha = await filaDialogos.MostrarAsync(d);
+        var escolha = await filaDialogos.MostrarAsync(d, Glifos.Pasta);
         if (escolha == ContentDialogResult.Secondary && permiteCriar)
         {
             var criado = await CriarPastaProcessoAsync();
@@ -119,9 +119,15 @@ public sealed partial class MainWindow
         return escolha == ContentDialogResult.Primary ? lista.SelectedItem as Processo : null;
     }
 
-    async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes, string raizEscolhida)
+    static ContentDialog DialogoAnexosSalvos(int quantidade, string destino, IEnumerable<string> falhas) => new()
     {
-        var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
+        Title = quantidade == 1 ? "1 arquivo salvo" : $"{quantidade} arquivos salvos",
+        Content = string.Join(Environment.NewLine, new[] { destino }.Concat(falhas)),
+        PrimaryButtonText = "Abrir pasta", SecondaryButtonText = "Desfazer", CloseButtonText = "Fechar"
+    };
+
+    async Task<string?> EscolherSubpastaDoCorreioAsync(Processo processo, IReadOnlyList<string> subpastas)
+    {
         var opcoes = new ComboBox { Header = "Subpasta", ItemsSource = subpastas, HorizontalAlignment = HorizontalAlignment.Stretch,
             SelectedIndex = AnexosDoCorreio.Preferida(subpastas, ajustes.CorreioUltimaSubpasta) };
         var criar = new CheckBox { Content = "Criar nova subpasta", IsChecked = subpastas.Count == 0 };
@@ -150,8 +156,13 @@ public sealed partial class MainWindow
         nova.TextChanged += (_, _) => Validar();
         opcoes.SelectionChanged += (_, _) => Validar();
         Validar();
-        if (await filaDialogos.MostrarAsync(d) != ContentDialogResult.Primary) return 0;
-        var sub = Escolhida()!;
+        return await filaDialogos.MostrarAsync(d, Glifos.Anexar) == ContentDialogResult.Primary ? Escolhida() : null;
+    }
+
+    async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes, string raizEscolhida)
+    {
+        var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
+        if (await EscolherSubpastaDoCorreioAsync(processo, subpastas) is not { } sub) return 0;
         var destino = AnexosDoCorreio.CaminhoDaSubpasta(processo.Pasta, sub);
         await File.WriteAllTextAsync(Path.Combine(origem, "download"), "");
         var pronto = Path.Combine(origem, "ready.json");
@@ -175,11 +186,8 @@ public sealed partial class MainWindow
         if (fechada) return copia.Salvos.Count;
         ajustes.CorreioUltimaSubpasta = sub;
         SalvarAjustes();
-        var aviso = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme,
-            Title = copia.Salvos.Count == 1 ? "1 arquivo salvo" : $"{copia.Salvos.Count} arquivos salvos",
-            Content = string.Join(Environment.NewLine, new[] { Path.Combine(processo.NomePasta, sub) }.Concat(copia.Falhas)),
-            PrimaryButtonText = "Abrir pasta", SecondaryButtonText = "Desfazer", CloseButtonText = "Fechar" };
-        var resultado = await filaDialogos.MostrarAsync(aviso);
+        var aviso = DialogoAnexosSalvos(copia.Salvos.Count, Path.Combine(processo.NomePasta, sub), copia.Falhas);
+        var resultado = await filaDialogos.MostrarAsync(aviso, Glifos.Concluido);
         if (resultado == ContentDialogResult.Primary)
         {
             try

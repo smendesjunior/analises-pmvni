@@ -13,7 +13,10 @@ public sealed partial class MainWindow
         core.WebResourceRequested += (sender, e) =>
         {
             if (e.Request.Uri.StartsWith("chrome-extension://", StringComparison.Ordinal)) return;
-            const string html = "<!doctype html><body><footer><div contenteditable='true' role='textbox'>Rascunho</div></footer></body>";
+            const string html = """
+                <!doctype html><body><div id="app"><div><div id="pane-side"></div></div></div>
+                <footer><div contenteditable="true" role="textbox">Rascunho</div></footer></body>
+                """;
             e.Response = e.ResourceContext == CoreWebView2WebResourceContext.Document && PendenciasWhatsApp.EhWhatsApp(e.Request.Uri)
                 ? sender.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html)).AsRandomAccessStream(),
                     200, "OK", "Content-Type: text/html; charset=utf-8")
@@ -47,6 +50,31 @@ public sealed partial class MainWindow
         }
         if (!Faixa.RxVisivel || await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
             throw new InvalidOperationException("O RX incluído não se integrou à faixa no perfil novo.");
+        var chave = PaginaDeAjustes.AlternarVisualWhatsApp;
+        var inicial = ajustes.VisualWhatsApp;
+        if (!chave.IsEnabled || chave.IsOn != inicial) throw new InvalidOperationException("A chave de aparência não acompanhou o perfil.");
+        try
+        {
+            foreach (var ligado in new[] { inicial, !inicial, inicial })
+            {
+                chave.IsOn = ligado;
+                var conferir = $$"""
+                    (() => {
+                      const ativo = document.documentElement.classList.contains("pmvni-wa-fluent");
+                      const painel = document.querySelector("#app > div");
+                      const integrado = painel && !!getComputedStyle(painel).getPropertyValue("--pmvni-wa-painel");
+                      return ativo === {{(ligado ? "true" : "false")}} && integrado === (ativo && !matchMedia("(forced-colors: active)").matches)
+                        && document.querySelector("footer")?.innerText === "Rascunho";
+                    })()
+                    """;
+                for (int n = 0; await core.ExecuteScriptAsync(conferir) != "true"; n++)
+                {
+                    if (n == 50) throw new InvalidOperationException("A mudança de visual não chegou à página de teste do WhatsApp.");
+                    await Task.Delay(50);
+                }
+            }
+        }
+        finally { chave.IsOn = inicial; }
         var botoes = Faixa.ControlesRx.Children.OfType<Button>().ToArray();
         if (botoes[0].IsEnabled)
         {

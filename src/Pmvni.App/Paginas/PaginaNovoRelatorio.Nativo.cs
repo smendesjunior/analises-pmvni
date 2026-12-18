@@ -1894,17 +1894,25 @@ public sealed partial class PaginaNovoRelatorio
     internal string? TextoDoDialogo { get; private set; }
     internal void FiltrarAchados(string? classificacao) { filtroAchados = classificacao; todasEvidencias = false; AtualizarMonitor(); }
 
+    internal static ContentDialog DialogoDoMonitor(string titulo, string texto)
+    {
+        var corpo = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        return new ContentDialog
+        {
+            Title = titulo, CloseButtonText = "Fechar", DefaultButton = ContentDialogButton.Close,
+            Content = new ScrollViewer { Content = corpo, MaxHeight = 420 },
+        };
+    }
+
     async void Mostrar(string titulo, string texto)
     {
         if (dialogoAberto is not null || XamlRoot is null) return;
         TituloDoDialogo = titulo;
         TextoDoDialogo = texto;
-        var corpo = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-        dialogoAberto = new ContentDialog
-        {
-            Title = titulo, CloseButtonText = "Fechar", DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-            Content = new ScrollViewer { Content = corpo, MaxHeight = 420 }, RequestedTheme = ActualTheme,
-        };
+        dialogoAberto = DialogoDoMonitor(titulo, texto);
+        dialogoAberto.XamlRoot = XamlRoot;
+        dialogoAberto.RequestedTheme = ActualTheme;
+        VisualDialogos.Preparar(dialogoAberto, Glifos.Grafico);
         try { await dialogoAberto.ShowAsync(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         finally { dialogoAberto = null; TituloDoDialogo = TextoDoDialogo = null; }

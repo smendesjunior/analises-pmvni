@@ -132,7 +132,7 @@ function iniciarVisor(v) {
   });
   links.setViewer(viewer);
   eventBus.on("pagesinit", () => {
-    viewer.currentScaleValue = "page-width";
+    viewer.currentScale = 1;
   });
   eventBus.on("pagechanging", (e) => {
     evento("paginaMudou", { atual: e.pageNumber, total: viewer.pagesCount });
@@ -182,7 +182,6 @@ async function abrir(id, url, pagina, termo) {
     viewer.setDocument(doc);
     links.setDocument(doc, null);
     await iniciou;
-    viewer.currentScaleValue = "page-width";
     outline = await doc.getOutline() ?? [];
     if (minha !== geracao) return;
     if (pagina !== null) viewer.currentPageNumber = Math.min(Math.max(1, Math.trunc(pagina)), doc.numPages);

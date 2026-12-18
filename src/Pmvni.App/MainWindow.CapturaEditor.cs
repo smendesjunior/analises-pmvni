@@ -24,9 +24,12 @@ public sealed partial class MainWindow
         Raiz.Children.Add(pagina);
         try
         {
+            foreach (var espera in new[] { pagina.Espera, R.Espera })
+                if (espera.Background is not SolidColorBrush { Color.A: 0 } || !espera.IsHitTestVisible)
+                    throw new InvalidOperationException("A espera precisa interceptar o clique sem cobrir a folha.");
             var cartao = pagina.JanelaProgresso;
             var botao = pagina.BotaoInterromper;
-            pagina.MostrarEspera("Gerando o documento Word e o PDF do despacho e assinando…", interromper: true);
+            pagina.MostrarEspera(OperacaoEditor.Assinar);
             foreach (var nome in new[] { "claro", "escuro", "solido" })
             {
                 pagina.RequestedTheme = nome == "escuro" ? ElementTheme.Dark : ElementTheme.Light;
@@ -44,14 +47,14 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException("Confira o acrílico, os cantos e a sombra da janela de andamento.");
                 var centro = botao.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(botao.ActualWidth / 2, botao.ActualHeight / 2));
                 var alvo = VisualTreeHelper.FindElementsInHostCoordinates(centro, Raiz).FirstOrDefault();
-                if (alvo is null || !DentroDe(alvo, botao) || !botao.IsEnabled || pagina.TextoEspera.IsTextTrimmed)
+                if (alvo is null || !DentroDe(alvo, botao) || !botao.IsEnabled || pagina.TextoEspera.IsTextTrimmed || pagina.TituloEspera.IsTextTrimmed)
                     throw new InvalidOperationException("A mensagem foi cortada ou o botão de cancelamento ficou inacessível.");
                 await CapturaXaml.CapturarXamlAsync(pagina, Path.Combine(pasta, $"progresso-{nome}.png"));
             }
             if (!botao.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Cancelar geração não recebeu foco.");
-            pagina.MostrarEspera("Gravando na pasta do processo…", interromper: false);
+            pagina.MostrarEspera(OperacaoEditor.Gravar);
             if (botao.Visibility != Visibility.Collapsed) throw new InvalidOperationException("Gravação com cancelamento indevido.");
-            pagina.MostrarEspera(null, false);
+            pagina.MostrarEspera(null);
             if (pagina.Espera.Visibility != Visibility.Collapsed || pagina.Anel.IsActive)
                 throw new InvalidOperationException("A janela de andamento não saiu.");
         }

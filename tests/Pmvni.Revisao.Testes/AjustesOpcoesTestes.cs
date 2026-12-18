@@ -10,6 +10,25 @@ namespace Pmvni.Revisao.Testes;
 /// sem tocar em recentes, agentes nem análises em andamento.</summary>
 public class AjustesOpcoesTestes
 {
+    [Theory]
+    [InlineData("8.0.1.0", "largura", "100")]
+    [InlineData("8.0.1.0", "pagina", "pagina")]
+    [InlineData("8.0.2.0", "largura", "largura")]
+    [InlineData("8.1.0.0", "pagina", "pagina")]
+    public void zoom_inicial_migra_o_padrao_antigo_e_conserva_as_novas_escolhas(string versao, string zoom, string esperado)
+    {
+        using var pasta = Ambiente.PastaDeTeste("zoom-inicial");
+        File.WriteAllText(Path.Combine(pasta, Ajustes.NomeArquivo),
+            new JsonObject { ["versao_gravada"] = versao, ["zoom_inicial"] = zoom }.ToJsonString());
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.Equal(esperado, ajustes.ZoomInicial);
+        ajustes.Salvar(pasta);
+        Assert.Equal(esperado, Ajustes.Carregar(pasta).ZoomInicial);
+        ajustes.ZoomInicial = "largura";
+        ajustes.Salvar(pasta);
+        Assert.Equal("largura", Ajustes.Carregar(pasta).ZoomInicial);
+    }
+
     [Fact]
     public void perfil_antigo_conserva_os_avisos_e_deixa_sites_sob_demanda()
     {
@@ -129,7 +148,7 @@ public class AjustesOpcoesTestes
         Assert.Equal(10, a.RecentesMax);
         Assert.Equal("automatico", a.FaixaRotulos);
         Assert.Equal("indicador", a.AvisosLayout);
-        Assert.Equal("largura", a.ZoomInicial);
+        Assert.Equal("100", a.ZoomInicial);
         Assert.False(a.LembrarPaineis);
         Assert.True(a.PainelLateral);
         Assert.True(a.PainelPropriedades);

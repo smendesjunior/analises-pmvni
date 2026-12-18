@@ -180,6 +180,24 @@ public sealed partial class MainWindow
         else VistaPdf.SelectedIndex=0;
     }
 
+    async Task<string?> EditarFavoritaPdfAsync(string texto)
+    {
+        var entrada = new TextBox { Text = texto, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 260 };
+        var d = new ContentDialog { Title = "Editar pergunta", Content = entrada, PrimaryButtonText = "Salvar", CloseButtonText = "Cancelar" };
+        entrada.TextChanged += (_, _) =>
+        {
+            var nova = entrada.Text.Trim();
+            bool repetida = nova != texto && preferenciasPdf.Favoritos.Contains(nova);
+            entrada.Description = repetida ? "Esta pergunta já está nos favoritos." : null;
+            d.IsPrimaryButtonEnabled = nova.Length > 0 && !repetida;
+        };
+        return await filaDialogos.MostrarAsync(d, Glifos.Editar) == ContentDialogResult.Primary ? entrada.Text.Trim() : null;
+    }
+
+    Task MostrarFontePdfAsync(FontePrancha fonte) =>
+        MostrarDialogoAsync("Fonte " + fonte.Numero, new ScrollViewer { MaxHeight = 420,
+            Content = TextoDaPrancha(fonte.Titulo + " · pág. " + fonte.Pagina + "\n\n" + fonte.Trecho) }, Glifos.Livro);
+
     void ExibirConversaPdf()
     {
         calculoAguardandoSelecaoPdf=null;
@@ -205,18 +223,9 @@ public sealed partial class MainWindow
                 BotaoDaPrancha(linha,"Perguntar",()=>IniciarPerguntaPdf(texto));
                 BotaoDaPranchaAsync(linha,"Editar",async ()=>
                 {
-                    var entrada=new TextBox { Text=texto, TextWrapping=TextWrapping.Wrap, AcceptsReturn=true, MaxHeight=260 };
-                    var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Editar pergunta",Content=entrada,PrimaryButtonText="Salvar",CloseButtonText="Cancelar" };
-                    entrada.TextChanged+=(_,_)=>
-                    {
-                        var nova=entrada.Text.Trim();
-                        bool repetida=nova!=texto && preferenciasPdf.Favoritos.Contains(nova);
-                        entrada.Description=repetida?"Esta pergunta já está nos favoritos.":null;
-                        d.IsPrimaryButtonEnabled=nova.Length>0 && !repetida;
-                    };
-                    if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary || string.IsNullOrWhiteSpace(entrada.Text))return;
+                    if (await EditarFavoritaPdfAsync(texto) is not { Length: > 0 } nova) return;
                     int i=preferenciasPdf.Favoritos.IndexOf(texto);
-                    if(i>=0)preferenciasPdf.Favoritos[i]=entrada.Text.Trim();
+                    if(i>=0)preferenciasPdf.Favoritos[i]=nova;
                     SalvarPdf();ExibirConversaPdf();
                 });
                 BotaoDaPrancha(linha,"Subir",()=>
@@ -265,7 +274,7 @@ public sealed partial class MainWindow
                     {
                         if(fonte.Id.StartsWith("kit/",StringComparison.Ordinal))
                         {
-                            await MostrarDialogoAsync("Fonte "+fonte.Numero,new ScrollViewer {MaxHeight=420,Content=TextoDaPrancha(fonte.Titulo+" · pág. "+fonte.Pagina+"\n\n"+fonte.Trecho)});
+                            await MostrarFontePdfAsync(fonte);
                             return;
                         }
                         await MudarModuloAsync(Modulo.Legislacao);

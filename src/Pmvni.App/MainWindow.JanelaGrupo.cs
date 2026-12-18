@@ -442,10 +442,9 @@ public sealed partial class MainWindow
     void EstreitarJanelaGrupo(double largura)
     {
         var estreita = largura < LarguraEstreitaJanelaGrupo;
-        var margem = estreita ? 14 : 24;
-        var recuo = estreita ? 10 : 16;
+        const int margem = 16, recuo = 16;
         R.JanelaGrupoCabecalho.Padding = new Thickness(margem, recuo, recuo, 4);
-        R.PropConteudo.Padding = new Thickness(margem, 4, margem, 14);
+        R.PropConteudo.Padding = new Thickness(margem, 4, margem, margem);
         R.JanelaGrupoRodape.Padding = new Thickness(margem, 10, margem, recuo);
         R.PropTitulo.FontSize = estreita ? 18 : 22;
         Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
@@ -463,13 +462,16 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
-    void PosicionarJanelaGrupo()
+    void PosicionarJanelaGrupo(double? direitaFixa = null)
     {
         var area = R.AreaCentral;
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
-        const double margem = 16;
+        const double margem = DisposicaoVisor.Margem;
         R.JanelaGrupo.MaxHeight = Math.Min(area.ActualHeight, Math.Max(240, area.ActualHeight - 2 * margem));
-        var largura = Math.Max(Math.Min(LarguraMinimaJanelaGrupo, area.ActualWidth), Math.Min(600, area.ActualWidth - 2 * margem));
+        var largura = Math.Max(Math.Min(LarguraMinimaJanelaGrupo, area.ActualWidth), Math.Min(R.AlcaGrupo.Preferida, area.ActualWidth - 2 * margem));
+        // Ao cancelar, a largura preferida pode exceder a área disponível. Volte pelo tamanho visível.
+        if (direitaFixa is { } direita && posicaoJanelaGrupo is { } pos)
+            posicaoJanelaGrupo = new Point(Math.Max(0, direita - largura), pos.Y);
         if (R.JanelaGrupo.Width != largura) R.JanelaGrupo.Width = largura;
         EstreitarJanelaGrupo(largura);
         var padrao = new Point(area.ActualWidth - largura - margem, margem);
@@ -533,6 +535,9 @@ public sealed partial class MainWindow
     /// <summary>Arrastar pelo cabeçalho move a janela (os botões do cabeçalho continuam clicáveis).</summary>
     void LigarArrasteDaJanelaGrupo()
     {
+        double? DireitaDoGrupo() => posicaoJanelaGrupo is null ? null : Canvas.GetLeft(R.JanelaGrupo) + R.JanelaGrupo.Width;
+        R.AlcaGrupo.LimiteDeAjuste = DireitaDoGrupo;
+        R.AlcaGrupo.Ligar(R.JanelaGrupo, 600, () => PosicionarJanelaGrupo(R.AlcaGrupo.LimiteAoPressionar ?? DireitaDoGrupo()));
         ArrasteDeJanela.Ligar(R.JanelaGrupoCabecalho, R.JanelaGrupo, R.AreaCentral, p =>
         {
             posicaoJanelaGrupo = p;
