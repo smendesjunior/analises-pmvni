@@ -642,7 +642,14 @@ async function iniciar(){
  const host=window.parent!==window && window.parent.visorTerreno;
  const carga=new AbortController();
  const info=document.getElementById('info');
- window.liberarCena=()=>carga.abort();
+ // A janela pode fechar enquanto o arquivo de lugares, a textura ou os controles ainda estão em preparo.
+ let liberarRecursos;
+ window.liberarCena=()=>{
+  if(carga.signal.aborted)return;
+  carga.abort();
+  liberarRecursos?.();
+ };
+ window.addEventListener('pagehide',e=>{if(!e.persisted)window.liberarCena()});
  const ler=async nome=>{
   const r=await fetch(nome,{signal:carga.signal});
   if(!r.ok)throw new Error('Não foi possível carregar '+nome);
@@ -663,6 +670,7 @@ async function iniciar(){
  const perfilViario=perfilPmu(host?.levantamentos?.(data.ox,data.oy)||[]);
  if(host)document.body.classList.add('ficha-no-painel');
  const inventario=host?.lugares?.()?.dados??(globalThis.EspacosVNI?await ler('lugares.json').catch(()=>null):null);
+ carga.signal.throwIfAborted();
  const projetos=inventario?.origem[0]===data.ox&&inventario.origem[1]===data.oy?inventario.espacos.corredores:null;
  const eixoDomingos=projetos?.domingos?.pista;
  if(eixoDomingos)rede.vias=rede.vias.map(r=>{
@@ -687,9 +695,11 @@ async function iniciar(){
   return Math.max(nativo,Math.min(2,Math.sqrt(4000000/Math.max(1,w*h))));
  }
  document.body.prepend(renderer.domElement);
- window.liberarCena=()=>{carga.abort();renderer.dispose();renderer.forceContextLoss()};
+ function liberarRenderizador(){try{renderer.dispose()}finally{renderer.forceContextLoss()}}
+ liberarRecursos=liberarRenderizador;
  await etapa('Preparando o relevo e o sistema viário…');
  const cam=new THREE.PerspectiveCamera(42,1,1,100000), orbit=new THREE.OrbitControls(cam,renderer.domElement);
+ liberarRecursos=()=>{try{orbit.dispose()}finally{liberarRenderizador()}};
  renderer.domElement.tabIndex=0;
  renderer.domElement.setAttribute('aria-label','Mapa 3D. Use as setas para mover e mais ou menos para ajustar o zoom.');
  orbit.listenToKeyEvents(renderer.domElement);
@@ -2220,7 +2230,7 @@ async function iniciar(){
   },Math.min(1,innerHeight/(scale*12)),alvosLugares,camadas.rotulos);
  }
  let pendingFrame=0;
- function render(){if(!pendingFrame)pendingFrame=requestAnimationFrame(draw)}
+ function render(){if(!carga.signal.aborted&&!pendingFrame)pendingFrame=requestAnimationFrame(draw)}
  function draw(){
  pendingFrame=0;updateForest();updateVegetation();updateTiles();
  for(const obj of espacos)if(obj.userData.detalhePraca)obj.visible=camadas.logradouros&&cam.position.distanceToSquared(orbit.target)<1400*1400;
@@ -2303,11 +2313,12 @@ async function iniciar(){
  function perderContexto(){liberarGPU(false)}
  renderer.domElement.addEventListener('webglcontextlost',perderContexto);
  renderer.domElement.addEventListener('webglcontextrestored',render);
- window.liberarCena=()=>{
+ liberarRecursos=()=>{
   observador.disconnect();window.removeEventListener('resize',resize);
   renderer.domElement.removeEventListener('webglcontextlost',perderContexto);
   renderer.domElement.removeEventListener('webglcontextrestored',render);
-  cancelAnimationFrame(pendingFrame);orbit.dispose();liberarGPU(true);renderer.dispose();renderer.forceContextLoss();
+  cancelAnimationFrame(pendingFrame);orbit.removeEventListener('change',cameraAlterada);
+  try{orbit.dispose();liberarGPU(true)}finally{liberarRenderizador()}
  };
  function cameraAlterada(){
   // A panorâmica acompanha o relevo. Manter a cota do primeiro lote em uma
@@ -2630,6 +2641,7 @@ function construirEstadio(vertices,cores,elevation){
  }
 }
 iniciar().catch(e=>{
+ try{window.liberarCena?.()}catch(erro){console.warn('Falha ao liberar a vista 3D.',erro)}
  if(e.name==='AbortError')return;
  document.getElementById('info').textContent='Falha ao abrir a vista 3D. Volte ao mapa 2D e tente novamente. '+e.message;
  console.error(e);
