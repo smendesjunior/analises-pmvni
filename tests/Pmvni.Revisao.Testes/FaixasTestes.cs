@@ -311,7 +311,9 @@ public class FaixasTestes
         var despachos = Faixas.Para(Modulo.Despachos);
         var inicioD = despachos.Abas.Single(a => a.Nome == "Página Inicial");
         // 2026-12-06: "Adicionar exigência" abre a janela flutuante da exigência nova (os campos saíram da barra lateral).
-        Assert.Equal(new[] { ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir }, inicioD.Comandos.Select(c => c.Id));
+        Assert.Equal(new[] { ComandosApp.DespachosRascunhos, ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir }, inicioD.Comandos.Select(c => c.Id));
+        Assert.Equal("Rascunhos", inicioD.Comandos[0].Rotulo);
+        Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosRascunhos));
         Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosAdicionarExigencia));
         foreach (var id in new[]
         {

@@ -51,6 +51,12 @@ class DespachoWeb(unittest.TestCase):
           abrir();
         }""")
 
+    def test_rascunhos_pede_a_lista_sem_descartar_a_edicao(self):
+        self.page.locator('[data-tab="despacho"]').click()
+        self.page.get_by_role("button", name="Rascunhos", exact=True).click()
+        self.assertEqual(["rascunhos"], self.js("mensagens.map(m=>m.tipo)"))
+        self.assertEqual(1, self.js("mensagens[0].versao"))
+
     def tearDown(self):
         self.page.close()
         self.assertEqual([], self.erros)

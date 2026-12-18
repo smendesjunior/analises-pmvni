@@ -127,7 +127,7 @@ const regras = [
     [emissorAprovacao, 'despacho', {Revisao:/Prancha|MarcasAprovacao|AssinaturaDigital/}],
     [/PreenchimentoDocx|TextoRicoDocx|EmissaoDespacho|FormularioDespacho/, 'despacho',
         {Revisao:/CabecalhoRodape|LinhaDeAssinatura|CertificacaoDeOrigem|ReservaLibreOffice|AssinaturaDigital|ConversorWord/}],
-    [/Despacho|TextoRico|Grupo.*Edicao|EdicaoNaPrevia/i, 'despacho edicao',
+    [/Despacho|RascunhosGuardados|TextoRico|Grupo.*Edicao|EdicaoNaPrevia/i, 'despacho edicao',
         {Revisao:/Despacho|GruposEdicao|GruposNaJanela|TextoRico|EdicaoNaPrevia|TextosFixos|IaAjusteTexto|PreenchimentoDocx|IntegridadeFormulario/, Web:/LayoutDespacho|EdicaoTela/}, /despacho|rico/i],
     [/Figura|RecortePrancha|PainelPrancha|QualidadeRecorte/, 'edicao',
         {Composicao:/Figura|RelatorioRenderer/, Revisao:/Figura|QualidadeRecorte|ReferenciasCruzadas|Prancha|ComandosTestes/, Web:/FigurasSessao|Recomposicao/}, /figura|recorte/],

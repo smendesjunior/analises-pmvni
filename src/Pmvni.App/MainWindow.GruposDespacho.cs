@@ -111,10 +111,14 @@ public sealed partial class MainWindow
             "Descartar", "Continuar editando", destrutiva: true))
             return;
         if (!ReferenceEquals(novo, s) || s.Passo != PassoNovoDespacho.Conteudo || s.Preparando || s.Gravando) return;
+        if (s.Salvamento?.Apagar(RaizRascunhos) == false)
+        {
+            N.MostrarAviso(InfoBarSeverity.Warning, "Rascunho mantido", "O arquivo mudou ou está inacessível. Confira a lista em Rascunhos.");
+            return;
+        }
         CancelarResumo();
         s.EsquecerEdicoes();
         N.MostrarRecuperacao(null);
-        if (s.Processo is { } processo) RascunhosGuardados.Apagar(RaizRascunhos, processo.Pasta, s.Tipo);
         s.Montar();
         PreencherConteudo(s);
         MostrarPassoAtual(s);

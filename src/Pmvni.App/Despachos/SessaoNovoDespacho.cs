@@ -96,6 +96,7 @@ internal sealed class SessaoNovoDespacho
     {
         if (Rascunho is not null) rascunhoAnterior = Rascunho;
         Tipo = m.Modelo.Tipo;
+        Salvamento = null;
         Modelo = m.Modelo;
         Info = m.Info;
         Textos = m.Textos;
@@ -119,6 +120,7 @@ internal sealed class SessaoNovoDespacho
     {
         if (Processo != p) RelatoriosEscolhidos.Clear();
         rascunhoAnterior = null; // outro processo: o texto do anterior não serve
+        Salvamento = null;
         Processo = p;
         Relatorios = relatorios;
         Etapas = etapas;
@@ -152,6 +154,7 @@ internal sealed class SessaoNovoDespacho
 
     /// <summary>O último <see cref="Montar"/> trouxe as edições guardadas em disco (null = não).</summary>
     public RascunhoGuardado? Recuperado { get; private set; }
+    internal SalvamentoRascunho? Salvamento { get; private set; }
 
     bool ignorarGuardado;
 
@@ -191,8 +194,13 @@ internal sealed class SessaoNovoDespacho
         ignorarGuardado = false;
         if (anterior is { } antes)
         {
-            TrouxeEdicoes = FluxoNovoDespacho.TemEdicoes(antes);
+            TrouxeEdicoes = Recuperado is not null || FluxoNovoDespacho.TemEdicoes(antes);
             if (antes.Tipo == novo.Tipo) TrazerDoAnterior(antes, novo);
+        }
+        if (Processo is { } p)
+        {
+            Salvamento ??= new(p.Pasta, Tipo, Recuperado);
+            if (Recuperado is not null) Salvamento.Reconhecer(novo, CaminhoPacote);
         }
         if (deOutroTipo is { } origem) FluxoNovoDespacho.TransferirIdentificacao(origem, novo);
         rascunhoAnterior = null;
@@ -206,7 +214,9 @@ internal sealed class SessaoNovoDespacho
     /// elas passavam); agora Montar e DefinirEtapa usam a mesma regra.</summary>
     void TrazerDoAnterior(RascunhoDespacho antes, RascunhoDespacho novo)
     {
-        if (Pacote is not null) novo.CopiarExigenciasManuais(antes);
+        // Ao retomar sem relatório, manter os identificadores das exigências também preserva a formatação de cada campo.
+        if (Pacote is not null || antes.Pendencias.All(p => p.ItemId.StartsWith("manual-", StringComparison.Ordinal)))
+            novo.CopiarExigenciasManuais(antes);
         else
         {
             // Sem relatório, todas as exigências passam a ser manuais, na ordem do rascunho.

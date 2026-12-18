@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.0.1
+
+- **Despachos.** O botão **Rascunhos** mostra as edições salvas neste computador, das mais recentes às mais antigas. É possível retomar a edição ou descartar um rascunho por vez, com confirmação. A lista também inclui os despachos sem processo.
+- **Salvamento automático.** O Editor avisa se não conseguir salvar e protege uma versão mais nova gravada em outra janela. Abrir e fechar sem editar preserva a data da última alteração.
+
 ## 8.0.0
 
 O Editor 8.0 dá mais controle sobre alterações simultâneas e melhora a revisão de relatórios, pranchas e processos.

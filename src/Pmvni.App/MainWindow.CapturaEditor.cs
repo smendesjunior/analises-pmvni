@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Revisao;
@@ -94,6 +95,9 @@ public sealed partial class MainWindow
         var guardado = RascunhosGuardados.Ler(RaizRascunhos, pastaProcesso, s.Tipo);
         if (!ReferenceEquals(s.Rascunho, r) || !r.Salvar().Igual(estadoRevisado) || guardado?.Estado.Igual(estadoRevisado) != true)
             throw new InvalidOperationException("A tentativa sem relatório perdeu o texto revisado ou o rascunho guardado.");
+        await ConferirListaRascunhosAsync(pasta, pastaProcesso, guardado);
+        s = novo ?? throw new InvalidOperationException("A retomada não abriu a edição.");
+        r = s.Rascunho ?? throw new InvalidOperationException("Não há texto na edição retomada.");
         await GerarEConferirAsync();
         if (r.Pendencias.Single().Texto != "Conferir a medida fictícia." || s.Preparacao is not { Erros.Count: 0, Pdf: { } pdf } prep)
             throw new InvalidOperationException("A edição não chegou ao preparo. " + s.Preparacao?.MensagemSemPdf);
@@ -105,6 +109,91 @@ public sealed partial class MainWindow
         if (s.Rascunho?.Pendencias.SingleOrDefault()?.Texto != "Conferir a medida fictícia.")
             throw new InvalidOperationException("A troca de tipo perdeu o rascunho de correção.");
         await File.WriteAllTextAsync(Path.Combine(pasta, "janela-despacho.ok"), "Voltar, validar ajuste da IA, gerar Word e PDF e recuperar o rascunho por tipo conferidos.");
+    }
+
+    // Só usa o processo sintético desta captura. Nunca aciona um botão por posição na lista.
+    async Task ConferirListaRascunhosAsync(string pasta, string processo, RascunhoGuardado original)
+    {
+        async Task<ContentDialog> Esperar(string titulo, ContentDialog? anterior = null)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                await Task.Delay(80);
+                var dlg = VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>()
+                    .FirstOrDefault(d => d != anterior && d.IsLoaded && Equals(d.Title, titulo));
+                if (dlg is not null && NosDe(dlg).OfType<Button>().Any(b => b.IsLoaded && b.ActualWidth > 0))
+                {
+                    await Task.Delay(300);
+                    return dlg;
+                }
+            }
+            throw new InvalidOperationException("O diálogo não abriu. " + titulo + " " + N.AvisoMensagem.Message);
+        }
+        void Acionar(ContentDialog d, TipoDespacho tipo, string acao)
+        {
+            var botao = NosDe(d).OfType<Button>().Single(b => b.Tag is LinhaRascunho l && l.Ficha.PastaProcesso == processo
+                && l.Ficha.Tipo == tipo && Equals(b.Content, acao));
+            if (botao.ActualWidth < 30 || !botao.IsEnabled) throw new InvalidOperationException("Ação inacessível. " + acao);
+            new ButtonAutomationPeer(botao).Invoke();
+        }
+        static void Responder(ContentDialog d, bool sim)
+        {
+            if (d.DefaultButton != ContentDialogButton.Close) throw new InvalidOperationException("O descarte não pode ser a opção padrão.");
+            new ButtonAutomationPeer(NosDe(d).OfType<Button>().Single(b => b.Name == (sim ? "PrimaryButton" : "CloseButton"))).Invoke();
+        }
+        void ConferirOriginal()
+        {
+            if (RascunhosGuardados.Ler(RaizRascunhos, processo, TipoDespacho.Correcao)?.Ficha != original.Ficha)
+                throw new InvalidOperationException("O rascunho de correção mudou durante a consulta.");
+        }
+        const TipoDespacho aprovacao = TipoDespacho.Aprovacao;
+        await TrocarTipoNaVezAsync(aprovacao);
+        Editar(r => r.DefinirArea("100,00"));
+        if (novo?.Tipo != aprovacao) throw new InvalidOperationException("Tipo da edição incorreto.");
+        var arquivo = RascunhosGuardados.Caminho(RaizRascunhos, processo, aprovacao);
+        using (File.Open(arquivo, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Editar(r => r.DefinirArea("125,00"));
+            if (!N.AvisoRascunho.IsOpen || await ResolverJanelaDoDespachoAsync(novo))
+                throw new InvalidOperationException("A gravação bloqueada não protegeu a edição.");
+        }
+        if (!await ResolverJanelaDoDespachoAsync(novo) || N.AvisoRascunho.IsOpen)
+            throw new InvalidOperationException("O Editor não tentou salvar após liberar o arquivo.");
+        var outro = RascunhosGuardados.Ler(RaizRascunhos, processo, aprovacao) ?? throw new InvalidOperationException("A área não foi salva.");
+        if (!outro.Estado.Igual(novo.Rascunho!.Salvar())) throw new InvalidOperationException("A segunda edição da área não foi salva.");
+        await FocarNaFolhaParaCapturaAsync("cabecalho:protocolo");
+        await N.DocumentoEditavel.ExecuteScriptAsync("document.querySelector('[data-tab=despacho]').click(); document.querySelector('[data-action=rascunhos]').click()");
+        var lista = await Esperar("Rascunhos");
+        await CapturaXaml.CapturarXamlAsync(lista, Path.Combine(pasta, "rascunhos.png"));
+        Acionar(lista, aprovacao, "Descartar");
+        var pergunta = await Esperar("Descartar este rascunho?");
+        Responder(pergunta, false);
+        lista = await Esperar("Rascunhos", lista);
+        if (RascunhosGuardados.Ler(RaizRascunhos, processo, aprovacao)?.Ficha != outro.Ficha || novo?.Tipo != aprovacao)
+            throw new InvalidOperationException("Cancelar alterou o rascunho.");
+        Acionar(lista, aprovacao, "Descartar");
+        Responder(await Esperar("Descartar este rascunho?", pergunta), true);
+        lista = await Esperar("Rascunhos", lista);
+        if (novo is not null || RascunhosGuardados.Ler(RaizRascunhos, processo, aprovacao) is not null)
+            throw new InvalidOperationException("O descarte não encerrou a aprovação aberta.");
+        ConferirOriginal();
+        lista.Hide();
+        await NaFilaAsync(() => Task.CompletedTask);
+        await Task.Delay(500);
+        Raiz.UpdateLayout();
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "barra-rascunhos.png"));
+        var botao = NosDe(Faixa).OfType<AppBarButton>().SingleOrDefault(b => Equals(b.Tag, ComandosApp.DespachosRascunhos));
+        if (botao is not { IsEnabled: true, Label: "Rascunhos", ActualHeight: > 20, ActualWidth: > 24 } || Faixa.Visibility != Visibility.Visible)
+            throw new InvalidOperationException($"Botão de rascunhos indisponível. Faixa {Faixa.ActualHeight}, {Faixa.Visibility}. Botão {botao?.Label} {botao?.ActualWidth} x {botao?.ActualHeight}.");
+        new ButtonAutomationPeer(botao).Invoke();
+        lista = await Esperar("Rascunhos", lista);
+        Acionar(lista, TipoDespacho.Correcao, "Retomar");
+        for (var i = 0; i < 300 && novo?.Recuperado is null; i++) await Task.Delay(100);
+        await NaFilaAsync(() => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(30));
+        if (novo?.Processo?.Pasta != processo || novo.Recuperado?.Ficha != original.Ficha || novo.Rascunho?.Salvar().Igual(original.Estado) != true)
+            throw new InvalidOperationException("A retomada perdeu a origem, o texto ou a formatação.");
+        ConferirOriginal();
+        await File.WriteAllTextAsync(Path.Combine(pasta, "rascunhos.ok"), "Gravação automática, falha e nova tentativa, duas barras, cancelamento, descarte individual e retomada com formatação conferidos.");
     }
 
     async Task FocarNaFolhaParaCapturaAsync(string chave)

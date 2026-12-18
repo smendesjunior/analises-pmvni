@@ -1,0 +1,38 @@
+<UserControl x:Class="Pmvni.App.ListaRascunhos"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <TextBlock Text="Salvos automaticamente neste computador, do mais recente ao mais antigo."
+               TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+    <TextBox x:Name="Busca" Grid.Row="1" Margin="0,12,0,0" Visibility="Collapsed" TextChanged="Filtrar"
+             PlaceholderText="Pesquisar por processo, requerente ou tipo" AutomationProperties.Name="Pesquisar rascunhos"/>
+    <InfoBar x:Name="Aviso" Grid.Row="2" IsClosable="False" Severity="Warning" IsOpen="False"/>
+    <TextBlock x:Name="Vazio" Grid.Row="3" Margin="0,16" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    <ListView x:Name="Lista" Grid.Row="3" MaxHeight="380" Margin="0,8,0,0" SelectionMode="None" AutomationProperties.Name="Rascunhos de despacho">
+      <ListView.ItemContainerStyle>
+        <Style TargetType="ListViewItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+          <Setter Property="Padding" Value="2,0,12,0"/>
+        </Style>
+      </ListView.ItemContainerStyle>
+      <ListView.ItemTemplate>
+        <DataTemplate x:DataType="local:LinhaRascunho">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="0,10"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <StackPanel Spacing="2" ToolTipService.ToolTip="{x:Bind Detalhe}">
+              <TextBlock Text="{x:Bind Titulo}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Text="{x:Bind Nome}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="{x:Bind Data}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
+                         MaxLines="2" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Button Grid.Column="1" MinWidth="88" Content="{x:Bind Acao}" Click="Retomar" Tag="{x:Bind}" VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind NomeRetomar}" local:Dicas.Descricao="Volta à edição deste despacho."/>
+            <Button Grid.Column="2" Content="Descartar" Click="Descartar" Tag="{x:Bind}" VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind NomeDescartar}" local:Dicas.Descricao="Pede confirmação para apagar apenas este rascunho."/>
+          </Grid>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+  </Grid>
+</UserControl>

@@ -1257,6 +1257,7 @@ SOFTWARE.
         <div class="corpo">
           <button class="grande" data-action="pendencia" data-i="pendente" title="Ir para o próximo campo a preencher (F8)">Próximo<br />a preencher</button>
           <button class="grande" data-action="exigencia" data-i="exigencia" title="Nova exigência depois da atual">Nova<br />exigência</button>
+          <button class="grande" data-action="rascunhos" data-i="pagina" aria-label="Rascunhos" aria-haspopup="dialog" title="Abrir ou descartar um rascunho de despacho">Rascunhos</button>
           <button class="grande" data-action="descartar" data-i="restaurar" title="Descartar o rascunho: apaga tudo o que foi editado e volta ao que vem do relatório ou do modelo">Descartar<br />rascunho</button>
         </div>
         <div class="legenda">Preenchimento</div>
@@ -3113,6 +3114,7 @@ SOFTWARE.
         if (!n.hidden) montarNavegacao();
       },
       recolher: () => $('#faixa').classList.toggle('recolhida'),
+      rascunhos: () => enviar('rascunhos'),
       descartar: () => enviar('descartarRascunho'),
     };
     let ortografia = true;

@@ -117,6 +117,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
         SeloConferencia.Visibility = Visibility.Visible;
         TextoTituloConferencia.Text = "Conferência";
         AvisoBloqueio.IsOpen = false;
+        AvisoRascunho.IsOpen = false;
         AvisoMensagem.IsOpen = false;
         AvisoMensagem.ActionButton = null;
         LimparConferencia();

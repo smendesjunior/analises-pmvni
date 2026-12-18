@@ -149,6 +149,7 @@ public static class Faixas
     [
         new(NomePaginaInicial,
         [
+            new(ComandosApp.DespachosRascunhos, "Rascunhos", Glifos.Recentes),
             // 2026-12-06: a exigência nova se escreve na janela flutuante, com o editor completo (saiu da barra lateral).
             new(ComandosApp.DespachosAdicionarExigencia, "Adicionar exigência", Glifos.NovoItem),
             new(ComandosApp.DespachosAbrir, "Abrir", Glifos.Abrir),

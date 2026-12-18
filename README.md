@@ -14,6 +14,12 @@ O Editor é distribuído em um único executável. A cópia instalada por `tools
 
 Para instalar sem abrir o Editor nem alterar o acervo, use `tools\instalar.cmd -SemAbrir`. Se o Editor estiver aberto, o instalador interrompe a operação e preserva a sessão.
 
+## Rascunhos de despacho
+
+Em **Despachos**, clique em **Rascunhos** ao lado de **Novo despacho**. Durante a edição, o botão fica na aba **Despacho** da folha. Use **Retomar** para continuar ou **Descartar** para remover apenas a cópia local selecionada. O Editor pede confirmação antes de apagar.
+
+As edições são salvas neste computador, com um rascunho por processo e tipo. Em **Sem processo**, há um rascunho por tipo. A lista mantém a escolha do relatório base, inclusive quando a edição começou sem relatório. A emissão concluída retira o rascunho correspondente. Se o Editor avisar que não conseguiu salvar, mantenha a edição aberta e confira o acesso à pasta de dados.
+
 ## Módulos (trilho à esquerda)
 
 | Módulo | Para quê |

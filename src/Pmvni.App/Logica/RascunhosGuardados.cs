@@ -7,8 +7,56 @@ using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
-/// <summary>Um rascunho de despacho guardado: o estado das edições e quando foi gravado.</summary>
-public sealed record RascunhoGuardado(RascunhoDespacho.Estado Estado, DateTimeOffset GravadoEm, string? Relatorio);
+/// <summary>Dados para a lista local. A confirmação só vale para os mesmos bytes que o usuário viu na lista.</summary>
+public sealed record FichaRascunho(string PastaProcesso, TipoDespacho Tipo, DateTimeOffset GravadoEm, string? Relatorio,
+    string Protocolo, string Requerente, string Sha256);
+
+public sealed record RascunhoGuardado(RascunhoDespacho.Estado Estado, FichaRascunho Ficha)
+{
+    public DateTimeOffset GravadoEm => Ficha.GravadoEm;
+    public string? Relatorio => Ficha.Relatorio;
+}
+
+/// <summary>Uma sessão só altera a própria revisão. Redesenhar a folha e fechar sem editar preservam a data original.</summary>
+internal sealed class SalvamentoRascunho(string pasta, TipoDespacho tipo, RascunhoGuardado? recuperado)
+{
+    string? relatorio;
+    RascunhoDespacho.Estado? anterior;
+    public string? Sha256 { get; private set; } = recuperado?.Ficha.Sha256;
+
+    // A remontagem pode deixar de fora itens removidos do relatório. Só uma edição deve substituir o arquivo.
+    public void Reconhecer(RascunhoDespacho r, string? pacote)
+    {
+        anterior = r.Salvar();
+        relatorio = pacote;
+    }
+
+    public bool Salvar(string raiz, RascunhoDespacho r, string? pacote, DateTimeOffset agora)
+    {
+        var estado = r.Salvar();
+        if (anterior is not null && estado.Igual(anterior) && string.Equals(pacote, relatorio, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!r.TemAlteracoes)
+        {
+            if (!Apagar(raiz)) return false;
+        }
+        else
+        {
+            if (!RascunhosGuardados.Atualizar(raiz, pasta, tipo, estado, pacote, agora, Sha256, out var sha)) return false;
+            Sha256 = sha;
+        }
+        anterior = estado;
+        relatorio = pacote;
+        return true;
+    }
+
+    public bool Apagar(string raiz)
+    {
+        if (Sha256 is not null && !RascunhosGuardados.Remover(raiz, pasta, tipo, Sha256)) return false;
+        Sha256 = null;
+        anterior = null;
+        return true;
+    }
+}
 
 /// <summary>O despacho em edição gravado sozinho a cada revisão (2026-12-07, pedido do usuário: "gravar cada revisão do despacho
 /// automaticamente, para que possamos sair da tela e voltar com as edições sempre gravadas"). Um arquivo por processo e tipo de despacho em
@@ -30,46 +78,115 @@ public static class RascunhosGuardados
         return Path.Combine(raiz, tipo.ToString().ToLowerInvariant() + "-" + hash + ".json");
     }
 
-    /// <summary>Grava (sem deixar arquivo pela metade: escreve ao lado e troca). Falha de disco não interrompe a edição: devolve false.</summary>
+    static bool Falha(Exception e) => e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException
+        or FormatException or ArgumentException or NotSupportedException or OverflowException;
+
+    // A trava só existe durante a conferência e substituição de uma revisão, inclusive entre instâncias do Editor.
+    static FileStream Travar(string arquivo) => new(arquivo + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite,
+        FileShare.None, 1, FileOptions.DeleteOnClose);
+
+    static bool Confere(string arquivo, string? esperado)
+    {
+        if (!File.Exists(arquivo)) return esperado is null;
+        if (esperado is null || new FileInfo(arquivo).LinkTarget is not null) return false;
+        using var leitura = File.OpenRead(arquivo);
+        return Convert.ToHexString(SHA256.HashData(leitura)) == esperado;
+    }
+
     public static bool Gravar(string raiz, string pastaProcesso, TipoDespacho tipo, RascunhoDespacho r, string? relatorio, DateTimeOffset agora)
     {
         ArgumentNullException.ThrowIfNull(r);
+        return Atualizar(raiz, pastaProcesso, tipo, r.Salvar(), relatorio, agora,
+            Ler(raiz, pastaProcesso, tipo)?.Ficha.Sha256, out _);
+    }
+
+    internal static bool Atualizar(string raiz, string pastaProcesso, TipoDespacho tipo, RascunhoDespacho.Estado estado,
+        string? relatorio, DateTimeOffset agora, string? esperado, out string? sha)
+    {
+        sha = null;
         var arquivo = Caminho(raiz, pastaProcesso, tipo);
-        var o = new JsonObject
-        {
-            ["versao"] = Versao, ["processo"] = pastaProcesso, ["tipo"] = tipo.ToString(), ["relatorio"] = relatorio,
-            ["gravado_em"] = agora.ToString("o", CultureInfo.InvariantCulture), ["estado"] = r.Salvar().ParaJson(),
-        };
+        var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            var o = new JsonObject
+            {
+                ["versao"] = Versao, ["processo"] = pastaProcesso, ["tipo"] = tipo.ToString(), ["relatorio"] = relatorio,
+                ["gravado_em"] = agora.ToString("o", CultureInfo.InvariantCulture), ["estado"] = estado.ParaJson(),
+            };
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(o);
             Directory.CreateDirectory(raiz);
-            var tmp = arquivo + ".tmp";
-            File.WriteAllText(tmp, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
-            File.Move(tmp, arquivo, overwrite: true);
+            using var trava = Travar(arquivo);
+            if (!Confere(arquivo, esperado)) return false;
+            using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) saida.Write(bytes);
+            File.Move(tmp, arquivo, overwrite: esperado is not null);
+            sha = Convert.ToHexString(SHA256.HashData(bytes));
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception e) when (Falha(e))
+        {
+            try { File.Delete(tmp); } catch (Exception erro) when (Falha(erro)) { }
+            return false;
+        }
     }
 
     /// <summary>O rascunho guardado; null se não há, é de outra versão ou não abre.</summary>
-    public static RascunhoGuardado? Ler(string raiz, string pastaProcesso, TipoDespacho tipo)
+    public static RascunhoGuardado? Ler(string raiz, string pastaProcesso, TipoDespacho tipo) =>
+        LerArquivo(raiz, Caminho(raiz, pastaProcesso, tipo));
+
+    static RascunhoGuardado? LerArquivo(string raiz, string arquivo)
     {
-        var arquivo = Caminho(raiz, pastaProcesso, tipo);
         try
         {
-            if (!File.Exists(arquivo)) return null;
-            if (JsonNode.Parse(File.ReadAllText(arquivo)) is not JsonObject o || o["versao"]?.GetValue<int>() != Versao
+            if (!File.Exists(arquivo) || new FileInfo(arquivo).LinkTarget is not null) return null;
+            var bytes = File.ReadAllBytes(arquivo);
+            if (JsonNode.Parse(bytes) is not JsonObject o || o["versao"]?.GetValue<int>() != Versao
+                || o["processo"]?.GetValue<string>() is not { } pasta || !Path.IsPathFullyQualified(pasta)
+                || !Enum.TryParse<TipoDespacho>(o["tipo"]?.GetValue<string>(), out var tipo) || !RegistroModelos.TiposEmitidos.Contains(tipo)
+                || !string.Equals(Caminho(raiz, pasta, tipo), arquivo, StringComparison.OrdinalIgnoreCase)
                 || o["estado"] is not JsonObject estado) return null;
             var quando = DateTimeOffset.TryParse(o["gravado_em"]?.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : File.GetLastWriteTimeUtc(arquivo);
-            return new RascunhoGuardado(RascunhoDespacho.Estado.DeJson(estado), quando, o["relatorio"]?.GetValue<string>());
+            var relatorio = o["relatorio"]?.GetValue<string>();
+            if (relatorio is not null && (!Path.IsPathFullyQualified(relatorio) || FluxoNovoDespacho.TipoDoArquivoBase(relatorio) != ArquivoBase.Pacote)) return null;
+            var ficha = new FichaRascunho(pasta, tipo, quando, relatorio,
+                estado["protocolo"]?.GetValue<string>() ?? "", estado["requerente"]?.GetValue<string>() ?? "",
+                Convert.ToHexString(SHA256.HashData(bytes)));
+            return new RascunhoGuardado(RascunhoDespacho.Estado.DeJson(estado), ficha);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) { return null; }
+        catch (Exception e) when (Falha(e)) { return null; }
     }
 
-    public static void Apagar(string raiz, string pastaProcesso, TipoDespacho tipo)
+    /// <summary>Consulta apenas a pasta local, mesmo quando a rede ou a pasta do processo não está disponível.</summary>
+    public static Leitura<FichaRascunho> Listar(string raiz)
     {
-        try { File.Delete(Caminho(raiz, pastaProcesso, tipo)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var itens = new List<FichaRascunho>();
+        var avisos = new List<string>();
+        try
+        {
+            foreach (var arquivo in Directory.EnumerateFiles(raiz, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                if (LerArquivo(raiz, arquivo) is { } lido) itens.Add(lido.Ficha);
+                else avisos.Add(Path.GetFileName(arquivo));
+            }
+        }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception e) when (Falha(e)) { avisos.Add(e.Message); }
+        return new(itens.OrderByDescending(x => x.GravadoEm).ThenBy(x => x.PastaProcesso, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Tipo).ToList(), avisos);
+    }
+
+    public static bool Descartar(string raiz, FichaRascunho item) => Remover(raiz, item.PastaProcesso, item.Tipo, item.Sha256);
+
+    internal static bool Remover(string raiz, string pasta, TipoDespacho tipo, string esperado)
+    {
+        var arquivo = Caminho(raiz, pasta, tipo);
+        try
+        {
+            using var trava = Travar(arquivo);
+            if (!Confere(arquivo, esperado)) return false;
+            File.Delete(arquivo);
+            return true;
+        }
+        catch (Exception e) when (Falha(e)) { return false; }
     }
 
     /// <summary>"Rascunho recuperado" com a data e a hora da última revisão gravada.</summary>

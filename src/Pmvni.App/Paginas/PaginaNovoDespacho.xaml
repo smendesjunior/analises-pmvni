@@ -17,6 +17,9 @@
     <!-- Avisos (um por vez, com setas para os demais). -->
     <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0" RecuoAberto="0,2,0,6">
       <InfoBar x:Name="AvisoBloqueio" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"/>
+      <InfoBar x:Name="AvisoRascunho" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
+               Title="Rascunho não salvo" Message="O arquivo mudou ou está inacessível. Mantenha a edição aberta e confira a pasta de dados."
+               AutomationProperties.LiveSetting="Assertive"/>
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
@@ -37,7 +40,7 @@
               <Border Grid.Column="2" Background="Transparent">
                 <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0"
                         IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
-                        local:Dicas.Descricao="Fecha o novo despacho sem gravar.">
+                        local:Dicas.Descricao="Fecha o despacho e mantém as edições em Rascunhos.">
                   <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 </Button>
               </Border>
@@ -263,7 +266,7 @@
         </Border>
         <Border Grid.Column="2" Background="Transparent">
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Content="Cancelar"
-                  local:Dicas.Descricao="Fecha o novo despacho sem gravar nada."/>
+                  local:Dicas.Descricao="Fecha sem emitir o despacho. As edições ficam em Rascunhos."/>
         </Border>
       </Grid>
     </Grid>

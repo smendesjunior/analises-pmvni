@@ -87,6 +87,17 @@ public static class FluxoNovoDespacho
         return new OrigemSugerida(p, pacote, EtapaDoRelatorio(p, pacote, hoje));
     }
 
+    /// <summary>Um rascunho tem origem própria. Mesmo protocolo em outra pasta não a substitui. Sem relatório continua sem relatório.</summary>
+    public static OrigemSugerida Retomar(FichaRascunho item, IReadOnlyList<Processo> processos, string pastaSemProcesso, DateOnly hoje)
+    {
+        bool Mesma(string caminho) => string.Equals(Normalizar(caminho), Normalizar(item.PastaProcesso), StringComparison.OrdinalIgnoreCase);
+        var processo = Mesma(pastaSemProcesso)
+            ? new Processo(pastaSemProcesso, "Sem processo", null, null, null)
+            : processos.FirstOrDefault(p => Mesma(p.Pasta));
+        if (processo is null || !Directory.Exists(processo.Pasta)) return new(null, null, null);
+        return new(processo, item.Relatorio, EtapaDoRelatorio(processo, item.Relatorio, hoje));
+    }
+
     /// <summary>Regra do kit: o despacho da mesma análise reutiliza a pasta dela. Relatório dentro de uma pasta DESPACHO NN - AAAA-MM-DD do
     /// processo = essa etapa; senão, a sugerida (<see cref="Etapas.Sugerida"/>).</summary>
     static EtapaDespacho EtapaDoRelatorio(Processo p, string? pacote, DateOnly hoje)

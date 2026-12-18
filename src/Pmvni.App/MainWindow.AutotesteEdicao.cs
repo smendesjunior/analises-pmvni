@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         Vinculos(Modulo.Relatorios, ComandosApp.ExibirPropriedades, ComandosApp.InicioEditarTexto,
             ComandosApp.InicioRestaurarOriginal, ComandosApp.FigurasEditar, ComandosApp.FigurasInserirRegiao,
             ComandosApp.FigurasExcluir, ComandosApp.RevisaoReauditar);
-        Vinculos(Modulo.Despachos, ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir,
+        Vinculos(Modulo.Despachos, ComandosApp.DespachosRascunhos, ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir,
             ComandosApp.DespachosNovoCorrecao, ComandosApp.DespachosNovoGenerico);
 
         foreach (var largura in new[] { 280, LarguraEstreitaJanelaGrupo - 1, LarguraEstreitaJanelaGrupo, 720 })

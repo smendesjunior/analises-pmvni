@@ -64,6 +64,7 @@ public sealed partial class MainWindow
             manipuladores[id] = async () => await AbrirNovoDespachoAsync(tipo);
         }
         manipuladores[ComandosApp.DespachosNovoCorrecaoAutomatica] = async () => await AbrirCorrecaoAutomaticaAsync();
+        manipuladores[ComandosApp.DespachosRascunhos] = MostrarRascunhosAsync;
         manipuladores[ComandosApp.DespachosGerarPdf] = async () => { if (docxSemPdf is { } d) await AbrirGerarPdfAsync(d); };
 
         var n = N;
@@ -121,6 +122,7 @@ public sealed partial class MainWindow
             if (!fechada && novo is { } s) HabilitarGerar(s);
         };
         n.MenuDespachoPedido += ponto => Faixa.AbrirMenuDespacho(n.DocumentoEditavel, ponto);
+        n.RascunhosPedidos += async () => await ExecutarComandoAsync(ComandosApp.DespachosRascunhos);
         n.PrimeiraExigencia += () =>
         {
             if (PodeAdicionarExigencia && novo!.Rascunho!.Pendencias.All(p => !p.Incluida))
@@ -230,6 +232,7 @@ public sealed partial class MainWindow
         AtualizarVisibilidadeDaFaixa();
         var compondo = novo is not null;
         Faixa.Habilitar(ComandosApp.DespachosNovo, novo is not { Gravando: true });
+        Faixa.Habilitar(ComandosApp.DespachosRascunhos, novo is not { Gravando: true });
         foreach (var (id, t) in new[] { (ComandosApp.DespachosNovoCorrecao, TipoDespacho.Correcao), (ComandosApp.DespachosNovoCorrecaoAutomatica, TipoDespacho.Correcao),
                      (ComandosApp.DespachosNovoAprovacao, TipoDespacho.Aprovacao), (ComandosApp.DespachosNovoEntrega, TipoDespacho.Entrega),
                      (ComandosApp.DespachosNovoDevolucao, TipoDespacho.Devolucao), (ComandosApp.DespachosNovoGenerico, TipoDespacho.Generico) })
@@ -303,9 +306,9 @@ public sealed partial class MainWindow
 
     /// <summary>Abre a página no módulo Despachos com a origem sugerida (<see cref="FluxoNovoDespacho.Sugerir"/>) e, se nada impede, já no
     /// passo 2. true = o rascunho está pronto para editar; false = a página ficou no passo 1 (o motivo à vista) ou não abriu.</summary>
-    async Task<bool> AbrirNovoDespachoAsync(TipoDespacho t)
+    async Task<bool> AbrirNovoDespachoAsync(TipoDespacho t, FichaRascunho? retomar = null)
     {
-        if (!automatico && novo is { SoPdf: false, Preparando: false, Gravando: false } atual
+        if (retomar is null && !automatico && novo is { SoPdf: false, Preparando: false, Gravando: false } atual
             && atual.Passo != PassoNovoDespacho.Conferencia && atual.Tipo != t)
         {
             await TrocarTipoNaVezAsync(t);
@@ -335,7 +338,17 @@ public sealed partial class MainWindow
         if (moduloAtual != Modulo.Despachos) return false;
 
         var s = SessaoNovoDespacho.Novo(t, kit, Path.Combine(PastaDados.Raiz, "despachos"));
-        s.LerGuardado = (p, tipo) => RascunhosGuardados.Ler(RaizRascunhos, p.Pasta, tipo);
+        var solicitado = retomar;
+        s.LerGuardado = (p, tipo) =>
+        {
+            var lido = RascunhosGuardados.Ler(RaizRascunhos, p.Pasta, tipo);
+            // O relatório pode demorar a abrir. A conferência da versão vale no instante de montar a folha.
+            var esperado = solicitado;
+            solicitado = null;
+            if (esperado is not null && tipo == esperado.Tipo && MesmoDespacho(esperado) && lido?.Ficha.Sha256 != esperado.Sha256)
+                throw new InvalidOperationException("O rascunho mudou. Abra a lista novamente para conferir a versão atual.");
+            return lido;
+        };
         novo = s;
         PaginaDeDespachos.AvisoGravado.IsOpen = false;
         N.Reiniciar("Novo despacho");
@@ -350,7 +363,13 @@ public sealed partial class MainWindow
             {
                 EmissaoDespacho.LimparOrfas(s.RaizTrabalho);
                 IReadOnlyList<Processo> lista = Directory.Exists(raiz) ? Processos.Listar(raiz, CancellationToken.None).Itens : [];
-                var sug = FluxoNovoDespacho.Sugerir(origem, selecionado, aberto, lista, p => Processos.Detalhar(p, CancellationToken.None, Pmvni.Agentes.ControlesDoProcesso.RaizLegada(p.Pasta)).Relatorios, hoje);
+                OrigemSugerida sug;
+                if (retomar is not null)
+                {
+                    sug = FluxoNovoDespacho.Retomar(retomar, lista, PastaSemProcesso, hoje);
+                    if (sug.Processo is { } avulso && !lista.Contains(avulso)) lista = [.. lista, avulso];
+                }
+                else sug = FluxoNovoDespacho.Sugerir(origem, selecionado, aberto, lista, p => Processos.Detalhar(p, CancellationToken.None, Pmvni.Agentes.ControlesDoProcesso.RaizLegada(p.Pasta)).Relatorios, hoje);
                 return (lista, sug, SessaoNovoDespacho.LerModelo(lidos, t));
             });
             if (!ReferenceEquals(novo, s)) return false;
@@ -359,11 +378,17 @@ public sealed partial class MainWindow
             PreencherOrigem(s);
             if (sugestao.Processo is not { } p)
             {
+                if (retomar is not null)
+                {
+                    N.MostrarAviso(InfoBarSeverity.Warning, "Processo indisponível",
+                        "Confira o acesso à pasta do processo e a raiz configurada em Ajustes. O rascunho foi mantido.");
+                    return false;
+                }
                 N.MostrarAviso(InfoBarSeverity.Informational, "Escolha o processo",
                     processos.Count == 0 ? "Nenhum processo foi encontrado na pasta de processos (" + raiz + ")." : "Escolha na lista o processo do despacho.");
                 return false;
             }
-            return await CarregarProcessoAsync(s, p, sugestao.Pacote, sugestao.Etapa);
+            return await CarregarProcessoAsync(s, p, sugestao.Pacote, sugestao.Etapa, retomar is not null);
         }
         finally
         {
@@ -372,14 +397,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O processo escolhido: os relatórios base e as etapas; depois o relatório (o sugerido ou o mais novo).</summary>
-    async Task<bool> CarregarProcessoAsync(SessaoNovoDespacho s, Processo p, string? pacote, EtapaDespacho? etapa)
+    async Task<bool> CarregarProcessoAsync(SessaoNovoDespacho s, Processo p, string? pacote, EtapaDespacho? etapa, bool retomando = false)
     {
         var hoje = Hoje();
         var (relatorios, etapas, sugerida) = await Task.Run(() => SessaoNovoDespacho.LerProcesso(p, hoje));
         if (!await ResolverJanelaDoDespachoAsync(s)) return false;
         EncerrarConsultasDoDespacho();
         s.DefinirProcesso(p, relatorios, etapas, etapa ?? sugerida);
-        pacote ??= FluxoNovoDespacho.MaisNovo(relatorios);
+        if (!retomando) pacote ??= FluxoNovoDespacho.MaisNovo(relatorios);
+        else if (pacote is not null) s.RelatoriosEscolhidos.Add(pacote);
         PreencherOrigem(s);
         N.MostrarPasso(PassoNovoDespacho.Origem, false);
         N.MostrarBloqueios([]);
@@ -670,11 +696,14 @@ public sealed partial class MainWindow
 
     // ---------- trocas na origem ----------
 
-    async Task<bool> ResolverJanelaDoDespachoAsync(SessaoNovoDespacho s)
+    async Task<bool> ResolverJanelaDoDespachoAsync(SessaoNovoDespacho s, bool paraGerar = false)
     {
         if (!ReferenceEquals(novo, s)) return false;
         await N.ConcluirDigitacaoAsync();
-        return ReferenceEquals(novo, s);
+        if (!ReferenceEquals(novo, s)) return false;
+        if (GuardarRascunho(s) || paraGerar) return true;
+        PreencherOrigem(s);
+        return false;
     }
 
     async Task TrocarTipoNaVezAsync(TipoDespacho t)
@@ -708,13 +737,15 @@ public sealed partial class MainWindow
         PreencherOrigem(s);
     }
 
+    static string PastaSemProcesso => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Despachos sem processo");
+
     /// <summary>"Sem processo" (2026-11-17, pedido do usuário: "libera o template para edição", sem caixa de diálogo): o despacho não fica
     /// ligado a um processo; o modelo abre na hora para preencher protocolo, requerente e o resto na folha, e ele é gravado em
     /// Documentos\Despachos sem processo (a etapa DESPACHO nn é criada lá).</summary>
     async Task DespachoSemProcessoAsync()
     {
         if (novo is not { SoPdf: false } s) return;
-        var pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Despachos sem processo");
+        var pasta = PastaSemProcesso;
         Directory.CreateDirectory(pasta);
         var p = new Processo(pasta, "Sem processo", null, null, null);
         var mesmo = s.Processos.FirstOrDefault(x => string.Equals(x.Pasta, p.Pasta, StringComparison.OrdinalIgnoreCase));
@@ -860,11 +891,12 @@ public sealed partial class MainWindow
     static string RaizRascunhos => Path.Combine(PastaDados.Raiz, "rascunhos-despacho");
 
     /// <summary>2026-12-07: cada revisão do despacho é gravada sozinha; sem nada editado, o rascunho guardado sai (o despacho é o do relatório).</summary>
-    void GuardarRascunho(SessaoNovoDespacho s)
+    bool GuardarRascunho(SessaoNovoDespacho s)
     {
-        if (s is not { SoPdf: false, Processo: { } p, Rascunho: { } r } || s.Gravando) return;
-        if (r.TemAlteracoes) RascunhosGuardados.Gravar(RaizRascunhos, p.Pasta, s.Tipo, r, s.CaminhoPacote, DateTimeOffset.Now);
-        else RascunhosGuardados.Apagar(RaizRascunhos, p.Pasta, s.Tipo);
+        if (s is not { SoPdf: false, Salvamento: { } disco, Rascunho: { } r } || s.Gravando) return true;
+        var salvo = disco.Salvar(RaizRascunhos, r, s.CaminhoPacote, DateTimeOffset.Now);
+        N.AvisoRascunho.IsOpen = !salvo;
+        return salvo;
     }
 
     void AvisarRecuperado(SessaoNovoDespacho s)
@@ -1104,7 +1136,7 @@ public sealed partial class MainWindow
             N.MostrarAviso(InfoBarSeverity.Informational, "Ajuste de texto em andamento", "Aguarde a resposta da IA ou cancele o ajuste na faixa de ferramentas antes de gerar.");
             return;
         }
-        if (!await ResolverJanelaDoDespachoAsync(s) || !FluxoNovoDespacho.PodeGerar(r)) return;
+        if (!await ResolverJanelaDoDespachoAsync(s, paraGerar: true) || !FluxoNovoDespacho.PodeGerar(r)) return;
         N.AvisoMensagem.IsOpen = false;
         N.LimparConferencia();
         // Assinatura digital (2026-11-16): com certificado configurado, a senha é pedida (ou lida do cofre) ANTES de gerar; cancelada ou
@@ -1231,13 +1263,14 @@ public sealed partial class MainWindow
         if (ReferenceEquals(novo, s)) N.MostrarEspera(null, false);
         ultimaEntrega = e;
         // Gravado na pasta do processo: o rascunho guardado já não serve (o próximo despacho começa do relatório).
-        if (!s.SoPdf && s.Processo is { } gravadoNo) RascunhosGuardados.Apagar(RaizRascunhos, gravadoNo.Pasta, s.Tipo);
+        var manteveRascunho = !s.SoPdf && s.Salvamento?.Apagar(RaizRascunhos) == false;
         novo = null;
         AtualizarPaginasDeDespachos();
         var arquivos = new[] { e.Docx, e.Pdf, e.Recibo }.Count(a => a is not null);
         var aviso = PaginaDeDespachos.AvisoGravado;
         aviso.Title = "Despacho gravado";
         aviso.Message = $"{arquivos} arquivos em {e.Pasta}. Recibo: {Path.GetFileName(e.Recibo)}.";
+        if (manteveRascunho) aviso.Message += " O rascunho local mudou ou está inacessível. Confira em Rascunhos.";
         PaginaDeDespachos.BotaoAbrirPdfGravado.Visibility = e.Pdf is null ? Visibility.Collapsed : Visibility.Visible;
         aviso.IsOpen = true;
         var formatos = string.Join(", ", new[] { e.Docx is null ? null : "DOCX", e.Pdf is null ? null : "PDF",
@@ -1342,8 +1375,11 @@ public sealed partial class MainWindow
         }
         else
         {
-            if (!await ResolverJanelaDoDespachoAsync(s)) return false;
-            GuardarRascunho(s);
+            await N.ConcluirDigitacaoAsync();
+            if (!ReferenceEquals(novo, s)) return false;
+            if (!GuardarRascunho(s) && !await Perguntas.Atual.ConfirmarAsync("Sair sem salvar as últimas edições?",
+                "O Editor não conseguiu atualizar o rascunho. Se sair agora, as alterações que só estão na tela serão perdidas.",
+                "Sair sem salvar", "Continuar editando", destrutiva: true)) return false;
         }
         if (ReferenceEquals(novo, s)) FecharNovoDespacho();
         return true;

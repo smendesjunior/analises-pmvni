@@ -182,7 +182,7 @@ public sealed class ConteudoDespachoTestes
             Assert.Equal("Guardado.", novo.Pendencias[0].Texto);
             Assert.Contains(antes.Pendencias, p => p.ItemId == manual);
 
-            RascunhosGuardados.Apagar(raiz, @"C:\Processos\0001 - 2099", TipoDespacho.Correcao);
+            Assert.True(RascunhosGuardados.Descartar(raiz, g.Ficha));
             Assert.Null(RascunhosGuardados.Ler(raiz, @"C:\Processos\0001 - 2099", TipoDespacho.Correcao));
         }
         finally { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); }

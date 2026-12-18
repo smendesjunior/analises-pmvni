@@ -34,6 +34,17 @@ test('a janela de andamento do despacho confere o cancelamento ao mudar tela, fl
     assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('progresso'));
 });
 
+test('a lista e o salvamento de rascunhos exercitam o despacho e os controles da faixa', () => {
+    for (const arquivo of ['Logica/RascunhosGuardados.cs', 'Despachos/ListaRascunhos.xaml',
+        'Despachos/ListaRascunhos.xaml.cs', 'MainWindow.RascunhosDespacho.cs']) {
+        const p = plano('src/Pmvni.App/' + arquivo);
+        const revisao = p.dotnet.find(t => t.projeto.includes('Pmvni.Revisao.Testes'));
+        assert.ok(revisao && (!revisao.classes.length || revisao.classes.includes('RascunhosDespachoTestes')), arquivo);
+        assert.ok(p.cenarios.includes('despacho') && p.cenarios.includes('edicao'), arquivo);
+        assert.ok(p.python.includes('tests/despachos/editor_web.py'), arquivo);
+    }
+});
+
 test('alterações no instalador selecionam a simulação da instalação em PowerShell', () => {
     for (const arquivo of ['tools/instalar.ps1','tools/instalar.cmd','tests/liberacao/instalador.ps1'])
         assert.ok(plano(arquivo).node.includes('tests/liberacao/instalador.test.mjs'), arquivo);

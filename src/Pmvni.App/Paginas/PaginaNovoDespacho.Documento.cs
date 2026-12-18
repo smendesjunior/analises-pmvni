@@ -29,6 +29,7 @@ public sealed partial class PaginaNovoDespacho
     internal bool EdicaoContinua { get; private set; }
     internal event Action<string>? ExigenciaSeguinte, ExigenciaExcluida;
     internal event Action? DescartarRascunhoPedido;
+    internal event Action? RascunhosPedidos;
     internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
@@ -307,6 +308,7 @@ public sealed partial class PaginaNovoDespacho
                 case "mover" when GruposDespacho.IdDaExigencia(grupo) is { } id: ExigenciaMovida?.Invoke(id, m["delta"]?.GetValue<int>() == -1 ? -1 : 1); break;
                 case "excluir" when GruposDespacho.IdDaExigencia(grupo) is { } excluida: ExigenciaExcluida?.Invoke(excluida); break;
                 case "descartarRascunho": DescartarRascunhoPedido?.Invoke(); break;
+                case "rascunhos": RascunhosPedidos?.Invoke(); break;
                 case "restaurar" when CampoValido(): CampoRestaurado?.Invoke(chave); break;
                 case "desfazer": DesfazerPedido?.Invoke(); break;
                 case "refazer": RefazerPedido?.Invoke(); break;
