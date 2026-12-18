@@ -95,6 +95,27 @@ public class ZonasPdmTestes
     }
 
     [Fact]
+    public void a_sigla_completa_filtra_o_grupo_e_nao_um_trecho_da_descricao()
+    {
+        Assert.Equal(23, UsosPdm.Consultar(" ap ").Count);
+        Assert.Equal(UsosPdm.Consultar("", "AP"), UsosPdm.Consultar("AP"));
+        Assert.Empty(UsosPdm.Consultar("AP", "PP"));
+        Assert.Equal("PP", Assert.Single(UsosPdm.Consultar("caprinos")).Grupo);
+    }
+
+    [Fact]
+    public void a_subclasse_ausente_pode_sugerir_a_classe_mais_proxima_sem_inventar_enquadramento()
+    {
+        Assert.Empty(UsosPdm.Consultar("55.10-8/01"));
+        Assert.Equal("55.10-8", UsosPdm.SugerirCodigoMaisAmplo("55.10-8/01"));
+        Assert.Equal("11.21-6", UsosPdm.SugerirCodigoMaisAmplo("1121600"));
+        Assert.Null(UsosPdm.SugerirCodigoMaisAmplo("4711-3/02"));
+        Assert.Null(UsosPdm.SugerirCodigoMaisAmplo("55.10-8"));
+        Assert.Null(UsosPdm.SugerirCodigoMaisAmplo("55.10-8/01 mercado"));
+        Assert.Null(UsosPdm.SugerirCodigoMaisAmplo("0000000"));
+    }
+
+    [Fact]
     public void a_sigla_vale_com_ou_sem_hifen_espacos_e_caixa()
     {
         Assert.Equal("ZCC-1", ZonasPdm.Consultar(" zcc-1 ")?.Sigla);

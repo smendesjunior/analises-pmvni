@@ -57,6 +57,19 @@ public static class UsosPdm
     public static LinhaFicha? Situacao(ZonaPdm zona, string sigla) =>
         zona.Usos.FirstOrDefault(l => l.Rotulo.StartsWith(sigla + " · ", StringComparison.Ordinal));
 
+    static string Codigo(string termo) => termo.All(c => char.IsAsciiDigit(c) || c is '.' or '-' or '/')
+        ? new string(termo.Where(char.IsAsciiDigit).ToArray()) : "";
+
+    // Uma subclasse ausente nunca herda automaticamente a situação da classe mais ampla.
+    public static string? SugerirCodigoMaisAmplo(string texto)
+    {
+        var codigo = Codigo(texto.Trim());
+        if (codigo.Length is not (5 or 7) || Anexo.Value.Any(a => a.Digitos.StartsWith(codigo, StringComparison.Ordinal)))
+            return null;
+        return Anexo.Value.Where(a => codigo.StartsWith(a.Digitos, StringComparison.Ordinal))
+            .MaxBy(a => a.Digitos.Length)?.Cnae;
+    }
+
     public static IReadOnlyList<AtividadePdm> Consultar(string texto, string? grupo = null)
     {
         var termos = texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -64,12 +77,13 @@ public static class UsosPdm
         if (grupo is not null) itens = itens.Where(a => a.Grupo == grupo);
         foreach (var termo in termos)
         {
-            var digitos = new string(termo.Where(char.IsAsciiDigit).ToArray());
-            if (digitos.Length > 0 && termo.All(c => char.IsAsciiDigit(c) || c is '.' or '-' or '/'))
+            var digitos = Codigo(termo);
+            if (digitos.Length > 0)
                 itens = itens.Where(a => a.Digitos.StartsWith(digitos, StringComparison.Ordinal));
+            else if (termo == "*" || Grupos.Any(g => g.Sigla.Equals(termo, StringComparison.OrdinalIgnoreCase)))
+                itens = itens.Where(a => a.Grupo.Equals(termo, StringComparison.OrdinalIgnoreCase));
             else
-                itens = itens.Where(a => string.Equals(a.Grupo, termo, StringComparison.OrdinalIgnoreCase) ||
-                    Pesquisa.Corresponde(a.Atividade, Condicao.Contem, termo));
+                itens = itens.Where(a => Pesquisa.Corresponde(a.Atividade, Condicao.Contem, termo));
         }
         return itens.ToArray();
     }

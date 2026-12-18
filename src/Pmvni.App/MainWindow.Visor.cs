@@ -609,13 +609,16 @@ public sealed partial class MainWindow
             });
     }
 
-    Task ConsultarUsosAsync(ZonaPdm zona)
+    async Task ConsultarUsosAsync(ZonaPdm zona)
     {
-        var consulta = new ConsultaUsosPdm
+        var consulta = new ConsultaUsosPdm();
+        void Ajustar()
         {
-            Width = Math.Clamp(Raiz.ActualWidth - 112, 280, 940),
-            Height = Math.Clamp(Raiz.ActualHeight - 238, 230, 552),
-        };
+            consulta.Width = Math.Clamp(Raiz.ActualWidth - 112, 280, 940);
+            consulta.Height = Math.Clamp(Raiz.ActualHeight - 238, 230, 552);
+        }
+        void AoRedimensionar(object sender, SizeChangedEventArgs e) => Ajustar();
+        Ajustar();
         consulta.Carregar(zona);
         var dialogo = new ContentDialog
         {
@@ -623,7 +626,9 @@ public sealed partial class MainWindow
         };
         dialogo.Resources["ContentDialogMaxWidth"] = 1000d;
         dialogo.Resources["ContentDialogMaxHeight"] = 860d;
-        return filaDialogos.MostrarAsync(dialogo, Glifos.Mapa);
+        Raiz.SizeChanged += AoRedimensionar;
+        try { await filaDialogos.MostrarAsync(dialogo, Glifos.Mapa); }
+        finally { Raiz.SizeChanged -= AoRedimensionar; }
     }
 
     /// <summary>Um parágrafo na ficha (notas e regras do PDM): texto corrido, selecionável, na largura do painel.</summary>

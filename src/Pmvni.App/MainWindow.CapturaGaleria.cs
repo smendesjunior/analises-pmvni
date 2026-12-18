@@ -110,6 +110,20 @@ public sealed partial class MainWindow
                         if (resultados.Items.Count != 3 || resultados.ActualHeight <= 0)
                             throw new InvalidOperationException("Faltou um tipo de mercado no Anexo III.");
                         await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, "99-cnae.png"));
+                        consulta.Width = Math.Min(consulta.Width, 660);
+                        busca.Text = "55.10-8/01";
+                        await Task.Delay(160);
+                        var sugestao = (HyperlinkButton)consulta.FindName("Sugestao");
+                        if (resultados.Items.Count != 0 || sugestao.ActualWidth <= 0)
+                            throw new InvalidOperationException("A subclasse ausente requer uma referência separada.");
+                        ((IInvokeProvider)new HyperlinkButtonAutomationPeer(sugestao)).Invoke();
+                        await Task.Delay(180);
+                        if (resultados.Items.Count != 1 || resultados.Items[0] is not LinhaAtividadePdm { Item.Cnae: "55.10-8" })
+                            throw new InvalidOperationException("A sugestão não abriu a classe do Anexo III.");
+                        busca.Text = "AP";
+                        await Task.Delay(200);
+                        if (resultados.Items.Count != 23) throw new InvalidOperationException("A sigla AP não filtrou o grupo.");
+                        await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, "100-cnae-compacto.png"));
                     }
                     else await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, nome + ".png"));
                     var botoes = NosDe(atual).OfType<Button>().Where(b => b.IsLoaded && b.ActualWidth > 0 &&

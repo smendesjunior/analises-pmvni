@@ -45,8 +45,11 @@
           </DataTemplate>
         </ListView.ItemTemplate>
       </ListView>
-      <TextBlock x:Name="Vazio" Grid.Row="2" Visibility="Collapsed" TextWrapping="Wrap" VerticalAlignment="Center"
-                 HorizontalAlignment="Center" Text="Nenhuma atividade encontrada. Tente outro termo ou grupo."/>
+      <StackPanel x:Name="Vazio" Grid.Row="2" Visibility="Collapsed" Spacing="4"
+                  VerticalAlignment="Center" HorizontalAlignment="Center">
+        <TextBlock x:Name="Mensagem" TextWrapping="Wrap" TextAlignment="Center"/>
+        <HyperlinkButton x:Name="Sugestao" HorizontalAlignment="Center" Visibility="Collapsed"/>
+      </StackPanel>
       <TextBlock x:Name="Contagem" Grid.Row="3" TextWrapping="Wrap" Style="{StaticResource PmvniPainelRotulo}"
                  AutomationProperties.LiveSetting="Polite"/>
     </Grid>

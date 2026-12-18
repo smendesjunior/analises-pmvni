@@ -51,10 +51,9 @@ public sealed partial class ConsultaUsosPdm : UserControl
                     var rotulo = char.IsAsciiDigit(nome[^1]) ? nome[..^2] + "\u00A0" + nome[^1] : nome;
                     var link = new HyperlinkButton
                     {
-                        Content = new TextBlock { Text = rotulo, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-                            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                        Content = VisualDialogos.Texto(rotulo, "BodyStrongTextBlockStyle"),
                         HorizontalContentAlignment = HorizontalAlignment.Left,
-                        Padding = new Thickness(0), MinHeight = 20
+                        Padding = new Thickness(0)
                     };
                     var acao = $"Consultar atividades de {nome}";
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, acao);
@@ -88,6 +87,11 @@ public sealed partial class ConsultaUsosPdm : UserControl
         Filtro.Items.Add(new ComboBoxItem { Content = "Sem grupo", Tag = "*" });
         Filtro.SelectedIndex = 0;
         Abas.SelectedItem = Abas.Items[0];
+        Sugestao.Click += (_, _) =>
+        {
+            if (Sugestao.Tag is string cnae) Busca.Text = cnae;
+            Busca.Focus(FocusState.Programmatic);
+        };
         Filtro.SelectionChanged += (_, _) => Filtrar();
         Busca.TextChanged += (_, _) => Filtrar();
         Abas.SelectionChanged += (_, _) =>
@@ -114,6 +118,15 @@ public sealed partial class ConsultaUsosPdm : UserControl
             ? new LinhaAtividadePdm(a, uso.Texto, uso.Estilo)
             : new LinhaAtividadePdm(a, a.Grupo == "*" ? "Lei específica" : "A conferir", neutro)).ToList();
         Vazio.Visibility = itens.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (itens.Count == 0)
+        {
+            var codigo = grupo is null ? UsosPdm.SugerirCodigoMaisAmplo(Busca.Text) : null;
+            Mensagem.Text = codigo is null ? "Nenhuma atividade encontrada. Tente outro termo ou grupo."
+                : "Este código não consta no Anexo III. Consulte a categoria mais ampla como referência.";
+            Sugestao.Visibility = codigo is null ? Visibility.Collapsed : Visibility.Visible;
+            Sugestao.Tag = codigo;
+            Sugestao.Content = $"Consultar CNAE {codigo}";
+        }
         Contagem.Text = (itens.Count == 1 ? "1 atividade" : $"{itens.Count} atividades")
             + (itens.Any(a => a.Grupo == "*") ? " · As duas subclasses sem grupo seguem legislação específica de telecomunicações." : "");
     }
