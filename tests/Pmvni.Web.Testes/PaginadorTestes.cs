@@ -1,7 +1,5 @@
-﻿using System.Text;
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Web.WebView2.Core;
 using Pmvni.Composicao;
 using Pmvni.Composicao.Web;
 using Xunit;
@@ -522,81 +520,35 @@ public sealed class PaginadorTestes : IClassFixture<PaginadorFixture>
         return doc.RootElement.GetProperty("result").GetProperty("value").Clone();
     }
 
-    /// <summary>Carrega o caso com a imagem (750 × 500 px) servida depois de <paramref name="atraso"/> e roda <paramref name="acao"/>.
-    /// Com <see cref="Timeout.InfiniteTimeSpan"/> a imagem só é respondida depois que a ação termina. O mapeamento do host
-    /// virtual não passa pelo WebResourceRequested nem pelo Fetch do CDP; por isso, só nestes testes, a imagem vem de um host
-    /// de teste não mapeado (cuja requisição passa pelo WebResourceRequested) e a CSP é contornada pelo CDP (Page.setBypassCSP).</summary>
+    /// <summary>Serve o SVG pelo host virtual da própria sessão, sob a política de conteúdo do relatório.
+    /// O navegador mantém a imagem com carregamento tardio pendente enquanto ela está fora do layout.</summary>
     async Task<T> ComImagemLenta<T>(string html, TimeSpan atraso, Func<Task<T>> acao, bool exigirServida = true)
     {
-        // URL única por execução: sem ela, o cache de imagens do Chromium entrega a imagem da execução anterior na hora.
-        var Url = "https://lenta.pmvni.invalid/lenta.svg?n=" + Guid.NewGuid().ToString("N");
-        // Só inicia a requisição depois da navegação e da configuração CDP desta
-        // página. O lazy-load do Chromium não deve decidir quando o teste começa.
-        html = html.Replace("https://doc.pmvni.invalid/lenta.svg", "data:,");
-        var svg = Encoding.UTF8.GetBytes("""<svg xmlns="http://www.w3.org/2000/svg" width="750" height="500"><rect width="750" height="500" fill="#89a"/></svg>""");
-        var servidas = 0;
-        var requisitada = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task resposta = Task.CompletedTask;
-        using var fim = new CancellationTokenSource();
-        void Servir(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs e)
-        {
-            if (e.Request.Uri != Url) return;
-            var adiamento = e.GetDeferral();
-            resposta = Responder();
-            requisitada.TrySetResult();
-            async Task Responder()
-            {
-                try
-                {
-                    if (atraso == Timeout.InfiniteTimeSpan) await Task.Delay(Timeout.Infinite, fim.Token).ContinueWith(_ => { });
-                    else if (atraso > TimeSpan.Zero) await Task.Delay(atraso);
-                    var fluxo = new MemoryStream(svg).AsRandomAccessStream();
-                    e.Response = sender.Environment.CreateWebResourceResponse(fluxo, 200, "OK", "Content-Type: image/svg+xml");
-                    Interlocked.Increment(ref servidas);
-                }
-                finally { adiamento.Complete(); }
-            }
-        }
-        await host.ExecutarAsync(async core =>
-        {
-            core.WebResourceRequested += Servir;
-            await core.CallDevToolsProtocolMethodAsync("Page.setBypassCSP", """{"enabled":true}""");
-            return true;
-        });
-        try
-        {
-            await host.Documento.CarregarAsync(new ResultadoRender(html, [], []), Ambiente.Cfg);
-            await host.ExecutarAsync(async core =>
-            {
-                await core.CallDevToolsProtocolMethodAsync("Page.setBypassCSP", """{"enabled":true}""");
+        // O endereço inédito impede que o cache de outra composição antecipe o carregamento.
+        var nome = $"folha-{Guid.NewGuid():N}.svg";
+        const string svg = """<svg xmlns="http://www.w3.org/2000/svg" width="750" height="500"><rect width="750" height="500" fill="#89a"/></svg>""";
+        await File.WriteAllTextAsync(Path.Combine(host.Documento.PastaSessao, nome), svg);
+        html = html.Replace("lenta.svg", nome).Replace("loading=\"lazy\"", "loading=\"lazy\" style=\"display:none\"");
+        await host.Documento.CarregarAsync(new ResultadoRender(html, [], []), Ambiente.Cfg);
+
+        var ms = atraso == Timeout.InfiniteTimeSpan ? -1 : (int)atraso.TotalMilliseconds;
+        var pendente = await Js($$"""
+            (() => {
+                const i = document.querySelector('.figura img');
+                if (!i || i.complete || i.naturalWidth !== 0 || !i.src.endsWith('/{{nome}}')) return false;
+                const abrir = () => { i.removeAttribute("style"); i.loading = "eager"; };
+                if ({{ms}} === 0) abrir();
+                else if ({{ms}} > 0) setTimeout(abrir, {{ms}});
                 return true;
-            });
-            var src = await Js($$"""
-                (() => {
-                    const imagem = document.querySelector('.figura img');
-                    if (!imagem) throw new Error('Figura do ensaio ausente em ' + document.URL);
-                    imagem.loading = 'eager';
-                    imagem.src = {{JsonSerializer.Serialize(Url)}};
-                    return imagem.src;
-                })()
-                """);
-            Assert.Equal(Url, src.GetString());
-            await requisitada.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            var r = await acao();
-            if (exigirServida) Assert.True(servidas >= 1, "a imagem não passou pelo manipulador de teste");
-            return r;
-        }
-        finally
-        {
-            fim.Cancel();
-            await host.ExecutarAsync(async core =>
-            {
-                // Nenhum deferral/continuação pode sobreviver ao manipulador.
-                await resposta;
-                await core.CallDevToolsProtocolMethodAsync("Page.setBypassCSP", """{"enabled":false}""");
-                core.WebResourceRequested -= Servir;
-                return true;
-            });
-        }
+            })()
+            """);
+        Assert.True(pendente.GetBoolean(), "A figura precisa estar pendente antes de iniciar o ensaio.");
+        var resultado = await acao();
+        var carregada = await Js($$"""
+            Array.from(document.images).some(i => i.src.endsWith('/{{nome}}') &&
+                i.complete && i.naturalWidth === 750 && i.naturalHeight === 500)
+            """);
+        Assert.Equal(exigirServida, carregada.GetBoolean());
+        return resultado;
     }
 }
