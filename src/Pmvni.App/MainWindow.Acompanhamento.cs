@@ -219,7 +219,7 @@ public sealed partial class MainWindow
     async Task EntrarNoAcompanhamentoAsync()
     {
         AtualizarComandosDoAcompanhamento();
-        if (janelaAtiva && pendentesPlanilha.Count > 0) tentarPendentes?.Start();
+        if (janelaAtiva && pendentesPlanilha.Count > 0 && conflitoCelula is null) tentarPendentes?.Start();
         if (string.IsNullOrWhiteSpace(ajustes.PlanilhaAcompanhamento))
         {
             MostrarVazioAcompanhamento("Escolha a planilha de acompanhamento de processos (o .xlsx no modelo padrão). Ela também pode ser escolhida em Ajustes › Pastas e fontes de dados.");
@@ -1355,6 +1355,7 @@ public sealed partial class MainWindow
     bool pendenciasSemCopia;
     DispatcherTimer? tentarPendentes;
     string? motivoPendentes;
+    ConflitoCelulaException? conflitoCelula;
 
     static string ArquivoPendentes => Path.Combine(PastaDados.Raiz, "acompanhamento", "pendentes.json");
 
@@ -1384,7 +1385,7 @@ public sealed partial class MainWindow
             MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A alteração não foi gravada", "A planilha ou a aba mudou. Confira a seleção e tente de novo.");
             return null;
         }
-        var pendente = new PendentePlanilha(alteracoes, sucesso, origem.Aba, novaColuna,
+        var pendente = new PendentePlanilha(alteracoes.Select(a => a.ComConferencia(origem)).ToArray(), sucesso, origem.Aba, novaColuna,
             origem.Colunas.ToDictionary(c => c.Indice, c => c.Titulo));
         // Decidir entre gravar e enfileirar faz parte da mesma operação. Se o Excel estiver aberto,
         // uma segunda edição deve aguardar a primeira entrar na fila antes de tentar gravar.
@@ -1401,13 +1402,14 @@ public sealed partial class MainWindow
         {
             pendentesPlanilha.Add(pendente);
             GuardarPendentes();
+            MostrarPendentes();
             await GravarPendentesAsync(manual: false);
             return null;
         }
         var (resultado, linhas, motivo) = await GravarUmaAsync(pendente, avisar: true);
         if (resultado == ResultadoGravacao.Descartada && motivo is not null)
             MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A alteração não entrou na planilha", pendente.Descricao + ": " + motivo);
-        if (resultado is ResultadoGravacao.EmUso or ResultadoGravacao.Erro)
+        if (resultado is ResultadoGravacao.EmUso or ResultadoGravacao.Erro or ResultadoGravacao.Revisar)
         {
             motivoPendentes = motivo;
             pendentesPlanilha.Add(pendente);
@@ -1418,7 +1420,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Gravou; EmUso (aberta em outro programa); Erro (passageiro ou não, a alteração fica na fila); Descartada (conflito).</summary>
-    enum ResultadoGravacao { Gravou, EmUso, Erro, Descartada }
+    enum ResultadoGravacao { Gravou, EmUso, Erro, Revisar, Descartada }
 
     async Task<(ResultadoGravacao Resultado, IReadOnlyList<int>? Linhas, string? Motivo)> GravarUmaAsync(PendentePlanilha p, bool avisar)
     {
@@ -1440,6 +1442,12 @@ public sealed partial class MainWindow
             catch (PlanilhaEmUsoException) // o aviso fixo já explica "aberta no Excel"
             {
                 return (ResultadoGravacao.EmUso, null, null);
+            }
+            catch (ConflitoCelulaException e)
+            {
+                conflitoCelula = e;
+                await CarregarPlanilhaNaFilaAsync();
+                return (ResultadoGravacao.Revisar, null, null);
             }
             catch (ConflitoPlanilhaException e)
             {
@@ -1496,7 +1504,7 @@ public sealed partial class MainWindow
     /// <summary>Tenta gravar a fila de pendentes, na ordem. Para na primeira que ainda não pôde ser gravada.</summary>
     async Task GravarPendentesAsync(bool manual)
     {
-        if (tentandoPendentes) return;
+        if (tentandoPendentes || conflitoCelula is not null) return;
         tentandoPendentes = true;
         try { await GravarPendentesNaVezAsync(manual); }
         finally { tentandoPendentes = false; }
@@ -1512,7 +1520,7 @@ public sealed partial class MainWindow
         {
             var p = pendentesPlanilha[0];
             var (r, _, motivo) = await GravarUmaAsync(p, avisar: false);
-            if (r is ResultadoGravacao.EmUso or ResultadoGravacao.Erro) { motivoPendentes = motivo; break; }
+            if (r is ResultadoGravacao.EmUso or ResultadoGravacao.Erro or ResultadoGravacao.Revisar) { motivoPendentes = motivo; break; }
             pendentesPlanilha.RemoveAt(0);
             GuardarPendentes();
             if (r == ResultadoGravacao.Gravou) gravadas++;
@@ -1526,8 +1534,38 @@ public sealed partial class MainWindow
                 string.Join("; ", descartadas.Take(3)) + (descartadas.Count > 3 ? "…" : ""));
         else if (pendentesPlanilha.Count == 0 && gravadas > 0)
             MostrarAvisoAcompanhamento(InfoBarSeverity.Success, gravadas == 1 ? "Alteração pendente gravada" : $"{gravadas} alterações pendentes gravadas", $"Gravado na planilha às {DateTime.Now:HH:mm}.");
-        else if (manual && pendentesPlanilha.Count > 0)
+        else if (manual && pendentesPlanilha.Count > 0 && conflitoCelula is null)
             MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "A planilha ainda não pôde ser gravada", motivoPendentes ?? "Feche-a no Excel; o app grava sozinho quando ela for liberada.");
+    }
+
+    async Task ConferirConflitoDaPlanilhaAsync()
+    {
+        if (conflitoCelula is not { } conflito || pendentesPlanilha.Count == 0 || tentandoPendentes) return;
+        var p = pendentesPlanilha[0];
+        var corpo = new TextBlock
+        {
+            Text = conflito.Message + "\n\nManter a planilha descarta toda esta edição pendente. As outras continuam na fila.",
+            TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
+        };
+        var dialogo = new ContentDialog
+        {
+            XamlRoot = Raiz.XamlRoot, Title = "Confira a alteração pendente", Style = Estilo("PmvniDialogoAcrilico"),
+            RequestedTheme = Raiz.ActualTheme, DefaultButton = ContentDialogButton.Close,
+            Content = new ScrollViewer { Content = corpo, MaxHeight = Math.Max(120, Raiz.ActualHeight - 300) },
+            PrimaryButtonText = p.Alteracoes.Any(a => a.Excluir) ? "Excluir linha" : "Usar edição",
+            SecondaryButtonText = "Manter planilha", CloseButtonText = "Decidir depois",
+        };
+        var resposta = await filaDialogos.MostrarAsync(dialogo);
+        if (resposta == ContentDialogResult.None || fechada || !ReferenceEquals(conflitoCelula, conflito) ||
+            !ReferenceEquals(pendentesPlanilha.FirstOrDefault(), p)) return;
+        if (resposta == ContentDialogResult.Primary)
+            pendentesPlanilha[0] = p with { Alteracoes = conflito.Confirmar(p.Alteracoes) };
+        else
+            pendentesPlanilha.RemoveAt(0);
+        conflitoCelula = null;
+        GuardarPendentes();
+        MostrarPendentes();
+        if (pendentesPlanilha.Count > 0) await GravarPendentesAsync(manual: true);
     }
 
     /// <summary>O aviso fixo das pendentes (não fecha no X nem numa releitura), com o motivo da última tentativa, e a nova tentativa a cada 15 s.</summary>
@@ -1544,6 +1582,18 @@ public sealed partial class MainWindow
         // Situação sob controle (as alterações estão guardadas): aviso, não erro; a frase não manda "tentar de novo" e "esperar" ao mesmo tempo.
         b.Severity = InfoBarSeverity.Warning;
         b.Title = n == 1 ? "1 alteração aguardando gravação" : $"{n} alterações aguardando gravação";
+        if (conflitoCelula is not null)
+        {
+            tentarPendentes?.Stop();
+            b.Message = "Há valores diferentes na planilha. A gravação aguarda sua decisão." +
+                (pendenciasSemCopia ? " A fila não pôde ser salva em disco. Mantenha o Editor aberto." : "");
+            var conferir = new Button { Content = "Conferir alteração" };
+            Dicas.Aplicar(conferir, "Conferir alteração", "Compara o que está na planilha com a edição que aguarda gravação.");
+            conferir.Click += async (_, _) => await ConferirConflitoDaPlanilhaAsync();
+            b.ActionButton = conferir;
+            b.IsOpen = true;
+            return;
+        }
         b.Message = (motivoPendentes is { } motivo
                 ? "A planilha não pôde ser gravada (" + motivo.TrimEnd('.') + "). O app tenta de novo a cada 15 segundos com o Acompanhamento em foco."
                 : "A planilha está aberta em outro programa (provavelmente o Excel). Feche-a e volte ao Acompanhamento para gravar automaticamente.")
@@ -1582,7 +1632,11 @@ public sealed partial class MainWindow
                     var vals = new System.Text.Json.Nodes.JsonObject();
                     foreach (var (c, v) in a.Valores)
                         vals[c.ToString(CultureInfo.InvariantCulture)] = new System.Text.Json.Nodes.JsonObject { ["t"] = v.Texto, ["d"] = v.Data?.ToString("O", CultureInfo.InvariantCulture), ["n"] = v.Numero };
-                    alts.Add(new System.Text.Json.Nodes.JsonObject { ["linha"] = a.Linha, ["processo"] = a.ProcessoEsperado, ["excluir"] = a.Excluir, ["vazias"] = a.SomenteSeVazias, ["valores"] = vals });
+                    var originais = new System.Text.Json.Nodes.JsonObject();
+                    if (a.Originais is not null)
+                        foreach (var (i, versao) in a.Originais) originais[i.ToString(CultureInfo.InvariantCulture)] = versao;
+                    alts.Add(new System.Text.Json.Nodes.JsonObject { ["linha"] = a.Linha, ["processo"] = a.ProcessoEsperado, ["excluir"] = a.Excluir,
+                        ["vazias"] = a.SomenteSeVazias, ["valores"] = vals, ["originais"] = originais });
                 }
                 var titulos = new System.Text.Json.Nodes.JsonObject();
                 if (p.CabecalhosOriginais is not null)
@@ -1644,8 +1698,14 @@ public sealed partial class MainWindow
                     DateTime? data = cel["d"]?.GetValue<string>() is { } d && DateTime.TryParse(d, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dt) ? dt : null;
                     vals[col] = new ValorNovo(cel["t"]?.GetValue<string>(), data, cel["n"]?.GetValue<double>());
                 }
+                // Pendências de versões antigas não têm o valor antes da edição. Peça a conferência se houver diferença.
+                var originais = new Dictionary<int, string>();
+                if (ao["originais"] is System.Text.Json.Nodes.JsonObject versoes)
+                    foreach (var (k, v) in versoes)
+                        if (int.TryParse(k, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && v?.GetValue<string>() is { } hash)
+                            originais[i] = hash;
                 alts.Add(new Alteracao(ao["linha"]?.GetValue<int>(), ao["processo"]?.GetValue<string>(), vals,
-                    ao["excluir"]?.GetValue<bool>() ?? false, ao["vazias"]?.GetValue<bool>() ?? false));
+                    ao["excluir"]?.GetValue<bool>() ?? false, ao["vazias"]?.GetValue<bool>() ?? false) { Originais = originais });
             }
             Dictionary<int, string>? cabecalhos = null;
             if (po["cabecalhos"] is System.Text.Json.Nodes.JsonObject titulos)

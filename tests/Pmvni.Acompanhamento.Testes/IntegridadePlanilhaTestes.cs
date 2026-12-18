@@ -77,6 +77,50 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
     }
 
     [Fact]
+    public void Gravacao_adiada_nao_sobrescreve_outro_status_ao_liberar_o_arquivo()
+    {
+        Criar("""<row r="2"><c r="A2" t="str"><v>01/2026</v></c><c r="B2" t="str"><v>ABERTO</v></c></row>""", colunaB: "Status");
+        var origem = LeitorPlanilha.Ler(Arquivo);
+        var titulos = origem.Colunas.ToDictionary(c => c.Indice, c => c.Titulo);
+        var edicao = FormularioProcesso.AlteracoesParaGravar(origem.Linhas[0],
+            new Dictionary<int, ValorNovo> { [1] = new("DESPACHADO"), [2] = new("Texto ainda não gravado") }, [])
+            .Select(a => a.ComConferencia(origem)).ToArray();
+        using (new FileStream(Arquivo, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Throws<PlanilhaEmUsoException>(() => GravadorPlanilha.Gravar(Arquivo, edicao, cabecalhosOriginais: titulos));
+
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2026", new Dictionary<int, ValorNovo> { [1] = new("FINALIZADO") })]);
+        var antes = File.ReadAllBytes(Arquivo);
+        var conflito = Assert.Throws<ConflitoCelulaException>(() => GravadorPlanilha.Gravar(Arquivo, edicao, cabecalhosOriginais: titulos));
+        Assert.Contains("FINALIZADO", conflito.Message);
+        Assert.Contains("DESPACHADO", conflito.Message);
+        Assert.Equal(antes, File.ReadAllBytes(Arquivo));
+        var confirmada = conflito.Confirmar(edicao);
+        // Outra alteração feita enquanto o analista lia o aviso exige nova decisão.
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2026", new Dictionary<int, ValorNovo> { [1] = new("ARQUIVADO") })]);
+        var segunda = Assert.Throws<ConflitoCelulaException>(() => GravadorPlanilha.Gravar(Arquivo, confirmada, cabecalhosOriginais: titulos));
+        GravadorPlanilha.Gravar(Arquivo, segunda.Confirmar(confirmada), cabecalhosOriginais: titulos);
+        var linha = Assert.Single(LeitorPlanilha.Ler(Arquivo).Linhas);
+        Assert.Equal("DESPACHADO", linha.Status);
+        Assert.Equal("Texto ainda não gravado", linha.Celula(2).Texto);
+    }
+
+    [Fact]
+    public void Conferencia_aceita_mudancas_em_outras_colunas_mas_protege_a_exclusao_e_a_repeticao()
+    {
+        Criar("""<row r="2"><c r="A2" t="str"><v>01/2026</v></c></row>""");
+        var origem = LeitorPlanilha.Ler(Arquivo);
+        var excluir = new Alteracao(2, "01/2026", new Dictionary<int, ValorNovo>(), Excluir: true).ComConferencia(origem);
+        var editar = new Alteracao(2, "01/2026", new Dictionary<int, ValorNovo> { [1] = new("A") }).ComConferencia(origem);
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2026", new Dictionary<int, ValorNovo> { [2] = new("B") })]);
+        Assert.Throws<ConflitoCelulaException>(() => GravadorPlanilha.Gravar(Arquivo, [excluir]));
+        GravadorPlanilha.Gravar(Arquivo, [editar]);
+        GravadorPlanilha.Gravar(Arquivo, [editar]);
+        var l = Assert.Single(LeitorPlanilha.Ler(Arquivo).Linhas);
+        Assert.Equal("A", l.Celula(1).Texto);
+        Assert.Equal("B", l.Celula(2).Texto);
+    }
+
+    [Fact]
     public void Preenchimento_automatico_preserva_formula_sem_cache_e_edicao_do_mesmo_lote()
     {
         Criar("""<row r="2"><c r="A2" t="str"><v>01/2026</v></c><c r="C2"><f>A2</f></c></row>""");

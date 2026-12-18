@@ -16,13 +16,46 @@ public sealed record ValorNovo(string? Texto = null, DateTime? Data = null, doub
 /// <see cref="ProcessoEsperado"/> confere que a linha ainda é daquele processo (a planilha pode ter mudado no Excel); se não for, a linha
 /// é procurada pelo número do processo. <see cref="Excluir"/> apaga os valores da linha (os estilos e as fórmulas ficam).
 /// <see cref="SomenteSeVazias"/> (preenchimento automático): cada valor só entra se a célula ainda estiver vazia na hora de gravar.</summary>
-public sealed record Alteracao(int? Linha, string? ProcessoEsperado, IReadOnlyDictionary<int, ValorNovo> Valores, bool Excluir = false, bool SomenteSeVazias = false);
+public sealed record Alteracao(int? Linha, string? ProcessoEsperado, IReadOnlyDictionary<int, ValorNovo> Valores, bool Excluir = false, bool SomenteSeVazias = false)
+{
+    // A fila mantém apenas as impressões dos valores anteriores, sem duplicar dados da linha no disco.
+    public IReadOnlyDictionary<int, string>? Originais { get; init; }
+
+    public Alteracao ComConferencia(PlanilhaLida origem)
+    {
+        if (Linha is not int numero || SomenteSeVazias || Originais is not null) return this;
+        var linha = origem.Linhas.FirstOrDefault(l => l.Linha == numero);
+        var indices = Excluir ? origem.Colunas.Select(c => c.Indice) : Valores.Keys;
+        return this with { Originais = indices.ToDictionary(i => i, i => linha is null ? "" : Versao(linha.Celula(i))) };
+    }
+
+    internal static string Versao(Celula celula)
+    {
+        // A atualização do resultado em cache do Excel não é uma edição da fórmula.
+        var valor = celula.Formula is { } f ? "f" + f : celula.Numero is { } n
+            ? FormattableString.Invariant($"n{celula.DeslocamentoData}/{n:R}") : "t" + celula.Texto;
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(valor)));
+    }
+}
 
 /// <summary>A planilha está aberta (travada) em outro programa, normalmente o Excel.</summary>
 public sealed class PlanilhaEmUsoException(string mensagem, Exception interna) : IOException(mensagem, interna);
 
 /// <summary>A linha que o app ia mudar não é mais daquele processo, e o processo não foi achado na planilha.</summary>
-public sealed class ConflitoPlanilhaException(string mensagem) : Exception(mensagem);
+public class ConflitoPlanilhaException(string mensagem) : Exception(mensagem);
+
+/// <summary>A confirmação vale apenas para a versão que o analista acabou de conferir.</summary>
+public sealed class ConflitoCelulaException(string mensagem, int alteracao, int coluna, string versao) : ConflitoPlanilhaException(mensagem)
+{
+    public IReadOnlyList<Alteracao> Confirmar(IReadOnlyList<Alteracao> lote)
+    {
+        var resultado = lote.ToArray();
+        var a = resultado[alteracao];
+        var originais = new Dictionary<int, string>(a.Originais!) { [coluna] = versao };
+        resultado[alteracao] = a with { Originais = originais };
+        return resultado;
+    }
+}
 
 /// <summary>Grava as mudanças do app na planilha, mexendo só nas células alteradas: formatação condicional, validações, tabela, fórmulas,
 /// imagens e o restante do pacote ficam como estão. Antes de gravar, guarda uma cópia do arquivo em <c>pastaCopias</c> (as 15 últimas
@@ -163,6 +196,35 @@ public static class GravadorPlanilha
         }
     }
 
+    // Sob a mesma trava da gravação, depois de localizar o processo inclusive se a linha mudou.
+    static void ConferirValores(PlanilhaLida lida, LinhaProcesso linha, Alteracao a, int posicao, int? indiceNovo, int? virtualNovo)
+    {
+        if (a.Originais is not { } originais || a.SomenteSeVazias) return;
+        var indices = a.Excluir ? lida.Colunas.Select(c => c.Indice) : a.Valores.Keys;
+        foreach (var coluna in indices)
+        {
+            var origem = coluna == indiceNovo ? virtualNovo ?? coluna : coluna;
+            var atual = linha.Celula(coluna);
+            var versao = Alteracao.Versao(atual);
+            if (originais.TryGetValue(origem, out var antes) && antes == versao) continue;
+            if (a.Excluir && atual.Formula is not null) continue; // Excluir preserva as fórmulas.
+            var campo = lida.Colunas.First(c => c.Indice == coluna);
+            var proposta = "Excluir a linha inteira";
+            if (!a.Excluir)
+            {
+                var novo = a.Valores[coluna];
+                if (atual.Formula is null && (novo.EhVazio ? atual.EhVazia :
+                    novo.Data is { } d ? Planilha.ComoData(atual) == d :
+                    novo.Numero is { } n ? atual.Numero == n : atual.Numero is null && atual.Texto == novo.Texto)) continue;
+                proposta = novo.Data?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? novo.Numero?.ToString(CultureInfo.CurrentCulture)
+                    ?? (novo.EhVazio ? "(em branco)" : novo.Texto!);
+            }
+            var disco = atual.Formula is { } f ? "=" + f : atual.EhVazia ? "(em branco)" : lida.TextoDe(linha, campo);
+            throw new ConflitoCelulaException($"Processo {linha.Processo} • {campo.Titulo} ({campo.Letra}{linha.Linha})\n\n" +
+                $"Na planilha\n{disco}\n\nSua alteração\n{proposta}", posicao, origem, versao);
+        }
+    }
+
     internal static List<int> Aplicar(PacoteXlsx p, IReadOnlyList<Alteracao> alteracoes, DateTime hoje, string? aba = null, string? novaColuna = null,
         IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
     {
@@ -172,6 +234,7 @@ public static class GravadorPlanilha
         if (cabecalhosOriginais is not null) ConferirCabecalhos(lida, alteracoes, cabecalhosOriginais, novaColuna);
         var parte = p.Abas.First(a => a.Nome == lida.Aba).Caminho;
         var doc = p.Ler(parte)!;
+        int? indiceNovo = null, virtualNovo = null;
         if (novaColuna?.Trim() is { Length: > 0 } titulo)
         {
             // O índice virtual é o da edição. Uma gravação anterior da fila pode ter incorporado outra coluna nessa posição.
@@ -185,6 +248,8 @@ public static class GravadorPlanilha
             }
             var alvo = ColunaDeTitulo(lida, titulo)
                 ?? throw new ConflitoPlanilhaException($"Não consegui criar a coluna \"{titulo}\" na planilha. Crie-a no Excel, à direita da última coluna, e tente de novo.");
+            indiceNovo = alvo.Indice;
+            virtualNovo = indices.DefaultIfEmpty(-1).Max() + 1;
             alteracoes = alteracoes.Select(a => a.Valores.Keys.All(indices.Contains) ? a : a with
             {
                 Valores = a.Valores.GroupBy(kv => indices.Contains(kv.Key) ? kv.Key : alvo.Indice).ToDictionary(g => g.Key, g => g.First().Value),
@@ -200,6 +265,7 @@ public static class GravadorPlanilha
         var resultado = new List<int>();
         HashSet<string>? protocolos = null;
 
+        var porLinha = lida.Linhas.ToDictionary(x => x.Linha);
         foreach (var a in alteracoes)
         {
             int linha;
@@ -209,7 +275,7 @@ public static class GravadorPlanilha
                 if (a.ProcessoEsperado is { } esperado)
                 {
                     var processoEsperado = Planilha.ProcessoNormal(esperado);
-                    var atual = lida.Linhas.FirstOrDefault(x => x.Linha == l)?.ProcessoNormalizado;
+                    var atual = porLinha.GetValueOrDefault(l)?.ProcessoNormalizado;
                     if (!string.Equals(atual, processoEsperado, StringComparison.OrdinalIgnoreCase))
                     {
                         var achadas = lida.Linhas.Where(x => string.Equals(x.ProcessoNormalizado, processoEsperado, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
@@ -220,6 +286,8 @@ public static class GravadorPlanilha
                         linha = achadas[0].Linha;
                     }
                 }
+                if (a.Originais is not null && porLinha.TryGetValue(linha, out var registro))
+                    ConferirValores(lida, registro, a, resultado.Count, indiceNovo, virtualNovo);
             }
             else
             {
@@ -235,7 +303,7 @@ public static class GravadorPlanilha
             if (cabecalhosOriginais is not null && !a.Excluir && colunaProcesso is not null && a.Valores.TryGetValue(colunaProcesso.Indice, out var valor))
             {
                 var numero = Planilha.ProcessoNormal(valor.Texto ?? valor.Numero?.ToString(CultureInfo.InvariantCulture) ?? "");
-                var anterior = a.Linha is null ? null : lida.Linhas.FirstOrDefault(x => x.Linha == linha)?.ProcessoNormalizado;
+                var anterior = a.Linha is null ? null : porLinha.GetValueOrDefault(linha)?.ProcessoNormalizado;
                 if (numero.Length == 0) throw new ConflitoPlanilhaException("Informe o número do processo antes de gravar.");
                 if (!string.Equals(numero, anterior, StringComparison.OrdinalIgnoreCase))
                 {

@@ -93,6 +93,35 @@ public sealed partial class MainWindow
             Math.Abs(rolagem.VerticalOffset - posicao) > 1 || Carimbo(copia) != antes)
             throw new InvalidOperationException($"Confira o cancelamento: aberta={JanelaAberta()}, editando={linhaEmEdicao?.Processo}, seleção={LinhaEscolhida?.Processo}, rolagem={posicao} → {rolagem.VerticalOffset}, arquivo intacto={Carimbo(copia) == antes}.");
         await File.WriteAllTextAsync(Path.Combine(pasta, "acompanhamento.ok"), "Temas, colunas fixas, busca, seleção, edição e retorno conferidos.");
+
+        // Só na cópia e no perfil de testes. O Excel prende o arquivo e altera a célula antes da nova tentativa.
+        PararVigiaPlanilha();
+        var coluna = p.Coluna(ChaveColuna.Status)!;
+        var origem = p.Linhas.First(l => l.Status is not ("FINALIZADO" or "DESPACHADO"));
+        using (new FileStream(copia, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await MudarCampoAsync(origem, coluna, "DESPACHADO");
+        if (pendentesPlanilha.Count != 1 || !File.Exists(ArquivoPendentes))
+            throw new InvalidOperationException("A alteração com a planilha bloqueada não foi guardada.");
+        pendentesPlanilha.Clear();
+        CarregarPendentes();
+        if (pendentesPlanilha.Count != 1 || pendentesPlanilha[0].Alteracoes[0].Originais?.ContainsKey(coluna.Indice) != true)
+            throw new InvalidOperationException("A fila não recuperou os valores originais.");
+        GravadorPlanilha.Gravar(copia, [new(origem.Linha, origem.Processo, new Dictionary<int, ValorNovo> { [coluna.Indice] = new("FINALIZADO") })]);
+        await GravarPendentesAsync(manual: false);
+        if (conflitoCelula is null || pendentesPlanilha.Count != 1 || !Ac.AvisoPendentes.IsOpen)
+            throw new InvalidOperationException("O conflito não ficou visível e pendente.");
+        await Capturar("conflito");
+        var conferencia = ConferirConflitoDaPlanilhaAsync();
+        var conflito = await EsperarDialogoAsync() ?? throw new InvalidOperationException("Faltou o diálogo de conflito.");
+        await Task.Delay(350);
+        await CapturaXaml.CapturarXamlAsync(conflito, Path.Combine(pasta, "acompanhamento-conferir.png"));
+        var manter = NosDe(conflito).OfType<Button>().Single(b => b.Name == "SecondaryButton");
+        ((IInvokeProvider)new ButtonAutomationPeer(manter)).Invoke();
+        await conferencia.WaitAsync(TimeSpan.FromSeconds(15));
+        if (conflitoCelula is not null || pendentesPlanilha.Count > 0 || File.Exists(ArquivoPendentes) ||
+            LeitorPlanilha.Ler(copia).Linhas.Single(l => l.Linha == origem.Linha).Status != "FINALIZADO")
+            throw new InvalidOperationException("Manter planilha não preservou a edição externa ou não liberou a fila.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "fila-planilha.ok"), "Bloqueio, releitura da fila, conflito e decisão conferidos.");
     }
 
     async Task CapturarEditarProcessoAsync(string pasta)

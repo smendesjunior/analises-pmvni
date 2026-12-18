@@ -13,6 +13,15 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('a entrega confere na janela a fila de gravação em planilha fictícia', () => {
+    for (const arquivo of ['Acompanhamento/GravadorPlanilha.cs', 'App/MainWindow.Acompanhamento.cs',
+        'App/MainWindow.EditarProcesso.cs', 'App/Paginas/PaginaAcompanhamento.xaml']) {
+        assert.ok(plano('src/Pmvni.' + arquivo).janelas.includes('acompanhamento'), arquivo);
+    }
+    assert.ok(planejar(c, {base, arquivos:[], completa:true}).janelas.includes('acompanhamento'));
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('acompanhamento'));
+});
+
 test('Git inclui origem e destino de renomeação, índice, edição e arquivo novo com acento', t => {
     const pasta = mkdtempSync(join(tmpdir(), 'pmvni-delta-'));
     t.after(() => rmSync(pasta,{recursive:true, force:true}));

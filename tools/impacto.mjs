@@ -69,7 +69,7 @@ export function catalogo(raiz) {
 const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
-const emissorAprovacao = /^src\/.*(?:Aprovacao|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
+const emissorAprovacao = /^src\/.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
 const regras = [
     [/\/(?:Baloes|Dicas|FaixaDeOpcoes)\./i, 'baloes', {Revisao:/PadraoInterface/}],
     [/\/(?:AreaDeAvisos|NavegacaoAvisos)\./i, 'avisos', {Revisao:/NavegacaoAvisos/}],
@@ -251,6 +251,10 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
         bundles.push('legislacao');
     const janelas = [];
+    if (completa || !base || arquivos.some(f => /^src\/Pmvni\.(?:Acompanhamento\/|App\/(?:MainWindow\.(?:Acompanhamento|(?:Captura)?EditarProcesso)\.cs|Paginas\/PaginaAcompanhamento\.xaml))/.test(f))) {
+        janelas.push('acompanhamento');
+        motivos['Acompanhamento em planilha fictícia'] = new Set(['edição','conflito','fila após reabertura']);
+    }
     if (completa || !base || arquivos.some(f => /^src\/.*(?:RenderizadorPdfNativo|Figura|Prancha|JanelaGrupo|Captura(?:JanelaRelatorio|Controles|Ia|FaixaRelatorio)|IaAjusteItem|PaginaRelatorios|SeletoresPerfilPlugin|LinhaDeCampo|LinhaDeConta)/.test(f))) {
         janelas.push('janela-relatorio');
         motivos['Relatório com prancha PDF'] = new Set(['controles','janela-ia','janela-relatorio','encerramento']);
