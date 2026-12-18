@@ -357,33 +357,57 @@ public static class Processos
     static bool DocumentoEmitido(string nome) =>
         Regex.IsMatch(nome, @"^(?:despacho|parecer[ -]+tecnico)\b|^relatorio(?:$|[ -]+(?:de[ -]+analise|pmvni|[0-9]+)\b)");
 
+    static bool PastaDeTrabalho(string caminho)
+    {
+        var nome = Normalizar(Path.GetFileName(caminho)).Replace('_', ' ').Trim();
+        return !nome.StartsWith('.') && !DocumentoEmitido(nome) &&
+            nome is not ("historico" or "backup" or "temp" or "temporarios" or "pycache" or "saida ia" or
+                "local-cache" or "relatorios" or "despachos" or "relatorios de analise");
+    }
+
+    static bool ArquivoDeTrabalho(string caminho)
+    {
+        var nome = Path.GetFileName(caminho);
+        return !nome.StartsWith('.') && Path.GetExtension(nome).ToLowerInvariant() is not (".rpmvni" or ".pmvrel") &&
+            !DocumentoEmitido(Normalizar(Path.GetFileNameWithoutExtension(nome)).Replace('_', ' ').Trim());
+    }
+
+    /// <summary>O painel lista também arquivos antigos. Para preencher campos, usar só as peças de trabalho.</summary>
+    public static bool PecaAtual(ArquivoEncontrado arquivo) =>
+        ArquivoDeTrabalho(arquivo.Caminho) && (Path.GetDirectoryName(arquivo.Relativo) ?? "")
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries).All(PastaDeTrabalho);
+
+    /// <summary>Evidências no processo e em até três subpastas. Inclui as rodadas de IA da raiz e ignora cópias e atalhos.</summary>
+    public static IReadOnlyList<ArquivoEncontrado> ConsultasDoProcesso(string pasta, IReadOnlySet<string> nomes, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var p = DaPasta(pasta);
+        var ia = Path.Combine(p.Pasta, ".pmvni-ai");
+        return ArquivosAte3Niveis(p, "", [], ct, dir => PastaDeTrabalho(dir) || string.Equals(ia, dir, StringComparison.OrdinalIgnoreCase),
+            arquivo => nomes.Contains(Path.GetFileName(arquivo)), profundidade: 4);
+    }
+
     // Mesmas cinco categorias do registro ANEXOS.JSON e da seleção do kit.
     public static IReadOnlyList<ArquivoEncontrado> PecasParaAnalise(Processo processo, IReadOnlySet<string> atendidas, CancellationToken ct)
     {
         var avisos = new List<string>();
         if (atendidas.Count == 0)
-            return ArquivosAte3Niveis(processo, "PROJETO", avisos, ct)
-                .Concat(ArquivosAte3Niveis(processo, "DOCUMENTOS", avisos, ct)).ToList();
+            return ArquivosAte3Niveis(processo, "PROJETO", avisos, ct, PastaDeTrabalho, ArquivoDeTrabalho)
+                .Concat(ArquivosAte3Niveis(processo, "DOCUMENTOS", avisos, ct, PastaDeTrabalho, ArquivoDeTrabalho)).ToList();
         if (atendidas.IsSupersetOf(["projetos", "bci", "art_rrt", "escritura_certidao", "outros_documentos"]))
             return [];
 
         return ArquivosAte3Niveis(processo, "", avisos, ct,
             sub =>
             {
-                var nome = Normalizar(Path.GetFileName(sub)).Replace('_', ' ').Trim();
-                if (nome.StartsWith('.') || DocumentoEmitido(nome) ||
-                    nome is "historico" or "backup" or "temp" or "temporarios" or "pycache" or "saida ia" or "relatorios" or "despachos" or "relatorios de analise")
-                    return false;
+                if (!PastaDeTrabalho(sub)) return false;
                 var categoria = CategoriaDaPasta(Path.GetRelativePath(processo.Pasta, sub));
                 return categoria is null || !atendidas.Contains(categoria);
             },
             arquivo =>
             {
                 var relativo = Path.GetRelativePath(processo.Pasta, arquivo);
-                var nome = Path.GetFileName(arquivo);
-                return !nome.StartsWith('.') && Path.GetExtension(nome).ToLowerInvariant() is not (".rpmvni" or ".pmvrel")
-                    && !DocumentoEmitido(Normalizar(Path.GetFileNameWithoutExtension(nome)).Replace('_', ' ').Trim())
-                    && !atendidas.Contains(CategoriaDoArquivo(relativo));
+                return ArquivoDeTrabalho(arquivo) && !atendidas.Contains(CategoriaDoArquivo(relativo));
             }, int.MaxValue);
     }
 

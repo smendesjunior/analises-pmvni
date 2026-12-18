@@ -13,6 +13,25 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('mudanças na leitura do processo verificam o diálogo e os dados que chegam à planilha', () => {
+    for (const arquivo of ['App/Acompanhamento/DetectorProcesso.cs','App/MainWindow.EditarProcesso.cs',
+        'Acompanhamento/DadosDoProcesso.cs','Revisao/Pastas/Processos.cs']) {
+        const p = plano('src/Pmvni.' + arquivo);
+        assert.ok(p.janelas.includes('editar-processo'), arquivo);
+        assert.ok(classes(p).some(t => t.includes('DetectorProcessoTestes')), arquivo);
+    }
+    assert.ok(planejar(c, {base, arquivos:[], completa:true}).janelas.includes('editar-processo'));
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('editar-processo'));
+});
+
+test('a precisão é verificada também ao mudar apenas o indicador da janela', () => {
+    for (const arquivo of ['App/Logica/VereditoDaLinha.cs', 'Revisao/RecalculoLinha.cs', 'Revisao/ContaIndice.cs']) {
+        const p = plano('src/Pmvni.' + arquivo);
+        assert.ok(classes(p).some(t => t.includes('PrecisaoIndicesTestes')), arquivo);
+    }
+});
+
+
 test('a entrega verifica o leitor de leis nas mensagens, índices e controles que ele usa', () => {
     for (const arquivo of ['src/Pmvni.Legislacao/AcervoLegislacao.cs', 'src/Pmvni.App/Legislacao/SessaoLegislacao.cs',
         'src/Pmvni.App/MainWindow.LeituraPadronizada.cs', 'src/Pmvni.App/MainWindow.ListaLeis.cs',

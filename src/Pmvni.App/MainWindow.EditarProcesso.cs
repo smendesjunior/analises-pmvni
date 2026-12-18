@@ -76,6 +76,8 @@ public sealed partial class MainWindow
         // Local, Profissional e Inscrição: a caixa e a nota "Detectado…" embaixo dela (preenchimento automático ao abrir e endereço pela inscrição).
         var automaticos = new Dictionary<ChaveColuna, (TextBox Caixa, Action<string?> Nota)>();
         var fechado = false;
+        using var leituraAutomatica = CancellationTokenSource.CreateLinkedTokenSource(vidaAcompanhamento.Token);
+        var tokenLeitura = leituraAutomatica.Token;
         // A origem de cada valor preenchido sozinho, resumida numa linha no pé do cartão Identificação (a lâmpada no rótulo marca o campo).
         var origens = new Dictionary<ChaveColuna, string>();
         var resumoOrigens = NotaDeOrigens();
@@ -226,13 +228,18 @@ public sealed partial class MainWindow
             if (l is null || !ajustes.AcompanhamentoDetectar) return;
             if (!automaticos.Values.Any(a => a.Caixa.Text.Trim().Length == 0)) return;
             if (NumeroAno(l.Processo) is not { } na) return;
-            var pasta = (await PastasDeProcessoAsync()).FirstOrDefault(x => x.Numero == na.Numero && x.Ano == na.Ano);
-            if (pasta is null || fechado) return;
-            var b = await BaseDoCadastroAsync();
+            var raiz = ajustes.PastaProcessosEfetiva;
             Descoberta d;
-            try { d = await Task.Run(() => DetectorProcesso.Descobrir(pasta, b)); }
+            try
+            {
+                var pastas = await PastasPorProtocoloAsync(tokenLeitura);
+                if (fechado || !pastas.TryGetValue(na, out var pasta) || pasta is null) return;
+                var b = await BaseDoCadastroAsync();
+                d = await Task.Run(() => DetectorProcesso.Descobrir(pasta, b, tokenLeitura), tokenLeitura);
+            }
+            catch (OperationCanceledException) when (tokenLeitura.IsCancellationRequested) { return; }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("acompanhamento.detectar-dialogo", e); return; }
-            if (fechado || !ajustes.AcompanhamentoDetectar ||
+            if (fechado || tokenLeitura.IsCancellationRequested || !ajustes.AcompanhamentoDetectar || raiz != ajustes.PastaProcessosEfetiva ||
                 !string.Equals(NumeroNoFormulario(), l.ProcessoNormalizado, StringComparison.OrdinalIgnoreCase)) return;
             void Por(ChaveColuna k, string? valor, string? fonte)
             {
@@ -242,7 +249,9 @@ public sealed partial class MainWindow
                 if (k == ChaveColuna.Local) localAutomatico = valor;
             }
             Por(ChaveColuna.Inscricao, d.Inscricao is null ? null : DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao), d.FonteInscricao);
-            Por(ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
+            var digitada = automaticos.TryGetValue(ChaveColuna.Inscricao, out var campo) ? campo.Caixa.Text : l.Texto(ChaveColuna.Inscricao);
+            if (DadosDoProcesso.EnderecoCompativel(digitada, d.Inscricao))
+                Por(ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
             Por(ChaveColuna.Profissional, d.Autor is null ? null : DadosDoProcesso.ParaPlanilha(d.Autor), d.FonteAutor);
         }
 
@@ -482,6 +491,7 @@ public sealed partial class MainWindow
         dlg.Closed += (_, _) =>
         {
             fechado = true;
+            leituraAutomatica.Cancel();
             Raiz.SizeChanged -= Redimensionar;
         };
         dlg.Opened += (_, _) =>

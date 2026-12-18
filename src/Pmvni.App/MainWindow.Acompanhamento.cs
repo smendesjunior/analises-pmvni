@@ -38,6 +38,7 @@ public sealed partial class MainWindow
     readonly HashSet<string> filtroProfissional = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<(ChaveColuna Campo, string Fonte)>> detectados = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<(string Planilha, string Aba, string Raiz)> planilhasJaDetectadas = [];
+    readonly CancellationTokenSource vidaAcompanhamento = new();
     FileSystemWatcher? vigiaPlanilha;
     DateTime gravouPlanilhaEm;
     bool gravandoPlanilha;
@@ -1959,14 +1960,32 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
+    async Task<IReadOnlyDictionary<(int Numero, int Ano), Processo?>> PastasPorProtocoloAsync(CancellationToken ct)
+    {
+        var raiz = ajustes.PastaProcessosEfetiva;
+        try { return await Task.Run(() => DetectorProcesso.IndexarPastas(Processos.Listar(raiz, ct).Itens, ct), ct); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Dictionary<(int, int), Processo?>();
+        }
+    }
+
     async void AbrirPastaDoProcesso(LinhaAc? l)
     {
         if (l is null) return;
         var raiz = ajustes.PastaProcessosEfetiva;
         var na = NumeroAno(l.Processo);
-        var pasta = na is { } x ? (await PastasDeProcessoAsync()).FirstOrDefault(p => p.Numero == x.Numero && p.Ano == x.Ano) : null;
+        Processo? pasta = null;
+        bool ambigua = false;
+        try
+        {
+            if (na is { } x)
+                ambigua = (await PastasPorProtocoloAsync(vidaAcompanhamento.Token)).TryGetValue(x, out pasta) && pasta is null;
+        }
+        catch (OperationCanceledException) when (vidaAcompanhamento.IsCancellationRequested) { return; }
         if (fechada || raiz != ajustes.PastaProcessosEfetiva) return;
-        if (pasta is null) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Pasta não encontrada", $"Confira o processo {l.Processo} e o acesso à pasta {raiz}.");
+        if (ambigua) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Mais de uma pasta para o processo", $"Confira as pastas de {l.Processo} em {raiz} antes de abrir.");
+        else if (pasta is null) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Pasta não encontrada", $"Confira o processo {l.Processo} e o acesso à pasta {raiz}.");
         else AberturaExterna.AbrirPasta(pasta.Pasta);
     }
 
@@ -1994,10 +2013,11 @@ public sealed partial class MainWindow
             if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada a preencher", "Todos os processos já têm local, profissional e inscrição.");
             return;
         }
+        var ct = vidaAcompanhamento.Token;
         Ac.Progresso.Visibility = Visibility.Visible;
         try
         {
-            var pastas = await PastasDeProcessoAsync();
+            var pastas = await PastasPorProtocoloAsync(ct);
             if (!AindaVale()) return;
             if (pastas.Count == 0)
             {
@@ -2010,18 +2030,22 @@ public sealed partial class MainWindow
                 var pastaQgis = await ajustes.ResolverPastaQgisAsync();
                 baseQgis = pastaQgis is null ? null : await CarregarBaseAsync(pastaQgis);
             }
+            int ambiguas = 0;
             var achados = await Task.Run(() =>
             {
                 var r = new List<(LinhaAc L, Descoberta D)>();
                 foreach (var l in alvos)
                 {
-                    if (NumeroAno(l.Processo) is not { } na || pastas.FirstOrDefault(x => x.Numero == na.Numero && x.Ano == na.Ano) is not { } pasta) continue;
-                    var d = DetectorProcesso.Descobrir(pasta, baseQgis);
+                    ct.ThrowIfCancellationRequested();
+                    if (NumeroAno(l.Processo) is not { } na || !pastas.TryGetValue(na, out var pasta)) continue;
+                    if (pasta is null) { ambiguas++; continue; }
+                    var d = DetectorProcesso.Descobrir(pasta, baseQgis, ct);
                     if (!d.Vazia) r.Add((l, d));
                 }
                 return r;
-            });
+            }, ct);
             if (!AindaVale()) return;
+            var motivoAmbiguas = ambiguas == 0 ? "" : $" Linhas preservadas por haver mais de uma pasta com o mesmo número e ano: {ambiguas}.";
             var alteracoes = new List<Alteracao>();
             var notas = new List<(string Processo, ChaveColuna Campo, string Fonte)>();
             var valoresDetectados = new Dictionary<(string, ChaveColuna), string>();
@@ -2035,7 +2059,8 @@ public sealed partial class MainWindow
                     valoresDetectados[(l.ProcessoNormalizado, campo)] = valor;
                     notas.Add((l.ProcessoNormalizado, campo, fonte ?? ""));
                 }
-                Por(colLocal, ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
+                if (DadosDoProcesso.EnderecoCompativel(l.Texto(ChaveColuna.Inscricao), d.Inscricao))
+                    Por(colLocal, ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
                 Por(colAutor, ChaveColuna.Profissional, d.Autor is null ? null : DadosDoProcesso.ParaPlanilha(d.Autor), d.FonteAutor);
                 Por(colInsc, ChaveColuna.Inscricao, d.Inscricao is null ? null : DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao), d.FonteInscricao);
                 if (v.Count > 0) alteracoes.Add(new Alteracao(l.Linha, l.Processo, v, SomenteSeVazias: true));
@@ -2043,7 +2068,7 @@ public sealed partial class MainWindow
             if (alteracoes.Count == 0)
             {
                 if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada encontrado", $"Procurei em {alvos.Count} processos (relatórios, consulta QGIS, BCI e pranchas) e não achei local, autor nem inscrição novos."
-                    + (baseQgis is null ? " A base QGIS ficou indisponível para esta consulta." : ""));
+                    + (baseQgis is null ? " A base QGIS ficou indisponível para esta consulta." : "") + motivoAmbiguas);
                 return;
             }
             // As notas de origem só valem para o que de fato entrou: ficam aguardando e são conferidas depois de cada gravação (também
@@ -2051,9 +2076,10 @@ public sealed partial class MainWindow
             foreach (var (proc, campo, fonte) in notas)
                 notasAguardando.Add((proc, campo, valoresDetectados.GetValueOrDefault((proc, campo)) ?? "", fonte));
             var novaColuna = alteracoes.Any(a => a.Valores.ContainsKey(colInsc.Indice)) && p.Coluna(ChaveColuna.Inscricao) is null ? colInsc.Titulo : null;
-            await GravarNaPlanilhaAsync(alteracoes, $"Local, autor e inscrição preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}", novaColuna, origem: p);
+            await GravarNaPlanilhaAsync(alteracoes, $"Campos preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}." + motivoAmbiguas, novaColuna, origem: p);
             ConferirNotasAguardando();
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         finally { Ac.Progresso.Visibility = Visibility.Collapsed; }
     }
 }

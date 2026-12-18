@@ -6,6 +6,34 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Serviço de pastas (Tarefa 12): processos, despachos e abertura externa, sobre árvores fictícias em tests/corpus/processos.</summary>
 public class PastasTestes
 {
+    [Fact]
+    public void Consulta_qgis_nao_percorre_juncao_de_outro_processo()
+    {
+        using var pasta = Ambiente.PastaDeTeste("qgis-juncao");
+        var raiz = Directory.CreateDirectory(Path.Combine(pasta, "processo")).FullName;
+        var outro = Directory.CreateDirectory(Path.Combine(pasta, "outro")).FullName;
+        File.WriteAllText(Path.Combine(outro, "EVIDENCIA_QGIS.json"), """{"inscricao":"01011180077001"}""");
+        CriarJuncao(Path.Combine(raiz, "atalho"), outro);
+        Assert.Null(Pmvni.App.DetectorProcesso.Inscricao(raiz));
+    }
+
+    [Fact]
+    public void Sem_categorias_anteriores_apenas_pecas_atuais_de_projeto_e_documentos()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pecas-iniciais");
+        var processo = Processos.DaPasta(pasta);
+        string[] atuais = ["PROJETO/folha 01.pdf", "DOCUMENTOS/Relatório ambiental.pdf"];
+        foreach (var nome in atuais.Concat(["PROJETO/backup/anterior.pdf", "PROJETO/RELATORIO_01.pdf",
+            "DOCUMENTOS/.pmvni-ai/dados.json", "DOCUMENTOS/local-cache/arquivo.pdf", "DOCUMENTOS/antigo.pmvrel"]))
+        {
+            var caminho = Path.Combine(pasta, nome);
+            Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
+            File.WriteAllText(caminho, "amostra");
+        }
+        var pecas = Processos.PecasParaAnalise(processo, new HashSet<string>(), default);
+        Assert.Equal(atuais.Order(), pecas.Select(a => a.Relativo.Replace('\\', '/')).Order());
+    }
+
     static string Raiz => Ambiente.Corpus("processos");
 
     static Processo Achar(string inicio) =>

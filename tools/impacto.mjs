@@ -70,7 +70,11 @@ const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
 const emissorAprovacao = /^src\/.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
+const deteccaoProcesso = /^src\/Pmvni\.(?:App\/(?:Acompanhamento\/DetectorProcesso|MainWindow\.(?:Acompanhamento|(?:Captura)?EditarProcesso))|Acompanhamento\/(?:DadosDoProcesso|FormularioProcesso|GravadorPlanilha)|Revisao\/Pastas\/Processos)\.cs$/i;
 const regras = [
+    [deteccaoProcesso, 'comandos', {Acompanhamento:/DeteccaoProcesso|FormularioProcesso|Planilha/,Revisao:/DetectorProcesso|PastasTestes|ConferenciaAutomaticaCad/}],
+    [/\/(?:Recalculo(?:Linha|Indices)|VereditoDaLinha|ContaEditavel|ContaIndice|LinhaDeConta)\.cs$/i, 'edicao',
+        {Revisao:/PrecisaoIndices|RecalculoLinha|VereditoDaLinha|ContaEditavel|DependenciasIndices|SemIaPorPadrao/}],
     [/\/(?:Baloes|Dicas|FaixaDeOpcoes)\./i, 'baloes', {Revisao:/PadraoInterface/}],
     [/\/(?:AreaDeAvisos|NavegacaoAvisos)\./i, 'avisos', {Revisao:/NavegacaoAvisos/}],
     [/PaginaImoveis|MainWindow\.(?:Imoveis|Visor|Bci)|RelatorioHtml|ScriptsSites/i, 'imoveis', {}],
@@ -253,6 +257,10 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
         bundles.push('legislacao');
     const janelas = [];
+    if (completa || !base || arquivos.some(f => deteccaoProcesso.test(f))) {
+        janelas.push('editar-processo');
+        motivos['Editar processo na planilha fictícia'] = new Set(['carimbo','campos detectados','gravação','reabertura']);
+    }
     if (completa || !base || arquivos.some(f => /^(?:src\/Pmvni\.(?:Legislacao\/|App\/(?:Legislacao\/|MainWindow\.(?:LeituraPadronizada|Legislacao|ListaLeis|CapturaLeis)\.cs|Paginas\/PaginaLegislacao\.xaml))|web\/paginador\/src\/legislacao\/|tests\/corpus\/legislacao\/)/i.test(f))) {
         janelas.push('leis');
         motivos['Leitor de legislação com PDFs fictícios'] = new Set(['anexos','seleção','pesquisa','sumário','navegação']);

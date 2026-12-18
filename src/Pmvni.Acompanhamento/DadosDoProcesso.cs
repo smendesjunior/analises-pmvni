@@ -30,7 +30,9 @@ public static class DadosDoProcesso
     public static bool ValorIdentificado(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return false;
-        var n = Planilha.Normal(s);
+        var n = Planilha.Normal(s).TrimEnd('.', ':', ';');
+        if (n is "a definir" or "a informar" or "sem informacao" or "sem informacoes" or "sem identificacao" or
+            "a verificar" or "a preencher" or "pendente" or "nao se aplica") return false;
         return n.Length >= 3 && !n.StartsWith("nao ", StringComparison.Ordinal) && !n.Contains("a confirmar", StringComparison.Ordinal)
             && !n.Contains("nao informad", StringComparison.Ordinal) && !n.Contains("nao identificad", StringComparison.Ordinal) && n != "—" && n != "-";
     }
@@ -62,7 +64,8 @@ public static class DadosDoProcesso
         static string? Texto(JsonNode? n) => n is JsonValue v && v.GetValueKind() is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : null;
         if ((raiz["localizacao"] as JsonObject)?["dados"] is JsonArray dados)
             foreach (var d in dados.OfType<JsonObject>())
-                if (Planilha.Normal(Texto(d["rotulo"]) ?? "").StartsWith("inscri", StringComparison.Ordinal) && SoInscricao(Texto(d["valor"])) is { } i) return i;
+                if (Texto(d["rotulo"]) is { } rotulo && Planilha.Normal(rotulo).StartsWith("inscri", StringComparison.Ordinal)
+                    && !OutraInscricao.IsMatch(rotulo) && SoInscricao(Texto(d["valor"])) is { } i) return i;
         var campos = raiz["campos"] as JsonObject;
         foreach (var k in new[] { "inscricao_imobiliaria", "inscricao_municipal", "inscricao" })
             if ((SoInscricao(Texto(raiz[k])) ?? SoInscricao(Texto(campos?[k]))) is { } i) return i;
@@ -76,6 +79,8 @@ public static class DadosDoProcesso
     const string PrefixoInscricao = @"[0-9]{2}[.\s-]?[0-9]{2}[.\s-]?[0-9]{3}[.\s-]?";
     static readonly Regex NumeroInscricao = new(@"(?<!\d)" + PrefixoInscricao + @"[0-9]{3,5}[.\s-]?[0-9]{3}(?!\d)", RegexOptions.CultureInvariant);
     static readonly Regex RotuloInscricao = new(@"\b(?:INSCRI[ÇC][ÃA]O\b|INSC\.)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex OutraInscricao = new(@"\b(?:ESTADUAL|ANTERIOR|ANTIGA|CANCELADA|BAIXADA|A\s+CONFIRMAR|CNPJ|CPF)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>O valor de um campo que é só a inscrição ("01.01.118.0077.001", "01011180077001"): os algarismos, de 13 a 15; null se não for.</summary>
     public static string? SoInscricao(string? s)
@@ -90,16 +95,28 @@ public static class DadosDoProcesso
     /// rótulo "INSCRIÇÃO" (na mesma linha ou na de baixo). Sem rótulo, não vale: o carimbo tem outros números longos (CPF, ART, telefone).</summary>
     public static string? InscricaoNoTexto(string texto)
     {
-        var linhas = texto.Replace("\r", "").Split('\n');
+        var linhas = texto.ReplaceLineEndings("\n").Split('\n');
+        string? encontrada = null;
         for (var i = 0; i < linhas.Length; i++)
         {
             var rot = RotuloInscricao.Match(linhas[i]);
             if (!rot.Success) continue;
             var resto = linhas[i][(rot.Index + rot.Length)..];
-            if (NumeroInscricao.Match(resto) is { Success: true } a) return string.Concat(a.Value.Where(char.IsAsciiDigit));
-            if (i + 1 < linhas.Length && SoInscricao(linhas[i + 1]) is { } b) return b;
+            if (OutraInscricao.IsMatch(resto)) continue;
+            var numeros = NumeroInscricao.Matches(resto);
+            foreach (Match m in numeros)
+            {
+                var proxima = string.Concat(m.Value.Where(char.IsAsciiDigit));
+                if (encontrada is not null && encontrada != proxima) return null;
+                encontrada = proxima;
+            }
+            if (numeros.Count == 0 && i + 1 < linhas.Length && SoInscricao(linhas[i + 1]) is { } b)
+            {
+                if (encontrada is not null && encontrada != b) return null;
+                encontrada = b;
+            }
         }
-        return null;
+        return encontrada;
     }
 
     static readonly Regex NomeBci = new(@"^BCI\b.*?(?<!\d)(\d{14})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -119,7 +136,20 @@ public static class DadosDoProcesso
     static string? ChaveDaConsulta(JsonNode? valor)
     {
         if (valor is not JsonValue v || v.GetValueKind() != JsonValueKind.String) return null;
-        var s = v.GetValue<string>().Trim();
+        return ChaveImovel(v.GetValue<string>());
+    }
+
+    /// <summary>Não misturar o endereço detectado com outra inscrição que já estava digitada.</summary>
+    public static bool EnderecoCompativel(string? digitada, string? detectada)
+    {
+        if (string.IsNullOrWhiteSpace(digitada) || string.IsNullOrWhiteSpace(detectada)) return true;
+        if (ChaveImovel(digitada) is not { } a || ChaveImovel(detectada) is not { } b) return false;
+        return a.StartsWith(b, StringComparison.Ordinal) || b.StartsWith(a, StringComparison.Ordinal);
+    }
+
+    static string? ChaveImovel(string valor)
+    {
+        var s = valor.Trim();
         if (!ChaveConsulta.IsMatch(s)) return null;
         var d = string.Concat(s.Where(char.IsAsciiDigit));
         return d.Length switch
@@ -138,11 +168,21 @@ public static class DadosDoProcesso
         try
         {
             if (JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject o) return null;
+            string? encontrada = null;
+            bool Compativel(JsonNode? campo)
+            {
+                if (ChaveDaConsulta(campo) is not { } chave) return true;
+                if (encontrada is null) { encontrada = chave; return true; }
+                // Um único lote com a sua unidade é válido. Lotes ou unidades divergentes exigem conferência.
+                if (chave.StartsWith(encontrada, StringComparison.Ordinal)) { encontrada = chave; return true; }
+                return encontrada.StartsWith(chave, StringComparison.Ordinal);
+            }
             foreach (var k in new[] { "inscricao", "inscricao_municipal", "lote_candidato", "inscricao_imobiliaria" })
-                if (ChaveDaConsulta(o[k]) is { } chave) return chave;
+                if (!Compativel(o[k])) return null;
             if (o["candidate"] is JsonObject c)
                 foreach (var k in new[] { "InscImob", "inscricao", "inscricao_municipal", "inscricao_imobiliaria" })
-                    if (ChaveDaConsulta(c[k]) is { } chave) return chave;
+                    if (!Compativel(c[k])) return null;
+            return encontrada;
         }
         catch (JsonException) { }
         return null;

@@ -260,6 +260,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             LiberarCorreio();
             fimDaOperacao?.TrySetResult();
             consultaGedAtiva?.Cancel();
+            vidaAcompanhamento.Cancel();
             cancelarBase?.Cancel();
             camadasVisor.Invalidar();
             cancelarPesquisa?.Cancel();

@@ -166,7 +166,7 @@ public sealed partial class MainWindow
                 if (lidaAntes.Coluna(k) is { } ck) limpar[ck.Indice] = ValorNovo.Vazio;
             GravadorPlanilha.Gravar(copia, [new Alteracao(escolhido.Linha, escolhido.Processo, limpar)]);
             var raizProcessos = Path.Combine(pasta, "processos");
-            if (Directory.Exists(raizProcessos)) Directory.Delete(raizProcessos, true);
+            if (Directory.Exists(raizProcessos)) raizProcessos = Path.Combine(pasta, "processos-" + Guid.NewGuid().ToString("N"));
             if (NumeroAno(escolhido.Processo) is { } na)
             {
                 var dirProc = Path.Combine(raizProcessos, na.Ano.ToString(System.Globalization.CultureInfo.InvariantCulture), $"{na.Numero} - {na.Ano} - REQUERENTE TESTE");
@@ -175,7 +175,8 @@ public sealed partial class MainWindow
                 var pagina = pdf.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
                 var fonte = pdf.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
                 var y = 200.0;
-                foreach (var t in new[] { "PROJETO ARQUITETONICO - RESIDENCIA UNIFAMILIAR", "AUTOR DO PROJETO: MARIA HELENA COSTA - CAU A12345-6",
+                foreach (var t in new[] { "PROJETO ARQUITETONICO - RESIDENCIA UNIFAMILIAR", "RESPONSAVEL TECNICO PELA EXECUCAO: PESSOA DE EXEMPLO",
+                             "AUTOR DO PROJETO: MARIA HELENA COSTA - CAU A12345-6",
                              "ENDERECO: RUA DAS PALMEIRAS, 120, CENTRO", "INSCRICAO IMOBILIARIA: 01.01.118.0077.001", "PRANCHA 01/03" })
                 {
                     pagina.AddText(t, 10, new UglyToad.PdfPig.Core.PdfPoint(60, y), fonte);
@@ -184,6 +185,9 @@ public sealed partial class MainWindow
                 File.WriteAllBytes(Path.Combine(dirProc, "PROJETO", "PRANCHA 01.pdf"), pdf.Build());
             }
             ajustes.PastaProcessos = raizProcessos;
+            // A inscrição fictícia pode coincidir com uma chave do cadastro da estação. Isolar as duas fontes.
+            ajustes.PastaQgisRede = ajustes.PastaQgis = Path.Combine(pasta, "qgis-ficticio");
+            ajustes.PastaAlfrescoRede = ajustes.PastaAlfrescoAlternativa = Path.Combine(pasta, "alfresco-ficticio");
             ajustes.PlanilhaAcompanhamento = copia;
             ajustes.PlanilhaAba = lidaAntes.Aba;
             ajustes.AcompanhamentoDetectar = false;
@@ -298,6 +302,11 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A lista perdeu o processo selecionado após a gravação.");
             var relida = LeitorPlanilha.Ler(copia);
             var linha = relida.Linhas.First(x => x.ProcessoNormalizado == processo);
+            var amostra = Path.GetFileName(xlsx).Equals("acompanhamento-ficticio.xlsx", StringComparison.OrdinalIgnoreCase);
+            if (amostra && (linha.Texto(ChaveColuna.Local) != "RUA DAS PALMEIRAS, 120, CENTRO" ||
+                linha.Texto(ChaveColuna.Profissional) != "MARIA HELENA COSTA" ||
+                linha.Texto(ChaveColuna.Inscricao) != "01.01.118.0077.001"))
+                throw new InvalidOperationException("O autor do projeto, o endereço ou a inscrição da prancha divergiram na planilha.");
             relato["gravado"] = new JsonObject
             {
                 ["Status"] = linha.Status, ["Aprovação"] = linha.Aprovacao, ["Prioridade"] = linha.Texto(ChaveColuna.Prioridade),
@@ -329,6 +338,8 @@ public sealed partial class MainWindow
             else dlg.Hide();
             AppWindow.Resize(tamanhoOriginal);
             Raiz.RequestedTheme = temaOriginal;
+            if (amostra && relato["numero_corrigido"] is not null)
+                await File.WriteAllTextAsync(Path.Combine(pasta, "editar-processo.ok"), "Preenchimento, gravação, reabertura e seleção conferidos.");
         }
         catch (Exception e) { relato["excecao"] = e.ToString(); RegistroErros.Gravar("captura.editar-processo", e); }
         finally { Gravar(); }
