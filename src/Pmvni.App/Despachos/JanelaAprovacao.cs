@@ -983,7 +983,8 @@ internal sealed class JanelaAprovacao : Window
             {
                 await Task.Delay(100);
                 registro = Directory.Exists(RegistroErros.Pasta)
-                    ? new DirectoryInfo(RegistroErros.Pasta).GetFiles("erro-*.txt").Where(f => f.LastWriteTimeUtc >= inicioDoSeletor)
+                    ? new DirectoryInfo(RegistroErros.Pasta).EnumerateFiles("erro-*.txt")
+                         .Where(f => RegistroErros.NomeDeRegistro(f.Name) && f.LastWriteTimeUtc >= inicioDoSeletor)
                         .Select(f => File.ReadAllText(f.FullName)).FirstOrDefault(t => t.Contains("origem: " + VigiaDoSeletor.Origem))
                     : null;
             }

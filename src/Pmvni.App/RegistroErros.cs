@@ -10,6 +10,20 @@ namespace Pmvni.App;
 internal static class RegistroErros
 {
     const int MaxArquivos = 20;
+    static readonly object gravacao = new();
+    static long sequencia;
+
+    internal static bool NomeDeRegistro(string nome)
+    {
+        // Compatível com os nomes antigos, sem o contador. Uma anotação chamada erro-*.txt deve permanecer na pasta.
+        if (!nome.StartsWith("erro-", StringComparison.OrdinalIgnoreCase) || !nome.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var partes = nome[5..^4].Split('-');
+        return partes.Length is 4 or 5 && partes[0].Length == 8 && partes[1].Length == 6 && partes[2].Length == 3 &&
+            partes[3].Length is > 0 and <= 10 && (partes.Length == 4 || partes[4].Length == 10) &&
+            partes.All(p => p.All(char.IsAsciiDigit)) &&
+            DateTime.TryParseExact(partes[0] + partes[1], "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    }
 
     public static string Pasta => Path.Combine(PastaDados.Raiz, "logs");
 
@@ -33,10 +47,21 @@ internal static class RegistroErros
                     .AppendLine("pilha:").AppendLine(x.StackTrace ?? "(sem pilha)");
             }
             if (contextoNativo is not null) texto.AppendLine(contextoNativo);
-            var arquivo = Path.Combine(Pasta, $"erro-{agora:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}.txt");
-            File.WriteAllText(ArquivoGerado.Caminho(arquivo), texto.ToString(), new UTF8Encoding(false));
-            foreach (var velho in new DirectoryInfo(Pasta).GetFiles("erro-*.txt").OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(MaxArquivos))
-                velho.Delete();
+            lock (gravacao)
+            {
+                var nome = FormattableString.Invariant($"erro-{agora:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}-{++sequencia:D10}.txt");
+                var arquivo = ArquivoGerado.Caminho(Path.Combine(Pasta, nome));
+                using (var fluxo = new FileStream(arquivo, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                using (var gravador = new StreamWriter(fluxo, new UTF8Encoding(false)))
+                    gravador.Write(texto);
+                var registros = new DirectoryInfo(Pasta).EnumerateFiles("erro-*.txt").Where(f => NomeDeRegistro(f.Name))
+                    .OrderByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase);
+                foreach (var velho in registros.Skip(MaxArquivos))
+                {
+                    try { velho.Delete(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
