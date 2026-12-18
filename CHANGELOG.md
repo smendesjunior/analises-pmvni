@@ -2,6 +2,20 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.0.0
+
+O Editor 8.0 dá mais controle sobre alterações simultâneas e melhora a revisão de relatórios, pranchas e processos.
+
+- **Acompanhamento.** A lista cria as linhas à medida que aparecem na tela. Se outra pessoa mudar uma célula enquanto houver uma edição pendente, o Editor mostra o conflito antes de gravar. A leitura do processo distingue o autor do projeto do responsável pela execução e evita combinar dados de processos diferentes.
+- **Relatórios.** Uma tentativa de reabrir um arquivo movido ou danificado preserva a edição em andamento. A recuperação confere os recortes antes de aplicá-los. Importar um mapa usado em várias figuras consome menos memória.
+- **Anexos.** A tela mostra a quantidade de arquivos e permite consultar avisos em lote sem encobrir o formulário. A limpeza dos temporários preserva os anexos em uso por outras janelas.
+- **Pranchas e cálculos.** A sobreposição mantém o enquadramento durante o alinhamento por pontos. A revisão confere sinais, unidades, precisão dos limites e trechos de texto incompletos. Sugestões de parâmetros no CAD precisam indicar o trecho e a página de origem para conferência.
+- **Despachos e aprovação.** O Editor volta a conferir o original antes de aplicar as marcas. Se um PDF estiver bloqueado durante a gravação em lote, tenta restaurar as saídas anteriores e avisa o que ficou pendente.
+- **Análises por IA.** É possível cancelar a preparação dos anexos. Ao retomar, o Editor verifica as cópias locais e evita substituir uma peça por outra de mesmo nome. Emissões anteriores ficam separadas das peças de entrada.
+- **Legislação e imóveis.** A consulta às leis ganhou agilidade e distingue anexos no sumário. Uma janela avisa quando um resumo ou parâmetro mudou em outra. O mapa reaproveita a leitura da base e libera os recursos do 3D ao fechar.
+- **E-mail.** Salvar anexos no processo volta a conferir o destino. O comando Desfazer preserva as cópias em edição e reconhece uma revisão mesmo que ela tenha o mesmo tamanho e a mesma data.
+- **Ajustes e atualização.** Preferências alteradas em janelas diferentes são conciliadas. A transferência dos ajustes e do acervo pode ser retomada após um bloqueio. O instalador e o atualizador conferem a origem e a integridade do executável antes da troca.
+
 ## 7.2.13
 
 Correções na folha de edição dos **Despachos**:

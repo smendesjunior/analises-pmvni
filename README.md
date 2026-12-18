@@ -10,7 +10,9 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 - consulta a legislação e os imóveis da base QGIS;
 - acompanha a tramitação dos processos na planilha padrão.
 
-É um executável único, `Aplicativo\Editor de Relatorios PMVNI.exe`. Ele se atualiza sozinho pelas Releases do GitHub. As novidades de cada versão estão no [CHANGELOG.md](CHANGELOG.md).
+O Editor é distribuído em um único executável. A cópia instalada por `tools\instalar.cmd` recebe as atualizações pelas Releases do GitHub. A rotina de build atualiza a cópia de desenvolvimento em `Aplicativo\Editor de Relatorios PMVNI.exe`. As novidades de cada versão estão no [CHANGELOG.md](CHANGELOG.md).
+
+Para instalar sem abrir o Editor nem alterar o acervo, use `tools\instalar.cmd -SemAbrir`. Se o Editor estiver aberto, o instalador interrompe a operação e preserva a sessão.
 
 ## Módulos (trilho à esquerda)
 
@@ -86,7 +88,7 @@ O visualizador 3D usa [estimativas complementares de altura e créditos do Globa
 
 - **Código:** `src` (WinUI 3, .NET 10). **Testes:** `tests`, com `dotnet test EditorRelatoriosPMVNI.sln -c Release -p:Platform=x64`. Os projetos portáveis usam `net10.0` sem RID; os testes Web herdam `win-x64`.
 - **Testes com o kit de desenvolvimento:** defina `PMVNI_KIT_RAIZ` para `%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)` ao executar `tests/Pmvni.Agentes.Testes` e `tests/Pmvni.Revisao.Testes`.
-- **Build e publicação.** Execute `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. A [rotina de liberação](docs/auditoria/liberacao.md) seleciona testes pelo que mudou desde a última publicação e pelas dependências do Editor e do kit. Use `-SomentePlano` para revisar a seleção, `-SomenteTestes` para executar sem empacotar ou `-SuiteCompleta` para solicitar todas as suítes. `-SemGitHub` mantém a build local e `-SemLimpeza` preserva os relatórios. Para habilitar os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'`.
+- **Build e publicação.** Execute `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. A [rotina de liberação](docs/auditoria/liberacao.md) seleciona testes pelo que mudou desde a última publicação e pelas dependências do Editor e do kit. Use `-SomentePlano` para revisar a seleção, `-SomenteTestes` para executar sem empacotar ou `-SuiteCompleta` para solicitar todas as suítes. `-SemGitHub` mantém a build local e `-SemLimpeza` preserva os relatórios. Com os respectivos programas disponíveis, defina `$env:PMVNI_TESTES_WORD='1'` para os testes do Word e `$env:PMVNI_TESTES_LIBREOFFICE='1'` para os do LibreOffice.
 - **Reenvio de build validada:** `$v = Get-Content '.\Aplicativo\build-validada.json' -Raw | ConvertFrom-Json; & .\tools\publicar-github.ps1 -Exe '.\Aplicativo\Editor de Relatorios PMVNI.exe' -Compilacao $v.Compilacao`. O script exige o comprovante da build e confere o SHA-256 antes de criar a etiqueta e a Release. Uma compilação já publicada não é reenviada.
 - **Notas técnicas:** [docs/notas-tecnicas.md](docs/notas-tecnicas.md). **Auditoria e pendências:** [docs/auditoria/plano.md](docs/auditoria/plano.md).
 - **Telas para conferência:** o modo de captura (`tools\capturar-janela.cmd`, aberto pelo Explorador) grava um PNG de cada tela em `tests\saida\captura`.

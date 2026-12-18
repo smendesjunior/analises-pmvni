@@ -26,6 +26,11 @@ Escolha o comando conforme a necessidade. Para publicar, basta o último. A libe
 | PDF | Cálculos, seleção, recurso PDF.js, leitura e interação com a lateral |
 | Despachos e relatório | Edição, formatação, prévia, modelos e pontes com o WebView afetados |
 | Fontes do paginador | Tipos, correspondência entre fontes e JavaScript embutido, testes do leitor ou relatório |
+| Novo relatório e anexos | Rolagem, remoção de arquivos, duplicatas, avisos e limpeza de cópias temporárias |
+| Planilha e edição de processo | Detecção de campos, gravação, conflitos e retomada da fila em planilha fictícia |
+| Legislação | Seleção de texto, pesquisa, anexos e navegação pelo sumário de documentos fictícios |
+| Progresso do despacho | Temas, janela estreita, foco e cancelamento |
+| Relatório e aprovação | Controles da revisão, prancha PDF, marcações, prévia e fechamento das janelas |
 | Kit | Scripts afetados, consumidores, catálogos e integração com o Editor |
 
 O plano considera tanto as referências de projeto quanto fontes vinculadas por `Compile Include`. Onde não houver uma regra de módulo, amplia a execução aos projetos consumidores. Em `dotnet`, a lista vazia de classes significa o projeto inteiro. Os cenários da janela só rodam no executável empacotado. A abertura verifica carimbo, versão, WebView2, saída do processo e execução sem elevação. O empacotamento verifica o formato e o SHA-256 do binário antes de substituir a cópia anterior.
