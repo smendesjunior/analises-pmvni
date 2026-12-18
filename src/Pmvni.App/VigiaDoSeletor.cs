@@ -13,19 +13,29 @@ namespace Pmvni.App;
 /// para responder (unidade de rede fora do ar custa de 17 a 37 s por consulta). Nunca altera nem atrasa o seletor.</summary>
 internal static class VigiaDoSeletor
 {
-    internal static TimeSpan Limite = TimeSpan.FromSeconds(5);
+    static readonly TimeSpan Limite = TimeSpan.FromSeconds(5);
     internal const string Origem = "seletor.demora";
 
-    internal static async Task<T> AcompanharAsync<T>(string qual, DispatcherQueue fila, Func<Task<T>> pedir)
+    // A captura aguarda a observação do próprio vigia antes de cancelar o seletor que abriu.
+    // Cada chamada tem seu sinal e apenas a chamada sob teste usa o limite zero.
+    internal sealed class Captura
+    {
+        internal readonly TaskCompletionSource<nint> Visivel = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource RegistroConcluido = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    internal static async Task<T> AcompanharAsync<T>(string qual, DispatcherQueue fila, nint dona, Func<Task<T>> pedir,
+        Captura? captura = null)
     {
         HashSet<nint> antes;
-        try { antes = Abertos(); }
-        catch (Exception) { return await pedir(); }
+        try { antes = Abertos(dona); }
+        catch (Exception) when (captura is null) { return await pedir(); }
         var relogio = Stopwatch.StartNew();
         using var fim = new CancellationTokenSource();
         var sincrono = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var limite = Limite;
-        _ = Task.Run(() => VigiarAsync(qual, fila, antes, relogio, limite, sincrono.Task, fim.Token));
+        // Um cancelamento imediato pode liberar a fonte antes que o trabalho em segundo plano comece.
+        var token = fim.Token;
+        _ = Task.Run(() => VigiarAsync(qual, fila, dona, antes, relogio, captura, sincrono.Task, token));
         try
         {
             var tarefa = pedir();
@@ -39,16 +49,23 @@ internal static class VigiaDoSeletor
         }
     }
 
-    static async Task VigiarAsync(string qual, DispatcherQueue fila, HashSet<nint> antes, Stopwatch relogio, TimeSpan limite,
-        Task<TimeSpan> sincrono, CancellationToken fim)
+    static async Task VigiarAsync(string qual, DispatcherQueue fila, nint dona, HashSet<nint> antes, Stopwatch relogio,
+        Captura? captura, Task<TimeSpan> sincrono, CancellationToken fim)
     {
         try
         {
+            var limite = captura is null ? Limite : TimeSpan.Zero;
             string? noLimite = null;
             TimeSpan? apareceu = null;
             while (!fim.IsCancellationRequested)
             {
-                if (Abertos().Except(antes).Any()) { apareceu = relogio.Elapsed; break; }
+                var seletor = Abertos(dona).Except(antes).FirstOrDefault();
+                if (seletor != 0)
+                {
+                    apareceu = relogio.Elapsed;
+                    captura?.Visivel.TrySetResult(seletor);
+                    break;
+                }
                 if (noLimite is null && relogio.Elapsed >= limite) noLimite = await RetratoAsync(fila, relogio);
                 try { await Task.Delay(200, fim); } catch (OperationCanceledException) { break; }
             }
@@ -67,6 +84,11 @@ internal static class VigiaDoSeletor
         {
             // Diagnóstico: uma falha aqui nunca pode chegar a quem pediu o seletor.
             Debug.WriteLine("[seletor] " + e.GetType().Name);
+        }
+        finally
+        {
+            captura?.Visivel.TrySetResult(0);
+            captura?.RegistroConcluido.TrySetResult();
         }
     }
 
@@ -100,28 +122,46 @@ internal static class VigiaDoSeletor
     /// <summary>Cada unidade e quanto leva para dizer se está pronta (só letra e tipo; nenhum caminho). Para de esperar em 30 s.</summary>
     static async Task<string> UnidadesAsync()
     {
-        var consultas = DriveInfo.GetDrives().Select(u => (u.Name, Tipo: u.DriveType, Consulta: Task.Run(() =>
+        var consultas = DriveInfo.GetDrives().Select(u => (u.Name, Consulta: Task.Run(() =>
         {
             var r = Stopwatch.StartNew();
-            bool pronta;
-            try { pronta = u.IsReady; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { pronta = false; }
-            return $"{(pronta ? "pronta" : "fora")} em {Segundos(r.Elapsed)}";
+            try
+            {
+                // A própria consulta do tipo pode bloquear se a unidade de rede estiver desconectada.
+                return $"{u.DriveType} {(u.IsReady ? "pronta" : "fora")} em {Segundos(r.Elapsed)}";
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return $"indisponível em {Segundos(r.Elapsed)}";
+            }
         }))).ToArray();
         await Task.WhenAny(Task.WhenAll(consultas.Select(c => c.Consulta)), Task.Delay(30000));
-        return string.Join("; ", consultas.Select(c => $"{c.Name} {c.Tipo} " + (c.Consulta.IsCompletedSuccessfully ? c.Consulta.Result : "sem resposta em 30 s")));
+        return string.Join("; ", consultas.Select(c => $"{c.Name} " + (c.Consulta.IsCompletedSuccessfully ? c.Consulta.Result : "sem resposta em 30 s")));
     }
 
     delegate bool Enumerador(nint h, nint estado);
     [DllImport("user32")] static extern bool EnumWindows(Enumerador f, nint estado);
     [DllImport("user32")] static extern bool IsWindowVisible(nint h);
+    [DllImport("user32")] static extern nint GetWindow(nint h, uint comando);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(nint h, StringBuilder classe, int tamanho);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint h, out uint processo);
     [DllImport("user32")] static extern bool PostMessage(nint h, uint mensagem, nint w, nint l);
 
-    /// <summary>As janelas de diálogo do Windows à vista, deste processo ou do PickerHost (que hospeda os seletores de arquivo e de pasta).</summary>
-    internal static HashSet<nint> Abertos()
+    static bool PertenceA(nint janela, nint dona)
+    {
+        for (int i = 0; i < 16 && janela != 0; i++)
+        {
+            janela = GetWindow(janela, 4 /* GW_OWNER */);
+            if (janela == dona) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Somente os diálogos da janela que fez o pedido. O PickerHost também atende outros aplicativos.</summary>
+    static HashSet<nint> Abertos(nint dona)
     {
         var achados = new HashSet<nint>();
+        if (dona == 0) return achados;
         var hospedeiros = new HashSet<uint>();
         foreach (var p in Process.GetProcessesByName("PickerHost")) using (p) hospedeiros.Add((uint)p.Id);
         EnumWindows((h, _) =>
@@ -131,12 +171,13 @@ internal static class VigiaDoSeletor
             GetClassName(h, classe, 64);
             if (classe.ToString() != "#32770") return true;
             GetWindowThreadProcessId(h, out var processo);
-            if (processo == Environment.ProcessId || hospedeiros.Contains(processo)) achados.Add(h);
+            if ((processo == Environment.ProcessId || hospedeiros.Contains(processo)) && PertenceA(h, dona)) achados.Add(h);
             return true;
         }, 0);
         return achados;
     }
 
     /// <summary>Desenvolvimento (captura): fecha um seletor aberto sem escolher nada.</summary>
-    internal static void Fechar(nint h) => PostMessage(h, 0x0010 /* WM_CLOSE */, 0, 0);
+    internal static bool Fechar(nint h, nint dona) =>
+        h != 0 && Abertos(dona).Contains(h) && PostMessage(h, 0x0010 /* WM_CLOSE */, 0, 0);
 }

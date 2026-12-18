@@ -69,7 +69,7 @@ export function catalogo(raiz) {
 const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
-const emissorAprovacao = /^src\/.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha)/;
+const emissorAprovacao = /^src\/(?:Pmvni\.App\/(?:VigiaDoSeletor|Perguntas)\.cs$|.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha))/;
 const deteccaoProcesso = /^src\/Pmvni\.(?:App\/(?:Acompanhamento\/DetectorProcesso|MainWindow\.(?:Acompanhamento|(?:Captura)?EditarProcesso))|Acompanhamento\/(?:DadosDoProcesso|FormularioProcesso|GravadorPlanilha)|Revisao\/Pastas\/Processos)\.cs$/i;
 const telaAnexos = /^src\/Pmvni\.App\/(?:(?:Controles\/LinhaCategoriaAnexos|Paginas\/PaginaNovoRelatorio)\.xaml(?:\.cs)?|MainWindow\.(?:CapturaAnexos|NovoRelatorio)\.cs)$/i;
 const regras = [

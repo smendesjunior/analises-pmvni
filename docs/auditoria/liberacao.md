@@ -30,8 +30,10 @@ Escolha o comando conforme a necessidade. Para publicar, basta o último. A libe
 | Planilha e edição de processo | Detecção de campos, gravação, conflitos e retomada da fila em planilha fictícia |
 | Legislação | Seleção de texto, pesquisa, anexos e navegação pelo sumário de documentos fictícios |
 | Progresso do despacho | Temas, janela estreita, foco e cancelamento |
-| Relatório e aprovação | Controles da revisão, prancha PDF, marcações, prévia e fechamento das janelas |
+| Relatório e aprovação | Controles da revisão, prancha PDF, marcações, prévia, seletor de pasta e fechamento das janelas |
 | Kit | Scripts afetados, consumidores, catálogos e integração com o Editor |
+
+A captura de aprovação abre o seletor de pasta real do Windows. O próprio monitor informa quando observa o diálogo pertencente à janela de aprovação. A captura confere o vínculo, cancela a seleção, verifica o registro de diagnóstico e segue com a pasta temporária do ensaio. A medição de resposta das unidades pode acrescentar até 30 segundos a esse teste.
 
 O plano considera tanto as referências de projeto quanto fontes vinculadas por `Compile Include`. Onde não houver uma regra de módulo, amplia a execução aos projetos consumidores. Em `dotnet`, a lista vazia de classes significa o projeto inteiro. Os cenários da janela só rodam no executável empacotado. A abertura verifica carimbo, versão, WebView2, saída do processo e execução sem elevação. O empacotamento verifica o formato e o SHA-256 do binário antes de substituir a cópia anterior.
 

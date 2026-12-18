@@ -97,7 +97,8 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     IntPtr Janela => WinRT.Interop.WindowNative.GetWindowHandle(janela);
 
     /// <summary>Todo seletor do Windows passa pelo <see cref="VigiaDoSeletor"/>, que registra o que estava em andamento quando a janela demora a aparecer.</summary>
-    Task<T> Acompanhar<T>(string qual, Func<Task<T>> pedir) => VigiaDoSeletor.AcompanharAsync(qual, janela.DispatcherQueue, pedir);
+    Task<T> Acompanhar<T>(string qual, Func<Task<T>> pedir, VigiaDoSeletor.Captura? captura = null) =>
+        VigiaDoSeletor.AcompanharAsync(qual, janela.DispatcherQueue, Janela, pedir, captura);
 
     public async Task<string?> AbrirArquivoAsync(string extensao)
     {
@@ -187,12 +188,14 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
         return escolhido is null ? null : ArquivoGerado.Caminho(escolhido.Path);
     }
 
-    public async Task<string?> EscolherPastaAsync()
+    public Task<string?> EscolherPastaAsync() => EscolherPastaAsync(null);
+
+    internal async Task<string?> EscolherPastaAsync(VigiaDoSeletor.Captura? captura)
     {
         var seletor = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         WinRT.Interop.InitializeWithWindow.Initialize(seletor, Janela);
         seletor.FileTypeFilter.Add("*");
-        return (await Acompanhar("escolher pasta", () => seletor.PickSingleFolderAsync().AsTask()))?.Path;
+        return (await Acompanhar("escolher pasta", () => seletor.PickSingleFolderAsync().AsTask(), captura))?.Path;
     }
 
     /// <summary>Destrutiva (descartar, cancelar a análise, excluir, fechar): Enter escolhe "não" (Ruling FD-I3), nunca a ação. Não destrutiva
