@@ -29,6 +29,21 @@ public sealed class PerfilLibreOfficeTestes
     }
 
     [Fact]
+    public void converter_na_mesma_pasta_preserva_arquivos_de_outra_operacao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("trabalho-lo");
+        var outra = Directory.CreateDirectory(Path.Combine(pasta, "conv")).FullName;
+        var arquivo = Path.Combine(outra, "copia.docx");
+        File.WriteAllText(arquivo, "manter");
+        var conv = new ConversorLibreOffice(SofficeFicticio(pasta), raizPerfil: Path.Combine(pasta, "lo"));
+        var r = conv.Converter(arquivo, pasta, CancellationToken.None);
+        Assert.NotNull(r.Pdf);
+        Assert.Equal("manter", File.ReadAllText(arquivo));
+        Assert.Single(Directory.GetFiles(outra));
+        Assert.Empty(Directory.GetFiles(pasta, "*.pdf", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public void perfil_unico_persiste_entre_conversoes_e_nunca_e_apagado()
     {
         using var pasta = Ambiente.PastaDeTeste("perfil-lo");

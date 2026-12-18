@@ -21,8 +21,13 @@ public sealed class ReservaLibreOfficeTestes
                 File.WriteAllText(dir + ".origem", origem);
                 return dir;
             }
-            var preservada = Reserva("outra-janela", pasta);
-            var orfa = Reserva("removida", Path.Combine(pasta, "antiga"));
+            static string Chave(string caminho) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(caminho).ToUpperInvariant())))[..12];
+            var preservada = Reserva(Chave(pasta), pasta);
+            var antiga = Path.Combine(pasta, "antiga");
+            var orfa = Reserva(Chave(antiga), antiga);
+            var anotacao = Reserva("removida", antiga);
+            var divergente = Reserva(Chave(Path.Combine(pasta, "mais-antiga")), antiga);
             var raizPerfil = Path.Combine(pasta, string.Join(Path.DirectorySeparatorChar, Enumerable.Repeat("1234567", 22)));
             var simulado = Path.Combine(pasta, "soffice.cmd");
             File.WriteAllText(simulado, "@echo off\r\necho Error: documento ficticio invalido 1>&2\r\nexit /b 7\r\n");
@@ -36,6 +41,8 @@ public sealed class ReservaLibreOfficeTestes
             Assert.True(Directory.Exists(preservada));
             Assert.False(Directory.Exists(orfa));
             Assert.False(File.Exists(orfa + ".origem"));
+            Assert.True(Directory.Exists(anotacao));
+            Assert.True(Directory.Exists(divergente));
             var origem = Assert.Single(Directory.EnumerateFiles(reservas.FullName, "*.origem"), p => File.ReadAllText(p) == raizPerfil);
             Assert.True(Directory.Exists(origem[..^".origem".Length]));
             Assert.False(File.Exists(ConversorLibreOffice.ArquivoPid(raizPerfil)));

@@ -71,6 +71,19 @@ public sealed class ConversorWordTestes(ITestOutputHelper saida)
     }
 
     [FatoComWord]
+    public void Word_preserva_a_pasta_anterior_se_o_documento_nao_estiver_disponivel()
+    {
+        using var pasta = Ambiente.PastaDeTeste("trabalho-word");
+        var outra = Directory.CreateDirectory(Path.Combine(pasta, "conv-word")).FullName;
+        var arquivo = Path.Combine(outra, "copia.docx");
+        File.WriteAllText(arquivo, "manter");
+        Assert.Throws<FileNotFoundException>(() => new ConversorWord().Converter(
+            Path.Combine(pasta, "ausente.docx"), pasta, CancellationToken.None));
+        Assert.Equal("manter", File.ReadAllText(arquivo));
+        Assert.Single(Directory.GetDirectories(pasta));
+    }
+
+    [FatoComWord]
     public void Word_converte_o_modelo_do_kit_em_PDF_com_Verdana()
     {
         var origem = Environment.GetEnvironmentVariable("PMVNI_TESTES_WORD_DOCX");

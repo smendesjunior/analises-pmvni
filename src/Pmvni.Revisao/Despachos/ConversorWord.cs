@@ -151,9 +151,8 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
         ArgumentNullException.ThrowIfNull(pastaTrabalho);
         ct.ThrowIfCancellationRequested();
         if (!Disponivel) return new ResultadoConversao(null, "SEM_LIBREOFFICE", "Word não encontrado");
-        var conv = Path.Combine(pastaTrabalho, "conv-word");
-        if (Directory.Exists(conv)) Directory.Delete(conv, true);
-        Directory.CreateDirectory(conv);
+        using var trabalho = new PastaDeConversao(pastaTrabalho);
+        var conv = trabalho.Caminho;
         var copia = Path.Combine(conv, "copia.docx");
         var pdf = Path.Combine(conv, "copia.pdf");
         File.Copy(docx, ArquivoGerado.Caminho(copia));
@@ -234,7 +233,7 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
             app.Visible = false;
             app.DisplayAlerts = WdAlertsNone;
             try { app.AutomationSecurity = MsoAutomationSecurityForceDisable; } catch (COMException) { }
-            try { app.Options.SaveNormalPrompt = false; } catch (COMException) { }
+            // O fechamento já informa wdDoNotSaveChanges. A preferência de salvar o modelo Normal pertence ao usuário.
             // Open(FileName, ConfirmConversions, ReadOnly, AddToRecentFiles, PasswordDocument, PasswordTemplate, Revert,
             //      WritePasswordDocument, WritePasswordTemplate, Format, Encoding, Visible)
             ct.ThrowIfCancellationRequested();
