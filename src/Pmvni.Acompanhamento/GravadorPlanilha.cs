@@ -84,7 +84,8 @@ public static class GravadorPlanilha
             throw new PlanilhaEmUsoException(MsgEmUso, e);
         }
         var pastaPlanilha = Path.GetDirectoryName(Path.GetFullPath(caminho))!;
-        var tmp = Path.Combine(pastaPlanilha, "~" + Path.GetFileName(caminho) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+        var tmp = ArquivoGerado.Caminho(Path.Combine(pastaPlanilha, "~" + Path.GetFileName(caminho) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp"));
+        var criouTemporario = false;
         ApagarTemporariosVelhos(pastaPlanilha, Path.GetFileName(caminho));
         try
         {
@@ -99,12 +100,9 @@ public static class GravadorPlanilha
                 ms.Position = 0;
                 using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
                     linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba, novaColuna, cabecalhosOriginais);
-                // A cópia só depois de as alterações caberem na planilha: uma gravação que falha (e é tentada de novo a cada 15 s) não
-                // enche a pasta das cópias com o mesmo arquivo nem empurra o histórico bom para fora das 15.
-                if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
-
-                using (var saida = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
+                    criouTemporario = true;
                     File.SetAttributes(tmp, FileAttributes.Hidden);
                     ms.Position = 0;
                     ms.CopyTo(saida);
@@ -113,6 +111,8 @@ public static class GravadorPlanilha
                 // Confere relendo o .tmp: tem de abrir como planilha, com a mesma aba e as mesmas linhas de processo que a gravação deixou.
                 using (var conf = new ZipArchive(new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read), ZipArchiveMode.Read))
                     LeitorPlanilha.Ler(new PacoteXlsx(conf), caminho, aba);
+                // Só cria a cópia quando o novo arquivo já foi conferido. O original ainda está sob acesso exclusivo.
+                if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
             }
             // O arquivo só é solto aqui; outro programa pode pegá-lo nesse instante: aí é "em uso" e nada mudou.
             File.SetAttributes(tmp, FileAttributes.Normal);
@@ -121,11 +121,13 @@ public static class GravadorPlanilha
             {
                 throw new PlanilhaEmUsoException(MsgEmUso, e);
             }
+            criouTemporario = false;
+            if (pastaCopias is not null) LimitarCopias(caminho, pastaCopias);
             return linhas;
         }
         finally
         {
-            try { if (File.Exists(tmp)) { File.SetAttributes(tmp, FileAttributes.Normal); File.Delete(tmp); } }
+            try { if (criouTemporario && File.Exists(tmp)) { File.SetAttributes(tmp, FileAttributes.Normal); File.Delete(tmp); } }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -136,8 +138,12 @@ public static class GravadorPlanilha
     {
         try
         {
-            foreach (var f in new DirectoryInfo(pasta).GetFiles("~" + nome + ".*.tmp"))
-                if (DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromHours(1))
+            var prefixo = "~" + nome + ".";
+            foreach (var f in new DirectoryInfo(pasta).EnumerateFiles(prefixo + "*.tmp"))
+                if (f.Name.Length == prefixo.Length + 8 + 4 && f.Name.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase) &&
+                    f.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                    !f.Name.AsSpan(prefixo.Length, 8).ContainsAnyExcept("0123456789abcdefABCDEF") &&
+                    DateTime.UtcNow - f.LastWriteTimeUtc > TimeSpan.FromHours(1) && f.LinkTarget is null)
                     try { f.Attributes = FileAttributes.Normal; f.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -157,15 +163,66 @@ public static class GravadorPlanilha
         // Milissegundos e, se ainda assim o nome existir, um contador: uma cópia nunca sobrescreve outra.
         var baseNome = Path.GetFileNameWithoutExtension(caminho) + " " + DateTime.Now.ToString("yyyy-MM-dd HHmmss-fff", CultureInfo.InvariantCulture);
         // A cópia leva a extensão da planilha: uma .xlsm guardada como .xlsx não abre no Excel na hora de restaurar.
-        var ext = Path.GetExtension(caminho) is { Length: > 0 } e ? e : ".xlsx";
+        var ext = Path.GetExtension(caminho) is { Length: > 0 } extensao ? extensao : ".xlsx";
         var destino = Path.Combine(pasta, baseNome + ext);
         for (var k = 2; File.Exists(destino); k++) destino = Path.Combine(pasta, $"{baseNome} ({k}){ext}");
-        using (var f = new FileStream(ArquivoGerado.Caminho(destino), FileMode.CreateNew, FileAccess.Write, FileShare.None)) f.Write(bytes);
-        foreach (var velho in new DirectoryInfo(pasta).GetFiles("*.xls?").OrderByDescending(f => f.CreationTimeUtc).ThenByDescending(f => f.Name, StringComparer.Ordinal).Skip(15))
-            try { velho.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        // As cópias da versão 0.3.0 ficavam soltas na raiz da pasta das cópias: seguem a mesma regra (as 15 mais novas ficam).
-        foreach (var velho in new DirectoryInfo(pastaCopias).GetFiles("*.xlsx").OrderByDescending(f => f.LastWriteTimeUtc).Skip(15))
-            try { velho.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        // Se o disco encher no meio, não deixe uma cópia incompleta entre as de recuperação.
+        var fisico = ArquivoGerado.Caminho(destino);
+        var criou = false;
+        try
+        {
+            using var f = new FileStream(fisico, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            criou = true;
+            f.Write(bytes);
+            f.Flush(true);
+        }
+        catch
+        {
+            if (criou) try { File.Delete(fisico); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    static void LimitarCopias(string caminho, string pastaCopias)
+    {
+        var prefixo = Path.GetFileNameWithoutExtension(caminho) + " ";
+        var extensao = Path.GetExtension(caminho) is { Length: > 0 } ext ? ext : ".xlsx";
+        bool DoEditor(FileInfo f, bool antiga)
+        {
+            if (!f.Name.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase) ||
+                !f.Extension.Equals(antiga ? ".xlsx" : extensao, StringComparison.OrdinalIgnoreCase)) return false;
+            var nome = Path.GetFileNameWithoutExtension(f.Name);
+            if (nome.Length <= prefixo.Length) return false;
+            var data = nome.AsSpan(prefixo.Length);
+            var sufixo = data.IndexOf(" (", StringComparison.Ordinal);
+            if (!antiga && sufixo >= 0)
+            {
+                if (data[^1] != ')' || data.Length < sufixo + 4 || data[sufixo + 2] == '0' ||
+                    !int.TryParse(data[(sufixo + 2)..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 2)
+                    return false;
+                data = data[..sufixo];
+            }
+            return DateTime.TryParseExact(data, antiga ? "yyyy-MM-dd HHmmss" : "yyyy-MM-dd HHmmss-fff",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+        }
+
+        void Limitar(string diretorio, bool antiga)
+        {
+            try
+            {
+                var dir = new DirectoryInfo(diretorio);
+                if (dir.LinkTarget is not null) return;
+                var copias = dir.EnumerateFiles().Where(f => DoEditor(f, antiga) && f.LinkTarget is null)
+                    .OrderByDescending(f => antiga ? f.LastWriteTimeUtc : f.CreationTimeUtc)
+                    .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase);
+                foreach (var velho in copias.Skip(15))
+                    try { velho.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a gravação já foi concluída
+        }
+
+        Limitar(PastaDasCopias(caminho, pastaCopias), antiga: false);
+        Limitar(pastaCopias, antiga: true); // Na versão 0.3.0 as cópias ficavam na raiz e não tinham milissegundos.
     }
 
     /// <summary>O índice que representa a coluna que ainda não existe: o seguinte à última coluna lida. A posição final é escolhida na

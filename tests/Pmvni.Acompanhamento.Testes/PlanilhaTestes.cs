@@ -337,6 +337,58 @@ public sealed class PlanilhaTestes : IDisposable
     }
 
     [Fact]
+    public void Limpeza_de_temporarios_aceita_so_as_tentativas_da_planilha_com_identificador_e_idade()
+    {
+        string Criar(string sufixo, int horas = 5)
+        {
+            var arq = Path.Combine(pasta, "~acompanhamento.xlsx." + sufixo + ".tmp");
+            File.WriteAllText(arq, "teste");
+            File.SetLastWriteTimeUtc(arq, DateTime.UtcNow.AddHours(-horas));
+            return arq;
+        }
+        var apagar = Criar("fEaDb420");
+        var manter = new[] { Criar("rascunho"), Criar("123456789"), Criar("12345.67"), Criar("12345678", 0) };
+        GravadorPlanilha.Gravar(arquivo, []);
+        Assert.False(File.Exists(apagar));
+        Assert.All(manter, arq => Assert.Equal("teste", File.ReadAllText(arq)));
+    }
+
+    [Fact]
+    public void Rotacao_preserva_planilhas_manuais_mesmo_nome_de_outro_tipo_e_copias_de_outra_planilha()
+    {
+        var copias = Path.Combine(pasta, "copias");
+        var sub = GravadorPlanilha.PastaDasCopias(arquivo, copias);
+        Directory.CreateDirectory(sub);
+        var data = DateTime.UtcNow.AddDays(-10);
+        string Guardar(string diretorio, string nome, int dia = 0)
+        {
+            var arq = Path.Combine(diretorio, nome);
+            File.WriteAllText(arq, "teste");
+            File.SetCreationTimeUtc(arq, data.AddDays(dia));
+            File.SetLastWriteTimeUtc(arq, data.AddDays(dia));
+            return arq;
+        }
+        var manter = new[]
+        {
+            Guardar(sub, "acompanhamento 2026-01-35 123410-001.xlsx"),
+            Guardar(sub, "acompanhamento 2026-01-01 123410-001.xlsm"),
+            Guardar(sub, "acompanhamento 2026-01-01 123410-001 (revisada).xlsx"),
+            Guardar(sub, "anotacoes.xlsx"),
+            Guardar(copias, "acompanhamento.xlsx"),
+            Guardar(copias, "outra 2026-01-01 123412.xlsx"),
+        };
+        for (var i = 1; i <= 17; i++)
+        {
+            Guardar(copias, $"acompanhamento 2026-01-{i:00} 123410.xlsx", 1);
+            Guardar(sub, $"acompanhamento 2026-01-{i:00} 123410-001 (2).xlsx", 1);
+        }
+        GravadorPlanilha.Gravar(arquivo, [], copias);
+        Assert.All(manter, arq => Assert.Equal("teste", File.ReadAllText(arq)));
+        Assert.Equal(15 + 2, Directory.GetFiles(copias).Length);
+        Assert.Equal(15 + 4, Directory.GetFiles(sub).Length);
+    }
+
+    [Fact]
     public void Gravacao_nao_deixa_temporario_e_guarda_copias_por_planilha_sem_sobrescrever()
     {
         var copias = Path.Combine(pasta, "copias");
