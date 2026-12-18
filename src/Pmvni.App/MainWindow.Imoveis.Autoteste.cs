@@ -50,6 +50,15 @@ public sealed partial class MainWindow
     // 2026-12-17: a mensagem da tag da zona abre na ficha o que o PDM diz dela; sigla desconhecida avisa; nome nulo fecha a ficha.
     async Task ConferirFichaDaZonaAsync()
     {
+        bool LinksDaZona(bool comConsulta)
+        {
+            var links = I.LinhasFichaVisor.Children.OfType<HyperlinkButton>().ToArray();
+            return links.Length == (comConsulta ? 2 : 1)
+                && links.Count(b => b.NavigateUri is { Scheme: "https", Host: "camaravni.camarasempapel.com.br" }) == 1
+                && links.Count(b => b.NavigateUri is null && b.Content as string == "Consultar grupos e atividades"
+                    && b.IsEnabled && b.Visibility == Visibility.Visible) == (comConsulta ? 1 : 0);
+        }
+
         try
         {
             await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZCC1"}""");
@@ -60,16 +69,16 @@ public sealed partial class MainWindow
                 I.AcoesFichaVisor.Visibility == Visibility.Visible || linhas.OfType<Grid>().Count() != 20 ||
                 !textos.Any(t => t.StartsWith("Índices urbanísticos")) || !textos.Any(t => t.StartsWith("Usos do solo")) ||
                 !textos.Any(t => t.StartsWith("Regras gerais")) || !textos.Any(t => t.StartsWith("Fonte")) ||
-                linhas.OfType<HyperlinkButton>().SingleOrDefault()?.NavigateUri?.Host != "camaravni.camarasempapel.com.br")
+                !LinksDaZona(comConsulta: true))
                 throw new InvalidOperationException("O relatório da zona não abriu completo na ficha do mapa.");
             await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZN1"}""");
             var campos = linhas.OfType<Grid>().SelectMany(g => g.Children.OfType<TextBlock>()).Select(t => t.Text).ToList();
-            if (linhas.OfType<Grid>().Count() != 20 || campos.Count(t => t == "Não consta") != 10 ||
+            if (!LinksDaZona(comConsulta: true) || linhas.OfType<Grid>().Count() != 20 || campos.Count(t => t == "Não consta") != 10 ||
                 !campos.Contains("Altura máxima") || !campos.Contains("Gabarito máximo") ||
                 !linhas.OfType<TextBlock>().Any(t => t.Text.Contains("preservada")))
                 throw new InvalidOperationException("A ficha da ZN-1 deve exibir os dez campos sem valores numéricos e destacar a regra de preservação.");
             await AoReceberDoVisorAsync("""{"tipo":"zona","nome":"ZZZ"}""");
-            if (I.TituloFichaVisor.Text != "ZZZ" || I.LinhasFichaVisor.Children.OfType<Grid>().Any() ||
+            if (!LinksDaZona(comConsulta: false) || I.TituloFichaVisor.Text != "ZZZ" || I.LinhasFichaVisor.Children.OfType<Grid>().Any() ||
                 !I.LinhasFichaVisor.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("Zona sem correspondência")))
                 throw new InvalidOperationException("A zona fora do quadro do PDM não avisou a falta de correspondência.");
             await AoReceberDoVisorAsync("""{"tipo":"zona","nome":null}""");
