@@ -4,18 +4,12 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Pmvni.App;
 
-sealed class SessaoGedNecessariaException() : InvalidOperationException(
-    "O Essencial pediu login. Entre pelo Essencial na barra lateral (ou guarde o login do Essencial em Ajustes › Pastas e fontes de dados) e clique de novo.") { }
-
 static class ConsultaGed
 {
     /// <summary>2026-12-03 (usuário): o GED tem os processos a partir de 2024; antes disso, o acervo é o Alfresco.</summary>
     public const int AnoInicial = 2024;
 
-    /// <summary>Quanto tempo o login automático (login guardado em Ajustes) tem para levar o Essencial à tela logada.</summary>
-    static readonly TimeSpan EsperaLogin = TimeSpan.FromSeconds(15);
-
-    public static Task PrepararAsync(CoreWebView2 core, Func<Task<bool>>? entrar, CancellationToken ct) =>
+    public static Task PrepararAsync(CoreWebView2 core, Func<CancellationToken, Task<bool>>? entrar, CancellationToken ct) =>
         AguardarTelaAsync(core, Preparar, entrar, ct);
 
     // O navegador dedicado pode estar na página inicial, no formulário pronto ou numa ficha.
@@ -33,7 +27,7 @@ static class ConsultaGed
           return {};
         })()
         """;
-    public static async Task<IReadOnlyList<string>> ListarAsync(CoreWebView2 core, string numero, int ano, Func<Task<bool>>? entrar, CancellationToken ct)
+    public static async Task<IReadOnlyList<string>> ListarAsync(CoreWebView2 core, string numero, int ano, Func<CancellationToken, Task<bool>>? entrar, CancellationToken ct)
     {
         var resposta = await ExecutarAsync(core, numero, ano, -1, null, entrar, ct);
         return resposta.GetProperty("titulos").Deserialize<string[]>() ?? [];
@@ -41,7 +35,7 @@ static class ConsultaGed
 
     /// <summary>Abre o documento da posição <paramref name="indice"/> da lista. O título confere o documento quando a página do GED
     /// foi refeita depois da listagem (fechada por ociosidade, login novo): a lista guardada pelo app continua valendo.</summary>
-    public static async Task AbrirAsync(CoreWebView2 core, string numero, int ano, int indice, string titulo, Func<Task<bool>>? entrar, CancellationToken ct)
+    public static async Task AbrirAsync(CoreWebView2 core, string numero, int ano, int indice, string titulo, Func<CancellationToken, Task<bool>>? entrar, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(indice);
         await ExecutarAsync(core, numero, ano, indice, titulo, entrar, ct);
@@ -50,7 +44,7 @@ static class ConsultaGed
     /// <summary>2026-12-03 (correção): a página nova ainda está em branco ou carregando nas primeiras leituras; antes isso contava como
     /// "sem sessão" e a consulta desistia na hora, mostrando só a página inicial do GED. Agora espera a página, e, se o Essencial pedir
     /// senha, entra sozinho com o login guardado (como o BCI no GPI) antes de desistir.</summary>
-    static async Task<JsonElement> ExecutarAsync(CoreWebView2 core, string numero, int ano, int indice, string? titulo, Func<Task<bool>>? entrar, CancellationToken ct)
+    static async Task<JsonElement> ExecutarAsync(CoreWebView2 core, string numero, int ano, int indice, string? titulo, Func<CancellationToken, Task<bool>>? entrar, CancellationToken ct)
     {
         if (!int.TryParse(numero, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || ano < AnoInicial || ano > 9999)
             throw new ArgumentException("Confira o número e o ano do protocolo.");
@@ -59,37 +53,8 @@ static class ConsultaGed
         return await AguardarTelaAsync(core, script, entrar, ct);
     }
 
-    static async Task<JsonElement> AguardarTelaAsync(CoreWebView2 core, string script, Func<Task<bool>>? entrar, CancellationToken ct)
-    {
-        DateTime? pediuLogin = null;
-        // 2026-12-03 (usuário: "veja se tem como acelerar"): lê a tela a cada 60 ms nos primeiros segundos e a cada 150 ms depois
-        // (antes 65 ms só nas 8 primeiras leituras e 225 ms no resto); o limite passou a ser de tempo, 45 s.
-        var inicio = DateTime.UtcNow;
-        while (DateTime.UtcNow - inicio < TimeSpan.FromSeconds(45))
-        {
-            ct.ThrowIfCancellationRequested();
-            var raw = await core.ExecuteScriptAsync(script);
-            ct.ThrowIfCancellationRequested();
-            using var json = JsonDocument.Parse(raw);
-            var r = json.RootElement;
-            if (r.ValueKind == JsonValueKind.Null) { await Task.Delay(150, ct); continue; }   // página trocando: o script não rodou
-            if (r.ValueKind != JsonValueKind.Object)
-                throw new InvalidOperationException("Não foi possível ler a tela de consulta do Essencial.");
-            if (r.TryGetProperty("login", out _))
-            {
-                pediuLogin ??= DateTime.UtcNow;
-                if (DateTime.UtcNow - pediuLogin > EsperaLogin) throw new SessaoGedNecessariaException();
-                if (entrar is not null) await entrar();
-                await Task.Delay(400, ct);
-                continue;
-            }
-            pediuLogin = null;
-            if (r.TryGetProperty("erro", out var erro)) throw new InvalidOperationException(erro.GetString());
-            if (r.TryGetProperty("ok", out _)) return r.Clone();
-            await Task.Delay(DateTime.UtcNow - inicio < TimeSpan.FromSeconds(5) ? 60 : 150, ct);
-        }
-        throw new TimeoutException("O Essencial não apresentou a tela esperada para este protocolo.");
-    }
+    static Task<JsonElement> AguardarTelaAsync(CoreWebView2 core, string script, Func<CancellationToken, Task<bool>>? entrar, CancellationToken ct) =>
+        EsperaGed.AguardarAsync(() => core.ExecuteScriptAsync(script).AsTask(), entrar, ct);
 
     const string Operar = """
     a => {

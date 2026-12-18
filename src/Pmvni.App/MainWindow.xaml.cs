@@ -281,7 +281,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { _ = leitorPdf?.DisposeAsync().AsTask(); } catch { }
             try { _ = legislacao.DisposeAsync().AsTask(); } catch { }
             try { documento?.Dispose(); } catch { }
-            try { gpiOculto?.Close(); } catch { }
+            try { LimparConsultaGpi(); } catch { }
             try { FecharGedOculto(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
             FecharPdf();

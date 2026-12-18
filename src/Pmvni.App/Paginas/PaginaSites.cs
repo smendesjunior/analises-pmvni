@@ -384,8 +384,9 @@ public sealed partial class PaginaSites : Grid
     }
 
     /// <summary>Com campo de senha à vista e login guardado: entra sozinho (no máximo uma vez por minuto, para não insistir num login recusado).</summary>
-    internal async Task<bool> EntrarSozinhoAsync(Modulo m, CoreWebView2 core)
+    internal async Task<bool> EntrarSozinhoAsync(Modulo m, CoreWebView2 core, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var tentativa = tentativasLogin.GetValue(core, _ => new TentativaLogin());
         if (tentativa.EmCurso || DateTime.UtcNow - tentativa.EnviadaEm < TimeSpan.FromMinutes(1)) return false;
         tentativa.EmCurso = true;
@@ -398,13 +399,15 @@ public sealed partial class PaginaSites : Grid
             var endereco = core.Source;
             // No Essencial o formulário aparece antes do componente de verificação.
             // Esperar não consome uma tentativa de login e deixa a verificação interativa disponível.
-            if (m == Modulo.Essencial) await Task.Delay(800);
+            if (m == Modulo.Essencial) await Task.Delay(800, ct);
             var limite = DateTime.UtcNow.AddSeconds(90);
             var confirmada = false;
             while (core.Source == endereco && DateTime.UtcNow < limite && !CofreSites.Saiu(Raiz, m)
                 && tentativasLogin.TryGetValue(core, out var atual) && ReferenceEquals(atual, tentativa))
             {
-                var estado = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { origem }));
+                ct.ThrowIfCancellationRequested();
+                var estado = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { origem })).AsTask().WaitAsync(ct);
+                ct.ThrowIfCancellationRequested();
                 using var documento = JsonDocument.Parse(estado);
                 var dados = documento.RootElement;
                 if (dados.ValueKind != JsonValueKind.Object || !dados.GetProperty("senha").GetBoolean()) return false;
@@ -412,12 +415,13 @@ public sealed partial class PaginaSites : Grid
                 if (dados.TryGetProperty("aguardando", out _) || (pronta && !confirmada))
                 {
                     confirmada = pronta;
-                    await Task.Delay(500);
+                    await Task.Delay(500, ct);
                     continue;
                 }
                 if (core.Source != endereco || CofreSites.Saiu(Raiz, m) || CofreSites.LerLogin(Raiz, m) is not { } cred) return false;
+                ct.ThrowIfCancellationRequested();
                 var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login,
-                    new { origem, usuario = cred.Usuario, senha = cred.Senha, confirmada = pronta }));
+                    new { origem, usuario = cred.Usuario, senha = cred.Senha, confirmada = pronta })).AsTask().WaitAsync(ct);
                 using var d = JsonDocument.Parse(r);
                 if (d.RootElement.ValueKind != JsonValueKind.Object) return false;
                 if (d.RootElement.GetProperty("enviado").GetBoolean())
@@ -427,10 +431,11 @@ public sealed partial class PaginaSites : Grid
                 }
                 if (!d.RootElement.TryGetProperty("aguardando", out _) && !d.RootElement.TryGetProperty("pronta", out _)) return false;
                 confirmada = false;
-                await Task.Delay(500);
+                await Task.Delay(500, ct);
             }
             return false;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) { RegistroErros.Gravar("sites.login", e); return false; }
         finally { tentativa.EmCurso = false; }
     }

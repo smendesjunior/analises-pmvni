@@ -29,7 +29,10 @@ public sealed partial class MainWindow
                         await Baloes.ConferirAsync(TrilhoModulos.Botao(Modulo.Relatorios)!);
                         await Baloes.ConferirTrocaDeAbaAsync(Faixa);
                         break;
-                    case "sites": ExigirSucesso(await AutotesteJanelas.ConferirAsync(PaginaDeSites)); break;
+                    case "sites":
+                        ExigirSucesso(await AutotesteJanelas.ConferirAsync(PaginaDeSites));
+                        await ConferirNavegadoresDeConsultaAsync();
+                        break;
                     case "agentes": ExigirSucesso(AutotesteDosAgentes()); break;
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;
                     case "edicao": await ConferirJanelasDeEdicaoAsync(); break;
@@ -58,6 +61,38 @@ public sealed partial class MainWindow
             if (dados.GetValueOrDefault("ok") is not true)
                 throw new InvalidOperationException(JsonSerializer.Serialize(dados));
         }
+    }
+
+    async Task ConferirNavegadoresDeConsultaAsync()
+    {
+        // A validação usa o perfil temporário e não navega aos portais.
+        if (!Autoteste.Ativo) throw new InvalidOperationException("Fora do autoteste.");
+        try
+        {
+            var antiga = GpiOcultoAsync();
+            LimparConsultaGpi();
+            var nova = GpiOcultoAsync();
+            try { await antiga.WaitAsync(TimeSpan.FromSeconds(15)); }
+            catch (Exception e) when (e is OperationCanceledException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+            var core = await nova.WaitAsync(TimeSpan.FromSeconds(15));
+            if (gpiOculto is null || !ReferenceEquals(criandoGpiOculto, nova) || !ReferenceEquals(await GpiOcultoAsync(), core))
+                throw new InvalidOperationException("A consulta anterior invalidou o GPI da sessão seguinte.");
+            await filaFicha.WaitAsync();
+            try
+            {
+                EncerrarGpiOcioso();
+                if (gpiOculto is null) throw new InvalidOperationException("O GPI fechou durante a consulta.");
+            }
+            finally { LiberarFilaGpi(); }
+            EncerrarGpiOcioso();
+            if (gpiOculto is not null || criandoGpiOculto is not null || ociosoGpi?.IsEnabled == true)
+                throw new InvalidOperationException("O GPI ficou aberto sem consultas.");
+            await GedOcultoAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            FecharGedOculto();
+            if (gedOculto is not null || criandoGedOculto is not null)
+                throw new InvalidOperationException("O GED ficou aberto.");
+        }
+        finally { LimparConsultaGpi(); FecharGedOculto(); }
     }
 
     void ConferirMolduraDoDespacho()

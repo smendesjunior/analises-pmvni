@@ -56,6 +56,7 @@ public sealed partial class MainWindow
 
     Task<CoreWebView2> GedOcultoAsync()
     {
+        if (fechada) throw new OperationCanceledException();
         if (criandoGedOculto is { IsFaulted: false, IsCanceled: false } t) return t;
         return criandoGedOculto = CriarGedOcultoAsync();
     }
@@ -74,7 +75,9 @@ public sealed partial class MainWindow
         pai.Children.Insert(0, web);
         try
         {
-            await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+            var ambiente = await PaginaSites.Ambiente();
+            if (fechada || !ReferenceEquals(gedOculto, web)) throw new OperationCanceledException();
+            await web.EnsureCoreWebView2Async(ambiente);
             if (fechada || !ReferenceEquals(gedOculto, web)) throw new OperationCanceledException();
             var core = web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
@@ -94,7 +97,7 @@ public sealed partial class MainWindow
             };
             await PaginaDeSites.PrepararPerfilAsync(core);
             if (fechada || !ReferenceEquals(gedOculto, web)) throw new OperationCanceledException();
-            core.Navigate(Modulos.Endereco(Modulo.Essencial));
+            if (!Autoteste.Ativo) core.Navigate(Modulos.Endereco(Modulo.Essencial));
             return core;
         }
         catch
@@ -121,15 +124,14 @@ public sealed partial class MainWindow
         {
             try
             {
-                var core = await GedOcultoAsync();
+                var core = await GedOcultoAsync().WaitAsync(preparo.Token);
                 if (consultaGedAtiva is not null) return;   // o usuário já clicou: a consulta conduz a página
-                await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), preparo.Token);
+                await ConsultaGed.PrepararAsync(core, t => EntrarNoGedAsync(core, t), preparo.Token);
             }
-            catch (OperationCanceledException) { }   // a consulta do usuário assumiu a página, ou o prazo acabou
-            catch (SessaoGedNecessariaException)
+            catch (Exception e) when (e is OperationCanceledException or SessaoGedNecessariaException or TimeoutException)
             {
-                // Sem login, a página invisível não pode prosseguir. Uma consulta explícita refaz a página e orienta o usuário.
-                if (consultaGedAtiva is null) FecharGedOculto();
+                // Um preparo antigo não fecha o navegador de outra conta ou de uma consulta que já assumiu a página.
+                if (consultaGedAtiva is null && ReferenceEquals(preparoGed, preparo)) FecharGedOculto();
             }
             catch (System.Runtime.InteropServices.COMException) when (preparo.IsCancellationRequested) { }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.ged.preparar", e); }
@@ -143,7 +145,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O login guardado do Essencial (Ajustes), o mesmo que o módulo Essencial usa para entrar sozinho.</summary>
-    Task<bool> EntrarNoGedAsync(CoreWebView2 core) => PaginaDeSites.EntrarSozinhoAsync(Modulo.Essencial, core);
+    Task<bool> EntrarNoGedAsync(CoreWebView2 core, CancellationToken ct) => PaginaDeSites.EntrarSozinhoAsync(Modulo.Essencial, core, ct);
 
     /// <summary>Login guardado ou saída do Essencial: o navegador invisível é refeito com os cookies novos na próxima consulta.</summary>
     void LimparConsultaGed()
@@ -155,14 +157,14 @@ public sealed partial class MainWindow
     }
 
     Task<IReadOnlyList<string>> ListarDocumentosGedAsync(LinhaAlvara linha) =>
-        ExecutarNoGedAsync(linha, (core, numero, ano, ct) => ConsultaGed.ListarAsync(core, numero, ano, () => EntrarNoGedAsync(core), ct));
+        ExecutarNoGedAsync(linha, (core, numero, ano, ct) => ConsultaGed.ListarAsync(core, numero, ano, t => EntrarNoGedAsync(core, t), ct));
 
     async Task AbrirDocumentoGedAsync(LinhaAlvara linha, int indice)
     {
         await ExecutarNoGedAsync(linha, async (core, numero, ano, ct) =>
         {
             var titulo = linha.Ged is { } titulos && indice < titulos.Count ? titulos[indice] : "";
-            await ConsultaGed.AbrirAsync(core, numero, ano, indice, titulo, () => EntrarNoGedAsync(core), ct);
+            await ConsultaGed.AbrirAsync(core, numero, ano, indice, titulo, t => EntrarNoGedAsync(core, t), ct);
             return true;
         });
     }
@@ -183,14 +185,15 @@ public sealed partial class MainWindow
             if (preparandoGed is { IsCompleted: false } preparando)
             {
                 try { preparoGed?.Cancel(); } catch (ObjectDisposedException) { }
-                try { await preparando; } catch (Exception) { }
+                await preparando.WaitAsync(prazo.Token);
             }
+            prazo.Token.ThrowIfCancellationRequested();
             var core = await GedOcultoAsync().WaitAsync(prazo.Token);
             var resultado = await acao(core, protocolo.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture), protocolo.Ano, prazo.Token);
             prazo.Token.ThrowIfCancellationRequested();
             return resultado;
         }
-        catch (SessaoGedNecessariaException)
+        catch (Exception e) when (e is SessaoGedNecessariaException or TimeoutException)
         {
             // A página invisível ficou na tela de login: é refeita na próxima consulta, já com os cookies de quem entrou pelo Essencial.
             FecharGedOculto();
@@ -198,6 +201,7 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException) when (!fechada && tempo.IsCancellationRequested)
         {
+            FecharGedOculto();
             throw new TimeoutException("O GED demorou a responder. Confira a conexão e tente novamente.");
         }
         finally

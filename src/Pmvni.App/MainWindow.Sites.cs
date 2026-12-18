@@ -84,6 +84,7 @@ public sealed partial class MainWindow
                 {
                     CofreSites.AtualizarLogin(PastaDados.Raiz, m, usuario.Text, senha.Password);
                     if (m == Modulo.Essencial) LimparConsultaGed();
+                    if (m == Modulo.Gpi) LimparConsultaGpi();
                     CofreSites.Voltou(PastaDados.Raiz, m);
                     senha.Password = "";
                 }
@@ -113,7 +114,7 @@ public sealed partial class MainWindow
                 try
                 {
                     if (m == Modulo.Essencial) LimparConsultaGed();
-                    if (m == Modulo.Gpi) cancelarBci?.Cancel();
+                    if (m == Modulo.Gpi) LimparConsultaGpi();
                     await PaginaDeSites.SairAsync(m);
                 }
                 catch (Exception e) { RegistroErros.Gravar("sites.sair", e); Atualizar(); situacao.Text = e.Message; return; }

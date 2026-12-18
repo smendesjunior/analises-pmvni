@@ -19,9 +19,58 @@ public sealed partial class MainWindow
 {
     WebView2? gpiOculto;
     Task<CoreWebView2>? criandoGpiOculto;
+    DispatcherTimer? ociosoGpi;
+
+    void LiberarFilaGpi()
+    {
+        filaFicha.Release();
+        if (fechada || gpiOculto is null) return;
+        if (ociosoGpi is null)
+        {
+            ociosoGpi = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+            ociosoGpi.Tick += (_, _) => EncerrarGpiOcioso();
+        }
+        ociosoGpi.Stop();
+        ociosoGpi.Start();
+    }
+
+    void EncerrarGpiOcioso()
+    {
+        if (filaFicha.CurrentCount == 0 || preparandoGpi is { IsCompleted: false }) return;
+        FecharGpiOculto();
+    }
+
+    void LimparConsultaGpi()
+    {
+        cancelarBci?.Cancel();
+        cancelaPreparo?.Cancel();
+        CancelarConsultaFichaVisor();
+        if (consultaRelatorioImoveis is { IsCancellationRequested: false } relatorio &&
+            (fechada || !relatorioSemBci && registroAberto is not null))
+        {
+            relatorio.Cancel();
+            if (!fechada && relatorioAberto is not null)
+                FalhaDoRelatorioImoveis(new BciIncompletoException("A sessão do GPI mudou. Tente novamente para atualizar a ficha."), false);
+        }
+        FecharGpiOculto();
+    }
+
+    void FecharGpiOculto()
+    {
+        ociosoGpi?.Stop();
+        var web = gpiOculto;
+        gpiOculto = null;
+        criandoGpiOculto = null;
+        adaptadorBci = null;
+        coordenadorBci = null;
+        if (web is null) return;
+        (web.Parent as Panel)?.Children.Remove(web);
+        try { web.Close(); } catch (Exception) { }
+    }
 
     Task<CoreWebView2> GpiOcultoAsync()
     {
+        if (fechada) throw new OperationCanceledException();
         if (criandoGpiOculto is { IsFaulted: false, IsCanceled: false } t) return t;
         return criandoGpiOculto = CriarGpiOcultoAsync();
     }
@@ -40,10 +89,15 @@ public sealed partial class MainWindow
         pai.Children.Insert(0, web);
         try
         {
-            await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+            var ambiente = await PaginaSites.Ambiente();
+            ConferirWeb();
+            await web.EnsureCoreWebView2Async(ambiente);
+            ConferirWeb();
             var core = web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = ConfigSites.PreenchimentoDoNavegador;
+            core.Settings.IsGeneralAutofillEnabled = ConfigSites.PreenchimentoDoNavegador;
             core.IsMuted = true;
             core.NewWindowRequested += (_, e) => e.Handled = true;   // nada abre janela a partir do GPI invisível
             core.DownloadStarting += (_, e) => e.Cancel = true;
@@ -56,15 +110,22 @@ public sealed partial class MainWindow
                 if (ReferenceEquals(gpiOculto, web)) criandoGpiOculto = null;
             };
             await PaginaDeSites.PrepararPerfilAsync(core);
-            await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));
+            ConferirWeb();
+            if (!Autoteste.Ativo) await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));
+            ConferirWeb();
             return core;
         }
         catch
         {
             pai.Children.Remove(web);
-            web.Close();
-            gpiOculto = null;
+            try { web.Close(); } catch (Exception) { }
+            if (ReferenceEquals(gpiOculto, web)) gpiOculto = null;
             throw;
+        }
+
+        void ConferirWeb()
+        {
+            if (fechada || !ReferenceEquals(gpiOculto, web)) throw new OperationCanceledException();
         }
     }
 
@@ -150,14 +211,18 @@ public sealed partial class MainWindow
     async Task<ResultadoBci> ExecutarBciNaFilaAsync(string inscricao, Action<string> andamento, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        coordenadorBci ??= new CoordenadorBci(AdaptadorBci, e => RegistroErros.Gravar("sites.bci", e));
         andamento("Gerando o boletim cadastral de " + inscricao + " no GPI…");
         // O preparo usa o mesmo navegador do boletim. Ele cede a vez antes da emissão.
         cancelaPreparo?.Cancel();
         await filaFicha.WaitAsync(ct);
         ResultadoBci r;
-        try { r = await EmitirBoletimConferidoAsync(inscricao, ct); }
-        finally { filaFicha.Release(); }
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            coordenadorBci ??= new CoordenadorBci(AdaptadorBci, e => RegistroErros.Gravar("sites.bci", e));
+            r = await EmitirBoletimConferidoAsync(inscricao, ct);
+        }
+        finally { LiberarFilaGpi(); }
         if (r.Estado != EstadoBci.Aberto)
             RegistroErros.Gravar("sites.bci.passo", new InvalidOperationException("BCI " + r.Estado + " no passo " + (r.Passo ?? "?") + ": " + (r.Detalhe ?? "")));
         return r;
@@ -462,7 +527,8 @@ public sealed partial class MainWindow
         {
             ct.ThrowIfCancellationRequested();
             core = await j.GpiOcultoAsync().WaitAsync(ct);   // o GPI invisível é refeito se o processo cair
-            var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Gpi, arg));
+            ct.ThrowIfCancellationRequested();
+            var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Gpi, arg)).AsTask().WaitAsync(ct);
             ct.ThrowIfCancellationRequested();
             using var d = JsonDocument.Parse(r);
             return d.RootElement.Clone();
@@ -473,13 +539,18 @@ public sealed partial class MainWindow
 
         static async Task<JsonElement?> EsperarAsync(Func<CancellationToken, Task<JsonElement?>> cond, TimeSpan limite, CancellationToken ct)
         {
-            var fim = DateTime.UtcNow + limite;
-            while (DateTime.UtcNow < fim)
+            using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            prazo.CancelAfter(limite);
+            try
             {
-                if (await cond(ct) is { } ok) return ok;
-                await Task.Delay(150, ct);   // 2026-12-02: 400 → 150 ms; cada conferência é um script curto, e a espera somava segundos
+                while (true)
+                {
+                    prazo.Token.ThrowIfCancellationRequested();
+                    if (await cond(prazo.Token) is { } ok) return ok;
+                    await Task.Delay(150, prazo.Token);
+                }
             }
-            return null;
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && prazo.IsCancellationRequested) { return null; }
         }
 
         /// <summary>Espera o GPI assentar: logado (a busca de funcionalidades existe) ou pedindo senha; null se nenhum dos dois em 40 s
@@ -501,12 +572,14 @@ public sealed partial class MainWindow
         {
             Tempos.Clear();
             relogio.Restart();
+            ct.ThrowIfCancellationRequested();
             core = await j.GpiOcultoAsync().WaitAsync(ct);
+            ct.ThrowIfCancellationRequested();
             if (!(core.Source ?? "").StartsWith("https://gpi12.cloud.el.com.br/", StringComparison.Ordinal))
                 await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi), ct);   // ficou fora do GPI (sessão caiu): volta ao início
             var r = await Logado(ct);
             if (r == true) { Marcar("sessao"); return true; }
-            if (r == false && await j.PaginaDeSites.EntrarSozinhoAsync(Modulo.Gpi, core) && await Logado(ct) == true) return true;
+            if (r == false && await j.PaginaDeSites.EntrarSozinhoAsync(Modulo.Gpi, core, ct) && await Logado(ct) == true) return true;
             // Pode ser que o usuário tenha entrado agora pelo módulo GPI: recarrega uma vez com os cookies novos.
             await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi), ct);
             return await Logado(ct) == true;

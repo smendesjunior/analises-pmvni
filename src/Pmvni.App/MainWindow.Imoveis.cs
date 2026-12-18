@@ -666,7 +666,7 @@ public sealed partial class MainWindow
             }
             finally
             {
-                filaFicha.Release();
+                LiberarFilaGpi();
                 // Não repita em segundo plano uma falha de tela, de sessão ou uma consulta cancelada.
                 if (preparar && !fechada) PrepararGpiEmSegundoPlano(aposLeitura: true);
             }
@@ -698,7 +698,8 @@ public sealed partial class MainWindow
     /// Contribuintes Manutenção já recarregada (a recarga de ~2 s depois de fechar a ficha deixa de cair no próximo clique).</summary>
     void PrepararGpiEmSegundoPlano(bool aposLeitura = false)
     {
-        if (TravaDeProgramas.Permitidos is not null || preparandoGpi is { IsCompleted: false }) return;
+        if (fechada || Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
+            || TravaDeProgramas.Permitidos is not null || preparandoGpi is { IsCompleted: false }) return;
         preparandoGpi = Preparar();
 
         async Task Preparar()
@@ -717,7 +718,7 @@ public sealed partial class MainWindow
                 if (await adaptador.GarantirSessaoAsync(limite.Token)) await adaptador.AbrirManutencaoAsync(limite.Token);
             }
             catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine("GPI: " + e.Message); }
-            finally { cancelaPreparo = null; if (obteve) filaFicha.Release(); }
+            finally { cancelaPreparo = null; if (obteve) LiberarFilaGpi(); }
         }
     }
 
@@ -808,7 +809,7 @@ public sealed partial class MainWindow
         I.BotaoCotas.Visibility = Visibility.Visible;
         I.BotaoCotas.IsChecked = cotasImoveis;
         AtualizarComandosDeImoveis();
-        bool Atual() => pedido == pedidoRelatorioImoveis && relatorioAberto == identificador && !fechada;
+        bool Atual() => pedido == pedidoRelatorioImoveis && relatorioAberto == identificador && !fechada && !ct.IsCancellationRequested;
         try
         {
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
@@ -877,7 +878,7 @@ public sealed partial class MainWindow
                 // A leitura do complemento também valida o PDF. Não processe as páginas duas vezes.
                 boletim = await EmitirBoletimConferidoAsync(r.InscricaoMunicipal, ct, conferirNoRelatorio: true);
             }
-            finally { filaFicha.Release(); }
+            finally { LiberarFilaGpi(); }
             if (!Atual()) throw new OperationCanceledException(ct);
             if (boletim.Pdf is not { } pdf) throw new BciIncompletoException(ChaveBci.Texto(boletim));
             return await Task.Run<Func<bool, string>>(() =>
