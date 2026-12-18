@@ -99,6 +99,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BarraTitulo.LayoutUpdated += (_, _) => AtualizarRegioesDaBarraDeTitulo();
         Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
         ajustes = CarregarAjustes();
+        if ((Autoteste.Ativo || Argumentos.Atual.Captura is not null) &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)))
+            ajustes.IsolarFontesDeTeste(PastaDados.Raiz);
         if (ajustes.SomenteLeitura) PaginaDeAjustes.InformarGravacao("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
         else if (PastaDados.AjustesNaOrigem) PaginaDeAjustes.InformarGravacao("O Editor está usando os ajustes locais anteriores. Reabra o Editor para tentar copiá-los novamente.");
         // 2026-12-02: a largura dos painéis laterais ajustada pela alça fica nos Ajustes (NaN = voltou à de fábrica).
@@ -569,7 +572,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             AtualizarComandos();
 
             var args = Argumentos.Atual;
-            if (args.CanalEntrega is null) _ = TentarAsync(MostrarPendenciasDeAnaliseAsync);
+            if (args is { CanalEntrega: null, Captura: null, AnexarLeis: null })
+                _ = TentarAsync(MostrarPendenciasDeAnaliseAsync);
             if (args.Captura is { } pastaCaptura)
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.

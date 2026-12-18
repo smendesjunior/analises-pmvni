@@ -329,6 +329,15 @@ public sealed class Ajustes
     public Task<string?> ResolverPastaAlfrescoAsync() => PastasAlfresco.ResolverAsync();
     public Task<string?> ResolverArquivoAlfrescoAsync(string relativo) => PastasAlfresco.ResolverArquivoAsync(relativo);
 
+    // O perfil de ensaio não deve cair nas fontes reais enquanto a janela ainda está abrindo.
+    // Cada cenário pode indicar sua própria amostra depois desta inicialização.
+    internal void IsolarFontesDeTeste(string raiz)
+    {
+        PastaProcessos = Path.Combine(raiz, "processos");
+        PastaQgisRede = PastaQgis = Path.Combine(raiz, "qgis");
+        PastaAlfrescoRede = PastaAlfrescoAlternativa = Path.Combine(raiz, "alfresco");
+    }
+
     /// <summary>A planilha de acompanhamento de processos (.xlsx no modelo padrão, 2026-11-17), escolhida em Ajustes › Pastas e fontes de dados ou
     /// pelo "Importar planilha" do módulo. Tudo o que muda no app é gravado nela.</summary>
     public string? PlanilhaAcompanhamento { get; set; }

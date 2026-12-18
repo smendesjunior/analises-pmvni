@@ -11,6 +11,21 @@ namespace Pmvni.Revisao.Testes;
 public class AjustesTestes
 {
     [Fact]
+    public void captura_com_perfil_proprio_nao_herda_processos_nem_bases_da_estacao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-captura");
+        string raiz = pasta;
+        var a = Ajustes.Carregar(raiz);
+        a.IsolarFontesDeTeste(raiz);
+        Assert.Equal(Path.Combine(raiz, "processos"), a.PastaProcessosEfetiva);
+        Assert.Equal(Path.Combine(raiz, "qgis"), a.PastasQgis.Rede);
+        Assert.Equal(a.PastasQgis.Rede, a.PastasQgis.Alternativa);
+        Assert.Equal(Path.Combine(raiz, "alfresco"), a.PastasAlfresco.Rede);
+        Assert.Equal(a.PastasAlfresco.Rede, a.PastasAlfresco.Alternativa);
+        Assert.Equal(Ajustes.PastaProcessosPadrao, Ajustes.Carregar(raiz).PastaProcessosEfetiva);
+    }
+
+    [Fact]
     public async Task navegacao_rapida_grava_so_o_estado_mais_recente_e_respeita_gravacao_imediata()
     {
         using var pasta = Ambiente.PastaDeTeste("ajustes-navegacao");
