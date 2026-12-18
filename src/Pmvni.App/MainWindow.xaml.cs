@@ -283,7 +283,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             PararTemporizadores();
             relogioAnalise.Stop();
             cancelarAnexo?.Cancel(); // a anexação em andamento para (o arquivo em processamento não entra)
-            if (pastaCompactadosNR is { } tmpCompactados) try { Directory.Delete(tmpCompactados, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // compactados abertos no Novo relatório
+            sessaoCompactadosNR?.Dispose();
             cancelarReindexacao.Cancel();
             // O leitor e o extrator da legislação (controller oculto sobre esta janela) saem antes da janela.
             try { _ = leitorPdf?.DisposeAsync().AsTask(); } catch { }

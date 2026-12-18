@@ -205,22 +205,61 @@ public sealed class CompactadosTestes : IDisposable
     }
 
     [Fact]
-    public void limpar_antigos_nunca_apaga_a_pasta_da_sessao_aberta()
+    public void limpeza_so_recolhe_extracoes_identificadas_liberadas_e_antigas()
     {
-        var raiz = Compactados.PastaTemporaria();
-        var sessao = Path.Combine(raiz, "teste-sessao-" + Guid.NewGuid().ToString("N"));
-        var velha = Path.Combine(raiz, "teste-velha-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(sessao);
-        Directory.CreateDirectory(velha);
-        Directory.SetLastWriteTimeUtc(sessao, DateTime.UtcNow.AddDays(-3));
-        Directory.SetLastWriteTimeUtc(velha, DateTime.UtcNow.AddDays(-3));
-        try
+        var raiz = Path.Combine(pasta, "temporarios");
+        var data = DateTime.UtcNow.AddDays(-3);
+        string Criar(string? nome = null, bool marcada = true)
         {
-            Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: sessao + Path.DirectorySeparatorChar);
-            Assert.True(Directory.Exists(sessao));
-            Assert.False(Directory.Exists(velha));
+            var d = Path.Combine(raiz, nome ?? Guid.NewGuid().ToString("N"));
+            var subpasta = Directory.CreateDirectory(Path.Combine(d, Guid.NewGuid().ToString("N")));
+            File.WriteAllText(Path.Combine(subpasta.FullName, "projeto.pdf"), "amostra");
+            if (marcada) File.WriteAllText(Path.Combine(d, ".pmvni-sessao"), "");
+            Directory.SetLastWriteTimeUtc(d, data);
+            return d;
         }
-        finally { if (Directory.Exists(sessao)) Directory.Delete(sessao, true); }
+        var ativa = Criar();
+        var outraJanela = Criar();
+        var antiga = Criar();
+        var semMarca = Criar(marcada: false);
+        var alheia = Criar("outra-pasta");
+        var avulso = Criar();
+        File.WriteAllText(Path.Combine(avulso, "guardar.txt"), "guardar");
+        Directory.SetLastWriteTimeUtc(avulso, data);
+        var recente = Criar();
+        Directory.SetLastWriteTimeUtc(recente, DateTime.UtcNow);
+
+        using (File.Open(Path.Combine(outraJanela, ".pmvni-sessao"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Compactados.LimparAntigosEm(raiz, TimeSpan.FromDays(1), ativa + Path.DirectorySeparatorChar);
+
+        Assert.False(Directory.Exists(antiga));
+        foreach (var preservada in new[] { ativa, outraJanela, semMarca, alheia, avulso, recente })
+            Assert.Equal("amostra", File.ReadAllText(Directory.GetFiles(preservada, "projeto.pdf", SearchOption.AllDirectories).Single()));
+        Assert.Equal("guardar", File.ReadAllText(Path.Combine(avulso, "guardar.txt")));
+        Compactados.LimparAntigosEm(raiz, TimeSpan.FromDays(1), ativa);
+        Assert.False(Directory.Exists(outraJanela));
+    }
+
+    [Fact]
+    public void outra_janela_nao_perde_anexos_mesmo_aberta_ha_dias_e_limpa_ao_fechar()
+    {
+        var raiz = Path.Combine(pasta, "temporarios");
+        using var sessao = new Compactados.Sessao(raiz);
+        var zip = Zip("anexo.zip", ("projeto.pdf", "projeto de exemplo"));
+        var extraido = Assert.Single(sessao.Extrair(zip, CancellationToken.None).Arquivos);
+        Directory.SetLastWriteTimeUtc(sessao.Caminho, DateTime.UtcNow.AddDays(-3));
+        Compactados.LimparAntigosEm(raiz, TimeSpan.FromDays(1));
+        Assert.Equal("projeto de exemplo", File.ReadAllText(extraido.Caminho));
+        using var cancelar = new CancellationTokenSource();
+        cancelar.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => sessao.Extrair(zip, cancelar.Token));
+        Assert.True(File.Exists(extraido.Caminho));
+
+        sessao.Dispose();
+        Assert.False(Directory.Exists(sessao.Caminho));
+        Assert.ThrowsAny<OperationCanceledException>(() => sessao.Extrair(zip, CancellationToken.None));
+        Assert.False(Directory.Exists(sessao.Caminho));
+        Assert.True(File.Exists(zip));
     }
 
     [Fact]

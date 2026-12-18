@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     bool FormularioOcupado => SelecaoProcessoBloqueada || leiturasDestinoNR > 0;
     readonly List<string> recusasNR = [];
     /// <summary>A pasta temporária desta janela onde os compactados anexados são abertos (apagada ao fechar; sobras de mais de 1 dia, ao abrir outro).</summary>
-    string? pastaCompactadosNR;
+    Compactados.Sessao? sessaoCompactadosNR;
     readonly List<ImportacaoPendente> importacoesPendentes = [];
     Task tarefaListaNR = Task.CompletedTask, tarefaPreviaNR = Task.CompletedTask;
     DispatcherQueueTimer relogioAnalise = null!;
@@ -508,11 +508,11 @@ public sealed partial class MainWindow
 
     async Task DuranteImportacaoAsync(Func<Task> importar)
     {
-        if (FormularioOcupado || ProcessoEmExecucao) return;
+        if (fechada || FormularioOcupado || ProcessoEmExecucao) return;
         importandoAnexos = true;
         AtualizarBotoesNR();
         try { await importar(); }
-        finally { importandoAnexos = false; AtualizarBotoesNR(); }
+        finally { importandoAnexos = false; if (!fechada) AtualizarBotoesNR(); }
     }
 
     internal Task AnexarAsync(DestinoAnexo? categoria = null) => DuranteImportacaoAsync(async () =>
@@ -559,6 +559,7 @@ public sealed partial class MainWindow
     /// <summary>Confere cada arquivo e conserva a escolha por categoria na lista antes de arquivá-lo.</summary>
     async Task AdicionarAnexosAsync(IReadOnlyList<string> caminhos, IReadOnlyList<string> recusasDeFora, DestinoAnexo? categoria)
     {
+        if (fechada) return;
         // Compactados (.zip, .rar, .7z; pedido do usuário, 2026-11-16): o kit não descompacta, então o editor abre o arquivo numa pasta
         // temporária e cada arquivo de dentro entra como um anexo comum, com o destino sugerido pela regra do kit (documento ou projeto).
         var pasta = processoNR?.Pasta;
@@ -567,7 +568,6 @@ public sealed partial class MainWindow
         var abertos = new List<string>();
         if (caminhos.Any(c => Compactados.EhCompactado(c) && File.Exists(c)))
         {
-            pastaCompactadosNR ??= Path.Combine(Compactados.PastaTemporaria(), Guid.NewGuid().ToString("N"));
             var lista = new List<string>();
             var limparAntigos = true;
             foreach (var c in caminhos)
@@ -582,17 +582,17 @@ public sealed partial class MainWindow
                 NR.BotaoCancelarAbertura.Visibility = Visibility.Visible;
                 try
                 {
-                    var pastaExtracao = pastaCompactadosNR;
+                    var sessao = sessaoCompactadosNR ??= new Compactados.Sessao();
                     var token = cancelar.Token;
                     var r = await Task.Run(() =>
                     {
                         if (limparAntigos)
                         {
-                            Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: pastaExtracao);
+                            Compactados.LimparAntigos(TimeSpan.FromDays(1), exceto: sessao.Caminho);
                             limparAntigos = false;
                         }
                         token.ThrowIfCancellationRequested();
-                        return Compactados.Extrair(c, pastaExtracao, token);
+                        return sessao.Extrair(c, token);
                     }, token);
                     // O clique pode ter chegado enquanto a continuação aguardava a fila da janela.
                     token.ThrowIfCancellationRequested();
@@ -614,10 +614,14 @@ public sealed partial class MainWindow
                 finally
                 {
                     NR.BotaoCancelarAbertura.Click -= AoCancelar;
-                    NR.BotaoCancelarAbertura.Visibility = Visibility.Collapsed;
-                    NR.TextoArraste.Text = "";
-                    NR.TextoArraste.Visibility = Visibility.Collapsed;
+                    if (!fechada)
+                    {
+                        NR.BotaoCancelarAbertura.Visibility = Visibility.Collapsed;
+                        NR.TextoArraste.Text = "";
+                        NR.TextoArraste.Visibility = Visibility.Collapsed;
+                    }
                 }
+                if (fechada || pasta != processoNR?.Pasta) return;
             }
             caminhos = lista;
             recusasDeFora = [.. recusasDeFora, .. avisosCompactados];

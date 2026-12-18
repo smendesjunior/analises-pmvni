@@ -34,19 +34,103 @@ public static class Compactados
     /// <summary>A pasta temporária dos compactados abertos (<c>%TEMP%\PmvniAnexos</c>).</summary>
     public static string PastaTemporaria() => Path.Combine(Path.GetTempPath(), "PmvniAnexos");
 
-    /// <summary>Apaga as pastas de extração mais velhas que <paramref name="idade"/> (de sessões que fecharam sem limpar). A pasta
-    /// <paramref name="exceto"/> (a da sessão aberta, com anexos ainda na lista) nunca é apagada, por mais velha que seja.</summary>
-    public static void LimparAntigos(TimeSpan idade, string? exceto = null)
+    const string MarcaSessao = ".pmvni-sessao";
+
+    /// <summary>Uma reserva por janela. A última extração libera a pasta se o usuário fechar durante a abertura.</summary>
+    public sealed class Sessao : IDisposable
     {
-        var raiz = PastaTemporaria();
-        if (!Directory.Exists(raiz)) return;
-        var manter = exceto is null ? null : Path.GetFullPath(exceto).TrimEnd(Path.DirectorySeparatorChar);
-        foreach (var d in Directory.EnumerateDirectories(raiz))
+        readonly FileStream reserva;
+        readonly CancellationTokenSource fim = new();
+        readonly object controle = new();
+        bool fechada;
+        int referencias = 1;
+
+        public string Caminho { get; }
+
+        public Sessao() : this(PastaTemporaria()) { }
+
+        internal Sessao(string raiz)
         {
-            if (manter is not null && string.Equals(Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar), manter, StringComparison.OrdinalIgnoreCase)) continue;
-            try { if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d) > idade) Directory.Delete(d, recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            Caminho = Path.Combine(raiz, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Caminho);
+            reserva = File.Open(Path.Combine(Caminho, MarcaSessao), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         }
+
+        public ResultadoExtracao Extrair(string compactado, CancellationToken ct)
+        {
+            lock (controle)
+            {
+                if (fechada) throw new OperationCanceledException();
+                referencias++;
+            }
+            try
+            {
+                using var cancelar = CancellationTokenSource.CreateLinkedTokenSource(ct, fim.Token);
+                return Compactados.Extrair(compactado, Caminho, cancelar.Token);
+            }
+            finally { Liberar(); }
+        }
+
+        public void Dispose()
+        {
+            lock (controle)
+            {
+                if (fechada) return;
+                fechada = true;
+            }
+            try { fim.Cancel(); }
+            finally { Liberar(); }
+        }
+
+        void Liberar()
+        {
+            lock (controle) { if (--referencias != 0) return; }
+            fim.Dispose();
+            reserva.Dispose();
+            Recolher(new DirectoryInfo(Caminho));
+        }
+    }
+
+    /// <summary>Uma pasta antiga pode continuar em uso em outra janela, inclusive de outro processo.</summary>
+    public static void LimparAntigos(TimeSpan idade, string? exceto = null) =>
+        LimparAntigosEm(PastaTemporaria(), idade, exceto);
+
+    internal static void LimparAntigosEm(string raiz, TimeSpan idade, string? exceto = null)
+    {
+        var manter = exceto is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(exceto));
+        try
+        {
+            var baseTemporaria = new DirectoryInfo(raiz);
+            if (!baseTemporaria.Exists || (baseTemporaria.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var agora = DateTime.UtcNow;
+            foreach (var d in baseTemporaria.EnumerateDirectories())
+                if (!string.Equals(d.FullName, manter, StringComparison.OrdinalIgnoreCase) && agora - d.LastWriteTimeUtc > idade)
+                    Recolher(d);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Limpeza opcional. */ }
+    }
+
+    static void Recolher(DirectoryInfo pasta)
+    {
+        try
+        {
+            if (!Guid.TryParseExact(pasta.Name, "N", out _) || (pasta.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var marca = Path.Combine(pasta.FullName, MarcaSessao);
+            // Testar a reserva antes de tocar no primeiro anexo. Uma exclusão recursiva pode apagar arquivos
+            // mesmo quando falha ao excluir a reserva de outra instância. Pastas legadas sem marca são preservadas.
+            if ((File.GetAttributes(marca) & FileAttributes.ReparsePoint) != 0) return;
+            using (var reserva = File.Open(marca, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                if (reserva.Length != 0) return;
+                var itens = pasta.GetFileSystemInfos();
+                if (itens.Any(i => i.Name != MarcaSessao && (i is not DirectoryInfo ||
+                    !Guid.TryParseExact(i.Name, "N", out _) || (i.Attributes & FileAttributes.ReparsePoint) != 0))) return;
+                foreach (var extracao in itens.OfType<DirectoryInfo>()) extracao.Delete(recursive: true);
+            }
+            File.Delete(marca);
+            pasta.Delete();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Sessão aberta ou outra limpeza em curso. */ }
     }
 
     /// <summary>Abre o compactado numa subpasta nova de <paramref name="pastaBase"/>. Erro que impede abrir (senha, arquivo corrompido, formato
