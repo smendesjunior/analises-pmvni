@@ -12,6 +12,69 @@ public class VisorTestes : IDisposable
 
     public VisorTestes() => b = BaseQgis.Carregar(pasta);
 
+    [Fact]
+    public async Task Camadas_sao_compartilhadas_e_a_troca_de_base_interrompe_a_geracao_anterior()
+    {
+        var comecou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var contagem = 0;
+        var outra = BaseQgis.Carregar(pasta);
+        var preparo = new PreparacaoVisor((baseAtual, ct) =>
+        {
+            Interlocked.Increment(ref contagem);
+            if (ReferenceEquals(b, baseAtual))
+            {
+                comecou.SetResult();
+                if (!SpinWait.SpinUntil(() => ct.IsCancellationRequested, TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("A geração da base anterior continuou ativa.");
+                ct.ThrowIfCancellationRequested();
+            }
+            return [42];
+        });
+        var primeira = preparo.Obter(b);
+        await comecou.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Same(primeira, preparo.Obter(b));
+        var segunda = preparo.Obter(outra);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => primeira);
+        Assert.Equal(new byte[] { 42 }, await segunda);
+        Assert.Same(segunda, preparo.Obter(outra));
+        Assert.Equal(2, contagem);
+        preparo.Invalidar();
+        Assert.Null(preparo.Atual);
+        Assert.Null(preparo.Base);
+    }
+
+    [Fact]
+    public async Task Preparo_com_falha_pode_ser_refeito_e_os_dados_do_visor_permanecem_iguais()
+    {
+        var falhar = true;
+        var preparo = new PreparacaoVisor((baseAtual, ct) => falhar
+            ? throw new IOException("Falha simulada") : DadosVisor.Gerar(baseAtual, ct));
+        await Assert.ThrowsAsync<IOException>(() => preparo.Obter(b));
+        falhar = false;
+        Assert.Equal(DadosVisor.Gerar(b), await preparo.Obter(b));
+        preparo.Invalidar();
+        preparo.Invalidar();
+    }
+
+    [Fact]
+    public void Rotulos_de_retangulos_respeitam_centro_orientacao_e_proporcao()
+    {
+        static (double, double)[] Ret(double x, int largura, int altura) =>
+            [(x, 7750100), (x, 7750100 + altura), (x + largura, 7750100 + altura), (x + largura, 7750100), (x, 7750100)];
+        BaseFicticia.Gravar(Path.Combine(pasta, "shapes", "Lotes.shp"), 5, ["InscImob"],
+            (Ret(300100, 35, 20), [BaseFicticia.Lote3]), (Ret(300200, 35, 40), [BaseFicticia.Lote4]),
+            (Ret(300300, 17, 40), [BaseFicticia.Lote5]), (Ret(300400, 20, 26), [BaseFicticia.Lote6]));
+        using var doc = JsonDocument.Parse(DadosVisor.Gerar(BaseQgis.Carregar(pasta)));
+        var lotes = doc.RootElement.GetProperty("camadas").EnumerateArray().Single(l => l.GetProperty("id").GetString() == "lotes").GetProperty("f");
+        var dados = lotes.EnumerateArray().ToArray();
+        Assert.Equal([0, 0, 90, 90], dados.Select(l => l.TryGetProperty("ai", out var angulo) ? angulo.GetInt32() : 0));
+        Assert.Equal([35, 40, 40, 26], dados.Select(l => l.GetProperty("ti").GetInt32()));
+        foreach (var lote in dados)
+            for (var i = 0; i < 2; i++)
+                Assert.Equal((lote.GetProperty("g")[0][i].GetInt32() + lote.GetProperty("g")[0][4 + i].GetInt32()) / 2,
+                    lote.GetProperty("li")[i].GetInt32());
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(pasta, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

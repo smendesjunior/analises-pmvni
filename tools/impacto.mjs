@@ -95,7 +95,7 @@ const regras = [
     [/Pmvni\.Imoveis\/(?:CacheBaseQgis|BaseQgis|FontesQgis|Shapefile|Cadastro|ConsultaParaAnalise|Inscricoes)|Imoveis\.Testes\/BaseFicticia/, '',
         {Imoveis:/CacheBaseQgis|Camadas|Mapa|Visor|Shapefile|Pesquisa|Inscricoes|Vinculo|Relatorio|Territorial|Mobilidade|Sobreposicao|QuadroDoTerreno|DadosBci|DadosImovel/,
             Agentes:/Mapa|Localizacao/, Revisao:/TerrenoNoMapa|MapaDaJanela|MapaDoRelatorio|Bci/}, /mapa2d|integracao3d/],
-    [/Pmvni\.Imoveis\/(?:Visor\.cs|CondicionantesTerritoriais|IndicacaoNoMapa)/, '',
+    [/Pmvni\.Imoveis\/(?:Visor\.cs|PreparacaoVisor|CondicionantesTerritoriais|IndicacaoNoMapa)/, '',
         {Imoveis:/Camadas|Visor|Mapa|Vinculo|Condicionantes|Relatorio|Rotulagem/,Revisao:/TerrenoNoMapa|AjustesVisor/,Agentes:/Mapa/},
         /mapa2d|integracao3d|visor-geometria/],
     [/Pmvni\.Legislacao\/MensagensAnexo/, 'pdfjs', {Legislacao:/VerificacaoPdf|Acervo/, Revisao:/ListaLegislacao/,Web:/MensagensLegislacao/}],

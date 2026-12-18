@@ -153,8 +153,18 @@ public sealed partial class MainWindow
             if (VisorAtivo) MostrarVazioVisor(aviso, false);
             return;
         }
-        if (await CarregarBaseAsync(pasta) is not null) MostrarResultadosOuVazio();
-        if (VisorAtivo && relatorioAberto is null) await MostrarVistaDeImoveisAsync(); // o mapa acompanha a base (pasta nova ou releitura)
+        var anterior = baseImoveis;
+        var lida = await CarregarBaseAsync(pasta);
+        if (fechada || !string.Equals(pastaDaBaseImoveis, pasta, StringComparison.OrdinalIgnoreCase)) return;
+        if (lida is null)
+        {
+            if (VisorAtivo && relatorioAberto is null && carregandoBase is null)
+                MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false);
+            return;
+        }
+        if (!ReferenceEquals(lida, baseImoveis)) return;
+        if (ReferenceEquals(anterior, lida)) MostrarResultadosOuVazio(); // uma base nova já atualizou a página
+        if (VisorAtivo && relatorioAberto is null) await MostrarVistaDeImoveisAsync(lida);
     }
 
     /// <summary>A pasta QGIS da base já lida; só sonda a rede (até 3 s por pasta) quando ainda não há base. 2026-12-03: antes a pasta era

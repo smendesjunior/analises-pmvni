@@ -61,11 +61,23 @@ public static class DadosVisor
     /// logradouros vai a camada derivada <c>dnit</c> (a faixa da BR-262, veja <see cref="FaixaBr262"/>).</summary>
     public static byte[] Gerar(BaseQgis b, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var presentes = Camadas.Where(d => b[d.Camada] is not null).ToList();
         var env = new Envelope();
+        Envelope? limite = null, lotes = null;
         foreach (var d in presentes)
+        {
+            var camada = new Envelope();
             foreach (var f in b[d.Camada]!.Feicoes)
-                if (f.Geometria is { IsEmpty: false } g) env.ExpandToInclude(g.EnvelopeInternal);
+            {
+                ct.ThrowIfCancellationRequested();
+                if (f.Geometria is { IsEmpty: false } g) camada.ExpandToInclude(g.EnvelopeInternal);
+            }
+            if (camada.IsNull) continue;
+            env.ExpandToInclude(camada);
+            if (d.Camada == Camada.Limite) limite = camada;
+            if (d.Camada == Camada.Lotes) lotes = camada;
+        }
         if (env.IsNull)
         {
             // Sem feições utilizáveis, o desenho e o fundo cartográfico ainda usam coordenadas do município.
@@ -75,7 +87,7 @@ public static class DadosVisor
         var ox = Math.Floor(env.MinX);
         var oy = Math.Floor(env.MinY);
         // A vista inicial: o limite municipal; sem ele, os lotes; sem eles, tudo.
-        var inicial = Extensao(b[Camada.Limite]) ?? Extensao(b[Camada.Lotes]) ?? env;
+        var inicial = limite ?? lotes ?? env;
         var rotulosInscricao = RotulosDeInscricao(b, ct);
 
         using var ms = new MemoryStream();
@@ -93,7 +105,7 @@ public static class DadosVisor
             {
                 ct.ThrowIfCancellationRequested();
                 var cam = b[d.Camada]!;
-                if (d.Camada == Camada.Logradouros) FaixaBr262(w, cam, ox, oy); // a faixa da BR-262 logo antes das ruas, como no relatório
+                if (d.Camada == Camada.Logradouros) FaixaBr262(w, cam, ox, oy, ct); // a faixa da BR-262 logo antes das ruas, como no relatório
                 w.WriteStartObject();
                 w.WriteString("id", d.Id);
                 w.WriteString("nome", d.Nome);
@@ -105,7 +117,7 @@ public static class DadosVisor
                     ct.ThrowIfCancellationRequested();
                     var f = cam.Feicoes[i];
                     w.WriteStartObject();
-                    Geometria(w, f.Geometria, ox, oy);
+                    Geometria(w, f.Geometria, ox, oy, ct);
                     if (d.Camada == Camada.Edificacoes)
                     {
                         ct.ThrowIfCancellationRequested();
@@ -189,7 +201,7 @@ public static class DadosVisor
                     ct.ThrowIfCancellationRequested();
                     w.WriteStartObject();
                     var trecho = b.Mobilidade.TrechoDaFeicaoPmu(f.Indice);
-                    Geometria(w, trecho?.Eixo.Geometria ?? f.Forma, ox, oy);
+                    Geometria(w, trecho?.Eixo.Geometria ?? f.Forma, ox, oy, ct);
                     if (trecho is not null) w.WriteNumber("trechoQgis", trecho.Eixo.Indice);
                     w.WriteNumber("refPmu",f.Indice);
                     var detalhe = b.Mobilidade.DetalhesDoVisor(f.Indice);
@@ -229,13 +241,25 @@ public static class DadosVisor
         static RotuloInscricao? Rotulo(Feicao f)
         {
             if (Texto(f) is not { } t || f.Geometria is not { IsEmpty: false } g) return null;
+            // Retângulo paralelo aos eixos, sem furos. O centro está no interior e o envelope
+            // já é o retângulo mínimo. Preserve a orientação dos rótulos quase quadrados.
+            if (g is Polygon { IsRectangle: true })
+            {
+                var e = g.EnvelopeInternal;
+                var centro = e.Centre;
+                return new(t, centro.X, centro.Y, e.Height >= 1.3 * e.Width ? 90 : 0,
+                    Math.Max(e.Width, e.Height), Math.Min(e.Width, e.Height));
+            }
             var p = PontoDoRotulo(g);
             var (angulo, maior, menor) = Retangulo(g);
             return new(t, p.X, p.Y, angulo, maior, menor);
         }
         if (b[Camada.Lotes] is { } lotes)
             foreach (var f in lotes.Feicoes)
+            {
+                ct.ThrowIfCancellationRequested();
                 if (Rotulo(f) is { } r) saida[f] = r;
+            }
         if (b[Camada.Edificacoes] is not { } edificacoes) return saida;
         // Só agrupar pelo lote que contém a projeção inteira. Um centro na divisa ou fora da malha
         // não pode suprimir o rótulo de outro prédio com a mesma inscrição.
@@ -248,7 +272,10 @@ public static class DadosVisor
             if (!escolhidas.TryGetValue(chave, out var atual) || ge.Area > atual.Geometria!.Area) escolhidas[chave] = e;
         }
         foreach (var e in escolhidas.Values)
+        {
+            ct.ThrowIfCancellationRequested();
             if (Rotulo(e) is { } re) saida[e] = re;
+        }
         return saida;
     }
 
@@ -310,7 +337,7 @@ public static class DadosVisor
             w.WriteString("nome", bairro.Key);
             w.WriteNumber("x", Math.Round((ponto.X - ox) * 10));
             w.WriteNumber("y", Math.Round((ponto.Y - oy) * 10));
-            if (!temBairros && ContornoDoBairro(geometrias) is { } contorno) Geometria(w, contorno, ox, oy);
+            if (!temBairros && ContornoDoBairro(geometrias) is { } contorno) Geometria(w, contorno, ox, oy, ct);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -338,7 +365,7 @@ public static class DadosVisor
     }
 
     /// <summary>O <c>g</c> de uma feição: as partes em decímetros relativos à origem, sem vértice repetido no decímetro.</summary>
-    static void Geometria(Utf8JsonWriter w, Geometry? geo, double ox, double oy)
+    static void Geometria(Utf8JsonWriter w, Geometry? geo, double ox, double oy, CancellationToken ct)
     {
         w.WriteStartArray("g");
         if (geo is { IsEmpty: false } g)
@@ -346,8 +373,10 @@ public static class DadosVisor
             {
                 w.WriteStartArray();
                 long px = long.MinValue, py = long.MinValue;
-                foreach (var c in parte)
+                for (var i = 0; i < parte.Length; i++)
                 {
+                    if ((i & 1023) == 0) ct.ThrowIfCancellationRequested();
+                    var c = parte[i];
                     var x = (long)Math.Round((c.X - ox) * 10);
                     var y = (long)Math.Round((c.Y - oy) * 10);
                     if (x == px && y == py) continue; // vértice repetido no decímetro
@@ -361,15 +390,17 @@ public static class DadosVisor
     }
 
     /// <summary>Referência estimada da BR-262 a partir do eixo da base de logradouros, sujeita à confirmação pelo DNIT.</summary>
-    static void FaixaBr262(Utf8JsonWriter w, CamadaCarregada ruas, double ox, double oy)
+    static void FaixaBr262(Utf8JsonWriter w, CamadaCarregada ruas, double ox, double oy, CancellationToken ct)
     {
         var eixos = ruas.Feicoes.Where(f => f.Geometria is LineString or MultiLineString && MapaLocalizacao.EhBr262(f.Atributo("NomeLogra") ?? ""))
             .Select(f => f.Geometria!).ToList();
         if (eixos.Count == 0) return;
+        ct.ThrowIfCancellationRequested();
         Geometry eixo;
         try { eixo = Shapefile.Fabrica.BuildGeometry(eixos).Union(); }
         catch (TopologyException) { eixo = Shapefile.Fabrica.BuildGeometry(eixos); }
         const double dominio = MapaLocalizacao.FaixaDominioBr262;
+        ct.ThrowIfCancellationRequested();
         Geometry faixa;
         try { faixa = eixo.Buffer(dominio, 8); }
         catch (TopologyException) { return; }
@@ -380,20 +411,12 @@ public static class DadosVisor
         w.WriteBoolean("visivel", true);
         w.WriteStartArray("f");
         w.WriteStartObject();
-        Geometria(w, faixa, ox, oy);
+        Geometria(w, faixa, ox, oy, ct);
         w.WriteString("r", $"BR-262: referência estimada de {dominio:0} m do eixo (confirmar com o DNIT)");
         w.WriteNumber("w", dominio);
         w.WriteEndObject();
         w.WriteEndArray();
         w.WriteEndObject();
-    }
-
-    static Envelope? Extensao(CamadaCarregada? c)
-    {
-        if (c is null) return null;
-        var e = new Envelope();
-        foreach (var f in c.Feicoes) if (f.Geometria is { IsEmpty: false } g) e.ExpandToInclude(g.EnvelopeInternal);
-        return e.IsNull ? null : e;
     }
 
     /// <summary>As partes desenháveis: os anéis (casca e furos) de cada polígono, as linhas, ou o ponto.</summary>

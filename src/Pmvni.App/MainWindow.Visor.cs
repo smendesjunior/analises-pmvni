@@ -21,8 +21,7 @@ public sealed partial class MainWindow
     WebView2? webVisor;
     CoreWebView2? CoreVisor => webVisor?.CoreWebView2;
     BaseQgis? baseDoVisor;            // a base cujas camadas estão na página
-    BaseQgis? baseDosDadosVisor;
-    Task<byte[]>? dadosVisor;
+    readonly PreparacaoVisor camadasVisor = new();
     Task? abrindoVisor;
     bool visorPronto;
     bool visorEm3d;
@@ -664,7 +663,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Mostra a vista escolhida no seletor (Pesquisa ou Visualizador QGIS); o mapa é preparado na primeira vez.</summary>
-    async Task MostrarVistaDeImoveisAsync()
+    async Task MostrarVistaDeImoveisAsync(BaseQgis? conferida = null)
     {
         if (relatorioAberto is not null) return; // com o relatório à vista, o seletor fica escondido
         var visor = VisorAtivo;
@@ -683,42 +682,41 @@ public sealed partial class MainWindow
         }
         if (!visor) return;
         if (abrindoVisor is { IsCompleted: false } emCurso) { await emCurso; return; }
-        await (abrindoVisor = AbrirVisorAsync());
+        await (abrindoVisor = AbrirVisorAsync(conferida));
     }
 
-    void PrepararDadosVisor(BaseQgis b)
-    {
-        if (ReferenceEquals(baseDosDadosVisor, b) && dadosVisor is { IsFaulted: false }) return;
-        baseDosDadosVisor = b;
-        dadosVisor = Task.Run(() => DadosVisor.Gerar(b));
-    }
-
-    async Task AbrirVisorAsync()
+    async Task AbrirVisorAsync(BaseQgis? conferida = null)
     {
         try
         {
-            var pasta = await PastaQgisEmUsoAsync();
-            if (fechada) return;
-            if (pasta is null) { MostrarVazioVisor("A base QGIS está indisponível. Confira as duas pastas em Ajustes › Pastas e fontes de dados.", false); return; }
-            if (baseImoveis is null) MostrarVazioVisor("Lendo a base QGIS…", true);
-            var b = await CarregarBaseAsync(pasta);
-            if (b is null) { MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false); return; }
-            if (CoreVisor is not null && ReferenceEquals(baseDoVisor, b))
+            var b = conferida;
+            if (b is null || !ReferenceEquals(b, baseImoveis))
+            {
+                var pasta = await PastaQgisEmUsoAsync();
+                if (fechada || !VisorAtivo) return;
+                if (pasta is null) { MostrarVazioVisor("A base QGIS está indisponível. Confira as duas pastas em Ajustes › Pastas e fontes de dados.", false); return; }
+                if (baseImoveis is null) MostrarVazioVisor("Lendo a base QGIS…", true);
+                b = await CarregarBaseAsync(pasta);
+                if (fechada || !VisorAtivo) return;
+                if (b is null) { MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false); return; }
+            }
+            if (CoreVisor is not null && ReferenceEquals(baseDoVisor, b) && camadasVisor.Atual is { IsFaulted: false, IsCanceled: false })
             {
                 // A base pode voltar a ficar acessível depois de um aviso temporário.
                 I.VazioVisor.Visibility = Visibility.Collapsed;
                 I.ProgressoVisor.IsActive = false;
                 return;
             }
-            PrepararDadosVisor(b);
+            _ = camadasVisor.Obter(b);
             MostrarVazioVisor("Preparando o mapa…", true);
             I.HostVisor.Visibility = Visibility.Visible;
             var core = await GarantirVisorAsync();
+            if (fechada) return;
             // 2026-11-28: "Ler a base de novo" (ou pasta nova) durante a criação do WebView2 esqueceu as camadas desta base: abre de novo
             // com a base atual, em vez de navegar com camadas que não existem mais (mapa vazio).
-            if (!ReferenceEquals(baseImoveis, b) || !ReferenceEquals(baseDosDadosVisor, b))
+            if (!ReferenceEquals(baseImoveis, b) || !ReferenceEquals(camadasVisor.Base, b))
             {
-                if (VisorAtivo && relatorioAberto is null && !fechada) await AbrirVisorAsync();
+                if (VisorAtivo && relatorioAberto is null) await AbrirVisorAsync(baseImoveis);
                 return;
             }
             referenciasStreetView = null;
@@ -805,7 +803,7 @@ public sealed partial class MainWindow
                     "/trevos.json" or "/alturas.json" or "/lugares.json" => (DadosVisor.Recurso(caminho[1..]), "application/json; charset=utf-8"),
                     "/three.min.js" or "/OrbitControls.js" or "/lugares.js" or "/marcos.js" or "/mobiliario.js" or "/espacos.js" or "/detalhes.js"
                         => (DadosVisor.Recurso(caminho[1..]), "text/javascript; charset=utf-8"),
-                    "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
+                    "/camadas.json" when camadasVisor.Atual is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,
                 };
                 if (fechada || !ReferenceEquals(webVisor, web)) return;
@@ -1266,8 +1264,7 @@ public sealed partial class MainWindow
     /// <summary>A base mudou (pasta nova ou "Ler a base de novo"): o mapa esquece as camadas; a página é recarregada na próxima abertura.</summary>
     void InvalidarVisor()
     {
-        baseDosDadosVisor = null;
-        dadosVisor = null;
+        camadasVisor.Invalidar();
         selecaoPendenteVisor = null;
         DescartarWebDoVisor();
         MostrarVazioVisor("", false);

@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         {
             if (Al.Lista.ItemsSource is List<LinhaAlvara> linhas)
                 foreach (var linha in linhas) linha.AplicarDadosPdf(dadosPdfAlvaras, b.Cadastro);
-            PrepararDadosVisor(b);
+            _ = camadasVisor.Obter(b);
         }
     }
 

@@ -73,8 +73,7 @@ public sealed partial class MainWindow
                 return false;
             }
             // Camadas que falharam antes são geradas de novo (como no Visualizador QGIS); antes ficavam falhas até reler a base.
-            PrepararDadosVisor(b);
-            var camadas = dadosVisor!;
+            var camadas = camadasVisor.Obter(b);
             var inscricaoDoRelatorio = MapaDaJanela.Inscricao(MapaDoRelatorio.Dados(p));
             var gravada = MapaDoRelatorio.Indicacao(p);
             var anterior = TerrenoNoMapa.Ler(gravada);
