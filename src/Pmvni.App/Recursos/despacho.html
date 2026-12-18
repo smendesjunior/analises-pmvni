@@ -1737,7 +1737,9 @@ SOFTWARE.
         const s = node(t.direto ? 'div' : 'span');
         if (t.negrito) s.style.fontWeight = 'bold';
         el.append(s);
-        if (!t.chave) {
+        // Exigência sem fundamento e sem ponto final: o trecho traz só o ponto que o DOCX acrescenta. É texto fixo; como campo
+        // ele ficava invisível, recebia o cursor depois do texto e escondia o ponto.
+        if (!t.chave || (t.valor === '' && !t.faltando && t.chave.endsWith(':fundamento'))) {
           if (t.faltando) {
             const botao = node('button', 'marcador');
             botao.dataset.exigencia = t.faltando;
@@ -1780,12 +1782,14 @@ SOFTWARE.
         key = d.chaveRenomeada && ativo?.dataset.chave === d.chaveAnterior ? d.chaveRenomeada : ativo?.dataset.chave;
       const manterFoco = ativo && document.activeElement === ativo;
       const sel = getSelection();
-      let offset = null;
+      let offset = null,
+        sufixo = '';
       if (manterFoco && sel.rangeCount && ativo.contains(sel.focusNode)) {
         const antes = document.createRange();
         antes.selectNodeContents(ativo);
         antes.setEnd(sel.focusNode, sel.focusOffset);
         offset = antes.toString().length;
+        sufixo = ativo.textContent.slice(offset);
       }
       ativo = intervalo = null;
       renomear = null;
@@ -1822,7 +1826,10 @@ SOFTWARE.
           if (manterFoco) {
             s.focus({ preventScroll: true });
             const walker = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
-            let restante = offset ?? 0;
+            // O texto pode ter mudado de tamanho (Desfazer, Refazer, texto aparado pelo aplicativo): o cursor fica antes do
+            // texto que vinha depois dele e nunca além do fim. Sem isso ele caía no começo do campo.
+            const novo = s.textContent;
+            let restante = Math.min(novo.length, novo.endsWith(sufixo) ? novo.length - sufixo.length : (offset ?? 0));
             while (walker.nextNode()) {
               if (restante <= walker.currentNode.length) {
                 sel.collapse(walker.currentNode, restante);
@@ -2023,7 +2030,9 @@ SOFTWARE.
         item('Preencher…', () => abrirPreenchimento(campo));
         sep();
       }
-      item('Recortar', acoes.recortar, { tecla: 'Ctrl+X', off: !campo || !comSelecao });
+      const sel = getSelection(),
+        noCampo = !!campo && comSelecao && campo.contains(sel.getRangeAt(0).commonAncestorContainer);
+      item('Recortar', acoes.recortar, { tecla: 'Ctrl+X', off: !noCampo });
       item('Copiar', acoes.copiar, { tecla: 'Ctrl+C', off: !comSelecao });
       item('Colar', acoes.colar, { tecla: 'Ctrl+V', off: !campo });
       if (rico) item('Colar somente o texto', acoes.colarTexto, { tecla: 'Ctrl+Shift+V' });
@@ -2092,12 +2101,21 @@ SOFTWARE.
         p = e.target.closest('.par'),
         sel = getSelection();
       // Clicar sobre a seleção a mantém (recortar, copiar); fora dela, o cursor vai para o ponto clicado.
-      if (sel.isCollapsed || !campo || campo !== ativo || !campo.contains(sel.anchorNode)) {
+      // O mesmo vale para o texto fixo selecionado (rótulos, parágrafos do modelo): sem isso o cursor ia ao campo vizinho,
+      // a seleção se desfazia e Copiar aparecia apagado.
+      const fixoSelecionado = !campo && !sel.isCollapsed && sel.containsNode(e.target, true);
+      if (!fixoSelecionado && (sel.isCollapsed || !campo || campo !== ativo || !campo.contains(sel.anchorNode))) {
         const alvo = campo || (p && campoMaisProximo(e.clientX, e.clientY, p));
         if (alvo) cursorEm(alvo, e.clientX, e.clientY);
         else if (p && grupos.has(p.dataset.grupo)) selecionar(p);
       }
       abrirContexto(e.clientX, e.clientY);
+      // Quando o pedido segue para o navegador (ortografia), o Chromium pode selecionar a palavra com erro depois deste ponto.
+      // O menu é montado de novo com a seleção final; sem isso Copiar e Recortar ficavam apagados com a palavra selecionada.
+      if (!e.defaultPrevented) {
+        const colapsada = sel.isCollapsed;
+        setTimeout(() => !$('#popContexto').hidden && getSelection().isCollapsed !== colapsada && abrirContexto(e.clientX, e.clientY));
+      }
     });
 
     /* ================= Teclado: o cursor atravessa os campos como num texto só ================= */
@@ -2141,6 +2159,13 @@ SOFTWARE.
       r.collapse(true);
       const q = r.getClientRects()[0];
       if (q) return q;
+      // Antes de uma quebra de linha o Chromium não dá retângulo ao cursor: vale a borda da letra anterior. Sem isso a seta
+      // para cima no fim de um texto com várias linhas saía do campo.
+      if (sel.focusNode.nodeType === 3 && sel.focusOffset > 0 && sel.focusNode.data[sel.focusOffset - 1] !== '\n') {
+        r.setStart(sel.focusNode, sel.focusOffset - 1);
+        const letra = [...r.getClientRects()].at(-1);
+        if (letra) return new DOMRect(letra.right, letra.top, 0, letra.height);
+      }
       // Cursor entre nós: vale a borda do vizinho (o fim do anterior ou o começo do seguinte).
       if (sel.focusNode.nodeType === 1) {
         for (const [no, fim] of [[sel.focusNode.childNodes[sel.focusOffset - 1], true], [sel.focusNode.childNodes[sel.focusOffset], false]]) {
@@ -2299,6 +2324,7 @@ SOFTWARE.
         proximaCaixa();
       }
       if (!ctrl || e.altKey) return;
+      if (['b', 'i', 'u'].includes(letra) && !e.shiftKey) requestAnimationFrame(refletir); // sem seleção não há selectionchange
       const atalho =
         (k === 'Home' || k === 'End') && !e.shiftKey
           ? () => {
@@ -2433,6 +2459,7 @@ SOFTWARE.
       return t;
     }
     const BLOCOS = ['p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre'];
+    const EM_LINHA = ['span', 'font', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'sup', 'sub', 'a', 'mark', 'small', 'code'];
     function ler(el) {
       const ps = [];
       let atual = null,
@@ -2469,9 +2496,11 @@ SOFTWARE.
           atual = null;
           return;
         }
-        const a = Object.keys(alinha).find((k) => alinha[k] === n.style.textAlign) || align;
-        const l = tag === 'ul' ? 'Marcadores' : tag === 'ol' ? 'Numerada' : list;
         const bloco = BLOCOS.includes(tag);
+        // O alinhamento é do parágrafo. O Chromium copia um trecho dentro de <span style="text-align: left">: lido como
+        // alinhamento, o trecho colado virava um parágrafo à parte e partia a frase.
+        const a = (!EM_LINHA.includes(tag) && Object.keys(alinha).find((k) => alinha[k] === n.style.textAlign)) || align;
+        const l = tag === 'ul' ? 'Marcadores' : tag === 'ol' ? 'Numerada' : list;
         const contemBloco = bloco && ['ol', 'ul', 'table'].includes(n.firstChild?.localName);
         if (bloco && !contemBloco) {
           if (atual && atual === aberto && !atual.trechos.length) {
@@ -2517,10 +2546,20 @@ SOFTWARE.
       try { return document.execCommand(cmd, false, valor); }
       finally { formatando = false; }
     }
+    // O Chromium só junta um parágrafo ao anterior se os dois forem blocos durante a edição (o primeiro é exibido em linha).
+    // Sem isso a junção acontecia só na tela: o texto lido continuava com dois parágrafos e a quebra voltava depois.
+    fluxo.addEventListener('beforeinput', (e) => {
+      const c = e.target.closest?.('[data-direto="true"]');
+      if (!c || formatando || !c.querySelector(':scope > :is(div, p)')) return;
+      if (!/^delete/.test(e.inputType) && getSelection().isCollapsed) return;
+      c.classList.add('dividindo');
+      setTimeout(() => c.classList.remove('dividindo'));
+    });
     fluxo.addEventListener('input', (e) => {
       if (formatando) return;
       const s = e.target.closest('[data-chave]');
       if (!s || e.isComposing) return;
+      s.classList.remove('dividindo');
       fixarTamanho(s);
       const tipo = e.inputType || '',
         classe =
@@ -2532,7 +2571,7 @@ SOFTWARE.
           ultimaDigitacao.classe === classe &&
           agora - ultimaDigitacao.t < 1500 &&
           !(classe === 'i' && /^\s+$/.test(e.data || ''));
-      if (autocorrecao && tipo === 'insertText' && e.data && /^[\s.,;:!?)]$/.test(e.data)) autocorrigir(s);
+      if (autocorrecao && tipo === 'insertText' && e.data && /^[\s.,;:!?)]$/.test(e.data)) autocorrigir(s, e.data !== ')');
       gravar(s, continua);
       ultimaDigitacao = { chave: s.dataset.chave, classe, t: agora };
     });
@@ -2697,8 +2736,16 @@ SOFTWARE.
           focusOffset,
         );
       }
+      // Alinhar e listar: o Chromium devolve o cursor no começo do campo, deslocado ou fora dele (campo na linha de um rótulo fixo).
+      const sel = getSelection(),
+        antes = /^(justify|insert\w+List)/.test(cmd) ? medirSelecao(ativo) : null,
+        pontas = antes && [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset];
       if (cmd === 'removeFormat') limparFormato();
       else executarFormato(cmd, arg);
+      if (antes && (!sel.rangeCount || !ativo.contains(sel.getRangeAt(0).commonAncestorContainer) || String(medirSelecao(ativo)) !== String(antes))) {
+        if (pontas[0].nodeType === 3 && pontas[2].nodeType === 3 && ativo.contains(pontas[0]) && ativo.contains(pontas[2])) sel.setBaseAndExtent(...pontas);
+        else reporSelecao(ativo, antes);
+      }
       gravar(ativo);
       refletir();
     }
@@ -2743,20 +2790,31 @@ SOFTWARE.
     function limparFormato() {
       const antes = medirSelecao(ativo);
       executarFormato('removeFormat');
+      // O removeFormat não tira o sobrescrito/subscrito gravado como estilo (texto redesenhado pelo aplicativo).
+      const sel = getSelection();
+      if (document.queryCommandState('superscript') || document.queryCommandState('subscript') ||
+          (sel.rangeCount && sel.getRangeAt(0).cloneContents().querySelector('[style*="vertical-align"]'))) {
+        executarFormato('subscript');
+        if (document.queryCommandState('subscript')) executarFormato('subscript');
+      }
       if (antes && antes[1] > antes[0]) reporSelecao(ativo, antes);
     }
     function tamanhoAtual() {
       const sel = getSelection(),
         n = sel.rangeCount ? sel.getRangeAt(0).startContainer : ativo,
         el = n.nodeType === 1 ? n : n.parentElement;
+      if (tamanhoPedido && sel.isCollapsed && tamanhoPedido.no === sel.focusNode && tamanhoPedido.pos === sel.focusOffset) return tamanhoPedido.v;
       return Math.round((parseFloat(getComputedStyle(el).fontSize) / PX) * 2) / 2;
     }
+    let tamanhoPedido = null; // tamanho escolhido com o cursor parado, ainda sem texto digitado
     function aplicarTamanho(v) {
       v = Number(String(v).replace(',', '.'));
       if (!(v >= 1 && v <= 400) || !retomar()) return;
       ativo.dataset.tamanhoDigitado = v; // antes do comando: o evento de entrada já converte o tamanho
       executarFormato('fontSize', '7');
       fixarTamanho(ativo);
+      const sel = getSelection();
+      tamanhoPedido = sel.isCollapsed ? { no: sel.focusNode, pos: sel.focusOffset, v } : null;
       gravar(ativo);
       refletir();
     }
@@ -2819,12 +2877,14 @@ SOFTWARE.
       });
       if (cursor) sel.collapse(...cursor);
       else if (igual) sel.setBaseAndExtent(...limites); // a seleção continua no mesmo texto
+      if (novo === todo) return false;
       gravar(ativo);
+      return true;
     }
     let caixaDaVez = 0;
     function proximaCaixa() {
       const ordem = ['maiusculas', 'minusculas', 'palavras'];
-      mudarCaixa(ordem[caixaDaVez++ % ordem.length]);
+      for (let i = 0; i < ordem.length && mudarCaixa(ordem[caixaDaVez++ % ordem.length]) === false; i++);
     }
     // Pincel de formatação.
     function formatoNoCursor() {
@@ -2859,7 +2919,7 @@ SOFTWARE.
       gravar(ativo);
       refletir();
     }
-    fluxo.addEventListener('mouseup', () => {
+    area.addEventListener('mouseup', () => {
       if (pincel) setTimeout(aplicarPincel, 0);
     });
 
@@ -3465,7 +3525,13 @@ SOFTWARE.
       const sel = getSelection();
       sel.removeAllRanges();
       sel.addRange(r);
-      document.execCommand(texto ? 'insertText' : 'delete', false, c.dataset.curto === 'true' ? texto.replace(/\s*\n\s*/g, ' ') : texto);
+      const auto = autocorrecao;
+      autocorrecao = false; // a troca não é digitação: não acentua nem põe maiúscula na palavra anterior
+      try {
+        document.execCommand(texto ? 'insertText' : 'delete', false, c.dataset.curto === 'true' ? texto.replace(/\s*\n\s*/g, ' ') : texto);
+      } finally {
+        autocorrecao = auto;
+      }
       return true;
     }
     function abrirBusca(comTroca) {
@@ -3666,7 +3732,8 @@ SOFTWARE.
       if (!m) return false;
       return !(m[2] === '.' && (ABREVIATURAS.has(m[1].toLowerCase()) || /^\p{L}$/u.test(m[1])));
     }
-    function autocorrigir(campo) {
+    // frase = false: a tecla foi ")", que fecha uma alínea ("a)", "b)") e não pede maiúscula de começo de frase.
+    function autocorrigir(campo, frase = true) {
       const sel = getSelection(),
         no = sel.focusNode,
         o = sel.focusOffset;
@@ -3685,7 +3752,7 @@ SOFTWARE.
         if (Object.hasOwn(TROCAS, minuscula)) novo = comCaixa(original, TROCAS[minuscula]);
         else if (/^\d+[oa]$/.test(original)) novo = original.slice(0, -1) + (original.endsWith('o') ? 'º' : 'ª');
         else if (/^(m|cm|mm|km)[23]$/.test(original)) novo = original.slice(0, -1) + (original.endsWith('2') ? '²' : '³');
-        if (/^\p{Ll}/u.test(novo) && inicioDeFrase(campo, no, inicio)) novo = novo[0].toUpperCase() + novo.slice(1);
+        if (frase && /^\p{Ll}/u.test(novo) && inicioDeFrase(campo, no, inicio)) novo = novo[0].toUpperCase() + novo.slice(1);
       }
       if (!novo || novo === original) return;
       no.replaceData(inicio, original.length, novo);

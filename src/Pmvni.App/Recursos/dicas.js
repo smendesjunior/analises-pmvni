@@ -1,9 +1,9 @@
 // Os controles são criados e substituídos durante o uso. Um balão por documento atende a todos.
 (() => {
   "use strict";
-  // O despacho usa NavigateToString. Os demais recursos são servidos nos hosts virtuais locais.
+  // Os recursos são servidos nos hosts virtuais locais (a folha do despacho, em folha.pmvni.invalid).
   if (!(location.href === "about:blank" && window === top) &&
-      !/^https:\/\/(cad|pdf|visor|seletor|doc)\.pmvni\.invalid$/.test(location.origin)) return;
+      !/^https:\/\/(cad|pdf|visor|seletor|doc|folha)\.pmvni\.invalid$/.test(location.origin)) return;
 
   const descricoes = {
     thumb: "Mostra ou oculta as miniaturas das páginas do PDF.",

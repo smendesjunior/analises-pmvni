@@ -827,5 +827,78 @@ class DespachoWeb(unittest.TestCase):
         self.assertFalse(self.js("mensagens.some(m=>m.tipo==='editar')"))
 
 
+    # ---- 7.2.13: defeitos achados na auditoria do menu do botão direito, da digitação e da faixa ----
+    _DOC = """([versao, trechos]) => receber({tipo:'documento', versao, grupos:[{id:'teste', visivel:true, campos:[]}],
+        paragrafos:[{grupo:'teste', formato:{antesPt:0, depoisPt:6, recuoEsquerdoPt:0, entrelinha:1, tamanhoPt:11}, trechos}]})"""
+
+    def _redesenhar(self, versao):
+        self.js("""versao => { const campos = ['texto', 'outro', 'simples'].map(chave => ({chave, rotulo:chave}));
+            receber({tipo:'documento', versao, grupos:[{id:'teste', visivel:true, campos}],
+              paragrafos:campos.map(c => ({grupo:'teste',
+                formato:{antesPt:0, depoisPt:6, recuoEsquerdoPt:0, entrelinha:1, tamanhoPt:11},
+                trechos:[{...c, texto:'Conferir área', direto:true, curto:c.chave==='simples', formatavel:c.chave!=='simples'}]}))}); }""", versao)
+
+    def test_colar_trecho_copiado_da_propria_folha_fica_na_frase(self):
+        # O Chromium copia um trecho num <span> com text-align; o colado não pode virar um parágrafo à parte.
+        self._selecionar(9, 9)
+        self.js("""() => { const d = new DataTransfer();
+            d.setData('text/html', '<span style="font-family: Verdana; text-align: left; white-space: pre-wrap;">a nova </span>');
+            d.setData('text/plain', 'a nova ');
+            ativo.dispatchEvent(new ClipboardEvent('paste', {clipboardData:d, bubbles:true, cancelable:true})); }""")
+        self.assertEqual([["Padrao", "Conferir a nova área"]],
+                         self.js("mensagens.at(-1).rico.map(p => [p.alinhamento, p.trechos.map(t => t.texto).join('')])"))
+
+    def test_redesenho_com_texto_menor_mantem_o_cursor(self):
+        # Desfazer devolve um texto mais curto: o cursor fica onde estava, e não no começo do campo.
+        for posicao, esperado in ((13, "Conferir áreaX"), (9, "Conferir Xárea")):
+            with self.subTest(posicao=posicao):
+                self.js("abrir()")
+                self._selecionar(posicao, posicao)
+                self.page.keyboard.type("nova ")
+                self._redesenhar(2)
+                self.page.keyboard.type("X")
+                self.assertEqual(esperado, self.js("buscar('texto').textContent"))
+
+    def test_botao_direito_no_texto_fixo_selecionado_mantem_a_selecao(self):
+        self.js(self._DOC, [2, [dict(texto="Requerente: "), dict(chave="texto", rotulo="texto", texto="Maria", direto=False, formatavel=False)]])
+        caixa = self.js("""() => { const fixo = fluxo.querySelector('.par span:not([data-chave])');
+            getSelection().selectAllChildren(fixo);
+            const r = fixo.getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; }""")
+        self.page.mouse.click(caixa[0], caixa[1], button="right")
+        self.assertEqual("Requerente: ", self.js("getSelection().toString()"))
+        estado = self.js("Object.fromEntries([...document.querySelectorAll('#contexto button')].map(b => [b.firstChild.textContent, !b.disabled]))")
+        self.assertTrue(estado["Copiar"])
+        self.assertFalse(estado["Recortar"])
+
+    def test_exigencia_sem_fundamento_mostra_o_ponto_como_texto_fixo(self):
+        self.js(self._DOC, [2, [dict(texto="01. ", negrito=True),
+                                dict(chave="exigencia:a:texto", rotulo="texto", texto="Corrigir a área", valor="Corrigir a área", direto=True, formatavel=True),
+                                dict(chave="exigencia:a:fundamento", rotulo="fundamento", texto=".", valor="")]])
+        self.assertIsNone(self.js("buscar('exigencia:a:fundamento')"))
+        self.assertEqual("01. Corrigir a área.", self.js("fluxo.querySelector('.par').textContent"))
+
+    def test_autocorrecao_nao_poe_maiuscula_em_alinea(self):
+        self.page.keyboard.type("a) apresentar o alvara; ")
+        self.assertEqual("a) apresentar o alvará;", self.js("ativo.textContent.trim()"))
+
+    def test_lista_e_alinhamento_mantem_o_cursor(self):
+        for atalho in ("Control+Shift+l", "Control+e"):
+            with self.subTest(atalho=atalho):
+                self.js("abrir()")
+                self._selecionar(13, 13)
+                self.page.keyboard.press(atalho)
+                self.page.keyboard.type(" total")
+                self.assertEqual("Conferir área total", self.js("buscar('texto').textContent"))
+
+    def test_substituir_nao_aciona_a_autocorrecao(self):
+        self.js("""() => { buscar('texto').textContent = 'numero; area'; escolher('texto'); }""")
+        self.page.keyboard.press("Control+h")
+        self.page.fill("#buscaTexto", ";")
+        self.page.fill("#trocaTexto", ",")
+        self.page.click("[data-b=todos]")
+        self.page.keyboard.press("Escape")
+        self.assertEqual("numero, area", self.js("buscar('texto').textContent"))
+
+
 if __name__ == "__main__":
     unittest.main()

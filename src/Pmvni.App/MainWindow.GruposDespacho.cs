@@ -77,7 +77,13 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(rascunhoDoHistorico, r)) { desfazerDespacho.Clear(); refazerDespacho.Clear(); rascunhoDoHistorico = r; ultimoPassoFoiDigitacao = false; }
         var antes = r.Salvar();
         mudar();
-        if (r.Salvar().Igual(antes)) return;
+        if (r.Salvar().Igual(antes))
+        {
+            // Um espaço no fim do campo é aparado e não muda o rascunho, mas separa as palavras: a letra seguinte abre outro
+            // passo do Desfazer, em vez de se juntar a tudo o que foi digitado antes.
+            if (digitacao && !juntar) ultimoPassoFoiDigitacao = false;
+            return;
+        }
         if (!(juntar && ultimoPassoFoiDigitacao && desfazerDespacho.Count > 0)) desfazerDespacho.Push(antes);
         ultimoPassoFoiDigitacao = digitacao;
         refazerDespacho.Clear();

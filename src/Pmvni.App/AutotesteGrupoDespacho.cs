@@ -58,6 +58,9 @@ internal static class AutotesteGrupoDespacho
             await Task.Delay(50);
         }
         var core = web.CoreWebView2 ?? throw new InvalidOperationException("A folha do despacho não carregou.");
+        // O Colar da faixa e do botão direito usa navigator.clipboard, que só existe em contexto seguro (não em about:blank).
+        if (await web.ExecuteScriptAsync("isSecureContext && typeof navigator.clipboard?.read === 'function' && location.href") != "\"" + PaginaNovoDespacho.UrlFolha + "\"")
+            throw new InvalidOperationException("A folha do despacho não abriu em contexto seguro: o Colar do menu não leria a área de transferência.");
         pagina.ControleZoom.Value = 123;
         for (var i = 0; i < 50 && await web.ExecuteScriptAsync("zoom === 1.23") != "true"; i++) await Task.Delay(50);
         if (await web.ExecuteScriptAsync("zoom === 1.23") != "true")

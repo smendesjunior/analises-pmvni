@@ -2,6 +2,30 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.2.13
+
+Correções na folha de edição dos **Despachos**:
+
+- **Colar** e **Colar somente o texto** voltam a funcionar pelo botão direito e pelos botões da faixa. Antes só aparecia o aviso "Use Ctrl+V para colar" e nada era colado.
+- Colar uma palavra copiada do próprio despacho no meio de uma frase não parte mais a frase em três parágrafos. Isso acontecia também com Ctrl+V.
+- Selecionar um texto fixo (um rótulo como "Requerente:") e clicar com o botão direito mantém a seleção, e **Copiar** fica disponível. **Recortar** só fica disponível quando a seleção está dentro de um campo.
+- Com os efeitos de animação do Windows desligados, **Copiar** e **Recortar** não aparecem mais apagados ao clicar com o botão direito numa palavra marcada pelo corretor.
+- Depois de **Desfazer** ou **Refazer**, o cursor fica onde estava. Antes ele ia para o começo do campo e a letra seguinte entrava no lugar errado.
+- **Desfazer** volta uma palavra por vez também quando se digita no fim do campo. Antes um único Ctrl+Z apagava tudo o que tinha sido digitado.
+- Apagar a quebra entre dois parágrafos com Backspace ou Delete junta os parágrafos de fato. Antes a junção aparecia só na tela e a quebra voltava depois.
+- A seta para cima no fim de um texto com várias linhas sobe uma linha dentro do campo, em vez de pular para outro campo.
+- Numa exigência sem fundamento e sem ponto final, o ponto que sai no documento passa a aparecer na folha. Antes havia ali um campo invisível: a seta para a direita ou o Tab paravam nele e o que se digitava virava fundamento.
+- O fundamento da exigência não aceita mais Enter nem quebras de linha coladas, que apareciam na folha mas não eram guardadas.
+- A autocorreção não troca mais a alínea "a)" por "A)".
+- **Alinhar** e as **listas** mantêm o cursor e a seleção. Antes, depois de criar uma lista, o texto digitado ia para o começo do campo; numa exigência, centralizar podia fazer a digitação seguinte se perder.
+- **Substituir** e **Corrigir os espaços** (F7) não acentuam nem põem maiúscula nas palavras vizinhas.
+- **Aumentar** e **Diminuir** a fonte com o cursor parado somam os cliques (11, 12, 14, 16…). Antes só o primeiro clique valia.
+- **Limpar formatação** e o **pincel** também tiram o sobrescrito e o subscrito.
+- O **pincel** aplica a formatação mesmo quando o botão do mouse é solto na margem da folha.
+- Shift+F3 não fica mais sem efeito na primeira vez em que é usado numa palavra.
+- Os botões de negrito, itálico e sublinhado acendem ao usar Ctrl+B, Ctrl+I e Ctrl+U com o cursor parado.
+- Apertar F5 com o cursor na folha não a deixa mais sem papel e sem margens.
+
 ## 7.2.12
 
 - No mapa de **Imóveis**, clicar na tag de uma zona abre, no painel ao lado, o que o PDM diz dela: índices urbanísticos (Anexo VI), usos do solo (Anexo V), notas e condições da zona, regras gerais e a fonte, com o atalho **Abrir a lei no site da Câmara**. O limite da zona continua destacado. Outro clique na mesma tag, Esc ou o botão de fechar encerram o relatório.

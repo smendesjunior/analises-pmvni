@@ -62,6 +62,8 @@ public sealed partial class PaginaNovoDespacho
     CancellationTokenSource? iaNaFolha;
     string? pedidoNaFolha, chaveAnterior, chaveRenomeada;
     static readonly JsonSerializerOptions JsonFolha = new(JsonSerializerDefaults.Web);
+    /// <summary>Endereço de onde a folha é servida (o HTML embutido no aplicativo); o domínio .invalid nunca sai para a rede.</summary>
+    internal const string OrigemFolha = "https://folha.pmvni.invalid/", UrlFolha = OrigemFolha + "despacho.html";
 
     async void ExibirDocumento()
     {
@@ -100,14 +102,26 @@ public sealed partial class PaginaNovoDespacho
                 catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { }
             };
             web.Settings.AreHostObjectsAllowed = false;
-            web.NavigationStarting += (_, e) => { if (e.Uri != "about:blank" && !e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
+            web.NavigationStarting += (_, e) => { if (e.Uri != "about:blank" && e.Uri != UrlFolha) e.Cancel = true; };
             web.NewWindowRequested += (_, e) => e.Handled = true;
-            // O botão Colar da faixa lê a área de transferência; a folha só carrega o HTML embutido no aplicativo.
-            web.PermissionRequested += (_, e) => { if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead) e.State = CoreWebView2PermissionState.Allow; };
+            // O Colar da faixa e do botão direito lê a área de transferência; a folha só carrega o HTML embutido no aplicativo.
+            web.PermissionRequested += (_, e) =>
+            {
+                if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead && e.Uri.StartsWith(OrigemFolha, StringComparison.OrdinalIgnoreCase))
+                    e.State = CoreWebView2PermissionState.Allow;
+            };
             web.WebMessageReceived += (_, e) => ReceberDocumento(e.WebMessageAsJson);
+            // 7.2.13: a folha abre por um endereço https servido daqui. Com NavigateToString o documento é about:blank, que não é
+            // contexto seguro: navigator.clipboard não existe e o Colar do menu só mostrava "Use Ctrl+V para colar".
             using var arquivo = typeof(PaginaNovoDespacho).Assembly.GetManifestResourceStream("Pmvni.App.despacho.html")!;
-            using var leitor = new StreamReader(arquivo);
-            DocumentoEditavel.NavigateToString(leitor.ReadToEnd());
+            using var copia = new MemoryStream();
+            arquivo.CopyTo(copia);
+            var folha = copia.ToArray();
+            web.AddWebResourceRequestedFilter(OrigemFolha + "*", CoreWebView2WebResourceContext.All);
+            web.WebResourceRequested += (_, e) => e.Response = e.Request.Uri == UrlFolha
+                ? ambiente.CreateWebResourceResponse(new MemoryStream(folha, writable: false).AsRandomAccessStream(), 200, "OK", "Content-Type: text/html; charset=utf-8\nCache-Control: no-store")
+                : ambiente.CreateWebResourceResponse(null, 404, "Not Found", "");
+            web.Navigate(UrlFolha);
         }
         catch (Exception erro)
         {
@@ -180,7 +194,9 @@ public sealed partial class PaginaNovoDespacho
                 : l.Formato(p.Modelo);
         var paragrafos = previa.Select(p => new { p.Grupo, p.Oculto, estilo = p.Estilo.ToString(), formato = FormatoNaFolha(p),
             trechos = p.TrechosOuTexto.Select(t => new { t.Chave, t.Texto, t.Valor, t.Negrito, t.Faltando,
-                curto = t.Chave is { } c && (ConteudoDespacho.EmUmaLinha(c) || c is "cabecalho:data" or ConteudoDespacho.ChaveIntervencao),
+                // O fundamento é guardado numa linha só: a folha não aceita Enter nem quebras coladas nele.
+                curto = t.Chave is { } c && (ConteudoDespacho.EmUmaLinha(c) || c is "cabecalho:data" or ConteudoDespacho.ChaveIntervencao
+                    || c.EndsWith(":fundamento", StringComparison.Ordinal)),
                 direto = t.Chave is { } campo && ConteudoDespacho.RedacaoNaFolha(campo),
                 rotulo = t.Chave is { } chave ? GruposDespacho.NomeDoCampo(chave) : null,
                 formatavel = t.Chave is { } k && ConteudoDespacho.AceitaFormatacao(k),
@@ -224,6 +240,8 @@ public sealed partial class PaginaNovoDespacho
                 }
                 catch (Exception erro) { System.Diagnostics.Debug.WriteLine("[fundo do despacho] " + erro.Message); }
                 documentoPronto = true;
+                // Uma página recarregada (F5 com o foco na folha) perdeu o modelo: o papel e as margens vão de novo.
+                molduraEnviada = null;
                 AtualizarDocumento();
                 return;
             }
