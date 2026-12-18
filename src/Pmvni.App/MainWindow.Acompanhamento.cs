@@ -1477,10 +1477,10 @@ public sealed partial class MainWindow
         var relerDepois = false;
         try
         {
-            IReadOnlyList<int> linhas;
+            GravacaoPlanilha gravada;
             try
             {
-                linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba,
+                gravada = await Task.Run(() => GravadorPlanilha.GravarConferindo(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba,
                     novaColuna: p.NovaColuna, cabecalhosOriginais: p.CabecalhosOriginais));
                 gravouPlanilhaEm = DateTime.UtcNow;
             }
@@ -1520,8 +1520,9 @@ public sealed partial class MainWindow
             {
                 var versao = ++versaoPlanilha;
                 var carimbo = Carimbo(caminho);
-                var lida = await Task.Run(() => LeitorPlanilha.Ler(caminho, abaAtual));
-                if (versao == versaoPlanilha)
+                var lida = await Task.Run(() => gravada.LerAtual(abaAtual));
+                if (versao == versaoPlanilha && abaAtual == ajustes.PlanilhaAba &&
+                    string.Equals(caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase))
                 {
                     planilha = lida;
                     carimboPlanilha = carimbo;
@@ -1535,7 +1536,7 @@ public sealed partial class MainWindow
                 relerDepois = true;
             }
             if (avisar) MostrarAvisoAcompanhamento(InfoBarSeverity.Success, p.Descricao, $"Gravado na planilha às {DateTime.Now:HH:mm}.");
-            return (ResultadoGravacao.Gravou, linhas, null);
+            return (ResultadoGravacao.Gravou, gravada.Linhas, null);
         }
         finally
         {

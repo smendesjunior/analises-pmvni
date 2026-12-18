@@ -74,6 +74,28 @@ public sealed class PlanilhaComAbaDeApoioTestes : IDisposable
     }
 
     [Fact]
+    public void Reaproveita_somente_a_aba_e_o_conteudo_conferidos_ao_gravar()
+    {
+        Criar("Apoio", apoioPrimeiro: true, incluirHistorico: true);
+        var gravada = GravadorPlanilha.GravarConferindo(Arquivo, [], aba: "Processos");
+        var atual = gravada.LerAtual("Processos");
+        Assert.Same(gravada.Conferida, atual);
+        Assert.Equal(new[] { "Processos", "Histórico" }, atual.Abas);
+        Assert.Equal("09/2025", Assert.Single(gravada.LerAtual("Histórico").Linhas).Processo);
+        Assert.True(gravada.LerAtual("Removida").AbaPedidaAusente);
+
+        // Uma atualização externa pode preservar tanto o tamanho quanto o carimbo.
+        var hora = File.GetLastWriteTimeUtc(Arquivo);
+        var bytes = File.ReadAllBytes(Arquivo);
+        bytes[10] ^= 2; // horário do primeiro cabeçalho local ZIP, sem mudar o tamanho do pacote
+        File.WriteAllBytes(Arquivo, bytes);
+        File.SetLastWriteTimeUtc(Arquivo, hora);
+        Assert.NotSame(atual, gravada.LerAtual("Processos"));
+        File.Delete(Arquivo);
+        Assert.Throws<FileNotFoundException>(() => gravada.LerAtual("Processos"));
+    }
+
+    [Fact]
     public void Importa_primeira_aba_compativel_e_mostra_so_as_abas_de_processos()
     {
         Criar("Apoio", apoioPrimeiro: true, incluirHistorico: true);

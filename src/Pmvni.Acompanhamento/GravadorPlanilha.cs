@@ -57,6 +57,18 @@ public sealed class ConflitoCelulaException(string mensagem, int alteracao, int 
     }
 }
 
+/// <summary>Resultado da gravação para a janela que precisa atualizar a lista na sequência.</summary>
+public sealed class GravacaoPlanilha
+{
+    public IReadOnlyList<int> Linhas { get; }
+    internal PlanilhaLida Conferida { get; }
+    internal ReadOnlyMemory<byte> Conteudo { get; }
+    internal GravacaoPlanilha(IReadOnlyList<int> linhas, PlanilhaLida conferida, ReadOnlyMemory<byte> conteudo)
+        => (Linhas, Conferida, Conteudo) = (linhas, conferida, conteudo);
+
+    public PlanilhaLida LerAtual(string? aba) => LeitorPlanilha.Ler(Conferida.Caminho, aba, this);
+}
+
 /// <summary>Grava as mudanças do app na planilha, mexendo só nas células alteradas: formatação condicional, validações, tabela, fórmulas,
 /// imagens e o restante do pacote ficam como estão. Antes de gravar, guarda uma cópia do arquivo em <c>pastaCopias</c> (as 15 últimas
 /// de cada planilha). O arquivo é aberto exclusivo: aberto no Excel, a gravação falha com <see cref="PlanilhaEmUsoException"/> e nada muda.
@@ -76,6 +88,10 @@ public static class GravadorPlanilha
     /// de processo repetido é refeita com os dados em disco.</summary>
     public static IReadOnlyList<int> Gravar(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null, DateTime? hoje = null, string? aba = null,
         string? novaColuna = null, IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
+        => GravarConferindo(caminho, alteracoes, pastaCopias, hoje, aba, novaColuna, cabecalhosOriginais).Linhas;
+
+    public static GravacaoPlanilha GravarConferindo(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null,
+        DateTime? hoje = null, string? aba = null, string? novaColuna = null, IReadOnlyDictionary<int, string>? cabecalhosOriginais = null)
     {
         FileStream fs;
         try { fs = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
@@ -89,7 +105,7 @@ public static class GravadorPlanilha
         ApagarTemporariosVelhos(pastaPlanilha, Path.GetFileName(caminho));
         try
         {
-            List<int> linhas;
+            GravacaoPlanilha resultado;
             using (fs)
             {
                 var original = new byte[fs.Length];
@@ -98,6 +114,7 @@ public static class GravadorPlanilha
                 var ms = new MemoryStream();
                 ms.Write(original);
                 ms.Position = 0;
+                List<int> linhas;
                 using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
                     linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba, novaColuna, cabecalhosOriginais);
                 using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -110,7 +127,8 @@ public static class GravadorPlanilha
                 }
                 // Confere relendo o .tmp: tem de abrir como planilha, com a mesma aba e as mesmas linhas de processo que a gravação deixou.
                 using (var conf = new ZipArchive(new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read), ZipArchiveMode.Read))
-                    LeitorPlanilha.Ler(new PacoteXlsx(conf), caminho, aba);
+                    resultado = new(linhas, LeitorPlanilha.Ler(new PacoteXlsx(conf), caminho, aba, listarAbas: true),
+                        ms.GetBuffer().AsMemory(0, checked((int)ms.Length)));
                 // Só cria a cópia quando o novo arquivo já foi conferido. O original ainda está sob acesso exclusivo.
                 if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
             }
@@ -123,7 +141,7 @@ public static class GravadorPlanilha
             }
             criouTemporario = false;
             if (pastaCopias is not null) LimitarCopias(caminho, pastaCopias);
-            return linhas;
+            return resultado;
         }
         finally
         {

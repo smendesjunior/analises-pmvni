@@ -15,10 +15,19 @@ public static class LeitorPlanilha
     /// ou não existe mais, lê a primeira compatível e marca
     /// <see cref="PlanilhaLida.AbaPedidaAusente"/> (quem chama avisa; a gravação recusa).</summary>
     public static PlanilhaLida Ler(string caminho, string? aba = null)
+        => Ler(caminho, aba, null);
+
+    internal static PlanilhaLida Ler(string caminho, string? aba, GravacaoPlanilha? gravada)
     {
         using var fs = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var ms = new MemoryStream();
+        using var ms = new MemoryStream();
         fs.CopyTo(ms);
+        // Entre a troca do arquivo e o retorno à janela, o Excel ou o OneDrive podem ter gravado de novo.
+        // Compare o pacote inteiro antes de dispensar a segunda descompactação e a interpretação das células.
+        if (gravada is { Conferida: { AbaPedidaAusente: false } lida } &&
+            (aba ?? lida.Abas.FirstOrDefault()) == lida.Aba &&
+            gravada.Conteudo.Span.SequenceEqual(ms.GetBuffer().AsSpan(0, checked((int)ms.Length))))
+            return lida;
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
         return Ler(new PacoteXlsx(zip), caminho, aba, listarAbas: true);
