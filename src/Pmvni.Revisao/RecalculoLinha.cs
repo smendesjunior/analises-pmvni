@@ -34,7 +34,7 @@ public static partial class RecalculoLinha
 
     // ---------- leitura de números ----------
 
-    [GeneratedRegex(@"[-+]?[0-9][0-9.,]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[-+−]?[0-9][0-9.,]*", RegexOptions.CultureInvariant)]
     private static partial Regex Numeros();
 
     /// <summary>"3", "3,00", "3.00", "1.234,56", "1.234" (milhar): vírgula é sempre decimal; ponto é decimal, a não ser que venha junto
@@ -42,7 +42,7 @@ public static partial class RecalculoLinha
     public static (decimal Valor, int Casas)? LerNumero(string texto)
     {
         ArgumentNullException.ThrowIfNull(texto);
-        var t = texto.Trim().TrimEnd('.', ',');
+        var t = texto.Trim().TrimEnd('.', ',').Replace('−', '-');
         if (t.Length == 0 || !Regex.IsMatch(t, @"^[-+]?[0-9][0-9.,]*\z", RegexOptions.CultureInvariant)) return null;
         string normal;
         var virgulas = t.Count(c => c == ',');
@@ -60,7 +60,10 @@ public static partial class RecalculoLinha
         else return null;
         if (!decimal.TryParse(normal, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v)) return null;
         var ponto = normal.IndexOf('.');
-        return (v, ponto < 0 ? 0 : normal.Length - ponto - 1);
+        var casas = ponto < 0 ? 0 : normal.Length - ponto - 1;
+        // decimal.TryParse arredonda os algarismos que não cabem, inclusive um valor minúsculo para zero.
+        if (casas > 28 || casas > v.Scale && normal[(ponto + 1 + v.Scale)..].Any(c => c != '0')) return null;
+        return (v, casas);
     }
 
     /// <summary>A unidade como se compara: "m2"/"M²" → "m²", "pavimentos"/"pavimento"/"pav." → "pav", sem espaços.</summary>
@@ -74,17 +77,28 @@ public static partial class RecalculoLinha
 
     static readonly Dictionary<string, decimal> EmMetros = new(StringComparer.Ordinal) { ["m"] = 1m, ["cm"] = 0.01m, ["mm"] = 0.001m };
 
+    [GeneratedRegex(@"(?<!\p{L})(?:m(?<potencia>[23])|metros?(?:\s+(?:(?<area>quadrados?)|(?<volume>c[úu]bicos?)))?)(?![0-9\p{L}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnidadeMetrica();
+
+    // Deve ocorrer antes da contagem de números e da leitura da primeira palavra como unidade.
+    static string NormalizarMetros(string texto) => UnidadeMetrica().Replace(texto, m =>
+        m.Groups["area"].Success || m.Groups["potencia"].Value == "2" ? "m²" :
+        m.Groups["volume"].Success || m.Groups["potencia"].Value == "3" ? "m³" : "m");
+
     /// <summary>Um texto que é UMA medida: um número só, com a unidade depois ("3 m", "360,00 m²", "52%", "2 pavimentos") e, no máximo,
     /// uma palavra curta antes ("cotado 2,80 m"). Dois números, ou nenhum, não é medida (null).</summary>
     public static Medida? LerMedida(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return null;
-        texto = Regex.Replace(texto, @"(?<=[0-9\s]|^)(m|M)2(?![0-9\p{L}])", "m²", RegexOptions.CultureInvariant);   // "72 m2" é "72 m²", não dois números
+        texto = NormalizarMetros(texto);
         var ms = Numeros().Matches(texto);
         if (ms.Count != 1) return null;
         var m = ms[0];
         var antes = texto[..m.Index].Trim();
-        if (antes.Length > 16 || antes.Any(char.IsDigit)) return null;
+        if (antes.Length > 16 || antes.Any(char.IsDigit) || antes.IndexOfAny(['<', '>', '≤', '≥', '±', '≈']) >= 0 ||
+            (antes.Length > 0 && antes[^1] is '−' or '-' or '+') ||
+            (m.Index > 0 && texto[m.Index - 1] is '.' or ',')) return null;
         if (LerNumero(m.Value) is not var (valor, casas)) return null;
         var depois = texto[(m.Index + m.Length)..].Trim();
         if (m.Value.EndsWith('.') || m.Value.EndsWith(',')) depois = depois.TrimStart();
@@ -106,6 +120,7 @@ public static partial class RecalculoLinha
     public static Criterio? LerCriterio(string? limite)
     {
         if (string.IsNullOrWhiteSpace(limite)) return null;
+        limite = NormalizarMetros(limite.Replace('−', '-'));
         var f = Faixa().Match(limite);
         if (f.Success && LerNumero(f.Groups["a"].Value) is var (a, ca) && LerNumero(f.Groups["b"].Value) is var (b, cb) && a <= b)
         {
@@ -125,11 +140,17 @@ public static partial class RecalculoLinha
 
     /// <summary>O valor na unidade do critério; null se as unidades não combinam (m × m², % × m). Comprimentos se convertem (cm → m);
     /// um dos dois sem unidade vale a do outro.</summary>
-    static decimal? NaUnidade(Medida valor, string unidade)
+    public static decimal? NaUnidade(Medida valor, string unidade)
     {
         if (valor.Unidade == unidade || valor.Unidade.Length == 0 || unidade.Length == 0) return valor.Valor;
-        if (EmMetros.TryGetValue(valor.Unidade, out var de) && EmMetros.TryGetValue(unidade, out var para)) return valor.Valor * de / para;
-        return null;
+        if (!EmMetros.TryGetValue(valor.Unidade, out var de) || !EmMetros.TryGetValue(unidade, out var para)) return null;
+        try
+        {
+            var fator = de / para;
+            var convertido = valor.Valor * fator;
+            return convertido / fator == valor.Valor ? convertido : null;
+        }
+        catch (OverflowException) { return null; }
     }
 
     /// <summary>"0,20 m", "3 %"→"3%", "1.234,50 m²".</summary>
@@ -151,19 +172,23 @@ public static partial class RecalculoLinha
         var casas = Math.Max(c.Casas, valor.Unidade == c.Unidade || valor.Unidade.Length == 0 ? valor.Casas : 0);
         if (c.Estrito && (v == c.Minimo?.Valor || v == c.Maximo?.Valor))
             return (false, (c.Minimo is null ? "Deve ser menor que " : "Deve ser maior que ") + Formatar(v, c.Casas, c.Unidade) + ".");
-        if (c.Minimo is { } min && v < min.Valor)
+        try
         {
-            var falta = min.Valor - v;
-            return (false, (falta == 1 ? "Falta " : "Faltam ") + Formatar(falta, Visiveis(falta, casas), c.Unidade) + ".");
+            if (c.Minimo is { } min && v < min.Valor)
+            {
+                var falta = min.Valor - v;
+                return (false, (falta == 1 ? "Falta " : "Faltam ") + Formatar(falta, Visiveis(falta, casas), c.Unidade) + ".");
+            }
+            if (c.Maximo is { } max && v > max.Valor) return (false, "Excede em " + Formatar(v - max.Valor, Visiveis(v - max.Valor, casas), c.Unidade) + ".");
         }
-        if (c.Maximo is { } max && v > max.Valor) return (false, "Excede em " + Formatar(v - max.Valor, Visiveis(v - max.Valor, casas), c.Unidade) + ".");
+        catch (OverflowException) { return null; }
         return (true, "Dentro do limite.");
     }
 
     /// <summary>As casas para uma diferença não sair zero ("Excede em 0,003%" e não "0,0%", quando a comparação é pelo valor exato da conta).</summary>
     static int Visiveis(decimal diferenca, int casas)
     {
-        while (casas < 10 && diferenca != 0m && Math.Round(diferenca, casas, MidpointRounding.AwayFromZero) == 0m) casas++;
+        while (casas < 28 && diferenca != 0m && Math.Round(diferenca, casas, MidpointRounding.AwayFromZero) == 0m) casas++;
         return casas;
     }
 

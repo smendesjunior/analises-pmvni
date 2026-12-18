@@ -20,7 +20,7 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
 
     const string Num = @"[0-9]+(?:[.,][0-9]+)*";
 
-    [GeneratedRegex(@"(?<a>" + Num + @")\s*(?:m²|m2)?\s*[÷/]\s*(?<b>" + Num + @")\s*(?:m²|m2)?\s*(?:(?<x>[×xX*])\s*100\s*)?=\s*(?<r>" + Num + @")\s*(?<pct>%)?",
+    [GeneratedRegex(@"(?<![0-9.,])(?<a>" + Num + @")\s*(?:m²|m2)?\s*[÷/]\s*(?<b>" + Num + @")\s*(?:m²|m2)?\s*(?:(?<x>[×xX*])\s*100\s*)?=\s*(?<r>" + Num + @")\s*(?<pct>%)?",
         RegexOptions.CultureInvariant)]
     private static partial Regex Divisao();
 
@@ -28,6 +28,9 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
     [GeneratedRegex(@"(?<![0-9.,])(?<![÷/]\s*)(?<a>" + Num + @")\s*(?:m²|m2)?\s*[×xX*]\s*(?<b>" + Num + @")\s*(?:m²|m2)?\s*=\s*(?<r>" + Num + @")\s*(?<pct>%)?",
         RegexOptions.CultureInvariant)]
     private static partial Regex Multiplicacao();
+
+    [GeneratedRegex(@"^(?:[.,]+\s*[0-9]|[×÷*/=+−]|[xX-]\s*[0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex ContinuaConta();
 
     /// <summary>A operação da conta: divisão (padrão) ou multiplicação ("a × b = r").</summary>
     public OperadorConta Operador { get; init; } = OperadorConta.Divisao;
@@ -42,6 +45,14 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
         if (multiplicacao) ms = Multiplicacao().Matches(texto);
         if (ms.Count != 1) return null;
         var m = ms[0];
+        // Não procurar uma segunda operação dentro de "m2 × 100" da própria divisão.
+        if (!multiplicacao && (Multiplicacao().IsMatch(texto.AsSpan(0, m.Index)) ||
+            Multiplicacao().IsMatch(texto.AsSpan(m.Index + m.Length)))) return null;
+        // A expressão deve estar inteira. Um sufixo de uma conta maior pode, sozinho, até produzir um resultado plausível.
+        var antes = texto.AsSpan(0, m.Index).TrimEnd();
+        if (!antes.IsEmpty && antes[^1] is '-' or '−' or '+' or '±' or '×' or '÷' or '*' or '/') return null;
+        if (antes.Length >= 2 && antes[^1] is 'x' or 'X' && !char.IsLetter(antes[^2])) return null;
+        if (ContinuaConta().IsMatch(texto.AsSpan(m.Index + m.Length).TrimStart())) return null;
         if (RecalculoLinha.LerNumero(m.Groups["a"].Value) is not var (a, ca) || RecalculoLinha.LerNumero(m.Groups["b"].Value) is not var (b, cb)
             || RecalculoLinha.LerNumero(m.Groups["r"].Value) is not var (r, cr) || (b == 0 && !multiplicacao)) return null;
         var percentual = multiplicacao ? m.Groups["pct"].Success : m.Groups["x"].Success || m.Groups["pct"].Success;
@@ -101,7 +112,8 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
         var casas = Math.Min(casasA, casasB);
         var tolerancia = 0.5m;
         for (var i = 0; i < casas; i++) tolerancia /= 10m;
-        return Math.Abs(a - b) <= tolerancia;
+        try { return Math.Abs(a - b) <= tolerancia; }
+        catch (OverflowException) { return false; }
     }
 
     /// <summary>O valor "no projeto" é o mesmo que o resultado da conta (mesma unidade, na precisão do menos preciso).</summary>

@@ -43,7 +43,9 @@ public static partial class VereditoDaLinha
         if (ContaEditavel.De(calculo) is not { } c || ContaIndice.Ler(calculo) is not { } lida || RecalculoLinha.LerMedida(projeto) is not { } v) return null;
         var unidade = c.VezesCem ? "%" : lida.Resultado.Unidade;
         if (v.Unidade != unidade) return null;
-        return ContaIndice.Concorda(v.Valor, v.Casas, c.Resultado, c.Casas) ? 0m : Math.Abs(v.Valor - c.Resultado);
+        if (ContaIndice.Concorda(v.Valor, v.Casas, c.Resultado, c.Casas)) return 0m;
+        try { return Math.Abs(v.Valor - c.Resultado); }
+        catch (OverflowException) { return null; }
     }
 
     /// <summary>O chip do "No projeto": confere com o cálculo ou difere dele; null quando não há o que comparar.</summary>
@@ -94,23 +96,25 @@ public static partial class VereditoDaLinha
     {
         if (RecalculoLinha.LerCriterio(limite) is not { } criterio) return null;
         Medida? exato = null;
-        string? escrito = null;
-        if (ContaEditavel.De(calculo) is { } c && ContaIndice.Ler(calculo) is { } lida)
+        if (ContaIndice.Ler(calculo) is { } conta)
         {
-            var unidade = c.VezesCem ? "%" : lida.Resultado.Unidade;
+            var unidade = conta.Resultado.Unidade;
             if (unidade == criterio.Unidade || unidade.Length == 0 || criterio.Unidade.Length == 0)
-            {
-                var valor = c.Operador == OperadorConta.Multiplicacao ? c.A * c.B : c.B == 0 ? 0m : c.A / c.B * (c.VezesCem ? 100m : 1m);
-                exato = new Medida(valor, unidade, c.Casas);
-                escrito = RecalculoLinha.Formatar(c.Resultado, c.Casas, "");
-            }
+                exato = new Medida(conta.Calcular(), unidade, conta.Operador == OperadorConta.Multiplicacao ? 2 : conta.CasasDoResultado);
         }
-        if (exato is null && RecalculoLinha.LerMedida(projeto) is { } v)
+        exato ??= RecalculoLinha.LerMedida(projeto);
+        if (exato is null || RecalculoLinha.Comparar(exato, criterio) is not var (atende, _) ||
+            RecalculoLinha.NaUnidade(exato, criterio.Unidade) is not { } numero) return null;
+        // A comparação não exibe unidades. Converter também o número visível e aumentar a precisão se o arredondamento mudar a conclusão.
+        bool convertido = exato.Unidade.Length > 0 && criterio.Unidade.Length > 0 && exato.Unidade != criterio.Unidade;
+        int casas = convertido ? 0 : exato.Casas;
+        while (casas < numero.Scale)
         {
-            exato = v;
-            escrito = RecalculoLinha.Formatar(v.Valor, v.Casas, "");
+            var arredondado = Math.Round(numero, casas, MidpointRounding.AwayFromZero);
+            if (convertido ? numero == arredondado : RecalculoLinha.Atende(arredondado, criterio.Unidade, criterio) == atende) break;
+            casas++;
         }
-        if (exato is null || RecalculoLinha.Comparar(exato, criterio) is not var (atende, _)) return null;
+        var escrito = RecalculoLinha.Formatar(Math.Round(numero, casas, MidpointRounding.AwayFromZero), casas, "");
         string N(Medida m) => RecalculoLinha.Formatar(m.Valor, m.Casas, "");
         var simbolo = criterio switch
         {
@@ -118,7 +122,7 @@ public static partial class VereditoDaLinha
             { Minimo: { } min } => (criterio.Estrito ? "> " : "≥ ") + N(min),
             _ => (criterio.Estrito ? "< " : "≤ ") + N(criterio.Maximo!),
         };
-        return (escrito!, simbolo, atende);
+        return (escrito, simbolo, atende);
     }
 
     // ---------- a escolha de veredito ainda não validada ----------
@@ -135,12 +139,12 @@ public static partial class VereditoDaLinha
 
     // ---------- os textos reescritos pelas caixas de número ----------
 
-    [GeneratedRegex(@"(?<![\p{L}0-9.,])[-+]?[0-9][0-9.,]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}0-9.,])[-+−]?[0-9][0-9.,]*", RegexOptions.CultureInvariant)]
     private static partial Regex Numero();
 
     /// <summary>A unidade logo depois do número: só unidades de verdade (%, m, m², cm, mm, km, ha, pavimentos, vagas…), não qualquer
     /// palavra ("Art. 5 da Lei": "da" não é unidade; revisão 5.2.1, N4).</summary>
-    [GeneratedRegex(@"^\s*(%|[mM][²³23](?![0-9])|metros?(?:\s+quadrados)?|[ck]?m|mm|ha|hectares?|pav(?:imentos?|\.)?|andares?|vagas?|unidades?|un\.?|graus|°)(?![\p{L}0-9])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(%|[mM][²³23](?![0-9])|metros?(?:\s+(?:quadrados?|c[úu]bicos?))?|[ck]?m|mm|ha|hectares?|pav(?:imentos?|\.)?|andares?|vagas?|unidades?|un\.?|graus|°)(?![\p{L}0-9])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnidadeDepois();
 
     /// <summary>A palavra logo depois do número (o leitor do critério a toma como unidade, mesmo fora da lista de <see cref="UnidadeDepois"/>).</summary>
@@ -151,7 +155,8 @@ public static partial class VereditoDaLinha
     static string UnidadeNormal(string u)
     {
         u = u.Trim().TrimEnd('.').ToLower(PtBr).Replace("m2", "m²", StringComparison.Ordinal).Replace("m3", "m³", StringComparison.Ordinal);
-        if (u.StartsWith("metros quadrados", StringComparison.Ordinal)) return "m²";
+        if (u.StartsWith("metro", StringComparison.Ordinal) && u.Contains("quadrado", StringComparison.Ordinal)) return "m²";
+        if (u.StartsWith("metro", StringComparison.Ordinal) && u.Contains("bico", StringComparison.Ordinal)) return "m³";
         if (u.StartsWith("metro", StringComparison.Ordinal)) return "m";
         if (u.StartsWith("pav", StringComparison.Ordinal)) return "pav";
         if (u.StartsWith("vaga", StringComparison.Ordinal)) return "vaga";
@@ -287,6 +292,12 @@ public static partial class VereditoDaLinha
         var prefixo = gravado[..inicio];
         var comparacao = gravado[inicio..m.Index];
         var medida = RecalculoLinha.Formatar(novo.Valor, novo.Valor.Scale, novo.Unidade);
+        if (u.Success && u.Groups[1].Value.StartsWith("metro", StringComparison.OrdinalIgnoreCase) &&
+            UnidadeNormal(u.Groups[1].Value) == UnidadeNormal(novo.Unidade))
+        {
+            medida = RecalculoLinha.Formatar(novo.Valor, novo.Valor.Scale, "") + " " + u.Groups[1].Value;
+            texto = (novo.Comparacao == SentidoDoLimite.NoMinimo ? "≥ " : "≤ ") + medida;
+        }
         // Revisão 5.2.1 (P1): uma unidade fora da lista ("pisos", "pavtos", "ml") que é a mesma do limite novo sai uma vez só, na grafia
         // do texto ("máximo de 2 pisos" → "mínimo de 3 pisos").
         if (!u.Success && novo.Unidade.Length > 0 && PalavraDepois().Match(resto) is { Success: true } palavra

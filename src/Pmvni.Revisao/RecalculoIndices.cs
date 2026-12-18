@@ -262,7 +262,8 @@ public static partial class RecalculoLinha
         // Tarefa 15 (casos-ouro do kit): o "No projeto" que é o resultado da conta compara pelo valor EXATO da conta, sem arredondar a
         // favor, como o calcular_indices.py: 240,01 ÷ 300,00 × 100 = 80,0033% não atende TO ≤ 80%, mesmo escrito "80,0%".
         var exata = conta is not null && valor.Unidade == conta.Resultado.Unidade && !divergente;
-        var (atende, diferenca) = Comparar(exata ? valor with { Valor = conta!.Calcular() } : valor, criterio)!.Value;
+        if (Comparar(exata ? valor with { Valor = conta!.Calcular() } : valor, criterio) is not var (atende, diferenca))
+            return new Avaliacao(Estado.Ilegivel, textoValor, textoLimite, false, "", situacao, false, false, false);
         var mantem = situacao switch
         {
             "DECISAO_DO_ANALISTA" => true,
@@ -583,14 +584,23 @@ public static class RecalculoIndices
     static decimal? Numero(JsonNode? n, string nome)
     {
         if (n is null) return null;
-        if (n is JsonValue v && v.TryGetValue<decimal>(out var d) && d >= 0) return d;
+        if (n is JsonValue v)
+        {
+            if (v.TryGetValue<decimal>(out var d) && d >= 0) return d;
+            // JsonValue criado no editor pode conter int, long ou double. A leitura de JsonElement já aceita esses mesmos números.
+            if (v.GetValueKind() == System.Text.Json.JsonValueKind.Number &&
+                decimal.TryParse(v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out d) && d >= 0) return d;
+        }
         throw new ArgumentException(nome + " deve ser número (ou ausente quando não comprovado).", nameof(n));
     }
 
     static IndiceCalculado CalcularTaxa(Taxa t, decimal? operando, decimal? terreno, decimal limite, decimal? declarado)
     {
         var unidade = t.Percentual ? "%" : "";
-        var limiteTexto = (t.Percentual && limite == decimal.Truncate(limite) ? Br(limite, 0) : Br(limite, 2)) + unidade;
+        // O texto é também a origem do critério. Preservar as casas significativas antes de comparar.
+        int casasLimite = t.Percentual && limite == decimal.Truncate(limite) ? 0 : 2;
+        while (casasLimite < limite.Scale && Math.Round(limite, casasLimite) != limite) casasLimite++;
+        var limiteTexto = Br(limite, casasLimite) + unidade;
         var limiteLinha = (t.Maximo ? "≤ " : "≥ ") + limiteTexto;
         var faltando = new List<string>();
         if (operando is null) faltando.Add(t.NomeOperando);
