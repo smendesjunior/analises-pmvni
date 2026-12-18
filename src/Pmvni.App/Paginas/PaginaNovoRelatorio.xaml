@@ -241,7 +241,12 @@
                 </Border>
                 <InfoBar Title="Para iniciar a análise" Message="Selecione o processo no campo acima e confira os arquivos anexados." IsOpen="True" IsClosable="False" Severity="Informational"/>
                 <TextBlock Text="Disponibilidade conforme o plugin instalado." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                <ProgressRing x:Name="AnelPartida" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <ProgressRing x:Name="AnelPartida" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>
+                  <Button Grid.Column="1" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelarPartida"
+                      x:FieldModifier="internal" Content="Cancelar preparação" Visibility="Collapsed"
+                      local:Dicas.Descricao="Interrompe a preparação dos anexos e mantém o pedido no formulário."/>
+                </Grid>
               </StackPanel>
             </Border>
           </ScrollViewer>

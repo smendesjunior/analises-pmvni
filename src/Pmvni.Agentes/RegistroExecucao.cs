@@ -261,25 +261,36 @@ public sealed class RegistroExecucao : IDisposable
         if (!reaberto || !File.Exists(arquivo)) File.WriteAllText(ArquivoGerado.Caminho(arquivo), texto, Utf8);
     }
 
+    internal string? HashDaListaLocal
+    {
+        get { lock (trava) return execucao["sha256_anexos_locais"]?.GetValue<string>(); }
+    }
+
     public IReadOnlyList<ArquivoArquivado> LerAnexosCategorizados()
     {
         var caminho = Caminho(Pasta, "anexos.json");
-        if (!File.Exists(caminho)) return [];
-        using var doc = JsonDocument.Parse(File.ReadAllBytes(caminho));
+        var hash = HashDaListaLocal;
+        if (hash is null && !File.Exists(caminho)) return [];
+        var bytes = File.ReadAllBytes(caminho);
+        if (hash is not null && !string.Equals(hash, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("A lista de anexos desta execução foi alterada. Confira a seleção antes de iniciar uma nova análise.");
+        using var doc = JsonDocument.Parse(bytes);
         var linhas = doc.RootElement.EnumerateArray().ToArray();
-        if (!linhas.Any(l => l.TryGetProperty("categoria", out var c) && c.ValueKind == JsonValueKind.String)) return [];
+        if (hash is null && !Directory.Exists(Path.Combine(Pasta, "pecas-anexadas")) &&
+            !linhas.Any(l => l.TryGetProperty("categoria", out var c) && c.ValueKind == JsonValueKind.String)) return [];
         var lista = new List<ArquivoArquivado>();
         foreach (var linha in linhas)
         {
             var rel = linha.GetProperty("destino").GetString();
             var sha = linha.GetProperty("sha256").GetString();
             var categoria = linha.TryGetProperty("categoria", out var c) ? c.GetString() : null;
-            if (string.IsNullOrWhiteSpace(rel) || Path.IsPathRooted(rel)
+            if (!linha.TryGetProperty("tamanho", out var t) || t.ValueKind != JsonValueKind.Number || !t.TryGetInt64(out var tamanho) || tamanho < 0 ||
+                string.IsNullOrWhiteSpace(rel) || Path.IsPathRooted(rel)
                 || rel.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]).Any(p => p.Length == 0 || p.StartsWith('.') || p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 || categoria is not (null or "projetos" or "bci" or "art_rrt" or "escritura_certidao" or "outros_documentos")
                 || sha is not { Length: 64 } || !sha.All(char.IsAsciiHexDigit))
                 throw new InvalidDataException("O registro de anexos da execução contém um destino, categoria ou assinatura inválida.");
-            lista.Add(new ArquivoArquivado(Path.GetFileName(rel), rel, sha, linha.GetProperty("tamanho").GetInt64(), true) { Categoria = categoria });
+            lista.Add(new ArquivoArquivado(Path.GetFileName(rel), rel, sha, tamanho, true) { Categoria = categoria });
         }
         return lista;
     }
@@ -302,7 +313,21 @@ public sealed class RegistroExecucao : IDisposable
             if (a.Categoria != null) linha["categoria"] = a.Categoria;
             lista.Add(linha);
         }
-        File.WriteAllText(ArquivoGerado.Caminho(Caminho(Pasta, "anexos.json")), lista.ToJsonString(Opcoes), Utf8);
+        var bytes = Utf8.GetBytes(lista.ToJsonString(Opcoes));
+        var caminho = ArquivoGerado.Caminho(Caminho(Pasta, "anexos.json"));
+        var temporario = caminho + "." + Guid.NewGuid().ToString("N") + ".TMP";
+        try
+        {
+            File.WriteAllBytes(temporario, bytes);
+            File.Move(temporario, caminho, overwrite: !reaberto);
+        }
+        finally
+        {
+            try { File.Delete(temporario); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MensagensDeErro.ParaUsuario(e); }
+        }
+        if (anexos.Count > 0 && Directory.Exists(Path.Combine(Pasta, "pecas-anexadas")))
+            Atualizar(o => o["sha256_anexos_locais"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
     }
 
     public TimeSpan TempoAtivoGravado

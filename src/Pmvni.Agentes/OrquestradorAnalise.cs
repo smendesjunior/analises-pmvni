@@ -262,6 +262,7 @@ public sealed partial class OrquestradorAnalise
     {
         var raiz = Path.GetFullPath(pe.Processo.Pasta).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var lista = new List<string>();
+        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pastaAnexos = RaizDosAnexos(pe);
         void Por(string caminho, string permitida)
         {
@@ -269,11 +270,16 @@ public sealed partial class OrquestradorAnalise
             {
                 var f = Path.GetFullPath(caminho);
                 if (!f.StartsWith(permitida, StringComparison.OrdinalIgnoreCase) || f[permitida.Length..].Split(Path.DirectorySeparatorChar).Contains(".pmvni-ai", StringComparer.OrdinalIgnoreCase)) return;
-                if (File.Exists(f) && !ArquivoTransitorio(f) && !lista.Contains(f, StringComparer.OrdinalIgnoreCase)) lista.Add(f);
+                if (vistos.Add(f) && File.Exists(f) && !ArquivoTransitorio(f)) lista.Add(f);
             }
             catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { }
         }
-        foreach (var a in pe.Anexos) Por(Path.Combine(pastaAnexos, a.Relativo), Path.TrimEndingDirectorySeparator(pastaAnexos) + Path.DirectorySeparatorChar);
+        var prefixoAnexos = Path.TrimEndingDirectorySeparator(pastaAnexos) + Path.DirectorySeparatorChar;
+        foreach (var a in pe.Anexos)
+        {
+            ct.ThrowIfCancellationRequested();
+            Por(Path.Combine(pastaAnexos, a.Relativo), prefixoAnexos);
+        }
         var atendidas = Processos.CategoriasAtendidas(pe.Anexos);
         foreach (var a in Processos.PecasParaAnalise(pe.Processo, atendidas, ct)) Por(a.Caminho, raiz);
         return lista;

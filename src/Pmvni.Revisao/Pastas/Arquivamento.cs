@@ -75,10 +75,11 @@ public static class Arquivamento
     public static string ProximaRevisao(string pastaProcesso) =>
         string.Create(CultureInfo.InvariantCulture, $"{Revisao} {(MaiorRevisao(pastaProcesso)?.Numero ?? 0) + 1:D2}");
 
-    static string Sha(string caminho)
+    static string Sha(string caminho, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var fs = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return Convert.ToHexStringLower(SHA256.HashData(fs));
+        return EstadoDisco.CalcularSha(fs, ct);
     }
 
     public static string? Categoria(DestinoAnexo destino) => destino switch
@@ -169,17 +170,19 @@ public static class Arquivamento
 
     /// <summary>A prévia: só lê (nada é criado). Cada anexo vira um <see cref="PlanoAnexo"/> com o caminho final ou com a recusa; os recusados
     /// não impedem os outros.</summary>
-    public static IReadOnlyList<PlanoAnexo> Planejar(string pastaProcesso, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos)
+    public static IReadOnlyList<PlanoAnexo> Planejar(string pastaProcesso, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var plano = new List<PlanoAnexo>();
         var reservados = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // relativo → sha já previsto nesta remessa
         foreach (var (origem, destino) in anexos)
         {
+            ct.ThrowIfCancellationRequested();
             var recusa = Recusar(origem);
             if (recusa is not null) { plano.Add(new PlanoAnexo(origem, destino, null, false, recusa)); continue; }
 
             string sha;
-            try { sha = Sha(origem); }
+            try { sha = Sha(origem, ct); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 plano.Add(new PlanoAnexo(origem, destino, null, false,
@@ -208,7 +211,7 @@ public static class Arquivamento
                 {
                     if (EhLinkSimbolico(caminho)) continue;
                     var igual = false;
-                    try { igual = Sha(caminho) == sha; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    try { igual = Sha(caminho, ct) == sha; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     if (igual)
                     {
                         reservados[relativo] = sha;
@@ -243,8 +246,8 @@ public static class Arquivamento
             // Uma das versões pode ter mudado desde a prévia, inclusive em duplicatas da mesma remessa.
             if (item.JaEstava && File.Exists(existente) && !EhLinkSimbolico(existente))
             {
-                var sha = Sha(existente);
-                if (sha == Sha(item.Origem))
+                var sha = Sha(existente, ct);
+                if (sha == Sha(item.Origem, ct))
                 {
                     feitos.Add(new ArquivoArquivado(item.Origem, item.Relativo, sha, new FileInfo(existente).Length, true) { Categoria = Categoria(item.Destino) });
                     continue;
@@ -269,21 +272,28 @@ public static class Arquivamento
             {
                 File.SetAttributes(tmp, FileAttributes.Hidden);
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var buffer = new byte[1 << 20];
-                int n;
+                using var memoria = System.Buffers.MemoryPool<byte>.Shared.Rent(128 * 1024);
+                var buffer = memoria.Memory.Span;
                 tamanho = 0;
-                while ((n = entrada.Read(buffer, 0, buffer.Length)) > 0)
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    hash.AppendData(buffer, 0, n);
-                    saida.Write(buffer, 0, n);
-                    tamanho += n;
+                    while (true)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var n = entrada.Read(buffer);
+                        if (n == 0) break;
+                        hash.AppendData(buffer[..n]);
+                        saida.Write(buffer[..n]);
+                        tamanho += n;
+                    }
                 }
+                finally { buffer.Clear(); }
+                ct.ThrowIfCancellationRequested();
                 saida.Flush(true);
                 shaOrigem = Convert.ToHexStringLower(hash.GetHashAndReset());
                 escritaUtc = File.GetLastWriteTimeUtc(item.Origem);
             }
-            if (Sha(tmp) != shaOrigem) throw new IOException($"A cópia de {Path.GetFileName(item.Origem)} não confere com o original.");
+            if (Sha(tmp, ct) != shaOrigem) throw new IOException($"A cópia de {Path.GetFileName(item.Origem)} não confere com o original.");
 
             // Move sem sobrescrever; se alguém criou o nome nesse meio tempo, segue a regra do kit (mesmo sha: já estava; senão "(n)").
             var nomeOrigem = Path.GetFileName(item.Origem).ToUpperInvariant();
@@ -305,7 +315,7 @@ public static class Arquivamento
                 }
                 catch (IOException) when (File.Exists(alvo))
                 {
-                    if (!EhLinkSimbolico(alvo) && Sha(alvo) == shaOrigem)
+                    if (!EhLinkSimbolico(alvo) && Sha(alvo, ct) == shaOrigem)
                     {
                         var relativo = Path.GetRelativePath(pastaProcesso, alvo);
                         return new ArquivoArquivado(item.Origem, relativo, shaOrigem, tamanho, true) { Categoria = Categoria(item.Destino) };

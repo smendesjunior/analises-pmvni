@@ -398,9 +398,9 @@ public sealed partial class OrquestradorAnalise
                         diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
                         diario.IniciarTentativa();
                         using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, EntradaDoCoordenador(pe.Provedor, pedidoAtual), AmbienteCodex,
-                            linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
+                            linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
                             aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
-                                "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
+                                "Uma linha excedeu o limite, a leitura de um canal não terminou ou houve uma falha ao registrar a saída.")))
                         using (ct.Register(sessao.Cancelar))
                             codigo = await sessao.Fim.ConfigureAwait(false);
                         diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
@@ -908,22 +908,30 @@ public sealed partial class OrquestradorAnalise
     static string RaizDosAnexos(PedidoExecucao pe)
     {
         var local = Path.Combine(pe.Registro.Pasta, "pecas-anexadas");
-        return Directory.Exists(local) ? local : pe.Processo.Pasta;
+        if (Directory.Exists(local)) return local;
+        if (pe.Registro.HashDaListaLocal is not null)
+            throw new IOException("A pasta das cópias dos anexos desta execução está indisponível. Restaure a pasta ou selecione os documentos em uma nova análise.");
+        return pe.Processo.Pasta; // versões antigas arquivavam diretamente no processo
     }
 
     internal static string EntradaChatGpt(PedidoExecucao pe, IReadOnlyList<string> caminhos, string fontes, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var raizAnexos = RaizDosAnexos(pe);
         var anexos = pe.Anexos.GroupBy(a => Path.GetFullPath(Path.Combine(raizAnexos, a.Relativo)), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var relativos = caminhos.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ausentes = anexos.Where(a => !relativos.Contains(a.Key)).Select(a => a.Value.Relativo).ToArray();
+        if (ausentes.Length > 0 && !string.Equals(raizAnexos, pe.Processo.Pasta, StringComparison.OrdinalIgnoreCase))
+            throw new IOException($"O anexo {Path.GetFileName(ausentes[0])} não está disponível na cópia da execução. Confira a seleção antes de continuar.");
         var pecas = caminhos.OrderBy(caminho => caminho, StringComparer.OrdinalIgnoreCase).Select(caminho =>
         {
             ct.ThrowIfCancellationRequested();
             anexos.TryGetValue(Path.GetFullPath(caminho), out var anexo);
             var relativo = anexo?.Relativo ?? Path.GetRelativePath(pe.Processo.Pasta, caminho);
-            var disco = EstadoDisco.Ler(caminho);
+            var disco = EstadoDisco.Ler(caminho, ct);
+            if (anexo is not null && (disco.Tamanho != anexo.Tamanho || !string.Equals(disco.Sha256, anexo.Sha256, StringComparison.OrdinalIgnoreCase)))
+                throw new IOException($"O anexo {Path.GetFileName(caminho)} mudou desde a seleção. Confira o arquivo e inicie uma nova análise com a versão desejada.");
 
             return new { caminho, relativo, categoria = anexo?.Categoria ?? Processos.CategoriaDoArquivo(relativo),
                 anexado_nesta_analise = anexo is not null, sha256 = disco.Sha256, tamanho = disco.Tamanho };
@@ -943,7 +951,7 @@ public sealed partial class OrquestradorAnalise
             pecas,
             pecas_indisponiveis = ausentes.Length > 0 ? ausentes : null,
             ultimo_emitido = ultimo,
-            ultimo_emitido_sha256 = ultimo is null ? null : EstadoDisco.Ler(ultimo).Sha256,
+            ultimo_emitido_sha256 = ultimo is null ? null : EstadoDisco.Ler(ultimo, ct).Sha256,
             fontes_kit = fontes,
             pasta_qgis_configurada = pe.PastaQgis,
             pasta_kit_configurada = pe.PastaKit,

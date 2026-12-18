@@ -9,6 +9,31 @@ namespace Pmvni.Agentes.Testes;
 
 public partial class OrquestradorTestes
 {
+    [Fact]
+    public async Task CancelarAlcancaOAgenteQueNaoLeAEntrada()
+    {
+        using var pasta = Ambiente.PastaDeTeste("entrada-bloqueada");
+        var cronometro = System.Diagnostics.Stopwatch.StartNew();
+        using var execucao = ExecucaoProcesso.Iniciar(Ambiente.AgenteFalso, ["teste-entrada-bloqueada"], pasta,
+            new string('x', 2_000_000), _ => { }, _ => { }, _ => { });
+        execucao.Cancelar();
+        await execucao.Fim.WaitAsync(TimeSpan.FromSeconds(4));
+        Assert.True(cronometro.Elapsed < TimeSpan.FromSeconds(5), "O envio do pedido impediu o cancelamento.");
+    }
+
+    [Fact]
+    public async Task LinhaTruncadaAvisaUmaVezEMantemAsLinhasSeguintes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("linha-truncada");
+        var linhas = new List<string>();
+        var avisos = 0;
+        using var execucao = ExecucaoProcesso.Iniciar(Ambiente.AgenteFalso, ["teste-linha-grande"], pasta,
+            null, _ => { }, linhas.Add, _ => { }, limiteLinha: 64, aoInterromperLeitura: () => avisos++);
+        Assert.Equal(0, await execucao.Fim.WaitAsync(Limite));
+        Assert.Equal([new string('x', 64) + ExecucaoProcesso.MarcaLinhaTruncada, "próxima"], linhas);
+        Assert.Equal(1, avisos);
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]
@@ -376,6 +401,59 @@ public partial class OrquestradorTestes
         Assert.Equal(caminho, (string?)entrada["pecas"]![0]!["caminho"]);
         Assert.False(File.Exists(Path.Combine(c.Processo.Pasta, anexo.Relativo)));
         Assert.True(File.Exists(arquivo));
+    }
+
+    [Fact]
+    public void AnaliseChatGpt_RecusaAnexoAlteradoMesmoComMesmoTamanho()
+    {
+        using var c = new Cena("entrada-modificada", "ok", Provedor.ChatGpt);
+        var pe = c.Pedido(Provedor.ChatGpt);
+        var local = Directory.CreateDirectory(Path.Combine(pe.Registro.Pasta, "pecas-anexadas")).FullName;
+        var origem = Path.Combine(c.Pasta, "planta.pdf");
+        File.WriteAllText(origem, "AAAA");
+        var anexos = Arquivamento.Arquivar(local, Arquivamento.Planejar(local, [(origem, DestinoAnexo.ProjetoInicial)]), CancellationToken.None);
+        var caminho = Path.Combine(local, Assert.Single(anexos).Relativo);
+        File.WriteAllText(caminho, "BBBB");
+        var erro = Assert.Throws<IOException>(() => OrquestradorAnalise.EntradaChatGpt(
+            pe with { Anexos = anexos }, [caminho], "fontes.json", CancellationToken.None));
+        Assert.Contains(Path.GetFileName(caminho), erro.Message);
+        Assert.Equal("AAAA", File.ReadAllText(origem));
+    }
+
+    [Fact]
+    public void AnaliseChatGpt_AnexoLocalAusenteNaoViraArquivoHomonimoDoProcesso()
+    {
+        using var c = new Cena("entrada-local-ausente", "ok", Provedor.ChatGpt);
+        var pe = c.Pedido(Provedor.ChatGpt);
+        var local = Directory.CreateDirectory(Path.Combine(pe.Registro.Pasta, "pecas-anexadas")).FullName;
+        var origem = Path.Combine(c.Pasta, "cadastro-ficticio.pdf");
+        File.WriteAllText(origem, "anexo da execução");
+        var anexos = Arquivamento.Arquivar(local, Arquivamento.Planejar(local, [(origem, DestinoAnexo.Bci)]), CancellationToken.None);
+        pe.Registro.GravarAnexos(anexos);
+        var destino = Assert.Single(anexos).Relativo;
+        var homonimo = Path.Combine(c.Processo.Pasta, destino);
+        Directory.CreateDirectory(Path.GetDirectoryName(homonimo)!);
+        File.Copy(origem, homonimo);
+        Directory.Move(local, local + "-movida");
+        using var registro = RegistroExecucao.Abrir(pe.Registro.Pasta, c.Processo.Pasta);
+        var retomada = pe with { Registro = registro, Anexos = registro.LerAnexosCategorizados(), Retomar = true };
+        Assert.Throws<IOException>(() => OrquestradorAnalise.EntradaChatGpt(retomada, [homonimo], "fontes.json", CancellationToken.None));
+    }
+
+    [Fact]
+    public void AnaliseChatGpt_ReleAnexoLocalSemCategoriaERecusaRegistroAdulterado()
+    {
+        using var c = new Cena("entrada-sem-categoria", "ok", Provedor.ChatGpt);
+        var pe = c.Pedido(Provedor.ChatGpt);
+        var local = Directory.CreateDirectory(Path.Combine(pe.Registro.Pasta, "pecas-anexadas")).FullName;
+        var origem = Path.Combine(c.Pasta, "termo.pdf");
+        File.WriteAllText(origem, "conteúdo fictício");
+        var anexos = Arquivamento.Arquivar(local, Arquivamento.Planejar(local, [(origem, DestinoAnexo.Documento)]), CancellationToken.None);
+        pe.Registro.GravarAnexos(anexos);
+        var retomado = Assert.Single(pe.Registro.LerAnexosCategorizados());
+        Assert.Equal(anexos[0].Sha256, retomado.Sha256);
+        File.WriteAllText(Path.Combine(pe.Registro.Pasta, "anexos.json"), "[]");
+        Assert.Throws<InvalidDataException>(() => pe.Registro.LerAnexosCategorizados());
     }
 
     [Fact]

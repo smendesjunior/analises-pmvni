@@ -27,21 +27,45 @@ public sealed record EstadoDisco(long Tamanho, DateTime GravadoUtc, string Sha25
         outro is not null && Tamanho == outro.Tamanho && string.Equals(Sha256, outro.Sha256, StringComparison.Ordinal);
 
     /// <summary>Lê o arquivo inteiro (sha256). <see cref="IOException"/> se outro processo o segura de modo que não dá para ler.</summary>
-    public static EstadoDisco Ler(string caminho)
+    public static EstadoDisco Ler(string caminho) => Ler(caminho, default);
+
+    public static EstadoDisco Ler(string caminho, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(caminho);
+        ct.ThrowIfCancellationRequested();
         using var fs = Abrir(caminho);
-        return De(fs);
+        return De(fs, ct);
     }
 
     internal static FileStream Abrir(string caminho) =>
         new(caminho, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
 
-    internal static EstadoDisco De(FileStream fs)
+    internal static EstadoDisco De(FileStream fs, CancellationToken ct = default)
     {
         fs.Position = 0;
-        var sha = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+        var sha = CalcularSha(fs, ct);
         return new EstadoDisco(fs.Length, File.GetLastWriteTimeUtc(fs.SafeFileHandle), sha);
+    }
+
+    internal static string CalcularSha(Stream leitura, CancellationToken ct)
+    {
+        if (!ct.CanBeCanceled) return Convert.ToHexStringLower(SHA256.HashData(leitura));
+        ct.ThrowIfCancellationRequested();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(128 * 1024);
+        try
+        {
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var n = leitura.Read(buffer);
+                if (n == 0) break;
+                hash.AppendData(buffer, 0, n);
+            }
+            ct.ThrowIfCancellationRequested();
+            return Convert.ToHexStringLower(hash.GetHashAndReset());
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
     }
 }
 

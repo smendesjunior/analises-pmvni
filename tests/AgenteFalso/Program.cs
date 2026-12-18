@@ -29,6 +29,13 @@ static class Program
         try
         {
             if (args.Length == 0) return Uso();
+            if (args is ["teste-entrada-bloqueada"]) { Thread.Sleep(7000); return 0; }
+            if (args is ["teste-linha-grande"])
+            {
+                saida.WriteLine(new string('x', 100_000));
+                saida.WriteLine("próxima");
+                return 0;
+            }
             if (args is [var script, "diario", _, _] && Path.GetFileName(script) == "sessoes.mjs" && cenario["telemetria_sessoes"] is JsonObject telemetria)
             {
                 saida.WriteLine(telemetria.ToJsonString());

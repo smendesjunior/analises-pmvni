@@ -302,6 +302,21 @@ public class ArquivamentoTestes
     }
 
     [Fact]
+    public void cancelamento_interrompe_a_previa_e_a_conferencia_antes_de_tocar_no_arquivo()
+    {
+        using var t = Ambiente.PastaDeTeste("arq-plano-cancelado");
+        var pasta = NovoProcesso(t);
+        var origem = Origem(t, "planta.pdf", new string('x', 1024 * 500));
+        using var cts = new CancellationTokenSource();
+        var completo = EstadoDisco.Ler(origem, cts.Token);
+        Assert.Equal(EstadoDisco.Ler(origem), completo);
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => EstadoDisco.Ler(origem + ".ausente", cts.Token));
+        Assert.Throws<OperationCanceledException>(() => Arquivamento.Planejar(pasta, [(origem, DestinoAnexo.Documento)], cts.Token));
+        Assert.Empty(ArquivosDe(pasta));
+    }
+
+    [Fact]
     public void cancelar_antes_de_copiar_nao_deixa_nada()
     {
         using var t = Ambiente.PastaDeTeste("arq-cancelar");

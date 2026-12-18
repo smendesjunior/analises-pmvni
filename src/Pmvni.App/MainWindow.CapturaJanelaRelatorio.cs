@@ -156,7 +156,30 @@ public sealed partial class MainWindow
             await ConferirHistoricoDaFichaAsync(aberta.Revisao, pasta);
         await ConferirProtocoloAsync(pacote);
         await ConferirRecargaAsync(pacote);
+        await ConferirCancelamentoDaPartidaAsync(pasta);
         await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+    }
+
+    async Task ConferirCancelamentoDaPartidaAsync(string pasta)
+    {
+        // Nenhum plugin ou processo real. Exercita a ação de cancelar enquanto a preparação está em curso.
+        var entrada = new AnexoNovo(Path.Combine(pasta, "prancha-ficticia.pdf"), 1, DestinoAnexo.Documento);
+        var andamento = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parou = false;
+        var inicio = PartirAsync(async ct =>
+        {
+            andamento.SetResult();
+            try { await Task.Delay(TimeSpan.FromSeconds(10), ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { parou = true; throw; }
+            throw new InvalidOperationException("O comando de cancelamento não chegou à preparação.");
+        }, [entrada], null);
+        await andamento.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        if (!NR.AnelPartida.IsActive || NR.BotaoCancelarPartida.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Falta a opção de cancelar a preparação.");
+        ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(NR.BotaoCancelarPartida)).Invoke();
+        if (await inicio.WaitAsync(TimeSpan.FromSeconds(4)) is not null || !parou || partindoNR ||
+            NR.AnelPartida.IsActive || NR.BotaoCancelarPartida.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("O formulário não foi liberado depois de cancelar.");
     }
 
     async Task ConferirRecargaAsync(string pacote)

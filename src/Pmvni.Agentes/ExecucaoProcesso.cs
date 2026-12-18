@@ -11,8 +11,9 @@ public sealed class ExecucaoProcesso : IDisposable
 {
     static readonly UTF8Encoding Utf8 = new(false);
 
-    /// <summary>Máximo de caracteres de uma linha de saída (1 MB); o resto da linha é descartado.</summary>
+    /// <summary>Limite de caracteres de uma linha comum. Eventos JSON de uma sessão podem trazer blocos maiores.</summary>
     public const int LimiteLinha = 1024 * 1024;
+    internal const int LimiteLinhaSessao = 8 * LimiteLinha;
 
     public const string MarcaLinhaTruncada = " …[linha truncada]";
 
@@ -82,21 +83,30 @@ public sealed class ExecucaoProcesso : IDisposable
         var sinal = new Sinal();
         var lerSaida = Task.Run(() => Bombear(programa.StandardOutput, aoLerSaida, sinal, limiteLinha));
         var lerErro = Task.Run(() => Bombear(programa.StandardError, aoLerErro, sinal, limiteLinha));
-        try
+        void Enviar()
         {
-            if (entrada is not null) programa.StandardInput.Write(entrada);
-            programa.StandardInput.Close();
+            try
+            {
+                using var canal = programa.StandardInput;
+                if (entrada is not null) canal.Write(entrada);
+            }
+            catch (IOException) { /* o programa saiu ou fechou a entrada */ }
+            catch (ObjectDisposedException) { /* encerrado pelo Editor */ }
         }
-        catch (IOException) { /* o programa já fechou a entrada (não precisava dela); o código de saída diz o resto */ }
+        // A entrada pode exceder a capacidade do canal antes de o filho começar a ler.
+        // Entregue a execução ao chamador a tempo de registrar Cancelar.
+        var enviar = entrada is null ? Task.CompletedTask : Task.Run(Enviar);
+        if (entrada is null) Enviar();
 
         var fim = Task.Run(async () =>
         {
             await p.WaitForExitAsync().ConfigureAwait(false);
             // Espera limitada pelo fim das saídas: um neto que herdou os canais e continua vivo não pode prender o Fim. Passado o prazo, as tarefas de leitura
             // ficam para trás (terminam sozinhas quando o neto sair; o SafeHandle cuida do fechamento) e o que ainda chegar é descartado.
-            var canais = Task.WhenAll(lerSaida, lerErro);
+            var canais = Task.WhenAll(lerSaida, lerErro, enviar);
             var espera = aoInterromperLeitura is null ? EsperaDasSaidas : TimeSpan.FromSeconds(15);
-            await Task.WhenAny(canais, Task.Delay(espera)).ConfigureAwait(false);
+            try { await canais.WaitAsync(espera).ConfigureAwait(false); }
+            catch (TimeoutException) { Interlocked.Exchange(ref sinal.FalhaAvisada, 1); }
             sinal.Encerrado = true;
             if (!canais.IsCompleted || sinal.FalhaAvisada != 0) aoInterromperLeitura?.Invoke();
             try { return p.ExitCode; }
@@ -142,8 +152,13 @@ public sealed class ExecucaoProcesso : IDisposable
             {
                 if (sinal.Encerrado) { linha.Clear(); truncada = false; return; }
                 var texto = linha.ToString().TrimEnd('\r');
-                if (truncada) texto += MarcaLinhaTruncada;
+                if (truncada)
+                {
+                    texto += MarcaLinhaTruncada;
+                    Interlocked.Exchange(ref sinal.FalhaAvisada, 1);
+                }
                 linha.Clear();
+                if (linha.Capacity > LimiteLinha) linha.Capacity = 8192;
                 truncada = false;
                 // Uma falha de quem recebe a linha (o registro, a tela) nunca para a leitura: o agente que escreve num canal que ninguém lê trava para sempre.
                 try { aoLer(texto); }

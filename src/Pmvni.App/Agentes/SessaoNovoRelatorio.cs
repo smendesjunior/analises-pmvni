@@ -146,6 +146,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     Func<string>? rotaCodex = null)
 {
     readonly List<ExecucaoEmCurso> execucoes = [];
+    readonly CancellationTokenSource encerramento = new();
     volatile bool encerrada;
 
     /// <summary>As execuções em andamento, da mais antiga à mais nova.</summary>
@@ -165,8 +166,12 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     /// <summary>Trava → registro → anexos copiados → <c>pedido.md</c>/<c>anexos.json</c> → partida. Recusa antes da partida (peça faltando, execução no processo,
     /// falha ao copiar, retomada com outro plugin): <see cref="AnaliseRecusadaException"/> ou a exceção do disco, com a trava solta e nada iniciado.</summary>
     public async Task<ExecucaoEmCurso?> AnalisarAsync(Provedor p, Processo pr, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos, string? texto,
-        string? registroAnterior = null, string? pastaQgis = null, string? pastaKit = null, string? pastaKitSessao = null)
+        string? registroAnterior = null, string? pastaQgis = null, string? pastaKit = null, string? pastaKitSessao = null,
+        CancellationToken cancelarPreparo = default)
     {
+        using var preparacao = CancellationTokenSource.CreateLinkedTokenSource(encerramento.Token, cancelarPreparo);
+        var ct = preparacao.Token;
+        ct.ThrowIfCancellationRequested();
         var pc = pecas();
         if (FluxoNovoRelatorio.MotivoDesabilitado(p, pr, EmAndamento(pr.Pasta), pc) is { } motivo)
             throw new AnaliseRecusadaException(motivo);
@@ -176,6 +181,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
         var orq = orquestrador();
         var (trava, registro, arquivados) = await Task.Run(() =>
         {
+            ct.ThrowIfCancellationRequested();
             var t = TravaExecucao.Tentar(pr.Pasta, p) ?? throw new AnaliseRecusadaException(FluxoNovoRelatorio.EmAndamento);
             try
             {
@@ -190,10 +196,11 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
                     if (registroAnterior is null)
                     {
                         var trabalho = Path.Combine(registroPlugin.Pasta, "pecas-anexadas");
-                        var planoLocal = Arquivamento.Planejar(trabalho, anexos);
+                        var planoLocal = Arquivamento.Planejar(trabalho, anexos, ct);
                         // Se a seleção mudou no disco depois da prévia, preserve o formulário inteiro.
                         foreach (var item in planoLocal)
                         {
+                            ct.ThrowIfCancellationRequested();
                             if (item.Recusa is { } motivoAnexo) throw new AnaliseRecusadaException(motivoAnexo);
                             if (new FileInfo(item.Origem).Length == 0)
                                 throw new AnaliseRecusadaException(Path.GetFileName(item.Origem) + " está vazio.");
@@ -201,7 +208,8 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
                         Directory.CreateDirectory(trabalho);
                         try
                         {
-                            selecao = Arquivamento.Arquivar(trabalho, planoLocal, CancellationToken.None);
+                            selecao = Arquivamento.Arquivar(trabalho, planoLocal, ct);
+                            ct.ThrowIfCancellationRequested();
                             if (selecao.FirstOrDefault(a => a.Tamanho == 0) is { } vazio)
                                 throw new IOException(Path.GetFileName(vazio.Origem) + " ficou vazio durante a cópia.");
                         }
@@ -212,24 +220,32 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
                         registroPlugin.Atualizar(o => { o["plugin"] = OrquestradorAnalise.NomeDoPlugin(p); o["area_local_solicitada"] = false; });
                         registroPlugin.GravarAnexos(selecao);
                     }
+                    ct.ThrowIfCancellationRequested();
                     if (registroAnterior is not null && texto is null)
                         texto = registroPlugin.PedidoOriginal();
                     registroPlugin.GravarPedido(texto ?? "");
                     return (t, registroPlugin, selecao);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    if (registroAnterior is null) RegistrarCancelamentoDoPreparo(registroPlugin);
+                    registroPlugin.Dispose();
+                    throw;
                 }
                 catch { registroPlugin.Dispose(); throw; }
             }
             catch { t.Dispose(); throw; }   // falha antes da partida: a trava sai e nada é iniciado
         });
 
-        if (encerrada)
+        if (ct.IsCancellationRequested)
         {
-            // A janela fechou durante a cópia dos anexos: o plugin nunca parte (o que já foi copiado fica na pasta da execução).
-            trava.Dispose();
-            try { registro.Atualizar(o => { o["situacao"] = "cancelada"; o["mensagem"] = "A janela foi fechada antes da partida; nada foi iniciado."; }); }
-            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
-            registro.Dispose();
-            throw new AnaliseRecusadaException("A janela foi fechada antes da partida; nada foi iniciado.");
+            // Cancelamento enquanto o resultado da cópia aguardava a fila da janela.
+            try
+            {
+                if (registroAnterior is null) await Task.Run(() => RegistrarCancelamentoDoPreparo(registro));
+            }
+            finally { registro.Dispose(); trava.Dispose(); }
+            throw new OperationCanceledException(ct);
         }
         // A trava pega antes de copiar os anexos passa ao orquestrador, que a segura até o fim (nunca fica um instante sem dono).
         var e = new ExecucaoEmCurso(p, pr, registro, DateTime.UtcNow, pc, texto, orq, retomada: registroAnterior is not null)
@@ -313,6 +329,12 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
         }
     }
 
+    static void RegistrarCancelamentoDoPreparo(RegistroExecucao registro)
+    {
+        try { registro.Atualizar(o => { o["situacao"] = "cancelada"; o["mensagem"] = "A preparação foi cancelada antes do início da análise."; }); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { MensagensDeErro.ParaUsuario(e); }
+    }
+
     /// <summary>Encerra a sessão do plugin (Codex ou Claude Code) desta execução pelo cancelamento dela. false = nada a encerrar (a execução já terminou).</summary>
     public Task<bool> CancelarAsync(ExecucaoEmCurso e)
     {
@@ -326,6 +348,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     public void Encerrar()
     {
         encerrada = true;
+        encerramento.Cancel();
         foreach (var e in execucoes.ToList())
             try { e.Cancelamento.Cancel(); }
             catch (ObjectDisposedException) { }

@@ -252,9 +252,9 @@ public sealed partial class OrquestradorAnalise
                 diario.IniciarTentativa();
                 int codigo;
                 using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, EntradaDoCoordenador(pe.Provedor, pedido), Ambiente,
-                    linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
+                    linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
-                        "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
+                        "Uma linha excedeu o limite, a leitura de um canal não terminou ou houve uma falha ao registrar a saída.")))
                 using (ct.Register(sessao.Cancelar))
                     codigo = await sessao.Fim.ConfigureAwait(false);
                 diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");

@@ -108,8 +108,9 @@ public sealed partial class MainWindow
                 return null;
             }
         }
-        return await PartirAsync(async () => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
-            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados, processo.Protocolo);
+        return await PartirAsync(async ct => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
+            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit,
+            pastaKitSessao: ajustes.PastaKitEfetiva, cancelarPreparo: ct), enviados, processo.Protocolo);
     }
 
     internal string PedidoTexto
@@ -871,12 +872,31 @@ public sealed partial class MainWindow
     }
 
     /// <param name="enviados">Os anexos da lista que foram para esta partida (saem da lista depois dela); null = a lista não muda.</param>
-    async Task<ExecucaoEmCurso?> PartirAsync(Func<Task<ExecucaoEmCurso?>> partir, IReadOnlyList<AnexoNovo>? enviados, string? protocolo)
+    async Task<ExecucaoEmCurso?> PartirAsync(Func<CancellationToken, Task<ExecucaoEmCurso?>> partir, IReadOnlyList<AnexoNovo>? enviados, string? protocolo)
     {
+        if (partindoNR || fechada) return null;
+        using var cancelar = new CancellationTokenSource();
+        void Cancelar(object sender, RoutedEventArgs args)
+        {
+            NR.BotaoCancelarPartida.IsEnabled = false;
+            cancelar.Cancel();
+        }
+        if (enviados is { Count: > 0 })
+        {
+            NR.BotaoCancelarPartida.IsEnabled = true;
+            NR.BotaoCancelarPartida.Click += Cancelar;
+            NR.BotaoCancelarPartida.Visibility = Visibility.Visible;
+        }
         partindoNR = true;
         AtualizarBotoesNR();
         ExecucaoEmCurso? e;
-        try { e = await partir(); }
+        try { e = await partir(cancelar.Token); }
+        catch (OperationCanceledException) when (cancelar.IsCancellationRequested || fechada)
+        {
+            if (!fechada) MostrarMensagem(InfoBarSeverity.Informational, "Preparação cancelada",
+                "A análise não foi iniciada. Os anexos e o pedido continuam no formulário.");
+            return null;
+        }
         catch (AnaliseRecusadaException x)
         {
             MostrarMensagem(InfoBarSeverity.Warning, "A análise não foi iniciada", x.Message);
@@ -896,6 +916,8 @@ public sealed partial class MainWindow
         }
         finally
         {
+            NR.BotaoCancelarPartida.Click -= Cancelar;
+            NR.BotaoCancelarPartida.Visibility = Visibility.Collapsed;
             partindoNR = false;
             AtualizarBotoesNR();
         }
@@ -913,7 +935,7 @@ public sealed partial class MainWindow
         _ = CarregarHistoricoAsync();
         if (enviados is not null)
         {
-            // Os anexos enviados já estão na pasta do processo: saem da lista (o processo, o pedido e o que foi posto durante a cópia ficam).
+            // Os anexos enviados já estão na pasta da execução. Só eles saem da lista.
             foreach (var a in enviados) anexosNR.Remove(a);
             recusasNR.Clear();
             NR.TextoRecusas.Text = "";
