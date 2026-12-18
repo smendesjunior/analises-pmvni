@@ -93,8 +93,10 @@ public class SemIaPorPadraoTestes
         // A IA continua sob comando também: a caixa de instrução e o "Ajustar com IA" da exigência.
         // 2026-12-10 (d96fe10): a prévia em folhas virou o editor HTML; a instrução chega pela página (InstruirDocumento), e o
         // "Ajustar com IA" da exigência mora no editor de texto do despacho.
-        Assert.Contains("n.InstruirDocumento = AplicarInstrucaoAsync;", fonte, StringComparison.Ordinal);
-        Assert.Contains("async Task AplicarInstrucaoAsync(string instrucao)", fonte, StringComparison.Ordinal);
+        Assert.Contains("n.InstruirDocumento = instrucao => AplicarInstrucaoAsync(instrucao);", fonte, StringComparison.Ordinal);
+        Assert.Contains("n.RevisarDocumento = acao => AplicarInstrucaoAsync(\"\", acao);", fonte, StringComparison.Ordinal);
+        Assert.Contains("async Task AplicarInstrucaoAsync(string instrucao, RevisaoDespacho? revisao = null)", fonte, StringComparison.Ordinal);
+        Assert.Contains("revisao is { } acao ? IaRevisaoDespacho.Prompt(acao, previa, campos) : IaDespacho.Prompt(r, instrucao, campos)", fonte, StringComparison.Ordinal);
         Assert.Contains("\"Ajustar com IA\"", File.ReadAllText(FonteApp("Paginas", "EditorTextoDespacho.cs")), StringComparison.Ordinal);
         Assert.Contains("Instrução: junte os itens de cotas", IaDespacho.Prompt(r, "junte os itens de cotas"), StringComparison.Ordinal);
 
