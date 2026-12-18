@@ -154,7 +154,8 @@ public sealed partial class MainWindow
                 {
                     var confirmados = ParametrosZonaCad.DaConfirmacao(TextoDaMensagemCad(msg, "zona") ?? "", TextoDaMensagemCad(msg, "nome"),
                         TextoDaMensagemCad(msg, "fonte"), msg.TryGetProperty("itens", out var itens) ? itens : default);
-                    await Task.Run(() => ParametrosZonaCad.Guardar(confirmados));
+                    var revisao = TextoDaMensagemCad(msg, "revisao") ?? "";
+                    await Task.Run(() => ParametrosZonaCad.Guardar(confirmados, revisao));
                     Responder(new { zona = confirmados.Zona, parametros = confirmados });
                     return;
                 }
@@ -362,8 +363,10 @@ public sealed partial class MainWindow
 
         var zonas = partes.Select(parte =>
         {
-            var parametros = ParametrosZonaCad.Confirmados(parte.Zona)
-                ?? (anexo is null ? null : ParametrosZonaCad.DoAnexoVi(anexo, parte.Zona))
+            ParametrosDaZona? salvos = null;
+            try { salvos = ParametrosZonaCad.Confirmados(parte.Zona); }
+            catch (IOException e) { if (!avisos.Contains(e.Message)) avisos.Add(e.Message); }
+            var parametros = salvos ?? (anexo is null ? null : ParametrosZonaCad.DoAnexoVi(anexo, parte.Zona))
                 ?? ParametrosZonaCad.EmBranco(parte.Zona);
             return new { zona = parametros.Zona, parte = Math.Round(parte.Parte, 4), parametros };
         }).ToList();

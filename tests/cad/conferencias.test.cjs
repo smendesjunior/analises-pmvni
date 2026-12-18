@@ -103,6 +103,21 @@ test("áreas: contorno fechado, soma e unidades de área", () => {
     "review",
   );
 });
+test("área exigida pelo limite não confirma nem desmente a área do projeto", () => {
+  const terreno = {...rect("l", 0, 0, 10, 10), camada:"lote"};
+  for (const legenda of ["Área mínima do terreno: 100 m²", "Área do terreno permitida 120 m²"]) {
+    const nota = {...text("t",legenda), pontos:[[3,4]]};
+    assert.equal(check("areas",[terreno,nota])[0].expected, undefined);
+    assert.equal(check("areas",[terreno],{}, {doc:doc([terreno,nota])})[0].expected, undefined);
+  }
+});
+test("índice considera área permeável do lote como parte e não como outro lote", () => {
+  const terreno = {...rect("l", 0, 0, 10, 10), camada:"lote"};
+  const jardim = {...rect("j", 2, 2, 2, 5), camada:"área permeável do lote"};
+  assert.equal(check("indices",[jardim,terreno], {declarado:10})[0].status, "ok");
+  const nota = {...text("t","Área permeável do lote 100 m²"), pontos:[[3,4]]};
+  assert.equal(check("areas",[terreno],{}, {doc:doc([terreno,nota])})[0].expected, undefined);
+});
 test("recuo entre segmentos exibe o trecho mínimo e alerta sobre extrapolação", () => {
   const a = rect("l", 0, 0, 10, 10),
     b = rect("b", 2, 3, 4, 4);

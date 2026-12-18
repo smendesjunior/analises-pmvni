@@ -168,6 +168,9 @@
   const normalize = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replaceAll(".", "").replace(/[_-]/g, " ").replace(/\s+/g, " ").trim();
   const only = (list) => list.length === 1 ? list[0] : null;
+  // Uma restrição do quadro é referência de projeto. Ela não declara a área desenhada.
+  const areaRestriction = (s) =>
+    /[<>≤≥]|\b(?:min(?:im[ao]s?)?|max(?:im[ao]s?)?|limites?|exigid[ao]s?|permitid[ao]s?|obrigatori[ao]s?|admissive(?:l|is))\b/.test(normalize(s));
   function annotations(es) {
     return es.filter(e => e.tipo === "texto").map(e => {
       const value = measureText(e.texto, true);
@@ -623,19 +626,19 @@
     let n = numeric(c.params.declarado), source = null, automatic = false;
     if (n === null) {
       const texts = c.selected.filter(e => e.tipo === "texto" && isModel(e));
-      const candidates = annotations(texts).filter(t => areaUnit(t.unit) ||
-        (!t.unit && (/^(a|area)( |$)/.test(t.role) || (!t.role && texts.length === 1))));
+      const candidates = annotations(texts).filter(t => !areaRestriction(t.role) && (areaUnit(t.unit) ||
+        (!t.unit && (/^(a|area)( |$)/.test(t.role) || (!t.role && texts.length === 1)))));
       source = only(candidates);
       // Nunca escolher a referência por coincidência numérica com a medida.
       if (!texts.length && es.length === 1) {
         const ring = rawRing(es[0]);
         const model = (c.visible || c.doc.entidades || []).filter(isModel);
-        const refs = annotations(model).filter(t => areaUnit(t.unit) && point(t.e.pontos?.[0]));
+        const refs = annotations(model).filter(t => areaUnit(t.unit) && !areaRestriction(t.role) && point(t.e.pontos?.[0]));
         checkBudget(refs.length * ring.length);
         source = only(refs.filter(t => inside(t.e.pontos[0], ring)));
         if (source) {
           const p = source.e.pontos[0];
-          const category = s => /\b(lote|terreno)\b/.test(s) ? "lote" : indexKind(s);
+          const category = s => indexKind(s) || (/\b(lote|terreno)\b/.test(s) ? "lote" : null);
           const owner = category(normalize(es[0].camada)), tag = category(source.role);
           if ((owner && tag && owner !== tag) ||
               model.some(e => e.fechada && e.id !== es[0].id && inside(p, rawRing(e)) &&
@@ -675,7 +678,10 @@
   }
   function lotFrom(c, closed) {
     if (c.lotId != null) return closed.find(e => e.id === c.lotId);
-    const named = closed.filter(e => /\b(lote|terreno|divisas?|limite do lote)\b/.test(normalize(e.camada)));
+    const named = closed.filter(e => {
+      const s = normalize(e.camada);
+      return !indexKind(s) && /\b(lote|terreno|divisas?|limite do lote)\b/.test(s);
+    });
     if (named.length) return only(named);
     const candidates = closed.map(e => ({ e, a: area(e) })).sort((a,b) => b.a - a.a);
     const first = candidates[0];
@@ -1317,6 +1323,6 @@
   }
   // geo: as mesmas funções de geometria das conferências, só leitura, para a conferência automática (cad-ia-conferencia.js) medir
   // igual a elas em vez de repetir o cálculo.
-  globalThis.CadChecks = { tools, run, geo: { isModel, rawRing, area, inside, edges, dist, project, compare } };
+  globalThis.CadChecks = { tools, run, areaRestriction, geo: { isModel, rawRing, area, inside, edges, dist, project, compare } };
   if (typeof module !== "undefined" && module.exports) module.exports = globalThis.CadChecks;
 })();

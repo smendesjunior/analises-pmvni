@@ -59,12 +59,13 @@ internal static partial class ConferenciaAutomaticaCad
         if (Regex.IsMatch(normal, @"^(?:COEFICIENTE\s+DE\s+APROVEITAMENTO|C\.?\s?A\.?(?![A-Z0-9]))")) return new("ca", true, _ => "Coeficiente de aproveitamento");
         if (!Regex.IsMatch(normal, @"^AREA(?![A-Z0-9])")) return null;
         if (Regex.IsMatch(normal, @"IMPERMEA|NAO[\s_.-]*(?:PERMEA|COMPUTA)")) return new("outra", false, DaPrancha);
-        if (Regex.IsMatch(normal, @"\b(?:TERRENO|LOTE)\b")) return new("terreno", false, _ => "Área do terreno");
         if (normal.Contains("PERMEAVEL", StringComparison.Ordinal)) return new("permeavel", false, _ => "Área permeável");
         if (normal.Contains("PROJECAO", StringComparison.Ordinal)) return new("projecao", false, _ => "Área de projeção");
         if (normal.Contains("COMPUTAVEL", StringComparison.Ordinal)) return new("computavel", false, _ => "Área computável");
         if (Regex.IsMatch(normal, @"PAVIMENTO|\bPAV\b|TERREO|SUPERIOR|SUBSOLO|COBERTURA|MEZANINO|PILOTIS|\bTIPO\b")) return new("pavimento", false, DaPrancha);
-        if (Regex.IsMatch(normal, @"CONSTRUIDA|CONSTRUCAO|CONSTRUIR|EDIFICADA|\bTOTAL\b")) return new("construida", false, DaPrancha);
+        if (Regex.IsMatch(normal, @"CONSTRUIDA|CONSTRUCAO|CONSTRUIR|EDIFICADA")) return new("construida", false, DaPrancha);
+        if (Regex.IsMatch(normal, @"\b(?:TERRENO|LOTE)\b")) return new("terreno", false, _ => "Área do terreno");
+        if (Regex.IsMatch(normal, @"\bTOTAL\b")) return new("construida", false, DaPrancha);
         return new("outra", false, DaPrancha);
     }
 
@@ -85,14 +86,29 @@ internal static partial class ConferenciaAutomaticaCad
     }
 
     /// <summary>Uma medida ambígua ou incompatível não pode ser substituída pelo valor de outra linha.</summary>
-    internal static bool RotuloSemMedida(string normal) => NumeroNaLinha.Matches(normal).All(m => OrdinalDaArea(normal, m));
+    internal static bool RotuloSemMedida(string normal) =>
+        !RestricaoOuUnidadeIncompativel(normal, RotuloDeArea(normal)?.Indice == true) &&
+        NumeroNaLinha.Matches(normal).All(m => OrdinalDaArea(normal, m));
+
+    static bool MedidaDeArea(string normal) =>
+        Regex.IsMatch(normal, @"(?<![A-Z])(?:[CDMK]?M(?:²|2|\^2)|HA|HECTARES?)(?![A-Z0-9])");
+
+    // A linha pode definir o limite urbanístico ou trazer a unidade no cabeçalho, antes do número.
+    static bool RestricaoOuUnidadeIncompativel(string normal, bool indice)
+    {
+        if (Regex.IsMatch(normal, @"[<>≤≥]|\b(?:MIN(?:IM[OA]S?)?|MAX(?:IM[OA]S?)?|LIMITES?|EXIGID[AO]S?|PERMITID[AO]S?|OBRIGATORI[AO]S?|ADMISSIVE(?:L|IS))\b")) return true;
+        if (Regex.IsMatch(normal, @"(?<![A-Z])(?:[CDMK]M(?:²|2|\^2|³|3|\^3)?|HA|HECTARES?|M(?:³|3|\^3))(?![A-Z0-9])")) return true;
+        return indice ? Regex.IsMatch(normal, @"(?<![A-Z])M(?:²|2|\^2)?(?![A-Z0-9])")
+                      : normal.Contains('%') || Regex.IsMatch(normal, @"[\[(]\s*M\s*[\])]");
+    }
 
     /// <summary>Prioriza uma única medida com unidade compatível. Sem unidade aceita só um valor inequívoco, exceto ordinais.</summary>
     internal static double? NumeroDaArea(string normal, bool indice)
     {
-        if (Regex.IsMatch(normal, @"(?<![A-Z0-9])[-−]\d")) return null;
+        if (RestricaoOuUnidadeIncompativel(normal, indice)) return null;
+        if (Regex.IsMatch(normal, @"(?<![A-Z0-9])[-−]\d|−\s*\d|[:=]\s*-\s*\d")) return null;
         // Não tome o último termo de uma conta ou faixa como a área declarada.
-        if (Regex.IsMatch(normal, @"\d\s*[X×*+–−-]\s*\d")) return null;
+        if (Regex.IsMatch(normal, @"\d\s*(?:M(?:²|2|\^2)|%)?\s*(?:[X×*/÷+–−-]|\bA(?:TE)?\b)\s*\d")) return null;
         foreach (Match valor in Regex.Matches(normal, @"\d+(?:[.,]\d+){2,}"))
             if (LerNumero(valor.Value) is null) return null;
         // "1 234,56 M²" é milhar quando o número abre a linha, segue ":" ou "=", ou vem depois de um rótulo de área.

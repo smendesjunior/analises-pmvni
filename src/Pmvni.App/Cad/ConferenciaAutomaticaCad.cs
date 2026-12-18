@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Pmvni.Acompanhamento;
 
 namespace Pmvni.App.Cad;
 
@@ -298,7 +297,8 @@ internal static partial class ConferenciaAutomaticaCad
         {
             var l = linhas[i];
             if (i + 1 < linhas.Count && linhas[i + 1] is var direita && direita.Layout == l.Layout
-                && Math.Abs(direita.Y - l.Y) <= 0.6 * Math.Max(direita.Altura, l.Altura) && direita.X > l.X) return i + 1;
+                && Math.Abs(direita.Y - l.Y) <= 0.6 * Math.Max(direita.Altura, l.Altura) && direita.X > l.X &&
+                direita.X - l.X - l.Texto.Length * l.Altura * 0.6 <= 24 * Math.Max(direita.Altura, l.Altura)) return i + 1;
             int? melhor = null;
             var distancia = double.MaxValue;
             for (var j = i + 1; j < linhas.Count && j <= i + 12; j++)
@@ -319,12 +319,14 @@ internal static partial class ConferenciaAutomaticaCad
             foreach (var (chave, rotulo, _) in CamposDoCarimbo)
             {
                 if (campos.ContainsKey(chave)) continue;
+                if (chave is "lote" or "quadra" && MedidaDeArea(normais[i])) continue;
                 var m = RotulosDoCarimbo[chave].Match(normais[i]);
                 if (!m.Success) continue;
                 var valor = linhas[i].Texto[m.Length..].Trim();
                 var ids = linhas[i].Ids.ToList();
                 if (valor.Length == 0 && Vizinho(i) is { } j && !EhRotulo(j))
                 {
+                    if (chave is "lote" or "quadra" && MedidaDeArea(normais[j])) continue;
                     valor = linhas[j].Texto;
                     ids.AddRange(linhas[j].Ids);
                 }
@@ -357,33 +359,40 @@ internal static partial class ConferenciaAutomaticaCad
             if (!normais[i].Contains("QUADRO DE AREAS", StringComparison.Ordinal)) continue;
             for (var j = i + 1; j < linhas.Count && j <= i + 30 && linhas[j].Layout == linhas[i].Layout; j++)
             {
+                var altura = Math.Max(linhas[j].Altura, linhas[i].Altura);
+                if (Math.Abs(linhas[j].X - linhas[i].X) > 40 * altura || Math.Abs(linhas[j].Y - linhas[i].Y) > 80 * altura) continue;
+                if (!Regex.IsMatch(normais[j], @"^(?:TERRENO|LOTE|TOTAL|CONSTRUIDA|CONSTRUCAO|COMPUTAVEL|PERMEAVEL|PROJECAO|PAV(?:IMENTO)?|TERREO|SUBSOLO|MEZANINO|COBERTURA|\d{1,2}\s*[º°O]?\s*PAV(?:IMENTO)?)\b")) continue;
+                if (Regex.IsMatch(normais[j], @"^LOTE\b") && !MedidaDeArea(normais[j])) continue;
                 if (RotuloDeArea("AREA " + normais[j]) is not { Indice: false } tipo || tipo.Chave == "outra" || RotuloDeArea(normais[j]) is not null) continue;
                 if (NumeroDaArea(normais[j], false) is not { } n || areas.Any(a => a.Ids.Intersect(linhas[j].Ids, StringComparer.Ordinal).Any())) continue;
                 areas.Add(new AreaDeclarada(tipo.Chave, tipo.Rotulo(linhas[j].Texto), n, "m²", linhas[j].Texto, linhas[j].Ids, "regra"));
             }
         }
 
-        // O detector do Acompanhamento (carimbo em PDF) lê o mesmo texto corrido: completa autor, endereço e inscrição.
-        var corrido = string.Join("\n", linhas.Select(l => l.Texto));
-        var detectado = DetectorProcesso.DoTexto(corrido, "prancha CAD");
-        void Completar(string chave, string? valor)
+        // A vizinhança já foi conferida pelas coordenadas. O detector de PDFs não pode juntar o fim de uma folha ao início da outra.
+        for (var i = 0; i < linhas.Count; i++)
         {
-            if (campos.ContainsKey(chave) || string.IsNullOrWhiteSpace(valor)) return;
-            var alvo = Normal(valor.Trim());
-            var indice = normais.FindIndex(texto => texto.Contains(alvo, StringComparison.Ordinal));
-            campos[chave] = new DadoDoCarimbo(chave, CamposDoCarimbo.First(c => c.Chave == chave).Rotulo, valor.Trim(),
-                indice >= 0 ? linhas[indice].Ids : Array.Empty<string>(), "regra");
+            if (campos.ContainsKey("autor") && campos.ContainsKey("endereco") && campos.ContainsKey("inscricao")) break;
+            if (!PalavrasDoCarimbo.IsMatch(normais[i])) continue;
+            var detectado = DetectorProcesso.DoTexto(linhas[i].Texto, "prancha CAD");
+            Completar("autor", detectado.Autor);
+            Completar("endereco", detectado.Local);
+            Completar("inscricao", detectado.Inscricao);
+            void Completar(string chave, string? valor)
+            {
+                if (campos.ContainsKey(chave) || string.IsNullOrWhiteSpace(valor)) return;
+                campos[chave] = new DadoDoCarimbo(chave, CamposDoCarimbo.First(c => c.Chave == chave).Rotulo,
+                    valor.Trim(), linhas[i].Ids, "regra");
+            }
         }
-        Completar("autor", detectado.Autor);
-        Completar("endereco", detectado.Local);
-        Completar("inscricao", detectado.Inscricao ?? DadosDoProcesso.InscricaoNoTexto(corrido));
 
         // Lote e quadra escritos no meio do endereço ("… LOTE 12, QUADRA B …").
         foreach (var (chave, padrao) in new[] { ("lote", @"\bLOTE\s*(?:N[Oº°.]{0,2}\s*)?(?<v>\d{1,5}[A-Z]?)\b"), ("quadra", @"\bQUADRA\s*(?<v>[A-Z0-9]{1,5})\b") })
         {
             if (campos.ContainsKey(chave)) continue;
             for (var i = 0; i < linhas.Count; i++)
-                if (Regex.Match(normais[i], padrao, RegexOptions.CultureInvariant) is { Success: true } m)
+                if (RotuloDeArea(normais[i]) is null && !MedidaDeArea(normais[i]) &&
+                    Regex.Match(normais[i], padrao, RegexOptions.CultureInvariant) is { Success: true } m)
                 {
                     campos[chave] = new DadoDoCarimbo(chave, CamposDoCarimbo.First(c => c.Chave == chave).Rotulo, m.Groups["v"].Value, linhas[i].Ids, "regra");
                     break;
@@ -436,7 +445,7 @@ internal static partial class ConferenciaAutomaticaCad
             if (PalavrasDoCarimbo.IsMatch(Normal(leitura.Linhas[i].Texto)))
             {
                 escolhidas.Add(i);
-                if (i + 1 < leitura.Linhas.Count) escolhidas.Add(i + 1);
+                if (i + 1 < leitura.Linhas.Count && leitura.Linhas[i + 1].Layout == leitura.Linhas[i].Layout) escolhidas.Add(i + 1);
             }
         if (escolhidas.Count == 0) return null;
         var linhas = new JsonArray();
@@ -461,9 +470,26 @@ internal static partial class ConferenciaAutomaticaCad
     {
         var o = IaCad.LerJson(resposta, x => x["campos"] is JsonObject || x["areas"] is JsonArray);
         if (o is null) return leitura;
-        var enviadas = Objetos(Filho(enviado, "linhas")).Select(x => Numero(x["numero"])).OfType<double>().Select(numero => (int)numero).ToHashSet();
-        LinhaDaPrancha? Linha(JsonNode? n) =>
-            Numero(n) is { } d && enviadas.Contains((int)d) ? leitura.Linhas.FirstOrDefault(l => l.Numero == (int)d) : null;
+        static int? NumeroDeLinha(JsonNode? n) => n is JsonValue v &&
+            int.TryParse(Texto(v) ?? v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var i) && i > 0 ? i : null;
+        var enviadas = new Dictionary<int, string>();
+        foreach (var x in Objetos(Filho(enviado, "linhas")))
+            if (NumeroDeLinha(x["numero"]) is { } numero && Texto(x["texto"]) is { Length: > 0 } texto)
+                enviadas.TryAdd(numero, texto);
+        LinhaDaPrancha? Linha(JsonNode? n)
+        {
+            if (NumeroDeLinha(n) is not { } numero || !enviadas.TryGetValue(numero, out var enviada)) return null;
+            var linha = leitura.Linhas.FirstOrDefault(l => l.Numero == numero);
+            return linha is not null && linha.Texto.StartsWith(enviada, StringComparison.Ordinal) ? linha : null;
+        }
+
+        static bool ContemValor(string texto, string valor)
+        {
+            static string Comparavel(string s) => Regex.Replace(Regex.Replace(Normal(s), @"\s+", " ").Trim(), @"\s*([:/])\s*", "$1");
+            var procurado = Comparavel(valor);
+            if (procurado.Length == 0) return false;
+            return Regex.IsMatch(Comparavel(texto), @"(?<![A-Z0-9])" + Regex.Escape(procurado) + @"(?![A-Z0-9]|[.,]\d)");
+        }
 
         var campos = leitura.Campos.ToList();
         if (o["campos"] is JsonObject propostos)
@@ -473,9 +499,9 @@ internal static partial class ConferenciaAutomaticaCad
                 if (Texto(proposto["valor"]) is not { } bruto || Linha(proposto["linha"]) is not { } linha) continue;
                 if (ValorDoCampo(chave, bruto) is not { } valor) continue;
                 // A escala volta normalizada ("1:50"); os outros campos têm de estar escritos na linha.
-                var naLinha = Regex.Replace(Normal(linha.Texto), @"\s+", "");
-                var procurado = Regex.Replace(Normal(chave == "escala" ? bruto : valor), @"\s+", "");
-                if (procurado.Length == 0 || !naLinha.Contains(procurado, StringComparison.Ordinal)) continue;
+                var procurado = chave == "escala" ? bruto : valor;
+                if (!ContemValor(enviadas[linha.Numero], procurado) || !ContemValor(linha.Texto, procurado)) continue;
+                if (chave is "lote" or "quadra" && MedidaDeArea(Normal(linha.Texto))) continue;
                 campos.Add(new DadoDoCarimbo(chave, rotulo, valor, linha.Ids, "ia"));
             }
 
@@ -487,8 +513,10 @@ internal static partial class ConferenciaAutomaticaCad
             var normal = Normal(linha.Texto);
             var tipo = RotuloDeArea(normal) ?? RotuloDeArea("AREA " + normal);
             if (tipo is { Indice: true } || tipo is { Chave: not "outra" } && tipo.Chave != chave) continue;
+            if (tipo is null or { Chave: "outra" } && !MedidaDeArea(normal)) continue;
             if (chave != "outra" && Regex.IsMatch(normal, @"IMPERMEA|NAO[\s_.-]*(?:PERMEA|COMPUTA)")) continue;
             if (NumeroDaArea(normal, false) is not { } n || Math.Abs(n - valor) > 0.005) continue;
+            if (NumeroDaArea(Normal(enviadas[linha.Numero]), false) != n) continue;
             // Use o número efetivo da prancha, inclusive quando a IA arredondou a resposta.
             valor = n;
             if (areas.Any(a => Math.Abs(a.Valor - valor) <= 0.005 && a.Ids.Intersect(linha.Ids, StringComparer.Ordinal).Any())) continue;

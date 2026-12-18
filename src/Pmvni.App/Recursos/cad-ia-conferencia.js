@@ -79,9 +79,12 @@
   }
   /** A área que o texto declara, em m², quando ele traz um único número com m². */
   function areaDeclaradaNoTexto(texto) {
-    if (/(?:^|[^A-Z0-9])[-−]\d/i.test(limpo(texto))) return null;
+    const linha = limpo(texto);
+    if (/(?:^|[^A-Z0-9])[-−]\d|−\s*\d|[:=]\s*-\s*\d/i.test(linha) || conferencias().areaRestriction(linha)) return null;
+    if (/\d\s*(?:m(?:²|2|\^2)|%)?\s*(?:[x×*/÷+–−-]|\ba(?:t[eé])?\b)\s*\d/i.test(linha)) return null;
+    if (/\d\s*(?:[cdmk]m(?:²|2|\^2|³|3|\^3)?|ha|hectares?|m(?:³|3|\^3))(?![a-z0-9])/i.test(linha)) return null;
     // O mesmo critério de cad-checks.js para “1 234,56 m²”. “PAVIMENTO 2 120,00 m²” continua sendo o pavimento 2.
-    const junto = limpo(texto).replace(
+    const junto = linha.replace(
       /(?<=(?:^|[:=]|[ÁA]REA|TOTAL|TERRENO|CONSTRU[ÍI]DA|PERME[ÁA]VEL|COMPUT[ÁA]VEL|PROJE[ÇC][ÃA]O|OCUPADA) ?)(?<![\d.,])\d{1,3}(?: \d{3})+(?=(?:,\d+)?\s*(?:m²|m2|m\^2))/gi,
       (n) => n.replaceAll(" ", ""));
     const achados = [...junto.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(?:m²|m2|m\^2)(?![a-z0-9])/gi)];
@@ -512,16 +515,21 @@
     const G = geo(),
       claras = [],
       duvidas = [];
-    const textos = (doc.entidades || []).filter((e) => e.tipo === "texto" && G.isModel(e) && pontoDoTexto(e) && areaDeclaradaNoTexto(e.texto) !== null);
-    for (const t of textos.slice(0, 120)) {
-      const p = pontoDoTexto(t),
-        valor = areaDeclaradaNoTexto(t.texto);
+    let lidos = 0;
+    for (const t of doc.entidades || []) {
+      if (lidos >= 120) break;
+      if (t.tipo !== "texto" || !G.isModel(t)) continue;
+      const p = pontoDoTexto(t);
+      if (!p) continue;
+      const valor = areaDeclaradaNoTexto(t.texto);
+      if (valor === null) continue;
+      lidos++;
       // Associe pela função do texto e da camada, nunca pela igualdade do número que está sendo conferido.
       const contendo = cs.filter((c) => dentro(p, c)).sort((a, b) => a.area - b.area);
       const papel = (valor) => {
         const normal = semAcento(valor);
         if (excluidoDosIndices(normal)) return "outra";
-        const classes = REGRAS_DE_CAMADA.filter(([, re]) => re.test(normal)).map(([chave]) => chave);
+        const classes = regrasDaCamada(normal).map(([chave]) => chave);
         return classes.length === 1 ? classes[0] : null;
       };
       const rotulo = papel(t.texto);
@@ -753,6 +761,12 @@
   ];
   // Os nomes de camadas costumam usar hífens e sublinhados em vez de espaços.
   const excluidoDosIndices = (s) => /IMPERMEA|NAO[\s_.-]*(?:PERMEA|COMPUTA)/.test(s);
+  function regrasDaCamada(normal) {
+    const regras = REGRAS_DE_CAMADA.filter(([, padrao]) => padrao.test(normal));
+    // Em “projeção no lote” e “permeável do terreno” o lote é o contexto, não a classe da área.
+    return regras.length > 1 && /\b(?:DO|NO|DE)[\s_.-]+(?:LOTE|TERRENO)\b/.test(normal)
+      ? regras.filter(([classe]) => classe !== "lote") : regras;
+  }
   /** Classifica os contornos fechados do Model por regras: nome da camada, textos dentro do contorno e forma (quem contém quem).
       Devolve {itens:[{c, pontos, textos, contem, dentroDoLote, classe, duvida, palpite, motivo}], lote}. classe = decisão das regras;
       duvida = empate (a IA desempata; sem ela vale o palpite, marcado "a confirmar"). */
@@ -778,11 +792,10 @@
         it.excluido = true;
         continue;
       }
-      for (const [classe, padrao, pontos] of REGRAS_DE_CAMADA)
-        if (padrao.test(camada)) {
-          it.pontos[classe] += pontos;
-          it.motivos.push("camada " + it.c.e.camada);
-        }
+      for (const [classe, , pontos] of regrasDaCamada(camada)) {
+        it.pontos[classe] += pontos;
+        it.motivos.push("camada " + it.c.e.camada);
+      }
     }
     const textos = (doc.entidades || []).filter((e) => e.tipo === "texto" && G.isModel(e) && pontoDoTexto(e) && limpo(e.texto)).slice(0, 4000);
     for (const t of textos) {
@@ -1672,6 +1685,7 @@
       entrada.type = "number";
       entrada.step = "any";
       entrada.min = "0";
+      if (finito(item.maximo)) entrada.max = String(item.maximo);
       entrada.value = finito(item.valor) ? String(item.valor) : "";
       entrada.setAttribute("aria-label", item.rotulo);
       entradas.set(item.chave, entrada);
@@ -1719,11 +1733,15 @@
         return { ...item, valor: Number.isFinite(n) && n >= 0 ? n : null };
       });
       z.abertura = !!abertura?.checked;
-      z.parametros = { ...p, itens };
+      // A resposta da última gravação pode ter atualizado a revisão depois de esta caixa ser desenhada.
+      z.parametros = { ...z.parametros, itens };
       const enviados = z.parametros;
       // Os valores conferidos ficam guardados para a zona; a comparação não espera a gravação.
-      pedir("zonaConfirmar", { zona: p.zona, nome: p.nome, fonte: p.fonte, itens: itens.map(({ chave, valor, texto, dispositivo, observacao, condicao }) => ({ chave, valor, texto, dispositivo, observacao, condicao })) }).then((r) => {
-        if (st.zona !== z || z.parametros !== enviados) return;
+      const destino = zonas[z.indice];
+      pedir("zonaConfirmar", { zona: p.zona, revisao: z.parametros.revisao || "", nome: p.nome, fonte: p.fonte, itens: itens.map(({ chave, valor, texto, dispositivo, observacao, condicao }) => ({ chave, valor, texto, dispositivo, observacao, condicao })) }).then((r) => {
+        if (st.zona !== z) return;
+        if (r.ok && r.dados?.parametros?.zona === p.zona && destino) destino.parametros = r.dados.parametros;
+        if (z.parametros !== enviados) return;
         if (r.ok && r.dados?.parametros) {
           z.parametros = { ...r.dados.parametros, itens: r.dados.parametros.itens };
           api.message("Parâmetros da zona " + p.zona + " guardados para as próximas conferências.");

@@ -13,11 +13,19 @@ namespace Pmvni.App.Cad;
 /// está na lei; <see cref="Dispositivo"/>, o artigo ou anexo citado no apontamento; <see cref="Condicao"/>, quando o parâmetro só vale em
 /// certo caso (<c>abertura</c> = afastamento lateral exigido só com abertura na face).</summary>
 internal sealed record ParametroZona(string Chave, string Rotulo, string Unidade, double? Valor, string Texto, string Dispositivo,
-    string Observacao, string? Condicao = null);
+    string Observacao, string? Condicao = null)
+{
+    public double Maximo => ParametrosZonaCad.Definicoes.FirstOrDefault(d => d.Chave == Chave).Maximo;
+}
 
 /// <summary>Os parâmetros de uma zona e de onde vieram. <see cref="Origem"/>: <c>confirmado</c> (o analista conferiu e guardou),
 /// <c>anexo-vi</c> (tabela do kit), <c>ia</c> (extraídos da lei anexada, ainda por confirmar) ou <c>nenhuma</c> (em branco).</summary>
-internal sealed record ParametrosDaZona(string Zona, string Nome, string Origem, string Fonte, string? ConfirmadoEm, IReadOnlyList<ParametroZona> Itens);
+internal sealed record ParametrosDaZona(string Zona, string Nome, string Origem, string Fonte, string? ConfirmadoEm, IReadOnlyList<ParametroZona> Itens)
+{
+    // A página devolve a revisão lida, para detectar se outra janela alterou esta mesma zona.
+    public string Revisao => Origem != "confirmado" ? "" : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(new { Zona, Nome, Origem, Fonte, ConfirmadoEm, Itens })));
+}
 
 /// <summary>Uma regra geral da lei que vale para todas as zonas (lote de esquina, fundos em todos os pavimentos…), citada nos apontamentos.</summary>
 internal sealed record RegraGeralDaZona(string Chave, string Texto, string Dispositivo);
@@ -44,8 +52,7 @@ internal static class ParametrosZonaCad
         ("testada_min", "Testada mínima do lote", "m", 10_000),
     ];
 
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    static readonly object Trava = new();
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true, IgnoreReadOnlyProperties = true };
 
     static string ArquivoConfirmados => Path.Combine(PastaDados.Raiz, "cad", "parametros-zonas.json");
 
@@ -146,42 +153,66 @@ internal static class ParametrosZonaCad
 
     // ───────────── 1) confirmados pelo analista ─────────────
 
-    static Dictionary<string, ParametrosDaZona> LerConfirmados()
+    static Dictionary<string, ParametrosDaZona> LerConfirmados(string arquivo)
     {
-        var confirmados = new Dictionary<string, ParametrosDaZona>(StringComparer.Ordinal);
         try
         {
-            var arquivo = ArquivoConfirmados;
-            if (!File.Exists(arquivo)) return confirmados;
-            var lidos = JsonSerializer.Deserialize<Dictionary<string, ParametrosDaZona>>(File.ReadAllBytes(arquivo), Json);
-            if (lidos is not null)
-                foreach (var (chave, parametros) in lidos)
-                    if (parametros?.Itens is not null) confirmados[chave] = parametros;
+            using var fluxo = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            var lidos = JsonSerializer.Deserialize<Dictionary<string, ParametrosDaZona>>(fluxo, Json);
+            if (lidos is null || lidos.Any(p => p.Value?.Itens is null || p.Key.Length == 0 ||
+                    ChaveDaZona(p.Value.Zona) != p.Key))
+                throw new JsonException();
+            return lidos;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { }
-        return confirmados;
-    }
-
-    /// <summary>Os parâmetros que o analista confirmou para a zona; null = ainda não confirmou.</summary>
-    internal static ParametrosDaZona? Confirmados(string zona)
-    {
-        lock (Trava)
-            return LerConfirmados().TryGetValue(ChaveDaZona(zona), out var p) ? Normalizar(p) : null;
-    }
-
-    /// <summary>Guarda os parâmetros confirmados da zona (um arquivo só, gravado inteiro num temporário e trocado no fim).</summary>
-    internal static void Guardar(ParametrosDaZona parametros)
-    {
-        lock (Trava)
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new(StringComparer.Ordinal); }
+        catch (Exception e) when (e is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
-            var todos = LerConfirmados();
-            todos[ChaveDaZona(parametros.Zona)] = parametros;
-            var arquivo = ArquivoConfirmados;
-            Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
-            var temporario = arquivo + ".tmp";
-            File.WriteAllBytes(temporario, JsonSerializer.SerializeToUtf8Bytes(todos, Json));
-            File.Move(temporario, arquivo, overwrite: true);
+            throw new IOException("Não foi possível ler os parâmetros já confirmados. Confira o arquivo parametros-zonas.json. Os dados foram preservados.", e);
         }
+    }
+
+    /// <summary>Os parâmetros que o analista confirmou para a zona. A ausência da zona é distinta de uma falha de leitura.</summary>
+    internal static ParametrosDaZona? Confirmados(string zona) =>
+        LerConfirmados(ArquivoConfirmados).TryGetValue(ChaveDaZona(zona), out var p) ? Normalizar(p) : null;
+
+    /// <summary>A releitura e a troca são uma operação só entre janelas. Uma alteração conflitante exige nova conferência.</summary>
+    internal static ParametrosDaZona Guardar(ParametrosDaZona parametros, string revisaoEsperada = "")
+    {
+        var arquivo = Path.GetFullPath(ArquivoConfirmados);
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(arquivo.ToUpperInvariant()));
+        using var mutex = new Mutex(false, "PMVNI-Zonas-" + Convert.ToHexStringLower(hash));
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(3))) throw new IOException("Outra janela está gravando os parâmetros. Tente novamente.");
+        }
+        catch (AbandonedMutexException) { /* A janela anterior fechou. Confira o arquivo dentro da trava. */ }
+        try
+        {
+            var todos = LerConfirmados(arquivo);
+            var chave = ChaveDaZona(parametros.Zona);
+            var atual = todos.TryGetValue(chave, out var anterior) ? Normalizar(anterior).Revisao : "";
+            if (atual != revisaoEsperada)
+                throw new IOException("Os parâmetros desta zona mudaram em outra janela. Reabra a conferência da zona antes de guardar.");
+            todos[chave] = parametros;
+            Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+            var temporario = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var saida = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(saida, todos, Json);
+                    saida.Flush(flushToDisk: true);
+                }
+                File.Move(temporario, arquivo, overwrite: true);
+            }
+            finally
+            {
+                try { File.Delete(temporario); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            return parametros;
+        }
+        finally { mutex.ReleaseMutex(); }
     }
 
     /// <summary>Os itens na ordem e com os rótulos de <see cref="Definicoes"/>, sem chave desconhecida nem valor fora da faixa (o arquivo
@@ -202,17 +233,27 @@ internal static class ParametrosZonaCad
     /// textos curtos. <paramref name="itens"/> é a lista <c>[{chave, valor, texto, dispositivo, observacao, condicao}]</c>.</summary>
     internal static ParametrosDaZona DaConfirmacao(string zona, string? nome, string? fonte, JsonElement itens)
     {
-        if (ChaveDaZona(zona).Length == 0) throw new InvalidOperationException("Informe a zona antes de confirmar os parâmetros.");
+        if (ChaveDaZona(zona).Length == 0 || zona.Trim().Length > 40) throw new InvalidOperationException("Confira a sigla da zona antes de confirmar os parâmetros.");
+        if (itens.ValueKind != JsonValueKind.Array || itens.GetArrayLength() is 0 or > 40)
+            throw new InvalidOperationException("A lista de parâmetros está incompleta. Abra a conferência de novo.");
         var lidos = new List<ParametroZona>();
-        if (itens.ValueKind == JsonValueKind.Array)
-            foreach (var item in itens.EnumerateArray().Take(40))
+        foreach (var item in itens.EnumerateArray())
+        {
+            string? Campo(string campo) => item.TryGetProperty(campo, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            if (item.ValueKind != JsonValueKind.Object || Campo("chave") is not { } chave ||
+                lidos.Any(p => p.Chave == chave) || !item.TryGetProperty("valor", out var numero))
+                throw new InvalidOperationException("Há um parâmetro incompleto ou repetido. Abra a conferência de novo.");
+            var definicao = Definicoes.FirstOrDefault(d => d.Chave == chave);
+            if (definicao.Chave is null) throw new InvalidOperationException("Parâmetro desconhecido. Abra a conferência de novo.");
+            double? valor = null;
+            if (numero.ValueKind != JsonValueKind.Null)
             {
-                if (item.ValueKind != JsonValueKind.Object) continue;
-                string? Campo(string campo) => item.TryGetProperty(campo, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                if (Campo("chave") is not { } chave) continue;
-                double? valor = item.TryGetProperty("valor", out var numero) && numero.ValueKind == JsonValueKind.Number && numero.TryGetDouble(out var d) ? d : null;
-                lidos.Add(new ParametroZona(chave, "", "", valor, Campo("texto") ?? "", Campo("dispositivo") ?? "", Campo("observacao") ?? "", Campo("condicao")));
+                if (numero.ValueKind != JsonValueKind.Number || !numero.TryGetDouble(out var d) || !double.IsFinite(d) || d < 0 || d > definicao.Maximo)
+                    throw new InvalidOperationException($"O campo {definicao.Rotulo} deve ficar entre 0 e {definicao.Maximo}.");
+                valor = d;
             }
+            lidos.Add(new ParametroZona(chave, "", "", valor, Campo("texto") ?? "", Campo("dispositivo") ?? "", Campo("observacao") ?? "", Campo("condicao")));
+        }
         return Normalizar(new ParametrosDaZona(zona, nome ?? "", "confirmado", fonte ?? "", DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), lidos));
     }
 

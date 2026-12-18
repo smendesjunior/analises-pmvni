@@ -32,6 +32,16 @@ test("Área negativa ou com mais de uma dimensão não fornece um valor de compa
   assert.equal(IA.areaDeclaradaNoTexto("Área do lote -12,50 m²"), null);
   assert.equal(IA.areaDeclaradaNoTexto("Área do lote 12,50 m² / 9 m²"), null);
 });
+for (const valor of ["Área de projeção máxima permitida 100 m²", "Área do terreno 400 / 2 m²",
+  "Área mínima 20 m²", "Área de projeção 20 m² × 3", "Área do lote 25 a 30 m²", "Área: - 12 m²",
+  "Área total 100 m² + 40 cm²", "Área permeável ≥ 25 m²", "Área do lote 2 × 350 m²"]) {
+  test("Prancha pede conferência de " + valor, () => assert.equal(IA.areaDeclaradaNoTexto(valor), null));
+}
+test("Projeção no lote se refere à construção, mesmo quando o valor difere da geometria", () => {
+  const prancha = doc(lote, casa, texto("T", "Área de projeção no lote 99 m²", 6, 10));
+  const {claras} = IA.areasDaPrancha(prancha, IA.contornos(prancha));
+  assert.equal(claras[0]?.contorno.id, "B");
+});
 test("O rótulo da área prevalece sobre coincidência numérica dentro de contornos aninhados", () => {
   const prancha = doc(lote,casa,texto("T","Área do terreno 120 m²", 6, 10));
   const {claras} = IA.areasDaPrancha(prancha, IA.contornos(prancha));
@@ -176,6 +186,49 @@ test("DWG · comandos da faixa na lateral", {skip: !chromium && "Requer Playwrig
     assert.match(conteudo, /20(?:,00)?\s*%/);
     assert.match(conteudo, /15(?:,00)?\s*%/);
     assert.equal((await enviado("iaConf")).acao, "zona");
+  });
+  await t.test("Comparação respeita o máximo da caixa antes de confirmar um valor", async () => {
+    await abrir();
+    await comando("ia.zona");
+    const {pedido} = await enviado("iaConf");
+    const parametros = {zona:"Z1",origem:"confirmado",itens:[{chave:"to_max",rotulo:"Ocupação",valor:15,unidade:"%",maximo:100}]};
+    await receber({tipo:"iaConfResposta",pedido,dados:{zonas:[{zona:"Z1",parametros}]}});
+    const campo = painel.getByLabel("Ocupação", {exact:true});
+    await campo.fill("110");
+    assert.equal(await campo.evaluate(input => input.validity.rangeOverflow), true);
+    assert.equal((await enviado("iaConf")).acao, "zona");
+  });
+  await t.test("Nova confirmação na mesma tela leva a revisão devolvida pelo Editor", async () => {
+    await abrir();
+    await comando("ia.zona");
+    const {pedido} = await enviado("iaConf");
+    const parametros = (valor,revisao) => ({zona:"Z1",origem:"confirmado",revisao,itens:[{chave:"to_max",rotulo:"Ocupação",valor,unidade:"%",maximo:100}]});
+    await receber({tipo:"iaConfResposta",pedido,dados:{zonas:[{zona:"Z1",parametros:parametros(15,"inicial")}]}});
+    for (const [valor,revisao] of [[42,"inicial"],[53,"após 42"]]) {
+      await painel.getByLabel("Ocupação", {exact:true}).fill(String(valor));
+      await painel.getByRole("button", {name:"Confirmar e conferir"}).click({timeout:3000});
+      const gravacao = await enviado("iaConf");
+      assert.equal(gravacao.revisao, revisao);
+      await receber({tipo:"iaConfResposta",pedido:gravacao.pedido,dados:{parametros:parametros(valor,"após " + valor)}});
+    }
+  });
+  await t.test("Voltar à zona recupera o valor confirmado, mesmo se a gravação terminou em outra zona", async () => {
+    await abrir();
+    await comando("ia.zona");
+    const {pedido} = await enviado("iaConf");
+    const parametros = (zona,valor) => ({zona,origem:"confirmado",itens:[{chave:"to_max",rotulo:"Ocupação",valor,unidade:"%",maximo:100}]});
+    const zonas = ["Z1","Z2"].map((zona,i) => ({zona,parte:0.5,parametros:parametros(zona,15+i)}));
+    await receber({tipo:"iaConfResposta",pedido,dados:{zonas}});
+    const campo = painel.getByLabel("Ocupação", {exact:true});
+    await campo.fill("42");
+    await painel.getByRole("button", {name:"Confirmar e conferir"}).click({timeout:3000});
+    const gravacao = await enviado("iaConf");
+    assert.equal(gravacao.acao, "zonaConfirmar");
+    await painel.locator("select").selectOption("lote:1");
+    await receber({tipo:"iaConfResposta",pedido:gravacao.pedido,dados:{parametros:parametros("Z1",42)}});
+    assert.equal(await campo.inputValue(), "16");
+    await painel.locator("select").selectOption("lote:0");
+    assert.equal(await campo.inputValue(), "42");
   });
   await t.test("Trocar a zona do lote ou editar um parâmetro descarta a extração em andamento", async () => {
     await abrir();

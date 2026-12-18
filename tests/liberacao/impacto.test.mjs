@@ -88,8 +88,19 @@ test('avisos do Windows e WhatsApp verificam o contador e o trilho', () => {
 test('CAD inclui o projeto nativo fora da solução e as pontes no navegador', () => {
     const p = plano('src/Pmvni.App/Cad/DocumentoCad.cs');
     assert.ok(projetos(p).includes('Cad'));
+    assert.ok(classes(p).includes('LeituraCadTestes'));
+    assert.ok(classes(p).includes('ParametrosZonaCadTestes'));
     assert.ok(p.node.includes('tests/cad/conferencias.test.cjs'));
     assert.ok(p.cenarios.includes('cad') && !p.cenarios.includes('pdf'));
+});
+test('consultas ocultas e log acionam os testes dos respectivos módulos', () => {
+    for (const arquivo of ['MainWindow.Ged.cs', 'MainWindow.Bci.cs', 'Logica/EsperaGed.cs','Sites/ConsultaGed.cs']) {
+        const p = plano('src/Pmvni.App/' + arquivo);
+        assert.ok(p.cenarios.includes('sites'), arquivo);
+        assert.ok(classes(p).includes('EsperaGedTestes') && classes(p).includes('BciTestes'), arquivo);
+        assert.ok(p.node.includes('tests/visor/consulta-ged.test.cjs'), arquivo);
+    }
+    assert.ok(classes(plano('src/Pmvni.App/RegistroErros.cs')).includes('RegistroErrosTestes'));
 });
 
 test('PDF exercita a seleção e o recurso empacotado sem correio ou edição', () => {
