@@ -13,6 +13,11 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('alterações no instalador selecionam a simulação da instalação em PowerShell', () => {
+    for (const arquivo of ['tools/instalar.ps1','tools/instalar.cmd','tests/liberacao/instalador.ps1'])
+        assert.ok(plano(arquivo).node.includes('tests/liberacao/instalador.test.mjs'), arquivo);
+});
+
 test('mudanças na leitura do processo verificam o diálogo e os dados que chegam à planilha', () => {
     for (const arquivo of ['App/Acompanhamento/DetectorProcesso.cs','App/MainWindow.EditarProcesso.cs',
         'Acompanhamento/DadosDoProcesso.cs','Revisao/Pastas/Processos.cs']) {

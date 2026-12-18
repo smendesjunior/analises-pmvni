@@ -14,9 +14,10 @@
     4. instala (primeira vez, em janela visível) ou atualiza o kit PMVNI pelo INSTALAR_KIT_PMVNI.exe e confere os plugins analise-chatgpt
        e analise-claude; código do instalador diferente de 0 e 4, ou plugin ausente, fica como PENDENTE no resultado;
     5. abre o editor anexando as leis do kit (03 - LEGISLACAO) à Legislação (as já anexadas não se repetem).
-  Resultado em tools\instalar-resultado.txt.
+  -SemAbrir evita fechar e abrir o Editor e deixa o acervo como está. Se já estiver aberto, a instalação para.
+  Resultado em tools\instalar-resultado.txt. Código 1 em caso de erro fatal.
 #>
-param([switch]$SemKit, [switch]$SemLeis)
+param([switch]$SemKit, [switch]$SemLeis, [switch]$SemAbrir)
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $raiz = Split-Path -Parent $PSScriptRoot
@@ -28,21 +29,22 @@ $oneDrive = if ($env:OneDriveConsumer) { $env:OneDriveConsumer } else { Join-Pat
 $base = Join-Path $oneDrive 'PMVNI\SIDNEY JUNIOR'
 $kit = Join-Path $base 'KIT DE TREINAMENTO DE IA (PMVNI)'
 $configKit = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI\instalacao.json'
-if (Test-Path -LiteralPath $configKit) {
-    $config = [IO.File]::ReadAllText($configKit) | ConvertFrom-Json
-    if ($config.kit_root) { $kit = $config.kit_root }
-}
 $saida = Join-Path $PSScriptRoot 'instalar-resultado.txt'
 $log = New-Object System.Collections.Generic.List[string]
 $pendencias = New-Object System.Collections.Generic.List[string]
 function Registrar([string]$t) { $log.Add((Get-Date -Format 'HH:mm:ss') + ' ' + $t) }
 
 try {
+    if ((-not $SemKit -or (-not $SemLeis -and -not $SemAbrir)) -and (Test-Path -LiteralPath $configKit)) {
+        $config = [IO.File]::ReadAllText($configKit) | ConvertFrom-Json
+        if ($config.kit_root) { $kit = $config.kit_root }
+    }
     $nome = 'Análise de Projetos – PMVNI'
     New-Item -ItemType Directory -Force -Path $pastaUso | Out-Null
 
     # 1. Cópia de uso a partir do GitHub (a cópia aberta é fechada antes da troca).
     Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ieq $exe } | ForEach-Object {
+        if ($SemAbrir) { throw 'O Editor está aberto. A instalação sem abrir preservou a sessão atual.' }
         # Se houver um documento em edição ou um diálogo aberto, preserve a sessão do usuário.
         $_.CloseMainWindow() | Out-Null
         if (-not $_.WaitForExit(30000)) {
@@ -91,7 +93,19 @@ try {
         }
         if (Test-Path -LiteralPath $exe) { Registrar 'mantida a cópia de uso que já existia (ela se atualiza sozinha pelo GitHub)' }
         elseif (Test-Path -LiteralPath $exeDesenvolvimento) {
-            Copy-Item -LiteralPath $exeDesenvolvimento -Destination $exe -Force
+            $validacao = Join-Path (Split-Path -Parent $exeDesenvolvimento) 'build-validada.json'
+            try {
+                Copy-Item -LiteralPath $exeDesenvolvimento -Destination $temp
+                $esperado = if ([IO.File]::Exists($validacao)) {
+                    ([IO.File]::ReadAllText($validacao) | ConvertFrom-Json).Sha256
+                }
+                else { (Get-FileHash -LiteralPath $exeDesenvolvimento -Algorithm SHA256).Hash }
+                if ($esperado -isnot [string] -or (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $esperado) {
+                    throw 'SHA-256 da cópia local diferente da compilação validada.'
+                }
+                [IO.File]::Move($temp, $exe)
+            }
+            finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
             Registrar "cópia de uso: copiada de $exeDesenvolvimento (vai se atualizar pelo GitHub)"
         }
         else { throw 'Sem a Release do GitHub e sem o Aplicativo\ local: não há executável para instalar.' }
@@ -165,7 +179,8 @@ try {
 
     # 5. Leis do kit (abre a cópia de uso)
     $leis = Join-Path $kit '03 - LEGISLACAO'
-    if (-not $SemLeis -and (Test-Path -LiteralPath $leis)) {
+    if ($SemAbrir) { Registrar 'editor mantido fechado e acervo preservado' }
+    elseif (-not $SemLeis -and (Test-Path -LiteralPath $leis)) {
         $n = (Get-ChildItem -LiteralPath $leis -Recurse -Filter *.pdf).Count
         Start-Process -FilePath $exe -ArgumentList '--anexar-leis', "`"$leis`""
         Registrar "leis: o editor abriu anexando $n PDFs de $leis"
@@ -177,5 +192,5 @@ try {
         Registrar "concluído com $($pendencias.Count) pendência(s)"
     }
 }
-catch { Registrar ('ERRO: ' + $_.Exception.Message) }
+catch { Registrar ('ERRO: ' + $_.Exception.Message); exit 1 }
 finally { $log | Set-Content -LiteralPath $saida -Encoding utf8 }

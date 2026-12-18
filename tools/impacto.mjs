@@ -150,7 +150,7 @@ const regras = [
     [/\/(?:MainWindow\.AutotesteEdicao)/i, 'edicao', {Revisao:/JanelaGrupo|IaAjusteTexto/}],
     [/^src\/Pmvni\.(?:Kit|Instalador)\//, 'comandos', {Revisao:/ComponentesDoKit|InstaladorNativo/}],
     [/Atualiza|ComponentesDoKit|tools\/(?:publicar-github|build-release|instalar)\./i, '', {Revisao:/RegrasAtualizacao|ComponentesDoKit/}],
-    [/^(?:tools\/(?:impacto|executar-testes|autoteste|build-release|publicar-github)|src\/Pmvni.App\/Autoteste\.cs|tests\/liberacao\/)/i,
+    [/^(?:tools\/(?:impacto|executar-testes|autoteste|build-release|publicar-github|instalar\.)|src\/Pmvni.App\/Autoteste\.cs|tests\/liberacao\/)/i,
         '', {}, /^tests\/liberacao\//],
     [/^tests\/referencias\/|^tests\/corpus\/(?:modelos|processos)/, '', {Composicao:/.*/, Revisao:/SemIaPorPadrao|Importacao|Pacote/, Web:/Golden/}],
     [/^tests\/corpus\/legislacao/, 'pdfjs', {Legislacao:/.*/, Web:/Legislacao/}],
