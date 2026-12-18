@@ -156,7 +156,13 @@
               <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Style="{StaticResource PmvniCabecalhoProcessos}"/>
               <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" AutomationProperties.Name="Processos encontrados"
                         Padding="0" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
-                        ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                        ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Border MinHeight="58" HorizontalAlignment="Stretch"/>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
             </Grid>
           </ScrollViewer>
           <!-- Planilha sem processos, ou nenhum com os filtros: a frase fica na área da tabela (antes só aparecia no rodapé). -->

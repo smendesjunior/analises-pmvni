@@ -34,6 +34,26 @@ public sealed partial class MainWindow
         if (!ColunasVisiveis.Take(8).Select(c => c.Chave).SequenceEqual(Planilha.ColunasIniciais))
             throw new InvalidOperationException("Confira as oito primeiras colunas, inclusive Recebido sem dados.");
 
+        // Mesma amostra, tema e dimensões em cada medição. O teste verifica a quantidade de controles,
+        // sem impor um limite de tempo que dependa da máquina em uso.
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1366, 768));
+        Raiz.RequestedTheme = ElementTheme.Light;
+        await Task.Delay(500);
+        var tempos = new List<double>();
+        for (var rodada = 0; rodada < 3; rodada++)
+        {
+            var relogio = System.Diagnostics.Stopwatch.StartNew();
+            PreencherLista();
+            Raiz.UpdateLayout();
+            tempos.Add(relogio.Elapsed.TotalMilliseconds);
+            await Task.Delay(100);
+        }
+        int LinhasConstruidas() => celulasFixas.Count(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela)) / Math.Max(1, ColunasFixas);
+        await File.WriteAllTextAsync(Path.Combine(pasta, "medicao-lista.txt"),
+            $"Processos {p.Linhas.Count}, linhas montadas {LinhasConstruidas()}, mediana {tempos.Order().ElementAt(1):F2} ms.");
+        if (LinhasConstruidas() < 1 || p.Linhas.Count > 128 && LinhasConstruidas() >= p.Linhas.Count)
+            throw new InvalidOperationException("A lista deve montar as linhas visíveis e a reserva do ListView.");
+
         async Task Capturar(string nome)
         {
             await Task.Delay(450);
@@ -47,7 +67,8 @@ public sealed partial class MainWindow
             AppWindow.Resize(new Windows.Graphics.SizeInt32(largura, altura));
             Raiz.RequestedTheme = tema;
             await Capturar(tema == ElementTheme.Light ? "claro" : "escuro");
-            if (Ac.Lista.Items.Count != p.Linhas.Count || Ac.Lista.Items[0] is not Grid linha ||
+            if (Ac.Lista.Items.Count != p.Linhas.Count || Ac.Lista.ContainerFromIndex(0) is not ListViewItem { ContentTemplateRoot: Border { Child: Grid linha } } ||
+                !ReferenceEquals(linha.Tag, Ac.Lista.Items[0]) ||
                 Ac.TextoContagem.Text.Length == 0 || linha.ColumnDefinitions.Count != Ac.CabecalhoTabela.ColumnDefinitions.Count ||
                 linha.ColumnSpacing != Ac.CabecalhoTabela.ColumnSpacing || linha.Padding.Left != Ac.CabecalhoTabela.Padding.Left ||
                 !NosDe(linha).OfType<Border>().Any(b => b.Style == Estilo("PmvniSeloProcesso")) ||
@@ -65,8 +86,7 @@ public sealed partial class MainWindow
         if (Ac.SemResultado.Visibility != Visibility.Visible || Ac.Lista.Items.Count != 0)
             throw new InvalidOperationException("A pesquisa não limpou a listagem.");
         LimparFiltrosAcompanhamento();
-        Ac.Lista.SelectedIndex = Ac.Lista.Items.Count - 1;
-        Ac.Lista.ScrollIntoView(Ac.Lista.SelectedItem);
+        RevelarProcesso(processosNaTela[^1]);
         await Capturar("selecao");
         bool JanelaAberta() => VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Any(x => x.Child is ContentDialog);
         if (!Ac.Lista.IsItemClickEnabled || Ac.Lista.Items.Count != p.Linhas.Count || LinhaEscolhida is not { } alvo ||
@@ -77,7 +97,11 @@ public sealed partial class MainWindow
         var rolagem = NosDe(Ac.Lista).OfType<ScrollViewer>().First();
         var posicao = rolagem.VerticalOffset;
         var antes = Carimbo(copia);
-        var editar = NosDe((FrameworkElement)Ac.Lista.SelectedItem).OfType<Button>()
+        if (Ac.Lista.ContainerFromItem(alvo) is not ListViewItem selecionado ||
+            selecionado.ContentTemplateRoot is not Border { Child: Grid grade } || !ReferenceEquals(grade.Tag, alvo) ||
+            AutomationProperties.GetName(selecionado) != NomeAcessivelDaLinha(alvo))
+            throw new InvalidOperationException($"A última linha não apareceu corretamente após o filtro. Posição {posicao} de {rolagem.ScrollableHeight}.");
+        var editar = NosDe(selecionado).OfType<Button>()
             .Single(b => AutomationProperties.GetName(b) == "Editar processo " + alvo.Processo);
         ((IInvokeProvider)new ButtonAutomationPeer(editar)).Invoke();
         var dlg = await EsperarDialogoAsync();
@@ -229,7 +253,7 @@ public sealed partial class MainWindow
             AppWindow.Resize(new Windows.Graphics.SizeInt32(1920, 1080));
             Raiz.RequestedTheme = ElementTheme.Light;
             await Task.Delay(400);
-            Ac.Lista.SelectedItem = Ac.Lista.Items.OfType<FrameworkElement>().First(f => f.Tag is Pmvni.Acompanhamento.LinhaProcesso linha && linha.ProcessoNormalizado == processo);
+            Ac.Lista.SelectedItem = processosNaTela.First(linha => linha.ProcessoNormalizado == processo);
             var edicao = EditarLinhaDoAcompanhamentoAsync(LinhaEscolhida!);
             dlg = await EsperarDialogoAsync();
             if (dlg is null) return;

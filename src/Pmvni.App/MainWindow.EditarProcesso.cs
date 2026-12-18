@@ -523,11 +523,7 @@ public sealed partial class MainWindow
         {
             // A releitura pode mover a linha pela classificação ou o usuário pode ter corrigido o número.
             // Reaproveitar a tabela já filtrada, sem abrir outra edição nem limpar a busca.
-            if (Ac.Lista.Items.OfType<FrameworkElement>().FirstOrDefault(f => ReferenceEquals(f.Tag, gravada)) is { } item)
-            {
-                Ac.Lista.SelectedItem = item;
-                Ac.Lista.ScrollIntoView(item);
-            }
+            if (processosNaTela.Contains(gravada)) RevelarProcesso(gravada);
             if (novo && ajustes.AcompanhamentoDetectar) await DetectarLocalEAutorAsync(manual: false, so: gravada.ProcessoNormalizado);
         }
     }

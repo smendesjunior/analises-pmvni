@@ -607,17 +607,14 @@ public sealed partial class MainWindow
         if (planilha is null) return;
         // A pesquisa geral inclui a planilha inteira. Preserve os filtros compatíveis com o destino.
         var destino = planilha.Linhas.FirstOrDefault(l => l.ProcessoNormalizado == chave);
-        if (destino is not null && !PassaNoFiltro(destino, "")) LimparFiltrosAcompanhamento();
+        if (destino is not null && !PassaNoFiltro(destino, "", "")) LimparFiltrosAcompanhamento();
         definindoPesquisa = true;
         try { CaixaPesquisa.Text = chave; }
         finally { definindoPesquisa = false; }
         termosPesquisa[Modulo.Acompanhamento] = chave;
         Ac.CaixaBusca.Text = chave; // filtra a tabela (PreencherLista)
-        var item = Ac.Lista.Items.OfType<FrameworkElement>().FirstOrDefault(f => f.Tag is LinhaDaPlanilha l && l.ProcessoNormalizado == chave);
-        if (item is not null)
-        {
-            Ac.Lista.SelectedItem = item;
-            Ac.Lista.ScrollIntoView(item);
-        }
+        if (ultimaBuscaAplicada != chave) PreencherLista();
+        var item = processosNaTela.FirstOrDefault(l => l.ProcessoNormalizado == chave);
+        if (item is not null) RevelarProcesso(item);
     }
 }

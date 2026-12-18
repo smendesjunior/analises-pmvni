@@ -26,7 +26,8 @@ public sealed partial class MainWindow
 {
     PaginaAcompanhamento Ac => PaginaDeAcompanhamento;
     PlanilhaLida? planilha;
-    LinhaAc? LinhaEscolhida => (Ac.Lista.SelectedItem as FrameworkElement)?.Tag as LinhaAc;
+    LinhaAc? LinhaEscolhida => Ac.Lista.SelectedItem as LinhaAc;
+    readonly Dictionary<SelectorItem, Grid> linhasMontadas = [];
     LinhaAc? linhaEmEdicao;
     ChaveColuna? ordemChave = ChaveColuna.Processo;
     int ordemIndice = -1;
@@ -46,6 +47,7 @@ public sealed partial class MainWindow
     Microsoft.UI.Dispatching.DispatcherQueueTimer esperaBusca = null!;
     /// <summary>O texto vem da caixa da barra de título (digitação): a tabela espera <see cref="esperaBusca"/>.</summary>
     bool adiarBusca;
+    string? ultimaBuscaAplicada;
     /// <summary>O texto normalizado de todas as colunas de cada linha, para a busca (feito uma vez por leitura da planilha e por dia, por
     /// causa dos "dias sem atualização").</summary>
     readonly Dictionary<LinhaAc, string> textoDeBusca = new(ReferenceEqualityComparer.Instance);
@@ -125,6 +127,9 @@ public sealed partial class MainWindow
         Ac.CaixaBusca.TextChanged += (_, _) =>
         {
             esperaBusca.Stop();
+            // TextChanged também pode chegar depois de LimparFiltros já ter refeito a
+            // lista e selecionado uma linha. Não desfaça a rolagem com outra troca da fonte.
+            if (Ac.CaixaBusca.Text == ultimaBuscaAplicada) return;
             if (adiarBusca || Ac.CaixaBusca.FocusState != FocusState.Unfocused) esperaBusca.Start();
             else PreencherLista();
         };
@@ -132,7 +137,7 @@ public sealed partial class MainWindow
         Ac.Lista.SelectionChanged += (_, _) => AtualizarComandosDoAcompanhamento();
         Ac.Lista.ItemClick += async (_, e) =>
         {
-            if (e.ClickedItem is FrameworkElement { Tag: LinhaAc l }) await EditarLinhaDoAcompanhamentoAsync(l);
+            if (e.ClickedItem is LinhaAc l) await EditarLinhaDoAcompanhamentoAsync(l);
         };
         Ac.ActualThemeChanged += (_, _) => { if (planilha is not null) MostrarPlanilha(); };
         // O resumo lembra se ficou aberto ou recolhido (Ajustes); clicar é escolha do usuário e desliga o recolhimento automático.
@@ -162,11 +167,25 @@ public sealed partial class MainWindow
             m.ShowAt(alvo);
             e.Handled = true;
         };
-        // O Narrador lê a linha inteira no item da lista (o nome no conteúdo de dentro nem sempre era lido).
+        // O ListView pede só a área visível e sua reserva. Ao reciclar, retire também as referências
+        // usadas para rolar e redimensionar as colunas fixas.
         Ac.Lista.ContainerContentChanging += (_, e) =>
         {
-            if (e.Item is FrameworkElement { Tag: LinhaAc l })
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e.ItemContainer, NomeAcessivelDaLinha(l));
+            var item = e.ItemContainer;
+            if (linhasMontadas.Remove(item, out var anterior))
+                celulasFixas.RemoveAll(b => ReferenceEquals(b.Parent, anterior));
+            if (item.ContentTemplateRoot is not Border host) return;
+            host.Child = null;
+            if (e.InRecycleQueue || e.Item is not LinhaAc l || planilha is null)
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, "");
+                return;
+            }
+            var linha = LinhaDaTabela(l);
+            linhasMontadas.Add(item, linha);
+            host.Child = linha;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, NomeAcessivelDaLinha(l));
+            if (Ac.RolagemTabela.HorizontalOffset > 0.5) FixarColunas(apenas: linha);
         };
         Ac.RolagemTabela.ViewChanged += (_, _) => FixarColunas(soSeMudou: true);
         Ac.CaixaAba.SelectionChanged += async (_, _) =>
@@ -369,6 +388,12 @@ public sealed partial class MainWindow
         Ac.Rodape.Text = "";
         Ac.TextoContagem.Text = "";
         Ac.Lista.SelectedItem = null;
+        Ac.Lista.ItemsSource = null;
+        processosNaTela = [];
+        linhasMontadas.Clear();
+        celulasFixas.RemoveAll(c => !ReferenceEquals(c.Parent, Ac.CabecalhoTabela));
+        textoDeBusca.Clear();
+        textoDeBuscaDe = null;
     }
 
     // ---------- desenhar ----------
@@ -669,6 +694,19 @@ public sealed partial class MainWindow
         PreencherLista();
     }
 
+    void RevelarProcesso(LinhaAc linha)
+    {
+        // A troca de ItemsSource pode ter saído de um filtro vazio. O ListView precisa medir
+        // a nova extensão antes de rolar até uma linha que ainda não tem contêiner.
+        Ac.Lista.SelectedItem = linha;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!ReferenceEquals(LinhaEscolhida, linha) || Ac.Lista.XamlRoot is null) return;
+            Ac.Lista.UpdateLayout();
+            Ac.Lista.ScrollIntoView(linha);
+        });
+    }
+
     /// <summary>O que o Narrador lê na linha: "Processo 123/2026, Fulano de Tal, Em Análise, 12 dias sem atualização".</summary>
     string NomeAcessivelDaLinha(LinhaAc l)
     {
@@ -712,11 +750,11 @@ public sealed partial class MainWindow
     }
 
     /// <summary><paramref name="soSeMudou"/>: a rolagem chama a cada quadro (também na vertical); só refaz quando o deslocamento lateral muda.</summary>
-    void FixarColunas(bool soSeMudou = false)
+    void FixarColunas(bool soSeMudou = false, Grid? apenas = null)
     {
         var x = Ac.RolagemTabela.HorizontalOffset;
         if (soSeMudou && x == ultimoDeslocamento) return;
-        ultimoDeslocamento = x;
+        if (apenas is null) ultimoDeslocamento = x;
         var rolada = x > 0.5;
         var r = Ac.RaizPagina.Resources;
         Style? Estilo(string chave) => rolada ? (Style)r[chave] : null;
@@ -729,7 +767,9 @@ public sealed partial class MainWindow
         // As do cabeçalho vêm direto da grade do título: na lista elas se perdiam ao redesenhar as linhas e o título fixo ficava
         // parado enquanto as linhas andavam (2026-11-17).
         var cabecalho = Ac.CabecalhoTabela.Children.OfType<Border>().Where(b => b.Tag is int);
-        foreach (var b in celulasFixas.Where(c => !ReferenceEquals(c.Parent, Ac.CabecalhoTabela)).Concat(cabecalho))
+        var fixas = apenas is null ? celulasFixas.Where(c => !ReferenceEquals(c.Parent, Ac.CabecalhoTabela)).Concat(cabecalho)
+            : apenas.Children.OfType<Border>().Where(b => b.Tag is int);
+        foreach (var b in fixas)
         {
             if (b.RenderTransform is TranslateTransform t) t.X = x;
             var ultima = b.Tag is int col && col == ColunasFixas - 1;
@@ -869,7 +909,7 @@ public sealed partial class MainWindow
         if (origemMovimento is not { } origem || (celulasEmMovimento.Count == 0 && Math.Abs(x - origem.X) < 5)) return;
         if (celulasEmMovimento.Count == 0)
         {
-            foreach (var linha in Ac.Lista.Items.OfType<Grid>().Prepend(Ac.CabecalhoTabela))
+            foreach (var linha in linhasMontadas.Values.Prepend(Ac.CabecalhoTabela))
                 foreach (var celula in linha.Children.OfType<FrameworkElement>())
                 {
                     var coluna = Grid.GetColumn(celula);
@@ -946,8 +986,8 @@ public sealed partial class MainWindow
         var nova = new GridLength(largura);
         Ac.CabecalhoTabela.ColumnDefinitions[indice].Width = nova;
         Ac.Tabela.Width += largura - antes;
-        foreach (var item in Ac.Lista.Items)
-            if (item is Grid linha && indice < linha.ColumnDefinitions.Count)
+        foreach (var linha in linhasMontadas.Values)
+            if (indice < linha.ColumnDefinitions.Count)
                 linha.ColumnDefinitions[indice].Width = nova;
     }
 
@@ -1022,7 +1062,7 @@ public sealed partial class MainWindow
         PreencherLista();
     }
 
-    bool PassaNoFiltro(LinhaAc l, string busca)
+    bool PassaNoFiltro(LinhaAc l, string busca, string numero)
     {
         if (filtroStatus.Count > 0 && !filtroStatus.Contains(Planilha.Normal(l.Status))) return false;
         if (filtroPrioridade.Count > 0 && !filtroPrioridade.Contains(Planilha.Normal(l.Texto(ChaveColuna.Prioridade)))) return false;
@@ -1030,43 +1070,46 @@ public sealed partial class MainWindow
         if (filtroProfissional.Count > 0 && !filtroProfissional.Contains(Planilha.Normal(l.Texto(ChaveColuna.Profissional)))) return false;
         if (busca.Length == 0) return true;
         return TextoDeBusca(planilha!, l).Contains(busca, StringComparison.Ordinal)
-            || Planilha.Normal(l.ProcessoNormalizado).Contains(busca.Replace(" ", ""), StringComparison.Ordinal);
+            || Planilha.Normal(l.ProcessoNormalizado).Contains(numero, StringComparison.Ordinal);
     }
 
-    IComparable Chave(LinhaAc l)
+    Func<LinhaAc, IComparable> ChaveDeOrdenacao(PlanilhaLida p)
     {
-        var c = ordemChave is { } k ? planilha!.Coluna(k) : planilha!.Colunas.FirstOrDefault(x => x.Indice == ordemIndice);
-        if (c is null) return l.Linha;
-        if (c.Chave == ChaveColuna.Processo) return Planilha.OrdemProcesso(l.ProcessoNormalizado);
-        if (c.Chave == ChaveColuna.DiasSemAtualizacao) return l.Dias(DateTime.Today) ?? int.MinValue;
-        if (c.Tipo == TipoColuna.Data) return Planilha.ComoData(l.Celula(c.Indice)) ?? DateTime.MinValue;
-        if (c.Tipo == TipoColuna.Numero) return l.Celula(c.Indice).Numero ?? double.MinValue;
+        var c = ordemChave is { } k ? p.Coluna(k) : p.Colunas.FirstOrDefault(x => x.Indice == ordemIndice);
+        if (c is null) return l => l.Linha;
+        if (c.Chave == ChaveColuna.Processo) return l => Planilha.OrdemProcesso(l.ProcessoNormalizado);
+        if (c.Chave == ChaveColuna.DiasSemAtualizacao)
+        {
+            var hoje = DateTime.Today;
+            return l => l.Dias(hoje) ?? int.MinValue;
+        }
+        if (c.Tipo == TipoColuna.Data) return l => Planilha.ComoData(l.Celula(c.Indice)) ?? DateTime.MinValue;
+        if (c.Tipo == TipoColuna.Numero) return l => l.Celula(c.Indice).Numero ?? double.MinValue;
         if (c.Tipo == TipoColuna.Lista && c.Opcoes.Count > 0)
         {
-            var i = c.Opcoes.Select(Planilha.Normal).ToList().IndexOf(Planilha.Normal(l.Celula(c.Indice).Texto));
-            return i < 0 ? int.MaxValue : i;
+            var indices = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < c.Opcoes.Count; i++) indices.TryAdd(Planilha.Normal(c.Opcoes[i]), i);
+            return l => indices.GetValueOrDefault(Planilha.Normal(l.Celula(c.Indice).Texto), int.MaxValue);
         }
-        return Planilha.Normal(planilha.TextoDe(l, c));
+        return l => Planilha.Normal(p.TextoDe(l, c));
     }
 
     void PreencherLista()
     {
         if (planilha is not { } p) return;
         // A busca normalizada uma vez por lista (antes, uma vez por linha).
-        var busca = Planilha.Normal(Ac.CaixaBusca.Text);
-        var filtrados = p.Linhas.Where(l => PassaNoFiltro(l, busca));
-        processosNaTela = (ordemDecrescente ? filtrados.OrderByDescending(Chave) : filtrados.OrderBy(Chave)).ThenBy(l => l.Linha).ToList();
+        esperaBusca.Stop();
+        ultimaBuscaAplicada = Ac.CaixaBusca.Text;
+        var busca = Planilha.Normal(ultimaBuscaAplicada);
+        var numero = busca.Replace(" ", "");
+        var filtrados = p.Linhas.Where(l => PassaNoFiltro(l, busca, numero));
+        var chave = ChaveDeOrdenacao(p);
+        processosNaTela = (ordemDecrescente ? filtrados.OrderByDescending(chave) : filtrados.OrderBy(chave)).ThenBy(l => l.Linha).ToList();
         var escolhido = p.Reencontrar(LinhaEscolhida);
         celulasFixas.RemoveAll(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela));
-        Ac.Lista.Items.Clear();
-        FrameworkElement? reescolher = null;
-        foreach (var l in processosNaTela)
-        {
-            var linha = LinhaDaTabela(l);
-            Ac.Lista.Items.Add(linha);
-            if (ReferenceEquals(l, escolhido)) reescolher = linha;
-        }
-        Ac.Lista.SelectedItem = reescolher;
+        linhasMontadas.Clear();
+        Ac.Lista.ItemsSource = processosNaTela;
+        Ac.Lista.SelectedItem = escolhido is not null && processosNaTela.Contains(escolhido) ? escolhido : null;
         var filtros = filtroStatus.Count + filtroPrioridade.Count + filtroAprovacao.Count + filtroProfissional.Count;
         Ac.StatusRapido.Content = filtroStatus.Count switch
         {
@@ -1122,7 +1165,7 @@ public sealed partial class MainWindow
         return selo;
     }
 
-    FrameworkElement LinhaDaTabela(LinhaAc l)
+    Grid LinhaDaTabela(LinhaAc l)
     {
         var p = planilha!;
         var g = new Grid { Style = Estilo("PmvniLinhaProcesso"), MinHeight = 58, Tag = l };
@@ -1148,7 +1191,7 @@ public sealed partial class MainWindow
                     abrir.Click += async (_, _) =>
                     {
                         if (!ReferenceEquals(p, planilha) || !PodeEditarPlanilha(p)) return;
-                        Ac.Lista.SelectedItem = g;
+                        Ac.Lista.SelectedItem = l;
                         await EditarLinhaDoAcompanhamentoAsync(l);
                     };
                     el = abrir;
@@ -1191,14 +1234,15 @@ public sealed partial class MainWindow
             Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = new Thickness(0), Width = 32, Height = 32 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Mais ações do processo " + l.Processo);
         Dicas.Aplicar(mais, "Mais ações", "Abre o menu do processo: pasta, edição, status e exclusão.");
-        mais.Click += (_, _) => { var m = new MenuFlyout(); MontarMenuDoProcesso(m, l); m.ShowAt(mais); };
+        mais.Click += (origem, _) => { var m = new MenuFlyout(); MontarMenuDoProcesso(m, l); m.ShowAt((Button)origem); };
         Grid.SetColumn(mais, i);
         g.Children.Add(mais);
-        g.ContextRequested += (_, e) =>
+        g.ContextRequested += (origem, e) =>
         {
+            var linha = (Grid)origem;
             var m = new MenuFlyout();
             MontarMenuDoProcesso(m, l);
-            if (e.TryGetPosition(g, out var ponto)) m.ShowAt(g, new FlyoutShowOptions { Position = ponto }); else m.ShowAt(g);
+            if (e.TryGetPosition(linha, out var ponto)) m.ShowAt(linha, new FlyoutShowOptions { Position = ponto }); else m.ShowAt(linha);
             e.Handled = true;
         };
         return g;
