@@ -14,7 +14,7 @@ const fonte=trecho(cena,'function caixaAnel(','async function iniciar(');
 const {redeDaCena,adaptarEdificacoes,cotaMedia,perfilPmu,secoesDaVia}=new Function(fonte+
  'return {redeDaCena,adaptarEdificacoes,cotaMedia,perfilPmu,secoesDaVia};')();
 const montarHost=new Function('origem','porId','window','escolherLote',
- trecho(visor,'function pontosDaCena(','function disporControles3d(')+'return window.visorTerreno;');
+ trecho(visor,'function pontosDaCena(','for (const [id, botaoId] of Object.entries(botoesTerritoriais))')+'return window.visorTerreno;');
 const quadro=(x,z,l=10)=>[[x,z],[x+l,z],[x+l,z+l],[x,z+l],[x,z]];
 test('a ponte conserva trechos separados, sentido norte, ilhas e blocos de um mesmo registro',()=>{
  const anel=(x,z,l)=>quadro(x,z,l).flat();
@@ -22,6 +22,7 @@ test('a ponte conserva trechos separados, sentido norte, ilhas e blocos de um me
   logradouros:{f:[{r:'BR-262',t:1,g:[[0,0,100,10],[200,10,300,20]]}]},
   edificacoes:{f:[{g:[anel(0,0,100),anel(10,10,20),anel(300,300,20)],aneisPorBloco:[2,1],loteConfirmado:0}]}
  },{});
+ assert.equal(typeof host.disporControles3d,'function');
  const vias=host.vias(250,1010),blocos=host.edificacoes(250,1010);
  assert.deepEqual(vias.map(v=>v[2]),[[[0,10],[10,9]],[[20,9],[30,8]]]);
  assert.deepEqual(blocos.map(b=>[b.indice,b.aneis.length,b.lote]),[[0,2,0],[0,1,0]]);
