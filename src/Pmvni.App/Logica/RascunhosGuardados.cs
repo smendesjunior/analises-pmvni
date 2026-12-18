@@ -139,13 +139,17 @@ public static class RascunhosGuardados
         {
             if (!File.Exists(arquivo) || new FileInfo(arquivo).LinkTarget is not null) return null;
             var bytes = File.ReadAllBytes(arquivo);
-            if (JsonNode.Parse(bytes) is not JsonObject o || o["versao"]?.GetValue<int>() != Versao
+            // O leitor anterior aceitava a marca UTF-8. O comprovante continua cobrindo todos os bytes.
+            var json = bytes.AsSpan();
+            if (json.StartsWith(Encoding.UTF8.Preamble)) json = json[Encoding.UTF8.Preamble.Length..];
+            if (JsonNode.Parse(json) is not JsonObject o || o["versao"]?.GetValue<int>() != Versao
                 || o["processo"]?.GetValue<string>() is not { } pasta || !Path.IsPathFullyQualified(pasta)
                 || !Enum.TryParse<TipoDespacho>(o["tipo"]?.GetValue<string>(), out var tipo) || !RegistroModelos.TiposEmitidos.Contains(tipo)
                 || !string.Equals(Caminho(raiz, pasta, tipo), arquivo, StringComparison.OrdinalIgnoreCase)
                 || o["estado"] is not JsonObject estado) return null;
             var quando = DateTimeOffset.TryParse(o["gravado_em"]?.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : File.GetLastWriteTimeUtc(arquivo);
             var relatorio = o["relatorio"]?.GetValue<string>();
+            if (string.IsNullOrEmpty(relatorio)) relatorio = null;
             if (relatorio is not null && (!Path.IsPathFullyQualified(relatorio) || FluxoNovoDespacho.TipoDoArquivoBase(relatorio) != ArquivoBase.Pacote)) return null;
             var ficha = new FichaRascunho(pasta, tipo, quando, relatorio,
                 estado["protocolo"]?.GetValue<string>() ?? "", estado["requerente"]?.GetValue<string>() ?? "",

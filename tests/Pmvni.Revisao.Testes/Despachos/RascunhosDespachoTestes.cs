@@ -60,6 +60,23 @@ public sealed class RascunhosDespachoTestes : IDisposable
     }
 
     [Fact]
+    public void arquivo_com_marca_utf8_e_relatorio_vazio_volta_sem_base()
+    {
+        var r = Novo();
+        r.AdicionarExigencia("Área da edificação.");
+        Assert.True(RascunhosGuardados.Gravar(raiz, Pasta, Tipo, r, null, Hoje));
+        var arquivo = RascunhosGuardados.Caminho(raiz, Pasta, Tipo);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(arquivo))!;
+        json["relatorio"] = "";
+        File.WriteAllText(arquivo, json.ToJsonString(), new System.Text.UTF8Encoding(true));
+        var salvo = RascunhosGuardados.Ler(raiz, Pasta, Tipo);
+        Assert.NotNull(salvo);
+        Assert.Null(salvo.Relatorio);
+        Assert.True(salvo.Estado.Igual(r.Salvar()));
+        Assert.True(RascunhosGuardados.Descartar(raiz, salvo.Ficha));
+    }
+
+    [Fact]
     public void arquivo_trocado_ou_danificado_nao_se_passa_por_outro_nem_impede_a_listagem()
     {
         Assert.True(RascunhosGuardados.Gravar(raiz, Pasta, Tipo, Novo(), null, Hoje));

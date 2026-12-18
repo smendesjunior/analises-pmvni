@@ -21,14 +21,16 @@
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="0,10"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
             <StackPanel Spacing="2" ToolTipService.ToolTip="{x:Bind Detalhe}">
-              <TextBlock Text="{x:Bind Titulo}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}"/>
               <TextBlock Text="{x:Bind Nome}" TextTrimming="CharacterEllipsis"/>
               <TextBlock Text="{x:Bind Data}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
                          MaxLines="2" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
-            <Button Grid.Column="1" MinWidth="88" Content="{x:Bind Acao}" Click="Retomar" Tag="{x:Bind}" VerticalAlignment="Center"
+            <Button Grid.Column="1" MinWidth="112" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}"
+                    Content="{x:Bind Acao}" Click="Retomar" Tag="{x:Bind}" VerticalAlignment="Center"
                     AutomationProperties.Name="{x:Bind NomeRetomar}" local:Dicas.Descricao="Volta à edição deste despacho."/>
-            <Button Grid.Column="2" Content="Descartar" Click="Descartar" Tag="{x:Bind}" VerticalAlignment="Center"
+            <Button Grid.Column="2" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}"
+                    Content="Descartar" Click="Descartar" Tag="{x:Bind}" VerticalAlignment="Center"
                     AutomationProperties.Name="{x:Bind NomeDescartar}" local:Dicas.Descricao="Pede confirmação para apagar apenas este rascunho."/>
           </Grid>
         </DataTemplate>
