@@ -11,6 +11,89 @@ namespace Pmvni.Revisao.Testes;
 public class AjustesTestes
 {
     [Fact]
+    public async Task navegacao_rapida_grava_so_o_estado_mais_recente_e_respeita_gravacao_imediata()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-navegacao");
+        var a = Ajustes.Carregar(pasta);
+        a.Modulo = Modulo.Ajustes;
+        var primeira = a.SalvarNavegacaoAsync(pasta);
+        Assert.True(a.NavegacaoPendente);
+        a.Modulo = Modulo.Processos;
+        var segunda = a.SalvarNavegacaoAsync(pasta);
+        Assert.False(await primeira);
+        Assert.True(await segunda);
+        Assert.False(a.NavegacaoPendente);
+        Assert.Equal(Modulo.Processos, Ajustes.Carregar(pasta).Modulo);
+        a.Modulo = Modulo.Imoveis;
+        var antiga = a.SalvarNavegacaoAsync(pasta);
+        a.Tema = "claro";
+        a.Modulo = Modulo.Relatorios;
+        a.Salvar(pasta);
+        Assert.False(await antiga);
+        var final = Ajustes.Carregar(pasta);
+        Assert.Equal(Modulo.Relatorios, final.Modulo);
+        Assert.Equal("claro", final.Tema);
+        Assert.False(a.NavegacaoPendente);
+    }
+
+    [Fact]
+    public async Task ajuste_pendente_usa_uma_copia_e_nao_devolve_uma_opcao_antes_da_restauracao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-copia");
+        var a = Ajustes.Carregar(pasta);
+        a.Tema = "escuro";
+        a.Modulo = Modulo.Ajustes;
+        var tarefa = a.SalvarNavegacaoAsync(pasta);
+        a.Tema = "claro";
+        Assert.True(await tarefa);
+        Assert.Equal("escuro", Ajustes.Carregar(pasta).Tema);
+        var cancelada = a.SalvarNavegacaoAsync(pasta);
+        a.Salvar(pasta, restaurar: true);
+        Assert.False(await cancelada);
+        Assert.Equal("sistema", Ajustes.Carregar(pasta).Tema);
+        Assert.Equal("sistema", a.Tema);
+    }
+
+    [Fact]
+    public void trocar_de_modulo_em_outra_janela_preserva_as_preferencias_alteradas_na_primeira()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-janelas");
+        new Ajustes { Tema = "claro" }.Salvar(pasta);
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.Tema = "escuro";
+        a.PastaQgis = @"D:\mapas-ficticios";
+        a.Salvar(pasta);
+        b.Modulo = Modulo.Ajustes;
+        b.Salvar(pasta);
+        b.LargurasPaineis["lista"] = 325;
+        b.Salvar(pasta);
+        a.MarcasRevisao = !a.MarcasRevisao;
+        a.Salvar(pasta);
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.Equal("escuro", reaberto.Tema);
+        Assert.Equal(a.PastaQgis, reaberto.PastaQgis);
+        Assert.Equal(Modulo.Ajustes, reaberto.Modulo);
+        Assert.Equal(a.MarcasRevisao, reaberto.MarcasRevisao);
+        Assert.Equal(325, reaberto.LargurasPaineis["lista"]);
+    }
+
+    [Fact]
+    public async Task gravacoes_simultaneas_preservam_alteracoes_em_opcoes_diferentes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-simultaneos");
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.Tema = "escuro";
+        b.Modulo = Modulo.Ajustes;
+        await Task.WhenAll(Task.Run(() => a.Salvar(pasta)), Task.Run(() => b.Salvar(pasta)));
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.Equal("escuro", reaberto.Tema);
+        Assert.Equal(Modulo.Ajustes, reaberto.Modulo);
+        Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
+    }
+
+    [Fact]
     public void trilho_inicia_recolhido_e_lembra_a_escolha_ate_restaurar()
     {
         using var pasta = Ambiente.PastaDeTeste("trilho-expandido");

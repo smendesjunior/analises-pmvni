@@ -427,7 +427,7 @@ public sealed class Ajustes
     public static Ajustes Carregar(string raizDados)
     {
         var arquivo = Path.Combine(raizDados, NomeArquivo);
-        if (!File.Exists(arquivo)) return new Ajustes();
+        if (!File.Exists(arquivo)) return ComOrigem(new Ajustes(), arquivo);
         Ajustes? resultado = null;
         try { RepetirSeOcupado(() => resultado = LerAjustes(LerObjeto(arquivo))); }
         // Um escape Unicode incompleto só é detectado quando o texto é lido.
@@ -435,7 +435,14 @@ public sealed class Ajustes
         {
             File.Move(arquivo, ArquivoGerado.Caminho(NomesArquivo.Livre(raizDados, "ajustes.corrompido.json")));
         }
-        return resultado ?? new Ajustes();
+        return ComOrigem(resultado ?? new Ajustes(), arquivo);
+    }
+
+    static Ajustes ComOrigem(Ajustes ajustes, string arquivo)
+    {
+        ajustes.perfil = Path.GetFullPath(arquivo);
+        ajustes.locais = ajustes.DadosParaGravacao();
+        return ajustes;
     }
 
     static Ajustes LerAjustes(JsonObject j)
@@ -633,44 +640,109 @@ public sealed class Ajustes
     // Após falha de leitura, os padrões provisórios não podem substituir o perfil do usuário.
     internal bool SomenteLeitura { get; init; }
 
+    string? perfil;
+    JsonObject? locais;
+    long pedido, pendente;
+    internal bool NavegacaoPendente => Interlocked.Read(ref pendente) != 0;
+
+    /// <summary>Captura na janela e grava fora dela. Uma nova navegação ou uma gravação explícita
+    /// substitui o pedido pendente, inclusive durante a restauração e o fechamento.</summary>
+    internal async Task<bool> SalvarNavegacaoAsync(string raizDados)
+    {
+        if (SomenteLeitura) return false;
+        var copia = DadosParaGravacao();
+        var id = Interlocked.Increment(ref pedido);
+        Interlocked.Exchange(ref pendente, id);
+        await Task.Delay(180).ConfigureAwait(false);
+        if (id != Interlocked.Read(ref pedido)) return false;
+        if (!Gravar(raizDados, copia, id, restaurar: false)) return false;
+        return Interlocked.CompareExchange(ref pendente, 0, id) == id;
+    }
+
     /// <summary>Grava num temporário ao lado e troca. Só efetiva a restauração em memória depois de salvar.</summary>
     public void Salvar(string raizDados, bool restaurar = false)
     {
         if (SomenteLeitura) throw new IOException("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
-        Directory.CreateDirectory(raizDados);
-        var j = DadosParaGravacao();
-        if (restaurar)
+        var id = Interlocked.Increment(ref pedido);
+        Interlocked.Exchange(ref pendente, 0);
+        if (Gravar(raizDados, DadosParaGravacao(), id, restaurar) && restaurar) RestaurarPadrao();
+    }
+
+    bool Gravar(string raizDados, JsonObject copia, long id, bool restaurar)
+    {
+        var arquivo = Path.GetFullPath(Path.Combine(raizDados, NomeArquivo));
+        var chave = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(arquivo.ToUpperInvariant()));
+        // A leitura, a combinação e a troca pertencem à mesma operação, inclusive entre dois Editores.
+        using var mutex = new Mutex(false, "PMVNI-Ajustes-" + Convert.ToHexStringLower(chave));
+        try
         {
-            var copia = LerAjustes(j);
-            copia.RestaurarPadrao();
-            j = copia.DadosParaGravacao();
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(2))) throw new IOException("Outra janela está salvando os ajustes. Tente novamente.");
         }
-        var arquivo = Path.Combine(raizDados, NomeArquivo);
+        catch (AbandonedMutexException) { /* esta janela assumiu a trava */ }
+        try
+        {
+            if (id != Interlocked.Read(ref pedido)) return false;
+            GravarPerfil(raizDados, arquivo, copia, restaurar);
+            return true;
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
+
+    void GravarPerfil(string raizDados, string arquivo, JsonObject copia, bool restaurar)
+    {
+        Directory.CreateDirectory(raizDados);
         var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
-        j["versao_gravada"] = versao;
+        JsonObject? antigo = null, existente = null;
         // Uma leitura bloqueada não pode apagar opções de outra versão nem impedir a cópia do perfil anterior.
         RepetirSeOcupado(() =>
         {
             if (!File.Exists(arquivo)) return;
             try
             {
-                var antigo = LerObjeto(arquivo);
-                if (Texto(antigo, "versao_gravada") != versao)
+                var lido = LerObjeto(arquivo);
+                var opcoes = LerAjustes(lido).DadosParaGravacao();
+                if (Texto(lido, "versao_gravada") != versao)
                     File.Copy(arquivo, ArquivoGerado.Caminho(Path.Combine(raizDados, "ajustes.anterior.json")), overwrite: true);
-                foreach (var (chave, valor) in antigo)
-                    if (!j.ContainsKey(chave) && !Aposentadas.Contains(chave)) j[chave] = valor?.DeepClone();
+                antigo = lido;
+                existente = opcoes;
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException)
             {
                 File.Copy(arquivo, NomesArquivo.Livre(raizDados, "ajustes.corrompido.json"));
             }
         });
+        var j = copia.DeepClone().AsObject();
+        // Compare com o último estado DESTA janela. Opções que ela não alterou continuam
+        // com o valor atual do disco, validado pelo mesmo leitor usado na abertura.
+        if (existente is not null && locais is not null && string.Equals(perfil, arquivo, StringComparison.OrdinalIgnoreCase))
+            foreach (var (chave, valor) in copia)
+                if (JsonNode.DeepEquals(valor, locais[chave]) && !JsonNode.DeepEquals(valor, existente[chave]))
+                    j[chave] = existente[chave]?.DeepClone();
+        if (restaurar)
+        {
+            var combinado = LerAjustes(j);
+            combinado.RestaurarPadrao();
+            j = combinado.DadosParaGravacao();
+            var local = LerAjustes(copia);
+            local.RestaurarPadrao();
+            copia = local.DadosParaGravacao();
+        }
+        j["versao_gravada"] = versao;
+        if (antigo is not null)
+            foreach (var (chave, valor) in antigo)
+                if (!j.ContainsKey(chave) && !Aposentadas.Contains(chave)) j[chave] = valor?.DeepClone();
+        if (!JsonNode.DeepEquals(antigo, j)) GravarArquivo(arquivo, j);
+        perfil = arquivo;
+        locais = copia;
+    }
+
+    static void GravarArquivo(string arquivo, JsonObject j)
+    {
         var tmp = ArquivoGerado.Caminho($"{arquivo}.{Guid.NewGuid():N}.tmp");
         try
         {
             File.WriteAllText(tmp, j.ToJsonString(OpcoesGravacao));
             RepetirSeOcupado(() => File.Move(tmp, ArquivoGerado.Caminho(arquivo), overwrite: true));
-            if (restaurar) RestaurarPadrao();
         }
         catch
         {

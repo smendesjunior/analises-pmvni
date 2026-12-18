@@ -254,6 +254,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Closed += (_, _) =>
         {
             GuardarJanelaNosAjustes();
+            if (ajustes.NavegacaoPendente) SalvarAjustes();
             fechada = true;
             PararSelos();
             LiberarCorreio();
@@ -975,6 +976,21 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
     }
 
+    async Task GuardarNavegacaoAsync()
+    {
+        try
+        {
+            if (await ajustes.SalvarNavegacaoAsync(PastaDados.Itinerante) && !fechada)
+                PaginaDeAjustes.InformarGravacao(null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RegistroErros.Gravar("ajustes.navegacao", e);
+            if (!fechada && ajustes.NavegacaoPendente)
+                PaginaDeAjustes.InformarGravacao("Ajustes não salvos. Verifique o acesso à pasta de dados e tente de novo.");
+        }
+    }
+
     bool SalvarAjustes(bool restaurar = false)
     {
         if (ajustes.SomenteLeitura) return false;
@@ -1105,7 +1121,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (m == Modulo.Acompanhamento) Soltar(EntrarNoAcompanhamentoAsync);
         if (m == Modulo.Alvaras) Soltar(EntrarEmAlvarasAsync);
         RegistrarPaginaVisitada();
-        if (ajustes.Modulo != m) { ajustes.Modulo = m; SalvarAjustes(); }
+        if (ajustes.Modulo != m) { ajustes.Modulo = m; Soltar(GuardarNavegacaoAsync); }
     }
 
     void RegistrarManipuladores()
