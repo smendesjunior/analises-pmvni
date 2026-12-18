@@ -586,6 +586,13 @@ public sealed partial class MainWindow
                 AdicionarTextoFicha($"O Anexo VI não fixa índices para {zona.Sigla}. {zona.Observacoes.FirstOrDefault()}");
             foreach (var (campo, linha) in zona.IndicesDaFicha()) AdicionarLinhaFicha(linha, campo);
             AdicionarGrupoFicha("Usos do solo · Anexo V");
+            var consulta = new HyperlinkButton
+            {
+                Content = "Consultar grupos e atividades", Padding = new Thickness(0, 4, 0, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            consulta.Click += async (_, _) => await TentarAsync(() => ConsultarUsosAsync(zona));
+            I.LinhasFichaVisor.Children.Add(consulta);
             foreach (var linha in zona.Usos) AdicionarLinhaFicha(linha);
             AdicionarGrupoFicha($"Condições e observações · {zona.Sigla}");
             foreach (var nota in zona.Observacoes.Skip(zona.SemQuadroNoAnexoVI ? 1 : 0)) AdicionarTextoFicha(nota);
@@ -600,6 +607,23 @@ public sealed partial class MainWindow
             {
                 Content = "Abrir a lei no site da Câmara", NavigateUri = lei, Padding = new Thickness(0, 4, 0, 4), Margin = new Thickness(0, 6, 0, 0),
             });
+    }
+
+    Task ConsultarUsosAsync(ZonaPdm zona)
+    {
+        var consulta = new ConsultaUsosPdm
+        {
+            Width = Math.Clamp(Raiz.ActualWidth - 112, 280, 940),
+            Height = Math.Clamp(Raiz.ActualHeight - 238, 230, 552),
+        };
+        consulta.Carregar(zona);
+        var dialogo = new ContentDialog
+        {
+            Title = $"Usos do solo · {zona.Sigla}", Content = consulta, CloseButtonText = "Fechar"
+        };
+        dialogo.Resources["ContentDialogMaxWidth"] = 1000d;
+        dialogo.Resources["ContentDialogMaxHeight"] = 860d;
+        return filaDialogos.MostrarAsync(dialogo, Glifos.Mapa);
     }
 
     /// <summary>Um parágrafo na ficha (notas e regras do PDM): texto corrido, selecionável, na largura do painel.</summary>

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.0.5
+
+- **Usos do solo no mapa.** Na ficha de uma zona, clique em **Consultar grupos e atividades** para comparar descrições, exemplos e permissões por categoria. Na aba **Atividades por CNAE**, pesquise por nome ou código e filtre por grupo. A consulta usa os quadros do PDM e identifica as atividades sujeitas a legislação específica.
+
 ## 8.0.4
 
 - **Painéis flutuantes.** A barra de rolagem ganhou espaço próprio nas fichas de zona e de lote, nas camadas do mapa, no assistente de PDF e nos painéis de texto. Agora você pode conferir os valores e os usos permitidos sem que a barra cubra o fim da linha.

@@ -96,6 +96,10 @@ public sealed partial class MainWindow
                 I.PainelFichaVisor.Width = largura;
                 Raiz.UpdateLayout();
                 var visor = I.RolagemFichaVisor;
+                var consulta = NosDe(I.LinhasFichaVisor).OfType<HyperlinkButton>()
+                    .Single(b => b.Content as string == "Consultar grupos e atividades");
+                if (consulta.ActualWidth <= 0 || NosDe(consulta).OfType<TextBlock>().Any(t => t.IsTextTrimmed))
+                    throw new InvalidOperationException("Atalho de uso do solo cortado na ficha da zona.");
                 var testada = NosDe(I.LinhasFichaVisor).OfType<TextBlock>().First(t => t.Text == "Testada mínima");
                 var y = testada.TransformToVisual(I.ConteudoFichaVisor).TransformPoint(default).Y;
                 visor.ChangeView(null, Math.Max(0, y - 80), null, true);

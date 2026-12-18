@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Acompanhamento;
@@ -79,7 +81,37 @@ public sealed partial class MainWindow
                         if (atual.IsPrimaryButtonEnabled) throw new InvalidOperationException("Seleção não foi limpa em " + nome);
                         await Task.Delay(180);
                     }
-                    await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, nome + ".png"));
+                    if (atual.Content is ConsultaUsosPdm consulta)
+                    {
+                        // Dê tempo à animação de entrada do SelectorBar na primeira abertura.
+                        await Task.Delay(520);
+                        await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, nome + ".png"));
+                        var abas = (SelectorBar)consulta.FindName("Abas");
+                        var filtro = (ComboBox)consulta.FindName("Filtro");
+                        var busca = (TextBox)consulta.FindName("Busca");
+                        var resultados = (ListView)consulta.FindName("Resultados");
+                        abas.SelectedItem = abas.Items[1];
+                        await Task.Delay(160);
+                        if (resultados.Items.Count != 729) throw new InvalidOperationException("Anexo III incompleto.");
+                        abas.SelectedItem = abas.Items[0];
+                        await Task.Delay(160);
+                        var cs1 = NosDe(consulta).OfType<HyperlinkButton>().Single(b =>
+                            Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b).Contains("CS1"));
+                        ((IInvokeProvider)new HyperlinkButtonAutomationPeer(cs1)).Invoke();
+                        await Task.Delay(200);
+                        if (abas.SelectedItem != abas.Items[1] || resultados.Items.Count != 231)
+                            throw new InvalidOperationException("O atalho de CS1 não filtrou as atividades.");
+                        busca.Text = "mercados 47";
+                        await Task.Delay(160);
+                        if (resultados.Items.Count != 1 || resultados.Items[0] is not LinhaAtividadePdm { Item.Grupo: "CS1" })
+                            throw new InvalidOperationException("Falha ao combinar busca e grupo no Anexo III.");
+                        filtro.SelectedIndex = 0;
+                        await Task.Delay(200);
+                        if (resultados.Items.Count != 3 || resultados.ActualHeight <= 0)
+                            throw new InvalidOperationException("Faltou um tipo de mercado no Anexo III.");
+                        await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, "99-cnae.png"));
+                    }
+                    else await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(dir, nome + ".png"));
                     var botoes = NosDe(atual).OfType<Button>().Where(b => b.IsLoaded && b.ActualWidth > 0 &&
                         b.Name is "PrimaryButton" or "SecondaryButton" or "CloseButton").ToList();
                     if (botoes.Any(b => NosDe(b).OfType<TextBlock>().Any(t => t.IsTextTrimmed)))
@@ -218,6 +250,7 @@ public sealed partial class MainWindow
                 PaginaNovoRelatorio.DialogoDoMonitor("01 · Área do lote", "Em análise · Preliminar"), Glifos.Grafico));
             await Foto("96-etapa", () => filaDialogos.MostrarAsync(
                 PaginaNovoRelatorio.DialogoDoMonitor("Auditoria · Codex", "Sem medição."), Glifos.Grafico));
+            await Foto("98-grupos-uso", () => ConsultarUsosAsync(Imoveis.ZonasPdm.Consultar("ZCC1")!));
             await CapturarPaineisAsync(dir);
         }
         await File.WriteAllTextAsync(Path.Combine(pasta, "galeria.ok"), "Diálogos, temas e comandos verificados.");

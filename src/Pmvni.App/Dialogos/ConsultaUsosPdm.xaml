@@ -1,0 +1,56 @@
+<UserControl x:Class="Pmvni.App.ConsultaUsosPdm"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+    <SelectorBar x:Name="Abas" Padding="0" AutomationProperties.Name="Consulta de usos do solo">
+      <SelectorBarItem Text="Grupos de uso"/>
+      <SelectorBarItem x:Name="AbaCnae" Text="Atividades por CNAE"/>
+    </SelectorBar>
+    <Grid x:Name="Resumo" Grid.Row="1" RowDefinitions="Auto,*">
+      <Grid x:Name="Cabecalho" Style="{StaticResource PmvniLinhaProcesso}" Margin="0,0,16,0" Padding="10,6">
+        <TextBlock Text="Grupo" Style="{StaticResource PmvniPainelRotulo}"/>
+        <TextBlock Grid.Column="1" Text="Descrição" Style="{StaticResource PmvniPainelRotulo}"/>
+        <TextBlock Grid.Column="2" Text="Exemplos" Style="{StaticResource PmvniPainelRotulo}"/>
+        <TextBlock Grid.Column="3" Text="Na zona" Style="{StaticResource PmvniPainelRotulo}"/>
+      </Grid>
+      <ScrollViewer Grid.Row="1" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0"
+                    AutomationProperties.Name="Grupos por categoria e situação na zona">
+        <StackPanel x:Name="Grupos"/>
+      </ScrollViewer>
+    </Grid>
+    <Grid x:Name="Detalhes" Grid.Row="1" Visibility="Collapsed" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+      <Grid ColumnDefinitions="1.6*,*" ColumnSpacing="10">
+        <TextBox x:Name="Busca" PlaceholderText="Pesquisar por atividade ou código CNAE" MaxLength="128"
+                 AutomationProperties.Name="Pesquisar por atividade ou código CNAE"/>
+        <ComboBox Grid.Column="1" x:Name="Filtro" HorizontalAlignment="Stretch" AutomationProperties.Name="Filtrar por grupo"/>
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="1.3*,6*,1*,1.5*" Style="{StaticResource PmvniCabecalhoProcessos}"
+            Margin="0,0,16,0" Padding="10,6" CornerRadius="6">
+        <TextBlock Text="CNAE" Style="{StaticResource PmvniPainelRotulo}"/>
+        <TextBlock Grid.Column="1" Text="Atividade" Style="{StaticResource PmvniPainelRotulo}"/>
+        <TextBlock Grid.Column="2" Text="Grupo" Style="{StaticResource PmvniPainelRotulo}"/>
+        <TextBlock Grid.Column="3" Text="Grupo na zona" Style="{StaticResource PmvniPainelRotulo}"/>
+      </Grid>
+      <ListView Grid.Row="2" x:Name="Resultados" SelectionMode="None" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
+                Padding="0,0,16,0" AutomationProperties.Name="Atividades do Anexo III">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="local:LinhaAtividadePdm">
+            <Grid ColumnDefinitions="1.3*,6*,1*,1.5*" Style="{StaticResource PmvniLinhaProcesso}" Padding="10,8">
+              <TextBlock Text="{x:Bind Item.Cnae}" Style="{StaticResource PmvniPainelValorForte}"/>
+              <TextBlock Grid.Column="1" Text="{x:Bind Descricao}" Style="{StaticResource PmvniPainelValor}"/>
+              <TextBlock Grid.Column="2" Text="{x:Bind Item.GrupoExibido}" Style="{StaticResource PmvniPainelValorForte}"/>
+              <TextBlock Grid.Column="3" Text="{x:Bind Situacao}" Style="{x:Bind Estilo}"/>
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+      <TextBlock x:Name="Vazio" Grid.Row="2" Visibility="Collapsed" TextWrapping="Wrap" VerticalAlignment="Center"
+                 HorizontalAlignment="Center" Text="Nenhuma atividade encontrada. Tente outro termo ou grupo."/>
+      <TextBlock x:Name="Contagem" Grid.Row="3" TextWrapping="Wrap" Style="{StaticResource PmvniPainelRotulo}"
+                 AutomationProperties.LiveSetting="Polite"/>
+    </Grid>
+    <TextBlock Grid.Row="2" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"
+               Text="PDM · Arts. 39 a 44 e Anexos III e V. Confira também a macrozona (Anexo IV) e as condições da zona."/>
+  </Grid>
+</UserControl>

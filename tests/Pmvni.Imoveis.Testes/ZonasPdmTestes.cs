@@ -31,6 +31,14 @@ public class ZonasPdmTestes
         Assert.NotEmpty(zona.Nome);
         Assert.NotEmpty(zona.Referencia);
         Assert.Equal(10, zona.Usos.Count);
+        var invertida = zona with { Usos = zona.Usos.Reverse().ToArray() };
+        Assert.Equal(10, UsosPdm.Grupos.Select(g => g.Sigla).Distinct().Count());
+        foreach (var grupo in UsosPdm.Grupos)
+        {
+            var linha = Assert.Single(zona.Usos, l => l.Rotulo.Split(' ')[0] == grupo.Sigla);
+            Assert.Equal(linha, UsosPdm.Situacao(invertida, grupo.Sigla));
+        }
+        Assert.Null(UsosPdm.Situacao(zona, "*"));
         Assert.NotEmpty(zona.Observacoes);
         var ficha = zona.IndicesDaFicha().ToList();
         Assert.Equal(10, ficha.Count);
@@ -47,6 +55,43 @@ public class ZonasPdmTestes
             foreach (var (campo, linha) in ficha)
                 Assert.Equal(zona.Indices.Single(i => i.Rotulo == campo).Valor, linha.Valor);
         }
+    }
+
+    [Fact]
+    public void o_anexo_iii_separa_as_atividades_das_duas_ressalvas_de_telecomunicacoes()
+    {
+        var todas = UsosPdm.Consultar("");
+        Assert.Equal(729, todas.Count);
+        Assert.Equal(todas.Count, todas.Select(a => a.Cnae).Distinct().Count());
+        Assert.All(todas, a =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(a.Atividade));
+            Assert.False(string.IsNullOrWhiteSpace(a.Cnae));
+            if (a.Grupo != "*") Assert.Contains(UsosPdm.Grupos, g => g.Sigla == a.Grupo);
+        });
+        Assert.Equal(["4221-9/04", "4221-9/05"], UsosPdm.Consultar("", "*").Select(a => a.Cnae));
+        Assert.Equal("Sem grupo", Assert.Single(UsosPdm.Consultar("4221904")).GrupoExibido);
+        Assert.Equal(4, UsosPdm.Grupos.Select(g => g.Categoria).Distinct().Count());
+        Assert.Equal(231, UsosPdm.Consultar("", "CS1").Count);
+        Assert.Equal(125, UsosPdm.Consultar("", "CS2").Count);
+        Assert.Equal(63, UsosPdm.Consultar("", "CS3").Count);
+    }
+
+    [Theory]
+    [InlineData("minimercados", "4712-1/00", "CS1")]
+    [InlineData("supermercados", "4711-3/02", "CS2")]
+    [InlineData("hipermercados", "4711-3/01", "CS3")]
+    [InlineData("4711302", "4711-3/02", "CS2")]
+    [InlineData("47.11-3/01", "4711-3/01", "CS3")]
+    [InlineData("cafe  cultivo", "01.34-2", "AP")]
+    [InlineData("TORREFACAO cafe i2", "10.81-3", "I2")]
+    public void busca_por_atividade_codigo_e_grupo(string termo, string cnae, string grupo)
+    {
+        var item = Assert.Single(UsosPdm.Consultar(termo));
+        Assert.Equal(cnae, item.Cnae);
+        Assert.Equal(grupo, item.Grupo);
+        Assert.Equal(item, Assert.Single(UsosPdm.Consultar(termo, grupo)));
+        Assert.Empty(UsosPdm.Consultar(termo, "*"));
     }
 
     [Fact]
