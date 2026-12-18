@@ -1,4 +1,4 @@
-// Ensaio ponta a ponta sobre uma cópia da execução de referência (pasta privada, fora do repositório). Pulado quando a pasta não existe.
+// Ensaio ponta a ponta com dados fictícios. Uma pasta de referência externa só entra por escolha explícita.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -8,16 +8,47 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { AC, AG, AA, RAIZ_AC } from './kit.mjs';
 
-const REFERENCIA = process.env.PMVNI_EXECUCAO_REFERENCIA
-  ?? 'C:\\Users\\smend\\AppData\\Local\\EditorRelatoriosPMVNI\\analise-chatgpt\\2C53E09FEC92C4EABF954215\\2026-12-07_153130-chatgpt';
-const existe = existsSync(join(REFERENCIA, 'matriz-evidencias.json'));
+const REFERENCIA = process.env.PMVNI_EXECUCAO_REFERENCIA;
 const lerJson = f => JSON.parse(readFileSync(f, 'utf8').replace(/^\uFEFF/u, ''));
 const IGNORAR = new Set(['plugin-da-execucao', 'runtime-plugin', 'monitor-editor']);
+
+// 103 itens de 14 grupos e um grupo de consolidação. Há mais de uma situação por seção e uma lacuna.
+function criarAmostra(dir) {
+  const id_execucao = 'ensaio-com-103-itens';
+  const gravar = (nome, valor) => writeFileSync(join(dir, nome), JSON.stringify(valor));
+  writeFileSync(join(dir, 'id-execucao.txt'), id_execucao);
+  const grupos = [];
+  let numero = 0;
+  for (let grupo = 1; grupo <= 15; grupo++) {
+    const id = String(grupo).padStart(2, '0');
+    const itens = Array.from({ length: grupo <= 5 ? 8 : grupo < 15 ? 7 : 0 }, (_, i) => {
+      numero++;
+      return {
+        id: 'ENSAIO-' + numero, secao: grupo, titulo: 'Verificação ' + numero, verificacao: 'Desenho de ensaio ' + numero,
+        providencia: 'Conferir detalhe ' + numero, base_legal: 'Referência fictícia', referencia: 'Folha fictícia ' + grupo,
+        situacao: ['NAO_ATENDE', 'ATENDE', 'NAO_COMPROVADO', 'DIVERGENCIA'][i % 4], prioridade: 2,
+      };
+    });
+    const registro = { id: grupo, id_execucao, auditoria: 'conferida', secoes: [
+      { numero: grupo, estado: 'ANALISADO', evidencia: 'Folha fictícia ' + grupo, lacunas: grupo === 8 ? ['Ensaio de lacuna'] : [] },
+    ] };
+    grupos.push(registro);
+    gravar('grupo-' + id + '.json', registro);
+    gravar('itens-grupo-' + id + '.json', { grupo, id_execucao, itens });
+  }
+  gravar('matriz-evidencias.json', { id_execucao, grupos });
+  gravar('dados-base.json', { capa: { projeto: 'Referência fictícia para o teste do Editor' } });
+}
 
 // Cópia da execução: só os registros (sem o plugin copiado, sem os .rpmvni já gerados).
 function copia(t) {
   const dir = mkdtempSync(join(tmpdir(), 'ensaio-referencia-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  if (!REFERENCIA) {
+    criarAmostra(dir);
+    return dir;
+  }
+  assert.ok(existsSync(join(REFERENCIA, 'matriz-evidencias.json')), 'Confira PMVNI_EXECUCAO_REFERENCIA');
   cpSync(REFERENCIA, dir, { recursive: true, filter: src => {
     const nome = src.slice(REFERENCIA.length).replace(/^[\\/]/u, '').split(/[\\/]/u)[0];
     return !IGNORAR.has(nome) && !/\.rpmvni$/iu.test(src);
@@ -33,7 +64,7 @@ for (const base of [AC, AG, AA]) test('contexto dos 15 grupos de ' + base.split(
   }
 });
 
-test('montar_dados_na_copia', { skip: !existe && 'pasta de referência ausente' }, async t => {
+test('montar_dados_na_copia', async t => {
   const { montar } = await import(pathToFileURL(join(AC, 'scripts', 'montar-dados.mjs')).href);
   const dir = copia(t);
   const g7 = lerJson(join(dir, 'itens-grupo-07.json'));
@@ -52,7 +83,7 @@ test('montar_dados_na_copia', { skip: !existe && 'pasta de referência ausente' 
   for (const i of dados.itens) assert.ok(!('prioridade' in i));
 });
 
-test('gerar_rpmvni_na_copia', { skip: !existe && 'pasta de referência ausente' }, async contexto => {
+test('gerar_rpmvni_na_copia', async contexto => {
   const { montar } = await import(pathToFileURL(join(AC, 'scripts', 'montar-dados.mjs')).href);
   const dir = copia(contexto);
   await montar(dir);
@@ -72,9 +103,10 @@ test('gerar_rpmvni_na_copia', { skip: !existe && 'pasta de referência ausente' 
   assert.ok(!/prioridade/iu.test(projeto), 'prioridade não entra no .rpmvni');
 });
 
-test('lacunas_na_copia', { skip: !existe && 'pasta de referência ausente' }, async t => {
+test('lacunas_na_copia', async t => {
   const { montar } = await import(pathToFileURL(join(AC, 'scripts', 'montar-dados.mjs')).href);
   const r = await montar(copia(t), { soLacunas: true });
   assert.ok(Array.isArray(r.lacunas));
   assert.ok(r.grupos_lidos.length >= 14);
+  if (!REFERENCIA) assert.match(JSON.stringify(r.lacunas), /Ensaio de lacuna/);
 });
