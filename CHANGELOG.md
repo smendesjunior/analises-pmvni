@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.1.0
+
+- **Aprendizado do analista.** Quando você emite um despacho, o Editor anota o que fez com cada item que a IA escreveu: o que manteve, mudou, retirou ou acrescentou. As próximas análises recebem esse resumo: passam a exigir evidência direta no que você costuma retirar e a seguir a sua redação. Nenhuma verificação obrigatória é dispensada. Em **Ajustes › Inteligência artificial › Aprendizado do analista**, veja os números, ligue ou desligue o uso, exporte um arquivo para revisão ou apague tudo. As anotações ficam só neste computador e não guardam nome, número de processo nem endereço.
+- **Despachos.** A folha do despacho sublinha em azul erros comuns de gramática (crase, concordância, regência, palavras trocadas), além do sublinhado vermelho da ortografia. Clique com o botão direito no trecho para ler a explicação, aplicar a correção, ignorar aquela ocorrência ou não ser mais avisado daquela regra. O botão **Ortografia** liga e desliga os dois. A conferência é feita no próprio computador, e o sublinhado não vai para o documento nem para o PDF.
+- **Comparar projetos.** Em **Ajustes › Modelos da análise › Comparativo de projetos**, você pode escolher o **Antigravity**, além do ChatGPT e do Claude. A comparação usa a conta Google do Antigravity e o modelo Gemini do cartão. Se o Antigravity não estiver instalado, a conta não estiver conectada ou a cota acabar, o relatório sai inconclusivo e informa o motivo.
+- **Normas ABNT.** As NBRs que você mantém no kit (9050, 16537 e 6492) passam a ter o texto disponível para as IAs consultarem por item. As conferências de acessibilidade e de representação gráfica deixam de sair como lacuna: a IA cita o item e a página e resume, sem transcrever a norma. Uma NBR nova que você puser na pasta do kit e anexar em **Legislação** recebe o mesmo tratamento.
+- **Análise com IA.** O alerta de linha de alta tensão passou a citar o PDM e a Lei 6.766/1979 e a pedir a manifestação da concessionária, sem afirmar largura de faixa. O alerta do gabarito da ZRC1 cita o Anexo VI do PDM e deixa a decisão para o setor.
+
 ## 8.0.5
 
 - **Usos do solo no mapa.** Na ficha de uma zona, clique em **Consultar grupos e atividades** para comparar descrições, exemplos e permissões por categoria. Na aba **Atividades por CNAE**, pesquise por nome ou código e filtre por grupo. A consulta usa os quadros do PDM e identifica as atividades sujeitas a legislação específica.
