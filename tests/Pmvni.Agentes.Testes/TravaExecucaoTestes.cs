@@ -257,23 +257,45 @@ public class TravaExecucaoTestes
 
         using var parar = new CancellationTokenSource();
         var leituras = 0;
-        var leitor = Task.Run(() =>
+        // O pool pode estar ocupado com outras suítes. Sincronize pelo
+        // conteúdo lido, inclusive durante a série de trocas atômicas.
+        var inicio = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var naSerie = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leitor = Task.Factory.StartNew(() =>
         {
             while (!parar.IsCancellationRequested)
             {
                 try
                 {
                     var texto = RegistroExecucao.LerTextoDaExecucao(r.Pasta);
-                    JsonNode.Parse(texto);                 // lança se vier pela metade
+                    var dados = JsonNode.Parse(texto)!.AsObject();
+                    if (dados["contador"] is JsonValue contador)
+                    {
+                        var i = contador.GetValue<int>();
+                        Assert.Equal(5000 + i, dados["texto"]!.GetValue<string>().Length);
+                        if (i < 299) naSerie.TrySetResult();
+                    }
+                    inicio.TrySetResult();
                     leituras++;
                 }
                 catch (IOException) { /* o Windows pode negar a abertura no instante da troca; o conteúdo lido nunca é parcial */ }
             }
-        });
-        for (var i = 0; i < 300; i++) r.Atualizar(o => { o["contador"] = i; o["texto"] = new string('x', 5000 + i); });
-        parar.Cancel();
-        await leitor;
-        Assert.True(leituras > 0);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            await inicio.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            for (var i = 0; i < 300; i++)
+            {
+                r.Atualizar(o => { o["contador"] = i; o["texto"] = new string('x', 5000 + i); });
+                if (i == 149) await naSerie.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        }
+        finally
+        {
+            parar.Cancel();
+            await leitor;
+        }
+        Assert.True(leituras >= 2);
         var final = JsonNode.Parse(File.ReadAllText(caminho))!.AsObject();
         Assert.Equal(299, final["contador"]!.GetValue<int>());
         Assert.Equal("claude", final["provedor"]!.GetValue<string>());       // mudanças se acumulam

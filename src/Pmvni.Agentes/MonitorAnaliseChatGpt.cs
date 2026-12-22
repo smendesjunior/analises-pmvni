@@ -46,12 +46,24 @@ internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGp
             anterior is { Reauditoria: false } && !string.IsNullOrWhiteSpace(IdDaExecucao) &&
             anterior.IdDaExecucao == IdDaExecucao && Auditoria.Total > 0 && anterior.Auditoria.Total == Auditoria.Total &&
             (anterior.RevalidandoVersao || anterior.CoberturaConfirmada && anterior.Auditoria.Concluida);
-        return revalidando == RevalidandoVersao ? this : this with { RevalidandoVersao = revalidando };
+        // Em uma disputa de leitura, mantenha apenas uma amostra para exibição.
+        // Um segundo erro, uma alteração da matriz ou uma invalidação perde o reaproveitamento.
+        var coleta=Coleta;
+        if (Coleta.EmAtualizacao && anterior is { Reauditoria: false, Coleta.EmAtualizacao: false, Coleta.Total: >0 } &&
+            !Reauditoria && !string.IsNullOrWhiteSpace(IdDaExecucao) && IdDaExecucao==anterior.IdDaExecucao &&
+            Rodadas.Count==15 && Rodadas.Count==anterior.Rodadas.Count &&
+            Rodadas.Zip(anterior.Rodadas).All(p=>!p.First.Reaberta && !p.First.Ambigua &&
+                p.First.Perfil==p.Second.Perfil && p.First.Confirmada==p.Second.Confirmada &&
+                p.First.Plano.SequenceEqual(p.Second.Plano)))
+            coleta=anterior.Coleta with {EmAtualizacao=true};
+        return revalidando == RevalidandoVersao && Coleta==coleta ? this :
+            this with { RevalidandoVersao = revalidando, Coleta=coleta };
     }
     public SituacoesDosItens? Resultados { get; init; }
     public int Evidencias { get; init; }
     public int Vinculadas { get; init; }
     public int NaoVerificaveis => Rodadas.Sum(r => r.NaoVerificaveis);
+    internal ColetaDoMonitor Coleta { get; init; }
     public int NaoAplicaveis => Rodadas.Sum(r => r.NaoAplicaveis);
     public bool Reauditoria { get; init; }
     public bool ReauditoriaIntegral { get; init; }
@@ -97,6 +109,13 @@ internal sealed record SituacoesDosItens(int Atende, int NaoAtende, int Comprova
 
 internal sealed record ProgressoAuditoria(int Feitos, int Total, bool Concluida)
 {
+    // A devolução registra trabalho da IA, sem alterar a cobertura nem o aceite.
+    internal int Devolvidos { get; init; }
+    internal int Examinados => Math.Min(Total,Feitos+Devolvidos);
+    internal string Atividade => Devolvidos>0 && Total>0 ?
+        $"{Examinados}/{Total} examinados ({100d*Examinados/Total:0.##}%) · {Devolvidos} com ressalva" :
+        Total>0 ? "Com prova da conferência" : "Aguardando a lista de itens";
+
     // Os itens e o fechamento da auditoria são eventos diferentes.
     internal double Fracao => Concluida ? 1 : Total > 0 ? (double)Feitos / (Total + 1) : 0;
     internal string Texto => Concluida ? $"Conferência dos itens concluída · {Feitos} de {Total}"
@@ -145,8 +164,9 @@ public sealed partial class OrquestradorAnalise
             .GroupBy(g => g["id"]?.ToString()).Where(g => g.Key is not null && g.Count() == 1)
             .ToDictionary(g => g.Key!, g => g.Single());
 
-    internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta, IReadOnlyList<string>? reauditar = null, DateTime? desdeUtc = null) =>
-        LerMonitorDaPasta(pasta, reauditar, desdeUtc, apenasCobertura: false);
+    internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta, IReadOnlyList<string>? reauditar = null,
+        DateTime? desdeUtc = null, string? pastaRegistro = null) =>
+        LerMonitorDaPasta(pasta, reauditar, desdeUtc, apenasCobertura: false, pastaRegistro);
 
     internal static bool CoberturaDaFilaComparavel(string pasta, string id)
     {
@@ -154,7 +174,8 @@ public sealed partial class OrquestradorAnalise
         return monitor.IdDaExecucao == id && monitor.CoberturaConfirmada && monitor.Vinculadas > 0;
     }
 
-    static MonitorAnaliseChatGpt LerMonitorDaPasta(string pasta, IReadOnlyList<string>? reauditar, DateTime? desdeUtc, bool apenasCobertura)
+    static MonitorAnaliseChatGpt LerMonitorDaPasta(string pasta, IReadOnlyList<string>? reauditar, DateTime? desdeUtc, bool apenasCobertura,
+        string? pastaRegistro = null)
     {
         try
         {
@@ -248,7 +269,8 @@ public sealed partial class OrquestradorAnalise
             return new(rodadas, qgis?["modalidade"]?.ToString() == "RELATORIO_PDF" && qgis["situacao"]?.ToString() == "CONSULTADA" ? "RELATORIO_PDF" : qgis?["situacao"]?.ToString(), (qgis?["candidatos"] as JsonArray)?.Count)
             {
                 Auditoria = auditoria, Revisao = revisao, Resultados = resultados, PendenciaDoEditor = fechamento.Pendencia,
-                Evidencias = evidencias.Count, Vinculadas = vinculadas.Count, IdDaExecucao = idAtual
+                Evidencias = evidencias.Count, Vinculadas = vinculadas.Count, IdDaExecucao = idAtual,
+                Coleta = apenasCobertura ? default : LerColetaDoMonitor(pasta,pastaRegistro,idAtual,rodadas)
             };
         }
         catch (Exception e) when (FalhaNaLeituraDoMonitor(e))
@@ -314,17 +336,24 @@ public sealed partial class OrquestradorAnalise
         var reaberta = auditoria["situacao"]?.ToString() == "reaberta";
         if (solicitados is null && !reaberta && selo is not null && TextoProva(selo["id_execucao"]) != id)
             return new(0, total, false);
-        if (solicitados is null && !reaberta && versao is not null && !string.Equals(versao,
-                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)), StringComparison.Ordinal))
-        {
-            revisao = new(VersaoDivergente: true);
-            return new(0, total, false);
-        }
+        var hashAtual = solicitados is null && !reaberta && versao is not null ? HashDoMonitor(bytes) : null;
+        var divergente = hashAtual is not null && versao != hashAtual;
         var reabertos = reaberta &&
             (auditoria["reabrir"] as JsonObject)?["itens"] is JsonArray pendentes
             ? pendentes.Select(i => i?.ToString()).ToHashSet() : null;
         var prioridades = ArquivoDeProvaDoMonitor(pasta, "prioridades.json");
-        var renovacao = solicitados is null ? PendenciasDaRemontagem(pasta, id!, bytes, ids, auditoria, matriz, prioridades) : [];
+        string? anterior = null;
+        var fechamentoBloqueado = false;
+        var secoesPendentes = new HashSet<string>(StringComparer.Ordinal);
+        var renovacao = solicitados is null
+            ? PendenciasDaRemontagem(pasta, id!, bytes, hashAtual, ids, auditoria, matriz, prioridades, secoesPendentes, out anterior, out fechamentoBloqueado) : [];
+        if (divergente)
+        {
+            revisao = new(VersaoDivergente: true);
+            // Só o confronto com os bytes atuais e a base exata permite preservar
+            // provas individuais. A versão anterior nunca confirma o fechamento.
+            if (anterior != versao || TextoProva(selo?["situacao"]) != "concluida") return new(0, total, false);
+        }
         var originais = (itens ?? []).OfType<JsonObject>()
             .Where(i => TextoProva(i["id"]) is { } chave && (TextoProva(i["situacao"]) is "NAO_ATENDE" or "DIVERGENCIA_INTERNA" ||
                 prioridades?[chave] is JsonValue prioridade && prioridade.TryGetValue<int>(out var n) && n == 1))
@@ -335,16 +364,20 @@ public sealed partial class OrquestradorAnalise
                 g.First()["auditado"] is JsonValue v && v.TryGetValue<bool>(out var ok) && ok &&
                 TextoProva(g.First()["evidencia"])?.Trim().ToLowerInvariant() is not (null or "-" or "—" or "…" or "none" or "null") &&
                 !(originais.Contains(chave) && g.First()["original_reaberto"] is JsonValue o && o.TryGetValue<bool>(out var abriu) && !abriu));
-        var fechou = auditoria["situacao"]?.ToString() == "concluida" && total > 0 && total == confirmados && itens is not null;
+        if (divergente) return new(confirmados, total, false);
+        int devolvidos=solicitados==null && (!reaberta || reabertos!=null) && ids.Count==total && confirmados<total ?
+            DevolvidosNoMonitor(auditoria,ids,hashAtual??HashDoMonitor(bytes),
+                ids.Where(k=>reabertos?.Contains(k)==true || renovacao.Contains(k)).ToHashSet(StringComparer.Ordinal)) : 0;
+        var fechou = !fechamentoBloqueado && auditoria["situacao"]?.ToString() == "concluida" && total > 0 && total == confirmados && itens is not null;
         if (solicitados is null && !reaberta && itens is { Count: > 0 })
         {
-            if (id is { Length: > 0 } && ids.Count == total && confirmados > 0)
+            if (id is { Length: > 0 } && ids.Count == total && confirmados+devolvidos > 0)
             {
                 var situacoes = itens.OfType<JsonObject>().Select(i => TextoProva(i["situacao"])).ToList();
                 int N(string codigo) => situacoes.Count(s => s == codigo);
                 resultados = new(N("ATENDE"), N("NAO_ATENDE"), N("NAO_COMPROVADO"), N("DIVERGENCIA_INTERNA"), N("DECISAO_DO_ANALISTA"), total);
             }
-            var secoes = ContarProvas(auditoria["section_audit"] as JsonArray, 28, false);
+            var secoes = ContarProvas(auditoria["section_audit"] as JsonArray, 28, false, secoesPendentes);
             var controles = ContarProvas(auditoria["controles_28"] as JsonArray, 8, true);
             // A versão do selo já foi comparada com os bytes lidos. Não releia dados.json a cada atualização.
             fechamento = LerConferenciaEditor(pasta, id, versao);
@@ -355,13 +388,51 @@ public sealed partial class OrquestradorAnalise
                 id is { Length: > 0 } && TextoProva(selo?["id_execucao"]) == id &&
                 TextoProva(selo?["situacao"]) == "concluida" && versao is not null);
         }
-        return new(confirmados, total, fechou);
+        return new(confirmados, total, fechou) { Devolvidos=devolvidos };
+    }
+
+    internal static int DevolvidosNoMonitor(JsonObject auditoria,IReadOnlySet<string> ids,string hash,
+        IReadOnlySet<string>? invalidados=null)
+    {
+        if (ids.Count==0 || !HashDoMonitorValido(hash) || auditoria["itens"] is not JsonArray itens) return 0;
+        var abertas=new HashSet<string>(StringComparer.Ordinal);
+        foreach (var chave in new[]{"correcoes","correcoes_necessarias","objecoes_registradas"})
+            if(auditoria[chave] is JsonArray lista)
+                foreach(var o in lista.OfType<JsonObject>())
+                    if(TextoProva(o["id"]??o["item"]) is string id && ids.Contains(id) &&
+                        TextoProva(o["texto"]??o["motivo"])?.Trim().ToLowerInvariant() is not (null or "-" or "—" or "…" or "..." or "none" or "null") &&
+                        !RespostaDoLote.Resolvida(o)) abertas.Add(id);
+        if(abertas.Count==0) return 0;
+        var assinados=(auditoria["lotes"] as JsonArray??[]).OfType<JsonObject>()
+            .Where(l=>TextoProva(l["dados_sha256"])==hash && l["ids"] is JsonArray {Count:>0 and <=ItensPorLote})
+            .SelectMany(l=>l["ids"]!.AsArray().Select(TextoProva).OfType<string>().Where(abertas.Contains)
+                .Select(id=>(id,l))).ToLookup(par=>par.id,par=>par.l,StringComparer.Ordinal);
+        var devolvidos=0;
+        foreach(var grupo in itens.OfType<JsonObject>().GroupBy(o=>TextoProva(o["id"])))
+        {
+            if(grupo.Key is not string id || !abertas.Contains(id) || invalidados?.Contains(id)==true || grupo.Count()!=1) continue;
+            var item=grupo.Single();
+            if(item["auditado"] is not JsonValue v || !v.TryGetValue<bool>(out var sim) || sim ||
+                TextoProva(item["evidencia"])?.Trim().ToLowerInvariant() is null or "-" or "—" or "…" or "..." or "none" or "null") continue;
+            var parcial=item["lote_parcial"]!=null;
+            bool Confere(JsonObject? selo)
+            {
+                if(TextoProva(selo?["dados_sha256"])!=hash || selo!["ids"] is not JsonArray {Count:>0 and <=ItensPorLote} ordem ||
+                    ordem.Any(n=>TextoProva(n) is not string i || !ids.Contains(i)) ||
+                    ordem.Select(TextoProva).Distinct(StringComparer.Ordinal).Count()!=ordem.Count ||
+                    !ordem.Any(n=>TextoProva(n)==id)) return false;
+                var prova=TextoProva(parcial ? selo["prova_sha256"] : (selo["provas_sha256"] as JsonObject)?[id]);
+                return HashDoMonitorValido(prova) && prova==RespostaDoLote.AssinaturaDaProva(item,TextoProva(selo["referencia_sha256"]));
+            }
+            if(parcial ? Confere(item["lote_parcial"] as JsonObject) : assinados[id].Any(Confere)) devolvidos++;
+        }
+        return devolvidos;
     }
 
     static string? TextoProva(JsonNode? no) =>
         no is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
 
-    static int ContarProvas(JsonArray? lista, int limite, bool porId)
+    static int ContarProvas(JsonArray? lista, int limite, bool porId, IReadOnlySet<string>? pendentes = null)
     {
         if (lista is null || lista.Count > limite) return 0;
         // Mesmos estados aceitos pelo gerador do kit. Um campo preenchido com
@@ -372,9 +443,22 @@ public sealed partial class OrquestradorAnalise
             "NÃO APLICÁVEL" or "NAO APLICAVEL" or "NÃO VERIFICÁVEL" or "NAO VERIFICAVEL" or "COM RESSALVA";
         string? Chave(JsonObject item) => porId && TextoProva(item["id"]) is { } codigo ? codigo.Trim()
             : item["numero"] is JsonValue numero && numero.TryGetValue<int>(out var n) && n > 0 && n <= limite ? n.ToString() : null;
-        return lista.OfType<JsonObject>().GroupBy(Chave).Count(g => g.Key is not null && g.Count() == 1 &&
+        // Um ID descritivo pode substituir o número. Não pode ocultar número inválido ou repetido.
+        var numeros = lista.OfType<JsonObject>().Where(o => o["numero"] is JsonValue n && n.TryGetValue<int>(out _))
+            .GroupBy(o => o["numero"]!.GetValue<int>()).ToDictionary(g => g.Key, g => g.Count());
+        bool NumeroValido(JsonObject o) => !porId || o["numero"] is null || o["numero"] is JsonValue n &&
+            n.TryGetValue<int>(out var v) && v > 0 && v <= limite && numeros.GetValueOrDefault(v) == 1;
+        return lista.OfType<JsonObject>().GroupBy(Chave).Count(g => g.Key is not null && pendentes?.Contains(g.Key) != true &&
+            g.Count() == 1 && NumeroValido(g.First()) &&
             Revisada(TextoProva(g.First()["estado"])) && TextoProva(g.First()["evidencia"]) is not null);
     }
+
+    // Matrizes antigas informavam apenas estado e evidência. Na leitura por seção, um
+    // impedimento técnico não é uma verificação, ainda que haja uma justificativa.
+    static bool ExameInformado(JsonObject secao) =>
+        !secao.ContainsKey("exame") || (TextoProva(secao["exame"]),TextoProva(secao["estado"])) is
+            ("concluido" or "com_lacunas","ANALISADO") or ("sem_vista","NÃO VERIFICÁVEL") or
+            ("inaplicavel","NÃO APLICÁVEL");
 
     static Dictionary<int, string?> SecoesComEvidencia(JsonObject? grupo)
     {
@@ -387,7 +471,7 @@ public sealed partial class OrquestradorAnalise
             if (!vistas.Add(numero)) { aceitas.Remove(numero); continue; }
             var estado = TextoProva(secao["estado"]);
             if (estado is "ANALISADO" or "NÃO APLICÁVEL" or "NÃO VERIFICÁVEL" &&
-                TextoProva(secao["evidencia"]) is not null) aceitas[numero] = estado;
+                ExameInformado(secao) && TextoProva(secao["evidencia"]) is not null) aceitas[numero] = estado;
         }
         return aceitas;
     }

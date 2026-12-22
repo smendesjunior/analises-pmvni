@@ -9,7 +9,7 @@ public sealed class ConducaoDoPlanoTestes
     [Theory]
     [InlineData("gpt-6.1-terra", true)]
     [InlineData("gpt-6.2-sol", true)]
-    [InlineData("gpt-6.3-astra", false)]
+    [InlineData("gpt-6.3-astra", true)]
     [InlineData("gpt-6.2-sol-teste", false)]
     [InlineData("outro", false)]
     public void Conducao_so_para_copia_compativel_e_plano_completo(string modelo, bool usar)

@@ -133,52 +133,70 @@ public sealed partial class OrquestradorAnalise
 
     // Uma instância por execução. A primeira preparação cabe ao plugin, que
     // valida a origem e a versão do extrator. As demais compartilham a tarefa.
-    internal sealed class CacheDeVistas(string pasta, Func<string,string[],Task<JsonObject>> script)
+    internal sealed partial class CacheDeVistas(string pasta, Func<string,string[],Task<JsonObject>> script,
+        Func<string[],CancellationToken,Task<JsonObject>>? renderizar = null,CancellationToken cancelamento = default)
     {
         readonly ConcurrentDictionary<string,Lazy<Task<(string Arquivo,string Hash)>>> vistas = new();
 
-        internal async Task<string> ObterAsync(RecorteDireto alvo,int dpi,int[]? area = null)
+        static string[] Argumentos(RecorteDireto alvo,int dpi,int[] area)
         {
-            area ??= [];
             if (alvo.Peca < 1 || alvo.Pagina < 1 || alvo.Sha is not { Length: 64 } || !alvo.Sha.All(char.IsAsciiHexDigit)
                 || dpi is < 1 or > 600 || area.Length is not (0 or 4) ||
                 area.Length == 4 && (area[0] < 0 || area[1] < 0 || area[2] < 1 || area[3] < 1))
                 throw new InvalidDataException("Parâmetros do recorte inválidos.");
             static string Numero(int n) => n.ToString(CultureInfo.InvariantCulture);
-            string[] args = [alvo.Sha.ToLowerInvariant(),"pagina",Numero(alvo.Pagina),Numero(dpi),..area.Select(Numero)];
+            return [alvo.Sha.ToLowerInvariant(),"pagina",Numero(alvo.Pagina),Numero(dpi),..area.Select(Numero)];
+        }
+
+        string? CaminhoDaFonte(RecorteDireto alvo) =>
+            LerRegistroParcial(Path.Combine(pasta,"entrada-editor.json"))?["pecas"] is JsonArray pecas &&
+            alvo.Peca<=pecas.Count && pecas[alvo.Peca-1] is JsonObject fonte &&
+            alvo.Sha.Equals(fonte["sha256"]?.ToString(),StringComparison.OrdinalIgnoreCase) &&
+            fonte["caminho"]?.ToString() is string caminho && Path.IsPathFullyQualified(caminho) ? caminho : null;
+
+        static bool MesmoPdf(RecorteDireto alvo,string caminho,CancellationToken ct) =>
+            alvo.Sha.Equals(EstadoDisco.Ler(caminho,ct).Sha256,StringComparison.OrdinalIgnoreCase);
+
+        internal async Task<string> ObterAsync(RecorteDireto alvo,int dpi,int[]? area = null,CancellationToken ct = default)
+        {
+            if (!ct.CanBeCanceled) ct=cancelamento;
+            ct.ThrowIfCancellationRequested();
+            var args=Argumentos(alvo,dpi,area??[]);
             var chave = string.Join(' ',args);
             var nova = new Lazy<Task<(string Arquivo,string Hash)>>(async () =>
             {
                 var preparado = await script("preparar-peca.mjs",args).ConfigureAwait(false);
                 var arquivo = preparado["arquivo"]?.ToString() ?? "";
-                return (arquivo,ConferirVista(arquivo,pasta,dpi == 55));
+                return (arquivo,ConferirVista(arquivo,pasta,dpi == 55,ct));
             });
             var tarefa = vistas.GetOrAdd(chave,nova);
             (string Arquivo,string Hash) vista;
             try { vista = await tarefa.Value.ConfigureAwait(false); }
             catch { vistas.TryRemove(new(chave,tarefa)); throw; }
+            ct.ThrowIfCancellationRequested();
             if (tarefa != nova)
             {
-                if (LerRegistroParcial(Path.Combine(pasta,"entrada-editor.json"))?["pecas"] is not JsonArray pecas ||
-                    alvo.Peca > pecas.Count || pecas[alvo.Peca-1] is not JsonObject fonte ||
-                    !alvo.Sha.Equals(fonte["sha256"]?.ToString(),StringComparison.OrdinalIgnoreCase) ||
-                    fonte["caminho"]?.ToString() is not string caminho || !Path.IsPathFullyQualified(caminho) ||
-                    !alvo.Sha.Equals(EstadoDisco.Ler(caminho).Sha256,StringComparison.OrdinalIgnoreCase) ||
-                    vista.Hash != ConferirVista(vista.Arquivo,pasta,dpi == 55))
-                    throw new InvalidDataException("Peça ou recorte mudou depois da primeira leitura.");
+                // Uma troca não é falha de renderização. Conserve o hash confirmado
+                // para que um PNG e um comprovante adulterados não sejam aceitos
+                // numa nova tentativa. Um bloqueio temporário admite nova leitura.
+                if (CaminhoDaFonte(alvo) is not { } caminho || !MesmoPdf(alvo,caminho,ct))
+                    throw new InvalidDataException("A origem da vista mudou depois da primeira leitura.");
+                if (vista.Hash != ConferirVista(vista.Arquivo,pasta,dpi == 55,ct))
+                    throw new InvalidDataException("O recorte não corresponde ao hash confirmado na primeira leitura.");
             }
             return vista.Arquivo;
         }
     }
 
-    static string ConferirVista(string arquivo,string pasta,bool orientacao = false)
+    static string ConferirVista(string arquivo,string pasta,bool orientacao = false,CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var (w,h) = TamanhoDaVista(arquivo,pasta);
         var esperado = Path.Combine(Path.GetDirectoryName(arquivo)!,"sha256");
         if (w < 1 || h < 1 || (long)w*h > 6000000 && (!orientacao || w > 8000 || h > 8000) ||
             new FileInfo(esperado) is not { Exists:true, LinkTarget:null, Length:64 })
             throw new InvalidDataException("Recorte sem dimensões ou identificação válida.");
-        var hash = EstadoDisco.Ler(arquivo).Sha256;
+        var hash = EstadoDisco.Ler(arquivo,ct).Sha256;
         if (!hash.Equals(File.ReadAllText(esperado),StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Integridade do recorte não confirmada.");
         return hash;

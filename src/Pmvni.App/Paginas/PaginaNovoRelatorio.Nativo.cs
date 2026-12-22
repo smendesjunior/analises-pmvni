@@ -1317,7 +1317,8 @@ public sealed partial class PaginaNovoRelatorio
         var fichas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var totais = TotaisMedidos(ia);
         var total = totais.Total is { } t ? TextoConsumo.Numero(t) : ConsumoDoPlugin?.Fim.HasValue == true ? "Sem medição" : "Aguardando medição";
-        fichas.Children.Add(Selo((totais.Parcial ? "Tokens parciais · " : "Tokens totais · ") + total, "MnTag", "MnTagTexto"));
+        var parcial = totais.Parcial || ConsumoDoPlugin?.ContagemParcial == true;
+        fichas.Children.Add(Selo((parcial ? "Tokens parciais · " : "Tokens totais · ") + total, "MnTag", "MnTagTexto"));
         if (totais.Hora is { } hora)
             fichas.Children.Add(Selo("Medidos às " + hora.ToLocalTime().ToString("HH:mm:ss"), "MnTag", "MnTagTexto"));
         var subtitulo = exibirCotas ? "Tokens, cotas e tempo gastos pela análise até agora."

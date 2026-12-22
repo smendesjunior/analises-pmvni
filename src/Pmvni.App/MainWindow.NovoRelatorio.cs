@@ -1123,7 +1123,7 @@ public sealed partial class MainWindow
             var casaCodex = OpcoesAgentes().CodexHome;
             var (monitor, resumo) = await Task.Run(() =>
             {
-                var atual = OrquestradorAnalise.LerMonitorChatGpt(pasta, e.Reauditoria?.Itens, e.InicioUtc);
+                var atual = OrquestradorAnalise.LerMonitorChatGpt(pasta, e.Reauditoria?.Itens, e.InicioUtc, e.Registro.Pasta);
                 var tentativa = DiarioAnaliseChatGpt.Listar(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta))
                     .FirstOrDefault(t => t.Consumo.Inicio.UtcDateTime >= e.InicioUtc);
                 var perfil = e.Provedor == Provedor.ChatGpt ? perfilAoVivo.Ler(pasta, casaCodex) : null;

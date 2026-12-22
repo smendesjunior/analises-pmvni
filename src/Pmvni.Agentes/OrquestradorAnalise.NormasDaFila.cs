@@ -24,9 +24,10 @@ public sealed partial class OrquestradorAnalise
     /// <summary>Trechos do kit para o próprio agente conferir. Sem antecipar gatilhos,
     /// decidir aplicabilidade, emitir achados ou registrar evidências na matriz.</summary>
     internal static async Task<JsonObject> NormasDaFilaAsync(JsonArray ocorrencias, int[] grupos, string[] ids,
-        Func<string, string[], Task<JsonObject>> script)
+        Func<string, string[], Task<JsonObject>> script,bool porSecao=false)
     {
-        const int porGrupo = 3, porPedido = 4;
+        const int porPedido = 4;
+        int porGrupo = porSecao && grupos.Length==1 && ids.Length>0 ? porPedido : 3;
         var usadas = new int[16];
         var chamadas = 0;
         var normas = new JsonObject();

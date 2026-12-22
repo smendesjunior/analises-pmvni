@@ -22,6 +22,58 @@ public class RespostaDoLoteTestes
         ["itens"] = new JsonArray(Item("I1"), Item("I2"))
     };
 
+    [Theory]
+    [InlineData(true, false, "")]
+    [InlineData(true, true, "—")]
+    [InlineData(false, true, "Aguardando a imagem.")]
+    public void Leitura_incompleta_preserva_a_prova_e_o_comprovante_anterior(bool parcial, bool lido, string texto)
+    {
+        static void Pendente(JsonNode item, bool lido, string texto)
+        {
+            item["auditado"]=false;
+            item["registro_lido"]=lido;
+            item["original_reaberto"]=false;
+            item["recorte"]="";
+            item["evidencia"]=texto;
+        }
+        var inicial=Resposta();
+        if(parcial)Pendente(inicial["itens"]![1]!,false,"");
+        var antes=RespostaDoLote.Aplicar(Execucao,null,Referencia(),inicial);
+        var nova=Resposta();
+        Pendente(nova["itens"]![0]!,lido,texto);
+        nova["itens"]![1]!["evidencia"]="Novo recorte conferido na folha 3.";
+        var atual=RespostaDoLote.Aplicar(Execucao,antes,Referencia(),nova);
+        Assert.Equal("pendente",atual["situacao"]?.ToString());
+        Assert.True(JsonNode.DeepEquals(antes["itens"]![0],atual["itens"]![0]));
+        Assert.True(JsonNode.DeepEquals(antes["lotes"],atual["lotes"]));
+        Assert.NotNull(atual["itens"]![1]!["lote_parcial"]);
+        Assert.Equal(nova["itens"]![1]!["evidencia"]?.ToString(),atual["itens"]![1]!["evidencia"]?.ToString());
+    }
+
+    [Fact]
+    public void Exame_com_objecao_nao_reaproveita_visto_nem_duplica_a_mesma_ressalva()
+    {
+        var anterior=RespostaDoLote.Aplicar(Execucao,null,Referencia(),Resposta());
+        anterior["correcoes"]=JsonNode.Parse("""[{"id":"I1","texto":"Corrigir altura.","classe":"tecnica"},{"id":"I1","texto":"Rever área."}]""");
+        var nova=Resposta();
+        nova["itens"]![0]!["auditado"]=false;
+        nova["itens"]![0]!["objecao"]="Corrigir altura.";
+        var atual=RespostaDoLote.Aplicar(Execucao,anterior,Referencia(),nova);
+        Assert.False(atual["itens"]![0]!["auditado"]!.GetValue<bool>());
+        Assert.Equal("Rever área.",Assert.Single(atual["correcoes"]!.AsArray())!["texto"]!.ToString());
+        Assert.Equal("tecnica",Assert.Single(atual["objecoes_registradas"]!.AsArray())!["classe"]!.ToString());
+    }
+
+    [Fact]
+    public void Formulario_recusa_ids_repetidos_e_referencia_ambigua_antes_da_chamada()
+    {
+        var r=Referencia();
+        r["ids"]![1]="I1";
+        Assert.Throws<InvalidDataException>(()=>RespostaDoLote.Esquema(Execucao,r));
+        r=Referencia();r["inesperado"]=true;
+        Assert.Throws<InvalidDataException>(()=>RespostaDoLote.Esquema(Execucao,r));
+    }
+
     [Fact]
     public void exige_todas_as_chaves_e_nao_aceita_visto_ou_sessao_do_modelo()
     {
@@ -68,15 +120,26 @@ public class RespostaDoLoteTestes
         Assert.Equal("I2", r["correcoes"]![1]!["id"]!.GetValue<string>());
         Assert.Equal("Rever a conta na peça 2.", r["correcoes"]![1]!["texto"]!.GetValue<string>());
         Assert.Equal("Ressalva pendente.", r["objecoes_registradas"]![0]!["texto"]!.GetValue<string>());
-        Assert.True(JsonNode.DeepEquals(referencia, r["lotes"]![1]));
+        var recebido = r["lotes"]![1]!.DeepClone().AsObject();
+        Assert.Equal(2, recebido["provas_sha256"]!.AsObject().Count);
+        foreach (var id in new[] { "I1", "I2" })
+        {
+            var registro = r["itens"]!.AsArray().Single(i => i!["id"]!.GetValue<string>() == id);
+            Assert.Equal(RespostaDoLote.AssinaturaDaProva(registro, referencia["referencia_sha256"]!.GetValue<string>()),
+                recebido["provas_sha256"]![id]!.GetValue<string>());
+        }
+        recebido.Remove("provas_sha256");
+        Assert.True(JsonNode.DeepEquals(referencia, recebido));
         referencia["ids"]![0] = "outra";
         segundo["evidencia"] = "trocada";
         Assert.Equal("I1", r["lotes"]![1]!["ids"]![0]!.GetValue<string>());
         Assert.NotEqual("trocada", r["itens"]![2]!["evidencia"]!.GetValue<string>());
     }
 
-    [Fact]
-    public void sem_leitura_mantem_a_pendencia_e_nao_grava_referencia_de_lote_completo()
+    [Theory]
+    [InlineData("")]
+    [InlineData("Não consegui localizar a prova nesta sessão.")]
+    public void sem_leitura_mantem_a_pendencia_e_nao_grava_referencia_de_lote_completo(string justificativa)
     {
         var resp = Resposta();
         var primeiro = resp["itens"]![0]!;
@@ -84,11 +147,14 @@ public class RespostaDoLoteTestes
         primeiro["auditado"] = false;
         primeiro["original_reaberto"] = false;
         primeiro["recorte"] = "";
-        primeiro["evidencia"] = "";
+        primeiro["evidencia"] = justificativa;
         var r = RespostaDoLote.Aplicar(Execucao, null, Referencia(), resp);
         Assert.False(r["itens"]![0]!["auditado"]!.GetValue<bool>());
         Assert.True(r["itens"]![1]!["auditado"]!.GetValue<bool>());
         Assert.Empty(r["lotes"] as JsonArray ?? []);
+        Assert.Null(r["itens"]![0]!["lote_parcial"]);
+        Assert.Equal(RespostaDoLote.AssinaturaDaProva(r["itens"]![1], new string('b', 64)),
+            r["itens"]![1]!["lote_parcial"]!["prova_sha256"]!.GetValue<string>());
         Assert.Equal("pendente", r["situacao"]!.GetValue<string>());
     }
 

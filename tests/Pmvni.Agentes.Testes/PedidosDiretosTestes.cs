@@ -16,7 +16,8 @@ public class PedidosDiretosTestes
             var p = OrquestradorAnalise.PedidoDeRetomadaDaFicha(n,Id,"Verifique a fonte.");
             Assert.Contains($"grupo-{n:00}.json",p);
             Assert.Contains(Id,p);
-            Assert.Contains("desconte do teto",p);
+            Assert.Contains("Não desconte do teto de provas úteis",p);
+            Assert.Contains("IDs que têm evidência nova",p);
             Assert.Contains("mantenha o estado pendente",p);
             Assert.Contains("Verifique a fonte.",p);
             Assert.DoesNotContain("Astra",p);

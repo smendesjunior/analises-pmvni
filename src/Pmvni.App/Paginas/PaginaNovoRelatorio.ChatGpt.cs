@@ -29,7 +29,7 @@ public sealed partial class PaginaNovoRelatorio
             if ((antes is null) != (value is null) || antes?.Percentual != value?.Percentual || antes?.RodadasConcluidas != value?.RodadasConcluidas
                 || antes?.Auditoria != value?.Auditoria || antes?.Reauditoria != value?.Reauditoria || antes?.Revisao != value?.Revisao
                 || antes?.ReauditoriaIntegral != value?.ReauditoriaIntegral || (antes?.Evidencias > 0) != (value?.Evidencias > 0)
-                || antes?.RevalidandoVersao != monitorChatGpt?.RevalidandoVersao
+                || antes?.RevalidandoVersao != monitorChatGpt?.RevalidandoVersao || antes?.Coleta != monitorChatGpt?.Coleta
                 || (antes is not null && value is not null && CalibracaoProgresso.Aplica(antes, ProvedorDoMonitor) != CalibracaoProgresso.Aplica(value, ProvedorDoMonitor)))
                 MostrarEtapas(etapasMostradas, execucaoAtivaNaBarra);
         }
@@ -57,7 +57,8 @@ public sealed partial class PaginaNovoRelatorio
         if (m.Revisao.VersaoDivergente) return "O relatório mudou após a conferência. A revisão anterior perdeu a validade.";
         if (m.Auditoria.Total == 0) return m.Auditoria.Texto;
         var revisao = m.Revisao.Integral ? "Revisão integral confirmada para esta versão." : "Revisão integral ainda não confirmada.";
-        return $"{m.Revisao.Secoes}/{m.SecoesDaAuditoria} seções auditadas · {m.Revisao.Controles}/8 controles finais. {revisao}";
+        var movimento=m.Auditoria.Devolvidos>0 ? m.Auditoria.Atividade+". " : "";
+        return movimento+$"{m.Revisao.Secoes}/{m.SecoesDaAuditoria} seções auditadas · {m.Revisao.Controles}/8 controles finais. {revisao}";
     }
 
     Border IndicadorDoPlano(string titulo, int valor, int total, string legenda)
@@ -93,7 +94,7 @@ public sealed partial class PaginaNovoRelatorio
             grade.Children.Add(IndicadorDoPlano("Evidências vinculadas", dados.Vinculadas, dados.Evidencias,
                 "Cada evidência conta uma vez no total."));
             grade.Children.Add(IndicadorDoPlano("Itens auditados", dados.Auditoria.Feitos, dados.Auditoria.Total,
-                dados.Auditoria.Total == 0 ? "Aguardando a lista de itens" : "Com prova da conferência"));
+                dados.Auditoria.Atividade));
             Adicionar(grade, 14);
             var alertas = dados.Rodadas.Where(r => r.Ambigua || r.Reaberta || r.NaoVerificaveis > 0)
                 .Select(r => $"{r.Grupos[0].Id:00} · {r.Grupos[0].Nome} — " +

@@ -27,7 +27,25 @@ internal static class CalibracaoProgresso
 
     internal static double Marco(MonitorAnaliseChatGpt monitor, bool preparou)
     {
-        var feitos = monitor.VerificacoesInformadas + monitor.RodadasConcluidas;
+        double feitos = monitor.VerificacoesInformadas + monitor.RodadasConcluidas;
+        // As respostas ainda sem ficha ocupam apenas o marco da respectiva seção.
+        // O marco do grupo aguarda sua conferência, e o da auditoria continua exclusivo do auditor.
+        var coleta=monitor.Coleta;
+        if (coleta.Total>0 && coleta.Paginas>0 && coleta.Paginas<=coleta.Total &&
+            !monitor.Reauditoria && !monitor.Rodadas.Any(r=>r.Ambigua || r.Reaberta))
+        {
+            int disponiveis=monitor.TotalVerificacoes-monitor.VerificacoesInformadas;
+            if (coleta.Paginas==coleta.Total && coleta.RespostasNovas>=0 && coleta.RespostasNovas<=disponiveis)
+            {
+                feitos+=coleta.RespostasNovas;
+                if (coleta.RegioesLidas>0 && coleta.AvancoVisual>0 &&
+                    coleta.AvancoVisual<disponiveis-coleta.RespostasNovas)
+                    feitos+=coleta.AvancoVisual;
+            }
+            // A evidência registrada tem marco próprio, após a última página.
+            if (feitos==0 && monitor.Evidencias==0)
+                return -1d+coleta.Paginas/(coleta.Total+1d);
+        }
         if (feitos == 0) return monitor.Evidencias > 0 ? 0 : preparou ? -1 : -2;
         if (feitos < 43 || monitor.Auditoria.Total == 0) return feitos;
         if (monitor.Revisao.VersaoDivergente) return 44;

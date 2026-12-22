@@ -129,17 +129,39 @@ public sealed partial class OrquestradorAnalise
         }
     }
 
+    // CreateProcessW reserva espaço para a barra final e o terminador do diretório de trabalho.
+    // O .NET consegue gravar os arquivos mesmo quando o Windows já recusaria iniciar o filho.
+    const int LimitePastaDeTrabalho = 258;
+
     internal static string PastaAnaliseChatGpt(string raizDados, string pastaProcesso, string pastaRegistro, Provedor? provedor = null)
     {
-        var chave = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(pastaProcesso)).ToUpperInvariant()));
-        return Path.Combine(raizDados, NomeDoPlugin(provedor ?? ProvedorDoRegistro(pastaRegistro) ?? Provedor.ChatGpt), Convert.ToHexString(chave)[..24], Path.GetFileName(pastaRegistro));
+        static string Chave(string texto) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(texto)))[..24];
+
+        var p = provedor ?? ProvedorDoRegistro(pastaRegistro) ?? Provedor.ChatGpt;
+        var raiz = Path.GetFullPath(Path.Combine(raizDados, NomeDoPlugin(p)));
+        var processo = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pastaProcesso)).ToUpperInvariant();
+        var registro = Path.GetFileName(Path.TrimEndingDirectorySeparator(pastaRegistro));
+        var original = Path.Combine(raiz, Chave(processo), registro);
+        if (Path.Exists(original)) return original;
+
+        // Uma só chave para o processo e o registro completo (inclusive _2, _3...). Mantém os dois
+        // níveis e o sufixo lidos pelo histórico. Uma raiz encurtada também reencontra a pasta anterior.
+        var chave = Chave(processo + "\0" + registro.ToUpperInvariant());
+        var curta = Path.Combine(raiz, chave[..12], chave[12..] + "-" + Provedores.Sufixo(p));
+        return original.Length > LimitePastaDeTrabalho || Path.Exists(curta) ? curta : original;
     }
 
     async Task<FimAnalise> ExecutarAnaliseChatGptAsync(PedidoExecucao pe, DateTimeOffset inicio,
         IProgress<ProgressoAnalise> progresso, CancellationToken ct)
     {
         var pasta = pe.Reauditoria?.Pasta ?? PastaAnaliseChatGpt(pe.RaizDados, pe.Processo.Pasta, pe.Registro.Pasta, pe.Provedor);
+        if (Path.GetFullPath(pasta).Length > LimitePastaDeTrabalho)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Falha($"A pasta de trabalho da análise excede o limite de {LimitePastaDeTrabalho} caracteres do Windows. " +
+                "Use um caminho mais curto para a pasta de dados do Editor, preservando o conteúdo da execução.");
+        }
         using var diario = new DiarioAnaliseChatGpt(pasta, pe.Processo.NomePasta, linha => Anunciar(progresso, new(linha, null)), pe.Provedor);
         try
         {
@@ -231,8 +253,31 @@ public sealed partial class OrquestradorAnalise
         var caminhos = EntradasDoProcesso(pe, ct);
 
         var fontes = Path.Combine(pasta, "fontes-kit.json");
-        var entrada = EntradaChatGpt(pe, caminhos, fontes, ct);
         var anteriorEntrada = LerRegistroParcial(manifesto);
+        // O relatório do Editor já não contém o diagrama de índices. Conserve o
+        // protocolo antigo ao retomar uma cópia anterior, sem invalidar sua entrada.
+        var semDiagrama = codex && File.Exists(Path.Combine(plugin, "scripts", "leitura-dirigida.mjs")) &&
+            (!execucaoExistente || RelatorioSemDiagrama(anteriorEntrada));
+        var leituraAntiga = anteriorEntrada?["leitura_dirigida_ia"] is JsonValue opcaoIa && opcaoIa.TryGetValue<bool>(out var guiada) && guiada;
+        if (execucaoExistente && codex && (File.Exists(manifesto) && anteriorEntrada is null ||
+            !leituraAntiga && (anteriorEntrada?.ContainsKey("assinatura_plano_ia")==true ||
+                File.Exists(Path.Combine(pe.Registro.Pasta,"inventariadores-ia.json")))))
+            return Falha("O manifesto original da execução está ausente, ilegível ou incompatível com os recibos de leitura.");
+        var leituraGuiada = semDiagrama && (!execucaoExistente || leituraAntiga) && PlanoDeUmModelo(plugin);
+        if (execucaoExistente && leituraAntiga && !leituraGuiada)
+            return Falha("A cópia atual não preserva o fluxo de conferência ou o modelo da execução original.");
+        var porSecao = leituraGuiada && (!execucaoExistente ? SuportaLeituraPorSecao(plugin) :
+            anteriorEntrada?["leitura_por_secao_ia"] is JsonValue chaveSecao && chaveSecao.TryGetValue<bool>(out var porSecaoAnterior) && porSecaoAnterior);
+        if (execucaoExistente && anteriorEntrada?.ContainsKey("leitura_por_secao_ia")==true &&
+            (!porSecao || !SuportaLeituraPorSecao(plugin)))
+            return Falha("A leitura por seção requer a versão do plugin e o manifesto preservados no início.");
+        var assinaturaPlanoIa = leituraGuiada ? AssinaturaDoPlanoIa(plugin,porSecao) : null;
+        if (leituraAntiga && leituraGuiada &&
+            (anteriorEntrada?["assinatura_plano_ia"]?.ToString()!=assinaturaPlanoIa ||
+             File.Exists(Path.Combine(pasta,"grupos.json")) && !PlanoCompativel(File.ReadAllText(Path.Combine(pasta,"grupos.json")),
+                    File.ReadAllText(Path.Combine(plugin,"references","grupos.json")))))
+            return Falha("A cópia atual diverge do modelo, do esforço ou dos grupos registrados no início da análise.");
+        var entrada = EntradaChatGpt(pe, caminhos, fontes, ct, semDiagrama, assinaturaPlanoIa,porSecao);
         var atualEntrada = JsonNode.Parse(entrada)!;
         if (anteriorEntrada?["pecas_indisponiveis"] is null && anteriorEntrada is JsonObject legada) legada.Remove("pecas_indisponiveis");
         if (atualEntrada["pecas_indisponiveis"] is null) atualEntrada.AsObject().Remove("pecas_indisponiveis");
@@ -292,13 +337,13 @@ public sealed partial class OrquestradorAnalise
         bool revalidarFila = false;
         if (codex && pe.Retomar && execucaoExistente)
         {
-            var versao = File.Exists(dadosLocais) ? EstadoDisco.Ler(dadosLocais, ct).Sha256 : "";
-            var visto = LerConferenciaEditor(pasta, idExecucao, versao);
+            var hashDados = File.Exists(dadosLocais) ? EstadoDisco.Ler(dadosLocais, ct).Sha256 : "";
+            var visto = LerConferenciaEditor(pasta, idExecucao, hashDados);
             revalidarFila = visto.Exigida;
             var planoAnterior = Path.Combine(plugin, "references", "grupos.json");
             var dirigida = visto.Exigida || File.Exists(planoAnterior) && ConducaoDoPlano(plugin, File.ReadAllText(planoAnterior)).Length > 0;
             if (visto.Pendencia is not null || dirigida && (entradaAlterada ||
-                !CoberturaDaFilaComparavel(pasta, idExecucao) || !GraficaAtual(pasta, idExecucao)))
+                !CoberturaDaFilaComparavel(pasta, idExecucao) || !semDiagrama && !GraficaAtual(pasta, idExecucao)))
             {
                 matrizPendente = true;
                 diario.Registrar("recuperacao", "Retomando as verificações pendentes sem reutilizar a entrega parcial.");
@@ -342,7 +387,9 @@ public sealed partial class OrquestradorAnalise
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
             // A entrega é validada mesmo se o coordenador terminar com uma pendência.
 
-            var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta);
+            var perfilDaFila = leituraGuiada ? new PerfilDoPlugin(
+                PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(Path.Combine(plugin,"references","perfil-auditoria.json")))! ).Modelo,"medium") : null;
+            var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta, auditorDireto:perfilDaFila);
             string[] ArgsDeRetomada(string sessao) => ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta, sessao);
 
             // C1: a validação da entrega está em ValidarEntregaChatGpt (a reauditoria usa a mesma).
@@ -390,11 +437,13 @@ public sealed partial class OrquestradorAnalise
                 if (codex)
                 {
                     var conducao = ConducaoDoPlano(plugin, plano);
-                    filaDireta = conducao.Length > 0 && dadosDaEntradaAnterior is null &&
+                    filaDireta = conducao.Length > 0 && (dadosDaEntradaAnterior is null || leituraGuiada) &&
                         File.ReadAllText(Path.Combine(plugin, "scripts", "etapas.mjs")).Contains("fluxo_editor:1", StringComparison.Ordinal);
                     prompt += conducao;
                     resumoRetomada += conducao;
                 }
+                if (leituraGuiada && !filaDireta)
+                    return Falha("A cópia do plano não suporta a fila de conferência desta execução.");
                 if (revalidarFila && !filaDireta)
                     GravarConferenciaEditor(pasta, idExecucao, false, "", "A revisão da entrada e da versão atual está em andamento.");
                 var planoSalvo = Path.Combine(pasta, "grupos.json");
@@ -487,7 +536,8 @@ public sealed partial class OrquestradorAnalise
                         string detalheEntrada = "";
                         try
                         {
-                            if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct) != entrada)
+                            if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct, semDiagrama,
+                                leituraGuiada ? AssinaturaDoPlanoIa(plugin,porSecao) : null,porSecao) != entrada)
                                 avisoEntrada = "A entrada mudou durante a análise. Confira se o relatório reflete a versão atual dos documentos.";
                         }
                         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -782,9 +832,12 @@ public sealed partial class OrquestradorAnalise
         if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
         if (!todosOsGrupos)
             Obs("a auditoria integral desta análise não ficou confirmada para todos os grupos");
-        var perfilGrafico = LerPerfilGrafico(plugin);
-        foreach (var motivo in ConferirVistasGraficas(conteudo, conferenciaAtual ?? new JsonObject(), pasta, perfilGrafico, claude))
-            Obs(motivo, p => ItemPorAssunto(p, "diagrama", "implanta", "volumetr", "afastamento", "taxa de ocupa", "índice") ?? DoGrupo15(p));
+        if (!RelatorioSemDiagrama(LerRegistroParcial(Path.Combine(pasta, "entrada-editor.json"))))
+        {
+            var perfilGrafico = LerPerfilGrafico(plugin);
+            foreach (var motivo in ConferirVistasGraficas(conteudo, conferenciaAtual ?? new JsonObject(), pasta, perfilGrafico, claude))
+                Obs(motivo, p => ItemPorAssunto(p, "diagrama", "implanta", "volumetr", "afastamento", "taxa de ocupa", "índice") ?? DoGrupo15(p));
+        }
         if (revisao?["situacao"]?.ToString() != "concluida" || revisao["id_execucao"]?.ToString() != idExecucao ||
             string.IsNullOrWhiteSpace(revisao["dados_sha256"]?.ToString()))
             Obs("a revisão integral ou o hash de referência desta execução não ficou confirmado");
@@ -988,7 +1041,7 @@ public sealed partial class OrquestradorAnalise
             esperado.Secoes.All(codigo => secoes.OfType<JsonObject>().Count(secao =>
                 secao["numero"] is JsonValue n && n.TryGetValue<int>(out var valor) && valor == codigo &&
                 secao["estado"]?.ToString() is "ANALISADO" or "NÃO APLICÁVEL" or "NÃO VERIFICÁVEL" &&
-                TextoProva(secao["evidencia"]) is not null) == 1);
+                ExameInformado(secao) && TextoProva(secao["evidencia"]) is not null) == 1);
 
     static string RaizDosAnexos(PedidoExecucao pe)
     {
@@ -999,7 +1052,11 @@ public sealed partial class OrquestradorAnalise
         return pe.Processo.Pasta; // versões antigas arquivavam diretamente no processo
     }
 
-    internal static string EntradaChatGpt(PedidoExecucao pe, IReadOnlyList<string> caminhos, string fontes, CancellationToken ct)
+    internal static bool RelatorioSemDiagrama(JsonNode? entrada) =>
+        entrada is JsonObject e && e["diagrama_no_relatorio"] is JsonValue valor && valor.TryGetValue<bool>(out var mostrar) && !mostrar;
+
+    internal static string EntradaChatGpt(PedidoExecucao pe, IReadOnlyList<string> caminhos, string fontes, CancellationToken ct,
+        bool semDiagrama = false, string? assinaturaPlanoIa = null,bool porSecao = false)
     {
         ct.ThrowIfCancellationRequested();
         var raizAnexos = RaizDosAnexos(pe);
@@ -1042,7 +1099,16 @@ public sealed partial class OrquestradorAnalise
             pasta_kit_configurada = pe.PastaKit,
             entrega_plugin = "entrega-plugin.rpmvni",
         };
-        return JsonSerializer.Serialize(entrada, JsonChatGpt);
+        if (!semDiagrama) return JsonSerializer.Serialize(entrada, JsonChatGpt);
+        var manifesto = JsonSerializer.SerializeToNode(entrada, JsonChatGpt)!.AsObject();
+        manifesto["diagrama_no_relatorio"] = false;
+        if (assinaturaPlanoIa is not null)
+        {
+            manifesto["leitura_dirigida_ia"] = true;
+            if (porSecao) manifesto["leitura_por_secao_ia"] = true;
+            manifesto["assinatura_plano_ia"] = assinaturaPlanoIa;
+        }
+        return manifesto.ToJsonString(JsonChatGpt);
     }
 
     sealed class ModeloDoPluginIncompativel() : IOException("O modelo do plugin é incompatível com esta versão do Editor. Confira as atualizações do kit e do Editor.");
@@ -1500,6 +1566,40 @@ public sealed partial class OrquestradorAnalise
     // ------------------------------------------------------------------ retomada da sessão do coordenador (B2)
 
     // A retomada usa a cópia preservada pelo Editor. Cópias anteriores não têm os três comandos.
+    internal static bool SuportaLeituraPorSecao(string plugin) =>
+        new[]{"etapas.mjs","conferir-grupo.mjs","montar-dados.mjs"}.All(nome =>
+            File.Exists(Path.Combine(plugin,"scripts",nome)) &&
+            File.ReadAllText(Path.Combine(plugin,"scripts",nome)).Contains("leitura_por_secao_ia",StringComparison.Ordinal));
+
+    internal static string AssinaturaDoPlanoIa(string plugin,bool porSecao=false)
+    {
+        var refs = Path.Combine(plugin,"references");
+        var blocos = new JsonArray();
+        foreach (var nome in new[]{"grupos.json","perfil-auditoria.json","ocorrencias-frequentes.json"})
+            blocos.Add(JsonNode.Parse(File.ReadAllBytes(Path.Combine(refs,nome)), documentOptions:LeituraSemRepeticao));
+        if (porSecao)
+        {
+            blocos.Add("leitura_por_secao_ia.v3");
+            foreach (var nome in new[]{"etapas.mjs","conferir-grupo.mjs","leitura-dirigida.mjs","conferir-lote.mjs","montar-dados.mjs"})
+                blocos.Add(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                    File.ReadAllBytes(Path.Combine(plugin,"scripts",nome)))));
+            blocos.Add(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                File.ReadAllBytes(Path.Combine(refs,"checklist-mestre.md")))));
+        }
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(blocos)));
+    }
+
+    internal static bool PlanoDeUmModelo(string plugin)
+    {
+        var refDir = Path.Combine(plugin,"references");
+        var caminho = Path.Combine(refDir,"grupos.json");
+        if (!File.Exists(caminho)) return false;
+        var plano = File.ReadAllText(caminho);
+        if (ConducaoDoPlano(plugin,plano).Length == 0 || JsonNode.Parse(plano) is not JsonArray grupos) return false;
+        var modelo = LerRegistroParcial(Path.Combine(refDir,"perfil-auditoria.json"))?["modelo"]?.ToString();
+        return !string.IsNullOrWhiteSpace(modelo) && grupos.All(g=>g?["modelo"]?.ToString()==modelo);
+    }
+
     internal static string ConducaoDoPlano(string plugin, string plano)
     {
         if (!File.Exists(Path.Combine(plugin, "scripts", "etapas.mjs")) ||
@@ -1511,8 +1611,12 @@ public sealed partial class OrquestradorAnalise
             var vistos = new HashSet<int>();
             foreach (var linha in grupos)
                 if (linha is not JsonObject g || g["id"] is not JsonValue valor || !valor.TryGetValue<int>(out var n) ||
-                    n is < 1 or > 15 || !vistos.Add(n) || g["modelo"]?.ToString() is not ("gpt-6.1-terra" or "gpt-6.2-sol"))
+                    n is < 1 or > 15 || !vistos.Add(n) || g["modelo"]?.ToString() is not ("gpt-6.1-terra" or "gpt-6.2-sol" or "gpt-6.3-astra"))
                     return "";
+            // Perfis mistos com Astra mantêm a coordenação anterior. Os três
+            // perfis puros agora passam pelo mesmo código da fila do Editor.
+            if (grupos.Any(g => g!["modelo"]!.ToString() == "gpt-6.3-astra") &&
+                grupos.Any(g => g!["modelo"]!.ToString() != "gpt-6.3-astra")) return "";
         }
         catch (JsonException) { return ""; }
         return """

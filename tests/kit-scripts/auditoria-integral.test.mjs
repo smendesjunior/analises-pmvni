@@ -68,6 +68,20 @@ for (const provedor of provedores) {
       assert.match([...r.informes, ...r.avisos.map(x => x.mensagem)].join(' '), /revisão integral/i);
     }
   });
+  test(plugin + ' emite com ressalva se IDs distintos mascaram controles repetidos e preserva IDs antigos', async t => {
+    const { gerar, auditoria } = await preparar(t, plugin);
+    const controles = auditoria.controles_28.map((i,n)=>({...i,id:'C'+(n+1)}));
+    for(const primeiro of [{numero:2},{numero:9},{numero:0},{numero:'1'},{id:' C2 '}]){
+      const {conf,r} = await gerar({...auditoria,controles_28:[{...controles[0],...primeiro},...controles.slice(1)]});
+      assert.notEqual(conf.revisao_integral?.situacao, 'concluida');
+      assert.match(r.informes.join(' '),/oito controles/iu);
+    }
+    for(const validos of [controles,controles.map(({numero,...i})=>i),
+      controles.map((i,n)=>n%2===0?i:{...i,numero:undefined})]){
+      const {conf} = await gerar({...auditoria,controles_28:validos});
+      assert.equal(conf.revisao_integral?.situacao,'concluida');
+    }
+  });
   test(plugin + ' não recalcula o visto do auditor depois de uma edição, mesmo que os IDs sejam iguais', async t => {
     const { gerar, salvar, auditoria } = await preparar(t, plugin);
     await gerar(auditoria);

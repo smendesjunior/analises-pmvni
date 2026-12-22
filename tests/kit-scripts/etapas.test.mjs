@@ -68,8 +68,9 @@ test('números de peças estáveis e páginas sem conteúdo não têm leitura pr
   assert.equal(paginaDoTexto(x,1),'Teste');assert.equal(paginaDoTexto(x,2),'');assert.equal(paginaDoTexto(x,3),'Outro');
   for (const p of [0,-2,1.5,4])assert.throws(()=>paginaDoTexto(x,p));
 });
-test('somente o plano técnico Terra ou Sol recebe a condução adicional',()=>{
-  for(const m of ['gpt-6.1-terra','gpt-6.2-sol'])assert.equal(perfilDirigido(plano.map(x=>({...x,modelo:m}))),true);
-  for(const m of ['gpt-6.3-astra','sonnet','gemini',null])assert.equal(perfilDirigido(plano.map(x=>({...x,modelo:m}))),false);
+test('as três famílias puras usam a mesma fila de conferência',()=>{
+  for(const m of ['gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'])assert.equal(perfilDirigido(plano.map(x=>({...x,modelo:m}))),true);
+  for(const m of ['sonnet','gemini',null])assert.equal(perfilDirigido(plano.map(x=>({...x,modelo:m}))),false);
+  assert.equal(perfilDirigido(plano.map((x,i)=>({...x,modelo:i?'gpt-6.3-astra':'gpt-6.2-sol'}))),false);
   assert.equal(perfilDirigido([]),false);
 });

@@ -86,6 +86,117 @@ public class LotesDaAuditoriaTestes
     }
 
     [Fact]
+    public void Fechamento_conserva_o_exame_anterior_e_nao_transfere_visto()
+    {
+        var sha = new string('a',64);
+        var baseAnterior = JsonNode.Parse("""
+            {"id_execucao":"e","situacao":"pendente","sessao_agente":"s",
+             "itens":[{"id":"A","auditado":true,"evidencia":"achado","recorte":{"p":1}}],
+             "lotes":[{"ids":["A"],"provas_sha256":{"A":"assinatura"}}],
+             "correcoes":[{"id":"A","texto":"antes"}]}
+            """)!.AsObject();
+        var atual = baseAnterior.DeepClone().AsObject();
+        bool Aceita() => OrquestradorAnalise.FechamentoPreservado(baseAnterior,atual,"e",sha);
+        atual["section_audit"] = new JsonArray();
+        atual["correcoes"]!.AsArray().Add(new JsonObject { ["id"]="A",["texto"]="novidade" });
+        Assert.True(Aceita());
+        atual["revisao_integral"] = new JsonObject { ["id_execucao"]="e", ["situacao"]="concluida", ["dados_sha256"]=sha };
+        Assert.False(Aceita());
+        atual["situacao"]="concluida";
+        Assert.True(Aceita());
+        Assert.False(OrquestradorAnalise.FechamentoPreservado(baseAnterior,atual,"outra",sha));
+        Assert.False(OrquestradorAnalise.FechamentoPreservado(baseAnterior,atual,"e",new string('b',64)));
+        Assert.False(OrquestradorAnalise.FechamentoPreservado(null,atual,"e",sha));
+        Assert.False(OrquestradorAnalise.FechamentoPreservado(baseAnterior,null,"e",sha));
+        foreach (var campo in new[] {"itens","lotes","correcoes","sessao_agente","id_execucao","revisao_integral"})
+        {
+            var invalida = atual.DeepClone().AsObject();
+            invalida.Remove(campo);
+            Assert.False(OrquestradorAnalise.FechamentoPreservado(baseAnterior,invalida,"e",sha));
+        }
+        atual["lotes"]![0]!["provas_sha256"]!["A"]="trocada";
+        Assert.False(Aceita());
+        atual["lotes"]=baseAnterior["lotes"]!.DeepClone();
+        atual["itens"]![0]!["recorte"]!["p"]=2;
+        Assert.False(Aceita());
+    }
+
+    [Fact]
+    public void Todos_os_itens_com_recibos_individuais_tambem_podem_ser_preservados()
+    {
+        var sha=new string('e',64);
+        var baseAnterior = JsonNode.Parse("""{"id_execucao":"e","itens":[{"id":"A","auditado":true,"evidencia":"peça"}]}""")!.AsObject();
+        var anterior=baseAnterior["itens"]![0]!;
+        bool Aceita()
+        {
+            var atual=baseAnterior.DeepClone().AsObject();
+            atual["situacao"]="pendente";
+            return OrquestradorAnalise.FechamentoPreservado(baseAnterior,atual,"e",sha);
+        }
+        Assert.False(Aceita());
+        anterior["original_reaberto"]=true;
+        anterior["recorte"]="prancha 1";
+        anterior["lote_parcial"]=new JsonObject { ["ids"]=new JsonArray("A"), ["dados_sha256"]=sha,
+            ["referencia_sha256"]=sha, ["prova_sha256"]=RespostaDoLote.AssinaturaDaProva(anterior,sha) };
+        Assert.True(Aceita());
+        anterior["lote_parcial"]!["ids"]=new JsonArray("B");
+        Assert.False(Aceita());
+        anterior["lote_parcial"]!["ids"]=new JsonArray("A");
+        var outra=new string('d',64);
+        var baseComparada=new JsonObject { ["id_execucao"]="e",["dados_sha256"]=sha, ["itens"]=new JsonObject {["A"]=sha} };
+        var versao=new JsonObject { ["comparada"]=true,["dados_sha256"]=outra,["somente_forma"]=new JsonArray("A"),
+            ["alterados"]=new JsonArray(),["provas_alteradas"]=new JsonArray(),["removidos"]=new JsonArray() };
+        var reformatada=baseAnterior.DeepClone().AsObject();
+        reformatada["situacao"]="concluida";
+        reformatada["revisao_integral"]=new JsonObject {["id_execucao"]="e",["situacao"]="concluida",["dados_sha256"]=outra};
+        bool Mantem()=>OrquestradorAnalise.FechamentoPreservado(baseAnterior,reformatada,"e",outra,versao,baseComparada);
+        Assert.False(OrquestradorAnalise.FechamentoPreservado(baseAnterior,reformatada,"e",outra));
+        Assert.True(Mantem());
+        foreach (var k in new[]{"alterados","provas_alteradas","removidos"})
+        {
+            versao[k]=new JsonArray("A");
+            Assert.False(Mantem());
+            versao[k]=new JsonArray();
+        }
+        baseComparada["id_execucao"]="estranha";
+        Assert.False(Mantem());
+        anterior["lote_parcial"]!["prova_sha256"]="!";
+        Assert.False(Aceita());
+    }
+
+    [Fact]
+    public void Revisao_parcial_exige_ocorrencias_das_secoes_e_dos_responsaveis_corretos()
+    {
+        var lote=Estado(["A"]);
+        lote["total"]=1;
+        lote["com_prova"]=0;
+        lote["grupos"]=new JsonArray(1);
+        lote["proxima_acao"]="conferir_grupos";
+        lote["duplicados"]=new JsonArray();
+        var etapas=JsonNode.Parse("""{"id_execucao":"ensaio","fluxo_editor":1,"confirmados":14,"perfis_a_conferir":[],"pendencias":{"1":["ficha não conferida"]}}""")!.AsObject();
+        var catalogo=JsonNode.Parse("""[{"id":"A","grupo_dono":1,"secoes":[1,2]}]""")!.AsArray();
+        var conferencia=JsonNode.Parse("""{"id_execucao":"ensaio","itens":[{"id":"A","grupo":1,"secao":2,"evidencia":"Fonte"}]}""")!.AsObject();
+        bool Aceita()=>OrquestradorAnalise.PodeAuditarParcialPorSecao(lote,etapas,conferencia,catalogo,"ensaio");
+        var item=conferencia["itens"]![0]!;
+        Assert.True(Aceita());
+        item["secao"]=3;
+        Assert.False(Aceita());
+        item["secao"]=2;
+        item["grupo"]=5;
+        Assert.False(Aceita());
+        item["grupo"]=1;
+        item["id"]="B";
+        Assert.False(Aceita());
+        item["id"]="A";
+        item["evidencia"]="...";
+        Assert.False(Aceita());
+        item["evidencia"]="fonte";
+        Assert.True(Aceita());
+        catalogo.Add(catalogo[0]!.DeepClone());
+        Assert.False(Aceita());
+    }
+
+    [Fact]
     public void Conferencia_parcial_nao_autoriza_mudar_itens_ou_visto()
     {
         var anterior = JsonNode.Parse("""{"id_execucao":"id","situacao":"pendente","itens":[{"id":"a","auditado":false}],"correcoes":[{"id":"a","texto":"fonte"}]}""")!.AsObject();

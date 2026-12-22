@@ -257,7 +257,12 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             return revisao.Auditoria.Texto + (revisao.ReauditoriaIntegral ? $" · {revisao.Revisao.Secoes}/28 seções · {revisao.Revisao.Controles}/8 controles" : "");
         if (MonitorChatGpt is { Rodadas.Count: > 0 } plano)
         {
+            var leitura=plano.Coleta;
+            if (plano.VerificacoesInformadas==0 && leitura.Total>0 && leitura.RespostasNovas==0 && leitura.RegioesLidas==0)
+                return $"{leitura.Paginas}/{leitura.Total} páginas lidas pela IA · aguardando a primeira seção";
             return $"{plano.VerificacoesInformadas}/{plano.TotalVerificacoes} seções · {plano.GruposConcluidos}/{plano.Rodadas.Count} grupos conferidos" +
+                (leitura.RegioesLidas>0 ? $" · {leitura.RegioesLidas} recortes em análise" : "") +
+                (leitura.RespostasNovas>0 ? $" · {leitura.RespostasNovas} respostas aguardando ficha" : "") +
                 (plano.Auditoria.Total > 0 ? $" · {plano.Auditoria.Feitos}/{plano.Auditoria.Total} itens auditados" : "");
         }
         var itens = atividades.Count == 1 ? "1 atividade registrada" : $"{atividades.Count} atividades registradas";
@@ -693,7 +698,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             : CalibracaoProgresso.Aplica(m, ProvedorDoMonitor)
                 ? m.RevalidandoVersao
                     ? "A versão mudou após a conferência. A nova versão aguarda a revisão dos itens, seções e controles."
-                    : "Avanço pelas evidências, seções, grupos, itens revistos e entrega. Os pesos foram medidos em dez processos. A passagem do tempo não altera a barra."
+                    : "Estimativa por páginas, recortes lidos pela IA, respostas, grupos, auditoria e entrega. Os pesos vêm de dez processos. Uma resposta só entra na cobertura após conferência. O tempo não altera a barra."
             : "O avanço conta preparo, seções com evidência, conferência dos grupos, revisão e entrega. A previsão de tempo é calculada separadamente."
             : percentual is null ? FluxoNovoRelatorio.PrevisaoDepoisDasEtapas
             : !concluiu && EstimativaAtual is { PercentualGeral: not null } estimativa ? $"Progresso {OrigemDoPercentual(estimativa)}"

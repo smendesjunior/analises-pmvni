@@ -6,7 +6,7 @@ namespace Pmvni.Agentes;
 
 /// <summary>Uma resposta por grupo. O Editor fornece a identidade e os nomes de destino.
 /// A análise da prova e o visto da ficha continuam com o agente.</summary>
-internal static class RespostaDoGrupo
+internal static partial class RespostaDoGrupo
 {
     static readonly string[] Comuns = ["id", "secao", "situacao", "providencia", "evidencia", "fonte"];
     static readonly string[] DoAchado = ["fato", "criterio"];
@@ -41,10 +41,14 @@ internal static class RespostaDoGrupo
 
     // Na sessão nativa as extensões são objetos fechados. Só o conteúdo de cada
     // atributo varia com o projeto. Não solicite campos de outro responsável.
-    internal static JsonObject EsquemaDeSessao(int grupo)
+    internal static JsonObject EsquemaDeSessao(int grupo, JsonArray? ocorrencias = null, int[]? secoes = null, bool porSecao = false)
     {
         var esquema = Esquema(grupo);
         var campos = esquema["properties"]!.AsObject();
+        if (porSecao && (ocorrencias is null || secoes is null))
+            throw new InvalidDataException("A leitura por seção requer o catálogo e o plano do grupo.");
+        if (ocorrencias is not null || secoes is not null)
+            DirigirFormulario(grupo,campos,ocorrencias,secoes,porSecao);
         foreach (var (nome, chaves) in AtributosDaSessao(grupo))
         {
             if (chaves.Length == 0) { campos.Remove(nome); continue; }
@@ -56,16 +60,73 @@ internal static class RespostaDoGrupo
         return esquema;
     }
 
-    internal static IReadOnlyDictionary<string, JsonNode> DecodificarSessao(int grupo, string execucao, JsonObject resposta)
+    // A chave reserva espaço para cada resposta. O número e o ID continuam
+    // explícitos no conteúdo, limitados à própria chave e ao plano desta sessão.
+    static void DirigirFormulario(int grupo, JsonObject campos, JsonArray? ocorrencias, int[]? secoes, bool porSecaoAtiva)
     {
-        var esquema = EsquemaDeSessao(grupo);
+        if (secoes is not { Length: > 0 } || secoes.Any(n=>n is < 1 or > 28) ||
+            secoes.Distinct().Count()!=secoes.Length || ocorrencias is null && grupo is not (13 or 15))
+            throw new InvalidDataException("Informe o catálogo e as seções distintas do grupo.");
+        static JsonObject Numero(params int[] numeros) => new()
+        {
+            ["type"]="integer", ["enum"]=new JsonArray(numeros.Select(n=>(JsonNode)n).ToArray())
+        };
+        var porSecao = new JsonObject();
+        foreach (var n in secoes)
+        {
+            var s = campos["secoes"]!["items"]!["properties"]!.DeepClone().AsObject();
+            s["numero"] = Numero(n);
+            s["exame"] = Texto("concluido","com_lacunas","inaplicavel","sem_vista","impedimento_tecnico");
+            s["provas"] = Lista(Texto());
+            porSecao[n.ToString(System.Globalization.CultureInfo.InvariantCulture)] = Objeto(s);
+        }
+        campos.Remove("secoes");
+        campos.Remove("auditoria");
+        campos["por_secao"] = Objeto(porSecao);
+        var item = campos["conclusoes"]!["items"]!.AsObject();
+        // G15 pode consolidar o texto de um principal na seção do responsável.
+        if (grupo != 15) item["properties"]!["secao"] = Numero(secoes);
+        var porOcorrencia = new JsonObject();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var o in ocorrencias ?? [])
+        {
+            if (o is not JsonObject entrada || entrada["grupo_dono"] is not JsonValue d ||
+                !d.TryGetValue<int>(out var dono) || dono is < 1 or > 15 ||
+                entrada["id"] is not JsonValue chave || !chave.TryGetValue<string>(out var id) ||
+                !Regex.IsMatch(id,@"\AOF-[A-Z0-9][A-Z0-9_-]*\z",RegexOptions.CultureInvariant) || !ids.Add(id))
+                throw new InvalidDataException("Confira os IDs únicos e o grupo responsável por cada ocorrência no catálogo.");
+            if (dono != grupo) continue;
+            if (entrada["secoes"] is not JsonArray { Count: > 0 } permitidas ||
+                permitidas.Any(v=>v is not JsonValue j || !j.TryGetValue<int>(out var n) || !secoes.Contains(n)))
+                throw new InvalidDataException("Confira o ID e as seções de cada ocorrência obrigatória do grupo.");
+            var numeros = permitidas.Select(v=>v!.GetValue<int>()).ToArray();
+            if (numeros.Distinct().Count()!=numeros.Length)
+                throw new InvalidDataException("Seção repetida em " + id + ".");
+            var conclusao = item["properties"]!.DeepClone().AsObject();
+            conclusao["id"] = Texto(id);
+            conclusao["secao"] = porSecaoAtiva ? Numero(numeros.Min()) : Numero(numeros);
+            if (porSecaoAtiva) conclusao["provas"] = Lista(Texto());
+            porOcorrencia[id] = Objeto(conclusao);
+        }
+        if (porOcorrencia.Count > 0) campos["por_ocorrencia"] = Objeto(porOcorrencia);
+        else if (grupo is not (13 or 15))
+            throw new InvalidDataException($"O catálogo não identificou as ocorrências do grupo {grupo}.");
+    }
+
+    internal static IReadOnlyDictionary<string, JsonNode> DecodificarSessao(int grupo, string execucao,
+        JsonObject resposta, JsonArray? ocorrencias = null, int[]? secoes = null, bool porSecao = false)
+    {
+        var esquema = EsquemaDeSessao(grupo,ocorrencias,secoes,porSecao);
         try
         {
             // Valide antes de reconstruir os dois campos antigos. Um campo extra,
             // ausente ou trocado não pode sumir durante a conversão.
             if (!Conforme(resposta, esquema))
-                throw new InvalidDataException("Confira as chaves do formulário e use texto JSON em cada atributo especial.");
+                throw new InvalidDataException(secoes is null
+                    ? "Confira as chaves do formulário e use texto JSON em cada atributo especial."
+                    : "Confira as chaves do formulário, o número de cada seção, o ID e a seção de cada ocorrência e os atributos especiais.");
             var legado = resposta.DeepClone().AsObject();
+            if (secoes is not null) ReunirRespostas(grupo,legado,esquema["properties"]!.AsObject(),ocorrencias,porSecao);
             foreach (var (nome, chaves) in AtributosDaSessao(grupo))
             {
                 var conteudo = new JsonObject();
@@ -82,7 +143,7 @@ internal static class RespostaDoGrupo
                 }
                 legado[nome] = conteudo.Count == 0 ? "" : conteudo.ToJsonString();
             }
-            return Decodificar(grupo, execucao, legado);
+            return ConverterValidada(grupo, execucao, legado);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
         {
@@ -90,13 +151,114 @@ internal static class RespostaDoGrupo
         }
     }
 
-    internal static string OrientacaoDeSessao(int grupo)
+    // A forma já foi validada, inclusive chaves, enumerações e tipos. Reúna
+    // pela ordem do roteiro, nunca pela ordem de propriedades da resposta.
+    static void ReunirRespostas(int grupo, JsonObject r, JsonObject esquema, JsonArray? ocorrencias, bool porSecao)
+    {
+        static bool Preenchido(JsonNode? valor) => valor is JsonValue v && v.TryGetValue<string>(out var texto) &&
+            texto.Trim().ToLowerInvariant() is not ("" or "-" or "—" or "…" or "..." or "null" or "none");
+        var usadas = r["evidencias_usadas"]!.AsArray().Select(x=>x!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        var secoes = new JsonArray();
+        var pendente = false;
+        foreach (var (numero,_) in esquema["por_secao"]!["properties"]!.AsObject())
+        {
+            var s = r["por_secao"]![numero]!;
+            var exame = s["exame"]!.GetValue<string>();
+            var estado = s["estado"]!.GetValue<string>();
+            var lacunas = s["lacunas"]!.AsArray();
+            var coerente = exame switch
+            {
+                "concluido" => estado == "ANALISADO" && lacunas.Count == 0,
+                "com_lacunas" => estado == "ANALISADO" && lacunas.Count > 0,
+                "inaplicavel" => estado == "NÃO APLICÁVEL",
+                "sem_vista" => estado == "NÃO VERIFICÁVEL" && lacunas.Count > 0,
+                "impedimento_tecnico" => estado != "NÃO APLICÁVEL",
+                _ => false
+            };
+            if (!coerente || !Preenchido(s["evidencia"]) || lacunas.Any(l=>!Preenchido(l)))
+                throw new InvalidDataException($"Seção {numero}. Confira o exame, o estado e a prova ou busca localizada. Indique lacunas documentais em com_lacunas e sem_vista.");
+            var provas = s["provas"]!.AsArray().Select(x=>x!.GetValue<string>()).ToArray();
+            var exigeProva = estado == "ANALISADO" || porSecao && exame == "sem_vista";
+            if (exigeProva && provas.Length == 0 || provas.Distinct(StringComparer.Ordinal).Count()!=provas.Length ||
+                provas.Any(id=>!usadas.Contains(id)))
+                throw new InvalidDataException($"Seção {numero}. Use somente IDs distintos de evidencias_usadas e indique as provas da análise.");
+            pendente |= exame == "impedimento_tecnico";
+            secoes.Add(s.DeepClone());
+        }
+
+        var conclusoes = new JsonArray();
+        var provasDasOcorrencias = new HashSet<string>(StringComparer.Ordinal);
+        if (esquema["por_ocorrencia"]?["properties"] is JsonObject obrigatorias)
+            foreach (var (id,_) in obrigatorias)
+            {
+                var c = r["por_ocorrencia"]![id]!;
+                var n = c["secao"]!.GetValue<int>().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var exame = r["por_secao"]![n]!["exame"]!.GetValue<string>();
+                if (c["provas"] is JsonArray vinculos)
+                {
+                    var locais = r["por_secao"]![n]!["provas"]!.AsArray().Select(p=>p!.GetValue<string>())
+                        .ToHashSet(StringComparer.Ordinal);
+                    var ids = vinculos.Select(p=>p!.GetValue<string>()).ToArray();
+                    if (ids.Length == 0 && exame != "impedimento_tecnico" ||
+                        ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
+                        ids.Any(p=>!locais.Contains(p) || !usadas.Contains(p)))
+                        throw new InvalidDataException($"{id}. Vincule provas distintas da seção {n} também em evidencias_usadas.");
+                    // A prova na matriz identifica uma única ocorrência, ainda
+                    // que a mesma página ajude a examinar vários assuntos.
+                    if (ids.Any(p=>!provasDasOcorrencias.Add(p)))
+                        throw new InvalidDataException($"{id}. Confira na seção {n} a prova já vinculada a outra ocorrência.");
+                }
+                if (exame != "impedimento_tecnico" &&
+                    (!Preenchido(c["fato"]) || !Preenchido(c["criterio"]) || !Preenchido(c["evidencia"]) ||
+                     !Preenchido(c["fonte"]!["arquivo"]) || c["fonte"]!["pagina"] is null || !Preenchido(c["fonte"]!["local"])))
+                    throw new InvalidDataException($"Confira fato, critério, evidência, arquivo, página e local da leitura ou busca de {id}.");
+                if (exame == "sem_vista" && c["situacao"]!.GetValue<string>() is "ATENDE" or "NAO_ATENDE" or "DIVERGENCIA_INTERNA")
+                    throw new InvalidDataException($"Confira a conclusão de {id} na seção indicada como sem_vista.");
+                conclusoes.Add(c.DeepClone());
+            }
+        var reservados = (ocorrencias ?? []).Select(o=>o!["id"]!.GetValue<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var extra in r["conclusoes"]!.AsArray())
+        {
+            if (grupo != 15 && reservados.Contains(extra!["id"]!.GetValue<string>()))
+                throw new InvalidDataException("Use um ID próprio no achado extra. As ocorrências pertencem ao formulário de cada responsável.");
+            conclusoes.Add(extra!.DeepClone());
+        }
+        foreach (var c in conclusoes)
+        {
+            var id = c!["id"]!.GetValue<string>();
+            if (!Preenchido(c["id"]) || id != id.Trim() || id.Any(char.IsControl) ||
+                !Preenchido(c["titulo"]) || !Preenchido(c["verificacao"]))
+                throw new InvalidDataException("Informe o identificador, título e verificação de cada conclusão.");
+            if (id == "OF-LACUNAS" && (grupo != 15 || c["secao"]!.GetValue<int>() != 28 ||
+                c["situacao"]!.GetValue<string>() != "NAO_COMPROVADO"))
+                throw new InvalidDataException("OF-LACUNAS cabe ao grupo 15 na seção 28 com NAO_COMPROVADO.");
+        }
+        r.Remove("por_secao");
+        r.Remove("por_ocorrencia");
+        r["secoes"] = secoes;
+        r["conclusoes"] = conclusoes;
+        r["auditoria"] = pendente ? "pendente" : "conferida";
+    }
+
+    internal static string OrientacaoDeSessao(int grupo, bool dirigida = false)
     {
         var apoio = Apoio(grupo);
         var guia = $"O formulário completo do grupo {grupo} substitui a gravação indicada no contexto. O Editor grava e confere as fichas e o auxiliar. Não grave esses arquivos. " +
-            "Preserve dados válidos. Registre provas reais na matriz. Liste em evidencias_usadas só IDs confirmados e usados e em pecas_usadas os nomes exatos. " +
-            "Justifique limitações em secoes[].evidencia e, se cabível, no conferir do item. Use auditoria conferida só após revisar todas as seções. " +
-            "Preencha cada item uma vez em conclusoes, com ID do roteiro, seção numérica, fato, critério, texto para o relatório e fonte. Use pagina null se inaplicável.";
+            "Preserve dados válidos. Registre provas reais na matriz. Liste em evidencias_usadas só IDs confirmados e usados e em pecas_usadas os nomes exatos. ";
+        if (dirigida)
+        {
+            guia += "Em por_secao repita o numero da chave. Indique em evidencia o exame ou busca localizada e em provas os IDs distintos usados nessa seção. " +
+                "ANALISADO exige prova e exame concluido ou com_lacunas. Neste último caso registre lacunas explícitas. " +
+                "Use inaplicavel com NÃO APLICÁVEL justificado e sem_vista com NÃO VERIFICÁVEL, busca e lacuna específica. " +
+                "Use impedimento_tecnico só se não terminou a leitura. Distingua trabalho incompleto de falta documental. ";
+            if (grupo is not (13 or 15))
+                guia += "Em por_ocorrencia responda cada chave uma vez, com o mesmo id, secao permitida, fato, critério, evidência, arquivo, página e local da consulta. ";
+            guia += "Reserve conclusoes aos achados extras, sem duplicar IDs. Não invente provas.";
+            if (grupo == 6) guia += " Se o modelo dispensar o diagrama, envie string vazia em diagrama.";
+            if (grupo == 15) guia += " Preserve os IDs consolidados. Só use OF-LACUNAS na seção 28 com NAO_COMPROVADO quando houver lacunas documentais.";
+        }
+        else guia += "Justifique limitações em secoes[].evidencia e, se cabível, no conferir do item. Use auditoria conferida só após revisar todas as seções. " +
+                "Preencha cada item uma vez em conclusoes, com ID do roteiro, seção numérica, fato, critério, texto para o relatório e fonte. Use pagina null se inaplicável.";
         foreach (var (nome, chaves) in AtributosDaSessao(grupo))
             if (chaves.Length > 0) guia += $" O objeto {nome} contém somente {string.Join(", ", chaves)}.";
         if (apoio is not null)
@@ -145,7 +307,7 @@ internal static class RespostaDoGrupo
     }
 
     static JsonObject Lista(JsonNode itens) => new() { ["type"] = "array", ["items"] = itens };
-    static JsonObject Objeto(JsonObject campos) => new()
+    internal static JsonObject Objeto(JsonObject campos) => new()
     {
         ["type"] = "object", ["properties"] = campos, ["required"] = Textos(campos.Select(p => p.Key)),
         ["additionalProperties"] = false
@@ -194,7 +356,8 @@ internal static class RespostaDoGrupo
             "object" => valor is JsonObject obj && esquema["properties"] is JsonObject campos &&
                 obj.Count == campos.Count && campos.All(p => obj.TryGetPropertyValue(p.Key, out var item) && Conforme(item, p.Value!)),
             "array" => valor is JsonArray lista && lista.All(item => Conforme(item, esquema["items"]!)),
-            "integer" => valor is JsonValue numero && numero.TryGetValue<int>(out var secao) && secao is >= 1 and <= 28,
+            "integer" => valor is JsonValue numero && numero.TryGetValue<int>(out var secao) && secao is >= 1 and <= 28 &&
+                (esquema["enum"] is not JsonArray numeros || numeros.Any(o=>o!.GetValue<int>() == secao)),
             "string" => valor is JsonValue texto && texto.TryGetValue<string>(out var s) &&
                 (esquema["enum"] is not JsonArray opcoes || opcoes.Any(o => o!.GetValue<string>() == s)),
             _ => false
@@ -227,19 +390,20 @@ internal static class RespostaDoGrupo
 
     internal static IReadOnlyDictionary<string, JsonNode> Decodificar(int grupo, string execucao, JsonObject resposta)
     {
+        if (!Conforme(resposta, Esquema(grupo))) throw new InvalidDataException("Resposta do grupo fora do esquema.");
+        return ConverterValidada(grupo,execucao,resposta);
+    }
+
+    static IReadOnlyDictionary<string, JsonNode> ConverterValidada(int grupo, string execucao, JsonObject resposta)
+    {
         var apoio = Apoio(grupo);
         if (string.IsNullOrWhiteSpace(execucao)) throw new InvalidDataException("Execução sem identificação.");
         try
         {
-            if (!Conforme(resposta, Esquema(grupo))) throw new InvalidDataException("Resposta do grupo fora do esquema.");
             var secoes = resposta["secoes"]!.DeepClone().AsArray();
             if (secoes.Count == 0 || secoes.Select(s => s!["numero"]!.GetValue<int>()).Distinct().Count() != secoes.Count)
                 throw new InvalidDataException("Seções ausentes ou repetidas.");
-            if (resposta["evidencias_usadas"]!.AsArray().Any(id =>
-                    !Regex.IsMatch(id!.GetValue<string>(), @"\A[a-z][a-z0-9_.-]{0,99}\z", RegexOptions.CultureInvariant) ||
-                    id.GetValue<string>() == "constructor") ||
-                resposta["pecas_usadas"]!.AsArray().Any(p => string.IsNullOrWhiteSpace(p!.GetValue<string>())))
-                throw new InvalidDataException("Confira os IDs de evidência e as peças usadas.");
+            ValidarFontesDaResposta(resposta);
             var achados = new JsonArray();
             var itens = new JsonArray();
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -248,7 +412,9 @@ internal static class RespostaDoGrupo
                 var id = conclusao!["id"]!.GetValue<string>();
                 if (string.IsNullOrWhiteSpace(id) || !ids.Add(id))
                     throw new InvalidDataException("Conclusão sem ID ou com ID repetido.");
-                achados.Add(Projetar(conclusao, DoAchado));
+                var achado = Projetar(conclusao, DoAchado);
+                if (conclusao["provas"] is JsonArray vinculos) achado["provas"] = vinculos.DeepClone();
+                achados.Add(achado);
                 itens.Add(Projetar(conclusao, DoItem));
             }
 

@@ -17,6 +17,39 @@ const lerJson = f => JSON.parse(readFileSync(f, 'utf8'));
 
 for (const provedor of provedores) {
   const plugin = 'analise-' + provedor;
+  test(plugin + ' a capa não substitui o quadro e o alcance da leitura por seção de G8',async t=>{
+    const { montar }=await modulo(plugin,'montar-dados');
+    const dir=pastaTeste(t);
+    writeFileSync(join(dir,'id-execucao.txt'),'atual\n');
+    gravar(dir,'entrada-editor.json',{id_execucao:'atual',leitura_por_secao_ia:true});
+    const iluminacao={fonte:'Planta de teste 2',ambientes:[],abrangencia:['Sem definição do uso de outro andar.'],
+      sem_calculo:{motivo:'Quadro sem a largura das aberturas.',evidencia:'Vista da folha 2.'}};
+    gravar(dir,'itens-grupo-08.json',{grupo:8,id_execucao:'atual',itens:[],blocos:{iluminacao}});
+    gravar(dir,'itens-grupo-12.json',{grupo:12,id_execucao:'atual',itens:[],blocos:{iluminacao:{fonte:'outra'}}});
+    for(const duplicado of [{fonte:{pagina:2}},{ambientes:[{nome:'andar'}]},{abrangencia:[]},{sem_calculo:null},null]){
+      gravar(dir,'dados-base.json',{iluminacao:duplicado,capa:{processo:'Teste'}});
+      const resultado=await montar(dir);
+      const dados=lerJson(join(dir,'dados.json'));
+      assert.deepEqual(dados.iluminacao,iluminacao);
+      assert.equal(dados.capa.processo,'Teste');
+      assert.ok(resultado.informes.some(s=>s.includes('G8')));
+    }
+  });
+  test(plugin + ' anomalias do quadro de G8 impedem a montagem por seção antes da troca dos dados',async t=>{
+    const { montar }=await modulo(plugin,'montar-dados');
+    const dir=pastaTeste(t);
+    writeFileSync(join(dir,'id-execucao.txt'),'atual\n');
+    gravar(dir,'entrada-editor.json',{id_execucao:'atual',leitura_por_secao_ia:true});
+    gravar(dir,'dados.json',{anterior:true});
+    const lacuna={motivo:'Sem largura',evidencia:'Folha 2'};
+    for(const iluminacao of [{ambientes:[],fonte:{pagina:1},sem_calculo:lacuna},
+      {ambientes:[],fonte:'Folha 2',sem_calculo:{}},{ambientes:[],fonte:'Folha 2',sem_calculo:{motivo:' ',evidencia:'Folha 2'}},
+      {ambientes:[],fonte:'Folha 2',sem_calculo:lacuna,abrangencia:[{}]}]){
+      gravar(dir,'itens-grupo-08.json',{grupo:8,id_execucao:'atual',itens:[],blocos:{iluminacao}});
+      await assert.rejects(()=>montar(dir),/G8/);
+      assert.deepEqual(lerJson(join(dir,'dados.json')),{anterior:true});
+    }
+  });
   test(plugin + ' confere a tabela reconstituída sem deixar avisos de linhas antigas nem apagar uma lacuna real',async()=>{
     const { completarIndices }=await modulo(plugin,'indices');
     const { montarRelatorio }=await modulo(plugin,'gerar-rpmvni');

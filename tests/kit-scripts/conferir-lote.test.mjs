@@ -10,6 +10,258 @@ const serie = n => Array.from({length:n},(_,i)=>i+1);
 const id = 'ensaio-ficticio';
 const hash = v => createHash('sha256').update(v).digest('hex');
 const nome = 'conferir-lote';
+function vincularProva(r,p) {
+  return hash(['pmvni.prova.v1',r.referencia_sha256,p.id,p.auditado?'1':'0',p.original_reaberto?'1':'0',
+    hash(p.evidencia),hash(p.recorte)].join('\n'));
+}
+function vincularGrupos(c) {
+  for(const g of c.grupos)Object.assign(g,{modelo:'m',esforco:'alto',perfil_efetivo:{
+    modelo:'m',esforco:'alto',situacao:'confirmado',sessao:'Sessao-'+g.id,fonte:'registro'}});
+}
+test('comprovante completo atual não recebe a pendência de um lote parcial residual de outra versão',t=>{
+  const {a,dados,ler,gravarTudo}=amostra(t,2);
+  const p=a.itens[0];
+  p.recorte='Folha 1';
+  const anterior=ler(['--id','I1']).referencia_lote;
+  p.lote_parcial={...anterior,prova_sha256:vincularProva(anterior,p)};
+  dados.itens[0].verificacao='Leitura revista';
+  p.evidencia='Outro trecho da fonte';
+  gravarTudo();
+  const atual=ler(['--id','I1']).referencia_lote;
+  a.lotes=[{...atual,provas_sha256:{I1:vincularProva(atual,p)}}];
+  gravarTudo();
+  assert.deepEqual(ler().pendencias,[]);
+  p.evidencia='Registro I1';gravarTudo();
+  assert.deepEqual(ler().pendencias,['I1']);
+  p.evidencia='Outro trecho da fonte';
+  p.lote_parcial={...atual,prova_sha256:hash('incompatível')};gravarTudo();
+  assert.deepEqual(ler().pendencias,['I1']);
+});
+for(const modo of ['reabertura','prioridade'])test('resíduo de parcial com mesmos bytes antes da '+modo,t=>{
+  const {a,matriz,ler,gravarTudo,salvar}=amostra(t,2);
+  const p=a.itens[0];
+  p.recorte='Folha 1';gravarTudo();
+  const {marcos,referencia_lote:anterior}=ler(['--id','I1','--marcos']);
+  p.lote_parcial={...anterior,prova_sha256:vincularProva(anterior,p)};
+  const opcoes=modo==='prioridade'?['--base','base.json']:[];
+  if(modo==='prioridade'){
+    salvar('base.json',marcos);salvar('prioridades.json',{I1:2});
+  }else matriz.auditoria_reaberta={em:'depois',secoes:[],itens:['I1']};
+  p.evidencia='Nova leitura';gravarTudo();
+  const atual=ler([...opcoes,'--id','I1']).referencia_lote;
+  assert.equal(anterior.dados_sha256,atual.dados_sha256);
+  assert.notEqual(anterior.referencia_sha256,atual.referencia_sha256);
+  a.lotes=[{...atual,provas_sha256:{I1:vincularProva(atual,p)}}];gravarTudo();
+  assert.deepEqual(ler(opcoes).pendencias,[]);
+  p.lote_parcial.referencia_sha256=hash('outra referência sem origem');
+  gravarTudo();assert.deepEqual(ler(opcoes).pendencias,['I1']);
+});
+for(const comBase of [false,true])test('parcial sem origem comprovada diante de lote atual, base atualizada '+comBase,t=>{
+  const {a,ler,gravarTudo,salvar}=amostra(t,2);
+  const p=a.itens[0];
+  p.recorte='Folha 1';gravarTudo();
+  salvar('prioridades.json',{I1:2});
+  const anterior=ler(['--id','I1']).referencia_lote;
+  p.lote_parcial={...anterior,prova_sha256:vincularProva(anterior,p)};
+  salvar('prioridades.json',{I1:1});gravarTudo();
+  const {referencia_lote:atual,marcos}=ler(['--id','I1','--marcos']);
+  assert.equal(anterior.dados_sha256,atual.dados_sha256);
+  assert.notEqual(anterior.referencia_sha256,atual.referencia_sha256);
+  if(comBase)salvar('base.json',marcos);
+  const opcoes=comBase?['--base','base.json']:[];
+  for(const evidencia of [p.evidencia,'Nova prova']){
+    p.evidencia=evidencia;
+    a.lotes=[{...atual,provas_sha256:{I1:vincularProva(atual,p)}}];gravarTudo();
+    const r=ler(opcoes);
+    assert.deepEqual(r.provas_divergentes,['I1']);
+    assert.deepEqual(r.pendencias,['I1']);
+    assert.equal(r.com_prova,1);
+    assert.equal(r.pronto_para_gerar,false);
+  }
+  delete p.lote_parcial;gravarTudo();
+  assert.deepEqual(ler(opcoes).pendencias,[]);
+});
+test('o monitor recebe a referência exata até de seções reconferidas sem itens reabertos',t=>{
+  const {a,matriz,ler,gravarTudo}=amostra(t,2);
+  matriz.auditoria_reaberta={em:'ficticio',secoes:[2,28],itens:[]};
+  gravarTudo();
+  const esperado=ler().referencia_reabertura;
+  assert.deepEqual(ler(['--marcos']).marcos.secoes_reabertura,esperado);
+  a.secoes_reconferidas=esperado;gravarTudo();
+  const atual=ler(['--marcos']);
+  assert.deepEqual(atual.marcos.secoes_reabertura,esperado);
+  assert.equal(atual.referencia_reabertura,undefined);
+  a.controles_28[0].evidencia='Outra cota';gravarTudo();
+  const mudou=ler(['--marcos']);
+  assert.deepEqual(mudou.secoes_reabertas,[28]);
+  assert.equal(mudou.marcos.secoes_reabertura[2],esperado[2]);
+  assert.notEqual(mudou.marcos.secoes_reabertura[28],esperado[28]);
+});
+test('parecer 3b · comprovante individual não serve para uma prova alterada depois do lote',t=>{
+  const {a,c,ler,gravarTudo}=amostra(t,3);
+  const ref=ler(['--id','I1','--id','I2']).referencia_lote;
+  for(const p of a.itens)p.recorte='Peça 1 — recorte '+p.id;
+  ref.provas_sha256=Object.fromEntries(a.itens.slice(0,2).map(p=>[p.id,vincularProva(ref,p)]));
+  a.lotes=[structuredClone(ref)];gravarTudo();assert.equal(ler().ok,true);
+  a.itens[0].evidencia=c.itens[0].evidencia='Alteração após o lote';gravarTudo();
+  assert.deepEqual(ler().pendencias,['I1']);
+  ref.provas_sha256.I1=vincularProva(ref,a.itens[0]);a.lotes.push(ref);
+  gravarTudo();assert.equal(ler().ok,true);
+  a.itens[1].recorte='Outra área';gravarTudo();assert.deepEqual(ler().pendencias,['I2']);
+});
+test('fila por seção · só reaproveita prova individual recebida, mesmo quando o lote veio incompleto',t=>{
+  const {a,c,ler,gravarTudo,salvar}=amostra(t,2);
+  salvar('entrada-editor.json',{leitura_dirigida_ia:true,leitura_por_secao_ia:true});
+  const ref=ler(['--id','I1','--id','I2']).referencia_lote;
+  assert.equal(Object.keys(ref).length,3);
+  a.lotes=[ref];gravarTudo();
+  assert.deepEqual(ler().pendencias,['I1','I2']);
+  for(const p of a.itens) {
+    p.recorte='Planta nº 2 — '+p.id;
+    p.original_reaberto=false;
+    p.evidencia='Medição '+p.id;
+  }
+  assert.equal(vincularProva({referencia_sha256:'a'.repeat(64)},a.itens[0]),
+    '0c598ddfbbfa7616118c6fd413e326a6e2e1a3dea237c5353c48b68211280497');
+  const p=a.itens[0];
+  p.lote_parcial={...ref,prova_sha256:vincularProva(ref,p)};
+  a.itens[1].auditado=false;gravarTudo();
+  assert.deepEqual(ler().pendencias,['I2']);
+  assert.deepEqual(ler(['--id','I1','--id','I2']).referencia_lote,ref);
+  const outro=ler(['--id','I2']).referencia_lote;
+  a.itens[1].auditado=true;
+  a.lotes.push({...outro,provas_sha256:{I2:vincularProva(outro,a.itens[1])}});
+  c.itens.forEach((i,k)=>i.evidencia=a.itens[k].evidencia);
+  vincularGrupos(c);gravarTudo();assert.equal(ler().ok,true);
+  p.recorte='Vista diferente';gravarTudo();assert.deepEqual(ler().pendencias,['I1']);
+});
+test('segunda revisão 1 · a sessão de um grupo não pode sumir quando os perfis são informados',t=>{
+  const {c,ler,gravarTudo}=amostra(t,2);
+  vincularGrupos(c);
+  gravarTudo();assert.equal(ler().ok,true);
+  delete c.grupos[3].perfil_efetivo;gravarTudo();
+  assert.ok(ler().gerador.includes('perfis_dos_grupos'));
+  c.grupos[3]=null;gravarTudo();assert.equal(ler().ok,false);
+});
+test('segunda revisão 2 · fonte e recorte dos controles integram a prova de reabertura da seção 28',t=>{
+  const {a,matriz,gravarTudo,ler}=amostra(t,1);
+  matriz.auditoria_reaberta={secoes:[28],itens:[],em:'2026-01-01T12:00:00Z'};
+  gravarTudo();a.secoes_reconferidas=ler().referencia_reabertura;gravarTudo();
+  for(const k of ['recorte','fonte']){
+    a.controles_28[2][k]='Outra folha';gravarTudo();
+    assert.deepEqual(ler().secoes,[28]);
+    a.secoes_reconferidas=ler().referencia_reabertura;gravarTudo();
+    assert.equal(ler().ok,true);
+  }
+  for(const invalida of [0,29,'1']){
+    matriz.auditoria_reaberta.secoes=[28,invalida];gravarTudo();
+    assert.ok(ler().impedimentos.includes('reabertura_invalida'));
+  }
+});
+test('segunda revisão 3 · marcos legados distinguem fonte e reabertura sem depender da ordem de chaves',t=>{
+  const {a,c,dados,ler,gravarTudo,salvar}=amostra(t,2);
+  dados.itens[0].verificacao='A planta indica a altura';
+  c.itens[0].recorte={x:2,y:3};a.itens[0].recorte={y:3,x:2};
+  a.revisao_integral.dados_sha256=hash(JSON.stringify(dados));gravarTudo();
+  const {itens_forma,provas,...base}=ler(['--marcos']).marcos;salvar('base.json',base);
+  dados.itens[0].verificacao='A  planta indica a altura';gravarTudo();
+  const comparar=()=>ler(['--base','base.json']);
+  assert.deepEqual(comparar().versao.somente_forma,['I1']);
+  a.itens[0].fonte='Outra';gravarTudo();assert.deepEqual(comparar().pendencias,['I1']);
+  delete a.itens[0].fonte;a.itens[0].original_reaberto=false;gravarTudo();
+  assert.deepEqual(comparar().pendencias,['I1']);
+});
+test('segunda revisão 3 · pontuação não descaracteriza palavra protegida',t=>{
+  const {dados,salvar,ler,gravarTudo}=amostra(t,1);
+  dados.itens[0].verificacao='A planta sem.';gravarTudo();
+  salvar('base.json',ler(['--marcos']).marcos);
+  dados.itens[0].verificacao='A  planta sem.';gravarTudo();
+  assert.deepEqual(ler(['--base','base.json']).pendencias,['I1']);
+});
+test('segunda revisão 4 · IDs com controle interno não geram referência incompatível com o Editor',t=>{
+  const {a,c,dados,p,gravarTudo}=amostra(t,2);
+  for(const ruim of ['I\t1','I\n1','I\u20281','I\u00851']){
+    dados.itens[0].id=c.itens[0].id=a.itens[0].id=ruim;gravarTudo();
+    cli('analise-chatgpt',nome,[],p,{erro:/ID/});
+  }
+});
+test('segunda revisão 5 · uma correção aberta ou sem vínculo não permite fechamento silencioso',t=>{
+  const {a,ler,gravarTudo}=amostra(t,2);
+  for(const campo of ['correcoes','correcoes_necessarias']){
+    a[campo]=[{id:'I1',texto:'Rever a medição'}];gravarTudo();
+    assert.equal(ler().ok,false);assert.deepEqual(ler().correcoes_pendentes,['I1']);
+    a[campo]=[{id:'fora',texto:'Rever a medição'}];gravarTudo();
+    assert.equal(ler().proxima_acao,'corrigir_vinculos');
+    a[campo]=[{id:'I1',texto:'  '}];gravarTudo();assert.equal(ler().ok,false);
+    a[campo]=[{id:'I1',texto:'Rever a medição',situacao:'resolvida'}];gravarTudo();assert.equal(ler().ok,true);
+    a[campo][0].situacao='  Atendida ';gravarTudo();assert.equal(ler().ok,true);
+    a[campo][0].situacao=['resolvida'];gravarTudo();assert.equal(ler().ok,false);
+    delete a[campo];
+  }
+});
+test('parecer 1 · controle textual não oculta número repetido ou fora da série',t=>{
+  const {a,ler,gravarTudo}=amostra(t,2);
+  a.controles_28.forEach((v,i)=>{v.id='C'+i;v.numero=1});gravarTudo();
+  for(const provedor of provedores) {
+    const r=ler([],'analise-'+provedor);
+    assert.ok(r.impedimentos.includes('controles'));assert.equal(r.ok,false);
+    assert.equal(r.pronto_para_gerar,false);assert.ok(r.controles.includes(8));
+  }
+  a.controles_28.forEach(v=>delete v.numero);gravarTudo();assert.equal(ler().ok,true);
+  a.controles_28[0].numero=3;a.controles_28[2].numero=3;gravarTudo();assert.equal(ler().ok,false);
+  a.controles_28[2].numero=9;gravarTudo();assert.equal(ler().ok,false);
+  a.controles_28[2].numero=4;gravarTudo();assert.equal(ler().ok,true);
+});
+test('parecer 2 · lote anterior à rodada ativa não cobre o item depois de passar a pendente',t=>{
+  const {a,matriz,ler,gravarTudo}=amostra(t,2);
+  a.lotes=[ler(['--id','I1']).referencia_lote];
+  a.situacao='pendente';
+  matriz.auditoria_reaberta={grupos:[1],secoes:[1],itens:['I1'],em:'2026-01-01T10:00:00.000Z'};gravarTudo();
+  const r=ler(['--id','I1']);assert.deepEqual(r.pendencias,['I1']);assert.equal(r.com_prova,1);
+  assert.notEqual(r.referencia_lote.referencia_sha256,a.lotes[0].referencia_sha256);
+  a.lotes.push(r.referencia_lote);gravarTudo();assert.deepEqual(ler().pendencias,[]);
+  // Mesmo texto, duas rodadas recebidas em ordem inversa. A última resposta
+  // não pode herdar o comprovante da outra rodada.
+  a.itens[0].recorte='cota na planta';
+  for(const lote of a.lotes)lote.provas_sha256={I1:vincularProva(lote,a.itens[0])};
+  a.lotes.reverse();gravarTudo();assert.deepEqual(ler().pendencias,['I1']);
+  a.lotes.reverse();gravarTudo();assert.deepEqual(ler().pendencias,[]);
+  matriz.auditoria_reaberta.em='2026-01-01T12:00:00.000Z';gravarTudo();
+  assert.deepEqual(ler().pendencias,['I1']);
+});
+test('parecer 3a · a mesma versão com evidência sincronizada alterada exige nova conferência individual',t=>{
+  const {a,c,ler,gravarTudo,salvar}=amostra(t,3);
+  salvar('base.json',ler(['--marcos']).marcos);
+  a.itens[0].evidencia=c.itens[0].evidencia='Mudança na prova da planta.';gravarTudo();
+  const r=ler(['--base','base.json']);
+  assert.deepEqual(r.versao.provas_alteradas,['I1']);assert.deepEqual(r.pendencias,['I1']);
+  assert.equal(r.ok,false);assert.equal(r.com_prova,2);
+});
+test('parecer 4 · perda de ID ou vínculo excedente exige reconciliação, incorporação P10 mantém o principal',t=>{
+  const {a,c,dados,salvar,ler,gravarTudo}=amostra(t,3);
+  salvar('base.json',ler(['--marcos']).marcos);
+  dados.itens.pop();a.itens.pop();a.revisao_integral.dados_sha256=hash(JSON.stringify(dados));gravarTudo();
+  const base=['--base','base.json'];
+  for(const args of [[],base]) {
+    const r=ler(args);assert.equal(r.pronto_para_gerar,false);
+    assert.equal(r.proxima_acao,'corrigir_vinculos');assert.ok(r.impedimentos.includes('itens_removidos'));
+  }
+  c.itens.pop();gravarTudo();assert.equal(ler(base).ok,false);
+  c.correspondencia_ids={I3:{principal:'I2',motivo:'O fato foi consolidado em I2.'}};gravarTudo();
+  assert.equal(ler(base).ok,true);
+  c.correspondencia_ids.I3.principal='fora';gravarTudo();assert.equal(ler(base).ok,false);
+  c.correspondencia_ids.I3.principal='I3';gravarTudo();assert.equal(ler(base).ok,false);
+});
+test('parecer 6 · revisão empatada ou ausente não permite prevalência da cópia antiga',t=>{
+  const {matriz,c,ler,gravarTudo}=amostra(t,1);
+  c.grupos=structuredClone(matriz.grupos);
+  const g=matriz.grupos[6],antigo=c.grupos[6];g.auditoria='pendente';gravarTudo();
+  assert.deepEqual(ler().grupos,[7]);
+  g.revisao_registro=antigo.revisao_registro=2;gravarTudo();assert.deepEqual(ler().grupos,[7]);
+  g.auditoria='conferida';g.secoes[0].evidencia='Outra fonte';gravarTudo();assert.deepEqual(ler().grupos,[7]);
+  g.revisao_registro=3;gravarTudo();assert.deepEqual(ler().grupos,[]);
+  antigo.revisao_registro=3;antigo.secoes=structuredClone(g.secoes).reverse();gravarTudo();assert.equal(ler().ok,true);
+});
 function amostra(t, n=31) {
   const p=pastaTeste(t), salvar=(k,v)=>gravar(join(p,k),v);
   const itens=serie(n).map(i=>({id:'I'+i,titulo:'Fictício '+i,situacao:'ATENDE',verificacao:'Teor '+i}));

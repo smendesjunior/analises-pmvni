@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.3.0
+
+- **Leitura dos projetos.** Terra, Sol e Astra conferem as peças em PDF por seção e registram de onde veio cada evidência. O perfil escolhido permanece o mesmo até a auditoria.
+- **Andamento.** O painel distingue os itens examinados, os devolvidos para correção e os confirmados. As indicações preliminares continuam identificadas até o fim da conferência.
+- **Retomadas.** O Editor aproveita as respostas já registradas e pede à IA que reexamine os pontos indicados pelo auditor. Uma nova devolução do mesmo item requer outra fonte vinculada a ele.
+- **Relatórios.** A conferência das tabelas aponta a linha a corrigir e preserva as demais. Uma ressalva sem solução continua visível para o analista.
+
 ## 8.2.0
 
 - **Andamento da análise.** Acompanhe seções, grupos, auditoria e entrega com uma casa decimal. No ChatGPT, os pesos usam medições de dez processos. O painel identifica revisões reabertas. Os avisos de conferência pendente acompanham o relatório ao reabrir.
