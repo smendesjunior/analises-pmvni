@@ -178,3 +178,40 @@ test('interrupção abrupta antes da troca não publica o temporário nem impede
   assert.equal(ler(f).id_execucao,'ensaio');
   assert.deepEqual(temporarios(p),tmp);
 });
+
+test('montar-dados repete EPERM transitório e preserva conferencia.json íntegro em falha persistente', async t => {
+  const p = pastaTeste(t);
+  gravar(join(p, 'id-execucao.txt'), 'ensaio');
+  gravar(join(p, 'itens-grupo-01.json'), {
+    grupo: 1,
+    id_execucao: 'ensaio',
+    itens: [{ id: 'G01-01', secao: 1, titulo: 'Item fictício', verificacao: 'Verificação', providencia: 'Providência',
+      base_legal: 'Norma', referencia: 'Peça 1', situacao: 'ATENDE' }],
+  });
+  const conf = join(p, 'conferencia.json');
+  const originalConf = { id_execucao: 'ensaio', itens: [{ id: 'ANTIGO', grupo: 1, secao: 1, auditado: true }] };
+  gravar(conf, originalConf);
+  const { montar } = await modulo('analise-chatgpt', 'montar-dados');
+  const falha = erro(transitorio);
+  let tentativas = 0;
+  simular(t, async (renomear, de, para) => {
+    if (para === conf && ++tentativas === 1) throw falha;
+    return renomear(de, para);
+  });
+  const r = await montar(p);
+  assert.equal(r.itens, 1);
+  assert.equal(tentativas, 2);
+  assert.equal(ler(conf).itens[0].id, 'G01-01');
+  assert.deepEqual(temporarios(p), []);
+
+  const salvoAntes = readFileSync(conf, 'utf8');
+  tentativas = 0;
+  simular(t, async (renomear, de, para) => {
+    if (para === conf) { tentativas++; throw falha; }
+    return renomear(de, para);
+  });
+  await assert.rejects(montar(p), e => e === falha);
+  assert.equal(tentativas, 6);
+  assert.equal(readFileSync(conf, 'utf8'), salvoAntes);
+  assert.deepEqual(temporarios(p), []);
+});

@@ -315,14 +315,61 @@ public sealed partial class OrquestradorAnalise
                         passo+=parte.Length;
                     }
                 }
-                foreach (var lote in ampliacoes.Where(p=>!JaEnviada(p.Value,regioes)).OrderByDescending(p=>Faltantes().Contains(p.Key))
-                    .Take(Math.Max(0,f.Teto-contador)).ToArray().Chunk(4))
-                    await Lote(lote.Select(p=>p.Value).DistinctBy(a=>a.Chave).ToArray(),
+                foreach (var grupo in ampliacoes.Where(p=>!JaEnviada(p.Value,regioes)).OrderByDescending(p=>Faltantes().Contains(p.Key))
+                    .GroupBy(p=>p.Value.Chave,StringComparer.Ordinal).Take(Math.Max(0,f.Teto-contador)).ToArray().Chunk(4))
+                {
+                    var lote=grupo.SelectMany(g=>g).ToArray();
+                    await Lote(grupo.Select(g=>g.First().Value).ToArray(),
                         lote.Select(p=>p.Key).ToArray(),false,false,"Examine os detalhes que pediu, agora com nova região.");
+                }
             }
             else if(ids.Length>0)
             {
                 var marcas=registro["vistas_da_devolucao"] as JsonObject ?? new JsonObject();
+                var emCurso=registro["vistas_em_curso"] as JsonObject ?? new JsonObject();
+                // Se houve interrupção entre GuardarLeitura e RegistrarVistas,
+                // reconcilia pelo registro salvo em regioes/provas antes de planejar.
+                if(emCurso.Count>0)
+                {
+                    var reconciliou=false;
+                    foreach(var chaveId in emCurso.Select(p=>p.Key).ToArray())
+                    {
+                        var pendente=emCurso[chaveId] as JsonObject;
+                        var selo=SeloDoPedido(chaveId);
+                        if(selo==null || pendente?["pedido"]?.ToString()!=selo ||
+                            pendente["chave"]?.ToString() is not string chaveVista ||
+                            pendente["provas_antes"] is not JsonArray antes)
+                        {
+                            emCurso.Remove(chaveId);
+                            reconciliou=true;
+                            continue;
+                        }
+                        var candidatos=VistasDaDevolucao(f.Execucao,auditoriaDaVez,f.Inventario,n,
+                            temas.Length,temas,[chaveId],new JsonArray(),ampliacoes);
+                        var examinada=regioes.OfType<JsonObject>().FirstOrDefault(r=>
+                            candidatos.Any(d=>d.Vista.Chave==chaveVista && MesmaVista(d.Vista,r)) ||
+                            (r["sha256_pdf"]!=null && r["pagina"]!=null && r["dpi"]!=null && r["pixels"] is JsonArray {Count:4} px &&
+                             FormattableString.Invariant($"{r["sha256_pdf"]}:{InventarioVisual.Inteiro(r["pagina"])}:{InventarioVisual.Inteiro(r["dpi"])}:") +
+                             string.Join(',',px.Select(InventarioVisual.Inteiro))==chaveVista));
+                        if(examinada!=null)
+                        {
+                            var antesSet=antes.Select(k=>k?.ToString()).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                            var acrescidas=provas.Where(p=>!antesSet.Contains(p.Key) && p.Value?["ocorrencia"]?.ToString()==chaveId)
+                                .Select(p=>(JsonNode)p.Key).ToArray();
+                            var estado=examinada["estado"]?.ToString() ?? "indisponivel_ou_repetida";
+                            marcas[chaveId]=new JsonObject {["pedido"]=selo,["regiao"]=estado,["provas"]=new JsonArray(acrescidas)};
+                        }
+                        emCurso.Remove(chaveId);
+                        reconciliou=true;
+                    }
+                    if(reconciliou)
+                    {
+                        registro["vistas_da_devolucao"]=marcas.DeepClone();
+                        if(emCurso.Count>0) registro["vistas_em_curso"]=emCurso.DeepClone();
+                        else registro.Remove("vistas_em_curso");
+                        Gravar();
+                    }
+                }
                 var elegiveis=ids.Where(id=>SeloDoPedido(id) is string selo && marcas[id]?["pedido"]?.ToString()!=selo).ToArray();
                 var opcoes=VistasDaDevolucao(f.Execucao,auditoriaDaVez,f.Inventario,n,
                     elegiveis.Length,temas,elegiveis,regioes,ampliacoes);
@@ -336,9 +383,12 @@ public sealed partial class OrquestradorAnalise
                         var acrescidas=provas.Where(p=>!provasAntes.Contains(p.Key) && p.Value?["ocorrencia"]?.ToString()==id)
                             .Select(p=>(JsonNode)p.Key).ToArray();
                         marcas[id]=new JsonObject {["pedido"]=SeloDoPedido(id),["regiao"]=estado,["provas"]=new JsonArray(acrescidas)};
+                        emCurso.Remove(id);
                         if(acrescidas.Length==0) f.Avisar($"G{n} · {id} sem prova visual nova ({estado}). O diagnóstico segue em conferência.");
                     }
                     registro["vistas_da_devolucao"]=marcas.DeepClone();
+                    if(emCurso.Count>0) registro["vistas_em_curso"]=emCurso.DeepClone();
+                    else registro.Remove("vistas_em_curso");
                     Gravar();
                 }
                 var faltam=opcoes;
@@ -346,6 +396,14 @@ public sealed partial class OrquestradorAnalise
                 {
                     var novas=ProximoLoteDaDevolucao(faltam,f.Teto,contador);
                     var provasAntes=provas.Select(p=>p.Key).ToHashSet(StringComparer.Ordinal);
+                    foreach(var d in novas)
+                        emCurso[d.Id]=new JsonObject {
+                            ["pedido"]=SeloDoPedido(d.Id),
+                            ["chave"]=d.Vista.Chave,
+                            ["provas_antes"]=new JsonArray(provasAntes.Select(k=>(JsonNode)k).ToArray())
+                        };
+                    registro["vistas_em_curso"]=emCurso.DeepClone();
+                    Gravar();
                     await Lote(novas.Select(d=>d.Vista).DistinctBy(a=>a.Chave).ToArray(),novas.Select(d=>d.Id).ToArray(),
                         false,false,"Releia cada ocorrência somente na nova região indicada. Verifique a versão e o local antes de registrar. A objeção é uma pergunta, não uma conclusão.",devolucao:novas);
                     RegistrarVistas(novas.Select(d=>d.Id),novas,provasAntes);

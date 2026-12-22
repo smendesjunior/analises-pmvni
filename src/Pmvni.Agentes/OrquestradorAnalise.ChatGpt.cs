@@ -1023,12 +1023,35 @@ public sealed partial class OrquestradorAnalise
     {
         var temporario = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
         using (var disco = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-        using (var texto = new StreamWriter(disco))
-            texto.Write(json);
+        {
+            using (var texto = new StreamWriter(disco, leaveOpen: true))
+                texto.Write(json);
+            disco.Flush(flushToDisk: true);
+        }
         try
         {
-            if (File.Exists(arquivo)) File.Replace(temporario, arquivo, null);
-            else File.Move(temporario, arquivo);
+            static (long Tamanho, DateTime Alterado, DateTime Criado)? Marca(string caminho)
+            {
+                var info = new FileInfo(caminho);
+                return info.Exists ? (info.Length, info.LastWriteTimeUtc, info.CreationTimeUtc) : null;
+            }
+            ReadOnlySpan<int> esperas = [25, 50, 100, 200, 400];
+            var origem = Marca(temporario);
+            var destino = Marca(arquivo);
+            for (var tentativa = 0; ; tentativa++)
+            {
+                try
+                {
+                    if (File.Exists(arquivo)) File.Replace(temporario, arquivo, null);
+                    else File.Move(temporario, arquivo);
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException && tentativa < esperas.Length)
+                {
+                    Thread.Sleep(esperas[tentativa]);
+                    if (Marca(temporario) != origem || Marca(arquivo) != destino) throw;
+                }
+            }
         }
         finally { File.Delete(temporario); }
     }

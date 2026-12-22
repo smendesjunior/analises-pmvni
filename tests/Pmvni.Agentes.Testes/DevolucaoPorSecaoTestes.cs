@@ -382,4 +382,66 @@ public sealed class DevolucaoPorSecaoTestes : IDisposable
         Assert.True(JsonNode.DeepEquals(atuais,Ler("itens-grupo-04.json")));
         Assert.True(JsonNode.DeepEquals(provas,Ler("provas-04.json")));
     }
+
+    [Fact]
+    public async Task InterrupcaoEntreGuardarLeituraERegistrarVistasReconciliaProvaNaRetomada()
+    {
+        await Fila().Executar();
+        DevolverAlvo();
+        var arqRegistro=Path.Combine(registro,"secoes-ia-04.json");
+        var reg=JsonNode.Parse(File.ReadAllText(arqRegistro))!.AsObject();
+        var leitura=reg["leitura"]!["resposta"]!.DeepClone().AsObject();
+        var alvoVista=O.DefinirAlvoDaLeitura(inventario["paginas"]![1]!.AsObject(),inventario["paginas"]![1]!["vistas"]![0]!.AsObject())!;
+        var provaAntigaIds=leitura["provas"]!.AsObject().Select(p=>p.Key).ToArray();
+        // Simula o estado salvo exatamente após GuardarLeitura de uma releitura que já trouxe prova nova e região lida.
+        var pastaPng=Directory.CreateDirectory(Path.Combine(raiz,"cache-pecas",new string('e',64))).FullName;
+        var png=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAAAAACPAi4CAAAALklEQVR42u3MMREAMAgAMZTgX95LqIeOXCIgU7X9G4FAIBAIBAKBQCAQCATXgwfnqsxTvetuawAAAABJRU5ErkJggg==");
+        var pngArq=Path.Combine(pastaPng,"pagina.png");
+        File.WriteAllBytes(pngArq,png);
+        var pngHash=Hash(png);
+        File.WriteAllText(Path.Combine(pastaPng,"sha256"),pngHash);
+        var regiaoNova=new JsonObject {
+            ["peca"]=alvoVista.Pagina.Peca,["pagina"]=alvoVista.Pagina.Pagina,["dpi"]=alvoVista.Dpi,
+            ["sha256_pdf"]=alvoVista.Pagina.Sha,["pixels"]=new JsonArray(alvoVista.Pixels.Select(v=>(JsonNode)v).ToArray()),
+            ["caixa"]=new JsonArray(alvoVista.Caixa.Select(v=>(JsonNode)v).ToArray()),
+            ["arquivo"]=pngArq,["hash_png"]=pngHash,["estado"]="lida",["sessao"]=sessao,["alvo"]="corte"
+        };
+        leitura["regioes"]!.AsArray().Add(regiaoNova);
+        var idProvaNova="g04_reconciliada01";
+        leitura["provas"]![idProvaNova]=new JsonObject {
+            ["significado"]="Leitura da IA · "+Alvo+" · constatacao",["tipo"]="documental",["ocorrencia"]=Alvo,
+            ["valor"]="Corte reconciliado após interrupção.",
+            ["fonte"]=new JsonObject {["arquivo"]="desenho.pdf",["pagina"]=2,["local"]="Corte 2",["recorte"]=pngArq},
+            ["origem_ia"]=new JsonObject {["pagina"]="P1_2",["versao"]="proposta",["classe"]="corte",["sessao"]=sessao,
+                ["natureza"]="constatacao",["paginas_examinadas"]=new JsonArray(),
+                ["caixa"]=regiaoNova["caixa"]!.DeepClone(),["sha256_png"]=pngHash,["sha256_pdf"]=alvoVista.Pagina.Sha,
+                ["sessao_pagina"]=inventario["paginas"]![1]!["id_sessao"]!.DeepClone()}
+        };
+        // Calcula o selo do pedido atual usando o mesmo material de SeloDoPedido.
+        var baseSecao=reg["base"]!.ToString();
+        var seloMaterial=new JsonObject {
+            ["base"]=baseSecao,["id"]=Alvo,
+            ["correcoes"]=new JsonArray(new JsonObject {["id"]=Alvo,["texto"]=Motivo,["resolvida"]=false}),
+            ["itens"]=new JsonArray(new JsonObject {["id"]=Alvo,["auditado"]=false})
+        };
+        var selo=Assinar(seloMaterial);
+        reg["leitura"]=new JsonObject {["sessao"]=sessao,["entrada"]=baseSecao,["sha256"]=Assinar(leitura),["resposta"]=leitura};
+        reg["vistas_em_curso"]=new JsonObject {
+            [Alvo]=new JsonObject {["pedido"]=selo,["chave"]=alvoVista.Chave,["provas_antes"]=new JsonArray(provaAntigaIds.Select(k=>(JsonNode)k).ToArray())}
+        };
+        File.WriteAllText(arqRegistro,reg.ToJsonString());
+        File.WriteAllText(Path.Combine(pasta,"leitura-ia-04.json"),leitura.ToJsonString());
+
+        imagens[2]=pngArq; // informa o helper Decidir que há 2 imagens no mapa
+        var fila=Fila(Alvo);
+        var resultado=await fila.Executar();
+        Assert.Equal("",resultado.Falta);
+        var depois=JsonNode.Parse(File.ReadAllText(arqRegistro))!.AsObject();
+        Assert.Null(depois["vistas_em_curso"]);
+        var marca=depois["vistas_da_devolucao"]?[Alvo] as JsonObject;
+        Assert.NotNull(marca);
+        Assert.Equal("lida",marca["regiao"]?.ToString());
+        Assert.Contains(marca["provas"]!.AsArray(),p=>p?.ToString()==idProvaNova);
+        Assert.Equal(1,(int)marca["confirmadas"]!);
+    }
 }
