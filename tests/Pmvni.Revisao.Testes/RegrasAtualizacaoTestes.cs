@@ -205,4 +205,56 @@ public class RegrasAtualizacaoTestes : IDisposable
         Assert.Equal(TimeSpan.FromHours(6), RegrasAtualizacao.ProximaConsulta(3));
         Assert.StartsWith("https://github.com/smendesjunior/analises-pmvni/releases/latest/download/", RegrasAtualizacao.UrlManifesto);
     }
+
+    [Fact]
+    public async Task Oferta_atualizacao_8_3_0_para_editor_8_2_0_e_reconhece_em_dia_na_compilacao_atual()
+    {
+        const string compilacao820 = "20261222020707";
+        const string compilacao830 = "20261222154126";
+        var (atual820, _) = Executavel("Editor-820.exe", enchimento: 4, compilacao: compilacao820);
+        var (baixado830, base830) = Executavel("EditorRelatoriosPMVNI.exe", enchimento: 8, compilacao: compilacao830);
+        var jsonPublico = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Version = "8.3.0",
+            Build = compilacao830,
+            Sha256 = base830.Sha256,
+            Size = base830.Tamanho,
+            Url = Url("build-" + compilacao830),
+            Notes = "Editor 8.3.0 validado sem chamadas de análise.",
+            Components = new
+            {
+                ChatGpt = "1.1.30",
+                Claude = "1.0.27",
+                Antigravity = "1.0.9",
+                CorreioSha256 = new string('c', 64)
+            }
+        });
+
+        var manifesto = RegrasAtualizacao.Ler(jsonPublico);
+        Assert.NotNull(manifesto);
+        Assert.True(RegrasAtualizacao.MaisNova(manifesto!, compilacao820));
+        Assert.True(RegrasAtualizacao.Aceitavel(manifesto!, compilacao820));
+        Assert.Equal("1.1.30", manifesto!.Componentes!.ChatGpt);
+        Assert.Equal("1.0.27", manifesto.Componentes.Claude);
+        Assert.Equal("1.0.9", manifesto.Componentes.Antigravity);
+
+        ComponentesDaEntrega? sincronizados = null;
+        EstadoAtualizacao pronto;
+        using (File.Open(atual820, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            pronto = await RegrasAtualizacao.AplicarEntregaAsync(
+                manifesto, compilacao820, "8.2", atual820, baixado830,
+                c => { sincronizados = c; return Task.CompletedTask; },
+                _ => Assert.Fail("Não deveria registrar erro na sincronização limpa."));
+        }
+        Assert.Equal(EtapaAtualizacao.Pronta, pronto.Etapa);
+        Assert.Equal(manifesto.Componentes, sincronizados);
+        RegrasAtualizacao.Conferir(atual820, manifesto);
+
+        Assert.False(RegrasAtualizacao.MaisNova(manifesto, compilacao830));
+        var emDia = await RegrasAtualizacao.AplicarEntregaAsync(
+            manifesto, compilacao830, "8.3", atual820, baixado830,
+            _ => Task.CompletedTask, _ => Assert.Fail());
+        Assert.Equal(EtapaAtualizacao.EmDia, emDia.Etapa);
+    }
 }

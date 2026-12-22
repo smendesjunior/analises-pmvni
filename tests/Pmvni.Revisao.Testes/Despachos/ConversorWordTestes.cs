@@ -105,6 +105,43 @@ public sealed class ConversorWordTestes(ITestOutputHelper saida)
         finally { Directory.Delete(pasta, true); }
     }
 
+    [FatoComWord]
+    public void Word_converte_todos_os_cinco_modelos_do_kit_em_PDF_com_Verdana_sem_alterar_originais()
+    {
+        var pastaDespacho = Path.Combine(Ambiente.ExigirKit(), "02 - MODELOS DE DOCUMENTOS", "DESPACHO");
+        var modelos = Directory.GetFiles(pastaDespacho, "*.docx")
+            .Where(f => !Path.GetFileName(f).StartsWith("~$", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(5, modelos.Length);
+        var pasta = Path.Combine(Path.GetTempPath(), "pmvni-word5-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(pasta);
+        try
+        {
+            var conversor = new ConversorWord();
+            for (int i = 0; i < modelos.Length; i++)
+            {
+                var caminho = modelos[i];
+                var nome = Path.GetFileName(caminho);
+                var shaAntes = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(caminho));
+                var sub = Directory.CreateDirectory(Path.Combine(pasta, $"m{i + 1}")).FullName;
+                var copia = Path.Combine(sub, nome);
+                File.Copy(caminho, copia);
+                var r = conversor.Converter(copia, sub, CancellationToken.None);
+                Assert.True(r.Pdf is { Length: > 1000 }, $"{nome}: {r.Motivo} {r.Detalhe}");
+                Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(r.Pdf!, 0, 5));
+                var info = Pmvni.Composicao.InfoPdf.Ler(r.Pdf!);
+                Assert.True(info.Paginas >= 1, $"PDF sem páginas para {nome}");
+                var fontes = Pmvni.Composicao.InfoPdf.Fontes(r.Pdf!);
+                Assert.Contains(fontes, f => f.StartsWith("Verdana", StringComparison.Ordinal));
+                var shaDepois = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(caminho));
+                Assert.Equal(shaAntes, shaDepois);
+                saida.WriteLine($"{i + 1}/5 | {nome} | SHA256={Convert.ToHexString(shaDepois)} | {r.Pdf!.Length} bytes | {info.Paginas} p. | {string.Join(", ", fontes)}");
+            }
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
     [Fact]
     public void Preferido_cai_para_a_reserva_quando_o_principal_falha()
     {
