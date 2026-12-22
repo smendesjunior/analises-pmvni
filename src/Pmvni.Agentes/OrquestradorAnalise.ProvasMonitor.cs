@@ -389,7 +389,7 @@ public sealed partial class OrquestradorAnalise
 
     static HashSet<string> PendenciasDaRemontagem(string pasta, string id, byte[] dados, string? hashAtual, HashSet<string> ids,
         JsonObject auditoria, JsonObject? matriz, JsonObject? prioridades, HashSet<string> secoesPendentes,
-        out string? versaoAnterior, out bool fechamentoBloqueado)
+        HashSet<string> semAtividadeAtual, out string? versaoAnterior, out bool fechamentoBloqueado)
     {
         versaoAnterior = null;
         var temBase = File.Exists(Path.Combine(pasta, "marcos.json"));
@@ -424,6 +424,8 @@ public sealed partial class OrquestradorAnalise
         var ativas = PendenciasIndividuais(ids, auditoria, rodada, conf, baseAnterior, exige, legadoPermitido,
             confiavel ? marco : null, insumosSecoes, secoesPendentes, recibos, out var reabertos, out fechamentoBloqueado);
         ativas.UnionWith(prioridadesAlteradas);
+        semAtividadeAtual.UnionWith(prioridadesAlteradas);
+        semAtividadeAtual.UnionWith(reabertos);
         if (!temBase && reabertos.Count == 0) return ativas;
         if (!File.Exists(Path.Combine(diretorio, ReferenciasMonitor)) && !LerConferenciaEditor(pasta, id, null).Exigida)
         {

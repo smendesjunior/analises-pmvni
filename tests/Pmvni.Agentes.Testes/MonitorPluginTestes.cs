@@ -28,6 +28,41 @@ public sealed class MonitorPluginTestes
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Objecao_com_assinatura_atual_aparece_no_monitor_sem_liberar_visto(bool reaberta)
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-objecao");
+        Plano(pasta, "teste", 15);
+        var dados = Path.Combine(pasta,"dados.json");
+        File.WriteAllText(dados,"""{"itens":[{"id":"x","situacao":"NAO_COMPROVADO"},{"id":"y","situacao":"ATENDE"}]}""");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(dados)));
+        var prova = new JsonObject {["id"]="x",["auditado"]=false,["original_reaberto"]=true,["recorte"]="Corte",["evidencia"]="Conferir medida na peça."};
+        var referencia = new string('f',64);
+        var assinatura = RespostaDoLote.AssinaturaDaProva(prova,referencia);
+        Assert.NotNull(assinatura);
+        var auditoria = new JsonObject {["id_execucao"]="atual",["situacao"]=reaberta?"reaberta":"pendente",
+            ["itens"]=new JsonArray(prova),["correcoes"]=new JsonArray(new JsonObject {["id"]="x",["texto"]="Reexaminar."}),
+            ["lotes"]=new JsonArray(new JsonObject {["ids"]=new JsonArray("x","y"),["dados_sha256"]=hash,
+                ["referencia_sha256"]=referencia,["provas_sha256"]=new JsonObject {["x"]=assinatura}})};
+        if(reaberta) auditoria["reabrir"]=new JsonObject {["itens"]=new JsonArray("y")};
+        var arquivo = Path.Combine(pasta,"auditoria-final.json");
+        File.WriteAllText(arquivo,auditoria.ToJsonString());
+        var m=OrquestradorAnalise.LerMonitorChatGpt(pasta);
+        Assert.Equal(1,m.Auditoria.Examinados);
+        Assert.Equal(1,m.Auditoria.Devolvidos);
+        Assert.Equal(0,m.Auditoria.Feitos);
+        Assert.False(m.CoberturaConfirmada);
+        if(reaberta)
+        {
+            auditoria["reabrir"]!["itens"]=new JsonArray("x");
+            File.WriteAllText(arquivo,auditoria.ToJsonString());
+        }
+        else File.AppendAllText(dados," ");
+        Assert.Equal(0,OrquestradorAnalise.LerMonitorChatGpt(pasta).Auditoria.Examinados);
+    }
+
+    [Theory]
     [InlineData("gpt-teste")]
     [InlineData("claude-teste")]
     [InlineData("gemini-teste")]

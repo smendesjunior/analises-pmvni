@@ -345,8 +345,9 @@ public sealed partial class OrquestradorAnalise
         string? anterior = null;
         var fechamentoBloqueado = false;
         var secoesPendentes = new HashSet<string>(StringComparer.Ordinal);
+        var semAtividadeAtual = new HashSet<string>(StringComparer.Ordinal);
         var renovacao = solicitados is null
-            ? PendenciasDaRemontagem(pasta, id!, bytes, hashAtual, ids, auditoria, matriz, prioridades, secoesPendentes, out anterior, out fechamentoBloqueado) : [];
+            ? PendenciasDaRemontagem(pasta, id!, bytes, hashAtual, ids, auditoria, matriz, prioridades, secoesPendentes, semAtividadeAtual, out anterior, out fechamentoBloqueado) : [];
         if (divergente)
         {
             revisao = new(VersaoDivergente: true);
@@ -365,9 +366,11 @@ public sealed partial class OrquestradorAnalise
                 TextoProva(g.First()["evidencia"])?.Trim().ToLowerInvariant() is not (null or "-" or "—" or "…" or "none" or "null") &&
                 !(originais.Contains(chave) && g.First()["original_reaberto"] is JsonValue o && o.TryGetValue<bool>(out var abriu) && !abriu));
         if (divergente) return new(confirmados, total, false);
+        // renovacao também contém as próprias objeções em aberto. Elas
+        // impedem um visto, mas são trabalho do auditor nesta versão.
+        if(reabertos!=null) semAtividadeAtual.UnionWith(ids.Where(reabertos.Contains));
         int devolvidos=solicitados==null && (!reaberta || reabertos!=null) && ids.Count==total && confirmados<total ?
-            DevolvidosNoMonitor(auditoria,ids,hashAtual??HashDoMonitor(bytes),
-                ids.Where(k=>reabertos?.Contains(k)==true || renovacao.Contains(k)).ToHashSet(StringComparer.Ordinal)) : 0;
+            DevolvidosNoMonitor(auditoria,ids,hashAtual??HashDoMonitor(bytes),semAtividadeAtual) : 0;
         var fechou = !fechamentoBloqueado && auditoria["situacao"]?.ToString() == "concluida" && total > 0 && total == confirmados && itens is not null;
         if (solicitados is null && !reaberta && itens is { Count: > 0 })
         {
