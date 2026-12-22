@@ -35,6 +35,7 @@ internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGp
     public ProgressoAuditoria Auditoria { get; init; } = new(0, 0, false);
     public CoberturaDaRevisao Revisao { get; init; } = new();
     internal string? IdDaExecucao { get; init; }
+    internal string? PendenciaDoEditor { get; init; }
     internal bool RevalidandoVersao { get; private init; }
 
     // Só a fase do trabalho é preservada. A versão alterada continua sem visto, sem
@@ -56,7 +57,7 @@ internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGp
     public bool ReauditoriaIntegral { get; init; }
     public bool SomenteItens => Reauditoria && !ReauditoriaIntegral;
     public bool CoberturaConfirmada => SomenteItens ? Auditoria.Concluida :
-        Revisao.Integral && (ReauditoriaIntegral || GruposConcluidos == 15 && VerificacoesConcluidas == 28);
+        PendenciaDoEditor is null && Revisao.Integral && (ReauditoriaIntegral || GruposConcluidos == 15 && VerificacoesConcluidas == 28);
     public int SecoesDaAuditoria => ReauditoriaIntegral ? 28 : TotalVerificacoes;
     public int TotalVerificacoes => Rodadas.Sum(r => r.Verificacoes);
     public int RodadasConcluidas => Rodadas.Count(r => r.Confirmada);
@@ -106,6 +107,7 @@ internal sealed record ProgressoAuditoria(int Feitos, int Total, bool Concluida)
 public sealed partial class OrquestradorAnalise
 {
     const string InicioAvisoCobertura = "Conferência pendente na entrega original.";
+    const string SemVinculosNaMatriz = "Nenhuma evidência da matriz foi vinculada aos grupos.";
     // O recebimento do arquivo não comprova a cobertura. O aviso acompanha o pacote também em uma
     // abertura futura, depois que a pasta de execução e os marcadores de progresso já não estiverem disponíveis.
     internal static string? AvisoDeCobertura(MonitorAnaliseChatGpt? monitor)
@@ -116,7 +118,8 @@ public sealed partial class OrquestradorAnalise
         var partes = new List<string>();
         if (monitor.GruposConcluidos != 15 || monitor.VerificacoesConcluidas != 28)
             partes.Add($"{monitor.GruposConcluidos}/15 grupos e {monitor.VerificacoesConcluidas}/28 seções confirmados.");
-        if (semVinculo) partes.Add("Nenhuma evidência da matriz foi vinculada aos grupos.");
+        if (semVinculo && monitor.PendenciaDoEditor != SemVinculosNaMatriz) partes.Add(SemVinculosNaMatriz);
+        if (monitor.PendenciaDoEditor is { } pendencia) partes.Add(pendencia);
         var a = monitor.Auditoria;
         var r = monitor.Revisao;
         if (!r.Integral || !a.Concluida)
@@ -125,7 +128,7 @@ public sealed partial class OrquestradorAnalise
             if (r.Secoes < 28 || r.Controles < 8)
                 partes.Add($"Revisão de {r.Secoes}/28 seções e {r.Controles}/8 controles.");
             if (r.VersaoDivergente) partes.Add("A versão atual difere da auditada.");
-            else if (r.Secoes == 28 && r.Controles == 8 && a.Feitos == a.Total)
+            else if (monitor.PendenciaDoEditor is null && r.Secoes == 28 && r.Controles == 8 && a.Feitos == a.Total)
                 partes.Add("O fechamento da auditoria ficou pendente.");
         }
         return InicioAvisoCobertura + " " + string.Join(" ", partes);
@@ -142,7 +145,16 @@ public sealed partial class OrquestradorAnalise
             .GroupBy(g => g["id"]?.ToString()).Where(g => g.Key is not null && g.Count() == 1)
             .ToDictionary(g => g.Key!, g => g.Single());
 
-    internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta, IReadOnlyList<string>? reauditar = null, DateTime? desdeUtc = null)
+    internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta, IReadOnlyList<string>? reauditar = null, DateTime? desdeUtc = null) =>
+        LerMonitorDaPasta(pasta, reauditar, desdeUtc, apenasCobertura: false);
+
+    internal static bool CoberturaDaFilaComparavel(string pasta, string id)
+    {
+        var monitor = LerMonitorDaPasta(pasta, null, null, apenasCobertura: true);
+        return monitor.IdDaExecucao == id && monitor.CoberturaConfirmada && monitor.Vinculadas > 0;
+    }
+
+    static MonitorAnaliseChatGpt LerMonitorDaPasta(string pasta, IReadOnlyList<string>? reauditar, DateTime? desdeUtc, bool apenasCobertura)
     {
         try
         {
@@ -151,16 +163,16 @@ public sealed partial class OrquestradorAnalise
             if (reauditar is not null)
             {
                 // A reauditoria pode ocorrer sem os arquivos da fase de análise dos grupos.
-                var progresso = LerProgressoAuditoria(pasta, idAtual, reauditar, desdeUtc, out var cobertura, out var situacoes);
+                var progresso = LerProgressoAuditoria(pasta, idAtual, reauditar, desdeUtc, out var cobertura, out var situacoes, out var visto);
                 return MonitorAnaliseChatGpt.Aguardando with { Reauditoria = true, ReauditoriaIntegral = reauditar.Count == 0,
-                    Auditoria = progresso, Revisao = cobertura, Resultados = situacoes };
+                    Auditoria = progresso, Revisao = cobertura, Resultados = situacoes, PendenciaDoEditor = visto.Pendencia };
             }
             var plano = Path.Combine(pasta, "grupos.json");
             if (!File.Exists(plano) || JsonSerializer.Deserialize<GrupoChatGpt[]>(LerJsonChatGpt(plano), JsonChatGpt) is not { } grupos ||
                 !GruposChatGptValidos(grupos)) return MonitorAnaliseChatGpt.Aguardando;
 
             var consulta = Path.Combine(pasta, "consulta-qgis.json");
-            var qgis = LerRegistroParcial(consulta);
+            var qgis = apenasCobertura ? null : LerRegistroParcial(consulta);
             var rodadas = new List<RodadaDoMonitorChatGpt>();
             var caminho = Path.Combine(pasta, "matriz-evidencias.json");
             var matriz = LerRegistroParcial(caminho);
@@ -190,7 +202,7 @@ public sealed partial class OrquestradorAnalise
                 var realizadas = SecoesComEvidencia(registro);
                 if (registro?["secoes"] is null && registro?["resultado"] is JsonObject resultado && !confirmado)
                     foreach (var par in SecoesComEvidencia(resultado)) realizadas.TryAdd(par.Key, par.Value);
-                if (registro is null && !ambigua && !reaberta)
+                if (!apenasCobertura && registro is null && !ambigua && !reaberta)
                 {
                     var individual = LerRegistroParcial(Path.Combine(pasta, $"grupo-{grupo.Id:00}.json"));
                     if (RegistroDaExecucao(individual, idAtual) && (individual?["id"] ?? individual?["grupo"])?.ToString() == grupo.Id.ToString())
@@ -217,16 +229,25 @@ public sealed partial class OrquestradorAnalise
                 });
             }
             if (qgis?["id_execucao"] is not null && !RegistroDaExecucao(qgis, idAtual)) qgis = null;
-            var auditoria = LerProgressoAuditoria(pasta, idAtual, null, desdeUtc, out var revisao, out var resultados);
+            var auditoria = LerProgressoAuditoria(pasta, idAtual, null, desdeUtc, out var revisao, out var resultados, out var fechamento, matriz);
             if (reabertos.Count > 0 && rodadas.Any(r => r.Reaberta))
             {
                 auditoria = new(0, auditoria.Total, false);
                 revisao = new();
                 resultados = null;
             }
+            // Um visto da fila não substitui as provas da matriz caso ela mude
+            // depois do fechamento. Mantenha os contadores e o critério legado.
+            if (fechamento.Exigida && revisao.Integral)
+            {
+                if (rodadas.Any(r => r.Confirmada && !r.PerfilConfirmado))
+                    fechamento = new(true, "O Editor não confirmou os perfis de todos os grupos na matriz atual.");
+                else if (vinculadas.Count == 0) fechamento = new(true, SemVinculosNaMatriz);
+                if (fechamento.Pendencia is not null) revisao = revisao with { Integral = false };
+            }
             return new(rodadas, qgis?["modalidade"]?.ToString() == "RELATORIO_PDF" && qgis["situacao"]?.ToString() == "CONSULTADA" ? "RELATORIO_PDF" : qgis?["situacao"]?.ToString(), (qgis?["candidatos"] as JsonArray)?.Count)
             {
-                Auditoria = auditoria, Revisao = revisao, Resultados = resultados,
+                Auditoria = auditoria, Revisao = revisao, Resultados = resultados, PendenciaDoEditor = fechamento.Pendencia,
                 Evidencias = evidencias.Count, Vinculadas = vinculadas.Count, IdDaExecucao = idAtual
             };
         }
@@ -237,12 +258,13 @@ public sealed partial class OrquestradorAnalise
     }
 
     static ProgressoAuditoria LerProgressoAuditoria(string pasta, string? id, IReadOnlyList<string>? reauditar, DateTime? desdeUtc,
-        out CoberturaDaRevisao revisao, out SituacoesDosItens? resultados)
+        out CoberturaDaRevisao revisao, out SituacoesDosItens? resultados, out ConferenciaDoEditor fechamento, JsonObject? matriz = null)
     {
-        try { return ConferirAuditoriaDoMonitor(pasta, id, reauditar, desdeUtc, out revisao, out resultados); }
+        try { return ConferirAuditoriaDoMonitor(pasta, id, reauditar, desdeUtc, out revisao, out resultados, out fechamento, matriz); }
         catch (Exception e) when (FalhaNaLeituraDoMonitor(e))
         {
             // A IA pode estar substituindo os arquivos da revisão. Preserve a leitura independente da matriz.
+            fechamento = default;
             revisao = new();
             resultados = null;
             return new(0, reauditar?.Distinct(StringComparer.Ordinal).Count() ?? 0, false);
@@ -255,8 +277,9 @@ public sealed partial class OrquestradorAnalise
     static readonly JsonDocumentOptions LeituraSemRepeticao = new() { AllowDuplicateProperties = false };
 
     static ProgressoAuditoria ConferirAuditoriaDoMonitor(string pasta, string? id, IReadOnlyList<string>? reauditar, DateTime? desdeUtc,
-        out CoberturaDaRevisao revisao, out SituacoesDosItens? resultados)
+        out CoberturaDaRevisao revisao, out SituacoesDosItens? resultados, out ConferenciaDoEditor fechamento, JsonObject? matriz)
     {
+        fechamento = default;
         revisao = new();
         resultados = null;
         var arquivoDados = Path.Combine(pasta, "dados.json");
@@ -300,10 +323,18 @@ public sealed partial class OrquestradorAnalise
         var reabertos = reaberta &&
             (auditoria["reabrir"] as JsonObject)?["itens"] is JsonArray pendentes
             ? pendentes.Select(i => i?.ToString()).ToHashSet() : null;
+        var prioridades = ArquivoDeProvaDoMonitor(pasta, "prioridades.json");
+        var renovacao = solicitados is null ? PendenciasDaRemontagem(pasta, id!, bytes, ids, auditoria, matriz, prioridades) : [];
+        var originais = (itens ?? []).OfType<JsonObject>()
+            .Where(i => TextoProva(i["id"]) is { } chave && (TextoProva(i["situacao"]) is "NAO_ATENDE" or "DIVERGENCIA_INTERNA" ||
+                prioridades?[chave] is JsonValue prioridade && prioridade.TryGetValue<int>(out var n) && n == 1))
+            .Select(i => TextoProva(i["id"])).ToHashSet(StringComparer.Ordinal);
         var confirmados = (auditoria["itens"] as JsonArray ?? []).OfType<JsonObject>()
             .GroupBy(i => TextoProva(i["id"])).Count(g => g.Key is { } chave && ids.Contains(chave)
-                && reabertos?.Contains(chave) != true && g.Count() == 1 && g.First()["auditado"] is JsonValue v &&
-                v.TryGetValue<bool>(out var ok) && ok && TextoProva(g.First()["evidencia"]) is not null);
+                && reabertos?.Contains(chave) != true && !renovacao.Contains(chave) && g.Count() == 1 &&
+                g.First()["auditado"] is JsonValue v && v.TryGetValue<bool>(out var ok) && ok &&
+                TextoProva(g.First()["evidencia"])?.Trim().ToLowerInvariant() is not (null or "-" or "—" or "…" or "none" or "null") &&
+                !(originais.Contains(chave) && g.First()["original_reaberto"] is JsonValue o && o.TryGetValue<bool>(out var abriu) && !abriu));
         var fechou = auditoria["situacao"]?.ToString() == "concluida" && total > 0 && total == confirmados && itens is not null;
         if (solicitados is null && !reaberta && itens is { Count: > 0 })
         {
@@ -315,7 +346,12 @@ public sealed partial class OrquestradorAnalise
             }
             var secoes = ContarProvas(auditoria["section_audit"] as JsonArray, 28, false);
             var controles = ContarProvas(auditoria["controles_28"] as JsonArray, 8, true);
-            revisao = new(secoes, controles, fechou && secoes == 28 && controles == 8 &&
+            // A versão do selo já foi comparada com os bytes lidos. Não releia dados.json a cada atualização.
+            fechamento = LerConferenciaEditor(pasta, id, versao);
+            if (fechamento is { Exigida: true, Pendencia: null } && id is not null &&
+                VersaoDaConferenciaIntegral(LerRegistroParcial(Path.Combine(pasta, "conferencia.json")), id) != versao)
+                fechamento = new(true, "O Editor não confirmou a conferência integral desta versão.");
+            revisao = new(secoes, controles, fechou && fechamento.Pendencia is null && secoes == 28 && controles == 8 &&
                 id is { Length: > 0 } && TextoProva(selo?["id_execucao"]) == id &&
                 TextoProva(selo?["situacao"]) == "concluida" && versao is not null);
         }

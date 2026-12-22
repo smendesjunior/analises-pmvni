@@ -12,6 +12,94 @@ public sealed class DiarioAnaliseChatGptTestes
         File.ReadAllLines(Directory.GetFiles(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta), "*.eventos.jsonl").Single())
             .Select(l => JsonSerializer.Deserialize<EventoDoPlugin>(l)!).ToList();
 
+    [Theory]
+    [InlineData("atual")]
+    [InlineData("anterior")]
+    [InlineData("durante")]
+    [InlineData("falhou")]
+    [InlineData("vazia")]
+    public async Task Fila_distingue_leitura_final_dos_turnos_em_paralelo_e_da_mesma_sessao_retomada(string situacao)
+    {
+        using var t = Ambiente.PastaDeTeste("diario-fila");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { });
+        diario.IniciarTentativa();
+        diario.IniciarFilaDireta();
+        var a = Guid.NewGuid().ToString("D");
+        var b = Guid.NewGuid().ToString("D");
+        void Inicio(string id) =>
+            diario.Linha(JsonSerializer.Serialize(new { type = "thread.started", thread_id = id }), false, id);
+        void Turno(string id, int entrada, int saida) => diario.Linha(JsonSerializer.Serialize(new
+            { type = "turn.completed", usage = new { input_tokens = entrada, output_tokens = saida } }), false, id);
+        JsonNode Resumo() => JsonSerializer.SerializeToNode(new { sessoes = new[]
+        {
+            new { id = a, tokens = new { input_tokens = 90, output_tokens = 10 } },
+            new { id = b, tokens = new { input_tokens = 30, output_tokens = 5 } }
+        } })!;
+        Inicio(a);
+        Inicio(b);
+        Turno(b, 30, 5);
+        Turno(a, 40, 4);
+        diario.RegistrarLeituraDeSessoes(Resumo(), diario.IniciarLeituraDeSessoes());
+        Inicio(a);
+        var antes = diario.IniciarLeituraDeSessoes();
+        Turno(a, 90, 10);
+        if (situacao == "durante") diario.RegistrarLeituraDeSessoes(Resumo(), antes);
+        if (situacao is "atual" or "falhou" or "vazia")
+            diario.RegistrarLeituraDeSessoes(Resumo(), diario.IniciarLeituraDeSessoes());
+        if (situacao == "falhou")
+            await diario.MedirSessoesAsync("indisponivel", Path.Combine(t, "nao-existe.mjs"), t, _ => { }, default);
+        if (situacao == "vazia")
+            diario.RegistrarLeituraDeSessoes(new JsonObject { ["sessoes"] = new JsonArray() }, diario.IniciarLeituraDeSessoes());
+        diario.Encerrar("concluida", null);
+        var consumo = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(t, DiarioAnaliseChatGpt.Pasta))).Consumo;
+        var fila = Assert.IsType<MedicaoDaFilaDireta>(consumo.FilaDireta);
+        Assert.Equal(situacao == "atual", fila.LeituraAtual);
+        Assert.False(fila.Incompleta);
+        Assert.Equal(2, fila.Sessoes.Count);
+        Assert.Equal(2, fila.Sessoes[a].Inicios);
+        Assert.Equal(2, fila.Sessoes[a].Turnos);
+        Assert.Equal(90, fila.Sessoes[a].Entrada);
+        Assert.Equal(10, fila.Sessoes[a].Saida);
+        Assert.Equal(30, fila.Sessoes[b].Entrada);
+        Assert.Equal(3, consumo.TurnosMedidos);
+        Assert.Equal(2, consumo.SessoesTecnicas!.Count);
+        Assert.Equal(120, consumo.UsoDaSessao().Entrada);
+        Assert.Equal(situacao == "atual", consumo.ContagemDaFilaConfirmada());
+        Assert.Equal(situacao != "atual", consumo.Texto().Contains("Contagem parcial de tokens"));
+        Assert.DoesNotContain("179 no total", consumo.Texto());
+    }
+
+    [Fact]
+    public async Task Fila_confere_leitura_do_processo_e_recusa_turno_sem_medicao()
+    {
+        using var t = Ambiente.PastaDeTeste("diario-fila-processo");
+        using var diario = new DiarioAnaliseChatGpt(t, "ensaio", _ => { });
+        var id = Guid.NewGuid().ToString("D");
+        var pasta = Path.Combine(t, DiarioAnaliseChatGpt.Pasta);
+        var script = Path.Combine(t, "sessoes.mjs");
+        var cenario = Path.Combine(t, "cenario.json");
+        File.WriteAllText(script, "");
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new
+        {
+            telemetria_sessoes = new { sessoes = new[] { new { id, tokens = new { input_tokens = 35, output_tokens = 6 } } } }
+        }));
+        Task Medir() => diario.MedirSessoesAsync(Ambiente.AgenteFalso, script, t,
+            env => env["AGENTE_FALSO_CENARIO"] = cenario, default);
+        diario.IniciarTentativa();
+        diario.IniciarFilaDireta();
+        diario.Linha(JsonSerializer.Serialize(new { type = "thread.started", thread_id = id }), false, id);
+        diario.Linha("""{"type":"turn.completed","usage":{"input_tokens":35,"output_tokens":6}}""", false, id);
+        await Medir();
+        Assert.True(Assert.Single(DiarioAnaliseChatGpt.Listar(pasta)).Consumo.ContagemDaFilaConfirmada());
+        diario.Linha("""{"type":"turn.completed","usage":{"input_tokens":12}}""", false, id);
+        await Medir();
+        diario.Encerrar("concluida", null);
+        var consumo = Assert.Single(DiarioAnaliseChatGpt.Listar(pasta)).Consumo;
+        Assert.False(consumo.ContagemDaFilaConfirmada());
+        Assert.Equal(35, consumo.UsoDaSessao().Entrada);
+        Assert.Contains("Contagem parcial", consumo.Texto());
+    }
+
     [Fact]
     public void Diario_mascara_o_valor_completo_do_cabecalho_em_texto_json_e_diagnosticos()
     {

@@ -38,7 +38,7 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 - O instalador grava `pmvni-kit.json` em `~\.codex` e em `~\.claude`.
 
 ## C6. Versões (atualizado em 21/12/2026)
-- Análise: analise-chatgpt **1.1.29**, analise-claude **1.0.26** e analise-antigravity **1.0.8**. Comparativo: comparativo-chatgpt e comparativo-claude **1.0.4**, comparativo-antigravity **1.0.1**.
+- Análise: analise-chatgpt **1.1.30**, analise-claude **1.0.27** e analise-antigravity **1.0.9**. Comparativo: comparativo-chatgpt e comparativo-claude **1.0.4**, comparativo-antigravity **1.0.1**.
 - A versão fica no `plugin.json` de cada plugin: na raiz e em `.codex-plugin` (ChatGPT), em `.claude-plugin` (Claude) e na raiz (Antigravity). A descrição de cada um cita o equivalente e a versão dele.
 - O Editor exige no mínimo: análise 1.1.8 (ChatGPT), 1.0.5 (Claude) e 1.0.0 (Antigravity); comparativo 1.0.0 nos três.
 - `gerar-rpmvni.mjs` lê a versão do próprio plugin.json para o manifesto (não fixa no código).
@@ -51,8 +51,16 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
   - Antigravity: a mesma distribuição do Claude, com `gemini-4-carbon` no lugar do Sonnet e `gemini-4-hydrogen` no lugar do Opus. O `agy` não tem opção de esforço: o modelo é passado como `<família>-<esforço>`.
 - Esses arquivos são só o padrão. O analista troca modelo e esforço nos Ajustes do Editor; a escolha fica na estação (`%LOCALAPPDATA%\EditorRelatoriosPMVNI\perfis-do-plugin*.local.json`) e é aplicada apenas na cópia do plugin da execução (`plugin-da-execucao`), nunca no kit. A tabela de `conferencias-complementares.md` trata só dos recursos auxiliares: a auditoria final segue `perfil-auditoria.json`.
 - A auditoria é integral no registro (matriz e scripts de cálculo); reabre a peça original (pelo recorte do achado) só nos achados decisivos: NAO_ATENDE, DIVERGENCIA_INTERNA, NAO_COMPROVADO com medida e ATENDE com margem < 5% ou fonte única.
-- O Editor nunca encerra a análise por tentativas: depois de 8 sessões seguidas sem entrega, pausa 15 min e recomeça com sessão nova; só o cancelamento do analista termina.
+- O Editor conserva o estado da execução. A retomada explícita reaproveita as fichas conferidas. O esgotamento de cota e o cancelamento interrompem a fila.
 - Coordenador: `claude-sonnet-5-5` (Claude), o Terra mais novo instalado ou `gpt-6.1-terra` (ChatGPT) e `gemini-4-carbon` (Antigravity).
+
+## C8. Execução pelo Editor com Terra e Sol
+
+Nas análises do ChatGPT com a cópia compatível e os quinze grupos nesses perfis, o Editor organiza as sessões online de cada frente. A entrada alterada passa pela revisão de dependências do coordenador. Em cada grupo, o modelo e o esforço vêm do plano. O Editor lê o identificador no início da sessão, vincula a função ao registro da execução e o plugin compara os dados com o diário real do Codex.
+
+O comando `etapas.mjs --todas` considera o diagnóstico de cada ficha. O agente técnico registra as provas e pode devolver achados e itens em um único formulário. O Editor separa as duas listas, preserva a situação técnica escolhida e verifica os identificadores das fontes. Uma falha recuperável permite uma correção dirigida. As demais verificações seguem, com as falhas remanescentes visíveis.
+
+A montagem precede a auditoria de até 15 itens por lote. Uma correção de mérito volta ao grupo responsável. As diferenças entre versões identificam o que o auditor deve reabrir. Apenas a versão com grupos, perfis, itens, 28 seções e oito controles conferidos recebe o fechamento integral. O registro `conferencia-editor.json` pertence ao identificador da execução e aos bytes do relatório. Uma entrega parcial conserva os motivos para revisão mesmo quando o arquivo pode ser aberto e impresso.
 
 ## C9. Ocorrências frequentes (2026-12-07; gatilhos revistos em 21/12/2026)
 - `references/ocorrencias-frequentes.json`, idêntico nos três plugins de análise: 28 ocorrências com grupo dono (item com o id da ocorrência e prioridade 1), 13 gatilhos, lacunas agrupadas e teto de recortes por grupo; o contexto de cada grupo imprime o bloco «Prioridades do grupo».

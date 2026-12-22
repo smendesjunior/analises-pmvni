@@ -62,6 +62,28 @@ test('mudanças e remoções de scripts incluem imports e referências transitiv
   assert.deepEqual(plano({}, { [referencia]: 'b' }).node, suite('grupos', 'matriz', 'auditoria', 'documentacao'));
 });
 
+test('a fila, a conferência e a montagem acompanham as dependências do plugin de análise', t => {
+  const { gravar, plano } = cenario(t);
+  for (const [teste, comando] of Object.entries({
+    roteiro: 'roteiro', preparo: 'preparar-peca', etapas: 'etapas', montagem: 'montar-dados',
+    ficha: 'conferir-grupo', lote: 'conferir-lote', delegacao: 'delegar', sessoes: 'sessoes',
+  })) gravar(suite(teste)[0], `cli(plugin, '${comando}')`);
+
+  function conferir(nome, ...esperados) {
+    const caminho = plugin + (nome.endsWith('.mjs') ? '/scripts/' : '/references/') + nome;
+    const testes = suite('documentacao', ...esperados);
+    assert.deepEqual(plano({}, { [caminho]: 'novo' }).node, testes, nome);
+    assert.deepEqual(plano({ [caminho]: 'anterior' }, {}).node, testes, 'remoção de ' + nome);
+  }
+  conferir('preparar-peca.mjs', 'preparo', 'etapas', 'montagem', 'auditoria');
+  conferir('etapas.mjs', 'etapas', 'montagem', 'auditoria');
+  conferir('matriz.mjs', 'matriz', 'ficha', 'auditoria');
+  conferir('sessoes.mjs', 'sessoes', 'lote', 'delegacao', 'auditoria');
+  conferir('roteiro.mjs', 'roteiro', 'grupos', 'matriz', 'ficha', 'auditoria');
+  conferir('grupos.json', 'grupos', 'matriz', 'ficha', 'etapas', 'montagem', 'auditoria', 'lote', 'delegacao');
+  conferir('ocorrencias-frequentes.json', 'grupos', 'matriz', 'ficha', 'etapas', 'montagem', 'auditoria');
+});
+
 test('comparativo e catálogos mantêm a seleção restrita, script desconhecido amplia dentro da família', t => {
   const { plano } = cenario(t);
   const selecao = plano({}, { [comparativo + '/scripts/comum.mjs']: 'a' });

@@ -8,6 +8,22 @@ namespace Pmvni.Agentes;
 
 internal sealed record LeituraDaSessao(DateTimeOffset Hora, double Usada, long? Reinicia);
 
+internal sealed class MedicaoDaFilaDireta
+{
+    public Dictionary<string, SessaoDaFila> Sessoes { get; init; } = [];
+    public bool LeituraAtual { get; set; }
+    public bool Incompleta { get; set; }
+    internal int Geracao { get; set; }
+}
+
+internal sealed class SessaoDaFila
+{
+    public int Inicios { get; set; }
+    public int Turnos { get; set; }
+    public long Entrada { get; set; }
+    public long Saida { get; set; }
+}
+
 internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
 {
     public bool UsaClaude { get; init; }
@@ -27,6 +43,31 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     public LeituraDaSessao? Ultima5hSessao { get; set; }
     public LeituraDaSessao? Pico5hSessao { get; set; }
     public JsonArray? SessoesTecnicas { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MedicaoDaFilaDireta? FilaDireta { get; set; }
+
+    internal bool ContagemDaFilaConfirmada()
+    {
+        if (!TemCotaCodex || FilaDireta is not { LeituraAtual: true, Incompleta: false, Sessoes.Count: > 0 } fila ||
+            SessoesTecnicas is not { } tecnicas || tecnicas.Count != fila.Sessoes.Count) return false;
+        var ids = new HashSet<Guid>();
+        long turnos = 0;
+        foreach (var s in tecnicas)
+        {
+            if (s is not JsonObject item || item["id"] is not JsonValue id ||
+                !id.TryGetValue<string>(out var codigo) || codigo is not { Length: 36 } ||
+                !Guid.TryParseExact(codigo, "D", out var uuid) || uuid == Guid.Empty || !ids.Add(uuid) ||
+                !fila.Sessoes.TryGetValue(uuid.ToString("D"), out var vista) || vista is null ||
+                vista.Inicios < 1 || vista.Turnos < vista.Inicios || vista.Entrada <= 0 || vista.Saida <= 0 ||
+                item["tokens"] is not JsonObject t ||
+                t["input_tokens"] is not JsonValue e || !e.TryGetValue<long>(out var entrada) || entrada < vista.Entrada ||
+                t["output_tokens"] is not JsonValue a || !a.TryGetValue<long>(out var saida) || saida < vista.Saida)
+                return false;
+            turnos += vista.Turnos;
+        }
+        return turnos == TurnosMedidos;
+    }
+
     long? TotalSessoes(string campo)
     {
         // A lista vem do sessoes.mjs do plugin: item ou "tokens" fora do formato (ou contador não inteiro) fica de fora, sem lançar na tela.
@@ -75,11 +116,18 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
         var linhas = new List<string> { $"{Processo} · {NomeExecutor} · {Estado}", $"Início {Inicio.LocalDateTime:g}" +
             (Fim is { } fim ? $" · Fim {fim.LocalDateTime:g} · Duração {(fim - Inicio):hh\\:mm\\:ss}" : "") };
         if (!string.IsNullOrWhiteSpace(ModeloCoordenador)) linhas.Add($"Modelo do coordenador · {ModeloCoordenador}");
-        if (TemCotaCodex) linhas.Add(Entrada is { } entrada && Saida is { } saida
+        if (TemCotaCodex && FilaDireta is not null)
+        {
+            var n = FilaDireta.Sessoes?.Count ?? 0;
+            linhas.Add($"Fila do Editor · {TurnosMedidos:N0} {(TurnosMedidos == 1 ? "turno medido" : "turnos medidos")} em {n:N0} {(n == 1 ? "sessão" : "sessões")}.");
+            if (!ContagemDaFilaConfirmada())
+                linhas.Add("Contagem parcial de tokens. Esta medição fica fora da média de consumo.");
+        }
+        else if (TemCotaCodex) linhas.Add(Entrada is { } entrada && Saida is { } saida
             ? $"Tokens dos turnos informados pela sessão Codex · {entrada + saida:N0} no total · entrada {entrada:N0} (cache {Cache?.ToString("N0") ?? "não informado"}) · saída {saida:N0} · {TurnosMedidos} turno(s) medido(s)"
             : "Tokens sem medição registrada pelo Codex.");
         static string Numero(long? n) => n?.ToString("N0") ?? "—";
-        if (!TemCotaCodex || SessoesTecnicas is { Count: > 0 })
+        if (!TemCotaCodex || FilaDireta is not null || SessoesTecnicas is { Count: > 0 })
         {
             var uso = UsoDaSessao();
             linhas.Add(uso.Entrada.HasValue || uso.Saida.HasValue
@@ -383,7 +431,56 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
             mensagem.Contains("you have reached your usage limit", StringComparison.OrdinalIgnoreCase);
     }
 
-    public void Linha(string linha, bool erro)
+    internal void IniciarFilaDireta()
+    {
+        lock (trava)
+        {
+            if (!consumo.TemCotaCodex) return;
+            consumo.FilaDireta ??= new();
+            Salvar();
+        }
+    }
+
+    // O fluxo da fila recebe os eventos de cada processo, inclusive da capa.
+    // A retomada reutiliza o UUID e pode informar o saldo acumulado. Para cada
+    // canal, o maior saldo observado é o mínimo que a medição final deve cobrir.
+    void ObservarFila(string tipo, string? id, JsonObject? evento)
+    {
+        if (tipo is not ("thread.started" or "turn.completed")) return;
+        lock (trava)
+        {
+            if (consumo.FilaDireta is not { } fila) return;
+            fila.LeituraAtual = false;
+            fila.Geracao++;
+            if (!Guid.TryParseExact(id, "D", out var uuid) || uuid == Guid.Empty)
+            {
+                fila.Incompleta = true;
+                return;
+            }
+            var chave = uuid.ToString("D");
+            if (tipo == "thread.started")
+            {
+                if (!Guid.TryParseExact(SessaoDoEvento(evento), "D", out var anunciado) || anunciado != uuid)
+                    fila.Incompleta = true;
+                if (!fila.Sessoes.TryGetValue(chave, out var inicio)) fila.Sessoes[chave] = inicio = new();
+                inicio.Inicios++;
+                return;
+            }
+            if (!fila.Sessoes.TryGetValue(chave, out var sessao) || evento?["usage"] is not JsonObject uso ||
+                Inteiro(uso, "input_tokens") is not { } entrada || Inteiro(uso, "output_tokens") is not { } saida)
+            {
+                fila.Incompleta = true;
+                return;
+            }
+            sessao.Turnos++;
+            sessao.Entrada = Math.Max(sessao.Entrada, entrada);
+            sessao.Saida = Math.Max(sessao.Saida, saida);
+        }
+    }
+
+    public void Linha(string linha, bool erro) => Linha(linha, erro, null);
+
+    internal void Linha(string linha, bool erro, string? sessaoDaFila)
     {
         if (erro)
         {
@@ -397,6 +494,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         try { obj = JsonNode.Parse(linha) as JsonObject; }
         catch (JsonException) { obj = null; }
         var tipo = obj?["type"]?.ToString() ?? obj?["event"]?.ToString() ?? "stdout";
+        if (sessaoDaFila is not null || consumo.FilaDireta is not null) ObservarFila(tipo, sessaoDaFila, obj);
         // 2026-12-11: o agy manda cada trecho de texto num step_update ACTIVE; o log fica só com os passos concluídos e o resultado.
         if (obj?["step_update"] is JsonObject passo && passo["state"]?.ToString() == "ACTIVE" && passo["tool_name"] is null) return;
         if (RecusaCota(obj)) CotaConfirmada = true;
@@ -490,8 +588,42 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         }
     }
 
+    internal int IniciarLeituraDeSessoes()
+    {
+        lock (trava)
+        {
+            if (consumo.FilaDireta is not { } fila) return -1;
+            // Em caso de falha, o último retrato continua visível, fora da média.
+            fila.LeituraAtual = false;
+            return fila.Geracao;
+        }
+    }
+
+    internal void RegistrarLeituraDeSessoes(JsonNode? resumo, int geracao)
+    {
+        var opcoes = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var primeira = resumo?["primeira"]?.Deserialize<LeituraDaSessao>(opcoes);
+        var ultima = resumo?["ultima"]?.Deserialize<LeituraDaSessao>(opcoes);
+        var pico = resumo?["pico"]?.Deserialize<LeituraDaSessao>(opcoes);
+        var sessoes = resumo?["sessoes"] as JsonArray;
+        lock (trava)
+        {
+            if (consumo.FilaDireta is { } fila)
+            {
+                fila.LeituraAtual = geracao == fila.Geracao && sessoes is { Count: > 0 };
+                if (sessoes is not { Count: > 0 }) return;
+            }
+            consumo.Primeira5hSessao = primeira;
+            consumo.Ultima5hSessao = ultima;
+            consumo.Pico5hSessao = pico;
+            consumo.SessoesTecnicas = sessoes;
+            Salvar();
+        }
+    }
+
     public async Task MedirSessoesAsync(string node, string script, string pasta, Action<IDictionary<string,string?>> ambiente, CancellationToken ct)
     {
+        var geracao = IniciarLeituraDeSessoes();
         if (!File.Exists(script)) return;
         try
         {
@@ -503,16 +635,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
                 Registrar("diagnostico", "Telemetria parcial das sessões", (resultado.Erro + "\n" + resultado.Saida).Trim());
                 return;
             }
-            var resumo = JsonNode.Parse(resultado.Saida);
-            var opcoes = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            lock (trava)
-            {
-                consumo.Primeira5hSessao = resumo?["primeira"]?.Deserialize<LeituraDaSessao>(opcoes);
-                consumo.Ultima5hSessao = resumo?["ultima"]?.Deserialize<LeituraDaSessao>(opcoes);
-                consumo.Pico5hSessao = resumo?["pico"]?.Deserialize<LeituraDaSessao>(opcoes);
-                consumo.SessoesTecnicas = resumo?["sessoes"] as JsonArray;
-                Salvar();
-            }
+            RegistrarLeituraDeSessoes(JsonNode.Parse(resultado.Saida), geracao);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException or OperationCanceledException or System.ComponentModel.Win32Exception)
         { if (!ct.IsCancellationRequested) Registrar("diagnostico", "Telemetria parcial das sessões", e.Message); }

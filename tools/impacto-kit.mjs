@@ -41,13 +41,18 @@ export function inventarioKit(raizKit) {
 // Os testes invocam scripts tanto pelo arquivo quanto por cli(plugin, 'nome', ...).
 const consumidores = {
   'indices.mjs': ['montar-dados.mjs', 'gerar-rpmvni.mjs'],
-  'matriz.mjs': ['gerar-rpmvni.mjs'],
-  'sessoes.mjs': ['gerar-rpmvni.mjs', 'delegar.mjs'],
+  'roteiro.mjs': ['contexto-grupo.mjs', 'matriz.mjs'],
+  'matriz.mjs': ['conferir-grupo.mjs', 'gerar-rpmvni.mjs'],
+  'preparar-peca.mjs': ['etapas.mjs'],
+  'etapas.mjs': ['montar-dados.mjs', 'gerar-rpmvni.mjs'],
+  // O lote também verifica a origem, o UUID e a função do perfil retornado pelo gerador.
+  'sessoes.mjs': ['gerar-rpmvni.mjs', 'delegar.mjs', 'conferir-lote.mjs'],
   'conferir-publicacao.mjs': ['gerar-rpmvni.mjs'],
   'resolver-kit.mjs': ['consultar-norma.mjs'],
   'comum.mjs': ['comparar.mjs', 'conferir-comparacao.mjs', 'parear.mjs', 'preparar-pecas.mjs'],
-  'grupos.json': ['contexto-grupo.mjs', 'montar-dados.mjs', 'matriz.mjs', 'delegar.mjs'],
-  'ocorrencias-frequentes.json': ['contexto-grupo.mjs', 'montar-dados.mjs'],
+  'grupos.json': ['contexto-grupo.mjs', 'montar-dados.mjs', 'matriz.mjs', 'delegar.mjs', 'gerar-rpmvni.mjs',
+    'conferir-grupo.mjs', 'conferir-lote.mjs', 'etapas.mjs'],
+  'ocorrencias-frequentes.json': ['contexto-grupo.mjs', 'montar-dados.mjs', 'matriz.mjs', 'conferir-grupo.mjs', 'etapas.mjs'],
   'perfil-auditoria.json': ['gerar-rpmvni.mjs', 'delegar.mjs'],
   'perfil-grafica.json': ['gerar-rpmvni.mjs', 'delegar.mjs'],
   'dados_modelo.json': ['gerar-rpmvni.mjs', 'indices.mjs'],

@@ -289,7 +289,22 @@ public sealed partial class OrquestradorAnalise
             File.Delete(conferencia);
         // A retomada precisa executar o coordenador, sem reabrir nem remontar a entrega parcial.
         if (retomandoAposFalhaHost) matrizPendente = true;
-        if (!retomandoAposFalhaHost && pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
+        bool revalidarFila = false;
+        if (codex && pe.Retomar && execucaoExistente)
+        {
+            var versao = File.Exists(dadosLocais) ? EstadoDisco.Ler(dadosLocais, ct).Sha256 : "";
+            var visto = LerConferenciaEditor(pasta, idExecucao, versao);
+            revalidarFila = visto.Exigida;
+            var planoAnterior = Path.Combine(plugin, "references", "grupos.json");
+            var dirigida = visto.Exigida || File.Exists(planoAnterior) && ConducaoDoPlano(plugin, File.ReadAllText(planoAnterior)).Length > 0;
+            if (visto.Pendencia is not null || dirigida && (entradaAlterada ||
+                !CoberturaDaFilaComparavel(pasta, idExecucao) || !GraficaAtual(pasta, idExecucao)))
+            {
+                matrizPendente = true;
+                diario.Registrar("recuperacao", "Retomando as verificações pendentes sem reutilizar a entrega parcial.");
+            }
+        }
+        if (!matrizPendente && pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
             new FileInfo(entrega).LinkTarget is null && File.Exists(recibo) && EstadoDisco.Ler(entrega).Sha256 == File.ReadAllText(recibo))
             File.Move(entrega, pacote);
         if (matrizPendente || !File.Exists(pacote) || !File.Exists(recibo) || File.ReadAllText(recibo) != EstadoDisco.Ler(pacote).Sha256)
@@ -308,9 +323,9 @@ public sealed partial class OrquestradorAnalise
                 A entrada é entrada-editor.json nesta pasta. Esta execução independente tem ID {idExecucao}: cada agente inclui id_execucao="{idExecucao}" no seu retorno, e o campo fica em cada grupo da matriz, na conferencia.json e na auditoria final.
                 {(pe.Retomar ? LinhaRetomada : LinhaNovaAnalise)}
                 {delegacao}
-                Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin. A entrega é sempre o relatório final: o que não puder ser confirmado vai para o campo conferir do item afetado, sem interromper a análise.
+                Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin. Conclua as verificações e a auditoria antes da entrega. Uma lacuna documental deve ser examinada e indicada em conferir no item afetado, sem interromper a análise.
                 Comandos do Editor (use exatamente estes caminhos):
-                - converter um desenho SVG em PNG: "{Environment.ProcessPath}" --rasterizar-vista "vista.svg" "vista.png"
+                - converter um desenho SVG em PNG no PowerShell: {ComandoLocalEditor()} --rasterizar-vista 'vista.svg' 'vista.png'
                 Consulte diretamente a base QGIS mesmo com relatório territorial anexado. Cite o PDF como fonte documental. O Editor gera o mapa nativo ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem. Se o imóvel não for identificado, registre a ausência do mapa.
                 """;
             if (pe.Retomar && dadosDaEntradaAnterior is not null)
@@ -321,6 +336,7 @@ public sealed partial class OrquestradorAnalise
                 $"Continue a execução {idExecucao} do plugin {NomeDoPlugin(pe.Provedor)} (\"{skillMd}\") nesta pasta, a partir dos arquivos já gravados, sem refazer o que já está registrado e conferido. "
                 + "A entrada é entrada-editor.json" + (dadosDaEntradaAnterior is not null ? "; ela mudou (veja entrada-anterior.json): refaça só o que a mudança afeta" : "") + ". "
                 + "Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin."
+                + $" Para rasterizar pelo Editor no PowerShell use {ComandoLocalEditor()} --rasterizar-vista 'vista.svg' 'vista.png'."
                 + resumoRetomada + BlocoDoPedidoDoAnalista(pe.Texto)
                 + (avisoDaCopia is null ? "" : " " + avisoDaCopia)
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
@@ -370,6 +386,17 @@ public sealed partial class OrquestradorAnalise
             {
                 await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, AmbienteCodex, rota, diario, ct, Informar, conexao, progresso).ConfigureAwait(false);
                 var plano = File.ReadAllText(Path.Combine(plugin, "references", "grupos.json"));
+                var filaDireta = false;
+                if (codex)
+                {
+                    var conducao = ConducaoDoPlano(plugin, plano);
+                    filaDireta = conducao.Length > 0 && dadosDaEntradaAnterior is null &&
+                        File.ReadAllText(Path.Combine(plugin, "scripts", "etapas.mjs")).Contains("fluxo_editor:1", StringComparison.Ordinal);
+                    prompt += conducao;
+                    resumoRetomada += conducao;
+                }
+                if (revalidarFila && !filaDireta)
+                    GravarConferenciaEditor(pasta, idExecucao, false, "", "A revisão da entrada e da versão atual está em andamento.");
                 var planoSalvo = Path.Combine(pasta, "grupos.json");
                 if (File.Exists(planoSalvo) && !PlanoCompativel(File.ReadAllText(planoSalvo), plano))
                 {
@@ -405,31 +432,40 @@ public sealed partial class OrquestradorAnalise
                         var pedidoBase = pe.Retomar ? prompt.Replace(LinhaNovaAnalise, LinhaRetomada, StringComparison.Ordinal) : prompt;
                         var pedidoAtual = retomando ? PedidoDeRetomada(pendenciaAtual) : pedidoBase + (pendenciaAtual is null ? "" : "\n" + char.ToUpperInvariant(pendenciaAtual[0]) + pendenciaAtual[1..]);
                         var argsAtuais = retomando ? ArgsDeRetomada(sessaoCoordenador!) : args;
-                        diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
                         diario.IniciarTentativa();
-                        using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, EntradaDoCoordenador(pe.Provedor, pedidoAtual), AmbienteCodex,
-                            linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
-                            aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
-                                "Uma linha excedeu o limite, a leitura de um canal não terminou ou houve uma falha ao registrar a saída.")))
-                        using (ct.Register(sessao.Cancelar))
-                            codigo = await sessao.Fim.ConfigureAwait(false);
-                        diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
-                        ct.ThrowIfCancellationRequested();
-                        // Economia de cota: --resume recarrega o contexto inteiro da sessão. Só vale para uma queda com contexto pequeno; com
-                        // contexto grande, a próxima tentativa abre sessão nova (o estado está no disco).
-                        var contextoGrande = diario.ContextoDaTentativa >= LimiteContextoParaRetomar;
-                        if (contextoGrande && diario.SessaoDaTentativa is not null)
-                            diario.Registrar("recuperacao", "Contexto grande na sessão do coordenador; a próxima tentativa abre sessão nova.", diario.ContextoDaTentativa.ToString(CultureInfo.InvariantCulture));
-                        if (diario.SessaoDaTentativa is { } aberta && SessaoValida(aberta) && !(retomando && codigo != 0) && !contextoGrande)
+                        if (filaDireta)
                         {
-                            sessaoCoordenador = aberta;
-                            GravarJsonChatGpt(arquivoSessao, aberta);
+                            diario.IniciarFilaDireta();
+                            diario.Registrar("etapa", "Verificação direta por grupo com os perfis do plano.");
+                            codigo = await ExecutarFilaAsync(pe, rota, plugin, pasta, idExecucao, resposta, plano, AmbienteCodex, diario, ct);
                         }
-                        else if (retomando && codigo != 0 || contextoGrande && sessaoCoordenador is not null)
+                        else
                         {
-                            diario.Registrar("recuperacao", "A próxima tentativa abre uma sessão nova com o pedido completo (retomada recusada ou contexto grande).", sessaoCoordenador!);
-                            sessaoCoordenador = null;
-                            File.Delete(arquivoSessao);
+                            diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
+                            using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, EntradaDoCoordenador(pe.Provedor, pedidoAtual), AmbienteCodex,
+                                linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
+                                aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
+                                    "Uma linha excedeu o limite, a leitura de um canal não terminou ou houve uma falha ao registrar a saída.")))
+                            using (ct.Register(sessao.Cancelar))
+                                codigo = await sessao.Fim.ConfigureAwait(false);
+                            diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
+                            ct.ThrowIfCancellationRequested();
+                            // Economia de cota: --resume recarrega o contexto inteiro da sessão. Só vale para uma queda com contexto pequeno; com
+                            // contexto grande, a próxima tentativa abre sessão nova (o estado está no disco).
+                            var contextoGrande = diario.ContextoDaTentativa >= LimiteContextoParaRetomar;
+                            if (contextoGrande && diario.SessaoDaTentativa is not null)
+                                diario.Registrar("recuperacao", "Contexto grande na sessão do coordenador; a próxima tentativa abre sessão nova.", diario.ContextoDaTentativa.ToString(CultureInfo.InvariantCulture));
+                            if (diario.SessaoDaTentativa is { } aberta && SessaoValida(aberta) && !(retomando && codigo != 0) && !contextoGrande)
+                            {
+                                sessaoCoordenador = aberta;
+                                GravarJsonChatGpt(arquivoSessao, aberta);
+                            }
+                            else if (retomando && codigo != 0 || contextoGrande && sessaoCoordenador is not null)
+                            {
+                                diario.Registrar("recuperacao", "A próxima tentativa abre uma sessão nova com o pedido completo (retomada recusada ou contexto grande).", sessaoCoordenador!);
+                                sessaoCoordenador = null;
+                                File.Delete(arquivoSessao);
+                            }
                         }
                         // Uma atualização do Codex pode remover o host de sessões filhas mesmo com saída 0 do coordenador.
                         if (codex && (diario.HostCodexAusente || retomandoAposFalhaHost))
@@ -461,9 +497,25 @@ public sealed partial class OrquestradorAnalise
                             detalheEntrada = e.Message;
                         }
                         if (avisoEntrada is not null) diario.Registrar("aviso", avisoEntrada, detalheEntrada);
+                        if (filaDireta && codigo != 0)
+                        {
+                            if (diario.CotaConfirmada)
+                                return new("cota_esgotada", null, null, "O serviço confirmou o esgotamento da cota. As verificações anteriores foram preservadas.", codigo);
+                            var motivoFila = File.Exists(resposta) ? File.ReadAllText(resposta).Trim() : "";
+                            return new("interrompida", null, null, motivoFila[..Math.Min(1600, motivoFila.Length)] +
+                                " A entrega anterior não foi reutilizada. Use Retomar análise para continuar.", codigo);
+                        }
                         var remontadaLocal = !File.Exists(entrega) && await RemontarAuditadoAsync();
                         if (File.Exists(entrega))
                         {
+                            if (revalidarFila && !filaDireta && codigo == 0 && !diario.CotaConfirmada && avisoEntrada is null)
+                            {
+                                var prova = await RevalidarConferenciaEditorAsync(pasta, idExecucao, inicio.UtcDateTime,
+                                    (nome, parametros) => RodarDiagnosticoEditorAsync(pe.Pecas.Node!, plugin, pasta, AmbienteCodex, nome, parametros, ct),
+                                    ct).ConfigureAwait(false);
+                                GravarConferenciaEditor(pasta, idExecucao, prova.Ok, prova.Hash, prova.Motivo);
+                                if (!prova.Ok) diario.Registrar("aviso", "Pendência na retomada da fila", prova.Motivo);
+                            }
                             if (IdentidadeEntrega() is { } assinatura) GravarJsonChatGpt(comprovante, assinatura);
                             try { ValidarEntrega(); pronto = true; break; }
                             catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
@@ -689,7 +741,8 @@ public sealed partial class OrquestradorAnalise
     // conferir do item afetado para a janela de revisão, com o aviso também no manifesto (rastreio).
     // 2026-11-29: saiu de dentro de ExecutarComDiarioAsync para a reauditoria usar a mesma validação.
     void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario,
-        CancellationToken ct, string? avisoEtapa = null, string? avisoEntrada = null, bool entregaOriginal = false)
+        CancellationToken ct, string? avisoEtapa = null, string? avisoEntrada = null, bool entregaOriginal = false,
+        string? hashReauditoriaConferida = null)
     {
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
@@ -697,9 +750,15 @@ public sealed partial class OrquestradorAnalise
         if (new FileInfo(entrega).LinkTarget is not null) throw new InvalidDataException("A entrega precisa ser um arquivo da sessão.");
         var (aberto, _, obsCapa) = ValidarPacoteChatGpt(pe.Processo, entrega, paraRevisao: true);
         var conteudo = aberto.Conteudo;
+        var (hashRecebido, fechamento) = VerificarVersaoDaEntrega(pasta, idExecucao, conteudo.Recebido, ct);
         var projeto = conteudo.Projeto;
         var conferenciaAtual = LerRegistroParcial(Path.Combine(pasta, "conferencia.json"));
         var matrizAtual = LerRegistroParcial(Path.Combine(pasta, "matriz-evidencias.json"));
+        var revisao = conferenciaAtual?["revisao_integral"] as JsonObject;
+        var todosOsGrupos = ConferenciaCobreTodosOsGrupos(conferenciaAtual, idExecucao);
+        var confirmaReauditoria = !entregaOriginal && pe.Reauditoria?.Itens.Count == 0 && avisoEtapa is null &&
+            fechamento.Exigida && hashReauditoriaConferida == hashRecebido &&
+            VersaoDaConferenciaIntegral(conferenciaAtual, idExecucao) == hashRecebido;
         var avisos = new List<AvisoDoManifesto>();
         ItemRevisao? DoGrupo15(Projeto p) => ItemDoGrupo(p, 15, conferenciaAtual, matrizAtual);
         void Obs(string motivo, Func<Projeto, ItemRevisao?>? reserva = null, IEnumerable<string>? ids = null)
@@ -714,21 +773,23 @@ public sealed partial class OrquestradorAnalise
             var leitura = LerMonitorChatGpt(pasta);
             var aviso = leitura.IdDaExecucao == idExecucao && leitura.Rodadas.Count > 0
                 ? AvisoDeCobertura(leitura) : InicioAvisoCobertura + " Revise as evidências e a auditoria.";
+            if (aviso is null && fechamento.Pendencia is { } motivo) aviso = InicioAvisoCobertura + " " + motivo;
             if (aviso is not null) avisos.Add(new(aviso, []));
         }
+        else if (!confirmaReauditoria && fechamento.Pendencia is { } pendente)
+            avisos.Add(new("Conferência integral pendente após a reauditoria. " + pendente, []));
         if (avisoEtapa is not null) Obs(avisoEtapa);
         if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
-        if (!ConferenciaCobreTodosOsGrupos(conferenciaAtual, idExecucao))
+        if (!todosOsGrupos)
             Obs("a auditoria integral desta análise não ficou confirmada para todos os grupos");
         var perfilGrafico = LerPerfilGrafico(plugin);
         foreach (var motivo in ConferirVistasGraficas(conteudo, conferenciaAtual ?? new JsonObject(), pasta, perfilGrafico, claude))
             Obs(motivo, p => ItemPorAssunto(p, "diagrama", "implanta", "volumetr", "afastamento", "taxa de ocupa", "índice") ?? DoGrupo15(p));
-        var revisao = conferenciaAtual?["revisao_integral"] as JsonObject;
         if (revisao?["situacao"]?.ToString() != "concluida" || revisao["id_execucao"]?.ToString() != idExecucao ||
             string.IsNullOrWhiteSpace(revisao["dados_sha256"]?.ToString()))
             Obs("a revisão integral ou o hash de referência desta execução não ficou confirmado");
         if (revisao?["situacao"]?.ToString() == "concluida" && revisao["dados_sha256"]?.ToString() is { Length: > 0 } hashAuditado &&
-            !string.Equals(hashAuditado, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(conteudo.Recebido)), StringComparison.OrdinalIgnoreCase))
+            !string.Equals(hashAuditado, hashRecebido, StringComparison.OrdinalIgnoreCase))
             Obs("o texto final do relatório difere da versão conferida na revisão integral");
         var lacunas = new List<string>();
         try { conteudo = CompletarMapaDaEntrega(conteudo, pasta, pe.PastaQgis, ct, lacunas, Path.Combine(plugin, "assets", "aviso-mapa-indisponivel.png")); }
@@ -766,6 +827,8 @@ public sealed partial class OrquestradorAnalise
         else
             Pacote.Gravar(pacote, conteudo, File.Exists(pacote) ? EstadoDisco.Ler(pacote) : null);
         GravarJsonChatGpt(recibo, EstadoDisco.Ler(pacote).Sha256);
+        if (confirmaReauditoria)
+            GravarConferenciaEditor(pasta, idExecucao, true, hashRecebido, "");
     }
 
     internal static IEnumerable<string> DesativarApoio(string rota, string? pastaCodex)
@@ -1435,6 +1498,31 @@ public sealed partial class OrquestradorAnalise
     }
 
     // ------------------------------------------------------------------ retomada da sessão do coordenador (B2)
+
+    // A retomada usa a cópia preservada pelo Editor. Cópias anteriores não têm os três comandos.
+    internal static string ConducaoDoPlano(string plugin, string plano)
+    {
+        if (!File.Exists(Path.Combine(plugin, "scripts", "etapas.mjs")) ||
+            !File.Exists(Path.Combine(plugin, "scripts", "conferir-grupo.mjs")) ||
+            !File.Exists(Path.Combine(plugin, "scripts", "conferir-lote.mjs"))) return "";
+        try
+        {
+            if (JsonNode.Parse(plano) is not JsonArray { Count: 15 } grupos) return "";
+            var vistos = new HashSet<int>();
+            foreach (var linha in grupos)
+                if (linha is not JsonObject g || g["id"] is not JsonValue valor || !valor.TryGetValue<int>(out var n) ||
+                    n is < 1 or > 15 || !vistos.Add(n) || g["modelo"]?.ToString() is not ("gpt-6.1-terra" or "gpt-6.2-sol"))
+                    return "";
+        }
+        catch (JsonException) { return ""; }
+        return """
+
+            Complete o fluxo nesta sessão. Uma conclusão técnica pode ter dúvida. Isso não dispensa conferir a prova, a seção ou o controle.
+            Com S = pasta scripts desta cópia, use node S/etapas.mjs depois de iniciar a matriz e entre as frentes. Ao delegar, peça explicitamente ao agente que leia as peças, registre provas na matriz e rode node S/conferir-grupo.mjs N antes de retornar. Envie a ele a pendência exata para corrigir. Confira G2 e a consulta QGIS. Não peça entrega rápida, mínima ou parcial.
+            Aguarde o registro de G15 e o encerramento da gráfica antes da montagem final. Nunca monte enquanto o auditor trabalha. Após montar, use node S/conferir-lote.mjs. Delegue TODOS os lotes de até 15 IDs em sequência. Faça o auditor conferir as 28 seções e os oito controles, inclusive os pontos com ressalva. Resolva objeções com o grupo responsável e, se remonta, devolva ao auditor os IDs afetados e o fechamento da versão atual.
+            Rode conferir-lote.mjs outra vez antes e depois de gerar. O arquivo existir não basta. Respeite o limite de correções do plugin. Preserve qualquer impedimento real e apresente o resultado disponível, sem inventar ou promover uma prova pendente.
+            """;
+    }
 
     internal const string ArquivoSessaoCoordenador = "sessao-coordenador.txt";
 

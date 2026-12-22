@@ -145,4 +145,70 @@ public sealed class IndicadoresPorVersaoTestes
         Assert.Equal(3, r.AmostrasCota);
         Assert.Null(r.MediaTokens);
     }
+
+    static ConsumoDoPlugin ConsumoDaFila()
+    {
+        const string a = "00000000-0000-0000-0000-000000000001", b = "00000000-0000-0000-0000-000000000002";
+        static JsonNode Tecnica(string id, int entrada, int saida) =>
+            JsonSerializer.SerializeToNode(new { id, tokens = new { input_tokens = entrada, output_tokens = saida } })!;
+        // A primeira sessão foi retomada e o evento seguinte informou o saldo acumulado.
+        return Consumo(160, 19) with
+        {
+            TurnosMedidos = 3,
+            SessoesTecnicas = [Tecnica(a, 90, 10), Tecnica(b, 30, 5)],
+            FilaDireta = new()
+            {
+                LeituraAtual = true,
+                Sessoes = new()
+                {
+                    [a] = new() { Inicios = 2, Turnos = 2, Entrada = 90, Saida = 10 },
+                    [b] = new() { Inicios = 1, Turnos = 1, Entrada = 30, Saida = 5 }
+                }
+            }
+        };
+    }
+
+    [Theory]
+    [InlineData("sem_leitura")]
+    [InlineData("lista_vazia")]
+    [InlineData("anterior")]
+    [InlineData("faltou_sessao")]
+    [InlineData("outra_sessao")]
+    [InlineData("entrada_menor")]
+    [InlineData("saida_menor")]
+    [InlineData("turno_ausente")]
+    [InlineData("evento_incompleto")]
+    [InlineData("sem_identidades")]
+    public void Fila_nao_reduz_media_com_telemetria_parcial_e_preserva_cota_independente(string falha)
+    {
+        using var raiz = Ambiente.PastaDeTeste("indicadores-fila");
+        for (var n = 1; n <= 3; n++) Gravar(raiz, n, ConsumoDaFila());
+        var parcial = ConsumoDaFila();
+        var fila = parcial.FilaDireta!;
+        var tecnicas = parcial.SessoesTecnicas!;
+        switch (falha)
+        {
+            case "sem_leitura": parcial.SessoesTecnicas = null; break;
+            case "lista_vazia": tecnicas.Clear(); break;
+            case "anterior": fila.LeituraAtual = false; break;
+            case "faltou_sessao": tecnicas.RemoveAt(1); break;
+            case "outra_sessao": tecnicas[0]!["id"] = Guid.NewGuid().ToString("D"); break;
+            case "entrada_menor":
+                tecnicas[0]!["tokens"]!["input_tokens"] = 89;
+                tecnicas[1]!["tokens"]!["input_tokens"] = 200; // o total esconde a lacuna
+                break;
+            case "saida_menor": tecnicas[0]!["tokens"]!["output_tokens"] = 9; break;
+            case "turno_ausente": fila.Sessoes.Values.First().Inicios++; break;
+            case "evento_incompleto": fila.Incompleta = true; break;
+            case "sem_identidades": fila.Sessoes.Clear(); break;
+        }
+        Gravar(raiz, 4, parcial);
+        var v = Assert.Single(IndicadoresPorVersao.Ler(raiz, []));
+        Assert.Equal(4, v.Entregas);
+        Assert.Equal(4, v.AmostrasCota);
+        Assert.Equal(1, v.MediaCota5h);
+        Assert.Equal(3, v.Medicoes);
+        Assert.Equal(135, v.MediaTokens);
+        Assert.NotNull(parcial.UsoDaSessao().Entrada);
+    }
 }

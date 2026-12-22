@@ -193,8 +193,6 @@ public sealed partial class OrquestradorAnalise
         // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor).
         var registroDaEtapa = ArquivoAuditoriaFinal;
         var auditoria = Path.Combine(pasta, registroDaEtapa);
-        var inicio = DateTime.UtcNow;
-        bool AuditoriaRefeita() => File.Exists(auditoria) && File.GetLastWriteTimeUtc(auditoria) >= inicio;
         var nomeEtapa = "A reauditoria";
 
         // 2026-11-30: itens pedidos = a sessão é o próprio auditor (sem coordenador nem subagente), no perfil escolhido.
@@ -227,6 +225,9 @@ public sealed partial class OrquestradorAnalise
         r.EntradaNoRegistro = marca;
 
         await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao, progresso).ConfigureAwait(false);
+        var revalidarEditor = r.Itens.Count == 0 && LerConferenciaEditor(pasta, idExecucao, null).Exigida;
+        if (revalidarEditor)
+            GravarConferenciaEditor(pasta, idExecucao, false, "", "Reauditoria integral em andamento.");
         Informar("auditar_relatorio", $"{alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
         using var acompanhamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");
@@ -251,6 +252,13 @@ public sealed partial class OrquestradorAnalise
                 diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();
                 int codigo;
+                var gravacaoAnterior = File.GetLastWriteTimeUtc(auditoria);
+                var inicio = DateTime.UtcNow;
+                bool AuditoriaRefeita()
+                {
+                    var atual = File.GetLastWriteTimeUtc(auditoria);
+                    return atual != gravacaoAnterior && atual >= inicio;
+                }
                 using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, EntradaDoCoordenador(pe.Provedor, pedido), Ambiente,
                     linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: ExecucaoProcesso.LimiteLinhaSessao,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
@@ -277,17 +285,26 @@ public sealed partial class OrquestradorAnalise
                 if (File.Exists(entrega))
                 {
                     var aviso = AuditoriaRefeita() ? null : $"O registro {registroDaEtapa} não foi atualizado nesta etapa. Confira o resultado.";
-                        try
+                    try
+                    {
+                        Informar("salvar_relatorio", "Conferindo o relatório refeito.");
+                        string? hash = null;
+                        if (revalidarEditor && aviso is null && codigo == 0 && !diario.CotaConfirmada)
                         {
-                            Informar("salvar_relatorio", "Conferindo o relatório refeito.");
-                            ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct, aviso);
-                            break;
+                            var prova = await RevalidarConferenciaEditorAsync(pasta, idExecucao, inicio,
+                                (nome, parametros) => RodarDiagnosticoEditorAsync(pe.Pecas.Node!, plugin, pasta, Ambiente, nome, parametros, ct),
+                                ct).ConfigureAwait(false);
+                            if (prova.Ok) hash = prova.Hash;
+                            else diario.Registrar("aviso", "Conferência da reauditoria pendente", prova.Motivo);
                         }
-                        catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
-                        {
-                            pendencia = erro.Message;
-                            diario.Registrar("aviso", "Corrigindo pendência da entrega", erro.Message);
-                        }
+                        ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct, aviso, hashReauditoriaConferida: hash);
+                        break;
+                    }
+                    catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
+                    {
+                        pendencia = erro.Message;
+                        diario.Registrar("aviso", "Corrigindo pendência da entrega", erro.Message);
+                    }
                 }
                 if (diario.CotaConfirmada)
                     return new("cota_esgotada", null, null, "O serviço confirmou o esgotamento da cota. A reauditoria pode ser pedida de novo depois.", codigo);

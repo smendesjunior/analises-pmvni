@@ -116,11 +116,17 @@ internal sealed record IndicadoresPorVersao(Provedor Provedor, Version Versao, i
             if (!ArquivoValido(marca, 4096) || !ArquivoValido(conferencia, 16 * 1024 * 1024) ||
                 !ArquivoValido(dados, 64 * 1024 * 1024)) return false;
             var id = File.ReadAllText(marca).Trim();
+            if (OrquestradorAnalise.LerConferenciaEditor(execucao, id, null).Exigida)
+            {
+                // O monitor confronta os mesmos bytes com a conferência, o selo e
+                // o registro do Editor. Não releia os dados ou a conferência aqui.
+                return ArquivoValido(Path.Combine(execucao, "grupos.json"), 1024 * 1024) &&
+                    ArquivoValido(Path.Combine(execucao, "matriz-evidencias.json"), 64 * 1024 * 1024) &&
+                    ArquivoValido(Path.Combine(execucao, "auditoria-final.json"), 16 * 1024 * 1024) &&
+                    OrquestradorAnalise.CoberturaDaFilaComparavel(execucao, id);
+            }
             if (JsonNode.Parse(File.ReadAllText(conferencia), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false })
-                    is not JsonObject c || c["id_execucao"]?.GetValue<string>() != id ||
-                !OrquestradorAnalise.ConferenciaCobreTodosOsGrupos(c, id) || c["auditoria"]?["situacao"]?.GetValue<string>() != "concluida" ||
-                c["revisao_integral"] is not JsonObject r || r["id_execucao"]?.GetValue<string>() != id ||
-                r["situacao"]?.GetValue<string>() != "concluida" || r["dados_sha256"]?.GetValue<string>() is not { Length: 64 } esperado)
+                    is not JsonObject c || OrquestradorAnalise.VersaoDaConferenciaIntegral(c, id) is not { } esperado)
                 return false;
             using var arquivo = File.OpenRead(dados);
             return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(arquivo)) == esperado;
@@ -150,8 +156,14 @@ internal sealed record IndicadoresPorVersao(Provedor Provedor, Version Versao, i
 
     static decimal? Tokens(ConsumoDoPlugin d)
     {
+        // Na fila direta o Editor viu todas as sessões em primeira mão. Uma
+        // leitura de antes do último turno continua útil na tela, não na média.
+        if (d.FilaDireta is not null)
+        {
+            if (!d.ContagemDaFilaConfirmada()) return null;
+        }
         // TotalSessoes pode somar registros parciais para a tela ao vivo. Aqui só entram leituras coerentes.
-        if (d.SessoesTecnicas is { Count: > 0 } sessoes)
+        else if (d.SessoesTecnicas is { Count: > 0 } sessoes)
         {
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var s in sessoes)
