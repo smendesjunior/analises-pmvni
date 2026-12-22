@@ -16,6 +16,24 @@ public class PedidoAgenteTestes
         Assert.DoesNotContain("Codex", claude);
         Assert.DoesNotContain("OpenAI", claude);
         Assert.Contains("A autorização vale somente para essa análise.", claude);
+        var antigravity = PedidoAgente.TratamentoDosDados(Provedor.Antigravity);
+        Assert.Contains("com o Antigravity, o agy", antigravity);
+        Assert.Contains("analise-antigravity podem tratar no Google", antigravity);
+        Assert.DoesNotContain("OpenAI", antigravity);
+    }
+
+    /// <summary>2026-12-21: o comparativo de projetos cita o próprio plugin (antes a entrada dele nomeava o plugin da análise).</summary>
+    [Theory]
+    [InlineData(Provedor.ChatGpt, "comparativo-chatgpt", "com ChatGPT, o Codex", "na OpenAI")]
+    [InlineData(Provedor.Claude, "comparativo-claude", "com Claude, o Claude Code", "na Anthropic")]
+    [InlineData(Provedor.Antigravity, "comparativo-antigravity", "com o Antigravity, o agy", "no Google")]
+    public void autorizacao_de_dados_do_comparativo_cita_o_plugin_dele(Provedor provedor, string plugin, string programa, string servico)
+    {
+        var texto = PedidoAgente.TratamentoDosDados(provedor, plugin);
+        Assert.Contains(programa, texto);
+        Assert.Contains($"plugin {plugin} podem tratar {servico} os dados pessoais", texto);
+        Assert.DoesNotContain("analise", texto);
+        Assert.Contains("Não publicar dados do processo", texto);
     }
 
     [Fact]

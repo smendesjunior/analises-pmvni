@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KIT } from './kit.mjs';
 
-for (const provedor of ['chatgpt', 'claude']) {
+for (const provedor of ['chatgpt', 'claude', 'antigravity']) {
   const script = (tipo, nome) => {
     const plugin = tipo + '-' + provedor;
     return pathToFileURL(join(KIT, plugin, 'skills', plugin, 'scripts', nome)).href;

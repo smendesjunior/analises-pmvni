@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         p.CaixaPluginDoComparativo.SelectionChanged += (_, e) =>
         {
             if (montandoComparativo || p.CaixaPluginDoComparativo.SelectedItem is not ComboBoxItem { Tag: string tag } item) return;
-            var provedor = tag == "claude" ? Provedor.Claude : Provedor.ChatGpt;
+            if (Provedores.DoSufixo(tag) is not { } provedor) return;
             try { AjustesDoComparativo.EscolherPlugin(PastaDados.Raiz, provedor); }
             catch (Exception erro) when (erro is IOException or UnauthorizedAccessException)
             {
@@ -133,24 +133,25 @@ public sealed partial class MainWindow
     bool montandoComparativo;
 
     /// <summary>2026-12-06: o perfil do comparativo como roda neste computador: no Codex, modelo que ele não conhece vira o mais novo
-    /// da mesma família (como nos grupos da análise).</summary>
+    /// da mesma família (como nos grupos da análise). No Claude Code e no Antigravity vale o perfil escolhido.</summary>
     PerfilComparativo PerfilDoComparativo(Provedor provedor, IReadOnlyList<ModeloIa>? catalogo = null)
     {
         var perfil = AjustesDoComparativo.Perfil(PastaDados.Raiz, provedor);
-        if (provedor == Provedor.Claude) return perfil;
+        if (provedor != Provedor.ChatGpt) return perfil;
         var ids = (catalogo ?? ModelosDoProvedor(provedor)).Select(m => m.Id).ToList();
         return ids.Count == 0 || ids.Contains(perfil.Modelo) ? perfil
             : ModelosInstalados.FamiliaDe(perfil.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? perfil with { Modelo = novo } : perfil;
     }
 
-    /// <summary>2026-12-06: Ajustes › Modelos da análise › Comparativo de projetos: o plugin (comparativo-chatgpt ou comparativo-claude) e
-    /// o modelo e a inteligência dele (<see cref="AjustesDoComparativo"/>, nos dados do Editor).</summary>
+    /// <summary>2026-12-06: Ajustes › Modelos da análise › Comparativo de projetos: o plugin (comparativo-chatgpt, comparativo-claude ou,
+    /// desde 2026-12-21, comparativo-antigravity) e o modelo e a inteligência dele (<see cref="AjustesDoComparativo"/>, nos dados do Editor).</summary>
     void MostrarComparativoDoPlugin(PaginaAjustes pagina)
     {
         if (fechada) return;
         var provedor = AjustesDoComparativo.Plugin(PastaDados.Raiz);
         montandoComparativo = true;
-        try { pagina.CaixaPluginDoComparativo.SelectedIndex = provedor == Provedor.Claude ? 1 : 0; }
+        // O item é achado pelo provedor (a Tag é o sufixo dele), não pela posição na lista.
+        try { pagina.CaixaPluginDoComparativo.SelectedItem = pagina.CaixaPluginDoComparativo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, Provedores.Sufixo(provedor))); }
         finally { montandoComparativo = false; }
         var catalogo = ModelosDoProvedor(provedor);
         var padrao = AjustesDoComparativo.Padrao(provedor);

@@ -6,8 +6,9 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { KIT } from './kit.mjs';
 
-export const provedoresComparativo = ['chatgpt', 'claude'];
-export const provedores = [...provedoresComparativo, 'antigravity'];
+// 2026-12-21: os três provedores têm o plugin da análise e o do comparativo de projetos.
+export const provedores = ['chatgpt', 'claude', 'antigravity'];
+export const provedoresComparativo = provedores;
 export const script = (plugin, nome) => join(KIT, plugin, 'skills', plugin, 'scripts', nome + '.mjs');
 export const modulo = (plugin, nome) => import(pathToFileURL(script(plugin, nome)).href);
 

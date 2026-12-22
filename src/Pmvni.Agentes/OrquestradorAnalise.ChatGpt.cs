@@ -593,8 +593,7 @@ public sealed partial class OrquestradorAnalise
         // que a sessão faz pelo próprio plugin. A retomada continua a mesma conversa (--conversation).
         if (provedor == Provedor.Antigravity)
         {
-            string[] agy = ["--model", ModeloAgy(auditorDireto?.Modelo ?? ModeloCoordenadorAntigravity, auditorDireto?.Esforco ?? EsforcoCoordenador),
-                "--output-format", "stream-json", "--input-format", "stream-json", "--dangerously-skip-permissions", "--disable-slash-commands"];
+            var agy = ArgumentosAgy(auditorDireto?.Modelo ?? ModeloCoordenadorAntigravity, auditorDireto?.Esforco ?? EsforcoCoordenador);
             return sessao is null ? [.. agy, "-p="] : [.. agy, "--conversation", sessao, "-p="];
         }
         var claude = provedor == Provedor.Claude;
@@ -625,6 +624,12 @@ public sealed partial class OrquestradorAnalise
                 .. RotaCodex.ArgumentosConta(rota),
                 "--output-last-message", resposta, sessao, "-"];
     }
+
+    /// <summary>2026-12-21: os argumentos de uma sessão do agy em modo de impressão, sem o <c>-p=</c> do fim (a análise acrescenta a conversa
+    /// na retomada). Comuns à análise e ao comparativo de projetos (<see cref="OrquestradorComparativo"/>).</summary>
+    internal static string[] ArgumentosAgy(string modelo, string esforco) =>
+        ["--model", ModeloAgy(modelo, esforco), "--output-format", "stream-json", "--input-format", "stream-json",
+         "--dangerously-skip-permissions", "--disable-slash-commands"];
 
     /// <summary>Remonta a entrega localmente a partir dos dados disponíveis desta execução. (true, null) = remontou; (false, saída) = o gerador apontou uma pendência; (false, null) = não cabia remontar.</summary>
     async Task<(bool Ok, string? Pendencia)> RemontarAuditadoChatGptAsync(PedidoExecucao pe, string pasta, string plugin, string idExecucao,
@@ -804,7 +809,7 @@ public sealed partial class OrquestradorAnalise
     /// <summary>2026-12-11: a variável com que o Editor diz ao scripts/delegar.mjs do plugin qual agy abrir para os agentes.</summary>
     internal const string VariavelAgy = "PMVNI_AGY";
 
-    static void LimparAmbienteAntigravity(IDictionary<string, string?> env, string? executavel)
+    internal static void LimparAmbienteAntigravity(IDictionary<string, string?> env, string? executavel)
     {
         AmbienteFilho.Aplicar(env, Provedor.Antigravity, ModoAcesso.Conta, null);
         // Só a conta Google do login: nada de chave, projeto ou credencial de serviço herdados do Windows.
@@ -820,7 +825,7 @@ public sealed partial class OrquestradorAnalise
         pecas.Antigravity is null ? Task.FromResult(false) : ContaAntigravityConfirmadaAsync(pecas.Antigravity, pasta, env => LimparAmbienteAntigravity(env, pecas.Antigravity), ct);
 
     /// <summary>A conta do agy está ativa quando "agy usage" lê a cota da conta (sem login, o comando recusa).</summary>
-    static async Task<bool> ContaAntigravityConfirmadaAsync(string executavel, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
+    internal static async Task<bool> ContaAntigravityConfirmadaAsync(string executavel, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
     {
         var r = await ExecucaoProcesso.RodarAsync(executavel, ["usage"], pasta, ambiente, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
         return r.Codigo == 0 && r.Saida.Contains("Remaining", StringComparison.OrdinalIgnoreCase);

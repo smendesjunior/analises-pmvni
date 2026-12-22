@@ -10,16 +10,20 @@ namespace Pmvni.Agentes;
 /// <summary>O modelo e a inteligência da IA do comparativo (Ajustes › Modelos da análise › Comparativo de projetos).</summary>
 public sealed record PerfilComparativo(string Modelo, string Esforco);
 
-/// <summary>2026-12-06: as escolhas do comparativo em Ajustes: o plugin (ChatGPT ou Claude) e o perfil de cada um. Ficam em
-/// <c>comparativo.local.json</c> na pasta de dados do app, à parte dos perfis da análise técnica.</summary>
+/// <summary>2026-12-06: as escolhas do comparativo em Ajustes: o plugin (ChatGPT, Claude ou, desde 2026-12-21, Antigravity) e o perfil de
+/// cada um. Ficam em <c>comparativo.local.json</c> na pasta de dados do app, à parte dos perfis da análise técnica.</summary>
 public static class AjustesDoComparativo
 {
     const string Arquivo = "comparativo.local.json";
     static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true };
 
-    public static PerfilComparativo Padrao(Provedor p) => p == Provedor.Claude
-        ? new(OrquestradorComparativo.ModeloPadraoClaude, "medium")
-        : new(OrquestradorComparativo.ModeloPadraoChatGpt, "medium");
+    public static PerfilComparativo Padrao(Provedor p) => p switch
+    {
+        Provedor.ChatGpt => new(OrquestradorComparativo.ModeloPadraoChatGpt, "medium"),
+        Provedor.Claude => new(OrquestradorComparativo.ModeloPadraoClaude, "medium"),
+        Provedor.Antigravity => new(OrquestradorComparativo.ModeloPadraoAntigravity, "medium"),
+        _ => throw new ArgumentOutOfRangeException(nameof(p)),
+    };
 
     static JsonObject Ler(string raiz)
     {
@@ -85,17 +89,20 @@ public sealed record PedidoComparativo(Provedor Provedor, Pecas Pecas, string Ra
 /// <c>cancelada</c>. Fora o cancelamento, <c>Dados</c> sempre aponta o dados.json do relatório.</summary>
 public sealed record FimComparativo(string Situacao, string? Dados, string Resultado, string? Mensagem, string Pasta);
 
-/// <summary>2026-12-06 (Relatórios › Comparar projetos): roda o plugin do comparativo (comparativo-chatgpt no Codex ou comparativo-claude no
-/// Claude Code) sobre os arquivos dos dois projetos e monta o relatório comparativo (<see cref="ModeloComparativo"/>). Só IA: o Editor não
-/// compara nada; ele prepara a pasta, chama a IA, lê o <c>comparacao.json</c> e monta o dados.json. Nada impede o relatório: sem a entrega
-/// da IA, o relatório sai inconclusivo com o motivo.</summary>
+/// <summary>2026-12-06 (Relatórios › Comparar projetos): roda o plugin do comparativo (comparativo-chatgpt no Codex, comparativo-claude no
+/// Claude Code ou, desde 2026-12-21, comparativo-antigravity no Antigravity CLI) sobre os arquivos dos dois projetos e monta o relatório
+/// comparativo (<see cref="ModeloComparativo"/>). Só IA: o Editor não compara nada; ele prepara a pasta, chama a IA, lê o
+/// <c>comparacao.json</c> e monta o dados.json. Nada impede o relatório: sem a entrega da IA, o relatório sai inconclusivo com o motivo.</summary>
 public sealed class OrquestradorComparativo
 {
     public const string NomeChatGpt = "comparativo-chatgpt";
     public const string NomeClaude = "comparativo-claude";
+    public const string NomeAntigravity = "comparativo-antigravity";
     public const string VersaoMinima = "1.0.0";
     internal const string ModeloPadraoChatGpt = "gpt-6.1-terra";
     internal const string ModeloPadraoClaude = "claude-sonnet-5-5";
+    /// <summary>A família do Gemini no agy; o nível de inteligência entra no nome do modelo (<see cref="OrquestradorAnalise.ModeloAgy"/>).</summary>
+    internal const string ModeloPadraoAntigravity = "gemini-4-carbon";
     internal const string NomeCopiaClaude = "comparativo-claude-exec";
     internal const string PastaDaCopia = "plugin-da-execucao";
     internal const string ArquivoEntrada = "entrada-comparativo.json";
@@ -105,7 +112,13 @@ public sealed class OrquestradorComparativo
     internal static readonly string[] ArquivosDaSkill = ["SKILL.md", "references/comparacao-contrato.md", "scripts/preparar-pecas.mjs", "scripts/conferir-comparacao.mjs"];
     static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static string NomeDoPlugin(Provedor p) => p == Provedor.Claude ? NomeClaude : NomeChatGpt;
+    public static string NomeDoPlugin(Provedor p) => p switch
+    {
+        Provedor.ChatGpt => NomeChatGpt,
+        Provedor.Claude => NomeClaude,
+        Provedor.Antigravity => NomeAntigravity,
+        _ => throw new ArgumentOutOfRangeException(nameof(p)),
+    };
 
     /// <summary>Só testes e roteiro: variáveis a mais no ambiente do filho (o cenário do agente falso).</summary>
     public IReadOnlyDictionary<string, string>? AmbienteExtra { get; init; }
@@ -128,8 +141,14 @@ public sealed class OrquestradorComparativo
     /// <summary>O que impede de iniciar (a CLI ou o plugin não estão instalados); null = pode iniciar.</summary>
     public static string? MotivoDoPlugin(Provedor p, Pecas pecas)
     {
-        if (p == Provedor.Claude && pecas.Claude is null) return "Instale o Claude Code e entre com a conta Claude.";
-        if (p == Provedor.ChatGpt && pecas.Codex is null) return "Instale o Codex e entre com a conta ChatGPT.";
+        if (pecas.ExecutavelDoComparativo(p) is null)
+            return p switch
+            {
+                Provedor.ChatGpt => "Instale o Codex e entre com a conta ChatGPT.",
+                Provedor.Claude => "Instale o Claude Code e entre com a conta Claude.",
+                Provedor.Antigravity => "Instale o Antigravity CLI (agy) e entre com a conta Google pelo navegador.",
+                _ => throw new ArgumentOutOfRangeException(nameof(p)),
+            };
         if (pecas.SkillDoComparativo(p) is null)
             return $"O plugin {NomeDoPlugin(p)} não foi encontrado. Instale ou atualize o kit (Ajustes › Kit PMVNI) e tente de novo.";
         if (pecas.Node is null) return "Instale o Node.js: o plugin do comparativo usa os scripts dele para preparar os arquivos.";
@@ -137,9 +156,15 @@ public sealed class OrquestradorComparativo
     }
 
     /// <summary>Modelo e inteligência aceitos pela CLI do plugin (o modelo vai como argumento).</summary>
-    public static bool PerfilValido(Provedor p, PerfilComparativo perfil) => p == Provedor.Claude
-        ? Regex.IsMatch(perfil.Modelo, @"^claude-[a-z0-9][a-z0-9.-]*$") && perfil.Esforco is "low" or "medium" or "high" or "xhigh" or "max"
-        : Regex.IsMatch(perfil.Modelo, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,99}$") && Regex.IsMatch(perfil.Esforco, @"^[a-z]{2,10}$");
+    public static bool PerfilValido(Provedor p, PerfilComparativo perfil) => p switch
+    {
+        Provedor.ChatGpt => Regex.IsMatch(perfil.Modelo, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,99}$") && Regex.IsMatch(perfil.Esforco, @"^[a-z]{2,10}$"),
+        Provedor.Claude => Regex.IsMatch(perfil.Modelo, @"^claude-[a-z0-9][a-z0-9.-]*$") && perfil.Esforco is "low" or "medium" or "high" or "xhigh" or "max",
+        // No agy o nível vai no nome do modelo (gemini-4-carbon-medium): a família não traz o nível, e os níveis são os quatro do Gemini.
+        Provedor.Antigravity => Regex.IsMatch(perfil.Modelo, @"^gemini-[a-z0-9][a-z0-9.-]*$") && !Regex.IsMatch(perfil.Modelo, "-(low|medium|high|xhigh)$")
+            && perfil.Esforco is "low" or "medium" or "high" or "xhigh",
+        _ => false,
+    };
 
     /// <summary>Os arquivos dos dois lados, com o sha256 (lidos uma vez, antes da IA).</summary>
     public static LadoComparado Lado(string rotulo, IEnumerable<string> caminhos) =>
@@ -219,11 +244,12 @@ public sealed class OrquestradorComparativo
     {
         if (MotivoDoPlugin(pc.Provedor, pc.Pecas) is { } impedimento) return (null, impedimento.TrimEnd('.'));
         if (!PerfilValido(pc.Provedor, perfil)) return (null, $"o modelo escolhido ({perfil.Modelo}, {perfil.Esforco}) não é aceito pelo plugin");
-        var claude = pc.Provedor == Provedor.Claude;
-        var executavel = (claude ? pc.Pecas.Claude : pc.Pecas.Codex)!;
+        var provedor = pc.Provedor;
+        var executavel = pc.Pecas.ExecutavelDoComparativo(provedor)!;
 
-        string rota = "claude";
-        if (!claude)
+        // Só o Codex tem rota (herdar, openai ou codex-lb) e catálogo de modelos instalados; o Claude Code e o agy usam a conta direto.
+        var rota = "";
+        if (provedor == Provedor.ChatGpt)
         {
             var conexao = RotaCodex.Resolver(ModoAcesso.Conta, pc.RotaCodex, pc.Pecas.CodexHome);
             if (conexao.Rota is not { } r) return (null, conexao.Recusa?.TrimEnd('.') ?? "a rota do Codex não pôde ser resolvida");
@@ -240,49 +266,81 @@ public sealed class OrquestradorComparativo
         }
 
         Anunciar(progresso, "Preparando a pasta do comparativo.");
-        var skill = PrepararCopia(pc.Pecas.SkillDoComparativo(pc.Provedor)!, pasta, pc.Provedor, perfil);
+        var skill = PrepararCopia(pc.Pecas.SkillDoComparativo(provedor)!, pasta, provedor, perfil);
         var id = Guid.NewGuid().ToString("D");
         registro["id_execucao"] = id;
-        Gravar(Path.Combine(pasta, ArquivoEntrada), Entrada(dados, id, pc.Provedor));
+        Gravar(Path.Combine(pasta, ArquivoEntrada), Entrada(dados, id, provedor));
 
         void Ambiente(IDictionary<string, string?> env)
         {
             if (AmbienteExtra is not null)
                 foreach (var (chave, valor) in AmbienteExtra) env[chave] = valor;
-            if (claude)
+            switch (provedor)
             {
-                AmbienteFilho.Aplicar(env, Provedor.Claude, ModoAcesso.Conta, null);
-                foreach (var chave in new[] { "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SUBAGENT_MODEL" })
-                    env.Remove(chave);
-            }
-            else
-            {
-                AmbienteFilho.Aplicar(env, Provedor.ChatGpt, ModoAcesso.Conta, null);
-                foreach (var chave in env.Keys.Where(k => k.StartsWith("OPENAI_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)
-                    || k.Equals("CHATGPT_BASE_URL", StringComparison.OrdinalIgnoreCase)).ToArray())
-                    env.Remove(chave);
-                if (pc.Pecas.CodexHome is not null) env["CODEX_HOME"] = pc.Pecas.CodexHome;
+                case Provedor.ChatGpt:
+                    AmbienteFilho.Aplicar(env, Provedor.ChatGpt, ModoAcesso.Conta, null);
+                    foreach (var chave in env.Keys.Where(k => k.StartsWith("OPENAI_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CODEX_", StringComparison.OrdinalIgnoreCase)
+                        || k.Equals("CHATGPT_BASE_URL", StringComparison.OrdinalIgnoreCase)).ToArray())
+                        env.Remove(chave);
+                    if (pc.Pecas.CodexHome is not null) env["CODEX_HOME"] = pc.Pecas.CodexHome;
+                    break;
+                case Provedor.Claude:
+                    AmbienteFilho.Aplicar(env, Provedor.Claude, ModoAcesso.Conta, null);
+                    foreach (var chave in new[] { "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SUBAGENT_MODEL" })
+                        env.Remove(chave);
+                    break;
+                case Provedor.Antigravity:
+                    // O mesmo ambiente da análise: só a conta Google do agy (sem chave de API, Vertex ou projeto do Google Cloud).
+                    OrquestradorAnalise.LimparAmbienteAntigravity(env, executavel);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(pc), provedor, "Provedor sem comparativo.");
             }
             AmbienteFilho.AplicarKit(env, pc.PastaKitSessao);
         }
 
-        Anunciar(progresso, claude ? "Conferindo a conta Claude." : "Conferindo a conta ChatGPT.");
-        var conta = claude
-            ? await OrquestradorAnalise.ContaClaudeConfirmadaAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false)
-            : await ContaChatGptAsync(executavel, rota, pasta, Ambiente, ct).ConfigureAwait(false);
-        if (!conta) return (null, claude ? "a conta Claude não está conectada no Claude Code" : "a conta ChatGPT não está conectada no Codex");
+        Anunciar(progresso, provedor switch
+        {
+            Provedor.ChatGpt => "Conferindo a conta ChatGPT.",
+            Provedor.Claude => "Conferindo a conta Claude.",
+            Provedor.Antigravity => "Conferindo a conta Google do Antigravity.",
+            _ => throw new ArgumentOutOfRangeException(nameof(pc)),
+        });
+        var conta = provedor switch
+        {
+            Provedor.ChatGpt => await ContaChatGptAsync(executavel, rota, pasta, Ambiente, ct).ConfigureAwait(false),
+            Provedor.Claude => await OrquestradorAnalise.ContaClaudeConfirmadaAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false),
+            Provedor.Antigravity => await OrquestradorAnalise.ContaAntigravityConfirmadaAsync(executavel, pasta, Ambiente, ct).ConfigureAwait(false),
+            _ => throw new ArgumentOutOfRangeException(nameof(pc)),
+        };
+        if (!conta)
+            return (null, provedor switch
+            {
+                Provedor.ChatGpt => "a conta ChatGPT não está conectada no Codex",
+                Provedor.Claude => "a conta Claude não está conectada no Claude Code",
+                Provedor.Antigravity => "a conta Google não está conectada no Antigravity (agy). Entre com a conta pelo navegador e compare de novo",
+                _ => throw new ArgumentOutOfRangeException(nameof(pc)),
+            });
 
         var resposta = Path.Combine(pasta, "resposta-final.txt");
-        IReadOnlyList<string> args = claude
-            ? ["--print", "--verbose", "--output-format", "stream-json", "--model", perfil.Modelo, "--effort", perfil.Esforco,
-               "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(skill)!.Parent!.FullName, "--strict-mcp-config",
-               "--permission-mode", "acceptEdits", "--tools", "Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Read,Glob,Grep,Write,Edit,Bash"]
-            : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : []),
-               "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. OrquestradorAnalise.DesativarApoio(rota, pc.Pecas.CodexHome),
-               "--sandbox", "danger-full-access", "--skip-git-repo-check",
-               "-c", $"model=\"{perfil.Modelo}\"", "-c", $"model_reasoning_effort=\"{perfil.Esforco}\"",
-               "-c", RotaCodex.JanelaEditor, .. RotaCodex.ArgumentosConta(rota), "--output-last-message", resposta, "-"];
-        var pedido = Pedido(pc.Provedor, skill, pasta, id, dados.Pedido);
+        IReadOnlyList<string> args = provedor switch
+        {
+            Provedor.ChatGpt =>
+                ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : []),
+                 "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. OrquestradorAnalise.DesativarApoio(rota, pc.Pecas.CodexHome),
+                 "--sandbox", "danger-full-access", "--skip-git-repo-check",
+                 "-c", $"model=\"{perfil.Modelo}\"", "-c", $"model_reasoning_effort=\"{perfil.Esforco}\"",
+                 "-c", RotaCodex.JanelaEditor, .. RotaCodex.ArgumentosConta(rota), "--output-last-message", resposta, "-"],
+            Provedor.Claude =>
+                ["--print", "--verbose", "--output-format", "stream-json", "--model", perfil.Modelo, "--effort", perfil.Esforco,
+                 "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(skill)!.Parent!.FullName, "--strict-mcp-config",
+                 "--permission-mode", "acceptEdits", "--tools", "Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Read,Glob,Grep,Write,Edit,Bash"],
+            // O agy em modo de impressão, como na análise: o modelo com o nível no nome, o pedido pela entrada padrão em stream-json e a
+            // saída em stream-json; as ferramentas são aprovadas sozinhas (não há ninguém para responder).
+            Provedor.Antigravity => [.. OrquestradorAnalise.ArgumentosAgy(perfil.Modelo, perfil.Esforco), "-p="],
+            _ => throw new ArgumentOutOfRangeException(nameof(pc)),
+        };
+        var pedido = Pedido(provedor, skill, pasta, id, dados.Pedido);
         File.WriteAllText(Path.Combine(pasta, "pedido.txt"), pedido, new UTF8Encoding(false));
         registro["linha_de_comando"] = new JsonArray(args.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
         Gravar(Path.Combine(pasta, "execucao.json"), registro);
@@ -291,10 +349,11 @@ public sealed class OrquestradorComparativo
         using var sessao = new StreamWriter(Path.Combine(pasta, "sessao.jsonl"), false, new UTF8Encoding(false)) { AutoFlush = true };
         using var erros = new StreamWriter(Path.Combine(pasta, "sessao-erros.txt"), false, new UTF8Encoding(false)) { AutoFlush = true };
         var trava = new object();
+        var leitura = new LeituraDaSessao(provedor);
         int codigo;
         var inicio = DateTime.UtcNow;
-        using (var execucao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedido, Ambiente,
-            l => { lock (trava) sessao.WriteLine(l); }, l => { lock (trava) erros.WriteLine(l); }, Tarefa))
+        using (var execucao = ExecucaoProcesso.Iniciar(executavel, args, pasta, OrquestradorAnalise.EntradaDoCoordenador(provedor, pedido), Ambiente,
+            l => { lock (trava) { if (leitura.Saida(l)) sessao.WriteLine(l); } }, l => { lock (trava) { leitura.Erro(l); erros.WriteLine(l); } }, Tarefa))
         using (ct.Register(execucao.Cancelar))
         {
             string? ultimo = null;
@@ -318,12 +377,77 @@ public sealed class OrquestradorComparativo
         }
         ct.ThrowIfCancellationRequested();
         registro["codigo"] = codigo;
+        bool cota;
+        string? erroDoServico;
+        lock (trava)
+        {
+            (cota, erroDoServico) = (leitura.Cota, leitura.ErroDoServico);
+            if (leitura.Sessao is not null) registro["sessao"] = leitura.Sessao;
+            if (leitura.ModeloEfetivo is not null) registro["modelo_efetivo"] = leitura.ModeloEfetivo;
+            if (cota) registro["cota_esgotada"] = true;
+            if (erroDoServico is not null) registro["erro_do_servico"] = erroDoServico;
+        }
         var entrega = LerEntrega(pasta, id, registro);
         if (entrega is not null) return (entrega, null);
         if (registro["aviso"]?.ToString() is { } aviso) return (null, aviso);
-        return (null, File.Exists(Path.Combine(pasta, ArquivoEntrega))
-            ? "o resultado entregue pela IA (comparacao.json) não pôde ser lido"
-            : $"a sessão da IA terminou sem entregar o resultado (código {codigo})");
+        if (File.Exists(Path.Combine(pasta, ArquivoEntrega))) return (null, "o resultado entregue pela IA (comparacao.json) não pôde ser lido");
+        // Sem entrega: o que a própria sessão disse (a cota da conta ou o erro do serviço) explica melhor do que o código de saída.
+        if (cota)
+            return (null, provedor switch
+            {
+                Provedor.ChatGpt => "a cota da conta ChatGPT no Codex se esgotou antes de a IA entregar o resultado. Compare de novo quando a cota voltar",
+                Provedor.Claude => "a cota da conta Claude no Claude Code se esgotou antes de a IA entregar o resultado. Compare de novo quando a cota voltar",
+                Provedor.Antigravity => "a cota da conta Google no Antigravity (agy) se esgotou antes de a IA entregar o resultado. Compare de novo quando a cota voltar ou troque o modelo em Ajustes",
+                _ => throw new ArgumentOutOfRangeException(nameof(pc)),
+            });
+        if (erroDoServico is not null)
+            return (null, $"o {OrquestradorAnalise.ServicoDo(provedor)} encerrou a sessão com erro antes de entregar o resultado: {erroDoServico}");
+        return (null, $"a sessão da IA terminou sem entregar o resultado (código {codigo})");
+    }
+
+    /// <summary>2026-12-21: o que o Editor tira da saída da sessão (stream-json do agy e do Claude Code, JSONL do Codex), como o diário da
+    /// análise: a recusa de cota (<see cref="DiarioAnaliseChatGpt.RecusaCota"/>), a conversa e o modelo que o agy informa no <c>init</c> e o
+    /// erro do <c>result</c> dele. O andamento continua vindo do <c>andamento.txt</c> que o plugin escreve.</summary>
+    internal sealed class LeituraDaSessao(Provedor provedor)
+    {
+        public bool Cota { get; private set; }
+        public string? Sessao { get; private set; }
+        public string? ModeloEfetivo { get; private set; }
+        /// <summary>O motivo do <c>result</c> com <c>status</c> ERROR do agy, numa linha (até 300 caracteres).</summary>
+        public string? ErroDoServico { get; private set; }
+
+        /// <summary>Lê uma linha da saída. false = a linha não entra no <c>sessao.jsonl</c>: o agy manda cada trecho de texto num
+        /// <c>step_update</c> ACTIVE, e a resposta inteira vem no <c>result</c>.</summary>
+        public bool Saida(string linha)
+        {
+            JsonObject? evento;
+            try { evento = JsonNode.Parse(linha) as JsonObject; }
+            catch (JsonException) { return true; }
+            if (evento is null) return true;
+            if (DiarioAnaliseChatGpt.RecusaCota(evento)) Cota = true;
+            if (provedor != Provedor.Antigravity) return true;
+            if (evento["step_update"] is JsonObject passo && passo["state"]?.ToString() == "ACTIVE" && passo["tool_name"] is null) return false;
+            switch (evento["event"]?.ToString())
+            {
+                case "init":
+                    Sessao = DiarioAnaliseChatGpt.SessaoDoEvento(evento) ?? Sessao;
+                    ModeloEfetivo = (evento["init"] as JsonObject)?["model"]?.ToString() ?? ModeloEfetivo;
+                    break;
+                case "result" when evento["result"] is JsonObject fim && fim["status"]?.ToString() == "ERROR":
+                    var motivo = Regex.Replace(fim["error"]?.ToString() ?? "", @"\s+", " ").Trim().TrimEnd('.');
+                    ErroDoServico = motivo.Length == 0 ? "sem descrição" : motivo.Length > 300 ? motivo[..300] + "…" : motivo;
+                    break;
+            }
+            return true;
+        }
+
+        /// <summary>No agy a recusa de cota pode vir só no canal de erros (o delegar.mjs do analise-antigravity também olha esse canal).</summary>
+        public void Erro(string linha)
+        {
+            if (provedor == Provedor.Antigravity && Regex.IsMatch(linha,
+                @"RESOURCE_EXHAUSTED|\bquota\b.*\b(exceeded|exhausted|reached)\b|\b(exceeded|exhausted|reached)\b.*\bquota\b", RegexOptions.IgnoreCase))
+                Cota = true;
+        }
     }
 
     /// <summary>Uma entrega sem o ID desta execução não pode fundamentar a conclusão sobre estes projetos.</summary>
@@ -397,14 +521,15 @@ public sealed class OrquestradorComparativo
             ["projeto_a"] = Lado(d.A),
             ["projeto_b"] = Lado(d.B),
             ["pedido_para_ia"] = string.IsNullOrWhiteSpace(d.Pedido) ? null : d.Pedido.Trim(),
-            ["tratamento_dos_dados"] = PedidoAgente.TratamentoDosDados(provedor),
+            ["tratamento_dos_dados"] = PedidoAgente.TratamentoDosDados(provedor, NomeDoPlugin(provedor)),
             ["entrega"] = ArquivoEntrega,
             ["data"] = d.Data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         };
     }
 
     /// <summary>Copia o plugin para a pasta da execução e grava nela o perfil escolhido (<c>references/perfil-comparativo.json</c>). No Claude,
-    /// a cópia ganha nome próprio (o plugin do kit também fica instalado para o usuário). Devolve a pasta da skill na cópia.</summary>
+    /// a cópia ganha nome próprio (o plugin do kit também fica instalado para o usuário e a cópia entra por <c>--plugin-dir</c>). O Codex e o
+    /// agy não carregam a cópia como plugin: o pedido manda ler o SKILL.md dela. Devolve a pasta da skill na cópia.</summary>
     internal static string PrepararCopia(string skill, string pasta, Provedor p, PerfilComparativo perfil)
     {
         var raiz = Directory.GetParent(skill)!.Parent!.FullName;

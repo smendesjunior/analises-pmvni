@@ -10,7 +10,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 test('versoes', () => {
   const versoes = {
     'analise-claude': '1.0.23', 'analise-chatgpt': '1.1.26', 'analise-antigravity': '1.0.5',
-    'comparativo-claude': '1.0.3', 'comparativo-chatgpt': '1.0.3',
+    'comparativo-claude': '1.0.3', 'comparativo-chatgpt': '1.0.3', 'comparativo-antigravity': '1.0.0',
   };
   for (const [nome, versao] of Object.entries(versoes)) {
     const [tipo, provedor] = nome.split('-');
@@ -31,6 +31,7 @@ test('versoes', () => {
   }
 });
 
+// Os plugins do Antigravity (analise-antigravity e comparativo-antigravity) não entram nos catálogos: o Editor os lê direto do kit.
 test('catálogos de instalação apontam aos dois plugins de cada provedor', () => {
   for (const [provedor, arq, nome] of [['chatgpt', '.agents/plugins/marketplace.json', 'pmvni-kit'],
     ['claude', '.claude-plugin/marketplace.json', 'pmvni-local']]) {
@@ -98,4 +99,34 @@ test('espelhamento_total', () => {
   comparar(AC, AA, DIFERENCAS_PERMITIDAS);
   const comparativo = nome => join(KIT, nome, 'skills', nome);
   comparar(comparativo('comparativo-claude'), comparativo('comparativo-chatgpt'), new Set(['perfil-comparativo.json']));
+  comparar(comparativo('comparativo-claude'), comparativo('comparativo-antigravity'), new Set(['perfil-comparativo.json']));
+});
+
+test('comparativo: perfil padrão e roteiro de cada provedor', () => {
+  const perfis = {
+    'comparativo-chatgpt': { modelo: 'gpt-6.1-terra', esforco: 'medium' },
+    'comparativo-claude': { modelo: 'claude-sonnet-5-5', esforco: 'medium' },
+    'comparativo-antigravity': { modelo: 'gemini-4-carbon', esforco: 'medium' },
+  };
+  for (const [nome, perfil] of Object.entries(perfis)) {
+    const skill = join(KIT, nome, 'skills', nome);
+    assert.deepEqual(lerJson(join(skill, 'references', 'perfil-comparativo.json')), perfil, nome);
+    const roteiro = lerTexto(join(skill, 'SKILL.md'));
+    // O mesmo fluxo nos três: os quatro scripts, a entrada, o contrato da entrega, o andamento e a regra de nunca parar.
+    for (const trecho of ['scripts/preparar-pecas.mjs', 'scripts/parear.mjs', 'scripts/comparar.mjs', 'scripts/conferir-comparacao.mjs',
+      'references/comparacao-contrato.md', 'entrada-comparativo.json', 'andamento.txt', 'NAO_VERIFICADO', 'nunca para'])
+      assert.ok(roteiro.includes(trecho), nome + ': ' + trecho);
+  }
+  // O Antigravity roda numa sessão só do agy, com a conta Google, sem navegador nem subagentes.
+  const agy = lerTexto(join(KIT, 'comparativo-antigravity', 'skills', 'comparativo-antigravity', 'SKILL.md'));
+  for (const trecho of ['Antigravity CLI (agy)', 'conta Google', 'navegador, busca na web', 'invoke_subagent', 'versão Antigravity do comparativo-claude'])
+    assert.ok(agy.includes(trecho), 'comparativo-antigravity: ' + trecho);
+  assert.ok(!/Claude Code|Codex|ferramenta Read/.test(agy), 'comparativo-antigravity não cita os outros programas');
+});
+
+test('instruções e LEIA-ME do kit citam os três plugins do comparativo', () => {
+  for (const arquivo of [join(KIT, '..', 'INSTRUCOES DAS IAS', 'AGENTS.md'), join(KIT, '..', 'INSTRUCOES DAS IAS', 'LEIA-ME.md'), join(KIT, '..', '..', 'LEIA-ME.md')]) {
+    const texto = lerTexto(arquivo);
+    for (const nome of ['comparativo-chatgpt', 'comparativo-claude', 'comparativo-antigravity']) assert.ok(texto.includes(nome), arquivo + ': ' + nome);
+  }
 });

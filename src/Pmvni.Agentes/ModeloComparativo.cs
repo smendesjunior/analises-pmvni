@@ -44,7 +44,7 @@ public sealed record DadosDoComparativo(string? Processo, string? Requerente, st
 }
 
 /// <summary>2026-12-06 (Relatórios › Comparar projetos): monta o <c>dados.json</c> do relatório comparativo a partir do <c>comparacao.json</c> que
-/// o plugin (comparativo-chatgpt ou comparativo-claude) grava. A IA só compara; o Editor monta o relatório, com o modelo oficial na variante
+/// o plugin (comparativo-chatgpt, comparativo-claude ou comparativo-antigravity) grava. A IA só compara; o Editor monta o relatório, com o modelo oficial na variante
 /// <c>config.tipo = "comparativo"</c>. Nada impede o relatório: sem resultado da IA (ou com ele incompleto), o relatório sai inconclusivo e o
 /// motivo vai no item e no campo conferir.</summary>
 public static class ModeloComparativo

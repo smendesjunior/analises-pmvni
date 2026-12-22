@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { KIT } from './kit.mjs';
 
-for (const plugin of ['comparativo-chatgpt', 'comparativo-claude']) {
+for (const plugin of ['comparativo-chatgpt', 'comparativo-claude', 'comparativo-antigravity']) {
   test(plugin + ' confere conclusão, páginas e folhas omitidas', t => {
     const cwd = mkdtempSync(join(tmpdir(), 'pmvni-comparativo-'));
     t.after(() => rmSync(cwd, { recursive: true, force: true }));

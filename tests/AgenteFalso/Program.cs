@@ -88,29 +88,76 @@ static class Program
         finally { saida.Flush(); }
     }
 
-    /// <summary>2026-12-06: o papel do codex e do claude no comparativo de projetos. Grava o pedido recebido em chamadas-comparativo.jsonl e,
-    /// conforme o cenário, entrega o comparacao.json do cenário (com o id da entrada), sai com erro ("falhar") ou fica parado ("dormir").</summary>
+    /// <summary>2026-12-06: o papel do codex e do claude no comparativo de projetos; 2026-12-21: também o do agy (Antigravity CLI: <c>usage</c>
+    /// e a sessão em modo de impressão, com o pedido numa mensagem stream-json pela entrada padrão e a saída em stream-json). Grava o que
+    /// recebeu em chamadas-comparativo.jsonl e, conforme o cenário, entrega o comparacao.json do cenário (com o id da entrada), sai com erro
+    /// ("falhar"), fica parado ("dormir") ou, no agy, encerra o turno com a recusa de cota ("cota", no result; "cota_no_erro", só no canal
+    /// de erros) ou com outro erro do serviço ("erro").</summary>
     static int Comparativo(string[] args, JsonObject cmp)
     {
+        var semConta = cmp["sem_conta"]?.GetValue<bool>() == true;
         if (args is ["auth", "status", "--json"])
         {
-            saida.WriteLine(cmp["sem_conta"]?.GetValue<bool>() == true ? """{"loggedIn":false}""" : """{"loggedIn":true,"authMethod":"claude.ai"}""");
+            saida.WriteLine(semConta ? """{"loggedIn":false}""" : """{"loggedIn":true,"authMethod":"claude.ai"}""");
             return 0;
         }
         if (args.TakeLast(2).SequenceEqual(new[] { "login", "status" }))
         {
-            saida.WriteLine(cmp["sem_conta"]?.GetValue<bool>() == true ? "Not logged in" : "Logged in using ChatGPT");
+            saida.WriteLine(semConta ? "Not logged in" : "Logged in using ChatGPT");
+            return 0;
+        }
+        if (args is ["usage"])
+        {
+            if (semConta) { Console.Error.WriteLine("Not signed in. Run agy to sign in."); return 1; }
+            saida.WriteLine("Gemini Models");
+            saida.WriteLine("  Weekly Limit       Remaining 80%");
+            saida.WriteLine("  Five Hour Limit    Remaining 100%");
             return 0;
         }
         var claude = args.Contains("--print");
-        if (!claude && args.FirstOrDefault() != "exec") return Uso();
-        var prompt = Console.In.ReadToEnd();
-        File.AppendAllText("chamadas-comparativo.jsonl", JsonSerializer.Serialize(new { args, kit = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ"), pedido = prompt }, Opcoes) + Environment.NewLine);
-        saida.WriteLine(claude ? JsonSerializer.Serialize(new { type = "system", subtype = "init", session_id = Guid.NewGuid().ToString("D") })
-            : """{"type":"thread.started","thread_id":"falso"}""");
+        var agy = args.LastOrDefault() == "-p=";
+        if (!claude && !agy && args.FirstOrDefault() != "exec") return Uso();
+        var entradaPadrao = Console.In.ReadToEnd();
+        var prompt = entradaPadrao;
+        if (agy)
+        {
+            // O agy só aceita o pedido como uma linha stream-json {"event":"user","message":{"content":...}}.
+            JsonNode? mensagem = null;
+            try { mensagem = JsonNode.Parse(entradaPadrao); } catch (JsonException) { }
+            if (mensagem?["event"]?.ToString() != "user" || mensagem["message"]?["content"]?.ToString() is not { } conteudo || !entradaPadrao.EndsWith('\n'))
+            {
+                Console.Error.WriteLine("entrada inválida: esperava uma mensagem stream-json do usuário");
+                return 2;
+            }
+            prompt = conteudo;
+        }
+        File.AppendAllText("chamadas-comparativo.jsonl", JsonSerializer.Serialize(new
+        {
+            args, kit = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ"), pedido = prompt, entrada = entradaPadrao,
+            agy = Environment.GetEnvironmentVariable("PMVNI_AGY"),
+            chaves = new[] { "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT" }.Where(v => Environment.GetEnvironmentVariable(v) is not null).ToArray(),
+        }, Opcoes) + Environment.NewLine);
+        var conversa = Guid.NewGuid().ToString("D");
+        void EventoAgy(string nome, object corpo) => saida.WriteLine(JsonSerializer.Serialize(new Dictionary<string, object> { ["event"] = nome, [nome] = corpo }, Opcoes));
+        if (agy)
+        {
+            var modelo = Array.IndexOf(args, "--model") is var m and >= 0 && m + 1 < args.Length ? args[m + 1] : "";
+            saida.WriteLine(JsonSerializer.Serialize(new { @event = "init", conversation_id = conversa, init = new { model = modelo, cwd = Environment.CurrentDirectory } }, Opcoes));
+            EventoAgy("step_update", new { conversation_id = conversa, step_index = 1, state = "ACTIVE", step_type = "agent_response", text_delta = "trecho em andamento" });
+            EventoAgy("step_update", new { conversation_id = conversa, step_index = 1, state = "DONE", step_type = "agent_response", usage = new { input_tokens = 120, output_tokens = 12 } });
+        }
+        else
+            saida.WriteLine(claude ? JsonSerializer.Serialize(new { type = "system", subtype = "init", session_id = conversa })
+                : """{"type":"thread.started","thread_id":"falso"}""");
         File.AppendAllText("andamento.txt", "Comparando as pranchas (agente falso)" + Environment.NewLine);
         if (cmp["dormir"]?.GetValue<bool>() == true) { Dormir(60000); return 0; }
         if (cmp["falhar"]?.GetValue<bool>() == true) { Console.Error.WriteLine("falha fictícia do comparativo"); return 1; }
+        if (agy && cmp["cota_no_erro"]?.GetValue<bool>() == true) { Console.Error.WriteLine("Error: RESOURCE_EXHAUSTED: quota exceeded for this model"); return 1; }
+        if (agy && (cmp["cota"]?.GetValue<bool>() == true ? "RESOURCE_EXHAUSTED: quota exhausted" : cmp["erro"]?.ToString()) is { } erro)
+        {
+            EventoAgy("result", new { conversation_id = conversa, status = "ERROR", error = erro });
+            return 1;
+        }
         if (cmp["comparacao"] is JsonObject entrega)
         {
             var copia = entrega.DeepClone().AsObject();
@@ -119,7 +166,8 @@ static class Program
             GravarJson("comparacao.json", copia);
         }
         else if (cmp["comparacao_texto"]?.ToString() is { } texto) File.WriteAllText("comparacao.json", texto);
-        saida.WriteLine(claude ? """{"type":"result","subtype":"success","result":"Comparativo fictício pronto"}""" : """{"type":"turn.completed"}""");
+        if (agy) EventoAgy("result", new { conversation_id = conversa, status = "SUCCESS", response = "Comparativo fictício pronto", usage = new { input_tokens = 240, output_tokens = 24 } });
+        else saida.WriteLine(claude ? """{"type":"result","subtype":"success","result":"Comparativo fictício pronto"}""" : """{"type":"turn.completed"}""");
         return 0;
     }
 

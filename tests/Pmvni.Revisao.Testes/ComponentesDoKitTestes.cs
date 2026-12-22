@@ -38,6 +38,14 @@ public sealed class ComponentesDoKitTestes : IDisposable
         var pasta = Directory.CreateDirectory(Path.Combine(KitLocal, "01 - PLUGINS", "plugins", "analise-antigravity"));
         File.WriteAllText(Path.Combine(pasta.FullName, "plugin.json"), """{"version":"1.0.3"}""");
         Assert.Equal("1.0.3", ComponentesDoKit.VersaoDoPlugin(KitLocal, "analise-antigravity"));
+        // 2026-12-21: o comparativo-antigravity também; os plugins dos outros programas continuam sem o manifesto da raiz.
+        foreach (var plugin in new[] { "comparativo-antigravity", "comparativo-claude" })
+        {
+            var raiz = Directory.CreateDirectory(Path.Combine(KitLocal, "01 - PLUGINS", "plugins", plugin));
+            File.WriteAllText(Path.Combine(raiz.FullName, "plugin.json"), """{"version":"1.0.0"}""");
+        }
+        Assert.Equal("1.0.0", ComponentesDoKit.VersaoDoPlugin(KitLocal, "comparativo-antigravity"));
+        Assert.Null(ComponentesDoKit.VersaoDoPlugin(KitLocal, "comparativo-claude"));
     }
 
     void PmvniKitJson(string fonte) =>

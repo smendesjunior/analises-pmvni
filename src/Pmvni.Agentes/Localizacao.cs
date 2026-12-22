@@ -85,9 +85,22 @@ public sealed record Pecas(string? Codex, string? Claude)
     /// <summary>2026-12-06: a pasta da skill do plugin comparativo-claude; null = não achado.</summary>
     public string? ComparativoClaude { get; init; }
     public string? VersaoComparativoClaude { get; init; }
-    // O comparativo de projetos não tem versão Antigravity.
-    internal string? SkillDoComparativo(Provedor p) => p switch { Provedor.Claude => ComparativoClaude, Provedor.ChatGpt => ComparativoChatGpt, _ => null };
-    internal string? VersaoDoComparativo(Provedor p) => p switch { Provedor.Claude => VersaoComparativoClaude, Provedor.ChatGpt => VersaoComparativoChatGpt, _ => null };
+    /// <summary>2026-12-21: a pasta da skill do plugin comparativo-antigravity (no kit ou nos plugins do Antigravity); null = não achado.</summary>
+    public string? ComparativoAntigravity { get; init; }
+    public string? VersaoComparativoAntigravity { get; init; }
+    internal string? SkillDoComparativo(Provedor p) => p switch
+    {
+        Provedor.Claude => ComparativoClaude, Provedor.ChatGpt => ComparativoChatGpt, Provedor.Antigravity => ComparativoAntigravity, _ => null,
+    };
+    internal string? VersaoDoComparativo(Provedor p) => p switch
+    {
+        Provedor.Claude => VersaoComparativoClaude, Provedor.ChatGpt => VersaoComparativoChatGpt, Provedor.Antigravity => VersaoComparativoAntigravity, _ => null,
+    };
+    /// <summary>O programa que roda o comparativo do provedor (Codex, Claude Code ou agy); null = não achado.</summary>
+    internal string? ExecutavelDoComparativo(Provedor p) => p switch
+    {
+        Provedor.Claude => Claude, Provedor.ChatGpt => Codex, Provedor.Antigravity => Antigravity, _ => null,
+    };
     public string? Node { get; init; }
 
     /// <summary>A pasta do Codex (<c>CODEX_HOME</c> ou <c>%USERPROFILE%\.codex</c>): o <c>config.toml</c> que a rota "herdar" lê (<see cref="RotaCodex"/>).</summary>
@@ -145,25 +158,40 @@ public static class Localizacao
         var node = NoPath(o, "node.exe");
         var (cmpChatGpt, versaoCmpChatGpt) = Comparativo(o, raizes, Provedor.ChatGpt);
         var (cmpClaude, versaoCmpClaude) = Comparativo(o, raizes, Provedor.Claude);
+        var (cmpAgy, versaoCmpAgy) = Comparativo(o, raizes, Provedor.Antigravity);
         return new Pecas(codex, claude)
         {
             Antigravity = AcharAntigravity(o), AnaliseAntigravity = skillAgy, VersaoAnaliseAntigravity = versaoAgy,
             CodexHome = o.CodexHome, AnaliseChatGpt = skillChatGpt, VersaoAnaliseChatGpt = versaoChatGpt, AnaliseClaude = skillClaude, VersaoAnaliseClaude = versaoClaude, Node = node,
             ComparativoChatGpt = cmpChatGpt, VersaoComparativoChatGpt = versaoCmpChatGpt, ComparativoClaude = cmpClaude, VersaoComparativoClaude = versaoCmpClaude,
+            ComparativoAntigravity = cmpAgy, VersaoComparativoAntigravity = versaoCmpAgy,
         };
     }
 
-    /// <summary>2026-12-06: o plugin do comparativo de projetos (comparativo-chatgpt no Codex, comparativo-claude no Claude Code), achado nas mesmas
-    /// origens dos plugins de análise (kit configurado, rede, OneDrive e a instalação local); vale a maior versão.</summary>
+    /// <summary>2026-12-06: o plugin do comparativo de projetos (comparativo-chatgpt no Codex, comparativo-claude no Claude Code e, desde
+    /// 2026-12-21, comparativo-antigravity no agy), achado nas mesmas origens dos plugins de análise (kit configurado, rede, OneDrive e a
+    /// instalação local); vale a maior versão. O manifesto é o que cada programa lê: <c>.codex-plugin</c>, <c>.claude-plugin</c> ou, no agy,
+    /// o <c>plugin.json</c> da raiz do plugin.</summary>
     static (string? Skill, string? Versao) Comparativo(OpcoesLocalizacao o, string?[] raizes, Provedor p)
     {
         var nome = OrquestradorComparativo.NomeDoPlugin(p);
         var fontes = raizes.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => Path.Combine(r!, "01 - PLUGINS", "plugins", nome)).ToList();
-        var cache = p == Provedor.Claude
-            ? o.PastaClaude is null ? null : Path.Combine(o.PastaClaude, "plugins", "cache", "pmvni-local", nome)
-            : Path.Combine(o.CodexHome, "plugins", "cache", "pmvni-kit", nome);
-        if (cache is not null && MaiorVersao(cache).Pasta is { } instalado) fontes.Add(instalado);
-        var manifesto = p == Provedor.Claude ? ".claude-plugin" : ".codex-plugin";
+        // A instalação local: o cache do Codex e o do Claude Code guardam uma pasta por versão; o agy guarda o plugin direto em config\plugins.
+        var instalado = p switch
+        {
+            Provedor.ChatGpt => MaiorVersao(Path.Combine(o.CodexHome, "plugins", "cache", "pmvni-kit", nome)).Pasta,
+            Provedor.Claude => o.PastaClaude is null ? null : MaiorVersao(Path.Combine(o.PastaClaude, "plugins", "cache", "pmvni-local", nome)).Pasta,
+            Provedor.Antigravity => o.PastaGemini is null ? null : Path.Combine(o.PastaGemini, "config", "plugins", nome),
+            _ => throw new ArgumentOutOfRangeException(nameof(p)),
+        };
+        if (instalado is not null) fontes.Add(instalado);
+        var manifesto = p switch
+        {
+            Provedor.ChatGpt => ".codex-plugin",
+            Provedor.Claude => ".claude-plugin",
+            Provedor.Antigravity => "",
+            _ => throw new ArgumentOutOfRangeException(nameof(p)),
+        };
         return fontes
             .Select(f => (Skill: Path.Combine(f, "skills", nome), Versao: VersaoDoPluginJson(Path.Combine(f, manifesto, "plugin.json"))))
             .Where(f => Version.TryParse(f.Versao, out var v) && v >= new Version(OrquestradorComparativo.VersaoMinima)

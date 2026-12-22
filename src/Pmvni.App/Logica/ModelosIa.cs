@@ -218,8 +218,10 @@ public static class CatalogoIa
     public static IReadOnlyList<ModeloIa> Unir(IReadOnlyList<ModeloIa> agora, IReadOnlyList<ModeloIa> antes) =>
         [.. agora, .. antes.Where(a => agora.All(m => m.Id != a.Id))];
 
-    /// <summary>O nome de um id qualquer (modelo gravado num perfil que não está na lista).</summary>
-    public static string NomeDe(string id) => id.StartsWith("claude-", StringComparison.Ordinal) ? NomeClaude(id) : NomeCodex(id);
+    /// <summary>O nome de um id qualquer (modelo gravado num perfil que não está na lista). 2026-12-21: os modelos do Antigravity saem com
+    /// o nome da lista deles ("Gemini 4 Carbon"), para o formulário do comparativo não mostrar o id.</summary>
+    public static string NomeDe(string id) => id.StartsWith("claude-", StringComparison.Ordinal) ? NomeClaude(id)
+        : ModelosAntigravity.FirstOrDefault(m => m.Id == id)?.Nome ?? NomeCodex(id);
 
     /// <summary>2026-11-30: a lista como o app de origem mostra, valha ela da leitura de agora, do cache (gravado por versões antigas, com
     /// "Opus" sem versão ou "GPT-6.1-Sol") ou da reserva. Codex: nomes "GPT-6.2 Sol" e a ordem do app (versão mais nova primeiro; dentro dela
