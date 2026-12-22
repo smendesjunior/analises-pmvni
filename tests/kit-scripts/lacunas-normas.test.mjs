@@ -64,6 +64,15 @@ for (const provedor of provedores) test(provedor + ' consulta norma, índice, pa
   assert.equal(cli(plugin, 'consultar-norma', ['--kit', raiz, 'leg/obra.json', '--pagina','2'], raiz).pagina, 2);
   gravar(join(local, 'obra.json'), {...norma, modo: 'referencia_licenciada'});
   await lacuna(consulta('demo', 'obra'), /licenciada/);
+  // Norma licenciada com texto no kit: a consulta responde e repassa o aviso de uso (uma linha, sem quebras).
+  assert.equal(art.licenca, undefined);
+  gravar(join(local, 'obra.json'), {...norma, licenca: 'Norma licenciada:\n  cite o item e parafraseie.'});
+  const licenciada = await consulta('demo', '--item', '5.2.1');
+  assert.equal(licenciada.situacao, 'OK', licenciada.motivo);
+  assert.equal(licenciada.licenca, 'Norma licenciada: cite o item e parafraseie.');
+  assert.equal((await consulta('demo', '--artigos', '1301')).licenca, 'Norma licenciada: cite o item e parafraseie.');
+  gravar(join(local, 'obra.json'), {...norma, licenca: 7});
+  assert.equal((await consulta('demo', '--pagina', '1')).licenca, undefined);
   gravar(join(local, 'obra.json'), {...norma, arquivo: 'outro.pdf'});
   await lacuna(consulta('demo', 'obra'), /não corresponde/);
   gravar(join(local, 'obra.json'), '{');

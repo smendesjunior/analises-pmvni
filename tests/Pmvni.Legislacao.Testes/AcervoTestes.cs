@@ -305,6 +305,66 @@ public sealed class AcervoTestes : IDisposable
         var comum = JsonNode.Parse(NormaDoKit.Criar("norma.pdf", new string('b', 64), ["Art. 1º Texto."], licenciada: false))!;
         Assert.Null(comum["pdf_no_kit"]);
         Assert.Null(comum["arquivo_original"]);
+        Assert.Null(comum["licenca"]);
+        // O aviso de licença só acompanha índice com texto: a referência não tem o que avisar.
+        Assert.Null(JsonNode.Parse(NormaDoKit.Criar("referencia.pdf", new string('a', 64), ["x"], licenciada: true, licenca: "aviso"))!["licenca"]);
+    }
+
+    /// <summary>Kit com uma norma de nome ABNT já inventariada como licenciada (o analista pôs o PDF lá) e a mesma norma no acervo.</summary>
+    (string Kit, string Pdf, Anexo Norma) KitComNormaLicenciada()
+    {
+        const string nome = "NBR 9999-2099 - Ficticia.pdf";
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        var norma = AnexarNorma(nome);
+        var pdf = Path.Combine(kit, "03 - LEGISLACAO", "NORMAS ABNT", nome);
+        Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
+        File.Copy(c.Original(nome), pdf);
+        File.WriteAllText(inventario, $$$"""{"arquivos":[{"tipo":"pdf","caminho":"03 - LEGISLACAO/NORMAS ABNT/{{{nome}}}","sha256":"{{{norma.Sha256}}}","situacao":"MANTER (LICENCIADO)"}]}""");
+        return (kit, pdf, norma);
+    }
+
+    // 2026-12-21: a norma licenciada cujo PDF o analista mantém no kit tem o texto pesquisável, com o aviso de licença.
+    [Fact]
+    public void norma_licenciada_com_pdf_no_kit_ganha_texto_e_aviso_de_licenca()
+    {
+        var (kit, pdf, norma) = KitComNormaLicenciada();
+        NormaDoKit.Sincronizar(kit, c.Acervo, norma);
+        var indice = JsonNode.Parse(File.ReadAllText(Path.ChangeExtension(pdf, ".json")))!;
+        Assert.Equal("texto_por_pagina", indice["modo"]?.ToString());
+        Assert.Equal(NormaDoKit.NotaLicenca, indice["licenca"]?.ToString());
+        Assert.Equal("Art. 1º Texto da norma.", indice["paginas"]![0]!["texto"]?.ToString());
+        Assert.Single(indice["dispositivos"]!.AsArray());
+        Assert.Null(indice["pdf_no_kit"]);
+        Assert.Equal(Path.GetFileName(pdf), indice["arquivo"]?.ToString());
+        Assert.Equal(norma.Sha256, Sha(pdf)); // o PDF do analista não é tocado
+        Assert.Single(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void referencia_licenciada_antiga_com_pdf_no_kit_e_refeita_com_o_texto()
+    {
+        var (kit, pdf, norma) = KitComNormaLicenciada();
+        NormaDoKit.Sincronizar(kit, c.Acervo, norma);
+        // Estado deixado por um Editor anterior: só a referência no kit e o recibo dizendo que está em dia.
+        var indice = Path.ChangeExtension(pdf, ".json");
+        File.WriteAllBytes(indice, NormaDoKit.Criar(Path.GetFileName(pdf), norma.Sha256, ["x"], licenciada: true, norma.Titulo));
+        var recibo = Path.Combine(c.Dados, "indices-kit", norma.Id + ".json");
+        var r = JsonNode.Parse(File.ReadAllText(recibo))!.AsObject();
+        r["versao_dispositivos"] = 2;
+        r["bytes"] = new FileInfo(indice).Length;
+        r["gravado"] = File.GetLastWriteTimeUtc(indice).Ticks;
+        File.WriteAllText(recibo, r.ToJsonString());
+
+        NormaDoKit.Sincronizar(kit, c.Acervo, norma);
+        var refeito = JsonNode.Parse(File.ReadAllText(indice))!;
+        Assert.Equal("texto_por_pagina", refeito["modo"]?.ToString());
+        Assert.Equal(NormaDoKit.NotaLicenca, refeito["licenca"]?.ToString());
+        Assert.Single(refeito["paginas"]!.AsArray());
+        var marca = File.GetLastWriteTimeUtc(indice);
+        NormaDoKit.Sincronizar(kit, c.Acervo, norma);
+        Assert.Equal(marca, File.GetLastWriteTimeUtc(indice)); // em dia: não regrava
     }
 
     [Fact]
