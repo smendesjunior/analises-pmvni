@@ -202,6 +202,30 @@ public sealed class AprendizadoDoAnalistaTestes
     }
 
     [Fact]
+    public void item_criado_no_meio_herda_o_grupo_e_a_secao_do_item_da_ia_que_vem_antes()
+    {
+        var c = Relatorio();
+        var s = Sessao(c);
+        string aposOPrimeiro = NovoId(), aposOTerceiro = NovoId(), aposOSemId = NovoId();
+        // Depois do item 1 (grupo 1, seção 1), antes de um do grupo 7: fica onde o analista o pôs.
+        s.Aplicar(new CriarItem(aposOPrimeiro, Id(s, 1)));
+        s.Aplicar(new DefinirCampo(aposOPrimeiro, "titulo", "Falta a procuração do representante"));
+        // Depois do item 3 (grupo 7, seção 10), antes de um da seção 11 do mesmo grupo.
+        s.Aplicar(new CriarItem(aposOTerceiro, Id(s, 4)));
+        s.Aplicar(new DefinirCampo(aposOTerceiro, "titulo", "Beiral sobre o afastamento lateral"));
+        // Depois do item sem id (sem grupo conhecido): não há de onde herdar.
+        s.Aplicar(new CriarItem(aposOSemId, Id(s, 7)));
+        s.Aplicar(new DefinirCampo(aposOSemId, "titulo", "Falta a escala das pranchas"));
+
+        var v = Veredito(c, s, Contexto);
+
+        (int?, int?) Local(string titulo) => v.Acrescentados.Where(a => a.Titulo == titulo).Select(a => (a.Grupo, a.Secao)).Single();
+        Assert.Equal((1, 1), Local("Falta a procuração do representante"));
+        Assert.Equal((7, 10), Local("Beiral sobre o afastamento lateral"));
+        Assert.Equal((null, null), Local("Falta a escala das pranchas"));
+    }
+
+    [Fact]
     public void item_criado_entra_como_acrescentado_com_o_grupo_dos_vizinhos_quando_coincide()
     {
         var c = Relatorio();

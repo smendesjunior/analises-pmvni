@@ -234,17 +234,17 @@ public static partial class VereditoDoAnalista
     static string OriginalImpresso(Projeto p, ItemRevisao it, string campo) =>
         it.Campos.TryGetValue(campo, out var c) && c.Original is JsonValue v && v.TryGetValue<string>(out var s) ? DadosEfetivos.Imprimir(p, s) : "";
 
-    /// <summary>O item criado não tem grupo no modelo: só herda o dos vizinhos quando o item da IA de antes e o de depois são do mesmo
-    /// grupo (a seção, quando também coincide). No fim da lista ou entre grupos diferentes, fica sem grupo.</summary>
+    /// <summary>O item criado não tem grupo no modelo. «Novo item» o põe logo depois do item selecionado (<see cref="CriarItem.DepoisDe"/>):
+    /// criado no meio do relatório, herda o grupo e a seção do item da IA que vem antes dele, que é onde o analista o quis. No fim da lista
+    /// fica sem grupo: é para onde vai o item criado sem nada selecionado (e o do assistente do CAD), e o último item não diz o assunto.</summary>
     static (int? Grupo, int? Secao) LocalPelosVizinhos(List<ItemRevisao> ordenados, int n, Func<ItemRevisao, (int? Grupo, int? Secao)> local)
     {
         ItemRevisao? antes = null, depois = null;
         for (var i = n - 1; i >= 0 && antes is null; i--) if (!ordenados[i].Criado) antes = ordenados[i];
         for (var i = n + 1; i < ordenados.Count && depois is null; i++) if (!ordenados[i].Criado) depois = ordenados[i];
         if (antes is null || depois is null) return (null, null);
-        var (a, b) = (local(antes), local(depois));
-        if (a.Grupo is null || a.Grupo != b.Grupo) return (null, null);
-        return (a.Grupo, a.Secao == b.Secao ? a.Secao : null);
+        var a = local(antes);
+        return a.Grupo is null ? (null, null) : a;
     }
 
     /// <summary>Quem escreveu por último cada campo, pelos registros que continuam valendo (o desfeito sai, o refeito volta): à mão
