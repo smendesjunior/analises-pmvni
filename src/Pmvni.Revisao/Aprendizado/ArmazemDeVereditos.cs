@@ -1,0 +1,124 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Revisao;
+
+/// <summary>Os vereditos do analista neste computador: <c>&lt;raiz dos dados&gt;\aprendizado\vereditos\&lt;chave do relatório&gt;.json</c>, um
+/// por relatório. Gravar de novo o mesmo relatório substitui o arquivo (vale o veredito mais recente); nada entra no <c>.rpmvni</c>.</summary>
+public static partial class ArmazemDeVereditos
+{
+    public const string NomeDaPasta = "aprendizado";
+    const string ArquivoDePreferencias = "preferencias.json";
+
+    [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ChaveValida();
+
+    static readonly JsonSerializerOptions Legivel = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string Pasta(string raiz) => Path.Combine(raiz, NomeDaPasta, "vereditos");
+
+    /// <summary>Grava o veredito no lugar do anterior do mesmo relatório, por arquivo temporário e troca (nunca fica um arquivo pela metade).
+    /// O veredito da exportação do relatório não apaga o que a emissão do despacho registrou: o despacho e os itens que viraram exigência
+    /// vêm do veredito anterior. Devolve o que ficou gravado.</summary>
+    public static VereditoDoRelatorio Gravar(string raiz, VereditoDoRelatorio v)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        ArgumentNullException.ThrowIfNull(v);
+        if (!ChaveValida().IsMatch(v.Relatorio)) throw new ArgumentException("Chave de relatório inválida.", nameof(v));
+        if (v.Despacho is null && LerUm(raiz, v.Relatorio) is { Despacho: { } despacho } anterior)
+        {
+            var noDespacho = anterior.Itens.Where(i => i.NoDespacho).Select(i => i.Item).ToHashSet(StringComparer.Ordinal);
+            v = v with { Despacho = despacho, Itens = v.Itens.Select(i => i with { NoDespacho = i.Destino != ItemDoVeredito.Removido && noDespacho.Contains(i.Item) }).ToList() };
+        }
+        var pasta = Directory.CreateDirectory(Pasta(raiz)).FullName;
+        EscreverTrocando(Path.Combine(pasta, v.Relatorio + ".json"), JsonSerializer.SerializeToUtf8Bytes(v.ParaJson(), Legivel));
+        return v;
+    }
+
+    /// <summary>O veredito do relatório; null se não há, não se lê ou é de outro esquema.</summary>
+    public static VereditoDoRelatorio? LerUm(string raiz, string relatorio)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        if (relatorio is null || !ChaveValida().IsMatch(relatorio)) return null;
+        return LerArquivo(Path.Combine(Pasta(raiz), relatorio + ".json"));
+    }
+
+    /// <summary>Todos os vereditos legíveis, do mais antigo para o mais recente. Arquivo estragado ou de outro esquema fica de fora.</summary>
+    public static IReadOnlyList<VereditoDoRelatorio> Ler(string raiz)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        var lista = new List<VereditoDoRelatorio>();
+        try
+        {
+            var pasta = Pasta(raiz);
+            if (!Directory.Exists(pasta)) return lista;
+            foreach (var arquivo in Directory.EnumerateFiles(pasta, "*.json").Order(StringComparer.OrdinalIgnoreCase))
+                if (ChaveValida().IsMatch(Path.GetFileNameWithoutExtension(arquivo)) && LerArquivo(arquivo) is { } v
+                    && v.Relatorio == Path.GetFileNameWithoutExtension(arquivo))
+                    lista.Add(v);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return lista.OrderBy(v => v.Em).ThenBy(v => v.Relatorio, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Apaga os vereditos deste computador (a preferência de usar as lições fica). Devolve quantos saíram.</summary>
+    public static int Apagar(string raiz)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        var pasta = Pasta(raiz);
+        if (!Directory.Exists(pasta)) return 0;
+        var apagados = 0;
+        foreach (var arquivo in Directory.EnumerateFiles(pasta).ToList())
+        {
+            File.Delete(arquivo);
+            if (arquivo.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) apagados++;
+        }
+        return apagados;
+    }
+
+    /// <summary>«Usar as lições nas próximas análises»: ligado enquanto ninguém desligar (arquivo ausente ou ilegível = ligado).</summary>
+    public static bool UsarLicoes(string raiz)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        try
+        {
+            var arquivo = Path.Combine(raiz, NomeDaPasta, ArquivoDePreferencias);
+            if (!File.Exists(arquivo)) return true;
+            return JsonNode.Parse(File.ReadAllBytes(arquivo))?["usar_licoes"] is not JsonValue v || !v.TryGetValue<bool>(out var usar) || usar;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return true; }
+    }
+
+    public static void DefinirUsarLicoes(string raiz, bool usar)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        var pasta = Directory.CreateDirectory(Path.Combine(raiz, NomeDaPasta)).FullName;
+        EscreverTrocando(Path.Combine(pasta, ArquivoDePreferencias), JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["usar_licoes"] = usar }, Legivel));
+    }
+
+    static VereditoDoRelatorio? LerArquivo(string arquivo)
+    {
+        try
+        {
+            return File.Exists(arquivo) && JsonNode.Parse(File.ReadAllBytes(arquivo)) is JsonObject o ? VereditoDoRelatorio.DeJson(o) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) { return null; }
+    }
+
+    /// <summary>Escreve num arquivo temporário da mesma pasta e troca pelo destino; se a troca falhar, o temporário não fica para trás.</summary>
+    internal static void EscreverTrocando(string destino, byte[] conteudo)
+    {
+        var temporario = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporario, conteudo);
+            File.Move(temporario, destino, true);
+        }
+        finally
+        {
+            try { if (File.Exists(temporario)) File.Delete(temporario); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}

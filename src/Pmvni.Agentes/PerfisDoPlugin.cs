@@ -232,6 +232,9 @@ internal static class PerfisDoPlugin
                 PrepararAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!)).Gravar();
                 RenomearCopiaClaude(tmp.FullName, SkillEm(tmp.FullName));
             }
+            // 2026-12-21 (aprendizado do analista): as lições vão só para a cópia da execução (plugin-da-execucao), nunca para o plugin
+            // instalado, para o kit nem para a cópia própria da reauditoria.
+            if (nomeDaCopia == PastaDaCopia) AprendizadoDaExecucao.EntregarLicoes(raizDados, Path.Combine(SkillEm(tmp.FullName), "references"));
             // A troca falha por instantes quando o OneDrive ou o antivírus ainda seguram a pasta recém-escrita: tenta de novo.
             for (var tentativa = 1; ; tentativa++)
             {

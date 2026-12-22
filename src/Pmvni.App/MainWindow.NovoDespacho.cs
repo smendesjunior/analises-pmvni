@@ -1290,6 +1290,8 @@ public sealed partial class MainWindow
         ultimaEntrega = e;
         // Gravado na pasta do processo: o rascunho guardado já não serve (o próximo despacho começa do relatório).
         var manteveRascunho = !s.SoPdf && s.Salvamento?.Apagar(RaizRascunhos) == false;
+        // 2026-12-21 (aprendizado do analista): o despacho emitido registra o que o analista fez com os itens da IA. O só-PDF não é emissão.
+        if (!s.SoPdf) RegistrarVereditoDoDespacho(s);
         novo = null;
         AtualizarPaginasDeDespachos();
         var arquivos = new[] { e.Docx, e.Pdf, e.Recibo }.Count(a => a is not null);

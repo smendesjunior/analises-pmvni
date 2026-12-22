@@ -53,7 +53,7 @@ public partial class App : Application
     {
         var capturaIsolada = Argumentos.Atual.Captura is not null &&
             Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") is "janela-relatorio" or "editar-processo" or "acompanhamento"
-                or "aprovacao" or "leis" or "janela-despacho" or "progresso" or "janela-mapa" or "anexos" or "galeria";
+                or "aprovacao" or "leis" or "janela-despacho" or "progresso" or "janela-mapa" or "anexos" or "galeria" or "aprendizado";
         if (!Autoteste.Ativo && !capturaIsolada)
         {
             janela.Activate();

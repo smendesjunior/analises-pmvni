@@ -287,6 +287,12 @@ public sealed class RascunhoDespacho
 
     public IReadOnlySet<string> ItensSubstituidos => substituidos;
 
+    /// <summary>2026-12-21 (aprendizado do analista): dos <see cref="ItensSubstituidos"/>, os que o analista excluiu da folha
+    /// (<see cref="ExcluirExigencia"/>): esses não viraram exigência; os demais foram reescritos pela IA e seguem no despacho.</summary>
+    readonly SortedSet<string> excluidas = new(StringComparer.Ordinal);
+
+    public IReadOnlySet<string> ExigenciasExcluidas => excluidas;
+
     /// <summary>Tira a exigência do rascunho (o item do relatório que a IA já resumiu, ao remontar). Id desconhecido: nada muda.</summary>
     public void Remover(string itemId)
     {
@@ -300,7 +306,7 @@ public sealed class RascunhoDespacho
     {
         ArgumentNullException.ThrowIfNull(itemId);
         if (_pendencias.All(p => p.ItemId != itemId)) return;
-        if (!itemId.StartsWith("manual-", StringComparison.Ordinal)) substituidos.Add(itemId);
+        if (!itemId.StartsWith("manual-", StringComparison.Ordinal)) { substituidos.Add(itemId); excluidas.Add(itemId); }
         Remover(itemId);
         foreach (var chave in ricos.Keys.Where(k => k.StartsWith("exigencia:" + itemId + ":", StringComparison.Ordinal)).ToList()) ricos.Remove(chave);
     }
@@ -311,6 +317,7 @@ public sealed class RascunhoDespacho
     {
         ArgumentNullException.ThrowIfNull(de);
         ResumoIaAplicado = de.ResumoIaAplicado;
+        excluidas.UnionWith(de.excluidas);
         foreach (var id in de.substituidos)
         {
             substituidos.Add(id);
@@ -431,8 +438,10 @@ public sealed class RascunhoDespacho
         /// <summary>2026-12-07: o resumo da IA já foi aplicado, e os itens do relatório que ele trocou.</summary>
         internal bool ResumoIa;
         internal SortedSet<string> Substituidos = new(StringComparer.Ordinal);
+        /// <summary>2026-12-21: dos substituídos, os que o analista excluiu da folha.</summary>
+        internal SortedSet<string> Excluidas = new(StringComparer.Ordinal);
         internal string Assinatura => string.Join("\u0001", Protocolo, Requerente, Assunto, Area, IntervencaoManual, Destinatario, Data, Cabecalho,
-            ExigenciasComBolinhas, ResumoIa, string.Join(",", Substituidos),
+            ExigenciasComBolinhas, ResumoIa, string.Join(",", Substituidos), string.Join(",", Excluidas),
             string.Join(",", Intervencoes.Order()), string.Join(",", Ocultos),
             string.Join("|", Pendencias.Select(p => $"{p.ItemId}\u0002{p.Grupo}\u0002{p.Texto}\u0002{p.Fundamento}\u0002{p.Incluida}")),
             string.Join("|", Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)),
@@ -450,6 +459,7 @@ public sealed class RascunhoDespacho
                 && ExigenciasComBolinhas == outro.ExigenciasComBolinhas
                 && Data == outro.Data && Cabecalho == outro.Cabecalho && ResumoIa == outro.ResumoIa
                 && Substituidos.SetEquals(outro.Substituidos) && Intervencoes.SetEquals(outro.Intervencoes) && Ocultos.SetEquals(outro.Ocultos)
+                && Excluidas.SetEquals(outro.Excluidas)
                 && Pendencias.Select(Dados).SequenceEqual(outro.Pendencias.Select(Dados))
                 && Corpo.Count == outro.Corpo.Count && Corpo.All(c => outro.Corpo.TryGetValue(c.Key, out var texto) && texto == c.Value)
                 && Ricos.Count == outro.Ricos.Count && Ricos.All(c => c.Value.MesmoConteudo(outro.Ricos.GetValueOrDefault(c.Key)));
@@ -469,6 +479,7 @@ public sealed class RascunhoDespacho
                 ["exigencias_com_bolinhas"] = ExigenciasComBolinhas,
                 ["resumo_ia"] = ResumoIa,
                 ["substituidos"] = new JsonArray(Substituidos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+                ["excluidas"] = new JsonArray(Excluidas.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
                 ["corpo"] = new JsonObject(Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)c.Value))),
                 ["ricos"] = new JsonObject(Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)TextoRicoJson.Escrever(c.Value)))),
             };
@@ -502,6 +513,7 @@ public sealed class RascunhoDespacho
                 ResumoIa = o["resumo_ia"] is JsonValue ri && ri.TryGetValue<bool>(out var resumo) && resumo,
             };
             foreach (var x in (o["substituidos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Substituidos.Add(x);
+            foreach (var x in (o["excluidas"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Excluidas.Add(x);
             foreach (var i in (o["intervencoes"] as JsonArray ?? []).Select(S))
                 if (Enum.TryParse<Intervencao>(i, out var iv) && Enum.IsDefined(iv)) e.Intervencoes.Add(iv);
             foreach (var x in (o["ocultos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Ocultos.Add(x);
@@ -542,6 +554,7 @@ public sealed class RascunhoDespacho
         ExigenciasComBolinhas = ExigenciasComBolinhas,
         Corpo = new(textosDoCorpo, StringComparer.Ordinal), Ricos = new(ricos, StringComparer.Ordinal), Cabecalho = CabecalhoVisivel,
         Ocultos = new(ocultos, StringComparer.Ordinal), ResumoIa = ResumoIaAplicado, Substituidos = new(substituidos, StringComparer.Ordinal),
+        Excluidas = new(excluidas, StringComparer.Ordinal),
     };
 
     /// <summary>Ao reabrir, preserva o cabeçalho da origem atual nos campos que o usuário não editou.</summary>
@@ -567,6 +580,7 @@ public sealed class RascunhoDespacho
         ExigenciasComBolinhas = e.ExigenciasComBolinhas;
         ResumoIaAplicado = e.ResumoIa;
         substituidos.Clear(); substituidos.UnionWith(e.Substituidos);
+        excluidas.Clear(); excluidas.UnionWith(e.Excluidas);
     }
 
     /// <summary>O grupo das exigências novas (o título do grupo do modelo).</summary>

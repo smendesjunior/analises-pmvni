@@ -149,6 +149,7 @@ public sealed partial class MainWindow
         AoEscolher(p.CaixaEscopo, v => ajustes.LegislacaoEscopo = (string)v);
         IniciarModelosIa();
         IniciarModelosDaAnalise();
+        IniciarAprendizado();
         IniciarSites();
         // Grava ao digitar também (antes só ao sair da caixa, e o texto se perdia se a janela fechasse com o cursor nela).
         p.CaixaPedidoPadrao.TextChanged += (_, _) =>

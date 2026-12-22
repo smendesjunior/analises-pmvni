@@ -756,6 +756,49 @@
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>
+            <!-- Aprendizado do analista (2026-12-21): o Editor registra o que o analista fez com cada item que a IA gerou (ao emitir o despacho e ao
+                 exportar um relatório editado), resume e entrega as lições à cópia do plugin de cada análise (MainWindow.Aprendizado.cs). -->
+            <TextBlock TextAlignment="Left" Text="Aprendizado do analista" Style="{StaticResource PmvniTituloSecao}"/>
+            <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}"
+                       Text="Quando você emite um despacho, o Editor anota o que fez com cada item que a IA escreveu: o que ficou, o que você mudou, o que retirou e o que acrescentou. As próximas análises recebem esse resumo para errar menos. As verificações obrigatórias continuam sendo feitas, e tudo fica só neste computador."/>
+            <local:PainelCartoesAjustes>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <StackPanel>
+                  <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Usar as lições nas próximas análises" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Desligado, o Editor continua anotando, mas as análises novas não recebem o resumo." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <ToggleSwitch x:Name="AlternarUsarLicoes" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Usar as lições nas próximas análises"
+                        local:Dicas.Descricao="Entrega às próximas análises o resumo do que você manteve, mudou, retirou e acrescentou."/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <StackPanel Padding="16,12" Spacing="8">
+                  <TextBlock TextAlignment="Left" Text="O que já foi registrado" Style="{StaticResource PmvniAjusteTitulo}"/>
+                  <TextBlock TextAlignment="Left" x:Name="TextoResumoAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
+                  <TextBlock TextAlignment="Left" x:Name="TextoRetiradosAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True" Visibility="Collapsed"/>
+                  <TextBlock TextAlignment="Left" x:Name="TextoAcrescentadosAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True" Visibility="Collapsed"/>
+                  <TextBlock TextAlignment="Left" x:Name="TextoGabaritoAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True" Visibility="Collapsed"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <StackPanel Padding="16,12" Spacing="6">
+                  <local:LinhaComAcoes>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                      <TextBlock TextAlignment="Left" Text="Revisar ou apagar" Style="{StaticResource PmvniAjusteTitulo}"/>
+                      <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Exportar gera um arquivo de texto para ler com calma: os itens que você mais retira, os que acrescenta e as suas redações, sem número de processo. Apagar zera o que foi anotado neste computador; os relatórios e os despachos não mudam."/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Exportar}" x:Name="BotaoExportarAprendizado" x:FieldModifier="internal" Content="Exportar para revisão" AutomationProperties.Name="Exportar o aprendizado para revisão"
+                                local:Dicas.Titulo="Exportar para revisão" local:Dicas.Descricao="Grava um arquivo de texto com os itens mais retirados, os acrescentados e as suas redações."/>
+                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" x:Name="BotaoApagarAprendizado" x:FieldModifier="internal" Content="Apagar o aprendizado deste computador" AutomationProperties.Name="Apagar o aprendizado deste computador"
+                                local:Dicas.Titulo="Apagar o aprendizado" local:Dicas.Descricao="Esquece tudo o que foi anotado neste computador, depois de confirmar."/>
+                    </StackPanel>
+                  </local:LinhaComAcoes>
+                </StackPanel>
+              </Border>
+            </local:PainelCartoesAjustes>
           </StackPanel>
 
           <!-- ===== Modelos da análise ===== -->

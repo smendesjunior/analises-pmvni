@@ -612,7 +612,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     Application.Current.Exit();
                     return;
                 }
-                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento" or "anexos")
+                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento" or "anexos"
+                    or "aprendizado")
                 {
                     try
                     {
@@ -622,6 +623,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         else if (cenarioJanela == "anexos") await ConferirAnexosAsync(pastaCaptura);
                         else if (cenarioJanela == "leis") await ConferirNavegacaoLeisAsync(pastaCaptura);
                         else if (cenarioJanela == "acompanhamento") await ConferirListaAcompanhamentoAsync(pastaCaptura);
+                        else if (cenarioJanela == "aprendizado") await ConferirAprendizadoAsync(pastaCaptura);
                         else await ConferirGeracaoComJanelaAbertaAsync(pastaCaptura);
                     }
                     catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
@@ -1951,6 +1953,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var x = await sessao.ExportarAsync(caminhoPdf);
             if (!paraImprimir)
             {
+                RegistrarVereditoDoRelatorio(sessao);   // aprendizado do analista: só grava se o relatório foi editado
                 MostrarMensagem(x.Avisos.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "PDF exportado", string.Join(" ", x.Avisos) + $" {x.Folhas} folhas em {x.CaminhoPdf}. Recibo: {Path.GetFileName(x.CaminhoRecibo)}.");
                 var folhas = x.Folhas == 1 ? "1 folha" : $"{x.Folhas} folhas";
                 NotificacoesWindows.Mostrar(AssuntoAviso.Exportacao,
