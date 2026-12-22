@@ -760,14 +760,14 @@
                  exportar um relatório editado), resume e entrega as lições à cópia do plugin de cada análise (MainWindow.Aprendizado.cs). -->
             <TextBlock TextAlignment="Left" Text="Aprendizado do analista" Style="{StaticResource PmvniTituloSecao}"/>
             <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}"
-                       Text="Quando você emite um despacho, o Editor anota o que fez com cada item que a IA escreveu: o que ficou, o que você mudou, o que retirou e o que acrescentou. As próximas análises recebem esse resumo para errar menos. As verificações obrigatórias continuam sendo feitas, e tudo fica só neste computador."/>
+                       Text="Ao emitir um despacho ou exportar um relatório editado, o Editor registra suas revisões neste computador. Com as lições ligadas, cada grupo da IA recebe só os exemplos e orientações pertinentes. Todas as conferências obrigatórias continuam valendo."/>
             <local:PainelCartoesAjustes>
               <Border Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Usar as lições nas próximas análises" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Desligado, o Editor continua anotando, mas as análises novas não recebem o resumo." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Usar as lições nas próximas análises" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Desligue para suspender o envio de lições e orientações aprovadas. O registro das revisões continua." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                     <ToggleSwitch x:Name="AlternarUsarLicoes" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Usar as lições nas próximas análises"
                         local:Dicas.Descricao="Entrega às próximas análises o resumo do que você manteve, mudou, retirou e acrescentou."/>
                   </Grid>
@@ -775,7 +775,48 @@
               </Border>
               <Border Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel Padding="16,12" Spacing="8">
-                  <TextBlock TextAlignment="Left" Text="O que já foi registrado" Style="{StaticResource PmvniAjusteTitulo}"/>
+                  <local:LinhaComAcoes>
+                    <StackPanel Spacing="5" VerticalAlignment="Center">
+                      <TextBlock Text="Central de conhecimento" Style="{StaticResource PmvniAjusteTitulo}"/>
+                      <TextBlock x:Name="TextoConhecimento" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button x:Name="BotaoNovaOrientacao" x:FieldModifier="internal" Content="Nova orientação"
+                              local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Livro}" AutomationProperties.Name="Propor orientação para a IA"
+                              local:Dicas.Descricao="Guarda uma sugestão geral para aprovação posterior."/>
+                      <Button x:Name="BotaoConhecimento" x:FieldModifier="internal" Content="Revisar orientações"
+                              local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}"
+                              AutomationProperties.Name="Aprovar, recusar ou suspender orientações e consultar versões"
+                              local:Dicas.Descricao="Consulte versões, aprove ou recuse propostas e suspenda orientações em uso."/>
+                    </StackPanel>
+                  </local:LinhaComAcoes>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <StackPanel Padding="16,12" Spacing="8">
+                  <local:LinhaComAcoes>
+                    <StackPanel Spacing="5" VerticalAlignment="Center">
+                      <TextBlock Text="Histórico e indicadores de revisão" Style="{StaticResource PmvniAjusteTitulo}"/>
+                      <TextBlock x:Name="TextoHistoricoDasRevisoes" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
+                      <TextBlock x:Name="TextoEstadoDasRevisoes" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
+                      <ProgressBar x:Name="ProgressoImportarRevisoes" x:FieldModifier="internal" Visibility="Collapsed" IsIndeterminate="False" AutomationProperties.Name="Conferindo os vínculos dos despachos"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button x:Name="BotaoImportarRevisoes" x:FieldModifier="internal" Content="Importar histórico"
+                              local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Importar}"
+                              AutomationProperties.Name="Importar histórico de revisões dos processos"
+                              local:Dicas.Descricao="Confere os relatórios e despachos da pasta de processos. Só os indicadores são guardados, após sua confirmação."/>
+                      <Button x:Name="BotaoIndicadoresRevisoes" x:FieldModifier="internal" Content="Ver indicadores"
+                              local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Painel}"
+                              AutomationProperties.Name="Consultar mudanças de situação, redação e temas recorrentes"
+                              local:Dicas.Descricao="Mostra os relatórios distintos, as mudanças de situação e os temas revistos."/>
+                    </StackPanel>
+                  </local:LinhaComAcoes>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <StackPanel Padding="16,12" Spacing="8">
+                  <TextBlock TextAlignment="Left" Text="Revisões registradas pelo Editor nesta estação" Style="{StaticResource PmvniAjusteTitulo}"/>
                   <TextBlock TextAlignment="Left" x:Name="TextoResumoAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
                   <TextBlock TextAlignment="Left" x:Name="TextoRetiradosAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True" Visibility="Collapsed"/>
                   <TextBlock TextAlignment="Left" x:Name="TextoAcrescentadosAprendizado" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True" Visibility="Collapsed"/>
@@ -787,7 +828,7 @@
                   <local:LinhaComAcoes>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                       <TextBlock TextAlignment="Left" Text="Revisar ou apagar" Style="{StaticResource PmvniAjusteTitulo}"/>
-                      <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Exportar gera um arquivo de texto para ler com calma: os itens que você mais retira, os que acrescenta e as suas redações, sem número de processo. Apagar zera o que foi anotado neste computador; os relatórios e os despachos não mudam."/>
+                      <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Exporte indicadores, itens e exemplos de redação para revisão. Apagar remove também o histórico importado e as orientações deste computador. Os relatórios e despachos permanecem intactos."/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                       <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Exportar}" x:Name="BotaoExportarAprendizado" x:FieldModifier="internal" Content="Exportar para revisão" AutomationProperties.Name="Exportar o aprendizado para revisão"

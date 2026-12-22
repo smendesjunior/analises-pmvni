@@ -126,6 +126,37 @@ public class ResultadoDaIaTestes
     }
 
     [Fact]
+    public void ReauditoriaComQuebrasNaoPerdeTextoNemReaplicaOMesmoConteudo()
+    {
+        var s = Sessao(Importar());
+        var antes = DadosEfetivos.Gerar(s.Projeto).Json;
+        var novo = Importar(d =>
+        {
+            d["itens"]![1]!["verificacao"] = "Folha 01.\nÁrea 18,50 m².\nFrente 3,00 m.\nAltura 2,45 m.\nConferir a medida.";
+            d["indices"]!["linhas"]![1]!["texto"] = "Conferir a medida.\r\nÁrea 18,50 m².";
+        }).Projeto;
+        ResultadoDaIa.Mescla Mesclar()
+        {
+            var valores = ResultadoDaIa.ValoresDaIa(s.HistoricoCompleto);
+            return ResultadoDaIa.Juntar(ResultadoDaIa.Mesclar(s.Projeto, novo, valoresDaIa: valores),
+                ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao, valores));
+        }
+        var mescla = Mesclar();
+        Assert.Equal(2, mescla.Alterados);
+        s.Aplicar(Assert.IsType<Lote>(mescla.Lote));
+        Assert.Equal("Folha 01. Área 18,50 m². Frente 3,00 m. Altura 2,45 m. Conferir a medida.", Efetivo(s.Projeto, "ia-02", "verificacao"));
+        Assert.Equal("Conferir a medida. Área 18,50 m².", TabelasRevisao.TextoEfetivo(s.Projeto, "indices/02", "texto"));
+        var depois = DadosEfetivos.Gerar(s.Projeto).Json;
+        var deNovo = Mesclar();
+        Assert.Equal(0, deNovo.Alterados);
+        Assert.Null(deNovo.Lote);
+        s.Desfazer();
+        Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
+        s.Refazer();
+        Assert.Equal(depois, DadosEfetivos.Gerar(ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto))).Json);
+    }
+
+    [Fact]
     public void ReauditoriaNaoMisturaIndicesInvertidosComTextoDoAnalista()
     {
         var s = Sessao(Importar());
@@ -172,6 +203,142 @@ public class ResultadoDaIaTestes
         var final = JsonFiel.Ler(DadosEfetivos.Gerar(s.Projeto).Json)["iluminacao"]!["ambientes"]!;
         Assert.True(JsonNode.DeepEquals(antes, final[0]));
         Assert.Equal("Observação válida.", final[1]!["textos"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void LinhaComMudancaDeEstruturaIndicaAmbienteEVaoSemPerderEdicaoHumanaOuOutraCorrecao()
+    {
+        const string id = "ambientes/01";
+        static JsonObject Ambiente(JsonObject d) => d["iluminacao"]!["ambientes"]![0]!.AsObject();
+        static void Origem(JsonObject d)
+        {
+            var vao = Ambiente(d)["vaos"]![1]!.AsObject();
+            vao.Remove("area");
+            vao["sem_area"] = "Altura não indicada.";
+        }
+        var s = Sessao(Importar(Origem));
+        s.Aplicar(new DefinirCampo(id, "vaos/1/medidas", "Medida revista pelo analista."));
+        s.Aplicar(new DefinirCampo("indices/02", "texto", "Parecer do analista."));
+        var antes = DadosEfetivos.Gerar(s.Projeto).Json;
+        var novo = Importar(d =>
+        {
+            Origem(d);
+            var linha = Ambiente(d);
+            var vao = linha["vaos"]![1]!.AsObject();
+            vao.Remove("sem_area");
+            vao["area"] = "1,90 m²";
+            vao["medidas"] = "1,00 × 1,90 m";
+            linha["resultado"]!["total"] = "4,00 m²";
+            linha["situacao"] = "DIVERGENCIA";
+            d["indices"]!["linhas"]![1]!["texto"] = "Não substituir a decisão manual.";
+            d["indices"]!["linhas"]![1]!["calculo"] = "Conta revista.";
+            d["itens"]![1]!["verificacao"] = "Verificação revista.";
+        }).Projeto;
+        var tabelas = ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        var juntos = ResultadoDaIa.Juntar(ResultadoDaIa.Mesclar(s.Projeto, novo), tabelas);
+        Assert.Equal(1, juntos.SemCorrespondencia);
+        Assert.Single(juntos.Preservados);
+        Assert.Equal(1, juntos.LinhasAlteradas);
+        Assert.Equal(2, juntos.Alterados);
+        var aviso = Assert.Single(juntos.LinhasIncompativeis);
+        Assert.Contains("AMBIENTE 01, vão 2", aviso);
+        Assert.Contains("1,90 m²", aviso);
+        Assert.DoesNotContain("sem_area", aviso);
+        s.Aplicar(Assert.IsType<Lote>(juntos.Lote));
+        var depois = DadosEfetivos.Gerar(s.Projeto).Json;
+        Assert.True(JsonNode.DeepEquals(Ambiente(JsonFiel.Ler(antes)), Ambiente(JsonFiel.Ler(depois))));
+        Assert.Equal("Medida revista pelo analista.", TabelasRevisao.TextoEfetivo(s.Projeto, id, "vaos/1/medidas"));
+        Assert.Equal("Parecer do analista.", TabelasRevisao.TextoEfetivo(s.Projeto, "indices/02", "texto"));
+        Assert.Equal("Conta revista.", TabelasRevisao.TextoEfetivo(s.Projeto, "indices/02", "calculo"));
+        Assert.Equal("Verificação revista.", Efetivo(s.Projeto, "ia-02", "verificacao"));
+        s.Desfazer();
+        Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
+        s.Refazer();
+        Assert.Equal(depois, DadosEfetivos.Gerar(ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto))).Json);
+    }
+
+    [Theory]
+    [InlineData(true, "valor desconhecido")]
+    [InlineData(false, "1,99 m²")]
+    public void AvisoDeIncompatibilidadeNaoReproduzTextoLivreNemAtribuiMedidaAVaoTrocado(bool mesmoVao, string medida)
+    {
+        var s = Sessao(Importar());
+        var novo = Importar(d =>
+        {
+            var vao = d["iluminacao"]!["ambientes"]![0]!["vaos"]![0]!.AsObject();
+            if (!mesmoVao) vao["codigo"] = "Outro vão";
+            vao.Remove("sem_area");
+            vao["area"] = medida;
+        }).Projeto;
+        var mescla = ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        Assert.Null(mescla.Lote);
+        Assert.Equal(1, mescla.SemCorrespondencia);
+        Assert.Empty(mescla.Preservados);
+        var aviso = Assert.Single(mescla.LinhasIncompativeis);
+        Assert.DoesNotContain(medida, aviso);
+        Assert.Contains("AMBIENTE 01", aviso);
+        Assert.Equal(mesmoVao, aviso.Contains("vão 1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CodigosRepetidosAvisamPosicoesSemAtribuirMedidasAUmVaoIncerto()
+    {
+        static void Repetir(JsonObject d)
+        {
+            var vaos = d["iluminacao"]!["ambientes"]![0]!["vaos"]!.AsArray();
+            vaos[0]!["codigo"] = "J1";
+            vaos[1]!["codigo"] = "J1";
+        }
+        var aberto = Importar(Repetir).Projeto;
+        var novo = Importar(d =>
+        {
+            Repetir(d);
+            var ambiente = d["iluminacao"]!["ambientes"]![0]!;
+            var vaos = ambiente["vaos"]!;
+            vaos[0]!["area"] = "7,68 m²";
+            vaos[0]!["sem_area"] = "";
+            vaos[1]!["sem_area"] = "Aviso da proposta";
+            vaos[1]!["area"] = "";
+            ambiente["detalhes"]!.AsArray().Add("Nova nota.");
+        }).Projeto;
+        var mescla = ResultadoDaIa.MesclarTabelas(aberto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        Assert.Null(mescla.Lote);
+        Assert.Equal(1, mescla.SemCorrespondencia);
+        var motivo = Assert.Single(mescla.LinhasIncompativeis);
+        Assert.Contains("detalhes", motivo);
+        Assert.Contains("posições 1, 2", motivo);
+        Assert.Contains("repetido", motivo);
+        Assert.DoesNotContain("7,68 m²", motivo);
+        Assert.DoesNotContain("Aviso da proposta", motivo);
+    }
+
+    [Fact]
+    public void RecusaUnicaPorLinhaDistingueTodosOsVaosEADiferencaDeDetalhes()
+    {
+        var aberto = Importar().Projeto;
+        var novo = Importar(d =>
+        {
+            var ambientes = d["iluminacao"]!["ambientes"]!;
+            var vaos = ambientes[0]!["vaos"]!;
+            vaos[0]!["area"] = "3,20 m²";
+            vaos[0]!["sem_area"] = "";
+            vaos[2]!["sem_area"] = "Não indicado.";
+            vaos[2]!["area"] = "";
+            ambientes[1]!["detalhes"]!.AsArray().Add("Outra condição.");
+        }).Projeto;
+        var mescla = ResultadoDaIa.MesclarTabelas(aberto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        Assert.Equal(2, mescla.SemCorrespondencia);
+        Assert.Null(mescla.Lote);
+        Assert.Collection(mescla.LinhasIncompativeis,
+            primeira =>
+            {
+                Assert.Contains("vão 1", primeira);
+                Assert.Contains("3,20 m²", primeira);
+                Assert.Contains("vão 3", primeira);
+                Assert.Contains("retirar a área", primeira);
+                Assert.DoesNotContain("vão 2", primeira);
+            },
+            segunda => Assert.Contains("detalhes", segunda));
     }
 
     [Fact]

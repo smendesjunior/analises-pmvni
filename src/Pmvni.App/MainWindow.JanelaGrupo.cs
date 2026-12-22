@@ -586,6 +586,7 @@ public sealed partial class MainWindow
         var rolagemAntes = R.PropRolagem.VerticalOffset;
         grupoMudouNaAtualizacao = false;
         R.PropReauditar.Visibility = Visibility.Collapsed;   // 2026-11-29: só no item de um relatório reauditável (abaixo)
+        R.PropEnsinar.Visibility = Visibility.Collapsed;
         try
         {
             var p = sessao?.Revisao.Projeto;
@@ -653,6 +654,8 @@ public sealed partial class MainWindow
             // Correções 2026-11-16: o botão da IA existe em todo item incluído (antes só com a situação revisada); a justificativa é a
             // instrução. Quando ela (ou a situação) muda depois dos textos, o aviso pede o reajuste — nada dispara sozinho.
             R.PropAjustarTexto.Visibility = it.Incluido ? Visibility.Visible : Visibility.Collapsed;
+            R.PropEnsinar.Visibility = Visibility.Visible;
+            R.PropEnsinar.IsEnabled = !ajustandoComIa;
             R.PropAjustarRotulo.Text = "Ajustar o item com a IA";
             R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Visible;
             R.PropAjustarIcone.Glyph = Glifos.Ia;

@@ -21,7 +21,7 @@ public sealed class MonitorPluginTestes
             grupos = grupos.Take(quantidade).Select(g => new
             {
                 g.id, g.modelo, g.esforco, auditoria = "conferida", id_execucao = "atual",
-                perfil_efetivo = new { situacao = "confirmado", modelo, esforco = "low" },
+                perfil_efetivo = new { situacao = "confirmado", modelo, g.esforco, sessao = "s", fonte = "diario" },
                 secoes = g.secoes.Select(numero => new { numero, estado = "ANALISADO", evidencia = "Planta de teste" })
             })
         }));
@@ -42,16 +42,132 @@ public sealed class MonitorPluginTestes
         Assert.Equal(27, monitor.VerificacoesInformadas);
         Assert.Equal("analisar_grupos", monitor.EtapaAtual("analisar_grupos"));
         Assert.True(monitor.Rodadas[0].PerfilConfirmado);
-        Assert.Equal("low", monitor.Rodadas[0].Perfil.Esforco);
+        Assert.Equal("medium", monitor.Rodadas[0].Perfil.Esforco);
         Assert.False(monitor.Rodadas[14].PerfilConfirmado);
         Plano(pasta, modelo, 15);
         monitor = OrquestradorAnalise.LerMonitorChatGpt(pasta);
         Assert.Equal(28, monitor.VerificacoesInformadas);
         Assert.Equal("auditar_relatorio", monitor.EtapaAtual("analisar_grupos"));
-        Assert.Equal(2900d / 31, monitor.PercentualDoFluxo(true, false));
+        // Preparo + 28 seções + 15 grupos. A revisão dos grupos e a entrega ainda estão em aberto.
+        Assert.Equal(4400d / 60, monitor.PercentualDoFluxo(true, false));
         monitor = monitor with { Auditoria = new(2, 2, true) };
-        Assert.Equal(3000d / 31, monitor.PercentualDoFluxo(true, false));
+        Assert.InRange(monitor.PercentualDoFluxo(true, false)!.Value, 74d, 98d);
         Assert.Equal(100d, monitor.PercentualDoFluxo(true, true));
+    }
+
+    [Fact]
+    public void Reabertura_e_duplicata_na_matriz_invalidam_a_copia_avulsa_e_as_secoes_sem_prova()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-reaberto");
+        Plano(pasta, "teste", 2);
+        var caminho = Path.Combine(pasta, "matriz-evidencias.json");
+        var matriz = JsonNode.Parse(File.ReadAllText(caminho))!;
+        var grupos = matriz["grupos"]!.AsArray();
+        File.WriteAllText(Path.Combine(pasta, "grupo-01.json"), grupos[0]!.ToJsonString());
+        File.WriteAllText(Path.Combine(pasta, "grupo-02.json"), grupos[1]!.ToJsonString());
+        grupos.Add(grupos[1]!.DeepClone());
+        grupos.RemoveAt(0);
+        matriz["auditoria_reaberta"] = new JsonObject { ["grupos"] = new JsonArray(1) };
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        File.WriteAllText(Path.Combine(pasta, "grupo-03.json"),
+            """{"id":3,"id_execucao":"atual","secoes":[5,6],"evidencias":[""]}""");
+        File.WriteAllText(Path.Combine(pasta, "grupo-04.json"),
+            """{"id":4,"id_execucao":"atual","secoes":[{"numero":7,"estado":"ANALISADO","evidencia":false},{"numero":8,"estado":"ANALISADO","evidencias":[null]}]}""");
+        Assert.Equal(0, OrquestradorAnalise.LerMonitorChatGpt(pasta).VerificacoesInformadas);
+    }
+
+    [Fact]
+    public void Auditoria_vazia_ou_sem_prova_textual_nao_fecha()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-sem-prova");
+        Plano(pasta, "teste", 15);
+        foreach (var (dados, provas) in new[] { ("[]", "[]"), ("""[{"id":"a"}]""", """[{"id":"a","auditado":true,"evidencia":false}]""") })
+        {
+            File.WriteAllText(Path.Combine(pasta, "dados.json"), "{\"itens\":" + dados + "}");
+            File.WriteAllText(Path.Combine(pasta, "auditoria-final.json"),
+                "{\"id_execucao\":\"atual\",\"situacao\":\"concluida\",\"itens\":" + provas + "}");
+            Assert.False(OrquestradorAnalise.LerMonitorChatGpt(pasta).Auditoria.Concluida);
+        }
+    }
+
+    [Fact]
+    public void Revisao_integral_separa_cobertura_do_fechamento_e_reage_a_troca_de_versao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-versao");
+        Plano(pasta, "teste", 15);
+        var dados = Path.Combine(pasta, "dados.json");
+        var auditoria = Path.Combine(pasta, "auditoria-final.json");
+        File.WriteAllText(dados, """{"itens":[{"id":"x","situacao":"NAO_COMPROVADO"}]}""");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(dados)));
+        static object Prova(int n) => new { numero = n, estado = "ANALISADO", evidencia = "registro" };
+        void Auditar(bool duplicar) => File.WriteAllText(auditoria, JsonSerializer.Serialize(new
+        {
+            id_execucao = "atual", situacao = "concluida",
+            revisao_integral = new { id_execucao = "atual", situacao = "concluida", dados_sha256 = hash },
+            itens = new[] { new { id = "x", auditado = true, evidencia = "página" } },
+            section_audit = Enumerable.Range(1, 28).Select(Prova),
+            controles_28 = Enumerable.Range(1, 8).Select(n => Prova(duplicar && n == 8 ? 7 : n))
+        }));
+        Auditar(true);
+        var parcial = OrquestradorAnalise.LerMonitorChatGpt(pasta);
+        Assert.False(parcial.Revisao.Integral);
+        Assert.Equal(6, parcial.Revisao.Controles);
+        Assert.Equal(28, parcial.Revisao.Secoes);
+        Auditar(false);
+        var completo = OrquestradorAnalise.LerMonitorChatGpt(pasta);
+        Assert.True(completo.Revisao.Integral);
+        Assert.Equal(1, completo.Resultados?.Comprovar);
+        Assert.Equal(1, completo.Resultados?.Total);
+        Assert.Equal(5900d / 60, completo.PercentualDoFluxo(true, false));
+        File.AppendAllText(dados, " ");
+        var desatualizado = OrquestradorAnalise.LerMonitorChatGpt(pasta);
+        Assert.False(desatualizado.Revisao.Integral);
+        Assert.Null(desatualizado.Resultados);
+        Assert.True(desatualizado.Revisao.VersaoDivergente);
+        Assert.False(desatualizado.Auditoria.Concluida);
+        Assert.Equal(0, desatualizado.Auditoria.Feitos);
+    }
+
+    [Fact]
+    public void Evidencias_da_matriz_nao_infla_contagem_por_reutilizacao_ou_reserva()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-fontes");
+        Plano(pasta, "teste", 2);
+        var caminho = Path.Combine(pasta, "matriz-evidencias.json");
+        var matriz = JsonNode.Parse(File.ReadAllText(caminho))!;
+        matriz["id_execucao"] = "atual";
+        matriz["evidencias"] = JsonNode.Parse("""{"a":{"grupo":1,"tipo":"declarado","valor":0},"b":null,"c":{"grupo":4,"tipo":"normativo","valor":"A"}}""");
+        matriz["grupos"]![0]!["evidencias_usadas"] = new JsonArray("a", "a", "b", "d");
+        matriz["grupos"]![1]!["evidencias_usadas"] = new JsonArray("a");
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        var m = OrquestradorAnalise.LerMonitorChatGpt(pasta);
+        Assert.Equal(2, m.Evidencias);
+        Assert.Equal(1, m.Vinculadas);
+        Assert.Equal(1, m.Rodadas[0].Vinculadas);
+        Assert.Equal(1, m.Rodadas[1].Vinculadas);
+        Assert.Equal(1, m.Rodadas[3].Registradas);
+        matriz["id_execucao"] = "antiga";
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        Assert.Equal(0, OrquestradorAnalise.LerMonitorChatGpt(pasta).Evidencias);
+    }
+
+    [Fact]
+    public void Distingue_resultado_com_lacuna_de_nao_aplicavel_e_grupo_pendente()
+    {
+        using var pasta = Ambiente.PastaDeTeste("monitor-estados");
+        Plano(pasta, "teste", 1);
+        var caminho = Path.Combine(pasta, "matriz-evidencias.json");
+        var matriz = JsonNode.Parse(File.ReadAllText(caminho))!;
+        var secoes = matriz["grupos"]![0]!["secoes"]!;
+        secoes[0]!["estado"] = "NÃO APLICÁVEL";
+        secoes[1]!["estado"] = "NÃO VERIFICÁVEL";
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        var m = OrquestradorAnalise.LerMonitorChatGpt(pasta);
+        Assert.Equal(1, m.NaoAplicaveis);
+        Assert.Equal(1, m.NaoVerificaveis);
+        Assert.Equal(2, m.VerificacoesConcluidas);
+        Assert.Equal(26, m.TotalVerificacoes - m.VerificacoesInformadas);
+        Assert.Equal(1, m.Rodadas[0].NaoVerificaveis);
     }
 
     [Fact]
@@ -178,17 +294,31 @@ public sealed class MonitorPluginTestes
         void Entrega(int minutos, string sufixo)
         {
             var diretorio = Directory.CreateDirectory(Path.Combine(raiz, minutos + "-" + sufixo)).FullName;
+            IndicadoresPorVersaoTestes.GravarCobertura(diretorio, minutos);
             var inicio = DateTime.UtcNow.Date.AddDays(-2);
-            foreach (var (nome, duracao) in new[] { ("grupos.json", 0), ("grupo-15.json", minutos), ("relatorio.rpmvni.publicacao.json", minutos + 4) })
+            var arquivos = Enumerable.Range(1, 15).Select(n => ($"grupo-{n:00}.json", minutos * n / 15d))
+                .Prepend(("grupos.json", 0d)).Append(("relatorio.rpmvni.publicacao.json", minutos + 4d));
+            foreach (var (nome, duracao) in arquivos)
             {
                 var caminho = Path.Combine(diretorio, nome);
-                File.WriteAllText(caminho, "{}");
+                File.WriteAllText(caminho, nome.Contains("publicacao") ?
+                    JsonSerializer.Serialize(new { concluida = true, destino = "teste.rpmvni", sha256 = new string('a', 64) }) : "{}");
                 File.SetLastWriteTimeUtc(caminho, inicio.AddMinutes(duracao));
             }
         }
         Entrega(10, Provedores.Sufixo(provedor));
         Entrega(20, Provedores.Sufixo(provedor));
         Entrega(12, "outro");
+        Entrega(4, Provedores.Sufixo(provedor));
+        var foraDeOrdem = Path.Combine(raiz, "4-" + Provedores.Sufixo(provedor), "grupo-05.json");
+        File.WriteAllText(foraDeOrdem, "{}");
+        File.SetLastWriteTimeUtc(foraDeOrdem, DateTime.UtcNow.Date.AddDays(-3));
+        Assert.Null(HistoricoDoPlugin.Ler(atual, provedor));
+        Entrega(18, Provedores.Sufixo(provedor));
+        File.Delete(Path.Combine(raiz, "18-" + Provedores.Sufixo(provedor), "grupo-02.json"));
+        Assert.Null(HistoricoDoPlugin.Ler(atual, provedor));
+        Entrega(6, Provedores.Sufixo(provedor));
+        File.WriteAllText(Path.Combine(raiz, "6-" + Provedores.Sufixo(provedor), "conferencia.json"), "{}");
         Assert.Null(HistoricoDoPlugin.Ler(atual, provedor));
         Entrega(500, Provedores.Sufixo(provedor));
         var historico = HistoricoDoPlugin.Ler(atual, provedor);

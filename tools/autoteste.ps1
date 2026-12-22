@@ -55,7 +55,7 @@ try {
   if (Test-Path -LiteralPath $janelas) {
     foreach ($nome in ([IO.File]::ReadAllText($janelas).Trim() -split ',')) {
       if (!$nome) { continue }
-      if ($nome -notin 'janela-relatorio', 'aprovacao', 'acompanhamento', 'leis', 'editar-processo', 'progresso', 'anexos') { throw "Janela desconhecida: $nome" }
+      if ($nome -notin 'janela-relatorio', 'aprovacao', 'acompanhamento', 'leis', 'editar-processo', 'progresso', 'anexos', 'aprendizado') { throw "Janela desconhecida: $nome" }
       $pasta = Join-Path $saida ($nome + '-' + [Guid]::NewGuid().ToString('N'))
       [IO.Directory]::CreateDirectory($pasta) | Out-Null
       $env:PMVNI_DADOS_DIR = Join-Path $pasta 'perfil'
@@ -65,6 +65,9 @@ try {
         $env:PMVNI_CAPTURA_DADOS = Join-Path $raiz 'tests\corpus\longo.json'
         Copy-Item -LiteralPath (Join-Path $raiz 'tests\corpus\comparativo\arquitetura.pdf') -Destination (Join-Path $pasta 'prancha-ficticia.pdf')
         $provas = 'controles.ok','janela-ia.ok','janela-relatorio.ok'
+      } elseif ($nome -eq 'aprendizado') {
+        $env:PMVNI_CAPTURA_DADOS = $null
+        $provas = 'aprendizado.ok','ensinar.png','revisar.png','indicadores.png','monitor-resumo.png','monitor-etapas.png'
       } elseif ($nome -eq 'anexos') {
         $env:PMVNI_CAPTURA_DADOS = $null
         $provas = 'anexos.ok'

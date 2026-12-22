@@ -139,34 +139,62 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O fim de uma reauditoria: o pacote da pasta da execução entra no relatório pedido (reaberto, se outro
-    /// estiver aberto) como um Lote com histórico. true = aplicado (mesmo sem mudança).</summary>
-    async Task<bool> AplicarResultadoDaIaAsync(ExecucaoEmCurso e, string pacote, CancellationToken cancelar)
+    /// estiver aberto) como um Lote com histórico. Devolve as ressalvas da aplicação ou null se não aplicou.</summary>
+    async Task<(bool Incompatibilidades, bool ConferirIndices)?> AplicarResultadoDaIaAsync(ExecucaoEmCurso e, string pacote,
+        CancellationToken cancelar, string? cobertura)
     {
         var r = e.Reauditoria!;
         var titulo = string.IsNullOrWhiteSpace(r.Instrucao) ? FluxoReauditoria.TituloDa(r.Etapa, r.Itens.Count) : FluxoReauditoria.TituloInstrucao;
-        return await NaFilaAsync(async () =>
+        return await NaFilaAsync<(bool Incompatibilidades, bool ConferirIndices)?>(async () =>
         {
-            if (cancelar.IsCancellationRequested) return false;
+            if (cancelar.IsCancellationRequested) return null;
             if (r.RelatorioOriginal is { } original && (sessao is null || !MesmoRegistro(sessao.Caminho, original)))
-                if (!await AbrirPacoteAsync(original)) return false;
+                if (!await AbrirPacoteAsync(original)) return null;
             // 2026-11-30: o resultado só entra com a página do relatório à vista. Com o Monitor de análise na frente, concluir a edição aberta
             // e recompor esperavam a página escondida sem fim, e a reauditoria ficava parada em "aguardando_aplicacao".
             FecharPaginaNovoRelatorio();
-            if (sessao is not { SomenteLeitura: false } s || cancelar.IsCancellationRequested) return false;
+            if (sessao is not { SomenteLeitura: false } s || cancelar.IsCancellationRequested) return null;
             var conteudo = await Task.Run(() => Pacote.Ler(pacote, completarMapa: false).Conteudo);
             bool PodeAplicar() => !fechada && !cancelar.IsCancellationRequested && ReferenceEquals(sessao, s) &&
                 (r.RelatorioOriginal is null || MesmoRegistro(s.Caminho, r.RelatorioOriginal));
-            if (!PodeAplicar()) return false;
+            if (!PodeAplicar()) return null;
             var valoresDaIa = ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto);
             var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, valoresDaIa);
             // 2026-12-02: com a instrução do analista, as tabelas (índices, iluminação e ventilação) também entram, no mesmo lote.
-            if (!string.IsNullOrWhiteSpace(r.Instrucao))
+            var comInstrucao = !string.IsNullOrWhiteSpace(r.Instrucao);
+            if (comInstrucao)
                 mescla = ResultadoDaIa.Juntar(mescla, ResultadoDaIa.MesclarTabelas(s.Revisao.Projeto, conteudo.Projeto, ResultadoDaIa.BlocosDaInstrucao, valoresDaIa));
-            if (mescla.Lote is not null && !await AplicarResultadoDaRevisaoAsync(s, mescla.Lote, PodeAplicar)) return false;
-            var texto = FluxoReauditoria.Aplicado(r.Etapa, mescla.Alterados, mescla.Preservados, mescla.SemCorrespondencia);
-            MostrarMensagem(InfoBarSeverity.Success, titulo, texto);
-            return true;
+            if (mescla.Lote is not null && !await AplicarResultadoDaRevisaoAsync(s, mescla.Lote, PodeAplicar)) return null;
+            var indices = AvisoDaEntrega.IndicesDaProposta(conteudo.Manifesto.Avisos, comInstrucao);
+            MostrarResultadoDaMescla(titulo, r.Etapa, mescla, cobertura, indices);
+            return (mescla.SemCorrespondencia > 0, indices.Count > 0);
         });
+    }
+
+    void MostrarResultadoDaMescla(string titulo, EtapaRefeita etapa, ResultadoDaIa.Mescla mescla, string? cobertura = null,
+        IReadOnlyList<string>? indices = null)
+    {
+        if (fechada) return;
+        var texto = FluxoReauditoria.Aplicado(etapa, mescla);
+        var conferirIndices = indices is { Count: > 0 };
+        MostrarAvisoDaEntrega(AvisoDaEntrega.Aplicacao(titulo, texto, mescla.SemCorrespondencia > 0, cobertura, conferirIndices));
+        var detalhes = FluxoReauditoria.DetalhesDaMescla(mescla);
+        if (detalhes is null && !conferirIndices) return;
+        var soIndices = detalhes is null;
+        var tituloDetalhes = conferirIndices ? "Conferência da proposta da IA" : "Linhas mantidas na reauditoria";
+        if (indices is { Count: > 0 })
+        {
+            var separador = Environment.NewLine + Environment.NewLine;
+            var alertas = string.Join(separador, indices);
+            detalhes = detalhes is null ? alertas : alertas + separador + "Linhas mantidas na reauditoria" + separador + detalhes;
+        }
+        var botao = new Button { Content = soIndices ? "Conferir índices" : "Conferir linhas" };
+        botao.Click += async (_, _) => await TentarAsync(() => MostrarDialogoAsync(tituloDetalhes, new ScrollViewer
+        {
+            MaxHeight = 420,
+            Content = new TextBlock { Text = detalhes, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+        }));
+        AvisoDoModulo.ActionButton = botao;
     }
 
     /// <summary>Os modelos de um provedor para a janela (programas locais da análise) e o perfil já marcado (o do plugin para a etapa).</summary>

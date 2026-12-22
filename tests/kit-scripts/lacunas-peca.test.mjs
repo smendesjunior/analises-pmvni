@@ -18,6 +18,27 @@ function pranchaPdf() {
   return Buffer.from(pdf+'xref\n0 6\n'+entradas.join('\n')+'\ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n');
 }
 
+for (const provedor of provedores) test('preparo '+provedor+' lê PDF em caminho longo com acento, inclusive com saída em pasta longa', t=>{
+  const pasta=pastaTeste(t), plugin='analise-'+provedor;
+  const longo=join(pasta,'pranchas com revisão '.repeat(6)+'A','projeto completo '.repeat(8)+'B');
+  const bytes=pranchaPdf(), sha=createHash('sha256').update(bytes).digest('hex');
+  // O próprio cwd precisa permitir iniciar o Node. O subdiretório de saída do Poppler cruza os 260.
+  const saida=join(pasta,'a'.repeat(Math.max(2,232-pasta.length)),'x');
+  for(const [arquivo,cwd] of [[join(longo,'projeção.pdf'),join(pasta,'inicial')],[join(pasta,'prancha.pdf'),saida]]) {
+    gravar(arquivo,bytes);
+    gravar(join(cwd,'entrada-editor.json'),{pecas:[{sha256:sha,caminho:arquivo}]});
+    const r=cli(plugin,'preparar-peca',[sha,'texto'],cwd);
+    assert.match(readFileSync(r.arquivo,'utf8'),/Prancha de ensaio/);
+    assert.equal(cli(plugin,'preparar-peca',[sha,'texto'],cwd).reutilizado,true);
+    const img=cli(plugin,'preparar-peca',[sha,'pagina','1','72','0','0','50','50'],cwd);
+    assert.ok(cwd===saida ? img.arquivo.length>260 : arquivo.length>260);
+    assert.equal(readFileSync(img.arquivo).subarray(1,4).toString(),'PNG');
+    assert.equal(createHash('sha256').update(readFileSync(arquivo)).digest('hex'),sha);
+    gravar(arquivo,'alterado');
+    cli(plugin,'preparar-peca',[sha,'texto'],cwd,{erro:/conteúdo alterado/});
+  }
+});
+
 for (const provedor of provedores) test('preparo '+provedor+' usa o Poppler pelo Git e pelo WinGet e recusa cache adulterado',
   {skip:process.platform!=='win32'},t=>{
   const pasta=pastaTeste(t), cwd=join(pasta,'execucao'), plugin='analise-'+provedor;

@@ -80,10 +80,10 @@ public sealed partial class MainWindow
     Task tarefaListaNR = Task.CompletedTask;
     DispatcherQueueTimer relogioAnalise = null!;
     /// <summary>Estados da pílula da análise no cabeçalho (redesign 2026-11-17). Inativa = sem análise (a pílula some).</summary>
-    internal enum EstadoPilulaAnalise { Inativa, EmAndamento, Concluida, Pausada, Erro }
+    internal enum EstadoPilulaAnalise { Inativa, EmAndamento, Concluida, Pausada, Erro, ConferenciaPendente }
     EstadoPilulaAnalise estadoPilula;
     /// <summary>O fim mais recente, mostrado na pílula até o usuário clicar nela ou outra análise começar (a concluída sai sozinha).</summary>
-    (EstadoPilulaAnalise Estado, string Detalhe, string? Mensagem)? fimNaPilula;
+    (EstadoPilulaAnalise Estado, string Detalhe, string? Mensagem, string Titulo)? fimNaPilula;
     DispatcherQueueTimer? relogioFimPilula;
 
     PaginaNovoRelatorio NR => PaginaDeNovoRelatorio;
@@ -216,13 +216,13 @@ public sealed partial class MainWindow
         };
         BotaoAnalise.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () =>
         {
-            if (estadoPilula is EstadoPilulaAnalise.Concluida or EstadoPilulaAnalise.Pausada or EstadoPilulaAnalise.Erro)
+            if (estadoPilula is EstadoPilulaAnalise.Concluida or EstadoPilulaAnalise.ConferenciaPendente or EstadoPilulaAnalise.Pausada or EstadoPilulaAnalise.Erro)
             {
                 // A análise já terminou: a pílula sai; pausada ou com erro, abre o Novo relatório, onde estão o motivo e "Continuar a análise".
                 var estado = estadoPilula;
                 fimNaPilula = null;
                 AtualizarTituloAnalise();
-                if (estado != EstadoPilulaAnalise.Concluida) await AbrirNovoRelatorioNaVezAsync();
+                if (estado is EstadoPilulaAnalise.Pausada or EstadoPilulaAnalise.Erro) await AbrirNovoRelatorioNaVezAsync();
                 return;
             }
             if (sessaoNR.Execucoes.FirstOrDefault(e => !e.Abandonada) is not { } e) return;
@@ -1076,7 +1076,8 @@ public sealed partial class MainWindow
         NR.ConsumoDoPlugin = null;
         NR.ArquivoDoDiario = null;
         NR.ProvedorDoMonitor = e.Provedor;
-        NR.MonitorChatGpt = e.PastaAnaliseChatGpt is null ? null : MonitorAnaliseChatGpt.Aguardando with { Reauditoria = e.Reauditoria is not null };
+        NR.MonitorChatGpt = e.PastaAnaliseChatGpt is null ? null : MonitorAnaliseChatGpt.Aguardando with
+            { Reauditoria = e.Reauditoria is not null, ReauditoriaIntegral = e.Reauditoria?.Itens.Count == 0 };
         if (e.PastaAnaliseChatGpt is { } pastaPlugin) _ = CarregarReferenciaAsync(e, pastaPlugin);
         _ = AtualizarAchadosAsync(e);
         NR.LigarLinhas(e.LinhasObservaveis);
@@ -1105,16 +1106,20 @@ public sealed partial class MainWindow
 
     readonly PerfilAoVivoCodex perfilAoVivo = new();
     // 2026-11-28: a trava é por execução; a leitura de uma não descarta a da execução que passou a ser mostrada.
-    readonly HashSet<ExecucaoEmCurso> lendoAchados = [];
+    readonly Dictionary<ExecucaoEmCurso, TaskCompletionSource> lendoAchados = [];
 
     /// <summary>O Monitor da execução: as rodadas, o perfil em atividade e o consumo que o plugin grava na pasta da análise, lidos a cada segundo fora da
     /// thread da janela.</summary>
-    async Task AtualizarAchadosAsync(ExecucaoEmCurso e)
+    async Task<MonitorAnaliseChatGpt?> AtualizarAchadosAsync(ExecucaoEmCurso e)
     {
-        if (!lendoAchados.Add(e)) return;
+        var concluida = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!lendoAchados.TryAdd(e, concluida)) return null;
         try
         {
-            if (e.PastaAnaliseChatGpt is not { } pasta) return;
+            if (e.PastaAnaliseChatGpt is not { } pasta) return null;
+            // O fim de uma reauditoria em segundo plano precisa somente da cobertura da tentativa atual.
+            if (!ReferenceEquals(execucaoMostrada, e))
+                return await Task.Run(() => OrquestradorAnalise.LerMonitorChatGpt(pasta, e.Reauditoria?.Itens, e.InicioUtc));
             var casaCodex = OpcoesAgentes().CodexHome;
             var (monitor, resumo) = await Task.Run(() =>
             {
@@ -1130,15 +1135,20 @@ public sealed partial class MainWindow
             {
                 NR.ConsumoDoPlugin = resumo.Consumo;
                 NR.ArquivoDoDiario = resumo.Arquivo;
-                if (monitor.Rodadas.Count > 0) NR.MonitorChatGpt = monitor;
+                if (monitor.Rodadas.Count > 0 || monitor.Reauditoria) NR.MonitorChatGpt = monitor;
                 else if (NR.MonitorChatGpt is { } anterior && anterior.PerfilAtivo != monitor.PerfilAtivo)
                     NR.MonitorChatGpt = anterior with { PerfilAtivo = monitor.PerfilAtivo };
                 RenderizarExecucao(e);
             }
+            return monitor;
         }
         // Chamada sem await (_ = …): qualquer falha da leitura fica no registro de erros, nunca como exceção não observada.
-        catch (Exception x) when (x is not OutOfMemoryException) { RegistroErros.Gravar("analise.achados", x); }
-        finally { lendoAchados.Remove(e); }
+        catch (Exception x) when (x is not OutOfMemoryException) { RegistroErros.Gravar("analise.achados", x); return null; }
+        finally
+        {
+            lendoAchados.Remove(e);
+            concluida.TrySetResult();
+        }
     }
 
     void AtualizarRelogioDaExecucao(ExecucaoEmCurso e)
@@ -1170,8 +1180,8 @@ public sealed partial class MainWindow
             erro = string.IsNullOrWhiteSpace(s?.Erro) ? null : s!.Erro;
             var etapa = s?.Etapa ?? n.ProgressoAtual?.Etapa ?? n.EstimativaAtual?.Etapa;
             if (chatgpt && n.MonitorChatGpt is { } monitor) etapa = monitor.EtapaAtual(etapa);
-            etapas = FluxoNovoRelatorio.Etapas(etapa, s?.Codigo ?? "",
-                ordem);
+            etapas = FluxoNovoRelatorio.Etapas(etapa, s?.Codigo ?? "", ordem,
+                entregaConfirmada: chatgpt ? resultado?.Situacao == "concluida" : null);
             // A etapa em que o kit informou erro fica vermelha.
             if (erro is not null) etapas = etapas.Select(x => x.Estado == EstadoEtapa.Agora ? (x.Nome, EstadoEtapa.Erro) : x).ToList();
         }
@@ -1193,7 +1203,7 @@ public sealed partial class MainWindow
                 ? n.MonitorChatGpt?.PerfilAtivo ?? e.Situacao?.RodadaChatGpt : null;
             n.AtividadeChatGpt = resultado?.Mensagem ?? resultado?.Situacao switch
             {
-                "concluida" => "Entrega confirmada pelo Editor.",
+                "concluida" => resultado.AvisoCobertura ?? "Entrega confirmada pelo Editor.",
                 "aguardando_abertura" => "Relatório salvo. Aguardando confirmação da abertura.",
                 OrquestradorAnalise.AguardandoAplicacao => "Aplicando a revisão no relatório.",
                 "cancelada" => e.PausaSolicitada ? "Análise pausada." : "Análise cancelada.",
@@ -1206,7 +1216,8 @@ public sealed partial class MainWindow
             }
         }
         n.MostrarResumo(rodando, erro, etapas, Provedores.Nome(e.Provedor), chatgpt ? n.AtividadeChatGpt : e.Situacao?.Rotulo ?? e.Situacao?.Codigo,
-            espera, e.PausaSolicitada && resultado?.Situacao == "cancelada" ? "pausada" : resultado?.Situacao);
+            espera, e.PausaSolicitada && resultado?.Situacao == "cancelada" ? "pausada" : resultado?.Situacao,
+            conferenciaPendente: e.Reauditoria is null && !string.IsNullOrWhiteSpace(resultado?.AvisoCobertura));
         AtualizarRelogioDaExecucao(e);
     }
 
@@ -1268,7 +1279,26 @@ public sealed partial class MainWindow
         FimAnalise fim;
         try { fim = await e.Fim; }
         catch (Exception x) { fim = new FimAnalise("falhou", null, null, "A análise não pôde ser executada: " + Erro(x) + ". Veja o registro: " + e.Registro.Pasta + ".", null); }
-        if (!fechada && ReferenceEquals(execucaoMostrada, e)) RenderizarExecucao(e);
+        // O relógio deixa de consultar a pasta ao terminar a sessão. Espere a leitura em curso
+        // e inclua os últimos arquivos da IA antes de exibir o resultado para abertura.
+        if (lendoAchados.TryGetValue(e, out var leitura)) await leitura.Task;
+        string? coberturaReauditoria = null;
+        var incompatibilidades = false;
+        var conferirIndices = false;
+        var vaiAplicar = e.Reauditoria is not null && fim.Situacao == OrquestradorAnalise.AguardandoAplicacao;
+        if (!fechada && !e.Abandonada && (ReferenceEquals(execucaoMostrada, e) || vaiAplicar))
+        {
+            var monitorFinal = await AtualizarAchadosAsync(e);
+            if (vaiAplicar && monitorFinal is { Reauditoria: true } m)
+                coberturaReauditoria = AvisoDaEntrega.CoberturaDaReauditoria(m.ReauditoriaIntegral, m.CoberturaConfirmada,
+                    m.Auditoria.Feitos, m.Auditoria.Total, m.Revisao.Secoes, m.Revisao.Controles, m.Revisao.VersaoDivergente);
+            // Uma retomada pode entregar um pacote antigo. A leitura deve pertencer a esta execução,
+            // pois o monitor visível pode já estar exibindo outro processo quando a fila liberar a janela.
+            if (e.Reauditoria is null && fim is { Situacao: "aguardando_abertura", AvisoCobertura: null } &&
+                monitorFinal?.IdDaExecucao is { Length: > 0 } && OrquestradorAnalise.AvisoDeCobertura(monitorFinal) is { } aviso)
+                fim = fim with { AvisoCobertura = aviso };
+            if (!fechada && ReferenceEquals(execucaoMostrada, e)) RenderizarExecucao(e);
+        }
         if (fim.Situacao == "aguardando_abertura" && fim.Documento is not null && e.PastaAnaliseChatGpt is { } trabalho)
         {
             try
@@ -1339,7 +1369,7 @@ public sealed partial class MainWindow
                 // 2026-11-30: a aplicação obedece ao Cancelar (antes o Cancelar só parava a IA, que já tinha terminado). Sem prazo: ela espera
                 // a vez na fila de comandos; cancelada antes da vez, não aplica nada depois (a conferência do token fica dentro da vez).
                 var token = e.Cancelamento.Token;
-                var aplicacao = AplicarResultadoDaIaAsync(e, resultado, token);
+                var aplicacao = AplicarResultadoDaIaAsync(e, resultado, token, coberturaReauditoria);
                 if (await Task.WhenAny(aplicacao, Task.Delay(Timeout.Infinite, token)) != aplicacao)
                 {
                     fim = fim with
@@ -1349,8 +1379,9 @@ public sealed partial class MainWindow
                     };
                     _ = aplicacao.ContinueWith(t => { if (t.Exception is { } x) RegistroErros.Gravar("reauditar.aplicar", x); }, TaskScheduler.Default);
                 }
-                else if (await aplicacao)
+                else if (await aplicacao is { } ressalvas)
                 {
+                    (incompatibilidades, conferirIndices) = ressalvas;
                     using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
                     RegistrarSituacaoDaReauditoria(registro, e.Reauditoria, "aplicada");
                     fim = fim with { Situacao = "concluida", Documento = e.Reauditoria.RelatorioOriginal };
@@ -1370,6 +1401,8 @@ public sealed partial class MainWindow
         if (e.Reauditoria is not null && !fechada) AtualizarComandos();   // 2026-11-29: "Reauditar" volta a valer para o relatório aberto
         if (fechada) return fim;
         if (e.Abandonada) { AtualizarTituloAnalise(); AtualizarBotoesNR(); return fim; }
+        var notificacao = AvisoDaEntrega.Notificacao(fim.Situacao == "para_revisao", e.Reauditoria is not null,
+            fim.AvisoCobertura, coberturaReauditoria, incompatibilidades, conferirIndices);
         // 2026-11-28: um registro ilegível ou outra falha depois do fim não pode deixar a pílula, os botões e o formulário presos.
         try
         {
@@ -1387,14 +1420,19 @@ public sealed partial class MainWindow
             // O relatório do plugin já foi aberto pela publicação acima (na janela ou na janela de entrega); aqui só o aviso.
             if (comRelatorio)
             {
+                var nestaJanela = sessao is not null && MesmoRegistro(sessao.Caminho, fim.Documento!);
                 if (paraRevisao)
+                {
+                    var capa = fim.Mensagem ?? "A capa indica outro processo. O relatório está disponível para conferência e não foi publicado na pasta do processo escolhido.";
+                    var complemento = nestaJanela && AvisoDoModulo is { IsOpen: true, Severity: InfoBarSeverity.Warning or InfoBarSeverity.Informational } anterior
+                        ? anterior.Message : fim.AvisoCobertura;
                     MostrarMensagem(InfoBarSeverity.Warning, "Confira a identificação do processo",
-                        fim.Mensagem ?? "A capa indica outro processo. O relatório está disponível para conferência e não foi publicado na pasta do processo escolhido.");
-                NotificacoesWindows.Mostrar(AssuntoAviso.Analise,
-                    paraRevisao ? "Relatório para revisão" : reauditoria ? "Reauditoria concluída" : "Análise concluída",
-                    Provedores.Nome(e.Provedor) + (paraRevisao ? " · Confira as ressalvas antes de prosseguir."
-                        : reauditoria ? " · Confira o resultado da revisão no relatório." : " · Relatório pronto para revisão."),
-                    e.Processo.Protocolo);
+                        string.IsNullOrWhiteSpace(complemento) ? capa : capa + Environment.NewLine + complemento);
+                }
+                else if (!reauditoria && nestaJanela && fim.AvisoCobertura is { } cobertura && !AvisoDoModulo.IsOpen)
+                    MostrarMensagem(InfoBarSeverity.Warning, AvisoDaEntrega.ConferenciaPendente, cobertura);
+                NotificacoesWindows.Mostrar(AssuntoAviso.Analise, notificacao.Titulo,
+                    Provedores.Nome(e.Provedor) + " · " + notificacao.Mensagem, e.Processo.Protocolo);
             }
             else
             {
@@ -1431,7 +1469,7 @@ public sealed partial class MainWindow
         {
             if (!fechada)
             {
-                RegistrarFimNaPilula(e, fim);
+                RegistrarFimNaPilula(e, fim, coberturaReauditoria, notificacao);
                 AtualizarTituloAnalise();
                 AtualizarBotoesNR();
             }
@@ -1518,7 +1556,9 @@ public sealed partial class MainWindow
             {
                 var entrega = new ImportacaoPendente(ia, processo, pend.Registro, historico.Documento, historico.Pdf, historico.Situacao == "para_revisao");
                 if (!importacoesPendentes.Any(i => MesmoRegistro(i.Registro, pend.Registro))) importacoesPendentes.Add(entrega);
-                MostrarImportacaoPendente(entrega, FluxoNovoRelatorio.TextoKitTerminou(ia, processo), InfoBarSeverity.Success);
+                // Antes da abertura só sabemos que há um arquivo disponível. O manifesto é lido na importação.
+                MostrarImportacaoPendente(entrega, FluxoNovoRelatorio.TextoKitTerminou(ia, processo),
+                    entrega.ParaRevisao ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
                 break;
             }
             continuarChatGpt = new ContinuacaoChatGpt(processo, pend.Registro, ia);
@@ -1657,6 +1697,7 @@ public sealed partial class MainWindow
             MostrarPilulaAnalise(f.Estado, f.Estado switch
             {
                 EstadoPilulaAnalise.Concluida => "Análise concluída",
+                EstadoPilulaAnalise.ConferenciaPendente => f.Titulo,
                 EstadoPilulaAnalise.Pausada => "Análise pausada",
                 _ => "Análise com erro",
             }, f.Detalhe, f.Mensagem);
@@ -1664,10 +1705,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O fim da execução na pílula (redesign 2026-11-17), com o processo e o tempo que ela levou. Cancelada não fica: a pílula some.</summary>
-    void RegistrarFimNaPilula(ExecucaoEmCurso e, FimAnalise fim)
+    void RegistrarFimNaPilula(ExecucaoEmCurso e, FimAnalise fim, string? coberturaReauditoria, AvisoDaEntrega notificacao)
     {
+        var cobertura = e.Reauditoria is null ? fim.AvisoCobertura : coberturaReauditoria;
         EstadoPilulaAnalise? estado = fim.Situacao switch
         {
+            "concluida" when fim.Documento is not null && notificacao.Tom == TomDaEntrega.Atencao => EstadoPilulaAnalise.ConferenciaPendente,
             "concluida" when fim.Documento is not null => EstadoPilulaAnalise.Concluida,
             "concluida" => EstadoPilulaAnalise.Erro,   // terminou sem relatório para importar (o motivo fica no Novo relatório)
             "interrompida" or "cota_esgotada" or "aguardando_abertura" => EstadoPilulaAnalise.Pausada,
@@ -1677,10 +1720,11 @@ public sealed partial class MainWindow
         if (estado is null) { fimNaPilula = null; return; }
         var titulo = FluxoNovoRelatorio.TituloExecucao(e.Provedor, e.Processo, e.TempoAtivo);
         var corte = titulo.IndexOf(" · ", StringComparison.Ordinal);
-        fimNaPilula = (estado.Value, corte < 0 ? FluxoNovoRelatorio.Identificacao(e.Processo) : titulo[(corte + 3)..], fim.Mensagem);
+        fimNaPilula = (estado.Value, corte < 0 ? FluxoNovoRelatorio.Identificacao(e.Processo) : titulo[(corte + 3)..],
+            estado == EstadoPilulaAnalise.ConferenciaPendente ? cobertura ?? notificacao.Mensagem : fim.Mensagem, notificacao.Titulo);
         // A concluída sai sozinha depois de um minuto (o relatório já foi aberto ou oferecido em "Relatório pronto").
         relogioFimPilula?.Stop();
-        if (estado != EstadoPilulaAnalise.Concluida) return;
+        if (estado is not (EstadoPilulaAnalise.Concluida or EstadoPilulaAnalise.ConferenciaPendente)) return;
         relogioFimPilula ??= DispatcherQueue.GetForCurrentThread().CreateTimer();
         relogioFimPilula.Interval = TimeSpan.FromMinutes(1);
         relogioFimPilula.IsRepeating = false;
@@ -1691,7 +1735,7 @@ public sealed partial class MainWindow
 
     void AoVencerFimPilula(DispatcherQueueTimer t, object o)
     {
-        if (fimNaPilula is { Estado: EstadoPilulaAnalise.Concluida }) { fimNaPilula = null; AtualizarTituloAnalise(); }
+        if (fimNaPilula is { Estado: EstadoPilulaAnalise.Concluida or EstadoPilulaAnalise.ConferenciaPendente }) { fimNaPilula = null; AtualizarTituloAnalise(); }
     }
 
     /// <summary>Pinta a pílula: o anel (na cor de destaque do Windows) gira só em andamento; nos outros estados, o ícone do estado na cor
@@ -1708,13 +1752,15 @@ public sealed partial class MainWindow
         AnelAnalise.Visibility = emAndamento ? Visibility.Visible : Visibility.Collapsed;
         static Visibility Se(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
         IconeAnaliseConcluida.Visibility = Se(estado == EstadoPilulaAnalise.Concluida);
-        IconeAnalisePausada.Visibility = Se(estado == EstadoPilulaAnalise.Pausada);
+        IconeAnalisePausada.Glyph = estado == EstadoPilulaAnalise.ConferenciaPendente ? Glifos.Avisos : Glifos.Pausado;
+        IconeAnalisePausada.Visibility = Se(estado is EstadoPilulaAnalise.Pausada or EstadoPilulaAnalise.ConferenciaPendente);
         IconeAnaliseErro.Visibility = Se(estado == EstadoPilulaAnalise.Erro);
 
         var nome = estado switch
         {
             EstadoPilulaAnalise.EmAndamento => "Análise em andamento",
             EstadoPilulaAnalise.Concluida => "Análise concluída",
+            EstadoPilulaAnalise.ConferenciaPendente => principal,
             EstadoPilulaAnalise.Pausada => "Análise pausada",
             EstadoPilulaAnalise.Erro => "Análise com erro",
             _ => "Análise",
@@ -1723,10 +1769,12 @@ public sealed partial class MainWindow
         {
             EstadoPilulaAnalise.EmAndamento => $"{principal} · {detalhe}. Abre a tela que acompanha a análise que a IA está fazendo agora.",
             EstadoPilulaAnalise.Concluida => $"{detalhe}. Clique para dispensar.",
+            EstadoPilulaAnalise.ConferenciaPendente => $"{detalhe}. {mensagem} Clique para dispensar.",
             _ => $"{detalhe}. {mensagem ?? ""} Clique para ver o resultado no Novo relatório.".Replace("  ", " ", StringComparison.Ordinal),
         };
         Dicas.Aplicar(BotaoAnalise, nome, descricao);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BotaoAnalise, estado == EstadoPilulaAnalise.Inativa ? nome : $"{nome}: {principal}, {detalhe}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BotaoAnalise, estado == EstadoPilulaAnalise.Inativa ? nome
+            : estado == EstadoPilulaAnalise.ConferenciaPendente ? $"{nome}. {descricao}" : $"{nome}: {principal}, {detalhe}");
         BotaoAnalise.Visibility = estado == EstadoPilulaAnalise.Inativa ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -1864,7 +1912,8 @@ public sealed partial class MainWindow
         if (fechada) return;
         var aviso = NR.AvisoResultado;
         aviso.Severity = severidade;
-        aviso.Title = severidade == InfoBarSeverity.Success ? "Análise concluída" : "O relatório não foi importado";
+        aviso.Title = severidade == InfoBarSeverity.Error ? "O relatório não foi importado"
+            : imp.ParaRevisao ? "Versão para revisão disponível" : "Relatório disponível para importar";
         aviso.Message = mensagem;
         var acao = corrigir ? "Corrigir entrega e retomar" : "Importar relatório";
         var alvo = new AcaoEntrega(imp, corrigir);
@@ -1981,18 +2030,29 @@ public sealed partial class MainWindow
             });
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException) { System.Diagnostics.Debug.WriteLine("[registro] " + x.Message); }
-        if (abriu) MostrarMensagem(InfoBarSeverity.Success, imp.ParaRevisao ? "Versão para revisão importada" : "Relatório importado",
-            imp.ParaRevisao ? FluxoNovoRelatorio.TextoVersaoParaRevisao(pmvrel, imp.Pdf) : FluxoNovoRelatorio.TextoImportado(imp.Provedor, pmvrel, imp.Pdf));
-        else MostrarRelatorioPronto(imp, pmvrel);
+        // A fila pode já ter passado para outro relatório quando esta continuação recuperar a janela.
+        if (fechada || abriu && (sessao is null || !MesmoRegistro(sessao.Caminho, pmvrel))) return true;
+        if (AvisoDaEntrega.Importacao(imp.Provedor, pmvrel, imp.Pdf, abriu, imp.ParaRevisao, AvisoDoModulo.IsOpen) is { } aviso)
+        {
+            if (abriu) MostrarAvisoDaEntrega(aviso);
+            else MostrarRelatorioPronto(aviso, pmvrel);
+        }
         return true;
     }
 
+    void MostrarAvisoDaEntrega(AvisoDaEntrega aviso) =>
+        MostrarMensagem(aviso.Tom switch
+        {
+            TomDaEntrega.Atencao => InfoBarSeverity.Warning,
+            TomDaEntrega.Sucesso => InfoBarSeverity.Success,
+            _ => InfoBarSeverity.Informational,
+        }, aviso.Titulo, aviso.Mensagem);
+
     /// <summary>"Relatório pronto" no módulo à vista, com "Abrir relatório" (na fila, como Abrir; quem decide abrir é o usuário).</summary>
-    void MostrarRelatorioPronto(ImportacaoPendente imp, string pmvrel)
+    void MostrarRelatorioPronto(AvisoDaEntrega aviso, string pmvrel)
     {
         if (fechada) return;
-        MostrarMensagem(InfoBarSeverity.Success, imp.ParaRevisao ? "Versão para revisão disponível" : FluxoNovoRelatorio.RelatorioProntoTitulo,
-            imp.ParaRevisao ? FluxoNovoRelatorio.TextoVersaoParaRevisao(pmvrel, imp.Pdf) : FluxoNovoRelatorio.TextoRelatorioPronto(imp.Provedor, pmvrel, imp.Pdf));
+        MostrarAvisoDaEntrega(aviso);
         var botao = new Button { Content = FluxoNovoRelatorio.AbrirRelatorio };
         IconeDeAcao.SetGlifo(botao, Glifos.Abrir);
         AutomationPropertiesNome(botao, FluxoNovoRelatorio.AbrirRelatorio);

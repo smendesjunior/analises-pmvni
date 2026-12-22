@@ -18,6 +18,13 @@ public static partial class ArmazemDeVereditos
 
     public static string Pasta(string raiz) => Path.Combine(raiz, NomeDaPasta, "vereditos");
 
+    internal static void ConferirPasta(string raiz, string destino)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(raiz);
+        if (Processos.EhLink(raiz) || Processos.EhLink(Path.Combine(raiz, NomeDaPasta)) || Processos.EhLink(destino))
+            throw new IOException("A pasta ou o arquivo de aprendizado é um link.");
+    }
+
     /// <summary>Grava o veredito no lugar do anterior do mesmo relatório, por arquivo temporário e troca (nunca fica um arquivo pela metade).
     /// O veredito da exportação do relatório não apaga o que a emissão do despacho registrou: o despacho e os itens que viraram exigência
     /// vêm do veredito anterior. Devolve o que ficou gravado.</summary>
@@ -25,6 +32,7 @@ public static partial class ArmazemDeVereditos
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
         ArgumentNullException.ThrowIfNull(v);
+        ConferirPasta(raiz, Pasta(raiz));
         if (!ChaveValida().IsMatch(v.Relatorio)) throw new ArgumentException("Chave de relatório inválida.", nameof(v));
         if (v.Despacho is null && LerUm(raiz, v.Relatorio) is { Despacho: { } despacho } anterior)
         {
@@ -41,7 +49,13 @@ public static partial class ArmazemDeVereditos
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
         if (relatorio is null || !ChaveValida().IsMatch(relatorio)) return null;
-        return LerArquivo(Path.Combine(Pasta(raiz), relatorio + ".json"));
+        try
+        {
+            ConferirPasta(raiz, Pasta(raiz));
+            var v = LerArquivo(Path.Combine(Pasta(raiz), relatorio + ".json"));
+            return v?.Relatorio == relatorio ? v : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Todos os vereditos legíveis, do mais antigo para o mais recente. Arquivo estragado ou de outro esquema fica de fora.</summary>
@@ -52,6 +66,7 @@ public static partial class ArmazemDeVereditos
         try
         {
             var pasta = Pasta(raiz);
+            ConferirPasta(raiz, pasta);
             if (!Directory.Exists(pasta)) return lista;
             foreach (var arquivo in Directory.EnumerateFiles(pasta, "*.json").Order(StringComparer.OrdinalIgnoreCase))
                 if (ChaveValida().IsMatch(Path.GetFileNameWithoutExtension(arquivo)) && LerArquivo(arquivo) is { } v
@@ -62,10 +77,13 @@ public static partial class ArmazemDeVereditos
         return lista.OrderBy(v => v.Em).ThenBy(v => v.Relatorio, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Apaga os vereditos deste computador (a preferência de usar as lições fica). Devolve quantos saíram.</summary>
+    /// <summary>Apaga o aprendizado deste computador. Preserva a preferência e devolve o número de vereditos apagados.</summary>
     public static int Apagar(string raiz)
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
+        ConferirPasta(raiz, Pasta(raiz));
+        CentralDeConhecimento.Apagar(raiz);
+        HistoricoDasRevisoes.Apagar(raiz);
         var pasta = Pasta(raiz);
         if (!Directory.Exists(pasta)) return 0;
         var apagados = 0;
@@ -77,22 +95,26 @@ public static partial class ArmazemDeVereditos
         return apagados;
     }
 
-    /// <summary>«Usar as lições nas próximas análises»: ligado enquanto ninguém desligar (arquivo ausente ou ilegível = ligado).</summary>
+    /// <summary>Ligado na primeira utilização. Uma preferência ilegível nunca autoriza o envio.</summary>
     public static bool UsarLicoes(string raiz)
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
         try
         {
             var arquivo = Path.Combine(raiz, NomeDaPasta, ArquivoDePreferencias);
-            if (!File.Exists(arquivo)) return true;
-            return JsonNode.Parse(File.ReadAllBytes(arquivo))?["usar_licoes"] is not JsonValue v || !v.TryGetValue<bool>(out var usar) || usar;
+            ConferirPasta(raiz, arquivo);
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(arquivo), new JsonDocumentOptions { AllowDuplicateProperties = false });
+            return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("usar_licoes", out var v) && v.ValueKind == JsonValueKind.True;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return true; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }
 
     public static void DefinirUsarLicoes(string raiz, bool usar)
     {
         ArgumentException.ThrowIfNullOrEmpty(raiz);
+        ConferirPasta(raiz, Path.Combine(raiz, NomeDaPasta, ArquivoDePreferencias));
         var pasta = Directory.CreateDirectory(Path.Combine(raiz, NomeDaPasta)).FullName;
         EscreverTrocando(Path.Combine(pasta, ArquivoDePreferencias), JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["usar_licoes"] = usar }, Legivel));
     }
@@ -101,9 +123,11 @@ public static partial class ArmazemDeVereditos
     {
         try
         {
-            return File.Exists(arquivo) && JsonNode.Parse(File.ReadAllBytes(arquivo)) is JsonObject o ? VereditoDoRelatorio.DeJson(o) : null;
+            return File.Exists(arquivo) && !Processos.EhLink(arquivo) && new FileInfo(arquivo).Length <= 8_000_000 &&
+                JsonNode.Parse(File.ReadAllBytes(arquivo), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false })
+                    is JsonObject o ? VereditoDoRelatorio.DeJson(o) : null;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or ArgumentException) { return null; }
     }
 
     /// <summary>Escreve num arquivo temporário da mesma pasta e troca pelo destino; se a troca falhar, o temporário não fica para trás.</summary>

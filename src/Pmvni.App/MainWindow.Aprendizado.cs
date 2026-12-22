@@ -20,10 +20,23 @@ public sealed partial class MainWindow
     void IniciarAprendizado()
     {
         var p = PaginaDeAjustes;
+        R.PropEnsinar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EnsinarPeloItemAsync));
+        p.BotaoNovaOrientacao.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => ProporOrientacaoAsync(null)));
+        p.BotaoConhecimento.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(RevisarOrientacoesAsync));
+        p.BotaoIndicadoresRevisoes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(IndicadoresDasRevisoesAsync));
+        p.BotaoImportarRevisoes.Click += async (_, _) =>
+        {
+            if (leituraDoHistorico is { } leitura) { leitura.Cancel(); return; }
+            await NaFilaAsync(() => TentarAsync(ImportarRevisoesAsync));
+        };
         p.AlternarUsarLicoes.Toggled += (_, _) =>
         {
             if (atualizandoAprendizado) return;
-            try { ArmazemDeVereditos.DefinirUsarLicoes(PastaDados.Raiz, p.AlternarUsarLicoes.IsOn); }
+            try
+            {
+                ArmazemDeVereditos.DefinirUsarLicoes(PastaDados.Raiz, p.AlternarUsarLicoes.IsOn);
+                _ = MostrarAprendizadoAsync();
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 MostrarMensagem(InfoBarSeverity.Error, "A escolha não foi guardada", Erro(e));
@@ -91,17 +104,19 @@ public sealed partial class MainWindow
         var recebido = sessao?.Conteudo.Recebido;
         bool usar;
         ResumoDoAprendizado resumo;
+        PainelDoConhecimento painel;
         string? gabarito;
         try
         {
-            (usar, resumo, gabarito) = await Task.Run(() =>
+            (usar, resumo, gabarito, painel) = await Task.Run(() =>
             {
                 var vereditos = ArmazemDeVereditos.Ler(raiz);
                 string? texto = null;
                 if (recebido is not null && GabaritoDoAnalista.AnteriorDoProcesso(vereditos, VereditoDoAnalista.ChaveDoProcesso(recebido),
                         VereditoDoAnalista.ChaveDoRelatorio(recebido)) is { } anterior)
                     texto = TextosDoAprendizado.Gabarito(GabaritoDoAnalista.Comparar(anterior, GabaritoDoAnalista.IdsDosDados(recebido)));
-                return (ArmazemDeVereditos.UsarLicoes(raiz), LicoesDoAnalista.Resumir(vereditos), texto);
+                return (ArmazemDeVereditos.UsarLicoes(raiz), LicoesDoAnalista.Resumir(vereditos), texto,
+                    PainelDoConhecimento.Ler(raiz, vereditos));
             });
         }
         catch (Exception e)
@@ -113,8 +128,15 @@ public sealed partial class MainWindow
         atualizandoAprendizado = true;
         try { p.AlternarUsarLicoes.IsOn = usar; }
         finally { atualizandoAprendizado = false; }
-        var ha = resumo.Relatorios > 0;
-        p.BotaoExportarAprendizado.IsEnabled = p.BotaoApagarAprendizado.IsEnabled = ha;
+        p.BotaoExportarAprendizado.IsEnabled = painel.PodeExportar;
+        p.BotaoApagarAprendizado.IsEnabled = painel.TemDados;
+        p.BotaoIndicadoresRevisoes.IsEnabled = painel.Revisoes.Relatorios > 0 ||
+            Provedores.DaAnalise.Any(provedor => Directory.Exists(Path.Combine(raiz, OrquestradorAnalise.NomeDoPlugin(provedor))));
+        p.BotaoNovaOrientacao.IsEnabled = !painel.FalhaNasOrientacoes;
+        p.BotaoConhecimento.IsEnabled = painel.Orientacoes.Count > 0;
+        p.TextoConhecimento.Text = painel.Estado + (!usar ? "  Envio desligado." : "");
+        p.TextoHistoricoDasRevisoes.Text = painel.Historico;
+        Mostrar(p.TextoEstadoDasRevisoes, painel.Revisoes.Relatorios > 0 ? painel.Mudancas : null);
         p.TextoResumoAprendizado.Text = TextosDoAprendizado.Resumo(resumo);
         Mostrar(p.TextoRetiradosAprendizado, TextosDoAprendizado.Retirados(resumo));
         Mostrar(p.TextoAcrescentadosAprendizado, TextosDoAprendizado.Acrescentados(resumo));
@@ -130,8 +152,12 @@ public sealed partial class MainWindow
     async Task ExportarAprendizadoAsync()
     {
         var raiz = PastaDados.Raiz;
-        var resumo = await Task.Run(() => LicoesDoAnalista.Resumir(ArmazemDeVereditos.Ler(raiz)));
-        if (resumo.Relatorios == 0)
+        var (resumo, painel, versoes) = await Task.Run(() =>
+        {
+            var atuais = ArmazemDeVereditos.Ler(raiz);
+            return (LicoesDoAnalista.Resumir(atuais), PainelDoConhecimento.Ler(raiz, atuais), IndicadoresPorVersao.Ler(raiz, atuais));
+        });
+        if (!painel.PodeExportar)
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Nada para exportar", "Ainda não há aprendizado registrado neste computador.");
             return;
@@ -140,7 +166,10 @@ public sealed partial class MainWindow
             is not { } destino) return;
         try
         {
-            var texto = RevisaoDoAprendizado.Markdown(resumo, DateTimeOffset.Now);
+            var texto = (resumo.Relatorios == 0 ? "# Aprendizado do analista\n" :
+                RevisaoDoAprendizado.Markdown(resumo, DateTimeOffset.Now)) + "\n" + painel.Markdown();
+            if (versoes.Count > 0) texto += "\n## Consumo e revisões por versão\n\n" + NotaDasVersoes + "\n\n" +
+                string.Join("\n\n", versoes.Select(v => v.Texto.ReplaceLineEndings("  \n"))) + "\n";
             await Task.Run(() => File.WriteAllText(destino, texto, new System.Text.UTF8Encoding(false)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -156,13 +185,13 @@ public sealed partial class MainWindow
     async Task ApagarAprendizadoAsync()
     {
         if (!await Perguntas.Atual.ConfirmarAsync("Apagar o aprendizado deste computador?",
-                "O Editor esquece o que registrou sobre os itens mantidos, editados, retirados e acrescentados. As próximas análises deixam de " +
-                "receber as lições até haver novos registros. Os relatórios e os despachos não mudam. Não dá para desfazer.",
+                "Isso apaga as revisões registradas, o histórico importado, as propostas e todas as versões das orientações, inclusive as aprovadas. " +
+                "Os relatórios e despachos permanecem intactos. Não dá para desfazer.",
                 "Apagar", "Cancelar"))
             return;
         var raiz = PastaDados.Raiz;
         try { await Task.Run(() => ArmazemDeVereditos.Apagar(raiz)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             MostrarMensagem(InfoBarSeverity.Error, "O aprendizado não foi apagado por inteiro", Erro(e));
             await MostrarAprendizadoAsync();

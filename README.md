@@ -26,6 +26,8 @@ Clique no campo vermelho e digite na folha. Enter confirma campos curtos, Tab mu
 
 Na aba **Página Inicial**, o botão **Revisar com IA** abre dois comandos para o despacho inteiro. **Revisar com IA** recebe correções pontuais de gramática e ortografia. **Reescrever com IA** permite reformular a redação. Confira o resultado antes de emitir o documento. As observações sobre inconsistências ficam fora do texto. Use **Desfazer** para recuperar a versão anterior.
 
+Para corrigir uma palavra sublinhada durante a digitação, abra o menu com o botão direito. Se a folha identificar a palavra mas omitir o texto das sugestões, o Editor consulta o corretor de português do Windows quando disponível. A troca depende da sua escolha e vale apenas para a palavra e a versão em que o menu foi aberto. Esse recurso dispensa chamadas de IA.
+
 ## Visualização
 
 O zoom inicial dos documentos é 100%. Na transição para a versão 8.0.2, o antigo padrão **Ajustar largura** de Relatórios passa para 100%. A opção pode ser escolhida novamente em Ajustes. O zoom do visor não muda o tamanho da impressão.
@@ -64,7 +66,13 @@ Em **Ajustes › Modelos da análise**, selecione o plugin do relatório. A pré
 
 Na mesma tela, escolha o modelo e o esforço para CAD e PDF de forma independente. As opções vêm de Codex, Claude e Antigravity. Confira o alcance e as fontes antes de enviar uma consulta. Para limitar o envio ao recorte, use **Somente seleção**.
 
-Em **Novo relatório**, acompanhe as verificações e a auditoria. O percentual geral chega a 100% quando o Editor confirma a entrega. O tempo restante é uma estimativa. Sem histórico suficiente do provedor, o painel mede o ritmo e identifica a fase coberta pela previsão. As pausas ficam fora do tempo ativo. A aba **Consumo** distingue Codex, Claude e Antigravity. A disponibilidade das métricas depende do que cada plugin registra.
+Em **Novo relatório**, acompanhe a preparação, as 28 seções com evidência, os 15 grupos, a auditoria e a entrega. O percentual mede etapas verificadas e pode recuar em uma reabertura. Só chega a 100% quando o Editor confirma a entrega. O aviso **Entrega com conferência pendente** destaca onde ainda falta comprovação. A previsão de tempo usa o histórico do provedor ou o ritmo observado e exclui as pausas. A aba **Consumo** distingue os dados disponíveis em cada provedor.
+
+No plano completo do ChatGPT, os pesos do indicador vêm de dez análises de projetos em PDF. A barra avança por registros do trabalho. Se a versão já conferida mudar, o painel identifica a revalidação e retira o visto antigo. Um controle ainda pendente fica fora da contagem de controles revistos. A data de protocolo sem comprovação fica indicada na capa para conferência.
+
+Na revisão de um item, use **Ensinar à IA** para propor uma forma de conferir aquele assunto. Em **Ajustes › Inteligência artificial**, abra a **Central de conhecimento** para aprovar, recusar, suspender ou substituir uma orientação. Generalize a instrução e retire os dados do processo. Só as orientações aprovadas e ativas seguem para o grupo responsável nas próximas análises com aprendizado ligado.
+
+Use **Importar histórico** para conferir as revisões vinculadas a comprovantes de despacho antes de salvar os indicadores agregados. Nos indicadores, examine os tamanhos das amostras e a origem dos dados. Uma retirada do despacho pode decorrer de uma escolha de redação ou do escopo do caso. As médias aparecem a partir de três medições válidas por provedor e versão. Entram nas médias apenas entregas em tentativa única com 15 grupos e revisão integral confirmados. A variação de cota em cinco horas inclui os demais usos da conta.
 
 O visualizador 3D usa [estimativas complementares de altura e créditos do GlobalBuildingAtlas](src/Pmvni.Imoveis/Visor/ALTURAS.md). Trevos restituídos por imagem e calçadas ilustrativas servem à visualização. Confirme os dados em levantamento antes de usá-los em uma análise técnica.
 

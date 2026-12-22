@@ -821,8 +821,18 @@ public partial class OrquestradorTestes
         Assert.Equal("interrompida", fim.Situacao);
         Assert.Single(File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")));
         var pedidoRevisto = pedido with { Retomar = true, Texto = "Reavalie também os acessos do lote." };
+        var referencia = Path.Combine(pasta, "data-analise.json");
+        var dataDaAnalise = File.ReadAllText(referencia);
+        var campos = JsonNode.Parse(dataDaAnalise)!;
+        Assert.Equal(File.ReadAllText(Path.Combine(pasta, "id-execucao.txt")), campos["id_execucao"]!.ToString());
+        Assert.True(DateOnly.TryParseExact(campos["data_inicio"]!.ToString(), "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _));
         fim = await orq.ExecutarAsync(pedidoRevisto, c.Progresso, ct.Token);
+        Assert.Equal(dataDaAnalise, File.ReadAllText(referencia));
         Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem + "\n" + Diario());
+        Assert.NotNull(fim.AvisoCobertura);
+        var gravado = Pmvni.Revisao.Pacote.Ler(fim.Documento!, completarMapa: false).Conteudo.Manifesto;
+        Assert.Contains(gravado.Avisos, a => a.Itens.Count == 0 && a.Mensagem == fim.AvisoCobertura);
         var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
         Assert.Equal(2, chamadas.Count);
         Assert.Contains(pedido.Texto!, chamadas[0]["pedido"]!.ToString());

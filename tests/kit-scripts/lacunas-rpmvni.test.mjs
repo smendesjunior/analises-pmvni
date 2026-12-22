@@ -29,6 +29,42 @@ const figura=(id,imagem)=>({id,imagem,prancha:'Folha A',titulo:'Detalhe',fonte:'
 
 for (const provedor of provedores) {
  const plugin='analise-'+provedor;
+ test(plugin+' confere a conta e o limite da última versão sem alterar a prova nem o item vizinho',async t=>{
+   const {montarRelatorio}=await modulo(plugin,'gerar-rpmvni');
+   const {completarIndices}=await modulo(plugin,'indices');
+   const p=pastaTeste(t),saida=join(p,'proposta.rpmvni');
+   const dados={indices:{linhas:[],zona:'Zona de teste'},itens:[{id:'I1',titulo:'Calçada',situacao:'ATENDE'}]};
+   completarIndices(dados);
+   const to=dados.indices.linhas.find(l=>l.icone==='to');
+   Object.assign(to,{calculo:'50 ÷ 200 × 100 = 25,00%',projeto:'25,00%',limite:'Máximo 30%',situacao:'CONTA_CONFERE'});
+   const gerar=async()=>{
+     const original=Buffer.from(JSON.stringify(dados));
+     const x=await montarRelatorio(original,{},async()=>null);
+     gravar(saida,x.bytes);
+     const partes=partesPacote(saida);
+     assert.deepEqual(partes.get('original/recebido.json'),Buffer.from(JSON.stringify(dados)));
+     const doc=JSON.parse(partes.get('projeto.json')).documento;
+     assert.equal(doc.indices.linhas[1].calculo,to.calculo);
+     assert.equal(doc.indices.linhas[1].situacao,to.situacao);
+     assert.ok(!JSON.stringify(doc).includes('Índices, linha 2 (TO).'));
+     const alertas=JSON.parse(partes.get('manifesto.json')).avisos.filter(a=>a.tipo==='conferencia_indice');
+     assert.ok(alertas.every(a=>a.itens.length===0&&a.mensagem.startsWith('Índices, linha 2 (TO). ')));
+     return alertas.map(a=>a.mensagem);
+   };
+   assert.deepEqual(await gerar(),[]);
+   to.calculo='50 ÷ 200 × 100 = 35,00%';
+   const conta=await gerar();
+   assert.equal(conta.length,1);
+   assert.match(conta[0],/não reproduz a operação/iu);
+   assert.deepEqual(await gerar(),conta);
+   to.calculo='50 ÷ 200 × 100 = 25,00%';
+   to.limite='Máximo 24%';
+   const limite=await gerar();
+   assert.equal(limite.length,1);
+   assert.match(limite[0],/fora do limite/iu);
+   to.limite='Máximo 30%';
+   assert.deepEqual(await gerar(),[]);
+ });
  test(plugin+' conserva o modelo, as decisões técnicas e o original com ícones externos e referências da conferência',t=>{
    const p=pastaTeste(t), saida=join(p,'entrega.rpmvni');
    const dados={itens:[{id:'OF-ART',titulo:'Responsabilidade técnica',situacao:'ATENDE'}],

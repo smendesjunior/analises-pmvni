@@ -18,8 +18,8 @@ public sealed record Manifesto(
 
     internal const string FormatoData = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
 
-    /// <summary>Campo opcional <c>avisos</c> (contrato C1, 29/11/2026): o que a montagem automática deixou para o analista conferir, só para
-    /// rastreio interno. O que aparece no relatório é o campo <c>conferir</c> de cada item (<see cref="ObsAConferir"/>). Vazio = sem avisos.</summary>
+    /// <summary>Avisos internos da montagem (contrato C1). Os avisos gerais aparecem na abertura do pacote.
+    /// As observações dos itens ficam em <c>conferir</c> (<see cref="ObsAConferir"/>). Vazio = sem avisos.</summary>
     public IReadOnlyList<AvisoDoManifesto> Avisos { get; init; } = [];
 
     public static Manifesto Ler(byte[] utf8)
@@ -57,12 +57,19 @@ public sealed record Manifesto(
             ["partes"] = partes,
         };
         if (Avisos.Count > 0)
-            j["avisos"] = new JsonArray(Avisos.Select(a => (JsonNode)new JsonObject
-            {
-                ["mensagem"] = a.Mensagem,
-                ["itens"] = new JsonArray(a.Itens.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()),
-            }).ToArray());
+            j["avisos"] = new JsonArray(Avisos.Select(EscreverAviso).ToArray());
         return JsonFiel.Escrever(j);
+    }
+
+    static JsonNode EscreverAviso(AvisoDoManifesto aviso)
+    {
+        var j = new JsonObject
+        {
+            ["mensagem"] = aviso.Mensagem,
+            ["itens"] = new JsonArray(aviso.Itens.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()),
+        };
+        if (aviso.ConferenciaIndice) j["tipo"] = AvisoDoManifesto.TipoIndice;
+        return j;
     }
 
     /// <summary>Lê <c>avisos</c> sem recusar o pacote: entrada que não é <c>{mensagem, itens}</c> legível é ignorada (o campo é só rastreio).</summary>
@@ -75,7 +82,11 @@ public sealed record Manifesto(
             if (a["mensagem"] is not JsonValue m || !m.TryGetValue<string>(out var mensagem) || string.IsNullOrWhiteSpace(mensagem)) continue;
             var itens = (a["itens"] as JsonArray)?.OfType<JsonValue>()
                 .Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToArray() ?? [];
-            saida.Add(new AvisoDoManifesto(mensagem, itens));
+            saida.Add(new AvisoDoManifesto(mensagem, itens)
+            {
+                ConferenciaIndice = a["tipo"] is JsonValue tipo && tipo.TryGetValue<string>(out var nomeTipo)
+                    && nomeTipo == AvisoDoManifesto.TipoIndice,
+            });
         }
         return saida;
     }
@@ -88,4 +99,8 @@ public sealed record Manifesto(
 }
 
 /// <summary>Um aviso do manifesto: a mensagem e os ids internos (<c>id</c> do item no dados.json) dos itens que receberam a Obs.</summary>
-public sealed record AvisoDoManifesto(string Mensagem, IReadOnlyList<string> Itens);
+public sealed record AvisoDoManifesto(string Mensagem, IReadOnlyList<string> Itens)
+{
+    internal const string TipoIndice = "conferencia_indice";
+    public bool ConferenciaIndice { get; init; }
+}

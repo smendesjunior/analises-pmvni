@@ -422,7 +422,7 @@ public sealed class AprendizadoDoAnalistaTestes
         ArmazemDeVereditos.DefinirUsarLicoes(pasta.Caminho, true);
         Assert.True(ArmazemDeVereditos.UsarLicoes(pasta.Caminho));
         File.WriteAllText(Path.Combine(pasta.Caminho, "aprendizado", "preferencias.json"), "{ estragado");
-        Assert.True(ArmazemDeVereditos.UsarLicoes(pasta.Caminho));
+        Assert.False(ArmazemDeVereditos.UsarLicoes(pasta.Caminho));
     }
 
     // ---------- lições (contrato com o kit) ----------

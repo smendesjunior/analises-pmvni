@@ -1,4 +1,5 @@
 using Pmvni.Agentes;
+using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
@@ -51,16 +52,42 @@ public static class FluxoReauditoria
         + " Acompanhe pela análise em andamento no título; ao terminar, o resultado entra neste relatório.";
 
     /// <summary>O aviso ao aplicar: o que mudou e o que ficou como o analista deixou.</summary>
-    public static string Aplicado(EtapaRefeita etapa, int alterados, IReadOnlyList<string> preservados, int semCorrespondencia)
+    public static string Aplicado(EtapaRefeita etapa, int alterados, IReadOnlyList<string> preservados, int semCorrespondencia) =>
+        Aplicado(etapa, new ResultadoDaIa.Mescla(null, alterados, preservados, semCorrespondencia));
+
+    /// <summary>Uma recusa curta cabe no aviso. As demais ficam na lista completa, com um motivo por linha ou vão.</summary>
+    static bool RecusaCurta(IReadOnlyList<string> lista) => lista is [var unica] && !unica.Contains('\n');
+
+    public static string? DetalhesDaMescla(ResultadoDaIa.Mescla mescla) => mescla.LinhasIncompativeis switch
     {
-        var texto = alterados switch { 0 => "A reauditoria não mudou nenhum item.", 1 => "A reauditoria mudou 1 item.", _ => $"A reauditoria mudou {alterados} itens." };
+        [] => null,
+        var curta when RecusaCurta(curta) => null,
+        var lista => string.Join(Environment.NewLine + Environment.NewLine, lista),
+    };
+
+    public static string Aplicado(EtapaRefeita etapa, ResultadoDaIa.Mescla mescla)
+    {
+        var linhas = mescla.LinhasAlteradas;
+        var itens = mescla.Alterados - linhas;
+        var partes = new List<string>();
+        if (itens > 0) partes.Add(itens == 1 ? "1 item" : $"{itens} itens");
+        if (linhas > 0) partes.Add(linhas == 1 ? "1 linha" : $"{linhas} linhas");
+        var texto = partes.Count > 0 ? "A reauditoria mudou " + string.Join(" e ", partes) + "." : "A reauditoria não alterou o relatório.";
+        var recusas = mescla.LinhasIncompativeis;
+        if (recusas.Count > 0)
+        {
+            texto += recusas.Count == 1 ? " Uma linha foi mantida por inteiro." : $" {recusas.Count} linhas foram mantidas por inteiro.";
+            texto += RecusaCurta(recusas) ? " " + recusas[0] : " Confira as diferenças nas tabelas.";
+        }
+        var preservados = mescla.Preservados;
+        var semCorrespondencia = mescla.SemCorrespondencia - recusas.Count;
         if (preservados.Count > 0)
             texto += " Ficaram como você editou: " + string.Join(", ", preservados.Take(6)) + (preservados.Count > 6 ? $" e mais {preservados.Count - 6}" : "") + ".";
         if (semCorrespondencia > 0)
             texto += semCorrespondencia == 1
                 ? " Um item ou linha ficou de fora por falta de correspondência única entre os relatórios."
                 : $" {semCorrespondencia} itens ou linhas ficaram de fora por falta de correspondência única entre os relatórios.";
-        return texto + (alterados > 0 ? " Desfazer volta tudo." : "");
+        return texto + (mescla.Alterados > 0 ? " Desfazer volta tudo." : "");
     }
 
     /// <summary>Os modelos que a janela oferece: no Claude, só os <c>claude-*</c>; no ChatGPT, os do Codex instalado com o Terra e o Sol mais

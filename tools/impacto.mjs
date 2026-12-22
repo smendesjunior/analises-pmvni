@@ -260,6 +260,11 @@ export function planejar({testes, node}, {base, arquivos, soVersao, kit = {}, co
     if (completa || !base || arquivos.some(f => /^web\/paginador\/(?:src\/legislacao\/|[^/]+$)|^src\/Pmvni\.Legislacao\/web\/(?:leitor|extrator)\.js/.test(f)))
         bundles.push('legislacao');
     const janelas = [];
+    const janelaAprendizado = /^src\/Pmvni\.(?:Revisao\/Aprendizado\/|Agentes\/(?:AprendizadoDaExecucao|MonitorAnaliseChatGpt|PrevisaoDoPlugin|IndicadoresPorVersao)\.cs|App\/(?:MainWindow\.(?:Conhecimento|HistoricoDasRevisoes|CapturaAprendizado|Aprendizado|NovoRelatorio|JanelaGrupo)\.cs|Paginas\/Pagina(?:Ajustes|Relatorios|NovoRelatorio)\.|Logica\/(?:FluxoNovoRelatorio|TextosDoAprendizado)\.cs))/u;
+    if (completa || !base || arquivos.some(f => janelaAprendizado.test(f))) {
+        janelas.push('aprendizado');
+        motivos['Aprendizado e monitor da análise'] = new Set(['propostas','privacidade','revisões','progresso','entrega']);
+    }
     if (completa || !base || arquivos.some(f => telaAnexos.test(f) || /^src\/Pmvni\.Revisao\/Pastas\/(?:Compactados|Arquivamento)\.cs$/i.test(f))) {
         janelas.push('anexos');
         motivos['Anexos do novo relatório'] = new Set(['rolagem','remoção','duplicatas','avisos','limpeza']);

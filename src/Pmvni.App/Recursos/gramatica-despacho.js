@@ -60,11 +60,29 @@
   // "entre as 14h e as 16h", "até as 14h", "para as 9h" ficam sem crase: a palavra anterior decide. Só horas do relógio (0 a 23):
   // "as 40h semanais" é duração.
   const HORA = '(?:(?:[01]?\\d|2[0-3])h(?:[0-5]\\d)?(?:min)?|(?:[01]\\d|2[0-3]):[0-5]\\d)';
+  const AGENDAMENTO = R(A + '(?:será|ocorrerá|começa|começará|inicia|iniciará|comparecer|compareça|das' + E + HORA + ')' + E + '$', 'iu');
+  const DIA = R('^' + E + 'de' + E + '(?:hoje|amanhã|ontem|(?:segunda|terça|quarta|quinta|sexta)(?:-feira)?|sábado|domingo)' + Z, 'iu');
   regra('crase-hora', 'Crase antes de hora', ['A vistoria será as 14h.', 'A vistoria será às 14h.'],
     R('(?<!' + A + '(?:' + lista('entre desde após até para e durante todas ambas sobre perante com contra ante são eram') + ')' + E + ')' +
       A + 'as(' + E + HORA + ')' + Z +
-      '(?!' + E + '(?:de|semanais|diárias|mensais|seguintes|restantes|anteriores|trabalhadas|previstas|aulas?)' + Z + ')'),
-    (m) => caixa(m[0].slice(0, 2), 'às') + m[1], 'Crase: use «às» antes de hora.');
+      '(?!' + E + '(?:semanais|diárias|mensais|seguintes|restantes|anteriores|trabalhadas|previstas|aulas?)' + Z + ')'),
+    (m, texto) => {
+      // Distinguir «as 8h de trabalho» de «comparecer às 8h de amanhã».
+      const depois = texto.slice(m.index + m[0].length, m.index + m[0].length + 40);
+      if (/^\s+de\b/iu.test(depois) && !(DIA.test(depois) && AGENDAMENTO.test(texto.slice(Math.max(0, m.index - 40), m.index)))) return null;
+      return caixa(m[0].slice(0, 2), 'às') + m[1];
+    }, 'Crase: use «às» antes de hora.');
+  regra('crase-apos-preposicao', 'Crase depois de preposição', ['De acordo com à lei.', 'De acordo com a lei.'],
+    // «Entre» e «para» também podem ser verbos. Evitar direções e locuções adverbiais.
+    R('(?<=' + A + '(?:com|para|perante|desde|sem|após|sob|sobre)' + E + ')às?' + Z +
+      '(?=' + E + '(?:' + lista('legislação leis? normas? exigências? solicitaç(?:ão|ões) secretarias? prefeituras? fiscalização documentação análise aprovação regularização vistoria obras?') + ')' + Z + ')'),
+    (m) => caixa(m[0], m[0].length === 2 ? 'as' : 'a'), 'Depois dessa preposição, use apenas o artigo, sem crase.');
+  // Só com pedido determinado. Em «resposta a solicitações» e «resposta a uma solicitação» não há artigo definido.
+  regra('crase-solicitacao', 'Crase em resposta a pedido identificado',
+    ['Em atenção a solicitação do interessado.', 'Em atenção à solicitação do interessado.'],
+    R('(?<=' + A + 'em' + E + '(?:atenção|resposta)' + E + ')a(?=' + E + '(?:solicitação|notificação)' + E +
+      '(?:d[oa]s?' + E + '\\p{L}|n[º°][ \\t\\u00a0]*\\d))'),
+    (m) => caixa(m[0], 'à'), 'O pedido está identificado. A preposição «a» e o artigo «a» formam «à».');
   regra('crase-medida-em-que', '«À medida em que»', ['À medida em que a obra avança.', 'À medida que a obra avança.'],
     R(A + 'à' + E + 'medida' + E + 'em' + E + 'que' + Z),
     (m) => [caixa(m[0], 'à medida que'), caixa(m[0], 'na medida em que')],
@@ -78,8 +96,12 @@
   /* ============================ «A nível de» ============================ */
   regra('a-nivel-de', '«A nível de»', ['A nível de município, não há restrição.', 'Em nível de município, não há restrição.'],
     R(A + '[aà]' + E + 'nível' + E + '(d[eoa]s?)' + Z),
-    (m) => [caixa(m[0], 'em nível ' + m[1].toLowerCase()), caixa(m[0], 'no âmbito ' + m[1].toLowerCase())],
-    '«A nível de» não é aceito no texto formal. Prefira «em nível de» ou «no âmbito de».');
+    (m, texto) => {
+      const base = 'nível ' + m[1].toLowerCase();
+      if (/^\s+(?:calçada|passeio|rua|via|solo|terreno|piso|mar|sarjeta|meio-fio|acesso|soleira|pavimento)(?!\p{L})/iu.test(texto.slice(m.index + m[0].length)))
+        return caixa(m[0], 'ao ' + base);
+      return [caixa(m[0], 'em ' + base), caixa(m[0], 'no âmbito ' + m[1].toLowerCase())];
+    }, (m, s) => s.length === 1 ? 'Para indicar a mesma altura, use «ao nível».' : 'Para delimitar o assunto, prefira «em nível de» ou «no âmbito de».');
 
   /* ============================ Haver e fazer impessoais ============================ */
   const SINGULAR_DE = {
@@ -100,7 +122,7 @@
     (m, s) => '«Haver» no sentido de existir fica no singular: «' + s[0].toLowerCase() + '».');
   regra('haver-auxiliar', '«Devem haver», «podem haver»', ['Devem haver duas vagas de garagem.', 'Deve haver duas vagas de garagem.'],
     R(A + '(podem|devem|podiam|deviam|poderão|deverão|poderiam|deveriam|vão|iam)(' + E + 'haver)' + Z +
-      '(?!' + E + '(?:sido|feito|dito|visto|posto|aberto|escrito|pago|\\p{L}+[ai]d[oa]s?)' + Z + ')'),
+      '(?!' + E + '(?:(?:já|também|ainda)' + E + ')?(?:sido|pago|entregue|aceito|impresso|\\p{L}*(?:feito|dito|visto|posto|aberto|escrito)|\\p{L}+[aií]do)' + Z + ')'),
     (m) => caixa(m[0], SINGULAR_DE[m[1].toLowerCase()]) + m[2],
     (m, s) => '«Haver» no sentido de existir é impessoal: «' + s[0].toLowerCase() + '».');
   // Só com "que" ou "desde" depois: "os servidores fazem 30 dias de curso" é outro verbo fazer.
@@ -125,7 +147,7 @@
     (m) => caixa(m[0][0], 'há') + m[1], 'Tempo passado pede «há»: «há muito tempo».');
   regra('a-tempo-passado', '«A» no lugar de «há»', ['O processo foi protocolado a 3 meses.', 'O processo foi protocolado há 3 meses.'],
     R('(?<=' + A + '(?:' + lista(`protocolad[oa]s? aprovad[oa]s? emitid[oa]s? expedid[oa]s? concluíd[oa]s? construíd[oa]s? vencid[oa]s?
-      realizad[oa]s? apresentad[oa]s? iniciad[oa]s? paralisad[oa]s? parad[oa]s? ocorreu ocorreram`) + ')' + E + ')a(' + E + QUANTOS + E +
+      realizad[oa]s? apresentad[oa]s? iniciad[oa]s? paralisad[oa]s? parad[oa]s? pendentes? irregular(?:es)? expirou expiraram venceu venceram ocorreu ocorreram`) + ')' + E + ')a(' + E + QUANTOS + E +
       TEMPO + ')' + Z + '(?!' + E + '(?:d[eoa]s?|atrás)' + Z + ')'),
     (m) => 'há' + m[1], 'Tempo passado pede «há»: «há dois anos».');
   regra('daqui-ha', '«Daqui há»', ['O prazo vence daqui há 30 dias.', 'O prazo vence daqui a 30 dias.'],
@@ -190,11 +212,14 @@
   simples('menas', '«Menas»', ['Apresentar menas pranchas.', 'Apresentar menos pranchas.'], 'menas', 'menos', '«Menos» não varia: não existe «menas».');
   simples('meio-dia-e-meio', '«Meio-dia e meio»', ['Atendimento até meio-dia e meio.', 'Atendimento até meio-dia e meia.'],
     'meio-dia' + E + 'e' + E + 'meio', 'meio-dia e meia', 'É meio-dia e meia (hora): «meia» concorda com «hora».');
-  simples('haja-visto', '«Haja visto»', ['Haja visto o parecer anterior.', 'Haja vista o parecer anterior.'],
-    'haja' + E + 'visto', 'haja vista', 'A locução não varia: «haja vista».');
-  // "A lei dispõe sobre pena de multa" está certo: só entra a ameaça de sanção típica do despacho.
+  // No meio da oração, «que o fiscal haja visto» pode ser o verbo ver.
+  const INICIO_ORACAO = '(?<=(?:^|[,;:.!?\\n])[ \\t\\u00a0]*)';
+  regra('haja-visto', '«Haja visto»', ['Haja visto o parecer anterior.', 'Haja vista o parecer anterior.'],
+    R(INICIO_ORACAO + 'haja' + E + 'visto' + Z),
+    (m) => m[0].slice(0, -1) + (m[0].endsWith('O') ? 'A' : 'a'), 'A locução não varia: «haja vista».');
+  // Após um prazo ou no início da oração. «Parecer sobre pena de multa» trata de um assunto.
   regra('sobre-pena', '«Sobre pena de»', ['Corrigir em 30 dias, sobre pena de arquivamento.', 'Corrigir em 30 dias, sob pena de arquivamento.'],
-    R('(?<!' + A + '(?:' + lista('dispõe dispõem dispor trata tratam tratar versa versam decidir deliberar legislar') + ')' + E + ')' + A +
+    R('(?:' + INICIO_ORACAO + '|(?<=' + A + TEMPO + '(?:' + E + '(?:úteis|corridos))?' + E + '))' +
       'sobre(?=' + E + 'pena' + E + 'de' + E + '(?:' + lista(`arquivamento indeferimento multa embargo cancelamento nulidade caducidade perda
         suspensão demolição interdição autuação notificação sanção sanções responsabilização aplicação não ser ter`) + ')' + Z + ')'),
     (m) => caixa(m[0], 'sob'), 'A expressão é «sob pena de».');
@@ -212,16 +237,20 @@
     '«Descriminar» é deixar de considerar crime. Para detalhar ou listar use «discriminar».');
   regra('comprimento-cumprimento', '«Comprimento» no lugar de «cumprimento»', ['Comprovar o comprimento das exigências.', 'Comprovar o cumprimento das exigências.'],
     R(A + 'comprimento(?=' + E + '(?:d[eoa]s?|às?|aos?)' + E + '(?:' + lista(`exigências? prazos? normas? legislação leis? condicionantes?
-      determinaç(?:ão|ões) obrigaç(?:ão|ões) requisitos? disposto notificaç(?:ão|ões) despacho decreto código regulamento pendências?
-      solicitaç(?:ão|ões) ordem ordens contrato termo acordo`) + ')' + Z + ')'),
+      determinaç(?:ão|ões) obrigaç(?:ão|ões) requisitos? disposto notificaç(?:ão|ões) despacho decreto regulamento pendências?
+      solicitaç(?:ão|ões) ordem ordens contrato termo acordo`) + '|código' + E + '(?:civil|sanitário|tributário|ambiental|de' + E + '(?:obras|posturas|defesa)))' + Z + ')'),
     (m) => caixa(m[0], 'cumprimento'), '«Comprimento» é medida. Para atender a uma obrigação use «cumprimento».');
   regra('cumprimento-comprimento', '«Cumprimento» no lugar de «comprimento»', ['Cotar o cumprimento da rampa.', 'Cotar o comprimento da rampa.'],
     R(A + 'cumprimento(?=' + E + 'd[eoa]s?' + E + '(?:' + lista(`lote terreno parede fachada rampa viga corredor muro testada vaga laje escada
       calçada tubulação tubo barra peça sala pilar degrau patamar passeio meio-fio`) + ')' + Z + ')'),
     (m) => caixa(m[0], 'comprimento'), '«Cumprimento» é o ato de cumprir. A medida é «comprimento».');
   regra('obedecer-a', 'Regência de «obedecer»', ['O projeto deve obedecer o recuo mínimo.', 'O projeto deve obedecer ao recuo mínimo.'],
-    R(A + '((?:des)?obede(?:cer|cerá|cerão|ce|cem|ceu|ceram|cendo|ça|çam|cia|ciam))(' + E + ')(os?)(?=' + E + '\\p{L})'),
-    (m) => m[1] + m[2] + 'a' + m[3].toLowerCase(), (m) => 'Regência: quem obedece, obedece «a» algo. Use «a' + m[3].toLowerCase() + '».');
+    R(A + '((?:des)?obede(?:cer|cerá|cerão|ce|cem|ceu|ceram|cendo|ça|çam|cia|ciam))(' + E + ')(os?|as|a(?=' + E + 'legislação' + E + 'vigente' + Z + '))(?=' + E + '\\p{L})'),
+    (m) => {
+      const artigo = m[3].toLowerCase();
+      const forma = artigo.startsWith('a') ? 'à' + artigo.slice(1) : 'a' + artigo;
+      return m[1] + m[2] + (m[0] === m[0].toUpperCase() ? forma.toUpperCase() : forma);
+    }, (m, s) => 'Regência: quem obedece, obedece «a» algo. Use «' + s[0].toLowerCase() + '».');
 
   /* ============================ Concordância de artigo e substantivo ============================ */
   // singular[/plural]:gênero (m, f ou x = serve aos dois). Só substantivos comuns do despacho; a regra não tenta adivinhar outros.
@@ -266,7 +295,8 @@
       if (!forma || (forma === 'a' && familia[0] === 'o')) return;
       DETERMINANTES.set(forma, { g: i % 2 ? 'f' : 'm', n: i > 1 ? 'p' : 's', familia });
     });
-  const NUMERAIS_SEM_GENERO = ['três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez'];
+  const NUMERAIS_SEM_GENERO = ['três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+  const ANTES_DE_QUANTIDADE = /^(?:analisad[oa]s|apresentad[oa]s|solicitad[oa]s|exigid[oa]s|apresentar|anexar|juntar|conferir|indicar|demarcar|cotar|possui|contém|existem|há)$/iu;
   for (const numeral of NUMERAIS_SEM_GENERO) DETERMINANTES.set(numeral, { g: 'x', n: 'p', familia: null });
   DETERMINANTES.set('cada', { g: 'x', n: 's', familia: null });
   const formaDe = (d, g, n) => (d.familia ? d.familia[(n === 'p' ? 2 : 0) + (g === 'f' ? 1 : 0)] : null);
@@ -296,7 +326,12 @@
         // Substantivo com inicial maiúscula é nome próprio ("da Construções Modelo Ltda.", "a aba do Imóveis"). Tudo em maiúsculas é título.
         if (m[3] !== m[3].toLowerCase() && !(m[3] === m[3].toUpperCase() && m[1] === m[1].toUpperCase())) continue;
         const anterior = /([\p{L}\p{N}º°]+)[ \t\u00a0]+$/u.exec(texto.slice(Math.max(0, m.index - 40), m.index))?.[1] || '';
-        if (/^(?:os?|as|nos)$/.test(det)) {
+        // Um algarismo pode ser número de lote, de prancha ou a parte decimal de uma medida.
+        if (/^\d/u.test(det) && !ANTES_DE_QUANTIDADE.test(anterior)) continue;
+        // O verbo plural confirma o artigo em «verificar se os projeto foram entregues».
+        const sujeitoPlural = /^(?:os|as)$/.test(det) && numero &&
+          /^[ \t\u00a0]+(?:são|eram|foram|serão|sejam|estão|estavam|estejam|devem|deverão|podem)(?!\p{L})/iu.test(texto.slice(m.index + m[0].length));
+        if (!sujeitoPlural && /^(?:os?|as|nos)$/.test(det)) {
           if (ANTES_DE_PRONOME.has(anterior.toLowerCase())) continue;
           if (TAMBEM_VERBO.has(m[3].toLowerCase()) && anterior && !ANTES_DE_ARTIGO.test(anterior)) continue;
         }
@@ -330,18 +365,87 @@
       return achados;
     });
 
+  // Sujeito simples no início do período. Só considerar o núcleo conhecido e, opcionalmente, um complemento nominal.
+  // «As áreas do lote estão» concorda com «áreas». Não adivinhar a estrutura de coordenações ou inversões.
+  const VERBOS = [['está', 'estão'], ['foi', 'foram'], ['será', 'serão'], ['deve', 'devem'], ['pode', 'podem'], ['precisa', 'precisam']];
+  const SUJEITO = R('(?:^|(?<=[.!?\\n])[ \\t\\u00a0]+)([oa]s?)' + E + '(\\p{L}+)(?:' + E + 'd([oa]s?)' + E + '(\\p{L}+))?' +
+    E + '(' + VERBOS.flat().join('|') + ')' + Z, 'gimu');
+  function concordam(artigo, substantivo) {
+    const nome = NOMES.get(substantivo.toLowerCase()), det = artigo.toLowerCase();
+    return nome && (nome.g === 'x' || nome.g === (det[0] === 'a' ? 'f' : 'm')) && nome.n === (det.length === 1 ? 's' : 'p');
+  }
+  regraLivre('concordancia-verbal', 'Concordância do verbo com o sujeito', ['As plantas está no processo.', 'As plantas estão no processo.'],
+    (texto) => {
+      const achados = [];
+      for (const m of texto.matchAll(SUJEITO)) {
+        const [, artigo, nucleo, complemento, nome, verbo] = m;
+        if (!concordam(artigo, nucleo) || (nome && !concordam(complemento, nome))) continue;
+        const par = VERBOS.find((formas) => formas.includes(verbo.toLowerCase()));
+        if (!par) continue;
+        const correto = par[artigo.length - 1];
+        if (verbo.toLowerCase() === correto) continue;
+        const ate = m.index + m[0].length;
+        achados.push({
+          de: ate - verbo.length, ate, sugestoes: [caixa(verbo, correto)],
+          mensagem: 'O verbo deve concordar com «' + nucleo.toLowerCase() + '». Use «' + correto + '».',
+        });
+      }
+      return achados;
+    }, { frase: true });
+
+  // Formas frequentes em exigências. Só intervir com os dois lados identificados.
+  regra('necessario-feminino', 'Concordância de «necessário»', ['É necessário a vistoria.', 'É necessária a vistoria.'],
+    R('(?<=' + A + '(?:é|será)' + E + ')necessário(?=' + E + 'a' + E + '(?:' +
+      lista('apresentação indicação assinatura comprovação entrega juntada correção regularização aprovação vistoria emissão autorização retificação') + ')' + Z + ')'),
+    (m) => caixa(m[0], 'necessária'), 'Com o artigo «a», o adjetivo concorda com o substantivo feminino. Use «necessária».');
+  regra('infinitivo-modal', 'Infinitivo após «dever» ou «poder»', ['Deve apresenta a planta.', 'Deve apresentar a planta.'],
+    R('(?<=' + A + '(?:deve|devem|deverá|deverão|pode|podem)' + E + ')(?:' +
+      lista('apresenta informa indica comprova anexa solicita corrige entrega regulariza demonstra identifica retifica') + ')(?=' + E + '(?:os?|as?|um|uma)' + Z + ')'),
+    (m) => caixa(m[0], m[0].toLowerCase() === 'corrige' ? 'corrigir' : m[0].toLowerCase() + 'r'),
+    (m, s) => 'A segunda forma verbal fica no infinitivo. Use «' + s[0].toLowerCase() + '».');
+  regra('estar-sem-acento', 'Verbo «está» sem acento', ['A planta esta incompleta.', 'A planta está incompleta.'],
+    R('(?<=(?:^|[.!?\\n])[ \\t\\u00a0]*[oa]' + E + '(?:' +
+      lista('anotação planta projeto documento requerimento levantamento matrícula certidão declaração informação medida cota quadro obra desenho') + ')' + E +
+      ')esta(?=' + E + '(?:(?:in)?(?:corret[oa]|complet[oa]|adequad[oa])|(?:ir)?regular)' + Z + ')'),
+    (m) => caixa(m[0], 'está'), 'O verbo «estar» leva acento nesta forma. Use «está».');
+  const PARTICIPIO = R(INICIO_ORACAO + '([oa]s?)' + E + '(\\p{L}+)' + E + '(devem?|podem?)' + E + 'ser' + E +
+    '((?:demarcad|indicad|corrigid|apresentad|cotad|informad|anexad|identificad|comprovad|regularizad)[oa]s?)' + Z);
+  regraLivre('concordancia-participio', 'Concordância do particípio', ['As vagas devem ser demarcado.', 'As vagas devem ser demarcadas.'],
+    (texto) => {
+      const achados = [];
+      for (const m of texto.matchAll(PARTICIPIO)) {
+        const [, artigo, nucleo, verbo, forma] = m;
+        if (!concordam(artigo, nucleo) || /m$/iu.test(verbo) !== (artigo.length === 2)) continue;
+        const esperado = forma.toLowerCase().replace(/[oa]s?$/u, artigo.toLowerCase());
+        if (esperado === forma.toLowerCase()) continue;
+        const ate = m.index + m[0].length;
+        achados.push({
+          de: ate - forma.length, ate, sugestoes: [caixa(forma, esperado)],
+          mensagem: 'O particípio deve concordar com «' + nucleo.toLowerCase() + '». Use «' + esperado + '».',
+        });
+      }
+      return achados;
+    });
+
   /* ============================ Pleonasmos ============================ */
   const PLEONASMOS = [
     ['elo' + E + 'de' + E + 'ligação', 'elo'], ['conclus(?:ão|ões)' + E + 'fina(?:l|is)', primeira],
-    ['acabamentos?' + E + 'fina(?:l|is)', primeira], ['anex(?:o|a|os|as|ar|ad[oa]s?|ou|aram)' + E + 'junt[oa]s?', primeira],
+    // Em obra, o acabamento final é uma fase distinta do provisório.
+    ['acabamentos?' + E + 'fina(?:l|is)(?=' + E + 'd[oa]' + E + '(?:texto|redação|relatório)' + Z + ')', primeira],
+    // Uma construção também é um anexo: «o anexo junto à divisa». Com «junto com», a expressão liga dois termos.
+    ['(?:(?<=' + A + '(?:segue|seguem)' + E + ')anex[oa]s?|anex(?:ar|ad[oa]s?|ou|aram))' + E + 'junt[oa]s?' +
+      '(?!' + E + '(?:com|a|ao|aos|às?)' + Z + ')(?=$|[.,;:!?]|' + E + '\\p{L})', primeira],
+    ['anex(?:[oa]s?|ar|ad[oa]s?|ou|aram)' + E + 'junt[oa]s?(?=' + E + '(?:aos?' + E + '(?:processo|autos|pedido|requerimento)|à' + E + '(?:petição|documentação))' + Z + ')', primeira],
     // "Desce para baixo da laje" indica o lugar de chegada e não é pleonasmo: por isso o NAO_E_LUGAR.
     ['sub(?:ir|iu|indo|iram|a|am|irá)' + E + 'para' + E + 'cima' + Z + NAO_E_LUGAR, primeira],
     ['desc(?:er|eu|endo|eram|e|em|erá)' + E + 'para' + E + 'baixo' + Z + NAO_E_LUGAR, primeira],
     ['entr(?:ar|ou|ando|aram|a|am|ará)' + E + 'para' + E + 'dentro' + Z + NAO_E_LUGAR, primeira],
     ['sa(?:ir|iu|indo|íram|i|em|irá)' + E + 'para' + E + 'fora' + Z + NAO_E_LUGAR, primeira],
     ['repet(?:ir|iu|indo|iram|e|em|irá)' + E + '(?:de' + E + 'novo|novamente)', primeira], ['reincid(?:ir|iu|indo|iram|e|em|irá)' + E + 'novamente', primeira],
-    ['retorn(?:ar|ou|ando|aram|a|am|ará)' + E + 'de' + E + 'volta', primeira], ['adi(?:ar|ou|ando|aram|a|am|ará|ad[oa]s?)' + E + 'para' + E + 'depois', primeira],
-    ['antecip(?:ar|ou|ando|aram|a|am|ará|ad[oa]s?)' + E + 'para' + E + 'antes', primeira],
+    ['retorn(?:ar|ou|ando|aram|a|am|ará)' + E + 'de' + E + 'volta', primeira],
+    // «Depois da vistoria» e «antes que a obra comece» fixam o momento da ação.
+    ['adi(?:ar|ou|ando|aram|a|am|ará|ad[oa]s?)' + E + 'para' + E + 'depois(?!' + E + '(?:d[eoa]s?|que)' + Z + ')', primeira],
+    ['antecip(?:ar|ou|ando|aram|a|am|ará|ad[oa]s?)' + E + 'para' + E + 'antes(?!' + E + '(?:d[eoa]s?|que)' + Z + ')', primeira],
     ['(?:prev(?:er|iu|endo|ê|eem|isto|ista)|planej(?:ar|ou|ando|aram|a|am|ad[oa]s?))' + E + 'antecipadamente', primeira],
     ['erário' + E + 'público', 'erário'], ['consenso' + E + 'geral', 'consenso'], ['certeza' + E + 'absoluta', 'certeza'],
     ['fatos?' + E + '(?:rea(?:l|is)|verídicos?)', primeira], ['ambos' + E + 'os' + E + 'dois', 'ambos'], ['ambas' + E + 'as' + E + 'duas', 'ambas'],
@@ -357,7 +461,17 @@
     }, (m, s) => 'Pleonasmo: a ideia já está dita. Basta «' + s[0].toLowerCase() + '».');
 
   /* ============================ Palavra repetida, espaços e pontuação ============================ */
-  // As regras "basica" já aparecem em Revisar texto (F7), que as lista por conta própria.
+  // O menu inclui uma letra de cada lado do espaço. Não separar o par UTF-16 de um caractere vizinho.
+  function comLaterais(texto, inicio, fim, troca, mensagem) {
+    let de = Math.max(0, inicio - 1);
+    if (de && /[\uDC00-\uDFFF]/u.test(texto[de]) && /[\uD800-\uDBFF]/u.test(texto[de - 1])) de--;
+    const ate = Math.min(texto.length, fim + (texto.codePointAt(fim) > 0xffff ? 2 : 1));
+    return { de, ate, inicio, fim, sugestoes: [texto.slice(de, inicio) + troca + texto.slice(fim, ate)], mensagem };
+  }
+  // O F7 usa os mesmos achados. Resolver a pontuação repetida antes do espaço logo após o sinal.
+  regra('pontuacao-repetida', 'Pontuação repetida', ['Apresentar a matrícula,, a ART e o RRT.', 'Apresentar a matrícula, a ART e o RRT.'],
+    /([,;])\1+|(?<!\.)\.\.(?!\.)/g,
+    (m, texto) => m[0][0] + (/^\p{L}/u.test(texto.slice(m.index + m[0].length)) ? ' ' : ''), 'Pontuação repetida.', { basica: true });
   regra('palavra-repetida', 'Palavra repetida', ['Apresentar a planta de de situação.', 'Apresentar a planta de situação.'],
     R(A + '(\\p{L}+)[ \\t\\u00a0]+\\1' + Z),
     (m, texto) => {
@@ -370,30 +484,19 @@
       return a;
     }, (m, s) => 'Palavra repetida: «' + s[0].toLowerCase() + '» aparece duas vezes seguidas.', { basica: true });
   regraLivre('espaco-duplo', 'Espaço duplo', ['A área  total do lote.', 'A área total do lote.'], (texto) =>
-    [...texto.matchAll(/(?<=[^\s])[ \u00a0]{2,}(?=[^\s,.;:!?])/g)].map((m) => ({
-      de: m.index - 1, ate: m.index + m[0].length + 1,
-      sugestoes: [texto[m.index - 1] + ' ' + texto[m.index + m[0].length]], mensagem: 'Espaço duplo: basta um espaço entre as palavras.',
-    })), { basica: true });
+    [...texto.matchAll(/(?<=[^\s])[ \u00a0]{2,}(?=[^\s,.;:!?])/g)].map((m) =>
+      comLaterais(texto, m.index, m.index + m[0].length, ' ', 'Espaço duplo: basta um espaço entre as palavras.')), { basica: true });
   regraLivre('espaco-antes-pontuacao', 'Espaço antes da pontuação', ['Apresentar a ART , o RRT e a matrícula.', 'Apresentar a ART, o RRT e a matrícula.'], (texto) =>
-    [...texto.matchAll(/(?<=[^\s])[ \u00a0]+(?=[,.;:!?](?:[\s"”»)\]]|$))/gm)].map((m) => ({
-      de: m.index - 1, ate: m.index + m[0].length + 1,
-      sugestoes: [texto[m.index - 1] + texto[m.index + m[0].length]], mensagem: 'Espaço sobrando antes da pontuação.',
-    })), { basica: true });
+    [...texto.matchAll(/(?<=[^\s])[ \u00a0]+(?=[,.;:!?](?:[\s"”»)\]]|$))/gm)].map((m) =>
+      comLaterais(texto, m.index, m.index + m[0].length, '', 'Espaço sobrando antes da pontuação.')), { basica: true });
   regraLivre('falta-espaco', 'Falta de espaço depois da pontuação', ['Apresentar a ART,o RRT e a matrícula.', 'Apresentar a ART, o RRT e a matrícula.'], (texto) => {
     const achados = [];
     // Vírgula e afins seguidos de letra; ponto final entre palavra em minúsculas e palavra com inicial maiúscula ("cotas.Falta").
     for (const m of texto.matchAll(/[,;:!?](?=\p{L})|(?<=\p{Ll}{2})\.(?=\p{Lu}\p{Ll})/gu)) {
-      const de = Math.max(0, m.index - 1),
-        ate = m.index + 2;
-      achados.push({
-        de, ate, sugestoes: [texto.slice(de, m.index + 1) + ' ' + texto[m.index + 1]],
-        mensagem: 'Falta um espaço depois da pontuação.',
-      });
+      achados.push(comLaterais(texto, m.index, m.index + 1, m[0] + ' ', 'Falta um espaço depois da pontuação.'));
     }
     return achados;
   }, { basica: true });
-  regra('pontuacao-repetida', 'Pontuação repetida', ['Apresentar a matrícula,, a ART e o RRT.', 'Apresentar a matrícula, a ART e o RRT.'],
-    /([,;])\1+|(?<!\.)\.\.(?!\.)/g, (m) => m[0][0], 'Pontuação repetida.', { basica: true });
 
   /* ============================ Minúscula depois de ponto final ============================ */
   const ABREVIATURAS = new Set(lista(`art arts n nº n° inc al fl fls p pp pág págs av r rod est trav pç jd res cond ed bl ap apto sl lj cj
@@ -440,14 +543,17 @@
     }, { frase: true });
 
   /* ============================ Parênteses e aspas sem par ============================ */
-  function comVizinha(texto, i, depois) {
+  function comVizinha(texto, i, depois, mensagem) {
     // O sinal sozinho é um alvo pequeno demais: marca também a palavra de dentro.
+    let de = i, ate = i + 1;
     if (depois) {
       const m = /^.[ \t\u00a0]*[\p{L}\p{N}]+/u.exec(texto.slice(i));
-      return [i, i + (m ? m[0].length : 1)];
+      if (m) ate = i + m[0].length;
+    } else {
+      const m = /[\p{L}\p{N}]+[ \t\u00a0]*$/u.exec(texto.slice(0, i));
+      if (m) de = m.index;
     }
-    const m = /[\p{L}\p{N}]+[ \t\u00a0]*$/u.exec(texto.slice(0, i));
-    return [m ? m.index : i, i + 1];
+    return { de, ate, inicio: i, fim: i + 1, sugestoes: [], mensagem };
   }
   // Quem abriu o parêntese ou as aspas e ainda está digitando depois deles não precisa de aviso.
   const aindaDigitando = (opcoes, i) => typeof opcoes.cursor === 'number' && opcoes.cursor > i;
@@ -459,14 +565,12 @@
       else if (abertos.length) abertos.pop();
       // "a) apresentar", "1) corrigir", "II) juntar": marcador de alínea, não parêntese esquecido.
       else if (!/(?:^|[\s;:,.(])(?:\p{L}|\d{1,2}|[ivxIVX]{1,4})$/u.test(texto.slice(Math.max(0, m.index - 6), m.index))) {
-        const [de, ate] = comVizinha(texto, m.index, false);
-        achados.push({ de, ate, sugestoes: [], mensagem: 'Parêntese fechado sem ter sido aberto.' });
+        achados.push(comVizinha(texto, m.index, false, 'Parêntese fechado sem ter sido aberto.'));
       }
     }
     for (const i of abertos) {
       if (aindaDigitando(opcoes, i)) continue;
-      const [de, ate] = comVizinha(texto, i, true);
-      achados.push({ de, ate, sugestoes: [], mensagem: 'Parêntese aberto e não fechado.' });
+      achados.push(comVizinha(texto, i, true, 'Parêntese aberto e não fechado.'));
     }
     return achados;
   }, { basica: true });
@@ -478,8 +582,7 @@
     if (retas.length % 2 && semMedida.length % 2) {
       const i = semMedida.at(-1);
       if (!aindaDigitando(opcoes, i)) {
-        const [de, ate] = /^"[\p{L}\p{N}]/u.test(texto.slice(i, i + 2)) ? comVizinha(texto, i, true) : comVizinha(texto, i, false);
-        achados.push({ de, ate, sugestoes: [], mensagem: 'Aspas sem par: faltou abrir ou fechar.' });
+        achados.push(comVizinha(texto, i, /^"[\p{L}\p{N}]/u.test(texto.slice(i, i + 3)), 'Aspas sem par: faltou abrir ou fechar.'));
       }
     }
     for (const [abre, fecha] of ['“”', '«»']) {
@@ -487,36 +590,74 @@
       for (const m of texto.matchAll(new RegExp('[' + abre + fecha + ']', 'g'))) {
         if (m[0] === abre) abertos.push(m.index);
         else if (abertos.length) abertos.pop();
-        else {
-          const [de, ate] = comVizinha(texto, m.index, false);
-          achados.push({ de, ate, sugestoes: [], mensagem: 'Aspas fechadas sem terem sido abertas.' });
+        else if (!(fecha === '”' && /\d/u.test(texto[m.index - 1]))) {
+          achados.push(comVizinha(texto, m.index, false, 'Aspas fechadas sem terem sido abertas.'));
         }
       }
       for (const i of abertos) {
         if (aindaDigitando(opcoes, i)) continue;
-        const [de, ate] = comVizinha(texto, i, true);
-        achados.push({ de, ate, sugestoes: [], mensagem: 'Aspas abertas e não fechadas.' });
+        achados.push(comVizinha(texto, i, true, 'Aspas abertas e não fechadas.'));
       }
     }
     return achados;
   });
 
   /* ============================ Verificação ============================ */
+  // Proteger o identificador, não a frase inteira. Em «planta.Final.pdf.Corrigir», o último ponto é da frase.
+  const ENDERECO = /^(?:(?:https?|ftp|file):\/\/|www\.|mailto:|[a-z]:[\\/]|\\\\|\.{1,2}[\\/]|\/|[\p{L}\d_.-]+[\\/])|^[^@]+@[^@]+\.[^@]+$/iu;
+  const ARQUIVO = /\.(?:pdf|dwg|dxf|ifc|dgn|rvt|docx?|odt|xlsx?|ods|csv|txt|zip|rar|png|jpe?g|tiff?|kml|kmz|shp|geojson|rpmvni)(?=$|[.,;:!?)\]])/iu;
+  function trechosTecnicos(texto) {
+    const protegido = new Uint8Array(texto.length);
+    for (const m of texto.matchAll(/[^\s<>"“”«»]+/gu)) {
+      const token = m[0].replace(/^[([{]+/u, '');
+      const endereco = ENDERECO.test(token), arquivo = endereco ? null : ARQUIVO.exec(token);
+      if (!arquivo && !endereco) continue;
+      const inicio = m.index + m[0].length - token.length;
+      let tamanho = arquivo ? arquivo.index + arquivo[0].length : token.length;
+      while (tamanho && /[.,;:!?)\]}]/u.test(token[tamanho - 1])) tamanho--;
+      protegido.fill(1, inicio, inicio + tamanho);
+    }
+    return protegido;
+  }
+
   /** Devolve os achados do texto, em ordem: [{ regra, de, ate, mensagem, sugestoes }].
       opcoes.desligadas: Set com ids de regras desligadas.
       opcoes.frases === false: campo curto (nome, número, data), sem as regras de começo de frase.
       opcoes.cursor: posição do cursor no texto, para não avisar sobre o que ainda está sendo digitado. */
   function verificar(texto, opcoes = {}) {
+    if (typeof texto !== 'string' || !texto.trim()) return [];
+    if (!/\p{M}/u.test(texto)) return verificarTexto(texto, opcoes);
+    // Colagens podem separar letra e acento. A seleção e o cursor do Editor usam índices UTF-16 do original.
+    const origem = [];
+    let composto = '';
+    for (const m of texto.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+      const parte = m[0].normalize('NFC');
+      for (let i = 0; i < parte.length; i++) origem.push(m.index + i);
+      composto += parte;
+    }
+    origem.push(texto.length);
+    const cursor = typeof opcoes.cursor === 'number' ? origem.findIndex((i) => i >= opcoes.cursor) : undefined;
+    return verificarTexto(composto, { ...opcoes, cursor }).map((a) => ({ ...a, de: origem[a.de], ate: origem[a.ate] }));
+  }
+  function verificarTexto(texto, opcoes) {
     const achados = [];
-    if (typeof texto !== 'string' || !texto.trim()) return achados;
+    let protegido, ocupado, ordem = 0;
     // As regras vêm da mais específica para a mais geral: quando duas marcam o mesmo trecho, fica a primeira.
-    const livre = (a) => !achados.some((b) => b.regra !== a.regra && a.de < b.ate && b.de < a.ate);
+    // Os vizinhos só ampliam o alvo do clique. Para conflito e proteção de identificadores, vale o miolo [inicio, fim).
+    const livre = (inicio, fim) => {
+      protegido ??= trechosTecnicos(texto);
+      // Consultar só os caracteres do achado, sem percorrer novamente a lista inteira a cada ocorrência.
+      ocupado ??= new Uint16Array(texto.length);
+      for (let i = inicio; i < fim; i++) if (protegido[i] || (ocupado[i] && ocupado[i] !== ordem)) return false;
+      ocupado.fill(ordem, inicio, fim);
+      return true;
+    };
     for (const r of regras) {
+      ordem++;
       if (opcoes.desligadas?.has(r.id) || (r.frase && opcoes.frases === false)) continue;
       if (r.buscar) {
-        for (const a of r.buscar(texto, opcoes)) {
-          const achado = { regra: r.id, ...a };
-          if (livre(achado)) achados.push(achado);
+        for (const { inicio, fim, ...a } of r.buscar(texto, opcoes)) {
+          if (livre(inicio ?? a.de, fim ?? a.ate)) achados.push({ regra: r.id, ...a });
         }
         continue;
       }
@@ -530,7 +671,7 @@
           regra: r.id, de: m.index, ate: m.index + m[0].length,
           mensagem: typeof r.mensagem === 'function' ? r.mensagem(m, sugestoes) : r.mensagem, sugestoes,
         };
-        if (livre(achado)) achados.push(achado);
+        if (livre(achado.de, achado.ate)) achados.push(achado);
       }
     }
     return achados.sort((a, b) => a.de - b.de || a.ate - b.ate);

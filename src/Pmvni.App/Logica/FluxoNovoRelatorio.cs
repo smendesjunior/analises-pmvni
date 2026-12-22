@@ -182,6 +182,7 @@ public static class FluxoNovoRelatorio
     internal static string NomeDaEtapa(string etapa)
     {
         if (etapa == "salvar_relatorio") return "Validar e salvar";
+        if (etapa == "auditar_relatorio") return "Auditar relatório";
         var nome = SituacaoAnalisePro.NomeEtapa(etapa);
         if (nome != etapa) return nome;
         var legivel = etapa.Replace('_', ' ').Trim();
@@ -191,10 +192,15 @@ public static class FluxoNovoRelatorio
     /// <summary>As etapas do controlador do kit com o nome em português e o estado: antes da atual, feitas; a atual, agora; depois, pendentes.
     /// <c>CONCLUIDO</c> ⇒ todas feitas; sem etapa (ou etapa desconhecida) ⇒ todas pendentes. <paramref name="ordem"/>: a sequência da rota que o kit define
     /// (<see cref="OrdemDasEtapas.Para"/>, sem as etapas desligadas); null = a ordem padrão (kit 3.x).</summary>
-    public static IReadOnlyList<(string Nome, EstadoEtapa Estado)> Etapas(string? etapaAtual, string codigo, IReadOnlyList<string>? ordem = null)
+    public static IReadOnlyList<(string Nome, EstadoEtapa Estado)> Etapas(string? etapaAtual, string codigo, IReadOnlyList<string>? ordem = null,
+        bool? entregaConfirmada = null)
     {
         var etapas = ordem ?? OrdemDasEtapas.Padrao.Todas;
-        var concluido = codigo == "CONCLUIDO";
+        // O fluxo antigo segue o código do kit. Nas rotas com publicação pelo Editor a última etapa
+        // só termina após a abertura ou a aplicação confirmada pelo próprio Editor.
+        var concluido = entregaConfirmada ?? codigo == "CONCLUIDO";
+        if (entregaConfirmada is false && codigo == "CONCLUIDO" && etapaAtual is null)
+            etapaAtual = etapas.LastOrDefault();
         var atual = etapaAtual is null ? -1 : etapas.ToList().IndexOf(etapaAtual);
         return etapas.Select((e, i) => (NomeDaEtapa(e),
                 concluido ? EstadoEtapa.Feita

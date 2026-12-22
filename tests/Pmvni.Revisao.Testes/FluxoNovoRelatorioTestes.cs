@@ -9,6 +9,15 @@ namespace Pmvni.Revisao.Testes;
 public class FluxoNovoRelatorioTestes
 {
     [Fact]
+    public void Nomes_do_monitor_batem_com_as_descricoes_das_quatro_etapas()
+    {
+        var etapas = FluxoNovoRelatorio.Etapas("auditar_relatorio", "EM_ANDAMENTO",
+            ["preparar_fontes", "analisar_grupos", "auditar_relatorio", "salvar_relatorio"]);
+        Assert.Equal(["Preparar fontes", "Analisar grupos", "Auditar relatório", "Validar e salvar"], etapas.Select(e => e.Nome));
+        Assert.Equal(EstadoEtapa.Agora, etapas[2].Estado);
+    }
+
+    [Fact]
     public void Pedido_da_retomada_pertence_ao_processo_e_pode_ser_limpo()
     {
         var caixa = new PedidosDoFormulario();
@@ -132,6 +141,18 @@ public class FluxoNovoRelatorioTestes
         var foraDoPadrao = new Processo(@"C:\p\2099\pasta fora do padrao", "pasta fora do padrao", null, null, null);
         Assert.Equal("Analisando com o Claude · pasta fora do padrao · 3 min", FluxoNovoRelatorio.TituloExecucao(Provedor.Claude, foraDoPadrao, TimeSpan.FromMinutes(3)));
         Assert.Equal("Analisando com o Claude · 0012/2099 · 0 s", FluxoNovoRelatorio.TituloExecucao(Provedor.Claude, P0012, TimeSpan.FromSeconds(-5)));   // relógio que voltou
+    }
+
+    [Fact]
+    public void Entrega_anunciada_pelo_provedor_depende_da_confirmacao_do_editor()
+    {
+        string[] ordem = ["preparar_fontes", "analisar_grupos", "auditar_relatorio", "salvar_relatorio"];
+        var ainda = FluxoNovoRelatorio.Etapas("salvar_relatorio", "CONCLUIDO", ordem, entregaConfirmada: false);
+        Assert.Equal(EstadoEtapa.Agora, ainda[^1].Estado);
+        var semEtapa = FluxoNovoRelatorio.Etapas(null, "CONCLUIDO", ordem, entregaConfirmada: false);
+        Assert.Equal(EstadoEtapa.Agora, semEtapa[^1].Estado);
+        var fim = FluxoNovoRelatorio.Etapas("salvar_relatorio", "EM_ANDAMENTO", ordem, entregaConfirmada: true);
+        Assert.All(fim, e => Assert.Equal(EstadoEtapa.Feita, e.Estado));
     }
 
     [Fact]

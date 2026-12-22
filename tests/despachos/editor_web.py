@@ -12,7 +12,9 @@ class DespachoWeb(unittest.TestCase):
     def setUpClass(cls):
         cls.pw = sync_playwright().start()
         cls.browser = cls.pw.chromium.launch(channel="msedge", headless=True)
-        cls.html = (Path(__file__).parents[2] / "src/Pmvni.App/Recursos/despacho.html").read_text("utf-8")
+        recursos = Path(__file__).parents[2] / "src/Pmvni.App/Recursos"
+        cls.html = (recursos / "despacho.html").read_text("utf-8")
+        cls.motor = (recursos / "gramatica-despacho.js").read_text("utf-8")
 
     @classmethod
     def tearDownClass(cls):
@@ -25,14 +27,23 @@ class DespachoWeb(unittest.TestCase):
         self.erros = []
         self.page.on("pageerror", lambda e: self.erros.append(str(e)))
         self.js = self.page.evaluate
-        self.js("""() => {
+        # Mesma origem e ordem da folha embutida no WebView2. Só o HTML em memória pode ser carregado.
+        url = "https://folha.pmvni.invalid/despacho.html"
+        self.page.route("**/*", lambda r: r.fulfill(body=self.html, content_type="text/html; charset=utf-8")
+                        if r.request.url == url else r.abort())
+        self.page.add_init_script(script=self.motor + """
+        (() => {
           window.mensagens = [];
           window.chrome.webview = {
-            postMessage: d => d.tipo === 'estadoBarra' ? window.barra = d : mensagens.push(d),
+            postMessage: d => {
+              if (d.tipo === 'pronto') window.motorAoAbrir = typeof window.GramaticaDespacho?.verificar;
+              if (d.tipo === 'estadoBarra') window.barra = d;
+              else mensagens.push(d);
+            },
             addEventListener: (_, f) => window.receber = data => f({data})
           };
-        }""")
-        self.page.set_content(self.html)
+        })();""")
+        self.page.goto(url)
         self.js("""() => {
           receber({tipo:'modelo', larguraPt:595, alturaPt:842, fonte:'Verdana', tamanhoPt:11,
             margemEsquerdaPt:50, margemDireitaPt:50, topoDoCorpoPt:60, margemBaixoPt:50,
@@ -51,9 +62,144 @@ class DespachoWeb(unittest.TestCase):
           abrir();
         }""")
 
+    def _menu_na_letra(self, posicao, trecho=None, escala=1):
+        x, y = self.js("""pos => {
+            const w = document.createTreeWalker(ativo, NodeFilter.SHOW_TEXT);
+            while (w.nextNode()) {
+                const no = w.currentNode;
+                if (pos >= no.length) {pos -= no.length; continue;}
+                const r = document.createRange();
+                r.setStart(no, pos); r.setEnd(no, pos + 1);
+                const b = r.getBoundingClientRect();
+                return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)];
+            }
+        }""", posicao)
+        self.page.mouse.click(x, y, button="right")
+        return dict(tipo="sugestoes", versao=self.js("dados.versao"), trecho=trecho,
+                    x=round(x * escala), y=round(y * escala), itens=["resultado"])
+
+    def _colar_html(self, html):
+        self.js("""html => { const d = new DataTransfer();
+            d.setData('text/html', html);
+            ativo.dispatchEvent(new ClipboardEvent('paste', {clipboardData:d,bubbles:true,cancelable:true})); }""", html)
+
+    def test_corretor_aceita_a_palavra_selecionada_pelo_webview_e_preserva_o_desfazer(self):
+        self.page.keyboard.insert_text("O resutado é final.")
+        self.js("Object.defineProperty(window, 'devicePixelRatio', {value: 1.5})")
+        pedido = self._menu_na_letra(4, "resutado", escala=1.5)
+        self.js("""d => {
+            getSelection().setBaseAndExtent(ativo.firstChild, 2, ativo.firstChild, 10);
+            receber(d);
+            return new Promise(ok => setTimeout(ok, 0));
+        }""", pedido)
+        self.assertEqual(1, self.page.locator("#contexto .sugestao").count())
+        self.assertEqual("resutado", self.js("getSelection().toString()"))
+        self.page.locator("#contexto .sugestao").click()
+        self.assertEqual("O resultado é final.", self.js("ativo.textContent"))
+        self.page.keyboard.insert_text("s")
+        self.assertEqual("O resultados é final.", self.js("ativo.textContent"))
+        self.assertEqual([False, False, False], self.js("mensagens.filter(m=>m.tipo==='editar').map(m=>!!m.continua)"))
+        self.page.keyboard.press("Control+z")
+        self.assertEqual("desfazer", self.js("mensagens.at(-1).tipo"))
+
+    def test_corretor_menu_deixa_o_ponto_do_clique_livre_para_o_webview(self):
+        self.page.keyboard.insert_text("O resutado é final.")
+        pedido = self._menu_na_letra(4)
+        self.assertTrue(self.js("({x,y})=>ativo.contains(document.elementFromPoint(x,y))", pedido))
+        for largura, altura, x, y in ((1240, 760, pedido["x"], pedido["y"]), (1240, 760, 1190, 720), (340, 320, 170, 160)):
+            with self.subTest(largura=largura, x=x):
+                self.page.set_viewport_size(dict(width=largura, height=altura))
+                self.js("([x,y])=>abrirContexto(x,y)", [x, y])
+                caixa = self.page.locator("#popContexto").bounding_box()
+                direita, baixo = caixa["x"] + caixa["width"], caixa["y"] + caixa["height"]
+                self.assertTrue(caixa["x"] > x + 4 or direita < x - 4 or caixa["y"] > y + 4 or baixo < y - 4, caixa)
+                self.assertTrue(0 <= caixa["x"] < direita <= largura and 0 <= caixa["y"] < baixo <= altura, caixa)
+
+    def test_corretor_rejeita_resposta_do_outro_clique_ou_de_outra_versao(self):
+        self.page.keyboard.insert_text("O resutado é final.")
+        anterior = self._menu_na_letra(4)
+        self.page.keyboard.press("Escape")
+        agora = self._menu_na_letra(15)
+        for pedido in (anterior, {**agora, "versao": 0}, {**agora, "trecho": "resutado"},
+                       {**agora, "x": None}, dict(tipo="sugestoes", itens=["resultado"])):
+            with self.subTest(pedido=pedido):
+                self.js("d => receber(d)", pedido)
+                self.assertEqual(0, self.page.locator("#contexto .sugestao").count())
+        self.assertEqual("O resutado é final.", self.js("ativo.textContent"))
+        self.assertEqual(1, self.js("mensagens.filter(m=>m.tipo==='editar').length"))
+
+    def test_corretor_revalida_texto_e_selecao_ao_receber_e_ao_aplicar(self):
+        for depois in (False, True):
+            for mudar in ("texto", "selecao", "campo"):
+                with self.subTest(depois=depois, mudar=mudar):
+                    self.js("abrir()")
+                    self.page.keyboard.insert_text("O resutado é final.")
+                    pedido = self._menu_na_letra(4)
+                    if depois:
+                        self.js("d => receber(d)", pedido)
+                        self.assertEqual(1, self.page.locator("#contexto .sugestao").count())
+                    if mudar == "texto":
+                        self.js("ativo.firstChild.replaceData(2, 8, 'aumento')")
+                    elif mudar == "selecao":
+                        self.js("getSelection().setBaseAndExtent(ativo.firstChild, 13, ativo.firstChild, 18)")
+                    else:
+                        self.js("escolher('outro')")
+                    if depois:
+                        self.js("document.querySelector('#contexto .sugestao')?.click()")
+                    else:
+                        self.js("d => receber(d)", pedido)
+                        self.assertEqual(0, self.page.locator("#contexto .sugestao").count())
+                    self.assertEqual("O aumento é final." if mudar == "texto" else "O resutado é final.",
+                                     self.js("buscar('texto').textContent"))
+                    self.assertEqual("Conferir área", self.js("buscar('outro').textContent"))
+                    self.assertEqual(1, self.js("mensagens.filter(m=>m.tipo==='editar').length"))
+
+    def test_corretor_reconhece_palavra_inteira_entre_estilos_no_texto_colado(self):
+        self._colar_html("O re<b>sutado</b> é final.")
+        pedido = self._menu_na_letra(3)
+        self.js("d => receber(d)", pedido)
+        self.page.locator("#contexto .sugestao").click()
+        self.assertEqual("O resultado é final.", self.js("ativo.textContent"))
+        self.assertEqual("sultado", self.js("mensagens.at(-1).rico[0].trechos.filter(t=>t.negrito).map(t=>t.texto).join('')"))
+
+    def test_corretor_gramatical_preserva_estilos_e_gera_edicao_independente(self):
+        self._colar_html("O prazo é à <b>partir</b> de hoje.")
+        self.js("verificarGramatica()")
+        self._menu_na_letra(10)
+        self.page.locator("#contexto .sugestao").first.click()
+        self.assertEqual("O prazo é a partir de hoje.", self.js("ativo.textContent"))
+        self.assertEqual("partir", self.js("mensagens.at(-1).rico[0].trechos.filter(t=>t.negrito).map(t=>t.texto).join('')"))
+        self.assertFalse(self.js("!!mensagens.at(-1).continua"))
+        self.page.keyboard.insert_text("!")
+        self.assertEqual("O prazo é a partir! de hoje.", self.js("ativo.textContent"))
+        self.assertFalse(self.js("!!mensagens.at(-1).continua"))
+
+    def test_corretor_ignora_so_uma_ocorrencia_e_permite_reativar_a_regra(self):
+        texto = "O prazo é à partir de hoje e à partir de sexta."
+        self.page.keyboard.insert_text(texto)
+        self.js("verificarGramatica()")
+        self._menu_na_letra(texto.index("à"))
+        self.page.get_by_role("menuitem", name="Ignorar", exact=True).click()
+        self.assertEqual([texto.rindex("à")], self.js("gram.achados.map(a=>a.achado.de)"))
+        self.assertEqual(["à partir"], self.js("achadosDoTexto().map(a=>a.intervalo.toString())"))
+        self.js("abrir()")
+        self.page.keyboard.insert_text(texto)
+        self.js("verificarGramatica()")
+        self.assertEqual(2, self.js("gram.achados.length"))
+        self._menu_na_letra(texto.index("à"))
+        self.page.get_by_role("menuitem", name="Ignorar esta regra nesta sessão").click()
+        self.assertEqual(0, self.js("gram.achados.length"))
+        self.assertEqual([], self.js("achadosDoTexto()"))
+        self.assertEqual(["crase-partir"], self.js("JSON.parse(sessionStorage.getItem(CHAVE_GRAMATICA))"))
+        self._menu_na_letra(4)
+        self.page.get_by_role("menuitem", name="Reativar regras de gramática").click()
+        self.assertEqual(2, self.js("gram.achados.length"))
+        self.assertEqual(2, self.js("achadosDoTexto().length"))
+        self.assertEqual(texto, self.js("ativo.textContent"))
+        self.assertEqual(1, self.js("mensagens.filter(m=>m.tipo==='editar').length"))
+
     def test_gramatica_sublinha_sem_marcar_o_texto_gravado(self):
-        motor = Path(__file__).parents[2] / "src/Pmvni.App/Recursos/gramatica-despacho.js"
-        self.page.add_script_tag(content=motor.read_text("utf-8"))
+        self.assertEqual("function", self.js("window.motorAoAbrir"))
         self.js("""() => { getSelection().selectAllChildren(ativo);
           document.execCommand('insertText', false, 'O prazo conta à partir de hoje e segue.'); verificarGramatica(); }""")
         self.assertEqual(["à partir"], self.js("gram.achados.map(a => a.faixa.toString())"))
@@ -74,6 +220,97 @@ class DespachoWeb(unittest.TestCase):
         self.js("document.querySelector('#btOrtografia').click()")
         self.assertFalse(self.js("CSS.highlights.has('gramatica')"))
         self.assertEqual([], self.erros)
+
+    def test_corretor_menu_reune_ortografia_e_gramatica_sem_misturar_os_alvos(self):
+        for opcao, esperado in (("partiu", "O prazo é à partiu de hoje."), ("a partir", "O prazo é a partir de hoje.")):
+            with self.subTest(opcao=opcao):
+                self.js("abrir()")
+                self.page.keyboard.insert_text("O prazo é à partir de hoje.")
+                self.js("verificarGramatica()")
+                pedido = self._menu_na_letra(14)
+                self.js("d=>receber(d)", {**pedido, "itens": ["partiu"]})
+                self.assertEqual(["partiu", "a partir"], self.page.locator("#contexto .sugestao").all_text_contents())
+                self.page.get_by_role("menuitem", name=opcao, exact=True).click()
+                self.assertEqual(esperado, self.js("ativo.textContent"))
+                self.assertFalse(self.js("!!mensagens.at(-1).continua"))
+
+    def test_corretor_f7_respeita_urls_e_independe_do_sublinhado_automatico(self):
+        self.page.keyboard.insert_text("Consultar https://exemplo.invalid/arquivo?codigo=123 à partir de hoje.")
+        self.js("verificarGramatica()")
+        self.assertEqual(["à partir"], self.js("gram.achados.map(a=>a.trecho)"))
+        pedido = self._menu_na_letra(5)
+        self.page.keyboard.press("Escape")
+        self.js("document.querySelector('#btOrtografia').click()")
+        self._menu_na_letra(5)
+        self.js("d=>receber(d)", pedido)
+        self.assertEqual(0, self.page.locator("#contexto .sugestao").count())
+        self.assertFalse(self.js("CSS.highlights.has('gramatica')"))
+        self.page.keyboard.press("Escape")
+        self.page.keyboard.press("F7")
+        self.assertEqual(["à partir"], self.js("achadosDoTexto().map(a=>a.intervalo?.toString())"))
+        self.page.locator("#achadosTexto button").click()
+        self.assertEqual("à partir", self.js("getSelection().toString()"))
+        self.assertEqual(1, self.js("mensagens.filter(m=>m.tipo==='editar').length"))
+
+    def test_corretor_f7_ajusta_apenas_os_espacos_entre_estilos_e_mantem_os_acentos(self):
+        self.js("""() => { ativo.innerHTML = '<b>Jose\\u0301</b>  <i>correto</i> , sim.';
+            verificarGramatica(); }""")
+        self.page.keyboard.press("F7")
+        self.assertEqual(["  ", " "], self.js("achadosDoTexto().filter(a=>a.tipo).map(a=>a.intervalo.toString())"))
+        self.page.click("#corrigirEspacos")
+        self.assertEqual("Jose\u0301 correto, sim.", self.js("ativo.textContent.replaceAll('\\xa0',' ')"))
+        self.assertEqual(["Jose\u0301", "correto"], self.js("['b','i'].map(q=>ativo.querySelector(q)?.textContent)"))
+
+    def test_corretor_nao_une_o_fim_de_bloco_ou_celula_ao_trecho_seguinte(self):
+        self.js("""() => {
+          ativo.innerHTML='<div>Verificar à </div>partir da data indicada.';
+          buscar('outro').innerHTML='<table><tr><td>Revisar à </td></tr></table>partir de hoje.';
+          verificarGramatica();
+        }""")
+        self.assertEqual([], self.js("gram.achados.filter(a=>a.achado.regra==='crase-partir').map(a=>a.trecho)"))
+        self.assertFalse(self.js("achadosDoTexto().some(a=>a.intervalo?.toString()==='à partir')"))
+
+    def test_corretor_ignorou_a_ocorrencia_mesmo_depois_de_editar_antes_dela(self):
+        texto = "O prazo é à partir de hoje e à partir de sexta."
+        self.page.keyboard.insert_text(texto)
+        self.js("verificarGramatica()")
+        self._menu_na_letra(texto.index("à"))
+        self.page.get_by_role("menuitem", name="Ignorar", exact=True).click()
+        self.js("ativo.firstChild.insertData(0,'Aviso. ')")
+        self.js("verificarGramatica()")
+        self.assertEqual([texto.rindex("à") + 7], self.js("gram.achados.map(a=>a.achado.de)"))
+
+    def test_corretor_colar_um_sinal_nao_altera_a_palavra_anterior_nem_mescla_edicoes(self):
+        self.page.keyboard.insert_text("area")
+        self.js("""() => { const clip = new DataTransfer();
+          clip.setData('text/plain', ',');
+          ativo.dispatchEvent(new ClipboardEvent('paste', {clipboardData:clip,bubbles:true,cancelable:true})); }""")
+        self.assertEqual("area,", self.js("ativo.textContent"))
+        self.assertEqual([False, False], self.js("mensagens.filter(m=>m.tipo==='editar').map(m=>!!m.continua)"))
+
+    def test_corretor_sugestao_de_espaco_preserva_vizinho_com_acento_decomposto(self):
+        self.js("""() => { ativo.innerHTML = '<b>Jose\\u0301</b>  <i>correto</i>.'; verificarGramatica(); }""")
+        self._menu_na_letra(5)
+        self.page.locator("#contexto .sugestao").first.click()
+        self.assertEqual("Jose\u0301 correto.", self.js("ativo.textContent"))
+        self.assertEqual(["Jose\u0301", "correto"], self.js("['b','i'].map(q=>ativo.querySelector(q)?.textContent)"))
+
+    def test_corretor_sugestao_gramatical_com_selecao_alterada_nao_edita(self):
+        texto = "O prazo é à partir de hoje."
+        self.page.keyboard.insert_text(texto)
+        self.js("verificarGramatica()")
+        self._menu_na_letra(texto.index("à"))
+        self.js("getSelection().setBaseAndExtent(ativo.firstChild, 2, ativo.firstChild, 7)")
+        self.page.locator("#contexto .sugestao").first.click()
+        self.assertEqual(texto, self.js("ativo.textContent"))
+        self.assertEqual("prazo", self.js("getSelection().toString()"))
+
+    def test_corretor_revisao_basica_ainda_funciona_se_o_motor_estiver_indisponivel(self):
+        self.js("""() => { delete window.GramaticaDespacho; ativo.textContent = 'Conferir  dados.'; verificarGramatica() }""")
+        self.page.keyboard.press("F7")
+        self.assertIn("Espaço duplo", self.page.inner_text("#achadosTexto"))
+        self.page.click("#corrigirEspacos")
+        self.assertEqual("Conferir dados.", self.js("ativo.textContent"))
 
     def test_rascunhos_pede_a_lista_sem_descartar_a_edicao(self):
         self.page.locator('[data-tab="despacho"]').click()
@@ -1331,6 +1568,47 @@ class DespachoWeb(unittest.TestCase):
     def test_autocorrecao_nao_poe_maiuscula_em_alinea(self):
         self.page.keyboard.type("a) apresentar o alvara; ")
         self.assertEqual("a) apresentar o alvará;", self.js("ativo.textContent.trim()"))
+
+    def test_autocorrecao_preserva_identificadores_nomes_siglas_e_verbos(self):
+        for campo, texto in (
+            ("texto", "Lote 1a, quadra 2o, alvará nº 5a, código: m2, ID 3o e ART 02a"),
+            ("texto", "Protocolo 2026-2a, ARQ_1o, pavimento A-m2, lote 1a/2o"),
+            ("texto", "Protocolo n.º 7a, lote n. 1a, quadra n° 2o"),
+            ("texto", "Eu numero, ela pagina, ele matricula. Analise o documento"),
+            ("texto", "ART, RRT, SAO, AREA, m2A e iD"),
+            ("simples", "joao da area sao jose 1a m2"),
+        ):
+            with self.subTest(campo=campo, texto=texto):
+                self.js("c=>{abrir(); escolher(c); getSelection().selectAllChildren(ativo)}", campo)
+                self.page.keyboard.type(texto + " ")
+                self.assertEqual(texto, self.js("ativo.textContent.trim()"))
+
+    def test_autocorrecao_preserva_arquivos_links_enderecos_e_abreviaturas(self):
+        for texto in ("area.pdf", "planta_area.pdf", "anexo-area.pdf", "area.licenca@municipio.gov.br",
+                      "https://exemplo.gov.br/area?codigo=alvara", "www.exemplo.com.br/area",
+                      "Conferir doc. anexo, pav. térreo e rod. estadual. Apresentar a ART"):
+            with self.subTest(texto=texto):
+                self.js("abrir()")
+                self.page.keyboard.type(texto + " ")
+                self.assertEqual(texto, self.js("ativo.textContent.trim()"))
+
+    def test_autocorrecao_separa_unidades_ordinais_e_texto_corrido(self):
+        for digitado, esperado in (
+            ("m2 e cm3", "m² e cm³"),
+            ("verificar a area. apresentar o alvara.", "Verificar a área. Apresentar o alvará."),
+            ("No 1o e no 2o pavimento a area nao atende", "No 1º e no 2º pavimento a área não atende"),
+            ("O lote nao atende ao codigo", "O lote não atende ao código"),
+            ("Consultar o art. 1o e o art. 2o", "Consultar o art. 1º e o art. 2º"),
+        ):
+            with self.subTest(digitado=digitado):
+                self.js("abrir()")
+                self.page.keyboard.type(digitado + " ")
+                self.assertEqual(esperado, self.js("ativo.textContent.trim()"))
+        self.js("abrir()")
+        self.page.keyboard.type("area. ")
+        self.assertEqual("Área.", self.js("ativo.textContent.trim()"))
+        self.page.keyboard.press("Backspace")
+        self.assertEqual("area.", self.js("ativo.textContent.trim()"))
 
     def test_lista_e_alinhamento_mantem_o_cursor(self):
         for atalho in ("Control+Shift+l", "Control+e"):

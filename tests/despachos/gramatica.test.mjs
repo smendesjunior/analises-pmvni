@@ -65,6 +65,8 @@ const CASOS = {
   'crase-hora': {
     marca: [
       ['A vistoria será as 14h.', 'A vistoria será às 14h.'],
+      ['A vistoria será as 14h de sexta-feira.', 'A vistoria será às 14h de sexta-feira.'],
+      ['Comparecer as 9h de amanhã.', 'Comparecer às 9h de amanhã.'],
       ['Atendimento das 8h as 17h.', 'Atendimento das 8h às 17h.'],
       ['Comparecer as 09:30 na recepção.', 'Comparecer às 09:30 na recepção.'],
       ['As 9h30 começa a vistoria.', 'Às 9h30 começa a vistoria.'],
@@ -76,8 +78,27 @@ const CASOS = {
       'A vistoria ficou agendada para as 10h.',
       'A equipe cumpre as 40h semanais.',
       'Foram contadas as 12h de trabalho.',
+      'Foram compensadas as 8h de sexta-feira.',
+      'A equipe conferiu as 12h de plantão.',
+      'A vistoria foi marcada para as 14h de sexta-feira.',
       'Conferir as 14 pranchas.',
       'Desenhar as plantas nas escalas 1:50 e 1:100.',
+    ],
+  },
+  'crase-apos-preposicao': {
+    marca: [
+      ['Em conformidade com à legislação municipal.', 'Em conformidade com a legislação municipal.'],
+      ['Encaminhar para às secretarias responsáveis.', 'Encaminhar para as secretarias responsáveis.'],
+      ['PERANTE À FISCALIZAÇÃO', 'PERANTE A FISCALIZAÇÃO'],
+    ],
+    limpo: [
+      'O atendimento ocorrerá até às 16h.',
+      'A vistoria foi realizada após a emissão do alvará.',
+      'O desnível é igual ao previsto para a rampa.',
+      'Solicitar acesso à documentação.',
+      'O veículo para à direita da via.',
+      'Entre à esquerda do edifício.',
+      'A equipe para às vezes no ponto indicado.',
     ],
   },
   'crase-medida-em-que': {
@@ -100,6 +121,7 @@ const CASOS = {
     marca: [
       ['A nível de município, não há restrição.', 'Em nível de município, não há restrição.'],
       ['A questão será tratada à nível da secretaria.', 'A questão será tratada em nível da secretaria.'],
+      ['O piso deve ficar a nível da calçada.', 'O piso deve ficar ao nível da calçada.'],
     ],
     limpo: ['A cota fica 2 m acima do nível do mar.', 'O piso está ao nível da calçada.', 'Em nível de município, não há restrição.'],
   },
@@ -115,11 +137,20 @@ const CASOS = {
     marca: [
       ['Devem haver duas vagas de garagem.', 'Deve haver duas vagas de garagem.'],
       ['Podem haver divergências de medida.', 'Pode haver divergências de medida.'],
+      ['Devem haver medidas de segurança.', 'Deve haver medidas de segurança.'],
+      ['Podem haver saídas de emergência.', 'Pode haver saídas de emergência.'],
     ],
     limpo: [
       'Deve haver duas vagas de garagem.',
       'Os autos devem haver sido remetidos à fiscalização.',
       'Os técnicos podem haver apresentado outra versão.',
+      'Os requerentes podem haver entregue a documentação em outra unidade.',
+      'Os fiscais devem haver concluído a vistoria.',
+      'Os interessados podem haver requerido a prorrogação.',
+      'Os fiscais podem haver revisto a planta.',
+      'As partes podem haver proposto uma solução.',
+      'Os fiscais podem haver composto a comissão.',
+      'Os técnicos podem haver já entregue os documentos.',
     ],
   },
   'fazer-tempo': {
@@ -154,10 +185,14 @@ const CASOS = {
     marca: [
       ['O processo foi protocolado a 3 meses.', 'O processo foi protocolado há 3 meses.'],
       ['A vistoria foi realizada a duas semanas.', 'A vistoria foi realizada há duas semanas.'],
+      ['A regularização está pendente a 30 dias.', 'A regularização está pendente há 30 dias.'],
+      ['A obra está irregular a dois meses.', 'A obra está irregular há dois meses.'],
+      ['O prazo expirou a duas semanas.', 'O prazo expirou há duas semanas.'],
     ],
     limpo: [
       'O processo foi protocolado há 3 meses.',
       'O alvará foi emitido a 10 dias do vencimento.',
+      'A licença expirou a dois dias da conclusão da obra.',
       'A multa ficou limitada a 3 meses de aluguel.',
     ],
   },
@@ -281,12 +316,30 @@ const CASOS = {
     limpo: ['Atendimento até meio-dia e meia.'],
   },
   'haja-visto': {
-    marca: [['Haja visto o parecer anterior, mantém-se a exigência.', 'Haja vista o parecer anterior, mantém-se a exigência.']],
-    limpo: ['Haja vista o parecer anterior, mantém-se a exigência.', 'O fiscal havia visto o parecer.'],
+    marca: [
+      ['Haja visto o parecer anterior, mantém-se a exigência.', 'Haja vista o parecer anterior, mantém-se a exigência.'],
+      ['Mantém-se o prazo, haja visto o parecer.', 'Mantém-se o prazo, haja vista o parecer.'],
+    ],
+    limpo: [
+      'Haja vista o parecer anterior, mantém-se a exigência.',
+      'O fiscal havia visto o parecer.',
+      'Embora o fiscal haja visto a irregularidade, não lavrou o auto.',
+      'Não consta que o requerente haja visto o parecer.',
+    ],
   },
   'sobre-pena': {
-    marca: [['Corrigir em 30 dias, sobre pena de arquivamento.', 'Corrigir em 30 dias, sob pena de arquivamento.']],
-    limpo: ['Corrigir em 30 dias, sob pena de arquivamento.', 'A lei dispõe sobre pena de multa.', 'O parecer versa sobre a pena aplicada.'],
+    marca: [
+      ['Corrigir em 30 dias, sobre pena de arquivamento.', 'Corrigir em 30 dias, sob pena de arquivamento.'],
+      ['Apresentar em 10 dias úteis sobre pena de multa.', 'Apresentar em 10 dias úteis sob pena de multa.'],
+    ],
+    limpo: [
+      'Corrigir em 30 dias, sob pena de arquivamento.',
+      'A lei dispõe sobre pena de multa.',
+      'O parecer versa sobre a pena aplicada.',
+      'Foi solicitado parecer sobre pena de multa.',
+      'A consulta sobre pena de suspensão foi encaminhada.',
+      'A assessoria prestou informações sobre pena de embargo.',
+    ],
   },
   'perca-perda': {
     marca: [
@@ -325,8 +378,15 @@ const CASOS = {
     marca: [
       ['Comprovar o comprimento das exigências.', 'Comprovar o cumprimento das exigências.'],
       ['Em comprimento ao despacho anterior, juntou a ART.', 'Em cumprimento ao despacho anterior, juntou a ART.'],
+      ['Comprovar o comprimento do Código de Obras.', 'Comprovar o cumprimento do Código de Obras.'],
     ],
-    limpo: ['Cotar o comprimento da rampa.', 'O comprimento do lote é de 30 m.', 'Comprovar o cumprimento das exigências.'],
+    limpo: [
+      'Cotar o comprimento da rampa.',
+      'O comprimento do lote é de 30 m.',
+      'Comprovar o cumprimento das exigências.',
+      'Conferir o comprimento do código de barras da guia.',
+      'Verificar o comprimento do código de autenticação.',
+    ],
   },
   'cumprimento-comprimento': {
     marca: [['Cotar o cumprimento da rampa.', 'Cotar o comprimento da rampa.']],
@@ -336,11 +396,16 @@ const CASOS = {
     marca: [
       ['O projeto deve obedecer o recuo mínimo.', 'O projeto deve obedecer ao recuo mínimo.'],
       ['A edificação não obedece os afastamentos.', 'A edificação não obedece aos afastamentos.'],
+      ['O projeto obedece a legislação vigente.', 'O projeto obedece à legislação vigente.'],
+      ['O projeto deve obedecer as restrições urbanísticas.', 'O projeto deve obedecer às restrições urbanísticas.'],
+      ['OBEDECER OS LIMITES', 'OBEDECER AOS LIMITES'],
     ],
     limpo: [
       'O projeto deve obedecer ao recuo mínimo.',
       'A edificação obedece à legislação.',
       'O projeto deve obedecer a taxa de ocupação.',
+      'O responsável deve obedecer a todas as normas vigentes.',
+      'O responsável deve obedecer a esta norma.',
     ],
   },
   concordancia: {
@@ -359,6 +424,11 @@ const CASOS = {
       ['Os responsável técnicos assinam.', 'Os responsáveis técnicos assinam.'],
       ['Faltam as cota do corte.', 'Faltam as cotas do corte.'],
       ['OS PROJETO APRESENTADOS', 'OS PROJETOS APRESENTADOS'],
+      ['Verificar se os projeto foram apresentados.', 'Verificar se os projetos foram apresentados.'],
+      ['É necessário que os documento sejam legíveis.', 'É necessário que os documentos sejam legíveis.'],
+      ['Foram analisadas 2 planta da edificação.', 'Foram analisadas 2 plantas da edificação.'],
+      ['O projeto contém 3 pavimento.', 'O projeto contém 3 pavimentos.'],
+      ['Apresentar 2 cópia da matrícula.', 'Apresentar 2 cópias da matrícula.'],
     ],
     limpo: [
       'Corrigir os projetos apresentados e as plantas de situação.',
@@ -367,6 +437,9 @@ const CASOS = {
       'Informo que as documento em relatório próprio.',
       'Não os registro por falta de dados.',
       'O imóvel fica na Rua Três lote 12.',
+      'Indicar na prancha 2 planta e corte.',
+      'O índice adotado é de 1,2 vaga por unidade.',
+      'A quadra 2 lote 1 fica no bairro indicado.',
       'Sujeito a projeto específico.',
       'Referente a plantas de reforma.',
       'O(s) projeto(s) apresentado(s) e a(s) planta(s).',
@@ -375,6 +448,92 @@ const CASOS = {
       'A decisão da Corte foi publicada.',
       'O representante da Construções Modelo Ltda. assina o termo.',
       'A aba do Imóveis mostra o mapa e a consulta ao Leis.org abre a lei.',
+    ],
+  },
+  'concordancia-verbal': {
+    marca: [
+      ['As plantas está em desacordo com o quadro.', 'As plantas estão em desacordo com o quadro.'],
+      ['A área do lote devem ser corrigida.', 'A área do lote deve ser corrigida.'],
+      ['O prazo venceu. Os projetos precisa de revisão.', 'O prazo venceu. Os projetos precisam de revisão.'],
+      ['AS COTAS DO PAVIMENTO FOI ALTERADAS', 'AS COTAS DO PAVIMENTO FORAM ALTERADAS'],
+    ],
+    limpo: [
+      'A planta e o memorial devem ser corrigidos.',
+      'A área das vagas está indicada na planta.',
+      'O número de vagas foi confirmado.',
+      'Os documentos do imóvel foram apresentados.',
+      'Quanto às plantas, está prevista nova conferência.',
+      'O projeto da obra e a matrícula estão em análise.',
+      'É necessário que os responsáveis façam a correção.',
+      'Os responsáveis são os dois profissionais do projeto.',
+      'A maioria das plantas está aprovada.',
+    ],
+  },
+  'necessario-feminino': {
+    marca: [
+      ['É necessário a apresentação da matrícula.', 'É necessária a apresentação da matrícula.'],
+      ['Para o alvará, será necessário a assinatura.', 'Para o alvará, será necessária a assinatura.'],
+    ],
+    limpo: [
+      'É necessário apresentar a documentação.',
+      'É necessário que a responsável assine.',
+      'É necessário a cada interessado preencher o formulário.',
+      'É necessário o protocolo da solicitação.',
+      'O memorial é necessário à apresentação do projeto.',
+      'É necessária a apresentação das peças e o pagamento da taxa.',
+    ],
+  },
+  'infinitivo-modal': {
+    marca: [
+      ['O requerente deve apresenta a ART.', 'O requerente deve apresentar a ART.'],
+      ['A responsável deverá informa o endereço.', 'A responsável deverá informar o endereço.'],
+      ['O projeto deve indica as divisas.', 'O projeto deve indicar as divisas.'],
+      ['O técnico deverá corrige a área.', 'O técnico deverá corrigir a área.'],
+    ],
+    limpo: [
+      'O interessado deve a taxa do alvará.',
+      'O projeto deve estar atualizado.',
+      'O requerente pode apresentar a matrícula.',
+      'A Prefeitura solicita a assinatura do responsável.',
+    ],
+  },
+  'estar-sem-acento': {
+    marca: [
+      ['A anotação esta incorreta.', 'A anotação está incorreta.'],
+      ['O projeto esta incompleto.', 'O projeto está incompleto.'],
+      ['A obra esta irregular.', 'A obra está irregular.'],
+    ],
+    limpo: [
+      'Esta anotação está incorreta.',
+      'O fiscal apresentou esta nova planta.',
+      'A obra esta semana terá uma nova vistoria.',
+      'Encaminhe ao fiscal esta incorreta declaração.',
+    ],
+  },
+  'crase-solicitacao': {
+    marca: [
+      ['Em atenção a solicitação do requerente, encaminha-se o processo.', 'Em atenção à solicitação do requerente, encaminha-se o processo.'],
+      ['Em resposta a notificação nº 12, juntou o laudo.', 'Em resposta à notificação nº 12, juntou o laudo.'],
+      ['Em resposta a notificação nº12, juntou o laudo.', 'Em resposta à notificação nº12, juntou o laudo.'],
+    ],
+    limpo: [
+      'Em atenção a uma solicitação do requerente, foi feita a vistoria.',
+      'Em resposta a solicitações anteriores, a equipe elaborou um parecer.',
+      'A solicitação do requerente foi atendida.',
+      'Em atenção ao pedido, foram juntadas duas cópias.',
+    ],
+  },
+  'concordancia-participio': {
+    marca: [
+      ['Conforme a lei, as vagas devem ser demarcado.', 'Conforme a lei, as vagas devem ser demarcadas.'],
+      ['O projeto deve ser corrigida.', 'O projeto deve ser corrigido.'],
+      ['As cotas devem ser indicado na planta.', 'As cotas devem ser indicadas na planta.'],
+    ],
+    limpo: [
+      'As vagas devem ser demarcadas.',
+      'O memorial e a planta devem ser corrigidos.',
+      'Conforme o projeto, deve ser demarcada uma vaga.',
+      'As vagas podem ser de uso comum.',
     ],
   },
   pleonasmo: {
@@ -393,6 +552,15 @@ const CASOS = {
       'O prazo é de até 30 dias.',
       'Subir a caixa para cima da laje.',
       'A tubulação desce para baixo da laje do térreo.',
+      'A vistoria foi adiada para depois da regularização do imóvel.',
+      'A reunião foi antecipada para antes do início das obras.',
+      'A licença foi adiada para depois que a nova planta foi juntada.',
+      'O anexo junto à divisa deve ser demolido.',
+      'O anexo junto ao muro não consta da planta.',
+      'Apresentar o documento anexo junto com o pedido.',
+      'A garagem foi anexada junto à divisa.',
+      'O acabamento final da fachada é diferente do provisório.',
+      'O piso receberá acabamento final em cimento queimado.',
     ],
   },
   'palavra-repetida': {
@@ -469,6 +637,9 @@ const CASOS = {
       'Tubo de 4" de diâmetro.',
       'Conforme "lote 12" da planta.',
       'Tubo de 4" no trecho "ramal de entrada".',
+      'Tubulação de 2” e 3” de diâmetro.',
+      'Anotar os ângulos de 20°30’10” e 21°30’05”.',
+      'Usar o carimbo “Lote 12” na planta.',
       "Caixa d'água de 1.000 L.",
     ],
   },
@@ -548,6 +719,81 @@ test('duas regras nunca marcam o mesmo trecho: fica a mais específica', () => {
   // "à prazo" serve à crase antes de masculino e à concordância; "à partir" à crase de «a partir» e à crase antes de verbo.
   assert.deepEqual(resumo('Pagamento à prazo.', G.verificar('Pagamento à prazo.')), ['crase-masculino «à prazo»']);
   assert.deepEqual(resumo('Vale à partir de hoje.', G.verificar('Vale à partir de hoje.')), ['crase-partir «à partir»']);
+  const texto = 'A  B  C';
+  assert.deepEqual(resumo(texto, G.verificar(texto)), ['espaco-duplo «A  B»', 'espaco-duplo «B  C»']);
+});
+
+test('F7 mantém o espaço duplo ao lado de palavras repetidas, com os mesmos nomes e índices', () => {
+  const texto = 'Conferir  ' + 'acessibilidade '.repeat(7) + 'da circulação';
+  const achados = G.verificar(texto);
+  assert.deepEqual(achados.map((a) => G.nomeDaRegra(a.regra)),
+    ['Espaço duplo', 'Palavra repetida', 'Palavra repetida', 'Palavra repetida']);
+  const [espaco, repetida] = achados;
+  assert.deepEqual([espaco.de, espaco.ate, repetida.de], [7, 11, 10]);
+  assert.equal(texto.slice(espaco.de, espaco.ate), 'r  a');
+  assert.equal(aplicar(texto, espaco), texto.replace('  ', ' '));
+  for (const a of achados) assert.deepEqual(Object.keys(a).sort(), ['ate', 'de', 'mensagem', 'regra', 'sugestoes']);
+  assert.equal(G.verificar(texto, { desligadas: new Set(['espaco-duplo']) }).length, 3);
+  assert.equal(G.nomeDaRegra('desconhecida'), 'desconhecida');
+});
+
+test('o contexto de uma marca não encobre os erros vizinhos, mas a mesma correção não se repete', () => {
+  for (const [texto, esperados] of [
+    ['Conferir  planta planta , por favor.', ['espaco-duplo «r  p»', 'palavra-repetida «planta planta»', 'espaco-antes-pontuacao «a ,»']],
+    ['Corrigir  os projeto,apresentar a ART.', ['espaco-duplo «r  o»', 'concordancia «os projeto»', 'falta-espaco «o,a»']],
+    ['Conferir 📐\u00a0\u00a0denovo.', ['espaco-duplo «📐\u00a0\u00a0d»', 'denovo «denovo»']],
+    ['A a\u0301rea  denovo.', ['espaco-duplo «a  d»', 'denovo «denovo»']],
+    ['(concerteza', ['parentese-sem-par «(concerteza»', 'concerteza «concerteza»']],
+    ['Conferir denovo”.', ['denovo «denovo»', 'aspas-sem-par «denovo”»']],
+    ['Corrigir os  projeto.', ['concordancia «os  projeto»']],
+    ['A planta,,corrigir.', ['pontuacao-repetida «,,»']],
+  ]) assert.deepEqual(resumo(texto, G.verificar(texto)), esperados, texto);
+  marca('pontuacao-repetida', 'A planta,,corrigir.', 'A planta, corrigir.');
+});
+
+test('preserva links com consulta, e-mail, caminhos e identificadores sem mascarar a frase seguinte', () => {
+  const tecnicos = [
+    'https://exemplo.invalid/consulta?codigo=123&item=7',
+    'https://exemplo.invalid/planta,final/arquivo?codigo=123',
+    'https://exemplo.invalid/consulta?codigo=123,abc=4',
+    'www.exemplo.invalid/busca?projeto=2',
+    'mailto:obras@exemplo.invalid',
+    'denovo@exemplo.invalid',
+    'planta.Final.pdf',
+    'planta,final.dwg',
+    'ARQ_01/denovo.pdf',
+    'C:\\Projetos\\planta,final.dwg',
+    'C:\\Projetos\\planta,final',
+    '..\\pasta\\planta,final',
+    '\\\\servidor\\obras\\planta,final',
+  ];
+  for (const item of tecnicos) {
+    limpo(item);
+    limpo('Consulte «' + item + '».');
+    const prefixo = 'Consulte ' + item + '. ';
+    marca('concordancia', prefixo + 'Corrigir os projeto.', prefixo + 'Corrigir os projetos.');
+  }
+  marca('falta-espaco', 'O arquivo é planta.Final.pdf.Corrigir as cotas.', 'O arquivo é planta.Final.pdf. Corrigir as cotas.');
+  marca('falta-espaco', 'Conferir a ART,o RRT e o arquivo planta.pdf.', 'Conferir a ART, o RRT e o arquivo planta.pdf.');
+});
+
+test('as sugestões mantêm o sentido físico de nível e oferecem uma só alternativa de altura', () => {
+  const a = marca('a-nivel-de', 'O piso fica a nível da rua.', 'O piso fica ao nível da rua.');
+  assert.deepEqual(a.sugestoes, ['ao nível da']);
+});
+
+test('preserva a posição da correção com acentos decompostos, espaços protegidos e pares substitutos', () => {
+  const prefixo = 'Revisa\u0303o 📐 da a\u0301rea. ';
+  const trecho = 'a\u0300\u00a0corrigir';
+  const texto = prefixo + 'Há itens ' + trecho + '.';
+  const achado = marca('crase-verbo', texto, prefixo + 'Há itens a\u00a0corrigir.');
+  assert.equal(texto.slice(achado.de, achado.ate), trecho);
+  const digitando = prefixo + 'apresentar';
+  limpo(digitando, { cursor: digitando.length });
+  marca('minuscula-apos-ponto', digitando, prefixo + 'Apresentar');
+  const duplo = 'Conferir 📐  no desenho.';
+  const achadoEspaco = marca('espaco-duplo', duplo, 'Conferir 📐 no desenho.');
+  assert.equal(duplo.slice(achadoEspaco.de, achadoEspaco.ate), '📐  n');
 });
 
 test('regra desligada deixa de avisar; as outras continuam', () => {
@@ -586,4 +832,11 @@ test('texto grande é verificado depressa', () => {
   assert.deepEqual(G.verificar(texto), []);
   const ms = performance.now() - inicio;
   assert.ok(ms < 3000, 'levou ' + Math.round(ms) + ' ms');
+});
+
+test('muitas linhas com links e avisos não perdem ocorrências', () => {
+  const linha = 'Conferir  matrícula em https://exemplo.invalid/consulta?codigo=123,abc=4.\n';
+  const achados = G.verificar(linha.repeat(2000));
+  assert.equal(achados.length, 2000);
+  assert.ok(achados.every((a, n) => a.regra === 'espaco-duplo' && a.de === n * linha.length + linha.indexOf('r  m')));
 });

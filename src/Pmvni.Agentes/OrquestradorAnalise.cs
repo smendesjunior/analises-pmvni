@@ -35,7 +35,10 @@ public sealed record ProgressoAnalise(string? Linha, SituacaoKit? Situacao);
 
 /// <summary><c>Situacao</c>: <c>concluida</c> | <c>falhou</c> | <c>cancelada</c> | <c>sem_resultado</c> | <c>interrompida</c>. Registros antigos podem
 /// trazer outras situações (por exemplo <c>acompanhamento_interrompido</c> ou <c>cota_esgotada</c>); elas só são lidas.</summary>
-public sealed record FimAnalise(string Situacao, string? Documento, string? Pdf, string? Mensagem, int? Codigo);
+public sealed record FimAnalise(string Situacao, string? Documento, string? Pdf, string? Mensagem, int? Codigo)
+{
+    internal string? AvisoCobertura { get; init; }
+}
 
 /// <summary>O intermediário (desenho §12.1): roda o plugin de análise do kit instalado neste computador (analise-chatgpt no Codex, analise-claude no
 /// Claude Code ou analise-antigravity no Antigravity CLI), acompanha, guarda o registro e localiza o relatório que o plugin entrega. Não analisa nem interpreta o relatório.</summary>

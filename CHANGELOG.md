@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.2.0
+
+- **Andamento da análise.** Acompanhe seções, grupos, auditoria e entrega com uma casa decimal. No ChatGPT, os pesos usam medições de dez processos. O painel identifica revisões reabertas. Os avisos de conferência pendente acompanham o relatório ao reabrir.
+- **Ensinar à IA.** Proponha uma orientação ao revisar um item. Na Central de conhecimento, compare versões, aprove, recuse ou suspenda o uso nas próximas análises. O histórico ajuda a encontrar assuntos que merecem revisão.
+- **Indicadores.** Confira o que mudou entre a análise e o despacho. Compare o consumo registrado e as revisões por versão do plugin e provedor, com o tamanho de cada amostra.
+- **Análise de projetos.** Os mesmos 15 grupos recebem instruções mais curtas e verificações específicas de cotas, afastamentos, áreas e compatibilidade entre pranchas. O comparativo também sinaliza trocas de posição que podem passar despercebidas quando os valores se repetem.
+- **Conferência de dados.** A leitura dos PDFs aceita caminhos longos. O plugin confere o vínculo das evidências e aponta contas, limites e arredondamentos que merecem revisão. Se uma linha da nova análise for incompatível com o original, o Editor preserva a linha e informa o motivo.
+- **Reauditoria.** Quando a IA propõe mudanças nas tabelas, o Editor mostra também as ressalvas da conta final e separa os índices a conferir das linhas mantidas como você editou.
+- **Despachos.** O corretor reconhece mais termos técnicos, evita marcar abreviações e oferece sugestões em português mesmo quando o menu da folha chega sem o texto da correção. Confira cada troca antes de aplicá-la.
+
 ## 8.1.1
 
 - **Análise com IA.** A Lei 1.743/2025, que alterou o Plano Diretor, passou a fazer parte do kit, com o texto original do portal da Câmara. Em lote da ZRC-1 com projeto de 5 pavimentos, a análise mostra os dois textos da lei que divergem: o art. 4º fala em gabarito 4, e o Anexo VI traz 5 pavimentos com a nota *4 (5º pavimento só como terraço de uso comum ou até 50% para duplex) e 17,00 m. A decisão continua com o setor.

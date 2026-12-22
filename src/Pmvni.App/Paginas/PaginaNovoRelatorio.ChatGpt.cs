@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Agentes;
 
@@ -6,7 +7,17 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaNovoRelatorio
 {
-    internal Provedor ProvedorDoMonitor { get; set; }
+    Provedor provedorDoMonitor;
+    internal Provedor ProvedorDoMonitor
+    {
+        get => provedorDoMonitor;
+        set
+        {
+            if (provedorDoMonitor == value) return;
+            provedorDoMonitor = value;
+            if (monitorChatGpt is not null) MostrarEtapas(etapasMostradas, execucaoAtivaNaBarra);
+        }
+    }
     MonitorAnaliseChatGpt? monitorChatGpt;
     internal MonitorAnaliseChatGpt? MonitorChatGpt
     {
@@ -14,9 +25,12 @@ public sealed partial class PaginaNovoRelatorio
         set
         {
             var antes = monitorChatGpt;
-            monitorChatGpt = value;
+            monitorChatGpt = value?.ComLeituraAnterior(antes);
             if ((antes is null) != (value is null) || antes?.Percentual != value?.Percentual || antes?.RodadasConcluidas != value?.RodadasConcluidas
-                || antes?.Auditoria != value?.Auditoria || antes?.Reauditoria != value?.Reauditoria)
+                || antes?.Auditoria != value?.Auditoria || antes?.Reauditoria != value?.Reauditoria || antes?.Revisao != value?.Revisao
+                || antes?.ReauditoriaIntegral != value?.ReauditoriaIntegral || (antes?.Evidencias > 0) != (value?.Evidencias > 0)
+                || antes?.RevalidandoVersao != monitorChatGpt?.RevalidandoVersao
+                || (antes is not null && value is not null && CalibracaoProgresso.Aplica(antes, ProvedorDoMonitor) != CalibracaoProgresso.Aplica(value, ProvedorDoMonitor)))
                 MostrarEtapas(etapasMostradas, execucaoAtivaNaBarra);
         }
     }
@@ -37,25 +51,72 @@ public sealed partial class PaginaNovoRelatorio
         _ => "Aguardando a consulta local obrigatória."
     };
 
+    static string ResumoAuditoria(MonitorAnaliseChatGpt m)
+    {
+        if (m.SomenteItens) return m.Auditoria.Texto;
+        if (m.Revisao.VersaoDivergente) return "O relatório mudou após a conferência. A revisão anterior perdeu a validade.";
+        if (m.Auditoria.Total == 0) return m.Auditoria.Texto;
+        var revisao = m.Revisao.Integral ? "Revisão integral confirmada para esta versão." : "Revisão integral ainda não confirmada.";
+        return $"{m.Revisao.Secoes}/{m.SecoesDaAuditoria} seções auditadas · {m.Revisao.Controles}/8 controles finais. {revisao}";
+    }
+
+    Border IndicadorDoPlano(string titulo, int valor, int total, string legenda)
+    {
+        var cartao = Cartao();
+        var corpo = new StackPanel { Margin = new Thickness(16, 12, 16, 12), Spacing = 6 };
+        corpo.Children.Add(Texto(titulo, "MnCorpoForte"));
+        var formato = total > 0 ? $"{valor} / {total}" : "—";
+        var texto = Texto(formato, "MnCorpoForte");
+        texto.FontSize = 24;
+        corpo.Children.Add(texto);
+        var barra = new ProgressBar { Maximum = Math.Max(1, total), Value = valor, IsIndeterminate = false };
+        AutomationProperties.SetName(barra, $"{titulo}. {formato}. {legenda}");
+        corpo.Children.Add(barra);
+        corpo.Children.Add(Texto(legenda, "MnLegendaQuebra"));
+        cartao.Child = corpo;
+        return cartao;
+    }
+
     void MostrarResumoChatGpt(MonitorAnaliseChatGpt dados)
     {
         Adicionar(TituloDePagina(Glifos.Painel, "Resumo da análise", $"{OrquestradorAnalise.NomeDoPlugin(ProvedorDoMonitor)} · Conta {Provedores.Nome(ProvedorDoMonitor)}"), 0);
-        var plano = dados.Rodadas.Count > 0;
-        var progresso = plano
-            ? $"{dados.VerificacoesInformadas} de {dados.TotalVerificacoes} verificações com resultado registrado"
-            : "Aguardando o plano de grupos do plugin.";
-        var confirmadas = plano
-            ? $"{dados.GruposConcluidos} de {dados.Rodadas.Sum(r => r.Grupos.Count)} grupos conferidos na matriz do plugin."
-            : null;
-        if (!dados.Reauditoria) Adicionar(CartaoChatGpt("Plano de trabalho", progresso, confirmadas), 14);
-        Adicionar(CartaoChatGpt(dados.Reauditoria ? "Reauditoria" : "Auditoria final", dados.Auditoria.Texto,
-            "A porcentagem acompanha as verificações e as etapas de entrega. O tempo restante é estimado separadamente."), 12);
+        if (!dados.Reauditoria && dados.Rodadas.Count > 0)
+        {
+            var grade = new GradeAdaptavel { MaxColunas = 4, LarguraMinima = 190, Espaco = 12 };
+            grade.Children.Add(IndicadorDoPlano("Seções com resultado", dados.VerificacoesInformadas, dados.TotalVerificacoes,
+                $"{dados.NaoVerificaveis} {(dados.NaoVerificaveis == 1 ? "não verificável" : "não verificáveis")} · " +
+                $"{dados.NaoAplicaveis} {(dados.NaoAplicaveis == 1 ? "não aplicável" : "não aplicáveis")}"));
+            var abertos = dados.Rodadas.Count(r => r.Reaberta);
+            grade.Children.Add(IndicadorDoPlano("Grupos conferidos", dados.GruposConcluidos, dados.Rodadas.Count,
+                (dados.VerificacoesConcluidas == 1 ? "1 seção na matriz" : $"{dados.VerificacoesConcluidas} seções na matriz") +
+                (abertos == 1 ? " · 1 grupo reaberto" : abertos > 0 ? $" · {abertos} grupos reabertos" : "")));
+            grade.Children.Add(IndicadorDoPlano("Evidências vinculadas", dados.Vinculadas, dados.Evidencias,
+                "Cada evidência conta uma vez no total."));
+            grade.Children.Add(IndicadorDoPlano("Itens auditados", dados.Auditoria.Feitos, dados.Auditoria.Total,
+                dados.Auditoria.Total == 0 ? "Aguardando a lista de itens" : "Com prova da conferência"));
+            Adicionar(grade, 14);
+            var alertas = dados.Rodadas.Where(r => r.Ambigua || r.Reaberta || r.NaoVerificaveis > 0)
+                .Select(r => $"{r.Grupos[0].Id:00} · {r.Grupos[0].Nome} — " +
+                    (r.Ambigua ? "registro inconsistente" : r.Reaberta ? "reaberto" : "há seção não verificável")).ToList();
+            if (alertas.Count > 0) Adicionar(CartaoChatGpt("Pontos de atenção", string.Join(Environment.NewLine, alertas)), 12);
+        }
+        else if (!dados.Reauditoria)
+            Adicionar(CartaoChatGpt("Plano de trabalho", "Aguardando o plano de grupos do plugin."), 14);
+        var entregue = etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita);
+        var etapa = dados.ReauditoriaIntegral ? "Reauditoria do relatório" : dados.SomenteItens ? "Reauditoria dos itens" : "Auditoria final";
+        var resumo = dados.ReauditoriaIntegral && dados.Auditoria.Total > 0 ? dados.Auditoria.Texto + " · " + ResumoAuditoria(dados) : ResumoAuditoria(dados);
+        Adicionar(CartaoChatGpt(etapa, resumo), 12);
+        if (!dados.SomenteItens && dados.Resultados is { } i)
+            Adicionar(CartaoChatGpt((i.Total == 1 ? "Situação de 1 item" : $"Situações de {i.Total} itens") + (dados.CoberturaConfirmada ? "" : " · preliminar"),
+                $"Atende {i.Atende}   ·   Não atende {i.NaoAtende}   ·   Não comprovado {i.Comprovar}   ·   Divergência interna {i.Divergencias}   ·   Decisão do analista {i.Decisao}" +
+                (i.Outros > 0 ? $"   ·   Outros {i.Outros}" : "")), 12);
         if (AtividadeChatGpt is { Length: > 0 } atividade)
             Adicionar(CartaoChatGpt("Atividade da análise", atividade), 12);
         if (!dados.Reauditoria) Adicionar(CartaoChatGpt("Consulta QGIS", TextoQgisChatGpt(dados)), 12);
-        Adicionar(CartaoChatGpt("Relatório técnico",
-            etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita)
-                ? "Pacote conferido e salvo para revisão."
+        Adicionar(CartaoChatGpt(entregue && !dados.CoberturaConfirmada ? "Entrega com conferência pendente" : "Relatório técnico",
+            entregue
+                ? dados.CoberturaConfirmada ? "Pacote conferido e salvo para revisão."
+                    : "O Editor confirmou a entrega. Confira os pontos em aberto antes de concluir a revisão técnica. Os 100% indicam o fim da execução."
                 : "Os achados serão apresentados no relatório editável após a auditoria e a validação do pacote."), 12);
     }
 
@@ -92,16 +153,22 @@ public sealed partial class PaginaNovoRelatorio
         foreach (var rodada in rodadas)
         {
             var grupo = rodada.Grupos[0];
-            var estado = rodada.Confirmada ? "Auditoria conferida" : rodada.Realizadas == rodada.Verificacoes
-                ? "Aguardando auditoria" : rodada.Realizadas > 0 ? "Em análise" : "Aguardando evidências";
+            var estado = rodada.Ambigua ? "Registro inconsistente" : rodada.Reaberta ? "Reaberto para conferência" :
+                rodada.Confirmada ? "Grupo conferido" : rodada.Realizadas == rodada.Verificacoes
+                ? "Aguardando conferência" : rodada.Realizadas > 0 || rodada.Registradas > 0 ? "Em análise" : "Aguardando evidências";
             var modelo = (rodada.PerfilConfirmado ? "Confirmado · " : "Previsto · ") + rodada.Perfil.Texto;
-            var cartao = CartaoChatGpt($"{grupo.Id:00} · {grupo.Nome}", $"{rodada.Realizadas}/{rodada.Verificacoes} seções · {estado}", modelo);
-            cartao.Width = 260;
+            var detalhe = $"{rodada.Vinculadas} evidências vinculadas · {rodada.Registradas} registradas pelo grupo";
+            if (rodada.NaoVerificaveis > 0) detalhe += $" · {rodada.NaoVerificaveis} sem comprovação";
+            if (rodada.NaoAplicaveis > 0) detalhe += $" · {rodada.NaoAplicaveis} não aplicáveis";
+            var cartao = CartaoChatGpt($"{grupo.Id:00} · {grupo.Nome}", $"{rodada.Realizadas}/{rodada.Verificacoes} seções · {estado}",
+                detalhe + Environment.NewLine + modelo);
+            cartao.MaxWidth = 260;
             var corpo = (StackPanel)cartao.Child;
             var barra = new ProgressBar { Minimum = 0, Maximum = 100, Value = rodada.Percentual };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(barra, $"Progresso de {grupo.Nome}");
             corpo.Children.Add(barra);
-            ToolTipService.SetToolTip(cartao, $"Seções {string.Join(", ", grupo.Secoes)} · {modelo}");
+            var linhas = rodada.Plano.Select(p => $"Seção {p.Secao} · {p.Resultado ?? (p.Estado == "concluida" ? "Registrada" : "Pendente")}");
+            ToolTipService.SetToolTip(cartao, string.Join(Environment.NewLine, linhas) + Environment.NewLine + modelo);
             grade.Children.Add(cartao);
         }
         if (mostrarModelo)
@@ -155,9 +222,10 @@ public sealed partial class PaginaNovoRelatorio
             if (etapa == "auditar_relatorio")
             {
                 corpo.Children.Add(Texto(dados.Auditoria.Texto, "MnCorpo"));
+                if (!dados.SomenteItens && dados.Auditoria.Total > 0) corpo.Children.Add(Texto(ResumoAuditoria(dados), "MnSecundario"));
                 if (dados.Auditoria.Total > 0 || dados.Auditoria.Concluida)
                 {
-                    var barra = new ProgressBar { Maximum = 100, Value = 100 * dados.Auditoria.Fracao };
+                    var barra = new ProgressBar { Maximum = 100, Value = 100 * dados.FracaoDaAuditoria };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(barra, dados.Auditoria.Texto);
                     corpo.Children.Add(barra);
                 }

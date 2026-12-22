@@ -12,6 +12,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
 {
     internal string TextoExecutorExibido => ExecutorDetalhes.Text;
     internal string PercentualExibido => TextoPercentual.Text;
+    internal string SituacaoExibida => TituloStatus.Text;
 
     ScrollViewer? rolagemDasLinhas;
 
@@ -252,6 +253,13 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     string ResumoDaContagem(bool incluirExecutor)
     {
         var feitas = etapasMostradas.Count(e => e.Estado == EstadoEtapa.Feita);
+        if (MonitorChatGpt is { Reauditoria: true } revisao)
+            return revisao.Auditoria.Texto + (revisao.ReauditoriaIntegral ? $" · {revisao.Revisao.Secoes}/28 seções · {revisao.Revisao.Controles}/8 controles" : "");
+        if (MonitorChatGpt is { Rodadas.Count: > 0 } plano)
+        {
+            return $"{plano.VerificacoesInformadas}/{plano.TotalVerificacoes} seções · {plano.GruposConcluidos}/{plano.Rodadas.Count} grupos conferidos" +
+                (plano.Auditoria.Total > 0 ? $" · {plano.Auditoria.Feitos}/{plano.Auditoria.Total} itens auditados" : "");
+        }
         var itens = atividades.Count == 1 ? "1 atividade registrada" : $"{atividades.Count} atividades registradas";
         return string.Join(" · ", new[] { $"{feitas} de {etapasMostradas.Length} etapas concluídas", itens, incluirExecutor ? ExecutorAtual() ?? provedorAtual : null }
             .Where(t => !string.IsNullOrWhiteSpace(t)));
@@ -268,12 +276,13 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         LinkEvidenciasPdf.Visibility = BotaoEvidenciasPdf.Visibility = disponiveis ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    internal void MostrarResumo(bool rodando, string? erro, IReadOnlyList<(string Nome, EstadoEtapa Estado)> etapas, string? provedor = null, string? situacao = null, bool emEspera = false, string? resultado = null)
+    internal void MostrarResumo(bool rodando, string? erro, IReadOnlyList<(string Nome, EstadoEtapa Estado)> etapas, string? provedor = null, string? situacao = null, bool emEspera = false, string? resultado = null, bool conferenciaPendente = false)
     {
         esperaPlugin = emEspera;
         resultadoPlugin = resultado;
         var falhou = !string.IsNullOrWhiteSpace(erro);
         var concluida = !falhou && etapas.Count > 0 && etapas.All(x => x.Estado == EstadoEtapa.Feita);
+        var pendente = concluida && (conferenciaPendente || MonitorChatGpt is { CoberturaConfirmada: false });
         emCurso = rodando && !falhou && !concluida && !emEspera;
         var atual = etapas.ToList().FindIndex(x => x.Estado is EstadoEtapa.Agora or EstadoEtapa.Erro);
         var temAtual = atual >= 0;
@@ -291,10 +300,12 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             "interrompida" => "Análise interrompida",
             "pausada" => "Análise pausada",
             "cancelada" => "Análise cancelada",
+            _ when pendente => AvisoDaEntrega.ConferenciaPendente,
             _ => falhou ? "Análise com problema" : concluida ? "Análise concluída" : emEspera ? "Análise em espera" : emCurso ? "Análise em andamento" : "Análise parada"
         };
-        IconeStatus.Glyph = falhou ? Glifos.Avisos : concluida ? Glifos.Situacao : Glifos.Pausado;
-        IconeStatus.Style = Estilo(falhou ? "PmvniIconeSeloErro" : concluida ? "PmvniIconeSeloSucesso" : "PmvniIconeDestaqueStyle");
+        IconeStatus.Glyph = falhou || pendente ? Glifos.Avisos : concluida ? Glifos.Situacao : Glifos.Pausado;
+        IconeStatus.Style = Estilo(falhou ? "PmvniIconeSeloErro" : pendente ? "PmvniIconeSeloAtencao"
+            : concluida ? "PmvniIconeSeloSucesso" : "PmvniIconeDestaqueStyle");
         SeloAoVivo.Visibility = SeloAtividades.Visibility = SeloLog.Visibility = Visivel(emCurso);
         AtualizarRadares();
         BotaoPausarAnalise.Visibility = BotaoCancelarAnalise.Visibility = rodando ? Visibility.Visible : Visibility.Collapsed;
@@ -315,7 +326,8 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     internal EstimativaAnalise? EstimativaAtual { get; private set; }
     EstimativaAnalise? estimativaDesenhada;
     bool execucaoAtivaNaBarra;
-    (bool Plugin, double? Global, int Confirmadas, ProgressoAuditoria? Auditoria, bool Reauditoria) progressoDoPlanoDesenhado;
+    (bool Plugin, Provedor Provedor, double? Global, int Confirmadas, ProgressoAuditoria? Auditoria,
+        bool Reauditoria, bool Integral, CoberturaDaRevisao? Revisao, bool Revalidando) progressoDoPlanoDesenhado;
     (double Percentual, TimeSpan DuracaoAtiva)? previsaoPeloRitmo;
 
     internal HistoricoDoPlugin? HistoricoPlugin { get; set; }
@@ -559,8 +571,8 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     static string DescricaoDaEtapa(string nome) => nome switch
     {
         "Preparar fontes" => "Conferir a conta do provedor, as peças e as fontes do kit",
-        "Analisar grupos" => "Registrar verificações e consultar a biblioteca QGIS",
-        "Auditar relatório" => "Consolidar a matriz e conferir as evidências do relatório",
+        "Analisar grupos" => "Conferir as 28 seções, vincular evidências e consultar o QGIS",
+        "Auditar relatório" => "Revisar os itens, a cobertura e a versão do relatório",
         "Validar e salvar" => "Montar e abrir o relatório editável para revisão",
         "Preparo" => "Identificar pranchas e organizar os arquivos do processo",
         // Fluxo linear do kit (2026-11-22): a análise roda em três frentes; auditoria cruzada, relatório e revisão final são programas locais.
@@ -645,8 +657,9 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     internal void MostrarEtapas(IReadOnlyList<(string Nome, EstadoEtapa Estado)> etapas, bool animar)
     {
         var executorAtual = ExecutorAtual();
-        var progressoDoPlano = (MonitorChatGpt is not null, MonitorChatGpt?.Percentual, MonitorChatGpt?.RodadasConcluidas ?? 0,
-            MonitorChatGpt?.Auditoria, MonitorChatGpt?.Reauditoria == true);
+        var progressoDoPlano = (MonitorChatGpt is not null, ProvedorDoMonitor, MonitorChatGpt?.PercentualDoFluxo(false, false, ProvedorDoMonitor),
+            MonitorChatGpt?.RodadasConcluidas ?? 0, MonitorChatGpt?.Auditoria, MonitorChatGpt?.Reauditoria == true,
+            MonitorChatGpt?.ReauditoriaIntegral == true, MonitorChatGpt?.Revisao, MonitorChatGpt?.RevalidandoVersao == true);
         if (executorDesenhado == executorAtual && execucaoAtivaNaBarra == animar && progressoDesenhado == ProgressoAtual && ReferenceEquals(detalhesDesenhados, detalhesEtapas)
             && estimativaDesenhada == EstimativaAtual && progressoDoPlanoDesenhado == progressoDoPlano && etapasMostradas.SequenceEqual(etapas)) return;
         progressoDoPlanoDesenhado = progressoDoPlano;
@@ -661,7 +674,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         var concluiu = etapas.Count > 0 && feitas == etapas.Count;
         double? percentualPorEtapas = etapas.Count > 0 ? 100d * feitas / etapas.Count : null;
         var percentual = concluiu ? 100d : MonitorChatGpt is { } monitor
-            ? monitor.PercentualDoFluxo(feitas > 0, false)
+            ? monitor.PercentualDoFluxo(feitas > 0, false, ProvedorDoMonitor)
             : EstimativaAtual?.PercentualGeral ?? percentualPorEtapas;
         if (percentual is { } valor) percentual = Math.Clamp(Math.Round(valor, 1), 0, concluiu ? 100 : MonitorChatGpt is not null ? 99.9 : 99);
         BarraResumoEtapas.IsIndeterminate = animar && percentual is null;
@@ -675,7 +688,13 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         AtualizarContagemResumo();
         ContagemAtividades.Text = $"{feitas} de {etapas.Count} etapas concluídas";
         EstimativaAtividades.Text = $"Progresso total: {TextoPercentual.Text}";
-        var origemPercentual = MonitorChatGpt is not null ? "A porcentagem conta verificações registradas, preparação, auditoria e entrega. Ela não representa tempo transcorrido."
+        var origemPercentual = MonitorChatGpt is { } m ? m.ReauditoriaIntegral ? "Preparo, reauditoria dos itens, seções, controles, versão e entrega."
+            : m.SomenteItens ? "Preparo, itens em reauditoria e entrega."
+            : CalibracaoProgresso.Aplica(m, ProvedorDoMonitor)
+                ? m.RevalidandoVersao
+                    ? "A versão mudou após a conferência. A nova versão aguarda a revisão dos itens, seções e controles."
+                    : "Avanço pelas evidências, seções, grupos, itens revistos e entrega. Os pesos foram medidos em dez processos. A passagem do tempo não altera a barra."
+            : "O avanço conta preparo, seções com evidência, conferência dos grupos, revisão e entrega. A previsão de tempo é calculada separadamente."
             : percentual is null ? FluxoNovoRelatorio.PrevisaoDepoisDasEtapas
             : !concluiu && EstimativaAtual is { PercentualGeral: not null } estimativa ? $"Progresso {OrigemDoPercentual(estimativa)}"
             : "Progresso pelas etapas concluídas";
@@ -764,12 +783,15 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     {
         if (MonitorChatGpt is { } monitor)
         {
-            if (estado == EstadoEtapa.Feita) return (100, false);
+            if (estado == EstadoEtapa.Feita && !FaltaConferirEtapa(nome, estado)) return (100, false);
             var etapaPlugin = IdDaEtapa(nome);
             if (etapaPlugin is not ("analisar_grupos" or "auditar_relatorio")) return (null, false);
             if (etapaPlugin == "auditar_relatorio")
-                return monitor.Auditoria.Total > 0 || monitor.Auditoria.Concluida
-                    ? (100d * monitor.Auditoria.Fracao, false) : (null, false);
+            {
+                var completa = monitor.SomenteItens ? monitor.Auditoria.Concluida : monitor.Revisao.Integral;
+                if (monitor.Auditoria.Total == 0 && !completa) return (null, false);
+                return (Math.Min(100d * monitor.FracaoDaAuditoria, completa ? 100 : 99.9), false);
+            }
             return (monitor.Percentual, false);
         }
         if (estado == EstadoEtapa.Feita) return (100, false);

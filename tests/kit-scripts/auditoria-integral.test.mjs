@@ -59,6 +59,9 @@ for (const provedor of provedores) {
       { ...a, itens: [a.itens[0], { ...a.itens[1], evidencia: '' }] },
       { ...a, section_audit: a.section_audit.slice(1) },
       { ...a, controles_28: a.controles_28.slice(1) },
+      { ...a, section_audit: a.section_audit.map(p => ({ ...p, estado: 'pendente' })) },
+      { ...a, controles_28: a.controles_28.map(p => ({ ...p, estado: ' EM_ANDAMENTO ' })) },
+      { ...a, controles_28: a.controles_28.map(p => ({ ...p, estado: '??' })) },
     ]) {
       const { conf, r } = await gerar(invalida);
       assert.notEqual(conf.revisao_integral?.situacao, 'concluida');
@@ -72,6 +75,37 @@ for (const provedor of provedores) {
     const { conf, r } = await gerar(auditoria);
     assert.notEqual(conf.revisao_integral?.situacao, 'concluida');
     assert.match(r.avisos.map(x => x.mensagem).join(' '), /dados.json|versão/i);
+  });
+  test(plugin + ' distingue revisão concluída com limitação documentada de revisão por fazer', async t => {
+    const { gerar, auditoria: a } = await preparar(t, plugin);
+    const estados = ['verificado', 'conferida', 'CONFERIDA_NO_REGISTRO', 'NÃO VERIFICÁVEL', 'NÃO APLICÁVEL', 'com_ressalva'];
+    const { conf } = await gerar({ ...a, controles_28: a.controles_28.map((p, i) => ({ ...p, estado: estados[i % estados.length] })) });
+    assert.equal(conf.revisao_integral?.situacao, 'concluida');
+  });
+  test(plugin + ' orienta correção localizada quando a evidência tem outra chave, falta ou não existe na matriz', async t => {
+    const { p, salvar } = await preparar(t, plugin);
+    const { registrarGrupo } = await modulo(plugin, 'gerar-rpmvni');
+    const matriz = join(p, 'matriz-evidencias.json');
+    const nome = join(p, 'grupo-05.json');
+    for (const [ids, chave, estado, esperada, aviso] of [
+      [['real'], 'evidencia', 'ANALISADO', 'conferida', null],
+      [['real'], 'evidencia_localizada', 'ANALISADO', 'pendente', /secoes.*evidencia/u],
+      [['inexistente'], 'evidencia', 'ANALISADO', 'pendente', /evidencias_usadas.*inexistente/u],
+      [['real', 'fantasma'], 'evidencia', 'ANALISADO', 'pendente', /evidencias_usadas.*fantasma/u],
+      [[], 'evidencia', 'ANALISADO', 'pendente', /registrar_lote/u],
+      [[], 'evidencia', 'NÃO VERIFICÁVEL', 'conferida', /limitação/u],
+      [[], 'evidencia', 'NÃO APLICÁVEL', 'conferida', null]
+    ]) {
+      salvar('matriz-evidencias.json', { id_execucao:'ensaio', grupos:[], evidencias:{ real:{ significado:'Implantação', valor:'1:100' } } });
+      salvar('grupo-05.json', { id:5,id_execucao:'ensaio', auditoria:'conferida', evidencias_usadas:ids,
+        secoes:[6,7,25].map(numero=>({ numero,estado,[chave]:'Vista geral da página 1.' })) });
+      const r = await registrarGrupo(nome, matriz);
+      const grupo = lerJson(matriz).grupos[0];
+      assert.equal(grupo.auditoria, esperada);
+      assert.deepEqual(grupo.evidencias_usadas, ids);
+      if (aviso) assert.match(r.avisos.join(' '), aviso);
+      else assert.ok(!r.avisos.some(a=>/registrar_lote|evidencias_usadas|limitação/u.test(a)));
+    }
   });
   test(plugin + ' a matriz divergente não substitui uma reabertura por uma auditoria de outro lote', async t => {
     const { gerar, salvar, auditoria } = await preparar(t, plugin);

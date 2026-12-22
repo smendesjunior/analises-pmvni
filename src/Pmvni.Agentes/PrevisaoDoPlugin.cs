@@ -1,9 +1,28 @@
+using System.Text.Json;
+
 namespace Pmvni.Agentes;
 
 // O cronômetro só conta tempo ativo. As publicações de outros provedores, as tentativas
 // repetidas e as reauditorias não servem como referência de uma análise completa.
 internal sealed record HistoricoDoPlugin(TimeSpan Plano, TimeSpan Fechamento, int Amostras)
 {
+    internal static bool PublicacaoConfirmada(FileInfo entrega)
+    {
+        try
+        {
+            if (!entrega.Exists || (entrega.Attributes & FileAttributes.ReparsePoint) != 0 || entrega.Length > 64 * 1024) return false;
+            using var json = JsonDocument.Parse(File.ReadAllText(entrega.FullName), new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var o = json.RootElement;
+            return o.ValueKind == JsonValueKind.Object &&
+                o.TryGetProperty("concluida", out var concluida) && concluida.ValueKind == JsonValueKind.True &&
+                o.TryGetProperty("destino", out var destino) && destino.ValueKind == JsonValueKind.String &&
+                destino.GetString()?.EndsWith(".rpmvni", StringComparison.OrdinalIgnoreCase) == true &&
+                o.TryGetProperty("sha256", out var sha) && sha.ValueKind == JsonValueKind.String &&
+                sha.GetString() is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
+    }
+
     internal static HistoricoDoPlugin? Ler(string pasta, Provedor provedor)
     {
         var raiz = Directory.GetParent(pasta)?.Parent;
@@ -11,8 +30,9 @@ internal sealed record HistoricoDoPlugin(TimeSpan Plano, TimeSpan Fechamento, in
         var amostras = new List<(TimeSpan Plano, TimeSpan Fechamento)>();
         try
         {
-            foreach (var processo in raiz.EnumerateDirectories())
-            foreach (var outra in processo.EnumerateDirectories("*-" + Provedores.Sufixo(provedor)))
+            var opcoes = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+            foreach (var processo in raiz.EnumerateDirectories("*", opcoes))
+            foreach (var outra in processo.EnumerateDirectories("*-" + Provedores.Sufixo(provedor), opcoes))
             {
                 if (string.Equals(outra.FullName, pasta, StringComparison.OrdinalIgnoreCase)) continue;
                 var diario = Path.Combine(outra.FullName, DiarioAnaliseChatGpt.Pasta);
@@ -21,7 +41,10 @@ internal sealed record HistoricoDoPlugin(TimeSpan Plano, TimeSpan Fechamento, in
                 var plano = new FileInfo(Path.Combine(outra.FullName, "grupo-15.json"));
                 var entrega = new FileInfo(Path.Combine(outra.FullName, "relatorio.rpmvni.publicacao.json"));
                 if (inicio.Exists && plano.Exists && entrega.Exists && inicio.LastWriteTimeUtc < plano.LastWriteTimeUtc &&
-                    plano.LastWriteTimeUtc < entrega.LastWriteTimeUtc)
+                    plano.LastWriteTimeUtc < entrega.LastWriteTimeUtc && PublicacaoConfirmada(entrega) &&
+                    Enumerable.Range(1, 15).Select(n => new FileInfo(Path.Combine(outra.FullName, $"grupo-{n:00}.json")))
+                        .All(g => g.Exists && g.LastWriteTimeUtc >= inicio.LastWriteTimeUtc && g.LastWriteTimeUtc <= plano.LastWriteTimeUtc)
+                    && IndicadoresPorVersao.CoberturaComparavel(outra.FullName))
                     amostras.Add((plano.LastWriteTimeUtc - inicio.LastWriteTimeUtc, entrega.LastWriteTimeUtc - plano.LastWriteTimeUtc));
             }
         }
@@ -57,14 +80,10 @@ internal sealed class PrevisaoDoPlugin
         if (emEspera) return new("Em espera", "O tempo de espera não entra na estimativa.");
         if (!emCurso) return new("—", "Execução encerrada, sem previsão ativa.");
         if (etapa == "salvar_relatorio") return new("Finalizando", "O Editor está validando e salvando o pacote.");
-        if (etapa is null or "preparar_fontes" || monitor.TotalVerificacoes == 0)
+        if (etapa is null or "preparar_fontes" || !monitor.Reauditoria && monitor.TotalVerificacoes == 0)
             return new("Preparando", "Aguardando a confirmação da conta e do plano desta execução.");
 
         var fechamento = monitor.Reauditoria || etapa == "auditar_relatorio";
-        if (!fechamento && monitor.VerificacoesInformadas == monitor.TotalVerificacoes)
-            return new("Conferindo grupos", "As seções têm resultado. Falta o registro da conferência dos grupos na matriz.");
-        if (fechamento && monitor.Auditoria.Concluida)
-            return new("Montando relatório", "A auditoria terminou. Falta validar e salvar o pacote.");
         var novaFase = fechamento ? "auditoria" : "grupos";
         var feitos = fechamento ? monitor.Auditoria.Feitos : monitor.VerificacoesInformadas;
         var previstos = fechamento ? monitor.Auditoria.Total : monitor.TotalVerificacoes;
@@ -87,6 +106,15 @@ internal sealed class PrevisaoDoPlugin
                 fimProjetado = ativo.TotalSeconds + (ativo - inicio).TotalSeconds * (previstos - feitos) / novas;
         }
 
+        if (!fechamento && feitos == previstos)
+            return new("Conferindo grupos", "As seções têm resultado. Falta o registro da conferência dos grupos na matriz.");
+        if (fechamento && monitor.Auditoria.Concluida)
+        {
+            if (!monitor.SomenteItens && !monitor.Revisao.Integral)
+                return new("Conferindo cobertura", "Itens conferidos. Falta confirmar as 28 seções, os oito controles e a versão do relatório.");
+            return new("Montando relatório", monitor.SomenteItens ? "Lote conferido. Falta validar e salvar o resultado." :
+                "A auditoria terminou. Falta validar e salvar o pacote.");
+        }
         if (fechamento && previstos > 0 && feitos == previstos)
             return new("Aguardando fechamento", "Todos os itens foram conferidos. Falta o registro de conclusão da auditoria.");
 

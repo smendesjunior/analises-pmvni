@@ -12,7 +12,13 @@ public sealed record DefinirObsAConferir(string Item, string? Texto) : Comando(I
 /// (<see cref="ItemRevisao.Outros"/>). Campo ou situação que o analista já revisou fica como ele deixou (vai para <see cref="Mescla.Preservados"/>).</summary>
 public static class ResultadoDaIa
 {
-    public sealed record Mescla(Lote? Lote, int Alterados, IReadOnlyList<string> Preservados, int SemCorrespondencia);
+    public sealed record Mescla(Lote? Lote, int Alterados, IReadOnlyList<string> Preservados, int SemCorrespondencia)
+    {
+        /// <summary>Linhas de tabela já incluídas em Alterados.</summary>
+        public int LinhasAlteradas { get; init; }
+        /// <summary>Recusas por incompatibilidade já contadas em SemCorrespondencia, distintas dos campos editados pelo analista.</summary>
+        public IReadOnlyList<string> LinhasIncompativeis { get; init; } = [];
+    }
 
     static string? IdDaIa(ItemRevisao it) => it.Outros["id"] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
 
@@ -112,9 +118,13 @@ public static class ResultadoDaIa
             {
                 var textoNovo = n.Campos.TryGetValue(campo, out var cn) ? Texto(cn.Original) : null;
                 if (textoNovo is null) continue;
-                textoNovo = Religar(textoNovo);
+                // O comando grava uma linha. Compare na mesma forma para não anunciar
+                // outra alteração ao receber de novo o texto com quebras da IA.
+                textoNovo = TextoEditado.Normalizar(Religar(textoNovo));
+                if (textoNovo.Length == 0) continue;
                 a.Campos.TryGetValue(campo, out var ca);
-                if (textoNovo == (DaIa(a.Id, campo, ca?.Revisado) ? ca?.Revisado : Texto(ca?.Original))) continue;
+                var baseDaIa = DaIa(a.Id, campo, ca?.Revisado) ? ca?.Revisado : Texto(ca?.Original);
+                if (textoNovo == TextoEditado.Normalizar(baseDaIa ?? "") || textoNovo == ca?.Revisado) continue;
                 if (ca?.Revisado is not null && !DaIa(a.Id, campo, ca.Revisado)) { preservados.Add(rotulo + " (" + campo.Replace('_', ' ') + ")"); continue; }
                 var impresso = Imprimir(textoNovo);
                 if (impresso.Trim().Length == 0) continue;
@@ -136,13 +146,59 @@ public static class ResultadoDaIa
     // Compare as fontes recebidas, sem incluir os vãos acrescentados pelo analista. Campos vazios
     // não admitem DefinirCampo. Se a área substituir o aviso sem área, por exemplo, não traga
     // o novo total e a situação sem trazer também a medida que os justifica.
-    static bool LinhasCompativeis(JsonObject original, JsonObject nova, IReadOnlyList<string> caminhosNovos)
+    static string? Incompatibilidade(string id, JsonObject original, JsonObject nova, IReadOnlyList<string> caminhosNovos)
     {
         static IEnumerable<string?> Codigos(JsonObject linha) =>
             (linha["vaos"] as JsonArray ?? []).Select(v => Texto((v as JsonObject)?["codigo"]));
-        return Texto(original["nome"]) == Texto(nova["nome"]) && Texto(original["icone"]) == Texto(nova["icone"])
-            && Codigos(original).SequenceEqual(Codigos(nova))
-            && TabelasRevisao.Caminhos(original).ToHashSet(StringComparer.Ordinal).SetEquals(caminhosNovos);
+        var rotulo = TabelasRevisao.Rotulo(id);
+        if (Texto(original["nome"]) != Texto(nova["nome"]) || Texto(original["icone"]) != Texto(nova["icone"]))
+            return rotulo + ". A identificação da linha mudou.";
+        var anteriores = TabelasRevisao.Caminhos(original).ToHashSet(StringComparer.Ordinal);
+        var mesmasAberturas = Codigos(original).SequenceEqual(Codigos(nova));
+        if (mesmasAberturas && anteriores.SetEquals(caminhosNovos)) return null;
+        var motivos = new List<string>();
+        var detalhes = (original["detalhes"] as JsonArray)?.Count ?? 0;
+        var atuais = (nova["detalhes"] as JsonArray)?.Count ?? 0;
+        if (detalhes != atuais) motivos.Add($"{rotulo}. A quantidade de detalhes passou de {detalhes} para {atuais}.");
+        // Só identifique um vão se o código for único e a ordem coincidir. Não mostre texto livre da proposta.
+        if (!mesmasAberturas) motivos.Add(rotulo + ". Mudaram os vãos ou a ordem dos códigos.");
+        else if (original["vaos"] is JsonArray vaos && nova["vaos"] is JsonArray propostos)
+        {
+            var unicos = Codigos(original).GroupBy(c => c?.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() == 1 && !string.IsNullOrWhiteSpace(g.Key)).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var atuaisPorCaminho = caminhosNovos.ToHashSet(StringComparer.Ordinal);
+            var semIdentidade = new List<int>();
+            for (int i = 0; i < vaos.Count; i++)
+            {
+                if (vaos[i] is not JsonObject vao || propostos[i] is not JsonObject proposto) continue;
+                var prefixo = "vaos/" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/";
+                var informou = anteriores.Contains(prefixo + "sem_area") && !anteriores.Contains(prefixo + "area")
+                    && atuaisPorCaminho.Contains(prefixo + "area") && !atuaisPorCaminho.Contains(prefixo + "sem_area");
+                var retirou = anteriores.Contains(prefixo + "area") && !anteriores.Contains(prefixo + "sem_area")
+                    && atuaisPorCaminho.Contains(prefixo + "sem_area") && !atuaisPorCaminho.Contains(prefixo + "area");
+                if (!informou && !retirou) continue;
+                if (!unicos.Contains(Texto(vao["codigo"])?.Trim()))
+                {
+                    semIdentidade.Add(i + 1);
+                    continue;
+                }
+                var local = $"{rotulo}, vão {i + 1}. ";
+                if (informou)
+                {
+                    var area = Texto(proposto["area"])?.Trim();
+                    var medida = area is { Length: <= 18 } && Regex.IsMatch(area, @"\A[0-9]{1,6}(?:[.,][0-9]{1,6})? ?m²\z")
+                        ? area : "uma medida";
+                    motivos.Add(local + $"A IA propôs {medida} no lugar do aviso de área ausente. Confira a medida na prancha.");
+                }
+                else motivos.Add(local + "A IA propôs retirar a área e incluir um aviso. Confira a medida na prancha.");
+            }
+            if (semIdentidade.Count > 0)
+            {
+                var posicoes = semIdentidade.Count == 1 ? $"na posição {semIdentidade[0]}" : "nas posições " + string.Join(", ", semIdentidade);
+                motivos.Add($"{rotulo}. O registro de área mudou {posicoes}. Confira os vãos com código repetido ou ausente.");
+            }
+        }
+        return motivos.Count == 0 ? rotulo + ". Os campos da linha mudaram." : string.Join(Environment.NewLine, motivos);
     }
 
     /// <summary>2026-12-02: o resultado nas linhas das tabelas (<paramref name="blocos"/>), casadas pela posição (a IA mantém a ordem e a
@@ -160,6 +216,7 @@ public static class ResultadoDaIa
         var preservados = new List<string>();
         var alterados = new HashSet<string>(StringComparer.Ordinal);
         var semCorrespondencia = 0;
+        var incompativeis = new List<string>();
         IEnumerable<string> Recebidas(Projeto p) => TabelasRevisao.Ids(p).Where(id => !p.Acrescimos.ContainsKey(id)
             && TabelasRevisao.TentarLer(id, out var b, out _) && blocos.Contains(b));
         var semParNoAberto = Recebidas(aberto).ToHashSet(StringComparer.Ordinal);
@@ -169,16 +226,21 @@ public static class ResultadoDaIa
                 || TabelasRevisao.Linha(novo.Documento, id) is not { } linhaNova)
             { semCorrespondencia++; continue; }
             var caminhos = TabelasRevisao.Caminhos(linhaNova);
-            if (!LinhasCompativeis(original, linhaNova, caminhos))
-            { semCorrespondencia++; continue; }
+            if (Incompatibilidade(id, original, linhaNova, caminhos) is { } motivo)
+            {
+                incompativeis.Add(motivo);
+                semCorrespondencia++;
+                continue;
+            }
             aberto.Linhas.TryGetValue(id, out var rev);
             var rotulo = TabelasRevisao.Rotulo(id);
             foreach (var campo in caminhos)
             {
-                var textoNovo = TabelasRevisao.TextoOriginal(novo, id, campo);
-                if (textoNovo is null || TextoEditado.Normalizar(textoNovo).Length == 0) continue;
+                var textoNovo = TextoEditado.Normalizar(TabelasRevisao.TextoOriginal(novo, id, campo) ?? "");
+                if (textoNovo.Length == 0) continue;
                 var revisado = rev is not null && rev.Campos.TryGetValue(campo, out var rv) ? rv : null;
-                if (textoNovo == revisado || textoNovo == (DaIa(id, campo, revisado) ? revisado : TabelasRevisao.TextoOriginal(aberto, id, campo))) continue;
+                var baseDaIa = DaIa(id, campo, revisado) ? revisado : TabelasRevisao.TextoOriginal(aberto, id, campo);
+                if (textoNovo == revisado || textoNovo == TextoEditado.Normalizar(baseDaIa ?? "")) continue;
                 if (revisado is not null && !DaIa(id, campo, revisado)) { preservados.Add(rotulo + " (" + TabelasRevisao.NomeDoCampo(campo) + ")"); continue; }
                 comandos.Add(new DefinirCampo(id, campo, textoNovo));
                 alterados.Add(id);
@@ -194,7 +256,8 @@ public static class ResultadoDaIa
         }
         semCorrespondencia += semParNoAberto.Count;
         var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, DescricaoDoLote);
-        return new Mescla(lote, alterados.Count, preservados, semCorrespondencia);
+        return new Mescla(lote, alterados.Count, preservados, semCorrespondencia)
+        { LinhasAlteradas = alterados.Count, LinhasIncompativeis = incompativeis };
     }
 
     /// <summary>Junta a mescla dos itens e a das tabelas num lote só (um Desfazer volta tudo).</summary>
@@ -205,7 +268,11 @@ public static class ResultadoDaIa
         var comandos = (itens.Lote?.Comandos ?? []).Concat(tabelas.Lote?.Comandos ?? []).ToList();
         var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, DescricaoDoLote);
         return new Mescla(lote, itens.Alterados + tabelas.Alterados, itens.Preservados.Concat(tabelas.Preservados).ToList(),
-            itens.SemCorrespondencia + tabelas.SemCorrespondencia);
+            itens.SemCorrespondencia + tabelas.SemCorrespondencia)
+        {
+            LinhasAlteradas = itens.LinhasAlteradas + tabelas.LinhasAlteradas,
+            LinhasIncompativeis = [.. itens.LinhasIncompativeis, .. tabelas.LinhasIncompativeis],
+        };
     }
 
     internal static Efeito? CalcularObs(Projeto p, DefinirObsAConferir c)

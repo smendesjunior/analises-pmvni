@@ -33,6 +33,7 @@
     <Compile Include="..\..\src\Pmvni.App\RenderizadorPdfNativo.cs" Link="App\RenderizadorPdfNativo.cs" />
     <Compile Include="..\..\src\Pmvni.App\RegistroErros.cs" Link="App\RegistroErros.cs" />
     <Compile Include="..\..\src\Pmvni.App\Logica\ListaLegislacao.cs" Link="App\ListaLegislacao.cs" />
+    <Compile Include="..\..\src\Pmvni.App\Logica\OrtografiaDespacho.cs" Link="App\OrtografiaDespacho.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Tarefa 9: leitura da linha de comando do Verificador, compilada aqui (o Verificador é um executável; referenciá-lo

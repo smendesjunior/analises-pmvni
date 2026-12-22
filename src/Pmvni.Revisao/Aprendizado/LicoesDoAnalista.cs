@@ -112,10 +112,12 @@ public static class LicoesDoAnalista
     /// <see cref="MaximoDeAcrescentados"/> acrescentados (bem abaixo de 1 MB, acima do qual o kit ignora o arquivo); null quando não há
     /// relatório com veredito (sem lições, o arquivo não é escrito). O <c>grupo</c> dos itens vai sempre <c>null</c>: o kit usa o grupo dono
     /// do catálogo, e o Editor só sabe qual grupo emitiu o item, que pode ser um que apenas citou a ocorrência.</summary>
-    public static byte[]? Json(ResumoDoAprendizado r, DateTimeOffset agora)
+    public static byte[]? Json(ResumoDoAprendizado r, DateTimeOffset agora) => Json(r, agora, []);
+
+    static byte[]? Json(ResumoDoAprendizado r, DateTimeOffset agora, IReadOnlyList<OrientacaoDoAnalista> orientacoes)
     {
         ArgumentNullException.ThrowIfNull(r);
-        if (r.Relatorios == 0) return null;
+        if (r.Relatorios == 0 && orientacoes.Count == 0) return null;
         static JsonNode? N(int? n) => n is { } v ? JsonValue.Create(v) : null;
         var itens = new JsonArray();
         foreach (var i in r.Itens.Take(MaximoDeItens))
@@ -143,18 +145,37 @@ public static class LicoesDoAnalista
             ["itens"] = itens,
             ["acrescentados"] = acrescentados,
         };
+        if (orientacoes.Count > 0)
+        {
+            var aprovadas = new JsonArray();
+            foreach (var o in orientacoes)
+                aprovadas.Add(new JsonObject { ["tema"] = o.Tema, ["grupo"] = N(TemasDaAnalise.GrupoDoId(o.Tema)), ["texto"] = o.Texto });
+            raiz["orientacoes"] = aprovadas;
+        }
         return JsonSerializer.SerializeToUtf8Bytes(raiz, Legivel);
     }
 
     /// <summary>Entrega as lições à cópia do plugin de uma execução: grava o <see cref="NomeDoArquivo"/> em
     /// <paramref name="pastaReferences"/> (a pasta <c>references</c> da skill copiada). Não grava (e tira o que houver) quando «Usar as
-    /// lições» está desligado ou não há veredito. Devolve se o arquivo ficou lá.</summary>
+    /// lições» está desligado ou faltam vereditos e orientações aprovadas. Devolve se o arquivo ficou lá.</summary>
     public static bool Entregar(string raizDados, string pastaReferences, DateTimeOffset agora)
     {
         ArgumentException.ThrowIfNullOrEmpty(raizDados);
         ArgumentException.ThrowIfNullOrEmpty(pastaReferences);
         var destino = Path.Combine(pastaReferences, NomeDoArquivo);
-        var json = ArmazemDeVereditos.UsarLicoes(raizDados) ? Json(Resumir(ArmazemDeVereditos.Ler(raizDados)), agora) : null;
+        byte[]? json = null;
+        if (ArmazemDeVereditos.UsarLicoes(raizDados))
+        {
+            try
+            {
+                var aprovadas = CentralDeConhecimento.Ler(raizDados).Where(o => o.Ativa).OrderBy(o => o.Tema, StringComparer.Ordinal).ToList();
+                json = Json(Resumir(ArmazemDeVereditos.Ler(raizDados)), agora, aprovadas);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
+            {
+                // A Central exibe o problema ao analista. Esta execução segue sem lições, inclusive de cópias anteriores.
+            }
+        }
         if (json is null)
         {
             if (File.Exists(destino)) File.Delete(destino);

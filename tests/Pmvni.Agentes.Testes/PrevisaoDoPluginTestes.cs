@@ -18,6 +18,8 @@ public class PrevisaoDoPluginTestes
         Assert.Equal("Em auditoria", Ler(new(0, 0, false)));
         Assert.Equal("Medindo ritmo", Ler(new(0, 1, false)));
         Assert.Equal("Aguardando fechamento", Ler(new(1, 1, false)));
+        Assert.Equal(reauditoria ? "Montando relatório" : "Conferindo cobertura", Ler(new(1, 1, true)));
+        monitor = monitor with { Revisao = new(28, 8, true) };
         Assert.Equal("Montando relatório", Ler(new(1, 1, true)));
     }
 }

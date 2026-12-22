@@ -13,6 +13,15 @@ const plano = (...arquivos) => planejar(c,{base,arquivos});
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 
+test('a janela de aprendizado e andamento participa da entrega e das mudanças pertinentes', () => {
+    for (const arq of ['App/MainWindow.Conhecimento.cs', 'App/MainWindow.HistoricoDasRevisoes.cs', 'App/MainWindow.CapturaAprendizado.cs',
+        'App/Paginas/PaginaNovoRelatorio.ChatGpt.cs', 'Agentes/PrevisaoDoPlugin.cs', 'Agentes/MonitorAnaliseChatGpt.cs',
+        'Agentes/IndicadoresPorVersao.cs', 'Revisao/Aprendizado/CentralDeConhecimento.cs'])
+        assert.ok(plano('src/Pmvni.' + arq).janelas.includes('aprendizado'), arq);
+    assert.ok(planejar(c, {base, arquivos:[], completa:true}).janelas.includes('aprendizado'));
+    assert.ok(!plano('src/Pmvni.App/MainWindow.WhatsApp.cs').janelas.includes('aprendizado'));
+});
+
 test('importação de anexos verifica a lista e a extração em uma janela isolada', () => {
     for (const arquivo of ['App/Controles/LinhaCategoriaAnexos.xaml', 'App/Controles/LinhaCategoriaAnexos.xaml.cs',
         'App/MainWindow.NovoRelatorio.cs', 'App/MainWindow.CapturaAnexos.cs', 'App/Paginas/PaginaNovoRelatorio.xaml',

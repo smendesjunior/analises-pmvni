@@ -10,7 +10,7 @@ namespace Pmvni.Agentes;
 public static class AprendizadoDaExecucao
 {
     /// <summary>Grava o <c>licoes-do-analista.json</c> em <paramref name="pastaReferences"/> (a pasta <c>references</c> da skill na cópia do
-    /// plugin). Sem vereditos, ou com «Usar as lições» desligado, não grava. Uma falha aqui nunca impede a análise: sem o arquivo, a análise
+    /// plugin). Sem vereditos e orientações aprovadas, ou com «Usar as lições» desligado, não grava. Sem o arquivo, a análise
     /// roda sem lições (é o que o contrato manda quando ele falta).</summary>
     internal static bool EntregarLicoes(string raizDados, string pastaReferences)
     {

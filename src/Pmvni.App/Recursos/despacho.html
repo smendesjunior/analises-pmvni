@@ -1843,7 +1843,7 @@ SOFTWARE.
         <div class="corpo">
           <button class="grande" data-action="ortografia" data-i="ortografia" id="btOrtografia" aria-pressed="true" title="Sublinhar erros de ortografia e de gramática enquanto digita">Ortografia</button>
           <button class="grande" data-action="autocorrecao" data-i="auto" id="btAuto" aria-pressed="true" title="Corrige ao digitar: acentos de palavras comuns, maiúscula no começo da frase, 1o → 1º, m2 → m². Backspace logo depois desfaz.">Auto-<br />correção</button>
-          <button class="grande" data-action="verificar" data-i="verificar" title="Revisar o texto: espaços sobrando, palavras repetidas, pontuação e campos por preencher (F7)">Revisar<br />texto</button>
+          <button class="grande" data-action="verificar" data-i="verificar" title="Revisar gramática, espaços, pontuação e campos por preencher (F7)">Revisar<br />texto</button>
           <button class="grande" data-action="contar" data-i="contar" title="Contar páginas, palavras e caracteres">Contar<br />palavras</button>
         </div>
         <div class="legenda">Revisão de texto</div>
@@ -2619,7 +2619,26 @@ SOFTWARE.
     });
 
     /* ================= Botão direito: os comandos do trecho ================= */
-    function abrirContexto(x, y) {
+    let contextoAberto = null;
+    // O WebView2 ainda consulta o elemento sob o ponteiro depois do evento contextmenu.
+    // Mantenha a palavra livre até em janelas onde o menu só cabe acima ou abaixo do clique.
+    function posicionarContexto(pop, x, y) {
+      const margem = 8;
+      pop.style.left = pop.style.top = '0px';
+      pop.style.maxHeight = '';
+      const { width, height } = pop.getBoundingClientRect();
+      const cabeADireita = x + width + 2 * margem <= innerWidth;
+      if (cabeADireita || x >= width + 2 * margem) {
+        pop.style.left = (cabeADireita ? x + margem : x - width - margem) + 'px';
+        pop.style.top = Math.max(4, Math.min(y, innerHeight - height - 6)) + 'px';
+      } else {
+        const abaixo = y <= innerHeight / 2;
+        pop.style.maxHeight = Math.max(1, (abaixo ? innerHeight - y : y) - 2 * margem) + 'px';
+        pop.style.left = Math.max(4, Math.min(x, innerWidth - width - 6)) + 'px';
+        pop.style.top = (abaixo ? y + margem : y - pop.getBoundingClientRect().height - margem) + 'px';
+      }
+    }
+    function abrirContexto(x, y, pedido = null) {
       const vivo = ativo?.isConnected ? ativo : null,
         campo = vivo?.dataset.chave ? vivo : null,
         g = vivo?.closest('[data-grupo]')?.dataset.grupo || '',
@@ -2667,6 +2686,11 @@ SOFTWARE.
         sep();
       }
       if (campo) item('Restaurar o texto original', acoes.restaurar);
+      if (campo && ortografia && gram.desligadas.size)
+        item('Reativar regras de gramática', () => {
+          gram.desligadas.clear();
+          atualizarRegras();
+        });
       item('Próximo campo a preencher', acoes.pendencia, { tecla: 'F8' });
       sep();
       item('Descartar rascunho…', acoes.descartar, { perigo: true });
@@ -2690,12 +2714,13 @@ SOFTWARE.
           return b;
         }),
       );
-      if (gram.noClique) menuDeGramatica(menu, gram.noClique);
+      if (pedido?.gramatica) menuDeGramatica(menu, pedido);
       fecharPopups();
+      contextoAberto = pedido;
       pop.hidden = false;
-      const r = pop.getBoundingClientRect();
-      pop.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
-      pop.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
+      pop.scrollTop = 0;
+      posicionarContexto(pop, x, y);
+      if (pedido?.resposta) mostrarSugestoes(pedido.resposta);
     }
     area.addEventListener('contextmenu', (e) => {
       // Num campo editável com a ortografia ligada o pedido segue para o aplicativo: ele não mostra o menu do navegador e devolve
@@ -2714,13 +2739,20 @@ SOFTWARE.
         if (alvo) cursorEm(alvo, e.clientX, e.clientY);
         else if (p && grupos.has(p.dataset.grupo)) selecionar(p);
       }
-      gram.noClique = campo ? achadoDeGramaticaEm(e.clientX, e.clientY) : null;
-      abrirContexto(e.clientX, e.clientY);
+      const x = e.clientX, y = e.clientY;
+      const pedido = e.defaultPrevented ? null : {
+        campo, x, y, versao: dados.versao, conteudo: campo.innerHTML,
+        selecao: sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null,
+        palavra: palavraNoPonto(campo, x, y), gramatica: achadoDeGramaticaEm(x, y),
+      };
+      abrirContexto(x, y, pedido);
       // Quando o pedido segue para o navegador (ortografia), o Chromium pode selecionar a palavra com erro depois deste ponto.
       // O menu é montado de novo com a seleção final; sem isso Copiar e Recortar ficavam apagados com a palavra selecionada.
-      if (!e.defaultPrevented) {
+      if (pedido) {
         const colapsada = sel.isCollapsed;
-        setTimeout(() => !$('#popContexto').hidden && getSelection().isCollapsed !== colapsada && abrirContexto(e.clientX, e.clientY));
+        setTimeout(() => {
+          if (contextoValido(pedido) && getSelection().isCollapsed !== colapsada) abrirContexto(x, y, pedido);
+        });
       }
     });
 
@@ -3141,7 +3173,7 @@ SOFTWARE.
       if (!s?.dataset?.chave) return;
       agendar();
       contarDepois();
-      if (!continua) ultimaDigitacao.t = 0; // colar, formatar ou trocar a caixa encerram a sequência de digitação
+      if (!continua) ultimaDigitacao = { chave: '', classe: '', t: 0 };
       const m = { chave: s.dataset.chave, grupo: s.closest('[data-grupo]').dataset.grupo, rico: ler(s) };
       if (m.chave.startsWith('grupo:')) {
         if (renomear && renomear.chave !== m.chave) enviar('editar', renomear);
@@ -3189,7 +3221,8 @@ SOFTWARE.
           ultimaDigitacao.classe === classe &&
           agora - ultimaDigitacao.t < 1500 &&
           !(classe === 'i' && /^\s+$/.test(e.data || ''));
-      if (autocorrecao && tipo === 'insertText' && e.data && /^[\s.,;:!?)]$/.test(e.data)) autocorrigir(s, e.data !== ')');
+      // O ponto pode iniciar uma extensão ou parte de um endereço. Espere o próximo separador.
+      if (autocorrecao && tipo === 'insertText' && e.data && /^[\s,;:!?)]$/.test(e.data)) autocorrigir(s, e.data);
       gravar(s, continua);
       ultimaDigitacao = { chave: s.dataset.chave, classe, t: agora };
     });
@@ -3278,6 +3311,7 @@ SOFTWARE.
     function inserirColado(html, txt, simples) {
       const s = ativo;
       if (!s) return;
+      ultimaCorrecao = null;
       const curto = s.dataset.curto === 'true' || !!celulaAtual(); // numa célula, o colado entra numa linha só
       if (!simples && html && s.dataset.formatavel === 'true') {
         let ps = limparHtml(html);
@@ -3295,7 +3329,11 @@ SOFTWARE.
           return;
         }
       }
-      if (txt) document.execCommand('insertText', false, curto ? txt.replace(/\s*\n\s*/g, ' ') : txt);
+      // Uma vírgula colada não deve acionar a autocorreção da palavra anterior.
+      if (txt && executarFormato('insertText', curto ? txt.replace(/\s*\n\s*/g, ' ') : txt)) {
+        fixarTamanho(s);
+        gravar(s, false);
+      }
     }
     fluxo.addEventListener('paste', (e) => {
       e.preventDefault();
@@ -3644,6 +3682,7 @@ SOFTWARE.
       if (e.target.closest('[data-tab]')) $('#faixa').classList.toggle('recolhida', !recolhidaAntesDoClique);
     });
     function fecharPopups() {
+      contextoAberto = null;
       for (const p of $$('.popup')) p.hidden = true;
       $('#revisarComIa').setAttribute('aria-expanded', 'false');
     }
@@ -4399,51 +4438,50 @@ SOFTWARE.
     const TROCAS = Object.fromEntries(
       (
         'nao:não voce:você voces:vocês tambem:também ja:já sera:será serao:serão estao:estão sao:são entao:então ate:até apos:após ' +
-        'atraves:através alem:além area:área areas:áreas numero:número numeros:números paragrafo:parágrafo paragrafos:parágrafos ' +
+        'atraves:através alem:além area:área areas:áreas numeros:números paragrafo:parágrafo paragrafos:parágrafos ' +
         'unico:único unica:única municipio:município municipios:municípios edificacao:edificação edificacoes:edificações ' +
         'construcao:construção construcoes:construções aprovacao:aprovação correcao:correção correcoes:correções ' +
         'exigencia:exigência exigencias:exigências tecnico:técnico tecnica:técnica tecnicos:técnicos tecnicas:técnicas ' +
-        'responsavel:responsável responsaveis:responsáveis codigo:código pagina:página paginas:páginas proximo:próximo proxima:próxima ' +
+        'responsavel:responsável responsaveis:responsáveis codigo:código paginas:páginas proximo:próximo proxima:próxima ' +
         'minimo:mínimo minima:mínima maximo:máximo maxima:máxima possivel:possível necessario:necessário necessaria:necessária ' +
         'necessarios:necessários necessarias:necessárias obrigatorio:obrigatório obrigatoria:obrigatória indice:índice indices:índices ' +
         'alvara:alvará licenca:licença habitacao:habitação ventilacao:ventilação iluminacao:iluminação acessivel:acessível ' +
         'sanitario:sanitário sanitaria:sanitária sanitarios:sanitários declaracao:declaração informacao:informação informacoes:informações ' +
         'situacao:situação localizacao:localização implantacao:implantação observacao:observação observacoes:observações ' +
         'legislacao:legislação solicitacao:solicitação apresentacao:apresentação regularizacao:regularização ocupacao:ocupação ' +
-        'permeavel:permeável prefeitura:Prefeitura secao:seção secoes:seções divisao:divisão dimensao:dimensão dimensoes:dimensões ' +
+        'permeavel:permeável secao:seção secoes:seções divisao:divisão dimensao:dimensão dimensoes:dimensões ' +
         'elevacao:elevação elevacoes:elevações inclinacao:inclinação circulacao:circulação instalacao:instalação instalacoes:instalações ' +
-        'proprietario:proprietário proprietaria:proprietária matricula:matrícula cartorio:cartório analise:análise'
+        'proprietario:proprietário proprietaria:proprietária cartorio:cartório'
       )
         .split(' ')
         .map((p) => p.split(':')),
     );
-    delete TROCAS.analise; // "analise" também é verbo
-    delete TROCAS.prefeitura;
+    // "numero", "pagina", "matricula" e "analise" também são verbos. A decisão fica com o autor.
     const ABREVIATURAS = new Set(
-      'art arts n nº inc al fl fls p pág págs av r dr dra sr sra eng arq ex obs cf tel ltda cia prof lt qd ap apto sl cx min máx aprox ref proc prot req'.split(
-        ' ',
-      ),
+      ('art arts n nº n° inc al fl fls p pág págs av r dr dra sr sra eng arq ex obs cf tel ltda cia prof lt qd ap apto sl cx min máx aprox ref proc prot req ' +
+        'doc docs pav pavto rod est trav jd res cond ed bl fig an mun reg insc mat cód dep depto adm resp cap par sec').split(' '),
     );
+    const IDENTIFICADOR = /(?:^|[^\p{L}\p{N}])(?:lotes?|lt|quadras?|qd|alvar[áa]s?|c[óo]d(?:igo)?s?|id|processo|proc|protocolo|prot|cadastro|inscri[cç][ãa]o|matr[íi]cula|bloco|apartamento|apto|ap|sala|prancha|art|rrt|crea|cau|cpf|cnpj|rg|cep)\.?\s*(?:n(?:\.?[º°o]|\.|[úu]mero)\s*)?[:#-]?\s*$/iu;
     function comCaixa(original, novo) {
       if (original.length > 1 && original === original.toUpperCase()) return novo.toUpperCase();
       if (original[0] !== original[0].toLowerCase()) return novo[0].toUpperCase() + novo.slice(1);
       return novo;
     }
-    // Começo de parágrafo ou depois de ponto final, exclamação ou interrogação (abreviaturas como "art." não contam).
-    function inicioDeFrase(campo, no, inicio) {
-      if (campo.dataset.formatavel !== 'true') return false;
+    function antesDaPalavra(campo, no, inicio) {
       const bloco = no.parentElement.closest('p, div, li, td, th') || campo,
         r = document.createRange();
       r.setStart(campo.contains(bloco) && bloco !== campo ? bloco : campo, 0);
       r.setEnd(no, inicio);
-      const t = r.toString();
+      return r.toString();
+    }
+    function inicioDeFrase(t) {
       if (!t.trim()) return true;
-      const m = /([\p{L}\dº]*)([.!?])\s+$/u.exec(t);
+      const m = /([\p{L}\dº°ª]*)([.!?])\s+$/u.exec(t);
       if (!m) return false;
       return !(m[2] === '.' && (ABREVIATURAS.has(m[1].toLowerCase()) || /^\p{L}$/u.test(m[1])));
     }
-    // frase = false: a tecla foi ")", que fecha uma alínea ("a)", "b)") e não pede maiúscula de começo de frase.
-    function autocorrigir(campo, frase = true) {
+    function autocorrigir(campo, separador) {
+      if (campo.dataset.curto === 'true' || /^(grupo|titulo):/.test(campo.dataset.chave)) return;
       const sel = getSelection(),
         no = sel.focusNode,
         o = sel.focusOffset;
@@ -4454,15 +4492,24 @@ SOFTWARE.
         inicio = antes.length - 2;
         original = '--';
         novo = '–';
-      } else if ((m = /[\p{L}\d]+$/u.exec(antes))) {
-        original = m[0];
+      } else if ((m = /([\p{L}\d]+)(\.?)$/u.exec(antes))) {
+        original = m[1];
         inicio = m.index;
-        const minuscula = original.toLowerCase();
+        const minuscula = original.toLowerCase(), anterior = antesDaPalavra(campo, no, inicio);
+        // Só palavras independentes. O trecho anterior pode estar em outro estilo da mesma linha.
+        if ((anterior && !/[\s(“«"'\[]$/u.test(anterior)) || /\p{Lu}/u.test(original.slice(1)) ||
+            (m[2] && ABREVIATURAS.has(minuscula)) || (separador === ':' && /^(?:https?|ftp|file|mailto|tel)$/i.test(original))) return;
+        const unidade = /^(?:m|cm|mm|km)[23]$/.test(original), ordinal = /^\d{1,2}[oa]$/.test(original);
+        // "art. 1º" é referência a artigo. "ART 01a" é identificador de documento.
+        if (/\d/.test(original) && (!(unidade || ordinal) ||
+            (IDENTIFICADOR.test(anterior.slice(-120)) && !/(?:^|\s)[Aa]rt\.\s+$/.test(anterior)))) return;
         novo = original;
         if (Object.hasOwn(TROCAS, minuscula)) novo = comCaixa(original, TROCAS[minuscula]);
-        else if (/^\d+[oa]$/.test(original)) novo = original.slice(0, -1) + (original.endsWith('o') ? 'º' : 'ª');
-        else if (/^(m|cm|mm|km)[23]$/.test(original)) novo = original.slice(0, -1) + (original.endsWith('2') ? '²' : '³');
-        if (frase && /^\p{Ll}/u.test(novo) && inicioDeFrase(campo, no, inicio)) novo = novo[0].toUpperCase() + novo.slice(1);
+        else if (ordinal) novo = original.slice(0, -1) + (original.endsWith('o') ? 'º' : 'ª');
+        else if (unidade) novo = original.slice(0, -1) + (original.endsWith('2') ? '²' : '³');
+        // Nem a unidade de medida nem uma alínea ("a)") recebe inicial maiúscula.
+        if (!unidade && separador !== ')' && campo.dataset.formatavel === 'true' && /^\p{Ll}/u.test(novo) && inicioDeFrase(anterior))
+          novo = novo[0].toUpperCase() + novo.slice(1);
       }
       if (!novo || novo === original) return;
       no.replaceData(inicio, original.length, novo);
@@ -4486,49 +4533,105 @@ SOFTWARE.
 
     /* ================= Sugestões do corretor no botão direito ================= */
     const LETRA_DE_PALAVRA = /[\p{L}\p{M}'’-]/u;
-    function palavraNoCursor() {
-      const sel = getSelection(),
-        no = sel.focusNode;
-      if (!sel.rangeCount || !sel.isCollapsed || no?.nodeType !== 3 || !ativo?.contains(no)) return null;
-      const d = no.data;
-      let a = sel.focusOffset,
-        b = a;
-      while (a > 0 && LETRA_DE_PALAVRA.test(d[a - 1])) a--;
-      while (b < d.length && LETRA_DE_PALAVRA.test(d[b])) b++;
-      if (a === b) return null;
-      const r = document.createRange();
-      r.setStart(no, a);
-      r.setEnd(no, b);
-      return r;
+    // A palavra pode atravessar vários trechos formatados. Guarde a do clique antes de o menu cobri-la.
+    function palavraNoPonto(campo, x, y) {
+      const cursor = document.caretRangeFromPoint(x, y);
+      if (!cursor || !campo.contains(cursor.startContainer)) return null;
+      const { texto, nos } = textoDoCampo(campo),
+        origem = nos.find((n) => n.no === cursor.startContainer);
+      if (!origem) return null;
+      let de = origem.de + cursor.startOffset, ate = de;
+      while (de > 0 && LETRA_DE_PALAVRA.test(texto[de - 1])) de--;
+      while (ate < texto.length && LETRA_DE_PALAVRA.test(texto[ate])) ate++;
+      if (de === ate || /[\p{N}_]/u.test((texto[de - 1] || '') + (texto[ate] || ''))) return null;
+      const faixa = faixaDeGramatica(nos, de, ate);
+      if (!faixa || ![...faixa.getClientRects()].some(r => x >= r.left - 1 && x <= r.right + 1 && y >= r.top && y <= r.bottom + 1)) return null;
+      return { de, faixa, trecho: texto.slice(de, ate) };
+    }
+    function contextoValido(pedido) {
+      const campo = pedido?.campo;
+      return !!campo && contextoAberto === pedido && ortografia && !$('#popContexto').hidden &&
+        pedido.versao === dados.versao && campo === ativo && campo.isConnected && campo.isContentEditable &&
+        campo.innerHTML === pedido.conteudo;
+    }
+    function mesmaFaixa(a, b) {
+      return !!a && !!b && a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
+        a.compareBoundaryPoints(Range.END_TO_END, b) === 0;
+    }
+    function selecaoDaPalavra(pedido) {
+      if (!contextoValido(pedido) || !pedido.palavra) return false;
+      const sel = getSelection(), { faixa, trecho } = pedido.palavra;
+      return sel.rangeCount && !faixa.collapsed && faixa.toString() === trecho &&
+        pedido.campo.contains(sel.anchorNode) && pedido.campo.contains(sel.focusNode) &&
+        faixa.isPointInRange(sel.anchorNode, sel.anchorOffset) && faixa.isPointInRange(sel.focusNode, sel.focusOffset) &&
+        (sel.isCollapsed || sel.toString() === trecho);
+    }
+    // Uma correção é um único passo de Desfazer. Altere só as letras diferentes e mantenha os nós e estilos
+    // da colagem original. Não delegue a troca de uma frase inteira ao insertText do navegador.
+    function trocarTrecho(campo, { de, faixa, trecho }, texto, { texto: atual, nos }) {
+      if (!campo.isConnected || campoDoAchado(faixa) !== campo || faixa.toString() !== trecho ||
+          atual.slice(de, de + trecho.length) !== trecho || texto === trecho || /[\r\n]/.test(trecho + texto)) return false;
+      let prefixo = 0, sufixo = 0;
+      const limite = Math.min(trecho.length, texto.length);
+      while (prefixo < limite && trecho[prefixo] === texto[prefixo]) prefixo++;
+      while (sufixo < limite - prefixo && trecho.at(-1 - sufixo) === texto.at(-1 - sufixo)) sufixo++;
+      const inicio = de + prefixo, fim = de + trecho.length - sufixo;
+      let resto = texto.slice(prefixo, texto.length - sufixo);
+      const partes = inicio === fim
+        ? nos.filter(n => n.de <= inicio && inicio <= n.de + n.no.length).slice(0, 1)
+        : nos.filter(n => n.de < fim && n.de + n.no.length > inicio);
+      if (!partes.length) return false;
+      for (const parte of partes) {
+        const pos = Math.max(0, inicio - parte.de), tamanho = Math.min(fim - parte.de, parte.no.length) - pos;
+        const novo = parte === partes.at(-1) ? resto : resto.slice(0, tamanho);
+        parte.no.replaceData(pos, tamanho, novo);
+        resto = resto.slice(novo.length);
+      }
+      ultimaCorrecao = null;
+      return true;
+    }
+    function aplicarSugestao(campo, alvo, texto) {
+      // O motor pode ter composto acentos na sugestão. Em correções de espaços preserve os vizinhos originais.
+      const centro = centroDaCorrecao(alvo.achado?.regra, alvo.trecho);
+      if (centro) texto = alvo.trecho.slice(0, centro.inicio) + centro.novo + alvo.trecho.slice(centro.fim);
+      if (!trocarTrecho(campo, alvo, texto, textoDoCampo(campo))) return;
+      campo.focus({ preventScroll: true });
+      const fimDoTrecho = alvo.de + texto.length;
+      const destino = textoDoCampo(campo).nos.find(n => n.de <= fimDoTrecho && fimDoTrecho <= n.de + n.no.length);
+      if (destino) getSelection().collapse(destino.no, fimDoTrecho - destino.de);
+      gravar(campo, false);
     }
     // O aplicativo manda as sugestões do corretor do sistema para a palavra clicada; elas entram no alto do menu já aberto.
-    function mostrarSugestoes(itens) {
-      const pop = $('#popContexto'),
-        menu = $('#contexto');
-      if (pop.hidden || !Array.isArray(itens) || !itens.length || menu.querySelector('.sugestao')) return;
-      const alvo = palavraNoCursor();
-      if (!alvo) return;
-      const novos = itens.slice(0, 6).map((texto) => {
-        const b = node('button', 'sugestao');
+    function mostrarSugestoes(resposta) {
+      const pedido = contextoAberto, menu = $('#contexto');
+      if (!selecaoDaPalavra(pedido) || menu.querySelector('.nativa')) return;
+      const { x, y, versao, trecho, itens } = resposta;
+      if (versao !== pedido.versao || (trecho !== null && trecho !== pedido.palavra.trecho) ||
+          !Number.isFinite(x) || !Number.isFinite(y) || !Array.isArray(itens)) return;
+      const perto = escala => Math.abs(x / escala - pedido.x) <= 3 && Math.abs(y / escala - pedido.y) <= 3;
+      if (!perto(1) && !perto(devicePixelRatio)) return;
+      const iguais = pedido.gramatica?.trecho === pedido.palavra.trecho ? pedido.gramatica.achado.sugestoes || [] : [];
+      const alternativas = [...new Set(itens)].filter(s => typeof s === 'string' && s.trim() && s.length <= 40 &&
+        !/[\r\n]/.test(s) && s !== pedido.palavra.trecho && !iguais.includes(s));
+      const novos = alternativas.slice(0, 6).map((texto) => {
+        const b = node('button', 'sugestao nativa');
         b.type = 'button';
         b.setAttribute('role', 'menuitem');
         b.append(Object.assign(node('span'), { textContent: texto }));
         b.onclick = (e) => {
           e.stopPropagation();
+          const valido = selecaoDaPalavra(pedido);
           fecharPopups();
-          const c = alvo.startContainer.parentElement?.closest('[data-chave]');
-          if (!c?.isContentEditable || !alvo.startContainer.isConnected) return;
-          c.focus({ preventScroll: true });
-          const sel = getSelection();
-          sel.removeAllRanges();
-          sel.addRange(alvo);
-          document.execCommand('insertText', false, texto);
+          if (valido) aplicarSugestao(pedido.campo, pedido.palavra, texto);
         };
         return b;
       });
+      if (!novos.length) return;
+      pedido.resposta = resposta;
+      if (pedido.gramatica)
+        novos.unshift(Object.assign(node('div', 'gramMsg'), { textContent: 'Ortografia de “' + pedido.palavra.trecho + '”' }));
       menu.prepend(...novos, node('hr'));
-      const r = pop.getBoundingClientRect();
-      if (r.bottom > innerHeight - 6) pop.style.top = Math.max(4, innerHeight - r.height - 6) + 'px';
+      posicionarContexto($('#popContexto'), pedido.x, pedido.y);
     }
 
     /* ================= Número por extenso ================= */
@@ -4573,48 +4676,60 @@ SOFTWARE.
       ['Pontuação repetida', /([,;:!?])\1+|(?<!\.)\.\.(?!\.)/g],
       ['Falta espaço depois da pontuação', /[,;:!?](?=\p{L})/gu],
     ];
-    function textoComNos(campo) {
+    // A busca, o corretor e a revisão F7 usam os mesmos limites. Uma mudança de estilo mantém
+    // a continuidade da palavra, mas a saída de um parágrafo ou célula encerra o trecho.
+    function textoDoCampo(campo) {
       const nos = [];
       let texto = '';
       for (const trecho of trechosDaBusca(campo)) {
         if (texto) texto += '\n';
-        for (const [n, inicio] of trecho.nos) nos.push([n, texto.length + inicio]);
+        for (const [no, inicio] of trecho.nos) nos.push({ no, de: texto.length + inicio });
         texto += trecho.texto;
       }
       return { texto, nos };
-    }
-    function intervaloEm(nos, a, b) {
-      const i = nos.find(([n, de]) => de + n.length > a),
-        f = nos.find(([n, de]) => de + n.length >= b);
-      if (!i || !f) return null;
-      const r = document.createRange();
-      r.setStart(i[0], a - i[1]);
-      r.setEnd(f[0], b - f[1]);
-      return r;
     }
     function nomeDoTrecho(campo) {
       const g = campo.closest('[data-grupo]')?.dataset.grupo || '',
         n = grupos.get(g)?.nome || grupos.get(g)?.titulo;
       return n || (g.startsWith('exigencia:') ? 'Exigência' : g === 'cabecalho' ? 'Cabeçalho' : 'Texto');
     }
+    function centroDaCorrecao(regra, trecho) {
+      const tipo = regra === 'espaco-duplo' ? 'espaco' : regra === 'espaco-antes-pontuacao' ? 'antes' : null;
+      const m = tipo ? /[ \u00a0]+/.exec(trecho) : regra === 'falta-espaco' ? /[,;:!?.]/.exec(trecho) : null;
+      return m && { tipo, inicio: m.index, fim: m.index + m[0].length,
+        novo: tipo === 'espaco' ? ' ' : tipo === 'antes' ? '' : m[0] + ' ' };
+    }
     function achadosDoTexto() {
       const lista = [];
       for (const campo of listaDeCampos()) {
-        if (!campo.isContentEditable || campo.closest('.fora')) continue;
-        const { texto, nos } = textoComNos(campo);
+        if (!campo.isContentEditable || campo.closest('.fora') || marcadorVazio(campo)) continue;
+        const { texto, nos } = textoDoCampo(campo);
         if (!texto.trim()) continue;
-        for (const [rotulo, regra, tipo] of REGRAS)
-          for (const m of texto.matchAll(regra)) {
-            const de = Math.max(0, m.index - 18),
-              ate = Math.min(texto.length, m.index + m[0].length + 18);
-            lista.push({
-              campo,
-              rotulo,
-              tipo,
-              intervalo: intervaloEm(nos, m.index, m.index + m[0].length),
-              trecho: (de ? '…' : '') + texto.slice(de, ate).replace(/\s+/g, ' ') + (ate < texto.length ? '…' : ''),
-            });
+        function apontar(rotulo, de, ate, tipo) {
+          const intervalo = faixaDeGramatica(nos, de, ate);
+          if (!intervalo) return;
+          const a = Math.max(0, de - 18), b = Math.min(texto.length, ate + 18);
+          lista.push({
+            campo, rotulo, tipo, intervalo, de, original: texto.slice(de, ate),
+            trecho: (a ? '…' : '') + texto.slice(a, b).replace(/\s+/g, ' ') + (b < texto.length ? '…' : ''),
+          });
+        }
+        // O F7 é uma revisão solicitada pelo autor, mesmo se os sublinhados estiverem desligados.
+        const encontrados = revisarCampo(campo, texto, nos);
+        if (encontrados) {
+          for (const { achado, trecho } of encontrados) {
+            const { de, ate, regra } = achado;
+            // O sublinhado inclui os vizinhos para facilitar o clique. Selecione e altere somente o miolo.
+            const centro = centroDaCorrecao(regra, trecho);
+            const rotulo = regra === 'falta-espaco' ? 'Falta espaço depois da pontuação' : GramaticaDespacho.nomeDaRegra(regra);
+            if (centro) apontar(rotulo, de + centro.inicio, de + centro.fim, centro.tipo);
+            else apontar(rotulo, de, ate);
           }
+          continue;
+        }
+        // A verificação básica continua disponível se o motor não estiver carregado.
+        for (const [rotulo, regra, tipo] of REGRAS)
+          for (const m of texto.matchAll(regra)) apontar(rotulo, m.index, m.index + m[0].length, tipo);
         const abre = (texto.match(/\(/g) || []).length,
           fecha = (texto.match(/\)/g) || []).length;
         if (abre !== fecha) lista.push({ campo, rotulo: 'Parênteses sem par', trecho: texto.trim().slice(0, 60) });
@@ -4639,7 +4754,7 @@ SOFTWARE.
         espacos = lista.filter((a) => a.tipo && a.intervalo);
       $('#resumoVerificacao').textContent = lista.length
         ? lista.length + (lista.length === 1 ? ' ponto para conferir.' : ' pontos para conferir.') + ' Clique para ir ao trecho.'
-        : 'Nada a apontar: sem espaços sobrando, palavras repetidas ou campos por preencher.';
+        : 'Nenhum aviso de revisão ou campo por preencher.';
       $('#achadosTexto').replaceChildren(
         ...lista.map((a) => {
           const b = node('button');
@@ -4659,13 +4774,18 @@ SOFTWARE.
         // O diálogo modal deixa a folha inerte: fecha antes de trocar.
         $('#verificacao').close();
         let n = 0;
-        emLote = true;
-        try {
-          // De trás para a frente: uma troca não desloca os intervalos que ainda faltam.
-          for (const a of [...espacos].reverse()) if (a.intervalo.startContainer.isConnected && trocar(a.intervalo, a.tipo === 'espaco' ? ' ' : '')) n++;
-        } finally {
-          emLote = false;
+        const fontes = new Map(), alterados = new Set();
+        // De trás para a frente, sem alterar o estilo dos vizinhos. Uma gravação por campo.
+        for (const a of [...espacos].reverse()) {
+          if (!a.campo.isConnected || !a.intervalo.startContainer.isConnected) continue;
+          if (!fontes.has(a.campo)) fontes.set(a.campo, textoDoCampo(a.campo));
+          const alvo = { de: a.de, faixa: a.intervalo, trecho: a.original };
+          if (trocarTrecho(a.campo, alvo, a.tipo === 'espaco' ? ' ' : '', fontes.get(a.campo))) {
+            alterados.add(a.campo);
+            n++;
+          }
         }
+        for (const campo of alterados) gravar(campo, false);
         concluirRenomeacao();
         avisar(n === 1 ? '1 espaço corrigido.' : n + ' espaços corrigidos.');
       };
@@ -4774,7 +4894,7 @@ SOFTWARE.
       if (d.tipo === 'documento') desenhar(d);
       if (d.tipo === 'marcador') restaurarMarcador(d);
       if (d.tipo === 'tituloConfirmado') confirmarTitulo(d);
-      if (d.tipo === 'sugestoes') mostrarSugestoes(d.itens);
+      if (d.tipo === 'sugestoes') mostrarSugestoes(d);
       if (d.tipo === 'focar') escolher(d.chave, d.grupo);
       if (
         d.tipo === 'resposta' &&
@@ -4823,24 +4943,16 @@ SOFTWARE.
     // O motor local (gramatica-despacho.js, embutido no aplicativo) aponta os trechos; eles viram faixas da CSS Custom Highlight API.
     // Nada é inserido no conteúdo dos campos: o texto salvo, o rascunho e o PDF não recebem marca nenhuma. Nada sai do computador.
     const CHAVE_GRAMATICA = 'pmvni.gramatica.desligadas',
-      BLOCO_GRAMATICA = /^(BR|DIV|P|LI|UL|OL|TABLE|TR|TD|TH)$/,
-      gram = { achados: [], ignorados: new Set(), desligadas: new Set(), memoria: new WeakMap(), versao: 0, relogio: 0, noClique: null };
+      gram = { achados: [], ignorados: new WeakMap(), desligadas: new Set(), memoria: new WeakMap(), versao: 0, relogio: 0 };
     try {
-      gram.desligadas = new Set(JSON.parse(localStorage.getItem(CHAVE_GRAMATICA) || '[]'));
+      gram.desligadas = new Set(JSON.parse(sessionStorage.getItem(CHAVE_GRAMATICA) || '[]'));
     } catch {}
-    // O texto do campo como o motor o lê, com a posição de cada nó de texto (para converter de/ate em faixa).
-    function textoDoCampo(c) {
-      const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT),
-        nos = [];
-      let texto = '';
-      while (w.nextNode()) {
-        const n = w.currentNode;
-        if (n.nodeType === 3) {
-          nos.push({ no: n, de: texto.length });
-          texto += n.data;
-        } else if (BLOCO_GRAMATICA.test(n.nodeName) && texto && !texto.endsWith('\n')) texto += '\n';
-      }
-      return { texto, nos };
+    function atualizarRegras() {
+      gram.versao++;
+      try {
+        sessionStorage.setItem(CHAVE_GRAMATICA, JSON.stringify([...gram.desligadas]));
+      } catch {}
+      verificarGramatica();
     }
     function faixaDeGramatica(nos, de, ate) {
       const a = nos.find((s) => de < s.de + s.no.length),
@@ -4851,36 +4963,45 @@ SOFTWARE.
       r.setEnd(b.no, Math.min(b.no.length, ate - b.de));
       return r.collapsed ? null : r;
     }
+    function revisarCampo(campo, texto, nos, cursor) {
+      const motor = globalThis.GramaticaDespacho;
+      if (!motor) return null;
+      const chave = gram.versao + '\u0000' + cursor + '\u0000' + texto;
+      let m = gram.memoria.get(campo);
+      if (m?.chave !== chave) {
+        try {
+          const lista = motor.verificar(texto, { desligadas: gram.desligadas, frases: campo.dataset.curto !== 'true', cursor });
+          gram.memoria.set(campo, m = { chave, lista });
+        } catch {
+          return null;
+        }
+      }
+      // A faixa viva acompanha a ocorrência se o autor escrever antes dela. Um campo redesenhado começa limpo.
+      const ignorados = gram.ignorados.get(campo);
+      if (ignorados) for (const i of ignorados) if (i.faixa.collapsed || i.faixa.toString() !== i.trecho) ignorados.delete(i);
+      const avisos = [];
+      for (const achado of m.lista) {
+        const faixa = faixaDeGramatica(nos, achado.de, achado.ate);
+        if (!faixa) continue;
+        if (ignorados && [...ignorados].some(i => i.regra === achado.regra && mesmaFaixa(i.faixa, faixa))) continue;
+        avisos.push({ campo, de: achado.de, faixa, achado, trecho: texto.slice(achado.de, achado.ate) });
+      }
+      return avisos;
+    }
     function verificarGramatica() {
       clearTimeout(gram.relogio);
       gram.achados = [];
-      const motor = globalThis.GramaticaDespacho;
-      if (!motor || !globalThis.Highlight || !CSS.highlights) return;
+      if (!globalThis.Highlight || !CSS.highlights) return;
       const sel = getSelection();
       if (ortografia)
         for (const c of listaDeCampos()) {
-          if (!c.isContentEditable || marcadorVazio(c)) continue;
+          if (!c.isContentEditable || c.closest('.fora') || marcadorVazio(c)) continue;
           const { texto, nos } = textoDoCampo(c);
           if (!texto.trim()) continue;
           // Com o cursor no campo, o motor não avisa sobre o que ainda está sendo digitado.
           const s = sel.isCollapsed && document.activeElement === c ? nos.find((x) => x.no === sel.focusNode) : null,
-            cursor = s ? s.de + sel.focusOffset : undefined,
-            chave = gram.versao + '\u0000' + cursor + '\u0000' + texto;
-          let m = gram.memoria.get(c);
-          if (m?.chave !== chave) {
-            let lista = [];
-            try {
-              lista = motor.verificar(texto, { desligadas: gram.desligadas, frases: c.dataset.curto !== 'true', cursor });
-            } catch {}
-            gram.memoria.set(c, (m = { chave, lista }));
-          }
-          for (const achado of m.lista) {
-            const trecho = texto.slice(achado.de, achado.ate),
-              marca = c.dataset.chave + '\u0000' + achado.regra + '\u0000' + trecho;
-            if (gram.ignorados.has(marca)) continue;
-            const faixa = faixaDeGramatica(nos, achado.de, achado.ate);
-            if (faixa) gram.achados.push({ campo: c, faixa, achado, trecho, marca });
-          }
+            cursor = s ? s.de + sel.focusOffset : undefined;
+          for (const aviso of revisarCampo(c, texto, nos, cursor) || []) gram.achados.push(aviso);
         }
       if (gram.achados.length) CSS.highlights.set('gramatica', new Highlight(...gram.achados.map((a) => a.faixa)));
       else CSS.highlights.delete('gramatica');
@@ -4897,7 +5018,8 @@ SOFTWARE.
       );
     }
     // Botão direito sobre um achado: explicação, sugestões (a troca entra no desfazer, como a da ortografia) e os dois modos de calar o aviso.
-    function menuDeGramatica(menu, a) {
+    function menuDeGramatica(menu, pedido) {
+      const a = pedido.gramatica;
       const botao = (rotulo, fazer, classe = '') => {
         const b = node('button', classe);
         b.type = 'button';
@@ -4905,35 +5027,25 @@ SOFTWARE.
         b.append(Object.assign(node('span'), { textContent: rotulo }));
         b.onclick = (e) => {
           e.stopPropagation();
+          const sel = getSelection();
+          const valido = contextoValido(pedido) && a.campo === pedido.campo && a.faixa.toString() === a.trecho &&
+            sel.rangeCount && (mesmaFaixa(pedido.selecao, sel.getRangeAt(0)) || selecaoDaPalavra(pedido));
           fecharPopups();
-          fazer();
+          if (valido) fazer();
         };
         return b;
       };
-      const trocar = (texto) => {
-        const c = a.campo;
-        if (!c.isConnected || !c.isContentEditable || !a.faixa.startContainer.isConnected || a.faixa.collapsed) return;
-        if (!a.trecho.includes('\n') && a.faixa.toString() !== a.trecho) return;
-        c.focus({ preventScroll: true });
-        const sel = getSelection();
-        sel.removeAllRanges();
-        sel.addRange(a.faixa.cloneRange());
-        document.execCommand('insertText', false, texto);
-      };
       menu.prepend(
         Object.assign(node('div', 'gramMsg'), { textContent: a.achado.mensagem || 'Possível erro de gramática.' }),
-        ...(a.achado.sugestoes || []).slice(0, 5).map((s) => botao(s, () => trocar(s), 'sugestao')),
+        ...(a.achado.sugestoes || []).slice(0, 5).map((s) => botao(s, () => aplicarSugestao(a.campo, a, s), 'sugestao')),
         botao('Ignorar', () => {
-          gram.ignorados.add(a.marca);
+          if (!gram.ignorados.has(a.campo)) gram.ignorados.set(a.campo, new Set());
+          gram.ignorados.get(a.campo).add({ regra: a.achado.regra, faixa: a.faixa, trecho: a.trecho });
           verificarGramatica();
         }),
-        botao('Não avisar mais sobre isto', () => {
+        botao('Ignorar esta regra nesta sessão', () => {
           gram.desligadas.add(a.achado.regra);
-          gram.versao++;
-          try {
-            localStorage.setItem(CHAVE_GRAMATICA, JSON.stringify([...gram.desligadas]));
-          } catch {}
-          verificarGramatica();
+          atualizarRegras();
         }),
         node('hr'),
       );

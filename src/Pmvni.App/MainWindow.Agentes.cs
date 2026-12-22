@@ -86,10 +86,10 @@ public sealed partial class MainWindow
             NR.MonitorChatGpt = new([rodada], null, null);
             var semPlano = NR.PercentualExibido == "0%";
             NR.MonitorChatGpt = new([rodada with { Plano = [new(1, "concluida"), new(2, "em_andamento")] }], null, null);
-            // Duas seções fictícias e três marcos (preparação, auditoria e salvamento).
-            var parcial = NR.PercentualExibido == "20%";
+            // Duas seções, uma conferência de grupo, uma revisão, preparo e entrega.
+            var parcial = NR.PercentualExibido == $"{100d / 6:0.#}%";
             NR.MonitorChatGpt = new([rodada with { Plano = [new(1, "concluida"), new(2, "concluida")] }], null, null);
-            var completo = NR.PercentualExibido == "40%";
+            var completo = NR.PercentualExibido == $"{200d / 6:0.#}%";
             NR.MostrarResumo(false, null, etapasMonitor.Select(e => (e.Nome, EstadoEtapa.Feita)).ToArray(), "ChatGPT");
             var entregue = NR.PercentualExibido == "100%";
             NR.MostrarResumo(false, null, [], "ChatGPT");

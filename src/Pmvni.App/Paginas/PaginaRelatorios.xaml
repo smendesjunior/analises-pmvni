@@ -385,6 +385,10 @@
                     </Button>
                   </StackPanel>
                 </Expander>
+                <Button x:Name="PropEnsinar" x:FieldModifier="internal" HorizontalAlignment="Left" Visibility="Collapsed"
+                        local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Livro}" Content="Ensinar à IA"
+                        AutomationProperties.Name="Ensinar à IA a partir deste item"
+                        local:Dicas.Descricao="Proponha como conferir este assunto. Você revisa a proposta antes de usá-la em análises futuras."/>
                 <!-- 2026-11-29: refaz só a auditoria final deste item (e do grupo dele) com a IA escolhida; montado em MainWindow.Reauditoria.cs. -->
                 <Button x:Name="PropReauditar" x:FieldModifier="internal" HorizontalAlignment="Left" Visibility="Collapsed"
                         local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Reauditar}" Content="Reauditar este item"

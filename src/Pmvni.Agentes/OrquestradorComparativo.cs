@@ -270,6 +270,7 @@ public sealed class OrquestradorComparativo
         var id = Guid.NewGuid().ToString("D");
         registro["id_execucao"] = id;
         Gravar(Path.Combine(pasta, ArquivoEntrada), Entrada(dados, id, provedor));
+        registro["entrada_sha256"] = HashComparativo(Path.Combine(pasta, ArquivoEntrada));
 
         void Ambiente(IDictionary<string, string?> env)
         {
@@ -450,22 +451,69 @@ public sealed class OrquestradorComparativo
         }
     }
 
-    /// <summary>Uma entrega sem o ID desta execução não pode fundamentar a conclusão sobre estes projetos.</summary>
-    static JsonNode? LerEntrega(string pasta, string id, JsonObject registro)
+    static bool ExigeComprovante(JsonObject registro)
+    {
+        if (!Version.TryParse(registro["versao_do_plugin"]?.ToString(), out var v)) return true;
+        return v >= (registro["plugin"]?.ToString() == "comparativo-antigravity" ? new Version(1, 0, 1) : new Version(1, 0, 4));
+    }
+
+    static string? HashComparativo(string arquivo)
+    {
+        var f = new FileInfo(arquivo);
+        if (!f.Exists || f.LinkTarget is not null || f.Length is <= 0 or > 64 * 1024 * 1024) return null;
+        using var bytes = f.OpenRead();
+        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+    }
+
+    static readonly JsonDocumentOptions JsonEstrito = new() { AllowDuplicateProperties = false };
+
+    static bool ConferenciaDaEntrega(string pasta, string id, JsonObject registro, byte[] bytes)
+    {
+        var arquivo = new FileInfo(Path.Combine(pasta, "comparacao.validada.json"));
+        if (!arquivo.Exists || arquivo.LinkTarget is not null || arquivo.Length is <= 0 or > 1024 * 1024 ||
+            JsonNode.Parse(File.ReadAllBytes(arquivo.FullName), documentOptions: JsonEstrito) is not JsonObject recibo ||
+            recibo["versao"]?.GetValue<int>() != 1 || recibo["id_execucao"]?.GetValue<string>() != id ||
+            recibo["arquivos"] is not JsonObject hashes ||
+            hashes[ArquivoEntrega]?.GetValue<string>() != Convert.ToHexStringLower(SHA256.HashData(bytes))) return false;
+        if (registro["entrada_sha256"]?.GetValue<string>() is { } original && original != hashes[ArquivoEntrada]?.GetValue<string>()) return false;
+        foreach (var nome in new[] { ArquivoEntrada, "comparacao.rascunho.json", "pares.json", "inventario.json" })
+            if (hashes[nome]?.GetValue<string>() is not { Length: 64 } hash || hash != HashComparativo(Path.Combine(pasta, nome))) return false;
+        foreach (var (nome, valor) in hashes)
+        {
+            if (nome is ArquivoEntrega or ArquivoEntrada or "comparacao.rascunho.json" or "pares.json" or "inventario.json") continue;
+            // Apenas os indícios dos pares lidos pelo validador. O recibo não pode indicar caminhos arbitrários.
+            if (!Regex.IsMatch(nome, @"\Acomparacoes/P[0-9]{2,3}\.json\z") ||
+                new DirectoryInfo(Path.Combine(pasta, "comparacoes")).LinkTarget is not null ||
+                valor?.GetValue<string>() is not { Length: 64 } hash || hash != HashComparativo(Path.Combine(pasta, nome))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Confere o ID e o comprovante do validador. Versões antigas ainda não emitiam comprovante.</summary>
+    internal static JsonNode? LerEntrega(string pasta, string id, JsonObject registro)
     {
         var arquivo = Path.Combine(pasta, ArquivoEntrega);
         try
         {
-            if (!File.Exists(arquivo) || new FileInfo(arquivo).LinkTarget is not null) return null;
-            if (JsonNode.Parse(File.ReadAllBytes(arquivo)) is not JsonObject o) return null;
+            var f = new FileInfo(arquivo);
+            if (!f.Exists || f.LinkTarget is not null || f.Length is <= 0 or > 64 * 1024 * 1024) return null;
+            var bytes = File.ReadAllBytes(arquivo);
+            if (JsonNode.Parse(bytes, documentOptions: JsonEstrito) is not JsonObject o) return null;
             if (o["id_execucao"]?.ToString() != id)
             {
                 registro["aviso"] = "o comparacao.json não identifica esta execução. Confira a origem do arquivo";
                 return null;
             }
+            if (ExigeComprovante(registro))
+            {
+                registro["aviso"] = "a validação da comparação está ausente ou os arquivos mudaram após a conferência";
+                if (!ConferenciaDaEntrega(pasta, id, registro, bytes)) return null;
+                registro.Remove("aviso");
+            }
             return o;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or
+            InvalidOperationException or FormatException or OverflowException) { return null; }
     }
 
     static string? UltimaLinha(string arquivo)

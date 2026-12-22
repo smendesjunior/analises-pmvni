@@ -13,6 +13,45 @@ public sealed class ComparativoTestes
 {
     static readonly TimeSpan Limite = TimeSpan.FromSeconds(90);
 
+    [Theory]
+    [InlineData("comparativo-chatgpt", "1.0.4")]
+    [InlineData("comparativo-claude", "1.0.4")]
+    [InlineData("comparativo-antigravity", "1.0.1")]
+    public void A_entrega_exige_validacao_dos_arquivos_atuais(string plugin, string versao)
+    {
+        using var pasta = Ambiente.PastaDeTeste("recibo-comparativo");
+        var registro = new JsonObject { ["plugin"] = plugin, ["versao_do_plugin"] = versao };
+        var arquivos = new JsonObject();
+        const string corpo = """{"versao":1,"id_execucao":"teste","resultado":"INCONCLUSIVO"}""";
+        string[] nomes = ["entrada-comparativo.json","inventario.json","pares.json","comparacao.rascunho.json","comparacao.json"];
+        foreach (var nome in nomes)
+        {
+            var arq = Path.Combine(pasta, nome);
+            File.WriteAllText(arq, corpo);
+            arquivos[nome] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(arq)));
+        }
+        JsonNode? Ler() => OrquestradorComparativo.LerEntrega(pasta, "teste", registro.DeepClone().AsObject());
+        Assert.Null(Ler());
+        var antes = new JsonObject { ["plugin"] = plugin, ["versao_do_plugin"] = "1.0.0" };
+        Assert.NotNull(OrquestradorComparativo.LerEntrega(pasta, "teste", antes));
+        var comprovante = new JsonObject { ["versao"] = 1, ["id_execucao"] = "teste", ["arquivos"] = arquivos };
+        var caminho = Path.Combine(pasta, "comparacao.validada.json");
+        File.WriteAllText(caminho, comprovante.ToJsonString());
+        Assert.NotNull(Ler());
+        foreach (var nome in nomes)
+        {
+            var arq = Path.Combine(pasta, nome);
+            File.AppendAllText(arq, " ");
+            Assert.Null(Ler());
+            File.WriteAllText(arq, corpo);
+        }
+        comprovante["id_execucao"] = "anterior";
+        File.WriteAllText(caminho, comprovante.ToJsonString());
+        Assert.Null(Ler());
+        File.WriteAllText(caminho, "{");
+        Assert.Null(Ler());
+    }
+
     static DadosDoComparativo Dados(string tipo = TiposDeComparacao.Disciplinas) => new("1/2099", "Fulano de Exemplo (Fictício)", tipo, null,
         new LadoComparado("Arquitetura", [new PecaComparada(@"C:\x\arquitetura.pdf", "arquitetura.pdf", new string('a', 64), 10)]),
         new LadoComparado("Bombeiros", [new PecaComparada(@"C:\x\bombeiros.pdf", "bombeiros.pdf", new string('b', 64), 12)]),

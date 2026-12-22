@@ -200,11 +200,12 @@ public sealed partial class PaginaNovoRelatorio
         ToolTipService.SetToolTip(NavRequerente, NavRequerente.Text);
 
         var concluida = etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita);
-        var relogio = (Decorrido: TextoTempoDecorrido.Text, Previsao: concluida ? "Concluída" : TextoTempoEstimado.Text);
+        var relogio = (Decorrido: TextoTempoDecorrido.Text, Previsao: concluida
+            ? MonitorChatGpt is { CoberturaConfirmada: false } ? "Entregue" : "Concluída" : TextoTempoEstimado.Text);
         var dicaPrevisao = AutomationProperties.GetHelpText(TextoTempoEstimado);
 
         var temaMonitor = $"{ActualTheme}:{AltoContraste}";
-        var trilha = string.Join(";", etapasMostradas.Select(e => e.Nome + ":" + e.Estado));
+        var trilha = string.Join(";", etapasMostradas.Select(e => e.Nome + ":" + e.Estado + ":" + FaltaConferirEtapa(e.Nome, e.Estado)));
         var cabecalho = string.Join("|", temaMonitor, TituloStatus.Text, emCurso, execucaoAtivaNaBarra, TextoEtapaAtual.Text,
             string.IsNullOrWhiteSpace(TextoTotalEtapas.Text), RotuloEstimado.Visibility, trilha, MonitorChatGpt is not null, ProvedorDoMonitor);
         if (forcar || cabecalho != chaveCabecalho)
@@ -243,8 +244,9 @@ public sealed partial class PaginaNovoRelatorio
         if (aba == "Resumo") conteudo += "|" + versaoConferenciaNumerica;
         if (MonitorChatGpt is { } chatGpt && aba is "Resumo" or "Etapas" or "Detalhes")
             conteudo += $"|plugin|{esperaPlugin}|{ProvedorDoMonitor}|{chatGpt.Auditoria}|{chatGpt.Reauditoria}|{chatGpt.Qgis}|{chatGpt.Candidatos}|{AtividadeChatGpt}|{PerfilChatGptAtivo}|"
-                + string.Join(";", chatGpt.Rodadas.Select(r => $"{r.Perfil}:{r.Confirmada}:{r.PerfilConfirmado}")) + "|"
-                + string.Join(";", chatGpt.Rodadas.SelectMany(r => r.Plano).Select(p => p.Secao + ":" + p.Estado));
+                + $"{chatGpt.Revisao}|{chatGpt.Resultados}|{chatGpt.Evidencias}|{chatGpt.Vinculadas}|"
+                + string.Join(";", chatGpt.Rodadas.Select(r => $"{r.Perfil}:{r.Confirmada}:{r.PerfilConfirmado}:{r.Reaberta}:{r.Ambigua}:{r.Registradas}:{r.Vinculadas}")) + "|"
+                + string.Join(";", chatGpt.Rodadas.SelectMany(r => r.Plano));
         conteudo = temaMonitor + "|" + aba + "|" + execucaoHtml + "|" + conteudo;
         if (!forcar && conteudo == chaveConteudo)
         {
@@ -336,17 +338,18 @@ public sealed partial class PaginaNovoRelatorio
 
     UIElement CabecalhoDeSituacao((string Decorrido, string Previsao) relogio, string? dicaPrevisao)
     {
+        var incompleta = etapasMostradas.Any(e => FaltaConferirEtapa(e.Nome, e.Estado));
         var cartao = Cartao();
         cartao.Padding = new Thickness(0);
         Elevar(cartao, levantar: false);
         var raiz = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
 
         var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = new CornerRadius(7, 7, 0, 0) };
-        // Brilho verde que nasce no canto superior esquerdo do cartão (o mesmo do monitor aprovado), em qualquer tema.
+        var cor = incompleta ? Windows.UI.Color.FromArgb(52, 228, 158, 32) : Windows.UI.Color.FromArgb(52, 47, 160, 95);
         topo.Background = new RadialGradientBrush
         {
             Center = new Point(0, 0), GradientOrigin = new Point(0, 0), RadiusX = 0.6, RadiusY = 1.5,
-            GradientStops = { new() { Color = Windows.UI.Color.FromArgb(52, 47, 160, 95), Offset = 0 }, new() { Color = Windows.UI.Color.FromArgb(0, 47, 160, 95), Offset = 1 } },
+            GradientStops = { new() { Color = cor, Offset = 0 }, new() { Color = Windows.UI.Color.FromArgb(0, cor.R, cor.G, cor.B), Offset = 1 } },
         };
         // Se os tempos disputarem espaço com a situação, a dupla passa para baixo do anel.
         var linha = new LinhaComAcoes { LarguraMinimaDoTexto = 350 };
@@ -365,7 +368,7 @@ public sealed partial class PaginaNovoRelatorio
             IsIndeterminate = BarraResumoEtapas.IsIndeterminate,
             Maximum = 100,
             Value = BarraResumoEtapas.Value,
-            Foreground = Estilo<Brush>("MnVerde"),
+            Foreground = Estilo<Brush>(incompleta ? "SystemFillColorCautionBrush" : "MnVerde"),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
         Trabalhando.SetAutomatico(aro, false);
@@ -373,6 +376,7 @@ public sealed partial class PaginaNovoRelatorio
         anel.Children.Add(aro);
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var percentual = Id(Texto(string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text, "MnPercentual"), "percent");
+        if (incompleta) percentual.Foreground = aro.Foreground;
         centro.Children.Add(percentual);
         atualizarCamposCabecalho.Add(() =>
         {
@@ -497,6 +501,14 @@ public sealed partial class PaginaNovoRelatorio
     }
 
     /// <summary>Uma faixa contínua entre os centros das etapas, com um único marcador luminoso na etapa ativa.</summary>
+    bool FaltaConferirEtapa(string nome, EstadoEtapa estado) => estado == EstadoEtapa.Feita && MonitorChatGpt is { } monitor &&
+        (IdDaEtapa(nome) switch
+        {
+            "analisar_grupos" => monitor.GruposConcluidos < 15 || monitor.VerificacoesConcluidas < 28,
+            "auditar_relatorio" => monitor.SomenteItens ? !monitor.Auditoria.Concluida : !monitor.Revisao.Integral,
+            _ => false
+        });
+
     Grid TrilhaDasEtapas()
     {
         var trilha = new Grid { Padding = new Thickness(12, 10, 12, 12), BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -530,9 +542,10 @@ public sealed partial class PaginaNovoRelatorio
         {
             var (nome, estado) = etapasMostradas[i];
             var celula = new Grid { RowDefinitions = { new() { Height = new GridLength(22) }, new() { Height = GridLength.Auto } } };
-            celula.Children.Add(Marcador(estado));
-            var prefixo = $"{i + 1:00} {nome}";
-            var legenda = Texto(prefixo, estado is EstadoEtapa.Feita or EstadoEtapa.Agora ? "MnTagTextoSucesso" : "MnLegenda");
+            var conferir = FaltaConferirEtapa(nome, estado);
+            celula.Children.Add(Marcador(estado, conferir));
+            var prefixo = $"{i + 1:00} {nome}" + (conferir ? " · Conferir" : "");
+            var legenda = Texto(prefixo, conferir ? "MnTagTextoAtencao" : estado is EstadoEtapa.Feita or EstadoEtapa.Agora ? "MnTagTextoSucesso" : "MnLegenda");
             if (estado == EstadoEtapa.Agora)
             {
                 void AtualizarRotulo()
@@ -550,7 +563,7 @@ public sealed partial class PaginaNovoRelatorio
             legenda.Margin = new Thickness(4, 4, 4, 0);
             Grid.SetRow(legenda, 1);
             celula.Children.Add(legenda);
-            AutomationProperties.SetName(celula, $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}");
+            AutomationProperties.SetName(celula, conferir ? prefixo : $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}");
             Grid.SetColumn(celula, 2 * i);
             Grid.SetColumnSpan(celula, 2);
             trilha.Children.Add(celula);
@@ -558,12 +571,18 @@ public sealed partial class PaginaNovoRelatorio
         return trilha;
     }
 
-    FrameworkElement Marcador(EstadoEtapa estado)
+    FrameworkElement Marcador(EstadoEtapa estado, bool conferir)
     {
         var caixa = new Grid { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var fundo = Estilo<Brush>("CardBackgroundFillColorDefaultBrush");
         switch (estado)
         {
+            case EstadoEtapa.Feita when conferir:
+                caixa.Children.Add(new Ellipse { Fill = fundo });
+                var aviso = Glifo(Glifos.Avisos, "MnGlifo", 16);
+                aviso.Foreground = Estilo<Brush>("SystemFillColorCautionBrush");
+                caixa.Children.Add(aviso);
+                break;
             case EstadoEtapa.Feita:
                 caixa.Children.Add(new Ellipse { Style = Estilo<Style>("MnPontoVerde") });
                 var ok = Glifo(Glifos.Marca, "MnGlifo", 10);
@@ -809,7 +828,8 @@ public sealed partial class PaginaNovoRelatorio
                 Grid.SetColumn(pct, 2);
                 cabeca.Children.Add(pct);
             }
-            var selo = SeloDaEtapa(estado);
+            var conferir = FaltaConferirEtapa(nome, estado);
+            var selo = conferir ? Selo("Conferir", "MnTagAtencao", "MnTagTextoAtencao") : SeloDaEtapa(estado);
             if (estado == EstadoEtapa.Agora && execucaoAtivaNaBarra && emCurso && MonitorChatGpt is null)
                 selo = SituacaoEModeloDaEtapa(selo, nome);
             Grid.SetColumn(selo, 3);
@@ -822,7 +842,7 @@ public sealed partial class PaginaNovoRelatorio
                 ? FaixaDaEtapaChatGpt(chatGpt, IdDaEtapa(nome), estado)
                 : FaixaDaEtapaAberta(i, nome, estado, p));
             var indice = i;
-            var botao = LinhaClicavel(linha, $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}", i > 0,
+            var botao = LinhaClicavel(linha, $"{nome} · {(conferir ? "Conferir" : SituacaoDaEtapa(estado, execucaoAtivaNaBarra))}", i > 0,
                 aberta ? "Recolhe os detalhes desta etapa." : "Mostra os detalhes do andamento desta etapa.", () =>
             {
                 etapaAberta = aberta ? -1 : indice;
@@ -847,7 +867,7 @@ public sealed partial class PaginaNovoRelatorio
 
     FrameworkElement IconeDaEtapa(string nome, EstadoEtapa estado)
     {
-        var glifo = estado == EstadoEtapa.Feita ? Glifos.Concluido : IdDaEtapa(nome) switch
+        var glifo = FaltaConferirEtapa(nome, estado) ? Glifos.Avisos : estado == EstadoEtapa.Feita ? Glifos.Concluido : IdDaEtapa(nome) switch
         {
             "prepare" or "preparar_fontes" => Glifos.Pasta,
             "analyze" or "analisar_grupos" => Glifos.Relatorio,

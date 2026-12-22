@@ -216,7 +216,17 @@ public sealed partial class OrquestradorAnalise
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
         var execucaoExistente = File.Exists(arquivoId);
         if (!execucaoExistente)
-            GravarJsonChatGpt(arquivoId, Guid.NewGuid().ToString("D"));
+        {
+            // Não usar a data de uma retomada, de um PDF ou da máquina que reabre o pacote.
+            // O registro é da análise. Não informa a data de protocolo do processo.
+            var nova = Guid.NewGuid().ToString("D");
+            GravarJsonChatGpt(Path.Combine(pasta, "data-analise.json"), JsonSerializer.Serialize(new
+            {
+                id_execucao = nova,
+                data_inicio = inicio.LocalDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            }, JsonChatGpt));
+            GravarJsonChatGpt(arquivoId, nova);
+        }
         var idExecucao = File.ReadAllText(arquivoId);
         var caminhos = EntradasDoProcesso(pe, ct);
 
@@ -321,7 +331,7 @@ public sealed partial class OrquestradorAnalise
 
             // C1: a validação da entrega está em ValidarEntregaChatGpt (a reauditoria usa a mesma).
             string? avisoEntrada = null;
-            void ValidarEntrega() => ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct, avisoEntrada: avisoEntrada);
+            void ValidarEntrega() => ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct, avisoEntrada: avisoEntrada, entregaOriginal: true);
 
             string? pendenciaGerador = null;
             async Task<bool> RemontarAuditadoAsync()
@@ -497,9 +507,9 @@ public sealed partial class OrquestradorAnalise
         ct.ThrowIfCancellationRequested();
         File.Delete(pendenciaEntrada);
         Informar("salvar_relatorio", "Conferindo o pacote e salvando na etapa de despacho.");
-        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true);
+        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), true, out var avisoDaEntrega);
         registro.Atualizar(o => o["pmvrel"] = destino);
-        return new("aguardando_abertura", destino, null, null, 0);
+        return new("aguardando_abertura", destino, null, null, 0) { AvisoCobertura = avisoDaEntrega };
     }
 
     // --verificar-retomada pode sair com código 0 mesmo após invalidar uma norma externa à entrada.
@@ -679,7 +689,7 @@ public sealed partial class OrquestradorAnalise
     // conferir do item afetado para a janela de revisão, com o aviso também no manifesto (rastreio).
     // 2026-11-29: saiu de dentro de ExecutarComDiarioAsync para a reauditoria usar a mesma validação.
     void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario,
-        CancellationToken ct, string? avisoEtapa = null, string? avisoEntrada = null)
+        CancellationToken ct, string? avisoEtapa = null, string? avisoEntrada = null, bool entregaOriginal = false)
     {
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
@@ -699,6 +709,13 @@ public sealed partial class OrquestradorAnalise
         }
         // Sem itens associados, o aviso geral aparece ao abrir o relatório, inclusive em outra sessão.
         if (avisoEntrada is not null) avisos.Add(new(avisoEntrada, []));
+        if (entregaOriginal)
+        {
+            var leitura = LerMonitorChatGpt(pasta);
+            var aviso = leitura.IdDaExecucao == idExecucao && leitura.Rodadas.Count > 0
+                ? AvisoDeCobertura(leitura) : InicioAvisoCobertura + " Revise as evidências e a auditoria.";
+            if (aviso is not null) avisos.Add(new(aviso, []));
+        }
         if (avisoEtapa is not null) Obs(avisoEtapa);
         if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
         if (!ConferenciaCobreTodosOsGrupos(conferenciaAtual, idExecucao))
@@ -908,7 +925,7 @@ public sealed partial class OrquestradorAnalise
             esperado.Secoes.All(codigo => secoes.OfType<JsonObject>().Count(secao =>
                 secao["numero"] is JsonValue n && n.TryGetValue<int>(out var valor) && valor == codigo &&
                 secao["estado"]?.ToString() is "ANALISADO" or "NÃO APLICÁVEL" or "NÃO VERIFICÁVEL" &&
-                !string.IsNullOrWhiteSpace(secao["evidencia"]?.ToString())) == 1);
+                TextoProva(secao["evidencia"]) is not null) == 1);
 
     static string RaizDosAnexos(PedidoExecucao pe)
     {
@@ -1349,9 +1366,16 @@ public sealed partial class OrquestradorAnalise
             numero != (processo.Numero, processo.Ano);
     }
 
-    internal static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao = false)
+    internal static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao = false) =>
+        PublicarPacoteChatGpt(processo, origem, hoje, entregaDaExecucao, out _);
+
+    static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao, out string? avisoCobertura)
     {
         var (aberto, capa, _) = ValidarPacoteChatGpt(processo, origem, paraRevisao: entregaDaExecucao);
+        // Ler do pacote validado também na retomada da entrega. A página de origem pode estar
+        // acompanhando outro processo quando o relatório abre em uma segunda janela.
+        avisoCobertura = aberto.Conteudo.Manifesto.Avisos.LastOrDefault(a => a.Itens.Count == 0 &&
+            a.Mensagem.StartsWith(InicioAvisoCobertura, StringComparison.Ordinal))?.Mensagem;
         if (CapaDeOutroProcesso(processo, capa)) return origem; // Revisão na sessão, fora das etapas do processo.
         var recibo = origem + ".publicacao.json";
         if (File.Exists(recibo) && JsonNode.Parse(File.ReadAllText(recibo)) is JsonObject anterior &&

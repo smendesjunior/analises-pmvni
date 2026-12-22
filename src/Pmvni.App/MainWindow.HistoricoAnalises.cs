@@ -96,7 +96,7 @@ public sealed partial class MainWindow
             }
             else { MostrarMensagem(InfoBarSeverity.Warning, "Relatório indisponível", item.Registro); return; }
             if (conferencia is not null && !(AvisoDoModulo.IsOpen && AvisoDoModulo.Severity == InfoBarSeverity.Error))
-                MostrarConferenciaDoHistorico(conferencia, item.Processo.Pasta, item.Registro);
+                MostrarConferenciaDoHistorico(conferencia, item.Processo.Pasta, item.Registro, preservarAbertura: true);
             return;
         }
         if (item.Situacao == "descartada")
@@ -152,10 +152,13 @@ public sealed partial class MainWindow
         });
     }
 
-    void MostrarConferenciaDoHistorico(ConferenciaNumerica conferencia, string origem, string registro)
+    void MostrarConferenciaDoHistorico(ConferenciaNumerica conferencia, string origem, string registro, bool preservarAbertura = false)
     {
         var titulo = conferencia.Titulo;
-        MostrarMensagem(InfoBarSeverity.Informational, titulo, conferencia.Resumo);
+        // A conferência numérica complementa o aviso de abertura e mantém a ação de consultar as fontes.
+        if (preservarAbertura && AvisoDoModulo is { IsOpen: true, Severity: InfoBarSeverity.Warning or InfoBarSeverity.Informational } aviso)
+            aviso.Message += Environment.NewLine + conferencia.Resumo;
+        else MostrarMensagem(InfoBarSeverity.Informational, titulo, conferencia.Resumo);
         var botao = new Button { Content = "Ver índices e fontes" };
         botao.Click += async (_, _) => await TentarAsync(() => MostrarDialogoAsync(titulo, new ScrollViewer
         {

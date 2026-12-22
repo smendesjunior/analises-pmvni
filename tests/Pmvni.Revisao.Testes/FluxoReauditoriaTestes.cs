@@ -8,6 +8,41 @@ namespace Pmvni.Revisao.Testes;
 /// perfil já marcado ao abrir.</summary>
 public sealed class FluxoReauditoriaTestes
 {
+    [Fact]
+    public void VariasLinhasIncompativeisFicamVisiveisNaListaSemSobrecarregarOResumo()
+    {
+        var avisos = Enumerable.Range(1, 29).Select(i => $"AMBIENTE {i:D2}. Houve mudança nos detalhes.").ToArray();
+        var m = new ResultadoDaIa.Mescla(null, 0, [], avisos.Length) { LinhasIncompativeis = avisos };
+        var resumo = FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, m);
+        Assert.Contains("29 linhas", resumo);
+        Assert.DoesNotContain("ficaram de fora", resumo);
+        Assert.DoesNotContain("AMBIENTE 01", resumo);
+        var lista = FluxoReauditoria.DetalhesDaMescla(m)!;
+        foreach (var aviso in avisos) Assert.Contains(aviso, lista);
+        Assert.Null(FluxoReauditoria.DetalhesDaMescla(m with { LinhasIncompativeis = [] }));
+    }
+
+    [Fact]
+    public void DistingueItensLinhasEPreservacaoHumanaSemOmitirIncompatibilidade()
+    {
+        var m = new ResultadoDaIa.Mescla(null, 3, ["item 02 (referência)"], 2)
+        {
+            LinhasAlteradas = 1,
+            LinhasIncompativeis = ["AMBIENTE 13, vão 2. Confira a nova medida."],
+        };
+        var texto = FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, m);
+        Assert.Contains("2 itens e 1 linha", texto);
+        Assert.Contains("item 02 (referência)", texto);
+        Assert.Contains("AMBIENTE 13, vão 2", texto);
+        Assert.Contains("Um item ou linha ficou de fora", texto);
+        Assert.DoesNotContain("2 itens ou linhas ficaram de fora", texto);
+        var apenasAviso = FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, m with
+        { Alterados = 0, LinhasAlteradas = 0, Preservados = [], SemCorrespondencia = 1 });
+        Assert.DoesNotContain("como você editou", apenasAviso);
+        Assert.DoesNotContain("Desfazer", apenasAviso);
+        Assert.Contains("AMBIENTE 13, vão 2", apenasAviso);
+    }
+
     static readonly string[] Niveis = ["low", "medium", "high"];
 
     [Fact]

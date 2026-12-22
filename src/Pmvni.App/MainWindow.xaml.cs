@@ -1583,10 +1583,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             MostrarRecomposicao(r);
             sessao.IniciarDiario();
             if (sessao.SomenteLeitura) MostrarSomenteLeitura(sessao);
-            if (avisoRecuperacao is not null)
-                MostrarMensagem(InfoBarSeverity.Informational, "Recuperação", avisoRecuperacao);
-            else if (sessao.Conteudo.Manifesto.Avisos.Where(a => a.Itens.Count == 0).Select(a => a.Mensagem).Distinct().ToArray() is { Length: > 0 } avisosGerais)
-                MostrarMensagem(InfoBarSeverity.Warning, "Relatório para revisão", string.Join(Environment.NewLine, avisosGerais));
+            if (AvisoDaEntrega.Abertura(sessao.Conteudo.Manifesto.Avisos, avisoRecuperacao) is { } avisoEntrega)
+                MostrarAvisoDaEntrega(avisoEntrega);
             if (sessao.Estado == EstadoGravacao.NaoSalvo) ReiniciarAutosave(); // o que foi recuperado também é gravado sozinho
             R.Navegador.Opacity = 1;
             R.TextoVazio.Visibility = Visibility.Collapsed;
