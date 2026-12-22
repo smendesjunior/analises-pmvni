@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.1.1
+
+- **Análise com IA.** A Lei 1.743/2025, que alterou o Plano Diretor, passou a fazer parte do kit, com o texto original do portal da Câmara. Em lote da ZRC-1 com projeto de 5 pavimentos, a análise mostra os dois textos da lei que divergem: o art. 4º fala em gabarito 4, e o Anexo VI traz 5 pavimentos com a nota *4 (5º pavimento só como terraço de uso comum ou até 50% para duplex) e 17,00 m. A decisão continua com o setor.
+
 ## 8.1.0
 
 - **Aprendizado do analista.** Quando você emite um despacho, o Editor anota o que fez com cada item que a IA escreveu: o que manteve, mudou, retirou ou acrescentou. As próximas análises recebem esse resumo: passam a exigir evidência direta no que você costuma retirar e a seguir a sua redação. Nenhuma verificação obrigatória é dispensada. Em **Ajustes › Inteligência artificial › Aprendizado do analista**, veja os números, ligue ou desligue o uso, exporte um arquivo para revisão ou apague tudo. As anotações ficam só neste computador e não guardam nome, número de processo nem endereço.

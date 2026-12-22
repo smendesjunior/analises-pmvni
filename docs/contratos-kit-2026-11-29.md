@@ -37,7 +37,7 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 - O instalador grava `pmvni-kit.json` em `~\.codex` e em `~\.claude`.
 
 ## C6. Versões (atualizado em 21/12/2026)
-- Análise: analise-chatgpt **1.1.27**, analise-claude **1.0.24** e analise-antigravity **1.0.6**. Comparativo: comparativo-chatgpt e comparativo-claude **1.0.3**, comparativo-antigravity **1.0.0**.
+- Análise: analise-chatgpt **1.1.28**, analise-claude **1.0.25** e analise-antigravity **1.0.7**. Comparativo: comparativo-chatgpt e comparativo-claude **1.0.3**, comparativo-antigravity **1.0.0**.
 - A versão fica no `plugin.json` de cada plugin: na raiz e em `.codex-plugin` (ChatGPT), em `.claude-plugin` (Claude) e na raiz (Antigravity). A descrição de cada um cita o equivalente e a versão dele.
 - O Editor exige no mínimo: análise 1.1.8 (ChatGPT), 1.0.5 (Claude) e 1.0.0 (Antigravity); comparativo 1.0.0 nos três.
 - `gerar-rpmvni.mjs` lê a versão do próprio plugin.json para o manifesto (não fixa no código).
@@ -55,7 +55,7 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 
 ## C9. Ocorrências frequentes (2026-12-07; gatilhos revistos em 21/12/2026)
 - `references/ocorrencias-frequentes.json`, idêntico nos três plugins de análise: 28 ocorrências com grupo dono (item com o id da ocorrência e prioridade 1), 13 gatilhos, lacunas agrupadas e teto de recortes por grupo; o contexto de cada grupo imprime o bloco «Prioridades do grupo».
-- Toda norma citada numa ocorrência ou num gatilho tem de existir no catálogo do kit (`norma_<id do catálogo>_<dispositivo>`). Lei que só existe incorporada a outra (caso da Lei 1.743/2025, dentro do PDM compilado) é citada pelo dispositivo do texto compilado, nunca por artigo próprio.
+- Toda norma citada numa ocorrência ou num gatilho tem de existir no catálogo do kit (`norma_<id do catálogo>_<dispositivo>`). Lei que só existe incorporada a outra é citada pelo dispositivo do texto compilado, nunca por artigo próprio. A Lei 1.743/2025 entrou no kit em 21/12/2026 (id `lei-1743-2025`, original do portal da Câmara): o gatilho do gabarito da ZRC1 cita o art. 4º dela e o Anexo VI do PDM, que divergem, e não decide.
 - Ordem de execução: (a) grupos 1 e 2; (b) grupo 5 sozinho, que grava `transcricao-pranchas.json` e registra em lote as evidências das ocorrências; (c) grupos 3, 4 e 6 a 14; (d) registro em série; (e) grupo 15 e gráfico; (f) montagem e auditoria.
 - `matriz.mjs` ganha a ação `registrar_lote` (vários IDs na mesma trava, resposta por ID, sem sobrescrever); as ações existentes não mudam.
 - `prioridades.json` e `montar-dados.mjs --lacunas` são internos à execução: o campo `prioridade` ordena o relatório e orienta a reabertura do auditor, mas não entra no dados.json nem no .rpmvni; o contrato do Editor não muda.
