@@ -7,11 +7,12 @@ import { AC, AG, AA, KIT, RAIZ_AC, DIFERENCAS_PERMITIDAS, lerJson, lerTexto } fr
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+const versoes = {
+  'analise-claude': '1.0.24', 'analise-chatgpt': '1.1.27', 'analise-antigravity': '1.0.6',
+  'comparativo-claude': '1.0.3', 'comparativo-chatgpt': '1.0.3', 'comparativo-antigravity': '1.0.0',
+};
+
 test('versoes', () => {
-  const versoes = {
-    'analise-claude': '1.0.23', 'analise-chatgpt': '1.1.26', 'analise-antigravity': '1.0.5',
-    'comparativo-claude': '1.0.3', 'comparativo-chatgpt': '1.0.3', 'comparativo-antigravity': '1.0.0',
-  };
   for (const [nome, versao] of Object.entries(versoes)) {
     const [tipo, provedor] = nome.split('-');
     const raiz = join(KIT, nome);
@@ -75,9 +76,12 @@ test('agentes_claude', () => {
   assert.ok(lerTexto(join(RAIZ_AC, 'agents', 'auditor.md')).includes('prioridades.json'));
 });
 
-test('contrato_c9', () => {
+// O documento de contratos acompanha o kit: as seções das ocorrências (C9), das lições (C10) e do comparativo (C11) e a versão atual de cada plugin.
+test('contratos_em_dia', () => {
   const c = lerTexto(join(repo, 'docs', 'contratos-kit-2026-11-29.md'));
-  assert.ok(c.includes('## C9.') && c.includes('1.0.13') && c.includes('1.1.16'));
+  for (const secao of ['## C9.', '## C10.', '## C11.']) assert.ok(c.includes(secao), secao);
+  for (const [nome, versao] of Object.entries(versoes)) assert.ok(c.includes(versao), `${nome} ${versao} no documento de contratos`);
+  for (const termo of ['pmvni.licoes.v1', 'licoes-do-analista.json', 'comparativo-antigravity', 'licenca']) assert.ok(c.includes(termo), termo);
 });
 
 function comparar(a, b, permitidas) {
