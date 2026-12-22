@@ -84,6 +84,9 @@ public sealed partial class PaginaNovoDespacho
             // Com o controlador InPrivate pronto, aplique o fundo também à superfície nativa.
             DocumentoEditavel.DefaultBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
             await DicasWeb.InstalarAsync(web);
+            // Gramática: o motor de regras vai embutido no aplicativo e entra na folha antes de ela carregar; nada sai do computador.
+            using (var gramatica = new StreamReader(typeof(PaginaNovoDespacho).Assembly.GetManifestResourceStream("Pmvni.App.gramatica-despacho.js")!))
+                await web.AddScriptToExecuteOnDocumentCreatedAsync(gramatica.ReadToEnd());
             // 6.3.0: o menu do navegador continua sem aparecer (Handled), mas o pedido chega aqui para a folha receber as sugestões do
             // corretor ortográfico da palavra clicada (itens "spellCheck") e mostrá-las no menu dela.
             web.Settings.AreDefaultContextMenusEnabled = true;

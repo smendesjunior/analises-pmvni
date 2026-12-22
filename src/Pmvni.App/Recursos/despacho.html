@@ -1378,6 +1378,22 @@
     #contexto .sugestao {
       font-weight: 600;
     }
+    #contexto .gramMsg {
+      max-width: 300px;
+      padding: 5px 10px 6px;
+      color: var(--suave);
+      font-size: 12px;
+      white-space: normal;
+    }
+    /* Gramática: o sublinhado é uma faixa do navegador (CSS Custom Highlight API), fora do conteúdo dos campos. */
+    ::highlight(gramatica) {
+      text-decoration: underline wavy #1a73e8;
+    }
+    @media print {
+      ::highlight(gramatica) {
+        text-decoration: none;
+      }
+    }
     .acoes {
       display: flex;
       flex-wrap: wrap;
@@ -1825,7 +1841,7 @@ SOFTWARE.
     <div class="painel" data-painel="revisao">
       <div class="grupo" role="group" aria-label="Revisão de texto">
         <div class="corpo">
-          <button class="grande" data-action="ortografia" data-i="ortografia" id="btOrtografia" aria-pressed="true" title="Sublinhar erros de ortografia enquanto digita">Ortografia</button>
+          <button class="grande" data-action="ortografia" data-i="ortografia" id="btOrtografia" aria-pressed="true" title="Sublinhar erros de ortografia e de gramática enquanto digita">Ortografia</button>
           <button class="grande" data-action="autocorrecao" data-i="auto" id="btAuto" aria-pressed="true" title="Corrige ao digitar: acentos de palavras comuns, maiúscula no começo da frase, 1o → 1º, m2 → m². Backspace logo depois desfaz.">Auto-<br />correção</button>
           <button class="grande" data-action="verificar" data-i="verificar" title="Revisar o texto: espaços sobrando, palavras repetidas, pontuação e campos por preencher (F7)">Revisar<br />texto</button>
           <button class="grande" data-action="contar" data-i="contar" title="Contar páginas, palavras e caracteres">Contar<br />palavras</button>
@@ -2674,6 +2690,7 @@ SOFTWARE.
           return b;
         }),
       );
+      if (gram.noClique) menuDeGramatica(menu, gram.noClique);
       fecharPopups();
       pop.hidden = false;
       const r = pop.getBoundingClientRect();
@@ -2697,6 +2714,7 @@ SOFTWARE.
         if (alvo) cursorEm(alvo, e.clientX, e.clientY);
         else if (p && grupos.has(p.dataset.grupo)) selecionar(p);
       }
+      gram.noClique = campo ? achadoDeGramaticaEm(e.clientX, e.clientY) : null;
       abrirContexto(e.clientX, e.clientY);
       // Quando o pedido segue para o navegador (ortografia), o Chromium pode selecionar a palavra com erro depois deste ponto.
       // O menu é montado de novo com a seleção final; sem isso Copiar e Recortar ficavam apagados com a palavra selecionada.
@@ -3726,6 +3744,7 @@ SOFTWARE.
         ortografia = !ortografia;
         $('#btOrtografia').setAttribute('aria-pressed', String(ortografia));
         for (const c of listaDeCampos()) c.spellcheck = ortografia;
+        verificarGramatica();
         // O Chromium só refaz a verificação de um campo quando ele volta a receber o foco.
         if (ativo?.dataset?.chave && document.activeElement === ativo) {
           ativo.blur();
@@ -4799,6 +4818,130 @@ SOFTWARE.
         estadoDoCampo(ativo);
       }
     });
+
+    /* ================= Gramática: sublinhado sem tocar no documento ================= */
+    // O motor local (gramatica-despacho.js, embutido no aplicativo) aponta os trechos; eles viram faixas da CSS Custom Highlight API.
+    // Nada é inserido no conteúdo dos campos: o texto salvo, o rascunho e o PDF não recebem marca nenhuma. Nada sai do computador.
+    const CHAVE_GRAMATICA = 'pmvni.gramatica.desligadas',
+      BLOCO_GRAMATICA = /^(BR|DIV|P|LI|UL|OL|TABLE|TR|TD|TH)$/,
+      gram = { achados: [], ignorados: new Set(), desligadas: new Set(), memoria: new WeakMap(), versao: 0, relogio: 0, noClique: null };
+    try {
+      gram.desligadas = new Set(JSON.parse(localStorage.getItem(CHAVE_GRAMATICA) || '[]'));
+    } catch {}
+    // O texto do campo como o motor o lê, com a posição de cada nó de texto (para converter de/ate em faixa).
+    function textoDoCampo(c) {
+      const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT),
+        nos = [];
+      let texto = '';
+      while (w.nextNode()) {
+        const n = w.currentNode;
+        if (n.nodeType === 3) {
+          nos.push({ no: n, de: texto.length });
+          texto += n.data;
+        } else if (BLOCO_GRAMATICA.test(n.nodeName) && texto && !texto.endsWith('\n')) texto += '\n';
+      }
+      return { texto, nos };
+    }
+    function faixaDeGramatica(nos, de, ate) {
+      const a = nos.find((s) => de < s.de + s.no.length),
+        b = nos.findLast((s) => ate > s.de);
+      if (!a || !b) return null;
+      const r = document.createRange();
+      r.setStart(a.no, Math.max(0, de - a.de));
+      r.setEnd(b.no, Math.min(b.no.length, ate - b.de));
+      return r.collapsed ? null : r;
+    }
+    function verificarGramatica() {
+      clearTimeout(gram.relogio);
+      gram.achados = [];
+      const motor = globalThis.GramaticaDespacho;
+      if (!motor || !globalThis.Highlight || !CSS.highlights) return;
+      const sel = getSelection();
+      if (ortografia)
+        for (const c of listaDeCampos()) {
+          if (!c.isContentEditable || marcadorVazio(c)) continue;
+          const { texto, nos } = textoDoCampo(c);
+          if (!texto.trim()) continue;
+          // Com o cursor no campo, o motor não avisa sobre o que ainda está sendo digitado.
+          const s = sel.isCollapsed && document.activeElement === c ? nos.find((x) => x.no === sel.focusNode) : null,
+            cursor = s ? s.de + sel.focusOffset : undefined,
+            chave = gram.versao + '\u0000' + cursor + '\u0000' + texto;
+          let m = gram.memoria.get(c);
+          if (m?.chave !== chave) {
+            let lista = [];
+            try {
+              lista = motor.verificar(texto, { desligadas: gram.desligadas, frases: c.dataset.curto !== 'true', cursor });
+            } catch {}
+            gram.memoria.set(c, (m = { chave, lista }));
+          }
+          for (const achado of m.lista) {
+            const trecho = texto.slice(achado.de, achado.ate),
+              marca = c.dataset.chave + '\u0000' + achado.regra + '\u0000' + trecho;
+            if (gram.ignorados.has(marca)) continue;
+            const faixa = faixaDeGramatica(nos, achado.de, achado.ate);
+            if (faixa) gram.achados.push({ campo: c, faixa, achado, trecho, marca });
+          }
+        }
+      if (gram.achados.length) CSS.highlights.set('gramatica', new Highlight(...gram.achados.map((a) => a.faixa)));
+      else CSS.highlights.delete('gramatica');
+    }
+    function agendarGramatica() {
+      clearTimeout(gram.relogio);
+      gram.relogio = setTimeout(verificarGramatica, 400);
+    }
+    function achadoDeGramaticaEm(x, y) {
+      return (
+        gram.achados.find(
+          (a) => a.campo.isConnected && [...a.faixa.getClientRects()].some((r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top && y <= r.bottom + 3),
+        ) || null
+      );
+    }
+    // Botão direito sobre um achado: explicação, sugestões (a troca entra no desfazer, como a da ortografia) e os dois modos de calar o aviso.
+    function menuDeGramatica(menu, a) {
+      const botao = (rotulo, fazer, classe = '') => {
+        const b = node('button', classe);
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.append(Object.assign(node('span'), { textContent: rotulo }));
+        b.onclick = (e) => {
+          e.stopPropagation();
+          fecharPopups();
+          fazer();
+        };
+        return b;
+      };
+      const trocar = (texto) => {
+        const c = a.campo;
+        if (!c.isConnected || !c.isContentEditable || !a.faixa.startContainer.isConnected || a.faixa.collapsed) return;
+        if (!a.trecho.includes('\n') && a.faixa.toString() !== a.trecho) return;
+        c.focus({ preventScroll: true });
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(a.faixa.cloneRange());
+        document.execCommand('insertText', false, texto);
+      };
+      menu.prepend(
+        Object.assign(node('div', 'gramMsg'), { textContent: a.achado.mensagem || 'Possível erro de gramática.' }),
+        ...(a.achado.sugestoes || []).slice(0, 5).map((s) => botao(s, () => trocar(s), 'sugestao')),
+        botao('Ignorar', () => {
+          gram.ignorados.add(a.marca);
+          verificarGramatica();
+        }),
+        botao('Não avisar mais sobre isto', () => {
+          gram.desligadas.add(a.achado.regra);
+          gram.versao++;
+          try {
+            localStorage.setItem(CHAVE_GRAMATICA, JSON.stringify([...gram.desligadas]));
+          } catch {}
+          verificarGramatica();
+        }),
+        node('hr'),
+      );
+    }
+    // Digitação, colagem, troca pela IA e folha redesenhada passam todas por aqui; ao sair do campo, vale o texto inteiro.
+    new MutationObserver(agendarGramatica).observe(fluxo, { childList: true, subtree: true, characterData: true });
+    fluxo.addEventListener('focusout', agendarGramatica);
+    agendarGramatica();
     enviar('pronto');
   </script>
 </html>

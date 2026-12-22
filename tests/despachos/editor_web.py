@@ -51,6 +51,30 @@ class DespachoWeb(unittest.TestCase):
           abrir();
         }""")
 
+    def test_gramatica_sublinha_sem_marcar_o_texto_gravado(self):
+        motor = Path(__file__).parents[2] / "src/Pmvni.App/Recursos/gramatica-despacho.js"
+        self.page.add_script_tag(content=motor.read_text("utf-8"))
+        self.js("""() => { getSelection().selectAllChildren(ativo);
+          document.execCommand('insertText', false, 'O prazo conta à partir de hoje e segue.'); verificarGramatica(); }""")
+        self.assertEqual(["à partir"], self.js("gram.achados.map(a => a.faixa.toString())"))
+        self.assertEqual(1, self.js("CSS.highlights.get('gramatica').size"))
+        gravado = self.js("JSON.stringify(mensagens.filter(m => m.tipo === 'editar')) + ativo.innerHTML")
+        self.assertIn("à partir de hoje", gravado)
+        for marca in ("gram", "highlight", "<span", "<u"):
+            self.assertNotIn(marca, gravado)
+        caixa = self.js("(() => { const r = gram.achados[0].faixa.getBoundingClientRect(); return [r.left + 4, r.top + r.height / 2]; })()")
+        self.page.mouse.click(caixa[0], caixa[1], button="right")
+        self.assertTrue(self.page.locator("#contexto .gramMsg").is_visible())
+        self.page.locator("#contexto .sugestao").first.click()
+        self.js("verificarGramatica()")
+        self.assertEqual("O prazo conta a partir de hoje e segue.", self.js("ativo.textContent"))
+        self.assertEqual(0, self.js("gram.achados.length"))
+        self.js("""() => { document.execCommand('insertText', false, ' Segue à partir de hoje.'); verificarGramatica(); }""")
+        self.assertGreater(self.js("gram.achados.length"), 0)
+        self.js("document.querySelector('#btOrtografia').click()")
+        self.assertFalse(self.js("CSS.highlights.has('gramatica')"))
+        self.assertEqual([], self.erros)
+
     def test_rascunhos_pede_a_lista_sem_descartar_a_edicao(self):
         self.page.locator('[data-tab="despacho"]').click()
         self.page.get_by_role("button", name="Rascunhos", exact=True).click()

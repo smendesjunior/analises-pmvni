@@ -53,6 +53,7 @@
     <EmbeddedResource Include="Recursos\cad-ia-assistente.js" LogicalName="Pmvni.App.cad-ia-assistente.js" />
     <EmbeddedResource Include="Recursos\despacho.html" LogicalName="Pmvni.App.despacho.html" />
     <EmbeddedResource Include="Recursos\dicas.js" LogicalName="Pmvni.App.dicas.js" />
+    <EmbeddedResource Include="Recursos\gramatica-despacho.js" LogicalName="Pmvni.App.gramatica-despacho.js" />
     <EmbeddedResource Include="Recursos\atualizar-kit.ps1" LogicalName="kit.atualizar-kit.ps1" />
     <EmbeddedResource Include="Recursos\Provedores\openai.svg" LogicalName="Pmvni.App.openai.svg" />
     <EmbeddedResource Include="Recursos\icone-app.png" LogicalName="Pmvni.App.icone-app.png" />
