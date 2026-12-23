@@ -686,7 +686,7 @@
                   <CheckBox x:Name="LoginAutomaticoDeepSeek" x:FieldModifier="internal" Content="Entrar automaticamente"/>
                   <TextBox x:Name="EmailDeepSeek" x:FieldModifier="internal" Header="E-mail" InputScope="EmailSmtpAddress"/>
                   <PasswordBox x:Name="SenhaDeepSeek" x:FieldModifier="internal" Header="Senha"/>
-                  <Button x:Name="SalvarLoginDeepSeek" x:FieldModifier="internal" Content="Salvar login"/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" x:Name="SalvarLoginDeepSeek" x:FieldModifier="internal" Content="Salvar login"/>
                   <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource PmvniAjusteAjuda}"/>
                 </StackPanel>
               </Border>

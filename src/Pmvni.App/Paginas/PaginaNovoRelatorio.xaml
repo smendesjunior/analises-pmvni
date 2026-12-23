@@ -266,7 +266,7 @@
                         <TextBlock Text="Analisar com DeepSeek"/>
                       </StackPanel>
                     </Button>
-                    <Button x:Name="CancelarDeepSeekChat" x:FieldModifier="internal" Content="Cancelar análise DeepSeek" Visibility="Collapsed"/>
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="CancelarDeepSeekChat" x:FieldModifier="internal" Content="Cancelar análise DeepSeek" Visibility="Collapsed"/>
                   </StackPanel>
                 </Border>
                 <InfoBar Title="Para iniciar a análise" Message="Selecione o processo no campo acima e confira os arquivos anexados." IsOpen="True" IsClosable="False" Severity="Informational"/>

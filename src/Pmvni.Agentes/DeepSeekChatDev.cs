@@ -57,6 +57,8 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         var diretorio = Directory.CreateDirectory(Path.Combine(raiz, "execucoes", Guid.NewGuid().ToString("N"))).FullName;
         string Arq(string nome) => Path.Combine(diretorio, nome);
         var referencia = Path.Combine(kit, "01 - PLUGINS", "plugins", "analise-antigravity", "skills", "analise-antigravity", "references");
+        if (!Directory.Exists(referencia))
+            throw new InvalidDataException("A pasta do kit PMVNI não foi encontrada ou está incompleta. Confira Ajustes › Pasta do kit.");
         var grupos = JsonSerializer.Deserialize<Grupo[]>(await File.ReadAllTextAsync(Path.Combine(referencia, "grupos.json"), ct), Json) ?? [];
         if (!grupos.Select(g => g.Id).Order().SequenceEqual(Enumerable.Range(1, 15)) ||
             !grupos.SelectMany(g => g.Secoes).Order().SequenceEqual(Enumerable.Range(1, 28)))
@@ -175,7 +177,11 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         return new(arquivo, diretorio, validada.Modo);
     }
 
-    static readonly JsonSerializerOptions JsonCompacto = new(JsonSerializerDefaults.Web) { WriteIndented = false };
+    static readonly JsonSerializerOptions JsonCompacto = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = false,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     static async Task<JsonObject> LerFonteAsync(string caminho, CancellationToken ct) =>
         JsonNode.Parse(await File.ReadAllTextAsync(caminho, ct).ConfigureAwait(false)) as JsonObject

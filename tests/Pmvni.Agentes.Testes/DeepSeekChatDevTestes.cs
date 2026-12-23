@@ -94,6 +94,8 @@ public sealed class DeepSeekChatDevTestes
                 Assert.StartsWith("Base-json-lote-", anexos[2].Nome);
                 Assert.Equal("application/json", anexos[2].Tipo);
                 Assert.True(anexos[2].Bytes.Length <= 65_536, $"Base-json do lote excedeu 64 KB: {anexos[2].Bytes.Length} bytes.");
+                var textoBaseJson = Encoding.UTF8.GetString(anexos[2].Bytes);
+                Assert.DoesNotContain(@"\u00e7", textoBaseJson, StringComparison.OrdinalIgnoreCase);
                 var baseJson = JsonNode.Parse(anexos[2].Bytes)!;
                 Assert.NotEmpty(baseJson["leis"]!.AsArray());
                 Assert.Contains(baseJson["leis"]!.AsArray(), l => l?["trechos"]?.AsArray().Count > 0);
@@ -176,7 +178,12 @@ public sealed class DeepSeekChatDevTestes
         var pdm = Assert.Single(recorte.Leis, l => l.Id == "pdm");
         Assert.Contains("ZRC-1", pdm.MotivoSelecao);
         Assert.NotEmpty(pdm.Trechos);
-        Assert.Contains(pdm.Trechos, t => Regex.IsMatch(t.Texto, @"\bZRC\s*-?\s*1\b", RegexOptions.IgnoreCase));
+        var pag72 = Assert.Single(pdm.Trechos, t => t.Pagina == 72);
+        Assert.Contains("ZRC-1", pag72.Texto);
+        Assert.Contains("17,00M", pag72.Texto);
+        // A pág. 73 contém as notas *1..*5 do Anexo VI e precisa vir pareada com a pág. 72.
+        var pag73 = Assert.Single(pdm.Trechos, t => t.Pagina == 73);
+        Assert.Contains("*1", pag73.Texto);
 
         // Lei 1.743/2025 altera a ZRC-1 no kit e deve ser incluída automaticamente com o PDM.
         var l1743 = Assert.Single(recorte.Leis, l => l.Id == "lei-1743-2025");
@@ -206,8 +213,45 @@ public sealed class DeepSeekChatDevTestes
             || t.Texto.Contains("afastamento", StringComparison.OrdinalIgnoreCase));
 
         var pdm = Assert.Single(lote3.Leis, l => l.Id == "pdm");
-        Assert.Contains(pdm.Trechos, t => Regex.IsMatch(t.Texto, @"\bZRN\s*-?\s*2\b", RegexOptions.IgnoreCase));
+        var pag73 = Assert.Single(pdm.Trechos, t => t.Pagina == 73);
+        Assert.Matches(@"\bZRN\s*-?\s*2\b", pag73.Texto);
+        Assert.Contains("*1", pag73.Texto);
+        // ZRN-2 tem a linha partida entre o rodapé da pág. 72 e o topo da pág. 73: ambas devem vir juntas.
+        var pag72 = Assert.Single(pdm.Trechos, t => t.Pagina == 72);
+        Assert.Contains("15,00M", pag72.Texto);
         Assert.True(lote3.TotalCaracteres <= DeepSeekChatRecorteNormativo.OrcamentoPadraoLeis + 4_000);
+    }
+
+    [Theory]
+    [InlineData("ZCC-1")]
+    [InlineData("ZCC-2")]
+    [InlineData("ZCN-1")]
+    [InlineData("ZCN-2")]
+    [InlineData("ZRC-1")]
+    [InlineData("ZRC-2")]
+    [InlineData("ZRN-1")]
+    [InlineData("ZRN-2")]
+    [InlineData("ZRE")]
+    [InlineData("ZDI")]
+    [InlineData("ZIE")]
+    [InlineData("ZEIS")]
+    [InlineData("ZRUR")]
+    public async Task Recorte_normativo_cobre_todas_as_zonas_urbanas_do_pdm_no_anexo_vi(string zona)
+    {
+        var catalogo = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Ambiente.RaizKit, "00 - INDICE DO KIT", "catalogo_legislacao.json")))!.AsObject();
+        var territorio = new DeepSeekChatRecorteNormativo.ContextoTerritorial([zona], null, []);
+        // Lote 1 tem 11 normas (pior caso de disputa de orçamento de caracteres).
+        string[] normasLote1 = ["pdm", "codigo-obras", "codigo-civil", "codigo-florestal", "lei-1271-2017", "lei-1276-2017", "lei-1301-2018", "nbr-16537", "nbr-9050", "nt-01-1", "parcelamento-solo"];
+
+        var recorte = await DeepSeekChatRecorteNormativo.RecortarParaLoteAsync(
+            Ambiente.RaizKit, [1, 2, 3], normasLote1, catalogo, [], [], territorio);
+
+        var pdm = Assert.Single(recorte.Leis, l => l.Id == "pdm");
+        var regexZona = DeepSeekChatRecorteNormativo.CriarRegexZona(zona)!;
+        Assert.Contains(pdm.Trechos, t => t.Pagina is 72 or 73 && regexZona.IsMatch(t.Texto));
+        Assert.Contains(pdm.Trechos, t => t.Pagina == 73 && t.Texto.Contains("*1", StringComparison.Ordinal));
+        Assert.True(recorte.TotalCaracteres <= DeepSeekChatRecorteNormativo.OrcamentoPadraoLeis + 4_000,
+            $"Zona {zona} excedeu o orçamento: {recorte.TotalCaracteres} caracteres.");
     }
 
     [Theory]

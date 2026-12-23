@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.5.0
+
+- **Marca oficial do Antigravity.** Atualizado o símbolo colorido oficial do Antigravity no cartão e no painel de acompanhamento das análises.
+- **Edição isolada DeepSeek Chat (MSI).** Integração opcional e independente do DeepSeek Chat via WebView2 com login automático protegido por DPAPI, Pensamento Profundo obrigatório, pacote JSON compacto com recorte normativo local (PDM por zona do QGIS + leis de alteração + Código de Obras/NBRs/NTs) e validação/retentativa na auditoria, sem alterar os plugins ChatGPT, Claude e Antigravity.
+
 ## 8.4.0
 
 - **Validação de transporte (G5, G6 e G7).** Ampliada a cobertura automatizada ponta a ponta para preservar cortes AA/BB, cadeias de cotas, pavimentos, áreas parciais, índices urbanísticos, escalas, divisas, distinção entre peça anterior e proposta, ressalvas e quadro básico de esquadrias até o pacote final.

@@ -16,5 +16,14 @@ if ($Recompilar -or -not (Test-Path -LiteralPath (Join-Path $chat 'relatorio.mjs
     & dotnet build $csproj -c $config -p:Platform=x64 -p:PmvniDeepSeekDev=true --nologo
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-& winapp run $csproj -c $config --arch x64 -p Platform=x64 -p PmvniDeepSeekDev=true --no-build --detach --json
-exit $LASTEXITCODE
+$winapp = (Get-Command winapp -ErrorAction SilentlyContinue).Source
+if (-not $winapp) {
+    $cand = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winapp.exe'
+    if (Test-Path -LiteralPath $cand -PathType Leaf) { $winapp = $cand }
+}
+if ($winapp) {
+    & $winapp run $csproj -c $config --arch x64 -p Platform=x64 -p PmvniDeepSeekDev=true --no-build --detach --json
+    exit $LASTEXITCODE
+}
+Start-Process -FilePath (Join-Path $bin 'Pmvni.App.exe') -WorkingDirectory $bin
+exit 0

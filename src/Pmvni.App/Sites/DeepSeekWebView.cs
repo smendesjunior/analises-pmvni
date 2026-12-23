@@ -10,7 +10,7 @@ internal sealed class DeepSeekWebView(CoreWebView2 web, CredencialSite? credenci
 {
     internal const string Origem = "https://chat.deepseek.com";
     internal const string Endereco = Origem + "/";
-    internal sealed record Estado(string? Modo, bool Ativo, bool Campo, bool Login, bool Verificacao, bool Enviar, string? Erro, string? Resultado, bool Marcado);
+    internal sealed record Estado(string? Modo, bool Ativo, bool Campo, bool Login, bool Verificacao, bool Enviar, string? Erro, string? Resultado, bool Marcado, string? Truncado);
     bool loginEnviado;
 
     const string Script = """
@@ -102,7 +102,8 @@ internal sealed class DeepSeekWebView(CoreWebView2 web, CredencialSite? credenci
             }
           }
           const erro = avisos.findLast(l => /falha no envio|server.*busy|servidor.*ocupado|tente novamente mais tarde|too many requests/i.test(l));
-          return { modo: texto(modo), ativo, campo: !!editor, login, verificacao, enviar: !!enviar, erro: erro?.slice(0, 140), resultado, marcado };
+          const truncado = avisos.findLast(l => /limite de tamanho atingido|size limit reached|only read the first \d+%/i.test(l));
+          return { modo: texto(modo), ativo, campo: !!editor, login, verificacao, enviar: !!enviar, erro: erro?.slice(0, 140), resultado, marcado, truncado: truncado?.slice(0, 140) };
         }
         """;
 
@@ -173,7 +174,8 @@ internal sealed class DeepSeekWebView(CoreWebView2 web, CredencialSite? credenci
         void Iniciou(CoreWebView2 _, CoreWebView2NavigationStartingEventArgs e) => id ??= e.NavigationId;
         void Terminou(CoreWebView2 _, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (id == e.NavigationId) fim.TrySetResult(e.IsSuccess);
+            if (id == e.NavigationId)
+                fim.TrySetResult(e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled);
         }
         web.NavigationStarting += Iniciou;
         web.NavigationCompleted += Terminou;
@@ -201,6 +203,8 @@ internal sealed class DeepSeekWebView(CoreWebView2 web, CredencialSite? credenci
                 if (await ExecutarAsync<Estado>("estado", marcas, espera.Token) is { } estado)
                 {
                     if (estado.Verificacao) throw new InvalidDataException($"{etapa}: o Chat pediu verificação humana. Conclua no WebView e retome.");
+                    if (marcas is not null && estado.Truncado is { Length: > 0 })
+                        throw new InvalidDataException($"{etapa}: o DeepSeek truncou os anexos ({estado.Truncado}).");
                     if (pronto(estado)) return estado;
                     if (estado.Marcado)
                     {

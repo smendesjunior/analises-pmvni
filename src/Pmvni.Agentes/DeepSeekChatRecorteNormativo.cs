@@ -93,7 +93,7 @@ internal static partial class DeepSeekChatRecorteNormativo
         int orcamentoTotalCaracteres = OrcamentoPadraoLeis,
         CancellationToken ct = default)
     {
-        var raizKit = Path.GetFullPath(kit);
+        var raizComBarra = Path.TrimEndingDirectorySeparator(Path.GetFullPath(kit)) + Path.DirectorySeparatorChar;
         var todasNormas = (catalogo["normas"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? [];
         var idsSet = normasDoLote.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var regexZonas = territorio.Zonas.Select(CriarRegexZona).Where(r => r is not null).Cast<Regex>().ToArray();
@@ -122,7 +122,7 @@ internal static partial class DeepSeekChatRecorteNormativo
                 if (idsSet.Contains(id)) continue;
                 var rel = norma["json"]?.ToString() ?? "";
                 if (!rel.Contains("PDM - LEIS DE ALTERACAO", StringComparison.OrdinalIgnoreCase)) continue;
-                var caminho = ResolverCaminhoSeguro(raizKit, rel);
+                var caminho = ResolverCaminhoSeguro(raizComBarra, rel);
                 if (caminho is null) continue;
                 var conteudo = await LerJsonObjetoAsync(caminho, ct).ConfigureAwait(false);
                 if (conteudo is null || !ContemAlgumaZona(conteudo, regexZonas)) continue;
@@ -152,7 +152,7 @@ internal static partial class DeepSeekChatRecorteNormativo
             var esfera = item.Norma["esfera"]?.ToString();
             var vigencia = item.Norma["vigencia"]?["situacao"]?.ToString();
             var rel = item.Norma["json"]?.ToString();
-            var caminho = ResolverCaminhoSeguro(raizKit, rel);
+            var caminho = ResolverCaminhoSeguro(raizComBarra, rel);
             if (caminho is null) continue;
 
             var conteudo = await LerJsonObjetoAsync(caminho, ct).ConfigureAwait(false);
@@ -197,11 +197,11 @@ internal static partial class DeepSeekChatRecorteNormativo
         _ => ehPdm ? 4 : 1,
     };
 
-    static string? ResolverCaminhoSeguro(string raizKit, string? relativo)
+    static string? ResolverCaminhoSeguro(string raizKitComBarra, string? relativo)
     {
         if (string.IsNullOrWhiteSpace(relativo)) return null;
-        var caminho = Path.GetFullPath(Path.Combine(raizKit, relativo.Replace('/', Path.DirectorySeparatorChar)));
-        return caminho.StartsWith(raizKit, StringComparison.OrdinalIgnoreCase) && File.Exists(caminho) ? caminho : null;
+        var caminho = Path.GetFullPath(Path.Combine(raizKitComBarra, relativo.Replace('/', Path.DirectorySeparatorChar)));
+        return caminho.StartsWith(raizKitComBarra, StringComparison.OrdinalIgnoreCase) && File.Exists(caminho) ? caminho : null;
     }
 
     static async Task<JsonObject?> LerJsonObjetoAsync(string caminho, CancellationToken ct)
@@ -336,18 +336,50 @@ internal static partial class DeepSeekChatRecorteNormativo
             if (pontos > 4) pontuadas.Add((num, pontos, bateuZona, texto, norm));
         }
 
-        // Em PDM com zona identificada, se uma página de tabela (ex.: Anexo VI p. 72) bateu,
-        // garante pequena bonificação à continuação imediata (p. 73) caso também mencione parâmetros.
+        var porNumero = paginas
+            .Select(p => (Num: p["pagina"]?.GetValue<int?>() ?? 0, Texto: p["texto"]?.ToString() ?? ""))
+            .Where(x => x.Num > 0 && !string.IsNullOrWhiteSpace(x.Texto))
+            .ToDictionary(x => x.Num, x => x.Texto);
+
+        // Em PDM com zona identificada, pareia páginas adjacentes do Anexo VI:
+        // - se a página da zona contém ANEXO VI ou notas *1..*5, traz a página seguinte (onde ficam as notas *1..*5);
+        // - se a página da zona começa no meio da tabela (ex.: ZRN-2 na pág. 73), traz a página anterior (pág. 72).
         var selecionadas = pontuadas
             .OrderByDescending(x => x.BateuZona)
             .ThenByDescending(x => x.Pontos)
             .ThenBy(x => x.Pagina)
-            .Take(6)
+            .Take(5)
             .ToList();
+
+        if (ehPdm && regexZonas.Length > 0)
+        {
+            var extras = new List<(int Pagina, int Pontos, bool BateuZona, string TextoOriginal, string TextoNormalizado)>();
+            var jaInclusas = selecionadas.Select(s => s.Pagina).ToHashSet();
+            void GarantirPagina(int pag, int bonus)
+            {
+                if (!jaInclusas.Add(pag) || !porNumero.TryGetValue(pag, out var txt)) return;
+                extras.Add((pag, bonus, true, txt, Normalizar(txt)));
+            }
+            foreach (var s in selecionadas.Where(x => x.BateuZona).ToArray())
+            {
+                if (s.TextoNormalizado.Contains("anexo vi") || Regex.IsMatch(s.TextoOriginal, @"\*[1-5]|6\*"))
+                    GarantirPagina(s.Pagina + 1, s.Pontos - 1);
+                if (!s.TextoNormalizado.Contains("anexo vi") && porNumero.TryGetValue(s.Pagina - 1, out var ant) &&
+                    Normalizar(ant).Contains("anexo vi"))
+                    GarantirPagina(s.Pagina - 1, s.Pontos - 1);
+            }
+            if (extras.Count > 0)
+                selecionadas = selecionadas.Concat(extras)
+                    .OrderByDescending(x => x.BateuZona)
+                    .ThenByDescending(x => x.Pontos)
+                    .ThenBy(x => x.Pagina)
+                    .Take(6)
+                    .ToList();
+        }
 
         var saida = new List<TrechoNorma>();
         var usados = 0;
-        var tetoPagina = Math.Min(2_200, orcamentoCaracteres);
+        var tetoPagina = Math.Min(ehPdm && regexZonas.Length > 0 ? 2_800 : 2_200, orcamentoCaracteres);
         var pisoPagina = Math.Min(450, tetoPagina);
         var limitePorPagina = Math.Clamp(orcamentoCaracteres / Math.Max(1, Math.Min(selecionadas.Count, 3)), pisoPagina, tetoPagina);
 
@@ -356,7 +388,10 @@ internal static partial class DeepSeekChatRecorteNormativo
             var restante = orcamentoCaracteres - usados;
             if (restante < 240) break;
             var teto = Math.Min(limitePorPagina, restante);
-            var extrato = RecortarTextoPagina(item.TextoOriginal, ehPdm ? regexZonas : [], palavrasChave, teto);
+            var incluirRodapeTabela = ehPdm && regexZonas.Length > 0
+                && item.TextoNormalizado.Contains("anexo vi")
+                && selecionadas.Any(s => s.Pagina == item.Pagina + 1 && s.BateuZona);
+            var extrato = RecortarTextoPagina(item.TextoOriginal, ehPdm ? regexZonas : [], palavrasChave, teto, incluirRodapeTabela);
             if (string.IsNullOrWhiteSpace(extrato)) continue;
             var disps = dispositivosPorPagina.TryGetValue(item.Pagina, out var lista) ? lista.ToArray() : [];
             saida.Add(new(item.Pagina, disps, extrato));
@@ -366,7 +401,7 @@ internal static partial class DeepSeekChatRecorteNormativo
         return saida.OrderBy(t => t.Pagina).ToArray();
     }
 
-    static string RecortarTextoPagina(string texto, Regex[] regexZonas, string[] palavrasChave, int limite)
+    static string RecortarTextoPagina(string texto, Regex[] regexZonas, string[] palavrasChave, int limite, bool incluirRodapeTabela = false)
     {
         var linhas = texto.Split('\n')
             .Select(l => EspacosMultiplos().Replace(l.Trim(), " "))
@@ -377,13 +412,64 @@ internal static partial class DeepSeekChatRecorteNormativo
         var inteiro = string.Join("\n", linhas);
         if (inteiro.Length <= limite) return inteiro;
 
-        // Localiza a linha âncora (prioridade: código da zona; depois maior densidade de palavras-chave).
+        // Se houver múltiplas âncoras importantes na mesma página (ex.: Anexo V + Anexo VI na pág. 72,
+        // ou linha de zona + notas *1..*5 na pág. 73, ou continuação de tabela no rodapé da pág. 72),
+        // coleta janelas focadas ao redor de TODAS as âncoras distintas.
+        if (regexZonas.Length > 0)
+        {
+            var ancoras = new List<(int Indice, int Antes, int Depois)>();
+            for (int i = 0; i < linhas.Length; i++)
+            {
+                if (regexZonas.Any(r => r.IsMatch(linhas[i])))
+                    ancoras.Add((i, 3, 14));
+                else if (Regex.IsMatch(linhas[i], @"^\*1\b"))
+                    ancoras.Add((i, 0, 22));
+            }
+            if (incluirRodapeTabela && linhas.Length > 8)
+                ancoras.Add((linhas.Length - 1, 8, 0));
+
+            if (ancoras.Count > 1)
+            {
+                var blocos = new List<(int Inicio, int Fim)>();
+                foreach (var (idx, antes, depois) in ancoras.OrderBy(a => a.Indice))
+                {
+                    var ini = Math.Max(0, idx - antes);
+                    var fim = Math.Min(linhas.Length - 1, idx + depois);
+                    if (blocos.Count > 0 && ini <= blocos[^1].Fim + 1)
+                        blocos[^1] = (blocos[^1].Inicio, Math.Max(blocos[^1].Fim, fim));
+                    else
+                        blocos.Add((ini, fim));
+                }
+                var sbMulti = new StringBuilder(limite + 32);
+                var cotaBloco = Math.Max(220, (limite - blocos.Count * 8) / blocos.Count);
+                foreach (var (ini, fim) in blocos)
+                {
+                    var parte = new StringBuilder(cotaBloco);
+                    for (int i = ini; i <= fim; i++)
+                    {
+                        if (parte.Length > 0 && parte.Length + linhas[i].Length + 1 > cotaBloco) break;
+                        if (parte.Length > 0) parte.Append('\n');
+                        parte.Append(linhas[i]);
+                    }
+                    if (parte.Length == 0) continue;
+                    if (sbMulti.Length > 0) sbMulti.Append("\n[…]\n");
+                    if (sbMulti.Length + parte.Length > limite) break;
+                    sbMulti.Append(parte);
+                }
+                if (sbMulti.Length > 0)
+                    return sbMulti.Length < inteiro.Length ? sbMulti.ToString() + " […]" : sbMulti.ToString();
+            }
+        }
+
+        // Localiza a linha âncora (prioridade: código da zona > nota *1 > notas *2..*6 > anexos > palavras-chave).
         int ancora = 0;
         int melhorScore = -1;
         for (int i = 0; i < linhas.Length; i++)
         {
             int score = 0;
-            if (regexZonas.Length > 0 && regexZonas.Any(r => r.IsMatch(linhas[i]))) score += 100;
+            if (regexZonas.Length > 0 && regexZonas.Any(r => r.IsMatch(linhas[i]))) score += 300;
+            if (regexZonas.Length > 0 && Regex.IsMatch(linhas[i], @"^\*1\b")) score += 150;
+            else if (Regex.IsMatch(linhas[i], @"^\*[2-6]\b")) score += 60;
             var ln = Normalizar(linhas[i]);
             if (ln.Contains("anexo v") || ln.Contains("anexo vi") || ln.Contains("anexo viii")) score += 40;
             foreach (var kw in palavrasChave)

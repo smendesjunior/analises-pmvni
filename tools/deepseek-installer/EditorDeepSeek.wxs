@@ -1,7 +1,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Editor de Relatórios PMVNI — DeepSeek" Manufacturer="PMVNI" Version="8.4.0"
+  <Package Name="Editor de Relatórios PMVNI — DeepSeek" Manufacturer="PMVNI" Version="8.5.0"
            UpgradeCode="A9CF3199-A7DB-4D39-A8CF-B8CC590352E9" Scope="perUserOrMachine" Language="1046">
-    <MajorUpgrade DowngradeErrorMessage="Uma versão mais recente do Editor DeepSeek já está instalada." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Uma versão mais recente do Editor DeepSeek já está instalada." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="EditorIcone" SourceFile="$(var.EditorIcone)" />
     <Property Id="ARPPRODUCTICON" Value="EditorIcone" />
