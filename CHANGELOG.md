@@ -4,8 +4,8 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 8.5.0
 
+- **DeepSeek Chat integrado (isolado).** Nova opção **DeepSeek Chat** em **Ajustes › Inteligência artificial** (com WebView2 integrado, perfil persistente e login automático protegido por DPAPI) e em **Novo relatório**, usando Pensamento Profundo obrigatório, pacote JSON compacto com recorte normativo local (PDM por zona do QGIS + leis de alteração + Código de Obras/NBRs/NTs) e validação/retentativa na auditoria — sem alterar os plugins ChatGPT, Claude ou Antigravity.
 - **Marca oficial do Antigravity.** Atualizado o símbolo colorido oficial do Antigravity no cartão e no painel de acompanhamento das análises.
-- **Edição isolada DeepSeek Chat (MSI).** Integração opcional e independente do DeepSeek Chat via WebView2 com login automático protegido por DPAPI, Pensamento Profundo obrigatório, pacote JSON compacto com recorte normativo local (PDM por zona do QGIS + leis de alteração + Código de Obras/NBRs/NTs) e validação/retentativa na auditoria, sem alterar os plugins ChatGPT, Claude e Antigravity.
 
 ## 8.4.0
 

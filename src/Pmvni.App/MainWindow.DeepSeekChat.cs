@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     CancellationTokenSource? operacaoDeepSeek;
     Task<CoreWebView2Environment>? ambienteDeepSeek;
-    string RaizDeepSeek => Path.Combine(PastaDados.Raiz, "deepseek-chat-dev");
+    string RaizDeepSeek => Path.Combine(PastaDados.Raiz, "deepseek-chat");
 
     Task<CoreWebView2Environment> AmbienteDeepSeekAsync()
     {
@@ -152,7 +152,7 @@ public sealed partial class MainWindow
                 PaginaDeAjustes.SituacaoDeepSeekChat.Text = "Sessão do DeepSeek ativa no Editor.";
                 if (!analisar) return;
 
-                var ferramentas = Path.Combine(AppContext.BaseDirectory, "DeepSeekChat");
+                var ferramentas = DeepSeekChatDev.GarantirFerramentas(Path.Combine(RaizDeepSeek, "ferramentas"));
                 var agente = new DeepSeekChatDev(pecasAgentes.Node ?? "node.exe", ferramentas, Path.Combine(RaizDeepSeek, "perfil-webview2"), ajustes.PastaKitEfetiva)
                 {
                     SolicitarNoWebView = (etapa, pedido, anexos, token) => SolicitarNaTelaAsync(chat, etapa, pedido, anexos, token),

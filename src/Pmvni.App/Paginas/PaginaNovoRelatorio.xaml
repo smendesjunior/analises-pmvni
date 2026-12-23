@@ -255,7 +255,7 @@
                       </Border>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="DeepSeek Chat" Style="{StaticResource PmvniAjusteTitulo}"/>
-                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Desenvolvimento · usa um processo de teste." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="WebView integrado · análise isolada de ensaio." Style="{StaticResource PmvniSecondaryTextStyle}"/>
                       </StackPanel>
                     </Grid>
                     <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre em Ajustes › Inteligência artificial." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>

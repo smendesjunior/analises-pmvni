@@ -52,7 +52,9 @@ public sealed class DeepSeekChatDevTestes
     public async Task Percorre_15_grupos_com_transporte_simulado_qgis_real_e_entrega_editavel()
     {
         using var pasta = Ambiente.PastaDeTeste(nameof(Percorre_15_grupos_com_transporte_simulado_qgis_real_e_entrega_editavel));
-        var ferramentas = Path.GetFullPath(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.Agentes", "DeepSeekChat"));
+        var ferramentas = DeepSeekChatDev.GarantirFerramentas(Path.Combine(pasta.Caminho, "ferramentas"));
+        Assert.True(File.Exists(Path.Combine(ferramentas, "prancha.mjs")));
+        Assert.True(File.Exists(Path.Combine(ferramentas, "relatorio.mjs")));
         var node = Environment.GetEnvironmentVariable("PMVNI_DEEPSEEK_NODE") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
         int[] secoesAceitas = [];
         int tentativasPrimeiroLote = 0;

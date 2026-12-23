@@ -39,14 +39,9 @@
   <ItemGroup Condition="'$(CompilacaoAtualizacao)' != ''">
     <AssemblyMetadata Include="CompilacaoAtualizacao" Value="$(CompilacaoAtualizacao)" />
   </ItemGroup>
-  <PropertyGroup Condition="'$(PmvniDeepSeekDev)' == 'true' and '$(CompilacaoAtualizacao)' == ''">
+  <PropertyGroup>
     <DefineConstants>$(DefineConstants);PMVNI_DEEPSEEK_DEV</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(PmvniDeepSeekDev)' == 'true' and '$(CompilacaoAtualizacao)' == ''">
-    <Content Include="..\Pmvni.Agentes\DeepSeekChat\*.mjs;..\Pmvni.Agentes\DeepSeekChat\package*.json"
-             Link="DeepSeekChat\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-  </ItemGroup>
   <ItemGroup>
     <!-- Ícones dos módulos (pacote Fluent de 2026-11-16), 64 e 128 px: o trilho e as telas vazias escolhem pelo tamanho. -->
     <EmbeddedResource Include="Recursos\Modulos\*.png" LogicalName="Pmvni.App.modulos.%(Filename)%(Extension)" />

@@ -11,8 +11,7 @@ $env:PMVNI_DADOS_DIR = [IO.Path]::GetFullPath($Dados)
 $csproj = Join-Path $Projeto 'src\Pmvni.App\Pmvni.App.csproj'
 $config = 'DeepSeekDev'
 $bin = Join-Path $Projeto "src\Pmvni.App\bin\x64\$config\net10.0-windows10.0.19041.0\win-x64"
-$chat = Join-Path $bin 'DeepSeekChat'
-if ($Recompilar -or -not (Test-Path -LiteralPath (Join-Path $chat 'relatorio.mjs') -PathType Leaf)) {
+if ($Recompilar -or -not (Test-Path -LiteralPath (Join-Path $bin 'Pmvni.App.exe') -PathType Leaf)) {
     & dotnet build $csproj -c $config -p:Platform=x64 -p:PmvniDeepSeekDev=true --nologo
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

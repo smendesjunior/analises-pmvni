@@ -21,6 +21,27 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         [18] = [1m],
     };
     public sealed record Resultado(string Arquivo, string Registro, string Modo);
+
+    /// <summary>Extrai os scripts embutidos do DeepSeek para uma pasta local, mantendo o Editor como executável único.</summary>
+    public static string GarantirFerramentas(string pastaDestino)
+    {
+        Directory.CreateDirectory(pastaDestino);
+        var assembly = typeof(DeepSeekChatDev).Assembly;
+        foreach (var nome in new[] { "prancha.mjs", "relatorio.mjs" })
+        {
+            using var origem = assembly.GetManifestResourceStream($"Pmvni.Agentes.DeepSeekChat.{nome}")
+                ?? throw new InvalidDataException($"Recurso embutido do DeepSeek ausente: {nome}.");
+            using var ms = new MemoryStream();
+            origem.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var destino = Path.Combine(pastaDestino, nome);
+            if (File.Exists(destino) && File.ReadAllBytes(destino).AsSpan().SequenceEqual(bytes)) continue;
+            var temp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, destino, overwrite: true);
+        }
+        return pastaDestino;
+    }
     internal Func<string, CancellationToken, Task>? TransporteDeTeste { get; init; }
     internal Func<string, string, AnexoChat[], CancellationToken, Task<RespostaChat>>? SolicitarNoWebView { get; init; }
     sealed record Grupo(int Id, string Nome, int[] Secoes, string[] Categorias, string[] Normas);

@@ -310,12 +310,7 @@ public sealed partial class MainWindow
 
     void AtualizarComandosNovoRelatorio()
     {
-#if PMVNI_DEEPSEEK_DEV
-        // O ensaio pode iniciar em um perfil vazio de desenvolvimento.
-        Faixa.Habilitar(ComandosApp.RelatoriosNovo, true);
-#else
         Faixa.Habilitar(ComandosApp.RelatoriosNovo, documento is not null);
-#endif
         if (fechada) return;
         NR.BotaoExecucoes.Visibility = sessaoNR?.Execucoes.Any(e => !e.Abandonada) == true ? Visibility.Visible : Visibility.Collapsed;
     }
