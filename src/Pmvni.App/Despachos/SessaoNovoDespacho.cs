@@ -346,12 +346,21 @@ internal sealed class SessaoNovoDespacho
         Passo = Rascunho is null ? PassoNovoDespacho.Origem : PassoNovoDespacho.Conteudo;
     }
 
-    /// <summary>Grava na pasta do processo (DOCX, PDF se houver e recibo; nunca sobrescreve). Em falha, nada fica pela metade (Tarefa 15).</summary>
-    public async Task<Entrega> GravarAsync(string? motor, ContextoUsuario u, string appVersao)
+    /// <summary>Grava na pasta do processo — ou na <paramref name="pastaDestino"/> escolhida pelo usuário para despacho sem processo
+    /// vinculado (DOCX, PDF se houver e recibo; nunca sobrescreve). Em falha, nada fica pela metade (Tarefa 15).</summary>
+    public async Task<Entrega> GravarAsync(string? motor, ContextoUsuario u, string appVersao, string? pastaDestino = null)
     {
         if (Preparacao is not { } p || final is not { } f || Rascunho is not { } r || Modelo is not { } m || Textos is not { } tx || Etapa is not { } etapa
             || Processo is not { } processo)
             throw new InvalidOperationException("O despacho ainda não foi gerado e conferido.");
+        var etapaGravacao = etapa;
+        if (!string.IsNullOrWhiteSpace(pastaDestino))
+        {
+            var pastaLimpa = Path.GetFullPath(pastaDestino).TrimEnd(Path.DirectorySeparatorChar);
+            var nomePasta = Path.GetFileName(pastaLimpa);
+            if (string.IsNullOrWhiteSpace(nomePasta)) nomePasta = pastaLimpa;
+            etapaGravacao = new EtapaDespacho(pastaLimpa, nomePasta, etapa.Numero, etapa.Data, Nova: !Directory.Exists(pastaLimpa));
+        }
         // Sem relatório base: o recibo leva a origem vazia (o despacho foi escrito à mão ou pela IA).
         var origem = Pacote is { } pacote && CaminhoPacote is { } caminho
             ? new OrigemDespacho(processo, caminho, pacote.Disco.Sha256,
@@ -362,7 +371,7 @@ internal sealed class SessaoNovoDespacho
         Gravando = true;
         try
         {
-            var e = await Task.Run(() => EmissaoDespacho.Gravar(p, r, f, m, tx, etapa, origem, paginas, motor, u));
+            var e = await Task.Run(() => EmissaoDespacho.Gravar(p, r, f, m, tx, etapaGravacao, origem, paginas, motor, u));
             Passo = PassoNovoDespacho.Gravado;
             return e;
         }

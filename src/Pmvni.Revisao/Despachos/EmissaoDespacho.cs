@@ -190,11 +190,25 @@ public static class EmissaoDespacho
         var lido = ConteudoDespacho.ProcessoDaCapa(d.Protocolo);
         var numero = o.Processo.Identificador ?? (o.Processo.Numero ?? lido?.Numero)?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var ano = o.Processo.Ano ?? lido?.Ano;
-        if (numero is null || ano is null) throw new InvalidOperationException(
-                "O processo da capa (" + d.Protocolo + ") não está no formato número/ano; confira o relatório.");
-        var nomeBase = o.Processo.Numero is { } legado
-            ? NomesDespacho.Base(d.Tipo, legado, ano.Value, d.Requerente)
-            : NomesDespacho.Base(d.Tipo, numero, ano.Value, d.Requerente);
+        string nomeBase;
+        if (numero is null || ano is null)
+        {
+            var avulsoSemProcesso = string.IsNullOrEmpty(o.CaminhoPacote)
+                && string.Equals(o.Processo.NomePasta, "Sem processo", StringComparison.OrdinalIgnoreCase);
+            if (!avulsoSemProcesso)
+                throw new InvalidOperationException(
+                    "O processo da capa (" + d.Protocolo + ") não está no formato número/ano; confira o relatório.");
+            var prot = (d.Protocolo ?? "").Trim();
+            numero = prot.Length > 0 ? prot : "SEM_PROCESSO";
+            ano = etapa.Data.Year;
+            nomeBase = NomesDespacho.BaseSemProcesso(d.Tipo, etapa.Data, d.Protocolo, d.Requerente);
+        }
+        else
+        {
+            nomeBase = o.Processo.Numero is { } legado
+                ? NomesDespacho.Base(d.Tipo, legado, ano.Value, d.Requerente)
+                : NomesDespacho.Base(d.Tipo, numero, ano.Value, d.Requerente);
+        }
 
         var criouPasta = false;
         if (etapa.Nova)

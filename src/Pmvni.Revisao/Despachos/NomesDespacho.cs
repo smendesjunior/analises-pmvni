@@ -23,6 +23,18 @@ public static class NomesDespacho
         return (nome.Length > 0 ? b + "_" + nome : b).ToUpperInvariant();
     }
 
+    /// <summary>Nome-base para despacho sem processo vinculado quando o protocolo não está no formato número/ano.</summary>
+    public static string BaseSemProcesso(TipoDespacho t, DateOnly data, string? protocolo, string requerente)
+    {
+        ArgumentNullException.ThrowIfNull(requerente);
+        var prot = Nome(protocolo ?? "");
+        if (prot.Length > 30) prot = prot[..30].TrimEnd('_');
+        var meio = prot.Length > 0 ? prot : data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var nome = Nome(requerente);
+        var b = string.Create(CultureInfo.InvariantCulture, $"Despacho_{RegistroModelos.NomeNoArquivo(t)}_{meio}");
+        return (nome.Length > 0 ? b + "_" + nome : b).ToUpperInvariant();
+    }
+
     /// <summary>Sem acentos; o que não é letra ou dígito ASCII separa palavras; cada palavra com inicial maiúscula, unidas por <c>_</c>, até
     /// 60 caracteres cortando na última palavra que cabe.</summary>
     static string Nome(string requerente)

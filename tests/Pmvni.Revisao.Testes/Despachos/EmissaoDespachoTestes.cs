@@ -646,6 +646,38 @@ public sealed class EmissaoDespachoTestes
     [Fact]
     public void info_pdf_lista_fontes_sem_prefixo() =>
         Assert.Equal(new[] { "Verdana", "Verdana-Bold" }, Pmvni.Composicao.InfoPdf.Fontes(PdfFicticio.Criar(1, "BAAAAA+Verdana", "Verdana-Bold", "CAAAAA+Verdana")));
+
+    [Fact]
+    public void despacho_sem_processo_grava_direto_na_pasta_escolhida_mesmo_sem_numero_ano()
+    {
+        using var c = new Cena("emissao-sem-processo");
+        var pastaEscolhida = Directory.CreateDirectory(Path.Combine(c.Arvore.Raiz, "Minha Pasta Windows")).FullName;
+        var semProcesso = new Processo(pastaEscolhida, "Sem processo", null, null, null);
+        var etapaDireta = new EtapaDespacho(pastaEscolhida, "Minha Pasta Windows", 1, new DateOnly(2026, 12, 23), Nova: false);
+        var origem = new OrigemDespacho(semProcesso, "", "", "", 0, "8.6.5", []);
+
+        var info = PreenchimentoDocx.LerModelo(File.ReadAllBytes(c.Modelo.Caminho), TipoDespacho.Correcao);
+        var rascunho = ConteudoDespacho.MontarEmBranco(TipoDespacho.Correcao, info, etapaDireta.Data, "Ofício 14", "Maria da Silva");
+        rascunho.AdicionarExigencia("Apresentar planta revisada.", "LC 70/1990", "Pranchas");
+        var finalAvulso = rascunho.Congelar(c.Textos);
+        var prep = EmissaoDespacho.Preparar(finalAvulso, c.Modelo, c.Trabalho, ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+
+        var entrega = EmissaoDespacho.Gravar(prep, rascunho, finalAvulso, c.Modelo, c.Textos, etapaDireta, origem, new[] { 1, 2 }, "falso", Ambiente.Contexto("analista"));
+
+        Assert.Equal(pastaEscolhida, entrega.Pasta);
+        Assert.True(File.Exists(entrega.Docx));
+        Assert.True(File.Exists(entrega.Pdf!));
+        Assert.True(File.Exists(entrega.Recibo));
+        Assert.Equal(pastaEscolhida, Path.GetDirectoryName(entrega.Pdf));
+        Assert.Contains("DESPACHO_CORRECAO_OFICIO_14_MARIA_DA_SILVA", Path.GetFileNameWithoutExtension(entrega.Pdf));
+    }
+
+    [Fact]
+    public void nomes_despacho_base_sem_processo_usa_data_quando_protocolo_vazio()
+    {
+        var nome = NomesDespacho.BaseSemProcesso(TipoDespacho.Correcao, new DateOnly(2026, 12, 23), "", "João de Souza");
+        Assert.Equal("DESPACHO_CORRECAO_2026-12-23_JOAO_DE_SOUZA", nome);
+    }
 }
 
 [Collection("Ambiente")]

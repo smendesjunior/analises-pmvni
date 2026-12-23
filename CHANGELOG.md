@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.6.5
+
+- **Despachos sem processo vinculado com escolha de pasta no Windows.** Ao gravar um despacho criado sem processo vinculado (**Sem processo**), o botão exibe **Escolher pasta e gravar…** e abre o diálogo nativo de seleção de pasta do Windows para salvar o DOCX, o PDF e o recibo diretamente na pasta escolhida (sem exigir o formato `número/ano` no protocolo quando o despacho for avulso e sem sobrescrever arquivos existentes).
+
 ## 8.6.4
 
 - **Captura garantida do JSON final no Modo Tarefas do Gemini Web.** Ampliada a leitura da resposta final para incluir o contêiner de resposta do Modo Tarefas (`main` / `document.body` além dos seletores de chat), com isolamento seguro entre `PMVNI_INICIO_*` e `PMVNI_FIM_*`, ampliação dos limites de texto detalhado (`verificacao`, `providencia`, `base_legal`, `evidencia`) e prazo estendido para 35 minutos.

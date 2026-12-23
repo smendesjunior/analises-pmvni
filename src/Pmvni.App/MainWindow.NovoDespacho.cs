@@ -740,9 +740,17 @@ public sealed partial class MainWindow
 
     static string PastaSemProcesso => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Despachos sem processo");
 
+    static bool EhDespachoSemProcesso(Processo? p) =>
+        p is not null && (
+            string.Equals(
+                Path.GetFullPath(p.Pasta).TrimEnd(Path.DirectorySeparatorChar),
+                Path.GetFullPath(PastaSemProcesso).TrimEnd(Path.DirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase)
+            || (p.Numero is null && p.Ano is null && string.Equals(p.NomePasta, "Sem processo", StringComparison.OrdinalIgnoreCase)));
+
     /// <summary>"Sem processo" (2026-11-17, pedido do usuário: "libera o template para edição", sem caixa de diálogo): o despacho não fica
-    /// ligado a um processo; o modelo abre na hora para preencher protocolo, requerente e o resto na folha, e ele é gravado em
-    /// Documentos\Despachos sem processo (a etapa DESPACHO nn é criada lá).</summary>
+    /// ligado a um processo; o modelo abre na hora para preencher protocolo, requerente e o resto na folha, e ao gravar o usuário escolhe
+    /// a pasta de destino no Windows.</summary>
     async Task DespachoSemProcessoAsync()
     {
         if (novo is not { SoPdf: false } s) return;
@@ -1241,6 +1249,9 @@ public sealed partial class MainWindow
 
     void AtualizarGravar(SessaoNovoDespacho s)
     {
+        N.BotaoGravar.Content = !s.SoPdf && EhDespachoSemProcesso(s.Processo)
+            ? "Escolher pasta e gravar…"
+            : "Gravar na pasta do processo";
         N.BotaoGravar.IsEnabled = s.Preparacao is { } p && FluxoNovoDespacho.PodeGravar(p, s.Conferidas) && N.CaixasDasPaginas.Count == p.Paginas;
         var motivo = s.Preparacao switch
         {
@@ -1270,19 +1281,27 @@ public sealed partial class MainWindow
     {
         if (novo is not { Passo: PassoNovoDespacho.Conferencia, Preparacao: { } p } s) return null;
         if (!FluxoNovoDespacho.ConferenciaPronta(p, N.CaixasDasPaginas.Count) || !FluxoNovoDespacho.PodeGravar(p, s.Conferidas)) return null;
+        string? pastaDestino = null;
+        if (!s.SoPdf && EhDespachoSemProcesso(s.Processo))
+        {
+            pastaDestino = await Perguntas.Atual.EscolherPastaAsync();
+            if (string.IsNullOrWhiteSpace(pastaDestino) || !ReferenceEquals(novo, s)) return null;
+        }
         N.MostrarEspera(OperacaoEditor.Gravar);
         Entrega e;
         try
         {
             e = s.SoPdf ? await s.GravarPdfAsync(Conversor.Versao, ContextoUsuario.Atual())
-                : await s.GravarAsync(p.Pdf is null ? null : Conversor.Versao, ContextoUsuario.Atual(), VersaoDoApp());
+                : await s.GravarAsync(p.Pdf is null ? null : Conversor.Versao, ContextoUsuario.Atual(), VersaoDoApp(), pastaDestino);
         }
         catch (Exception x)
         {
             if (ReferenceEquals(novo, s)) N.MostrarEspera(null);
+            var local = pastaDestino is null ? "na pasta do processo" : "na pasta escolhida";
             MostrarMensagem(InfoBarSeverity.Error, "O despacho não foi gravado",
-                Erro(x) + ". Nada desta gravação ficou na pasta do processo.");
-            NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, "O despacho não foi gravado", "A pasta do processo não recebeu os arquivos. Confira o acesso e tente gravar novamente.", s.Processo?.Protocolo);
+                Erro(x) + $". Nada desta gravação ficou {local}.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, "O despacho não foi gravado",
+                $"Os arquivos não foram gravados {local}. Confira o acesso e tente gravar novamente.", s.Processo?.Protocolo);
             if (ReferenceEquals(novo, s)) AtualizarGravar(s);
             return null;
         }
