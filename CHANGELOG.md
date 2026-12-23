@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.5.2
+
+- **DeepSeek Chat em processos com múltiplas revisões.** Corrigidos os limites de validação de referências longas (`referencia` até 500 caracteres e `base_legal` até 600), ampliado o tempo de espera por lote no WebView2 de 4 para 7 minutos, adicionada desduplicação automática de peças idênticas por SHA-256 e priorização da revisão mais recente do projeto (`REVISÃO NN` / `PROJETO APROVADO`) com cotas equilibradas para projeto, ART/RRT, despachos e documentos no dossiê.
+
 ## 8.5.1
 
 - **DeepSeek Chat em processos reais.** O botão **Analisar com DeepSeek** em **Novo relatório** agora analisa o processo e as peças reais selecionadas (PDFs, memoriais e despachos anteriores em `.docx`), consulta a base QGIS municipal real para identificar a zona e as incidências, aplica o recorte normativo real do PDM (incluindo leis de alteração como a Lei 1.743/2025), Código de Obras, NBRs e NTs em *Pensamento Profundo* sem limite artificial de 230 caracteres, gera o relatório editável com vereditos reais (`ATENDE`, `NAO_ATENDE`, `NAO_COMPROVADO`, `DIVERGENCIA_INTERNA`, `DECISAO_DO_ANALISTA`), citações legais, providências, quadro de índices e mapa QGIS nativo, e salva o `.rpmvni` diretamente na pasta do processo — mantendo intactos os plugins ChatGPT, Claude e Antigravity.

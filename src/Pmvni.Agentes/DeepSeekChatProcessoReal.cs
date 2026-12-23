@@ -118,7 +118,7 @@ public sealed partial class DeepSeekChatDev
             var idsLote = plano[i].Select(g => g.Id).ToArray();
             var secoesLote = plano[i].SelectMany(g => g.Secoes).ToArray();
 
-            var dossieTxt = MontarDossieLote(entrada, pecas, paginas, idsLote, contextoQgis, limiteCaracteres: 22_000);
+            var dossieTxt = MontarDossieLote(entrada, pecas, paginas, idsLote, contextoQgis, limiteCaracteres: 24_000);
             var dossieArq = $"Dossie-processo-lote-{i + 1}.txt";
             await File.WriteAllTextAsync(Arq(dossieArq), dossieTxt, Encoding.UTF8, ct).ConfigureAwait(false);
             dossies[i] = CriarAnexoMemoria(dossieArq, "text/plain", Encoding.UTF8.GetBytes(dossieTxt), assinatura);
@@ -331,6 +331,7 @@ public sealed partial class DeepSeekChatDev
         var pecas = new List<PecaResumida>();
         var paginas = new List<PaginaExtraida>();
         var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hashesVistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void ProcessarArquivo(string caminho, string relativo, string categoria)
         {
@@ -340,6 +341,20 @@ public sealed partial class DeepSeekChatDev
             if (info.Length == 0 || info.LinkTarget is not null) return;
             var ext = info.Extension.ToLowerInvariant();
             if (ext is ".rpmvni" or ".zip" or ".rar" or ".7z" or ".exe" or ".dll") return;
+
+            // Desduplica arquivos idênticos (ex.: ART ou BCI copiado em duas pastas do processo).
+            string? sha = null;
+            try
+            {
+                using var fs = File.OpenRead(caminho);
+                sha = Convert.ToHexString(SHA256.HashData(fs));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (sha is not null && !hashesVistos.Add(sha))
+            {
+                pecas.Add(new(relativo, categoria + " (cópia idêntica)", info.Length, 0, 0));
+                return;
+            }
 
             int totalPags = 0, semTexto = 0;
             try
@@ -633,14 +648,32 @@ public sealed partial class DeepSeekChatDev
     {
         var lista = new List<object>();
         var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match m in Regex.Matches(texto, @"(?i)\b((?:Rua|Av\.?|Avenida|Rodovia|Estrada|Travessa|Praça)\s+[A-ZÀ-Úa-zà-ú0-9\s.'-]{3,55})(?:,\s*(?:n[º°o.]?\s*)?(\d{1,5}|s/n))?"))
+        // Separa palavras coladas de textos CAD (ex.: "ALTOÉescala" -> "ALTOÉ escala").
+        var separado = Regex.Replace(texto, @"([\p{Lu}]{2,})([\p{Ll}]{2,})", "$1 $2");
+        foreach (Match m in Regex.Matches(separado, @"(?i)\b((?:Rua|Av\.?|Avenida|Rodovia|Estrada|Travessa|Praça)\s+[A-ZÀ-Úa-zà-ú0-9\s.'-]{3,50})(?:,\s*(?:n[º°o.]?\s*)?(\d{1,5}|s/n))?"))
         {
-            var log = Regex.Replace(m.Groups[1].Value.Trim(), @"\s{2,}", " ");
+            var bruto = Regex.Replace(m.Groups[1].Value.Trim(), @"\s{2,}", " ");
+            var log = Regex.Replace(bruto, @"(?i)\s+(?:escala|área|area|número|numero|data|folha|prancha)\b.*$", "").Trim();
+            if (log.Length < 6) continue;
             var num = m.Groups[2].Success ? m.Groups[2].Value.Trim() : null;
             if (vistos.Add(log)) lista.Add(new { logradouro = log, numero = num, bairro = (string?)null });
             if (lista.Count >= 4) break;
         }
         return lista.ToArray();
+    }
+
+    static int NivelRevisaoProjeto(string arquivo)
+    {
+        var norm = arquivo.ToUpperInvariant();
+        if (norm.Contains("APROVADO")) return 1_000;
+        var m = Regex.Match(norm, @"REVIS[AÃ]O\s*0*(\d+)|\bREV[\s._-]*0*(\d+)\b|\bR0*(\d+)\b");
+        if (m.Success)
+        {
+            var dig = m.Groups[1].Success ? m.Groups[1].Value : (m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value);
+            if (int.TryParse(dig, CultureInfo.InvariantCulture, out var num)) return 100 + num;
+        }
+        if (norm.Contains("INICIAL")) return 10;
+        return 50;
     }
 
     static string MontarDossieLote(
@@ -667,39 +700,105 @@ public sealed partial class DeepSeekChatDev
         sb.AppendLine();
         sb.AppendLine($"CONTEÚDO EXTRAÍDO DAS PEÇAS (PRIORIZADO PARA OS GRUPOS {string.Join(", ", idsGrupos)}):");
 
+        var maiorRevProjeto = paginas
+            .Where(p => p.Categoria == "Projeto" && !p.SemTexto)
+            .Select(p => NivelRevisaoProjeto(p.Arquivo))
+            .DefaultIfEmpty(0)
+            .Max();
+
         var querDocs = idsGrupos.Any(g => g is 1 or 2 or 3);
         var querDespacho = idsGrupos.Any(g => g is 1 or 14 or 15);
         var querProjeto = idsGrupos.Any(g => g is >= 4 and <= 14);
 
-        int Prioridade(PaginaExtraida pg)
-        {
-            int pts = 0;
-            if (pg.SemTexto) return -100;
-            if (querDespacho && pg.Categoria.StartsWith("Despacho", StringComparison.OrdinalIgnoreCase)) pts += 40;
-            if (querDocs && pg.Categoria == "Documento") pts += 35;
-            if (querProjeto && pg.Categoria == "Projeto") pts += 35;
-            var low = pg.Texto.ToLowerInvariant();
-            if (low.Contains("quadro de") || low.Contains("área constru") || low.Contains("área comput") || low.Contains("ocupação") || low.Contains("permeáv")) pts += 25;
-            if (low.Contains("esquadria") || low.Contains("janela") || low.Contains("ilumina") || low.Contains("escada") || low.Contains("vaga")) pts += 20;
-            if (low.Contains("art ") || low.Contains("rrt") || low.Contains("matrícula") || low.Contains("inscrição") || low.Contains("memorial")) pts += 15;
-            return pts;
-        }
-
-        var ordenadas = paginas
-            .Where(p => !string.IsNullOrWhiteSpace(p.Texto))
-            .OrderByDescending(Prioridade)
+        // Garante cotas equilibradas para que a revisão mais recente do projeto, ART/RRT, despacho mais recente
+        // e cadastro/matrícula entrem no dossiê sem serem esmagados por revisões antigas.
+        var validas = paginas.Where(p => !p.SemTexto && !string.IsNullOrWhiteSpace(p.Texto)).ToList();
+        var projetosAtuais = validas
+            .Where(p => p.Categoria == "Projeto" && NivelRevisaoProjeto(p.Arquivo) >= Math.Max(50, maiorRevProjeto - 1))
+            .OrderByDescending(p => NivelRevisaoProjeto(p.Arquivo))
             .ThenBy(p => p.Arquivo, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Pagina)
             .ToList();
+        var artsRrts = validas
+            .Where(p => Regex.IsMatch(p.Arquivo, @"(?i)\b(?:art|rrt)\b|artobraservico"))
+            .OrderBy(p => p.Arquivo, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Pagina)
+            .ToList();
+        var despachos = validas
+            .Where(p => p.Categoria.StartsWith("Despacho", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.Categoria, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Pagina)
+            .ToList();
+        var outrosDocs = validas
+            .Where(p => p.Categoria == "Documento" && !artsRrts.Contains(p))
+            .OrderBy(p => p.Arquivo, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Pagina)
+            .ToList();
+        var projetosAntigos = validas
+            .Where(p => p.Categoria == "Projeto" && !projetosAtuais.Contains(p))
+            .OrderByDescending(p => NivelRevisaoProjeto(p.Arquivo))
+            .ThenBy(p => p.Pagina)
+            .ToList();
 
-        foreach (var pg in ordenadas)
+        var incluidos = new HashSet<PaginaExtraida>();
+        void AdicionarBloco(IEnumerable<PaginaExtraida> grupo, int orcamentoGrupo)
         {
-            var cabecalho = $"\n--- [{pg.Categoria}] {pg.Arquivo} | PÁGINA {pg.Pagina} ---\n";
-            var restante = limiteCaracteres - sb.Length - cabecalho.Length;
-            if (restante < 300) break;
-            sb.Append(cabecalho);
-            if (pg.Texto.Length <= restante) sb.AppendLine(pg.Texto);
-            else { sb.AppendLine(pg.Texto[..restante] + " […]"); break; }
+            int gastos = 0;
+            foreach (var pg in grupo)
+            {
+                if (!incluidos.Add(pg)) continue;
+                var cabecalho = $"\n--- [{pg.Categoria}] {pg.Arquivo} | PÁGINA {pg.Pagina} ---\n";
+                var restanteTotal = limiteCaracteres - sb.Length - cabecalho.Length;
+                var restanteGrupo = orcamentoGrupo - gastos - cabecalho.Length;
+                var limite = Math.Min(restanteTotal, restanteGrupo);
+                if (limite < 260) break;
+                sb.Append(cabecalho);
+                if (pg.Texto.Length <= limite)
+                {
+                    sb.AppendLine(pg.Texto);
+                    gastos += cabecalho.Length + pg.Texto.Length + 1;
+                }
+                else
+                {
+                    sb.AppendLine(pg.Texto[..limite] + " […]");
+                    gastos += cabecalho.Length + limite + 5;
+                    break;
+                }
+            }
+        }
+
+        var espacoUtil = Math.Max(4_000, limiteCaracteres - sb.Length - 400);
+        if (querDocs)
+        {
+            AdicionarBloco(projetosAtuais, (int)(espacoUtil * 0.35));
+            AdicionarBloco(artsRrts, (int)(espacoUtil * 0.25));
+            AdicionarBloco(despachos, (int)(espacoUtil * 0.20));
+            AdicionarBloco(outrosDocs, (int)(espacoUtil * 0.20));
+        }
+        else if (querDespacho && !querProjeto)
+        {
+            AdicionarBloco(despachos, (int)(espacoUtil * 0.40));
+            AdicionarBloco(projetosAtuais, (int)(espacoUtil * 0.40));
+            AdicionarBloco(outrosDocs, (int)(espacoUtil * 0.20));
+        }
+        else
+        {
+            AdicionarBloco(projetosAtuais, (int)(espacoUtil * 0.65));
+            AdicionarBloco(despachos, (int)(espacoUtil * 0.15));
+            AdicionarBloco(artsRrts, (int)(espacoUtil * 0.10));
+            AdicionarBloco(outrosDocs, (int)(espacoUtil * 0.10));
+        }
+
+        // Aproveita qualquer folga restante antes de encerrar (priorizando projetos atuais e documentos).
+        var sobra = limiteCaracteres - sb.Length - 300;
+        if (sobra > 400)
+        {
+            AdicionarBloco(projetosAtuais, sobra);
+            AdicionarBloco(despachos, limiteCaracteres - sb.Length - 300);
+            AdicionarBloco(artsRrts, limiteCaracteres - sb.Length - 300);
+            AdicionarBloco(outrosDocs, limiteCaracteres - sb.Length - 300);
+            if (projetosAtuais.Count == 0)
+                AdicionarBloco(projetosAntigos, limiteCaracteres - sb.Length - 300);
         }
 
         var paginasImagem = paginas.Where(p => p.SemTexto).Take(12).ToArray();
@@ -919,13 +1018,13 @@ public sealed partial class DeepSeekChatDev
             throw new InvalidDataException($"Lote {numero} sem lista de seções.");
         var itens = secoes.Select(s => new VerificacaoReal(
             Secao(s),
-            TextoReal(s, "titulo", 180),
+            TextoReal(s, "titulo", 240),
             Estado(s),
             SituacaoItem(s),
-            TextoReal(s, "referencia", 160),
-            TextoReal(s, "verificacao", 2_400),
-            TextoReal(s, "providencia", 1_000),
-            TextoReal(s, "base_legal", 320)))
+            TextoReal(s, "referencia", 500),
+            TextoReal(s, "verificacao", 3_000),
+            TextoReal(s, "providencia", 1_400),
+            TextoReal(s, "base_legal", 600)))
             .OrderBy(s => s.Secao).ToArray();
         if (!itens.Select(s => s.Secao).SequenceEqual(plano.Order()))
             throw new InvalidDataException($"O lote {numero} precisa devolver exatamente as seções {string.Join(", ", plano)}.");
@@ -935,7 +1034,7 @@ public sealed partial class DeepSeekChatDev
     internal static ControleAuditado[] ValidarAuditoriaReal(JsonObject auditoria)
     {
         var controles = (auditoria["controles"] as JsonArray ?? throw new InvalidDataException("Auditoria sem controles."))
-            .Select(c => new ControleAuditado(Texto(c, "id", 50), Estado(c), TextoReal(c, "evidencia", 600))).ToArray();
+            .Select(c => new ControleAuditado(Texto(c, "id", 50), Estado(c), TextoReal(c, "evidencia", 1_000))).ToArray();
         if (!controles.Select(c => c.Id).Order(StringComparer.Ordinal).SequenceEqual(Controles.Order(StringComparer.Ordinal)))
             throw new InvalidDataException("A auditoria não cobriu os oito controles da seção 28.");
         var porId = controles.ToDictionary(c => c.Id, StringComparer.Ordinal);

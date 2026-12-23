@@ -161,7 +161,7 @@ internal sealed class DeepSeekWebView(CoreWebView2 web, CredencialSite? credenci
         await AguardarAsync(s => s.Enviar && s.Ativo, etapa, TimeSpan.FromSeconds(60), null, ct);
         if (await ExecutarAsync<bool?>("enviar", null, ct) != true)
             throw new InvalidDataException($"{etapa}: o Chat não confirmou o botão Enviar.");
-        var recebido = await AguardarAsync(s => s.Resultado is { Length: > 0 }, etapa, TimeSpan.FromMinutes(4), marcas, ct);
+        var recebido = await AguardarAsync(s => s.Resultado is { Length: > 0 }, etapa, TimeSpan.FromMinutes(7), marcas, ct);
         if (recebido.Resultado is not { Length: > 0 } json || JsonNode.Parse(json) is not JsonObject dados)
             throw new DeepSeekChatDev.FormatoRespostaChatException($"{etapa}: o Chat não devolveu um objeto JSON válido.");
         return new(pronto.Modo!, dados);

@@ -354,7 +354,9 @@ public sealed class DeepSeekChatDevTestes
                         ["titulo"] = $"Verificação técnica da seção {n}",
                         ["estado"] = "ANALISADO",
                         ["situacao"] = n == 9 ? "ATENDE" : (n == 13 ? "NAO_ATENDE" : "NAO_COMPROVADO"),
-                        ["referencia"] = "Projeto-Arquitetonico-P01.pdf, p. 1",
+                        ["referencia"] = n == 1
+                            ? "Dossie-processo-lote-1.txt; DESPACHO 03 - 2026-11-30/DESPACHO_CORRECAO_0123_2026_MARIA_SILVA.PDF, p. 1; DESPACHO 01 - 2026-08-20/0123 - 2026 - MARIA SILVA.pdf, p. 1; Projeto-Arquitetonico-P01.pdf, p. 1"
+                            : "Projeto-Arquitetonico-P01.pdf, p. 1",
                         ["verificacao"] = $"Análise detalhada da seção {n} confrontada com o PDM e o Código de Obras para o processo 0123/2026.",
                         ["providencia"] = n == 9 ? "Sem providência pendente." : "Apresentar comprovação complementar conforme norma.",
                         ["base_legal"] = n == 9 ? "PDM Lei nº 1.382/2020, Anexo VI." : "Código de Obras LC nº 70/1990.",
