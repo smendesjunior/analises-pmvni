@@ -245,28 +245,28 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoDeepSeekChat" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
                       <Border Width="40" Height="40" CornerRadius="6" Background="White"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
-                            Source="ms-appx:///Recursos/Provedores/deepseek-color.svg"/>
+                            Source="ms-appx:///Recursos/Provedores/gemini-color.svg"/>
                       </Border>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="DeepSeek Chat" Style="{StaticResource PmvniAjusteTitulo}"/>
-                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="WebView integrado · Pensamento Profundo e recorte normativo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Gemini Web" Style="{StaticResource PmvniAjusteTitulo}"/>
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Modo Tarefas · Neon High · peças reais, QGIS e leis do kit." Style="{StaticResource PmvniSecondaryTextStyle}"/>
                       </StackPanel>
                     </Grid>
-                    <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre em Ajustes › Inteligência artificial." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-                    <Button x:Name="BotaoDeepSeekChat" x:FieldModifier="internal" AutomationProperties.Name="Analisar com DeepSeek"
+                    <TextBlock x:Name="SituacaoGeminiWeb" x:FieldModifier="internal" Text="Entre em Ajustes › Inteligência artificial." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                    <Button x:Name="BotaoGeminiWeb" x:FieldModifier="internal" AutomationProperties.Name="Analisar com Gemini Web"
                         local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4" Style="{StaticResource PmvniBotaoPrimarioStyle}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="Analisar com DeepSeek"/>
+                        <TextBlock Text="Analisar com Gemini Web"/>
                       </StackPanel>
                     </Button>
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="CancelarDeepSeekChat" x:FieldModifier="internal" Content="Cancelar análise DeepSeek" Visibility="Collapsed"/>
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="CancelarGeminiWeb" x:FieldModifier="internal" Content="Cancelar análise Gemini Web" Visibility="Collapsed"/>
                   </StackPanel>
                 </Border>
                 <InfoBar Title="Para iniciar a análise" Message="Selecione o processo no campo acima e confira os arquivos anexados." IsOpen="True" IsClosable="False" Severity="Informational"/>

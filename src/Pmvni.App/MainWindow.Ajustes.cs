@@ -39,9 +39,7 @@ public sealed partial class MainWindow
     void IniciarAjustes()
     {
         var p = PaginaDeAjustes;
-#if PMVNI_DEEPSEEK_DEV
-        IniciarDeepSeekNosAjustes();
-#endif
+        IniciarGeminiWebNosAjustes();
         TrilhoModulos.ExpansaoAlterada += expandido =>
         {
             Raiz.ColumnDefinitions[0].Width = new GridLength(TrilhoModulos.LarguraReservada);

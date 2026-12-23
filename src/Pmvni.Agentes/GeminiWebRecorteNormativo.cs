@@ -1,4 +1,3 @@
-#if PMVNI_DEEPSEEK_DEV
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -9,12 +8,13 @@ using Pmvni.Imoveis;
 namespace Pmvni.Agentes;
 
 /// <summary>
-/// Recorte determinístico local de legislação em JSON exclusivo para o fluxo isolado do DeepSeek Chat.
+/// Recorte e empacotamento normativo local exclusivo do fluxo isolado do Gemini Web.
 /// Lê os JSONs do kit em modo somente leitura, sem alterar nenhum outro plugin nem a base do kit.
 /// </summary>
-internal static partial class DeepSeekChatRecorteNormativo
+internal static partial class GeminiWebRecorteNormativo
 {
-    internal const int OrcamentoPadraoLeis = 22_000;
+    internal const int OrcamentoPadraoLeis = 45_000;
+    internal const int OrcamentoComplementarGemini = 180_000;
 
     internal sealed record ContextoTerritorial(string[] Zonas, string? PerimetroUrbano, string[] Incidencias)
     {
@@ -54,6 +54,30 @@ internal static partial class DeepSeekChatRecorteNormativo
         NormaRecortada[] Leis,
         int TotalCaracteres);
 
+    internal sealed record NormaIntegral(
+        string Id,
+        string Titulo,
+        string? Esfera,
+        string? Vigencia,
+        int? TotalPaginas,
+        string Motivo,
+        string TextoCompleto);
+
+    internal sealed record BaseNormativaGemini(
+        ResultadoRecorte RecorteDaZona,
+        NormaIntegral[] LegislacaoIntegral,
+        NormaRecortada[] NormasComplementares,
+        int TotalCaracteres);
+
+    static readonly HashSet<string> IdsMunicipaisEAbntIntegrais = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pdm",
+        "codigo-obras",
+        "nbr-9050",
+        "nbr-6492",
+        "nbr-16537",
+    };
+
     static readonly Dictionary<int, string[]> PalavrasPorGrupo = new()
     {
         [1] = ["alvara", "licenca", "requerimento", "protocolo", "aprovacao", "projeto"],
@@ -82,6 +106,112 @@ internal static partial class DeepSeekChatRecorteNormativo
         "projeto", "projetos", "processo", "processos", "secao", "grupo", "lote", "prancha",
     };
 
+    /// <summary>
+    /// Monta a base normativa completa para o Gemini Web (contexto amplo):
+    /// 1) Recorte focado da zona QGIS no topo (Anexo V, Anexo VI, *1..*5, leis de alteração);
+    /// 2) Texto integral do PDM, de todas as leis de alteração do PDM, do Código de Obras, NBR 9050, NBR 6492, NBR 16537 e leis de perímetro urbano;
+    /// 3) Recorte generoso das NTs do CBMES e legislação federal aplicável.
+    /// </summary>
+    internal static async Task<BaseNormativaGemini> MontarBaseNormativaCompletaAsync(
+        string kit,
+        JsonObject catalogo,
+        IReadOnlyList<JsonObject> todasOcorrencias,
+        IReadOnlyList<JsonObject> todosGatilhos,
+        ContextoTerritorial territorio,
+        CancellationToken ct = default)
+    {
+        var raizComBarra = Path.TrimEndingDirectorySeparator(Path.GetFullPath(kit)) + Path.DirectorySeparatorChar;
+        var todasNormas = (catalogo["normas"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? [];
+
+        // 1. Destaque imediato dos parâmetros da zona no topo do arquivo.
+        var recorteZona = await RecortarParaLoteAsync(
+            kit,
+            [4, 6, 7, 8, 9, 10, 11],
+            ["pdm", "codigo-obras"],
+            catalogo,
+            todasOcorrencias,
+            todosGatilhos,
+            territorio,
+            orcamentoTotalCaracteres: 32_000,
+            ct).ConfigureAwait(false);
+
+        // 2. Legislação municipal + ABNT na íntegra (todas as páginas limpas).
+        var integrais = new List<NormaIntegral>();
+        var idsIntegrais = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int totalChars = recorteZona.TotalCaracteres;
+
+        foreach (var norma in todasNormas)
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = norma["id"]?.ToString() ?? "";
+            var rel = norma["json"]?.ToString() ?? "";
+            var ehAlteracaoPdm = rel.Contains("PDM - LEIS DE ALTERACAO", StringComparison.OrdinalIgnoreCase);
+            var ehPerimetro = rel.Contains("PERIMETRO URBANO", StringComparison.OrdinalIgnoreCase);
+            if (!IdsMunicipaisEAbntIntegrais.Contains(id) && !ehAlteracaoPdm && !ehPerimetro) continue;
+
+            var caminho = ResolverCaminhoSeguro(raizComBarra, rel);
+            if (caminho is null) continue;
+            var conteudo = await LerJsonObjetoAsync(caminho, ct).ConfigureAwait(false);
+            if (conteudo is null) continue;
+
+            var textoIntegral = ExtrairTextoIntegralPaginado(conteudo);
+            if (string.IsNullOrWhiteSpace(textoIntegral)) continue;
+
+            var motivo = ehAlteracaoPdm
+                ? "Lei de alteração do PDM (texto integral)"
+                : (ehPerimetro ? "Lei municipal de perímetro urbano (texto integral)" : "Norma principal do kit (texto integral)");
+            integrais.Add(new(
+                id,
+                norma["titulo"]?.ToString() ?? id,
+                norma["esfera"]?.ToString(),
+                norma["vigencia"]?["situacao"]?.ToString(),
+                conteudo["total_paginas"]?.GetValue<int?>(),
+                motivo,
+                textoIntegral));
+            idsIntegrais.Add(id);
+            totalChars += textoIntegral.Length + 120;
+        }
+
+        // 3. Normas complementares (CBMES NTs, Código Civil, LBI, Decreto 5.296, Código Florestal, Parcelamento).
+        var idsComplementares = todasNormas
+            .Select(n => n["id"]?.ToString() ?? "")
+            .Where(id => !string.IsNullOrWhiteSpace(id) && !idsIntegrais.Contains(id))
+            .ToArray();
+
+        var recorteComp = await RecortarParaLoteAsync(
+            kit,
+            Enumerable.Range(1, 15).ToArray(),
+            idsComplementares,
+            catalogo,
+            todasOcorrencias,
+            todosGatilhos,
+            territorio,
+            orcamentoTotalCaracteres: OrcamentoComplementarGemini,
+            ct).ConfigureAwait(false);
+
+        totalChars += recorteComp.TotalCaracteres;
+        return new(recorteZona, integrais.ToArray(), recorteComp.Leis, totalChars);
+    }
+
+    static string ExtrairTextoIntegralPaginado(JsonObject conteudo)
+    {
+        if (conteudo["paginas"] is not JsonArray paginas) return "";
+        var sb = new StringBuilder();
+        foreach (var p in paginas.OfType<JsonObject>())
+        {
+            var num = p["pagina"]?.GetValue<int?>() ?? 0;
+            var txt = p["texto"]?.ToString();
+            if (string.IsNullOrWhiteSpace(txt)) continue;
+            var limpo = string.Join("\n", txt.Split('\n')
+                .Select(l => EspacosMultiplos().Replace(l.Trim(), " "))
+                .Where(l => l.Length > 0));
+            if (limpo.Length == 0) continue;
+            if (sb.Length > 0) sb.Append('\n');
+            sb.Append($"[p. {num}] ").Append(limpo);
+        }
+        return sb.ToString();
+    }
+
     internal static async Task<ResultadoRecorte> RecortarParaLoteAsync(
         string kit,
         IReadOnlyList<int> idsGrupos,
@@ -108,12 +238,10 @@ internal static partial class DeepSeekChatRecorteNormativo
             var peso = PesoNorma(id, ehPdm, temZona: regexZonas.Length > 0);
             var motivo = ehPdm && regexZonas.Length > 0
                 ? $"PDM filtrado para {string.Join(", ", territorio.Zonas)}"
-                : "norma vinculada aos grupos do lote";
+                : "norma vinculada aos grupos de análise";
             candidatas.Add((norma, ehPdm, false, peso, motivo));
         }
 
-        // Quando o lote consulta o PDM e há zona identificada no QGIS, inclui automaticamente
-        // leis de alteração do PDM do kit que mencionem essa zona (ex.: Lei 1.743/2025 na ZRC-1).
         if (idsSet.Contains("pdm") && regexZonas.Length > 0)
         {
             foreach (var norma in todasNormas)
@@ -130,7 +258,6 @@ internal static partial class DeepSeekChatRecorteNormativo
             }
         }
 
-        // Prioriza PDM, alterações do PDM e Código de Obras para garantir espaço no orçamento.
         candidatas = candidatas
             .OrderByDescending(c => c.Peso)
             .ThenBy(c => c.EhAlteracaoPdm ? 0 : 1)
@@ -159,8 +286,8 @@ internal static partial class DeepSeekChatRecorteNormativo
             if (conteudo is null) continue;
 
             var cotaIdeal = (int)Math.Round(orcamentoTotalCaracteres * (double)item.Peso / somaPesos);
-            var tetoNorma = Math.Min(9_500, restante);
-            var cotaNorma = Math.Clamp(cotaIdeal, Math.Min(700, tetoNorma), tetoNorma);
+            var tetoNorma = Math.Min(16_000, restante);
+            var cotaNorma = Math.Clamp(cotaIdeal, Math.Min(900, tetoNorma), tetoNorma);
             var totalPaginas = conteudo["total_paginas"]?.GetValue<int?>();
 
             var dispositivosPorPagina = AgruparDispositivosPorPagina(conteudo["dispositivos"] as JsonArray);
@@ -341,14 +468,11 @@ internal static partial class DeepSeekChatRecorteNormativo
             .Where(x => x.Num > 0 && !string.IsNullOrWhiteSpace(x.Texto))
             .ToDictionary(x => x.Num, x => x.Texto);
 
-        // Em PDM com zona identificada, pareia páginas adjacentes do Anexo VI:
-        // - se a página da zona contém ANEXO VI ou notas *1..*5, traz a página seguinte (onde ficam as notas *1..*5);
-        // - se a página da zona começa no meio da tabela (ex.: ZRN-2 na pág. 73), traz a página anterior (pág. 72).
         var selecionadas = pontuadas
             .OrderByDescending(x => x.BateuZona)
             .ThenByDescending(x => x.Pontos)
             .ThenBy(x => x.Pagina)
-            .Take(5)
+            .Take(6)
             .ToList();
 
         if (ehPdm && regexZonas.Length > 0)
@@ -373,13 +497,13 @@ internal static partial class DeepSeekChatRecorteNormativo
                     .OrderByDescending(x => x.BateuZona)
                     .ThenByDescending(x => x.Pontos)
                     .ThenBy(x => x.Pagina)
-                    .Take(6)
+                    .Take(7)
                     .ToList();
         }
 
         var saida = new List<TrechoNorma>();
         var usados = 0;
-        var tetoPagina = Math.Min(ehPdm && regexZonas.Length > 0 ? 2_800 : 2_200, orcamentoCaracteres);
+        var tetoPagina = Math.Min(ehPdm && regexZonas.Length > 0 ? 3_500 : 2_500, orcamentoCaracteres);
         var pisoPagina = Math.Min(450, tetoPagina);
         var limitePorPagina = Math.Clamp(orcamentoCaracteres / Math.Max(1, Math.Min(selecionadas.Count, 3)), pisoPagina, tetoPagina);
 
@@ -412,9 +536,6 @@ internal static partial class DeepSeekChatRecorteNormativo
         var inteiro = string.Join("\n", linhas);
         if (inteiro.Length <= limite) return inteiro;
 
-        // Se houver múltiplas âncoras importantes na mesma página (ex.: Anexo V + Anexo VI na pág. 72,
-        // ou linha de zona + notas *1..*5 na pág. 73, ou continuação de tabela no rodapé da pág. 72),
-        // coleta janelas focadas ao redor de TODAS as âncoras distintas.
         if (regexZonas.Length > 0)
         {
             var ancoras = new List<(int Indice, int Antes, int Depois)>();
@@ -461,7 +582,6 @@ internal static partial class DeepSeekChatRecorteNormativo
             }
         }
 
-        // Localiza a linha âncora (prioridade: código da zona > nota *1 > notas *2..*6 > anexos > palavras-chave).
         int ancora = 0;
         int melhorScore = -1;
         for (int i = 0; i < linhas.Length; i++)
@@ -539,4 +659,3 @@ internal static partial class DeepSeekChatRecorteNormativo
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex EspacosMultiplos();
 }
-#endif

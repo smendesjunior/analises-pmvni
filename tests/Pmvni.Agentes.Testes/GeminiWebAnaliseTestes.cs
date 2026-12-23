@@ -1,0 +1,368 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Pmvni.Agentes;
+using Pmvni.Revisao;
+using Xunit;
+
+namespace Pmvni.Agentes.Testes;
+
+public sealed class GeminiWebAnaliseTestes
+{
+    static string? KitReal()
+    {
+        var ponteiro = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex", "pmvni-kit.json");
+        if (File.Exists(ponteiro))
+        {
+            var raiz = JsonNode.Parse(File.ReadAllText(ponteiro))?["kit_root"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(raiz) && Directory.Exists(raiz)) return raiz;
+        }
+        var env = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
+        return !string.IsNullOrWhiteSpace(env) && Directory.Exists(env) ? env : null;
+    }
+
+    static string? NodeReal()
+    {
+        foreach (var pasta in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var cand = Path.Combine(pasta, "node.exe");
+            if (File.Exists(cand)) return cand;
+        }
+        return null;
+    }
+
+    static JsonObject EntregaValidaCompleta(string baseLegalExtra = "PDM Lei 1.382/2020, Anexo VI (ZCC-2); LC 70/1990")
+    {
+        var secoes = new JsonArray();
+        for (int n = 1; n <= 28; n++)
+        {
+            secoes.Add(new JsonObject
+            {
+                ["secao"] = n,
+                ["titulo"] = $"Verificação técnica da seção {n}",
+                ["estado"] = "ANALISADO",
+                ["situacao"] = n == 9 ? "NAO_ATENDE" : (n == 15 ? "NAO_COMPROVADO" : "ATENDE"),
+                ["referencia"] = "Projeto-R02.pdf, p. 1",
+                ["verificacao"] = $"Análise técnica real da seção {n} com confronto de medidas e parâmetros legais.",
+                ["providencia"] = n == 9 ? "Adequar o índice ao limite do PDM." : (n == 15 ? "Apresentar quadro completo." : "Sem providência pendente."),
+                ["base_legal"] = baseLegalExtra,
+            });
+        }
+
+        string[] controlesIds = ["cotas", "areas_indices", "esquadrias_ambientes", "qgis_identidade", "topografia_condicionantes", "operacao_fisica", "compatibilizacao", "conclusoes_pendencias"];
+        var controles = new JsonArray(controlesIds.Select(id => (JsonNode)new JsonObject
+        {
+            ["id"] = id,
+            ["estado"] = "ANALISADO",
+            ["evidencia"] = $"Conferência técnica independente executada para {id}.",
+        }).ToArray());
+
+        return new JsonObject
+        {
+            ["secoes"] = secoes,
+            ["auditoria"] = new JsonObject
+            {
+                ["capa"] = new JsonObject
+                {
+                    ["autoria"] = "Eng. Teste CREA-ES 12345/D",
+                    ["caracterizacao"] = "Obra nova · Residência unifamiliar · 2 pavimentos",
+                    ["pontos_confirmar"] = "Confirmar seção 9 (NÃO ATENDE) e seção 15 (NÃO COMPROVADO).",
+                    ["resumoParametros"] = "TO 42%, CA 0,85, TP 25% conforme PDM.",
+                },
+                ["indices"] = new JsonObject
+                {
+                    ["zona"] = "ZCC-2",
+                    ["declaracoes"] = new JsonArray
+                    {
+                        new JsonObject { ["rotulo"] = "Terreno", ["valor"] = "360,00 m²", ["fonte"] = "Projeto-R02.pdf, p. 1" },
+                    },
+                    ["linhas"] = new JsonArray
+                    {
+                        new JsonObject { ["icone"] = "plot", ["nome"] = "Área do terreno", ["calculo"] = "360,00 m²", ["projeto"] = "360,00 m²", ["limite"] = "Mín. 250 m²", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Confere com o lote." },
+                        new JsonObject { ["icone"] = "to", ["nome"] = "Taxa de ocupação", ["calculo"] = "151,2 / 360 = 42%", ["projeto"] = "42%", ["limite"] = "Máx. 80%", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende ao PDM." },
+                    },
+                },
+                ["iluminacao"] = new JsonObject
+                {
+                    ["fonte"] = "Quadro de esquadrias",
+                    ["ambientes"] = new JsonArray(),
+                    ["sem_calculo"] = new JsonObject { ["motivo"] = "Sem área útil de abertura em todas as janelas.", ["evidencia"] = "Projeto-R02.pdf, p. 1" },
+                },
+                ["historico_reanalise"] = new JsonObject
+                {
+                    ["arquivo"] = "Análise inicial",
+                    ["pendencias"] = new JsonArray(),
+                    ["sem_pendencias"] = "Sem despacho anterior.",
+                },
+                ["conclusao"] = "Análise completa concluída pelo Gemini Web (Neon High · Tarefas) com 1 item em NÃO ATENDE e 1 item em NÃO COMPROVADO.",
+                ["controles"] = controles,
+            },
+        };
+    }
+
+    [Fact]
+    public void ExtrairFerramentasEmbutidasGeraRelatorioMjs()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "pmvni-gemini-tools-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var pasta = GeminiWebAnalise.GarantirFerramentas(tmp);
+            var script = Path.Combine(pasta, "relatorio.mjs");
+            Assert.True(File.Exists(script));
+            var conteudo = File.ReadAllText(script);
+            Assert.Contains("verificado-gemini.json", conteudo);
+            Assert.Contains("Gemini Web", conteudo);
+        }
+        finally
+        {
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        }
+    }
+
+    [Fact]
+    public void ValidarEntregaCompletaAceita28SecoesEOitoControles()
+    {
+        var entrega = GeminiWebAnalise.ValidarEntregaCompleta(EntregaValidaCompleta());
+        Assert.Equal(28, entrega.Verificacoes.Length);
+        Assert.Equal(8, entrega.Controles.Length);
+        Assert.Equal("NAO_ATENDE", entrega.Verificacoes.Single(v => v.Secao == 9).Situacao);
+        Assert.Equal("NAO_COMPROVADO", entrega.Verificacoes.Single(v => v.Secao == 15).Situacao);
+    }
+
+    [Fact]
+    public void ValidarEntregaCompletaRejeitaSecaoAusenteOuSituacaoInvalida()
+    {
+        var semSecao = EntregaValidaCompleta();
+        semSecao["secoes"]!.AsArray().RemoveAt(27);
+        Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ValidarEntregaCompleta(semSecao));
+
+        var sitInvalida = EntregaValidaCompleta();
+        sitInvalida["secoes"]!.AsArray()[0]!["situacao"] = "INVENTADA";
+        Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ValidarEntregaCompleta(sitInvalida));
+    }
+
+    [Theory]
+    [InlineData("ZCC-1")]
+    [InlineData("ZCC-2")]
+    [InlineData("ZCC2")]
+    [InlineData("ZCN-1")]
+    [InlineData("ZCN-2")]
+    [InlineData("ZRC-1")]
+    [InlineData("ZRC1")]
+    [InlineData("ZRC-2")]
+    [InlineData("ZRN-1")]
+    [InlineData("ZRN-2")]
+    [InlineData("ZRE")]
+    [InlineData("ZDI")]
+    [InlineData("ZIE")]
+    [InlineData("ZEIS")]
+    [InlineData("ZRUR")]
+    public async Task RecorteNormativoCobreTodasAsZonasDoPdmNoKitReal(string zona)
+    {
+        var kit = KitReal();
+        if (kit is null) return;
+
+        var catalogo = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(kit, "00 - INDICE DO KIT", "catalogo_legislacao.json")))!.AsObject();
+        var recorte = await GeminiWebRecorteNormativo.RecortarParaLoteAsync(
+            kit,
+            [4, 6, 7, 8],
+            ["pdm", "codigo-obras"],
+            catalogo,
+            [],
+            [],
+            new GeminiWebRecorteNormativo.ContextoTerritorial([zona], "Sede", []),
+            orcamentoTotalCaracteres: 32_000);
+
+        var pdm = Assert.Single(recorte.Leis, l => l.Id == "pdm");
+        Assert.NotEmpty(pdm.Trechos);
+        var regex = GeminiWebRecorteNormativo.CriarRegexZona(zona)!;
+        var textoPdm = string.Join("\n", pdm.Trechos.Select(t => t.Texto));
+        Assert.Matches(regex, textoPdm);
+
+        if (zona is "ZRC-1" or "ZRC1")
+            Assert.Contains(recorte.Leis, l => l.Id.Contains("1743", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task BaseNormativaCompletaIncluiPdmIntegralCodigoDeObrasEAlteracoes()
+    {
+        var kit = KitReal();
+        if (kit is null) return;
+
+        var catalogo = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(kit, "00 - INDICE DO KIT", "catalogo_legislacao.json")))!.AsObject();
+        var referencia = Path.Combine(kit, "01 - PLUGINS", "plugins", "analise-antigravity", "skills", "analise-antigravity", "references");
+        var ocorrencias = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(referencia, "ocorrencias-frequentes.json")))!.AsObject();
+
+        var baseCompleta = await GeminiWebRecorteNormativo.MontarBaseNormativaCompletaAsync(
+            kit,
+            catalogo,
+            ocorrencias["ocorrencias"]!.AsArray().OfType<JsonObject>().ToArray(),
+            ocorrencias["gatilhos"]!.AsArray().OfType<JsonObject>().ToArray(),
+            new GeminiWebRecorteNormativo.ContextoTerritorial(["ZCC-2"], "Sede", []));
+
+        Assert.Contains(baseCompleta.LegislacaoIntegral, l => l.Id == "pdm" && l.TextoCompleto.Length > 100_000);
+        Assert.Contains(baseCompleta.LegislacaoIntegral, l => l.Id == "codigo-obras" && l.TextoCompleto.Length > 50_000);
+        Assert.Contains(baseCompleta.LegislacaoIntegral, l => l.Id == "nbr-9050");
+        Assert.Contains(baseCompleta.LegislacaoIntegral, l => l.Id.Contains("1743", StringComparison.OrdinalIgnoreCase));
+        Assert.NotEmpty(baseCompleta.RecorteDaZona.Leis);
+    }
+
+    [Fact]
+    public async Task FluxoCompletoGeminiWebEnviaTodosOsArquivosEGeraRpmvniEditavelNaPastaDoProcesso()
+    {
+        var kit = KitReal();
+        var node = NodeReal();
+        if (kit is null || node is null) return;
+
+        var tmp = Path.Combine(Path.GetTempPath(), "pmvni-gemini-e2e-" + Guid.NewGuid().ToString("N"));
+        var permitidosAntes = TravaDeProgramas.Permitidos;
+        try
+        {
+            TravaDeProgramas.Permitidos = permitidosAntes is null ? [node] : [.. permitidosAntes, node];
+            var pastaProcesso = Directory.CreateDirectory(Path.Combine(tmp, "2026 - 99999 - TESTE GEMINI")).FullName;
+            var pastaProjeto = Directory.CreateDirectory(Path.Combine(pastaProcesso, "PROJETO")).FullName;
+            var pastaDocs = Directory.CreateDirectory(Path.Combine(pastaProcesso, "DOCUMENTOS")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(pastaProjeto, "Projeto-R02.txt"), "PROJETO ARQUITETONICO RESIDENCIA 2 PAVIMENTOS AREA TERRENO 360M2");
+            await File.WriteAllBytesAsync(Path.Combine(pastaProjeto, "Prancha-P01.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+            await File.WriteAllBytesAsync(Path.Combine(pastaDocs, "ART-12345.jpg"), [0xFF, 0xD8, 0xFF, 0xE0]);
+
+            var processo = new Processo(pastaProcesso, "2026 - 99999 - TESTE GEMINI", 99999, 2026, "TESTE GEMINI");
+            var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
+            var anexosRecebidos = new List<string>();
+            int chamadas = 0;
+
+            var agente = new GeminiWebAnalise(node, ferramentas, Path.Combine(tmp, "perfil"), kit)
+            {
+                SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, ct) =>
+                {
+                    chamadas++;
+                    anexosRecebidos.AddRange(anexos.Select(a => a.Nome));
+                    Assert.True(novaConversa);
+                    Assert.True(exigirJson);
+                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon High", "Tarefas", EntregaValidaCompleta()));
+                },
+            };
+
+            var entrada = new GeminiWebAnalise.EntradaProcesso(processo, [], "Conferir recuos e índices", null);
+            var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), entrada);
+
+            Assert.Equal(1, chamadas);
+            Assert.Contains("01-Roteiro-Kit-PMVNI.json", anexosRecebidos);
+            Assert.Contains("02-Legislacao-PMVNI.json", anexosRecebidos);
+            Assert.Contains("03-Consulta-QGIS.json", anexosRecebidos);
+            Assert.Contains("04-Dossie-Processo.txt", anexosRecebidos);
+            Assert.Contains(anexosRecebidos, n => n.EndsWith("Prancha-P01.png", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(anexosRecebidos, n => n.EndsWith("ART-12345.jpg", StringComparison.OrdinalIgnoreCase));
+
+            var roteiroEnviado = File.ReadAllText(Path.Combine(resultado.Registro, "01-Roteiro-Kit-PMVNI.json"));
+            Assert.Contains("guiasTecnicos", roteiroEnviado);
+            Assert.Contains("ocorrenciasFrequentes", roteiroEnviado);
+            Assert.True(File.Exists(Path.Combine(resultado.Registro, "03-Consulta-QGIS.json")));
+
+            Assert.True(File.Exists(resultado.Arquivo));
+            Assert.StartsWith(pastaProcesso, resultado.Arquivo, StringComparison.OrdinalIgnoreCase);
+
+            var pacote = Pacote.Ler(resultado.Arquivo, completarMapa: false);
+            Assert.False(pacote.SomenteLeitura);
+            Assert.Equal(28, pacote.Conteudo.Projeto.Itens.Count);
+            var itens = pacote.Conteudo.Projeto.Itens;
+            Assert.Equal(28, itens.Count);
+            Assert.Contains(itens, i => i.Situacao.Original?.ToString() == "NAO_ATENDE");
+            Assert.Contains(itens, i => i.Situacao.Original?.ToString() == "NAO_COMPROVADO");
+            Assert.All(itens, i => Assert.False(string.IsNullOrWhiteSpace(i.Campos["base_legal"].Original?.ToString())));
+        }
+        finally
+        {
+            TravaDeProgramas.Permitidos = permitidosAntes;
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        }
+    }
+
+    [Fact]
+    public async Task FluxoComMaisDeSeisPecasEnviaEmLotesDeAteDezNaMesmaConversa()
+    {
+        var kit = KitReal();
+        var node = NodeReal();
+        if (kit is null || node is null) return;
+
+        var tmp = Path.Combine(Path.GetTempPath(), "pmvni-gemini-lotes-" + Guid.NewGuid().ToString("N"));
+        var permitidosAntes = TravaDeProgramas.Permitidos;
+        try
+        {
+            TravaDeProgramas.Permitidos = permitidosAntes is null ? [node] : [.. permitidosAntes, node];
+            var pastaProcesso = Directory.CreateDirectory(Path.Combine(tmp, "2026 - 77777 - LOTES")).FullName;
+            var pastaProjeto = Directory.CreateDirectory(Path.Combine(pastaProcesso, "PROJETO")).FullName;
+            var pastaDocs = Directory.CreateDirectory(Path.Combine(pastaProcesso, "DOCUMENTOS")).FullName;
+            // Cria 9 arquivos binários distintos (SHA-256 diferentes) -> 4 base + 6 principais no turno final + 3 no lote prévio.
+            for (int i = 1; i <= 5; i++)
+                await File.WriteAllBytesAsync(Path.Combine(pastaProjeto, $"Prancha-R0{i}.png"), [0x89, 0x50, 0x4E, 0x47, (byte)i]);
+            for (int i = 1; i <= 4; i++)
+                await File.WriteAllBytesAsync(Path.Combine(pastaDocs, $"Documento-{i}.jpg"), [0xFF, 0xD8, 0xFF, (byte)(0xE0 + i)]);
+
+            var processo = new Processo(pastaProcesso, "2026 - 77777 - LOTES", 77777, 2026, "LOTES");
+            var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
+            var chamadas = new List<(string Etapa, int QtdAnexos, bool NovaConversa, bool ExigirJson, string[] Nomes)>();
+
+            var agente = new GeminiWebAnalise(node, ferramentas, Path.Combine(tmp, "perfil"), kit)
+            {
+                SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, ct) =>
+                {
+                    chamadas.Add((etapa, anexos.Length, novaConversa, exigirJson, anexos.Select(a => a.Nome).ToArray()));
+                    var dados = exigirJson ? EntregaValidaCompleta() : new JsonObject();
+                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon High", exigirJson ? "Tarefas" : "Normal", dados));
+                },
+            };
+
+            var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), new GeminiWebAnalise.EntradaProcesso(processo, [], null, null));
+
+            Assert.Equal(2, chamadas.Count);
+            // Lote prévio: abre a conversa, envia os 3 anexos excedentes sem exigir JSON/Tarefas.
+            Assert.True(chamadas[0].NovaConversa);
+            Assert.False(chamadas[0].ExigirJson);
+            Assert.Equal(3, chamadas[0].QtdAnexos);
+            // Turno principal: reutiliza a MESMA conversa, envia 4 base + 6 prioritários (= 10) e exige JSON/Tarefas.
+            Assert.False(chamadas[1].NovaConversa);
+            Assert.True(chamadas[1].ExigirJson);
+            Assert.Equal(10, chamadas[1].QtdAnexos);
+            Assert.Contains("01-Roteiro-Kit-PMVNI.json", chamadas[1].Nomes);
+            Assert.Contains("02-Legislacao-PMVNI.json", chamadas[1].Nomes);
+            Assert.Contains("03-Consulta-QGIS.json", chamadas[1].Nomes);
+            Assert.Contains("04-Dossie-Processo.txt", chamadas[1].Nomes);
+            Assert.True(File.Exists(resultado.Arquivo));
+        }
+        finally
+        {
+            TravaDeProgramas.Permitidos = permitidosAntes;
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        }
+    }
+
+    [Fact]
+    public async Task FluxoRejeitaQuandoModeloOuModoNaoEhNeonHighETarefas()
+    {
+        var kit = KitReal();
+        var node = NodeReal();
+        if (kit is null || node is null) return;
+
+        var tmp = Path.Combine(Path.GetTempPath(), "pmvni-gemini-guard-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var pastaProcesso = Directory.CreateDirectory(Path.Combine(tmp, "2026 - 88888 - GUARDA")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(pastaProcesso, "memorial.txt"), "Memorial descritivo");
+            var processo = new Processo(pastaProcesso, "2026 - 88888 - GUARDA", 88888, 2026, "GUARDA");
+            var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
+
+            var agente = new GeminiWebAnalise(node, ferramentas, Path.Combine(tmp, "perfil"), kit)
+            {
+                SolicitarNoWebView = (_, _, _, _, _, _) =>
+                    Task.FromResult(new GeminiWebAnalise.RespostaGemini("Flash", "Normal", EntregaValidaCompleta())),
+            };
+
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), new GeminiWebAnalise.EntradaProcesso(processo, [], null, null)));
+        }
+        finally
+        {
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        }
+    }
+}

@@ -1,8 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <DefineConstants>$(DefineConstants);PMVNI_DEEPSEEK_DEV</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifier></RuntimeIdentifier>
     <TargetPlatformMinVersion></TargetPlatformMinVersion>
@@ -19,5 +16,8 @@
     <ProjectReference Include="..\..\src\Pmvni.Agentes\Pmvni.Agentes.csproj" />
     <!-- O agente falso só é construído (o .exe é lançado pelos testes); não é referenciado como biblioteca. -->
     <ProjectReference Include="..\AgenteFalso\AgenteFalso.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Pmvni.Imoveis.Testes\BaseFicticia.cs" Link="BaseFicticia.cs" />
   </ItemGroup>
 </Project>

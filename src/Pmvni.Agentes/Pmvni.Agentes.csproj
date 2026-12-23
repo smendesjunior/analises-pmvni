@@ -17,12 +17,8 @@
     <ProjectReference Include="..\Pmvni.Revisao\Pmvni.Revisao.csproj" />
     <ProjectReference Include="..\Pmvni.Imoveis\Pmvni.Imoveis.csproj" />
   </ItemGroup>
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);PMVNI_DEEPSEEK_DEV</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\tests\Pmvni.Imoveis.Testes\BaseFicticia.cs" Link="DeepSeekChat\BaseFicticia.cs" />
-    <EmbeddedResource Include="DeepSeekChat\prancha.mjs;DeepSeekChat\relatorio.mjs;DeepSeekChat\relatorio-real.mjs"
-                      LogicalName="Pmvni.Agentes.DeepSeekChat.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="GeminiWeb\relatorio.mjs"
+                      LogicalName="Pmvni.Agentes.GeminiWeb.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

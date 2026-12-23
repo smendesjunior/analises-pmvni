@@ -39,9 +39,6 @@
   <ItemGroup Condition="'$(CompilacaoAtualizacao)' != ''">
     <AssemblyMetadata Include="CompilacaoAtualizacao" Value="$(CompilacaoAtualizacao)" />
   </ItemGroup>
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);PMVNI_DEEPSEEK_DEV</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
     <!-- Ícones dos módulos (pacote Fluent de 2026-11-16), 64 e 128 px: o trilho e as telas vazias escolhem pelo tamanho. -->
     <EmbeddedResource Include="Recursos\Modulos\*.png" LogicalName="Pmvni.App.modulos.%(Filename)%(Extension)" />

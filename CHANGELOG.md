@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.6.0
+
+- **Substituição completa do DeepSeek pelo Gemini Web (Modo Tarefas · Neon High).** Removidos integralmente o fluxo, a interface, o cofre e os scripts do DeepSeek. Em seu lugar, o Editor passa a oferecer o fluxo isolado **Gemini Web** em **Ajustes › Inteligência artificial** (com sessão persistente no WebView2 e opção **Entrar automaticamente** protegida por DPAPI para a conta Google) e em **Novo relatório**.
+- **Envio completo e eficiente de todos os insumos.** Para cada processo real selecionado, o Gemini Web recebe de forma estruturada e automática (em lotes de até 10 arquivos na mesma conversa): `01-Roteiro-Kit-PMVNI.json` (15 grupos, checklist-mestre das 28 seções, ocorrências frequentes, gatilhos e guias técnicos do kit em modo somente leitura), `02-Legislacao-PMVNI.json` (recorte destacado da zona QGIS + PDM integral, todas as leis de alteração do PDM, Código de Obras, NBR 9050/6492/16537, perímetros urbanos e normas complementares), `03-Consulta-QGIS.json` (consulta real à base municipal QGIS), `04-Dossie-Processo.txt` (inventário completo, despachos `.docx` e textos extraídos) e as peças originais do processo (PDFs/imagens desduplicados por SHA-256 e priorizados pela revisão mais recente).
+- **Relatório editável com mapa QGIS nativo.** A resposta validada do Gemini Web (`Neon High` · `Tarefas`) é convertida em relatório `.rpmvni` editável completo (28 seções, vereditos `ATENDE`/`NAO_ATENDE`/`NAO_COMPROVADO`/`DIVERGENCIA_INTERNA`/`DECISAO_DO_ANALISTA`, citações legais, índices, auditoria e mapa QGIS nativo) salvo diretamente na pasta do processo — sem alterar nem interferir nos plugins ChatGPT, Claude ou Antigravity.
+
 ## 8.5.2
 
 - **DeepSeek Chat em processos com múltiplas revisões.** Corrigidos os limites de validação de referências longas (`referencia` até 500 caracteres e `base_legal` até 600), ampliado o tempo de espera por lote no WebView2 de 4 para 7 minutos, adicionada desduplicação automática de peças idênticas por SHA-256 e priorização da revisão mais recente do projeto (`REVISÃO NN` / `PROJETO APROVADO`) com cotas equilibradas para projeto, ART/RRT, despachos e documentos no dossiê.

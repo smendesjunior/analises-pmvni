@@ -674,20 +674,20 @@
             <local:PainelCartoesAjustes>
               <local:CartaoAgente x:Name="CartaoChatGpt" x:FieldModifier="internal"/>
               <local:CartaoAgente x:Name="CartaoClaude" x:FieldModifier="internal"/>
-              <Border x:Name="CartaoDeepSeekChat" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniAjusteGrupo}" Padding="16,14,16,6">
+              <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteGrupo}" Padding="16,14,16,6">
                 <StackPanel Spacing="8">
                   <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="12">
                     <Image Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
-                        Source="ms-appx:///Recursos/Provedores/deepseek-color.svg"/>
-                    <TextBlock TextAlignment="Left" Grid.Column="1" Text="DeepSeek Chat" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <HyperlinkButton x:Name="LoginDeepSeekChat" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0"
-                        VerticalAlignment="Center" Content="Abrir chat" AutomationProperties.Name="Abrir o DeepSeek Chat no Editor"/>
+                        Source="ms-appx:///Recursos/Provedores/gemini-color.svg"/>
+                    <TextBlock TextAlignment="Left" Grid.Column="1" Text="Gemini Web" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <HyperlinkButton x:Name="LoginGeminiWeb" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0"
+                        VerticalAlignment="Center" Content="Abrir Gemini Web" AutomationProperties.Name="Abrir o Gemini Web no Editor"/>
                   </Grid>
-                  <CheckBox x:Name="LoginAutomaticoDeepSeek" x:FieldModifier="internal" Content="Entrar automaticamente"/>
-                  <TextBox x:Name="EmailDeepSeek" x:FieldModifier="internal" Header="E-mail" InputScope="EmailSmtpAddress"/>
-                  <PasswordBox x:Name="SenhaDeepSeek" x:FieldModifier="internal" Header="Senha"/>
-                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" x:Name="SalvarLoginDeepSeek" x:FieldModifier="internal" Content="Salvar login"/>
-                  <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource PmvniAjusteAjuda}"/>
+                  <CheckBox x:Name="LoginAutomaticoGemini" x:FieldModifier="internal" Content="Entrar automaticamente"/>
+                  <TextBox x:Name="EmailGemini" x:FieldModifier="internal" Header="E-mail Google" InputScope="EmailSmtpAddress"/>
+                  <PasswordBox x:Name="SenhaGemini" x:FieldModifier="internal" Header="Senha"/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" x:Name="SalvarLoginGemini" x:FieldModifier="internal" Content="Salvar login"/>
+                  <TextBlock x:Name="SituacaoGeminiWeb" x:FieldModifier="internal" TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource PmvniAjusteAjuda}"/>
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>

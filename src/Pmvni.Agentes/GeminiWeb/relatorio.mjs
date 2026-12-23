@@ -12,14 +12,16 @@ const {
   auditoria,
   controles,
   fontesPecas,
+  modelo,
   modo,
-} = await ler('verificado-real.json');
+} = await ler('verificado-gemini.json');
 
 const situacoesItem = new Set(['ATENDE', 'NAO_ATENDE', 'NAO_COMPROVADO', 'DIVERGENCIA_INTERNA', 'DECISAO_DO_ANALISTA']);
 const situacoesTab = new Set(['CONTA_CONFERE', 'NAO_ATENDE', 'PENDENTE', 'DIVERGENCIA', 'DECISAO_DO_ANALISTA']);
 const limpar = (v, padrao) => (typeof v === 'string' && v.trim() && !/^[-—…]+$/u.test(v.trim()) ? v.trim() : padrao);
 const data = new Intl.DateTimeFormat('pt-BR').format();
 const grupoDe = n => grupos.find(g => g.secoes.includes(n)) ?? { id: 1, nome: 'Geral' };
+const rotuloExecucao = `${limpar(modelo, 'Neon High')} · ${limpar(modo, 'Tarefas')}`;
 
 const itens = verificacoes.map(v => {
   const situacao = situacoesItem.has(v.situacao)
@@ -30,7 +32,7 @@ const itens = verificacoes.map(v => {
     ? 'Sem providência pendente.'
     : (v.estado === 'NÃO APLICÁVEL' ? 'Item não aplicável ao objeto analisado.' : 'Conferir a documentação e complementar conforme norma aplicável.');
   return {
-    id: `DS-${v.secao}`,
+    id: `GM-${v.secao}`,
     titulo: limpar(v.titulo, tituloPadrao),
     verificacao: limpar(v.verificacao, 'Sem evidência registrada.'),
     providencia: limpar(v.providencia, providenciaPadrao),
@@ -175,8 +177,8 @@ const localizacao = {
 };
 
 const fontes = [
-  ...(Array.isArray(fontesPecas) ? fontesPecas.slice(0, 12) : []),
-  { rotulo: 'Análise IA', texto: `DeepSeek Chat (${modo}) · recorte normativo local do kit PMVNI.` },
+  ...(Array.isArray(fontesPecas) ? fontesPecas.slice(0, 14) : []),
+  { rotulo: 'Análise IA', texto: `Gemini Web (${rotuloExecucao}) · peças reais, QGIS municipal e base normativa do kit PMVNI.` },
 ];
 
 const dados = {
@@ -200,8 +202,8 @@ const dados = {
   iluminacao,
   fontes,
   historico_reanalise,
-  conclusao: limpar(auditoria?.conclusao, `Análise dos 15 grupos (28 seções) concluída com DeepSeek Chat (${modo}): ${atende} item(ns) atende(m), ${naoAtende} não atende(m) e ${naoComprovado} pendente(s)/não comprovado(s).`),
-  assinatura: { nome: 'Análise assistida — DeepSeek Chat', cargo: 'Relatório técnico editável para revisão do analista' },
+  conclusao: limpar(auditoria?.conclusao, `Análise dos 15 grupos (28 seções) concluída com Gemini Web (${rotuloExecucao}): ${atende} item(ns) atende(m), ${naoAtende} não atende(m) e ${naoComprovado} pendente(s)/não comprovado(s).`),
+  assinatura: { nome: `Análise assistida — Gemini Web (${rotuloExecucao})`, cargo: 'Relatório técnico editável para revisão do analista' },
   figuras: [],
 };
 
@@ -226,7 +228,7 @@ const consultaQgisConf = {
 const conferencias = {
   grupos: grupos.map(g => ({
     id: g.id,
-    modelo: modo,
+    modelo: rotuloExecucao,
     secoes: verificacoes
       .filter(v => g.secoes.includes(v.secao))
       .map(v => ({ numero: v.secao, estado: v.estado, evidencia: `${v.referencia}: ${v.verificacao}` })),
@@ -234,7 +236,7 @@ const conferencias = {
   consulta_qgis: consultaQgisConf,
   consolidacao: controles.map((c, i) => ({ numero: i + 1, evidencia: `${c.id} · ${c.estado} · ${c.evidencia}` })),
   itens: verificacoes.map(v => ({
-    id: `DS-${v.secao}`,
+    id: `GM-${v.secao}`,
     evidencia: v.verificacao,
     auditado: true,
     grupo: grupoDe(v.secao).id,
@@ -245,7 +247,7 @@ const conferencias = {
 const pacote = await montarRelatorio(
   Buffer.from(JSON.stringify(dados)),
   conferencias,
-  async () => { throw new Error('Imagem solicitada fora do contrato do DeepSeek.'); },
+  async () => { throw new Error('Imagem solicitada fora do contrato do Gemini Web.'); },
   { entradaEditor: { diagrama_no_relatorio: false } }
 );
 await writeFile(arquivo, pacote.bytes, { flag: 'wx' });

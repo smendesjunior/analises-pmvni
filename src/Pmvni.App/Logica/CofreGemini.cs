@@ -1,12 +1,12 @@
-#if PMVNI_DEEPSEEK_DEV
+#pragma warning disable CA1416
 using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Pmvni.App;
 
-internal static class CofreDeepSeek
+internal static class CofreGemini
 {
-    static readonly byte[] Entropia = "PMVNI-Editor-DeepSeek-v1"u8.ToArray();
+    static readonly byte[] Entropia = "PMVNI-Editor-GeminiWeb-v1"u8.ToArray();
     static string Arquivo(string raiz) => Path.Combine(raiz, "login.dpapi");
 
     internal static CredencialSite? Ler(string raiz)
@@ -25,10 +25,10 @@ internal static class CofreDeepSeek
     internal static void Salvar(string raiz, string usuario, string senha)
     {
         usuario = usuario.Trim();
-        if (usuario.Length == 0) throw new ArgumentException("Informe o e-mail da conta DeepSeek.");
+        if (usuario.Length == 0) throw new ArgumentException("Informe o e-mail da conta Google.");
         if (senha.Length == 0 && Ler(raiz) is { } anterior && anterior.Usuario.Equals(usuario, StringComparison.OrdinalIgnoreCase))
             senha = anterior.Senha;
-        if (senha.Length == 0) throw new ArgumentException("Informe a senha da conta DeepSeek.");
+        if (senha.Length == 0) throw new ArgumentException("Informe a senha da conta Google.");
         Directory.CreateDirectory(raiz);
         var arquivo = Arquivo(raiz);
         var temporario = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -51,4 +51,3 @@ internal static class CofreDeepSeek
         if (File.Exists(arquivo)) File.Delete(arquivo);
     }
 }
-#endif

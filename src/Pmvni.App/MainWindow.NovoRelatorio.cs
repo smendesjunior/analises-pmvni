@@ -173,9 +173,7 @@ public sealed partial class MainWindow
         n.BotaoChatGpt.Click += async (_, _) => await AnalisarAsync(Provedor.ChatGpt);
         n.BotaoClaude.Click += async (_, _) => await AnalisarAsync(Provedor.Claude);
         n.BotaoAntigravity.Click += async (_, _) => await AnalisarAsync(Provedor.Antigravity);
-#if PMVNI_DEEPSEEK_DEV
-        IniciarDeepSeekNoRelatorio();
-#endif
+        IniciarGeminiWebNoRelatorio();
         n.BotaoVoltarRelatorio.Click += (_, _) => FecharPaginaNovoRelatorio();
         n.BotaoExecucoes.Click += (_, _) => { if (sessaoNR.Execucoes.FirstOrDefault(e => !e.Abandonada) is { } e) MostrarExecucaoNR(e); };
         n.BotaoNovaAnalise.Click += (_, _) => MostrarFormularioNR();
