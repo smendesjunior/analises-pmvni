@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.4.0
+
+- **Validação de transporte (G5, G6 e G7).** Ampliada a cobertura automatizada ponta a ponta para preservar cortes AA/BB, cadeias de cotas, pavimentos, áreas parciais, índices urbanísticos, escalas, divisas, distinção entre peça anterior e proposta, ressalvas e quadro básico de esquadrias até o pacote final.
+- **Retomadas e pedidos simulados.** Adicionada suíte determinística de software para comprovar os limites de devolução por origem, o reaproveitamento da capa sem alteração de insumos e a reconciliação de vistas em curso.
+- **Modelos de despacho e atualização.** Validada a conversão em PDF com fonte Verdana dos cinco modelos oficiais em Word sem alterar os arquivos originais e conferida a oferta de atualização automática.
+
 ## 8.3.0
 
 - **Leitura dos projetos.** Terra, Sol e Astra conferem as peças em PDF por seção e registram de onde veio cada evidência. O perfil escolhido permanece o mesmo até a auditoria.
