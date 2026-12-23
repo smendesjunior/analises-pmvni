@@ -20,6 +20,19 @@ public sealed class DeepSeekChatDevTestes
     }
 
     [Fact]
+    public async Task Uma_janela_de_login_em_uso_impede_uma_segunda_analise_do_mesmo_perfil()
+    {
+        using var pasta = Ambiente.PastaDeTeste(nameof(Uma_janela_de_login_em_uso_impede_uma_segunda_analise_do_mesmo_perfil));
+        var perfil = Path.Combine(pasta.Caminho, "perfil");
+        using var trava = new FileStream(perfil + ".editor.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var agente = new DeepSeekChatDev("node.exe", pasta.Caminho, perfil, Ambiente.RaizKit);
+
+        var erro = await Assert.ThrowsAsync<InvalidOperationException>(() => agente.AnalisarFicticioAsync(pasta.Caminho));
+        Assert.Contains("perfil DeepSeek já está em uso", erro.Message);
+        Assert.False(Directory.Exists(Path.Combine(pasta.Caminho, "execucoes")));
+    }
+
+    [Fact]
     public async Task Percorre_15_grupos_com_transporte_simulado_qgis_real_e_entrega_editavel()
     {
         using var pasta = Ambiente.PastaDeTeste(nameof(Percorre_15_grupos_com_transporte_simulado_qgis_real_e_entrega_editavel));

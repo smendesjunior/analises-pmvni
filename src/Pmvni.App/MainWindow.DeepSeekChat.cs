@@ -11,9 +11,14 @@ public sealed partial class MainWindow
     CancellationTokenSource? operacaoDeepSeek;
     string RaizDeepSeek => Path.Combine(PastaDados.Raiz, "deepseek-chat-dev");
 
-    DeepSeekChatDev CriarDeepSeek() => new(
-        pecasAgentes.Node ?? "node.exe", Path.Combine(AppContext.BaseDirectory, "DeepSeekChat"),
-        Path.Combine(RaizDeepSeek, "perfil"), ajustes.PastaKitEfetiva);
+    DeepSeekChatDev CriarDeepSeek()
+    {
+        var componentes = Path.Combine(AppContext.BaseDirectory, "DeepSeekChat");
+        if (!File.Exists(Path.Combine(componentes, "chat.mjs")) ||
+            !File.Exists(Path.Combine(componentes, "node_modules", "playwright", "package.json")))
+            throw new InvalidOperationException("Extraia o pacote do Editor por inteiro. A pasta DeepSeekChat precisa ficar junto ao executável.");
+        return new(pecasAgentes.Node ?? "node.exe", componentes, Path.Combine(RaizDeepSeek, "perfil"), ajustes.PastaKitEfetiva);
+    }
 
     void IniciarDeepSeekNosAjustes()
     {

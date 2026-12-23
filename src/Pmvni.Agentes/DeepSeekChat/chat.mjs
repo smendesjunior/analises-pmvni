@@ -27,7 +27,7 @@ const browser = await chromium.launchPersistentContext(perfil, { channel: 'msedg
 try {
   const page = browser.pages()[0];
   const editor = page.locator('textarea:visible, [contenteditable="true"]:visible').first();
-  const orientacao = 'Abra Ajustes › Inteligência artificial › DeepSeek Chat e conclua a verificação solicitada pelo site antes de retomar.';
+  const orientacao = 'Abra Ajustes › Inteligência artificial › DeepSeek Chat. Conclua a verificação se o site pedir e confirme que o Chat consegue responder antes de retomar.';
   const verificacao = page.getByText(/vamos confirmar que você é humano|verify (?:that )?you are human|verificação de segurança|security verification|complete a verificação/i).first();
   async function abrir() {
     const rede = await page.goto(chat, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -118,10 +118,10 @@ try {
     }
     await selecionarModo();
     const lotes = recuperarLotes(pendentes, chave, modo, pedidos.secoesPorLote);
-    async function salvarProgresso(concluido = false) {
+    async function salvarProgresso() {
       if (checkpoint) {
         const temporario = `${checkpoint}.${randomUUID()}.tmp`;
-        await writeFile(temporario, JSON.stringify({ chave, modo, lotes, concluido }), { flag: 'wx' });
+        await writeFile(temporario, JSON.stringify({ chave, modo, lotes, concluido: false }), { flag: 'wx' });
         await rename(temporario, checkpoint);
       }
     }
@@ -150,7 +150,6 @@ try {
     await page.getByText('Prancha-ficticia-P01', { exact: false }).first().waitFor({ timeout: 30000 });
     const auditoria = await solicitar(`${pedidos.auditoria}\nRespostas a auditar:\n${JSON.stringify(lotes)}`, 'Auditoria');
     await writeFile(join(pasta, 'resposta.json'), JSON.stringify({ modo, lotes, auditoria }, null, 2), { flag: 'wx' });
-    await salvarProgresso(true);
     console.log('Auditoria recebida.');
   }
 } finally {

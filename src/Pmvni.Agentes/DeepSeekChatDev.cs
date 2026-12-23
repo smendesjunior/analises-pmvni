@@ -11,7 +11,6 @@ namespace Pmvni.Agentes;
 /// <summary>Fluxo experimental somente para o processo sintético do Editor de desenvolvimento.</summary>
 public sealed partial class DeepSeekChatDev(string node, string ferramentas, string perfil, string kit)
 {
-    static readonly SemaphoreSlim Sessao = new(1);
     const string Peca = "Prancha-ficticia-P01.pdf";
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     static readonly string[] Estados = ["ANALISADO", "NÃO APLICÁVEL", "NÃO VERIFICÁVEL"];
@@ -21,22 +20,28 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
     sealed record Grupo(int Id, string Nome, int[] Secoes);
     public sealed record Verificacao(int Secao, string Estado, string Referencia, string Evidencia);
 
-    public Task EntrarAsync(IProgress<string>? progresso = null, CancellationToken ct = default) =>
-        ComSessaoAsync(() => RodarAsync("chat.mjs", ["login", perfil], progresso, ct), ct);
+    public async Task EntrarAsync(IProgress<string>? progresso = null, CancellationToken ct = default)
+    {
+        using var trava = TrancarPerfil(ct);
+        await RodarAsync("chat.mjs", ["login", perfil], progresso, ct).ConfigureAwait(false);
+    }
 
     public async Task<Resultado> AnalisarFicticioAsync(string raiz, IProgress<string>? progresso = null, CancellationToken ct = default)
     {
-        Resultado? resultado = null;
-        await ComSessaoAsync(async () => resultado = await AnalisarAsync(raiz, progresso, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-        return resultado!;
+        using var trava = TrancarPerfil(ct);
+        return await AnalisarAsync(raiz, progresso, ct).ConfigureAwait(false);
     }
 
-    static async Task ComSessaoAsync(Func<Task> acao, CancellationToken ct)
+    FileStream TrancarPerfil(CancellationToken ct)
     {
-        if (!await Sessao.WaitAsync(0, ct).ConfigureAwait(false))
-            throw new InvalidOperationException("Já há uma operação do DeepSeek Chat em andamento.");
-        try { await acao().ConfigureAwait(false); }
-        finally { Sessao.Release(); }
+        ct.ThrowIfCancellationRequested();
+        var trava = Path.GetFullPath(perfil + ".editor.lock");
+        Directory.CreateDirectory(Path.GetDirectoryName(trava)!);
+        try { return new FileStream(trava, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException erro) when ((erro.HResult & 0xffff) is 32 or 33)
+        {
+            throw new InvalidOperationException("O perfil DeepSeek já está em uso. Termine o login ou aguarde a análise em andamento.", erro);
+        }
     }
 
     async Task<Resultado> AnalisarAsync(string raiz, IProgress<string>? progresso, CancellationToken ct)
@@ -91,11 +96,12 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         }, ct).ConfigureAwait(false);
 
         await RodarAsync("prancha.mjs", [Arq(Peca)], null, ct).ConfigureAwait(false);
+        var pontoDeRetomada = Path.Combine(raiz, "lotes-pendentes-deepseek.json");
         progresso?.Report("Iniciando os 15 grupos no DeepSeek Chat…");
         try
         {
             if (TransporteDeTeste is { } teste) await teste(diretorio, ct).ConfigureAwait(false);
-            else await RodarAsync("chat.mjs", ["analisar", perfil, diretorio, Path.Combine(raiz, "lotes-pendentes-deepseek.json")], progresso, ct).ConfigureAwait(false);
+            else await RodarAsync("chat.mjs", ["analisar", perfil, diretorio, pontoDeRetomada], progresso, ct).ConfigureAwait(false);
         }
         catch (InvalidDataException erro)
         {
@@ -121,6 +127,12 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
             throw new InvalidDataException("O mapa da feição fictícia não pôde ser incorporado ao relatório: " + string.Join(". ", lacunas));
         Pacote.Gravar(arquivo, completo, esperado: null);
         _ = Pacote.Ler(arquivo, completarMapa: false);
+        if (TransporteDeTeste is null && File.Exists(pontoDeRetomada))
+        {
+            try { File.Move(pontoDeRetomada, Arq("lotes-finalizados.json")); }
+            catch (IOException) { progresso?.Report("Relatório entregue. O registro de retomada ainda está na pasta de dados."); }
+            catch (UnauthorizedAccessException) { progresso?.Report("Relatório entregue. O registro de retomada ainda está na pasta de dados."); }
+        }
         return new(arquivo, diretorio, Texto(resposta, "modo", 100));
     }
 

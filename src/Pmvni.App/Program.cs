@@ -61,6 +61,14 @@ internal static class Program
 
     static int IniciarJanela(string[] args)
     {
+#if PMVNI_DEEPSEEK_DEV
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Pmvni.Composicao.Web.PastaDados.VariavelAmbiente)))
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Environment.SetEnvironmentVariable(Pmvni.Composicao.Web.PastaDados.VariavelAmbiente,
+                Path.Combine(local, Pmvni.Composicao.Web.PastaDados.NomePastaDesenvolvimento + "-DeepSeek"));
+        }
+#endif
         Environment.SetEnvironmentVariable("PMVNI_EDITOR_OCR_EXE", OcrDaAnalise.Disponivel() ? Environment.ProcessPath : null);
         Autoteste.Configurar(args);
         Argumentos.Ler(args);
