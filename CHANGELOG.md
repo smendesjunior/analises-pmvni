@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.6.4
+
+- **Captura garantida do JSON final no Modo Tarefas do Gemini Web.** Ampliada a leitura da resposta final para incluir o contêiner de resposta do Modo Tarefas (`main` / `document.body` além dos seletores de chat), com isolamento seguro entre `PMVNI_INICIO_*` e `PMVNI_FIM_*`, ampliação dos limites de texto detalhado (`verificacao`, `providencia`, `base_legal`, `evidencia`) e prazo estendido para 35 minutos.
+
 ## 8.6.3
 
 - **Compatibilidade com Trusted Types CSP ao preencher a mensagem no Gemini Web.** Substituído `innerHTML` por `replaceChildren` + `DocumentFragment` no compositor do Gemini Web e adicionada espera explícita pela habilitação do botão Enviar após o carregamento do `.zip` e das pranchas.

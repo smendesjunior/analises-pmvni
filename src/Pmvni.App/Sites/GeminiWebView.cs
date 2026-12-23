@@ -350,39 +350,45 @@ internal sealed class GeminiWebView
           // ---------- 7. Captura de resposta (JSON entre marcadores ou OK_ANEXOS) ----------
           let resultado = null, marcado = false, confirmouAnexos = false;
           const respostas = noGemini
-            ? consultarTodos('model-response,.model-response-text,message-content,.markdown,.response-container-content').filter(visivel).reverse()
+            ? consultarTodos('model-response,.model-response-text,message-content,.markdown,.response-container-content,[class*="response"],[class*="markdown"],pre,code').filter(visivel).reverse()
             : [];
           if (args?.esperarOkAnexos) {
-            for (const bloco of respostas.slice(0, 3)) {
+            for (const bloco of respostas.slice(0, 5)) {
               if (/\bOK_ANEXOS\b/i.test(texto(bloco))) { confirmouAnexos = true; break; }
             }
           }
-          if (args?.inicio) {
-            for (const bloco of respostas) {
-              const inteiro = bloco.innerText ?? '';
-              const linhas = inteiro.split(/\r?\n/);
-              const normalizar = l => l.trim().replace(/^[`*_\s]+|[`*_\s]+$/g, '');
-              const fim = linhas.findLastIndex(l => normalizar(l) === args.fim);
-              const inicio = fim >= 0 ? linhas.slice(0, fim).findLastIndex(l => normalizar(l) === args.inicio) : -1;
-              let bruto = null;
-              if (fim >= 0 && inicio >= 0) {
-                bruto = linhas.slice(inicio + 1, fim).join('\n').trim();
-              } else {
-                const posFim = inteiro.lastIndexOf(args.fim);
-                const posInicio = posFim >= 0 ? inteiro.lastIndexOf(args.inicio, posFim) : -1;
-                if (posInicio >= 0 && posFim > posInicio)
-                  bruto = inteiro.slice(posInicio + args.inicio.length, posFim).trim();
-              }
-              if (bruto === null) continue;
-              marcado = true;
+          function tentarExtrairJson(textoBruto, inicioM, fimM) {
+            if (!textoBruto || !inicioM || !fimM) return { marcado: false, resultado: null };
+            let achouMarcador = false;
+            let buscaFim = textoBruto.length;
+            while (buscaFim > 0) {
+              const posFim = textoBruto.lastIndexOf(fimM, buscaFim - 1);
+              if (posFim < 0) break;
+              buscaFim = posFim;
+              const posIni = textoBruto.lastIndexOf(inicioM, posFim);
+              if (posIni < 0) continue;
+              let bruto = textoBruto.slice(posIni + inicioM.length, posFim).trim();
+              if (bruto.length < 20 || /^(?:e|and)\b/i.test(bruto)) continue;
+              achouMarcador = true;
               bruto = bruto.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+              const primeiro = bruto.indexOf('{');
+              const ultimo = bruto.lastIndexOf('}');
+              if (primeiro >= 0 && ultimo > primeiro) bruto = bruto.slice(primeiro, ultimo + 1);
               try {
                 const dados = JSON.parse(bruto);
                 if (dados && typeof dados === 'object' && !Array.isArray(dados) && Array.isArray(dados.secoes)) {
-                  resultado = JSON.stringify(dados);
-                  break;
+                  return { marcado: true, resultado: JSON.stringify(dados) };
                 }
               } catch { /* O Gemini ainda pode estar concluindo a escrita do JSON. */ }
+            }
+            return { marcado: achouMarcador, resultado: null };
+          }
+          if (args?.inicio) {
+            const fontesTexto = [...respostas.map(b => b.innerText ?? ''), document.querySelector('main')?.innerText ?? '', document.body?.innerText ?? ''];
+            for (const inteiro of fontesTexto) {
+              const ext = tentarExtrairJson(inteiro, args.inicio, args.fim);
+              if (ext.marcado) marcado = true;
+              if (ext.resultado) { resultado = ext.resultado; break; }
             }
           }
 
@@ -595,7 +601,7 @@ internal sealed class GeminiWebView
 
         progresso?.Report($"{etapa} · Gemini Web ({GeminiWebAnalise.ModeloObrigatorio} · modo {GeminiWebAnalise.ModoObrigatorio}) executando a análise…");
         var recebido = await AguardarAsync(s => s.Resultado is { Length: > 0 } || LerDownloadJsonSePronto() is not null,
-            etapa, TimeSpan.FromMinutes(25), marcas, progresso, ct);
+            etapa, TimeSpan.FromMinutes(35), marcas, progresso, ct);
 
         var jsonBruto = recebido.Resultado ?? LerDownloadJsonSePronto();
         if (jsonBruto is not { Length: > 0 } || JsonNode.Parse(jsonBruto) is not JsonObject dados)

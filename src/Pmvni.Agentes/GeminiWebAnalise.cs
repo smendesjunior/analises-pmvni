@@ -1151,13 +1151,13 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             throw new InvalidDataException("O JSON devolvido pelo Gemini Web não contém a lista 'secoes'.");
         var itens = secoes.Select(s => new VerificacaoReal(
             Secao(s),
-            TextoReal(s, "titulo", 260),
+            TextoReal(s, "titulo", 400),
             Estado(s),
             SituacaoItem(s),
-            TextoReal(s, "referencia", 500),
-            TextoReal(s, "verificacao", 3_500),
-            TextoReal(s, "providencia", 1_600),
-            TextoReal(s, "base_legal", 650)))
+            TextoReal(s, "referencia", 800),
+            TextoReal(s, "verificacao", 8_000),
+            TextoReal(s, "providencia", 3_500),
+            TextoReal(s, "base_legal", 1_200)))
             .OrderBy(s => s.Secao)
             .ToArray();
 
@@ -1169,7 +1169,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             throw new InvalidDataException("O JSON devolvido pelo Gemini Web não contém o objeto 'auditoria'.");
 
         var controles = (auditoria["controles"] as JsonArray ?? throw new InvalidDataException("Objeto 'auditoria' sem lista 'controles'."))
-            .Select(c => new ControleAuditado(Texto(c, "id", 50), Estado(c), TextoReal(c, "evidencia", 1_200)))
+            .Select(c => new ControleAuditado(Texto(c, "id", 50), Estado(c), TextoReal(c, "evidencia", 2_500)))
             .ToArray();
 
         if (!controles.Select(c => c.Id).Order(StringComparer.Ordinal).SequenceEqual(Controles.Order(StringComparer.Ordinal)))
