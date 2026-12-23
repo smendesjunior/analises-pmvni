@@ -83,20 +83,23 @@ internal sealed class GeminiWebView
               el.dispatchEvent(new InputEvent('input', { bubbles: true, data: valor, inputType: 'insertText' }));
               el.dispatchEvent(new Event('change', { bubbles: true }));
             } else {
-              // ContentEditable / Quill rich-textarea do Gemini
+              // ContentEditable / Quill rich-textarea do Gemini (sem innerHTML por Trusted Types CSP)
               try {
                 document.execCommand('selectAll', false, null);
                 document.execCommand('delete', false, null);
               } catch {}
-              el.innerHTML = '';
+              el.replaceChildren();
               const linhas = String(valor).split(/\r?\n/);
+              const frag = document.createDocumentFragment();
               for (const linha of linhas) {
                 const p = document.createElement('p');
                 if (linha.length === 0) p.appendChild(document.createElement('br'));
                 else p.textContent = linha;
-                el.appendChild(p);
+                frag.appendChild(p);
               }
+              el.appendChild(frag);
               el.dispatchEvent(new InputEvent('input', { bubbles: true, data: valor, inputType: 'insertFromPaste' }));
+              el.dispatchEvent(new Event('input', { bubbles: true }));
             }
           }
 
@@ -307,11 +310,14 @@ internal sealed class GeminiWebView
           }
 
           // ---------- 6. Preencher e enviar prompt ----------
-          const botaoEnviar = noGemini ? botoes.find(b => {
-            if (b.disabled || b.getAttribute('aria-disabled') === 'true') return false;
-            const r = rotulo(b);
-            return /\b(enviar mensagem|enviar|send message|send|submit)\b/i.test(r) && !/enviar arquivos|upload|feedback/i.test(r);
-          }) : null;
+          const botaoEnviar = noGemini
+            ? (buscar('button.send-button:not([disabled]):not([aria-disabled="true"]),button[data-test-id*="send"]:not([disabled]):not([aria-disabled="true"])')
+              ?? botoes.find(b => {
+                if (b.disabled || b.getAttribute('aria-disabled') === 'true') return false;
+                const r = rotulo(b);
+                return /\b(enviar mensagem|enviar|send message|send|submit)\b/i.test(r) && !/enviar arquivos|upload|feedback/i.test(r);
+              }))
+            : null;
           const botaoParar = noGemini ? botoes.find(b =>
             /\b(parar resposta|interromper|cancelar tarefa|stop response|stop generating|stop)\b/i.test(rotulo(b))) : null;
 
@@ -570,9 +576,13 @@ internal sealed class GeminiWebView
             : pedido;
 
         if (await ExecutarAsync<bool?>("pergunta", new { texto = textoEnvio }, ct) != true)
+        {
+            await SalvarDiagnosticoAsync($"{etapa}: campo de mensagem indisponível", ct);
             throw new InvalidDataException($"{etapa}: o campo de mensagem do Gemini Web ficou indisponível.");
+        }
 
-        await Task.Delay(500, ct);
+        // Aguarda o botão Enviar ficar habilitado (upload de .zip/PDF grande pode levar alguns segundos para concluir no servidor).
+        await AguardarAsync(s => s.NoGemini && s.Enviar, etapa, TimeSpan.FromMinutes(2), null, progresso, ct);
         if (await ExecutarAsync<bool?>("enviar", null, ct) != true)
             throw new InvalidDataException($"{etapa}: não foi possível acionar o botão Enviar no Gemini Web.");
 

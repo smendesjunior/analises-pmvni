@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.6.3
+
+- **Compatibilidade com Trusted Types CSP ao preencher a mensagem no Gemini Web.** Substituído `innerHTML` por `replaceChildren` + `DocumentFragment` no compositor do Gemini Web e adicionada espera explícita pela habilitação do botão Enviar após o carregamento do `.zip` e das pranchas.
+
 ## 8.6.2
 
 - **Correção do upload de arquivos grandes (`.zip` / PDFs) no Gemini Web.** Cada fatia de 192 KB agora é decodificada em `Uint8Array` na chegada (sem concatenar strings gigantes de base64 em memória), com envio em 3 níveis automáticos (`input[type=file][multiple]`, menu `+ › Enviar arquivos` com captura segura sem diálogo nativo e fallback `DragEvent('drop')` no compositor) e registro detalhado de erro no diagnóstico DOM.
