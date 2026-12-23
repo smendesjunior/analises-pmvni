@@ -96,6 +96,7 @@ public sealed class DeepSeekChatDevTestes
                 Assert.True(anexos[2].Bytes.Length <= 65_536, $"Base-json do lote excedeu 64 KB: {anexos[2].Bytes.Length} bytes.");
                 var baseJson = JsonNode.Parse(anexos[2].Bytes)!;
                 Assert.NotEmpty(baseJson["leis"]!.AsArray());
+                Assert.Contains(baseJson["leis"]!.AsArray(), l => l?["trechos"]?.AsArray().Count > 0);
                 Assert.NotEmpty(baseJson["indice"]!["catalogoDoLote"]!.AsArray());
                 Assert.Equal(1200, baseJson["parametros"]!["declarados"]!["terreno"]!.GetValue<int>());
                 var roteiro = Encoding.UTF8.GetString(anexos[1].Bytes);
@@ -154,6 +155,59 @@ public sealed class DeepSeekChatDevTestes
         var reaberto = Pacote.Ler(copiaEditada, completarMapa: false);
         Assert.Equal(conclusaoRevisada, reaberto.Conteudo.Projeto.Documento["conclusao"]!.ToString());
         Assert.Contains(mapa, reaberto.Conteudo.Assets.Keys);
+    }
+
+    [Fact]
+    public async Task Recorte_normativo_filtra_pdm_por_zona_com_lei_de_alteracao_e_respeita_orcamento()
+    {
+        var catalogo = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Ambiente.RaizKit, "00 - INDICE DO KIT", "catalogo_legislacao.json")))!.AsObject();
+        var territorio = new DeepSeekChatRecorteNormativo.ContextoTerritorial(["ZRC-1"], "Sede", []);
+
+        var recorte = await DeepSeekChatRecorteNormativo.RecortarParaLoteAsync(
+            Ambiente.RaizKit,
+            [4, 5, 6],
+            ["pdm", "codigo-obras", "nbr-6492"],
+            catalogo,
+            [],
+            [],
+            territorio);
+
+        Assert.Equal(["ZRC-1"], recorte.ZonasFiltradas);
+        var pdm = Assert.Single(recorte.Leis, l => l.Id == "pdm");
+        Assert.Contains("ZRC-1", pdm.MotivoSelecao);
+        Assert.NotEmpty(pdm.Trechos);
+        Assert.Contains(pdm.Trechos, t => Regex.IsMatch(t.Texto, @"\bZRC\s*-?\s*1\b", RegexOptions.IgnoreCase));
+
+        // Lei 1.743/2025 altera a ZRC-1 no kit e deve ser incluída automaticamente com o PDM.
+        var l1743 = Assert.Single(recorte.Leis, l => l.Id == "lei-1743-2025");
+        Assert.NotEmpty(l1743.Trechos);
+        Assert.Contains(l1743.Trechos, t => Regex.IsMatch(t.Texto, @"\bZRC\s*-?\s*1\b", RegexOptions.IgnoreCase));
+
+        var codigoObras = Assert.Single(recorte.Leis, l => l.Id == "codigo-obras");
+        Assert.NotEmpty(codigoObras.Trechos);
+        Assert.True(recorte.TotalCaracteres <= DeepSeekChatRecorteNormativo.OrcamentoPadraoLeis + 4_000,
+            $"Recorte excedeu o orçamento previsto: {recorte.TotalCaracteres} caracteres.");
+    }
+
+    [Fact]
+    public async Task Recorte_normativo_extrai_codigo_de_obras_e_normas_por_lote_sem_estourar_teto()
+    {
+        var catalogo = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Ambiente.RaizKit, "00 - INDICE DO KIT", "catalogo_legislacao.json")))!.AsObject();
+        var territorio = new DeepSeekChatRecorteNormativo.ContextoTerritorial(["ZRN-2"], null, []);
+
+        var lote3 = await DeepSeekChatRecorteNormativo.RecortarParaLoteAsync(
+            Ambiente.RaizKit, [7, 8, 9], ["pdm", "codigo-obras", "nbr-9050", "nt-10-1", "codigo-civil"],
+            catalogo, [], [], territorio);
+        var co = Assert.Single(lote3.Leis, l => l.Id == "codigo-obras");
+        Assert.NotEmpty(co.Trechos);
+        Assert.Contains(co.Trechos, t => t.Texto.Contains("ilumina", StringComparison.OrdinalIgnoreCase)
+            || t.Texto.Contains("ventila", StringComparison.OrdinalIgnoreCase)
+            || t.Texto.Contains("escada", StringComparison.OrdinalIgnoreCase)
+            || t.Texto.Contains("afastamento", StringComparison.OrdinalIgnoreCase));
+
+        var pdm = Assert.Single(lote3.Leis, l => l.Id == "pdm");
+        Assert.Contains(pdm.Trechos, t => Regex.IsMatch(t.Texto, @"\bZRN\s*-?\s*2\b", RegexOptions.IgnoreCase));
+        Assert.True(lote3.TotalCaracteres <= DeepSeekChatRecorteNormativo.OrcamentoPadraoLeis + 4_000);
     }
 
     [Theory]

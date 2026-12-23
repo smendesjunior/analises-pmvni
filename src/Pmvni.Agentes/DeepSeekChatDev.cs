@@ -88,11 +88,12 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         var dadosModelo = await LerFonteOpcionalAsync(Path.Combine(referencia, "dados_modelo.json"), ct).ConfigureAwait(false);
         var perfilAuditoria = await LerFonteOpcionalAsync(Path.Combine(referencia, "perfil-auditoria.json"), ct).ConfigureAwait(false);
         var perfilGrafica = await LerFonteOpcionalAsync(Path.Combine(referencia, "perfil-grafica.json"), ct).ConfigureAwait(false);
+        var territorio = DeepSeekChatRecorteNormativo.ContextoTerritorial.Vazio;
         for (int i = 0; i < plano.Length; i++)
         {
             var roteiro = MontarRoteiro(plano[i], secoes, ocorrencias, catalogo, contextoQgis);
             await File.WriteAllTextAsync(Arq($"Roteiro-lote-{i + 1}.txt"), roteiro, ct).ConfigureAwait(false);
-            var pacoteJson = await MontarPacoteJsonLoteAsync(kit, plano[i], grupos, ocorrencias, catalogo, dadosModelo, perfilAuditoria, perfilGrafica, contextoQgis, ct).ConfigureAwait(false);
+            var pacoteJson = await MontarPacoteJsonLoteAsync(kit, plano[i], grupos, ocorrencias, catalogo, dadosModelo, perfilAuditoria, perfilGrafica, contextoQgis, territorio, ct).ConfigureAwait(false);
             await File.WriteAllTextAsync(Arq($"Base-json-lote-{i + 1}.json"), pacoteJson, ct).ConfigureAwait(false);
         }
         var pacoteAuditoria = MontarPacoteJsonAuditoria(grupos, catalogo, dadosModelo, perfilAuditoria, contextoQgis);
@@ -184,39 +185,28 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         File.Exists(caminho) ? JsonNode.Parse(await File.ReadAllTextAsync(caminho, ct).ConfigureAwait(false)) : null;
 
     static async Task<string> MontarPacoteJsonLoteAsync(string kit, Grupo[] lote, Grupo[] todosGrupos, JsonObject ocorrencias,
-        JsonObject catalogo, JsonNode? dadosModelo, JsonNode? perfilAuditoria, JsonNode? perfilGrafica, string contextoQgis, CancellationToken ct)
+        JsonObject catalogo, JsonNode? dadosModelo, JsonNode? perfilAuditoria, JsonNode? perfilGrafica, string contextoQgis,
+        DeepSeekChatRecorteNormativo.ContextoTerritorial territorio, CancellationToken ct)
     {
         var ids = lote.Select(g => g.Id).ToHashSet();
         var frequentes = Lista(ocorrencias, "ocorrencias").Where(o => ids.Contains(o["grupo_dono"]!.GetValue<int>()) ||
             o["grupos_que_citam"]!.AsArray().Any(g => g is not null && ids.Contains(g.GetValue<int>()))).ToArray();
         var gatilhos = Lista(ocorrencias, "gatilhos").Where(o => ids.Contains(o["grupo_dono"]!.GetValue<int>())).ToArray();
-        var normasDoLote = lote.SelectMany(g => g.Normas).ToHashSet(StringComparer.Ordinal);
+        var normasDoLote = lote.SelectMany(g => g.Normas).Distinct(StringComparer.Ordinal).ToArray();
+        var normasSet = normasDoLote.ToHashSet(StringComparer.Ordinal);
         var todasNormas = Lista(catalogo, "normas").ToArray();
-        var normas = todasNormas.Where(n => normasDoLote.Contains(n["id"]?.ToString() ?? "")).ToArray();
+        var normas = todasNormas.Where(n => normasSet.Contains(n["id"]?.ToString() ?? "")).ToArray();
 
-        var leis = new List<object>();
-        var raizKit = Path.GetFullPath(kit);
-        var orcamentoPorLei = Math.Max(1200, 18000 / Math.Max(1, normas.Length));
-        foreach (var norma in normas)
-        {
-            var rel = norma["json"]?.ToString();
-            if (string.IsNullOrWhiteSpace(rel)) continue;
-            var caminho = Path.GetFullPath(Path.Combine(raizKit, rel.Replace('/', Path.DirectorySeparatorChar)));
-            if (!caminho.StartsWith(raizKit, StringComparison.OrdinalIgnoreCase) || !File.Exists(caminho)) continue;
-            var conteudo = JsonNode.Parse(await File.ReadAllTextAsync(caminho, ct).ConfigureAwait(false)) as JsonObject;
-            if (conteudo is null) continue;
-            var dispositivosResumo = ResumirDispositivos(conteudo["dispositivos"] as JsonArray, orcamentoPorLei);
-            leis.Add(new
-            {
-                id = norma["id"]?.ToString(),
-                titulo = norma["titulo"]?.ToString(),
-                esfera = norma["esfera"]?.ToString(),
-                vigencia = norma["vigencia"]?["situacao"]?.ToString(),
-                totalPaginas = conteudo["total_paginas"],
-                assuntos = norma["assuntos"],
-                dispositivos = dispositivosResumo,
-            });
-        }
+        var recorte = await DeepSeekChatRecorteNormativo.RecortarParaLoteAsync(
+            kit,
+            lote.Select(g => g.Id).ToArray(),
+            normasDoLote,
+            catalogo,
+            frequentes,
+            gatilhos,
+            territorio,
+            DeepSeekChatRecorteNormativo.OrcamentoPadraoLeis,
+            ct).ConfigureAwait(false);
 
         var pacote = new
         {
@@ -250,28 +240,20 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
                 declarados = new { terreno = 1200, projecao = 300, computavel = 450, permeavel = 240 },
                 limitesNormativos = "Não determinados: o ensaio não tem zona homologada nem fontes normativas aplicáveis.",
                 qgis = contextoQgis,
+                zonasQgis = territorio.Zonas,
+                perimetroUrbano = territorio.PerimetroUrbano,
+                incidencias = territorio.Incidencias,
             },
-            leis,
+            recorteNormativo = new
+            {
+                recorte.Criterio,
+                recorte.ZonasFiltradas,
+                recorte.PalavrasChave,
+                totalCaracteresLeis = recorte.TotalCaracteres,
+            },
+            leis = recorte.Leis,
         };
         return JsonSerializer.Serialize(pacote, JsonCompacto);
-    }
-
-    static List<string> ResumirDispositivos(JsonArray? dispositivos, int limiteCaracteres)
-    {
-        var saida = new List<string>();
-        if (dispositivos is null) return saida;
-        int usados = 0;
-        foreach (var item in dispositivos.OfType<JsonObject>())
-        {
-            var rotulo = item["rotulo"]?.ToString() ?? item["titulo"]?.ToString() ?? item["id"]?.ToString();
-            var pagina = item["pagina"]?.ToString();
-            if (string.IsNullOrWhiteSpace(rotulo)) continue;
-            var entrada = string.IsNullOrWhiteSpace(pagina) ? rotulo.Trim() : $"{rotulo.Trim()} (p. {pagina})";
-            if (usados + entrada.Length + 4 > limiteCaracteres) break;
-            saida.Add(entrada);
-            usados += entrada.Length + 4;
-        }
-        return saida;
     }
 
     static string MontarPacoteJsonAuditoria(Grupo[] todosGrupos, JsonObject catalogo, JsonNode? dadosModelo, JsonNode? perfilAuditoria, string contextoQgis)
