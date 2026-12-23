@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.0
+
+- **Contra-análise automática e revisão redacional no Gemini Web.** Após a análise inicial no Modo Tarefas (`Neon`), o Editor executa automaticamente um 2º turno na mesma conversa para realizar a contraprova visual e normativa de todos os achados (`NAO_ATENDE`, `DIVERGENCIA_INTERNA` e `NAO_COMPROVADO`), eliminar falsos positivos e revisar toda a redação pública para frases curtas, linguagem clara, profissional, resumida, sem códigos internos/símbolos crus e com todas as ações e providências no **infinitivo**.
+- **Preservação integral das tabelas de Iluminação/Ventilação e Histórico de Reanálise.** Corrigido o mapeamento em `relatorio.mjs` para aproveitar 100% dos ambientes calculados (`iluminacao.ambientes`) e de todas as exigências de despachos anteriores (`historico_reanalise.pendencias` com `confronto` e `evidencia`).
+- **Relatório mais limpo e `.zip` otimizado.** Retiradas as seções internas de meta-auditoria (`26`, `27`, `28`) da lista pública de itens (mantidas integralmente na auditoria interna `.pmvni-ai`), ordenados os 25 itens técnicos com conformidades (`ATENDE`) primeiro, limpas as fontes públicas (sem revisões antigas superadas nem jargão de IA) e removida a duplicação da legislação dentro do `Pacote-Analise-PMVNI.zip`.
+
 ## 8.6.5
 
 - **Despachos sem processo vinculado com escolha de pasta no Windows.** Ao gravar um despacho criado sem processo vinculado (**Sem processo**), o botão exibe **Escolher pasta e gravar…** e abre o diálogo nativo de seleção de pasta do Windows para salvar o DOCX, o PDF e o recibo diretamente na pasta escolhida (sem exigir o formato `número/ano` no protocolo quando o despacho for avulso e sem sobrescrever arquivos existentes).

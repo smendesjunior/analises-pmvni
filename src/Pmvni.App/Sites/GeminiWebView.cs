@@ -73,6 +73,10 @@ internal sealed class GeminiWebView
             .filter(Boolean).join(' · ').trim();
           const botoes = consultarTodos('button,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option],a').filter(visivel);
           const avisos = (document.body?.innerText ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const avisosSistema = consultarTodos('[role=alert],[role=status],snack-bar-container,mat-snack-bar-container,.error-message,[data-test-id*="error"],[class*="snackbar"],[class*="toast"]')
+            .filter(visivel)
+            .map(e => texto(e))
+            .filter(Boolean);
 
           function preencher(el, valor) {
             el.focus();
@@ -332,7 +336,7 @@ internal sealed class GeminiWebView
             return true;
           }
           if (acao === 'anexo_rejeitado' && noGemini) {
-            return avisos.findLast(l => /(não é compatível|tipo de arquivo não suportado|formato não suportado|unsupported file|not supported|invalid file type|não foi possível fazer upload|couldn't upload|cannot upload|arquivo inválido)/i.test(l))?.slice(0, 180) ?? null;
+            return avisosSistema.findLast(l => /(não é compatível|tipo de arquivo não suportado|formato não suportado|unsupported file|not supported|invalid file type|não foi possível fazer upload|couldn't upload|cannot upload|arquivo inválido)/i.test(l))?.slice(0, 180) ?? null;
           }
           if (acao === 'anexados' && noGemini) {
             const corpo = (document.body?.innerText ?? '').toLowerCase();
@@ -394,7 +398,12 @@ internal sealed class GeminiWebView
 
           const previewsAtuais = noGemini ? consultarTodos('uploader-file-preview,[data-test-id*="file-preview"],[class*="file-preview"]').filter(visivel).length : 0;
           const statusTarefa = noGemini ? avisos.findLast(l => /^(?:pensando|analisando|executando|lendo|planejando|thinking|running|analyzing|working)/i.test(l))?.slice(0, 120) : null;
-          const erro = avisos.findLast(l => /(ocorreu um erro|algo deu errado|something went wrong|limite de arquivos|file limit|não foi possível gerar|unable to process|too many requests)/i.test(l))?.slice(0, 160);
+          const erroPadrao = /(ocorreu um erro|algo deu errado|something went wrong|limite de arquivos|file limit|não foi possível gerar|unable to process|too many requests)/i;
+          const erroSistema = avisosSistema.findLast(l => erroPadrao.test(l));
+          const erroBolhaCurta = !erroSistema
+            ? respostas.slice(0, 2).map(b => texto(b)).find(t => t.length > 0 && t.length <= 240 && !t.includes('PMVNI_INICIO_') && erroPadrao.test(t))
+            : null;
+          const erro = (erroSistema ?? erroBolhaCurta)?.slice(0, 160);
 
           return {
             origemAtual: origin,

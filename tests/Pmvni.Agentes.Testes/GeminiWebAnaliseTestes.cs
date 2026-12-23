@@ -84,16 +84,47 @@ public sealed class GeminiWebAnaliseTestes
                 ["iluminacao"] = new JsonObject
                 {
                     ["fonte"] = "Quadro de esquadrias",
-                    ["ambientes"] = new JsonArray(),
-                    ["sem_calculo"] = new JsonObject { ["motivo"] = "Sem área útil de abertura em todas as janelas.", ["evidencia"] = "Projeto-R02.pdf, p. 1" },
+                    ["ambientes"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["nome"] = "Sala comercial",
+                            ["pavimento"] = "Térreo",
+                            ["piso"] = "36,00 m²",
+                            ["fracao"] = "1/6 (LC 70/1990, art. 133, II)",
+                            ["minimo"] = "6,00 m²",
+                            ["vaos"] = "J1 3,00 × 2,20 m (6,60 m²)",
+                            ["total"] = "6,60 m²",
+                            ["situacao"] = "CONTA_CONFERE",
+                            ["observacao"] = "Atende ao vão mínimo de iluminação.",
+                        },
+                        new JsonObject
+                        {
+                            ["ambiente"] = "Depósito",
+                            ["pavimento"] = "2º Pavto",
+                            ["area_m2"] = 122.50,
+                            ["minimo_m2"] = 20.42,
+                            ["total_m2"] = 10.00,
+                            ["fracao"] = "1/6",
+                            ["situacao"] = "NAO_ATENDE",
+                            ["observacao"] = "Vão abaixo do mínimo legal.",
+                        },
+                    },
                 },
                 ["historico_reanalise"] = new JsonObject
                 {
-                    ["arquivo"] = "Análise inicial",
-                    ["pendencias"] = new JsonArray(),
-                    ["sem_pendencias"] = "Sem despacho anterior.",
+                    ["arquivo"] = "Despacho 01",
+                    ["pendencias"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["despacho"] = "Despacho 01 (item 1)",
+                            ["exigencia"] = "Adequar o pé-direito do térreo.",
+                            ["situacao_atual"] = "NAO_ATENDIDA — permanece 3,04 m.",
+                        },
+                    },
                 },
-                ["conclusao"] = "Análise completa concluída pelo Gemini Web (Neon High · Tarefas) com 1 item em NÃO ATENDE e 1 item em NÃO COMPROVADO.",
+                ["conclusao"] = "O projeto atende ao zoneamento, mas possui pendências.\n- Adequar o índice ao limite do PDM.\n- Apresentar quadro completo.",
                 ["controles"] = controles,
             },
         };
@@ -228,15 +259,14 @@ public sealed class GeminiWebAnaliseTestes
             var processo = new Processo(pastaProcesso, "2026 - 99999 - TESTE GEMINI", 99999, 2026, "TESTE GEMINI");
             var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
             var anexosRecebidos = new List<string>();
-            int chamadas = 0;
+            var chamadas = new List<(string Etapa, int QtdAnexos, bool NovaConversa, bool ExigirJson)>();
 
             var agente = new GeminiWebAnalise(node, ferramentas, Path.Combine(tmp, "perfil"), kit)
             {
                 SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, ct) =>
                 {
-                    chamadas++;
+                    chamadas.Add((etapa, anexos.Length, novaConversa, exigirJson));
                     anexosRecebidos.AddRange(anexos.Select(a => a.Nome));
-                    Assert.True(novaConversa);
                     Assert.True(exigirJson);
                     return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", EntregaValidaCompleta()));
                 },
@@ -245,7 +275,11 @@ public sealed class GeminiWebAnaliseTestes
             var entrada = new GeminiWebAnalise.EntradaProcesso(processo, [], "Conferir recuos e índices", null);
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), entrada);
 
-            Assert.Equal(1, chamadas);
+            // Turno 1: análise completa (nova conversa + ZIP); Turno 2: contra-análise e revisão na mesma conversa (sem reenviar anexos).
+            Assert.Equal(2, chamadas.Count);
+            Assert.True(chamadas[0].NovaConversa);
+            Assert.False(chamadas[1].NovaConversa);
+            Assert.Equal(0, chamadas[1].QtdAnexos);
             Assert.Contains("Pacote-Analise-PMVNI.zip", anexosRecebidos);
             Assert.Contains(anexosRecebidos, n => n.EndsWith("Prancha-P01.png", StringComparison.OrdinalIgnoreCase));
 
@@ -256,7 +290,8 @@ public sealed class GeminiWebAnaliseTestes
                 var nomesZip = zip.Entries.Select(e => e.FullName).ToArray();
                 Assert.Contains("01-kit/01-Roteiro-e-QGIS-PMVNI.json", nomesZip);
                 Assert.Contains("01-kit/ocorrencias-frequentes.json", nomesZip);
-                Assert.Contains("02-legislacao/02-Legislacao-PMVNI.json", nomesZip);
+                Assert.Contains("02-legislacao/recorte-zona-qgis.json", nomesZip);
+                Assert.DoesNotContain("02-legislacao/02-Legislacao-PMVNI.json", nomesZip);
                 Assert.Contains(nomesZip, n => n.StartsWith("02-legislacao/normas/", StringComparison.OrdinalIgnoreCase));
                 Assert.Contains("03-qgis/resumo-qgis.json", nomesZip);
                 Assert.Contains("04-processo/03-Dossie-Processo.txt", nomesZip);
@@ -269,12 +304,24 @@ public sealed class GeminiWebAnaliseTestes
 
             var pacote = Pacote.Ler(resultado.Arquivo, completarMapa: false);
             Assert.False(pacote.SomenteLeitura);
-            Assert.Equal(28, pacote.Conteudo.Projeto.Itens.Count);
             var itens = pacote.Conteudo.Projeto.Itens;
-            Assert.Equal(28, itens.Count);
+            // Seções 1..25 no corpo público (26..28 ficam em conferências internas), ordenadas com ATENDE primeiro.
+            Assert.Equal(25, itens.Count);
+            Assert.Equal("ATENDE", itens[0].Situacao.Original?.ToString());
+            Assert.Equal("NAO_COMPROVADO", itens[^1].Situacao.Original?.ToString());
             Assert.Contains(itens, i => i.Situacao.Original?.ToString() == "NAO_ATENDE");
             Assert.Contains(itens, i => i.Situacao.Original?.ToString() == "NAO_COMPROVADO");
             Assert.All(itens, i => Assert.False(string.IsNullOrWhiteSpace(i.Campos["base_legal"].Original?.ToString())));
+
+            // Confere preservação de iluminação, histórico de reanálise e fontes limpas dentro do .rpmvni.
+            using (var rpm = System.IO.Compression.ZipFile.OpenRead(resultado.Arquivo))
+            {
+                using var sr = new StreamReader(rpm.GetEntry("original/recebido.json")!.Open());
+                var dadosGerados = JsonNode.Parse(await sr.ReadToEndAsync())!.AsObject();
+                Assert.Equal(2, dadosGerados["iluminacao"]!["ambientes"]!.AsArray().Count);
+                Assert.Single(dadosGerados["historico_reanalise"]!["pendencias"]!.AsArray());
+                Assert.DoesNotContain(dadosGerados["fontes"]!.AsArray(), f => f?["rotulo"]?.ToString().Contains("IA", StringComparison.OrdinalIgnoreCase) == true);
+            }
         }
         finally
         {
@@ -325,7 +372,7 @@ public sealed class GeminiWebAnaliseTestes
 
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), new GeminiWebAnalise.EntradaProcesso(processo, [], null, null));
 
-            Assert.Equal(2, chamadas.Count);
+            Assert.Equal(3, chamadas.Count);
             // Lote prévio: abre a conversa, envia os 2 excedentes visuais (revisão 01 antiga foi descartada!).
             Assert.True(chamadas[0].NovaConversa);
             Assert.False(chamadas[0].ExigirJson);
@@ -338,6 +385,10 @@ public sealed class GeminiWebAnaliseTestes
             Assert.Contains("01-Roteiro-e-QGIS-PMVNI.json", chamadas[1].Nomes);
             Assert.Contains("02-Legislacao-PMVNI.json", chamadas[1].Nomes);
             Assert.Contains("03-Dossie-Processo.txt", chamadas[1].Nomes);
+            // Turno de contra-análise: mesma conversa, sem reenviar anexos.
+            Assert.False(chamadas[2].NovaConversa);
+            Assert.True(chamadas[2].ExigirJson);
+            Assert.Equal(0, chamadas[2].QtdAnexos);
             Assert.True(File.Exists(resultado.Arquivo));
         }
         finally
