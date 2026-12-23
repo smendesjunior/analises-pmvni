@@ -17,4 +17,10 @@
     <ProjectReference Include="..\Pmvni.Revisao\Pmvni.Revisao.csproj" />
     <ProjectReference Include="..\Pmvni.Imoveis\Pmvni.Imoveis.csproj" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(PmvniDeepSeekDev)' == 'true' and '$(CompilacaoAtualizacao)' == ''">
+    <DefineConstants>$(DefineConstants);PMVNI_DEEPSEEK_DEV</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PmvniDeepSeekDev)' == 'true' and '$(CompilacaoAtualizacao)' == ''">
+    <Compile Include="..\..\tests\Pmvni.Imoveis.Testes\BaseFicticia.cs" Link="DeepSeekChat\BaseFicticia.cs" />
+  </ItemGroup>
 </Project>

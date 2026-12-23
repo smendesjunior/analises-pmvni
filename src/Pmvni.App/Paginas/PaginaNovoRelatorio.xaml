@@ -245,6 +245,15 @@
                     </Button>
                   </StackPanel>
                 </Border>
+                <Border x:Name="CartaoDeepSeekChat" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="DeepSeek Chat" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock Text="Desenvolvimento · usa um processo de teste." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                    <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre em Ajustes › Inteligência artificial." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                    <Button x:Name="BotaoDeepSeekChat" x:FieldModifier="internal" Content="Analisar com DeepSeek" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBotaoPrimarioStyle}"/>
+                    <Button x:Name="CancelarDeepSeekChat" x:FieldModifier="internal" Content="Cancelar análise DeepSeek" Visibility="Collapsed"/>
+                  </StackPanel>
+                </Border>
                 <InfoBar Title="Para iniciar a análise" Message="Selecione o processo no campo acima e confira os arquivos anexados." IsOpen="True" IsClosable="False" Severity="Informational"/>
                 <TextBlock Text="Disponibilidade conforme o plugin instalado." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">

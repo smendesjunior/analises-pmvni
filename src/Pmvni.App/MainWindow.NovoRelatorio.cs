@@ -173,6 +173,9 @@ public sealed partial class MainWindow
         n.BotaoChatGpt.Click += async (_, _) => await AnalisarAsync(Provedor.ChatGpt);
         n.BotaoClaude.Click += async (_, _) => await AnalisarAsync(Provedor.Claude);
         n.BotaoAntigravity.Click += async (_, _) => await AnalisarAsync(Provedor.Antigravity);
+#if PMVNI_DEEPSEEK_DEV
+        IniciarDeepSeekNoRelatorio();
+#endif
         n.BotaoVoltarRelatorio.Click += (_, _) => FecharPaginaNovoRelatorio();
         n.BotaoExecucoes.Click += (_, _) => { if (sessaoNR.Execucoes.FirstOrDefault(e => !e.Abandonada) is { } e) MostrarExecucaoNR(e); };
         n.BotaoNovaAnalise.Click += (_, _) => MostrarFormularioNR();
@@ -307,7 +310,12 @@ public sealed partial class MainWindow
 
     void AtualizarComandosNovoRelatorio()
     {
+#if PMVNI_DEEPSEEK_DEV
+        // O ensaio pode iniciar em um perfil vazio de desenvolvimento.
+        Faixa.Habilitar(ComandosApp.RelatoriosNovo, true);
+#else
         Faixa.Habilitar(ComandosApp.RelatoriosNovo, documento is not null);
+#endif
         if (fechada) return;
         NR.BotaoExecucoes.Visibility = sessaoNR?.Execucoes.Any(e => !e.Abandonada) == true ? Visibility.Visible : Visibility.Collapsed;
     }
