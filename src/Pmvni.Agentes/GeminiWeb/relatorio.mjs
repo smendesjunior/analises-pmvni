@@ -21,7 +21,7 @@ const situacoesTab = new Set(['CONTA_CONFERE', 'NAO_ATENDE', 'PENDENTE', 'DIVERG
 const limpar = (v, padrao) => (typeof v === 'string' && v.trim() && !/^[-—…]+$/u.test(v.trim()) ? v.trim() : padrao);
 const data = new Intl.DateTimeFormat('pt-BR').format();
 const grupoDe = n => grupos.find(g => g.secoes.includes(n)) ?? { id: 1, nome: 'Geral' };
-const rotuloExecucao = `${limpar(modelo, 'Neon High')} · ${limpar(modo, 'Tarefas')}`;
+const rotuloExecucao = `${limpar(modelo, 'Neon')} · ${limpar(modo, 'Tarefas')}`;
 
 const itens = verificacoes.map(v => {
   const situacao = situacoesItem.has(v.situacao)

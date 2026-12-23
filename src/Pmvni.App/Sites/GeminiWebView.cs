@@ -23,6 +23,7 @@ internal sealed class GeminiWebView
     bool emailEnviado;
     bool senhaEnviada;
     bool loginIniciado;
+    bool tarefasConfirmadoNaConversa;
 
     internal sealed record Estado(
         string? OrigemAtual,
@@ -33,7 +34,7 @@ internal sealed class GeminiWebView
         bool EtapaSenha,
         bool Verificacao,
         string? ModeloAtual,
-        bool ModeloNeonHigh,
+        bool ModeloNeon,
         string? ModoAtual,
         bool ModoTarefas,
         bool Enviar,
@@ -70,7 +71,7 @@ internal sealed class GeminiWebView
           const texto = e => (e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
           const rotulo = e => [texto(e), e?.getAttribute?.('aria-label') ?? '', e?.getAttribute?.('title') ?? '', e?.getAttribute?.('data-tooltip') ?? '']
             .filter(Boolean).join(' · ').trim();
-          const botoes = consultarTodos('button,[role=button],[role=menuitem],[role=menuitemradio],[role=option],a').filter(visivel);
+          const botoes = consultarTodos('button,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option],a').filter(visivel);
           const avisos = (document.body?.innerText ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
           function preencher(el, valor) {
@@ -160,86 +161,54 @@ internal sealed class GeminiWebView
             ? buscar('rich-textarea [contenteditable=true],.ql-editor[contenteditable=true],[role=textbox][contenteditable=true],textarea')
             : null;
 
-          // Detecção do seletor de modelo e de Neon High
-          const candidatosModelo = noGemini ? botoes.filter(b => {
-            const r = rotulo(b);
-            return /\b(neon|high|pro|flash|racioc[ií]nio|thinking|r[aá]pido|fast|gemini\s*\d|2\.5|3\.|4\.)\b/i.test(r) ||
-              !!b.closest('bard-mode-switcher,[data-test-id*="model"],[data-test-id*="bard-mode"]');
-          }) : [];
-          const botaoModelo = candidatosModelo.find(b => !!b.closest('bard-mode-switcher,[data-test-id*="bard-mode"],[data-test-id*="model"]'))
-            ?? candidatosModelo.find(b => /\bneon\b/i.test(rotulo(b)))
-            ?? candidatosModelo[0] ?? null;
-          const textoModelo = botaoModelo ? texto(botaoModelo) || botaoModelo.getAttribute('aria-label') || '' : '';
-          const modeloNeonHigh = noGemini && (
-            /neon\s*high/i.test(textoModelo) ||
-            botoes.some(b => /neon\s*high/i.test(rotulo(b)) && (
-              b.getAttribute('aria-selected') === 'true' ||
-              b.getAttribute('aria-pressed') === 'true' ||
-              b.getAttribute('aria-checked') === 'true' ||
-              !!b.closest('bard-mode-switcher,[data-test-id*="bard-mode"],[data-test-id*="model"]')
-            ))
-          );
+          // Detecção exata do seletor de modelo (data-test-id="bard-mode-menu-button", ex.: "Modelo selecionado: Neon")
+          const botaoModelo = noGemini
+            ? (buscar('button[data-test-id="bard-mode-menu-button"],[data-test-id="bard-mode-menu-button"]')
+              ?? botoes.find(b => !!b.closest('bard-mode-switcher,[data-test-id*="bard-mode"],[data-test-id*="model"]'))
+              ?? botoes.find(b => /modelo selecionado:/i.test(b.getAttribute('aria-label') ?? '')))
+            : null;
+          const rotuloModelo = botaoModelo ? rotulo(botaoModelo) : '';
+          const textoModelo = botaoModelo
+            ? ((botaoModelo.getAttribute('aria-label') ?? '').replace(/^modelo selecionado:\s*/i, '').trim() || texto(botaoModelo).replace(/keyboard_arrow_\w+/gi, '').trim())
+            : '';
+          const modeloNeon = noGemini && /\bneon\b/i.test(rotuloModelo);
 
-          // Detecção do modo Tarefas (chip ativo no compositor ou botão pressionado)
-          const areaCompositor = editor?.closest('input-container,form,.input-area-container,.text-input-field,.input-area') ?? document;
-          const chipsCompositor = noGemini ? [...areaCompositor.querySelectorAll('button,[role=button],mat-chip,[class*="chip"],[class*="pill"],[class*="toolbox"]')].filter(visivel) : [];
-          const chipTarefasAtivo = chipsCompositor.find(e =>
-            /\b(tarefas|tasks)\b/i.test(rotulo(e)) && (
-              e.getAttribute('aria-pressed') === 'true' ||
-              e.getAttribute('aria-selected') === 'true' ||
-              e.getAttribute('aria-checked') === 'true' ||
-              /desmarcar|remover|remove|desativar|fechar|clear/i.test(rotulo(e)) ||
-              !!e.querySelector('mat-icon,[aria-label*="remover" i],[aria-label*="desmarcar" i],[aria-label*="close" i],[aria-label*="remove" i]') ||
-              /\bselected\b|\bactive\b|\bis-selected\b/i.test(e.className || '')
-            )
+          // Detecção exata do modo Tarefas: aba button[role="tab"] com texto "Tarefas" e aria-selected="true"
+          const abaTarefas = noGemini ? botoes.find(b =>
+            (b.getAttribute('role') === 'tab' || b.tagName === 'BUTTON') &&
+            /^(?:tarefas|tasks)$/i.test(texto(b))) : null;
+          const textoPlaceholder = editor ? (editor.getAttribute('aria-label') ?? editor.getAttribute('data-placeholder') ?? editor.getAttribute('placeholder') ?? '') : '';
+          const modoTarefas = noGemini && (
+            abaTarefas?.getAttribute('aria-selected') === 'true' ||
+            abaTarefas?.getAttribute('aria-pressed') === 'true' ||
+            /descreva uma tarefa|describe a task/i.test(textoPlaceholder) ||
+            avisos.some(l => /^vamos ao trabalho$/i.test(l))
           );
-          const botaoTarefasGlobalAtivo = noGemini ? botoes.find(b =>
-            /\b(tarefas|tasks)\b/i.test(rotulo(b)) && (
-              b.getAttribute('aria-pressed') === 'true' ||
-              b.getAttribute('aria-selected') === 'true' ||
-              b.getAttribute('aria-checked') === 'true' ||
-              /\bselected\b|\bactive\b/i.test(b.className || '')
-            )
-          ) : null;
-          const modoTarefas = !!(chipTarefasAtivo || botaoTarefasGlobalAtivo);
           const modoAtual = modoTarefas ? 'Tarefas' : null;
 
-          // ---------- 4. Ações de seleção de Modelo Neon High e Modo Tarefas ----------
+          // ---------- 4. Ações de seleção de Modelo Neon e Modo Tarefas ----------
           if (acao === 'abrir_menu_modelo' && noGemini) {
-            if (modeloNeonHigh) return true;
+            if (modeloNeon) return true;
             if (!botaoModelo) return false;
             botaoModelo.click();
             return true;
           }
-          if (acao === 'escolher_neon_high' && noGemini) {
-            if (modeloNeonHigh) return true;
+          if (acao === 'escolher_neon' && noGemini) {
+            if (modeloNeon) return 'selecionado';
             const opcoes = consultarTodos('[role=menuitem],[role=menuitemradio],[role=option],button,.mat-mdc-menu-item,[class*="menu-item"],[class*="option"]').filter(visivel);
-            const exata = opcoes.find(o => /neon\s*high/i.test(rotulo(o)));
+            const exata = opcoes.find(o => /análise mais profunda|\bneon\b/i.test(rotulo(o)) && o !== botaoModelo);
             if (exata) { exata.click(); return 'selecionado'; }
-            const neon = opcoes.find(o => /\bneon\b/i.test(rotulo(o)) && !/low|medium|flash/i.test(rotulo(o)));
-            if (neon) { neon.click(); return 'submenu_neon'; }
-            const high = opcoes.find(o => /\bhigh\b/i.test(rotulo(o)));
-            if (high) { high.click(); return 'selecionado'; }
             return false;
           }
           if (acao === 'ativar_tarefas' && noGemini) {
-            if (modoTarefas) return true;
-            // Primeiro tenta opção já visível (botão direto ou menu aberto)
-            const opcoes = consultarTodos('[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],button,[role=button]').filter(visivel);
-            const direto = opcoes.find(o => /^(?:tarefas|modo tarefas|tasks)$/i.test(texto(o)) || /\b(?:modo\s+tarefas|tarefas)\b/i.test(rotulo(o)));
-            if (direto && !/ferramentas|tools/i.test(texto(direto))) {
-              direto.click();
+            if (modoTarefas) return 'selecionado';
+            if (abaTarefas) {
+              abaTarefas.click();
               return 'clicado';
             }
-            // Senão abre o menu Ferramentas / Tools no compositor
-            const ferramentas = botoes.find(b =>
-              /^(?:ferramentas|tools)$/i.test(texto(b)) ||
-              /\b(?:ferramentas|tools|toolbox)\b/i.test(rotulo(b)) ||
-              !!b.closest('[data-test-id*="toolbox"],toolbox-drawer'));
-            if (ferramentas) {
-              ferramentas.click();
-              return 'menu_aberto';
-            }
+            const opcoes = consultarTodos('[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],button,[role=button]').filter(visivel);
+            const direto = opcoes.find(o => /^(?:tarefas|modo tarefas|tasks)$/i.test(texto(o)));
+            if (direto) { direto.click(); return 'clicado'; }
             return false;
           }
 
@@ -262,7 +231,8 @@ internal sealed class GeminiWebView
           }
           if (acao === 'anexos_preparar_input' && noGemini) {
             if (window.__pmvniFileInput && !window.__pmvniFileInput.disabled) return 'pronto';
-            const existente = consultarTodos('input[type=file]').find(i => !i.disabled);
+            const inputs = consultarTodos('input[type=file]').filter(i => !i.disabled);
+            const existente = inputs.find(i => i.multiple && !i.accept) ?? inputs.find(i => i.multiple) ?? inputs.find(i => !i.accept) ?? inputs[0];
             if (existente) { window.__pmvniFileInput = existente; return 'pronto'; }
             if (!window.__pmvniClickOrig) {
               window.__pmvniClickOrig = HTMLInputElement.prototype.click;
@@ -275,9 +245,10 @@ internal sealed class GeminiWebView
             const itemUpload = consultarTodos('[role=menuitem],button,[role=button]').filter(visivel).find(b =>
               /(enviar arquivos?|fazer upload|carregar arquivos?|upload files?|do computador|from computer)/i.test(rotulo(b)));
             if (itemUpload) { itemUpload.click(); return window.__pmvniFileInput ? 'pronto' : 'menu_upload'; }
-            // Senão clica no botão '+' / Adicionar arquivos do compositor.
+            // Senão clica no botão '+' / Abrir o menu de entrada do compositor.
             const botaoMais = botoes.find(b =>
-              /(adicionar arquivos?|upload|anexar|add files?|open upload)/i.test(rotulo(b)) ||
+              /(abrir o menu de entrada|adicionar arquivos?|upload|anexar|add files?|open upload)/i.test(rotulo(b)) ||
+              texto(b) === 'plus' ||
               !!b.closest('uploader,[data-test-id*="upload"],[class*="upload-card"]'));
             if (botaoMais) { botaoMais.click(); return 'botao_mais'; }
             return false;
@@ -332,6 +303,9 @@ internal sealed class GeminiWebView
             editor.focus();
             editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
             return true;
+          }
+          if (acao === 'anexo_rejeitado' && noGemini) {
+            return avisos.findLast(l => /(não é compatível|tipo de arquivo não suportado|formato não suportado|unsupported file|not supported|invalid file type|não foi possível fazer upload|couldn't upload|cannot upload|arquivo inválido)/i.test(l))?.slice(0, 180) ?? null;
           }
           if (acao === 'anexados' && noGemini) {
             const corpo = (document.body?.innerText ?? '').toLowerCase();
@@ -398,7 +372,7 @@ internal sealed class GeminiWebView
             etapaSenha: noGoogleAuth && !!campoSenha,
             verificacao,
             modeloAtual: textoModelo || null,
-            modeloNeonHigh,
+            modeloNeon,
             modoAtual,
             modoTarefas,
             enviar: !!botaoEnviar,
@@ -519,36 +493,48 @@ internal sealed class GeminiWebView
         lock (travaDownload) ultimoDownloadJson = null;
 
         if (novaConversa)
+        {
+            tarefasConfirmadoNaConversa = false;
             await AbrirAsync(ct);
+        }
 
         await AguardarAsync(s => s.NoGemini && s.Campo, etapa, TimeSpan.FromMinutes(3), null, progresso, ct, permitirLogin: true);
         ConfirmarSessao();
 
-        // 1. Garantir modelo Neon High (e modo Tarefas quando for o turno principal de análise).
-        var estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: exigirJson, progresso, ct);
+        // 1. Garantir modelo Neon e aba Tarefas logo na abertura da conversa (a aba Chat|Tarefas só aparece antes da 1ª mensagem!).
+        var estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: novaConversa || exigirJson, progresso, ct);
+        if (estadoPronto.ModoTarefas) tarefasConfirmadoNaConversa = true;
 
         // 2. Anexar todos os arquivos deste turno (se houver).
         if (anexos.Length > 0)
         {
+            var temZip = anexos.Any(a => a.Nome.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
             progresso?.Report($"{etapa} · enviando {anexos.Length} arquivo(s) para o Gemini Web…");
             await EnviarAnexosAsync(etapa, anexos, ct);
             var nomes = anexos.Select(a => a.Nome).ToArray();
             using var esperaAnexos = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            esperaAnexos.CancelAfter(TimeSpan.FromMinutes(2));
+            esperaAnexos.CancelAfter(temZip ? TimeSpan.FromSeconds(45) : TimeSpan.FromMinutes(2));
             try
             {
                 while (await ExecutarAsync<bool?>("anexados", nomes, esperaAnexos.Token) != true)
+                {
+                    if (temZip && await ExecutarAsync<string?>("anexo_rejeitado", null, esperaAnexos.Token) is { Length: > 0 } recusa)
+                        throw new GeminiWebAnalise.AnexoZipRejeitadoException($"Gemini Web recusou o anexo .zip: {recusa}");
                     await Task.Delay(500, esperaAnexos.Token);
+                }
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 await SalvarDiagnosticoAsync($"{etapa}: anexos não confirmados", ct);
+                if (temZip)
+                    throw new GeminiWebAnalise.AnexoZipRejeitadoException($"{etapa}: o Gemini Web não confirmou o carregamento do arquivo .zip.");
                 throw new InvalidDataException($"{etapa}: o Gemini Web não confirmou o carregamento de todos os {anexos.Length} arquivos anexados.");
             }
         }
 
-        // 3. Reconfirmar Neon High + modo Tarefas após o upload (alguns layouts resetam o modo ao anexar).
-        estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: exigirJson, progresso, ct);
+        // 3. Reconfirmar Neon + Tarefas após o upload.
+        estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: novaConversa || exigirJson, progresso, ct);
+        if (estadoPronto.ModoTarefas) tarefasConfirmadoNaConversa = true;
 
         // 4. Montar prompt com marcadores exclusivos (quando exigir JSON) e enviar.
         var id = Guid.NewGuid().ToString("N");
@@ -584,8 +570,8 @@ internal sealed class GeminiWebView
         if (jsonBruto is not { Length: > 0 } || JsonNode.Parse(jsonBruto) is not JsonObject dados)
             throw new GeminiWebAnalise.FormatoRespostaGeminiException($"{etapa}: o Gemini Web não devolveu um objeto JSON válido.");
 
-        var modeloConfirmado = recebido.ModeloNeonHigh ? (recebido.ModeloAtual ?? GeminiWebAnalise.ModeloObrigatorio) : (estadoPronto.ModeloAtual ?? GeminiWebAnalise.ModeloObrigatorio);
-        var modoConfirmado = recebido.ModoTarefas ? (recebido.ModoAtual ?? GeminiWebAnalise.ModoObrigatorio) : (estadoPronto.ModoAtual ?? GeminiWebAnalise.ModoObrigatorio);
+        var modeloConfirmado = recebido.ModeloNeon ? (recebido.ModeloAtual ?? GeminiWebAnalise.ModeloObrigatorio) : (estadoPronto.ModeloAtual ?? GeminiWebAnalise.ModeloObrigatorio);
+        var modoConfirmado = (recebido.ModoTarefas || tarefasConfirmadoNaConversa) ? GeminiWebAnalise.ModoObrigatorio : (estadoPronto.ModoAtual ?? "");
         return new(modeloConfirmado, modoConfirmado, dados);
     }
 
@@ -606,48 +592,34 @@ internal sealed class GeminiWebView
 
     async Task<Estado> GarantirModeloEModoAsync(string etapa, bool exigirTarefas, IProgress<string>? progresso, CancellationToken ct)
     {
-        bool Atende(Estado? s) => s is { NoGemini: true, Campo: true, ModeloNeonHigh: true } && (!exigirTarefas || s.ModoTarefas);
+        bool TarefasOk(Estado? s) => !exigirTarefas || tarefasConfirmadoNaConversa || (s is { ModoTarefas: true });
+        bool Atende(Estado? s) => s is { NoGemini: true, Campo: true, ModeloNeon: true } && TarefasOk(s);
 
-        for (int tentativa = 0; tentativa < 4; tentativa++)
+        for (int tentativa = 0; tentativa < 5; tentativa++)
         {
             var atual = await EstadoAsync(ct);
             if (Atende(atual)) return atual!;
 
-            if (atual is not { ModeloNeonHigh: true })
+            if (!TarefasOk(atual))
+            {
+                await ExecutarAsync<string?>("ativar_tarefas", null, ct);
+                await Task.Delay(500, ct);
+            }
+
+            atual = await EstadoAsync(ct);
+            if (atual is not { ModeloNeon: true })
             {
                 await ExecutarAsync<bool?>("abrir_menu_modelo", null, ct);
                 await Task.Delay(500, ct);
-                var passo = await ExecutarAsync<string?>("escolher_neon_high", null, ct);
-                if (passo == "submenu_neon")
-                {
-                    await Task.Delay(450, ct);
-                    await ExecutarAsync<string?>("escolher_neon_high", null, ct);
-                }
+                await ExecutarAsync<string?>("escolher_neon", null, ct);
                 await Task.Delay(500, ct);
-            }
-
-            if (exigirTarefas)
-            {
-                atual = await EstadoAsync(ct);
-                if (atual is not { ModoTarefas: true })
-                {
-                    var passoModo = await ExecutarAsync<string?>("ativar_tarefas", null, ct);
-                    if (passoModo == "menu_aberto")
-                    {
-                        await Task.Delay(500, ct);
-                        await ExecutarAsync<string?>("ativar_tarefas", null, ct);
-                    }
-                    await Task.Delay(500, ct);
-                }
             }
         }
 
-        // Se a interface do Gemini mudou e a seleção automática não confirmou, grava diagnóstico
-        // e aguarda o usuário selecionar diretamente na janela aberta do WebView2.
-        await SalvarDiagnosticoAsync($"{etapa}: aguardando confirmação de Neon High{(exigirTarefas ? " e Tarefas" : "")}", ct);
+        await SalvarDiagnosticoAsync($"{etapa}: aguardando confirmação de Neon{(exigirTarefas ? " e Tarefas" : "")}", ct);
         progresso?.Report(exigirTarefas
-            ? "Selecione o modelo Neon High e o modo Tarefas na janela do Gemini Web para continuar…"
-            : "Selecione o modelo Neon High na janela do Gemini Web para continuar…");
+            ? "Selecione a aba Tarefas e o modelo Neon na janela do Gemini Web para continuar…"
+            : "Selecione o modelo Neon na janela do Gemini Web para continuar…");
         return await AguardarAsync(s => Atende(s), etapa, TimeSpan.FromMinutes(3), null, progresso, ct);
     }
 

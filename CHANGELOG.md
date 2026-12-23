@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.6.1
+
+- **Pacote `.zip` único no Gemini Web (com fallback automático).** O Editor agora compacta automaticamente todos os insumos da análise em `Pacote-Analise-PMVNI.zip` (`01-kit/`, `02-legislacao/` com recorte da zona e todos os JSONs catalogados do kit em modo somente leitura, `03-qgis/` com a consulta real ao QGIS municipal e `04-processo/` com dossiê, revisão mais recente do projeto, documentos e despachos) e envia o `.zip` + pranchas atuais em turno único no Modo Tarefas. Caso o Gemini Web recuse `.zip`, o Editor detecta o aviso e reenvia automaticamente nos arquivos individuais estruturados (até 10 por turno).
+- **Ajuste exato dos seletores do Gemini Web (aba Tarefas e modelo Neon).** Calibrada a detecção e seleção automática da aba `button[role="tab"]` **Tarefas** (`aria-selected="true"`), do menu `bard-mode-menu-button` (**Neon — Análise mais profunda**) e do `input[type=file][multiple]` já presente na página.
+
 ## 8.6.0
 
 - **Substituição completa do DeepSeek pelo Gemini Web (Modo Tarefas · Neon High).** Removidos integralmente o fluxo, a interface, o cofre e os scripts do DeepSeek. Em seu lugar, o Editor passa a oferecer o fluxo isolado **Gemini Web** em **Ajustes › Inteligência artificial** (com sessão persistente no WebView2 e opção **Entrar automaticamente** protegida por DPAPI para a conta Google) e em **Novo relatório**.

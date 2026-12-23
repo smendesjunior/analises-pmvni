@@ -18,10 +18,11 @@ namespace Pmvni.Agentes;
 /// </summary>
 public sealed partial class GeminiWebAnalise(string node, string ferramentas, string perfil, string kit)
 {
-    public const string ModeloObrigatorio = "Neon High";
+    public const string ModeloObrigatorio = "Neon";
     public const string ModoObrigatorio = "Tarefas";
     const int MaximoAnexosPorMensagem = 10;
     const long LimiteBytesArquivoBinario = 25 * 1024 * 1024;
+    const long LimiteBytesZipTotal = 45 * 1024 * 1024;
 
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     static readonly JsonSerializerOptions JsonCompacto = new(JsonSerializerDefaults.Web)
@@ -36,7 +37,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
     static readonly string[] Controles =
         ["cotas", "areas_indices", "esquadrias_ambientes", "qgis_identidade", "topografia_condicionantes", "operacao_fisica", "compatibilizacao", "conclusoes_pendencias"];
 
-    public sealed record AnexoGemini(string Nome, string Tipo, byte[] Bytes);
+    public sealed record AnexoGemini(string Nome, string Tipo, byte[] Bytes, bool ExigeInspecaoVisual = false, bool EhProjetoAtual = false);
     public sealed record RespostaGemini(string Modelo, string Modo, JsonObject Dados);
     public sealed record Resultado(string Arquivo, string Registro, string Modelo, string Modo);
 
@@ -47,6 +48,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         string? PastaQgis);
 
     internal sealed class FormatoRespostaGeminiException(string mensagem) : Exception(mensagem);
+    internal sealed class AnexoZipRejeitadoException(string mensagem) : Exception(mensagem);
 
     internal sealed record Grupo(int Id, string Nome, int[] Secoes, string[] Categorias, string[] Normas);
     internal sealed record ControleAuditado(string Id, string Estado, string Evidencia);
@@ -176,7 +178,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
 
         var roteiroJson = JsonSerializer.Serialize(new
         {
-            finalidade = "Roteiro oficial completo do kit PMVNI para análise técnica das 28 seções (15 grupos) e auditoria final.",
+            finalidade = "Roteiro oficial completo do kit PMVNI e consulta real ao QGIS municipal para análise técnica das 28 seções (15 grupos) e auditoria final.",
+            consultaQgis = qgisResumo,
             grupos = grupos.OrderBy(g => g.Id).Select(g => new { g.Id, g.Nome, g.Secoes, g.Categorias, g.Normas }),
             checklistMestre = secoesChecklist.OrderBy(kv => kv.Key).Select(kv => new { secao = kv.Key, roteiro = kv.Value }),
             ocorrenciasFrequentes = ocorrencias,
@@ -192,8 +195,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             perfis = new { auditoria = perfilAuditoria, grafica = perfilGrafica },
             dadosModelo,
         }, JsonCompacto);
-        await File.WriteAllTextAsync(Arq("01-Roteiro-Kit-PMVNI.json"), roteiroJson, Encoding.UTF8, ct).ConfigureAwait(false);
-        var anexoRoteiro = new AnexoGemini("01-Roteiro-Kit-PMVNI.json", "application/json", Encoding.UTF8.GetBytes(roteiroJson));
+        await File.WriteAllTextAsync(Arq("01-Roteiro-e-QGIS-PMVNI.json"), roteiroJson, Encoding.UTF8, ct).ConfigureAwait(false);
+        var anexoRoteiro = new AnexoGemini("01-Roteiro-e-QGIS-PMVNI.json", "application/json", Encoding.UTF8.GetBytes(roteiroJson));
 
         var baseNormativa = await GeminiWebRecorteNormativo.MontarBaseNormativaCompletaAsync(
             kit,
@@ -218,55 +221,115 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         await File.WriteAllTextAsync(Arq("02-Legislacao-PMVNI.json"), legislacaoJson, Encoding.UTF8, ct).ConfigureAwait(false);
         var anexoLegislacao = new AnexoGemini("02-Legislacao-PMVNI.json", "application/json", Encoding.UTF8.GetBytes(legislacaoJson));
 
-        var qgisJson = JsonSerializer.Serialize(qgisResumo, JsonCompacto);
-        await File.WriteAllTextAsync(Arq("03-Consulta-QGIS.json"), qgisJson, Encoding.UTF8, ct).ConfigureAwait(false);
-        var anexoQgis = new AnexoGemini("03-Consulta-QGIS.json", "application/json", Encoding.UTF8.GetBytes(qgisJson));
-
         var (anexosBinarios, arquivosIgnoradosPorTamanho) = SelecionarPecasBinariasParaEnvio(pecas, ct);
-        var dossieTxt = MontarDossieCompleto(entrada, pecas, paginas, contextoQgis, anexosBinarios, arquivosIgnoradosPorTamanho, limiteCaracteres: 220_000);
-        await File.WriteAllTextAsync(Arq("04-Dossie-Processo.txt"), dossieTxt, Encoding.UTF8, ct).ConfigureAwait(false);
-        var anexoDossie = new AnexoGemini("04-Dossie-Processo.txt", "text/plain", Encoding.UTF8.GetBytes(dossieTxt));
+        var dossieTxt = MontarDossieCompleto(entrada, pecas, paginas, contextoQgis, anexosBinarios, arquivosIgnoradosPorTamanho, limiteCaracteres: 240_000);
+        await File.WriteAllTextAsync(Arq("03-Dossie-Processo.txt"), dossieTxt, Encoding.UTF8, ct).ConfigureAwait(false);
+        var anexoDossie = new AnexoGemini("03-Dossie-Processo.txt", "text/plain", Encoding.UTF8.GetBytes(dossieTxt));
 
-        var anexosBase = new[] { anexoRoteiro, anexoLegislacao, anexoQgis, anexoDossie };
-        var vagasBinariasNoPrincipal = MaximoAnexosPorMensagem - anexosBase.Length; // 6 PDFs/imagens no envio principal
-        var lotesPrevios = new List<AnexoGemini[]>();
-        AnexoGemini[] binariosNoPrincipal;
+        // 4b. Montar o pacote ZIP único completo (kit + todas as leis JSON + QGIS + dossiê + peças reais)
+        // para envio em turno único no Modo Tarefas, mantendo o conjunto estruturado individual pronto para fallback automático.
+        progresso?.Report("Compactando pacote único (.zip) com kit, leis, QGIS e peças do processo…");
+        var caminhoZip = Arq("Pacote-Analise-PMVNI.zip");
+        var zipBytes = await MontarPacoteZipCompletoAsync(
+            caminhoZip,
+            kit,
+            referencia,
+            catalogo,
+            roteiroJson,
+            legislacaoJson,
+            qgisResumo,
+            dossieTxt,
+            Arq,
+            pecas,
+            ct).ConfigureAwait(false);
 
-        if (anexosBinarios.Count <= vagasBinariasNoPrincipal)
-        {
-            binariosNoPrincipal = anexosBinarios.ToArray();
-        }
-        else
-        {
-            // Os 7 mais prioritários (projeto atual, ART/RRT, despacho, matrícula) vão no envio principal;
-            // os demais são enviados em turnos prévios de até 10 arquivos na MESMA conversa para nada ficar de fora.
-            binariosNoPrincipal = anexosBinarios.Take(vagasBinariasNoPrincipal).ToArray();
-            var excedentes = anexosBinarios.Skip(vagasBinariasNoPrincipal).ToArray();
-            foreach (var bloco in excedentes.Chunk(MaximoAnexosPorMensagem))
-                lotesPrevios.Add(bloco);
-        }
+        var anexoZip = zipBytes.Length <= LimiteBytesZipTotal
+            ? new AnexoGemini("Pacote-Analise-PMVNI.zip", "application/zip", zipBytes)
+            : null;
+        var pranchasProjetoDiretas = anexosBinarios
+            .Where(a => a.EhProjetoAtual)
+            .Take(3)
+            .ToArray();
 
-        var anexosPrincipais = anexosBase.Concat(binariosNoPrincipal).ToArray();
-        var pedidoPrincipal = MontarPedidoAnaliseCompleta(entrada.Processo, territorio, contextoQgis, entrada.PedidoTexto, anexosPrincipais, lotesPrevios.SelectMany(x => x).ToArray());
-        await File.WriteAllTextAsync(Arq("pedido-gemini.txt"), pedidoPrincipal, Encoding.UTF8, ct).ConfigureAwait(false);
-
-        // 5. Enviar ao Gemini Web (modo Tarefas + Neon High) na mesma conversa.
+        // 5. Enviar ao Gemini Web (modo Tarefas + Neon): tenta primeiro o pacote ZIP único (+ prancha atual direta);
+        // se o Gemini Web recusar .zip, cai automaticamente no envio estruturado em arquivos individuais (<= 10 por turno).
         try
         {
-            bool conversaAberta = false;
-            for (int i = 0; i < lotesPrevios.Count; i++)
+            RespostaGemini? resposta = null;
+
+            if (anexoZip is not null)
             {
-                var etapaPrev = $"Envio prévio de anexos ({i + 1}/{lotesPrevios.Count})";
-                progresso?.Report($"{etapaPrev} · enviando {lotesPrevios[i].Length} peça(s) complementar(es) ao Gemini Web…");
-                var nomesBloco = string.Join(", ", lotesPrevios[i].Select(a => a.Nome));
-                var pedidoPrev = $"Receba e guarde no contexto desta conversa os anexos complementares do processo {entrada.Processo.Protocolo ?? entrada.Processo.NomePasta}: {nomesBloco}. " +
-                    "Ainda NÃO gere o relatório final; apenas confirme o recebimento respondendo exatamente: OK_ANEXOS.";
-                _ = await solicitar(etapaPrev, pedidoPrev, lotesPrevios[i], !conversaAberta, false, ct).ConfigureAwait(false);
-                conversaAberta = true;
+                var anexosModoZip = new[] { anexoZip }.Concat(pranchasProjetoDiretas).ToArray();
+                var pedidoZip = MontarPedidoAnaliseCompleta(
+                    entrada.Processo,
+                    territorio,
+                    contextoQgis,
+                    entrada.PedidoTexto,
+                    anexosModoZip,
+                    [],
+                    usandoPacoteZip: true);
+                await File.WriteAllTextAsync(Arq("pedido-gemini-zip.txt"), pedidoZip, Encoding.UTF8, ct).ConfigureAwait(false);
+                try
+                {
+                    progresso?.Report($"Enviando pacote único (.zip){(pranchasProjetoDiretas.Length > 0 ? $" + {pranchasProjetoDiretas.Length} prancha(s)" : "")} ao Gemini Web ({ModeloObrigatorio} · modo {ModoObrigatorio})…");
+                    resposta = await solicitar("Análise completa (pacote ZIP)", pedidoZip, anexosModoZip, true, true, ct).ConfigureAwait(false);
+                }
+                catch (AnexoZipRejeitadoException avisoZip)
+                {
+                    await File.WriteAllTextAsync(Arq("aviso-zip-fallback.txt"), avisoZip.Message, ct).ConfigureAwait(false);
+                    progresso?.Report("Gemini Web não aceitou .zip; reenviando automaticamente em arquivos individuais…");
+                    resposta = null;
+                }
             }
 
-            progresso?.Report($"Analisando no Gemini Web ({ModeloObrigatorio} · modo {ModoObrigatorio}) com {anexosPrincipais.Length} arquivo(s)…");
-            RespostaGemini resposta = await solicitar("Análise completa", pedidoPrincipal, anexosPrincipais, !conversaAberta, true, ct).ConfigureAwait(false);
+            if (resposta is null)
+            {
+                var anexosBase = new[] { anexoRoteiro, anexoLegislacao, anexoDossie };
+                var vagasBinariasNoPrincipal = MaximoAnexosPorMensagem - anexosBase.Length; // 7 PDFs/imagens prioritários no envio principal
+                var lotesPrevios = new List<AnexoGemini[]>();
+                AnexoGemini[] binariosNoPrincipal;
+
+                if (anexosBinarios.Count <= vagasBinariasNoPrincipal)
+                {
+                    binariosNoPrincipal = anexosBinarios.ToArray();
+                }
+                else
+                {
+                    binariosNoPrincipal = anexosBinarios.Take(vagasBinariasNoPrincipal).ToArray();
+                    var excedentesVisuais = anexosBinarios.Skip(vagasBinariasNoPrincipal)
+                        .Where(a => a.ExigeInspecaoVisual)
+                        .ToArray();
+                    foreach (var bloco in excedentesVisuais.Chunk(MaximoAnexosPorMensagem))
+                        lotesPrevios.Add(bloco);
+                }
+
+                var anexosPrincipais = anexosBase.Concat(binariosNoPrincipal).ToArray();
+                var pedidoPrincipal = MontarPedidoAnaliseCompleta(
+                    entrada.Processo,
+                    territorio,
+                    contextoQgis,
+                    entrada.PedidoTexto,
+                    anexosPrincipais,
+                    lotesPrevios.SelectMany(x => x).ToArray(),
+                    usandoPacoteZip: false);
+                await File.WriteAllTextAsync(Arq("pedido-gemini.txt"), pedidoPrincipal, Encoding.UTF8, ct).ConfigureAwait(false);
+
+                bool conversaAberta = false;
+                for (int i = 0; i < lotesPrevios.Count; i++)
+                {
+                    var etapaPrev = $"Envio prévio de anexos ({i + 1}/{lotesPrevios.Count})";
+                    progresso?.Report($"{etapaPrev} · enviando {lotesPrevios[i].Length} peça(s) complementar(es) ao Gemini Web…");
+                    var nomesBloco = string.Join(", ", lotesPrevios[i].Select(a => a.Nome));
+                    var pedidoPrev = $"Receba e guarde no contexto desta conversa os anexos complementares do processo {entrada.Processo.Protocolo ?? entrada.Processo.NomePasta}: {nomesBloco}. " +
+                        "Ainda NÃO gere o relatório final; apenas confirme o recebimento respondendo exatamente: OK_ANEXOS.";
+                    _ = await solicitar(etapaPrev, pedidoPrev, lotesPrevios[i], !conversaAberta, false, ct).ConfigureAwait(false);
+                    conversaAberta = true;
+                }
+
+                progresso?.Report($"Analisando no Gemini Web ({ModeloObrigatorio} · modo {ModoObrigatorio}) com {anexosPrincipais.Length} arquivo(s)…");
+                resposta = await solicitar("Análise completa", pedidoPrincipal, anexosPrincipais, !conversaAberta, true, ct).ConfigureAwait(false);
+            }
+
             ValidarModeloEModo(resposta);
 
             EntregaValidada entrega;
@@ -354,7 +417,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
 
     static void ValidarModeloEModo(RespostaGemini resposta)
     {
-        if (string.IsNullOrWhiteSpace(resposta.Modelo) || !resposta.Modelo.Contains("Neon", StringComparison.OrdinalIgnoreCase) || !resposta.Modelo.Contains("High", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(resposta.Modelo) || !resposta.Modelo.Contains("Neon", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"O Gemini Web não confirmou o modelo obrigatório {ModeloObrigatorio} (recebido: '{resposta.Modelo}').");
         if (string.IsNullOrWhiteSpace(resposta.Modo) || (!resposta.Modo.Contains("Tarefa", StringComparison.OrdinalIgnoreCase) && !resposta.Modo.Contains("Task", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException($"O Gemini Web não confirmou o modo obrigatório {ModoObrigatorio} (recebido: '{resposta.Modo}').");
@@ -366,15 +429,27 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         var ignorados = new List<string>();
         var nomesUsados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var elegiveis = pecas
+        // Para peças binárias na pasta PROJETO, envia em binário somente a revisão mais recente (ex.: PROJETO APROVADO ou maior REVISÃO NN),
+        // evitando poluir o contexto com pranchas superadas (que continuam listadas no inventário do dossiê).
+        var binariosElegiveis = pecas
             .Where(p => !p.Duplicada)
             .Select(p => (Peca: p, Ext: Path.GetExtension(p.Caminho).ToLowerInvariant()))
             .Where(x => x.Ext is ".pdf" or ".png" or ".jpg" or ".jpeg" or ".webp")
+            .ToList();
+
+        var maiorRevisaoProjeto = binariosElegiveis
+            .Where(x => x.Peca.Categoria == "Projeto")
+            .Select(x => NivelRevisaoProjeto(x.Peca.Relativo))
+            .DefaultIfEmpty(0)
+            .Max();
+
+        var elegiveis = binariosElegiveis
+            .Where(x => x.Peca.Categoria != "Projeto" || NivelRevisaoProjeto(x.Peca.Relativo) >= maiorRevisaoProjeto)
             .OrderByDescending(x => PrioridadeEnvioBinario(x.Peca))
             .ThenBy(x => x.Peca.Relativo, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        int contador = 5;
+        int contador = 4;
         foreach (var (peca, ext) in elegiveis)
         {
             ct.ThrowIfCancellationRequested();
@@ -402,7 +477,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                     ".webp" => "image/webp",
                     _ => "image/jpeg",
                 };
-                anexos.Add(new(nomeEnvio, mime, bytes));
+                var exigeVisual = peca.Categoria == "Projeto" || peca.PaginasSemTexto > 0 || ext != ".pdf";
+                anexos.Add(new(nomeEnvio, mime, bytes, exigeVisual, EhProjetoAtual: peca.Categoria == "Projeto"));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -835,38 +911,174 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         return sb.ToString();
     }
 
+    static async Task<byte[]> MontarPacoteZipCompletoAsync(
+        string caminhoZip,
+        string kit,
+        string pastaReferenciasKit,
+        JsonObject catalogo,
+        string roteiroJson,
+        string legislacaoJson,
+        object qgisResumo,
+        string dossieTxt,
+        Func<string, string> arqExecucao,
+        List<PecaResumida> pecas,
+        CancellationToken ct)
+    {
+        var raizKitComBarra = Path.TrimEndingDirectorySeparator(Path.GetFullPath(kit)) + Path.DirectorySeparatorChar;
+        if (File.Exists(caminhoZip)) File.Delete(caminhoZip);
+
+        using (var fs = new FileStream(caminhoZip, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        using (var zip = new ZipArchive(fs, ZipArchiveMode.Create, leaveOpen: false))
+        {
+            var entradas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void GravarTexto(string nomeZip, string conteudo)
+            {
+                if (!entradas.Add(nomeZip)) return;
+                var entry = zip.CreateEntry(nomeZip, CompressionLevel.Optimal);
+                using var sw = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+                sw.Write(conteudo);
+            }
+            void CopiarArquivo(string nomeZip, string origem)
+            {
+                if (!File.Exists(origem) || !entradas.Add(nomeZip)) return;
+                var entry = zip.CreateEntry(nomeZip, CompressionLevel.Optimal);
+                using var src = File.OpenRead(origem);
+                using var dst = entry.Open();
+                src.CopyTo(dst);
+            }
+
+            GravarTexto("00-LEIA-ME.txt", """
+                PACOTE COMPLETO DE ANÁLISE TÉCNICA PMVNI (GEMINI WEB · MODO TAREFAS)
+                Estrutura de pastas:
+                - 01-kit/: roteiro unificado, grupos (15), checklist-mestre (28 seções), ocorrências frequentes, gatilhos, guias técnicos e catálogo.
+                - 02-legislacao/: base consolidada com recorte da zona QGIS + todos os JSONs oficiais de legislação do kit (somente leitura).
+                - 03-qgis/: resultado real da consulta à base municipal QGIS (consulta-qgis.json, resumo-qgis.json e qgis-local.json).
+                - 04-processo/: dossiê com textos extraídos + peças reais do processo (revisão mais recente do projeto, documentos e despachos).
+                """);
+
+            // 1. Kit (roteiro completo + arquivos individuais de referência em somente leitura)
+            GravarTexto("01-kit/01-Roteiro-e-QGIS-PMVNI.json", roteiroJson);
+            string[] arquivosRef = [
+                "grupos.json", "checklist-mestre.md", "ocorrencias-frequentes.json", "dados_modelo.json",
+                "perfil-auditoria.json", "perfil-grafica.json", "auditoria-final.md",
+                "leitura-arquitetonica.md", "conferencias-complementares.md", "redacao-institucional.md",
+            ];
+            foreach (var nomeRef in arquivosRef)
+                CopiarArquivo($"01-kit/{nomeRef}", Path.Combine(pastaReferenciasKit, nomeRef));
+            CopiarArquivo("01-kit/catalogo_legislacao.json", Path.Combine(kit, "00 - INDICE DO KIT", "catalogo_legislacao.json"));
+
+            // 2. Legislação (consolidado + todos os JSONs catalogados do kit)
+            GravarTexto("02-legislacao/02-Legislacao-PMVNI.json", legislacaoJson);
+            if (catalogo["normas"] is JsonArray normas)
+            {
+                foreach (var norma in normas.OfType<JsonObject>())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var rel = norma["json"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(rel)) continue;
+                    var caminhoNorma = Path.GetFullPath(Path.Combine(raizKitComBarra, rel.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!caminhoNorma.StartsWith(raizKitComBarra, StringComparison.OrdinalIgnoreCase) || !File.Exists(caminhoNorma)) continue;
+                    var id = LimparNomeArquivo(norma["id"]?.ToString() ?? Path.GetFileNameWithoutExtension(caminhoNorma));
+                    CopiarArquivo($"02-legislacao/normas/{id}.json", caminhoNorma);
+                }
+            }
+
+            // 3. QGIS real
+            GravarTexto("03-qgis/resumo-qgis.json", JsonSerializer.Serialize(qgisResumo, Json));
+            CopiarArquivo("03-qgis/consulta-qgis.json", arqExecucao("consulta-qgis.json"));
+            CopiarArquivo("03-qgis/qgis-local.json", arqExecucao("qgis-local.json"));
+
+            // 4. Processo real (dossiê + revisão mais recente do projeto + documentos + despachos sem duplicatas)
+            GravarTexto("04-processo/03-Dossie-Processo.txt", dossieTxt);
+            var maiorRevProjeto = pecas
+                .Where(p => !p.Duplicada && p.Categoria == "Projeto" &&
+                    Path.GetExtension(p.Caminho).ToLowerInvariant() is ".pdf" or ".png" or ".jpg" or ".jpeg" or ".webp")
+                .Select(p => NivelRevisaoProjeto(p.Relativo))
+                .DefaultIfEmpty(0)
+                .Max();
+
+            long bytesPecas = 0;
+            var ordenadas = pecas
+                .Where(p => !p.Duplicada)
+                .Where(p => p.Categoria != "Projeto" || maiorRevProjeto == 0 ||
+                    Path.GetExtension(p.Caminho).ToLowerInvariant() is not (".pdf" or ".png" or ".jpg" or ".jpeg" or ".webp") ||
+                    NivelRevisaoProjeto(p.Relativo) >= maiorRevProjeto)
+                .OrderByDescending(PrioridadeEnvioBinario)
+                .ThenBy(p => p.Relativo, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var p in ordenadas)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (p.Tamanho <= 0 || p.Tamanho > LimiteBytesArquivoBinario) continue;
+                if (bytesPecas + p.Tamanho > 36 * 1024 * 1024) continue;
+                var subpasta = p.Categoria == "Projeto"
+                    ? "projeto"
+                    : (p.Categoria.StartsWith("Despacho", StringComparison.OrdinalIgnoreCase) ? "despachos" : "documentos");
+                var nomeLimpo = LimparNomeArquivo(Path.GetFileName(p.Caminho));
+                var destinoZip = $"04-processo/{subpasta}/{nomeLimpo}";
+                int sufixo = 2;
+                while (entradas.Contains(destinoZip))
+                {
+                    destinoZip = $"04-processo/{subpasta}/{sufixo}-{nomeLimpo}";
+                    sufixo++;
+                }
+                try
+                {
+                    CopiarArquivo(destinoZip, p.Caminho);
+                    bytesPecas += p.Tamanho;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        return await File.ReadAllBytesAsync(caminhoZip, ct).ConfigureAwait(false);
+    }
+
     static string MontarPedidoAnaliseCompleta(
         Processo processo,
         GeminiWebRecorteNormativo.ContextoTerritorial territorio,
         string contextoQgis,
         string? pedidoTexto,
         AnexoGemini[] anexosPrincipais,
-        AnexoGemini[] anexosPrevios)
+        AnexoGemini[] anexosPrevios,
+        bool usandoPacoteZip)
     {
         var zonaInfo = territorio.Zonas.Length > 0
-            ? $"Zona identificada no QGIS municipal: {string.Join(", ", territorio.Zonas)}. Aplique rigorosamente os limites do PDM (Anexo V, Anexo VI, notas *1..*5 e leis de alteração) e do Código de Obras constantes em 02-Legislacao-PMVNI.json."
+            ? $"Zona identificada no QGIS municipal: {string.Join(", ", territorio.Zonas)}. Aplique rigorosamente os limites do PDM (Anexo V, Anexo VI, notas *1..*5 e leis de alteração) e do Código de Obras constantes na legislação anexada."
             : "Zona não homologada automaticamente no QGIS: verifique se as peças informam zona/inscrição e sinalize pendência normativa onde faltar parâmetro.";
         var orientacao = string.IsNullOrWhiteSpace(pedidoTexto) ? "" : $"\nOrientações específicas do analista: {pedidoTexto.Trim()}";
         var listaArquivos = string.Join(", ", anexosPrevios.Concat(anexosPrincipais).Select(a => a.Nome));
+        var blocoFontes = usandoPacoteZip
+            ? """
+            FONTES ANEXADAS:
+            1) Pacote-Analise-PMVNI.zip (DESCOMPACTE e inspecione TODAS as pastas):
+               - 01-kit/: 01-Roteiro-e-QGIS-PMVNI.json, grupos.json (15 grupos), checklist-mestre.md (28 seções), ocorrencias-frequentes.json (todos os erros recorrentes e gatilhos), guias técnicos (leitura-arquitetonica.md, conferencias-complementares.md, auditoria-final.md, redacao-institucional.md) e catálogo;
+               - 02-legislacao/: 02-Legislacao-PMVNI.json (recorte destacado da zona QGIS + leis integrais) e pasta normas/ com todos os JSONs oficiais da legislação do kit;
+               - 03-qgis/: resumo-qgis.json, consulta-qgis.json e qgis-local.json (dados reais da base municipal QGIS);
+               - 04-processo/: 03-Dossie-Processo.txt + subpastas projeto/ (revisão mais recente), documentos/ (ART/RRT, escritura, BCI, cadastro) e despachos/.
+            2) Pranchas PDF do projeto anexadas diretamente ao lado do .zip: inspecione visualmente carimbos, cotas, quadros de áreas, quadros de esquadrias, plantas, cortes e fachadas.
+            """
+            : """
+            FONTES ANEXADAS:
+            1) 01-Roteiro-e-QGIS-PMVNI.json: consulta estruturada real à base municipal QGIS (inscrição, feição, área, zona, perímetro, frentes e buscas), os 15 grupos, o checklist-mestre completo das 28 seções, TODAS as ocorrências frequentes e gatilhos, guias técnicos (leitura arquitetônica, conferências complementares, auditoria final, redação institucional), catálogo de legislação e modelo de relatório;
+            2) 02-Legislacao-PMVNI.json: recorte destacado da zona do imóvel + texto integral do PDM (Lei 1.382/2020), todas as leis de alteração do PDM, Código de Obras (LC 70/1990), NBR 9050, NBR 6492, NBR 16537, perímetros urbanos e normas complementares (CBMES/federal);
+            3) 03-Dossie-Processo.txt: inventário completo das peças, orientações do analista, despachos .docx e texto integral extraído dos PDFs;
+            4) PDFs/imagens reais do processo anexados (revisão mais recente do projeto, ART/RRT, escritura/matrícula, cadastro e despachos): inspecione visualmente pranchas, carimbos, cotas, quadros de áreas, quadros de esquadrias, plantas, cortes, fachadas, ART/RRT, matrícula/BCI e despachos.
+            """;
 
         return $$"""
             Você é analista técnico sênior de projetos arquitetônicos da Prefeitura Municipal de Venda Nova do Imigrante (PMVNI).
             Execute em modo Tarefas a análise técnica COMPLETA do processo real {{processo.Protocolo ?? processo.NomePasta}} (requerente: {{processo.Requerente ?? "não informado"}}) utilizando TODOS os arquivos enviados nesta conversa: {{listaArquivos}}.
 
-            FONTES ANEXADAS:
-            1) 01-Roteiro-Kit-PMVNI.json: os 15 grupos, o checklist-mestre completo das 28 seções, TODAS as ocorrências frequentes e gatilhos, guias técnicos (leitura arquitetônica, conferências complementares, auditoria final, redação institucional), catálogo de legislação e modelo de relatório;
-            2) 02-Legislacao-PMVNI.json: recorte destacado da zona do imóvel + texto integral do PDM (Lei 1.382/2020), todas as leis de alteração do PDM, Código de Obras (LC 70/1990), NBR 9050, NBR 6492, NBR 16537, perímetros urbanos e normas complementares (CBMES/federal);
-            3) 03-Consulta-QGIS.json: dados estruturados reais da base municipal QGIS (inscrição, feição, área, zona, perímetro urbano, loteamento, frentes/testadas e buscas realizadas);
-            4) 04-Dossie-Processo.txt: inventário completo das peças, orientações do analista, despachos .docx e texto extraído;
-            5) PDFs/imagens reais do processo anexados (nesta mensagem e eventuais lotes prévios da mesma conversa): inspecione visualmente pranchas, carimbos, cotas, quadros de áreas, quadros de esquadrias, plantas, cortes, fachadas, ART/RRT, matrícula/BCI e despachos.
+            {{blocoFontes}}
 
             Contexto QGIS local: {{contextoQgis}}
             {{zonaInfo}}{{orientacao}}
 
             REGRAS TÉCNICAS OBRIGATÓRIAS:
-            - Analise rigorosamente TODAS as 28 seções (números 1 a 28) seguindo 01-Roteiro-Kit-PMVNI.json e conferindo todas as ocorrências frequentes e gatilhos aplicáveis.
+            - Analise rigorosamente TODAS as 28 seções (números 1 a 28) seguindo o checklist-mestre e conferindo todas as ocorrências frequentes e gatilhos aplicáveis.
             - Priorize a revisão mais recente do projeto (ex.: PROJETO APROVADO / maior REVISÃO) e compare com despachos anteriores (quando houver) para preencher "historico_reanalise".
-            - Recalcule de forma independente todos os índices (TO, CA, TP), áreas, afastamentos, alturas/pavimentos, vãos de iluminação/ventilação e vagas de estacionamento com base nos números lidos nos PDFs e confronte com os limites legais de 02-Legislacao-PMVNI.json.
+            - Recalcule de forma independente todos os índices (TO, CA, TP), áreas, afastamentos, alturas/pavimentos, vãos de iluminação/ventilação e vagas de estacionamento com base nos números lidos nos PDFs e confronte com os limites legais da legislação anexada.
             - Cite exatamente lei, artigo, parágrafo e anexo (ex.: "PDM Lei 1.382/2020, Anexo VI (ZCC-2); LC 70/1990, art. ...") em "base_legal".
             - Nunca invente medidas ou dados ausentes: se uma cota, documento ou informação faltar ou estiver ilegível, marque "NAO_COMPROVADO" explicando exatamente o que falta.
             - Marque "NAO_ATENDE" sempre que houver descumprimento objetivo da legislação com base em dado comprovado nas peças.
@@ -885,7 +1097,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                   "referencia": "Nome do arquivo.pdf, p. 1",
                   "verificacao": "Análise técnica detalhada com números, cálculos, fatos observados nas peças e confronto com a norma.",
                   "providencia": "Exigência clara para o requerente (ou 'Sem providência pendente.' se ATENDE).",
-                  "base_legal": "Citação exata da lei, artigo e anexo usados de 02-Legislacao-PMVNI.json."
+                  "base_legal": "Citação exata da lei, artigo e anexo usados da legislação do kit."
                 }
               ],
               "auditoria": {

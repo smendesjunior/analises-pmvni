@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         p.EmailGemini.Text = anterior?.Usuario ?? "";
         p.SenhaGemini.PlaceholderText = anterior is null ? "" : "Senha armazenada";
         p.SituacaoGeminiWeb.Text = anterior is not null
-            ? "Login automático ativado. O Editor usará sua conta Google no modo Tarefas (Neon High)."
+            ? "Login automático ativado. O Editor usará sua conta Google no modo Tarefas (Neon)."
             : "Entre uma vez em Abrir Gemini Web ou ative o login automático acima.";
         p.SalvarLoginGemini.Click += (_, _) => SalvarLoginGemini();
         p.LoginGeminiWeb.Click += async (_, _) => await MostrarGeminiWebAsync(analisar: false);
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         {
             XamlRoot = Raiz.XamlRoot,
             RequestedTheme = Raiz.ActualTheme,
-            Title = "Gemini Web · Modo Tarefas (Neon High)",
+            Title = "Gemini Web · Modo Tarefas (Neon)",
             Content = painel,
             CloseButtonText = analisar ? "Cancelar" : "Fechar",
         };

@@ -238,7 +238,7 @@ public sealed class GeminiWebAnaliseTestes
                     anexosRecebidos.AddRange(anexos.Select(a => a.Nome));
                     Assert.True(novaConversa);
                     Assert.True(exigirJson);
-                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon High", "Tarefas", EntregaValidaCompleta()));
+                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", EntregaValidaCompleta()));
                 },
             };
 
@@ -246,17 +246,23 @@ public sealed class GeminiWebAnaliseTestes
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), entrada);
 
             Assert.Equal(1, chamadas);
-            Assert.Contains("01-Roteiro-Kit-PMVNI.json", anexosRecebidos);
-            Assert.Contains("02-Legislacao-PMVNI.json", anexosRecebidos);
-            Assert.Contains("03-Consulta-QGIS.json", anexosRecebidos);
-            Assert.Contains("04-Dossie-Processo.txt", anexosRecebidos);
+            Assert.Contains("Pacote-Analise-PMVNI.zip", anexosRecebidos);
             Assert.Contains(anexosRecebidos, n => n.EndsWith("Prancha-P01.png", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(anexosRecebidos, n => n.EndsWith("ART-12345.jpg", StringComparison.OrdinalIgnoreCase));
 
-            var roteiroEnviado = File.ReadAllText(Path.Combine(resultado.Registro, "01-Roteiro-Kit-PMVNI.json"));
-            Assert.Contains("guiasTecnicos", roteiroEnviado);
-            Assert.Contains("ocorrenciasFrequentes", roteiroEnviado);
-            Assert.True(File.Exists(Path.Combine(resultado.Registro, "03-Consulta-QGIS.json")));
+            var zipPath = Path.Combine(resultado.Registro, "Pacote-Analise-PMVNI.zip");
+            Assert.True(File.Exists(zipPath));
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
+            {
+                var nomesZip = zip.Entries.Select(e => e.FullName).ToArray();
+                Assert.Contains("01-kit/01-Roteiro-e-QGIS-PMVNI.json", nomesZip);
+                Assert.Contains("01-kit/ocorrencias-frequentes.json", nomesZip);
+                Assert.Contains("02-legislacao/02-Legislacao-PMVNI.json", nomesZip);
+                Assert.Contains(nomesZip, n => n.StartsWith("02-legislacao/normas/", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains("03-qgis/resumo-qgis.json", nomesZip);
+                Assert.Contains("04-processo/03-Dossie-Processo.txt", nomesZip);
+                Assert.Contains(nomesZip, n => n.EndsWith("Prancha-P01.png", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(nomesZip, n => n.EndsWith("ART-12345.jpg", StringComparison.OrdinalIgnoreCase));
+            }
 
             Assert.True(File.Exists(resultado.Arquivo));
             Assert.StartsWith(pastaProcesso, resultado.Arquivo, StringComparison.OrdinalIgnoreCase);
@@ -292,9 +298,11 @@ public sealed class GeminiWebAnaliseTestes
             var pastaProcesso = Directory.CreateDirectory(Path.Combine(tmp, "2026 - 77777 - LOTES")).FullName;
             var pastaProjeto = Directory.CreateDirectory(Path.Combine(pastaProcesso, "PROJETO")).FullName;
             var pastaDocs = Directory.CreateDirectory(Path.Combine(pastaProcesso, "DOCUMENTOS")).FullName;
-            // Cria 9 arquivos binários distintos (SHA-256 diferentes) -> 4 base + 6 principais no turno final + 3 no lote prévio.
+            // Cria 5 pranchas da MESMA revisão atual + 4 documentos visuais distintos = 9 binários (3 base + 7 principais + 2 excedentes visuais no lote prévio)
+            // + 2 revisões antigas que devem ser descartadas dos anexos binários.
+            await File.WriteAllBytesAsync(Path.Combine(pastaProjeto, "REVISAO 01 - antiga.png"), [0x89, 0x50, 0x4E, 0x47, 0x99]);
             for (int i = 1; i <= 5; i++)
-                await File.WriteAllBytesAsync(Path.Combine(pastaProjeto, $"Prancha-R0{i}.png"), [0x89, 0x50, 0x4E, 0x47, (byte)i]);
+                await File.WriteAllBytesAsync(Path.Combine(pastaProjeto, $"REVISAO 05 - Prancha-{i}.png"), [0x89, 0x50, 0x4E, 0x47, (byte)i]);
             for (int i = 1; i <= 4; i++)
                 await File.WriteAllBytesAsync(Path.Combine(pastaDocs, $"Documento-{i}.jpg"), [0xFF, 0xD8, 0xFF, (byte)(0xE0 + i)]);
 
@@ -306,27 +314,30 @@ public sealed class GeminiWebAnaliseTestes
             {
                 SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, ct) =>
                 {
+                    // Simula o Gemini Web recusando .zip para testar o fallback automático para envio estruturado em lotes!
+                    if (anexos.Any(a => a.Nome.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                        throw new GeminiWebAnalise.AnexoZipRejeitadoException("Tipo .zip não suportado.");
                     chamadas.Add((etapa, anexos.Length, novaConversa, exigirJson, anexos.Select(a => a.Nome).ToArray()));
                     var dados = exigirJson ? EntregaValidaCompleta() : new JsonObject();
-                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon High", exigirJson ? "Tarefas" : "Normal", dados));
+                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", dados));
                 },
             };
 
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), new GeminiWebAnalise.EntradaProcesso(processo, [], null, null));
 
             Assert.Equal(2, chamadas.Count);
-            // Lote prévio: abre a conversa, envia os 3 anexos excedentes sem exigir JSON/Tarefas.
+            // Lote prévio: abre a conversa, envia os 2 excedentes visuais (revisão 01 antiga foi descartada!).
             Assert.True(chamadas[0].NovaConversa);
             Assert.False(chamadas[0].ExigirJson);
-            Assert.Equal(3, chamadas[0].QtdAnexos);
-            // Turno principal: reutiliza a MESMA conversa, envia 4 base + 6 prioritários (= 10) e exige JSON/Tarefas.
+            Assert.Equal(2, chamadas[0].QtdAnexos);
+            Assert.DoesNotContain(chamadas.SelectMany(c => c.Nomes), n => n.Contains("REVISAO_01", StringComparison.OrdinalIgnoreCase));
+            // Turno principal: reutiliza a MESMA conversa, envia 3 base + 7 prioritários (= 10) e exige JSON/Tarefas.
             Assert.False(chamadas[1].NovaConversa);
             Assert.True(chamadas[1].ExigirJson);
             Assert.Equal(10, chamadas[1].QtdAnexos);
-            Assert.Contains("01-Roteiro-Kit-PMVNI.json", chamadas[1].Nomes);
+            Assert.Contains("01-Roteiro-e-QGIS-PMVNI.json", chamadas[1].Nomes);
             Assert.Contains("02-Legislacao-PMVNI.json", chamadas[1].Nomes);
-            Assert.Contains("03-Consulta-QGIS.json", chamadas[1].Nomes);
-            Assert.Contains("04-Dossie-Processo.txt", chamadas[1].Nomes);
+            Assert.Contains("03-Dossie-Processo.txt", chamadas[1].Nomes);
             Assert.True(File.Exists(resultado.Arquivo));
         }
         finally
