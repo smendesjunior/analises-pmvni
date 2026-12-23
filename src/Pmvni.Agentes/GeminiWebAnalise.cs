@@ -364,19 +364,22 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
 
             // 5b. Contra-análise técnica + revisão redacional na MESMA conversa (aproveita os arquivos já carregados no Modo Tarefas).
             progresso?.Report("Executando contra-análise dos achados e revisão redacional no Gemini Web…");
+            RespostaGemini? respostaRevisadaBruta = null;
             try
             {
                 var pedidoContraAnalise = MontarPedidoContraAnaliseERevisao(entrada.Processo, territorio);
-                var respostaRevisada = await solicitar("Contra-análise e revisão", pedidoContraAnalise, [], false, true, ct).ConfigureAwait(false);
-                ValidarModeloEModo(respostaRevisada);
-                var entregaRevisada = ValidarEntregaCompleta(respostaRevisada.Dados);
-                resposta = respostaRevisada;
+                respostaRevisadaBruta = await solicitar("Contra-análise e revisão", pedidoContraAnalise, [], false, true, ct).ConfigureAwait(false);
+                ValidarModeloEModo(respostaRevisadaBruta);
+                var entregaRevisada = ValidarEntregaCompleta(respostaRevisadaBruta.Dados);
+                resposta = respostaRevisadaBruta;
                 entrega = entregaRevisada;
                 await GravarJsonAsync(Arq("resposta-gemini-contra-analise.json"), new { resposta.Modelo, resposta.Modo, dados = resposta.Dados }, ct).ConfigureAwait(false);
             }
             catch (Exception exContra) when (exContra is FormatoRespostaGeminiException or InvalidDataException or TimeoutException or InvalidOperationException)
             {
-                // Se a contra-análise falhar ou expirar, mantém a entrega inicial já validada em vez de desperdiçar a execução.
+                // Se a contra-análise falhar ou expirar, registra diagnóstico e mantém a entrega inicial já validada.
+                if (respostaRevisadaBruta is not null)
+                    await GravarJsonAsync(Arq("resposta-gemini-contra-analise-invalida.json"), respostaRevisadaBruta.Dados, ct).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Arq("aviso-contra-analise.txt"), exContra.Message, ct).ConfigureAwait(false);
             }
 
@@ -864,7 +867,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
     static int NivelRevisaoProjeto(string arquivo)
     {
         var norm = arquivo.ToUpperInvariant();
-        if (norm.Contains("APROVADO")) return 1_000;
+        if (norm.Contains("APROVADO") && !norm.Contains("ANTERIOR") && !norm.Contains("ANTIG")) return 1_000;
         var m = Regex.Match(norm, @"REVIS[AÃ]O\s*0*(\d+)|\bREV[\s._-]*0*(\d+)\b|\bR0*(\d+)\b");
         if (m.Success)
         {

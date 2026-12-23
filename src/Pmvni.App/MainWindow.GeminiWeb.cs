@@ -190,6 +190,7 @@ public sealed partial class MainWindow
                         SolicitarGeminiNaTelaAsync(gemini, etapa, pedido, anexos, novaConversa, exigirJson, progresso, token),
                 };
                 resultado = await Task.Run(() => agente.AnalisarProcessoAsync(RaizGeminiWeb, entradaReal!, progresso, ct), ct);
+                anexosNR.Clear();
                 NR.SituacaoGeminiWeb.Text = $"Relatório editável gerado · {resultado.Modelo} ({resultado.Modo}).";
                 dialogo.Hide();
             }

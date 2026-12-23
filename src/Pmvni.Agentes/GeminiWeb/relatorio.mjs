@@ -19,6 +19,22 @@ const {
 const situacoesItem = new Set(['ATENDE', 'NAO_ATENDE', 'NAO_COMPROVADO', 'DIVERGENCIA_INTERNA', 'DECISAO_DO_ANALISTA']);
 const situacoesTab = new Set(['CONTA_CONFERE', 'NAO_ATENDE', 'PENDENTE', 'DIVERGENCIA', 'DECISAO_DO_ANALISTA']);
 const limpar = (v, padrao) => (typeof v === 'string' && v.trim() && !/^[-—…]+$/u.test(v.trim()) ? v.trim() : padrao);
+const limparTextoPublico = (v, padrao) => {
+  const base = limpar(v, '');
+  if (!base) return padrao;
+  return base
+    .replace(/\bNAO_ATENDE\b/g, 'não atende')
+    .replace(/\bNAO_COMPROVADO\b/g, 'falta comprovar')
+    .replace(/\bDIVERGENCIA_INTERNA\b/g, 'divergência interna')
+    .replace(/\bDECISAO_DO_ANALISTA\b/g, 'decisão do analista')
+    .replace(/\bCONTA_CONFERE\b/g, 'atende')
+    .replace(/\bNAO_ATENDIDA\b/g, 'não atendida')
+    .replace(/\bATENDIDA_PARCIAL\b/g, 'atendida parcialmente')
+    .replace(/\s*<=\s*/g, ' até ')
+    .replace(/\s*>=\s*/g, ' no mínimo ')
+    .replace(/ {2,}/g, ' ')
+    .trim() || padrao;
+};
 const numFmt = v => (typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(2).replace('.', ',')} m²` : (typeof v === 'string' && v.trim() ? v.trim() : ''));
 const data = new Intl.DateTimeFormat('pt-BR').format();
 const grupoDe = n => grupos.find(g => g.secoes.includes(n)) ?? { id: 1, nome: 'Geral' };
@@ -41,13 +57,13 @@ const itensBrutos = secoesPublicas.map(v => {
   return {
     secao: v.secao,
     id: `GM-${v.secao}`,
-    titulo: limpar(v.titulo, tituloPadrao),
-    verificacao: limpar(v.verificacao, 'Sem evidência registrada.'),
-    providencia: limpar(v.providencia, providenciaPadrao),
+    titulo: limparTextoPublico(v.titulo, tituloPadrao),
+    verificacao: limparTextoPublico(v.verificacao, 'Sem evidência registrada.'),
+    providencia: limparTextoPublico(v.providencia, providenciaPadrao),
     situacao,
     base_legal: limpar(v.baseLegal ?? v.base_legal, 'Consultar legislação municipal aplicável.'),
     referencia: limpar(v.referencia, 'Peças do processo'),
-    conferir: situacao === 'NAO_COMPROVADO' || situacao === 'DIVERGENCIA_INTERNA' ? limpar(v.verificacao, undefined) : undefined,
+    conferir: situacao === 'NAO_COMPROVADO' || situacao === 'DIVERGENCIA_INTERNA' ? limparTextoPublico(v.verificacao, undefined) : undefined,
   };
 });
 
@@ -99,26 +115,28 @@ const quadros = [
 ];
 
 const iconesPadrao = [
-  ['plot', 'Área do terreno'],
-  ['to', 'Taxa de ocupação'],
-  ['ca', 'Coeficiente de aproveitamento'],
-  ['tp', 'Taxa de permeabilidade'],
-  ['pav', 'Pavimentos e altura'],
-  ['afa', 'Afastamentos'],
+  ['plot', 'Área do terreno', /terreno|lote|[aá]rea\s+do\s+terreno/i],
+  ['to', 'Taxa de ocupação', /ocupa[çc][aã]o|\bto\b/i],
+  ['ca', 'Coeficiente de aproveitamento', /aproveitamento|\bca\b/i],
+  ['tp', 'Taxa de permeabilidade', /permeabilidade|\btp\b/i],
+  ['pav', 'Pavimentos e altura', /paviment|altura|gabarito/i],
+  ['afa', 'Afastamentos', /afastament|recuo/i],
 ];
 const linhasAud = Array.isArray(auditoria?.indices?.linhas) ? auditoria.indices.linhas : [];
-const linhasIndices = iconesPadrao.map(([icone, nomePadrao], idx) => {
-  const encontrada = linhasAud.find(l => l?.icone === icone) ?? linhasAud[idx];
-  const sit = situacoesTab.has(encontrada?.situacao) ? encontrada.situacao : 'PENDENTE';
+const linhasIndices = iconesPadrao.map(([icone, nomePadrao, padraoNome], idx) => {
+  const encontrada = linhasAud.find(l => l?.icone === icone)
+    ?? linhasAud.find(l => typeof l?.nome === 'string' && padraoNome.test(l.nome))
+    ?? linhasAud[idx];
+  const sit = normalizarSituacaoTab(encontrada?.situacao);
   return {
     icone,
-    nome: limpar(encontrada?.nome, nomePadrao),
-    descricao: limpar(encontrada?.descricao, nomePadrao),
-    calculo: limpar(encontrada?.calculo, 'A conferir nas peças do processo'),
-    projeto: limpar(encontrada?.projeto, 'Não informado'),
-    limite: limpar(encontrada?.limite, zonaTexto),
+    nome: limparTextoPublico(encontrada?.nome, nomePadrao),
+    descricao: limparTextoPublico(encontrada?.descricao, nomePadrao),
+    calculo: limparTextoPublico(encontrada?.calculo, 'A conferir nas peças do processo'),
+    projeto: limparTextoPublico(encontrada?.projeto, 'Não informado'),
+    limite: limparTextoPublico(encontrada?.limite, zonaTexto),
     situacao: sit,
-    texto: limpar(encontrada?.texto, sit === 'CONTA_CONFERE' ? 'Atende ao limite da zona.' : 'Conferir cálculo e limite normativo.'),
+    texto: limparTextoPublico(encontrada?.texto, sit === 'CONTA_CONFERE' ? 'Atende ao limite da zona.' : 'Conferir cálculo e limite normativo.'),
   };
 });
 
@@ -168,7 +186,7 @@ const ambientesValidos = Array.isArray(ilumAud.ambientes)
         const fracaoTxt = limpar(a.fracao, '');
         const totalTxt = limpar(a.resultado?.total ?? a.total, numFmt(a.total_m2));
         const vaosTxt = limpar(typeof a.vaos === 'string' ? a.vaos : a.vao, '');
-        const obsTxt = limpar(a.observacao ?? a.resultado?.conta, '');
+        const obsTxt = limparTextoPublico(a.observacao ?? a.resultado?.conta, '');
 
         const detalhes = Array.isArray(a.detalhes) && a.detalhes.length > 0
           ? a.detalhes.map(String)
@@ -250,7 +268,7 @@ const pendenciasHist = Array.isArray(histAud.pendencias)
         const brutoSit = p.situacao ?? p.situacao_atual ?? '';
         const situacao = normalizarSituacaoHist(brutoSit);
         const confrontoBruto = limpar(p.confronto ?? p.verificacao ?? (typeof p.situacao_atual === 'string' ? p.situacao_atual : ''), 'Conferir atendimento nas peças revisadas.');
-        const confronto = confrontoBruto.replace(/^(?:N[AÃ]O[_\s]?ATENDIDA|ATENDIDA[_\s]?PARCIAL|ATENDIDA|PENDENTE)\s*[—–:-]\s*/i, '').trim() || confrontoBruto;
+        const confronto = limparTextoPublico(confrontoBruto.replace(/^(?:N[AÃ]O[_\s]?ATENDIDA|ATENDIDA[_\s]?PARCIAL|ATENDIDA|PENDENTE)\s*[—–:-]\s*/i, '').trim() || confrontoBruto, 'Conferir atendimento nas peças revisadas.');
         const evidencia = limpar(p.evidencia ?? p.referencia, `${origem} confrontado com a revisão atual do projeto.`);
         return { origem, situacao, pendencia, confronto, evidencia };
       })
@@ -293,7 +311,7 @@ const dados = {
     data,
     processo: limpar(processo?.protocolo, limpar(processo?.nomePasta, 'Processo em análise')),
     requerente: limpar(processo?.requerente, 'Não informado'),
-    pontos_confirmar: limpar(capaAud.pontos_confirmar, 'Conferir os itens que não atendem e os documentos pendentes nas peças originais.'),
+    pontos_confirmar: limparTextoPublico(capaAud.pontos_confirmar, 'Conferir os itens que não atendem e os documentos pendentes nas peças originais.'),
     quadros,
   },
   localizacao,
@@ -306,7 +324,7 @@ const dados = {
   iluminacao,
   fontes,
   historico_reanalise,
-  conclusao: limpar(auditoria?.conclusao, `Analisar as pendências apontadas nos itens técnicos (${resumoContagem}) e apresentar as correções e documentos faltantes antes da emissão do alvará.`),
+  conclusao: limparTextoPublico(auditoria?.conclusao, `Analisar as pendências apontadas nos itens técnicos (${resumoContagem}) e apresentar as correções e documentos faltantes antes da emissão do alvará.`),
   assinatura: { nome: 'SETOR DE ANÁLISE DE PROJETOS', cargo: 'Prefeitura Municipal de Venda Nova do Imigrante' },
   figuras: [],
 };

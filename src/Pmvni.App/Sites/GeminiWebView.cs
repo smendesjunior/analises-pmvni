@@ -24,6 +24,7 @@ internal sealed class GeminiWebView
     bool senhaEnviada;
     bool loginIniciado;
     bool tarefasConfirmadoNaConversa;
+    bool neonConfirmadoNaConversa;
 
     internal sealed record Estado(
         string? OrigemAtual,
@@ -35,6 +36,7 @@ internal sealed class GeminiWebView
         bool Verificacao,
         string? ModeloAtual,
         bool ModeloNeon,
+        bool TemBotaoModelo,
         string? ModoAtual,
         bool ModoTarefas,
         bool Enviar,
@@ -141,7 +143,7 @@ internal sealed class GeminiWebView
           const botaoEntrarLanding = noGemini ? botoes.find(b => /^(fazer login|entrar|sign in)$/i.test(texto(b))) : null;
           const verificacao =
             !!buscar('iframe[title*="recaptcha" i],iframe[title*="captcha" i],iframe[title*="challenge" i]') ||
-            avisos.some(l => /(verificação em duas etapas|2-step verification|confirme que é você|verify it's you|use sua chave de acesso|use your passkey|toque em sim no smartphone|tap yes on your phone|digite o código|enter the code|não foi possível fazer login|couldn't sign you in|este navegador ou app pode não ser seguro)/i.test(l));
+            (!noGemini && avisos.some(l => /(verificação em duas etapas|2-step verification|confirme que é você|verify it's you|use sua chave de acesso|use your passkey|toque em sim no smartphone|tap yes on your phone|digite o código|enter the code|não foi possível fazer login|couldn't sign you in|este navegador ou app pode não ser seguro)/i.test(l)));
 
           if (acao === 'login_abrir' && noGemini && botaoEntrarLanding) {
             botaoEntrarLanding.click();
@@ -373,7 +375,7 @@ internal sealed class GeminiWebView
               if (posIni < 0) continue;
               let bruto = textoBruto.slice(posIni + inicioM.length, posFim).trim();
               if (bruto.length < 20 || /^(?:e|and)\b/i.test(bruto)) continue;
-              achouMarcador = true;
+              if (bruto.includes('{') && bruto.includes('}')) achouMarcador = true;
               bruto = bruto.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
               const primeiro = bruto.indexOf('{');
               const ultimo = bruto.lastIndexOf('}');
@@ -415,6 +417,7 @@ internal sealed class GeminiWebView
             verificacao,
             modeloAtual: textoModelo || null,
             modeloNeon,
+            temBotaoModelo: !!botaoModelo,
             modoAtual,
             modoTarefas,
             enviar: !!botaoEnviar,
@@ -537,6 +540,7 @@ internal sealed class GeminiWebView
         if (novaConversa)
         {
             tarefasConfirmadoNaConversa = false;
+            neonConfirmadoNaConversa = false;
             await AbrirAsync(ct);
         }
 
@@ -544,8 +548,9 @@ internal sealed class GeminiWebView
         ConfirmarSessao();
 
         // 1. Garantir modelo Neon e aba Tarefas logo na abertura da conversa (a aba Chat|Tarefas só aparece antes da 1ª mensagem!).
-        var estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: novaConversa || exigirJson, progresso, ct);
+        var estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: novaConversa || exigirJson, novaConversa, progresso, ct);
         if (estadoPronto.ModoTarefas) tarefasConfirmadoNaConversa = true;
+        if (estadoPronto.ModeloNeon) neonConfirmadoNaConversa = true;
 
         // 2. Anexar todos os arquivos deste turno (se houver).
         if (anexos.Length > 0)
@@ -575,8 +580,9 @@ internal sealed class GeminiWebView
         }
 
         // 3. Reconfirmar Neon + Tarefas após o upload.
-        estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: novaConversa || exigirJson, progresso, ct);
+        estadoPronto = await GarantirModeloEModoAsync(etapa, exigirTarefas: novaConversa || exigirJson, novaConversa, progresso, ct);
         if (estadoPronto.ModoTarefas) tarefasConfirmadoNaConversa = true;
+        if (estadoPronto.ModeloNeon) neonConfirmadoNaConversa = true;
 
         // 4. Montar prompt com marcadores exclusivos (quando exigir JSON) e enviar.
         var id = Guid.NewGuid().ToString("N");
@@ -636,10 +642,11 @@ internal sealed class GeminiWebView
         return null;
     }
 
-    async Task<Estado> GarantirModeloEModoAsync(string etapa, bool exigirTarefas, IProgress<string>? progresso, CancellationToken ct)
+    async Task<Estado> GarantirModeloEModoAsync(string etapa, bool exigirTarefas, bool novaConversa, IProgress<string>? progresso, CancellationToken ct)
     {
         bool TarefasOk(Estado? s) => !exigirTarefas || tarefasConfirmadoNaConversa || (s is { ModoTarefas: true });
-        bool Atende(Estado? s) => s is { NoGemini: true, Campo: true, ModeloNeon: true } && TarefasOk(s);
+        bool NeonOk(Estado? s) => (s is { ModeloNeon: true }) || (!novaConversa && neonConfirmadoNaConversa && s is { TemBotaoModelo: false });
+        bool Atende(Estado? s) => s is { NoGemini: true, Campo: true } && NeonOk(s) && TarefasOk(s);
 
         for (int tentativa = 0; tentativa < 5; tentativa++)
         {
@@ -653,7 +660,7 @@ internal sealed class GeminiWebView
             }
 
             atual = await EstadoAsync(ct);
-            if (atual is not { ModeloNeon: true })
+            if (!NeonOk(atual))
             {
                 await ExecutarAsync<bool?>("abrir_menu_modelo", null, ct);
                 await Task.Delay(500, ct);
@@ -799,10 +806,14 @@ internal sealed class GeminiWebView
                             ultimoStatus = st;
                             progresso?.Report($"{etapa} · Gemini Web: {st}");
                         }
-                        if (estado.Marcado && !estado.Gerando)
+                        if (estado.Gerando)
+                        {
+                            marcadorVisto = null;
+                        }
+                        else if (estado.Marcado)
                         {
                             marcadorVisto ??= Environment.TickCount64;
-                            if (Environment.TickCount64 - marcadorVisto > 15_000)
+                            if (Environment.TickCount64 - marcadorVisto > 30_000)
                                 throw new GeminiWebAnalise.FormatoRespostaGeminiException($"{etapa}: o JSON recebido não contém a lista 'secoes' exigida pelo roteiro.");
                         }
                         if (estado.Login && !estado.Campo)

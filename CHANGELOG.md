@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.1
+
+- **Gemini Web — Correções de auditoria do fluxo em 2 turnos:** corrigido falso positivo de `verificacao` (2FA) sobre o texto do relatório no `gemini.google.com`, reset do temporizador `marcadorVisto` quando o Modo Tarefas volta a gerar, suporte ao 2º turno quando o seletor de modelo não aparece no compositor complementar, normalização de `"ATENDE"` na tabela de índices (`indices.linhas`) sem rebaixamento para `PENDENTE`, saneamento automático de códigos internos residuais (`NAO_ATENDE`, `<=`, `>=`) nos textos públicos, gravação diagnóstica em caso de contra-análise inválida e limpeza da fila de anexos pendentes após concluir.
+
 ## 8.7.0
 
 - **Contra-análise automática e revisão redacional no Gemini Web.** Após a análise inicial no Modo Tarefas (`Neon`), o Editor executa automaticamente um 2º turno na mesma conversa para realizar a contraprova visual e normativa de todos os achados (`NAO_ATENDE`, `DIVERGENCIA_INTERNA` e `NAO_COMPROVADO`), eliminar falsos positivos e revisar toda a redação pública para frases curtas, linguagem clara, profissional, resumida, sem códigos internos/símbolos crus e com todas as ações e providências no **infinitivo**.

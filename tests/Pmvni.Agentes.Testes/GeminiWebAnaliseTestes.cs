@@ -78,7 +78,7 @@ public sealed class GeminiWebAnaliseTestes
                     ["linhas"] = new JsonArray
                     {
                         new JsonObject { ["icone"] = "plot", ["nome"] = "Área do terreno", ["calculo"] = "360,00 m²", ["projeto"] = "360,00 m²", ["limite"] = "Mín. 250 m²", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Confere com o lote." },
-                        new JsonObject { ["icone"] = "to", ["nome"] = "Taxa de ocupação", ["calculo"] = "151,2 / 360 = 42%", ["projeto"] = "42%", ["limite"] = "Máx. 80%", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende ao PDM." },
+                        new JsonObject { ["icone"] = "to", ["nome"] = "Taxa de ocupação", ["calculo"] = "151,2 / 360 = 42% <= 80%", ["projeto"] = "42%", ["limite"] = "Máx. 80%", ["situacao"] = "ATENDE", ["texto"] = "Atende ao PDM (42% <= 80%)." },
                     },
                 },
                 ["iluminacao"] = new JsonObject
@@ -124,7 +124,7 @@ public sealed class GeminiWebAnaliseTestes
                         },
                     },
                 },
-                ["conclusao"] = "O projeto atende ao zoneamento, mas possui pendências.\n- Adequar o índice ao limite do PDM.\n- Apresentar quadro completo.",
+                ["conclusao"] = "O projeto atende ao zoneamento, mas possui pendências (NAO_ATENDE; 42% <= 80%).\n- Adequar o índice ao limite do PDM.\n- Apresentar quadro completo.",
                 ["controles"] = controles,
             },
         };
@@ -313,7 +313,7 @@ public sealed class GeminiWebAnaliseTestes
             Assert.Contains(itens, i => i.Situacao.Original?.ToString() == "NAO_COMPROVADO");
             Assert.All(itens, i => Assert.False(string.IsNullOrWhiteSpace(i.Campos["base_legal"].Original?.ToString())));
 
-            // Confere preservação de iluminação, histórico de reanálise e fontes limpas dentro do .rpmvni.
+            // Confere preservação de iluminação, histórico de reanálise, normalização de índices e limpeza de códigos internos no texto público.
             using (var rpm = System.IO.Compression.ZipFile.OpenRead(resultado.Arquivo))
             {
                 using var sr = new StreamReader(rpm.GetEntry("original/recebido.json")!.Open());
@@ -321,6 +321,12 @@ public sealed class GeminiWebAnaliseTestes
                 Assert.Equal(2, dadosGerados["iluminacao"]!["ambientes"]!.AsArray().Count);
                 Assert.Single(dadosGerados["historico_reanalise"]!["pendencias"]!.AsArray());
                 Assert.DoesNotContain(dadosGerados["fontes"]!.AsArray(), f => f?["rotulo"]?.ToString().Contains("IA", StringComparison.OrdinalIgnoreCase) == true);
+                var linhaTo = dadosGerados["indices"]!["linhas"]!.AsArray().OfType<JsonObject>().Single(l => l["icone"]?.ToString() == "to");
+                Assert.Equal("CONTA_CONFERE", linhaTo["situacao"]?.ToString());
+                Assert.DoesNotContain("<=", linhaTo["texto"]?.ToString() ?? "", StringComparison.Ordinal);
+                var conclusaoGerada = dadosGerados["conclusao"]?.ToString() ?? "";
+                Assert.DoesNotContain("NAO_ATENDE", conclusaoGerada, StringComparison.Ordinal);
+                Assert.DoesNotContain("<=", conclusaoGerada, StringComparison.Ordinal);
             }
         }
         finally
