@@ -256,6 +256,132 @@ public sealed class DeepSeekChatDevTestes
             $"Zona {zona} excedeu o orçamento: {recorte.TotalCaracteres} caracteres.");
     }
 
+    [Fact]
+    public async Task Analisa_processo_real_com_pecas_qgis_vereditos_normativos_e_grava_na_pasta_do_processo()
+    {
+        using var pasta = Ambiente.PastaDeTeste("DeepSeekProcessoReal");
+        var ferramentas = DeepSeekChatDev.GarantirFerramentas(Path.Combine(pasta.Caminho, "ferramentas"));
+        Assert.True(File.Exists(Path.Combine(ferramentas, "relatorio-real.mjs")));
+        var node = Environment.GetEnvironmentVariable("PMVNI_DEEPSEEK_NODE") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
+
+        // Monta uma pasta de processo real com prancha PDF (criada via prancha.mjs) e memorial TXT.
+        var pastaProcesso = Directory.CreateDirectory(Path.Combine(pasta.Caminho, "2026", "0123 - 2026 - MARIA SILVA")).FullName;
+        var pastaProjeto = Directory.CreateDirectory(Path.Combine(pastaProcesso, "PROJETO")).FullName;
+        var pdfReal = Path.Combine(pastaProjeto, "Projeto-Arquitetonico-P01.pdf");
+        var progs = Path.GetDirectoryName(node);
+        var anteriores = TravaDeProgramas.Permitidos;
+        if (progs is not null && Directory.Exists(progs)) TravaDeProgramas.Permitidos = [progs];
+        try
+        {
+            using (var p = ExecucaoProcesso.Iniciar(node, [Path.Combine(ferramentas, "prancha.mjs"), pdfReal], ferramentas, null, _ => { }, _ => { }, _ => { }, TarefaDoEditor.Padrao))
+            {
+                Assert.Equal(0, await p.Fim);
+            }
+            await File.WriteAllTextAsync(Path.Combine(pastaProcesso, "Memorial-Descritivo.txt"),
+                "Memorial descritivo do processo 0123/2026. Requerente: Maria Silva. Inscrição 01020030004001. Residência unifamiliar, terreno 1.200 m², projeção 300 m², computável 450 m², permeável 240 m².");
+
+            var processo = new Processo(pastaProcesso, "0123 - 2026 - MARIA SILVA", 123, 2026, "MARIA SILVA");
+            var baseQgis = Pmvni.Imoveis.Testes.BaseFicticia.Criar();
+
+            var agente = new DeepSeekChatDev(node, ferramentas, Path.Combine(pasta.Caminho, "perfil"), Ambiente.RaizKit)
+            {
+                SolicitarNoWebView = (etapa, pedido, anexos, ct) =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    const string modo = "Pensamento Profundo";
+                    if (etapa.StartsWith("Auditoria", StringComparison.Ordinal))
+                    {
+                        Assert.Equal(3, anexos.Length);
+                        Assert.Equal("Dossie-processo-auditoria.txt", anexos[0].Nome);
+                        Assert.Equal("Base-json-auditoria.json", anexos[1].Nome);
+                        Assert.Equal("Matriz-evidencias-auditoria.txt", anexos[2].Nome);
+                        var controles = new[] { "cotas", "areas_indices", "esquadrias_ambientes", "qgis_identidade", "topografia_condicionantes", "operacao_fisica", "compatibilizacao", "conclusoes_pendencias" };
+                        var aud = new JsonObject
+                        {
+                            ["capa"] = new JsonObject
+                            {
+                                ["autoria"] = "Eng. Teste · CREA-ES 00000/D",
+                                ["caracterizacao"] = "Obra nova · Residência unifamiliar · 2 pavimentos",
+                                ["pontos_confirmar"] = "Conferir abertura útil das esquadrias e destino pluvial.",
+                                ["resumoParametros"] = "TO 25%, CA 0,375 e TP 20% conferidos no projeto.",
+                            },
+                            ["indices"] = new JsonObject
+                            {
+                                ["zona"] = "ZRC-1",
+                                ["declaracoes"] = new JsonArray(new JsonObject { ["rotulo"] = "Terreno", ["valor"] = "1.200 m²", ["fonte"] = "Projeto-Arquitetonico-P01.pdf, p. 1" }),
+                                ["linhas"] = new JsonArray(
+                                    new JsonObject { ["icone"] = "plot", ["nome"] = "Área do terreno", ["calculo"] = "30 × 40 = 1.200 m²", ["projeto"] = "1.200 m²", ["limite"] = "≥ 300 m²", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende ao lote mínimo." },
+                                    new JsonObject { ["icone"] = "to", ["nome"] = "Taxa de ocupação", ["calculo"] = "300 ÷ 1.200 = 25%", ["projeto"] = "25%", ["limite"] = "≤ 75%", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende ao PDM." },
+                                    new JsonObject { ["icone"] = "ca", ["nome"] = "Coeficiente de aproveitamento", ["calculo"] = "450 ÷ 1.200 = 0,375", ["projeto"] = "0,375", ["limite"] = "≤ 3,50", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende ao PDM." },
+                                    new JsonObject { ["icone"] = "tp", ["nome"] = "Taxa de permeabilidade", ["calculo"] = "240 ÷ 1.200 = 20%", ["projeto"] = "20%", ["limite"] = "≥ 10%", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende ao PDM." },
+                                    new JsonObject { ["icone"] = "pav", ["nome"] = "Pavimentos e altura", ["calculo"] = "2 pav., corte 6,20 m", ["projeto"] = "2 pavimentos", ["limite"] = "5 pav. / 17,00 m", ["situacao"] = "PENDENTE", ["texto"] = "Falta altura ao terreno." },
+                                    new JsonObject { ["icone"] = "afa", ["nome"] = "Afastamentos", ["calculo"] = "Frente 5 m, fundos 15 m", ["projeto"] = "5 / 15 / 6 / 9 m", ["limite"] = "≥ 3,00 m frente", ["situacao"] = "CONTA_CONFERE", ["texto"] = "Atende aos afastamentos mínimos." }
+                                ),
+                            },
+                            ["iluminacao"] = new JsonObject
+                            {
+                                ["fonte"] = "Projeto-Arquitetonico-P01.pdf, p. 1",
+                                ["ambientes"] = new JsonArray(),
+                                ["sem_calculo"] = new JsonObject { ["motivo"] = "Abertura útil de J1 sem medida.", ["evidencia"] = "Projeto-Arquitetonico-P01.pdf, p. 1" },
+                            },
+                            ["historico_reanalise"] = new JsonObject
+                            {
+                                ["arquivo"] = "Análise inicial",
+                                ["pendencias"] = new JsonArray(),
+                                ["sem_pendencias"] = "Sem despacho anterior na pasta.",
+                            },
+                            ["conclusao"] = "Processo 0123/2026 com índices em conformidade e pendências documentais e de esquadrias.",
+                            ["controles"] = new JsonArray(controles.Select(id => new JsonObject
+                                { ["id"] = id, ["estado"] = "ANALISADO", ["evidencia"] = $"Controle {id} verificado no processo 0123/2026." }).ToArray()),
+                        };
+                        return Task.FromResult(new DeepSeekChatDev.RespostaChat(modo, aud));
+                    }
+
+                    Assert.Equal(4, anexos.Length);
+                    Assert.StartsWith("Dossie-processo-lote-", anexos[0].Nome);
+                    var dossie = Encoding.UTF8.GetString(anexos[0].Bytes);
+                    Assert.Contains("0123/2026", dossie);
+                    Assert.Contains("Projeto-Arquitetonico-P01.pdf", dossie);
+                    Assert.Contains("01020030004001", dossie);
+                    Assert.True(anexos[2].Bytes.Length <= 65_536);
+
+                    var roteiro = Encoding.UTF8.GetString(anexos[1].Bytes);
+                    var secoes = Regex.Matches(roteiro, @"(?m)^SEÇÃO (\d+)")
+                        .Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).Order().ToArray();
+                    var itens = new JsonArray(secoes.Select(n => new JsonObject
+                    {
+                        ["secao"] = n,
+                        ["titulo"] = $"Verificação técnica da seção {n}",
+                        ["estado"] = "ANALISADO",
+                        ["situacao"] = n == 9 ? "ATENDE" : (n == 13 ? "NAO_ATENDE" : "NAO_COMPROVADO"),
+                        ["referencia"] = "Projeto-Arquitetonico-P01.pdf, p. 1",
+                        ["verificacao"] = $"Análise detalhada da seção {n} confrontada com o PDM e o Código de Obras para o processo 0123/2026.",
+                        ["providencia"] = n == 9 ? "Sem providência pendente." : "Apresentar comprovação complementar conforme norma.",
+                        ["base_legal"] = n == 9 ? "PDM Lei nº 1.382/2020, Anexo VI." : "Código de Obras LC nº 70/1990.",
+                    }).ToArray());
+                    return Task.FromResult(new DeepSeekChatDev.RespostaChat(modo, new JsonObject { ["secoes"] = itens }));
+                },
+            };
+
+            var entrada = new DeepSeekChatDev.EntradaProcessoReal(processo, [], "Conferir iluminação e afastamentos.", baseQgis);
+            var resultado = await agente.AnalisarProcessoAsync(pasta.Caminho, entrada);
+
+            // O .rpmvni final deve ser salvo diretamente dentro da pasta do processo real!
+            Assert.StartsWith(pastaProcesso, resultado.Arquivo, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(resultado.Arquivo));
+
+            var pacote = Pacote.Ler(resultado.Arquivo, completarMapa: false);
+            Assert.False(pacote.SomenteLeitura);
+            Assert.Equal(28, pacote.Conteudo.Projeto.Itens.Count);
+            Assert.Contains(pacote.Conteudo.Projeto.Itens, i => i.Situacao.Original?.ToString() == "ATENDE"
+                && (i.Campos["base_legal"].Original?.ToString() ?? "").Contains("1.382/2020"));
+            Assert.Contains(pacote.Conteudo.Projeto.Itens, i => i.Situacao.Original?.ToString() == "NAO_ATENDE");
+            var mapa = pacote.Conteudo.Projeto.Documento["localizacao"]!["imagem"]!.ToString();
+            Assert.Contains(mapa, pacote.Conteudo.Assets.Keys);
+        }
+        finally { TravaDeProgramas.Permitidos = anteriores; }
+    }
+
     [Theory]
     [InlineData("ausente")]
     [InlineData("duplicada")]

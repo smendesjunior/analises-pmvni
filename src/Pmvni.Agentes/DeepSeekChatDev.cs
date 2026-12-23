@@ -27,7 +27,7 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
     {
         Directory.CreateDirectory(pastaDestino);
         var assembly = typeof(DeepSeekChatDev).Assembly;
-        foreach (var nome in new[] { "prancha.mjs", "relatorio.mjs" })
+        foreach (var nome in new[] { "prancha.mjs", "relatorio.mjs", "relatorio-real.mjs" })
         {
             using var origem = assembly.GetManifestResourceStream($"Pmvni.Agentes.DeepSeekChat.{nome}")
                 ?? throw new InvalidDataException($"Recurso embutido do DeepSeek ausente: {nome}.");

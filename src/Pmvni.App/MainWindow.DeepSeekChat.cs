@@ -66,6 +66,21 @@ public sealed partial class MainWindow
     async Task MostrarDeepSeekAsync(bool analisar)
     {
         if (operacaoDeepSeek is not null || fechada) return;
+        DeepSeekChatDev.EntradaProcessoReal? entradaReal = null;
+        if (analisar)
+        {
+            NR.AvisoMensagem.IsOpen = false;
+            NR.AvisoResultado.IsOpen = false;
+            if (processoNR is null || !Directory.Exists(processoNR.Pasta))
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Selecione o processo", "Escolha o processo no campo acima e confira as peças antes de analisar com o DeepSeek.");
+                return;
+            }
+            await LerPecasAsync();
+            var anexos = anexosNR.Select(x => (x.Origem, x.Destino)).ToList();
+            var pastaQgis = await ajustes.ResolverPastaQgisAsync();
+            entradaReal = new DeepSeekChatDev.EntradaProcessoReal(processoNR, anexos, PedidoTexto, pastaQgis);
+        }
         using var cancelar = new CancellationTokenSource();
         var ct = cancelar.Token;
         operacaoDeepSeek = cancelar;
@@ -137,12 +152,17 @@ public sealed partial class MainWindow
                     if (await chat.EstadoAsync(ct) is { } atual)
                     {
                         if (atual.Campo && !string.IsNullOrEmpty(atual.Modo) && !atual.Verificacao) break;
-                        if (atual.Verificacao) estado.Text = "Conclua a verificação solicitada pelo DeepSeek.";
+                        if (atual.Verificacao)
+                        {
+                            estado.Text = "Conclua a verificação solicitada pelo DeepSeek.";
+                            if (analisar) NR.SituacaoDeepSeekChat.Text = estado.Text;
+                        }
                         else if (atual.Login)
                         {
                             estado.Text = "Entre no DeepSeek Chat para continuar.";
                             if (await chat.TentarLoginAsync(ct))
                                 estado.Text = "Aguardando o login automático…";
+                            if (analisar) NR.SituacaoDeepSeekChat.Text = estado.Text;
                         }
                     }
                     await Task.Delay(600, ct);
@@ -158,7 +178,7 @@ public sealed partial class MainWindow
                     SolicitarNoWebView = (etapa, pedido, anexos, token) => SolicitarNaTelaAsync(chat, etapa, pedido, anexos, token),
                 };
                 var progresso = new Progress<string>(mensagem => { if (!ct.IsCancellationRequested) estado.Text = NR.SituacaoDeepSeekChat.Text = mensagem; });
-                resultado = await Task.Run(() => agente.AnalisarFicticioAsync(RaizDeepSeek, progresso, ct), ct);
+                resultado = await Task.Run(() => agente.AnalisarProcessoAsync(RaizDeepSeek, entradaReal!, progresso, ct), ct);
                 NR.SituacaoDeepSeekChat.Text = $"Relatório editável gerado · {resultado.Modo}.";
                 dialogo.Hide();
             }

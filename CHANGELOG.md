@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.5.1
+
+- **DeepSeek Chat em processos reais.** O botão **Analisar com DeepSeek** em **Novo relatório** agora analisa o processo e as peças reais selecionadas (PDFs, memoriais e despachos anteriores em `.docx`), consulta a base QGIS municipal real para identificar a zona e as incidências, aplica o recorte normativo real do PDM (incluindo leis de alteração como a Lei 1.743/2025), Código de Obras, NBRs e NTs em *Pensamento Profundo* sem limite artificial de 230 caracteres, gera o relatório editável com vereditos reais (`ATENDE`, `NAO_ATENDE`, `NAO_COMPROVADO`, `DIVERGENCIA_INTERNA`, `DECISAO_DO_ANALISTA`), citações legais, providências, quadro de índices e mapa QGIS nativo, e salva o `.rpmvni` diretamente na pasta do processo — mantendo intactos os plugins ChatGPT, Claude e Antigravity.
+
 ## 8.5.0
 
 - **DeepSeek Chat integrado (isolado).** Nova opção **DeepSeek Chat** em **Ajustes › Inteligência artificial** (com WebView2 integrado, perfil persistente e login automático protegido por DPAPI) e em **Novo relatório**, usando Pensamento Profundo obrigatório, pacote JSON compacto com recorte normativo local (PDM por zona do QGIS + leis de alteração + Código de Obras/NBRs/NTs) e validação/retentativa na auditoria — sem alterar os plugins ChatGPT, Claude ou Antigravity.

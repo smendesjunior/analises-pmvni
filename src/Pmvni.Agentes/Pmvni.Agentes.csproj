@@ -22,7 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\tests\Pmvni.Imoveis.Testes\BaseFicticia.cs" Link="DeepSeekChat\BaseFicticia.cs" />
-    <EmbeddedResource Include="DeepSeekChat\prancha.mjs;DeepSeekChat\relatorio.mjs"
+    <EmbeddedResource Include="DeepSeekChat\prancha.mjs;DeepSeekChat\relatorio.mjs;DeepSeekChat\relatorio-real.mjs"
                       LogicalName="Pmvni.Agentes.DeepSeekChat.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
