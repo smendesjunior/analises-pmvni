@@ -674,11 +674,16 @@
             <local:PainelCartoesAjustes>
               <local:CartaoAgente x:Name="CartaoChatGpt" x:FieldModifier="internal"/>
               <local:CartaoAgente x:Name="CartaoClaude" x:FieldModifier="internal"/>
-              <Border x:Name="CartaoDeepSeekChat" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniAjusteGrupo}">
+              <Border x:Name="CartaoDeepSeekChat" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniAjusteGrupo}" Padding="16,14,16,6">
                 <StackPanel Spacing="8">
-                  <TextBlock Text="DeepSeek Chat" Style="{StaticResource PmvniAjusteTitulo}"/>
-                  <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre com sua conta do DeepSeek Chat no perfil de desenvolvimento." TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
-                  <Button x:Name="LoginDeepSeekChat" x:FieldModifier="internal" Content="Entrar no DeepSeek Chat"/>
+                  <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="12">
+                    <Image Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
+                        Source="ms-appx:///Recursos/Provedores/deepseek-color.svg"/>
+                    <TextBlock TextAlignment="Left" Grid.Column="1" Text="DeepSeek Chat" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <HyperlinkButton x:Name="LoginDeepSeekChat" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0"
+                        VerticalAlignment="Center" Content="Entrar" AutomationProperties.Name="Entrar no DeepSeek Chat"/>
+                  </Grid>
+                  <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre com sua conta do DeepSeek Chat no perfil de desenvolvimento." TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource PmvniAjusteAjuda}"/>
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>

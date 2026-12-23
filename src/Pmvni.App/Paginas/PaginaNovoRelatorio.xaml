@@ -246,11 +246,26 @@
                   </StackPanel>
                 </Border>
                 <Border x:Name="CartaoDeepSeekChat" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
-                  <StackPanel Spacing="8">
-                    <TextBlock Text="DeepSeek Chat" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <TextBlock Text="Desenvolvimento · usa um processo de teste." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                  <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
+                    <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
+                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
+                            Source="ms-appx:///Recursos/Provedores/deepseek-color.svg"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="DeepSeek Chat" Style="{StaticResource PmvniAjusteTitulo}"/>
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Desenvolvimento · usa um processo de teste." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                      </StackPanel>
+                    </Grid>
                     <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre em Ajustes › Inteligência artificial." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-                    <Button x:Name="BotaoDeepSeekChat" x:FieldModifier="internal" Content="Analisar com DeepSeek" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBotaoPrimarioStyle}"/>
+                    <Button x:Name="BotaoDeepSeekChat" x:FieldModifier="internal" AutomationProperties.Name="Analisar com DeepSeek"
+                        local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4" Style="{StaticResource PmvniBotaoPrimarioStyle}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Text="Analisar com DeepSeek"/>
+                      </StackPanel>
+                    </Button>
                     <Button x:Name="CancelarDeepSeekChat" x:FieldModifier="internal" Content="Cancelar análise DeepSeek" Visibility="Collapsed"/>
                   </StackPanel>
                 </Border>
