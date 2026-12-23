@@ -1,6 +1,7 @@
 #if PMVNI_DEEPSEEK_DEV
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Text;
 using Pmvni.Agentes;
 using Pmvni.Revisao;
 using Xunit;
@@ -15,8 +16,23 @@ public sealed class DeepSeekChatDevTestes
     [Fact]
     public void Aceita_as_28_secoes_com_recalculo_e_auditoria_completos()
     {
-        var verificacoes = DeepSeekChatDev.Validar(Resposta(), Plano);
-        Assert.Equal(Enumerable.Range(1, 28), verificacoes.Select(v => v.Secao));
+        var resposta = Resposta();
+        resposta["lotes"]![2]!["secoes"]![0]!["evidencia"] = "P01 p. 1: sala 18 m², J1 1,50x1,20 m, B1 4 m². Abertura útil ausente.";
+        var validada = DeepSeekChatDev.Validar(resposta, Plano);
+        Assert.Equal(Enumerable.Range(1, 28), validada.Verificacoes.Select(v => v.Secao));
+        Assert.Equal("cotas", validada.Controles[0].Id);
+        Assert.Equal("conclusoes_pendencias", validada.Controles[^1].Id);
+    }
+
+    [Fact]
+    public void Aceita_indices_da_auditoria_em_razao_decimal()
+    {
+        var resposta = Resposta();
+        resposta["auditoria"]!["ocupacao"] = 0.25m;
+        resposta["auditoria"]!["permeabilidade"] = 0.2m;
+        var validada = DeepSeekChatDev.Validar(resposta, Plano);
+        Assert.Equal(28, validada.Verificacoes.Length);
+        Assert.Equal(8, validada.Controles.Length);
     }
 
     [Fact]
@@ -38,19 +54,78 @@ public sealed class DeepSeekChatDevTestes
         using var pasta = Ambiente.PastaDeTeste(nameof(Percorre_15_grupos_com_transporte_simulado_qgis_real_e_entrega_editavel));
         var ferramentas = Path.GetFullPath(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.Agentes", "DeepSeekChat"));
         var node = Environment.GetEnvironmentVariable("PMVNI_DEEPSEEK_NODE") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
+        int[] secoesAceitas = [];
+        int tentativasPrimeiroLote = 0;
+        int tentativasTerceiroLote = 0;
+        int tentativasAuditoria = 0;
         var agente = new DeepSeekChatDev(node, ferramentas, Path.Combine(pasta.Caminho, "perfil"), Ambiente.RaizKit)
         {
-            TransporteDeTeste = async (execucao, ct) =>
+            SolicitarNoWebView = (etapa, _, anexos, ct) =>
             {
-                var plano = new int[5][];
-                for (int i = 0; i < plano.Length; i++)
+                ct.ThrowIfCancellationRequested();
+                Assert.Equal("Prancha-ficticia-P01.pdf", anexos[0].Nome);
+                Assert.Equal("application/pdf", anexos[0].Tipo);
+                Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(anexos[0].Bytes));
+                Assert.StartsWith("Matriz-evidencias-", anexos[^1].Nome);
+                var matriz = JsonNode.Parse(anexos[^1].Bytes)!["registros"]!.AsArray();
+                Assert.Equal(secoesAceitas, matriz.Select(s => s!["secao"]!.GetValue<int>()));
+                const string modo = "Pensamento Profundo";
+                if (etapa.StartsWith("Auditoria", StringComparison.Ordinal))
                 {
-                    var roteiro = await File.ReadAllTextAsync(Path.Combine(execucao, $"Roteiro-lote-{i + 1}.txt"), ct);
-                    plano[i] = Regex.Matches(roteiro, @"(?m)^SEÇÃO (\d+)")
-                        .Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    Assert.Equal(3, anexos.Length);
+                    Assert.Equal("Base-json-auditoria.json", anexos[1].Nome);
+                    Assert.Equal("application/json", anexos[1].Tipo);
+                    var baseAud = JsonNode.Parse(anexos[1].Bytes)!;
+                    Assert.NotEmpty(baseAud["indice"]!["catalogoResumo"]!.AsArray());
+                    Assert.Equal(8, baseAud["escopo"]!["controlesAuditoria"]!.AsArray().Count);
+                    Assert.Equal(28, matriz.Count);
+                    var aud = Resposta()["auditoria"]!.AsObject();
+                    if (++tentativasAuditoria == 1)
+                    {
+                        aud["ocupacao"] = 26;
+                        return Task.FromResult(new DeepSeekChatDev.RespostaChat(modo, aud));
+                    }
+                    Assert.Contains("correção", etapa);
+                    aud["ocupacao"] = 0.25m;
+                    aud["permeabilidade"] = 0.2m;
+                    return Task.FromResult(new DeepSeekChatDev.RespostaChat(modo, aud));
                 }
-                var feedback = Resposta(plano);
-                await File.WriteAllTextAsync(Path.Combine(execucao, "resposta.json"), feedback.ToJsonString(), ct);
+                Assert.Equal(4, anexos.Length);
+                Assert.StartsWith("Base-json-lote-", anexos[2].Nome);
+                Assert.Equal("application/json", anexos[2].Tipo);
+                Assert.True(anexos[2].Bytes.Length <= 65_536, $"Base-json do lote excedeu 64 KB: {anexos[2].Bytes.Length} bytes.");
+                var baseJson = JsonNode.Parse(anexos[2].Bytes)!;
+                Assert.NotEmpty(baseJson["leis"]!.AsArray());
+                Assert.NotEmpty(baseJson["indice"]!["catalogoDoLote"]!.AsArray());
+                Assert.Equal(1200, baseJson["parametros"]!["declarados"]!["terreno"]!.GetValue<int>());
+                var roteiro = Encoding.UTF8.GetString(anexos[1].Bytes);
+                var secoes = Regex.Matches(roteiro, @"(?m)^SEÇÃO (\d+)")
+                    .Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).Order().ToArray();
+                var contexto = JsonNode.Parse(roteiro.Split("\nCONTEXTO DO LOTE\n", 2)[1])!;
+                Assert.Equal(3, contexto["grupos"]!.AsArray().Count);
+                Assert.NotEmpty(contexto["catalogo"]!.AsArray());
+                Assert.Equal(1200, contexto["parametros"]!["declarados"]!["terreno"]!.GetValue<int>());
+                Assert.Contains("01020030004001", contexto["qgis"]!.ToString());
+                var feedback = Resposta([secoes])["lotes"]![0]!.AsObject();
+                if (etapa.StartsWith("Lote 1/5", StringComparison.Ordinal))
+                {
+                    Assert.Contains(contexto["ocorrencias"]!.AsArray(), o => o?["id"]?.ToString() == "OF-ART");
+                    Assert.DoesNotContain("redacao_exigencia", roteiro, StringComparison.OrdinalIgnoreCase);
+                    if (++tentativasPrimeiroLote == 1)
+                    {
+                        feedback["secoes"]![0]!["referencia"] = "Ausência de peça";
+                        return Task.FromResult(new DeepSeekChatDev.RespostaChat(modo, feedback));
+                    }
+                    Assert.Contains("correção", etapa);
+                }
+                if (etapa.StartsWith("Lote 3/5", StringComparison.Ordinal))
+                {
+                    if (++tentativasTerceiroLote == 1)
+                        throw new DeepSeekChatDev.FormatoRespostaChatException("Resposta de teste sem objeto JSON completo.");
+                    Assert.Contains("correção", etapa);
+                }
+                secoesAceitas = [.. secoesAceitas, .. secoes];
+                return Task.FromResult(new DeepSeekChatDev.RespostaChat(modo, feedback));
             },
         };
         var progs = Path.GetDirectoryName(node);
@@ -68,6 +143,17 @@ public sealed class DeepSeekChatDevTestes
         var local = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(resultado.Registro, "qgis-local.json")))!;
         Assert.Equal("CONSULTADA", local["situacao"]!.ToString());
         Assert.Equal("01020030004001", local["candidatos"]![0]!["inscricao"]!.ToString());
+        var conferencia = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(resultado.Registro, "conferencia.json")))!;
+        Assert.Equal(15, conferencia["grupos"]!.AsArray().Count);
+        Assert.StartsWith("cotas · ", conferencia["consolidacao"]![0]!["evidencia"]!.ToString());
+        Assert.StartsWith("conclusoes_pendencias · ", conferencia["consolidacao"]![7]!["evidencia"]!.ToString());
+        const string conclusaoRevisada = "Conclusão revista no ensaio do Editor.";
+        pacote.Conteudo.Projeto.Documento["conclusao"] = conclusaoRevisada;
+        var copiaEditada = Path.Combine(Path.GetDirectoryName(resultado.Arquivo)!, "Ensaio editado.rpmvni");
+        Pacote.Gravar(copiaEditada, pacote.Conteudo, esperado: null);
+        var reaberto = Pacote.Ler(copiaEditada, completarMapa: false);
+        Assert.Equal(conclusaoRevisada, reaberto.Conteudo.Projeto.Documento["conclusao"]!.ToString());
+        Assert.Contains(mapa, reaberto.Conteudo.Assets.Keys);
     }
 
     [Theory]
@@ -76,8 +162,12 @@ public sealed class DeepSeekChatDevTestes
     [InlineData("outro-lote")]
     [InlineData("sem-fonte")]
     [InlineData("indice-incorreto")]
+    [InlineData("indice-decimal-incorreto")]
     [InlineData("controle-ausente")]
     [InlineData("sem-pensamento-profundo")]
+    [InlineData("secao-textual")]
+    [InlineData("minimo-sem-fonte")]
+    [InlineData("dimensao-de-vaga-sem-fonte")]
     public void Recusa_respostas_incompletas_ou_incoerentes(string erro)
     {
         var resposta = Resposta();
@@ -89,8 +179,12 @@ public sealed class DeepSeekChatDevTestes
             case "outro-lote": lote[0]!["secao"] = 7; resposta["lotes"]![1]!["secoes"]![0]!["secao"] = 1; break;
             case "sem-fonte": lote[0]!["referencia"] = "Ausência de peça"; break;
             case "indice-incorreto": resposta["auditoria"]!["ocupacao"] = 26; break;
+            case "indice-decimal-incorreto": resposta["auditoria"]!["ocupacao"] = 0.26m; break;
             case "controle-ausente": resposta["auditoria"]!["controles"]!.AsArray().RemoveAt(0); break;
             case "sem-pensamento-profundo": resposta["modo"] = "Normal"; break;
+            case "secao-textual": lote[0]!["secao"] = "1"; break;
+            case "minimo-sem-fonte": resposta["lotes"]![2]!["secoes"]![0]!["evidencia"] = "J1 1,50 × 1,20 m. Mínimo de 3,60 m²."; break;
+            case "dimensao-de-vaga-sem-fonte": resposta["lotes"]![2]!["secoes"]![5]!["evidencia"] = "Vaga sem comprovar 2,40 × 4,50 m."; break;
         }
         Assert.Throws<InvalidDataException>(() => DeepSeekChatDev.Validar(resposta, Plano));
     }
@@ -103,7 +197,7 @@ public sealed class DeepSeekChatDevTestes
         return new() { ["modo"] = "Pensamento Profundo", ["lotes"] = new JsonArray(lotes), ["auditoria"] = new JsonObject
         {
             ["ocupacao"] = 25, ["aproveitamento"] = 0.375m, ["permeabilidade"] = 20,
-            ["controles"] = new JsonArray(controles.Select(id => new JsonObject
+            ["controles"] = new JsonArray(controles.Reverse().Select(id => new JsonObject
                 { ["id"] = id, ["estado"] = "ANALISADO", ["evidencia"] = "Controle fictício." }).ToArray()),
         } };
     }

@@ -681,9 +681,13 @@
                         Source="ms-appx:///Recursos/Provedores/deepseek-color.svg"/>
                     <TextBlock TextAlignment="Left" Grid.Column="1" Text="DeepSeek Chat" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
                     <HyperlinkButton x:Name="LoginDeepSeekChat" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0"
-                        VerticalAlignment="Center" Content="Entrar" AutomationProperties.Name="Entrar no DeepSeek Chat"/>
+                        VerticalAlignment="Center" Content="Abrir chat" AutomationProperties.Name="Abrir o DeepSeek Chat no Editor"/>
                   </Grid>
-                  <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" Text="Entre com sua conta do DeepSeek Chat no perfil de desenvolvimento." TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource PmvniAjusteAjuda}"/>
+                  <CheckBox x:Name="LoginAutomaticoDeepSeek" x:FieldModifier="internal" Content="Entrar automaticamente"/>
+                  <TextBox x:Name="EmailDeepSeek" x:FieldModifier="internal" Header="E-mail" InputScope="EmailSmtpAddress"/>
+                  <PasswordBox x:Name="SenhaDeepSeek" x:FieldModifier="internal" Header="Senha"/>
+                  <Button x:Name="SalvarLoginDeepSeek" x:FieldModifier="internal" Content="Salvar login"/>
+                  <TextBlock x:Name="SituacaoDeepSeekChat" x:FieldModifier="internal" TextWrapping="Wrap" Margin="0,0,0,10" Style="{StaticResource PmvniAjusteAjuda}"/>
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>

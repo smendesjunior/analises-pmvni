@@ -4,8 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const [pasta, kit, arquivo] = process.argv.slice(2);
 const ler = async nome => JSON.parse(await readFile(join(pasta, nome), 'utf8'));
-const { verificacoes, grupos, qgis } = await ler('verificado.json');
-const { auditoria, modo } = await ler('resposta.json');
+const { verificacoes, grupos, qgis, controles, modo } = await ler('verificado.json');
 const fonte = 'Prancha-ficticia-P01.pdf, página 1';
 const data = new Intl.DateTimeFormat('pt-BR').format();
 const grupoDe = n => grupos.find(g => g.secoes.includes(n));
@@ -63,7 +62,7 @@ const conferencias = {
   consulta_qgis: { situacao: 'CONSULTADA', resultado: 'CONFIRMADO', fonte: 'Base sintética do Editor', feicao: qgis.feicao, inscricao: qgis.inscricao, buscas: {
     nome_e_identificadores: 'Busca anterior dispensada na amostra.', bci: 'Ausente na prancha.', endereco: 'Endereço indicado na P01.', inscricao: qgis.inscricao, geometria: 'Feição encontrada na camada Lotes.',
   } },
-  consolidacao: auditoria.controles.map((c, i) => ({ numero: i + 1, evidencia: `${c.id} · ${c.estado} · ${c.evidencia}` })),
+  consolidacao: controles.map((c, i) => ({ numero: i + 1, evidencia: `${c.id} · ${c.estado} · ${c.evidencia}` })),
   itens: verificacoes.map(v => ({ id: `DS-${v.secao}`, evidencia: v.evidencia, auditado: false, grupo: grupoDe(v.secao).id, secao: v.secao })),
 };
 const pacote = await montarRelatorio(Buffer.from(JSON.stringify(dados)), conferencias,
