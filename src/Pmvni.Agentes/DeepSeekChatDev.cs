@@ -83,6 +83,7 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         await GravarJsonAsync(Arq("pedidos.json"), new
         {
             lotes,
+            secoesPorLote = plano.Select(lote => lote.SelectMany(g => g.Secoes).ToArray()).ToArray(),
             auditoria = "Audite de forma independente só os controles listados abaixo, contra a prancha P01 anexada e este retorno local: " + contextoQgis +
                 " Recalcule a taxa de ocupação, o aproveitamento e a permeabilidade. Não presuma acesso a outras peças. " +
                 "Entregue {\"ocupacao\":0,\"aproveitamento\":0,\"permeabilidade\":0,\"controles\":[{\"id\":\"cotas\",\"estado\":\"NÃO VERIFICÁVEL\",\"evidencia\":\"lacuna ou conferência concreta\"}]}. " +
@@ -94,7 +95,7 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
         try
         {
             if (TransporteDeTeste is { } teste) await teste(diretorio, ct).ConfigureAwait(false);
-            else await RodarAsync("chat.mjs", ["analisar", perfil, diretorio], progresso, ct).ConfigureAwait(false);
+            else await RodarAsync("chat.mjs", ["analisar", perfil, diretorio, Path.Combine(raiz, "lotes-pendentes-deepseek.json")], progresso, ct).ConfigureAwait(false);
         }
         catch (InvalidDataException erro)
         {
@@ -125,7 +126,9 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
 
     internal static Verificacao[] Validar(JsonObject resposta, IReadOnlyList<int[]> plano)
     {
-        _ = Texto(resposta, "modo", 100);
+        var modo = Texto(resposta, "modo", 100);
+        if (!PensamentoProfundo().IsMatch(modo))
+            throw new InvalidDataException("A resposta não confirma o uso de Pensamento Profundo.");
         if (resposta["lotes"] is not JsonArray { Count: 5 } lotes || resposta["auditoria"] is not JsonObject auditoria)
             throw new InvalidDataException("Cobertura ou auditoria do DeepSeek incompleta.");
         if (plano.Count != lotes.Count) throw new InvalidDataException("Plano dos lotes incompatível com a resposta.");
@@ -186,5 +189,8 @@ public sealed partial class DeepSeekChatDev(string node, string ferramentas, str
 
     [GeneratedRegex(@"(?m)^## (\d+)\. ")]
     private static partial Regex Cabecalho();
+
+    [GeneratedRegex(@"\A(?:Pensamento Profundo|DeepThink(?: \(R1\))?)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PensamentoProfundo();
 }
 #endif

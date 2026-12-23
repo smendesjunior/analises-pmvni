@@ -64,6 +64,7 @@ public sealed class DeepSeekChatDevTestes
     [InlineData("sem-fonte")]
     [InlineData("indice-incorreto")]
     [InlineData("controle-ausente")]
+    [InlineData("sem-pensamento-profundo")]
     public void Recusa_respostas_incompletas_ou_incoerentes(string erro)
     {
         var resposta = Resposta();
@@ -76,6 +77,7 @@ public sealed class DeepSeekChatDevTestes
             case "sem-fonte": lote[0]!["referencia"] = "Ausência de peça"; break;
             case "indice-incorreto": resposta["auditoria"]!["ocupacao"] = 26; break;
             case "controle-ausente": resposta["auditoria"]!["controles"]!.AsArray().RemoveAt(0); break;
+            case "sem-pensamento-profundo": resposta["modo"] = "Normal"; break;
         }
         Assert.Throws<InvalidDataException>(() => DeepSeekChatDev.Validar(resposta, Plano));
     }

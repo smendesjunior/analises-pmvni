@@ -45,11 +45,11 @@ public sealed partial class MainWindow
         try
         {
             var agente = CriarDeepSeek();
-            texto.Text = login ? "Conclua o login na janela do Edge." : "Preparando o processo fictício e a consulta ao QGIS…";
+            texto.Text = login ? "Conclua o login e feche a janela do Edge." : "Preparando o processo fictício e a consulta ao QGIS…";
             if (login)
             {
                 await agente.EntrarAsync(progresso, cancelar.Token);
-                if (!fechada) texto.Text = "Sessão do DeepSeek confirmada.";
+                if (!fechada) texto.Text = "Janela do DeepSeek fechada. Volte a Novo relatório para testar a sessão.";
                 return;
             }
             var resultado = await Task.Run(() => agente.AnalisarFicticioAsync(RaizDeepSeek, progresso, cancelar.Token), cancelar.Token);
