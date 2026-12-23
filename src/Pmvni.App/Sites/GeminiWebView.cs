@@ -116,7 +116,14 @@ internal sealed class GeminiWebView
                 texto: texto(b).slice(0, 80),
               })),
               inputsArquivo: consultarTodos('input[type=file]').map(i => ({
-                accept: i.accept, multiple: i.multiple, id: i.id, name: i.name,
+                accept: i.accept,
+                multiple: i.multiple,
+                disabled: i.disabled,
+                id: i.id,
+                name: i.name,
+                conectado: i.isConnected,
+                paiTag: i.parentElement?.tagName ?? null,
+                paiClasse: String(i.parentElement?.className ?? '').slice(0, 80),
               })),
             };
           }
@@ -212,9 +219,10 @@ internal sealed class GeminiWebView
             return false;
           }
 
-          // ---------- 5. Envio de anexos em blocos (DataTransfer sem abrir janela nativa) ----------
+          // ---------- 5. Envio de anexos em blocos (Uint8Array por fatia + DataTransfer + fallback drop) ----------
           if (acao === 'anexos_limpar') {
             window.__pmvniArquivos = [];
+            window.__pmvniFileInput = null;
             return true;
           }
           if (acao === 'anexos_iniciar_arquivo') {
@@ -226,14 +234,19 @@ internal sealed class GeminiWebView
             const lista = window.__pmvniArquivos || [];
             const alvo = lista[args.indice];
             if (!alvo) return false;
-            alvo.partes.push(args.dados);
+            const bin = atob(args.dados);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            alvo.partes.push(bytes);
             return true;
           }
           if (acao === 'anexos_preparar_input' && noGemini) {
-            if (window.__pmvniFileInput && !window.__pmvniFileInput.disabled) return 'pronto';
-            const inputs = consultarTodos('input[type=file]').filter(i => !i.disabled);
-            const existente = inputs.find(i => i.multiple && !i.accept) ?? inputs.find(i => i.multiple) ?? inputs.find(i => !i.accept) ?? inputs[0];
-            if (existente) { window.__pmvniFileInput = existente; return 'pronto'; }
+            if (!args?.forcarMenu) {
+              if (window.__pmvniFileInput && !window.__pmvniFileInput.disabled && window.__pmvniFileInput.isConnected) return 'pronto';
+              const inputs = consultarTodos('input[type=file]').filter(i => !i.disabled && i.isConnected);
+              const existente = inputs.find(i => i.multiple && !i.accept) ?? inputs.find(i => i.multiple) ?? inputs.find(i => !i.accept) ?? inputs[0];
+              if (existente) { window.__pmvniFileInput = existente; return 'pronto'; }
+            }
             if (!window.__pmvniClickOrig) {
               window.__pmvniClickOrig = HTMLInputElement.prototype.click;
               HTMLInputElement.prototype.click = function() {
@@ -241,11 +254,9 @@ internal sealed class GeminiWebView
                 return window.__pmvniClickOrig.apply(this, arguments);
               };
             }
-            // Se já houver item de menu "Enviar arquivos" / "Upload files", clica nele.
             const itemUpload = consultarTodos('[role=menuitem],button,[role=button]').filter(visivel).find(b =>
               /(enviar arquivos?|fazer upload|carregar arquivos?|upload files?|do computador|from computer)/i.test(rotulo(b)));
             if (itemUpload) { itemUpload.click(); return window.__pmvniFileInput ? 'pronto' : 'menu_upload'; }
-            // Senão clica no botão '+' / Abrir o menu de entrada do compositor.
             const botaoMais = botoes.find(b =>
               /(abrir o menu de entrada|adicionar arquivos?|upload|anexar|add files?|open upload)/i.test(rotulo(b)) ||
               texto(b) === 'plus' ||
@@ -254,33 +265,43 @@ internal sealed class GeminiWebView
             return false;
           }
           if (acao === 'anexos_aplicar' && noGemini) {
-            if (window.__pmvniClickOrig) {
-              HTMLInputElement.prototype.click = window.__pmvniClickOrig;
-              window.__pmvniClickOrig = null;
+            try {
+              if (window.__pmvniClickOrig) {
+                HTMLInputElement.prototype.click = window.__pmvniClickOrig;
+                window.__pmvniClickOrig = null;
+              }
+              const lista = window.__pmvniArquivos || [];
+              if (lista.length === 0) return { ok: false, total: 0, erro: 'lista de arquivos vazia na memória' };
+              const dt = new DataTransfer();
+              for (const item of lista) {
+                dt.items.add(new File(item.partes, item.nome, { type: item.tipo }));
+              }
+              if (args?.viaDrop) {
+                const alvo = editor?.closest('input-container,.input-area-container,.text-input-field,form') ?? editor ?? document.body;
+                alvo.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                alvo.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                alvo.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                return { ok: true, total: dt.files.length, metodo: 'drop', erro: null };
+              }
+              const inputs = consultarTodos('input[type=file]').filter(i => !i.disabled && i.isConnected);
+              const seletor = window.__pmvniFileInput ?? inputs.find(i => i.multiple && !i.accept) ?? inputs.find(i => i.multiple) ?? inputs[0];
+              if (!seletor) return { ok: false, total: 0, erro: 'nenhum input[type=file] conectado encontrado' };
+              seletor.files = dt.files;
+              seletor.dispatchEvent(new Event('input', { bubbles: true }));
+              seletor.dispatchEvent(new Event('change', { bubbles: true }));
+              return { ok: true, total: dt.files.length, metodo: 'input', erro: null };
+            } catch (err) {
+              return { ok: false, total: 0, metodo: args?.viaDrop ? 'drop' : 'input', erro: String(err?.message || err) };
             }
-            const seletor = window.__pmvniFileInput ?? consultarTodos('input[type=file]').find(i => !i.disabled);
-            if (!seletor) return false;
-            const lista = window.__pmvniArquivos || [];
-            if (lista.length === 0) return false;
-            const dt = new DataTransfer();
-            for (const item of lista) {
-              const b64 = item.partes.join('');
-              const bin = atob(b64);
-              const bytes = new Uint8Array(bin.length);
-              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-              dt.items.add(new File([bytes], item.nome, { type: item.tipo }));
-            }
-            seletor.files = dt.files;
-            seletor.dispatchEvent(new Event('input', { bubbles: true }));
-            seletor.dispatchEvent(new Event('change', { bubbles: true }));
-            window.__pmvniArquivos = [];
-            window.__pmvniFileInput = null;
-            return dt.files.length;
           }
           if (acao === 'anexos_restaurar_hook') {
             if (window.__pmvniClickOrig) {
               HTMLInputElement.prototype.click = window.__pmvniClickOrig;
               window.__pmvniClickOrig = null;
+            }
+            if (args?.limpar) {
+              window.__pmvniArquivos = [];
+              window.__pmvniFileInput = null;
             }
             return true;
           }
@@ -623,12 +644,14 @@ internal sealed class GeminiWebView
         return await AguardarAsync(s => Atende(s), etapa, TimeSpan.FromMinutes(3), null, progresso, ct);
     }
 
+    sealed record ResultadoAplicacaoAnexo(bool Ok, int Total, string? Metodo, string? Erro);
+
     async Task EnviarAnexosAsync(string etapa, GeminiWebAnalise.AnexoGemini[] anexos, CancellationToken ct)
     {
         await ExecutarAsync<bool?>("anexos_limpar", null, ct);
         try
         {
-            // Envia cada arquivo em fatias de 256 KB em base64 para não estourar limite de script no WebView2.
+            // Decodifica cada fatia de 192 KB em Uint8Array diretamente no browser (sem concatenar strings gigantes).
             const int fatiaBytes = 192 * 1024;
             for (int i = 0; i < anexos.Length; i++)
             {
@@ -643,25 +666,55 @@ internal sealed class GeminiWebView
                 }
             }
 
-            // Localiza ou dispara o input[type=file] do Gemini sem abrir a janela nativa do Windows.
-            bool pronto = false;
-            for (int tentativa = 0; tentativa < 6 && !pronto; tentativa++)
+            // Tentativa 1: input[type=file][multiple] conectado na página.
+            await ExecutarAsync<string?>("anexos_preparar_input", new { forcarMenu = false }, ct);
+            var aplicado = await ExecutarAsync<ResultadoAplicacaoAnexo>("anexos_aplicar", new { viaDrop = false }, ct);
+            if (aplicado is { Ok: true, Total: > 0 })
             {
-                var res = await ExecutarAsync<string?>("anexos_preparar_input", null, ct);
-                if (res == "pronto") { pronto = true; break; }
-                await Task.Delay(500, ct);
+                // Confirma rapidamente se o Gemini reagiu (preview apareceu ou houve recusa); se não reagiu em 2,5 s, tenta menu '+' e drop!
+                var nomes = anexos.Select(a => a.Nome).ToArray();
+                for (int w = 0; w < 5; w++)
+                {
+                    await Task.Delay(500, ct);
+                    if (await ExecutarAsync<bool?>("anexados", nomes, ct) == true) return;
+                    if (await ExecutarAsync<string?>("anexo_rejeitado", null, ct) is { Length: > 0 }) return;
+                    if ((await EstadoAsync(ct))?.QuantidadeAnexos > 0) return;
+                }
             }
 
-            var totalAplicado = await ExecutarAsync<int?>("anexos_aplicar", null, ct);
-            if (totalAplicado is null or <= 0)
+            // Tentativa 2: abre menu '+' -> Enviar arquivos capturando o input real criado pelo Angular (sem diálogo nativo).
+            await ExecutarAsync<bool?>("anexos_restaurar_hook", new { limpar = false }, ct);
+            for (int tentativa = 0; tentativa < 5; tentativa++)
             {
-                await SalvarDiagnosticoAsync($"{etapa}: input[type=file] não encontrado", ct);
-                throw new InvalidDataException($"{etapa}: o Gemini Web não exibiu o seletor de envio de arquivos.");
+                var res = await ExecutarAsync<string?>("anexos_preparar_input", new { forcarMenu = true }, ct);
+                if (res == "pronto") break;
+                await Task.Delay(500, ct);
+            }
+            var aplicadoMenu = await ExecutarAsync<ResultadoAplicacaoAnexo>("anexos_aplicar", new { viaDrop = false }, ct);
+            if (aplicadoMenu is { Ok: true, Total: > 0 })
+            {
+                var nomes = anexos.Select(a => a.Nome).ToArray();
+                for (int w = 0; w < 4; w++)
+                {
+                    await Task.Delay(500, ct);
+                    if (await ExecutarAsync<bool?>("anexados", nomes, ct) == true) return;
+                    if (await ExecutarAsync<string?>("anexo_rejeitado", null, ct) is { Length: > 0 }) return;
+                    if ((await EstadoAsync(ct))?.QuantidadeAnexos > 0) return;
+                }
+            }
+
+            // Tentativa 3: DragEvent('drop') direto no compositor do Gemini.
+            var aplicadoDrop = await ExecutarAsync<ResultadoAplicacaoAnexo>("anexos_aplicar", new { viaDrop = true }, ct);
+            if (aplicadoDrop is not { Ok: true, Total: > 0 } && aplicadoMenu is not { Ok: true, Total: > 0 } && aplicado is not { Ok: true, Total: > 0 })
+            {
+                var detalhe = aplicadoDrop?.Erro ?? aplicadoMenu?.Erro ?? aplicado?.Erro ?? "sem resposta do seletor";
+                await SalvarDiagnosticoAsync($"{etapa}: falha ao aplicar anexos ({detalhe})", ct);
+                throw new InvalidDataException($"{etapa}: o Gemini Web não aceitou o envio dos arquivos ({detalhe}).");
             }
         }
         finally
         {
-            await ExecutarAsync<bool?>("anexos_restaurar_hook", null, CancellationToken.None);
+            await ExecutarAsync<bool?>("anexos_restaurar_hook", new { limpar = true }, CancellationToken.None);
         }
     }
 

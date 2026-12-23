@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.6.2
+
+- **Correção do upload de arquivos grandes (`.zip` / PDFs) no Gemini Web.** Cada fatia de 192 KB agora é decodificada em `Uint8Array` na chegada (sem concatenar strings gigantes de base64 em memória), com envio em 3 níveis automáticos (`input[type=file][multiple]`, menu `+ › Enviar arquivos` com captura segura sem diálogo nativo e fallback `DragEvent('drop')` no compositor) e registro detalhado de erro no diagnóstico DOM.
+
 ## 8.6.1
 
 - **Pacote `.zip` único no Gemini Web (com fallback automático).** O Editor agora compacta automaticamente todos os insumos da análise em `Pacote-Analise-PMVNI.zip` (`01-kit/`, `02-legislacao/` com recorte da zona e todos os JSONs catalogados do kit em modo somente leitura, `03-qgis/` com a consulta real ao QGIS municipal e `04-processo/` com dossiê, revisão mais recente do projeto, documentos e despachos) e envia o `.zip` + pranchas atuais em turno único no Modo Tarefas. Caso o Gemini Web recuse `.zip`, o Editor detecta o aviso e reenvia automaticamente nos arquivos individuais estruturados (até 10 por turno).
