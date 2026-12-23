@@ -181,8 +181,9 @@ public sealed partial class PaginaNovoRelatorio
             var logo = new Image { Width = 26, Height = 26 };
             if (ProvedorDoMonitor != Provedor.ChatGpt)
             {
-                var arquivo = ProvedorDoMonitor == Provedor.Claude ? "claude-color.svg" : "antigravity.svg";
-                logo.Source = new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Recursos/Provedores/" + arquivo));
+                logo.Source = ProvedorDoMonitor == Provedor.Claude
+                    ? new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Recursos/Provedores/claude-color.svg"))
+                    : new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Recursos/Provedores/antigravity.png"));
             }
             else logo.Loaded += async (_, _) =>
             {

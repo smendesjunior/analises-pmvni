@@ -229,7 +229,7 @@
                       <Border Width="40" Height="40" CornerRadius="6" Background="White"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
-                            Source="ms-appx:///Recursos/Provedores/antigravity.svg"/>
+                            Source="ms-appx:///Recursos/Provedores/antigravity.png"/>
                       </Border>
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Antigravity" Style="{StaticResource PmvniAjusteTitulo}"/>

@@ -932,7 +932,7 @@ public sealed partial class PaginaNovoRelatorio
             {
                 "codex" => "openai.svg",
                 "claude" => "claude-color.svg",
-                "antigravity" => "antigravity.svg",
+                "antigravity" => "antigravity.png",
                 _ => null
             };
             if (texto == textoAnterior && marcaDaRota == rotaAnterior) return;
@@ -940,8 +940,12 @@ public sealed partial class PaginaNovoRelatorio
             {
                 fundoMarca.Visibility = Visivel(marcaDaRota is not null);
                 corpo.ColumnSpacing = marcaDaRota is null ? 0 : 6;
-                marca.Source = marcaDaRota is null ? null : new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(
-                    new Uri("ms-appx:///Recursos/Provedores/" + marcaDaRota));
+                marca.Source = marcaDaRota switch
+                {
+                    null => null,
+                    "antigravity.png" => new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Recursos/Provedores/antigravity.png")),
+                    _ => new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Recursos/Provedores/" + marcaDaRota)),
+                };
             }
             linhas.Children.Clear();
             foreach (var sessao in texto.Split(" / ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
