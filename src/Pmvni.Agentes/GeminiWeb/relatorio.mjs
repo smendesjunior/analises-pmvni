@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { acoes, concluir, notaInterna, revisarIndices, simplificar } from './redacao.mjs';
 
 const [pasta, kit, arquivo] = process.argv.slice(2);
 const ler = async nome => JSON.parse(await readFile(join(pasta, nome), 'utf8'));
@@ -65,26 +66,26 @@ const itensBrutos = secoesPublicas.map(v => {
   const providenciaPadrao = situacao === 'ATENDE'
     ? 'Nenhuma correção necessária.'
     : (v.estado === 'NÃO APLICÁVEL' ? 'Nenhuma providência aplicável.' : 'Apresentar documentação complementar conforme a norma aplicável.');
+  const titulo = limparTextoPublico(v.titulo, tituloPadrao);
+  const verificacao = simplificar(limparTextoPublico(v.verificacao, 'Sem evidência registrada.'));
   return {
     secao: v.secao,
     id: `GM-${v.secao}`,
-    titulo: limparTextoPublico(v.titulo, tituloPadrao),
-    verificacao: limparTextoPublico(v.verificacao, 'Sem evidência registrada.'),
-    providencia: limparTextoPublico(v.providencia, providenciaPadrao),
+    titulo,
+    verificacao,
+    providencia: situacao === 'ATENDE' ? providenciaPadrao : acoes(limparTextoPublico(v.providencia, providenciaPadrao)),
     situacao,
     base_legal: limparCampo(v.baseLegal ?? v.base_legal, 'Consultar legislação municipal aplicável.'),
     referencia: limparCampo(v.referencia, 'Peças do processo'),
-    conferir: situacao === 'NAO_COMPROVADO' || situacao === 'DIVERGENCIA_INTERNA' ? limparTextoPublico(v.verificacao, undefined) : undefined,
+    conferir: notaInterna(limparTextoPublico(v.conferir, ''), verificacao, situacao, titulo),
   };
 });
 
 itensBrutos.sort((a, b) => prioridadeSituacao(a.situacao) - prioridadeSituacao(b.situacao) || a.secao - b.secao);
-const itens = itensBrutos.map(({ secao: _s, ...item }) => item);
-
-const naoAtende = itens.filter(i => i.situacao === 'NAO_ATENDE').length;
-const divergentes = itens.filter(i => i.situacao === 'DIVERGENCIA_INTERNA').length;
-const naoComprovado = itens.filter(i => i.situacao === 'NAO_COMPROVADO').length;
-const atende = itens.filter(i => i.situacao === 'ATENDE').length;
+const naoAtende = itensBrutos.filter(i => i.situacao === 'NAO_ATENDE').length;
+const divergentes = itensBrutos.filter(i => i.situacao === 'DIVERGENCIA_INTERNA').length;
+const naoComprovado = itensBrutos.filter(i => i.situacao === 'NAO_COMPROVADO').length;
+const atende = itensBrutos.filter(i => i.situacao === 'ATENDE').length;
 
 const capaAud = auditoria?.capa ?? {};
 const zonaBruta = limparCampo(qgis?.zonaResumo, limparCampo(auditoria?.indices?.zona, 'Zona não identificada no QGIS'));
@@ -92,10 +93,10 @@ const localizacaoConfirmada = qgis?.resultado === 'CONFIRMADO';
 const localizacaoTemCandidato = qgis?.resultado === 'CONFIRMADO' || qgis?.resultado === 'CANDIDATO';
 
 const resumoContagem = [
-  atende > 0 ? `${atende} atende` : null,
-  naoAtende > 0 ? `${naoAtende} não atende` : null,
-  divergentes > 0 ? `${divergentes} divergente(s)` : null,
-  naoComprovado > 0 ? `${naoComprovado} falta comprovar` : null,
+  atende > 0 ? (atende === 1 ? '1 item atendido' : atende + ' itens atendidos') : null,
+  naoAtende > 0 ? (naoAtende === 1 ? '1 não atendido' : naoAtende + ' não atendidos') : null,
+  divergentes > 0 ? divergentes + ' com divergência' : null,
+  naoComprovado > 0 ? naoComprovado + ' sem comprovação' : null,
 ].filter(Boolean).join(' · ');
 
 // O modelo rev18 da capa suporta 'g' (confirmado/atende) e 'y' (atenção/pendência) nos quatro quadros (.ic.g e .ic.y).
@@ -116,13 +117,16 @@ const quadros = [
     titulo: 'AUTORIA INDICADA',
     cor: capaAud.autoria && !/ausente|não informad|sem /i.test(capaAud.autoria) ? 'g' : 'y',
     destaque: limparCampo(capaAud.autoria, 'Conferir ART/RRT e carimbo'),
-    apoio: 'Responsabilidade técnica conferida nas peças do processo.',
+    apoio: 'Autoria indicada nas peças do processo.',
   },
   {
     titulo: 'PARÂMETROS URBANÍSTICOS',
     cor: (naoAtende + divergentes + naoComprovado) > 0 ? 'y' : 'g',
     destaque: zonaBruta,
-    apoio: limparCampo(capaAud.resumoParametros, 'Confronto com PDM Lei 1.382/2020 e Código de Obras LC 70/1990.'),
+    apoio: simplificar(limparTextoPublico(capaAud.resumoParametros, 'Comparação com o Plano Diretor Municipal e o Código de Obras.'))
+      .replace(/\bTO(?=\s*[:=]?\s*\d)/gu, 'ocupação')
+      .replace(/\bTP(?=\s*[:=]?\s*\d)/gu, 'permeabilidade')
+      .replace(/\bCA(?=\s*[:=]?\s*\d)/gu, 'coeficiente de aproveitamento'),
   },
 ];
 
@@ -347,7 +351,7 @@ const pendenciasHist = Array.isArray(histAud.pendencias)
         const confrontoBruto = limpar(p.confronto ?? p.verificacao ?? (typeof p.situacao_atual === 'string' ? p.situacao_atual : ''), 'Conferir atendimento nas peças revisadas.');
         const confronto = limparTextoPublico(confrontoBruto.replace(/^(?:N[AÃ]O[_\s]?ATENDIDA|ATENDIDA[_\s]?PARCIAL|ATENDIDA|PENDENTE)\s*[—–:-]\s*/i, '').trim() || confrontoBruto, 'Conferir atendimento nas peças revisadas.');
         const evidencia = limparTextoPublico(p.evidencia ?? p.referencia, `${origem} confrontado com a revisão atual do projeto.`);
-        return { origem, situacao, pendencia, confronto, evidencia };
+        return { origem, situacao, pendencia: acoes(pendencia, ' '), confronto: simplificar(confronto), evidencia };
       })
       .filter(Boolean)
   : [];
@@ -443,6 +447,7 @@ if (temPendenciaRelatorio && ['sem pendências', 'sem pendências registradas', 
   pontosConfirmar = 'Conferir os itens pendentes e os quadros técnicos indicados neste relatório.';
 }
 
+revisarIndices(linhasIndices, itensBrutos);
 const dados = {
   config: { orgao: 'PREFEITURA MUNICIPAL DE VENDA NOVA DO IMIGRANTE' },
   capa: {
@@ -451,11 +456,11 @@ const dados = {
     data,
     processo: limparCampo(processo?.protocolo, limparCampo(processo?.nomePasta, 'Processo em análise')),
     requerente: limparCampo(processo?.requerente, 'Não informado'),
-    pontos_confirmar: pontosConfirmar,
+    pontos_confirmar: acoes(pontosConfirmar, ' '),
     quadros,
   },
   localizacao,
-  itens,
+  itens: itensBrutos.map(({ secao: _s, ...item }) => item),
   indices: {
     zona: zonaBruta,
     ...(observacaoIndices ? { observacao: observacaoIndices } : {}),
@@ -465,7 +470,7 @@ const dados = {
   iluminacao,
   fontes,
   historico_reanalise,
-  conclusao: limparTextoPublico(auditoria?.conclusao, `Analisar as pendências apontadas nos itens técnicos (${resumoContagem || 'análise concluída'}) e apresentar as correções e documentos faltantes antes da emissão do alvará.`),
+  conclusao: concluir(limparTextoPublico(auditoria?.conclusao, 'Conferir os itens técnicos e os documentos indicados neste relatório.')),
   assinatura: { nome: 'SETOR DE ANÁLISE DE PROJETOS', cargo: 'Prefeitura Municipal de Venda Nova do Imigrante' },
   figuras: [],
 };

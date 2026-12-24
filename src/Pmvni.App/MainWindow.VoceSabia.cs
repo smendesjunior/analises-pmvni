@@ -21,6 +21,9 @@ public sealed partial class MainWindow
     SequenciaDeDicas? sequenciaDeDicas;
     System.Threading.Timer? relogioDasDicas;
     Storyboard? fadeDaDica;
+    DispatcherQueueTimer? rolagemAutomatica;
+    long ultimoQuadro;
+    double posicaoDica;
     DateTime inicioDaTroca;
     bool trocandoDica;
 
@@ -39,6 +42,27 @@ public sealed partial class MainWindow
 
     void IniciarVoceSabia()
     {
+        rolagemAutomatica = DispatcherQueue.CreateTimer();
+        rolagemAutomatica.Interval = TimeSpan.FromMilliseconds(32);
+        rolagemAutomatica.Tick += (_, _) => RolarDica();
+        RolagemDaDica.SizeChanged += (_, _) => ReiniciarRolagem();
+        TextoVoceSabia.SizeChanged += (_, _) => ReiniciarRolagem();
+        RolagemDaDica.PointerWheelChanged += (_, e) =>
+        {
+            if (RolagemDaDica.ScrollableWidth <= 0) return;
+            var ponto = e.GetCurrentPoint(RolagemDaDica).Properties;
+            var sentido = ponto.IsHorizontalMouseWheel ? 1 : -1;
+            MoverDica(sentido * ponto.MouseWheelDelta * 0.6);
+            e.Handled = true;
+        };
+        RolagemDaDica.PreviewKeyDown += (_, e) =>
+        {
+            if (RolagemDaDica.ScrollableWidth <= 0 ||
+                e.Key is not (Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)) return;
+            MoverDica(e.Key == Windows.System.VirtualKey.Left ? -56 : 56);
+            e.Handled = true;
+        };
+        RolagemDaDica.DirectManipulationStarted += (_, _) => rolagemAutomatica.Stop();
         sequenciaDeDicas = new SequenciaDeDicas(DicasDoEditor.Todas);
         MostrarDica(sequenciaDeDicas.Proxima());   // cada abertura começa por uma curiosidade sorteada
 
@@ -46,14 +70,92 @@ public sealed partial class MainWindow
         GruposDoCabecalho.SizeChanged += (_, e) =>
         {
             var largura = e.NewSize.Width;
-            DispatcherQueue.TryEnqueue(() => { if (!fechada && Math.Abs(FaixaVoceSabia.Width - largura) >= 0.5) FaixaVoceSabia.Width = largura; });
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (fechada || Math.Abs(FaixaVoceSabia.Width - largura) < 0.5) return;
+                FaixaVoceSabia.Width = largura;
+                RotuloVoceSabia.Visibility = largura < 420 ? Visibility.Collapsed : Visibility.Visible;
+                SeloVoceSabia.Padding = largura < 420 ? new Thickness(6, 0, 6, 0) : new Thickness(11, 0, 13, 0);
+            });
         };
 
         // 5.5.2: System.Threading.Timer (o DispatcherQueueTimer do WinUI não bate com a janela minimizada); cada batida vai para a
         // thread da interface pela fila do despachante, que continua atendendo com a janela minimizada.
         var fila = DispatcherQueue;
         relogioDasDicas = new System.Threading.Timer(_ => fila.TryEnqueue(AoBaterRelogioDasDicas), null, IntervaloDasDicas, IntervaloDasDicas);
-        Closed += (_, _) => relogioDasDicas?.Dispose();
+        Closed += (_, _) => { relogioDasDicas?.Dispose(); rolagemAutomatica.Stop(); };
+    }
+
+    void AoAvancarDica(object sender, RoutedEventArgs e)
+    {
+        if (fechada || sequenciaDeDicas is null) return;
+        EncerrarFade();
+        MostrarDica(sequenciaDeDicas.Proxima());
+        relogioDasDicas?.Change(IntervaloDasDicas, IntervaloDasDicas);
+    }
+
+    // Roteiro de captura para conferir a largura real, inclusive a área reservada pelo Windows.
+    async Task ConferirCabecalhoAsync(string pasta)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter janela) janela.Restore();
+        var escala = Raiz.XamlRoot.RasterizationScale;
+        foreach (var largura in new[] { 562, 760, 1280, 1600, 600 })
+        {
+            Raiz.RequestedTheme = largura is 600 or 1280 ? ElementTheme.Dark : ElementTheme.Light;
+            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(largura * escala), (int)(520 * escala)));
+            await Task.Delay(650);
+            MostrarDica(DicasDoEditor.Todas.MaxBy(d => d.Texto.Length)!);
+            await Task.Delay(250);
+            await CapturaXaml.CapturarXamlAsync(BarraTitulo, Path.Combine(pasta, $"cabecalho-{largura}.png"));
+            if (largura != 562) continue;
+            if (RolagemDaDica.ScrollableWidth <= 0) throw new InvalidOperationException("A dica extensa ficou sem rolagem.");
+            await Task.Delay(3300);
+            await CapturaXaml.CapturarXamlAsync(BarraTitulo, Path.Combine(pasta, "cabecalho-rolagem.png"));
+            MoverDica(RolagemDaDica.ScrollableWidth);
+            await Task.Delay(200);
+            if (RolagemDaDica.HorizontalOffset < RolagemDaDica.ScrollableWidth - 1)
+                throw new InvalidOperationException("Fim da dica inacessível.");
+            await CapturaXaml.CapturarXamlAsync(BarraTitulo, Path.Combine(pasta, "cabecalho-fim.png"));
+            var anterior = sequenciaDeDicas!.Atual;
+            AoAvancarDica(ProximaDica, new RoutedEventArgs());
+            await Task.Delay(200);
+            if (sequenciaDeDicas.Atual == anterior || RolagemDaDica.HorizontalOffset > 1)
+                throw new InvalidOperationException("A próxima dica não começou na posição inicial.");
+        }
+    }
+
+    void ReiniciarRolagem()
+    {
+        rolagemAutomatica?.Stop();
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (fechada) return;
+            posicaoDica = 0;
+            RolagemDaDica.ChangeView(0, null, null, true);
+            if (RolagemDaDica.ScrollableWidth <= 0 || !Movimento.Permitido) return;
+            ultimoQuadro = Environment.TickCount64 + 1800;
+            rolagemAutomatica?.Start();
+        });
+    }
+
+    void MoverDica(double delta)
+    {
+        rolagemAutomatica?.Stop();
+        RolagemDaDica.ChangeView(Math.Clamp(RolagemDaDica.HorizontalOffset + delta, 0, RolagemDaDica.ScrollableWidth), null, null, true);
+    }
+
+    void RolarDica()
+    {
+        var agora = Environment.TickCount64;
+        if (agora <= ultimoQuadro || fechada) return;
+        var segundos = Math.Min(agora - ultimoQuadro, 100) / 1000d;
+        ultimoQuadro = agora;
+        if (!JanelaDesenhada() || trocandoDica || CursorSobreAFaixa()) return;
+        var fim = RolagemDaDica.ScrollableWidth;
+        // Reservar tempo para ler o começo e o fim, mesmo na largura mínima.
+        posicaoDica = Math.Min(fim, posicaoDica + segundos * Math.Max(32, fim / 24));
+        RolagemDaDica.ChangeView(posicaoDica, null, null, true);
+        if (posicaoDica >= fim) rolagemAutomatica?.Stop();
     }
 
     /// <summary>Desenvolvimento (modo --captura): encurta o intervalo para conferir a troca em segundo plano e minimizada.</summary>
@@ -81,7 +183,8 @@ public sealed partial class MainWindow
     void MostrarDica(DicaDoEditor dica)
     {
         TextoVoceSabia.Text = dica.Texto;
-        ToolTipService.SetToolTip(FaixaVoceSabia, dica.Texto);   // o texto inteiro, quando a faixa estreita corta com reticências
+        ToolTipService.SetToolTip(RolagemDaDica, dica.Texto);
+        ReiniciarRolagem();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TextoVoceSabia, dica.Texto);
     }
 

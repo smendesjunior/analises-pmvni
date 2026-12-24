@@ -18,7 +18,7 @@
     <ProjectReference Include="..\Pmvni.Imoveis\Pmvni.Imoveis.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="GeminiWeb\relatorio.mjs"
+    <EmbeddedResource Include="GeminiWeb\relatorio.mjs;GeminiWeb\redacao.mjs"
                       LogicalName="Pmvni.Agentes.GeminiWeb.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

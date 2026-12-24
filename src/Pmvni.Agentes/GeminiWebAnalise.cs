@@ -69,7 +69,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         string Referencia,
         string Verificacao,
         string Providencia,
-        string BaseLegal);
+        string BaseLegal,
+        string? Conferir = null);
     internal sealed record EntregaValidada(VerificacaoReal[] Verificacoes, JsonObject Auditoria, ControleAuditado[] Controles);
 
     sealed record PaginaExtraida(string Arquivo, string Categoria, int Pagina, string Texto, bool SemTexto);
@@ -86,7 +87,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
     {
         Directory.CreateDirectory(pastaDestino);
         var assembly = typeof(GeminiWebAnalise).Assembly;
-        foreach (var nome in new[] { "relatorio.mjs" })
+        foreach (var nome in new[] { "redacao.mjs", "relatorio.mjs" })
         {
             using var origem = assembly.GetManifestResourceStream($"Pmvni.Agentes.GeminiWeb.{nome}")
                 ?? throw new InvalidDataException($"Recurso embutido do Gemini Web ausente: {nome}.");
@@ -470,7 +471,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             }, ct).ConfigureAwait(false);
 
             // 6. Gerar o relatório editável .rpmvni, incorporar o mapa QGIS nativo e salvar na pasta do processo real.
-            progresso?.Report("Gerando o relatório editável e incorporando o mapa QGIS…");
+            progresso?.Report("Revisando a redação e gerando o relatório editável com os dados do QGIS…");
             var rascunho = Arq("rascunho-gemini.rpmvni");
             await RodarAsync("relatorio.mjs", [diretorio, kit, rascunho], null, ct).ConfigureAwait(false);
 
@@ -1235,7 +1236,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             - Escreva frases curtas, claras, objetivas e fáceis de entender, sem muros de texto.
             - NUNCA use códigos internos nem símbolos de programação nos textos ("verificacao", "providencia", "conclusao", "pontos_confirmar", tabelas): proibido escrever "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "CONTA_CONFERE", "<=", ">=", "Seção 12", "auditoria independente" ou "análise automatizada". Use português natural ("não atende", "falta comprovar", "até", "no mínimo").
             - Em "titulo": indique apenas o objeto e o local, sem antecipar infração (ex.: "Pé-direito do pavimento térreo").
-            - Em "verificacao" (ideal: 250 a 650 caracteres): siga a ordem direta: (1) o que o projeto mostra (medida + prancha); (2) o que a norma pede em palavras simples; (3) a conta em uma linha; (4) conclusão em uma frase.
+            {{RevisaoDeRedacao}}
             - Em "providencia" (curta e direta): SEMPRE começar cada ação com verbo concreto no INFINITIVO (Apresentar, Adequar, Corrigir, Cotar, Indicar, Reposicionar, Compatibilizar). Se o item atende: "Nenhuma correção necessária."
             - Em "auditoria.conclusao" (resumida, clara, profissional e direta, ~350 a 750 caracteres): abra com 1 frase curta sobre o enquadramento geral e liste as ações necessárias SEMPRE NO INFINITIVO (uma ação por linha com "- ", nunca usar "Recomenda-se...", voz passiva ou parágrafo gigante).
 
@@ -1321,6 +1322,15 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             """;
     }
 
+    const string RevisaoDeRedacao = """
+        Antes de entregar o JSON, revise a redação de cada campo público conforme redacao-institucional.md.
+        Escreva para o morador, em português simples. Uma ideia por frase, de preferência até 20 palavras. Explique a sigla ou o termo técnico na primeira vez. Evite gerúndios, voz passiva, jargão, "vs." e ponto e vírgula.
+        Em verificacao, use 3 a 5 frases curtas. Localize o fato na folha. Explique a regra. Mostre a conta, quando houver. Diga o que atende ou qual prova falta. Não repita o texto da lei. Mantenha as medidas, fontes, ressalvas e incertezas. Prefira 220 a 400 caracteres.
+        Em providencia, pendencia do histórico, pontos_confirmar e ações da conclusão, uma ação por frase. Comece com verbo concreto no infinitivo. Separe as ações com quebra de linha. Não junte pedidos com "e" ou vírgula. Exemplo: "Cotar a largura da rampa.\nIndicar a inclinação no corte." Não pedir de novo o que já foi atendido.
+        Para cada divergência ou falta de prova, inclua "conferir" na seção com uma frase curta para o analista. Não copie a verificação inteira. Em confronto, compare a revisão anterior com a atual em frases curtas.
+        Nos seis índices, no máximo 100 caracteres por célula. Em projeto, só o valor recalculado. Em texto, cite a folha e o valor declarado se houver diferença. Transfira explicações longas para a verificação. Nunca corte uma conta, fonte ou medida.
+        """;
+
     static string MontarPedidoContraAnaliseERevisao(Processo processo, GeminiWebRecorteNormativo.ContextoTerritorial territorio) => $$"""
         Agora execute uma CONTRAPROVA TÉCNICA PROFUNDA E REVISÃO REDACIONAL FINAL da sua análise anterior sobre o processo {{processo.Protocolo ?? processo.NomePasta}}, usando os mesmos arquivos já carregados nesta conversa.
 
@@ -1341,7 +1351,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         ETAPA 2 — REVISÃO REDACIONAL OBRIGATÓRIA:
         Reescreva todos os textos públicos ("titulo", "verificacao", "providencia", "auditoria.conclusao", "auditoria.capa.pontos_confirmar", "auditoria.indices.linhas[].texto", "auditoria.iluminacao.ambientes[].observacao") seguindo estritamente:
         - Texto no INFINITIVO em TODAS as providências, ações da conclusão e orientações (ex.: "Adequar...", "Corrigir...", "Apresentar...", "Reposicionar...", "Compatibilizar..."). Proibido usar "Recomenda-se...", "Deve-se..." ou voz passiva burocrática.
-        - Linguagem resumida, de fácil entendimento, esclarecedora, profissional e direta — frases curtas e sem muros de texto ("verificacao" entre 220 e 650 caracteres; "conclusao" entre 300 e 750 caracteres com 1 frase de abertura + itens curtos iniciados por "- " no infinitivo).
+        {{RevisaoDeRedacao}}
         - ZERO códigos internos ou símbolos crus no texto público: nunca escrever "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "CONTA_CONFERE", "<=", ">=", "Seção X", "auditoria independente" ou "análise automatizada". Use português natural ("não atende", "falta comprovar", "até", "no mínimo").
         - Preserve todos os campos estruturais do JSON ("secoes" 1..28, "auditoria.capa", "auditoria.indices", "auditoria.iluminacao.ambientes" com "nome/pavimento/piso/fracao/minimo/vaos/total/situacao/observacao", "auditoria.historico_reanalise.pendencias" com "origem/situacao/pendencia/confronto/evidencia", "auditoria.conclusao" e os 8 "auditoria.controles" na zona {{(territorio.Zonas.Length > 0 ? string.Join(" / ", territorio.Zonas) : "não confirmada")}}).
 
@@ -1383,6 +1393,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         Se o dado antes ausente agora consta, mas é insuficiente para outra norma, registre o problema novo separadamente. Não repita como ausente um dado presente.
         Recalcule números a partir das dimensões, sem copiar o quadro. Compare o histórico com as providências de cada seção e a conclusão. Retire cobranças resolvidas, preserve divergências novas e explique mudanças no confronto.
         Resultado territorial: {{qgis}}. Sem lote confirmado, não atribua zona, mapa ou parâmetros locais ao imóvel.
+        {{RevisaoDeRedacao}}
         Devolva o JSON COMPLETO com as 28 seções, auditoria e oito controles, mantendo todos os demais campos e achados sustentados. Em historico_reanalise.pendencias mantenha origem, situacao, pendencia, confronto e evidencia para cada item.
         """;
 
@@ -1398,7 +1409,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             TextoReal(s, "referencia", 800),
             TextoReal(s, "verificacao", 8_000),
             TextoReal(s, "providencia", 3_500),
-            TextoReal(s, "base_legal", 1_200)))
+            TextoReal(s, "base_legal", 1_200),
+            s?["conferir"] is JsonValue v && v.TryGetValue<string>(out var nota) ? nota : null))
             .OrderBy(s => s.Secao)
             .ToArray();
 

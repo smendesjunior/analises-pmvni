@@ -139,6 +139,7 @@ public sealed class GeminiWebAnaliseTestes
             var pasta = GeminiWebAnalise.GarantirFerramentas(tmp);
             var script = Path.Combine(pasta, "relatorio.mjs");
             Assert.True(File.Exists(script));
+            Assert.True(File.Exists(Path.Combine(pasta, "redacao.mjs")));
             var conteudo = File.ReadAllText(script);
             Assert.Contains("verificado-gemini.json", conteudo);
             Assert.Contains("Gemini Web", conteudo);
@@ -398,6 +399,11 @@ public sealed class GeminiWebAnaliseTestes
             {
                 using var sr = new StreamReader(rpm.GetEntry("original/recebido.json")!.Open());
                 var dadosGerados = JsonNode.Parse(await sr.ReadToEndAsync())!.AsObject();
+                var itensPublicos = dadosGerados["itens"]!.AsArray().OfType<JsonObject>().ToArray();
+                Assert.All(itensPublicos.Where(i => i["situacao"]?.ToString() == "ATENDE"),
+                    i => Assert.Equal("Nenhuma correção necessária.", i["providencia"]!.ToString()));
+                var itemPendente = itensPublicos.Single(i => i["id"]?.ToString() == "GM-15");
+                Assert.NotEqual(itemPendente["verificacao"]!.ToString(), itemPendente["conferir"]!.ToString());
                 Assert.Equal(2, dadosGerados["iluminacao"]!["ambientes"]!.AsArray().Count);
                 Assert.All(dadosGerados["capa"]!["quadros"]!.AsArray().OfType<JsonObject>(),
                     q => Assert.Contains(q["cor"]?.ToString(), new[] { "g", "y" }));

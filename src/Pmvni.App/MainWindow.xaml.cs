@@ -483,8 +483,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
         // A marca cede espaço ao processo ou desenho aberto antes de cortar os comandos à direita.
         var limiteMarca = largura < 1100 ? 369d : 492d;
-        var marca = Math.Clamp(Math.Floor(ArteCabecalho.ActualWidth + sobra - 180), 160, limiteMarca);
-        if (ArteCabecalho.ActualWidth > 0 && Math.Abs(ArteCabecalho.Width - marca) >= 1)
+        var disponivel = Math.Floor(MarcaPrefeitura.ActualWidth + sobra - 180);
+        var compacta = disponivel < 300;
+        MarcaCompacta.Visibility = compacta ? Visibility.Visible : Visibility.Collapsed;
+        ArteCabecalho.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
+        var marca = Math.Clamp(disponivel, 300, limiteMarca);
+        if (!compacta && Math.Abs(ArteCabecalho.Width - marca) >= 1)
         {
             ArteCabecalho.Width = marca;
             ArteCabecalho.Height = marca * 80 / 492;
@@ -613,11 +617,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     return;
                 }
                 if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa" or "progresso" or "leis" or "acompanhamento" or "anexos"
-                    or "aprendizado")
+                    or "aprendizado" or "cabecalho")
                 {
                     try
                     {
-                        if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
+                        if (cenarioJanela == "cabecalho") await ConferirCabecalhoAsync(pastaCaptura);
+                        else if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
                         else if (cenarioJanela == "janela-mapa") await ConferirJanelaMapaAsync(pastaCaptura);
                         else if (cenarioJanela == "progresso") await ConferirProgressoAsync(pastaCaptura);
                         else if (cenarioJanela == "anexos") await ConferirAnexosAsync(pastaCaptura);

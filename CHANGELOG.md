@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.9
+
+- O Gemini revisa a linguagem das análises e contraprovas. Ao montar o relatório editável, o Editor simplifica expressões, separa pedidos e coloca providências no infinitivo. Os detalhes que ultrapassam o espaço das observações dos índices vão para o item correspondente.
+- Dicas longas rolam dentro do balão. Use a roda do mouse, as setas do teclado ou o toque para ler no seu ritmo. O botão à direita passa para a próxima dica.
+- Em janelas estreitas, o nome Análise de Projetos passa para baixo da marca da Prefeitura, mantendo o brasão e o nome do município legíveis.
+
 ## 8.7.8
 
 - Os cartões do Gemini Web em Novo relatório e Ajustes agora mostram o ícone oficial de quatro cores do Google.
