@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.10
+
+- Nos cinco modelos de despacho, só os avisos vermelhos de preenchimento recebem destaque. Clique para substituir o aviso ao digitar. Tab e Shift+Tab priorizam as pendências. O restante do texto continua editável com o cursor no ponto do clique.
+
 ## 8.7.9
 
 - O Gemini revisa a linguagem das análises e contraprovas. Ao montar o relatório editável, o Editor simplifica expressões, separa pedidos e coloca providências no infinitivo. Os detalhes que ultrapassam o espaço das observações dos índices vão para o item correspondente.

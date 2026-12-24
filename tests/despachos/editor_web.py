@@ -74,6 +74,45 @@ class DespachoWeb(unittest.TestCase):
             self.assertEqual(["rgba(0, 0, 0, 0)", "none", "rgb(179, 56, 40)"], campo.evaluate(
                 "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).boxShadow, getComputedStyle(e, '::before').color]"))
 
+    def test_so_o_aviso_vermelho_tem_realce_e_e_substituido_ao_digitar(self):
+        self._campos_vermelhos()
+        self.js("""() => {
+            const novo = structuredClone(dados);
+            Object.assign(novo.paragrafos[1].trechos[1], {texto:'Texto comum',valor:'Texto comum',faltando:null});
+            novo.paragrafos[2].trechos[1].direto = true;
+            receber(novo);
+        }""")
+        estilo = """e => {
+            const aviso = getComputedStyle(e, '::before');
+            return [aviso.content, aviso.backgroundColor, aviso.boxShadow];
+        }"""
+        protocolo = self.page.locator('[data-chave="cabecalho:protocolo"]')
+        comum = self.page.locator('[data-chave="cabecalho:data"]')
+        grupo = self.page.locator('[data-chave="grupo:"]')
+        repouso = protocolo.evaluate(estilo)
+        self.assertNotEqual("rgba(0, 0, 0, 0)", repouso[1])
+        protocolo.click()
+        foco = protocolo.evaluate(estilo)
+        self.assertIn("[preencher: Protocolo]", foco[0])
+        self.assertNotEqual(repouso[1], foco[1])
+        self.assertNotEqual("none", foco[2])
+        self.page.keyboard.press("Tab")
+        self.assertEqual("grupo:", self.js("document.activeElement.dataset.chave"))
+        self.assertIn("[preencher: Grupo]", grupo.evaluate(estilo)[0])
+        self.page.keyboard.press("Shift+Tab")
+        self.page.keyboard.press("F8")
+        self.assertEqual("grupo:", self.js("document.activeElement.dataset.chave"))
+        self.page.keyboard.insert_text("Teste")
+        self.assertEqual("Teste", grupo.text_content())
+        self.assertEqual(["none", "rgba(0, 0, 0, 0)", "none"], grupo.evaluate(estilo))
+        self.assertEqual([], self.js("ativo.getAnimations().map(a => a.animationName)"))
+        comum.click()
+        self.assertTrue(self.js("getSelection().isCollapsed"))
+        self.page.keyboard.insert_text("X")
+        self.assertEqual("Texto comum", comum.text_content().replace("X", ""))
+        self.assertEqual(["none", "rgba(0, 0, 0, 0)", "none"], comum.evaluate(estilo))
+        self.assertEqual(["cabecalho:protocolo"], self.js("pendencias().map(c => c.dataset.chave)"))
+
     def _menu_na_letra(self, posicao, trecho=None, escala=1):
         x, y = self.js("""pos => {
             const w = document.createTreeWalker(ativo, NodeFilter.SHOW_TEXT);

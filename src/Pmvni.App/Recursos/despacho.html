@@ -973,11 +973,24 @@
       caret-color: #111;
       cursor: text;
     }
-    [data-placeholder]:empty:before {
+    /* O aviso inteiro funciona como uma seleção para substituição. Ele nunca
+       entra no conteúdo editável, no histórico ou no arquivo do despacho. */
+    [data-placeholder]:empty::before {
       content: attr(data-placeholder);
-      color: #b33828;
       cursor: text;
       user-select: none;
+    }
+    [data-placeholder]:empty::before, #fluxo .marcador {
+      color: #b33828;
+      background-color: #fff0ed;
+      box-decoration-break: clone;
+    }
+    [data-placeholder]:empty:focus::before, #fluxo .marcador:focus {
+      background-color: #ffd5ce;
+      box-shadow: inset 0 -1px #b33828;
+    }
+    [data-placeholder]:empty:focus {
+      caret-color: transparent;
     }
     [data-direto='true'] {
       display: inline;
@@ -1006,7 +1019,7 @@
     .dividindo, .dividindo > :is(div, p) {
       display: block !important;
     }
-    [data-direto='true']:empty:focus::before {
+    [data-direto='true']:not([data-placeholder]):empty:focus::before {
       content: '\200b';
       cursor: text;
     }
@@ -1056,12 +1069,10 @@
       padding-left: 36pt;
     }
     .marcador {
-      color: #b33828;
       cursor: pointer;
       font: inherit;
       border: none;
       padding: 0;
-      background: transparent;
     }
     .marcas .par:not(:has([data-chave] :is(div, p, li, table)))::after,
     .marcas [data-chave] :is(div, p, li):not(:has(div, p, li, table))::after {
@@ -1073,16 +1084,6 @@
     }
     .marcas [data-chave] {
       outline: 1px dotted #4a7fd099;
-    }
-    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-      .pisca {
-        animation: pisca 1.1s ease-in-out;
-      }
-      @keyframes pisca {
-        18%, 40% {
-          background-color: color-mix(in srgb, #ffd65a 55%, transparent);
-        }
-      }
     }
     ::highlight(achados) {
       background: #ffe58a;
@@ -1422,7 +1423,7 @@
       .alcaPainel:is(:hover, :active, :focus-visible)::after {
         background: Highlight;
       }
-      [data-chave]:focus {
+      [data-placeholder]:empty:focus {
         outline: 2px solid Highlight;
       }
     }
@@ -2527,7 +2528,8 @@ SOFTWARE.
           s.dataset.chave = k;
           s.dataset.curto = 'true';
           s.textContent = c.valor;
-          s.dataset.placeholder = c.rotulo;
+          // Abrir um campo opcional pelo menu não o torna uma pendência.
+          s.setAttribute('aria-placeholder', c.rotulo);
           el.append(document.createTextNode(' '), s);
         } else s = el.querySelector('[data-chave]');
       }
@@ -2594,7 +2596,7 @@ SOFTWARE.
       }
       const campo = e.target.closest('[data-chave]');
       if (campo) {
-        if (campo === campoEmPreenchimento && !campo.hasChildNodes()) cursorNaPonta(campo, false);
+        if (marcadorVazio(campo) && !campo.hasChildNodes()) cursorNaPonta(campo, false);
         return;
       }
       if (!getSelection().isCollapsed || e.target.closest('.popup, #busca')) return; // texto fixo sendo selecionado para copiar
@@ -2754,6 +2756,14 @@ SOFTWARE.
     function vizinho(d) {
       const l = listaDeCampos();
       return l[l.indexOf(ativo) + d] || null;
+    }
+    function destinoPreenchimento(d) {
+      // Tab e Enter priorizam as lacunas. As setas continuam percorrendo todo o texto.
+      const campos = pendencias().filter(c => c.dataset.chave);
+      if (!campos.length) return vizinho(d);
+      if (d < 0) campos.reverse();
+      const lado = d > 0 ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+      return campos.find(c => ativo.compareDocumentPosition(c) & lado) || campos.find(c => c !== ativo) || vizinho(d);
     }
     // Põe o cursor na ponta do campo, dentro do texto (assim ele tem posição certa na linha).
     function cursorNaPonta(c, noFim) {
@@ -2920,7 +2930,7 @@ SOFTWARE.
         }
         if (k === 'Enter' && !e.altKey && (campo.dataset.curto === 'true' || ctrl)) {
           e.preventDefault();
-          const proximo = vizinho(1);
+          const proximo = destinoPreenchimento(1);
           if (proximo) irCampo(proximo, false);
           else campo.blur();
           return;
@@ -2935,7 +2945,7 @@ SOFTWARE.
         const td = celulaAtual();
         if (td) proximaCelula(td, e.shiftKey);
         else {
-          const v = vizinho(e.shiftKey ? -1 : 1);
+          const v = destinoPreenchimento(e.shiftKey ? -1 : 1);
           if (v) irCampo(v, true);
         }
         return;
@@ -4055,19 +4065,13 @@ SOFTWARE.
     area.addEventListener('scroll', () => {
       if (!fluxo.contains(getSelection().focusNode)) estado();
     });
-    let pendenciaDaVez = -1;
     function proximaPendencia() {
       const l = pendencias();
       if (!l.length) return avisar('Não há campos a preencher.');
       const de = fluxo.contains(document.activeElement) ? document.activeElement : ativo;
-      const i = de?.isConnected ? l.findIndex((c) => de.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING && !de.contains(c)) : -1;
-      pendenciaDaVez = i >= 0 ? i : (pendenciaDaVez + 1) % l.length;
-      const c = l[pendenciaDaVez];
+      const c = l.find(c => de?.isConnected && de.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING && !de.contains(c)) || l[0];
       c.scrollIntoView({ block: 'center' });
       c.focus({ preventScroll: true });
-      c.classList.remove('pisca');
-      void c.offsetWidth;
-      c.classList.add('pisca');
     }
     function mostrarContagem() {
       const t = numeros(textoDoDespacho()),
