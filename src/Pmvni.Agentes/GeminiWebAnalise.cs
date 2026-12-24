@@ -108,8 +108,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         IProgress<string>? progresso = null,
         CancellationToken ct = default)
     {
-        using var trava = TrancarPerfil(ct);
-        return await AnalisarProcessoInternoAsync(raiz, entrada, progresso, ct).ConfigureAwait(false);
+        using var temporarios = new TemporariosGemini(raiz, entrada.PreservarDiagnostico);
+        return await AnalisarProcessoAsync(temporarios, entrada, progresso, ct).ConfigureAwait(false);
     }
 
     FileStream TrancarPerfil(CancellationToken ct)
@@ -124,12 +124,13 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         }
     }
 
-    async Task<Resultado> AnalisarProcessoInternoAsync(
-        string raiz,
+    internal async Task<Resultado> AnalisarProcessoAsync(
+        TemporariosGemini temporarios,
         EntradaProcesso entrada,
         IProgress<string>? progresso,
         CancellationToken ct)
     {
+        using var trava = TrancarPerfil(ct);
         if (SolicitarNoWebView is not { } solicitar)
             throw new InvalidOperationException("A análise pelo Gemini Web requer o WebView integrado do Editor.");
         if (string.IsNullOrWhiteSpace(node) || !Path.IsPathFullyQualified(node) || !File.Exists(node))
@@ -137,7 +138,6 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         if (!Directory.Exists(entrada.Processo.Pasta))
             throw new DirectoryNotFoundException($"A pasta do processo não foi encontrada: {entrada.Processo.Pasta}");
 
-        using var temporarios = new TemporariosGemini(raiz, entrada.PreservarDiagnostico);
         var diretorio = temporarios.Pasta;
         string Arq(string nome) => Path.Combine(diretorio, nome);
 

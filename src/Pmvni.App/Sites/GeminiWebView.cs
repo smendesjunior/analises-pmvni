@@ -447,7 +447,6 @@ internal sealed class GeminiWebView
         {
             var nome = Path.GetFileName(e.ResultFilePath ?? "");
             if (!nome.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) return;
-            Directory.CreateDirectory(pastaDiagnostico);
             var destino = Path.Combine(pastaDiagnostico, $"download-{Guid.NewGuid():N}-{nome}");
             e.ResultFilePath = destino;
             e.Handled = true;
@@ -483,7 +482,6 @@ internal sealed class GeminiWebView
         {
             var bruto = await ExecutarAsync<JsonNode>("diagnostico", null, ct);
             if (bruto is null) return;
-            Directory.CreateDirectory(pastaDiagnostico);
             var payload = new { momento = DateTimeOffset.Now, motivo, dom = bruto };
             await File.WriteAllTextAsync(
                 Path.Combine(pastaDiagnostico, "diagnostico-dom.json"),

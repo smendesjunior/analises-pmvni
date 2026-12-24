@@ -187,7 +187,8 @@ public sealed partial class MainWindow
                     if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Scheme == "https") core.Navigate(u.AbsoluteUri);
                 };
                 var credencial = CofreGemini.Ler(RaizGeminiWeb);
-                var gemini = new GeminiWebView(core, credencial, RaizGeminiWeb);
+                using var temporarios = new TemporariosGemini(RaizGeminiWeb, entradaReal?.PreservarDiagnostico == true);
+                var gemini = new GeminiWebView(core, credencial, temporarios.Pasta);
                 core.Navigate(GeminiWebView.Endereco);
                 while (true)
                 {
@@ -214,7 +215,7 @@ public sealed partial class MainWindow
                 PaginaDeAjustes.SituacaoGeminiWeb.Text = "Sessão do Gemini Web ativa no Editor.";
                 if (!analisar)
                 {
-                    await gemini.SalvarDiagnosticoAsync("login-concluido", ct);
+                    temporarios.EntregaCompleta = true;
                     return;
                 }
 
@@ -225,7 +226,7 @@ public sealed partial class MainWindow
                     SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, token) =>
                         SolicitarGeminiNaTelaAsync(gemini, etapa, pedido, anexos, novaConversa, exigirJson, progresso, token),
                 };
-                resultado = await Task.Run(() => agente.AnalisarProcessoAsync(RaizGeminiWeb, entradaReal!, progresso, ct), ct);
+                resultado = await Task.Run(() => agente.AnalisarProcessoAsync(temporarios, entradaReal!, progresso, ct), ct);
                 pedidosNR.Enviado(entradaReal!.Processo.Pasta, entradaReal.PedidoTexto);
                 NR.SituacaoGeminiWeb.Text = $"Relatório editável gerado · {resultado.Modelo} ({resultado.Modo}).";
                 dialogo.Hide();

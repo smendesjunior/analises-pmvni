@@ -1,7 +1,7 @@
 namespace Pmvni.Agentes;
 
 /// <summary>Uma pasta plana por análise. O perfil e as ferramentas ficam fora desta árvore.</summary>
-public sealed class TemporariosGemini : IDisposable
+internal sealed class TemporariosGemini : IDisposable
 {
     const string Atividade = ".execucao";
     const string Diagnostico = ".diagnostico";
@@ -45,6 +45,8 @@ public sealed class TemporariosGemini : IDisposable
         var pai = new DirectoryInfo(Path.Combine(raiz, "execucoes"));
         try
         {
+            if (pai.Parent is not { Exists: true } baseGemini || !CaminhoLocal(baseGemini)) return;
+            LimparDownloadsAntigos(baseGemini, agoraUtc.AddHours(-48));
             if (!pai.Exists || !CaminhoLocal(pai)) return;
             foreach (var pasta in pai.EnumerateDirectories())
             {
@@ -55,6 +57,26 @@ public sealed class TemporariosGemini : IDisposable
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+
+    // Até a versão 8.7.6, o WebView gravava estes JSONs fora da pasta da análise.
+    static void LimparDownloadsAntigos(DirectoryInfo raiz, DateTime limite)
+    {
+        foreach (var arquivo in raiz.EnumerateFiles("*.json"))
+        {
+            var nome = arquivo.Name;
+            if (nome != "diagnostico-dom.json" &&
+                !(nome.StartsWith("download-", StringComparison.Ordinal) && nome.Length > 47 &&
+                  nome[41] == '-' && Guid.TryParseExact(nome.AsSpan(9, 32), "N", out _))) continue;
+            if (arquivo.LastWriteTimeUtc > limite || (arquivo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+            try
+            {
+                using var excluir = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read,
+                    FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     static bool CaminhoLocal(DirectoryInfo pasta)
