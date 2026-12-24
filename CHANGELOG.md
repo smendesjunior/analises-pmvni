@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.4
+
+- Em todos os modelos de despacho, clicar no texto mantém o fundo da folha sem sombreado ou linha de foco. Os campos obrigatórios vazios continuam em vermelho.
+
 ## 8.7.3
 
 - Use o botão direito e escolha **Editar parágrafo inteiro** para substituir uma frase com campos no corpo do despacho. Também é possível editar diretamente o texto ao redor dos campos. Esta versão reúne as duas publicações 8.7.2.

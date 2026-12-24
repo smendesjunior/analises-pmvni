@@ -62,6 +62,18 @@ class DespachoWeb(unittest.TestCase):
           abrir();
         }""")
 
+    def test_foco_sem_fundo_ou_sublinhado_e_marcador_obrigatorio_vermelho(self):
+        for chave in ("texto", "simples"):
+            campo = self.page.locator(f'[data-chave="{chave}"]')
+            campo.click()
+            self.assertEqual(["rgba(0, 0, 0, 0)", "none"], campo.evaluate(
+                "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).boxShadow]"))
+        campo.evaluate("e => { e.replaceChildren(); definirMarcador(e, '[preencher: Protocolo]'); }")
+        for acao in ("focus", "blur"):
+            campo.evaluate("(e, acao) => e[acao]()", acao)
+            self.assertEqual(["rgba(0, 0, 0, 0)", "none", "rgb(179, 56, 40)"], campo.evaluate(
+                "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).boxShadow, getComputedStyle(e, '::before').color]"))
+
     def _menu_na_letra(self, posicao, trecho=None, escala=1):
         x, y = self.js("""pos => {
             const w = document.createTreeWalker(ativo, NodeFilter.SHOW_TEXT);
