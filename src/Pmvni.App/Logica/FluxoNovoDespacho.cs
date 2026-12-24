@@ -112,7 +112,7 @@ public static class FluxoNovoDespacho
         return Etapas.Sugerida(p.Pasta, hoje);
     }
 
-    static string Normalizar(string? pasta) => pasta is null ? "" : Path.GetFullPath(pasta).TrimEnd(Path.DirectorySeparatorChar);
+    static string Normalizar(string? pasta) => pasta is null ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta));
 
     /// <summary>O <c>.rpmvni</c> alterado por último (empate: pelo nome); null se o processo não tem nenhum.</summary>
     public static string? MaisNovo(IEnumerable<RelatorioEncontrado> relatorios) =>

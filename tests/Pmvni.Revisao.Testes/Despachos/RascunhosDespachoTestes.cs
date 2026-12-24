@@ -152,6 +152,18 @@ public sealed class RascunhosDespachoTestes : IDisposable
         Assert.Empty(Directory.GetFiles(raiz));
     }
 
+    [Fact]
+    public void caminho_na_raiz_do_disco_preserva_separador_e_coincide_com_barra_final()
+    {
+        var raizDisco = Path.GetPathRoot(raiz)!; // ex.: "C:\"
+        Assert.Equal(
+            RascunhosGuardados.Caminho(raiz, raizDisco, Tipo),
+            RascunhosGuardados.Caminho(raiz, raizDisco + Path.DirectorySeparatorChar, Tipo));
+        var limpo = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raizDisco));
+        Assert.EndsWith(Path.DirectorySeparatorChar.ToString(), limpo, StringComparison.Ordinal);
+        Assert.Equal(Path.Combine(raizDisco, "DESPACHO.DOCX"), Path.Combine(limpo, "DESPACHO.DOCX"));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(raiz)) Directory.Delete(raiz, true);

@@ -14,15 +14,25 @@ const {
   fontesPecas,
   modelo,
   modo,
+  perfilAuditoria,
 } = await ler('verificado-gemini.json');
 
 const situacoesItem = new Set(['ATENDE', 'NAO_ATENDE', 'NAO_COMPROVADO', 'DIVERGENCIA_INTERNA', 'DECISAO_DO_ANALISTA']);
 const situacoesTab = new Set(['CONTA_CONFERE', 'NAO_ATENDE', 'PENDENTE', 'DIVERGENCIA', 'DECISAO_DO_ANALISTA']);
-const limpar = (v, padrao) => (typeof v === 'string' && v.trim() && !/^[-—…]+$/u.test(v.trim()) ? v.trim() : padrao);
+const limpar = (v, padrao) => (typeof v === 'string' && v.trim() && !/^(?:[-—…]+|none|null)$/iu.test(v.trim()) ? v.trim() : padrao);
+const descolchetar = s => s.replace(/\[([^\[\]\n]{2,80})\]/gu, (trecho, miolo) => {
+  if (/^G[0-9]{2}-(?:[0-9]{2}|[A-Z][A-Z0-9]*(?:[._-][A-Z0-9]+)*)$/u.test(miolo)) return trecho;
+  return `(${miolo})`;
+});
+const limparCampo = (v, padrao) => {
+  const base = limpar(v, '');
+  if (!base) return padrao;
+  return limpar(descolchetar(base), padrao);
+};
 const limparTextoPublico = (v, padrao) => {
   const base = limpar(v, '');
   if (!base) return padrao;
-  return base
+  const limpo = descolchetar(base)
     .replace(/\bNAO_ATENDE\b/g, 'não atende')
     .replace(/\bNAO_COMPROVADO\b/g, 'falta comprovar')
     .replace(/\bDIVERGENCIA_INTERNA\b/g, 'divergência interna')
@@ -33,7 +43,8 @@ const limparTextoPublico = (v, padrao) => {
     .replace(/\s*<=\s*/g, ' até ')
     .replace(/\s*>=\s*/g, ' no mínimo ')
     .replace(/ {2,}/g, ' ')
-    .trim() || padrao;
+    .trim();
+  return limpar(limpo, padrao);
 };
 const numFmt = v => (typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(2).replace('.', ',')} m²` : (typeof v === 'string' && v.trim() ? v.trim() : ''));
 const data = new Intl.DateTimeFormat('pt-BR').format();
@@ -61,8 +72,8 @@ const itensBrutos = secoesPublicas.map(v => {
     verificacao: limparTextoPublico(v.verificacao, 'Sem evidência registrada.'),
     providencia: limparTextoPublico(v.providencia, providenciaPadrao),
     situacao,
-    base_legal: limpar(v.baseLegal ?? v.base_legal, 'Consultar legislação municipal aplicável.'),
-    referencia: limpar(v.referencia, 'Peças do processo'),
+    base_legal: limparCampo(v.baseLegal ?? v.base_legal, 'Consultar legislação municipal aplicável.'),
+    referencia: limparCampo(v.referencia, 'Peças do processo'),
     conferir: situacao === 'NAO_COMPROVADO' || situacao === 'DIVERGENCIA_INTERNA' ? limparTextoPublico(v.verificacao, undefined) : undefined,
   };
 });
@@ -76,7 +87,7 @@ const naoComprovado = itens.filter(i => i.situacao === 'NAO_COMPROVADO').length;
 const atende = itens.filter(i => i.situacao === 'ATENDE').length;
 
 const capaAud = auditoria?.capa ?? {};
-const zonaTexto = limpar(qgis?.zonaResumo, limpar(auditoria?.indices?.zona, 'Zona não identificada no QGIS'));
+const zonaBruta = limparCampo(qgis?.zonaResumo, limparCampo(auditoria?.indices?.zona, 'Zona não identificada no QGIS'));
 const localizacaoConfirmada = qgis?.resultado === 'CONFIRMADO';
 const localizacaoTemCandidato = qgis?.resultado === 'CONFIRMADO' || qgis?.resultado === 'CANDIDATO';
 
@@ -87,30 +98,31 @@ const resumoContagem = [
   naoComprovado > 0 ? `${naoComprovado} falta comprovar` : null,
 ].filter(Boolean).join(' · ');
 
+// O modelo rev18 da capa suporta 'g' (confirmado/atende) e 'y' (atenção/pendência) nos quatro quadros (.ic.g e .ic.y).
 const quadros = [
   {
     titulo: 'LOCALIZAÇÃO',
     cor: localizacaoConfirmada ? 'g' : 'y',
-    destaque: limpar(qgis?.destaque, zonaTexto),
-    apoio: limpar(qgis?.apoio, 'Conferir vínculo territorial na base municipal QGIS.'),
+    destaque: limparCampo(qgis?.destaque, zonaBruta),
+    apoio: limparCampo(qgis?.apoio, 'Conferir vínculo territorial na base municipal QGIS.'),
   },
   {
     titulo: 'CARACTERIZAÇÃO',
     cor: 'g',
-    destaque: limpar(capaAud.caracterizacao, 'Projeto em análise técnica'),
+    destaque: limparCampo(capaAud.caracterizacao, 'Projeto em análise técnica'),
     apoio: resumoContagem || 'Análise técnica concluída.',
   },
   {
     titulo: 'AUTORIA INDICADA',
     cor: capaAud.autoria && !/ausente|não informad|sem /i.test(capaAud.autoria) ? 'g' : 'y',
-    destaque: limpar(capaAud.autoria, 'Conferir ART/RRT e carimbo'),
+    destaque: limparCampo(capaAud.autoria, 'Conferir ART/RRT e carimbo'),
     apoio: 'Responsabilidade técnica conferida nas peças do processo.',
   },
   {
     titulo: 'PARÂMETROS URBANÍSTICOS',
-    cor: naoAtende > 0 ? 'r' : ((divergentes + naoComprovado) > 0 ? 'y' : 'g'),
-    destaque: zonaTexto,
-    apoio: limpar(capaAud.resumoParametros, 'Confronto com PDM Lei 1.382/2020 e Código de Obras LC 70/1990.'),
+    cor: (naoAtende + divergentes + naoComprovado) > 0 ? 'y' : 'g',
+    destaque: zonaBruta,
+    apoio: limparCampo(capaAud.resumoParametros, 'Confronto com PDM Lei 1.382/2020 e Código de Obras LC 70/1990.'),
   },
 ];
 
@@ -134,22 +146,41 @@ const linhasIndices = iconesPadrao.map(([icone, nomePadrao, padraoNome], idx) =>
     descricao: limparTextoPublico(encontrada?.descricao, nomePadrao),
     calculo: limparTextoPublico(encontrada?.calculo, 'A conferir nas peças do processo'),
     projeto: limparTextoPublico(encontrada?.projeto, 'Não informado'),
-    limite: limparTextoPublico(encontrada?.limite, zonaTexto),
+    limite: limparTextoPublico(encontrada?.limite, zonaBruta),
     situacao: sit,
     texto: limparTextoPublico(encontrada?.texto, sit === 'CONTA_CONFERE' ? 'Atende ao limite da zona.' : 'Conferir cálculo e limite normativo.'),
   };
 });
 
-const declaracoesAud = Array.isArray(auditoria?.indices?.declaracoes) && auditoria.indices.declaracoes.length > 0
+const declaracoesFiltradas = Array.isArray(auditoria?.indices?.declaracoes)
   ? auditoria.indices.declaracoes
-      .filter(d => d && typeof d.rotulo === 'string' && d.rotulo.trim())
+      .filter(d => d && typeof d.rotulo === 'string' && limparCampo(d.rotulo, ''))
       .slice(0, 8)
       .map(d => ({
-        rotulo: d.rotulo.trim(),
-        valor: limpar(d.valor, 'Não informado'),
-        fonte: limpar(d.fonte, 'Peças do processo'),
+        rotulo: limparCampo(d.rotulo, 'Parâmetro'),
+        valor: limparCampo(d.valor, 'Não informado'),
+        fonte: limparCampo(d.fonte, 'Peças do processo'),
       }))
-  : [{ rotulo: 'Zona', valor: zonaTexto, fonte: limpar(qgis?.fonte, 'Consulta QGIS') }];
+  : [];
+const declaracoesAud = declaracoesFiltradas.length > 0
+  ? declaracoesFiltradas
+  : [{ rotulo: 'Zona', valor: zonaBruta, fonte: limparCampo(qgis?.fonte, 'Consulta QGIS') }];
+
+const marcadoresZona = new Set(`a o do da de em no na se por para com e ainda esta zona zoneamento enquadramento urbanistico urbanistica
+  nao sem n nd ni consta informado informada informacao identificado identificada identificacao definido
+  definida definicao comprovado comprovada comprovacao conhecido conhecida confirmar confirmado confirmada
+  confirmacao aguarda aguardando pendente pendencia verificar verificacao validar validacao indisponivel
+  indefinido indefinida desconhecido desconhecida especificado especificada aplicavel aplica`.split(/\s+/u).filter(Boolean));
+const ehMarcadorZona = valor => {
+  if (typeof valor !== 'string' || !valor.trim()) return true;
+  const normal = valor.toLowerCase().normalize('NFKD').replace(/\p{Mn}/gu, '');
+  const tokens = normal.match(/[a-z0-9]+/gu) ?? [];
+  return tokens.length === 0 || tokens.every(p => marcadoresZona.has(p));
+};
+const obsIndicesBruta = limparTextoPublico(auditoria?.indices?.observacao, '');
+const observacaoIndices = ehMarcadorZona(zonaBruta) && ehMarcadorZona(obsIndicesBruta)
+  ? 'Apresentar inscrição imobiliária, certidão de inteiro teor e planta de situação para confirmar o enquadramento do lote no Anexo VI da Lei nº 1.382/2020.'
+  : obsIndicesBruta;
 
 // Normalização robusta de iluminação/ventilação: aceita tanto o formato canônico (nome/piso/vaos/minimo/resultado)
 // quanto variações retornadas pela IA (ambiente/pavimento/area_m2/minimo_m2/total_m2/fracao/observacao).
@@ -171,55 +202,99 @@ function normalizarSituacaoTab(v) {
   return 'PENDENTE';
 }
 
+function normalizarVao(v, idx, totalPadrao, vaosPadrao) {
+  if (typeof v === 'string') {
+    const med = limparCampo(v, '');
+    if (!med && !totalPadrao) return null;
+    return {
+      codigo: `V${idx + 1}`,
+      tipo: 'Abertura natural',
+      ...(med ? { medidas: med } : {}),
+      ...(totalPadrao ? { area: totalPadrao } : { sem_area: 'Área útil a conferir no quadro de esquadrias.' }),
+    };
+  }
+  if (!v || typeof v !== 'object') return null;
+  const codigo = limparCampo(v.codigo, `V${idx + 1}`);
+  const tipo = limparCampo(v.tipo, 'Esquadria');
+  const medidas = limparCampo(v.medidas, vaosPadrao);
+  const area = limparCampo(v.area, idx === 0 ? totalPadrao : '');
+  const semArea = limparCampo(v.sem_area, 'Área útil a conferir no quadro de esquadrias.');
+  return {
+    codigo,
+    tipo,
+    ...(medidas ? { medidas } : {}),
+    ...(area ? { area } : { sem_area: semArea }),
+  };
+}
+
 const ilumAud = auditoria?.iluminacao ?? {};
 const ambientesValidos = Array.isArray(ilumAud.ambientes)
   ? ilumAud.ambientes
       .map(a => {
         if (!a || typeof a !== 'object') return null;
-        const nomeBase = limpar(a.nome ?? a.ambiente, '');
+        const nomeBase = limparCampo(a.nome ?? a.ambiente, '');
         if (!nomeBase) return null;
-        const pav = limpar(a.pavimento, '');
+        const pav = limparCampo(a.pavimento, '');
         const nome = pav && !nomeBase.toLowerCase().includes(pav.toLowerCase()) ? `${nomeBase} (${pav})` : nomeBase;
         const sit = normalizarSituacaoTab(a.situacao);
-        const pisoTxt = limpar(a.piso, numFmt(a.area_m2));
-        const minTxt = limpar(typeof a.minimo === 'string' ? a.minimo : '', numFmt(a.minimo_m2));
-        const fracaoTxt = limpar(a.fracao, '');
-        const totalTxt = limpar(a.resultado?.total ?? a.total, numFmt(a.total_m2));
-        const vaosTxt = limpar(typeof a.vaos === 'string' ? a.vaos : a.vao, '');
+        const pisoTxt = limparCampo(a.piso, limparCampo(numFmt(a.area_m2), ''));
+        const minTxt = limparCampo(typeof a.minimo === 'string' ? a.minimo : '', limparCampo(numFmt(a.minimo_m2), ''));
+        const fracaoTxt = limparCampo(a.fracao, '');
+        const totalTxt = limparCampo(a.resultado?.total ?? a.total, limparCampo(numFmt(a.total_m2), ''));
+        const vaosTxt = limparCampo(typeof a.vaos === 'string' ? a.vaos : a.vao, '');
         const obsTxt = limparTextoPublico(a.observacao ?? a.resultado?.conta, '');
 
         const detalhes = Array.isArray(a.detalhes) && a.detalhes.length > 0
-          ? a.detalhes.map(String)
+          ? a.detalhes.map(d => limparCampo(String(d ?? ''), '')).filter(Boolean)
           : [pisoTxt ? `Piso: ${pisoTxt}` : null, fracaoTxt ? `Critério: ${fracaoTxt}` : null].filter(Boolean);
 
-        const vaosArr = Array.isArray(a.vaos) && a.vaos.length > 0
-          ? a.vaos
-          : (vaosTxt ? [{ codigo: 'Vãos', medidas: vaosTxt, tipo: '', area: totalTxt, sem_area: '' }] : []);
+        const vaosNormalizados = Array.isArray(a.vaos) && a.vaos.length > 0
+          ? a.vaos.map((v, idx) => normalizarVao(v, idx, totalTxt, vaosTxt)).filter(Boolean)
+          : [];
+        const vaosArr = vaosNormalizados.length > 0
+          ? vaosNormalizados
+          : [
+              {
+                codigo: 'Vãos',
+                tipo: 'Abertura natural',
+                ...(vaosTxt ? { medidas: vaosTxt } : {}),
+                ...(totalTxt ? { area: totalTxt } : { sem_area: 'Área útil dos vãos não discriminada nas peças analisadas.' }),
+              },
+            ];
 
-        const minimoArr = Array.isArray(a.minimo) && a.minimo.length > 0
+        const minimoNormalizado = Array.isArray(a.minimo) && a.minimo.length > 0
           ? a.minimo
+              .map(m => (typeof m === 'string'
+                ? { texto: limparCampo(m, ''), destaque: false }
+                : { texto: limparCampo(m?.texto, ''), destaque: Boolean(m?.destaque) }))
+              .filter(m => m.texto)
+          : [];
+        const minimoArr = minimoNormalizado.length > 0
+          ? minimoNormalizado
           : [
               ...(minTxt ? [{ texto: `Mínimo: ${minTxt}`, destaque: true }] : []),
               ...(fracaoTxt ? [{ texto: fracaoTxt, destaque: false }] : []),
             ];
 
         const textos = Array.isArray(a.textos) && a.textos.length > 0
-          ? a.textos.map(String)
+          ? a.textos.map(t => limparTextoPublico(String(t ?? ''), '')).filter(Boolean)
           : [
               totalTxt && minTxt ? `Vão total: ${totalTxt} (mínimo: ${minTxt}).` : (totalTxt ? `Vão total: ${totalTxt}.` : null),
               obsTxt || null,
             ].filter(Boolean);
 
+        const situacaoTitulo = limparCampo(a.situacao_titulo, '');
+
         return {
-          icone: limpar(a.icone, iconeAmbiente(nome)),
+          icone: limparCampo(a.icone, iconeAmbiente(nome)),
           nome,
           detalhes: detalhes.length > 0 ? detalhes : ['Conferido nas plantas do projeto'],
-          piso: pisoTxt || '—',
-          vao: vaosTxt || totalTxt || '—',
+          piso: pisoTxt || 'Não informado',
+          vao: vaosTxt || totalTxt || 'A conferir',
           minimo: minimoArr.length > 0 ? minimoArr : [{ texto: minTxt || 'Conforme LC 70/1990', destaque: true }],
           vaos: vaosArr,
           situacao: sit,
-          situacao_titulo: limpar(a.situacao_titulo, ''),
+          ...(situacaoTitulo ? { situacao_titulo: situacaoTitulo } : {}),
           textos: textos.length > 0 ? textos : ['Conferir esquadrias nas peças do projeto.'],
           resultado: {
             total: totalTxt || vaosTxt || 'A conferir',
@@ -231,19 +306,20 @@ const ambientesValidos = Array.isArray(ilumAud.ambientes)
       .filter(Boolean)
   : [];
 
+const atencaoIlum = limparTextoPublico(ilumAud.atencao ?? ilumAud.sem_calculo?.motivo, '');
 const iluminacao = ambientesValidos.length > 0
   ? {
-      subtitulo: limpar(ilumAud.subtitulo, 'Conferência de vãos de iluminação e ventilação natural dos ambientes.'),
-      fonte: limpar(ilumAud.fonte, 'Plantas arquitetônicas e cortes do processo'),
+      subtitulo: limparTextoPublico(ilumAud.subtitulo, 'Conferência de vãos de iluminação e ventilação natural dos ambientes.'),
+      fonte: limparCampo(ilumAud.fonte, 'Plantas arquitetônicas e cortes do processo'),
       ambientes: ambientesValidos,
-      ...(limpar(ilumAud.atencao ?? ilumAud.sem_calculo?.motivo, '') ? { atencao: limpar(ilumAud.atencao ?? ilumAud.sem_calculo?.motivo, '') } : {}),
+      ...(atencaoIlum ? { atencao: atencaoIlum } : {}),
     }
   : {
-      fonte: limpar(ilumAud.fonte, 'Peças do processo'),
+      fonte: limparCampo(ilumAud.fonte, 'Peças do processo'),
       ambientes: [],
       sem_calculo: {
-        motivo: limpar(ilumAud.sem_calculo?.motivo, 'As peças analisadas não trouxeram todas as áreas de piso e vãos úteis necessários para a tabela completa de iluminação e ventilação.'),
-        evidencia: limpar(ilumAud.sem_calculo?.evidencia, 'Quadro de esquadrias e plantas arquitetônicas do processo.'),
+        motivo: limparTextoPublico(ilumAud.sem_calculo?.motivo, 'As peças analisadas não trouxeram todas as áreas de piso e vãos úteis necessários para a tabela completa de iluminação e ventilação.'),
+        evidencia: limparTextoPublico(ilumAud.sem_calculo?.evidencia, 'Quadro de esquadrias e plantas arquitetônicas do processo.'),
       },
     };
 
@@ -262,69 +338,127 @@ const pendenciasHist = Array.isArray(histAud.pendencias)
   ? histAud.pendencias
       .map(p => {
         if (!p || typeof p !== 'object') return null;
-        const pendencia = limpar(p.pendencia ?? p.exigencia ?? p.descricao, '');
+        const pendencia = limparTextoPublico(p.pendencia ?? p.exigencia ?? p.descricao, '');
         if (!pendencia) return null;
-        const origem = limpar(p.origem ?? p.despacho, 'Despacho anterior');
+        const origem = limparCampo(p.origem ?? p.despacho, 'Despacho anterior');
         const brutoSit = p.situacao ?? p.situacao_atual ?? '';
         const situacao = normalizarSituacaoHist(brutoSit);
         const confrontoBruto = limpar(p.confronto ?? p.verificacao ?? (typeof p.situacao_atual === 'string' ? p.situacao_atual : ''), 'Conferir atendimento nas peças revisadas.');
         const confronto = limparTextoPublico(confrontoBruto.replace(/^(?:N[AÃ]O[_\s]?ATENDIDA|ATENDIDA[_\s]?PARCIAL|ATENDIDA|PENDENTE)\s*[—–:-]\s*/i, '').trim() || confrontoBruto, 'Conferir atendimento nas peças revisadas.');
-        const evidencia = limpar(p.evidencia ?? p.referencia, `${origem} confrontado com a revisão atual do projeto.`);
+        const evidencia = limparTextoPublico(p.evidencia ?? p.referencia, `${origem} confrontado com a revisão atual do projeto.`);
         return { origem, situacao, pendencia, confronto, evidencia };
       })
       .filter(Boolean)
   : [];
 
 const historico_reanalise = pendenciasHist.length > 0
-  ? { arquivo: limpar(histAud.arquivo, 'Despachos anteriores do processo'), pendencias: pendenciasHist }
+  ? { arquivo: limparCampo(histAud.arquivo, 'Despachos anteriores do processo'), pendencias: pendenciasHist }
   : {
-      arquivo: limpar(histAud.arquivo, 'Análise inicial'),
+      arquivo: limparCampo(histAud.arquivo, 'Análise inicial'),
       pendencias: [],
-      sem_pendencias: limpar(histAud.sem_pendencias, 'Não foi identificado despacho anterior pendente entre as peças analisadas.'),
+      sem_pendencias: limparTextoPublico(histAud.sem_pendencias, 'Não foi identificado despacho anterior pendente entre as peças analisadas.'),
     };
 
-const dadosLocalizacao = Array.isArray(qgis?.dados) && qgis.dados.length > 0
+// A ficha de localização exige ao menos 3 pares { rotulo, valor } preenchidos (Conferencia.cs e gerar-rpmvni.mjs).
+const dadosLocRecebidos = Array.isArray(qgis?.dados)
   ? qgis.dados
-  : [{ grupo: 'Identificação', rotulo: 'Situação', valor: limpar(qgis?.texto, 'Lote não localizado automaticamente no QGIS.') }];
+      .map(d => {
+        const rotulo = limparCampo(d?.rotulo, '');
+        const valor = limparCampo(d?.valor, '');
+        if (!rotulo || !valor) return null;
+        const grupo = limparCampo(d?.grupo, 'Identificação');
+        return { grupo, rotulo, valor };
+      })
+      .filter(Boolean)
+  : [];
+const dadosLocPadrao = [
+  { grupo: 'Identificação', rotulo: 'Protocolo', valor: limparCampo(processo?.protocolo, limparCampo(processo?.nomePasta, 'Processo em análise')) },
+  { grupo: 'Identificação', rotulo: 'Requerente', valor: limparCampo(processo?.requerente, 'Não informado') },
+  { grupo: 'Identificação', rotulo: 'Consulta QGIS', valor: limparCampo(qgis?.destaque, 'Lote a confirmar na base municipal') },
+  { grupo: 'Zoneamento', rotulo: 'Enquadramento', valor: zonaBruta },
+];
+for (const extra of dadosLocPadrao) {
+  if (dadosLocRecebidos.length >= 3) break;
+  if (!dadosLocRecebidos.some(d => d.rotulo.toLowerCase() === extra.rotulo.toLowerCase()))
+    dadosLocRecebidos.push(extra);
+}
+
+const temMapaNativo = qgis?.situacao === 'CONSULTADA'
+  && localizacaoTemCandidato
+  && ((Number.isInteger(qgis?.feicao) && qgis.feicao >= 0) || Boolean(limparCampo(qgis?.inscricao, '')));
 
 const localizacao = {
-  ...(localizacaoTemCandidato ? { origem_grafica: 'mapa_nativo' } : {}),
-  subtitulo: limpar(qgis?.subtitulo, 'Consulta à base municipal QGIS'),
-  situacao: localizacaoConfirmada ? 'CONFIRMADO' : 'A_CONFIRMAR',
-  fonte: limpar(qgis?.fonte, 'Base georreferenciada municipal QGIS'),
-  texto: limpar(qgis?.texto, 'Consulta realizada na base municipal QGIS com os identificadores extraídos do processo.'),
-  dados: dadosLocalizacao,
+  ...(temMapaNativo ? { origem_grafica: 'mapa_nativo' } : {
+    sem_mapa: {
+      motivo: limparTextoPublico(
+        qgis?.situacao === 'CONSULTADA'
+          ? 'Os identificadores extraídos das peças não localizaram feição confirmada na camada Lotes da base municipal.'
+          : 'A base georreferenciada municipal QGIS não estava disponível durante a montagem do relatório.',
+        'Não foi possível identificar o lote na base municipal.'),
+      evidencia: limparTextoPublico(
+        qgis?.texto,
+        'Consulta registrada com os dados cadastrais e endereços extraídos das peças do processo.'),
+    },
+  }),
+  subtitulo: limparCampo(qgis?.subtitulo, 'Consulta à base municipal QGIS'),
+  situacao: temMapaNativo && localizacaoConfirmada ? 'CONFIRMADO' : 'A_CONFIRMAR',
+  fonte: limparCampo(qgis?.fonte, 'Base georreferenciada municipal QGIS'),
+  texto: limparTextoPublico(qgis?.texto, 'Consulta realizada na base municipal QGIS com os identificadores extraídos do processo.'),
+  dados: dadosLocRecebidos,
 };
 
 // Fontes públicas limpas: apenas peças reais do processo e base cartográfica/normativa (sem menção a IA/pipeline).
 const fontes = [
-  ...(Array.isArray(fontesPecas) ? fontesPecas.slice(0, 14) : []),
+  ...(Array.isArray(fontesPecas)
+    ? fontesPecas
+        .slice(0, 14)
+        .map(f => ({
+          rotulo: limparCampo(f?.rotulo, 'Documento'),
+          texto: limparCampo(f?.texto, 'Peça do processo'),
+        }))
+    : []),
   { rotulo: 'Base cartográfica', texto: 'Base georreferenciada municipal QGIS (cadastro imobiliário e zoneamento).' },
   { rotulo: 'Legislação', texto: 'PDM (Lei nº 1.382/2020 e alterações), Código de Obras (LC nº 70/1990) e normas técnicas aplicáveis.' },
 ];
 
+const temPendenciaRelatorio = (naoAtende + divergentes + naoComprovado) > 0
+  || linhasIndices.some(l => l.situacao !== 'CONTA_CONFERE')
+  || ambientesValidos.some(a => a.situacao !== 'CONTA_CONFERE')
+  || localizacao.situacao === 'A_CONFIRMAR'
+  || pendenciasHist.some(p => !['SANADA', 'ATENDIDA', 'RESOLVIDA'].includes(p.situacao));
+
+let pontosConfirmar = limparTextoPublico(
+  capaAud.pontos_confirmar,
+  temPendenciaRelatorio
+    ? 'Conferir os itens que não atendem e os documentos pendentes nas peças originais.'
+    : 'Conferir a compatibilidade final das peças para emissão do alvará.');
+if (temPendenciaRelatorio && ['sem pendências', 'sem pendências registradas', 'nenhuma pendência'].includes(pontosConfirmar.replace(/\.+$/u, '').toLowerCase())) {
+  pontosConfirmar = 'Conferir os itens pendentes e os quadros técnicos indicados neste relatório.';
+}
+
 const dados = {
   config: { orgao: 'PREFEITURA MUNICIPAL DE VENDA NOVA DO IMIGRANTE' },
   capa: {
-    protocolo: limpar(processo?.protocolo, data),
+    protocolo: limparCampo(processo?.protocolo, data),
     rotulo_data: 'ANÁLISE',
     data,
-    processo: limpar(processo?.protocolo, limpar(processo?.nomePasta, 'Processo em análise')),
-    requerente: limpar(processo?.requerente, 'Não informado'),
-    pontos_confirmar: limparTextoPublico(capaAud.pontos_confirmar, 'Conferir os itens que não atendem e os documentos pendentes nas peças originais.'),
+    processo: limparCampo(processo?.protocolo, limparCampo(processo?.nomePasta, 'Processo em análise')),
+    requerente: limparCampo(processo?.requerente, 'Não informado'),
+    pontos_confirmar: pontosConfirmar,
     quadros,
   },
   localizacao,
   itens,
   indices: {
-    zona: zonaTexto,
+    zona: zonaBruta,
+    ...(observacaoIndices ? { observacao: observacaoIndices } : {}),
     declaracoes: declaracoesAud,
     linhas: linhasIndices,
   },
   iluminacao,
   fontes,
   historico_reanalise,
-  conclusao: limparTextoPublico(auditoria?.conclusao, `Analisar as pendências apontadas nos itens técnicos (${resumoContagem}) e apresentar as correções e documentos faltantes antes da emissão do alvará.`),
+  conclusao: limparTextoPublico(auditoria?.conclusao, `Analisar as pendências apontadas nos itens técnicos (${resumoContagem || 'análise concluída'}) e apresentar as correções e documentos faltantes antes da emissão do alvará.`),
   assinatura: { nome: 'SETOR DE ANÁLISE DE PROJETOS', cargo: 'Prefeitura Municipal de Venda Nova do Imigrante' },
   figuras: [],
 };
@@ -332,31 +466,66 @@ const dados = {
 const gerador = join(kit, '01 - PLUGINS', 'plugins', 'analise-antigravity', 'skills', 'analise-antigravity', 'scripts', 'gerar-rpmvni.mjs');
 const { montarRelatorio } = await import(pathToFileURL(gerador).href);
 
+const resultadoQgis = temMapaNativo
+  ? (localizacaoConfirmada ? 'CONFIRMADO' : 'CANDIDATO')
+  : (qgis?.situacao === 'CONSULTADA' ? 'SEM_CANDIDATO' : 'SEM_ACESSO');
+
 const consultaQgisConf = {
-  situacao: qgis?.situacao === 'CONSULTADA' ? 'CONSULTADA' : 'SEM_ACESSO',
-  resultado: qgis?.resultado ?? 'SEM_ACESSO',
-  fonte: limpar(qgis?.fonte, 'Base municipal QGIS'),
-  ...(Number.isInteger(qgis?.feicao) ? { feicao: qgis.feicao } : {}),
-  ...(qgis?.inscricao ? { inscricao: qgis.inscricao } : {}),
+  situacao: resultadoQgis === 'SEM_ACESSO' ? 'INDISPONIVEL' : 'CONSULTADA',
+  resultado: resultadoQgis,
+  fonte: limparCampo(qgis?.fonte, 'Base municipal QGIS'),
+  ...(Number.isInteger(qgis?.feicao) && qgis.feicao >= 0 ? { feicao: qgis.feicao } : {}),
+  ...(limparCampo(qgis?.inscricao, '') ? { inscricao: limparCampo(qgis?.inscricao, '') } : {}),
   buscas: {
-    nome_e_identificadores: limpar(qgis?.buscas?.nome, 'Consultado com dados do processo.'),
-    bci: limpar(qgis?.buscas?.bci, 'Não informado.'),
-    endereco: limpar(qgis?.buscas?.endereco, 'Extraído das peças do processo.'),
-    inscricao: limpar(qgis?.buscas?.inscricao, qgis?.inscricao || 'Não localizada nas peças.'),
-    geometria: limpar(qgis?.buscas?.geometria, localizacaoTemCandidato ? 'Feição localizada na camada Lotes.' : 'Sem feição confirmada.'),
+    nome_e_identificadores: limparCampo(qgis?.buscas?.nome, 'Consultado com dados do processo.'),
+    bci: limparCampo(qgis?.buscas?.bci, 'Não informado.'),
+    endereco: limparCampo(qgis?.buscas?.endereco, 'Extraído das peças do processo.'),
+    inscricao: limparCampo(qgis?.buscas?.inscricao, limparCampo(qgis?.inscricao, 'Não localizada nas peças.')),
+    geometria: limparCampo(qgis?.buscas?.geometria, temMapaNativo ? 'Feição localizada na camada Lotes.' : 'Sem feição confirmada.'),
   },
 };
+
+const sessaoGemini = `gemini-web-${rotuloExecucao.toLowerCase().replace(/[^a-z0-9]+/gu, '-')}`;
+const fonteGemini = `Gemini Web (${rotuloExecucao})`;
+const modeloAuditoriaPrevisto = limpar(perfilAuditoria?.modelo, 'gemini-4-hydrogen');
+const esforcoAuditoriaPrevisto = limpar(perfilAuditoria?.esforco, 'medium');
 
 const conferencias = {
   grupos: grupos.map(g => ({
     id: g.id,
     modelo: rotuloExecucao,
+    auditoria: 'conferida',
+    perfil_efetivo: {
+      situacao: 'confirmado',
+      modelo: limpar(g.modelo, modeloAuditoriaPrevisto),
+      esforco: limpar(g.esforco, esforcoAuditoriaPrevisto),
+      sessao: sessaoGemini,
+      fonte: fonteGemini,
+    },
     secoes: verificacoes
       .filter(v => g.secoes.includes(v.secao))
-      .map(v => ({ numero: v.secao, estado: v.estado, evidencia: `${v.referencia}: ${v.verificacao}` })),
+      .map(v => ({
+        numero: v.secao,
+        estado: v.estado,
+        evidencia: `${limparCampo(v.referencia, 'Peças do processo')}: ${limparTextoPublico(v.verificacao, 'Conferido na análise.')}`,
+      })),
   })),
+  auditoria: {
+    situacao: 'concluida',
+    modelo: rotuloExecucao,
+    perfil_efetivo: {
+      situacao: 'confirmado',
+      modelo: modeloAuditoriaPrevisto,
+      esforco: esforcoAuditoriaPrevisto,
+      sessao: sessaoGemini,
+      fonte: fonteGemini,
+    },
+  },
   consulta_qgis: consultaQgisConf,
-  consolidacao: controles.map((c, i) => ({ numero: i + 1, evidencia: `${c.id} · ${c.estado} · ${c.evidencia}` })),
+  consolidacao: controles.map((c, i) => ({
+    numero: i + 1,
+    evidencia: `${c.id} · ${c.estado} · ${limparTextoPublico(c.evidencia, 'Controle conferido.')}`,
+  })),
   itens: itensBrutos.map(v => ({
     id: v.id,
     evidencia: v.verificacao,

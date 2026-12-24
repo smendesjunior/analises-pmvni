@@ -356,7 +356,7 @@ internal sealed class SessaoNovoDespacho
         var etapaGravacao = etapa;
         if (!string.IsNullOrWhiteSpace(pastaDestino))
         {
-            var pastaLimpa = Path.GetFullPath(pastaDestino).TrimEnd(Path.DirectorySeparatorChar);
+            var pastaLimpa = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pastaDestino));
             var nomePasta = Path.GetFileName(pastaLimpa);
             if (string.IsNullOrWhiteSpace(nomePasta)) nomePasta = pastaLimpa;
             etapaGravacao = new EtapaDespacho(pastaLimpa, nomePasta, etapa.Numero, etapa.Data, Nova: !Directory.Exists(pastaLimpa));

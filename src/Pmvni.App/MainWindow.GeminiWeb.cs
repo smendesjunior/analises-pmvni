@@ -70,8 +70,10 @@ public sealed partial class MainWindow
     {
         if (operacaoGeminiWeb is not null || fechada) return;
         GeminiWebAnalise.EntradaProcesso? entradaReal = null;
+        IReadOnlyList<AnexoNovo>? enviados = null;
         if (analisar)
         {
+            if (FormularioOcupado || ProcessoEmExecucao) return;
             NR.AvisoMensagem.IsOpen = false;
             NR.AvisoResultado.IsOpen = false;
             if (processoNR is null || !Directory.Exists(processoNR.Pasta))
@@ -79,16 +81,37 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "Selecione o processo", "Escolha o processo no campo acima e confira as peças antes de analisar com o Gemini Web.");
                 return;
             }
+            if (pecasAgentes.Node is null || !File.Exists(pecasAgentes.Node))
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Node.js não encontrado", "Instale o Node.js neste computador para montar o relatório editável do Gemini Web.");
+                return;
+            }
             await LerPecasAsync();
-            var anexos = anexosNR.Select(x => (x.Origem, x.Destino)).ToList();
+            if (fechada || processoNR is null) return;
+            var instantaneo = anexosNR.ToList();
+            enviados = instantaneo;
+            var anexos = instantaneo.Select(x => (x.Origem, x.Destino)).ToList();
             var pastaQgis = await ajustes.ResolverPastaQgisAsync();
-            entradaReal = new GeminiWebAnalise.EntradaProcesso(processoNR, anexos, PedidoTexto, pastaQgis);
+            entradaReal = new GeminiWebAnalise.EntradaProcesso(processoNR, anexos, PedidoTexto, pastaQgis, AoArquivarAnexos: () =>
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (fechada || enviados is null) return;
+                    foreach (var a in enviados) anexosNR.Remove(a);
+                    recusasNR.Clear();
+                    NR.TextoRecusas.Text = "";
+                    NR.DetalhesAnexos.Visibility = Visibility.Collapsed;
+                    RenderizarAnexos();
+                });
+            });
         }
 
         using var cancelar = new CancellationTokenSource();
         var ct = cancelar.Token;
         operacaoGeminiWeb = cancelar;
-        PaginaDeAjustes.LoginGeminiWeb.IsEnabled = NR.BotaoGeminiWeb.IsEnabled = false;
+        PaginaDeAjustes.LoginGeminiWeb.IsEnabled = false;
+        NR.CancelarGeminiWeb.Visibility = analisar ? Visibility.Visible : Visibility.Collapsed;
+        AtualizarBotoesNR();
 
         var web = new WebView2();
         var estado = new TextBlock { Text = "Abrindo o Gemini Web…", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
@@ -119,7 +142,7 @@ public sealed partial class MainWindow
         dialogo.Closing += (_, _) => cancelar.Cancel();
         try
         {
-            await dialogo.ShowAsync();
+            await filaDialogos.MostrarAsync(dialogo, Glifos.Ia);
             if (trabalho is not null) await trabalho;
         }
         finally
@@ -128,7 +151,12 @@ public sealed partial class MainWindow
             Raiz.SizeChanged -= AoRedimensionar;
             web.Close();
             operacaoGeminiWeb = null;
-            if (!fechada) PaginaDeAjustes.LoginGeminiWeb.IsEnabled = NR.BotaoGeminiWeb.IsEnabled = true;
+            if (!fechada)
+            {
+                PaginaDeAjustes.LoginGeminiWeb.IsEnabled = true;
+                NR.CancelarGeminiWeb.Visibility = Visibility.Collapsed;
+                AtualizarBotoesNR();
+            }
         }
         if (resultado is not null && !fechada)
             await AbrirRelatorioProntoAsync(resultado.Arquivo);
@@ -184,13 +212,13 @@ public sealed partial class MainWindow
 
                 var progresso = new Progress<string>(mensagem => { if (!ct.IsCancellationRequested) estado.Text = NR.SituacaoGeminiWeb.Text = mensagem; });
                 var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(RaizGeminiWeb, "ferramentas"));
-                var agente = new GeminiWebAnalise(pecasAgentes.Node ?? "node.exe", ferramentas, Path.Combine(RaizGeminiWeb, "perfil-webview2"), ajustes.PastaKitEfetiva)
+                var agente = new GeminiWebAnalise(pecasAgentes.Node!, ferramentas, Path.Combine(RaizGeminiWeb, "perfil-webview2"), ajustes.PastaKitEfetiva)
                 {
                     SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, token) =>
                         SolicitarGeminiNaTelaAsync(gemini, etapa, pedido, anexos, novaConversa, exigirJson, progresso, token),
                 };
                 resultado = await Task.Run(() => agente.AnalisarProcessoAsync(RaizGeminiWeb, entradaReal!, progresso, ct), ct);
-                anexosNR.Clear();
+                pedidosNR.Enviado(entradaReal!.Processo.Pasta, entradaReal.PedidoTexto);
                 NR.SituacaoGeminiWeb.Text = $"Relatório editável gerado · {resultado.Modelo} ({resultado.Modo}).";
                 dialogo.Hide();
             }

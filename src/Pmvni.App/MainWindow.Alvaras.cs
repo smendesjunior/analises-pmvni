@@ -62,6 +62,7 @@ public sealed partial class MainWindow
             FiltrarAlvaras();
         };
         p.MapaEscolhido += linha => Soltar(() => LocalizarAlvaraNoMapaAsync(linha));
+        p.MostrarDialogo = d => filaDialogos.MostrarAsync(d, Glifos.Documento);
         p.ListarGed = ListarDocumentosGedAsync;
         p.AbrirGed = AbrirDocumentoGedAsync;
         p.FalhaGed += (titulo, motivo) => AvisarAlvaras(InfoBarSeverity.Warning, titulo, motivo);

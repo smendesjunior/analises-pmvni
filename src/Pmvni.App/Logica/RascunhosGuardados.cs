@@ -73,7 +73,7 @@ public static class RascunhosGuardados
     {
         ArgumentNullException.ThrowIfNull(raiz);
         ArgumentNullException.ThrowIfNull(pastaProcesso);
-        var chave = Path.GetFullPath(pastaProcesso).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant() + "|" + tipo;
+        var chave = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pastaProcesso)).ToUpperInvariant() + "|" + tipo;
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(chave)))[..20];
         return Path.Combine(raiz, tipo.ToString().ToLowerInvariant() + "-" + hash + ".json");
     }

@@ -45,12 +45,13 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         Processo Processo,
         IReadOnlyList<(string Origem, DestinoAnexo Destino)> AnexosNovos,
         string? PedidoTexto,
-        string? PastaQgis);
+        string? PastaQgis,
+        Action? AoArquivarAnexos = null);
 
     internal sealed class FormatoRespostaGeminiException(string mensagem) : Exception(mensagem);
     internal sealed class AnexoZipRejeitadoException(string mensagem) : Exception(mensagem);
 
-    internal sealed record Grupo(int Id, string Nome, int[] Secoes, string[] Categorias, string[] Normas);
+    internal sealed record Grupo(int Id, string Nome, int[] Secoes, string[] Categorias, string[] Normas, string? Modelo = null, string? Esforco = null);
     internal sealed record ControleAuditado(string Id, string Estado, string Evidencia);
     internal sealed record VerificacaoReal(
         int Secao,
@@ -123,6 +124,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
     {
         if (SolicitarNoWebView is not { } solicitar)
             throw new InvalidOperationException("A análise pelo Gemini Web requer o WebView integrado do Editor.");
+        if (string.IsNullOrWhiteSpace(node) || !Path.IsPathFullyQualified(node) || !File.Exists(node))
+            throw new InvalidDataException("O Node.js não foi encontrado neste computador. Instale o Node.js ou atualize o kit PMVNI antes de analisar.");
         if (!Directory.Exists(entrada.Processo.Pasta))
             throw new DirectoryNotFoundException($"A pasta do processo não foi encontrada: {entrada.Processo.Pasta}");
 
@@ -150,6 +153,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         {
             var planoAnexos = Arquivamento.Planejar(entrada.Processo.Pasta, entrada.AnexosNovos, ct);
             _ = Arquivamento.Arquivar(entrada.Processo.Pasta, planoAnexos, ct);
+            entrada.AoArquivarAnexos?.Invoke();
         }
 
         // 2. Ler e inventariar todas as peças reais do processo selecionado.
@@ -337,7 +341,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             {
                 entrega = ValidarEntregaCompleta(resposta.Dados);
             }
-            catch (Exception e) when (e is FormatoRespostaGeminiException or InvalidDataException)
+            catch (Exception e) when (e is FormatoRespostaGeminiException or InvalidDataException or JsonException)
             {
                 await GravarJsonAsync(Arq("resposta-gemini-tentativa-1-invalida.json"), resposta.Dados, ct).ConfigureAwait(false);
                 progresso?.Report("Ajustando o formato do relatório devolvido pelo Gemini Web…");
@@ -353,7 +357,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 {
                     entrega = ValidarEntregaCompleta(resposta.Dados);
                 }
-                catch (Exception e2) when (e2 is FormatoRespostaGeminiException or InvalidDataException)
+                catch (Exception e2) when (e2 is FormatoRespostaGeminiException or InvalidDataException or JsonException)
                 {
                     await GravarJsonAsync(Arq("resposta-gemini-tentativa-2-invalida.json"), resposta.Dados, ct).ConfigureAwait(false);
                     throw new InvalidDataException($"O Gemini Web não entregou o JSON completo no formato exigido após a correção: {e2.Message}", e2);
@@ -375,7 +379,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 entrega = entregaRevisada;
                 await GravarJsonAsync(Arq("resposta-gemini-contra-analise.json"), new { resposta.Modelo, resposta.Modo, dados = resposta.Dados }, ct).ConfigureAwait(false);
             }
-            catch (Exception exContra) when (exContra is FormatoRespostaGeminiException or InvalidDataException or TimeoutException or InvalidOperationException)
+            catch (Exception exContra) when (exContra is FormatoRespostaGeminiException or InvalidDataException or JsonException or TimeoutException or InvalidOperationException)
             {
                 // Se a contra-análise falhar ou expirar, registra diagnóstico e mantém a entrega inicial já validada.
                 if (respostaRevisadaBruta is not null)
@@ -420,6 +424,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 auditoria = entrega.Auditoria,
                 controles = entrega.Controles,
                 fontesPecas,
+                perfilAuditoria,
             }, ct).ConfigureAwait(false);
 
             // 6. Gerar o relatório editável .rpmvni, incorporar o mapa QGIS nativo e salvar na pasta do processo real.
@@ -682,8 +687,13 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 apoio = aviso,
                 zonaResumo = "Zona não identificada (QGIS indisponível)",
                 texto = aviso,
-                dados = new[] { new { grupo = "Identificação", rotulo = "Consulta QGIS", valor = "Base indisponível" } },
-                buscas = new { nome = entrada.Processo.Requerente ?? "Não informado", bci = "Não consultado", endereco = enderecos.Length > 0 ? "Extraído das peças" : "Não identificado", inscricao = string.Join(", ", inscricoes), geometria = "Base indisponível" },
+                dados = new[]
+                {
+                    new { grupo = "Identificação", rotulo = "Consulta QGIS", valor = "Base indisponível" },
+                    new { grupo = "Identificação", rotulo = "Protocolo", valor = entrada.Processo.Protocolo ?? entrada.Processo.NomePasta },
+                    new { grupo = "Identificação", rotulo = "Requerente", valor = entrada.Processo.Requerente ?? "Não informado" },
+                },
+                buscas = new { nome = entrada.Processo.Requerente ?? "Não informado", bci = "Não consultado", endereco = enderecos.Length > 0 ? "Extraído das peças" : "Não identificado", inscricao = inscricoes.Length > 0 ? string.Join(", ", inscricoes) : "Não consultada", geometria = "Base indisponível" },
             };
             return (GeminiWebRecorteNormativo.ContextoTerritorial.Vazio, resumoSemAcesso, aviso);
         }
@@ -705,7 +715,12 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 apoio = "Conferir inscrição imobiliária e matrícula.",
                 zonaResumo = "Zona não localizada no QGIS",
                 texto = msg,
-                dados = new[] { new { grupo = "Identificação", rotulo = "Situação", valor = "Nenhum candidato encontrado no QGIS" } },
+                dados = new[]
+                {
+                    new { grupo = "Identificação", rotulo = "Situação", valor = "Nenhum candidato encontrado no QGIS" },
+                    new { grupo = "Identificação", rotulo = "Protocolo", valor = entrada.Processo.Protocolo ?? entrada.Processo.NomePasta },
+                    new { grupo = "Identificação", rotulo = "Inscrições extraídas", valor = inscricoes.Length > 0 ? string.Join(", ", inscricoes) : "Nenhuma localizada nas peças" },
+                },
                 buscas = new { nome = entrada.Processo.Requerente ?? "Não informado", bci = "Não localizado", endereco = $"{enderecos.Length} endereço(s) testado(s)", inscricao = inscricoes.Length > 0 ? string.Join(", ", inscricoes) : "Não localizada", geometria = "Sem feição localizada" },
             };
             return (GeminiWebRecorteNormativo.ContextoTerritorial.Vazio, resumoSemCand, msg);
@@ -806,6 +821,13 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             zonas.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             perimetro,
             incidencias.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+
+        if (dadosLoc.Count < 3)
+            dadosLoc.Add(new { grupo = "Zoneamento", rotulo = "Zoneamento", valor = zonaResumo });
+        if (dadosLoc.Count < 3)
+            dadosLoc.Add(new { grupo = "Identificação", rotulo = "Vínculo territorial", valor = confirmado ? "Confirmado na base municipal" : "Candidato a confirmar" });
+        if (dadosLoc.Count < 3)
+            dadosLoc.Add(new { grupo = "Identificação", rotulo = "Protocolo", valor = entrada.Processo.Protocolo ?? entrada.Processo.NomePasta });
 
         var resumoQgis = new
         {
