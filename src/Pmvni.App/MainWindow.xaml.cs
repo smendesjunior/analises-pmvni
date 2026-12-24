@@ -2298,7 +2298,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             {
                 if (fechada || fechando) return;
                 bool MesmaLeitura() => moduloAtual == Modulo.Essencial && !ocupado && !aplicando && naFila == 0 &&
-                    Raiz.XamlRoot is { } raiz && FocusManager.GetFocusedElement(raiz) == foco &&
+                    Raiz.XamlRoot is { } raiz && ReferenceEquals(FocusManager.GetFocusedElement(raiz), foco) &&
                     Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0 &&
                     PaginaDeSites.LeituraDoEssencial(foco) == pagina;
                 if (MesmaLeitura())
