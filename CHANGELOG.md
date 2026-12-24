@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.5
+
+- A ausência do aplicativo ou da conta de IA deixa de aparecer como erro dos plugins no Kit PMVNI.
+- O Gemini Web confere o recebimento de cada lote, recupera respostas malformadas e avisa quando o relatório usa a análise inicial sem contra-análise.
+
 ## 8.7.4
 
 - Em todos os modelos de despacho, clicar no texto mantém o fundo da folha sem sombreado ou linha de foco. Os campos obrigatórios vazios continuam em vermelho.

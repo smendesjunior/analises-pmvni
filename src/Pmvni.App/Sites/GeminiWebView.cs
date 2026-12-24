@@ -20,6 +20,7 @@ internal sealed class GeminiWebView
     readonly string pastaDiagnostico;
     readonly object travaDownload = new();
     string? ultimoDownloadJson;
+    int turnoDownload;
     bool emailEnviado;
     bool senhaEnviada;
     bool loginIniciado;
@@ -360,7 +361,7 @@ internal sealed class GeminiWebView
             : [];
           if (args?.esperarOkAnexos) {
             for (const bloco of respostas.slice(0, 5)) {
-              if (/\bOK_ANEXOS\b/i.test(texto(bloco))) { confirmouAnexos = true; break; }
+              if (texto(bloco).trim() === args.confirmacao) { confirmouAnexos = true; break; }
             }
           }
           function tentarExtrairJson(textoBruto, inicioM, fimM) {
@@ -450,11 +451,14 @@ internal sealed class GeminiWebView
             var destino = Path.Combine(pastaDiagnostico, $"download-{Guid.NewGuid():N}-{nome}");
             e.ResultFilePath = destino;
             e.Handled = true;
+            int turno;
+            lock (travaDownload) turno = turnoDownload;
             e.DownloadOperation.StateChanged += (op, _) =>
             {
                 if (op.State == CoreWebView2DownloadState.Completed)
                 {
-                    lock (travaDownload) ultimoDownloadJson = destino;
+                    lock (travaDownload)
+                        if (turno == turnoDownload) ultimoDownloadJson = destino;
                 }
             };
         }
@@ -535,7 +539,7 @@ internal sealed class GeminiWebView
         IProgress<string>? progresso,
         CancellationToken ct)
     {
-        lock (travaDownload) ultimoDownloadJson = null;
+        lock (travaDownload) { turnoDownload++; ultimoDownloadJson = null; }
 
         if (novaConversa)
         {
@@ -585,19 +589,20 @@ internal sealed class GeminiWebView
         if (estadoPronto.ModeloNeon) neonConfirmadoNaConversa = true;
 
         // Limpa eventual download .json de turno anterior antes de enviar o novo pedido.
-        lock (travaDownload) ultimoDownloadJson = null;
+        lock (travaDownload) { turnoDownload++; ultimoDownloadJson = null; }
 
         // 4. Montar prompt com marcadores exclusivos (quando exigir JSON) e enviar.
         var id = Guid.NewGuid().ToString("N");
         var inicioMarca = $"PMVNI_INICIO_{id}";
         var fimMarca = $"PMVNI_FIM_{id}";
+        var confirmacao = $"OK_ANEXOS_{id}";
         object marcas = exigirJson
             ? new { inicio = (string?)inicioMarca, fim = (string?)fimMarca, esperarOkAnexos = false }
-            : new { inicio = (string?)null, fim = (string?)null, esperarOkAnexos = true };
+            : new { inicio = (string?)null, fim = (string?)null, esperarOkAnexos = true, confirmacao };
 
         var textoEnvio = exigirJson
             ? $"{pedido}\n\nEntregue o objeto JSON completo entre duas linhas isoladas com {inicioMarca} e {fimMarca}."
-            : pedido;
+            : pedido.Replace("OK_ANEXOS", confirmacao, StringComparison.Ordinal);
 
         if (await ExecutarAsync<bool?>("pergunta", new { texto = textoEnvio }, ct) != true)
         {
@@ -618,10 +623,11 @@ internal sealed class GeminiWebView
         }
 
         progresso?.Report($"{etapa} · Gemini Web ({GeminiWebAnalise.ModeloObrigatorio} · modo {GeminiWebAnalise.ModoObrigatorio}) executando a análise…");
-        var recebido = await AguardarAsync(s => s.Resultado is { Length: > 0 } || LerDownloadJsonSePronto() is not null,
+        string? baixado = null;
+        var recebido = await AguardarAsync(s => !s.Gerando && (s.Resultado is { Length: > 0 } || (baixado = LerDownloadJsonSePronto()) is not null),
             etapa, TimeSpan.FromMinutes(35), marcas, progresso, ct);
 
-        var jsonBruto = recebido.Resultado ?? LerDownloadJsonSePronto();
+        var jsonBruto = recebido.Resultado ?? baixado;
         JsonObject dados;
         try
         {

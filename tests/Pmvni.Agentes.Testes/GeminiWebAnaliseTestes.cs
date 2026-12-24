@@ -350,8 +350,10 @@ public sealed class GeminiWebAnaliseTestes
         }
     }
 
-    [Fact]
-    public async Task FluxoComMaisDeSeisPecasEnviaEmLotesDeAteDezNaMesmaConversa()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FluxoComMaisDeSeisPecasEnviaEmLotesDeAteDezNaMesmaConversa(bool simularFalhas)
     {
         var kit = KitReal();
         var node = NodeReal();
@@ -373,6 +375,12 @@ public sealed class GeminiWebAnaliseTestes
             for (int i = 1; i <= 4; i++)
                 await File.WriteAllBytesAsync(Path.Combine(pastaDocs, $"Documento-{i}.jpg"), [0xFF, 0xD8, 0xFF, (byte)(0xE0 + i)]);
 
+            if (simularFalhas)
+                for (int i = 1; i <= 2; i++)
+                {
+                    using var arquivo = File.OpenWrite(Path.Combine(pastaDocs, $"Documento-{i}.jpg"));
+                    arquivo.SetLength(19 * 1024 * 1024);
+                }
             var processo = new Processo(pastaProcesso, "2026 - 77777 - LOTES", 77777, 2026, "LOTES");
             var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
             var chamadas = new List<(string Etapa, int QtdAnexos, bool NovaConversa, bool ExigirJson, string[] Nomes)>();
@@ -383,8 +391,15 @@ public sealed class GeminiWebAnaliseTestes
                 {
                     // Simula o Gemini Web recusando .zip para testar o fallback automático para envio estruturado em lotes!
                     if (anexos.Any(a => a.Nome.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Assert.False(simularFalhas, "Não enviar ZIP que omite peças por tamanho.");
                         throw new GeminiWebAnalise.AnexoZipRejeitadoException("Tipo .zip não suportado.");
+                    }
                     chamadas.Add((etapa, anexos.Length, novaConversa, exigirJson, anexos.Select(a => a.Nome).ToArray()));
+                    if (simularFalhas && etapa == "Análise completa")
+                        throw new GeminiWebAnalise.FormatoRespostaGeminiException("JSON incompleto no navegador");
+                    if (simularFalhas && etapa == "Contra-análise e revisão")
+                        throw new TimeoutException("Contra-análise expirou");
                     var dados = exigirJson ? EntregaValidaCompleta() : new JsonObject();
                     return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", dados));
                 },
@@ -392,7 +407,18 @@ public sealed class GeminiWebAnaliseTestes
 
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), new GeminiWebAnalise.EntradaProcesso(processo, [], null, null));
 
-            Assert.Equal(3, chamadas.Count);
+            Assert.Equal(!simularFalhas, resultado.ContraAnaliseConcluida);
+            Assert.Equal(9, chamadas.SelectMany(c => c.Nomes).Where(n => n.EndsWith(".jpg") || n.EndsWith(".png")).Distinct().Count());
+            if (simularFalhas)
+            {
+                Assert.Equal(4, chamadas.Count);
+                Assert.Equal("Correção do JSON", chamadas[2].Etapa);
+                Assert.False(chamadas[2].NovaConversa);
+                Assert.Empty(chamadas[2].Nomes);
+                Assert.True(File.Exists(Path.Combine(resultado.Registro, "aviso-contra-analise.txt")));
+                Assert.True(File.Exists(Path.Combine(resultado.Registro, "resposta-gemini-tentativa-1-invalida.json")));
+            }
+            else Assert.Equal(3, chamadas.Count);
             // Lote prévio: abre a conversa, envia os 2 excedentes visuais (revisão 01 antiga foi descartada!).
             Assert.True(chamadas[0].NovaConversa);
             Assert.False(chamadas[0].ExigirJson);
@@ -406,9 +432,9 @@ public sealed class GeminiWebAnaliseTestes
             Assert.Contains("02-Legislacao-PMVNI.json", chamadas[1].Nomes);
             Assert.Contains("03-Dossie-Processo.txt", chamadas[1].Nomes);
             // Turno de contra-análise: mesma conversa, sem reenviar anexos.
-            Assert.False(chamadas[2].NovaConversa);
-            Assert.True(chamadas[2].ExigirJson);
-            Assert.Equal(0, chamadas[2].QtdAnexos);
+            Assert.False(chamadas[^1].NovaConversa);
+            Assert.True(chamadas[^1].ExigirJson);
+            Assert.Equal(0, chamadas[^1].QtdAnexos);
             Assert.True(File.Exists(resultado.Arquivo));
         }
         finally

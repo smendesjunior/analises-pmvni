@@ -78,6 +78,15 @@ public static class ComponentesDoKit
         [(AnaliseChatGpt, Provedor.ChatGpt, true), (AnaliseClaude, Provedor.Claude, true),
          (ComparativoChatGpt, Provedor.ChatGpt, false), (ComparativoClaude, Provedor.Claude, false)];
 
+    // O cartão verifica o plugin. A instalação e o acesso ao aplicativo do provedor
+    // são exigidos apenas quando a pessoa inicia a análise ou o comparativo.
+    internal static string? ProblemaDoPlugin(Provedor dono, bool analise, Pecas pecas)
+    {
+        if (dono == Provedor.Claude && pecas.Claude is null || dono == Provedor.ChatGpt && pecas.Codex is null) return null;
+        return analise ? OrquestradorAnalise.MotivoDoPlugin(dono, pecas)
+            : OrquestradorComparativo.MotivoDoPlugin(dono, pecas);
+    }
+
     // 2026-12-06: cada módulo do kit tem o próprio cartão e o próprio botão (Ajustes › Kit PMVNI).
     internal static ComponenteDoKit Modelos { get; } = new("modelos", "Modelos e legislação",
         "Modelos de despacho, normas, bases do município e geoprocessamento usados pela análise e pelos despachos.", OrigemComponente.Correio, "modelos", "modelos");

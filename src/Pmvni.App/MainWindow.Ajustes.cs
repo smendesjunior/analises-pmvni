@@ -671,7 +671,7 @@ public sealed partial class MainWindow
             var linhasPlugins = new List<LinhaComponente>();
             foreach (var (componente, dono, daAnalise) in ComponentesDoKit.Plugins)
             {
-                var motivo = daAnalise ? OrquestradorAnalise.MotivoDoPlugin(dono, pecasAgentes) : OrquestradorComparativo.MotivoDoPlugin(dono, pecasAgentes);
+                var motivo = ComponentesDoKit.ProblemaDoPlugin(dono, daAnalise, pecasAgentes);
                 var versao = await Task.Run(() => dono == Provedor.Claude
                     ? PluginsInstalados.NoClaude(pastaClaude, componente.Chave)?.Versao
                     : PluginsInstalados.NoCodex(origens.CodexHome, componente.Chave)?.Versao);

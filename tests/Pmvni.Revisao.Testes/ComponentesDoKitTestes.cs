@@ -8,6 +8,20 @@ namespace Pmvni.Revisao.Testes;
 /// As pastas são montadas no temporário; nada é iniciado de verdade (o lançador é falso).</summary>
 public sealed class ComponentesDoKitTestes : IDisposable
 {
+    [Fact]
+    public void falta_do_aplicativo_opcional_nao_e_erro_do_plugin()
+    {
+        var semAplicativos = new Pecas(null, null);
+        var semPlugins = new Pecas("codex.exe", "claude.exe");
+        foreach (var (_, dono, analise) in ComponentesDoKit.Plugins)
+        {
+            Assert.Null(ComponentesDoKit.ProblemaDoPlugin(dono, analise, semAplicativos));
+            Assert.NotNull(ComponentesDoKit.ProblemaDoPlugin(dono, analise, semPlugins));
+            Assert.NotNull(analise ? OrquestradorAnalise.MotivoDoPlugin(dono, semAplicativos)
+                : OrquestradorComparativo.MotivoDoPlugin(dono, semAplicativos));
+        }
+    }
+
     readonly string raiz = Path.Combine(Path.GetTempPath(), "pmvni-componentes-" + Guid.NewGuid().ToString("N"));
     string CodexHome => Path.Combine(raiz, "codex");
     string Pmvni => Path.Combine(raiz, "PMVNI");
