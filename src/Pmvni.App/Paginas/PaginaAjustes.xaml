@@ -678,7 +678,7 @@
                 <StackPanel Spacing="8">
                   <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="12">
                     <Image Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
-                        Source="ms-appx:///Recursos/Provedores/gemini-color.svg"/>
+                        Source="ms-appx:///Recursos/Provedores/gemini.png"/>
                     <TextBlock TextAlignment="Left" Grid.Column="1" Text="Gemini Web" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
                     <HyperlinkButton x:Name="LoginGeminiWeb" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0"
                         VerticalAlignment="Center" Content="Abrir Gemini Web" AutomationProperties.Name="Abrir o Gemini Web no Editor"/>

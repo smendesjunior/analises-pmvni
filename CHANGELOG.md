@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.8
+
+- Os cartões do Gemini Web em Novo relatório e Ajustes agora mostram o ícone oficial de quatro cores do Google.
+
 ## 8.7.7
 
 - O Editor apaga os arquivos temporários do Gemini após salvar e conferir o relatório. Em caso de erro, cancelamento ou revisão incompleta, guarda os arquivos por 48 horas e faz a limpeza ao abrir e a cada hora. Para investigar um problema, marque “Guardar arquivos desta análise para diagnóstico” em Novo relatório. Esses arquivos ficam no computador até a exclusão manual.
