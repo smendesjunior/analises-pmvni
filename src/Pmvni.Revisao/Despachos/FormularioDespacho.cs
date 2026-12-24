@@ -183,6 +183,55 @@ public sealed class FormularioDespacho
         return registro with { Modelos = modelos, Indisponiveis = falhas };
     }
 
+    // Os trechos entre marcas têm chaves estáveis, independentes do valor e do tamanho de cada campo.
+    List<TrechoPrevia> Trechos(int i, string texto, bool negrito, RascunhoDespacho r)
+    {
+        var trechos = new List<TrechoPrevia>();
+        var inicio = 0;
+        foreach (Match marca in Campo.Matches(texto))
+        {
+            if (marca.Index > inicio) Literal(texto[inicio..marca.Index]);
+            var campo = NomeCampo(marca);
+            var valor = r.ValorFormulario(campo);
+            var chave = ChaveDoCampo(campo);
+            var falta = valor.Length == 0 ? GruposDespacho.NomeDoCampo(chave) : null;
+            trechos.Add(new(falta is null ? valor : ConteudoDespacho.Preencher(falta), camposEmNegrito.Contains((i, campo)), chave, falta, valor) { Rico = r.Rico(chave, valor) });
+            inicio = marca.Index + marca.Length;
+            if (inicio == texto.Length - 1 && texto[inicio] == '.' && (valor.TrimEnd().EndsWith('.')
+                || trechos[^1].Rico?.Paragrafos[^1].Tabela is not null)) inicio++;
+        }
+        if (inicio < texto.Length) Literal(texto[inicio..]);
+        return trechos;
+
+        void Literal(string original)
+        {
+            if (camposPorParagrafo[i].Count == 0 || IndicesDoCabecalho.Contains(i) || i >= IndiceDaData && IndiceDaData >= 0
+                || string.IsNullOrWhiteSpace(original))
+            {
+                trechos.Add(new(original, negrito));
+                return;
+            }
+            var chave = $"corpo:form{i}:{trechos.Count}";
+            var valor = r.TextosDoCorpo.GetValueOrDefault(chave, original.Trim());
+            var exibido = original[..(original.Length - original.TrimStart().Length)] + valor + original[original.TrimEnd().Length..];
+            trechos.Add(new(exibido, negrito, chave, null, valor) { Rico = r.Rico(chave, valor), Original = original.Trim() });
+        }
+    }
+
+    public static TextoRico UnirTrechos(ParagrafoPrevia p) =>
+        RascunhoDespacho.CorpoFormatado(p.TrechosOuTexto, t => t.Faltando is null ? t.Texto : "");
+
+    internal void ComporBlocosEditados(RascunhoDespacho r, Dictionary<int, TextoRico> textos)
+    {
+        foreach (var i in Blocos())
+        {
+            if (textos.ContainsKey(i) || !r.GrupoVisivel(GruposDespacho.Bloco(i)) || camposPorParagrafo[i].Count == 0) continue;
+            var partes = Trechos(i, Paragrafos[i], false, r);
+            if (partes.Any(t => t.Chave is { } c && c.StartsWith("corpo:form", StringComparison.Ordinal) && r.TextosDoCorpo.ContainsKey(c)))
+                textos[i] = RascunhoDespacho.CorpoFormatado(partes, t => t.Texto);
+        }
+    }
+
     internal IReadOnlyList<ParagrafoPrevia> Previa(InfoModelo info, RascunhoDespacho r, bool comOcultos = false)
     {
         var lista = new List<ParagrafoPrevia>();
@@ -194,26 +243,12 @@ public sealed class FormularioDespacho
             var grupo = IndicesDoCabecalho.Contains(i) ? GruposDespacho.Cabecalho : blocos.Contains(i) ? GruposDespacho.Bloco(i) : null;
             var fora = grupo == GruposDespacho.Cabecalho ? !r.CampoCabecalhoVisivel(ChaveLinhaCabecalho(i)) : grupo is not null && !r.GrupoVisivel(grupo);
             if (fora && !comOcultos) continue;
-            var trechos = new List<TrechoPrevia>();
-            var inicio = 0;
-            foreach (Match marca in Campo.Matches(p.Texto))
-            {
-                if (marca.Index > inicio) trechos.Add(new(p.Texto[inicio..marca.Index], p.Negrito));
-                var campo = NomeCampo(marca);
-                var valor = r.ValorFormulario(campo);
-                var chave = ChaveDoCampo(campo);
-                var falta = valor.Length == 0 ? GruposDespacho.NomeDoCampo(chave) : null;
-                trechos.Add(new(falta is null ? valor : ConteudoDespacho.Preencher(falta), camposEmNegrito.Contains((i, campo)), chave, falta, valor) { Rico = r.Rico(chave, valor) });
-                inicio = marca.Index + marca.Length;
-                if (inicio == p.Texto.Length - 1 && p.Texto[inicio] == '.' && (valor.TrimEnd().EndsWith('.')
-                    || trechos[^1].Rico?.Paragrafos[^1].Tabela is not null)) inicio++;
-            }
-            if (inicio < p.Texto.Length) trechos.Add(new(p.Texto[inicio..], p.Negrito));
+            var trechos = Trechos(i, p.Texto, p.Negrito, r);
             // Modelo = o índice do parágrafo no modelo (a formatação dele), mesmo com parágrafos ocultos antes.
             var estilo = i == IndiceDaData ? EstiloPrevia.Data : EstiloPrevia.Corpo;
             var paragrafo = new ParagrafoPrevia(string.Concat(trechos.Select(t => t.Texto)), estilo, null, Trechos: trechos, Modelo: i) { Grupo = grupo, Oculto = fora };
-            // Um parágrafo de um grupo só com texto fixo (o título, um aviso do modelo): o texto se edita na janela do grupo (2026-12-06).
-            if (grupo is not null && trechos.All(t => t.Chave is null)) paragrafo = ConteudoDespacho.TextoDoModelo(paragrafo, r);
+            // O comando de edição integral substitui os campos só neste parágrafo.
+            if (grupo is not null && (trechos.All(t => t.Chave is null) || blocos.Contains(i) && r.TextoDoModelo(i) is not null)) paragrafo = ConteudoDespacho.TextoDoModelo(paragrafo, r);
             lista.Add(paragrafo);
         }
         return lista;
@@ -237,14 +272,15 @@ public sealed class FormularioDespacho
     public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos, IReadOnlySet<int>? ocultos) =>
         Preencher(valores, ricos, ocultos, null);
 
-    /// <param name="textos">Os parágrafos só de texto fixo com o texto trocado na janela do grupo (2026-12-06), pelo índice em
+    /// <param name="textos">Os parágrafos editados, inclusive os compostos de campos e texto, pelo índice em
     /// <see cref="Paragrafos"/>: cada um vira os parágrafos do editor, com o formato do parágrafo do modelo.</param>
     public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos, IReadOnlySet<int>? ocultos,
         IReadOnlyDictionary<int, TextoRico>? textos)
     {
         ocultos ??= new HashSet<int>();
+        var semCampos = ocultos.Concat(Blocos().Where(i => textos?.ContainsKey(i) == true)).ToHashSet();
         foreach (var campo in Campos)
-            if ((!valores.TryGetValue(campo, out var v) || string.IsNullOrWhiteSpace(v)) && !SoEm(campo, ocultos))
+            if ((!valores.TryGetValue(campo, out var v) || string.IsNullOrWhiteSpace(v)) && !SoEm(campo, semCampos))
                 throw new ArgumentException("Preencha o campo " + campo + ".");
         using var saida = new MemoryStream();
         saida.Write(modelo);
@@ -274,7 +310,17 @@ public sealed class FormularioDespacho
                     ps[i].Remove();
                 }
             }
-            foreach (var t in xml.Descendants(W + "t").Where(t => Campo.IsMatch(t.Value)).ToList())
+            // Substituir antes de expandir as marcas evita duplicar linhas e tabelas dos campos.
+            var substituidos = new HashSet<XElement>();
+            if (textos is { Count: > 0 })
+            {
+                var blocos = Blocos().ToHashSet();
+                foreach (var i in textos.Keys)
+                    if (i >= 0 && i < doModelo.Count && doModelo[i].Parent is not null
+                        && (blocos.Contains(i) || IndicesDoCabecalho.Contains(i) && !Campo.IsMatch(Paragrafos[i])))
+                        substituidos.Add(doModelo[i]);
+            }
+            foreach (var t in xml.Descendants(W + "t").Where(t => Campo.IsMatch(t.Value) && !t.Ancestors().Any(substituidos.Contains)).ToList())
             {
                 AjustarPontoSeparado(t, valores, ricos);
                 if (ricos is { Count: > 0 } && Campo.Matches(t.Value).Any(m => ricos.ContainsKey(NomeCampo(m))))
@@ -315,12 +361,7 @@ public sealed class FormularioDespacho
                     anterior = seguinte;
                 }
             }
-            if (textos is { Count: > 0 })
-            {
-                foreach (var (i, rico) in textos)
-                    if (i >= 0 && i < doModelo.Count && doModelo[i].Parent is not null && i < Paragrafos.Count && !Campo.IsMatch(Paragrafos[i]))
-                        PreenchimentoDocx.TrocarParagrafo(doModelo[i], rico, largura);
-            }
+            foreach (var p in substituidos) PreenchimentoDocx.TrocarParagrafo(p, textos![doModelo.IndexOf(p)], largura);
             // 2026-12-06 ("assinatura com linha sozinha"): a data, a linha e a assinatura não se separam entre páginas, como na correção.
             if (data?.Parent is not null) PreenchimentoDocx.ManterFechoJunto(data);
             using var destino = parte.Open();

@@ -2660,6 +2660,8 @@ SOFTWARE.
       item('Colar', acoes.colar, { tecla: 'Ctrl+V', off: !campo });
       if (rico) item('Colar somente o texto', acoes.colarTexto, { tecla: 'Ctrl+Shift+V' });
       if (campo) item('Selecionar tudo', acoes.selTudo, { tecla: 'Ctrl+A' });
+      if (g.startsWith('bloco:') && info?.campos.some((c) => c.chave.startsWith('corpo:form')))
+        item('Editar parágrafo inteiro', () => enviar('unirParagrafo', { grupo: g }));
       sep();
       if (campo && celulaAtual()) {
         for (const [rotulo, op] of [

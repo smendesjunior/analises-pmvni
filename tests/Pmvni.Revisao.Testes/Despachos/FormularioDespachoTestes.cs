@@ -60,7 +60,7 @@ public class FormularioDespachoTestes
         Assert.NotEmpty(r.Faltando());
         // Os campos do modelo; os parágrafos só de texto fixo (títulos, avisos) têm a chave do texto deles (2026-12-06).
         var campos = ConteudoDespacho.Previa(info, r, textos).SelectMany(p => p.TrechosOuTexto)
-            .Where(t => t.Chave != null && ConteudoDespacho.IndiceDoTexto(t.Chave) is null).ToList();
+            .Where(t => t.Chave != null && !t.Chave.StartsWith("corpo:form", StringComparison.Ordinal) && ConteudoDespacho.IndiceDoTexto(t.Chave) is null).ToList();
         Assert.Equal(info.Formulario!.Campos.Count, campos.Count);
         foreach (var c in campos.Where(t => t.Faltando != null))
             Assert.True(ConteudoDespacho.AplicarEdicao(r, c.Chave!, c.Chave == "formulario:Texto" ? "Linha um\nLinha dois" : "Valor fictício"));

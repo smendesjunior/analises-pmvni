@@ -689,11 +689,13 @@ public sealed class RascunhoDespacho
         return s;
     }
 
+    HashSet<int> SemCampos() => BlocosOcultos().Concat(Formulario!.Blocos().Where(i => TextoDoModelo(i) is not null)).ToHashSet();
+
     public IReadOnlyList<string> Faltando()
     {
         if (Formulario is not null)
         {
-            var fora = BlocosOcultos();
+            var fora = SemCampos();
             return Formulario.Campos.Where(c => string.IsNullOrWhiteSpace(ValorFormulario(c)) && !Formulario.SoEm(c, fora)).ToList();
         }
         var f = new List<string>();
@@ -749,7 +751,8 @@ public sealed class RascunhoDespacho
             corpo.Add(string.Concat(trechos.Select(Resolvido)));
             corpoRico.Add(trechos.Any(t => t.Rico is not null) ? CorpoFormatado(trechos, Resolvido) : null);
         }
-        var formularioRico = Formulario?.Campos.Select(c => (c, Rico(FormularioDespacho.ChaveDoCampo(c), ValorFormulario(c))))
+        var semCampos = Formulario is null ? null : SemCampos();
+        var formularioRico = Formulario?.Campos.Where(c => !Formulario.SoEm(c, semCampos!)).Select(c => (c, Rico(FormularioDespacho.ChaveDoCampo(c), ValorFormulario(c))))
             .Where(x => x.Item2 is not null).ToDictionary(x => x.c, x => x.Item2!, StringComparer.Ordinal);
         var blocos = Formulario is null ? null : BlocosOcultos();
         // Os campos de uma linha formatados (correção e aprovação) e os parágrafos fixos do modelo com o texto trocado (todos os tipos).
@@ -765,6 +768,7 @@ public sealed class RascunhoDespacho
         }
         var textos = textosDoCorpo.Keys.Select(k => (Indice: ConteudoDespacho.IndiceDoTexto(k), Chave: k)).Where(x => x.Indice is not null)
             .ToDictionary(x => x.Indice!.Value, x => Rico(x.Chave, textosDoCorpo[x.Chave]) ?? TextoRico.DeTexto(textosDoCorpo[x.Chave]));
+        Formulario?.ComporBlocosEditados(this, textos);
         return new DespachoFinal(Tipo, Protocolo, Requerente, Assunto, DataPorExtenso, grupos, corpo, Destinatario)
         {
             ExigenciasComBolinhas = ExigenciasComBolinhas,
@@ -775,7 +779,7 @@ public sealed class RascunhoDespacho
             CamposRicos = linhas.Count > 0 ? linhas : null,
             TextosDoModelo = textos.Count > 0 ? textos : null,
             ParagrafosOcultos = blocos is { Count: > 0 } ? blocos : null,
-            ValoresFormulario = Formulario?.Campos.Where(c => blocos is null || !Formulario.SoEm(c, blocos)).ToDictionary(c => c, ValorFormulario),
+            ValoresFormulario = Formulario?.Campos.Where(c => !Formulario.SoEm(c, semCampos!)).ToDictionary(c => c, ValorFormulario),
             CorpoRico = corpoRico.Any(c => c is not null) ? corpoRico : null,
             FormularioRico = formularioRico is { Count: > 0 } ? formularioRico : null,
         };
@@ -784,7 +788,7 @@ public sealed class RascunhoDespacho
     /// <summary>Um parágrafo fixo com trechos formatados: os textos fixos entram como texto puro; o primeiro parágrafo de cada trecho
     /// formatado continua o parágrafo corrente e os seguintes abrem parágrafos novos. O alinhamento e a lista do primeiro parágrafo
     /// formatado valem para o parágrafo em que ele cai.</summary>
-    static TextoRico CorpoFormatado(IReadOnlyList<TrechoPrevia> trechos, Func<TrechoPrevia, string> resolvido)
+    internal static TextoRico CorpoFormatado(IReadOnlyList<TrechoPrevia> trechos, Func<TrechoPrevia, string> resolvido)
     {
         var paragrafos = new List<ParagrafoRico>();
         var atual = new List<TrechoRico>();
@@ -792,7 +796,7 @@ public sealed class RascunhoDespacho
         var lista = ListaRica.Nenhuma;
         foreach (var t in trechos)
         {
-            if (t.Rico is not { } rico) { atual.Add(new TrechoRico(resolvido(t))); continue; }
+            if (t.Rico is not { } rico) { atual.Add(new TrechoRico(resolvido(t), t.Negrito)); continue; }
             // Os espaços que separam o trecho dos fixos vizinhos (o trecho guarda o valor aparado).
             var antes = t.Texto.Length > 0 && char.IsWhiteSpace(t.Texto[0]) ? " " : "";
             var depois = t.Texto.Length > 0 && char.IsWhiteSpace(t.Texto[^1]) ? " " : "";

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.2
+
+- Permite editar também os textos antes, entre e depois dos campos no corpo dos despachos, inclusive a frase de responsabilidade da retirada.
+
 ## 8.7.1
 
 - **Gemini Web — Correções de auditoria do fluxo em 2 turnos:** corrigido falso positivo de `verificacao` (2FA) sobre o texto do relatório no `gemini.google.com`, reset do temporizador `marcadorVisto` quando o Modo Tarefas volta a gerar, suporte ao 2º turno quando o seletor de modelo não aparece no compositor complementar, normalização de `"ATENDE"` na tabela de índices (`indices.linhas`) sem rebaixamento para `PENDENTE`, saneamento automático de códigos internos residuais (`NAO_ATENDE`, `<=`, `>=`) nos textos públicos, gravação diagnóstica em caso de contra-análise inválida e limpeza da fila de anexos pendentes após concluir.

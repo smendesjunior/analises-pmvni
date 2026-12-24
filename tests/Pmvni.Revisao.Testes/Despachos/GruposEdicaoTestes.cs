@@ -13,7 +13,49 @@ public sealed class GruposEdicaoTestes
     static readonly DateOnly Hoje = new(2099, 3, 10);
     static readonly EtapaDespacho Etapa = new("DESPACHO 03 - 2099-03-10", "DESPACHO 03 - 2099-03-10", 3, Hoje, true);
 
+    [Fact]
+    public void retirada_permite_substituir_toda_a_frase_sem_exigir_prazo()
+    {
+        var c = Cena(TipoDespacho.Entrega);
+        ConteudoDespacho.AplicarEdicao(c.R, "formulario:Prazo", "");
+        var p = ConteudoDespacho.Previa(c.Info, c.R, c.Tx).Single(p => p.TrechosOuTexto.Any(t => t.Chave == "formulario:Prazo"));
+        var chave = ConteudoDespacho.ChaveTexto(p.Modelo);
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(c.R, chave, FormularioDespacho.UnirTrechos(p)));
+        Assert.Empty(c.R.Faltando());
+        const string nova = "O requerente recebeu uma cópia digital.";
+        Assert.True(ConteudoDespacho.AplicarEdicao(c.R, chave, nova));
+        Assert.Equal(nova, ConteudoDespacho.Previa(c.Info, c.R, c.Tx).Single(b => b.Grupo == p.Grupo).Texto);
+        var texto = string.Join(" ", Paragrafos(Gerar(c).Docx).Select(Texto));
+        Assert.Contains(nova, texto);
+        Assert.DoesNotContain("após a retirada", texto);
+    }
+
     public static TheoryData<TipoDespacho> Tipos => new(RegistroModelos.TiposEmitidos);
+
+    [Theory]
+    [MemberData(nameof(Formularios))]
+    public void texto_ao_redor_dos_campos_chega_ao_documento(TipoDespacho tipo)
+    {
+        var c = Cena(tipo);
+        var blocos = ConteudoDespacho.Previa(c.Info, c.R, c.Tx)
+            .Where(p => p.Grupo?.StartsWith("bloco:", StringComparison.Ordinal) == true).ToList();
+        Assert.NotEmpty(blocos);
+        var n = 0;
+        foreach (var t in blocos.SelectMany(p => p.TrechosOuTexto).Where(t => !string.IsNullOrWhiteSpace(t.Texto)))
+        {
+            Assert.NotNull(t.Chave);
+            if (t.Chave.StartsWith("corpo:form", StringComparison.Ordinal))
+                Assert.True(ConteudoDespacho.AplicarEdicao(c.R, t.Chave, $"Alterado-{++n}!"));
+        }
+        if (tipo == TipoDespacho.Entrega)
+        {
+            Assert.True(n >= 2);
+            Assert.True(ConteudoDespacho.AplicarEdicao(c.R, "formulario:Prazo", "48 horas"));
+        }
+        var texto = string.Join("\n", Paragrafos(Gerar(c).Docx).Select(Texto));
+        for (var i = 1; i <= n; i++) Assert.Equal(2, texto.Split($"Alterado-{i}!").Length);
+        if (tipo == TipoDespacho.Entrega) Assert.Contains("48 horas", texto);
+    }
     public static TheoryData<TipoDespacho> Formularios => new(RegistroModelos.TiposEmitidos.Where(FormularioDespacho.UsaFormulario));
 
     static List<XElement> Paragrafos(byte[] docx) => PreenchimentoDocxTestes.Paragrafos(PreenchimentoDocxTestes.Documento(docx));

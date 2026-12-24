@@ -289,6 +289,14 @@ public sealed partial class PaginaNovoDespacho
                     EstadoCampo.Text = S("campo");
                     BarraRodape.Visibility = Visibility.Visible;
                     break;
+                case "unirParagrafo" when GruposDespacho.IndiceDoBloco(grupo) is int indice
+                    && previa.FirstOrDefault(p => p.Grupo == grupo && p.Modelo == indice) is { } bloco
+                    && bloco.TrechosOuTexto.Any(t => t.Chave?.StartsWith("corpo:form", StringComparison.Ordinal) == true):
+                    var inteiro = FormularioDespacho.UnirTrechos(bloco);
+                    var destino = ConteudoDespacho.ChaveTexto(indice);
+                    GrupoEditado?.Invoke([new(destino, inteiro.TextoPlano, inteiro)]);
+                    AbrirGrupo(grupo, destino);
+                    break;
                 case "editar" when CampoValido() && TextoRicoJson.Ler(m["rico"]) is { } rico:
                     var totalAnterior = previa.Count;
                     recebendoDigitacao = true;
