@@ -743,8 +743,8 @@ public sealed partial class MainWindow
     static bool EhDespachoSemProcesso(Processo? p) =>
         p is not null && (
             string.Equals(
-                Path.GetFullPath(p.Pasta).TrimEnd(Path.DirectorySeparatorChar),
-                Path.GetFullPath(PastaSemProcesso).TrimEnd(Path.DirectorySeparatorChar),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Pasta)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(PastaSemProcesso)),
                 StringComparison.OrdinalIgnoreCase)
             || (p.Numero is null && p.Ano is null && string.Equals(p.NomePasta, "Sem processo", StringComparison.OrdinalIgnoreCase)));
 

@@ -2,9 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.3
+
+- Use o botão direito e escolha **Editar parágrafo inteiro** para substituir uma frase com campos no corpo do despacho. Também é possível editar diretamente o texto ao redor dos campos. Esta versão reúne as duas publicações 8.7.2.
+
 ## 8.7.2
 
-- Permite editar também os textos antes, entre e depois dos campos no corpo dos despachos, inclusive a frase de responsabilidade da retirada.
+- **Conferência final e pacote `.rpmvni` do Gemini Web sem falsos alertas:** alinhada a cor do 4º quadro da capa (`PARÂMETROS URBANÍSTICOS`) ao esquema oficial `rev18` (`g`/`y`), garantidos ao menos 3 dados estruturados na ficha de localização (com `sem_mapa` e `situacao: INDISPONIVEL` quando a base QGIS não estiver acessível), normalizados os vãos da tabela de iluminação/ventilação (`tipo` preenchido e `sem_area` quando a área útil não vier discriminada), completados os registros de auditoria e `perfil_efetivo` por grupo na conferência do pacote, saneados marcadores entre colchetes nos campos públicos e evitada contradição automática entre `pontos_confirmar` e itens pendentes.
+- **Robustez na janela e nos anexos do Gemini Web:** serializada a abertura do diálogo do Gemini Web pela fila única de diálogos da janela (evitando colisão com avisos de atualização e sobreposição do módulo de e-mail), sincronizada a disponibilidade e a dica do botão **Analisar com Gemini Web** e do botão **Cancelar análise Gemini Web** durante importação/execução, validada a presença do Node.js antes de abrir o navegador, atualizado o painel de anexos imediatamente após o arquivamento na pasta do processo e incluída recuperação automática caso o JSON retornado venha malformado.
+- **Despachos sem processo e Consulta de Alvarás:** corrigida a normalização de caminhos ao gravar despachos avulsos (**Sem processo**) diretamente na raiz de uma unidade de disco (preservando o separador `D:\` em vez de caminho relativo `D:`) e roteada a escolha de arquivo do Alfresco em **Alvarás** pela fila central de diálogos da janela.
 
 ## 8.7.1
 

@@ -584,6 +584,9 @@ internal sealed class GeminiWebView
         if (estadoPronto.ModoTarefas) tarefasConfirmadoNaConversa = true;
         if (estadoPronto.ModeloNeon) neonConfirmadoNaConversa = true;
 
+        // Limpa eventual download .json de turno anterior antes de enviar o novo pedido.
+        lock (travaDownload) ultimoDownloadJson = null;
+
         // 4. Montar prompt com marcadores exclusivos (quando exigir JSON) e enviar.
         var id = Guid.NewGuid().ToString("N");
         var inicioMarca = $"PMVNI_INICIO_{id}";
@@ -619,8 +622,17 @@ internal sealed class GeminiWebView
             etapa, TimeSpan.FromMinutes(35), marcas, progresso, ct);
 
         var jsonBruto = recebido.Resultado ?? LerDownloadJsonSePronto();
-        if (jsonBruto is not { Length: > 0 } || JsonNode.Parse(jsonBruto) is not JsonObject dados)
-            throw new GeminiWebAnalise.FormatoRespostaGeminiException($"{etapa}: o Gemini Web não devolveu um objeto JSON válido.");
+        JsonObject dados;
+        try
+        {
+            if (jsonBruto is not { Length: > 0 } || JsonNode.Parse(jsonBruto) is not JsonObject obj)
+                throw new GeminiWebAnalise.FormatoRespostaGeminiException($"{etapa}: o Gemini Web não devolveu um objeto JSON válido.");
+            dados = obj;
+        }
+        catch (JsonException ex)
+        {
+            throw new GeminiWebAnalise.FormatoRespostaGeminiException($"{etapa}: o JSON devolvido pelo Gemini Web está malformado ({ex.Message}).");
+        }
 
         var modeloConfirmado = recebido.ModeloNeon ? (recebido.ModeloAtual ?? GeminiWebAnalise.ModeloObrigatorio) : (estadoPronto.ModeloAtual ?? GeminiWebAnalise.ModeloObrigatorio);
         var modoConfirmado = (recebido.ModoTarefas || tarefasConfirmadoNaConversa) ? GeminiWebAnalise.ModoObrigatorio : (estadoPronto.ModoAtual ?? "");

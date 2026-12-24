@@ -35,13 +35,16 @@ public sealed partial class PaginaAlvaras : UserControl
         return dialogo;
     }
 
+    internal Func<ContentDialog, Task<ContentDialogResult>>? MostrarDialogo { get; set; }
+
     internal async Task<string?> EscolherArquivoNoExplorerAsync(LinhaAlvara linha)
     {
         var dialogo = DialogoArquivosAlvara(linha);
         dialogo.XamlRoot = XamlRoot;
         dialogo.RequestedTheme = ActualTheme;
         VisualDialogos.Preparar(dialogo, Glifos.Documento);
-        return await dialogo.ShowAsync() == ContentDialogResult.Primary ? ((ListView)dialogo.Content).SelectedItem as string : null;
+        var res = MostrarDialogo is { } mostrar ? await mostrar(dialogo) : await dialogo.ShowAsync();
+        return res == ContentDialogResult.Primary ? ((ListView)dialogo.Content).SelectedItem as string : null;
     }
 
 

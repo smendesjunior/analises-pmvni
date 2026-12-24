@@ -302,7 +302,7 @@ public sealed class GeminiWebAnaliseTestes
             Assert.True(File.Exists(resultado.Arquivo));
             Assert.StartsWith(pastaProcesso, resultado.Arquivo, StringComparison.OrdinalIgnoreCase);
 
-            var pacote = Pacote.Ler(resultado.Arquivo, completarMapa: false);
+            var pacote = Pacote.Ler(resultado.Arquivo, completarMapa: true);
             Assert.False(pacote.SomenteLeitura);
             var itens = pacote.Conteudo.Projeto.Itens;
             // Seções 1..25 no corpo público (26..28 ficam em conferências internas), ordenadas com ATENDE primeiro.
@@ -313,12 +313,26 @@ public sealed class GeminiWebAnaliseTestes
             Assert.Contains(itens, i => i.Situacao.Original?.ToString() == "NAO_COMPROVADO");
             Assert.All(itens, i => Assert.False(string.IsNullOrWhiteSpace(i.Campos["base_legal"].Original?.ToString())));
 
+            // Sem falsos avisos de auditoria/perfil/capa/localização/iluminação na montagem do pacote (apenas o aviso legítimo de mapa ausente sem Itens).
+            var avisoUnico = Assert.Single(pacote.Conteudo.Manifesto.Avisos);
+            Assert.StartsWith("Mapa de localização indisponível.", avisoUnico.Mensagem, StringComparison.Ordinal);
+            Assert.Empty(avisoUnico.Itens);
+            Assert.All(itens.Where(i => i.Situacao.Original?.ToString() == "ATENDE"),
+                i => Assert.False(i.Outros.TryGetPropertyValue("conferir", out var conf) && !string.IsNullOrWhiteSpace(conf?.ToString())));
+
+            // Conferência final de publicação e renderização do Editor (rascunho: false) deve passar com ZERO erros bloqueantes!
+            var errosFinais = OrquestradorAnalise.ConferirLeituraDoRelatorio(pacote.Conteudo, tmp);
+            Assert.Empty(errosFinais);
+
             // Confere preservação de iluminação, histórico de reanálise, normalização de índices e limpeza de códigos internos no texto público.
             using (var rpm = System.IO.Compression.ZipFile.OpenRead(resultado.Arquivo))
             {
                 using var sr = new StreamReader(rpm.GetEntry("original/recebido.json")!.Open());
                 var dadosGerados = JsonNode.Parse(await sr.ReadToEndAsync())!.AsObject();
                 Assert.Equal(2, dadosGerados["iluminacao"]!["ambientes"]!.AsArray().Count);
+                Assert.All(dadosGerados["capa"]!["quadros"]!.AsArray().OfType<JsonObject>(),
+                    q => Assert.Contains(q["cor"]?.ToString(), new[] { "g", "y" }));
+                Assert.True(dadosGerados["localizacao"]!["dados"]!.AsArray().Count >= 3);
                 Assert.Single(dadosGerados["historico_reanalise"]!["pendencias"]!.AsArray());
                 Assert.DoesNotContain(dadosGerados["fontes"]!.AsArray(), f => f?["rotulo"]?.ToString().Contains("IA", StringComparison.OrdinalIgnoreCase) == true);
                 var linhaTo = dadosGerados["indices"]!["linhas"]!.AsArray().OfType<JsonObject>().Single(l => l["icone"]?.ToString() == "to");
@@ -430,6 +444,63 @@ public sealed class GeminiWebAnaliseTestes
         }
         finally
         {
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        }
+    }
+
+    [Fact]
+    public async Task FluxoSanitizaColchetesContradicaoDaCapaEVaosSemTotalSemErrosDeConferencia()
+    {
+        var kit = KitReal();
+        var node = NodeReal();
+        if (kit is null || node is null) return;
+
+        var tmp = Path.Combine(Path.GetTempPath(), "pmvni-gemini-sanit-" + Guid.NewGuid().ToString("N"));
+        var permitidosAntes = TravaDeProgramas.Permitidos;
+        try
+        {
+            TravaDeProgramas.Permitidos = permitidosAntes is null ? [node] : [.. permitidosAntes, node];
+            var pastaProcesso = Directory.CreateDirectory(Path.Combine(tmp, "2026 - 55555 - SANITIZACAO")).FullName;
+            var pastaProjeto = Directory.CreateDirectory(Path.Combine(pastaProcesso, "PROJETO")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(pastaProjeto, "Memorial.txt"), "Memorial descritivo completo");
+
+            var processo = new Processo(pastaProcesso, "2026 - 55555 - SANITIZACAO", 55555, 2026, "SANITIZACAO");
+            var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
+
+            var respostaComArmadilhas = EntregaValidaCompleta();
+            respostaComArmadilhas["auditoria"]!["capa"]!["pontos_confirmar"] = "Sem pendências.";
+            respostaComArmadilhas["auditoria"]!["indices"]!["zona"] = "Zona não identificada";
+            respostaComArmadilhas["auditoria"]!["conclusao"] = "Apresentar [certidão atualizada] e corrigir item pendente.";
+            var amb0 = respostaComArmadilhas["auditoria"]!["iluminacao"]!["ambientes"]![0]!.AsObject();
+            amb0.Remove("total"); // Força vão sem área para validar fallback de sem_area + tipo preenchido.
+
+            bool arquivouNotificado = false;
+            var origemAnexo = Path.Combine(tmp, "novo-anexo.txt");
+            await File.WriteAllTextAsync(origemAnexo, "Documento complementar");
+
+            var agente = new GeminiWebAnalise(node, ferramentas, Path.Combine(tmp, "perfil"), kit)
+            {
+                SolicitarNoWebView = (_, _, _, _, _, _) =>
+                    Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", respostaComArmadilhas)),
+            };
+
+            var entrada = new GeminiWebAnalise.EntradaProcesso(
+                processo,
+                [(origemAnexo, DestinoAnexo.Documento)],
+                null,
+                null,
+                AoArquivarAnexos: () => arquivouNotificado = true);
+
+            var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), entrada);
+            Assert.True(arquivouNotificado);
+
+            var pacote = Pacote.Ler(resultado.Arquivo, completarMapa: true);
+            var errosFinais = OrquestradorAnalise.ConferirLeituraDoRelatorio(pacote.Conteudo, tmp);
+            Assert.Empty(errosFinais);
+        }
+        finally
+        {
+            TravaDeProgramas.Permitidos = permitidosAntes;
             if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
         }
     }

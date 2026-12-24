@@ -71,7 +71,7 @@ public sealed partial class MainWindow
     readonly Dictionary<string, List<AnexoNovo>> rascunhosAnexos = new(StringComparer.OrdinalIgnoreCase);
     bool importandoAnexos, iniciandoAnalise;
     int carregamentosProcessosNR, leiturasDestinoNR;
-    bool SelecaoProcessoBloqueada => importandoAnexos || iniciandoAnalise || partindoNR || carregamentosProcessosNR > 0;
+    bool SelecaoProcessoBloqueada => importandoAnexos || iniciandoAnalise || partindoNR || operacaoGeminiWeb is not null || carregamentosProcessosNR > 0;
     bool FormularioOcupado => SelecaoProcessoBloqueada || leiturasDestinoNR > 0;
     readonly List<string> recusasNR = [];
     /// <summary>A pasta temporária desta janela onde os compactados anexados são abertos (apagada ao fechar; sobras de mais de 1 dia, ao abrir outro).</summary>
@@ -850,6 +850,17 @@ public sealed partial class MainWindow
             var estilo = primario;
             if (!ReferenceEquals(botao.Style, estilo)) botao.Style = estilo;
         }
+        var motivoGemini = carregamentosProcessosNR > 0 || leiturasDestinoNR > 0 ? "Aguarde a leitura do processo."
+            : operacaoGeminiWeb is not null ? "Uma sessão do Gemini Web está aberta."
+            : processoNR is null ? FluxoNovoRelatorio.EscolhaOProcesso
+            : ProcessoEmExecucao ? FluxoNovoRelatorio.EmAndamento
+            : (!ReferenceEquals(pecasAgentes, PecasNaoLidas) && pecasAgentes.Node is null) ? "Instale o Node.js para gerar o relatório."
+            : importandoAnexos ? "Aguarde a importação dos anexos."
+            : FormularioOcupado ? "Uma análise está sendo iniciada." : null;
+        AtualizarDicaDeDisponibilidade(NR.BotaoGeminiWeb, DicasComandos.Livre(
+            "Analisar com Gemini Web",
+            "Envia o processo, a base QGIS e a legislação do kit ao Gemini Web (Modo Tarefas · Neon) e monta o relatório editável.",
+            motivo: motivoGemini));
         NR.AnelPartida.IsActive = partindoNR;
         NR.AnelPartida.Visibility = partindoNR ? Visibility.Visible : Visibility.Collapsed;
         AtualizarComandosNovoRelatorio();
