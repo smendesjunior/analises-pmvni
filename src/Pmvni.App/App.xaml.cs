@@ -89,7 +89,9 @@ public partial class App : Application
         MostrarJanela(principal);
         if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null } &&
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Pmvni.Composicao.Web.PastaDados.VariavelAmbiente)))
-            _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);
+            _ = Task.Run(() => LimpezaDeTemporarios.ExecutarPeriodicamenteAsync(agora =>
+                Pmvni.Agentes.TemporariosGemini.LimparExpirados(
+                    System.IO.Path.Combine(Pmvni.Composicao.Web.PastaDados.Raiz, "gemini-web"), agora)));
 
     }
 }

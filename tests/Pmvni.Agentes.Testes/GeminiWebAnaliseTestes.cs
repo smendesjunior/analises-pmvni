@@ -333,7 +333,8 @@ public sealed class GeminiWebAnaliseTestes
                 },
             };
 
-            var entrada = new GeminiWebAnalise.EntradaProcesso(processo, [], "Conferir recuos e índices", null);
+            var entrada = new GeminiWebAnalise.EntradaProcesso(processo, [], "Conferir recuos e índices", null,
+                PreservarDiagnostico: !omitirItem);
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), entrada);
 
             // Turno 1: análise completa (nova conversa + ZIP); Turno 2: contra-análise e revisão na mesma conversa (sem reenviar anexos).
@@ -483,6 +484,7 @@ public sealed class GeminiWebAnaliseTestes
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), new GeminiWebAnalise.EntradaProcesso(processo, [], null, null));
 
             Assert.Equal(!simularFalhas, resultado.ContraAnaliseConcluida);
+            Assert.Equal(simularFalhas, Directory.Exists(resultado.Registro));
             Assert.Equal(9, chamadas.SelectMany(c => c.Nomes).Where(n => n.EndsWith(".jpg") || n.EndsWith(".png")).Distinct().Count());
             if (simularFalhas)
             {

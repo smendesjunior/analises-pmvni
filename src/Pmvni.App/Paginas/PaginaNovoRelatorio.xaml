@@ -259,6 +259,10 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock x:Name="SituacaoGeminiWeb" x:FieldModifier="internal" Text="Entre em Ajustes › Inteligência artificial." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                    <CheckBox x:Name="DiagnosticoGeminiWeb" x:FieldModifier="internal"
+                        ToolTipService.ToolTip="Manter o ZIP, os documentos e as respostas desta análise até a exclusão manual.">
+                      <TextBlock TextWrapping="Wrap" Text="Guardar arquivos desta análise para diagnóstico"/>
+                    </CheckBox>
                     <Button x:Name="BotaoGeminiWeb" x:FieldModifier="internal" AutomationProperties.Name="Analisar com Gemini Web"
                         local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4" Style="{StaticResource PmvniBotaoPrimarioStyle}">
                       <StackPanel Orientation="Horizontal" Spacing="8">

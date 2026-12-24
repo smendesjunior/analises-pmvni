@@ -53,7 +53,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         IReadOnlyList<(string Origem, DestinoAnexo Destino)> AnexosNovos,
         string? PedidoTexto,
         string? PastaQgis,
-        Action? AoArquivarAnexos = null);
+        Action? AoArquivarAnexos = null,
+        bool PreservarDiagnostico = false);
 
     internal sealed class FormatoRespostaGeminiException(string mensagem) : Exception(mensagem);
     internal sealed class AnexoZipRejeitadoException(string mensagem) : Exception(mensagem);
@@ -136,7 +137,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         if (!Directory.Exists(entrada.Processo.Pasta))
             throw new DirectoryNotFoundException($"A pasta do processo não foi encontrada: {entrada.Processo.Pasta}");
 
-        var diretorio = Directory.CreateDirectory(Path.Combine(raiz, "execucoes", Guid.NewGuid().ToString("N"))).FullName;
+        using var temporarios = new TemporariosGemini(raiz, entrada.PreservarDiagnostico);
+        var diretorio = temporarios.Pasta;
         string Arq(string nome) => Path.Combine(diretorio, nome);
 
         var referencia = Path.Combine(kit, "01 - PLUGINS", "plugins", "analise-antigravity", "skills", "analise-antigravity", "references");
@@ -485,6 +487,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             ct.ThrowIfCancellationRequested();
             Pacote.Gravar(destinoFinal, completo, esperado: null);
             _ = Pacote.Ler(destinoFinal, completarMapa: false);
+            temporarios.EntregaCompleta = revisada && historicoConferido != false;
 
             return new(destinoFinal, diretorio, resposta.Modelo, resposta.Modo) { ContraAnaliseConcluida = revisada, HistoricoConferido = historicoConferido };
         }

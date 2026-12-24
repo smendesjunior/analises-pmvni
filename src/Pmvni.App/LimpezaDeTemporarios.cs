@@ -10,7 +10,7 @@ internal static class LimpezaDeTemporarios
     static readonly TimeSpan Intervalo = TimeSpan.FromDays(7);
     static readonly TimeSpan Retencao = TimeSpan.FromDays(30);
 
-    internal static async Task ExecutarPeriodicamenteAsync()
+    internal static async Task ExecutarPeriodicamenteAsync(Action<DateTime> limparExecucoes)
     {
         var dadosLocais = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrEmpty(dadosLocais)) return;
@@ -18,7 +18,12 @@ internal static class LimpezaDeTemporarios
         using var verificacao = new PeriodicTimer(TimeSpan.FromHours(1));
         do
         {
-            try { Executar(dadosLocais, DateTime.UtcNow); }
+            try
+            {
+                var agora = DateTime.UtcNow;
+                limparExecucoes(agora);
+                Executar(dadosLocais, agora);
+            }
             catch (IOException) { /* Outra instância pode estar executando a limpeza. */ }
             catch (UnauthorizedAccessException) { /* Tenta novamente na próxima verificação. */ }
         } while (await verificacao.WaitForNextTickAsync().ConfigureAwait(false));

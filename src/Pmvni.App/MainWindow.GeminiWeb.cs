@@ -103,7 +103,8 @@ public sealed partial class MainWindow
                     NR.DetalhesAnexos.Visibility = Visibility.Collapsed;
                     RenderizarAnexos();
                 });
-            });
+            }, PreservarDiagnostico: NR.DiagnosticoGeminiWeb.IsChecked == true);
+            NR.DiagnosticoGeminiWeb.IsChecked = false;
         }
 
         using var cancelar = new CancellationTokenSource();
