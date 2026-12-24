@@ -209,6 +209,19 @@ public sealed partial class PaginaSites : Grid
     /// <summary>O selo não deve acordar a página de trabalho nem aguardar um script suspenso.</summary>
     internal CoreWebView2? Existente(Modulo m) => navegadores.TryGetValue(m, out var w) && !w.Indisponivel ? w.CoreWebView2 : null;
 
+    internal (CoreWebView2 Core, ulong Documento)? LeituraDoEssencial(WebView2 foco)
+    {
+        const Modulo m = Modulo.Essencial;
+        if (atual != m || aviso.IsOpen || JanelaPopupSite.Abertas > 0 ||
+            !navegadores.TryGetValue(m, out var navegador) || navegador.Web != foco ||
+            !foco.IsLoaded || foco.Visibility != Visibility.Visible ||
+            navegacoes.GetValueOrDefault(m)?.DocumentoPronto is not { } id ||
+            Existente(m) is not { } core || (tentativasLogin.TryGetValue(core, out var login) && login.EmCurso) ||
+            !Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || uri.Host != Host(m)) return null;
+        return (core, id);
+    }
+
     /// <summary>O navegador pronto do site (cria na primeira vez; uma criação em curso é reaproveitada; uma que falhou é refeita).</summary>
     public Task<CoreWebView2> ObterAsync(Modulo m)
     {
@@ -277,12 +290,14 @@ public sealed partial class PaginaSites : Grid
                     erro = e.WebErrorStatus == CoreWebView2WebErrorStatus.HostNameNotResolved
                         ? $"Este computador não encontrou o endereço {new Uri(Modulos.Endereco(m)).Host}: ele só existe na rede da Prefeitura (ou pela VPN). Conecte-se a ela e use Atualizar."
                         : $"{Modulos.Endereco(m)} não respondeu ({e.WebErrorStatus}). Confira a conexão e use Atualizar.";
-                if (navegacoes.GetValueOrDefault(m) != navegacao || !navegacao.Concluir(e.NavigationId, erro)) return;
+                if (navegacoes.GetValueOrDefault(m) != navegacao ||
+                    !navegacao.Concluir(e.NavigationId, erro, e.IsSuccess && e.HttpStatusCode is >= 200 and < 400)) return;
                 MostrarProgresso();
                 MostrarErroDeNavegacao(m);
                 if (atual == m) EstadoMudou?.Invoke();
                 if (e.IsSuccess) await AposMudancaAsync(m, core);
             };
+            core.ProcessFailed += (_, _) => navegacao.InvalidarDocumento();
             core.HistoryChanged += (_, _) => { if (atual == m) EstadoMudou?.Invoke(); };
             core.SourceChanged += async (_, _) =>
             {

@@ -2283,6 +2283,43 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     // operação em curso. O App já as registrou. Reconfira a mesma visualização na próxima volta
     // do despachante antes de atribuir uma falha à última operação do usuário.
     bool verificandoLeitura;
+    (CoreWebView2 Core, ulong Documento)? verificandoEssencial;
+
+    // Em 24/12 o WinUI entregou E_UNEXPECTED sem pilha com o foco no navegador do
+    // Essencial. Só dispensar o aviso se a mesma página responder após o evento.
+    bool ConferirLeituraDoEssencial(Exception erro, WebView2 foco)
+    {
+        if (!NavegacaoSite.NotificacaoNativa(erro) || PaginaDeSites.LeituraDoEssencial(foco) is not { } pagina)
+            return false;
+        if (verificandoEssencial is { } emCurso) return emCurso == pagina;
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                if (fechada || fechando) return;
+                bool MesmaLeitura() => moduloAtual == Modulo.Essencial && !ocupado && !aplicando && naFila == 0 &&
+                    Raiz.XamlRoot is { } raiz && FocusManager.GetFocusedElement(raiz) == foco &&
+                    Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0 &&
+                    PaginaDeSites.LeituraDoEssencial(foco) == pagina;
+                if (MesmaLeitura())
+                {
+                    var resposta = await pagina.Core.ExecuteScriptAsync(NavegacaoSite.VerificarLeitura)
+                        .AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+                    if (resposta == "true" && MesmaLeitura()) return;
+                }
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                RegistroErros.Gravar("essencial.conferir-leitura", e);
+            }
+            finally { verificandoEssencial = null; }
+            if (!fechada && !fechando && moduloAtual == Modulo.Essencial)
+                AvisarErroInesperado(erro, verificarLeitura: false);
+        })) return false;
+        verificandoEssencial = pagina;
+        return true;
+    }
+
     bool RecuperarLeituraNativa(Exception? erro, ContextoEdicao? edicao)
     {
         if (erro is not System.Runtime.InteropServices.COMException { StackTrace: null or "" } nativa ||
@@ -2294,6 +2331,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count != 0) return false;
             var foco = FocusManager.GetFocusedElement(raiz);
             var modulo = moduloAtual;
+            if (modulo == Modulo.Essencial)
+                return foco is WebView2 web && ConferirLeituraDoEssencial(nativa, web);
             var aberta = sessao;
             var leitor = navegacaoLeis.Documento;
             var previa = aberta?.Atual;

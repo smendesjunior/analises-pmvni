@@ -7,6 +7,41 @@ namespace Pmvni.Revisao.Testes;
 public class ConfigSitesTestes
 {
     [Fact]
+    public void apenas_o_evento_nativo_do_essencial_sem_pilha_e_candidato_a_conferencia()
+    {
+        var erro = new System.Runtime.InteropServices.COMException("Evento", unchecked((int)0x8000FFFF));
+        Assert.True(NavegacaoSite.NotificacaoNativa(erro));
+        Assert.False(NavegacaoSite.NotificacaoNativa(new System.Runtime.InteropServices.COMException("Classe", unchecked((int)0x80040154))));
+        Assert.False(NavegacaoSite.NotificacaoNativa(new InvalidOperationException()));
+        Assert.False(NavegacaoSite.NotificacaoNativa(null));
+        try { throw erro; }
+        catch (System.Runtime.InteropServices.COMException comPilha) { Assert.False(NavegacaoSite.NotificacaoNativa(comPilha)); }
+    }
+
+    [Fact]
+    public void apenas_uma_navegacao_concluida_com_sucesso_permite_dispensar_o_aviso()
+    {
+        var site = new NavegacaoSite();
+        Assert.Null(site.DocumentoPronto);
+        site.Iniciar(1);
+        site.Concluir(1, null);
+        Assert.Equal(1UL, site.DocumentoPronto);
+        site.Iniciar(2);
+        Assert.Null(site.DocumentoPronto);
+        site.Concluir(2, null, carregou: false);
+        Assert.Null(site.DocumentoPronto);
+        site.Iniciar(3);
+        site.Concluir(3, "Sem conexão");
+        Assert.Null(site.DocumentoPronto);
+        site.Iniciar(4);
+        site.Concluir(4, null);
+        Assert.False(site.Concluir(3, "Atrasada"));
+        Assert.Equal(4UL, site.DocumentoPronto);
+        site.InvalidarDocumento();
+        Assert.Null(site.DocumentoPronto);
+    }
+
+    [Fact]
     public void erro_em_segundo_plano_fica_no_site_certo_ate_a_proxima_tentativa()
     {
         var alfresco = new NavegacaoSite();

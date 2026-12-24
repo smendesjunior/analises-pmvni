@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.11
+
+- Durante a consulta no Essencial, o Editor confere se a página continua respondendo antes de exibir “Erro inesperado” para um aviso nativo recorrente. O registro técnico é preservado. Falhas de navegação e de gravação continuam visíveis.
+
 ## 8.7.10
 
 - Nos cinco modelos de despacho, só os avisos vermelhos de preenchimento recebem destaque. Clique para substituir o aviso ao digitar. Tab e Shift+Tab priorizam as pendências. O restante do texto continua editável com o cursor no ponto do clique.
