@@ -326,10 +326,11 @@ const iluminacao = ambientesValidos.length > 0
 // Normalização robusta do histórico de reanálise: garante os 5 campos exigidos por gerar-rpmvni.mjs
 // ('origem', 'situacao', 'pendencia', 'confronto', 'evidencia').
 function normalizarSituacaoHist(v) {
-  const s = String(v ?? '').toUpperCase();
-  if (s.includes('PARCIAL')) return 'ATENDIDA_PARCIAL';
-  if (s.includes('NAO_ATEND') || s.includes('NÃO ATEND') || s.includes('NAO ATEND') || s.includes('PENDENTE')) return 'NAO_ATENDIDA';
-  if (s.includes('ATENDID') || s.includes('CUMPRID') || s.includes('RESOLVID')) return 'ATENDIDA';
+  const s = String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    .trim().split(/\s*[—–:]\s*|\s+-\s+/)[0].replace(/[\s_-]+/g, '_');
+  if (/^(?:NAO_(?:ATENDID[AO]|CUMPRID[AO]|RESOLVID[AO]|SANAD[AO])|DESCUMPRID[AO])$/.test(s)) return 'NAO_ATENDIDA';
+  if (/^(?:ATENDID[AO]_PARCIAL(?:MENTE)?|PARCIAL(?:MENTE)?(?:_ATENDID[AO])?)$/.test(s)) return 'ATENDIDA_PARCIAL';
+  if (/^(?:ATENDID[AO]|CUMPRID[AO]|RESOLVID[AO]|SANAD[AO])$/.test(s)) return 'ATENDIDA';
   return 'PENDENTE';
 }
 
@@ -351,8 +352,14 @@ const pendenciasHist = Array.isArray(histAud.pendencias)
       .filter(Boolean)
   : [];
 
+const rotulosHistorico = {
+  ATENDIDA: 'Atendida',
+  ATENDIDA_PARCIAL: 'Atendida parcialmente',
+  NAO_ATENDIDA: 'Não atendida',
+  PENDENTE: 'Pendente',
+};
 const historico_reanalise = pendenciasHist.length > 0
-  ? { arquivo: limparCampo(histAud.arquivo, 'Despachos anteriores do processo'), pendencias: pendenciasHist }
+  ? { arquivo: limparCampo(histAud.arquivo, 'Despachos anteriores do processo'), pendencias: pendenciasHist.map(p => ({ ...p, situacao: rotulosHistorico[p.situacao] })) }
   : {
       arquivo: limparCampo(histAud.arquivo, 'Análise inicial'),
       pendencias: [],
@@ -440,7 +447,7 @@ const dados = {
   config: { orgao: 'PREFEITURA MUNICIPAL DE VENDA NOVA DO IMIGRANTE' },
   capa: {
     protocolo: limparCampo(processo?.protocolo, data),
-    rotulo_data: 'ANÁLISE',
+    rotulo_data: pendenciasHist.length ? 'REANÁLISE' : 'ANÁLISE',
     data,
     processo: limparCampo(processo?.protocolo, limparCampo(processo?.nomePasta, 'Processo em análise')),
     requerente: limparCampo(processo?.requerente, 'Não informado'),

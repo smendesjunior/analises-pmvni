@@ -238,7 +238,45 @@ public sealed class GeminiWebAnaliseTestes
     }
 
     [Fact]
-    public async Task FluxoCompletoGeminiWebEnviaTodosOsArquivosEGeraRpmvniEditavelNaPastaDoProcesso()
+    public void EnderecoQgisRespeitaLinhasECompletaNumeroDaOutraPeca()
+    {
+        var enderecos = JsonSerializer.SerializeToNode(GeminiWebAnalise.ExtrairEnderecos(
+            "Frente | Rua Hipotética\n30 m\nEsquema sem escala\nRua Hipotética, nº 25\nAv. Central\nEscada de 16 espelhos"))!.AsArray();
+        Assert.Equal(2, enderecos.Count);
+        Assert.Equal("Rua Hipotética", enderecos[0]!["logradouro"]!.ToString());
+        Assert.Equal("25", enderecos[0]!["numero"]!.ToString());
+        Assert.Equal("Av. Central", enderecos[1]!["logradouro"]!.ToString());
+    }
+
+    [Fact]
+    public void HistoricoPreservaOrigemEExigeEvidenciaMesmoQuandoAtendida()
+    {
+        var auditoria = EntregaValidaCompleta()["auditoria"]!.AsObject();
+        var itens = auditoria["historico_reanalise"]!["pendencias"]!.AsArray();
+        itens.Clear();
+        Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ValidarHistorico(auditoria));
+        var linha = new JsonObject
+        {
+            ["origem"] = "Despacho 01, item 1", ["situacao"] = "ATENDIDA",
+            ["pendencia"] = "Cotar a vaga", ["confronto"] = "V1 cotada na revisão 02.",
+        };
+        itens.Add(linha);
+        Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ValidarHistorico(auditoria));
+        linha["evidencia"] = "A01, revisão 02, 2,50 x 5,00 m";
+        GeminiWebAnalise.ValidarHistorico(auditoria);
+        var anterior = auditoria.DeepClone().AsObject();
+        itens.Add(linha.DeepClone());
+        Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ValidarHistorico(auditoria));
+        itens.RemoveAt(1);
+        linha["origem"] = "Despacho 02";
+        Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ValidarHistorico(auditoria, anterior));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FluxoCompletoGeminiWebEnviaTodosOsArquivosEGeraRpmvniEditavelNaPastaDoProcesso(bool reanalise, bool omitirItem)
     {
         var kit = KitReal();
         var node = NodeReal();
@@ -256,6 +294,11 @@ public sealed class GeminiWebAnaliseTestes
             await File.WriteAllBytesAsync(Path.Combine(pastaProjeto, "Prancha-P01.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
             await File.WriteAllBytesAsync(Path.Combine(pastaDocs, "ART-12345.jpg"), [0xFF, 0xD8, 0xFF, 0xE0]);
 
+            if (reanalise)
+            {
+                var etapa = Directory.CreateDirectory(Path.Combine(pastaProcesso, "DESPACHO 01 - 2026-01-01"));
+                await File.WriteAllTextAsync(Path.Combine(etapa.FullName, "DESPACHO CORRECAO.doc"), "Cotar a vaga e a janela.");
+            }
             var processo = new Processo(pastaProcesso, "2026 - 99999 - TESTE GEMINI", 99999, 2026, "TESTE GEMINI");
             var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(tmp, "ferramentas"));
             var anexosRecebidos = new List<string>();
@@ -268,7 +311,25 @@ public sealed class GeminiWebAnaliseTestes
                     chamadas.Add((etapa, anexos.Length, novaConversa, exigirJson));
                     anexosRecebidos.AddRange(anexos.Select(a => a.Nome));
                     Assert.True(exigirJson);
-                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", EntregaValidaCompleta()));
+                    var dados = EntregaValidaCompleta();
+                    var historico = dados["auditoria"]!["historico_reanalise"]!["pendencias"]!.AsArray();
+                    if (reanalise)
+                    {
+                        historico.Clear();
+                        historico.Add(new JsonObject
+                        {
+                            ["origem"] = "Despacho 01, item 1", ["situacao"] = "ATENDIDA",
+                            ["pendencia"] = "Cotar a vaga", ["confronto"] = "V1 cotada.", ["evidencia"] = "R02, A01"
+                        });
+                        if (chamadas.Count != 3 || !omitirItem)
+                            historico.Add(new JsonObject
+                            {
+                                ["origem"] = "Despacho 01, item 2", ["situacao"] = chamadas.Count == 3 ? "ATENDIDA_PARCIAL" : "PENDENTE",
+                                ["pendencia"] = "Detalhar J1", ["confronto"] = "Falta a altura.", ["evidencia"] = "R02, A02"
+                            });
+                    }
+                    else historico[0]!["situacao_atual"] = "Não cumprida — permanece 3,04 m.";
+                    return Task.FromResult(new GeminiWebAnalise.RespostaGemini("Neon", "Tarefas", dados));
                 },
             };
 
@@ -276,7 +337,14 @@ public sealed class GeminiWebAnaliseTestes
             var resultado = await agente.AnalisarProcessoAsync(Path.Combine(tmp, "dados"), entrada);
 
             // Turno 1: análise completa (nova conversa + ZIP); Turno 2: contra-análise e revisão na mesma conversa (sem reenviar anexos).
-            Assert.Equal(2, chamadas.Count);
+            Assert.Equal(reanalise ? 3 : 2, chamadas.Count);
+            if (reanalise)
+            {
+                Assert.Equal(("Contraprova do histórico", 0, false, true), chamadas[2]);
+                Assert.Equal(!omitirItem, resultado.HistoricoConferido);
+                Assert.Equal(omitirItem, File.Exists(Path.Combine(resultado.Registro, "aviso-historico.txt")));
+            }
+            else Assert.Null(resultado.HistoricoConferido);
             Assert.True(chamadas[0].NovaConversa);
             Assert.False(chamadas[1].NovaConversa);
             Assert.Equal(0, chamadas[1].QtdAnexos);
@@ -333,7 +401,14 @@ public sealed class GeminiWebAnaliseTestes
                 Assert.All(dadosGerados["capa"]!["quadros"]!.AsArray().OfType<JsonObject>(),
                     q => Assert.Contains(q["cor"]?.ToString(), new[] { "g", "y" }));
                 Assert.True(dadosGerados["localizacao"]!["dados"]!.AsArray().Count >= 3);
-                Assert.Single(dadosGerados["historico_reanalise"]!["pendencias"]!.AsArray());
+                var hist = dadosGerados["historico_reanalise"]!["pendencias"]!.AsArray();
+                Assert.Equal(reanalise ? 2 : 1, hist.Count);
+                Assert.Equal(reanalise ? "Atendida" : "Não atendida", hist[0]!["situacao"]!.ToString());
+                if (reanalise)
+                {
+                    Assert.Equal("REANÁLISE", dadosGerados["capa"]!["rotulo_data"]!.ToString());
+                    Assert.Equal(omitirItem ? "Pendente" : "Atendida parcialmente", hist[1]!["situacao"]!.ToString());
+                }
                 Assert.DoesNotContain(dadosGerados["fontes"]!.AsArray(), f => f?["rotulo"]?.ToString().Contains("IA", StringComparison.OrdinalIgnoreCase) == true);
                 var linhaTo = dadosGerados["indices"]!["linhas"]!.AsArray().OfType<JsonObject>().Single(l => l["icone"]?.ToString() == "to");
                 Assert.Equal("CONTA_CONFERE", linhaTo["situacao"]?.ToString());

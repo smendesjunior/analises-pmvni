@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 8.7.6
+
+- Nas reanálises com exigências anteriores, o Gemini Web faz uma terceira conferência na mesma conversa. Compara o despacho com a revisão vigente e separa o que já foi atendido dos novos apontamentos. Se a conferência perder uma exigência ou falhar, o Editor preserva a última resposta válida e avisa.
+- A capa identifica a reanálise e o histórico distingue exigências atendidas, parciais, não atendidas e pendentes. Corrigida a leitura de expressões negativas como “não cumprida”.
+- A busca de endereço no QGIS respeita as linhas do PDF para evitar que cotas e legendas entrem no nome da rua.
+
 ## 8.7.5
 
 - A ausência do aplicativo ou da conta de IA deixa de aparecer como erro dos plugins no Kit PMVNI.

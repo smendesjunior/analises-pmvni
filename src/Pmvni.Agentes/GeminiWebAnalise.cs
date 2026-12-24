@@ -45,6 +45,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
     public sealed record Resultado(string Arquivo, string Registro, string Modelo, string Modo)
     {
         public bool ContraAnaliseConcluida { get; init; }
+        public bool? HistoricoConferido { get; init; }
     }
 
     public sealed record EntradaProcesso(
@@ -166,6 +167,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         progresso?.Report("Lendo e inventariando as peças reais do processo…");
         var detalhe = Processos.Detalhar(entrada.Processo, ct);
         var (pecas, paginas) = ExtrairPecasDoProcesso(detalhe, ct);
+        var despachos = detalhe.Despachos.Where(d => d.Arquivos.Count > 0).ToArray();
+        bool exigeHistorico = despachos.Any(d => d.Tipo == TipoDespacho.Correcao);
         if (pecas.Count == 0)
             throw new InvalidDataException("Nenhuma peça encontrada na pasta do processo selecionado. Anexe os arquivos do projeto antes de analisar.");
 
@@ -281,7 +284,9 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                         bruta = await solicitar(etapa, pedido, anexos, novaConversa, true, ct).ConfigureAwait(false);
                         ValidarModeloEModo(bruta);
                         validarConteudo = true;
-                        return (bruta, ValidarEntregaCompleta(bruta.Dados));
+                        var validada = ValidarEntregaCompleta(bruta.Dados);
+                        if (exigeHistorico) ValidarHistorico(validada.Auditoria);
+                        return (bruta, validada);
                     }
                     catch (Exception erro) when (erro is FormatoRespostaGeminiException or JsonException
                         || validarConteudo && erro is InvalidDataException)
@@ -377,6 +382,8 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 respostaRevisadaBruta = await solicitar("Contra-análise e revisão", pedidoContraAnalise, [], false, true, ct).ConfigureAwait(false);
                 ValidarModeloEModo(respostaRevisadaBruta);
                 var entregaRevisada = ValidarEntregaCompleta(respostaRevisadaBruta.Dados);
+                if (despachos.Length > 0 && (exigeHistorico || TemPendencias(entrega.Auditoria)))
+                    ValidarHistorico(entregaRevisada.Auditoria, entrega.Auditoria);
                 resposta = respostaRevisadaBruta;
                 entrega = entregaRevisada;
                 revisada = true;
@@ -388,6 +395,36 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 if (respostaRevisadaBruta is not null)
                     await GravarJsonAsync(Arq("resposta-gemini-contra-analise-invalida.json"), respostaRevisadaBruta.Dados, ct).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Arq("aviso-contra-analise.txt"), exContra.Message, ct).ConfigureAwait(false);
+            }
+
+            // A terceira leitura parte das cobranças originais, e não da lista de problemas novos.
+            bool? historicoConferido = null;
+            if (despachos.Length > 0 && (exigeHistorico || TemPendencias(entrega.Auditoria)))
+            {
+                historicoConferido = false;
+                progresso?.Report("Conferindo cada exigência anterior com as peças da revisão vigente…");
+                var pedidoHistorico = PedidoHistorico(despachos, entrega.Auditoria, contextoQgis);
+                await File.WriteAllTextAsync(Arq("pedido-contraprova-historico.txt"), pedidoHistorico, ct).ConfigureAwait(false);
+                RespostaGemini? terceira = null;
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    terceira = await solicitar("Contraprova do histórico", pedidoHistorico, [], false, true, ct).ConfigureAwait(false);
+                    ValidarModeloEModo(terceira);
+                    var verificada = ValidarEntregaCompleta(terceira.Dados);
+                    ValidarHistorico(verificada.Auditoria, entrega.Auditoria);
+                    await GravarJsonAsync(Arq("resposta-gemini-contraprova-historico.json"),
+                        new { terceira.Modelo, terceira.Modo, dados = terceira.Dados }, ct).ConfigureAwait(false);
+                    resposta = terceira;
+                    entrega = verificada;
+                    historicoConferido = true;
+                }
+                catch (Exception e) when (e is FormatoRespostaGeminiException or InvalidDataException or JsonException or TimeoutException or InvalidOperationException)
+                {
+                    if (terceira is not null)
+                        await GravarJsonAsync(Arq("resposta-gemini-historico-invalida.json"), terceira.Dados, ct).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Arq("aviso-historico.txt"), e.Message, ct).ConfigureAwait(false);
+                }
             }
 
             await GravarJsonAsync(Arq("resposta-gemini.json"), new { resposta.Modelo, resposta.Modo, dados = resposta.Dados }, ct).ConfigureAwait(false);
@@ -449,7 +486,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             Pacote.Gravar(destinoFinal, completo, esperado: null);
             _ = Pacote.Ler(destinoFinal, completarMapa: false);
 
-            return new(destinoFinal, diretorio, resposta.Modelo, resposta.Modo) { ContraAnaliseConcluida = revisada };
+            return new(destinoFinal, diretorio, resposta.Modelo, resposta.Modo) { ContraAnaliseConcluida = revisada, HistoricoConferido = historicoConferido };
         }
         catch (InvalidDataException erro)
         {
@@ -588,7 +625,10 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                     for (int n = 1; n <= doc.NumberOfPages; n++)
                     {
                         ct.ThrowIfCancellationRequested();
-                        var txt = LimparTextoExtraido(doc.GetPage(n).Text);
+                        var pagina = doc.GetPage(n);
+                        // Page.Text concatena linhas e pode juntar o nome da rua às cotas da prancha.
+                        var texto = UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(pagina);
+                        var txt = LimparTextoExtraido(string.IsNullOrWhiteSpace(texto) ? pagina.Text : texto);
                         var vazio = txt.Length < 25;
                         if (vazio) semTexto++;
                         paginas.Add(new(relativo, categoria, n, txt, vazio));
@@ -605,7 +645,9 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
                 else if (ext is ".txt" or ".md" or ".csv" or ".json")
                 {
                     totalPags = 1;
-                    var raw = info.Length <= 512 * 1024 ? File.ReadAllText(caminho) : File.ReadAllText(caminho)[..Math.Min(50_000, (int)info.Length)];
+                    using var leitor = File.OpenText(caminho);
+                    var buffer = new char[info.Length <= 512 * 1024 ? (int)info.Length : 50_000];
+                    var raw = new string(buffer, 0, leitor.ReadBlock(buffer, 0, buffer.Length));
                     var txt = LimparTextoExtraido(raw);
                     paginas.Add(new(relativo, categoria, 1, txt, txt.Length == 0));
                 }
@@ -876,21 +918,26 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         Regex.Matches(texto, @"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b")
             .Select(m => m.Value).Distinct(StringComparer.Ordinal).Take(4).ToArray();
 
-    static object[] ExtrairEnderecos(string texto)
+    internal static object[] ExtrairEnderecos(string texto)
     {
-        var lista = new List<object>();
-        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var separado = Regex.Replace(texto, @"([\p{Lu}]{2,})([\p{Ll}]{2,})", "$1 $2");
-        foreach (Match m in Regex.Matches(separado, @"(?i)\b((?:Rua|Av\.?|Avenida|Rodovia|Estrada|Travessa|Praça)\s+[A-ZÀ-Úa-zà-ú0-9\s.'-]{3,50})(?:,\s*(?:n[º°o.]?\s*)?(\d{1,5}|s/n))?"))
+        // O endereço termina na própria linha. Uma cota ou o título seguinte não é parte do logradouro.
+        var encontrados = new List<(string Rua, string? Numero)>();
+        const string padrao = @"(?i)\b((?:Rua|Av\.?|Avenida|Rodovia|Estrada|Travessa|Praça)[ \t]+[\p{L}0-9 \t.'-]{3,65})(?:,[ \t]*(?:n[º°o.]?[ \t]*)?(\d{1,5}\b|s/n))?";
+        foreach (Match m in Regex.Matches(texto, padrao))
         {
             var bruto = Regex.Replace(m.Groups[1].Value.Trim(), @"\s{2,}", " ");
-            var log = Regex.Replace(bruto, @"(?i)\s+(?:escala|área|area|número|numero|data|folha|prancha)\b.*$", "").Trim();
+            var log = Regex.Replace(bruto, @"(?i)\s+(?:escala|área|area|número|numero|data|folha|prancha)\b.*$", "").TrimEnd(' ', '.', '-');
             if (log.Length < 6) continue;
-            var num = m.Groups[2].Success ? m.Groups[2].Value.Trim() : null;
-            if (vistos.Add(log)) lista.Add(new { logradouro = log, numero = num, bairro = (string?)null });
-            if (lista.Count >= 4) break;
+            var num = m.Groups[2].Success ? m.Groups[2].Value : null;
+            var i = encontrados.FindIndex(e => string.Equals(e.Rua, log, StringComparison.OrdinalIgnoreCase));
+            if (i < 0)
+            {
+                if (encontrados.Count < 4) encontrados.Add((log, num));
+            }
+            else if (encontrados[i].Numero is null && num is not null) encontrados[i] = (log, num);
+            if (encontrados.Count == 4 && encontrados.All(e => e.Numero is not null)) break;
         }
-        return lista.ToArray();
+        return encontrados.Select(e => new { logradouro = e.Rua, numero = e.Numero, bairro = (string?)null }).ToArray();
     }
 
     static int NivelRevisaoProjeto(string arquivo)
@@ -1172,6 +1219,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
 
             REGRAS TÉCNICAS E DE REDAÇÃO OBRIGATÓRIAS (SIGA 01-kit/redacao-institucional.md):
             - Analise rigorosamente TODAS as 28 seções (números 1 a 28) seguindo o checklist-mestre e conferindo todas as ocorrências frequentes e gatilhos aplicáveis.
+            - No histórico, desdobre cada exigência composta. Use uma origem única e estável por subitem (Despacho NN, item 1a, 1b etc.). Diferencie apresentar um dado e comprovar sua correção. Não reabra uma cobrança atendida por outro problema encontrado na mesma peça. Registre a evidência e o que ainda falta, sem inventar itens ou numeração oficial.
             - Priorize a revisão mais recente do projeto (ex.: PROJETO APROVADO / maior REVISÃO) e compare com despachos anteriores (quando houver) para preencher "historico_reanalise".
             - Cite exatamente lei, artigo, parágrafo e anexo (ex.: "PDM Lei 1.382/2020, Anexo VI (ZCC-2); LC 70/1990, art. ...") em "base_legal".
             - Nunca invente medidas ou dados ausentes: se uma cota, documento ou informação faltar ou estiver ilegível, marque "NAO_COMPROVADO" explicando exatamente o que falta.
@@ -1292,9 +1340,47 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         - Texto no INFINITIVO em TODAS as providências, ações da conclusão e orientações (ex.: "Adequar...", "Corrigir...", "Apresentar...", "Reposicionar...", "Compatibilizar..."). Proibido usar "Recomenda-se...", "Deve-se..." ou voz passiva burocrática.
         - Linguagem resumida, de fácil entendimento, esclarecedora, profissional e direta — frases curtas e sem muros de texto ("verificacao" entre 220 e 650 caracteres; "conclusao" entre 300 e 750 caracteres com 1 frase de abertura + itens curtos iniciados por "- " no infinitivo).
         - ZERO códigos internos ou símbolos crus no texto público: nunca escrever "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "CONTA_CONFERE", "<=", ">=", "Seção X", "auditoria independente" ou "análise automatizada". Use português natural ("não atende", "falta comprovar", "até", "no mínimo").
-        - Preserve todos os campos estruturais do JSON ("secoes" 1..28, "auditoria.capa", "auditoria.indices", "auditoria.iluminacao.ambientes" com "nome/pavimento/piso/fracao/minimo/vaos/total/situacao/observacao", "auditoria.historico_reanalise.pendencias" com "origem/situacao/pendencia/confronto/evidencia", "auditoria.conclusao" e os 8 "auditoria.controles" na zona {{(territorio.Zonas.Length > 0 ? string.Join(" / ", territorio.Zonas) : "identificada")}}).
+        - Preserve todos os campos estruturais do JSON ("secoes" 1..28, "auditoria.capa", "auditoria.indices", "auditoria.iluminacao.ambientes" com "nome/pavimento/piso/fracao/minimo/vaos/total/situacao/observacao", "auditoria.historico_reanalise.pendencias" com "origem/situacao/pendencia/confronto/evidencia", "auditoria.conclusao" e os 8 "auditoria.controles" na zona {{(territorio.Zonas.Length > 0 ? string.Join(" / ", territorio.Zonas) : "não confirmada")}}).
 
+        Reconfira cada exigência do histórico separadamente, mantendo a origem, inclusive das atendidas. Não confunda uma falha nova com a omissão anterior. Na falta de lote confirmado, não atribua uma zona por inferência.
         Devolva o objeto JSON COMPLETO já validado pela contraprova e revisado.
+        """;
+
+    static bool TemPendencias(JsonObject auditoria) =>
+        auditoria["historico_reanalise"] is JsonObject h && h["pendencias"] is JsonArray { Count: > 0 };
+
+    internal static void ValidarHistorico(JsonObject auditoria, JsonObject? anterior = null)
+    {
+        if (auditoria["historico_reanalise"] is not JsonObject h || h["pendencias"] is not JsonArray { Count: > 0 } itens)
+            throw new InvalidDataException("Há despacho de correção. Preencha historico_reanalise.pendencias com cada cobrança anterior, inclusive as atendidas.");
+        TextoReal(h, "arquivo", 1500);
+        var origens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in itens)
+        {
+            var origem = Texto(item, "origem", 500);
+            if (!origens.Add(origem))
+                throw new InvalidDataException("Diferencie a origem de cada subitem do despacho: " + origem);
+            foreach (var campo in new[] { "pendencia", "confronto", "evidencia" }) TextoReal(item, campo, 5000);
+            if (Texto(item, "situacao", 50) is not ("ATENDIDA" or "ATENDIDA_PARCIAL" or "NAO_ATENDIDA" or "PENDENTE"))
+                throw new InvalidDataException("Situação inválida no histórico. Use ATENDIDA, ATENDIDA_PARCIAL, NAO_ATENDIDA ou PENDENTE.");
+        }
+        if (anterior?["historico_reanalise"] is JsonObject antigo && antigo["pendencias"] is JsonArray anteriores)
+            foreach (var item in anteriores)
+                if (!origens.Contains(Texto(item, "origem", 500)))
+                    throw new InvalidDataException("A contraprova omitiu ou renomeou uma exigência anterior: " + item?["origem"]);
+    }
+
+    static string PedidoHistorico(Despacho[] despachos, JsonObject auditoria, string qgis) => $$"""
+        Terceira etapa. Faça uma contraprova de rastreabilidade da reanálise, partindo dos despachos originais em ordem cronológica.
+        Despachos disponíveis: {{string.Join(", ", despachos.OrderBy(d => d.Data).Select(d => $"Despacho {d.Numero:D2} de {d.Data:dd/MM/yyyy}"))}}.
+        Releia as cobranças no dossiê e nos anexos antes de confrontar as respostas anteriores. Desdobre omissões e preserve exatamente cada origem já usada:
+        {{auditoria["historico_reanalise"]?["pendencias"]?.ToJsonString()}}
+        Para cada cobrança, compare o pedido literal, a peça antiga e a vigente. Cite folha, revisão e dado verificável. Teste a hipótese oposta ao resultado anterior.
+        Classifique o atendimento da cobrança original. ATENDIDA se a informação solicitada foi fornecida e satisfaz o pedido. ATENDIDA_PARCIAL se resta parte do próprio pedido. NAO_ATENDIDA se há evidência da omissão. PENDENTE se faltam elementos para decidir.
+        Se o dado antes ausente agora consta, mas é insuficiente para outra norma, registre o problema novo separadamente. Não repita como ausente um dado presente.
+        Recalcule números a partir das dimensões, sem copiar o quadro. Compare o histórico com as providências de cada seção e a conclusão. Retire cobranças resolvidas, preserve divergências novas e explique mudanças no confronto.
+        Resultado territorial: {{qgis}}. Sem lote confirmado, não atribua zona, mapa ou parâmetros locais ao imóvel.
+        Devolva o JSON COMPLETO com as 28 seções, auditoria e oito controles, mantendo todos os demais campos e achados sustentados. Em historico_reanalise.pendencias mantenha origem, situacao, pendencia, confronto e evidencia para cada item.
         """;
 
     internal static EntregaValidada ValidarEntregaCompleta(JsonObject dados)

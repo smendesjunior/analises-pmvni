@@ -161,9 +161,11 @@ public sealed partial class MainWindow
         if (resultado is not null && !fechada)
         {
             await AbrirRelatorioProntoAsync(resultado.Arquivo);
-            if (!resultado.ContraAnaliseConcluida && !fechada)
+            if ((!resultado.ContraAnaliseConcluida || resultado.HistoricoConferido == false) && !fechada)
                 await filaDialogos.InformarAsync("Contra-análise não concluída",
-                    "O relatório usa a análise inicial validada. Confira os achados antes de emitir o despacho. Registro em " + resultado.Registro);
+                    (!resultado.ContraAnaliseConcluida ? "A revisão técnica não foi concluída. " : "") +
+                    (resultado.HistoricoConferido == false ? "O confronto final com os despachos anteriores não foi concluído. " : "") +
+                    "Foi mantida a última resposta válida. Confira o relatório antes de emitir o despacho. Registro em " + resultado.Registro);
         }
 
         async Task ExecutarAsync()
