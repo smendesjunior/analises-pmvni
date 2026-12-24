@@ -977,6 +977,10 @@
     <Setter Property="Spacing" Value="10"/>
   </Style>
   <!-- 2026-12-02: faixa "Você sabia?" do cabeçalho: o selo (13, negrito) e o texto da curiosidade (14, médio), em Segoe UI. -->
+  <Style x:Key="PmvniTituloMarcaCompacta" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="23"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
   <Style x:Key="PmvniVoceSabiaSelo" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="Segoe UI"/>
     <Setter Property="FontSize" Value="13"/>

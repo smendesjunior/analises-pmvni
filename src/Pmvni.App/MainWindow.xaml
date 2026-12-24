@@ -87,7 +87,7 @@
                     <Image Source="{ThemeResource ImagemCabecalhoPmvni}" Width="492" Height="80" Stretch="Uniform"
                            AutomationProperties.AccessibilityView="Raw"/>
                   </Canvas>
-                  <TextBlock Text="Análise de Projetos" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"
+                  <TextBlock Text="Análise de Projetos" Style="{StaticResource PmvniTituloMarcaCompacta}" HorizontalAlignment="Center"
                              Foreground="{ThemeResource VoceSabiaTitulo}" AutomationProperties.AccessibilityView="Raw"/>
                 </StackPanel>
               </Viewbox>
@@ -175,10 +175,10 @@
             <TextBlock x:Name="TextoVoceSabia" Style="{StaticResource PmvniVoceSabiaTexto}"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
           </ScrollViewer>
-          <Button x:Name="ProximaDica" Grid.Column="2" Width="28" Height="28" MinWidth="0" Padding="0" Margin="2,3,3,3"
+          <Button x:Name="ProximaDica" Grid.Column="2" Width="28" MinWidth="0" Padding="0" Margin="2,3,3,3"
                   Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" AutomationProperties.Name="Próxima dica"
                   ToolTipService.ToolTip="Próxima dica" Click="AoAvancarDica">
-            <FontIcon Glyph="&#xE76C;" FontSize="13" Foreground="{ThemeResource VoceSabiaTitulo}" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.ExpandirLinha}" FontSize="13" Foreground="{ThemeResource VoceSabiaTitulo}" AutomationProperties.AccessibilityView="Raw"/>
           </Button>
         </Grid>
         <StackPanel x:Name="GruposDoCabecalho" Grid.Row="1" Height="32" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
