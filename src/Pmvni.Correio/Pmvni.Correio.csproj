@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier></RuntimeIdentifier>
+    <TargetPlatformMinVersion></TargetPlatformMinVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pmvni.App" />
+    <InternalsVisibleTo Include="Pmvni.Correio.Testes" />
+    <!-- MailKit e MimeKit.Core (transitivo), MIT. Sem navegador nem cliente externo. -->
+    <PackageReference Include="MailKit" Version="5.2.0" />
+    <!-- O módulo OpenPGP usa o mesmo MimeKit.Core. BouncyCastle.Cryptography é transitivo. -->
+    <PackageReference Include="MimeKit.Cryptography" Version="5.2.0" />
+    <PackageReference Include="AngleSharp" Version="1.11.4" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.14" />
+    <!-- Expansão de séries iCalendar somente ao abrir a agenda. Ical.Net é MIT. -->
+    <PackageReference Include="Ical.Net" Version="5.2.4" />
+    <ProjectReference Include="..\Pmvni.Revisao\Pmvni.Revisao.csproj" />
+  </ItemGroup>
+</Project>

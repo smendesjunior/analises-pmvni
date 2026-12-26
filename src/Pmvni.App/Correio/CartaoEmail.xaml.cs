@@ -1,0 +1,286 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
+using Pmvni.Correio;
+
+namespace Pmvni.App;
+
+/// <summary>Um cartão por ocorrência lógica. Só a célula visível e expandida lê o corpo.
+/// Quando o contêiner é reciclado, o cancelamento também impede uma resposta tardia.</summary>
+public sealed partial class CartaoEmail : UserControl
+{
+    PaginaCorreio? pagina;
+    readonly CancellationTokenSource vida;
+    CancellationTokenSource? obtendo;
+    CorpoMensagem? corpo;
+    Cartao? desenhado;
+    internal CartaoVisual Visual { get; }
+    Resumo Mensagem => Visual.Mensagem;
+
+    internal CartaoEmail(PaginaCorreio origem, CartaoVisual item, CancellationToken cancelar)
+    {
+        pagina = origem;
+        Visual = item;
+        vida = CancellationTokenSource.CreateLinkedTokenSource(cancelar);
+        InitializeComponent();
+        Expandir.Click += AlternarExpansao;
+        EstiloEmailMovimento.Realcar(EditarEtiquetas);
+        EstiloEmailMovimento.Realcar(Expandir);
+        EstiloEmailMovimento.Realcar(Responder);
+        EstiloEmailMovimento.Realcar(Encaminhar);
+        EstiloEmailMovimento.Realcar(Opcoes);
+        Opcoes.Click += AbrirOpcoes;
+        Moldura.RightTapped += MenuDoCartao;
+        EditarEtiquetas.Click += EditarMarcas;
+        Responder.Click += IniciarResposta;
+        Encaminhar.Click += IniciarEncaminhamento;
+        ActualThemeChanged += MudarTema;
+        Atualizar();
+    }
+
+    void MudarTema(FrameworkElement sender, object args)
+    {
+        desenhado = null;
+        Atualizar();
+    }
+
+    void AlternarExpansao(object sender, RoutedEventArgs e)
+    {
+        if (pagina == null) return;
+        PrepararRodape();
+        pagina.Expandir(Visual, !Visual.Expandido);
+        Atualizar();
+        EstiloEmailMovimento.Revelar(Texto, 0, Visual.Expandido ? -8 : 6, 230, .45f);
+        if (Visual.Expandido) EstiloEmailMovimento.Revelar(Anexos, 12, 0, 250, .4f);
+    }
+
+    void AbrirOpcoes(object sender, RoutedEventArgs e) => pagina?.MenuMensagem(Opcoes, Visual.Cartao);
+    void MenuDoCartao(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (!e.Handled) pagina?.MenuMensagem(Moldura, Visual.Cartao, e);
+    }
+
+    void IniciarEncaminhamento(object sender, RoutedEventArgs e) => pagina?.Encaminhar(Mensagem);
+    void IniciarResposta(object sender, RoutedEventArgs e)
+    {
+        if (pagina is { } atual) atual.Agir(() => atual.RespostaRapidaAsync(Mensagem));
+    }
+
+    void EditarMarcas(object sender, RoutedEventArgs e)
+    {
+        if (pagina is { } atual) atual.Agir(() => atual.EtiquetarAsync([Mensagem]));
+    }
+
+    void AbrirProcesso(object sender, RoutedEventArgs e)
+    {
+        if (pagina is { } atual) atual.Agir(() => atual.ProcessoAsync(Mensagem, null));
+    }
+
+    void RetirarSelos()
+    {
+        while (Etiquetas.Children.Count > 1)
+        {
+            int indice = Etiquetas.Children.Count - 1;
+            if (Etiquetas.Children[indice] is Button botao)
+            {
+                botao.Click -= EditarMarcas;
+                botao.Click -= AbrirProcesso;
+            }
+            Etiquetas.Children.RemoveAt(indice);
+        }
+    }
+
+    internal void Liberar()
+    {
+        // O token da página pode já ter sido cancelado antes de Unloaded.
+        if (pagina == null) return;
+        // A coleta de um controle WinUI pode aguardar a liberação de vários
+        // delegados COM. O cartão reciclado não deve manter a página inteira.
+        pagina = null;
+        Expandir.Click -= AlternarExpansao;
+        Opcoes.Click -= AbrirOpcoes;
+        Moldura.RightTapped -= MenuDoCartao;
+        Moldura.SizeChanged -= AjustarCartao;
+        EditarEtiquetas.Click -= EditarMarcas;
+        Responder.Click -= IniciarResposta;
+        Encaminhar.Click -= IniciarEncaminhamento;
+        RetirarSelos();
+        vida.Cancel();
+        vida.Dispose();
+        ActualThemeChanged -= MudarTema;
+        obtendo?.Cancel();
+        obtendo?.Dispose();
+        obtendo = null;
+        corpo = null;
+        desenhado = null;
+        Texto.Text = "";
+        FecharArquivos();
+        Complementos.Children.Clear();
+        Etiquetas.Children.Clear();
+    }
+
+    internal void Atualizar()
+    {
+        if (pagina == null || vida.IsCancellationRequested) return;
+        var m = Mensagem;
+        Dia.Text = Visual.Dia;
+        SeparadorDia.Visibility = Dia.Visibility = Visual.Dia.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (desenhado != Visual.Cartao)
+        {
+            bool alterouMarcas = desenhado != null && !desenhado.Marcas.SequenceEqual(Visual.Cartao.Marcas);
+            desenhado = Visual.Cartao;
+            Autor.Text = Visual.Autor.Length > 0 ? Visual.Autor : "(Sem remetente)";
+            ToolTipService.SetToolTip(Autor, m.De + "\n" + m.Assunto);
+            AutomationProperties.SetHelpText(Autor, m.Assunto);
+            Direcao.Text = Visual.Direcao;
+            Para.Text = "Para " + m.Para + (m.Cc.Length > 0 ? "  ·  Cc " + m.Cc : "");
+            ToolTipService.SetToolTip(Para, Para.Text);
+            Horario.Text = m.Data.ToLocalTime().ToString("HH:mm");
+            ToolTipService.SetToolTip(Horario, m.Data.ToLocalTime().ToString("F"));
+            var pasta = pagina.RotuloPasta(m.Chave);
+            Conta.Text = $"{Visual.Conta.Endereco}  ·  {pasta}" +
+                (Visual.Cartao.Ocorrencias.Count > 1 ? $"  ·  {Visual.Cartao.Ocorrencias.Count} pastas" : "");
+            ToolTipService.SetToolTip(Conta, pasta == m.Chave.Pasta ? Conta.Text : Conta.Text + "\n" + m.Chave.Pasta);
+            CoresEmail.Cartao(Moldura, Sigla, Autor.Text, Visual.Saida);
+            RetirarSelos();
+            bool marcada = Visual.Cartao.Marcas.Count > 0;
+            RotuloEtiquetas.Text = marcada ? "Etiquetas" : "Adicionar etiqueta";
+            AutomationProperties.SetName(EditarEtiquetas, marcada ? "Editar etiquetas desta mensagem" : "Adicionar etiqueta a esta mensagem");
+            foreach (var marca in Visual.Cartao.Marcas)
+            {
+                var botao = CoresEmail.SeloEditavel(marca);
+                botao.Click += EditarMarcas;
+                Etiquetas.Children.Add(botao);
+            }
+            if (Visual.Cartao.Processo is { } proc)
+            {
+                var b = new Button();
+                b.Click += AbrirProcesso;
+                CoresEmail.Processo(b, proc.Numero, proc.Ano);
+                Etiquetas.Children.Add(b);
+            }
+            if (m.Estrela) Etiquetas.Children.Add(PaginaCorreio.Legenda("★ Sinalizada", true));
+            if (pagina.EdicaoDaMensagem(m) is { } edicao)
+                Etiquetas.Children.Add(PaginaCorreio.Legenda(edicao.Rotulo, true));
+            if (m.Assunto.Length > 0 && !MesmoAssunto(m.Assunto, pagina.AssuntoAtual))
+                Etiquetas.Children.Add(PaginaCorreio.Legenda(m.Assunto, true));
+            if (alterouMarcas) EstiloEmailMovimento.Revelar(Etiquetas, 0, -6, 235, .5f);
+        }
+        Etiquetas.Visibility = Etiquetas.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        string acao = Visual.Expandido ? "Recolher" : "Expandir";
+        Movimento.TrocarGlifo(Chevron, Visual.Expandido ? Glifos.Anterior : Glifos.Proximo);
+        ToolTipService.SetToolTip(Expandir, acao + " mensagem");
+        CabecalhoCartao.Recolhido = !Visual.Expandido;
+        CoresEmail.DensidadeCartao(Moldura, Texto, Visual.Expandido);
+        AutomationProperties.SetName(Expandir, acao + " mensagem de " + Autor.Text);
+        Texto.FontSize = 14d * pagina.ZoomMensagem / 100;
+        Texto.LineHeight = Math.Ceiling(Texto.FontSize * 1.48);
+        ExibirArquivos();
+        Complementos.Visibility = Visual.Expandido ? Visibility.Visible : Visibility.Collapsed;
+        if (!Visual.Expandido)
+        {
+            obtendo?.Cancel();
+            obtendo = null;
+            corpo = null;
+            Complementos.Children.Clear();
+            Texto.MaxLines = 1;
+            Texto.TextTrimming = TextTrimming.CharacterEllipsis;
+            // O assunto já está no topo da conversa ou na faixa do cartão, caso seja diferente.
+            Texto.Text = m.Previa.Length > 0 ? m.Previa : string.Join(", ", m.Anexos.Select(a => a.Nome));
+            Texto.Visibility = Texto.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            return;
+        }
+        Texto.Visibility = Visibility.Visible;
+        Texto.MaxLines = 0;
+        Texto.TextTrimming = TextTrimming.None;
+        if (corpo == null && obtendo == null) Carregar();
+    }
+
+    // Só o prefixo de resposta é redundante. O assunto integral continua na
+    // dica do autor e nos cabeçalhos, inclusive quando o número do processo muda.
+    internal static bool MesmoAssunto(string mensagem, string conversa)
+    {
+        static ReadOnlySpan<char> SemResposta(string assunto)
+        {
+            var texto = assunto.AsSpan().Trim();
+            while (texto.StartsWith("Re:", StringComparison.OrdinalIgnoreCase))
+                texto = texto[3..].TrimStart();
+            return texto;
+        }
+        return SemResposta(mensagem).SequenceEqual(SemResposta(conversa));
+    }
+
+    void FecharArquivos()
+    {
+        if (Anexos.Children.FirstOrDefault() is EstiloEmailAnexos faixa) faixa.Liberar();
+        Anexos.Children.Clear();
+        Anexos.Visibility = Visibility.Collapsed;
+    }
+
+    void ExibirArquivos()
+    {
+        if (pagina == null || !Visual.Expandido || Mensagem.Anexos.Length == 0) { FecharArquivos(); return; }
+        if (Anexos.Children.FirstOrDefault() is EstiloEmailAnexos existente && existente.Mensagem == Mensagem) return;
+        FecharArquivos();
+        Anexos.Children.Add(new EstiloEmailAnexos(pagina, Mensagem, vida.Token));
+        Anexos.Visibility = Visibility.Visible;
+    }
+
+    async void Carregar()
+    {
+        if (pagina == null || vida.IsCancellationRequested) return;
+        using var fonte = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
+        obtendo = fonte;
+        var ct = fonte.Token;
+        Texto.Text = Mensagem.Previa.Length > 0 ? Mensagem.Previa : "Carregando mensagem…";
+        try
+        {
+            var recebido = await pagina.LerAsync(Mensagem, ct);
+            var partes = await Task.Run(() => PartesDoTexto.Separar(recebido.Texto), ct);
+            ct.ThrowIfCancellationRequested();
+            corpo = recebido;
+            var previa = Texto.Text;
+            Texto.Text = partes.Principal;
+            pagina.RealcarCorpo(Texto);
+            Complementos.Children.Clear();
+            void Revelar(string titulo, string texto)
+            {
+                if (string.IsNullOrWhiteSpace(texto)) return;
+                var expansor = new Expander { Header = titulo, CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                expansor.Expanding += (_, _) => expansor.Content ??= new TextBlock { Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
+                    FontSize = Texto.FontSize, IsTextSelectionEnabled = true };
+                expansor.Collapsed += (_, _) => expansor.Content = null;
+                Complementos.Children.Add(expansor);
+            }
+            if (partes.Assinatura.Length > 0 && partes.Assinatura.Length < 115 && partes.Assinatura.Count(x => x == '\n') < 3)
+                Texto.Text += "\n\n" + partes.Assinatura;
+            else Revelar("Assinatura", partes.Assinatura);
+            Revelar("Mensagens citadas", partes.Citacao);
+            if (recebido.Html is { Length: > 0 })
+                Complementos.Children.Add(pagina.Botao("Ver versão formatada", Glifos.Visualizar, () => pagina.ExibirHtmlAsync(Mensagem), true));
+            if (recebido.Truncado)
+                Complementos.Children.Add(PaginaCorreio.Legenda("Prévia limitada. Salve o original em EML para consultar todo o conteúdo."));
+            if (recebido.Texto.Length == 0 && Mensagem.Anexos.Length == 0)
+                Texto.Text = "Mensagem sem texto. Consulte o original ou a assinatura digital no menu.";
+            if (previa != Texto.Text)
+                EstiloEmailMovimento.Revelar(Texto, 0, 6, 225, .55f);
+            if (Complementos.Children.Count != 0)
+                EstiloEmailMovimento.Revelar(Complementos, 0, 8, 240, .45f);
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            Texto.Text = "Esta mensagem não está disponível. Confira a conexão ou atualize a pasta.";
+            Complementos.Children.Clear();
+            Complementos.Children.Add(pagina.Botao("Tentar novamente", Glifos.Atualizar, () =>
+            {
+                if (obtendo == null) Carregar();
+                return Task.CompletedTask;
+            }, true));
+        }
+        finally { if (obtendo == fonte) obtendo = null; }
+    }
+}

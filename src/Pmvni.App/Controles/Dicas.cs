@@ -40,8 +40,9 @@ public static class Dicas
     {
         if (alvo is FrameworkElement elemento && Baloes.EhBotao(elemento))
         {
-            if (alvo.GetValue(ConteudoProperty) is null) Baloes.Preparar(elemento);
-            alvo.SetValue(ConteudoProperty, d);
+            var anterior = alvo.GetValue(ConteudoProperty) as TextoDica;
+            if (anterior is null) Baloes.Preparar(elemento);
+            if (anterior != d) alvo.SetValue(ConteudoProperty, d);
             if (ToolTipService.GetToolTip(alvo) is not null) ToolTipService.SetToolTip(alvo, null);
         }
         else ToolTipService.SetToolTip(alvo, Criar(d));
@@ -92,9 +93,16 @@ public static class Dicas
         // O nome acessível e o texto do botão podem vir depois no XAML (ou mudar no código): refaz ao carregar.
         if (o is FrameworkElement fe && !fe.IsLoaded)
         {
-            void Carregou(object s, RoutedEventArgs a) { fe.Loaded -= Carregou; AplicarAnexada(fe); }
-            fe.Loaded += Carregou;
+            fe.Loaded -= AoCarregar;
+            fe.Loaded += AoCarregar;
         }
+    }
+
+    static void AoCarregar(object sender, RoutedEventArgs e)
+    {
+        var alvo = (FrameworkElement)sender;
+        alvo.Loaded -= AoCarregar;
+        AplicarAnexada(alvo);
     }
 
     static void AplicarAnexada(DependencyObject o)

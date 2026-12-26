@@ -371,7 +371,6 @@ public sealed partial class MainWindow
             var dica = Faixa.Dica(id).Trim();
             var explicacao = dica.Length > 0 ? dica : moduloAtual switch
             {
-                Modulo.Correio when !exibindoCorreio => "Aguarde a abertura do painel de e-mail e tente novamente.",
                 Modulo.Correio => "Confira a pasta e a mensagem selecionadas.",
                 Modulo.WhatsApp when NucleoWhatsApp is null => "Confira se o WhatsApp abriu e use Atualizar para tentar novamente.",
                 _ => ""
@@ -1083,6 +1082,7 @@ public sealed partial class MainWindow
     bool TeclaDoControleComFoco(string id)
     {
         var foco = Raiz.XamlRoot is null ? null : FocusManager.GetFocusedElement(Raiz.XamlRoot);
+        if (moduloAtual == Modulo.Correio && id == ComandosApp.PesquisaFocar && foco is RichEditBox) return true;
         if (foco is TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
             return id is ComandosApp.InicioExcluirRestaurar or ComandosApp.EditarDesfazer or ComandosApp.EditarRefazer
                 or ComandosApp.LegislacaoCopiar or ComandosApp.LegislacaoCopiarCitacao

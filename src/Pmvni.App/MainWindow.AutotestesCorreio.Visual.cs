@@ -1,0 +1,193 @@
+using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Composicao.Web;
+using Pmvni.Correio;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    // O laboratório fornece uma prancha colorida em paisagem e um parecer em retrato
+    // com texto no topo. Um retângulo vazio também teria tamanho e Source válidos.
+    static bool MiniaturaDoEnsaio(Image imagem, bool pdf)
+    {
+        var nome = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(imagem);
+        if (!nome.Contains(pdf ? "parecer.pdf" : "croqui.png", StringComparison.Ordinal) ||
+            imagem.Source is not Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap bitmap ||
+            (pdf ? bitmap.PixelHeight != 96 || bitmap.PixelWidth >= 96 :
+                   bitmap.PixelWidth != 96 || bitmap.PixelHeight >= 96)) return false;
+
+        using var fluxo = bitmap.PixelBuffer.AsStream();
+        int w = bitmap.PixelWidth, h = bitmap.PixelHeight;
+        var bgra = new byte[w * h * 4];
+        fluxo.ReadExactly(bgra);
+        int tinta = 0, claros = 0;
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            if (bgra[i + 3] == 0) continue;
+            if (bgra[i] > 245 && bgra[i + 1] > 245 && bgra[i + 2] > 245) claros++;
+            if (pdf ? i / (4 * w) < h / 4 && bgra[i] < 235 : Math.Abs(bgra[i] - bgra[i + 2]) > 40)
+                tinta++;
+        }
+        return pdf ? tinta >= 4 && claros > w * h / 2 : tinta > w * h / 10;
+    }
+
+    /// <summary>Ensaio opcional. Só a sessão sintética marcada, com a porta, conta e certificado
+    /// do simulador local, pode entrar nesta rota ou produzir as capturas.</summary>
+    async Task ConferirVisualCorreioAsync()
+    {
+        if (LaboratorioEmail.CarregarSeAutoteste() is not { } lab)
+            throw new InvalidOperationException("O ensaio visual exige o laboratório descartável.");
+        await MudarModuloAsync(Modulo.Correio);
+        var pagina = await AguardarPaginaAsync();
+        var central = await CentralAsync();
+        var s = central.Sessao("ana");
+        if (s.Conta.Imap.Host != lab.Host || s.Conta.Imap.Porta != lab.Imap || s.Conta.Endereco != lab.Contas[0])
+            throw new InvalidOperationException("Conta fora do laboratório.");
+        var ct = vidaCorreio.Token;
+        var raiz = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!;
+        var pasta = Directory.CreateDirectory(Path.Combine(raiz, "visual")).FullName;
+        var medidas = new List<string>();
+        var lista = (ListView)pagina.FindName("Lista");
+        var abas = (TabView)pagina.FindName("Abas");
+        async Task FotoAsync(string nome)
+        {
+            await Task.Delay(480, ct);
+            Raiz.UpdateLayout();
+            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, nome + ".png"));
+            var area = (Grid)pagina.FindName("Paineis");
+            if (Movimento.TransparenciaPermitida && FundoDaJanela.Disponivel &&
+                SystemBackdrop is not FundoDaJanela { AcrilicoAtivo: true })
+                throw new InvalidOperationException("A janela não recebeu o material de acrílico.");
+            medidas.Add($"{nome} | {Raiz.ActualWidth:0} × {Raiz.ActualHeight:0} | escala {Raiz.XamlRoot.RasterizationScale:N2}" +
+                $" | título {BarraTitulo.ActualHeight:0} | faixa {Faixa.ActualHeight:0} | área de e-mail {area.ActualWidth:0} × {area.ActualHeight:0}" +
+                $" | lista {lista.ActualWidth:0} × {lista.ActualHeight:0} | abas {abas.TabItems.Count} | {SystemBackdrop?.GetType().Name}");
+        }
+        async Task ConferirGruposAsync()
+        {
+            var seletor = (SelectorBar)Faixa.FindName("Abas");
+            var botao = (DropDownButton)Faixa.FindName("GruposEmail");
+            var nomes = PaginaCorreio.FaixaEmail().Abas.Select(a => a.Nome).ToArray();
+            if (!seletor.Items.Select(a => a.Text).SequenceEqual(nomes) || botao.Flyout is not MenuFlyout menu ||
+                !menu.Items.OfType<RadioMenuFlyoutItem>().Select(i => i.Text).SequenceEqual(nomes))
+                throw new InvalidOperationException("As abas e o menu do e-mail não correspondem ao módulo aberto.");
+            foreach (var nome in nomes.Skip(1).Append(nomes[0]))
+            {
+                Faixa.EscolherAba(nome);
+                Raiz.UpdateLayout();
+                await Task.Delay(60, ct);
+                if (Faixa.AbaAtual != nome || !ReferenceEquals(botao.Flyout, menu) ||
+                    !menu.Items.OfType<RadioMenuFlyoutItem>().Where(i => i.IsChecked).Select(i => i.Text).SequenceEqual([nome]))
+                    throw new InvalidOperationException($"A faixa não marcou apenas o grupo {nome}.");
+            }
+            medidas.Add("Grupos da faixa · " + string.Join(", ", nomes));
+        }
+
+        var entrada = await s.PaginaAsync("INBOX", null, 75, ct);
+        var parecer = entrada.Itens.Single(m => m.MessageId == "parecer@laboratorio.invalid");
+        var retorno = entrada.Itens.FirstOrDefault(m => m.EmRespostaA == parecer.MessageId) ?? parecer;
+        await s.AlterarAsync(parecer.Chave, new(Adicionar: ["urgente", "equipeA"]), ct);
+        if (retorno != parecer) await s.AlterarAsync(retorno.Chave, new(Adicionar: ["equipeB"]), ct);
+        var outra = entrada.Itens.FirstOrDefault(m => m.MessageId == "homonimo@laboratorio.invalid");
+        if (outra != null) await s.AlterarAsync(outra.Chave, new(Adicionar: ["equipeA"]), ct);
+        await pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
+        var original = Raiz.RequestedTheme;
+        var tamanho = AppWindow.Size;
+        try
+        {
+            foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark })
+            {
+                Raiz.RequestedTheme = tema;
+                var sufixo = tema == ElementTheme.Light ? "-claro" : "-escuro";
+                await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
+                await ConferirGruposAsync();
+                await FotoAsync("entrada" + sufixo);
+                await pagina.AbrirAlvoAsync(retorno.Chave);
+                if (parecer.Anexos.Length >= 6)
+                {
+                    var miniaturas = Array.Empty<Image>();
+                    bool corretas = false;
+                    for (int i = 0; i < 80; i++)
+                    {
+                        miniaturas = NosDe(pagina).OfType<Image>().Where(im =>
+                            Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(im) == "EmailMiniatura" &&
+                            im.Visibility == Visibility.Visible && im.Source is Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap
+                            { PixelWidth: > 0 and <= 96, PixelHeight: > 0 and <= 96 }).ToArray();
+                        corretas = miniaturas.Any(i => MiniaturaDoEnsaio(i, true)) &&
+                            miniaturas.Any(i => MiniaturaDoEnsaio(i, false));
+                        if (corretas) break;
+                        await Task.Delay(75, ct);
+                    }
+                    if (!corretas)
+                        throw new InvalidOperationException("Miniaturas do PNG e do PDF ausentes, vazias ou incorretas na conversa.");
+                    medidas.Add("Miniaturas" + sufixo + " · " + string.Join(", ", miniaturas.Select(i =>
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(i))));
+                }
+                await FotoAsync("conversa" + sufixo);
+                if (pagina.MarcasAtuais().Count < 2) throw new InvalidOperationException("Não há etiquetas na seleção.");
+                await pagina.RespostaRapidaAsync(retorno);
+                await FotoAsync("resposta" + sufixo);
+                await pagina.FecharAbaAtualAsync();
+                await pagina.PesquisarAsync("processo:3210/2026 etiqueta:Urgente");
+                if (lista.Items.Count == 0) throw new InvalidOperationException("Pesquisa sem o parecer de laboratório.");
+                await FotoAsync("pesquisa" + sufixo);
+                if (!NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "AssuntoNaLista" &&
+                    t.Text.Contains("3210/2026", StringComparison.Ordinal) && t.TextHighlighters.Count > 0))
+                    throw new InvalidOperationException("A pesquisa deixou de realçar o processo na lista.");
+                await pagina.FecharAbaAtualAsync();
+                await pagina.ExecutarAsync(ComandosApp.CorreioAjustes);
+                await FotoAsync("ajustes" + sufixo);
+            }
+            Raiz.RequestedTheme = ElementTheme.Light;
+            await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
+            bool Visivel(string nome) => ((FrameworkElement)pagina.FindName(nome)).Visibility == Visibility.Visible;
+            var recolhidas = central.Opcoes.PastasRecolhidas;
+            foreach (int largura in new[] { 1066, 980, 850, 600 })
+            {
+                var escala = Raiz.XamlRoot.RasterizationScale;
+                AppWindow.Resize(new((int)(largura * escala), (int)(662 * escala)));
+                if (largura == 600) await ConferirGruposAsync();
+                await FotoAsync("entrada-" + largura);
+                if (NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "AssuntoNaLista" && t.TextHighlighters.Count != 0))
+                    throw new InvalidOperationException("Um realce permaneceu na lista depois de sair da pesquisa.");
+                await pagina.AbrirAlvoAsync(retorno.Chave);
+                await FotoAsync("leitura-" + largura);
+                bool ampla = largura is 1066 or 980;
+                if (ampla) await pagina.ExecutarAsync("correio.ampla");
+                if (!Visivel("Leitura") || pagina.Ligado("correio.pastas") || pagina.Ligado("correio.ampla") != ampla)
+                    throw new InvalidOperationException($"Estado antes de abrir Pastas a {largura}.");
+                var selecionada = navegacaoEmail.Selecionada;
+                await pagina.ExecutarAsync("correio.pastas");
+                await FotoAsync("pastas-" + largura);
+                if (!Visivel("Lateral") || !pagina.Ligado("correio.pastas") ||
+                    Visivel("VoltarDasPastas") == Visivel("PainelLista") ||
+                    (!Visivel("Leitura") && (pagina.Habilitado(ComandosApp.CorreioExcluir) ||
+                        pagina.Habilitado("correio.etiquetas") || pagina.Habilitado(ComandosApp.CorreioResponder))) ||
+                    central.Opcoes.PastasRecolhidas != recolhidas)
+                    throw new InvalidOperationException($"Pastas deixou uma ação de leitura invisível ou alterou a preferência a {largura}.");
+                if (Visivel("VoltarDasPastas"))
+                {
+                    var voltar = (Button)pagina.FindName("VoltarDasPastas");
+                    var controle = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(voltar);
+                    ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)controle).Invoke();
+                    for (int i = 0; i < 80 && Visivel("Lateral"); i++) await Task.Delay(30, ct);
+                }
+                else await pagina.ExecutarAsync("correio.pastas");
+                Raiz.UpdateLayout();
+                if (Visivel("Lateral") || pagina.Ligado("correio.pastas") || !Visivel("Leitura") ||
+                    central.Opcoes.PastasRecolhidas != recolhidas || navegacaoEmail.Selecionada != selecionada ||
+                    !pagina.Habilitado(ComandosApp.CorreioResponder))
+                    throw new InvalidOperationException($"A leitura não foi restaurada ao fechar Pastas a {largura}.");
+                if (ampla) await pagina.ExecutarAsync("correio.ampla");
+                await pagina.FecharAbaAtualAsync();
+            }
+        }
+        finally
+        {
+            await File.WriteAllLinesAsync(Path.Combine(pasta, "medidas.txt"), medidas);
+            AppWindow.Resize(tamanho);
+            Raiz.RequestedTheme = original;
+        }
+    }
+}

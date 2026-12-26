@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Pmvni.Agentes.Testes;
 
-/// <summary>Pasta de trabalho de um teste, em <c>tests/saida/agentes/&lt;nome&gt;-&lt;guid&gt;</c> (ignorada pelo git); apagada no Dispose.</summary>
+/// <summary>Pasta de trabalho de um teste, em <c>tests/saida/agentes/&lt;nome&gt;-&lt;guid&gt;</c> (ignorada pelo git) ou no ambiente isolado de teste. Apagada no Dispose.</summary>
 public sealed class PastaTeste : IDisposable
 {
     public string Caminho { get; }
@@ -80,7 +80,7 @@ public sealed class Coletor : IProgress<ProgressoAnalise>
     public int QuantidadeDeLinhas { get { lock (itens) return itens.Count(i => i.Linha is not null); } }
 }
 
-/// <summary>Caminhos do repositório usados pelos testes. Nada aqui grava em %APPDATA%, %LOCALAPPDATA% nem %TEMP% (o shell do Claude é virtualizado).</summary>
+/// <summary>Caminhos do repositório usados pelos testes. O shell é virtualizado e o diretório de trabalho é exclusivo de cada ensaio.</summary>
 public static class Ambiente
 {
     [ModuleInitializer]
@@ -95,9 +95,13 @@ public static class Ambiente
 
     public static string Corpus(string nome) => Path.Combine(PastaTestes, "corpus", nome);
 
-    public static PastaTeste PastaDeTeste(string nome)
+    public static PastaTeste PastaDeTeste(string nome, bool mesmoVolume = false)
     {
-        var caminho = Path.Combine(PastaTestes, "saida", "agentes", nome + "-" + Guid.NewGuid().ToString("N"));
+        // Um ensaio isolado não deve sincronizar os pacotes em construção pelo OneDrive.
+        var dados = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+        var baseSaida = !mesmoVolume && !string.IsNullOrWhiteSpace(dados) && Path.IsPathFullyQualified(dados)
+            ? Path.Combine(Path.GetTempPath(), "pmvni-ensaios") : Path.Combine(PastaTestes, "saida");
+        var caminho = Path.Combine(baseSaida, "agentes", nome + "-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(caminho);
         return new PastaTeste(caminho);
     }

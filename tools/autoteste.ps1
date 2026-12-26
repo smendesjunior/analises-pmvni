@@ -14,6 +14,15 @@ New-Item -ItemType Directory -Force -Path $saida | Out-Null
 $alvo = Join-Path $saida 'autoteste-alvo.txt'
 if (!$Executavel -and (Test-Path -LiteralPath $alvo)) { $exe = (Get-Content -LiteralPath $alvo -Raw -Encoding UTF8).Trim() }
 $env:PMVNI_DADOS_DIR = Join-Path $saida 'dados'
+$kitAutoteste = Join-Path $saida 'autoteste-kit.txt'
+if (Test-Path -LiteralPath $kitAutoteste -PathType Leaf) {
+    $env:PMVNI_KIT_RAIZ = [IO.File]::ReadAllText($kitAutoteste).Trim()
+    $env:PMVNI_KIT_PLUGINS = Join-Path $env:PMVNI_KIT_RAIZ '01 - PLUGINS\plugins'
+    $env:PMVNI_KIT_DIR = Join-Path $env:PMVNI_KIT_RAIZ '02 - MODELOS DE DOCUMENTOS\RELATORIO\MODELO HTML (USADO PELOS PLUGINS)'
+}
+$env:PMVNI_SEM_ATUALIZACAO = '1'
+$env:OneDriveConsumer = Join-Path $saida 'OneDrive-autoteste'
+$env:OneDrive = $env:OneDriveConsumer
 $log = Join-Path $saida 'autoteste-log.txt'
 # O build-release lê este log enquanto ele é gravado: cada linha é acrescentada com novas tentativas (arquivo preso por instantes).
 function Registrar([Parameter(ValueFromPipeline = $true)][string]$linha) {

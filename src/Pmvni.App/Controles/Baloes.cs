@@ -65,21 +65,25 @@ internal sealed class Baloes
     // PointerEntered e a delegação da janela usam a mesma espera cancelável por alvo.
     internal static void Preparar(FrameworkElement botao)
     {
-        botao.PointerEntered += (_, e) =>
+        botao.PointerEntered += static (sender, e) =>
         {
-            if (PodeMostrar(e)) Abrir(botao, teclado: false);
+            if (PodeMostrar(e)) Abrir((FrameworkElement)sender, teclado: false);
         };
     }
 
     // Delegação para controles criados pelos modelos do WinUI, listas virtualizadas e botões sem dica explícita.
     internal static void Acompanhar(FrameworkElement area)
     {
-        object? origem = null;
+        // Uma área da janela sobrevive à página que estava sob o ponteiro.
+        WeakReference<object>? origem = null;
         area.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            if (!PodeMostrar(e) || origem == e.OriginalSource) return;
-            origem = e.OriginalSource;
-            if (Encontrar(origem) is { } botao) Abrir(botao, teclado: false);
+            if (!PodeMostrar(e)) return;
+            var atual = e.OriginalSource;
+            if (origem != null && origem.TryGetTarget(out var antes) && ReferenceEquals(antes, atual)) return;
+            if (origem == null) origem = new(atual);
+            else origem.SetTarget(atual);
+            if (Encontrar(atual) is { } botao) Abrir(botao, teclado: false);
             else FecharAoRolar(area);
         }), true);
         area.PointerExited += (_, _) => { origem = null; FecharAoRolar(area); };

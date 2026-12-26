@@ -72,12 +72,12 @@ public partial class App : Application
         janela.AppWindow.Show(false);
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var principal = janela = new MainWindow();
-        var fila = principal.DispatcherQueue;
-        principal.Closed += (_, _) => janela = null;
-        NotificacoesWindows.Registrar((assunto, chave) => fila.TryEnqueue(() =>
+        var fila = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        // Uma ativação COM pode iniciar um segundo processo. Só construa a janela
+        // e os serviços locais se a instância principal não receber a ativação.
+        if (await NotificacoesWindows.RegistrarAsync((assunto, chave) => fila.TryEnqueue(() =>
         {
             if (janela is not { } aberta) return;
             if (aberta.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter
@@ -85,7 +85,13 @@ public partial class App : Application
                 apresentador.Restore();
             aberta.Activate();
             if (assunto is { } aviso) aberta.AbrirPorAviso(aviso, chave);
-        }));
+        })))
+        {
+            Exit();
+            return;
+        }
+        var principal = janela = new MainWindow();
+        principal.Closed += (_, _) => janela = null;
         MostrarJanela(principal);
         if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null } &&
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Pmvni.Composicao.Web.PastaDados.VariavelAmbiente)))

@@ -225,8 +225,9 @@ public sealed class VistasDoGrupoTestes
     [Fact]
     public void Recusa_pasta_relativa_sem_gravar_no_diretorio_corrente()
     {
-        using var pasta = Ambiente.PastaDeTeste("vistas-rel");
+        using var pasta = Ambiente.PastaDeTeste("vistas-rel", mesmoVolume: true);
         var relativa = Path.GetRelativePath(Environment.CurrentDirectory, pasta);
+        Assert.False(Path.IsPathRooted(relativa));
         Assert.Empty(VistasDoGrupo.Rasterizar(relativa, Desenho(), default));
         Assert.Empty(Directory.GetFileSystemEntries(pasta));
     }

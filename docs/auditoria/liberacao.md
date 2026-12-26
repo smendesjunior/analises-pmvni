@@ -2,6 +2,16 @@
 
 A rotina compara o código atual com a última etiqueta de build alcançável e inclui alterações locais, arquivos novos, remoções e os dois caminhos de cada renomeação. Compara também os hashes dos plugins e dos modelos do kit com a última publicação confirmada nesta estação. Uma build local não substitui essa referência.
 
+### Transição do Editor 8.x para o 9.0.0
+
+A versão 8.7.11 verifica a existência de `Components` e de 64 dígitos hexadecimais em `Components.CorreioSha256` antes de baixar a atualização. Para as estações ainda na série 8, a publicação mantém esse bloco de compatibilidade. O SHA-256 identifica o executável único do Editor que contém o e-mail nativo e coincide com `Sha256` na raiz do manifesto. O script confere a cópia destinada ao envio contra `build-validada.json` antes de criar a etiqueta. A liberação dispensa o pacote de e-mail do kit.
+
+O Editor 8 troca o executável antes de tentar sincronizar componentes. Ele pode indicar uma pendência do kit na janela antiga até o usuário reiniciar. A versão 9 lê as versões de ChatGPT, Claude e Antigravity em `Plugins`. Se a pendência continuar após reiniciar, confira esses plugins em Ajustes › Kit PMVNI. Mantenha os arquivos das estações antigas disponíveis até encerrar a transição.
+
+O teste local `node --test tests/liberacao/manifesto.test.mjs` usa apenas a função de geração do manifesto e um arquivo fictício. `RegrasAtualizacaoTestes` confere a leitura pela versão 9 e a troca com o kit indisponível. Para incluir as sessões IMAP e SMTP sintéticas nos testes da liberação, defina `PMVNI_TESTAR_TRANSPORTE=1` com Python e o pacote `cryptography` disponíveis.
+
+### Comandos de validação
+
 ```powershell
 # Ver os arquivos, os motivos, as classes e os cenários previstos, sem compilar
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1 -SomentePlano

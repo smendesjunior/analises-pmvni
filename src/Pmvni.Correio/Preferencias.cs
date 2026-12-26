@@ -1,0 +1,228 @@
+namespace Pmvni.Correio;
+
+public sealed record PastaFixada(string ContaId, string Pasta);
+public sealed record VistaSalva(string Nome, string Consulta)
+{
+    public static VistaSalva MeusProcessos => new("Meus processos", "processo:*") { UsaAnalista = true };
+    public bool UsaAnalista { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PorAnalista => UsaAnalista || (Nome == "Meus processos" && Consulta == "processo:*");
+    public override string ToString() => Nome;
+}
+public sealed record PreferenciaConversa(string Id, bool Fixada = false, bool Silenciada = false,
+    DateTimeOffset? Prazo = null, DateTimeOffset? Adiada = null, bool Aguardando = false,
+    Chave? Referencia = null, string[]? Vinculos = null)
+{
+    public DateTimeOffset? PrazoAvisado { get; init; }
+    public ulong? GmailThreadId { get; init; }
+
+    public bool Localizar(Conversa c)
+    {
+        if (Referencia is not { } r) return Id == c.Id;
+        if (r.ContaId != c.Ultima.Mensagem.Chave.ContaId) return false;
+        if (GmailThreadId is { } thread && IdGmail(c) is { } outra) return thread == outra;
+        return Id == c.Id || c.Contem(r) || Vinculos is { Length: > 0 } &&
+            c.Cartoes.Any(a => Conversas.Referencias(a.Mensagem).Any(Vinculos.Contains));
+    }
+
+    static ulong? IdGmail(Conversa c) => c.Ultima.Mensagem.GmailThreadId ??
+        c.Cartoes.Select(a => a.Mensagem.GmailThreadId).FirstOrDefault(id => id != null);
+
+    public static PreferenciaConversa Criar(Conversa c)
+    {
+        // Uma resposta pode citar somente a mensagem anterior. Preserve a raiz e os
+        // últimos elos inclusive quando um único cabeçalho contiver mais de 64 IDs.
+        var raiz = Conversas.Referencias(c.Cartoes[0].Mensagem).Take(1);
+        var recentes = c.Cartoes.Reverse().SelectMany(a => Conversas.Referencias(a.Mensagem).Reverse());
+        return new(c.Id, Referencia: c.Ultima.Mensagem.Chave,
+            Vinculos: raiz.Concat(recentes).Distinct().Take(64).ToArray()) { GmailThreadId = IdGmail(c) };
+    }
+}
+
+public sealed record RegraLocal(string ContaId, string Nome, string De, string Para, string Assunto,
+    string? Pasta, string? Etiqueta, bool MarcarLida = false, bool Ativa = true)
+{
+    public bool Aplicavel(Resumo m) => Ativa && m.Chave.ContaId == ContaId &&
+        (!string.IsNullOrWhiteSpace(De) || !string.IsNullOrWhiteSpace(Para) || !string.IsNullOrWhiteSpace(Assunto)) &&
+        Pesquisa.Contem(m.De, De) && Pesquisa.Contem(m.Para + " " + m.Cc, Para) && Pesquisa.Contem(m.Assunto, Assunto);
+    public override string ToString() => Ativa ? Nome : Nome + " (pausada)";
+}
+public sealed record AcaoRapida(string ContaId, string Nome, string[] Etiquetas);
+public sealed record PessoaCorreio(string ContaId, string Nome, string Enderecos, string? Telefone = null,
+    string? Empresa = null, string? VCard = null, string? Origem = null)
+{
+    public bool Grupo { get; init; }
+    public ReferenciaDav? Remoto { get; init; }
+    public override string ToString() => $"{Nome} · {Enderecos}";
+}
+public sealed record Compromisso(string ContaId, string Id, string Titulo, DateTimeOffset Inicio,
+    DateTimeOffset? Fim, string Descricao, string Local, bool Tarefa, bool Concluido = false, string? Ics = null,
+    string? Origem = null)
+{
+    public bool DiaInteiro { get; init; }
+    public bool SemData { get; init; }
+    public ReferenciaDav? Remoto { get; init; }
+}
+public enum TipoProvedor { CardDav, CalDav, Ics, Ldap, Conversa, Outro }
+public sealed record ProvedorCorreio(string Id, TipoProvedor Tipo, string Nome, string Endereco,
+    string Usuario = "", string ContaId = "", bool Ativo = false)
+{
+    public string? Protocolo { get; init; }
+    public int? Porta { get; init; }
+    public Tls? Seguranca { get; init; }
+    public override string ToString() => Nome + (Ativo ? "" : " (desativado)");
+}
+public sealed record SegurancaIdentidade(string ContaId, string Endereco, bool Assinar, bool Criptografar,
+    string CertificadoAssinatura, string CertificadoCifra, string ChavePgp, bool ReciboLeitura, bool ReciboEntrega)
+{
+    // Nulo preserva a referência migrada sem autorizar uma chave. Vazio seleciona S/MIME.
+    // Apenas uma impressão completa confirmada localmente habilita OpenPGP nesta identidade.
+    public string? ImpressaoOpenPgp { get; init; }
+}
+public sealed record VinculoIdentidade(string ContaId, string Endereco, Servidor? Smtp,
+    Dictionary<FuncaoPasta, string> Pastas, bool FormatoHtml, bool Citar, bool AssinaturaNaResposta,
+    bool AssinaturaNoEncaminhamento)
+{
+    public bool RevisarSmtp { get; init; }
+    public FuncaoPasta[] RevisarPastas { get; init; } = [];
+}
+
+public sealed record Preferencias
+{
+    public int Versao { get; init; } = 1;
+    public Conta[] Contas { get; init; } = [];
+    public Etiqueta[] Etiquetas { get; init; } = [];
+    public RegraLocal[] Regras { get; init; } = [];
+    public PreferenciaConversa[] Conversas { get; init; } = [];
+    public PastaFixada[] Favoritos { get; init; } = [];
+    public AcaoRapida[] Acoes { get; init; } = [];
+    public PessoaCorreio[] Pessoas { get; init; } = [];
+    public Compromisso[] Agenda { get; init; } = [];
+    public ProvedorCorreio[] Provedores { get; init; } = [];
+    public SegurancaIdentidade[] SegurancaIdentidades { get; init; } = [];
+    public VinculoIdentidade[] VinculosIdentidades { get; init; } = [];
+    public ReferenciaEtiqueta[] ReferenciasEtiquetas { get; init; } = [];
+    public string[] ContasGmail { get; init; } = [];
+    public string? ImportacaoCorreio { get; init; }
+    public EtiquetaAnalista[] AnalistasDosProcessos { get; init; } = [];
+    public VistaSalva[] Vistas { get; init; } = [
+        new("Aguardando resposta", "estado:aguardando"), new("Com anexos", "tem:anexo"),
+        VistaSalva.MeusProcessos, new("Acompanhar", "estado:prazo"), new("Adiados", "estado:adiado")];
+    public string[] RemetentesComImagens { get; init; } = [];
+    public bool Unificada { get; init; }
+    public bool Compacta { get; init; }
+    public bool PastasRecolhidas { get; init; }
+    public bool LeituraAmpla { get; init; }
+    public bool RecentesPrimeiro { get; init; }
+    public bool Notificar { get; init; } = true;
+    public bool MostrarPrevia { get; init; }
+    public bool Silenciosa { get; init; }
+    public double LarguraPastas { get; init; } = 188;
+    public double LarguraLista { get; init; } = 308;
+    internal PreferenciaConversa? Configurada(Conversa c) => Conversas.FirstOrDefault(p => p.Localizar(c));
+    public PreferenciaConversa DaConversa(Conversa c) => Configurada(c) ?? new(c.Id, Referencia: c.Ultima.Mensagem.Chave);
+    public Preferencias Alterar(Conversa c, Func<PreferenciaConversa, PreferenciaConversa> alterar)
+    {
+        var existente = DaConversa(c);
+        var nova = alterar(existente);
+        if (nova.Prazo != existente.Prazo) nova = nova with { PrazoAvisado = null };
+        var vinculos = PreferenciaConversa.Criar(c);
+        var anteriores = nova.Vinculos ?? [];
+        nova = nova with { Referencia = vinculos.Referencia, GmailThreadId = vinculos.GmailThreadId ?? existente.GmailThreadId,
+            Vinculos = anteriores.Take(1).Concat(vinculos.Vinculos ?? []).Concat(anteriores).Distinct().Take(64).ToArray() };
+        var atuais = Conversas.Where(p => !p.Localizar(c));
+        if (nova.Fixada || nova.Silenciada || nova.Prazo != null || nova.Adiada != null || nova.Aguardando)
+            atuais = atuais.Append(nova);
+        return this with { Conversas = atuais.ToArray() };
+    }
+
+    public bool Exibir(Conversa c, string? estado, DateTimeOffset agora)
+    {
+        var p = Configurada(c);
+        return estado switch
+        {
+            "aguardando" => p?.Aguardando == true,
+            "prazo" => p?.Prazo != null,
+            "adiado" => p?.Adiada > agora,
+            "fixada" => p?.Fixada == true,
+            "silenciada" => p?.Silenciada == true,
+            _ => !(p?.Adiada > agora)
+        };
+    }
+
+    public bool UsaMarcadoresGmail(string contaId) => ContasGmail.Contains(contaId);
+    internal StringComparer ComparadorEtiquetas(string contaId) => Etiqueta.Comparador(UsaMarcadoresGmail(contaId));
+
+    internal bool ChaveAnteriorSemMarcador(string contaId, string? chave, bool gmailConfirmado = false) =>
+        chave != null && (gmailConfirmado || UsaMarcadoresGmail(contaId)) &&
+        Etiquetas.Any(e => e.ContaId == contaId && e.Chave == chave && e.ImportadaImap && !e.MarcadorGmail);
+
+    internal Preferencias ComMarcadores(string contaId, IReadOnlyList<PastaRemota> pastas)
+    {
+        // LIST não autoriza escrever um rótulo em uma mensagem. Estes itens alimentam
+        // somente o catálogo do seletor, inclusive antes de a primeira página exibir a etiqueta.
+        bool gmail = pastas.Any(p => p.Gmail);
+        bool jaEra = UsaMarcadoresGmail(contaId);
+        if (!gmail && !jaEra && !Etiquetas.Any(e => e.ContaId == contaId && e.MarcadorGmail)) return this;
+        bool Automatica(Etiqueta e) => e.ContaId == contaId && e.MarcadorGmail && !e.ImportadaImap;
+        var originais = Etiquetas.Where(e => e.ContaId == contaId && !Automatica(e)).ToArray();
+        var nomes = pastas.Where(p => p.Gmail && !p.Compartilhada && p.Selecionavel && p.Funcao == FuncaoPasta.Comum &&
+                Transporte.CorreioMailKit.ChaveValida(p.Nome, true))
+            .Select(p => p.Nome).ToHashSet(StringComparer.Ordinal);
+        var coincidencias = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var e in originais)
+        {
+            bool existe = nomes.Remove(e.Chave);
+            if (e.ImportadaImap && e.MarcadorGmail != existe) coincidencias[e.Chave] = existe;
+        }
+        var marcadores = nomes.Select(nome =>
+                Etiqueta.Desconhecida(contaId, nome, originais, ReferenciasEtiquetas) with { MarcadorGmail = true })
+            .OrderBy(e => e.Chave, StringComparer.Ordinal).ToArray();
+        if (gmail == jaEra && coincidencias.Count == 0 && Etiquetas.Where(Automatica).SequenceEqual(marcadores)) return this;
+        return this with
+        {
+            ContasGmail = gmail == jaEra ? ContasGmail : gmail ? [.. ContasGmail, contaId] :
+                ContasGmail.Where(id => id != contaId).ToArray(),
+            Etiquetas = [.. Etiquetas.Where(e => !Automatica(e)).Select(e => e.ContaId == contaId && e.ImportadaImap &&
+                coincidencias.TryGetValue(e.Chave, out bool existe) ? e with { MarcadorGmail = existe } : e), .. marcadores]
+        };
+    }
+
+    public IEnumerable<Etiqueta> Catalogo(string contaId, IEnumerable<Resumo> itens)
+    {
+        bool gmail = UsaMarcadoresGmail(contaId);
+        var comparador = Etiqueta.Comparador(gmail);
+        var daConta = Etiquetas.Where(e => e.ContaId == contaId);
+        var visiveis = gmail ? daConta.Where(e => !e.ImportadaImap || e.MarcadorGmail) : daConta;
+        return visiveis.Concat(itens.Where(m => m.Chave.ContaId == contaId)
+                .SelectMany(m => m.Etiquetas).Where(k => !k.StartsWith('\\') && k.Length > 0).Distinct(comparador)
+                .Select(k => Etiqueta.Desconhecida(contaId, k, daConta, ReferenciasEtiquetas)))
+            .DistinctBy(e => e.Chave, comparador).OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome);
+    }
+}
+
+public sealed record Autorizacao(string Imap, string Smtp)
+{
+    public Transporte.Renovacao? Renovar { get; init; }
+    public override string ToString() => "[Credencial protegida]";
+}
+public sealed record Chegada(Resumo Mensagem, string Token, bool MostrarPrevia, bool Silenciosa);
+public sealed record EstadoCaixa(string ContaId, AvisoCaixa Aviso, int? TotalNaoLidas);
+public sealed record DestinoAviso(string Token, Chave Chave, DateTimeOffset Quando);
+
+/// <summary>O primeiro IDLE e as mudanças de UIDVALIDITY estabelecem nova linha de base.
+/// Alterações de flags ou devolução do mesmo UIDNEXT não representam nova mensagem.</summary>
+internal sealed class ControleChegadas
+{
+    AvisoCaixa? ultimo;
+    public uint PrimeiroUid { get; private set; }
+    public uint? Registrar(AvisoCaixa atual)
+    {
+        var anterior = ultimo;
+        if (!atual.Online || atual.UidValidity == 0 || atual.ProximoUid == null) return null;
+        if (anterior?.UidValidity != atual.UidValidity) PrimeiroUid = atual.ProximoUid.Value;
+        if (ultimo == null || atual.UidValidity != ultimo.UidValidity || atual.ProximoUid > ultimo.ProximoUid)
+            ultimo = atual;
+        return anterior?.UidValidity == atual.UidValidity && anterior.ProximoUid < atual.ProximoUid ? anterior.ProximoUid : null;
+    }
+}

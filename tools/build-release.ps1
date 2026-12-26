@@ -108,6 +108,8 @@ $hashFinal = (Get-FileHash -LiteralPath $exePublicado -Algorithm SHA256).Hash
 $jsonAuto = Join-Path $saida 'autoteste.json'
 $logAuto = Join-Path $saida 'autoteste-log.txt'
 foreach ($f in $jsonAuto, $logAuto) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
+# O processo aberto pelo Explorer não herda o ambiente de testes desta sessão.
+[IO.File]::WriteAllText((Join-Path $saida 'autoteste-kit.txt'), [IO.Path]::GetFullPath($env:PMVNI_KIT_RAIZ))
 [IO.File]::WriteAllText((Join-Path $saida 'autoteste-cenarios.txt'), ($plano.cenarios -join ','))
 [IO.File]::WriteAllText((Join-Path $saida 'autoteste-janelas.txt'), ($plano.janelas -join ','))
 $lancador = Join-Path $PSScriptRoot 'autoteste.cmd'

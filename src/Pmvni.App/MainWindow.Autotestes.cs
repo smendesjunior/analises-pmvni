@@ -42,9 +42,24 @@ public sealed partial class MainWindow
                         break;
                     case "correio":
                         await ConferirComandosDoCorreioAsync();
-                        ConferirBuscaCorreio();
+                        await ConferirBuscaCorreioAsync();
                         break;
                     case "correio-integracao": await ConferirArranqueDoCorreioAsync(); break;
+                    case "correio-visual": await ConferirVisualCorreioAsync(); break;
+                    case "correio-historico": await ConferirHistoricoCorreioAsync(); break;
+                    case "correio-unificada": await ConferirEntradaUnificadaAsync(); break;
+                    case "correio-retomada": await ConferirRetomadaCorreioAsync(); break;
+                    case "correio-pendencias": await ConferirPendenciaCorreioAsync(false); break;
+                    case "correio-pendencias-reinicio": await ConferirPendenciaCorreioAsync(true); break;
+                    case "correio-interacoes": await ConferirInteracoesCorreioAsync(); break;
+                    case "correio-interacoes-reinicio": await ConferirInteracoesCorreioAsync(true); break;
+                    case "correio-seletor": await ConferirSeletorEmailAsync(); break;
+                    case "correio-instalacao": await ConferirAtualizacaoSemPacoteAsync(); break;
+                    case "correio-transferencia": await ConferirTransferenciaEmailAsync(false); break;
+                    case "correio-reversao": await ConferirTransferenciaEmailAsync(true); break;
+                    case "correio-fluxo": await ConferirFluxoCorreioAsync(false); break;
+                    case "correio-reinicio": await ConferirFluxoCorreioAsync(true); break;
+                    case "correio-documentos": await ConferirVisoresEmailAsync(); break;
                     case "cad": ConferirHistoricoCad(); break;
                     case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); await ConferirLinhaDaLeiAsync(); break;
                     case "pdf": await ConferirPdfIsoladoAsync(); break;
@@ -233,291 +248,6 @@ public sealed partial class MainWindow
         }
     }
 
-    async Task ConferirComandosDoCorreioAsync()
-    {
-        // Uma janela vazia recebe os comandos no lugar do Thunderbird. Só o perfil de teste publica o estado.
-        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
-            processoCorreio is not null || preparandoCorreio || janelaCorreio != 0 || File.Exists(CaminhoEstadoCorreio))
-            throw new InvalidOperationException("Use uma pasta de dados de autoteste sem sessão de e-mail.");
-        var anterior = moduloAtual;
-        var permitidos = TravaDeProgramas.Permitidos;
-        var painel = new Window();
-        var perfil = Path.GetDirectoryName(CaminhoEstadoCorreio)!;
-        var perfilExistia = Directory.Exists(perfil);
-        var raizExistia = Directory.Exists(RaizCorreio);
-        try
-        {
-            TravaDeProgramas.Permitidos = [];
-            janelaCorreio = WinRT.Interop.WindowNative.GetWindowHandle(painel);
-            // A janela de teste representa o HWND do Thunderbird: associada ao Editor como janela proprietária.
-            CorreioWin.SetWindowLongPtr(janelaCorreio, -8, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            var funcoes = PesquisaGeral.Funcoes();
-            var comandos = new[] { ComandosApp.CorreioPesquisar, ComandosApp.CorreioNovo, ComandosApp.CorreioAtualizar };
-            async Task EscolherAsync(string id)
-            {
-                await MudarModuloAsync(Modulo.Relatorios);
-                LimparEstadoDoCorreio();
-                await EscolherResultadoGeralAsync(funcoes.Single(f => Equals(f.Dado, id)));
-                if (moduloAtual != Modulo.Correio || destinoCorreioPendente != null)
-                    throw new InvalidOperationException($"Ctrl+K não entrou no E-mail ou deixou uma ação pendente para {id}.");
-            }
-
-            inicioSessaoCorreio = DateTime.UtcNow;
-            foreach (var id in comandos)
-            {
-                await EscolherAsync(id);
-                if (interfaceCorreioPronta || contextoDaBuscaAberta != null || !AvisoDoModulo.IsOpen)
-                    throw new InvalidOperationException($"Ctrl+K aceitou {id} sem estado da sessão.");
-            }
-
-            Directory.CreateDirectory(perfil);
-            using var estado = new FileStream(CaminhoEstadoCorreio, FileMode.CreateNew, FileAccess.Write,
-                FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
-            estado.Write("""
-                {"version":1,"folder":"Caixa de entrada","context":{"kind":"mail-list","token":"teste"},"toolbar":[],
-                 "commands":{"globalSearch":true,"compose":true,"refresh":true}}
-                """u8);
-            estado.Flush();
-            // Use o próprio relógio do arquivo para distinguir o estado antigo do publicado nesta sessão.
-            var gravado = File.GetLastWriteTimeUtc(CaminhoEstadoCorreio);
-            inicioSessaoCorreio = gravado.AddTicks(1);
-            await EscolherAsync(ComandosApp.CorreioPesquisar);
-            if (interfaceCorreioPronta || contextoDaBuscaAberta != null || !AvisoDoModulo.IsOpen)
-                throw new InvalidOperationException("Ctrl+K usou o estado de uma sessão de e-mail anterior.");
-
-            inicioSessaoCorreio = gravado;
-            foreach (var id in comandos)
-            {
-                await EscolherAsync(id);
-                if (!exibindoCorreio || !Faixa.Habilitado(id) || AvisoDoModulo.IsOpen ||
-                    (id == ComandosApp.CorreioPesquisar) != (contextoDaBuscaAberta == "teste" && PesquisaCorreio.Visibility == Visibility.Visible))
-                    throw new InvalidOperationException($"Ctrl+K não executou {id} na primeira entrada no E-mail. " +
-                        $"Pronto={interfaceCorreioPronta}, habilitado={Faixa.Habilitado(id)}, painel={exibindoCorreio}, " +
-                        $"área={AreaDeLeituraCorreio.ActualWidth}x{AreaDeLeituraCorreio.ActualHeight}, " +
-                        $"encoberto={CorreioEncoberto}, busca={contextoDaBuscaAberta}, aviso={AvisoDoModulo.Message}, " +
-                        $"espera={motivoEsperaCorreio}.");
-            }
-            ConferirBarraSobreCorreio();
-            await ConferirSobreposicaoSobreCorreioAsync();
-
-            // O complemento pode publicar a central da conta enquanto monta a lista.
-            // O Editor deve manter o painel oculto até receber a Entrada da mesma sessão.
-            void Publicar(string json)
-            {
-                estado.SetLength(0);
-                estado.Write(System.Text.Encoding.UTF8.GetBytes(json));
-                estado.Flush();
-                ultimaGravacaoEstadoCorreio = default;
-            }
-            const string conta = """{"version":1,"context":{"kind":"account","token":"conta"},"toolbar":[],"commands":{}}""";
-            await MudarModuloAsync(Modulo.Relatorios);
-            Publicar(conta);
-            await MudarModuloAsync(Modulo.Correio);
-            LerEstadoDoCorreio();
-            AjustarGeometriaCorreio();
-            if (interfaceCorreioPronta || exibindoCorreio || categoriaDoCorreio == "account")
-                throw new InvalidOperationException("O Editor exibiu a central da conta antes da Entrada.");
-            Publicar("""{"version":1,"folder":"Caixa de entrada","context":{"kind":"mail-list","token":"entrada"},"toolbar":[],"commands":{}}""");
-            LerEstadoDoCorreio();
-            AreaDeLeituraCorreio.UpdateLayout();
-            AjustarGeometriaCorreio();
-            if (!exibindoCorreio || contextoDoCorreio != "entrada")
-                throw new InvalidOperationException("A caixa de entrada não foi exibida.");
-            Publicar("{");
-            if (LerEstadoDoCorreio())
-                throw new InvalidOperationException("A leitura incompleta foi aceita para executar comandos.");
-            AjustarGeometriaCorreio();
-            if (!exibindoCorreio || contextoDoCorreio != "entrada")
-                throw new InvalidOperationException("Uma leitura incompleta apagou o painel já visível.");
-            Publicar(conta);
-            LerEstadoDoCorreio();
-            if (!exibindoCorreio || contextoDoCorreio != "conta")
-                throw new InvalidOperationException("A abertura interferiu na navegação manual entre pastas.");
-            await MudarModuloAsync(Modulo.Relatorios);
-            await MudarModuloAsync(Modulo.Correio);
-            LerEstadoDoCorreio();
-            inicioEsperaEntrada = DateTime.UtcNow.AddSeconds(-3);
-            if (!LerEstadoDoCorreio() || categoriaDoCorreio != "account")
-                throw new InvalidOperationException("Um perfil sem Entrada ficou bloqueado na configuração inicial.");
-        }
-        finally
-        {
-            janelaCorreio = 0;
-            inicioSessaoCorreio = default;
-            sessaoDoCorreioJaExibida = false;
-            painel.Close();
-            LimparEstadoDoCorreio();
-            TravaDeProgramas.Permitidos = permitidos;
-            await MudarModuloAsync(anterior);
-            if (!perfilExistia && Directory.Exists(perfil) && !Directory.EnumerateFileSystemEntries(perfil).Any()) Directory.Delete(perfil);
-            if (!raizExistia && Directory.Exists(RaizCorreio) && !Directory.EnumerateFileSystemEntries(RaizCorreio).Any()) Directory.Delete(RaizCorreio);
-        }
-    }
-
-    // A região de recorte pode estar correta e o HWND ainda cobrir os nomes na composição do Gecko.
-    // Confira a área física da janela de teste, inclusive depois de devolver o espaço ao e-mail.
-    void ConferirBarraSobreCorreio()
-    {
-        var trilho = TrilhoModulos;
-        var fixado = trilho.Expandido;
-        (int X, int Direita) Medir()
-        {
-            Raiz.UpdateLayout();
-            AjustarGeometriaCorreio();
-            var inicio = new CorreioWin.Ponto();
-            var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            var fim = trilho.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(trilho.ActualWidth, 0));
-            var borda = new CorreioWin.Ponto { X = (int)Math.Round(fim.X * Raiz.XamlRoot.RasterizationScale) };
-            if (!exibindoCorreio || !CorreioWin.ClientToScreen(editor, ref borda) ||
-                !CorreioWin.ClientToScreen(janelaCorreio, ref inicio) || !CorreioWin.GetClientRect(janelaCorreio, out var area) ||
-                inicio.X < borda.X || area.Right <= 0)
-                throw new InvalidOperationException($"E-mail cobrindo a barra de módulos (início {inicio.X}, borda {borda.X}).");
-            return (inicio.X, inicio.X + area.Right);
-        }
-        try
-        {
-            trilho.FecharPrevia();
-            trilho.Expandido = false;
-            var compacta = Medir();
-            trilho.AbrirPrevia();
-            var aberta = Medir();
-            if (aberta.X <= compacta.X || Math.Abs(aberta.Direita - compacta.Direita) > 1)
-                throw new InvalidOperationException($"A barra não preservou a borda direita do e-mail: {compacta} para {aberta}.");
-            trilho.FecharPrevia();
-            if (Medir() != compacta) throw new InvalidOperationException("O e-mail não voltou ao tamanho original.");
-        }
-        finally
-        {
-            trilho.FecharPrevia();
-            trilho.Expandido = fixado;
-            Raiz.UpdateLayout();
-        }
-    }
-
-    async Task ConferirSobreposicaoSobreCorreioAsync()
-    {
-        // A aba "Arquivo" (ou a primeira aba da faixa) gera um balão que desce sobre a área do E-mail.
-        // Mesmo elevando o HWND do correio antes, o balão deve abrir em janela flutuante, transparente a cliques e acima dele.
-        var abas = (SelectorBar)Faixa.FindName("Abas");
-        var alvoAba = abas.Items.FirstOrDefault(i => (string?)i.Tag == "Arquivo") ?? abas.Items.First();
-        CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x413); // HWND_TOP sem ativar
-        await Baloes.ConferirSobreCamadaNativaAsync(alvoAba, janelaCorreio, CorreioWin.EstaAcimaNaOrdem);
-
-        // Um menu flutuante (ShouldConstrainToRootBounds = false) já aberto sobre o E-mail não pode receber WS_EX_TRANSPARENT
-        // quando um balão de dica abre simultaneamente, e ambos devem ficar acima do HWND do E-mail.
-        var menuFlutuante = new Microsoft.UI.Xaml.Controls.Primitives.Popup
-        {
-            XamlRoot = Raiz.XamlRoot,
-            ShouldConstrainToRootBounds = false,
-            Child = new Border { Width = 180, Height = 80, Background = new SolidColorBrush(Microsoft.UI.Colors.White) },
-            PlacementTarget = alvoAba,
-            DesiredPlacement = Microsoft.UI.Xaml.Controls.Primitives.PopupPlacementMode.Bottom,
-        };
-        try
-        {
-            menuFlutuante.IsOpen = true;
-            Raiz.UpdateLayout();
-            await Task.Delay(40);
-            GarantirOrdemDoCorreio();
-            var popupsAntes = CorreioWin.PopupsDoEditor(WinRT.Interop.WindowNative.GetWindowHandle(this), janelaCorreio, Environment.ProcessId, out _);
-            if (popupsAntes.Count == 0)
-                throw new InvalidOperationException("O menu flutuante de teste sobre o E-mail não abriu.");
-            var hwndMenu = popupsAntes[0];
-            if (!CorreioWin.EstaAcimaNaOrdem(hwndMenu, janelaCorreio))
-                throw new InvalidOperationException("O menu flutuante ficou atrás da janela embutida do E-mail.");
-            await Baloes.ConferirSobreCamadaNativaAsync(alvoAba, janelaCorreio, CorreioWin.EstaAcimaNaOrdem);
-            if ((CorreioWin.GetWindowLong(hwndMenu, -20) & 0x00000020) != 0)
-                throw new InvalidOperationException("A dica flutuante aplicou WS_EX_TRANSPARENT no menu flutuante já aberto.");
-        }
-        finally
-        {
-            menuFlutuante.IsOpen = false;
-            Raiz.UpdateLayout();
-        }
-
-        // Um popup interno restrito à janela que intercepta a área do E-mail deve suspender o HWND nativo com prévia.
-        var popupInterno = new Microsoft.UI.Xaml.Controls.Primitives.Popup
-        {
-            XamlRoot = Raiz.XamlRoot,
-            ShouldConstrainToRootBounds = true,
-            Child = new Border { Width = 240, Height = 120, Background = new SolidColorBrush(Microsoft.UI.Colors.White) },
-            PlacementTarget = alvoAba,
-            DesiredPlacement = Microsoft.UI.Xaml.Controls.Primitives.PopupPlacementMode.Bottom,
-        };
-        try
-        {
-            popupInterno.IsOpen = true;
-            Raiz.UpdateLayout();
-            AjustarGeometriaCorreio();
-            if (!CorreioEncoberto || exibindoCorreio || CorreioWin.IsWindowVisible(janelaCorreio))
-                throw new InvalidOperationException("O HWND do E-mail ficou visível sobre um popup interno da janela.");
-        }
-        finally
-        {
-            popupInterno.IsOpen = false;
-            Raiz.UpdateLayout();
-            AjustarGeometriaCorreio();
-        }
-        if (CorreioEncoberto || !exibindoCorreio || !CorreioWin.IsWindowVisible(janelaCorreio) || PreviaCorreio.Visibility != Visibility.Collapsed)
-            throw new InvalidOperationException("O painel do E-mail não voltou limpo após fechar o popup interno.");
-    }
-
-    void ConferirBuscaCorreio()
-    {
-        // A faixa deve medir o campo depois de já ter sido exibida com ele recolhido.
-        // O foco sozinho também funciona em um campo de tamanho zero.
-        var definicao = Faixa.Definicao;
-        var aba = Faixa.AbaAtual;
-        var larguraAnterior = Faixa.Width;
-        try
-        {
-            Faixa.Montar(Faixas.Para(Modulo.Correio), 0);
-            Faixa.ApresentarTopo(TopoCorreio);
-            foreach (var largura in new[] { 760, 1280 })
-            {
-                Faixa.Width = largura;
-                Raiz.UpdateLayout();
-                var alturaFechada = Faixa.ActualHeight;
-                for (int i = 0; i < 2; i++)
-                {
-                    MostrarCampoDeBuscaDoCorreio();
-                    Raiz.UpdateLayout();
-                    var campo = TermoDeBuscaCorreio;
-                    var posicao = campo.TransformToVisual(Faixa).TransformPoint(default);
-                    if (campo.ActualWidth < 240 || campo.ActualHeight < 20 || posicao.X < -1 || posicao.Y < -1 ||
-                        posicao.X + campo.ActualWidth > Faixa.ActualWidth + 1 ||
-                        posicao.Y + campo.ActualHeight > Faixa.ActualHeight + 1 ||
-                        !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Raiz.XamlRoot), campo))
-                        throw new InvalidOperationException($"Pesquisa sem espaço ou foco na abertura {i + 1}. " +
-                            $"Campo {campo.ActualWidth}x{campo.ActualHeight} em {posicao}, faixa {largura}, foco {campo.FocusState}.");
-                    campo.Text = "teste";
-                    FecharBuscaDoCorreio();
-                    Raiz.UpdateLayout();
-                    if (campo.Text.Length > 0 || PesquisaCorreio.Visibility != Visibility.Collapsed ||
-                        Math.Abs(Faixa.ActualHeight - alturaFechada) > 1)
-                        throw new InvalidOperationException("A pesquisa não limpou o termo ou não devolveu o espaço à caixa de entrada.");
-                }
-            }
-        }
-        finally
-        {
-            FecharBuscaDoCorreio();
-            Faixa.Width = larguraAnterior;
-            if (definicao is not null) Faixa.Montar(definicao, Faixas.IndiceDaAba(definicao, aba));
-            SelecionarCabecalho();
-            Raiz.UpdateLayout();
-        }
-        // Exercita o cabeçalho nativo sem abrir uma caixa postal ou o Thunderbird.
-        foreach (var largura in new[] { 320, 480, 559, 560, 768, 1280, 1920 })
-        {
-            AjustarBuscaDoCorreio(largura);
-            if (!double.IsFinite(PesquisaCorreio.Width) || PesquisaCorreio.Width < 240 ||
-                PesquisaCorreio.Width > Math.Min(largura - 24, 400))
-                throw new InvalidOperationException("Busca de e-mail com largura inconsistente.");
-        }
-        FecharBuscaDoCorreio();
-    }
-
     static void ConferirHistoricoCad()
     {
         using var historico = JsonDocument.Parse("""
@@ -552,58 +282,6 @@ public sealed partial class MainWindow
         {
             LimparPendenciasWhatsApp();
             TrilhoModulos.Expandido = expandido;
-        }
-    }
-
-    // Cenário opcional e isolado de primeira abertura. Não reutilizar uma conta ou uma instalação existente.
-    async Task ConferirArranqueDoCorreioAsync()
-    {
-        var temporario = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
-        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ")) ||
-            !DadosLocaisCorreio.StartsWith(temporario, StringComparison.OrdinalIgnoreCase) ||
-            Directory.Exists(RaizCorreio) || processoCorreio is not null || preparandoCorreio)
-            throw new InvalidOperationException("Informe PMVNI_KIT_RAIZ e uma PMVNI_DADOS_DIR nova sob TEMP, sem pasta do correio.");
-        async Task EsperarPainelAsync()
-        {
-            var limite = DateTime.UtcNow.AddMinutes(4);
-            while (DateTime.UtcNow < limite)
-            {
-                if (AbrirCorreio.Visibility == Visibility.Visible && !preparandoCorreio)
-                    throw new InvalidOperationException(EstadoDoCorreio.Text);
-                if (interfaceCorreioPronta && contextoDoCorreio.Length > 0 && faixaContextual != null &&
-                    janelaCorreio != 0 && exibindoCorreio && CorreioWin.IsWindowVisible(janelaCorreio) &&
-                    File.GetLastWriteTimeUtc(CaminhoEstadoCorreio) >= inicioSessaoCorreio)
-                    return;
-                await Task.Delay(150);
-            }
-            throw new TimeoutException("O perfil limpo não exibiu o painel personalizado. " + EstadoDoCorreio.Text);
-        }
-        try
-        {
-            await MudarModuloAsync(Modulo.Correio);
-            await EsperarPainelAsync();
-            // A estação já tem uma sessão oculta quando o usuário atualiza pelo painel do kit.
-            await MudarModuloAsync(Modulo.Relatorios);
-            var kit = ajustes.PastaKitEfetiva;
-            var inicio = inicioSessaoCorreio;
-            if (await AplicarPacoteDoCorreioAsync(kit) || inicio != inicioSessaoCorreio)
-                throw new InvalidOperationException("O pacote em dia reiniciou a sessão.");
-            var testemunho = Path.Combine(RaizCorreio, "Perfil", "teste-de-atualizacao.txt");
-            File.WriteAllText(testemunho, "perfil original");
-            var marcador = Path.Combine(RaizCorreio, "correio-pmvni-v1.json");
-            File.WriteAllText(marcador, """{"pacoteSha256":"anterior"}""");
-            if (!await AplicarPacoteDoCorreioAsync(kit) || inicioSessaoCorreio <= inicio ||
-                File.ReadAllText(testemunho) != "perfil original" || InstalacaoCorreio.PrecisaPreparar(kit, DadosLocaisCorreio))
-                throw new InvalidOperationException("A atualização não reabriu a sessão com o perfil existente.");
-            await MudarModuloAsync(Modulo.Correio);
-            await EsperarPainelAsync();
-        }
-        finally
-        {
-            using var emExecucao = processoCorreio is { HasExited: false } p ? System.Diagnostics.Process.GetProcessById(p.Id) : null;
-            LiberarCorreio();
-            if (emExecucao != null) await emExecucao.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         }
     }
 

@@ -390,7 +390,11 @@ public sealed class Ajustes
     {
         get
         {
-            var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI", "instalacao.json");
+            // A instalação da estação não participa de um perfil de teste ou de recuperação isolado.
+            var dados = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+            var config = Path.Combine(string.IsNullOrWhiteSpace(dados)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI")
+                : dados, "instalacao.json");
             try
             {
                 if (File.Exists(config) && Texto(LerObjeto(config), "kit_root") is { } kit && !string.IsNullOrWhiteSpace(kit))

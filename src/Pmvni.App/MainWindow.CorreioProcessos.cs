@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml;
 using System.Diagnostics;
-using System.Text.Json;
+using Pmvni.Correio;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Composicao.Web;
 using Pmvni.Revisao;
@@ -9,85 +9,38 @@ namespace Pmvni.App;
 
 public sealed partial class MainWindow
 {
-    readonly string ponteProcessos = Path.Combine(RaizCorreio, "Perfil", "ponte-processos");
-    readonly DateTime inicioPonte = DateTime.UtcNow;
-    bool lendoPedidos, lendoHistorico;
-    DateTime proximaLista;
-    string? raizLista;
-    IReadOnlyList<Processo> listaCorreio = [];
+    Task AcaoProcessoDoCorreioAsync(string assunto, IReadOnlyList<ArquivoRecebido>? arquivos, CancellationToken ct) =>
+        TratarProcessoDoCorreioAsync(assunto, arquivos, ct, null);
 
-    Task LerPedidosProcessoAsync() => Task.WhenAll(LerFilaCorreioAsync(historico: false), LerFilaCorreioAsync(historico: true));
-
-    async Task LerFilaCorreioAsync(bool historico)
+    // A janela de escrita permanece aberta inclusive quando o usuário já saiu de E-mail.
+    async Task<bool> TratarProcessoDoCorreioAsync(string assunto, IReadOnlyList<ArquivoRecebido>? arquivos,
+        CancellationToken ct, Modulo? moduloDaEscrita)
     {
-        if (fechada || (historico ? lendoHistorico : lendoPedidos || moduloAtual != Modulo.Correio || CorreioEncoberto)) return;
-        if (historico) lendoHistorico = true; else lendoPedidos = true;
-        try
-        {
-            if (!Directory.Exists(ponteProcessos)) return;
-            foreach (var pasta in Directory.GetDirectories(ponteProcessos))
+        var raiz = ajustes.PastaProcessosEfetiva;
+        var destino = new DestinoProcessoCorreio(
+            () => (ajustes.PastaProcessosEfetiva, fechada ? null : moduloAtual),
+            PastasDeProcessoAsync,
+            (opcoes, criar) =>
             {
-                if (fechada || !historico && (moduloAtual != Modulo.Correio || CorreioEncoberto)) break;
-                if (!Guid.TryParseExact(Path.GetFileName(pasta), "D", out _) || new DirectoryInfo(pasta).LinkTarget != null) continue;
-                var pedido = Path.Combine(pasta, "request.json");
-                var resposta = Path.Combine(pasta, "reply.json");
-                if (!File.Exists(pedido) || File.Exists(resposta) || File.GetLastWriteTimeUtc(pedido) < inicioPonte) continue;
-                if (historico != File.Exists(Path.Combine(pasta, "history"))) continue;
-                var emAndamento = Path.Combine(pasta, "processing.json");
-                // Um processing.json que sobrou (Editor fechado no meio do atendimento) não trava a ponte para sempre.
-                File.Move(pedido, emAndamento, true);
-                int count = 0;
-                string? error = null;
-                try
-                {
-                    using var doc = JsonDocument.Parse(await File.ReadAllBytesAsync(emAndamento));
-                    count = await AtenderPedidoProcessoAsync(doc.RootElement, pasta, historico);
-                }
-                catch (Exception ex) { error = ex.Message; }
-                var temp = resposta + ".tmp";
-                await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(new { count, error }));
-                File.Move(temp, resposta, true);
-            }
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        finally { if (historico) lendoHistorico = false; else lendoPedidos = false; }
-    }
-
-    async Task<int> AtenderPedidoProcessoAsync(JsonElement pedido, string pasta, bool historico)
-    {
-        var acao = pedido.GetProperty("action").GetString();
-        if (historico && acao == "merge-mail-history")
-            return await Task.Run(() => HistoricoDoCorreio.Mesclar(pasta, pedido.GetProperty("folders"),
-                () => File.Exists(Path.Combine(pasta, "cancel")) || !Directory.Exists(pasta)));
-        if (historico || acao is not ("lookup" or "open" or "save")) throw new IOException("Pedido desconhecido.");
-        var raizEscolhida = ajustes.PastaProcessosEfetiva;
-        if (raizLista != raizEscolhida || DateTime.UtcNow >= proximaLista || acao != "lookup")
+                if (moduloDaEscrita != null) Activate();
+                return EscolherProcessoCorreioAsync(opcoes, criar);
+            });
+        var processo = await destino.ResolverAsync(assunto, arquivos != null, moduloDaEscrita, ct);
+        ct.ThrowIfCancellationRequested();
+        if (processo == null || fechada || moduloAtual != (moduloDaEscrita ?? Modulo.Correio)) return false;
+        if (raiz != ajustes.PastaProcessosEfetiva) throw new IOException("A pasta de processos mudou. Selecione novamente.");
+        if (arquivos == null)
         {
-            var lista = await PastasDeProcessoAsync();
-            if (fechada) return 0;
-            if (raizEscolhida != ajustes.PastaProcessosEfetiva)
-                throw new IOException("A pasta de processos mudou durante a pesquisa. Faça uma nova seleção.");
-            raizLista = raizEscolhida;
-            listaCorreio = lista;
-            proximaLista = DateTime.UtcNow.AddSeconds(30);
+            if (moduloDaEscrita != null && !janelaAtiva) Activate();
+            // A pasta pode ter sido criada ou renomeada desde a última visita a Processos.
+            if (processosLidos && !linhasProcessos.Any(l =>
+                string.Equals(l.Processo.Pasta, processo.Pasta, StringComparison.OrdinalIgnoreCase)))
+                processosLidos = false;
+            await IrAoProcessoPelaPesquisaAsync(processo);
+            return moduloAtual == Modulo.Processos;
         }
-        var chave = AnexosDoCorreio.DoAssunto(pedido.GetProperty("subject").GetString());
-        var candidatos = chave is { } n ? AnexosDoCorreio.Localizar(listaCorreio, n.Numero, n.Ano) : listaCorreio;
-        if (acao == "lookup") return candidatos.Count;
-        if (candidatos.Count == 0 && acao == "open") throw new IOException("Pasta não encontrada. Confira a pasta de processos configurada no Editor.");
-        if (moduloAtual != Modulo.Correio || fechada) return 0;
-        SuspenderCorreio();
-        try
-        {
-            var processo = candidatos.Count == 1 && chave != null ? candidatos[0] : await EscolherProcessoCorreioAsync(candidatos, acao == "save");
-            if (processo == null) return 0;
-            if (acao == "open") { await IrAoProcessoPelaPesquisaAsync(processo); return 1; }
-            var nomes = pedido.GetProperty("names").EnumerateArray().Select(x => x.GetString() ?? "anexo").ToList();
-            if (nomes.Count == 0) throw new IOException("Nenhum anexo disponível.");
-            return await SalvarNoProcessoAsync(processo, pasta, nomes, raizEscolhida);
-        }
-        finally { RetomarCorreio(); }
+        await SalvarNoProcessoAsync(processo, arquivos, raiz, ct);
+        return true;
     }
 
     async Task<Processo?> EscolherProcessoCorreioAsync(IReadOnlyList<Processo> candidatos, bool permiteCriar)
@@ -113,7 +66,6 @@ public sealed partial class MainWindow
         if (escolha == ContentDialogResult.Secondary && permiteCriar)
         {
             var criado = await CriarPastaProcessoAsync();
-            if (criado != null) proximaLista = DateTime.MinValue;
             return criado;
         }
         return escolha == ContentDialogResult.Primary ? lista.SelectedItem as Processo : null;
@@ -134,6 +86,12 @@ public sealed partial class MainWindow
         var nova = new TextBox { Header = "Nova subpasta no processo", PlaceholderText = @"Ex.: DOCUMENTOS\REVISÃO 02" };
         var motivo = new TextBlock { Style = (Style)Application.Current.Resources["PmvniTextoErroStyle"], TextAlignment = TextAlignment.Left };
         var painel = new StackPanel { Spacing = 8 };
+        if (processo is { Numero: int numero, Ano: int ano })
+        {
+            var selo = CoresEmail.Protocolo(numero, ano);
+            selo.HorizontalAlignment = HorizontalAlignment.Left;
+            painel.Children.Add(selo);
+        }
         painel.Children.Add(opcoes);
         painel.Children.Add(criar);
         painel.Children.Add(nova);
@@ -159,29 +117,13 @@ public sealed partial class MainWindow
         return await filaDialogos.MostrarAsync(d, Glifos.Anexar) == ContentDialogResult.Primary ? Escolhida() : null;
     }
 
-    async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes, string raizEscolhida)
+    async Task<int> SalvarNoProcessoAsync(Processo processo, IReadOnlyList<ArquivoRecebido> arquivos, string raizEscolhida, CancellationToken ct)
     {
         var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
         if (await EscolherSubpastaDoCorreioAsync(processo, subpastas) is not { } sub) return 0;
         var destino = AnexosDoCorreio.CaminhoDaSubpasta(processo.Pasta, sub);
-        await File.WriteAllTextAsync(Path.Combine(origem, "download"), "");
-        var pronto = Path.Combine(origem, "ready.json");
-        var limite = DateTime.UtcNow.AddMinutes(30);
-        while (!File.Exists(pronto))
-        {
-            if (fechada || !Directory.Exists(origem) || processoCorreio is not { HasExited: false } || DateTime.UtcNow > limite)
-                throw new IOException("O download do anexo foi interrompido.");
-            await Task.Delay(350);
-        }
-        using var estado = JsonDocument.Parse(await File.ReadAllBytesAsync(pronto));
-        if (estado.RootElement.GetProperty("error").GetString() is string falha) throw new IOException(falha);
-        if (fechada) return 0;
-        var raizAtual = ajustes.PastaProcessosEfetiva;
-        var copia = await Task.Run(() =>
-        {
-            AnexosDoCorreio.ValidarDestino(raizEscolhida, raizAtual, processo.Pasta, destino);
-            return AnexosDoCorreio.Copiar(destino, nomes.Select((nome, i) => (Path.Combine(origem, i.ToString()), nome)));
-        });
+        var copia = await AnexosMunicipais.SalvarAsync(raizEscolhida, () => ajustes.PastaProcessosEfetiva,
+            processo.Pasta, destino, arquivos, ct);
         if (copia.Salvos.Count == 0) throw new IOException(string.Join(Environment.NewLine, copia.Falhas));
         if (fechada) return copia.Salvos.Count;
         ajustes.CorreioUltimaSubpasta = sub;
@@ -192,13 +134,31 @@ public sealed partial class MainWindow
         {
             try
             {
+                // Enquanto a confirmação esteve aberta a rede, a raiz ou o destino podem ter mudado.
+                var raiz = ajustes.PastaProcessosEfetiva;
+                await Task.Run(() =>
+                {
+                    AnexosDoCorreio.ValidarDestino(raizEscolhida, raiz, processo.Pasta, destino);
+                    if (!Directory.Exists(destino)) throw new DirectoryNotFoundException();
+                }, ct);
+                if (fechada || ct.IsCancellationRequested) return copia.Salvos.Count;
+                if (raiz != ajustes.PastaProcessosEfetiva) throw new IOException();
                 using var _ = TravaDeProgramas.Iniciar(new ProcessStartInfo(destino) { UseShellExecute = true });
             }
-            catch (Exception erro) { RegistroErros.Gravar("correio.abrir-pasta", erro); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception)
+            {
+                if (!fechada) MostrarMensagem(InfoBarSeverity.Warning, "Anexos salvos",
+                    "Não foi possível abrir a pasta. Confira a raiz do processo e a conexão antes de tentar novamente.");
+            }
         }
         if (resultado == ContentDialogResult.Secondary)
         {
-            var (_, mantidos) = await Task.Run(() => AnexosDoCorreio.Desfazer(copia.Salvos));
+            var (_, mantidos) = await Task.Run(() =>
+            {
+                AnexosDoCorreio.ValidarDestino(raizEscolhida, ajustes.PastaProcessosEfetiva, processo.Pasta, destino);
+                return AnexosDoCorreio.Desfazer(copia.Salvos);
+            });
             if (mantidos.Count > 0) throw new IOException("Arquivos mantidos: " + string.Join(", ", mantidos));
             return 0;
         }

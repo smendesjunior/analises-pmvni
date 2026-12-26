@@ -10,6 +10,7 @@
   <CornerRadius x:Key="PmvniRaioFaixa">4</CornerRadius>
   <!-- Mesma família de materiais no diálogo, nas esperas e no editor flutuante. -->
   <CornerRadius x:Key="PmvniRaioJanelaFlutuante">26</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioComandoFlutuante">14</CornerRadius>
   <Style x:Key="PmvniTituloFlutuante" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -53,11 +54,17 @@
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style TargetType="ContentDialog" BasedOn="{StaticResource PmvniDialogoBase}"/>
+  <CornerRadius x:Key="PmvniRaioMenu">14</CornerRadius>
   <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="Padding" Value="5"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>

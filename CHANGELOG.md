@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.0
+
+- O E-mail agora funciona dentro do Editor. Acompanhe várias contas, abra mensagens recebidas e enviadas em uma conversa e responda junto ao histórico. A faixa compacta, os painéis redimensionáveis e a leitura ampla liberam espaço para o conteúdo.
+- Use Ctrl+K para procurar por remetente, período, etiqueta, processo e anexo. Atribua uma equipe à mensagem ou à conversa e confira em cada cartão quais categorias foram herdadas.
+- Em **Meus processos**, escolha as etiquetas de analista para filtrar a pasta. Clique no número verde do processo na leitura ou no assunto ao escrever para abrir a pasta correspondente.
+- Use uma assinatura institucional e, quando necessário, a proteção por certificado S/MIME ou chave OpenPGP da identidade.
+- Abra o PDF ou a imagem em aba, escolha os documentos que irão para o processo e desfaça a cópia se o arquivo continuar intacto. Também é possível preparar uma mensagem com arquivos escolhidos do Editor e exportar o histórico em PDF.
+- Os avisos do Windows levam à conversa com o Editor aberto. Ao sair, o Editor encerra as conexões. Em caso de falha de comunicação, confira as pendências antes de decidir sobre um novo envio.
+- Na primeira utilização, abra Ajustes e revise a migração do perfil do Editor. As contas importadas aguardam nova autenticação. Assinaturas, etiquetas e vínculos são recuperados com cópia de segurança. Os itens que exigem decisão ficam no relatório da migração.
+
 ## 8.7.11
 
 - Durante a consulta no Essencial, o Editor confere se a página continua respondendo antes de exibir “Erro inesperado” para um aviso nativo recorrente. O registro técnico é preservado. Falhas de navegação e de gravação continuam visíveis.

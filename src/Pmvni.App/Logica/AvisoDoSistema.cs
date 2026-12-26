@@ -5,13 +5,14 @@ namespace Pmvni.App;
 
 // Só o nome do assunto e um identificador efêmero vão nos argumentos de ativação.
 // Não aceite arquivos, endereços ou comandos vindos de uma notificação.
-internal enum AssuntoAviso { WhatsApp, Analise, Comparativo, Despacho, Pranchas, Exportacao, Gravacao, Kit, Atualizacao }
+internal enum AssuntoAviso { WhatsApp, Analise, Comparativo, Despacho, Pranchas, Exportacao, Gravacao, Kit, Atualizacao, Correio }
 
 internal sealed record AvisoDoSistema(AssuntoAviso Assunto, string Titulo, string Mensagem)
 {
     internal static (Modulo Modulo, string Acao, string? Categoria) Destino(AssuntoAviso assunto) => assunto switch
     {
         AssuntoAviso.WhatsApp => (Modulo.WhatsApp, "Abrir WhatsApp", null),
+        AssuntoAviso.Correio => (Modulo.Correio, "Abrir conversa", null),
         AssuntoAviso.Despacho => (Modulo.Despachos, "Ver despachos", null),
         AssuntoAviso.Kit => (Modulo.Ajustes, "Ver kit PMVNI", CategoriasAjustes.Kit),
         AssuntoAviso.Atualizacao => (Modulo.Ajustes, "Ver atualização", CategoriasAjustes.Sobre),

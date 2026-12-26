@@ -62,6 +62,8 @@ public static class Faixas
     /// <summary>Imprimir (2026-11-17): em todo módulo que mostra um documento, ao lado da exportação ou da abertura do arquivo. Abre a
     /// impressão do Edge (impressoras do Windows e "Salvar como PDF"); o que se imprime em cada módulo está em <see cref="ComandosImpressao"/>.</summary>
     static readonly ComandoFaixa Imprimir = new(ComandosApp.ArquivoImprimir, "Imprimir", Glifos.Imprimir, Descricao: "Imprimir ou salvar como PDF");
+    static readonly ComandoFaixa EnviarEmail = new(ComandosApp.ArquivoEnviarEmail, "Enviar por e-mail", Glifos.Despacho,
+        Descricao: "Preparar uma mensagem e revisar os documentos escolhidos");
 
     /// <summary>Anexar PDFs… (desenho §11.1): o primário da Legislação.</summary>
     static readonly ComandoFaixa AnexarLeis = new(ComandosApp.LegislacaoAnexar, "Anexar PDFs…", Glifos.Anexar);
@@ -111,7 +113,7 @@ public static class Faixas
             new(ComandosApp.ArquivoSalvar, "Salvar", Glifos.Salvar),
             new(ComandosApp.ArquivoSalvarComo, "Salvar como", Glifos.SalvarComo),
             new(ComandosApp.ArquivoExportarPdf, "Exportar PDF", Glifos.Exportar),
-            Imprimir,
+            Imprimir, EnviarEmail,
             new(ComandosApp.ArquivoDescartar, "Descartar rascunho", Glifos.Desfazer, Descricao: "Descartar o rascunho (fechar sem gravar)"),
             new(ComandosApp.ArquivoFechar, "Fechar", Glifos.Fechar),
         ]),
@@ -153,7 +155,7 @@ public static class Faixas
             // 2026-12-06: a exigência nova se escreve na janela flutuante, com o editor completo (saiu da barra lateral).
             new(ComandosApp.DespachosAdicionarExigencia, "Adicionar exigência", Glifos.NovoItem),
             new(ComandosApp.DespachosAbrir, "Abrir", Glifos.Abrir),
-            Imprimir,
+            Imprimir, EnviarEmail,
         ]),
         Ajuda,
     ], Primario: NovoDespacho);
@@ -167,7 +169,7 @@ public static class Faixas
             new(ComandosApp.ProcessosImportarAnalise, "Importar análise do processo", Glifos.ImportarAnalise),
             NovoDespacho,
             new(ComandosApp.ProcessosAbrirArquivo, "Abrir arquivo", Glifos.Abrir),
-            Imprimir,
+            Imprimir, EnviarEmail,
             new(ComandosApp.ProcessosAnalisarPdf, "Analisar PDF", Glifos.Documento),
             new(ComandosApp.ProcessosAbrirPasta, "Abrir pasta", Glifos.Explorador, Descricao: "Abrir a pasta no Explorador"),
             new(ComandosApp.ProcessosAtualizar, "Atualizar", Glifos.Atualizar),

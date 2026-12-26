@@ -30,20 +30,35 @@ public static class Movimento
 
     static void AoAbrirMenu(object sender, RoutedEventArgs args)
     {
-        // O WinUI já anima a janela do menu. Mova apenas a lista dentro da moldura,
-        // de uma vez, inclusive nos submenus e nas listas longas.
-        if (sender is not FrameworkElement menu || RaizDoModelo(menu) is not Border { Child: FrameworkElement lista }) return;
-        // Na primeira abertura o Loaded do apresentador pode vir antes do da lista.
-        lista.Loaded -= AoCarregarLista;
-        if (lista.IsLoaded) Suspenso(lista);
-        else lista.Loaded += AoCarregarLista;
+        if (!Permitido || sender is not FrameworkElement menu) return;
+        // O modelo varia entre Flyout, MenuFlyout e submenus. Um único efeito na raiz
+        // acompanha também a moldura e não mantém referências a comandos individuais.
+        var alvo = RaizDoModelo(menu) ?? menu;
+        alvo.Loaded -= AnimarMenu;
+        if (alvo.IsLoaded) AnimarMenu(alvo, args);
+        else alvo.Loaded += AnimarMenu;
     }
 
-    static void AoCarregarLista(object sender, RoutedEventArgs args)
+    static void AnimarMenu(object sender, RoutedEventArgs args)
     {
-        var lista = (FrameworkElement)sender;
-        lista.Loaded -= AoCarregarLista;
-        Suspenso(lista);
+        var alvo = (FrameworkElement)sender;
+        alvo.Loaded -= AnimarMenu;
+        if (!Permitido || !alvo.IsLoaded || alvo.Visibility != Visibility.Visible) return;
+        var visual = ElementCompositionPreview.GetElementVisual(alvo);
+        var c = visual.Compositor;
+        var curva = Curva(c);
+        visual.CenterPoint = new Vector3(alvo.ActualSize.X / 2, 0, 0);
+        var zoom = c.CreateVector3KeyFrameAnimation();
+        zoom.InsertKeyFrame(0, new Vector3(.978f, .965f, 1));
+        zoom.InsertKeyFrame(1, Vector3.One, curva);
+        zoom.Duration = TimeSpan.FromMilliseconds(210);
+        var aparecer = c.CreateScalarKeyFrameAnimation();
+        aparecer.InsertKeyFrame(0, .42f);
+        aparecer.InsertKeyFrame(1, (float)alvo.Opacity, curva);
+        aparecer.Duration = TimeSpan.FromMilliseconds(155);
+        visual.StartAnimation(nameof(Visual.Scale), zoom);
+        visual.StartAnimation(nameof(Visual.Opacity), aparecer);
+        Entrar(alvo, 0, -6, 210);
     }
 
     public static readonly DependencyProperty PressaoProperty = DependencyProperty.RegisterAttached(

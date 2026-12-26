@@ -1,0 +1,77 @@
+# E-mail no Editor 9
+
+## Primeira abertura
+
+Abra **E-mail** no trilho de módulos. Se já usava o correio do Editor, comece pela importação do perfil. Em uma estação nova, escolha **Adicionar conta**. Cada conta tem acesso, pastas, identidades, assinaturas e etiquetas próprios. Contas com endereços semelhantes permanecem separadas.
+
+Cada perfil sincroniza em uma janela do Editor por vez. Se outra janela já estiver usando o E-mail, trabalhe nela ou feche-a e escolha **Tentar abrir e-mail novamente**. Os demais módulos continuam disponíveis nas outras janelas.
+
+### Importar o perfil do Editor
+
+1. Feche a versão anterior do Editor e o cliente de e-mail vinculado a ela. Mantenha o perfil em `%LOCALAPPDATA%\PMVNI\Correio\Perfil`. Não copie o seu perfil pessoal para esse diretório.
+2. Em **Ajustes › E-mail**, escolha **Revisar e importar perfil anterior**. Confira a lista de contas e o inventário. Ao confirmar **Copiar e importar**, o Editor cria uma pasta de acesso restrito chamada `Migracao-…` em `%LOCALAPPDATA%\PMVNI\Correio` e verifica a integridade da cópia. O original permanece no lugar.
+3. Confira **Ver relatório e recuperar itens locais**. Use **Revisar** nos itens que exigem escolha de arquivo, vínculo ou conta. Uma interrupção permite retomar pela mesma opção. O Editor conserva o relatório e evita repetir a importação concluída.
+4. Use **Conectar conta** para se autenticar novamente. Verifique também **Gerenciar › Identidades, assinaturas e certificados** e as pastas especiais. Rascunhos, modelos e mensagens já no servidor voltam pelo IMAP. Mensagens somente locais precisam de escolha explícita de conta e pasta. A importação não envia mensagens.
+5. Abra uma resposta, confira o remetente e a assinatura visual da identidade selecionada. Cartões institucionais disponíveis no kit podem ser escolhidos na assinatura do compositor. Confira as regras locais e os nomes e as cores das etiquetas antes de ativar ações automáticas.
+
+### Acesso ao servidor
+
+Para o domínio municipal, a configuração sugerida usa `email-ssl.com.br`, o endereço completo como login, IMAP 993 e SMTP 465 com TLS direto. Na configuração manual confirme os servidores, as portas e o método de autenticação indicado pelo provedor. Testar a conexão dispensa o envio de uma mensagem. O Editor rejeita certificados inválidos.
+
+Para OAuth, use o identificador de aplicativo registrado e autorizado pela organização. O fluxo da Microsoft oferece autorização por código de dispositivo. Para um provedor que exige credenciais de renovação previamente emitidas, preencha os dados da aplicação autorizada. A importação não recupera senhas antigas. O cofre é protegido para o usuário atual do Windows.
+
+Em **Quem salva em Enviados?**, escolha **O provedor já salva** quando o serviço fizer o arquivamento. Use **O Editor deve salvar** somente quando o provedor não criar a cópia. Na dúvida, mantenha **Verificar e pedir confirmação**. O Editor procura a mensagem no servidor antes de acrescentar outra cópia.
+
+## Ler e trabalhar em equipe
+
+- **Organizar o espaço**. Arraste os divisores entre pastas, lista e leitura. Use as setas com o divisor em foco. Dois cliques restauram a medida padrão. Em **Exibir** há opções de densidade, entrada unificada, ordem e leitura ampla. Janelas estreitas mostram uma área por vez.
+- **Conversa**. O Editor abre os cartões já encontrados e confere as demais referências em segundo plano. A linha de progresso sob o assunto desaparece ao terminar. **Novas mensagens** mostra o restante sem interromper a edição. Uma falha na consulta deixa o aviso de histórico parcial. Para abrir o processo, clique no número verde da mensagem ou do assunto de uma nova mensagem. Se aparecerem duas pastas, escolha o nome correto.
+- **Prévias na lista**. Na densidade normal, o Editor usa a prévia enviada pelo servidor. Quando falta, aguarda o fim da rolagem e solicita só o começo do texto das mensagens visíveis. A consulta não marca a mensagem como lida. Em modo compacto, o espaço fica disponível para mais linhas.
+- **Conversas**. O horário, a direção e a conta identificam cada mensagem. O botão de resposta abre a edição junto ao histórico. Enter cria uma linha. Use o comando de envio para concluir. A expansão para janela preserva o conteúdo em edição.
+- **Etiquetas**. A lista mostra a equipe abaixo do assunto. A faixa indica as marcas da seleção. Para alterar outra mensagem, clique com o botão direito sobre ela e escolha **Etiquetas** no início do menu. No cartão, use **Etiquetas** para decidir entre a mensagem e a conversa inteira. O elo e o texto **herdada** indicam o que veio de outras mensagens. Um responsável explícito prevalece sobre os responsáveis herdados. Uma categoria herdada continua visível. No filtro, **Todas** limpa somente o responsável.
+- **Servidor**. A gravação de uma etiqueta depende das permissões da pasta. O servidor pode restringir palavras-chave. O nome amigável, a cor e a ordem da apresentação podem ficar neste computador. Os marcadores do Gmail são tratados como marcadores do provedor. Remover um marcador conserva a mensagem.
+- **Pesquisar**. Ctrl+K ou Ctrl+F abrem a pesquisa de e-mail. Enter executa e Esc fecha o campo. Combine termos como `de:ana tem:anexo etiqueta:Urgente`, `processo:3210/2026 arquivo:parecer.pdf` ou `é:não-lido é:estrela`. Escolha pasta, conta ou todas as contas na busca avançada. **Carregar mais** percorre os resultados restantes. A cobertura depende das contas conectadas e dos metadados já disponíveis para calcular heranças.
+- **Vistas**. Aguardando resposta é uma marca manual da conversa. Com anexos usa a estrutura da mensagem. Meus processos localiza números de processo nos assuntos. Acompanhar usa prazos marcados. Adiados reúne as conversas ocultas até uma data. Fixar, silenciar e adiar são escolhas locais. As regras locais atuam enquanto o Editor está aberto.
+- **Meus processos**. Clique com o botão direito na pasta e use **Escolher analista**. Selecione as etiquetas de responsável das contas desejadas. A faixa de filtros indica a escolha, que também fica disponível em **Ajustes › E-mail** neste computador. A vista combina o número do processo com as etiquetas da mensagem, incluindo as herdadas na conversa carregada. Com nenhuma etiqueta selecionada, aparecem os processos de todos os responsáveis. **Carregar mais** amplia a busca. A pesquisa livre continua independente.
+- **Voltar**. Entre novamente pelo trilho para ir à Entrada. As abas de conversa, busca e anexos permanecem disponíveis na sessão. As notificações levam à mensagem identificada pelo aviso.
+
+## Pessoas, Agenda, Tarefas e Conversa
+
+Use **Navegação** na faixa do E-mail e confira a conta ativa antes de importar ou editar dados.
+
+- Em **Pessoas**, pesquise contatos e grupos, importe ou exporte vCards e revise os endereços antes de usar um grupo no compositor. Uma alteração no contato também atualiza os grupos que o identificam pelo vínculo. Um endereço digitado diretamente no grupo continua independente.
+- Em **Agenda** e **Tarefas**, importe um arquivo de calendário, confira a data e o fuso do compromisso e acompanhe o período desejado. **Concluir** e **Reabrir** alteram a situação de uma tarefa. Editar o título conserva o progresso.
+- Para sincronizar, abra **Provedores** na área correspondente. Informe o endereço HTTPS da coleção CardDAV para contatos ou CalDAV para compromissos e tarefas. Abra **Provedores** novamente para atualizar. Um calendário ICS por HTTPS serve para consulta. Para consultar um diretório, use o endereço LDAPS com a base de pesquisa. Itens identificados como locais ficam neste computador.
+- **Conversa** abre as mensagens instantâneas. Escolha o perfil IRC ou XMPP, o servidor e a opção de TLS indicada pelo provedor. Use **Conectar** e **Nova conversa** para falar com o contato ou entrar na sala. **Histórico** consulta os registros locais preservados. As respostas de e-mail continuam na aba da respectiva mensagem.
+
+## Enviar e conferir
+
+Revise a identidade, os endereços, os anexos e o assunto. Use Cco para ocultar destinatários dos demais. A assinatura institucional identifica o analista no corpo da mensagem. A assinatura digital verifica a autoria e a integridade do conteúdo. Para S/MIME, confira os certificados de e-mail no Windows. Para OpenPGP, abra **Gerenciar › Chaves OpenPGP** na conta, importe sua chave pessoal protegida e as chaves públicas necessárias. Confira a impressão digital com cada contato por um canal independente. Selecione o método em **Identidades, assinaturas e certificados**. O Editor aceita PGP/MIME. A chave pessoal e a senha da instalação anterior precisam ser fornecidas pelo titular.
+
+Em **Novo e-mail**, use **Formatação** para mostrar ou ocultar os controles de texto, links, listas, tabelas e imagens. Clique em **Anexar**, arraste ou cole os arquivos. A faixa mostra o nome e o tamanho de cada arquivo e pode exibir uma miniatura se a imagem ou o PDF couber no limite da prévia. Com vários anexos, clique no contador para comparar a posição e o tamanho em bytes. **Remover** retira o item escolhido da mensagem e conserva o arquivo no disco.
+
+Os rascunhos são gravados no servidor. Se a conexão falhar, o Editor informa que há uma recuperação pendente neste computador. Reabra **Pendências** antes de abandonar a estação. O atraso de **Desfazer envio** termina antes da submissão SMTP. Um agendamento depende da conexão e do Editor aberto. Se o horário passar com o Editor fechado, revise a mensagem ao retornar.
+
+| Aviso | O que fazer |
+| --- | --- |
+| Enviado. Cópia em Enviados pendente. | Confira a pasta em **Pendências**. A nova tentativa de arquivamento não repete o envio. |
+| Envio a confirmar | A conexão caiu sem confirmação suficiente. Confira Enviados e os destinatários. Preparar outra mensagem exige revisão e pode resultar em duplicidade. |
+| Aceite parcial | Confira os endereços recusados. Em caso de queda, aguarde a conferência de Enviados e consulte os demais destinatários. Se todos os demais confirmarem, use **Recebido** e trate as recusas. Antes de preparar outra mensagem, retire quem já recebeu. |
+| A pasta mudou | Atualize a lista. Uma referência da geração anterior não pode ser usada para gravar alterações. |
+
+Em **Ajustes › E-mail** escolha os avisos do Windows, o som e a exibição opcional de remetente e assunto. A exibição de remetente e assunto no aviso fica desativada por padrão. Verifique também as permissões de notificações do Editor no Windows. Em **Ajustes › Geral › Na próxima abertura** escolha se o correio inicia em segundo plano. O monitor encerra com o Editor.
+
+## Documentos do processo
+
+Na conversa, a faixa horizontal reúne os anexos. Use as setas para percorrê-los. O menu de cada arquivo reúne suas ações. O PDF abre em uma aba, e o visor de imagem permite avançar ou voltar entre as imagens.
+
+O selo do processo vem do assunto de cada mensagem. Clique ou use Enter ou Espaço. Quando houver mais de uma pasta candidata, escolha pelo número e pelo nome. Use **Salvar no processo** para escolher anexos, processo e subpasta. Arquivos homônimos ganham um nome livre. **Desfazer** verifica o conteúdo da cópia e mantém arquivos alterados posteriormente.
+
+Para preparar um envio a partir de Relatórios, Despachos ou Processos, use **Enviar por e-mail**, escolha os arquivos e revise o compositor. **Exportar todo o histórico em PDF** reúne as mensagens por conta e pasta com marcadores. Os anexos são relacionados pelo nome. Para imprimir uma mensagem, use o menu do cartão. Uma exportação interrompida não publica o PDF incompleto.
+
+## Retorno à versão anterior
+
+1. Confira em **Pendências** se existe alguma recuperação local ou envio incerto. Preserve o diretório do correio, a cópia de segurança e o executável anterior. Registre quaisquer ações que já foram confirmadas no servidor.
+2. No relatório da importação use **Reverter** e confira os itens que continuarão no perfil nativo. A reversão trata apenas os dados importados localmente. Ações já concluídas no IMAP permanecem no servidor.
+3. Feche completamente o Editor 9 antes de abrir a versão anterior da estação. O cliente anterior e o perfil originais precisam estar disponíveis para esse retorno. O kit da versão 9 não reinstala o cliente antigo. Em caso de ausência, restaure a distribuição anterior preservada para a estação com o responsável pelo suporte.
+4. Ao retomar a versão 9, mantenha as duas versões separadas e reabra o relatório. Nunca inicie dois clientes no mesmo perfil nem repita um envio para corrigir apenas a cópia.

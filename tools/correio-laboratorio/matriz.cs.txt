@@ -1,0 +1,386 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.Correio;
+
+namespace Pmvni.App;
+
+public sealed partial class PaginaCorreio
+{
+    internal bool FalhaVisualEsperada;
+    internal int TentativasWebExternas;
+    internal int TentativasImagemExterna;
+}
+
+public sealed partial class MainWindow
+{
+    async Task ConferirInterfaceEnsaioAsync(string controle)
+    {
+        if (!EnsaioRapido || !AmbienteCaptura) throw new InvalidOperationException("Use a rodada visual.");
+        var pagina = paginaEmail!;
+        var paineis = (Grid)pagina.FindName("Paineis");
+        var central = await CentralAsync();
+        var sessao = central.Sessao("ana");
+        var ct = vidaCorreio.Token;
+        if (Environment.GetEnvironmentVariable("PMVNI_LAB_CONTRASTE") == "1" &&
+            !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+            throw new InvalidOperationException("O Windows não ativou o alto contraste.");
+        string Tamanho() => $"@{AppWindow.Size.Width}x{AppWindow.Size.Height}";
+        Task FotoAsync(string nome) => CapturarEnsaioAsync(nome + Tamanho());
+        async Task TeclarAsync(string tecla)
+        {
+            var pedido = LabPath("teclar.txt");
+            File.WriteAllText(pedido + ".tmp", tecla);
+            File.Move(pedido + ".tmp", pedido);
+            await EsperarLabAsync(() => !File.Exists(pedido), "O teclado da Sandbox não respondeu.", 15);
+            await Task.Delay(400);
+        }
+        async Task RedimensionarAsync(int largura, int altura, string nome)
+        {
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(0, 0, largura, altura));
+            await Task.Delay(550);
+            MedirFase(nome, new { largura = paineis.ActualWidth, altura = paineis.ActualHeight,
+                escala = Raiz.XamlRoot.RasterizationScale, contraste = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast });
+            await FotoAsync(nome);
+        }
+
+        var listaDeEmails = (ListView)pagina.FindName("Lista");
+        listaDeEmails.Focus(FocusState.Programmatic);
+        await RedimensionarAsync(1152, 820, "entrada-menor");
+        await RedimensionarAsync(1920, 1080, "entrada-maior");
+        int estreita = AppWindow.Size.Width + (int)Math.Round((975 - paineis.ActualWidth) * Raiz.XamlRoot.RasterizationScale);
+        await RedimensionarAsync(estreita, 1000, "entrada-intermediaria");
+        if (paineis.ActualWidth is < 930 or > 1040) throw new InvalidOperationException("Largura intermediária imprevista.");
+
+        async Task ConferirTemaAsync(string nome, string etapa)
+        {
+            EscolherTema(nome);
+            var esperado = nome switch
+            {
+                "claro" => ElementTheme.Light,
+                "escuro" => ElementTheme.Dark,
+                _ => ElementTheme.Default
+            };
+            await EsperarLabAsync(() => Raiz.RequestedTheme == esperado, "O tema solicitado não foi aplicado.", 8);
+            await Task.Delay(700);
+            var barra = AppWindow.TitleBar;
+            MedirFase(etapa, new
+            {
+                solicitado = nome, efetivo = Raiz.ActualTheme.ToString(),
+                contraste = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast,
+                temaDosBotoes = barra.PreferredTheme.ToString(),
+                botao = barra.ButtonForegroundColor?.ToString(),
+                inativo = barra.ButtonInactiveForegroundColor?.ToString(),
+                sobre = barra.ButtonHoverForegroundColor?.ToString()
+            });
+            await FotoAsync(etapa);
+        }
+        var temaInicial = ajustes.Tema;
+        await TeclarAsync("ativar");
+        await ConferirTemaAsync(temaInicial == "escuro" ? "claro" : "escuro", "tema-alternado");
+        await ConferirTemaAsync(temaInicial, "tema-restaurado");
+        if (!ReferenceEquals(paginaEmail, pagina) || listaDeEmails.Items.Count == 0)
+            throw new InvalidOperationException("A troca de tema perdeu a caixa em uso.");
+
+        async Task ConferirPonteiroAsync()
+        {
+            await TeclarAsync("ativar");
+            await TeclarAsync("apontar-25-20");
+            var candidatas = listaDeEmails.Items.OfType<LinhaMensagemEmail>()
+                .Where(m => m.Alvo.Marcas.Count == 0)
+                .Select(m => listaDeEmails.ContainerFromItem(m)).OfType<ListViewItem>()
+                .Where(l => l.IsLoaded && l.ActualHeight > 0 && l.TransformToVisual(listaDeEmails).TransformPoint(default).Y >= 0)
+                .Where(l => l.TransformToVisual(listaDeEmails).TransformPoint(default).Y + l.ActualHeight <= listaDeEmails.ActualHeight);
+            var linha = candidatas.FirstOrDefault(l => !l.IsSelected)
+                ?? throw new InvalidOperationException("Nenhuma linha visível sem etiqueta para o ponteiro.");
+            var atalho = NosDe(linha).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "EmailEtiquetaRapida");
+            if (atalho.Visibility != Visibility.Visible || atalho.Opacity != 0 || atalho.ActualWidth <= 0)
+                throw new InvalidOperationException("O atalho da linha não está inicialmente oculto.");
+            var escala = Raiz.XamlRoot.RasterizationScale;
+            var ponto = linha.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(linha.ActualWidth / 2, linha.ActualHeight / 2));
+            await TeclarAsync($"apontar-{(int)Math.Round(ponto.X * escala)}-{(int)Math.Round(ponto.Y * escala)}");
+            await EsperarLabAsync(() => atalho.Opacity > .95, "O atalho não apareceu ao apontar.", 5);
+            await FotoAsync("etiqueta-rapida");
+            await TeclarAsync("apontar-25-20");
+            await EsperarLabAsync(() => atalho.Opacity == 0, "O atalho permaneceu aparente ao afastar o ponteiro.", 5);
+            MedirFase("ponteiro", new { semEtiqueta = true, apareceu = true, ocultou = true });
+        }
+        await ConferirPonteiroAsync();
+
+        var parecer = await pagina.LocalizarNaEntradaAsync(10000);
+        async Task ConferirMiniaturasAsync()
+        {
+            await pagina.AbrirAlvoAsync(parecer.Chave);
+            var mensagens = (ListView)pagina.FindName("Historico");
+            var cartao = mensagens.Items.OfType<CartaoVisual>().Single(m => m.Mensagem.Chave == parecer.Chave);
+            mensagens.ScrollIntoView(cartao, ScrollIntoViewAlignment.Leading);
+            EstiloEmailAnexos? EncontrarFaixa() => NosDe(mensagens).OfType<EstiloEmailAnexos>()
+                .FirstOrDefault(f => f.IsLoaded && f.Mensagem.Chave == parecer.Chave);
+            await EsperarLabAsync(() => EncontrarFaixa() != null, "O parecer não mostrou a faixa de anexos.");
+            await Task.Delay(1500);
+            ListView? ListaAtual() => EncontrarFaixa()?.FindName("Arquivos") as ListView;
+            await EsperarLabAsync(() => ListaAtual()?.Items.Count == 6, "Quantidade de anexos incorreta.");
+            var itens = ListaAtual()!.Items.OfType<AnexoRemoto>().ToArray();
+            if (itens.Length != 6 || itens.Select(i => i.Parte).Distinct().Count() != 6 ||
+                itens.Count(i => i.Nome == "medicoes.csv") != 2 || !itens.Any(i => i.Nome.Length > 90))
+                throw new InvalidOperationException("Anexos homônimos ou com nome comprido não foram preservados.");
+            Image? Miniatura(string nome) => NosDe(mensagens).OfType<Image>().FirstOrDefault(i =>
+                AutomationProperties.GetAutomationId(i) == "EmailMiniatura" &&
+                AutomationProperties.GetName(i) == "Miniatura de " + nome && i.Visibility == Visibility.Visible &&
+                i.Source is Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap { PixelWidth: > 0 and <= 96, PixelHeight: > 0 and <= 96 });
+            async Task<Image> MostrarAsync(string nome)
+            {
+                var lista = ListaAtual()!;
+                lista.ScrollIntoView(lista.Items.OfType<AnexoRemoto>().Single(i => i.Nome == nome), ScrollIntoViewAlignment.Leading);
+                await Task.Delay(800);
+                try { await EsperarLabAsync(() => Miniatura(nome) != null, "Miniatura ausente para " + nome, 15); }
+                catch (TimeoutException)
+                {
+                    MedirFase("miniaturas-ausentes", NosDe(mensagens).OfType<Image>().Select(i => new {
+                        id = AutomationProperties.GetAutomationId(i), nome = AutomationProperties.GetName(i),
+                        fonte = i.Source?.GetType().Name, visivel = i.Visibility.ToString(), i.ActualWidth }));
+                    await FotoAsync("falha-miniaturas");
+                    throw;
+                }
+                return Miniatura(nome)!;
+            }
+            var primeira = await MostrarAsync("croqui.png");
+            await FotoAsync("anexos-visiveis");
+            var pdf = await MostrarAsync("parecer.pdf");
+            await FotoAsync("anexos-pdf");
+            var atuais = ListaAtual()!;
+            atuais.ScrollIntoView(atuais.Items[2], ScrollIntoViewAlignment.Leading);
+            await FotoAsync("anexos-homonimos");
+            var ultima = await MostrarAsync("detalhe.png");
+            await EsperarLabAsync(() => primeira.Source == null && pdf.Source == null,
+                "A faixa reteve miniaturas fora do campo visível.", 5);
+            await FotoAsync("anexos-fim");
+            var repetida = await MostrarAsync("croqui.png");
+            await EsperarLabAsync(() => ultima.Source == null, "A última miniatura ficou retida.", 5);
+            await FotoAsync("anexos-retorno");
+            var faixa = EncontrarFaixa()!;
+            await pagina.FecharAbaAtualAsync();
+            await EsperarLabAsync(() => repetida.Source == null && !faixa.IsLoaded,
+                "O encerramento não liberou a faixa.", 5);
+            MedirFase("miniaturas", new { anexos = itens.Length, imagens = 2, pdf = true, homonimos = 2, liberou = true });
+        }
+        await ConferirMiniaturasAsync();
+        var imagem = parecer.Anexos.Single(a => a.Nome == "croqui.png");
+        await pagina.AbrirAnexoAsync(parecer, imagem);
+        Image? ImagemAberta() => NosDe(pagina).OfType<Image>().FirstOrDefault(i =>
+            AutomationProperties.GetName(i) == imagem.Nome && i.ActualWidth > 1 && i.ActualHeight > 1 &&
+            i.Source is Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap { PixelWidth: 512, PixelHeight: 320 });
+        await EsperarLabAsync(() => ImagemAberta() != null,
+            "A imagem não foi desenhada.");
+        var foto = ImagemAberta()!;
+        var visor = NosDe(pagina).OfType<ScrollViewer>().Single(i => ReferenceEquals(i.Content, foto));
+        if (!visor.ChangeView(0, 0, 1.25f, true)) throw new InvalidOperationException("Zoom da imagem recusado.");
+        await EsperarLabAsync(() => visor.ZoomFactor >= 1.24f, "Zoom da imagem não respondeu.");
+        await FotoAsync("imagem-ampliada");
+        await pagina.FecharAbaAtualAsync();
+        if (foto.Source != null) throw new InvalidOperationException("A imagem permaneceu retida ao fechar a aba.");
+        MedirFase("imagem", new { desenhada = true, zoom = true, liberada = true });
+
+        var html = await pagina.LocalizarNaEntradaAsync(9940);
+        if (!html.Assunto.Contains("HTML truncada")) throw new InvalidOperationException("Acervo de HTML imprevisto.");
+        await pagina.ExibirHtmlAsync(html);
+        WebView2? Leitor() => NosDe(pagina).OfType<WebView2>().SingleOrDefault();
+        await EsperarLabAsync(() => Leitor()?.CoreWebView2 != null, "O leitor de HTML não foi criado.");
+        var leitor = Leitor()!;
+        var core = leitor.CoreWebView2;
+        var inicio = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            if (inicio.Elapsed.TotalSeconds > 15) throw new InvalidOperationException("O HTML formatado não foi apresentado em segurança.");
+            if (Uri.TryCreate(core.Source, UriKind.Absolute, out var url) && url.Host.EndsWith(".pmvni.invalid", StringComparison.Ordinal)
+                && url.AbsolutePath == "/leitura.html" &&
+                await core.ExecuteScriptAsync("""
+                    document.readyState === 'complete' && document.body.textContent.includes('Exemplo') &&
+                    document.body.textContent.includes('permitido') && document.body.textContent.includes('sem fechar') &&
+                    !document.querySelector('script,iframe,form,input,img[src]') && !!document.querySelector('img[alt]') &&
+                    !document.body.innerHTML.includes('imagem.invalid')
+                    """) == "true")
+                break;
+            await Task.Delay(150);
+        }
+        await FotoAsync("html-bloqueado");
+        if (core.Settings.IsScriptEnabled || core.Settings.IsWebMessageEnabled || core.Settings.AreHostObjectsAllowed ||
+            pagina.TentativasWebExternas != 0 || pagina.TentativasImagemExterna != 0 ||
+            !NosDe(pagina).OfType<TextBlock>().Any(b => b.Text == "Imagens bloqueadas · 1"))
+            throw new InvalidOperationException("A leitura não isolou a imagem remota, o script e as pontes do aplicativo.");
+        MedirFase("html-truncado", new { conteudoRecuperado = true, script = false, ponte = false, bloqueadas = 1,
+            pagina.TentativasWebExternas, pagina.TentativasImagemExterna });
+        await pagina.FecharAbaAtualAsync();
+        if (NosDe(pagina).OfType<WebView2>().Any()) throw new InvalidOperationException("O leitor formatado não foi removido.");
+
+        var resposta = await pagina.LocalizarNaEntradaAsync(10001);
+        var terceiro = await pagina.LocalizarNaEntradaAsync(9999);
+        parecer = await sessao.AlterarAsync(parecer.Chave, new(Adicionar: ["urgente"]), ct);
+        resposta = await sessao.AlterarAsync(resposta.Chave, new(Adicionar: ["equipeA"]), ct);
+        await pagina.AbrirAlvoAsync(resposta.Chave);
+        var historico = (ListView)pagina.FindName("Historico");
+        bool Marcas(IReadOnlyList<Marca> marcas) =>
+            marcas.Any(m => m.Etiqueta.Chave == "urgente" && m.Herdada) &&
+            marcas.Any(m => m.Etiqueta.Chave == "equipeA" && !m.Herdada);
+        await FotoAsync("marcas-herdadas");
+        bool naLista = listaDeEmails.Items.OfType<LinhaMensagemEmail>().Any(l => l.Mensagem.Chave == resposta.Chave && Marcas(l.Alvo.Marcas));
+        bool noCartao = historico.Items.OfType<CartaoVisual>().Any(c => c.Mensagem.Chave == resposta.Chave && Marcas(c.Cartao.Marcas));
+        // Na janela menor, comandos que não cabem ficam no menu de reticências.
+        var disponivel = Microsoft.UI.Windowing.DisplayArea.FindAll()[0].OuterBounds;
+        await RedimensionarAsync(Math.Min(2460, disponivel.Width), Math.Min(1220, disponivel.Height), "marcas-na-faixa");
+        var rotulos = NosDe(Faixa).OfType<AppBarButton>().Select(b => b.Label).Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+        bool naFaixa = Marcas(pagina.MarcasAtuais()) && rotulos.Any(t => t?.Contains("Equipe A") == true);
+        bool edicaoNoCartao = NosDe(historico).OfType<Button>().Any(b =>
+            AutomationProperties.GetAutomationId(b) == "EmailEditarEtiquetas" && b.Visibility == Visibility.Visible && b.ActualWidth > 0);
+        MedirFase("etiquetas-na-tela", new { naLista, noCartao, naFaixa, edicaoNoCartao, rotulos });
+        if (!naLista || !noCartao || !naFaixa || !edicaoNoCartao)
+            throw new InvalidOperationException("A origem das etiquetas diverge entre lista, cartão e faixa.");
+
+        async Task TecladoAsync()
+        {
+            await TeclarAsync("ativar");
+            new ButtonAutomationPeer((Button)pagina.FindName("Filtrar")).Invoke();
+            await EsperarLabAsync(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Count > 0, "O filtro não abriu.", 8);
+            await FotoAsync("filtros");
+            await TeclarAsync("esc");
+            ((ListView)pagina.FindName("Lista")).Focus(FocusState.Keyboard);
+            await TeclarAsync("buscar");
+            await EsperarLabAsync(() => PesquisaCorreio.Visibility == Visibility.Visible, "Ctrl+F não abriu a pesquisa.", 8);
+            await FotoAsync("busca-teclado");
+            await TeclarAsync("esc");
+            await EsperarLabAsync(() => PesquisaCorreio.Visibility == Visibility.Collapsed, "Esc não fechou a pesquisa.", 8);
+            listaDeEmails.Focus(FocusState.Keyboard);
+            await TeclarAsync("buscar-k");
+            await EsperarLabAsync(() => PesquisaCorreio.Visibility == Visibility.Visible,
+                "Ctrl+K não reabriu a pesquisa de e-mail.", 8);
+            await TeclarAsync("esc");
+            await EsperarLabAsync(() => PesquisaCorreio.Visibility == Visibility.Collapsed, "Esc não fechou a segunda pesquisa.", 8);
+            await pagina.ExecutarAsync(ComandosApp.CorreioPesquisar);
+            await EsperarLabAsync(() => PesquisaCorreio.Visibility == Visibility.Visible, "O comando Pesquisar não abriu a entrada.", 8);
+            TermoDeBuscaCorreio.Text = "Parecer";
+            await TeclarAsync("enter");
+            await EsperarLabAsync(() => PesquisaCorreio.Visibility == Visibility.Collapsed &&
+                navegacaoEmail.Abas.Count > 0 && listaDeEmails.Items.OfType<LinhaMensagemEmail>()
+                    .Any(l => l.Assunto.Contains("Parecer")), "Enter não apresentou a pesquisa.", 12);
+            await FotoAsync("pesquisa");
+            ((ListView)pagina.FindName("Lista")).Focus(FocusState.Keyboard);
+            int abertas = navegacaoEmail.Abas.Count;
+            await TeclarAsync("fechar");
+            await EsperarLabAsync(() => navegacaoEmail.Abas.Count < abertas, "Ctrl+W não fechou a aba.", 8);
+
+            var busca = pagina.ExecutarAsync("correio.pesquisaAvancada");
+            TextBox? CampoDeBusca() => VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot)
+                .Select(p => p.Child).OfType<ContentDialog>().Where(d => d.IsLoaded)
+                .SelectMany(d => NosDe(d).OfType<TextBox>()).FirstOrDefault(t => t.Header is "Palavras e filtros");
+            await EsperarLabAsync(() => CampoDeBusca() != null || busca.IsCompleted,
+                "A busca avançada não abriu.", 8);
+            if (busca.IsCompleted) await busca;
+            var palavras = CampoDeBusca() ?? throw new InvalidOperationException("Busca avançada sem campo de palavras.");
+            palavras.Text = "Parecer";
+            if (!palavras.Focus(FocusState.Keyboard)) throw new InvalidOperationException("O campo de palavras não recebeu foco.");
+            await FotoAsync("busca-avancada");
+            await TeclarAsync("enter");
+            await busca.WaitAsync(TimeSpan.FromSeconds(15));
+            await EsperarLabAsync(() => CampoDeBusca() == null && navegacaoEmail.Abas.Count >= abertas &&
+                listaDeEmails.Items.OfType<LinhaMensagemEmail>().Any(l => l.Assunto.Contains("Parecer")),
+                "Enter na busca avançada não abriu o resultado esperado.", 12);
+            await FotoAsync("resultado-avancado");
+            listaDeEmails.Focus(FocusState.Keyboard);
+            await TeclarAsync("fechar");
+            await EsperarLabAsync(() => navegacaoEmail.Abas.Count < abertas, "A aba de pesquisa avançada não fechou.", 8);
+            MedirFase("teclado", new { ctrlF = true, ctrlK = true, enter = true, enterAvancada = true, escape = true, fechar = true });
+        }
+
+        async Task SeletorAsync(string nome, Resumo[] mensagens)
+        {
+            var tarefa = pagina.EtiquetarAsync(mensagens);
+            ContentDialog? Dialogo() => VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot)
+                .Select(p => p.Child).OfType<ContentDialog>().FirstOrDefault(d => d.IsLoaded &&
+                    NosDe(d).OfType<SeletorEtiquetasEmail>().Any());
+            await EsperarLabAsync(() => Dialogo() != null || tarefa.IsCompleted, "O seletor de etiquetas não abriu.");
+            if (tarefa.IsCompleted) await tarefa;
+            var dialogo = Dialogo() ?? throw new InvalidOperationException("Seletor sem conteúdo.");
+            var seletor = NosDe(dialogo).OfType<SeletorEtiquetasEmail>().Single();
+            bool lote = mensagens.Length > 1;
+            var lista = (ListView)seletor.Children[1];
+            CheckBox? Opcao(string nome) => NosDe(lista).OfType<CheckBox>()
+                .FirstOrDefault(c => AutomationProperties.GetName(c).EndsWith(nome, StringComparison.Ordinal));
+            await EsperarLabAsync(() => Opcao("Equipe A") != null, "A opção de responsável não carregou.");
+            await FotoAsync(nome);
+            var equipe = Opcao("Equipe A")!;
+            if (lote ? equipe.IsChecked != null : equipe.IsChecked != true)
+                throw new InvalidOperationException("O estado de seleção do responsável está incorreto.");
+            if (!lote)
+            {
+                var campo = NosDe(seletor).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "EmailPesquisarEtiquetas");
+                campo.Focus(FocusState.Keyboard);
+                campo.Text = "urg";
+                await EsperarLabAsync(() => Opcao("Equipe A") == null && Opcao("Urgente") != null,
+                    "A pesquisa de etiquetas não filtrou o resultado.");
+                var urgente = Opcao("Urgente")!;
+                if (!AutomationProperties.GetHelpText(urgente).Contains("Herdada") || urgente.IsChecked != false)
+                    throw new InvalidOperationException("A categoria herdada não foi diferenciada.");
+                await FotoAsync("etiqueta-filtrada");
+                urgente.IsChecked = true;
+            }
+            else equipe.IsChecked = true;
+            await FotoAsync(nome + "-edicao");
+            var aplicar = NosDe(dialogo).OfType<Button>().Single(b => b.Name == "PrimaryButton");
+            new ButtonAutomationPeer(aplicar).Invoke();
+            await tarefa.WaitAsync(TimeSpan.FromSeconds(30));
+            await Task.Delay(500);
+        }
+
+        await RedimensionarAsync(estreita, 1000, "marcas-intermediaria");
+        await SeletorAsync("etiqueta-individual", [resposta]);
+        resposta = await sessao.ResumoAsync(resposta.Chave, ct);
+        if (!resposta.Etiquetas.Contains("urgente")) throw new InvalidOperationException("A categoria não foi aplicada.");
+        await SeletorAsync("etiqueta-lote", [resposta, parecer, terceiro]);
+        foreach (var m in new[] { resposta, parecer, terceiro })
+        {
+            var atual = await sessao.ResumoAsync(m.Chave, ct);
+            if (!atual.Etiquetas.Contains("equipeA") || atual.Etiquetas.Contains("urgente") != m.Etiquetas.Contains("urgente"))
+                throw new InvalidOperationException("A edição em lote alterou outra marca ou deixou de aplicar o responsável.");
+        }
+        MedirFase("etiquetas", new { individual = true, lote = 3, preservouCategoria = true });
+        await FotoAsync("marcas-aplicadas");
+        await pagina.FecharAbaAtualAsync();
+        async Task DefinirRedeAsync(int segundos)
+        {
+            File.WriteAllText(controle + ".tmp", System.Text.Json.JsonSerializer.Serialize(new { acao = "cair", segundos }));
+            File.Move(controle + ".tmp", controle);
+            await EsperarLabAsync(() => !File.Exists(controle), "Servidor não recebeu a ordem de rede.", 8);
+        }
+        try
+        {
+            pagina.FalhaVisualEsperada = true;
+            pagina.Informar("");
+            await DefinirRedeAsync(45);
+            await pagina.AbrirAlvoAsync(resposta.Chave);
+            var erro = (InfoBar)pagina.FindName("Aviso");
+            await EsperarLabAsync(() => erro.IsOpen && erro.Message?.Length > 0, "Falha de conexão sem aviso.", 8);
+            await FotoAsync("falha-imap");
+        }
+        finally
+        {
+            await DefinirRedeAsync(0);
+            pagina.FalhaVisualEsperada = false;
+        }
+        await pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
+        await pagina.AbrirAlvoAsync(resposta.Chave);
+        await EsperarLabAsync(() => historico.Items.OfType<CartaoVisual>().Any(c => c.Mensagem.Chave == resposta.Chave),
+            "A leitura não voltou após reconectar.", 15);
+        MedirFase("falha-imap", new { exibida = true, reconectou = true });
+        await FotoAsync("reconexao");
+        await pagina.FecharAbaAtualAsync();
+        await TecladoAsync();
+        await MudarModuloAsync(Modulo.Ajustes);
+        PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Correio);
+        await EsperarLabAsync(() => aberturaEmail != null, "A categoria de e-mail não abriu.");
+        await aberturaEmail!;
+        await FotoAsync("ajustes");
+        await MudarModuloAsync(Modulo.Relatorios);
+    }
+}

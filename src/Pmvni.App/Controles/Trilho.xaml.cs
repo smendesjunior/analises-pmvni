@@ -123,7 +123,6 @@ public sealed partial class Trilho : UserControl
             ConcluirTransicao(aberta);
             return;
         }
-        // O espaço do HWND do correio só muda duas vezes: ao iniciar a abertura e ao terminar a saída.
         if (Vidro.Visibility != Visibility.Visible) DisporConteudo(true);
         Lista.Clip = recorteDaLista;
         AplicarAbertura();
@@ -318,7 +317,7 @@ public sealed partial class Trilho : UserControl
             PintarSelo(m);
         }
         AjustarBotoes();
-        if (atual is { } a) Marcar(a);
+        if (atual is { } a) Marcar(a, reconstruido: true);
     }
 
     /// <summary>Selo de pendentes ao lado do ícone do módulo: círculo vermelho com a quantidade ("99+" acima de 99). Zero ou
@@ -350,13 +349,17 @@ public sealed partial class Trilho : UserControl
     }
 
     /// <summary>Marca o módulo ativo com o ícone preenchido e centralizado, indicador e estado para o Narrador.</summary>
-    public void Marcar(Modulo ativo)
+    public void Marcar(Modulo ativo) => Marcar(ativo, reconstruido: false);
+
+    void Marcar(Modulo ativo, bool reconstruido)
     {
         Baloes.Fechar(this);
-        var animar = atual is not null && atual != ativo && IsLoaded && Movimento.Permitido;
+        var anterior = atual;
+        var animar = anterior is not null && anterior != ativo && IsLoaded && Movimento.Permitido;
         atual = ativo;
         foreach (var (m, i) in itens)
         {
+            if (!reconstruido && anterior != null && m != anterior && m != ativo) continue;
             var sim = m == ativo;
             i.Icone.Style = Estilo(sim ? "PmvniTrilhoGlifoAtivoStyle" : "PmvniGlifoModuloInativoStyle");
             i.Rotulo.Style = Estilo(sim ? "PmvniTrilhoRotuloAtivoStyle" : "PmvniTrilhoRotuloStyle");

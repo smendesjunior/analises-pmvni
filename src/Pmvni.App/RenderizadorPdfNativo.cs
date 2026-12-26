@@ -6,7 +6,7 @@ namespace Pmvni.App;
 
 // O driver gráfico pode travar ao descarregar as DLLs após uma renderização nativa.
 // Registra o uso em qualquer janela. Só o Program, já fora do laço da interface, trata a saída.
-internal static class RenderizadorPdfNativo
+internal static partial class RenderizadorPdfNativo
 {
     static volatile bool utilizado;
     internal static bool Utilizado => utilizado;

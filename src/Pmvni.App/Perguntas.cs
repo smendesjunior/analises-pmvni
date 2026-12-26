@@ -300,11 +300,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
             VisualDialogos.Preparar(d, glifo);
             var fila = d.DispatcherQueue;
             using var cancelar = ct.Register(() => fila.TryEnqueue(() => d.Hide()));
-            // No módulo E-mail, a janela embutida do e-mail cobriria o diálogo: fica escondida enquanto ele está aberto.
-            var principal = janela as MainWindow;
-            principal?.SuspenderCorreio();
-            try { return await d.ShowAsync(); }
-            finally { principal?.RetomarCorreio(); }
+            return await d.ShowAsync();
         }
         finally { umDialogo.Release(); }
     }

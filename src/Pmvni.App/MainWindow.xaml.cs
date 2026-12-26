@@ -9,6 +9,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Pmvni.Composicao;
 using Pmvni.Composicao.Web;
@@ -68,6 +69,59 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         catch (Exception e) { RegistroErros.Gravar("icone", e); }
     }
 
+    // O contraste do Windows pode usar fundo escuro mesmo se o Editor estiver no tema claro.
+    // As três apresentações da marca usam os mesmos dois SVGs do dicionário da janela.
+    void AcompanharContrasteDaMarca()
+    {
+        SvgImageSource Arte(string tema) =>
+            (SvgImageSource)((ResourceDictionary)Raiz.Resources.ThemeDictionaries[tema])["ImagemCabecalhoPmvni"];
+        var clara = Arte("Light");
+        var escura = Arte("Default");
+        var paraClaro = clara.UriSource;
+        var paraEscuro = escura.UriSource;
+        var cores = new Windows.UI.ViewManagement.UISettings();
+        static double Linear(double canal)
+        {
+            canal /= 255;
+            return canal <= .04045 ? canal / 12.92 : Math.Pow((canal + .055) / 1.055, 2.4);
+        }
+        void Atualizar()
+        {
+            if (fechada) return;
+            Uri? contraste = null;
+            if (acessibilidadeConsulta.HighContrast)
+            {
+                var fundo = cores.UIElementColor(Windows.UI.ViewManagement.UIElementType.Window);
+                double luminancia = .2126 * Linear(fundo.R) + .7152 * Linear(fundo.G) + .0722 * Linear(fundo.B);
+                // Ponto de contraste igual entre os verdes de "Projetos" nos dois arquivos (#185A3D e #89DDB2).
+                contraste = luminancia < .23948 ? paraEscuro : paraClaro;
+            }
+            // Os botões da janela acompanham a página, mesmo quando o tema do Editor difere do Windows.
+            // Alto contraste devolve todos os estados (inclusive passar o ponteiro e pressionar) ao sistema.
+            if (AppWindowTitleBar.IsCustomizationSupported())
+            {
+                var tema = contraste != null ? TitleBarTheme.Legacy :
+                    Raiz.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
+                if (AppWindow.TitleBar.PreferredTheme != tema) AppWindow.TitleBar.PreferredTheme = tema;
+            }
+            if (clara.UriSource != (contraste ?? paraClaro)) clara.UriSource = contraste ?? paraClaro;
+            if (escura.UriSource != (contraste ?? paraEscuro)) escura.UriSource = contraste ?? paraEscuro;
+        }
+        Atualizar();
+        void Mudou(Windows.UI.ViewManagement.UISettings _, object args) => DispatcherQueue.TryEnqueue(Atualizar);
+        Raiz.ActualThemeChanged += (_, _) => Atualizar();
+        try
+        {
+            cores.ColorValuesChanged += Mudou;
+            Closed += (_, _) =>
+            {
+                try { cores.ColorValuesChanged -= Mudou; }
+                catch (System.Runtime.InteropServices.COMException) { }
+            };
+        }
+        catch (System.Runtime.InteropServices.COMException e) { System.Diagnostics.Debug.WriteLine("[marca] contraste: " + e.Message); }
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -76,6 +130,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Bindings.Initialize();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(BarraTitulo);
+        AcompanharContrasteDaMarca();
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
         void AtualizarBordaPesquisa()
         {
@@ -170,7 +225,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         reajuste.IsRepeating = false;
         reajuste.Tick += async (_, _) => { if (modoZoom != "manual" && sessao?.Atual is not null) await TentarAsync(() => AjustarAsync(modoZoom)); };
         R.AreaCentral.SizeChanged += (_, _) => { if (modoZoom != "manual") reajuste.Start(); };
-        Raiz.ActualThemeChanged += (_, _) => { AplicarTemaWeb(); PublicarTemaCorreio(); };
+        Raiz.ActualThemeChanged += (_, _) => AplicarTemaWeb();
         AplicarIconeDaJanela(this);
 
         RegistrarManipuladores();
@@ -204,17 +259,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarComparativo();
         IntegrarCabecalhos();
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
-        Faixa.AoAbrirPopup += () => GarantirOrdemDoCorreio(recalcularSeEncoberto: true);
-        Faixa.AoFecharPopup += AjustarGeometriaCorreio;
         TrilhoModulos.Montar(Faixas.Disponiveis);
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
-        TrilhoModulos.SizeChanged += (_, _) => AjustarGeometriaCorreio();
         Raiz.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape && TrilhoModulos.FecharPrevia()) e.Handled = true;
         };
         Baloes.Instalar(this);
-        Baloes.ConfigurarCamadaNativa(this, () => UsandoCorreio && exibindoCorreio, () => GarantirOrdemDoCorreio());
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
@@ -225,18 +276,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange)
             {
-                AjustarGeometriaCorreio();
                 GuardarRetanguloDaJanela();
-            }
-        };
-        AreaDeLeituraCorreio.SizeChanged += (_, _) => AjustarGeometriaCorreio();
-        PaginaDeAjustes.AreaPreferenciasCorreio.SizeChanged += (_, _) => AjustarGeometriaCorreio();
-        AreaDeLeituraCorreio.Loaded += (_, _) =>
-        {
-            if (AreaDeLeituraCorreio.XamlRoot is { } raiz)
-            {
-                raiz.Changed -= RaizCorreioMudou;
-                raiz.Changed += RaizCorreioMudou;
             }
         };
 
@@ -255,7 +295,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(moduloAtual));
             if (janelaAtiva) AtualizarRegioesDaBarraDeTitulo();
             if (janelaAtiva) AtualizarTituloAnalise();
-            if (UsandoCorreio && exibindoCorreio) GarantirOrdemDoCorreio(recalcularSeEncoberto: true);
         };
         AppWindow.Closing += AoFecharJanela;
         Closed += (_, _) =>
@@ -429,7 +468,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (direita <= esquerda) return;
 
         controlesDaBarraDeTitulo ??= [BlocoProcesso, BlocoCad, SeloGravacao, BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
-            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];   // a faixa e os selos recebem o cursor (pausa e dicas)
+            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia, DicaCompacta];   // a faixa e os selos recebem o cursor (pausa e dicas)
         var regioes = new List<RectInt32>(controlesDaBarraDeTitulo.Length);
         foreach (var controle in controlesDaBarraDeTitulo)
         {
@@ -458,7 +497,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         double Largura(FrameworkElement e) => e.Visibility == Visibility.Visible ? e.ActualWidth + e.Margin.Left + e.Margin.Right : 0;
         var ocupado = Largura(CabecalhoEsquerdo) + Largura(MolduraAnalise) + Largura(GrupoHistorico) + Largura(GrupoOcorrencias);
         var botoesDaJanelaEFolgas = MargemSistemaEsquerda.Width.Value + MargemSistemaDireita.Width.Value + 84;
-        var sobra = largura - ocupado - botoesDaJanelaEFolgas;
+        var sobra = largura - ocupado - botoesDaJanelaEFolgas - (moduloAtual == Modulo.Correio ? 44 : 0);
         // Sem espaço para a caixa (2026-11-17: "Próxima" cortado na borda): primeiro os rótulos de Anterior/Próxima saem (ficam os ícones,
         // com a dica e o nome para o Narrador); depois os textos da pílula da análise (fica o anel, com o texto na dica); a caixa de pesquisa usa o espaço liberado.
         if (sobra < 220 && RotuloProximo.Visibility == Visibility.Visible)
@@ -482,12 +521,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BotaoAnalise.Padding = analiseCompacta ? new Thickness(0) : new Thickness(12, 0, 12, 0);
         // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
         // A marca cede espaço ao processo ou desenho aberto antes de cortar os comandos à direita.
-        var limiteMarca = largura < 1100 ? 369d : 492d;
+        var emCorreio = moduloAtual == Modulo.Correio;
+        var limiteMarca = emCorreio ? 248d : largura < 1100 ? 369d : 492d;
         var disponivel = Math.Floor(MarcaPrefeitura.ActualWidth + sobra - 180);
-        var compacta = disponivel < 300;
+        var minimoMarca = emCorreio ? 208d : 300d;
+        var compacta = disponivel < minimoMarca;
         MarcaCompacta.Visibility = compacta ? Visibility.Visible : Visibility.Collapsed;
         ArteCabecalho.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
-        var marca = Math.Clamp(disponivel, 300, limiteMarca);
+        var marca = Math.Clamp(disponivel, minimoMarca, limiteMarca);
         if (!compacta && Math.Abs(ArteCabecalho.Width - marca) >= 1)
         {
             ArteCabecalho.Width = marca;
@@ -1079,7 +1120,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     // No despacho, só o preenchimento sai para mostrar o Mica. Ao sair, o estilo volta a seguir o tema.
     void AtualizarMolduraDasPaginas()
     {
-        if (moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel)
+        if (moduloAtual == Modulo.Correio || moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel)
             MolduraBarras.Background = null;
         else
             MolduraBarras.ClearValue(Border.BackgroundProperty);
@@ -1088,7 +1129,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             Modulo.Relatorios => !novoRelatorioAberto && R.TextoVazio.Visibility == Visibility.Collapsed,
             Modulo.Imoveis => I.VistaRelatorio.Visibility == Visibility.Visible,
-            Modulo.Legislacao or Modulo.Pdf => true,
+            Modulo.Legislacao or Modulo.Pdf or Modulo.Correio => true,
             _ => false,
         };
         MolduraBarras.Opacity = ocultarMoldura ? 0 : 1;
@@ -1111,6 +1152,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         if (anterior != m && AvisoDaPagina.IsOpen) AvisoDaPagina.IsOpen = false;
         moduloAtual = m;
+        if (m == Modulo.Correio || anterior == Modulo.Correio) AjustarSuperficieEmail(m == Modulo.Correio);
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
         PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(m));
@@ -1146,7 +1188,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         SelecionarCabecalho();
         if (Faixa.Definicao?.Modulo != m)
         {
-            var f = m == Modulo.Pdf ? FaixaPdfVisivel() : Faixas.Para(m);
+            // Monte a faixa contextual diretamente. O modelo básico do Correio seria
+            // descartado na primeira sincronização, antes mesmo de ser exibido.
+            var f = m switch
+            {
+                Modulo.Pdf => FaixaPdfVisivel(),
+                Modulo.Correio => PaginaCorreio.FaixaEmail(paginaEmail?.Categoria ?? ""),
+                _ => Faixas.Para(m)
+            };
             Faixa.Montar(f, f.AbaPadrao);
             if (m == Modulo.Correio) SincronizarFaixaContextual();
         }
@@ -1199,16 +1248,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         manipuladores[ComandosApp.ExibirLargura] = () => AjustarAsync("largura");
         manipuladores[ComandosApp.ExibirPagina] = () => AjustarAsync("pagina");
         manipuladores[ComandosApp.ExibirPainel] = () => { AlternarPainel(); return Task.CompletedTask; };
-        var destinosCorreio = new[] { ComandosApp.CorreioEmail, ComandosApp.CorreioPessoas, ComandosApp.CorreioCalendario, ComandosApp.CorreioTarefas, ComandosApp.CorreioConversa, ComandosApp.CorreioAjustes };
-        for (int i = 0; i < destinosCorreio.Length; i++)
-        {
-            int indice = i;
-            manipuladores[destinosCorreio[i]] = () =>
-            {
-                SelecionarDestinoCorreio(indice);
-                return Task.CompletedTask;
-            };
-        }
         RegistrarAcoesDoCorreio();
         manipuladores[ComandosApp.AjudaAtalhos] = MostrarAtalhosAsync;
         manipuladores[ComandosApp.AjudaSobre] = MostrarSobreAsync;
@@ -1223,12 +1262,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// <summary>Executa o comando da faixa (ou do atalho) pelo id, se ele existe e está habilitado.</summary>
     /// <summary>Na fila de comandos (<see cref="NaFilaAsync"/>): espera o anterior terminar e, na sua vez, confere se está habilitado (o
     /// motivo aparece se não estiver). Ctrl+F foca a caixa de pesquisa da barra de título.</summary>
-    internal Task ExecutarComandoAsync(string id) => id.StartsWith(PrefixoAcaoContextual, StringComparison.Ordinal)
-        ? PedirAcaoContextualAsync(id[PrefixoAcaoContextual.Length..])
-        : ExecutarComandoRegistradoAsync(id, navegacaoLeis.Documento);
+    internal Task ExecutarComandoAsync(string id) => ExecutarComandoRegistradoAsync(id, navegacaoLeis.Documento);
 
     Task ExecutarComandoRegistradoAsync(string id, long? documentoLeiNaOrigem) => NaFilaAsync(async () =>
     {
+        if (moduloAtual == Modulo.Correio && id == ComandosApp.PesquisaFocar) id = ComandosApp.CorreioPesquisar;
         if (!manipuladores.TryGetValue(id, out var acao)) return;
         // Delete, Ctrl+Z, zoom e os outros comandos do relatório não valem com a lista de processos à vista: o relatório fica escondido.
         // 2026-11-28 (UI-10): o Exportar PDF (Ctrl+E) também não; em Imóveis a tecla vai ao Salvar PDF… do imóvel (Atalhos.MapaImoveis).
@@ -1246,8 +1284,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (documentoLeiNaOrigem != navegacaoLeis.Documento && id.StartsWith("legislacao.", StringComparison.Ordinal) &&
             id is not (ComandosApp.LegislacaoConsultar or ComandosApp.LegislacaoAnexar or ComandosApp.LegislacaoGerenciar or ComandosApp.LegislacaoLista or ComandosApp.LegislacaoEscopoTodas)) return;
         if (id.StartsWith("despachos.", StringComparison.Ordinal) && moduloAtual != Modulo.Despachos && !ComandosApp.ValeForaDeDespachos(id)) return;
-        // Ao entrar por Ctrl+K a faixa ainda pode refletir a sessão anterior. Para estes três
-        // comandos, PrepararComandoCorreio confere a faixa depois de ler o estado atual.
+        // Ctrl+K pode iniciar a sessão antes de montar a primeira página de mensagens.
         if (!PodeAbrirPainelDoCorreio(id) && !Faixa.Habilitado(id)) { AvisarIndisponivel(id); return; }
         await TentarAsync(acao);
     });
@@ -1629,12 +1666,17 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// em andamento), grava e fecha; só pergunta se a gravação falhar (<see cref="FecharSessaoAsync"/>).</summary>
     async void AoFecharJanela(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (AguardarJanelasDoCorreioAoFechar()) { args.Cancel = true; return; }
         if (fecharDeVez || (!cadModificado && !cadEmOperacao && sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
             // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
-            if (sitesGuardados || !PaginaDeSites.TemNavegadores) { LiberarCorreio(); return; }
+            if (sitesGuardados || !PaginaDeSites.TemNavegadores)
+            {
+                if (correioEncerrado || inicioCorreio == null) return;
+                args.Cancel = true;
+                await EncerrarCorreioEFecharAsync();
+                return;
+            }
             args.Cancel = true;
             if (fechando) return;
             fechando = true;

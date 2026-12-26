@@ -90,8 +90,6 @@ public static class ComponentesDoKit
     // 2026-12-06: cada módulo do kit tem o próprio cartão e o próprio botão (Ajustes › Kit PMVNI).
     internal static ComponenteDoKit Modelos { get; } = new("modelos", "Modelos e legislação",
         "Modelos de despacho, normas, bases do município e geoprocessamento usados pela análise e pelos despachos.", OrigemComponente.Correio, "modelos", "modelos");
-    internal static ComponenteDoKit Correio { get; } = new("correio", "E-mail",
-        "Thunderbird incorporado ao Editor e os cartões de correio Fluent, que ligam mensagens, assinaturas e anexos aos processos.", OrigemComponente.Correio, "correio", "correio");
     internal static ComponenteDoKit Pdf { get; } = new("pdf", "PDF dos despachos",
         "Converte o despacho em PDF: pelo Microsoft Word quando o Office está instalado; senão, pelo LibreOffice.", OrigemComponente.Correio, "pdf", "pdf");
     internal static ComponenteDoKit Poppler { get; } = new("poppler", "Recorte das pranchas",
@@ -108,32 +106,6 @@ public static class ComponentesDoKit
         var situacao = local is null ? SituacaoComponente.Ausente : disponivel is null ? SituacaoComponente.NaoVerificado
             : local.Value >= disponivel.Value ? SituacaoComponente.EmDia : SituacaoComponente.AtualizacaoDisponivel;
         return new LinhaComponente(Modelos, Exibir(local), Exibir(disponivel), situacao, Modelos.Ajuda, false);
-    }
-
-    /// <summary>O e-mail num cartão só: o Thunderbird e a extensão Fluent vêm no mesmo pacote do kit e se atualizam juntos, pelo próprio Editor.</summary>
-    internal static async Task<LinhaComponente> LerCorreioUnicoAsync(string raiz, string? fonte)
-    {
-        var (tb, fluent) = (await LerCorreioAsync(raiz, fonte)) switch { [var a, var b] => (a, b), _ => throw new InvalidOperationException() };
-        static string? Junta(string? a, string? b) => a is null && b is null ? null : $"Thunderbird {a ?? "—"} · Fluent {b ?? "—"}";
-        var situacao = tb.Situacao == SituacaoComponente.Ausente || fluent.Situacao == SituacaoComponente.Ausente ? SituacaoComponente.Ausente
-            : tb.Situacao == SituacaoComponente.AtualizacaoDisponivel || fluent.Situacao == SituacaoComponente.AtualizacaoDisponivel ? SituacaoComponente.AtualizacaoDisponivel
-            : tb.Situacao == SituacaoComponente.EmDia && fluent.Situacao == SituacaoComponente.EmDia ? SituacaoComponente.EmDia : SituacaoComponente.NaoVerificado;
-        // A versão visível pode ser igual apesar de outra compilação, de um pacote
-        // corrigido ou de o perfil exigir um Thunderbird posterior.
-        if (situacao == SituacaoComponente.EmDia && fonte is not null)
-        {
-            try
-            {
-                var hash = await Task.Run(() => InstalacaoCorreio.HashDoPacote(fonte)).WaitAsync(EsperaDaFonte);
-                if (hash is not null && !InstalacaoCorreio.EmDia(raiz, hash))
-                    situacao = SituacaoComponente.AtualizacaoDisponivel;
-            }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException)
-            {
-                situacao = SituacaoComponente.NaoVerificado;
-            }
-        }
-        return new LinhaComponente(Correio, Junta(tb.Instalada, fluent.Instalada), Junta(tb.Disponivel, fluent.Disponivel), situacao, Correio.Ajuda, false);
     }
 
     /// <summary>O gerador de PDF dos despachos deste computador: o Word (principal) ou o LibreOffice (reserva).</summary>
@@ -161,53 +133,6 @@ public static class ComponentesDoKit
             versao is null ? "Não instalado: a análise recorta as pranchas por outro meio, mais lento." : Poppler.Ajuda, false);
     }
 
-    internal static async Task<LinhaComponente[]> LerCorreioAsync(string raiz, string? fonte)
-    {
-        var programa = new ComponenteDoKit("thunderbird", "E-mail · Thunderbird", "Aplicativo de correio incorporado ao Editor.", OrigemComponente.Correio, "thunderbird", null);
-        var extensao = new ComponenteDoKit("cartoes-fluent", "E-mail · Cartões de correio Fluent", "Integra mensagens, assinaturas e anexos aos processos.", OrigemComponente.Correio, "cartoes-fluent", null);
-
-        static string? VersaoPrograma(Stream? stream)
-        {
-            if (stream == null) return null;
-            using var leitor = new StreamReader(stream);
-            while (leitor.ReadLine() is string linha)
-                if (linha.StartsWith("Version=", StringComparison.Ordinal)) return linha[8..].Trim();
-            return null;
-        }
-
-        static string? VersaoExtensao(Stream stream)
-        {
-            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-            using var manifesto = zip.GetEntry("manifest.json")?.Open();
-            return manifesto == null ? null : JsonNode.Parse(manifesto)?["version"]?.GetValue<string>();
-        }
-
-        static (string?, string?) Disponiveis(string? fonte)
-        {
-            if (fonte == null) return default;
-            var complemento = Path.Combine(fonte, "06 - COMPLEMENTOS", "Correio");
-            if (!Directory.Exists(complemento)) complemento = Path.Combine(fonte, "Complementos", "Correio");
-            using var pacote = ZipFile.OpenRead(Path.Combine(complemento, "Aplicativo.zip"));
-            var tb = VersaoPrograma(pacote.GetEntry("Correio/application.ini")?.Open());
-            var xpi = pacote.Entries.FirstOrDefault(e => e.FullName.StartsWith("Tema/cartoes-fluent-", StringComparison.OrdinalIgnoreCase) && e.Name.EndsWith(".xpi", StringComparison.OrdinalIgnoreCase));
-            using var leitor = xpi?.Open();
-            return (tb, leitor == null ? null : VersaoExtensao(leitor));
-        }
-
-        // InvalidOperationException: "version" do manifest.json que não é texto (GetValue<string>); ArgumentException: caminho inválido na fonte.
-        static bool Falha(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TimeoutException
-            or InvalidOperationException or ArgumentException;
-        string? tbLocal = null, xpiLocal = null;
-        string? tbFonte = null, xpiFonte = null;
-        var ini = Path.Combine(Path.GetDirectoryName(InstalacaoCorreio.Executavel(raiz))!, "application.ini");
-        var xpi = Path.Combine(raiz, "Perfil", "extensions", "cartoes-fluent@local.invalid.xpi");
-        try { tbLocal = await Task.Run(() => VersaoPrograma(File.OpenRead(ini))); } catch (Exception e) when (Falha(e)) { }
-        try { xpiLocal = await Task.Run(() => { using var f = File.OpenRead(xpi); return VersaoExtensao(f); }); } catch (Exception e) when (Falha(e)) { }
-        try { (tbFonte, xpiFonte) = await Task.Run(() => Disponiveis(fonte)).WaitAsync(EsperaDaFonte); } catch (Exception e) when (Falha(e)) { }
-        return [new(programa, tbLocal, tbFonte, Comparar(tbLocal, tbFonte), programa.Ajuda, true),
-                new(extensao, xpiLocal, xpiFonte, Comparar(xpiLocal, xpiFonte), extensao.Ajuda, true)];
-    }
-
     /// <summary>O que a atualização de um plugin faz, para a dica e o resultado: "o plugin analise-chatgpt no Codex".</summary>
     public static string NomeDaParte(string parte) => parte switch
     {
@@ -218,7 +143,6 @@ public static class ComponentesDoKit
         "modelos" => "os modelos, a legislação e as bases do kit",
         "pdf" => "o gerador de PDF dos despachos",
         "poppler" => "o recorte das pranchas (Poppler)",
-        "correio" => "o e-mail (Thunderbird e cartões Fluent)",
         _ => parte,
     };
 

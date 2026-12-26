@@ -28,7 +28,7 @@ public static class CategoriasAjustes
         new(Relatorios, "Relatórios e revisão", "Zoom, marcas de revisão, painéis, salvamento automático, recuperação e arquivos recentes.", Glifos.Relatorio),
         new(Modulos, "Módulos", "Organize as listas de processos e despachos, configure a geração de PDFs e escolha como preencher o Acompanhamento.", Glifos.Extensoes),
         new(Legislacao, "Legislação", "Escolha onde pesquisar ao abrir uma lei e gerencie os PDFs anexados à biblioteca.", Glifos.Livro),
-        new(Correio, "E-mail", "Preferências do Thunderbird desta estação.", Glifos.Despacho),
+        new(Correio, "E-mail", "Contas, identidades, avisos e preferências deste computador.", Glifos.Despacho),
         new(Ia, "Inteligência artificial", "As contas das IAs, o que o Novo relatório pergunta antes de seguir e a IA da revisão.", Glifos.Ia),
         new(Modelos, "Modelos da análise", "Escolha o plugin da análise e ajuste o modelo e a inteligência de cada grupo e da auditoria.", Glifos.Propriedades),
         new(Kit, "Kit PMVNI", "Modelos de despacho, plugin de análise e atualizações desta estação.", Glifos.Arquivar),

@@ -415,10 +415,17 @@ public class AjustesKitTestes
     {
         var padrao = Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR",
             "KIT DE TREINAMENTO DE IA (PMVNI)");
-        Assert.Equal(padrao, Ajustes.PastaKitPadrao);
         var antes = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
+        var dados = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+        var temporaria = Directory.CreateTempSubdirectory("ajustes-kit-");
         try
         {
+            Environment.SetEnvironmentVariable("PMVNI_DADOS_DIR", temporaria.FullName);
+            Assert.Equal(padrao, Ajustes.PastaKitPadrao);
+            var config = Path.Combine(temporaria.FullName, "instalacao.json");
+            File.WriteAllText(config, """{"kit_root":"D:\\kit-sintetico"}""");
+            Assert.Equal(@"D:\kit-sintetico", Ajustes.PastaKitPadrao);
+            File.Delete(config);
             Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", null);
             var a = new Ajustes();
             Assert.Null(a.PastaKit);
@@ -440,7 +447,13 @@ public class AjustesKitTestes
             new Ajustes().Salvar(pasta);
             Assert.Null(Ajustes.Carregar(pasta).PastaKit);
         }
-        finally { Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", antes); }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", antes);
+            Environment.SetEnvironmentVariable("PMVNI_DADOS_DIR", dados);
+            File.Delete(Path.Combine(temporaria.FullName, "instalacao.json"));
+            temporaria.Delete();
+        }
     }
 
     [Fact]

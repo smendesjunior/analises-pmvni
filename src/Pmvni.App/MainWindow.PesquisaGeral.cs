@@ -220,8 +220,6 @@ public sealed partial class MainWindow
         molduraGeral.Visibility = Visibility.Collapsed;
         selecionadoGeral = -1;
         pressionandoLinhaGeral = false;
-        // No módulo E-mail a janela embutida ficou escondida enquanto a lista estava aberta: volta agora.
-        AjustarGeometriaCorreio();
     }
 
     // ---------- a pesquisa ----------
@@ -415,8 +413,6 @@ public sealed partial class MainWindow
         {
             molduraGeral.Visibility = Visibility.Visible;
             Movimento.Suspenso(molduraGeral);
-            // A janela embutida do e-mail (uma janela do Windows por cima do Editor) cobriria a lista: fica escondida sobre a prévia até a lista fechar.
-            if (UsandoCorreio) OcultarPainelCorreio(preservarPrevia: true);
         }
     }
 

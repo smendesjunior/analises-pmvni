@@ -1,0 +1,173 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using MimeKit;
+
+namespace Pmvni.Correio;
+
+public enum TipoEtiqueta { Categoria, Responsavel }
+public sealed record ReferenciaEtiqueta(string ContaId, string Nome, string? CorGmail);
+public sealed record Etiqueta(string ContaId, string Chave, string Nome, string Cor, TipoEtiqueta Tipo, int Ordem = 0)
+{
+    public bool MarcadorGmail { get; init; }
+    public bool ImportadaImap { get; init; }
+    public string? OrdemOriginal { get; init; }
+    public override string ToString() => Nome;
+
+    // FLAGS no IMAP independe de caixa. X-GM-LABELS identifica caminhos completos.
+    internal static StringComparer Comparador(bool gmail) => gmail ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    internal static string Folha(string nome) => nome[(nome.LastIndexOf('/') + 1)..].Trim();
+    internal static string? Responsavel(string nome)
+    {
+        var folha = Folha(nome);
+        int i = folha.IndexOfAny([' ', '\t']);
+        if (i < 0 || folha[..i].ToUpperInvariant() is not ("PROCESSO" or "PROCESSOS")) return null;
+        return folha[(i + 1)..].Trim() is { Length: > 0 } pessoa ? pessoa : null;
+    }
+
+    internal static bool MesmoNome(string a, string b) => CultureInfo.GetCultureInfo("pt-BR").CompareInfo
+        .Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0;
+
+    public static Etiqueta Desconhecida(string conta, string chave, IEnumerable<Etiqueta>? conhecidas = null,
+        IEnumerable<ReferenciaEtiqueta>? referencias = null)
+    {
+        // O caminho remoto nunca é substituído pela folha. Só um nome completo inequívoco
+        // permite herdar a cor e a ordem de outra representação da mesma etiqueta.
+        var locais = conhecidas?.Where(e => e.ContaId == conta);
+        var correspondentes = locais?.Where(e => e.Nome == chave).Take(2).ToArray();
+        if (correspondentes is [var unica]) return unica with { Chave = chave, ImportadaImap = false };
+        string folha = Folha(chave);
+        string? responsavel = Responsavel(chave);
+        var referencia = referencias?.FirstOrDefault(r => r.ContaId == conta && MesmoNome(r.Nome, responsavel ?? folha));
+        bool dono = responsavel != null || referencia != null || locais?.Any(e => e.Tipo == TipoEtiqueta.Responsavel &&
+            MesmoNome(Responsavel(e.Nome) ?? Folha(e.Nome), folha)) == true;
+        return new(conta, chave, chave, referencia?.CorGmail ?? "#537E9C",
+            dono ? TipoEtiqueta.Responsavel : TipoEtiqueta.Categoria, int.MaxValue);
+    }
+}
+public sealed record Marca(Etiqueta Etiqueta, bool Herdada)
+{
+    public string Dica => $"{Etiqueta.Nome} · {(Herdada ? "herdada da conversa" : "aplicada nesta mensagem")}";
+}
+
+public sealed record FiltroRapido(string Responsavel = "", bool NaoLidas = false, bool Estrela = false, bool ComAnexos = false)
+{
+    public FiltroRapido Selecionar(string chave, IEnumerable<Etiqueta> etiquetas) =>
+        chave == "" || etiquetas.Any(e => e.Tipo == TipoEtiqueta.Responsavel && e.Chave == chave)
+        ? this with { Responsavel = chave } : this;
+
+    public bool Aceita(Cartao c) =>
+        (!NaoLidas || !c.Mensagem.Lida) && (!Estrela || c.Mensagem.Estrela) &&
+        (!ComAnexos || c.Mensagem.Anexos.Length != 0) &&
+        (Responsavel == "" || c.Marcas.Any(m => m.Etiqueta.Tipo == TipoEtiqueta.Responsavel &&
+            c.Mensagem.ComparadorEtiquetas.Equals(m.Etiqueta.Chave, Responsavel)));
+}
+
+public sealed record Cartao(Resumo Mensagem, IReadOnlyList<Resumo> Ocorrencias, IReadOnlyList<Marca> Marcas)
+{
+    public bool Saida(Conta conta) => conta.Id == Mensagem.Chave.ContaId &&
+        MailboxAddress.TryParse(Mensagem.De, out var de) && conta.Minha(de.Address);
+    public (int Numero, int Ano)? Processo => Revisao.AnexosDoCorreio.DoAssunto(Mensagem.Assunto);
+}
+
+public sealed record Conversa(string Id, IReadOnlyList<Cartao> Cartoes)
+{
+    public Cartao Ultima => Cartoes[^1];
+    public int NaoLidas => Cartoes.Count(c => !c.Mensagem.Lida);
+    public bool Contem(Chave chave) => Cartoes.Any(c => c.Ocorrencias.Any(o => o.Chave == chave));
+
+    // Na pesquisa cada linha atua sobre a mensagem encontrada. Nas pastas,
+    // a situação de leitura e o clipe resumem a conversa inteira.
+    internal (int NaoLidas, bool ComAnexos) Indicadores(Cartao alvo, bool resultadoPesquisa) =>
+        resultadoPesquisa
+            ? (alvo.Mensagem.Lida ? 0 : 1, alvo.Mensagem.Anexos.Length != 0)
+            : (NaoLidas, Cartoes.Any(c => c.Mensagem.Anexos.Length != 0));
+}
+
+/// <summary>Agrupa por referências dentro da conta. Ausência de um ancestral não impede que duas
+/// respostas se encontrem. IDs ambíguos não servem de ponte e não há busca por assunto.</summary>
+public static class Conversas
+{
+    public static IReadOnlyList<Conversa> Agrupar(IEnumerable<Resumo> origem, IEnumerable<Etiqueta> etiquetas,
+        Chave? preferida = null, IReadOnlySet<Chave>? visiveis = null)
+    {
+        var catalogo = etiquetas.ToLookup(e => e.ContaId);
+        var conversas = new List<Conversa>();
+        foreach (var conta in origem.DistinctBy(r => r.Chave).GroupBy(r => r.Chave.ContaId))
+        {
+            var itens = conta.OrderBy(r => r.Data).ThenBy(r => r.Chave.Uid).ToArray();
+            bool gmailDaConta = itens.Any(m => m.UsaMarcadoresGmail);
+            var comparador = Etiqueta.Comparador(gmailDaConta);
+            var porChave = catalogo[conta.Key].Where(e => !gmailDaConta || !e.ImportadaImap || e.MarcadorGmail)
+                .DistinctBy(e => e.Chave, comparador).ToDictionary(e => e.Chave, comparador);
+            var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+            var gmail = new Dictionary<ulong, int>();
+            var copias = new Dictionary<string, int>();
+            var ambiguos = itens.Where(r => Id(r.MessageId) != "").GroupBy(r => Id(r.MessageId))
+                .Where(g => g.DistinctBy(Identidade).Skip(1).Any()).Select(g => g.Key).ToHashSet();
+            var pais = Enumerable.Range(0, itens.Length).ToArray();
+            var threads = itens.Select(i => i.GmailThreadId).ToArray();
+            int Raiz(int i)
+            {
+                while (pais[i] != i) i = pais[i] = pais[pais[i]];
+                return i;
+            }
+            void Unir(int i, int j)
+            {
+                i = Raiz(i);
+                j = Raiz(j);
+                if (i == j || threads[i] != null && threads[j] != null && threads[i] != threads[j]) return;
+                pais[j] = i;
+                threads[i] ??= threads[j];
+            }
+
+            for (int i = 0; i < itens.Length; i++)
+            {
+                var m = itens[i];
+                if (m.GmailThreadId is { } gm && !gmail.TryAdd(gm, i)) Unir(i, gmail[gm]);
+                var chave = Identidade(m);
+                if (!copias.TryAdd(chave, i)) Unir(i, copias[chave]);
+                foreach (var id in Referencias(m))
+                    if (!ambiguos.Contains(id) && !ids.TryAdd(id, i)) Unir(i, ids[id]);
+            }
+
+            foreach (var grupo in Enumerable.Range(0, itens.Length).GroupBy(Raiz))
+            {
+                var ocorrencias = grupo.Select(i => itens[i]).ToArray();
+                var todas = ocorrencias.SelectMany(r => r.Etiquetas).Distinct(comparador)
+                    .Where(chave => !string.IsNullOrWhiteSpace(chave) && !chave.StartsWith('\\'))
+                    .Select(chave => porChave.TryGetValue(chave, out var e) ? e : Etiqueta.Desconhecida(conta.Key, chave, porChave.Values))
+                    .OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome).ToArray();
+                var cartoes = new List<Cartao>();
+                foreach (var mesmo in ocorrencias.GroupBy(Identidade))
+                {
+                    var varias = mesmo.OrderByDescending(r => visiveis?.Contains(r.Chave) ?? true)
+                        .ThenByDescending(r => r.Chave == preferida).ToArray();
+                    var alvo = varias[0];
+                    var explicitas = alvo.Etiquetas.ToHashSet(comparador);
+                    var temDono = todas.Any(e => e.Tipo == TipoEtiqueta.Responsavel && explicitas.Contains(e.Chave));
+                    var marcas = todas.Where(e => e.Tipo != TipoEtiqueta.Responsavel || !temDono || explicitas.Contains(e.Chave))
+                        .Select(e => new Marca(e, !explicitas.Contains(e.Chave))).ToArray();
+                    cartoes.Add(new(alvo, varias, marcas));
+                }
+                var primeira = ocorrencias[0];
+                string baseId = threads[grupo.Key] is { } t ? "gm/" + t.ToString(CultureInfo.InvariantCulture) :
+                    primeira.Referencias.Select(Id).FirstOrDefault(r => r.Length > 0 && !ambiguos.Contains(r)) ??
+                    (Id(primeira.MessageId).Length > 0 && !ambiguos.Contains(Id(primeira.MessageId))
+                        ? Id(primeira.MessageId) : Identidade(primeira));
+                conversas.Add(new(ChaveLocal(conta.Key, baseId), cartoes));
+            }
+        }
+        return conversas.OrderByDescending(c => c.Ultima.Mensagem.Data).ToArray();
+    }
+
+    internal static string Id(string? id) => id?.Trim().Trim('<', '>').Trim() ?? "";
+    public static IEnumerable<string> Referencias(Resumo m) => m.Referencias.Append(m.EmRespostaA)
+        .Append(m.MessageId).Select(Id).Where(id => id.Length is > 0 and <= 998 && !id.Any(char.IsControl)).Distinct();
+    static string Identidade(Resumo m) => m.GmailMessageId is { } gm ? "g/" + gm :
+        Id(m.MessageId) == "" ? $"u/{m.Chave.Pasta}/{m.Chave.UidValidity}/{m.Chave.Uid}" :
+        $"m/{Id(m.MessageId)}\0{m.De}\0{m.Para}\0{m.Cc}\0{m.Data.UtcTicks}\0{m.Assunto}\0{m.Bytes}";
+    public static string ChaveLocal(string conta, string id) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{conta.Length}/{conta}/{id}")));
+}

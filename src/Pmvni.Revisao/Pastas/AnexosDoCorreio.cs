@@ -18,7 +18,7 @@ public sealed record CopiaDeAnexos(IReadOnlyList<ArquivoSalvo> Salvos, IReadOnly
 
 /// <summary>2026-12-04, ligação do e-mail com o processo: a parte sem interface de "Salvar no processo" (módulo E-mail). Acha a pasta do
 /// processo pelo número e ano do assunto, lista as subpastas de um processo, dá nomes que nunca sobrescrevem (" (2)", " (3)"…), copia os
-/// anexos que a extensão do e-mail baixou e desfaz só o que a própria cópia criou. Tudo síncrono, para <c>Task.Run</c>.</summary>
+/// anexos que o módulo E-mail baixou e desfaz só o que a própria cópia criou. Tudo síncrono, para <c>Task.Run</c>.</summary>
 public static class AnexosDoCorreio
 {
     // Em uma data como 14/12/2026, o mês e o ano não identificam o processo 12/2026.
@@ -152,7 +152,8 @@ public static class AnexosDoCorreio
                 Path.TrimEndingDirectorySeparator(Path.GetFullPath(raizAtual)), StringComparison.OrdinalIgnoreCase) ||
             !Dentro(raizAtual, processo) || !Dentro(processo, destino))
             throw new IOException("A pasta de processos mudou. Confira a seleção antes de salvar novamente.");
-        if (!Directory.Exists(processo)) throw new IOException("A pasta do processo está indisponível.");
+        if (!Directory.Exists(processo) || new DirectoryInfo(raizAtual).LinkTarget != null)
+            throw new IOException("A pasta do processo está indisponível ou a raiz é um atalho.");
         for (var dir = new DirectoryInfo(destino); dir != null && Dentro(raizAtual, dir.FullName); dir = dir.Parent)
             if (dir.LinkTarget is not null) throw new IOException("A subpasta contém um atalho.");
     }
@@ -161,7 +162,8 @@ public static class AnexosDoCorreio
     /// nome reservado ganha "_" na frente, até 150 caracteres (mantendo a extensão); vazio vira "anexo".</summary>
     public static string NomeDeArquivo(string? nome)
     {
-        var limpo = new string((nome ?? "").Select(c => c < 32 || Array.IndexOf(InvalidosNome, c) >= 0 ? '_' : c).ToArray()).Trim().TrimEnd('.', ' ');
+        var limpo = new string((nome ?? "").Select(c => char.IsControl(c) || c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069'
+            || Array.IndexOf(InvalidosNome, c) >= 0 ? '_' : c).ToArray()).Trim().TrimEnd('.', ' ');
         if (limpo.Length == 0 || limpo.All(c => c == '_' || c == '.')) limpo = "anexo";
         if (Reservados.IsMatch(limpo)) limpo = "_" + limpo;
         if (limpo.Length > MaximoNome)
@@ -190,9 +192,10 @@ public static class AnexosDoCorreio
 
     /// <summary>Copia cada (origem, nome do anexo) para <paramref name="destino"/> com <see cref="CaminhoLivre"/>: nunca sobrescreve, nem se
     /// outro programa criar o mesmo nome no meio da cópia (tenta o próximo número). Uma falha não para os outros arquivos.</summary>
-    public static CopiaDeAnexos Copiar(string destino, IEnumerable<(string Origem, string Nome)> arquivos, CancellationToken ct = default)
+    public static CopiaDeAnexos Copiar(string destino, IEnumerable<(string Origem, string Nome)> arquivos, CancellationToken ct = default, Action? validar = null)
     {
         ct.ThrowIfCancellationRequested();
+        validar?.Invoke();
         Directory.CreateDirectory(destino);
         var salvos = new List<ArquivoSalvo>();
         var falhas = new List<string>();
@@ -202,7 +205,8 @@ public static class AnexosDoCorreio
             ct.ThrowIfCancellationRequested();
             try
             {
-                salvos.Add(CopiarUm(origem, destino, nome, prometidos, ct));
+                validar?.Invoke();
+                salvos.Add(CopiarUm(origem, destino, nome, prometidos, ct, validar));
             }
             catch (Exception e) when (Ilegivel(e))
             {
@@ -212,7 +216,7 @@ public static class AnexosDoCorreio
         return new CopiaDeAnexos(salvos, falhas);
     }
 
-    static ArquivoSalvo CopiarUm(string origem, string destino, string nome, HashSet<string> prometidos, CancellationToken ct)
+    static ArquivoSalvo CopiarUm(string origem, string destino, string nome, HashSet<string> prometidos, CancellationToken ct, Action? validar)
     {
         // A origem local fica estável durante a leitura e a cópia. File.Copy preserva os metadados do anexo.
         using var leitura = File.Open(origem, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -220,6 +224,7 @@ public static class AnexosDoCorreio
         var hash = Convert.ToHexString(SHA256.HashData(leitura));
         ct.ThrowIfCancellationRequested();
         var temporario = Path.Combine(destino, ".pmvni-correio-" + Guid.NewGuid().ToString("N") + ".tmp");
+        validar?.Invoke();
         File.Copy(origem, temporario, overwrite: false);
         var publicado = false;
         try
@@ -231,6 +236,7 @@ public static class AnexosDoCorreio
             {
                 ct.ThrowIfCancellationRequested();
                 var alvo = CaminhoLivre(destino, nome, prometidos);
+                validar?.Invoke();
                 prometidos.Add(alvo);
                 try { File.Move(temporario, alvo, overwrite: false); }
                 catch (IOException) when (tentativa < 20 && (File.Exists(alvo) || Directory.Exists(alvo))) { continue; }

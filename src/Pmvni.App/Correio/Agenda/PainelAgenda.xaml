@@ -1,0 +1,109 @@
+<UserControl
+    x:Class="Pmvni.App.Correio.Agenda.PainelAgenda"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:Pmvni.App"
+    xmlns:local="using:Pmvni.App.Correio.Agenda">
+    <UserControl.Resources>
+        <Style x:Key="Apoio" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="Secao" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="Item" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Padding="8" Language="pt-BR"
+          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+          AutomationProperties.AutomationId="Correio.Agenda">
+        <Grid x:Name="Barra" ColumnDefinitions="Auto,*" ColumnSpacing="8" Background="{ThemeResource PmvniAcrilicoFlutuante}"
+              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"
+              CornerRadius="8" Padding="10,3">
+            <Button x:Name="Novo" Style="{StaticResource AccentButtonStyle}" CornerRadius="{StaticResource PmvniRaioFaixa}" AutomationProperties.AutomationId="Correio.Agenda.Novo">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="{x:Bind app:Glifos.Adicionar, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock x:Name="RotuloNovo" Text="Novo contato"/>
+                </StackPanel>
+            </Button>
+            <CommandBar x:Name="Comandos" Grid.Column="1" Background="Transparent" HorizontalAlignment="Left"
+                        IsDynamicOverflowEnabled="True" ClosedDisplayMode="Compact" DefaultLabelPosition="Right"
+                        AutomationProperties.Name="Ações da agenda"/>
+        </Grid>
+        <Grid Grid.Row="1" x:Name="Cabecalho" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="4,3">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="NomeDaArea" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="ContaAtual" Style="{StaticResource Apoio}"/>
+            </StackPanel>
+            <TextBox x:Name="Buscar" Grid.Column="2" Width="310" VerticalAlignment="Center" CornerRadius="{StaticResource PmvniRaioFaixa}"
+                     PlaceholderText="Pesquisar" AutomationProperties.Name="Pesquisar nesta área"
+                     AutomationProperties.AutomationId="Correio.Agenda.Pesquisar"/>
+            <Grid x:Name="Faixa" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                <ComboBox x:Name="Filtro" CornerRadius="{StaticResource PmvniRaioFaixa}" MinWidth="130" AutomationProperties.Name="Filtrar itens"/>
+                <CalendarDatePicker x:Name="Dia" Grid.Column="1" Visibility="Collapsed" Language="pt-BR" MinWidth="120" CornerRadius="{StaticResource PmvniRaioFaixa}"
+                                    HorizontalAlignment="Left" AutomationProperties.Name="Dia selecionado"/>
+                <Button x:Name="Hoje" Grid.Column="2" Content="Hoje" Visibility="Collapsed"
+                        app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Ano, Mode=OneTime}"/>
+            </Grid>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="0">
+            <StackPanel x:Name="Mes" Visibility="Collapsed" Margin="0,0,8,0" Width="300" Spacing="8"/>
+            <Border Grid.Column="1" Style="{StaticResource Secao}">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid ColumnDefinitions="*,Auto" Padding="15,10" BorderThickness="0,0,0,1"
+                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                        <TextBlock x:Name="Subtitulo" TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock x:Name="Total" Grid.Column="1" Style="{StaticResource Apoio}" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ListView x:Name="Lista" Grid.Row="1" ItemContainerStyle="{StaticResource Item}"
+                              AutomationProperties.Name="Resultados" SelectionMode="Single" IsItemClickEnabled="False"
+                              AutomationProperties.AutomationId="Correio.Agenda.Lista">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="local:LinhaAgenda">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Padding="12,11"
+                                      AutomationProperties.Name="{x:Bind Acessivel, Mode=OneTime}" BorderThickness="0,0,0,1"
+                                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                    <Border Background="{ThemeResource AccentFillColorTertiaryBrush}"
+                                            Width="34" Height="34" CornerRadius="17" VerticalAlignment="Center">
+                                        <FontIcon Glyph="{x:Bind Icone, Mode=OneTime}" FontSize="16"
+                                                  Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Titulo, Mode=OneTime}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind Resumo, Mode=OneTime}" Style="{StaticResource Apoio}"/>
+                                    </StackPanel>
+                                    <FontIcon Grid.Column="2" Glyph="{x:Bind app:Glifos.ExpandirLinha, Mode=OneTime}" FontSize="13" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <StackPanel x:Name="Vazio" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Spacing="12" Margin="18" IsHitTestVisible="False">
+                        <FontIcon x:Name="IconeVazio" FontSize="34" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="MensagemVazia" TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border x:Name="Detalhes" Grid.Column="2" Width="400" Margin="8,0,0,0" Style="{StaticResource Secao}"
+                    Background="{ThemeResource PmvniAcrilicoFlutuante}" CornerRadius="8">
+                <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="Ficha" Padding="22" Spacing="14"/>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="5,0,5,0" ColumnSpacing="8">
+            <ProgressRing x:Name="Progresso" Width="18" Height="18" Visibility="Collapsed" IsActive="False"/>
+            <TextBlock x:Name="Estado" Grid.Column="1" Style="{StaticResource Apoio}" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" MaxLines="3"/>
+            <Button x:Name="Cancelar" Grid.Column="2" Content="Cancelar" Visibility="Collapsed" app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Parar, Mode=OneTime}"
+                    Style="{StaticResource SubtleButtonStyle}"/>
+        </Grid>
+    </Grid>
+</UserControl>

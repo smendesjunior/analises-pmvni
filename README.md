@@ -50,7 +50,7 @@ Use **Miniaturas** para mostrar ou recolher a lista de páginas em **Emitir proj
 | PDF | Selecionar uma região, medir, comparar pranchas e perguntar à IA pela faixa ou pelo campo de texto. A resposta fica na lateral, sem emissão de relatório |
 | CAD | Inspecionar, editar e conferir desenhos |
 | Alvarás | Consultar alvarás |
-| E-mail | Acessar o correio pelo Thunderbird |
+| E-mail | Ler, responder, pesquisar, classificar por responsável e salvar anexos em processos com o correio nativo |
 | WhatsApp | Acessar o WhatsApp Web em um perfil separado |
 | Ajustes | Preferências do editor, assinatura, pastas, módulos, legislação, e-mail, IA, kit e sistema |
 
@@ -59,6 +59,10 @@ Em **Ajustes › Geral**, escolha o módulo de abertura ou mantenha **Último us
 Em **Ajustes › Geral › Na próxima abertura**, você pode reduzir o uso de memória. Por padrão, os sites municipais abrem sob demanda. O contador do Essencial faz uma consulta temporária a cada cinco minutos quando o site está fechado. Ative **Pré-carregar sites municipais** para antecipar o login e a preparação do GED. O E-mail e o WhatsApp continuam iniciando em segundo plano por padrão. Se desativar uma dessas opções, as contagens e os avisos correspondentes começam quando você abre o módulo. O módulo escolhido como inicial sempre abre.
 
 Depois de um minuto fora da tela, o Editor pede ao WebView2 que suspenda a página do portal municipal. O pedido espera o carregamento e o login terminarem e as janelas auxiliares fecharem. Ao voltar, o Editor retoma a página sem recarregá-la. O servidor do portal ainda pode exigir novo login. O WhatsApp e o E-mail ficam fora dessa suspensão.
+
+Em **E-mail**, use **Ctrl+K** para pesquisar. Por exemplo, `de:ana tem:anexo etiqueta:Urgente` combina remetente, anexo e etiqueta. Os cartões indicam a equipe e as categorias de cada mensagem. O símbolo de elo ou o texto **herdada** identifica o que vem do histórico. Trocar o responsável de uma resposta preserva o original. Use o selo do processo para localizar a pasta e **Salvar no processo** para escolher os arquivos.
+
+Na primeira abertura após a atualização, entre em **Ajustes › E-mail** para revisar a migração do perfil do Editor. A cópia de segurança antecede a importação. Confirme a identidade, a assinatura e as pastas e autentique cada conta. Avisos e envios agendados dependem do Editor aberto. Consulte o [guia do correio](docs/correio.md) para configuração, recuperação e retorno à versão anterior.
 
 Em **Ajustes › Legislação**, escolha o alcance da pesquisa e gerencie as leis anexadas. A pesquisa geral também encontra seções e opções dos Ajustes.
 

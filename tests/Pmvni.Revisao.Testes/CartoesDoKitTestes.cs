@@ -51,40 +51,15 @@ public sealed class CartoesDoKitTestes
     }
 
     [Fact]
-    public async Task Correio_compara_programa_e_extensao_dentro_do_pacote_da_fonte()
+    public void Correio_nativo_nao_cria_cartao_ou_dependencia_de_pacote_do_kit()
     {
-        using var pasta = Ambiente.PastaDeTeste("versoes-correio");
-        var local = Path.Combine(pasta, "local");
-        var ini = Path.Combine(Path.GetDirectoryName(InstalacaoCorreio.Executavel(local))!, "application.ini");
-        Directory.CreateDirectory(Path.GetDirectoryName(ini)!);
-        File.WriteAllText(ini, "[App]\nVersion= 140.0 ");
-        var perfil = Directory.CreateDirectory(Path.Combine(local, "Perfil", "extensions"));
-        var extensao = Path.Combine(perfil.FullName, "cartoes-fluent@local.invalid.xpi");
-        using (var arquivo = File.Create(extensao))
-        using (var zip = new ZipArchive(arquivo, ZipArchiveMode.Create))
-        using (var gravador = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
-            gravador.Write("""{"version":"2.1"}""");
-
-        var fonte = Directory.CreateDirectory(Path.Combine(pasta, "fonte", "Complementos", "Correio"));
-        using (var pacote = ZipFile.Open(Path.Combine(fonte.FullName, "Aplicativo.zip"), ZipArchiveMode.Create))
-        {
-            using (var texto = new StreamWriter(pacote.CreateEntry("Correio/application.ini").Open()))
-                texto.Write("[App]\nVersion=141.0");
-            pacote.CreateEntryFromFile(extensao, "Tema/cartoes-fluent-2.1.xpi");
-        }
-        var linha = await ComponentesDoKit.LerCorreioUnicoAsync(local, Path.Combine(pasta, "fonte"));
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, linha.Situacao);
-        Assert.Equal("Thunderbird 140.0 · Fluent 2.1", linha.Instalada);
-        Assert.Equal("Thunderbird 141.0 · Fluent 2.1", linha.Disponivel);
-        File.WriteAllText(ini, "[App]\nVersion=141.0");
-        File.WriteAllText(Path.Combine(fonte.FullName, "Aplicativo.sha256"), new string('b', 64));
-        var corrigido = await ComponentesDoKit.LerCorreioUnicoAsync(local, Path.Combine(pasta, "fonte"));
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, corrigido.Situacao);
-        File.WriteAllText(extensao, "XPI interrompido");
-        var danificada = await ComponentesDoKit.LerCorreioUnicoAsync(local, null);
-        Assert.Equal(SituacaoComponente.Ausente, danificada.Situacao);
-        Assert.Equal("Thunderbird 141.0 · Fluent —", danificada.Instalada);
-        Assert.Null(danificada.Disponivel);
+        var propriedades = typeof(ComponentesDoKit).GetProperties(
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        var componentes = propriedades.Where(p => p.PropertyType == typeof(ComponenteDoKit))
+            .Select(p => (ComponenteDoKit)p.GetValue(null)!).ToList();
+        Assert.DoesNotContain(componentes, c => c.Id is "correio" or "thunderbird" or "cartoes-fluent");
+        foreach (var parte in new[] { "modelos", "pdf", "poppler" })
+            Assert.Contains(componentes, c => c.Id == parte && c.Origem == OrigemComponente.Correio);
     }
 
     [Fact]

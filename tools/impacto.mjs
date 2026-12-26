@@ -66,7 +66,7 @@ export function catalogo(raiz) {
     return { testes, node:arquivos.filter(f => f.startsWith('tests/') && f.endsWith('js')) };
 }
 
-const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
+const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'correio-integracao', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
 const emissorAprovacao = /^src\/(?:Pmvni\.App\/(?:VigiaDoSeletor|Perguntas)\.cs$|.*(?:Aprovacao|PublicacaoPranchas|CarimboAprovado|ObservacaoPrancha|CertificacaoPrancha|GeometriaPrancha|PeticaoDaPrancha))/;
@@ -88,7 +88,8 @@ const regras = [
     [/Pmvni\.App\/.*(?:Pesquisa|Atalhos)/i, 'comandos', {Revisao:/PesquisaGeral|Atalhos/}],
     [/\/(?:.*Ajustes|.*ModelosIa|.*ModeloIaAjuste)/i, 'agentes', {Revisao:/Ajustes|ModelosIa|ModeloIa|PaginaIa|PreDefinicoesModelos/}],
     [/WhatsApp|barra-rx|NotificacoesWindows|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas|PendenciasWhatsApp/}, /whatsapp|rxassistente|barra-rx/i],
-    [/Correio|correio-imap/i, 'correio', {Revisao:/Correio/}, /correio/i],
+    [/Correio|NotificacoesWindows|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/i, 'correio correio-integracao',
+        {Correio:/.*/, Revisao:/Correio|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/}, /correio|liberacao\/impacto\.test/i],
     [/\/Sites\/|PaginaSites|ConfigSites|CofreSites|MainWindow\.(?:Sites|Bci|Ged)|\/Logica\/(?:Bci|EsperaGed)/i,
         'sites', {Revisao:/ConfigSites|EsperaGed|Bci/}, /sites|consulta-ged/i],
     [/\/RegistroErros\.cs$/i, 'despacho', {Web:/RegistroErros|Seguranca/,Revisao:/MensagensDeErro/}],

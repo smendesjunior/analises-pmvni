@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Documento recebido</title>
+<style>
+:root{color-scheme:light dark;font:14px 'Segoe UI',sans-serif}
+body{margin:0;overflow:hidden;background:Canvas;color:CanvasText}
+header{display:flex;align-items:center;padding:4px 12px;gap:7px;flex-wrap:wrap;border-bottom:1px solid GrayText}
+button,input{font:inherit;padding:3px 8px;border-radius:4px;border:1px solid GrayText;background:ButtonFace;color:ButtonText}
+button:enabled:hover{background:Highlight;color:HighlightText}button:disabled{opacity:.45}
+#p{width:50px}
+main{height:calc(100vh - var(--barra,42px));overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;background:color-mix(in srgb, CanvasText 8%, Canvas)}
+canvas:not([hidden]){display:block;margin:0 auto;background:#fff}
+#estado:empty{display:none}
+</style>
+<header>
+<button id="ant" aria-label="Página anterior">‹</button>
+<input id="p" type="number" min="1" value="1" aria-label="Página">
+<span id="total"></span>
+<button id="prox" aria-label="Próxima página">›</button>
+<button id="ajuste">Ajustar à largura</button>
+<button id="menos" aria-label="Reduzir zoom">−</button>
+<output id="zoom"></output>
+<button id="mais" aria-label="Ampliar zoom">+</button>
+</header>
+<main tabindex="0" aria-label="Página do PDF">
+<p id="estado" role="status">Carregando documento…</p>
+<canvas hidden></canvas>
+</main>
+<script type="module" src="LerPdfEmail.js"></script>
+</html>

@@ -1,0 +1,155 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Correio;
+
+namespace Pmvni.App;
+
+/// <summary>Organiza os comandos existentes. Ao reduzir a janela, só mudam
+/// as células da grade, preservando o foco, os controles e a ordem de leitura.</summary>
+internal sealed class EstiloEmailAjustes
+{
+    readonly Style estilo;
+    readonly StackPanel contas = new() { Spacing = 8 };
+    readonly StackPanel preferencias = new() { Spacing = 8 };
+    internal ScrollViewer Painel { get; }
+
+    internal EstiloEmailAjustes(Style estilo, bool semContas, Button adicionar)
+    {
+        this.estilo = estilo;
+        var grade = new Grid { MaxWidth = 1160, Padding = new(4, 4, 12, 16), RowSpacing = 8 };
+        grade.ColumnDefinitions.Add(new() { Width = new(1.12, GridUnitType.Star) });
+        var coluna = new ColumnDefinition { Width = new(0) };
+        grade.ColumnDefinitions.Add(coluna);
+        grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        grade.Children.Add(contas);
+        grade.Children.Add(preferencias);
+        Grid.SetRow(preferencias, 1);
+        grade.SizeChanged += (_, args) =>
+        {
+            bool duas = args.NewSize.Width >= 772;
+            if (duas == (Grid.GetColumn(preferencias) == 1)) return;
+            grade.ColumnSpacing = duas ? 12 : 0;
+            coluna.Width = duas ? new(1, GridUnitType.Star) : new(0);
+            Grid.SetColumn(preferencias, duas ? 1 : 0);
+            Grid.SetRow(preferencias, duas ? 0 : 1);
+        };
+        Painel = new ScrollViewer { Content = grade, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        if (semContas)
+        {
+            contas.Children.Add(Cabecalho("Conecte seu e-mail"));
+            Inserir(contas, PaginaCorreio.Legenda("Leia e responda no Editor. As mensagens e os rascunhos ficam nas pastas do servidor IMAP."), adicionar);
+        }
+        else contas.Children.Add(Cabecalho("Contas de e-mail", adicionar));
+    }
+
+    static Grid Cabecalho(string texto, FrameworkElement? acao = null)
+    {
+        var titulo = new TextBlock { Text = texto, FontSize = 17, TextAlignment = TextAlignment.Left,
+            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetHeadingLevel(titulo, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        var cabecalho = new Grid { MinHeight = 32, ColumnSpacing = 6 };
+        cabecalho.ColumnDefinitions.Add(new());
+        cabecalho.Children.Add(titulo);
+        if (acao != null)
+        {
+            cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            Grid.SetColumn(acao, 1);
+            cabecalho.Children.Add(acao);
+        }
+        return cabecalho;
+    }
+
+    void Inserir(StackPanel coluna, params UIElement[] conteudo)
+    {
+        var bloco = new StackPanel { Spacing = 7 };
+        foreach (var filho in conteudo)
+        {
+            bloco.Children.Add(filho);
+        }
+        coluna.Children.Add(new Border { Child = bloco, Style = estilo, Padding = new(13, 10, 13, 10) });
+    }
+
+    static TextBlock Linha(string texto, bool titulo = false, int linhas = 1)
+    {
+        var campo = PaginaCorreio.Legenda(texto, titulo);
+        campo.TextWrapping = linhas > 1 ? TextWrapping.WrapWholeWords : TextWrapping.NoWrap;
+        campo.MaxLines = linhas;
+        campo.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTipService.SetToolTip(campo, texto);
+        return campo;
+    }
+
+    internal void Conta(Conta conta, bool ativa, Button configurar, DropDownButton gerenciar)
+    {
+        var sigla = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        EstiloEmailAvatar.SetNome(sigla, string.IsNullOrWhiteSpace(conta.Nome) ? conta.Endereco : conta.Nome);
+        var cabecalho = new Grid { ColumnSpacing = 8 };
+        cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        cabecalho.ColumnDefinitions.Add(new());
+        cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        cabecalho.Children.Add(new Border { Child = sigla, Width = 34, Height = 34, CornerRadius = new(17) });
+        var dados = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        bool semNome = string.IsNullOrWhiteSpace(conta.Nome);
+        dados.Children.Add(Linha(semNome ? conta.Endereco : conta.Nome, true));
+        if (!semNome) dados.Children.Add(Linha(conta.Endereco));
+        Grid.SetColumn(dados, 1);
+        cabecalho.Children.Add(dados);
+        var situacao = new Border
+        {
+            Style = (Style)Application.Current.Resources[ativa ? "PmvniSeloSucesso" : "PmvniSeloAtencao"],
+            Padding = new(7, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center,
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children =
+            {
+                new FontIcon { Glyph = ativa ? Glifos.Marca : Glifos.Pausado, FontSize = 12 },
+                new TextBlock { Text = ativa ? "Ativa" : "Pausada", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }
+            } }
+        };
+        Grid.SetColumn(situacao, 2);
+        cabecalho.Children.Add(situacao);
+        var descricao = (ativa ? "" : "Autenticação necessária. ") + $"IMAP {conta.Imap.Host}   ·   SMTP {conta.Smtp.Host}";
+        AutomationProperties.SetName(configurar, (ativa ? "Servidores e acesso" : "Conectar conta") + " · " + conta.Endereco);
+        AutomationProperties.SetName(gerenciar, "Gerenciar " + conta.Endereco);
+        ToolTipService.SetToolTip(configurar, conta + "\n" + descricao);
+        ToolTipService.SetToolTip(gerenciar, conta.ToString());
+        var acoes = new EstiloEmailFaixa { Espaco = 7, Children = { configurar, gerenciar } };
+        Inserir(contas, cabecalho, Linha(descricao, linhas: 2), acoes);
+    }
+
+    internal void Migracao(Button recuperar)
+    {
+        contas.Children.Add(Cabecalho("Migração e recuperação"));
+        Inserir(contas, PaginaCorreio.Legenda("A importação examina apenas o perfil do Editor, verifica a cópia de segurança e pede nova autenticação. Nenhuma mensagem é enviada."), recuperar);
+    }
+
+    internal void Avisos(ToggleSwitch avisar, CheckBox previa, CheckBox semSom)
+    {
+        preferencias.Children.Add(Cabecalho("Avisos do Windows"));
+        AutomationProperties.SetName(avisar, "Notificar novas mensagens");
+        avisar.Header = null;
+        avisar.OnContent = avisar.OffContent = "Notificar novas mensagens";
+        var opcoes = new EstiloEmailFaixa { Espaco = 16, Children = { previa, semSom },
+            Visibility = avisar.IsOn ? Visibility.Visible : Visibility.Collapsed };
+        avisar.Toggled += (_, _) => Movimento.JanelaFlutuante(opcoes, avisar.IsOn);
+        Inserir(preferencias, avisar, opcoes, PaginaCorreio.Legenda("Com o Editor aberto, o aviso leva à conversa. Para receber desde a abertura, habilite Iniciar E-mail em Ajustes › Geral."));
+    }
+
+    internal void Computador(Button vistas, Button imagens, Button? processos = null)
+    {
+        preferencias.Children.Add(Cabecalho("Neste computador"));
+        var acoes = new List<UIElement>();
+        foreach (var botao in new[] { processos, vistas, imagens })
+        {
+            if (botao == null) continue;
+            botao.HorizontalAlignment = HorizontalAlignment.Stretch;
+            botao.HorizontalContentAlignment = HorizontalAlignment.Left;
+            ToolTipService.SetToolTip(botao, AutomationProperties.GetName(botao));
+            acoes.Add(botao);
+        }
+        acoes.Add(PaginaCorreio.Legenda("Larguras, densidade, lembretes, regras e silenciamento ficam protegidos na sua conta do Windows."));
+        Inserir(preferencias, [.. acoes]);
+    }
+}

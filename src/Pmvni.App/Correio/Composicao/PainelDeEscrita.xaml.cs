@@ -1,0 +1,535 @@
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Pmvni.Correio;
+using Pmvni.Correio.Composicao;
+using System.Security.Cryptography;
+using Windows.System;
+
+namespace Pmvni.App.Correio.Composicao;
+
+public sealed partial class PainelDeEscrita : UserControl
+{
+    readonly Compositor dono;
+    readonly SessaoDeEscrita sessao;
+    readonly EditorNativo editor;
+    readonly IReadOnlyList<Identidade> identidades;
+    readonly CancellationTokenSource vida = new();
+    readonly AppBarToggleButton botaoFormato = new();
+    double alturaEmLinha = 184;
+    PreferenciasDeEscrita preferencias;
+    CancellationTokenSource? operacao;
+    bool emLinha, preenchendo = true, corpoAlterado, encerrado, confirmando, formatacaoVisivel;
+    string? corpoInicial;
+    ElementTheme temaDoTexto;
+    int dialogos, quantidadeExibida;
+    internal bool Ocupado => operacao != null || confirmando || dialogos > 0 || sessao.Enviando;
+    MensagemEmEdicao Edicao => sessao.Edicao;
+    ServicosDeComposicao Servicos => dono.Servicos;
+
+    internal PainelDeEscrita(Compositor dono, SessaoDeEscrita sessao, bool emLinha, PreferenciasDeEscrita preferencias)
+    {
+        this.dono = dono;
+        this.sessao = sessao;
+        this.emLinha = emLinha;
+        this.preferencias = preferencias;
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            Movimento.Painel(Folha);
+            Movimento.Painel(Envelope);
+            Movimento.Painel(AreaCorpo);
+            Movimento.Faixa(Barra);
+        };
+        foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Cartao, Citacao, Cancelar, MostrarCc, MostrarCco, Resumo, ConferirArquivos })
+            Movimento.SetPressao(botao, true);
+        editor = new(Corpo, Edicao);
+        identidades = Enderecamento.Identidades(Edicao.Conta);
+        IconeEnviar.Glyph = Glifos.Enviar;
+        IconeFechar.Glyph = Glifos.Fechar;
+        IconeExpandir.Glyph = Glifos.AbrirEmOutraJanela;
+        IconeResumo.Glyph = Glifos.ExpandirLinha;
+        Corpo.IsSpellCheckEnabled = preferencias.Ortografia;
+        Enviar.Click += async (_, _) => await ExecutarAsync(() => EnviarMensagemAsync(agendar: false));
+        Agendar.Click += async (_, _) => await ExecutarAsync(() => EnviarMensagemAsync(agendar: true));
+        Cancelar.Click += (_, _) => operacao?.Cancel();
+        MostrarCc.Click += (_, _) => ExibirCopia(Cc, RotuloCc, MostrarCc, true);
+        MostrarCco.Click += (_, _) => ExibirCopia(Cco, RotuloCco, MostrarCco, true);
+        Cc.LostFocus += (_, _) => { if (Cc.Text.Length == 0 && !Cc.IsSuggestionListOpen) ExibirCopia(Cc, RotuloCc, MostrarCc, false); };
+        Cco.LostFocus += (_, _) => { if (Cco.Text.Length == 0 && !Cco.IsSuggestionListOpen) ExibirCopia(Cco, RotuloCco, MostrarCco, false); };
+        Aviso.Closed += (_, _) => Dimensionar();
+        Resumo.Click += async (_, _) =>
+        {
+            if (emLinha && alturaEmLinha < 208)
+            {
+                await ExecutarAsync(() => dono.ExpandirAsync(sessao));
+                return;
+            }
+            if (emLinha && alturaEmLinha < 280) formatacaoVisivel = false;
+            Movimento.JanelaFlutuante(Campos, Campos.Visibility != Visibility.Visible);
+            Dimensionar();
+        };
+        Expandir.Click += async (_, _) => await ExecutarAsync(() => dono.ExpandirAsync(sessao));
+        Fechar.Click += async (_, _) => await dono.FecharAsync(sessao);
+        Cartao.Click += async (_, _) => await ExecutarAsync(EscolherCartaoAsync);
+        Citacao.Click += async (_, _) => await ExecutarAsync(ExibirCitacaoAsync);
+        ConferirArquivos.Click += async (_, _) => await ExecutarAsync(ConferirAnexosAsync);
+        De.SelectionChanged += async (_, _) =>
+        {
+            ToolTipService.SetToolTip(De, De.SelectedItem);
+            if (preenchendo || De.SelectedIndex < 0 ||
+                (!Edicao.RevisarIdentidade && identidades[De.SelectedIndex] == Edicao.Identidade)) return;
+            var remetente = identidades[De.SelectedIndex];
+            if (Ocupado)
+            {
+                De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
+                return;
+            }
+            var ct = IniciarOperacao("Conferindo assinatura…");
+            try
+            {
+                await Edicao.SelecionarRemetenteAsync(Servicos.Cofre, remetente,
+                    Servicos.Vinculo?.Invoke(Edicao.Conta.Id, remetente.Endereco), ct);
+                Edicao.AplicarSeguranca(Servicos.SegurancaIdentidade?.Invoke(Edicao.Conta.Id, Edicao.Identidade.Endereco));
+                Alterar();
+                if (Edicao.AvisoAssinatura != null) Avisar(Edicao.AvisoAssinatura);
+            }
+            catch (Exception erro)
+            {
+                De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
+                if (erro is not OperationCanceledException)
+                    Avisar(erro is InvalidDataException or AvisoComposicao ? erro.Message : "Não foi possível conferir a assinatura da identidade.");
+            }
+            finally { FinalizarOperacao(); }
+        };
+        Destinatario(Para, valor => Edicao.Para = valor);
+        Destinatario(Cc, valor => Edicao.Cc = valor);
+        Destinatario(Cco, valor => Edicao.Cco = valor);
+        var refletirAssunto = DicaDeCampo(Assunto);
+        Assunto.Loaded += (_, _) => refletirAssunto(Assunto.Text);
+        Assunto.TextChanged += (_, _) =>
+        {
+            refletirAssunto(Assunto.Text);
+            if (preenchendo || Edicao.Assunto == Assunto.Text) return;
+            Edicao.Assunto = Assunto.Text;
+            Alterar();
+        };
+        Corpo.TextChanged += (_, _) =>
+        {
+            if (preenchendo || encerrado) return;
+            // O RichEdit pode sinalizar a troca de cores antes de ActualThemeChanged.
+            // Só compare o corpo rico nessa transição, sem serializá-lo a cada tecla.
+            bool mudouTema = temaDoTexto != ActualTheme;
+            temaDoTexto = ActualTheme;
+            // TextChanged também pode ser entregue depois de carregar o XAML. Abrir uma
+            // conversa ou expandir sua resposta não deve criar um rascunho por si só.
+            if (corpoInicial != null)
+            {
+                Corpo.Document.GetText(TextGetOptions.None, out var atual);
+                if (atual == corpoInicial && !Corpo.Document.CanUndo()) return;
+                corpoInicial = null;
+            }
+            if (mudouTema && !corpoAlterado)
+            {
+                try { if (editor.Capturar() == Edicao.Corpo) return; }
+                catch (Exception erro) when (erro is AvisoComposicao or System.Runtime.InteropServices.COMException)
+                {
+                    // Na dúvida, preserve a revisão para a rotina de gravação conferir o documento.
+                }
+            }
+            // O RichEdit altera fonte e cor já escolhidas quando seu tema muda.
+            // Mantenha a folha em edição estável sem interferir no tema da janela.
+            if (!Edicao.Simples && Corpo.RequestedTheme == ElementTheme.Default)
+                Corpo.RequestedTheme = Corpo.ActualTheme;
+            corpoAlterado = true;
+            Alterar();
+        };
+        Corpo.SelectionChanged += (_, _) => EstadoDaFormatacao();
+        Corpo.Paste += AoColar;
+        Raiz.DragOver += AoArrastar;
+        Raiz.Drop += AoSoltar;
+        SizeChanged += (_, _) => Dimensionar();
+        Anexos.SizeChanged += (_, _) =>
+        {
+            if (Anexos.ItemsPanelRoot is ItemsWrapGrid grade && Anexos.ActualWidth > 0)
+            {
+                // Preserve o espaço da barra de rolagem e distribua a sobra entre cartões.
+                double largura = Math.Max(100, Anexos.ActualWidth - 10);
+                grade.ItemWidth = Math.Floor(largura / Math.Max(1, (int)(largura / 224)));
+            }
+        };
+        Loaded += (_, _) => { Dimensionar(); if (!emLinha) Focar(); };
+        sessao.Mudou += AtualizarRodape;
+        sessao.Capturar += Capturar;
+        MontarComandos();
+        Acelerador(VirtualKey.S, SalvarAsync);
+        Acelerador(VirtualKey.K, LinkAsync, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Acelerador(VirtualKey.O, () => EscolherArquivosAsync(false));
+        Acelerador(VirtualKey.V, ColarArquivosAsync, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        // Enter e Ctrl+Enter nunca são vinculados ao envio.
+    }
+
+    void Acelerador(VirtualKey tecla, Func<Task> acao, VirtualKeyModifiers modificadores = VirtualKeyModifiers.Control)
+    {
+        // A resposta em linha compartilha a janela com a pesquisa e a conversa.
+        // Seus atalhos só valem enquanto o foco está dentro do compositor.
+        var acelerador = new KeyboardAccelerator { Key = tecla, Modifiers = modificadores, ScopeOwner = this };
+        acelerador.Invoked += async (_, args) =>
+        {
+            args.Handled = true;
+            if (Ocupado || encerrado || sessao.Bloqueada) return;
+            await ExecutarAsync(acao);
+        };
+        KeyboardAccelerators.Add(acelerador);
+    }
+
+    // O WinUI mantém a mesma dica durante a digitação e as trocas de foco.
+    Action<string> DicaDeCampo(FrameworkElement campo)
+    {
+        var nome = AutomationProperties.GetName(campo);
+        var dica = new TextBlock { MaxWidth = 320, MaxLines = 6, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
+            Text = nome };
+        ToolTipService.SetToolTip(campo, dica);
+        return texto =>
+        {
+            if (!encerrado) dica.Text = string.IsNullOrWhiteSpace(texto) ? nome : texto;
+        };
+    }
+
+    void Destinatario(AutoSuggestBox caixa, Action<string> definir)
+    {
+        var refletirEndereco = DicaDeCampo(caixa);
+        caixa.Loaded += (_, _) => refletirEndereco(caixa.Text);
+        caixa.TextChanged += (origem, args) =>
+        {
+            refletirEndereco(origem.Text);
+            if (preenchendo || encerrado || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            definir(origem.Text);
+            Alterar();
+            origem.ItemsSource = Enderecamento.Sugerir(Servicos.Contatos(Edicao.Conta.Id), origem.Text).ToArray();
+        };
+        caixa.SuggestionChosen += (origem, args) =>
+        {
+            if (args.SelectedItem is not SugestaoDeContato contato) return;
+            try
+            {
+                origem.Text = Enderecamento.Completar(origem.Text, contato);
+                origem.IsSuggestionListOpen = false;
+                definir(origem.Text);
+                Alterar();
+            }
+            catch (AvisoComposicao aviso) { Avisar(aviso.Message); }
+        };
+    }
+
+    internal async Task PreencherAsync(CancellationToken ct, ElementTheme tema = ElementTheme.Default)
+    {
+        preenchendo = true;
+        De.ItemsSource = identidades.Select(i => string.IsNullOrWhiteSpace(i.Nome) ? i.Endereco : $"{i.Nome} <{i.Endereco}>").ToArray();
+        De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
+        De.PlaceholderText = "Escolha a identidade remetente";
+        Para.Text = Edicao.Para;
+        Cc.Text = Edicao.Cc;
+        Cco.Text = Edicao.Cco;
+        Assunto.Text = Edicao.Assunto;
+        ExibirCopia(Cc, RotuloCc, MostrarCc, Cc.Text.Length > 0);
+        ExibirCopia(Cco, RotuloCco, MostrarCco, Cco.Text.Length > 0);
+        Campos.Visibility = Visivel(!emLinha);
+        formatacaoVisivel = !emLinha && !Edicao.Simples;
+        if (!string.IsNullOrEmpty(Edicao.Corpo.Html))
+        {
+            // A primeira medida aplica a fonte e a cor do WinUI. Faça isso com
+            // o documento vazio, antes de importar os intervalos e as imagens.
+            Corpo.RequestedTheme = tema == ElementTheme.Default ? ActualTheme : tema;
+            Corpo.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        }
+        await editor.PreencherAsync(ct);
+        Corpo.Document.GetText(TextGetOptions.None, out corpoInicial);
+        temaDoTexto = ActualTheme;
+        corpoAlterado = false;
+        preenchendo = false;
+        EstadoDaFormatacao();
+        AtualizarAnexos();
+        AtualizarRodape();
+        Dimensionar();
+        if (Edicao.RevisarIdentidade) Avisar("Confira o remetente original. Escolha uma identidade da conta atual.");
+        else if (Edicao.AvisoAssinatura != null) Avisar(Edicao.AvisoAssinatura);
+        else if (Edicao.ExigeOpenPgp) Avisar("Confirme a chave pessoal OpenPGP em Identidades para salvar no servidor ou enviar.");
+    }
+
+    internal void Focar()
+    {
+        if (encerrado) return;
+        if (De.SelectedIndex < 0) De.Focus(FocusState.Programmatic);
+        else if (Para.Text.Length == 0 && !emLinha) Para.Focus(FocusState.Programmatic);
+        else Corpo.Focus(FocusState.Programmatic);
+    }
+
+    void ExibirCopia(AutoSuggestBox campo, TextBlock rotulo, Button mostrar, bool abrir)
+    {
+        if (encerrado || !abrir && campo.Text.Length > 0) return;
+        rotulo.Visibility = campo.Visibility = Visivel(abrir);
+        mostrar.Visibility = Visivel(!abrir);
+        if (abrir && !preenchendo)
+        {
+            Movimento.Suspenso(campo);
+            campo.Focus(FocusState.Programmatic);
+        }
+        Dimensionar();
+    }
+
+    internal void ModoJanela(bool comMica = false)
+    {
+        if (emLinha)
+        {
+            emLinha = false;
+            formatacaoVisivel = !Edicao.Simples;
+        }
+        Campos.Visibility = Visibility.Visible;
+        AtualizarDestinoAssunto();
+        Fundo.Opacity = comMica && Movimento.TransparenciaPermitida ? .15 : 1;
+        Height = double.NaN;
+        Dimensionar();
+    }
+
+    internal void LimitarAltura(double altura)
+    {
+        alturaEmLinha = altura;
+        Dimensionar();
+    }
+
+    void Dimensionar()
+    {
+        if (encerrado || Raiz == null) return;
+        double largura = ActualWidth > 0 ? ActualWidth : 740;
+        bool estreita = largura < 580;
+        int margem = emLinha || estreita ? 4 : 8;
+        Grid.SetRow(Barra, emLinha ? 3 : 0);
+        Barra.Padding = new Thickness(5, 4, 5, 4);
+        Barra.Margin = new Thickness(margem, emLinha ? 4 : margem, margem, 0);
+        PreviaCartao.Visibility = Visivel(!emLinha && ActualHeight >= 576 && PreviaCartao.Text.Length != 0);
+        LegendaCartao.Visibility = Visivel(PreviaCartao.Visibility != Visibility.Visible);
+        Resumo.MinHeight = 0;
+        Resumo.Height = double.NaN;
+        Corpo.MinHeight = 0;
+        Corpo.Padding = new Thickness(8, 6, 8, 6);
+        Folha.Margin = new Thickness(margem, emLinha ? 4 : 6, margem, 0);
+        Envelope.Margin = new Thickness(margem + 10, emLinha ? 6 : 9, margem + 10, 0);
+        AreaCorpo.Margin = new Thickness(margem + 5, 0, margem + 5, 4);
+        Expandir.Visibility = Fechar.Visibility = Resumo.Visibility = Visivel(emLinha);
+        // A resposta em linha já mostra a contagem no resumo de destinatários.
+        ConferirArquivos.Visibility = Visivel(!emLinha && Anexos.Items.Count > 1);
+        Fundo.CornerRadius = new CornerRadius(emLinha ? 8 : 0);
+        Situacao.MaxLines = emLinha ? 1 : 0;
+        Situacao.TextTrimming = emLinha ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+        Grid.SetRow(Aviso, emLinha ? 1 : 4);
+        Grid.SetRowSpan(Aviso, emLinha ? 2 : 1);
+        Aviso.VerticalAlignment = VerticalAlignment.Top;
+        if (emLinha && alturaEmLinha < 208) Campos.Visibility = Visibility.Collapsed;
+        if (emLinha && alturaEmLinha < 194) formatacaoVisivel = false;
+        if (formatacaoVisivel && !Edicao.Simples)
+        {
+            // A resposta curta e o modo texto não criam combos, menus e botões da faixa rica.
+            if (ferramentas.Count == 0) MontarFormatacao();
+            DimensionarFormato(largura - 2 * (margem + 5));
+        }
+        RotuloEnviar.Visibility = Visivel(largura >= 395);
+        // O modo Bottom do CommandBar ainda reserva a segunda linha do rótulo.
+        // Em telas compactas mantenha os ícones centralizados nos mesmos 32 DIPs.
+        var posicao = estreita || emLinha ? CommandBarLabelPosition.Collapsed : CommandBarLabelPosition.Default;
+        foreach (var comando in Comandos.PrimaryCommands)
+        {
+            if (comando is AppBarButton acao) acao.LabelPosition = posicao;
+            if (comando is AppBarToggleButton opcao) opcao.LabelPosition = posicao;
+            if (comando is Control controle) controle.Width = estreita || emLinha ? 34 : double.NaN;
+        }
+        Movimento.JanelaFlutuante(Formatacao, formatacaoVisivel && !Edicao.Simples);
+        botaoFormato.IsChecked = Formatacao.Visibility == Visibility.Visible;
+        if (botaoFormato.Icon is FontIcon icone)
+            icone.Glyph = !estreita && !emLinha && botaoFormato.IsChecked == true ? Glifos.Marca : Glifos.Texto;
+        botaoFormato.IsEnabled = !Edicao.Simples;
+        if (emLinha)
+        {
+            // O rodapé da conversa informa o limite real em DIPs. Reserve primeiro a barra
+            // Enviar e o estado da gravação. O restante fica com o histórico e o texto.
+            var estado = Rodape.Visibility != Visibility.Visible ? 0 : Cancelar.Visibility == Visibility.Visible ? 43 : 24;
+            var formato = Formatacao.Visibility == Visibility.Visible ? 38 : 0;
+            Campos.MaxHeight = Math.Clamp(alturaEmLinha - estado - formato - 145, 36, 108);
+            var campos = Campos.Visibility == Visibility.Visible ? Campos.MaxHeight : 0;
+            var anexos = Anexos.Items.Count > 0 && alturaEmLinha - estado - formato - campos >= 184 ? 42 : 0;
+            Anexos.MaxHeight = 42;
+            Movimento.JanelaFlutuante(Anexos, anexos > 0);
+            var disponivel = alturaEmLinha - estado - campos - formato - anexos;
+            // Na altura inicial de 184 DIPs, os 24 DIPs do estado ainda deixam
+            // espaço para a assinatura e o histórico abaixo do texto.
+            FinalDoTexto.Visibility = Visivel(disponivel >= 160);
+            if (disponivel < 144)
+            {
+                Resumo.Height = 23;
+                Barra.Margin = new Thickness(margem, 2, margem, 0);
+                Barra.Padding = new Thickness(6, 0, 6, 0);
+                Envelope.Margin = new Thickness(margem + 10, 4, margem + 10, 0);
+                AreaCorpo.Margin = new Thickness(margem + 6, 0, margem + 6, disponivel < 110 ? 5 : 2);
+                Corpo.Padding = new Thickness(8, 1, 8, 1);
+            }
+            if (disponivel < 130 && Cancelar.Visibility == Visibility.Visible)
+                Resumo.Visibility = Visibility.Collapsed;
+            Height = Math.Min(alturaEmLinha, 172 + campos + formato + anexos + estado);
+            Aviso.MaxHeight = Math.Max(72, Height - estado - 56);
+            Rodape.Padding = new Thickness(12, 2, 12, 2);
+        }
+        else
+        {
+            FinalDoTexto.Visibility = Visibility.Visible;
+            Aviso.MaxHeight = double.PositiveInfinity;
+            Anexos.Visibility = Visivel(Anexos.Items.Count > 0);
+            Rodape.Padding = new Thickness(12, 3, 12, 3);
+            Campos.MaxHeight = Math.Clamp(ActualHeight * .42, 86, 224);
+            Anexos.MaxHeight = ActualHeight > 520 ? 80 : 40;
+        }
+    }
+
+    internal void Desconectar()
+    {
+        if (encerrado) return;
+        encerrado = true;
+        sessao.Capturar -= Capturar;
+        sessao.Mudou -= AtualizarRodape;
+        vida.Cancel();
+        vida.Dispose();
+        foreach (var cartao in Anexos.Items.OfType<Border>()) LiberarCartao(cartao);
+        Anexos.Items.Clear();
+        // Depois que o SMTP aceita, o envio põe o RichEdit em leitura. O TOM só
+        // permite limpar o texto e liberar as imagens após sair desse modo.
+        Corpo.IsReadOnly = false;
+        Corpo.Document.SetText(TextSetOptions.None, "");
+        Corpo.Document.ClearUndoRedoHistory();
+    }
+
+    void Alterar()
+    {
+        if (preenchendo || encerrado) return;
+        sessao.Alterar();
+        AtualizarResumo();
+    }
+
+    void Capturar()
+    {
+        if (!corpoAlterado) return;
+        Edicao.Corpo = editor.Capturar();
+        corpoAlterado = false;
+    }
+
+    void AtualizarResumo()
+    {
+        string copias = (Edicao.Cc.Length > 0 ? " · Cc " + Edicao.Cc : "") + (Edicao.Cco.Length > 0 ? " · Cco " + Edicao.Cco : "");
+        RotuloResumo.Text = $"De {Edicao.Identidade.Endereco}   →   {Edicao.Para}{copias}";
+        if (Edicao.TemAnexo) RotuloResumo.Text = $"Anexos · {Anexos.Items.Count}    " + RotuloResumo.Text;
+        if (Anexos.Items.Count > 1 && quantidadeExibida != Anexos.Items.Count)
+        {
+            quantidadeExibida = Anexos.Items.Count;
+            TotalAnexos.Text = quantidadeExibida.ToString();
+            string titulo = $"Conferir os {TotalAnexos.Text} anexos";
+            ToolTipService.SetToolTip(ConferirArquivos, titulo);
+            AutomationProperties.SetName(ConferirArquivos, titulo);
+        }
+        ToolTipService.SetToolTip(Resumo, RotuloResumo.Text);
+        AutomationProperties.SetName(Resumo, "Conferir destinatários. " + RotuloResumo.Text);
+    }
+
+    void AtualizarRodape()
+    {
+        if (encerrado) return;
+        AtualizarResumo();
+        Cartao.Visibility = Visivel(Edicao.Assinatura != null);
+        LegendaCartao.Text = Edicao.Assinatura == null ? "" : "Assinatura · " + Edicao.Assinatura.Nome;
+        PreviaCartao.Text = Edicao.Assinatura?.Texto.Trim() ?? "";
+        AutomationProperties.SetName(Cartao, "Conferir assinatura. " + PreviaCartao.Text);
+        ToolTipService.SetToolTip(Cartao, Edicao.Assinatura?.Texto ?? "");
+        Citacao.Visibility = Visivel(Edicao.Citacao != null);
+        if (operacao == null)
+        {
+            var avisos = new List<string>();
+            if (Edicao.Simples) avisos.Add("Texto simples");
+            if (Edicao.Assinar) avisos.Add("Assinatura digital " + Edicao.Protocolo);
+            if (Edicao.Criptografar) avisos.Add("Criptografia " + Edicao.Protocolo);
+            if (sessao.Situacao.Length > 0) avisos.Add(sessao.Situacao);
+            Situacao.Text = string.Join("  ·  ", avisos);
+            ToolTipService.SetToolTip(Situacao, Situacao.Text);
+            Rodape.Visibility = Visivel(Situacao.Text.Length > 0);
+        }
+        Dimensionar();
+    }
+
+    void Avisar(string mensagem, InfoBarSeverity tipo = InfoBarSeverity.Warning)
+    {
+        if (encerrado) return;
+        Aviso.Severity = tipo;
+        Aviso.Message = mensagem;
+        Aviso.IsOpen = true;
+        Dimensionar();
+    }
+
+    async Task ExecutarAsync(Func<Task> acao)
+    {
+        if (encerrado) return;
+        try { await acao(); }
+        catch (OperationCanceledException) { Avisar("Operação cancelada.", InfoBarSeverity.Informational); }
+        catch (AvisoComposicao erro) { Avisar(erro.Message); }
+        catch (CryptographicException) { Avisar("O Windows não confirmou o certificado ou a chave. A mensagem não foi enviada."); }
+        catch (Exception) { Avisar("Não foi possível concluir a operação. Confira a conexão, a conta e os arquivos selecionados."); }
+    }
+
+    async Task<ContentDialogResult> PerguntarAsync(string titulo, object conteudo, string confirmar,
+        string voltar = "Cancelar", string? segundo = null, Action<ContentDialog>? configurar = null)
+    {
+        if (encerrado || XamlRoot == null || dialogos > 0) return ContentDialogResult.None;
+        dialogos++;
+        try
+        {
+            // Limitar somente o corpo. O rodapé continua acessível com DPI alto e ao redimensionar.
+            if (conteudo is StackPanel or TextBlock or string)
+                conteudo = new ScrollViewer { Content = conteudo is string texto ? Texto(texto) : conteudo };
+            if (conteudo is ScrollViewer rolagem)
+            {
+                rolagem.Style = VisualDialogos.Estilo("PmvniRolagemFlutuante");
+                rolagem.Padding = new Thickness(4, 4, 16, 4);
+                rolagem.MaxHeight = Math.Min(rolagem.MaxHeight, Math.Clamp(XamlRoot.Size.Height - 220, 120, 570));
+            }
+            var pergunta = new ContentDialog
+            {
+                Title = titulo,
+                Content = conteudo,
+                XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
+                PrimaryButtonText = confirmar,
+                CloseButtonText = voltar,
+                SecondaryButtonText = segundo ?? "",
+                DefaultButton = ContentDialogButton.Close
+            };
+            VisualDialogos.Preparar(pergunta, titulo switch
+            {
+                "Descartar este rascunho?" or "Excluir esta resposta?" => Glifos.Avisos,
+                "Agendar envio" => Glifos.Ano,
+                "Opções de escrita" => Glifos.Engrenagem,
+                "Inserir tabela" => Glifos.Tabela,
+                "Inserir link" => Glifos.Vinculo,
+                "Anexos da mensagem" => Glifos.Anexar,
+                "Assinatura visual" => Glifos.Conta,
+                "Respostas prontas" or "Gerenciar respostas" => Glifos.Comentario,
+                "Salvar o rascunho?" => Glifos.Salvar,
+                "Revisar mensagem" => Glifos.Conferir,
+                _ => Glifos.Despacho
+            });
+            configurar?.Invoke(pergunta);
+            return await pergunta.ShowAsync();
+        }
+        finally { dialogos--; }
+    }
+
+    static Visibility Visivel(bool visivel) => visivel ? Visibility.Visible : Visibility.Collapsed;
+    static FontIcon Icone(string glifo) => new() { Glyph = glifo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] };
+    static TextBlock Texto(string texto) => new() { Text = texto, TextWrapping = TextWrapping.Wrap,
+        TextAlignment = TextAlignment.Left, TextTrimming = TextTrimming.None };
+}

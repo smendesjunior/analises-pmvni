@@ -15,7 +15,7 @@ public sealed record ManifestoAtualizacao(string? Versao, string Compilacao, str
     public ComponentesDaEntrega? Componentes { get; init; }
 }
 
-public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string CorreioSha256, string? Antigravity = null);
+public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string? Antigravity = null);
 
 /// <summary>
 /// Regras da atualização automática do editor (no padrão do <c>UpdateRules</c> do WinStatusBar): onde procurar, o que aceitar, como conferir
@@ -90,14 +90,15 @@ public static class RegrasAtualizacao
             string? build = Texto(r, "Build"), sha = Texto(r, "Sha256");
             if (build is null || !CompilacaoValida(build) || sha is null || !r.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var tamanho)) return null;
             ComponentesDaEntrega? componentes = null;
-            if (r.TryGetProperty("Components", out var c))
+            // A partir de 9, Plugins é a fonte das versões. O fallback atende publicações antigas
+            // sem converter metadados acessórios em pré-requisitos do Editor atual.
+            if (r.TryGetProperty("Plugins", out var c) || r.TryGetProperty("Components", out c))
             {
                 if (Texto(c, "ChatGpt") is not { } g || !Version.TryParse(g, out _) ||
-                    Texto(c, "Claude") is not { } a || !Version.TryParse(a, out _) ||
-                    Texto(c, "CorreioSha256") is not { Length: 64 } h || !h.All(char.IsAsciiHexDigit)) return null;
+                    Texto(c, "Claude") is not { } a || !Version.TryParse(a, out _)) return null;
                 var antigravity = Texto(c, "Antigravity");
                 if (c.TryGetProperty("Antigravity", out _) && !Version.TryParse(antigravity, out _)) return null;
-                componentes = new(g, a, h, antigravity);
+                componentes = new(g, a, antigravity);
             }
             return new ManifestoAtualizacao(Texto(r, "Version"), build, sha, tamanho, Texto(r, "Url"), Texto(r, "Notes")) { Componentes = componentes };
         }

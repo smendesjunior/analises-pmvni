@@ -1,0 +1,198 @@
+<UserControl
+    x:Class="Pmvni.App.Correio.Composicao.PainelDeEscrita"
+    xmlns:app="using:Pmvni.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="Rotulo" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="TextAlignment" Value="Left"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Sugestao" TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="UpdateTextOnSelect" Value="False"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style x:Key="EscolhaDeTexto" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioFaixa}"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="7,3,0,3"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="LinhaDoParagrafo" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+        </Style>
+        <Style x:Key="CartaoDeAnexo" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,0,2,0"/>
+            <Setter Property="Margin" Value="2,1,4,3"/>
+        </Style>
+        <Style x:Key="EfeitoDeTexto" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioFaixa}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="AllowFocusOnInteraction" Value="False"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid x:Name="Raiz" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto"
+          AllowDrop="True" AutomationProperties.AutomationId="Correio.Composicao">
+        <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+        <Grid x:Name="Barra" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4"
+              Background="{ThemeResource PmvniAcrilicoFlutuante}" CornerRadius="8"
+              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" Padding="12,3">
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button x:Name="Enviar" Height="32" CornerRadius="{StaticResource PmvniRaioFaixa}" Style="{StaticResource AccentButtonStyle}"
+                        Padding="12,0" AutomationProperties.Name="Enviar mensagem" AutomationProperties.AutomationId="Correio.Enviar"
+                        ToolTipService.ToolTip="Enviar mensagem">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="IconeEnviar" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock x:Name="RotuloEnviar" Text="Enviar"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Agendar" Style="{StaticResource PmvniComandoFaixa}" Width="32" Height="32" Padding="0"
+                        AutomationProperties.Name="Agendar envio" ToolTipService.ToolTip="Agendar envio">
+                    <FontIcon Glyph="{x:Bind app:Glifos.Relogio, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
+                </Button>
+            </StackPanel>
+            <CommandBar x:Name="Comandos" Grid.Column="1" Background="Transparent"
+                        HorizontalAlignment="Left" HorizontalContentAlignment="Left"
+                        IsDynamicOverflowEnabled="True" ClosedDisplayMode="Compact"
+                        DefaultLabelPosition="Right" AutomationProperties.Name="Mensagem"/>
+            <Button x:Name="Expandir" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
+                    AutomationProperties.Name="Abrir em janela" AutomationProperties.AutomationId="Correio.ExpandirComposicao"
+                    ToolTipService.ToolTip="Abrir em janela" Visibility="Collapsed" Padding="8">
+                <FontIcon x:Name="IconeExpandir" FontSize="16"/>
+            </Button>
+            <Button x:Name="Fechar" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}"
+                    AutomationProperties.Name="Fechar resposta" ToolTipService.ToolTip="Fechar resposta"
+                    Visibility="Collapsed" Padding="8">
+                <FontIcon x:Name="IconeFechar" FontSize="14"/>
+            </Button>
+        </Grid>
+        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="2" Margin="12,12,12,0" CornerRadius="8"
+                BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"/>
+        <Grid x:Name="Envelope" Grid.Row="1" Margin="28,20,28,0" RowDefinitions="Auto,Auto">
+            <Button x:Name="Resumo" Grid.Row="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    Style="{StaticResource SubtleButtonStyle}" Visibility="Collapsed" Padding="4,2"
+                    AutomationProperties.Name="Conferir remetente e destinatários" ToolTipService.ToolTip="Conferir remetente e destinatários">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="RotuloResumo" Style="{StaticResource Rotulo}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                    <FontIcon x:Name="IconeResumo" Grid.Column="1" Margin="8,0,0,0" FontSize="12"/>
+                </Grid>
+            </Button>
+            <ScrollViewer x:Name="Campos" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="224"
+                          HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="62,*,Auto">
+                    <TextBlock Style="{StaticResource Rotulo}" Text="De"/>
+                    <ComboBox x:Name="De" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="De" AutomationProperties.AutomationId="Correio.De"
+                              Background="Transparent" BorderThickness="0" Padding="8,4,28,4"/>
+                    <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"/>
+                    <TextBlock Grid.Row="1" Style="{StaticResource Rotulo}" Text="Para"/>
+                    <AutoSuggestBox x:Name="Para" Grid.Row="1" Grid.Column="1" Style="{StaticResource Sugestao}"
+                                    PlaceholderText="Nome, grupo ou endereço" AutomationProperties.Name="Para"
+                                    AutomationProperties.AutomationId="Correio.Para"/>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="2">
+                        <Button x:Name="MostrarCc" Style="{StaticResource PmvniComandoFaixa}" Content="Cc" Padding="8,3"
+                                app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Pessoas, Mode=OneTime}" MinWidth="32" Height="32" AutomationProperties.Name="Adicionar cópia" ToolTipService.ToolTip="Adicionar cópia"/>
+                        <Button x:Name="MostrarCco" Style="{StaticResource PmvniComandoFaixa}" Content="Cco" Padding="8,3"
+                                app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Bloqueado, Mode=OneTime}" MinWidth="34" Height="32" AutomationProperties.Name="Adicionar cópia oculta" ToolTipService.ToolTip="Adicionar cópia oculta"/>
+                    </StackPanel>
+                    <TextBlock x:Name="RotuloCc" Grid.Row="2" Style="{StaticResource Rotulo}" Text="Cc"/>
+                    <AutoSuggestBox x:Name="Cc" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
+                                    AutomationProperties.Name="Cc, cópia" AutomationProperties.AutomationId="Correio.Cc"/>
+                    <TextBlock x:Name="RotuloCco" Grid.Row="3" Style="{StaticResource Rotulo}" Text="Cco"/>
+                    <AutoSuggestBox x:Name="Cco" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
+                                    AutomationProperties.Name="Cco, cópia oculta" AutomationProperties.AutomationId="Correio.Cco"/>
+                    <Border Grid.Row="4" Grid.ColumnSpan="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1"/>
+                    <TextBlock Grid.Row="4" Style="{StaticResource Rotulo}" Text="Assunto"/>
+                    <Grid x:Name="LinhaAssunto" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto"
+                          SizeChanged="DimensionarAssunto">
+                        <TextBox x:Name="Assunto" Padding="8,4" TextChanged="AssuntoMudou"
+                                 AutomationProperties.Name="Assunto" AutomationProperties.AutomationId="Correio.Assunto"
+                                 FontWeight="SemiBold" PlaceholderText="Adicione um assunto" Background="Transparent" BorderThickness="0"/>
+                        <Grid x:Name="DestinoAssunto" Grid.Column="1" Margin="8,0,5,0" Visibility="Collapsed"/>
+                    </Grid>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+        <Grid x:Name="AreaCorpo" Grid.Row="2" Margin="20,0,20,8" RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto">
+            <ContentControl x:Name="Formatacao" Grid.Row="0" Grid.ColumnSpan="2" IsTabStop="False" HorizontalContentAlignment="Stretch"
+                            Padding="0,3" AutomationProperties.Name="Formatação">
+                <Grid ColumnDefinitions="Auto,Auto" HorizontalAlignment="Left">
+                    <StackPanel x:Name="Ferramentas" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2"/>
+                    <Button x:Name="MaisFormato" Grid.Column="1" Width="30" Height="32" Padding="0" Style="{StaticResource PmvniComandoFaixa}"
+                            ToolTipService.ToolTip="Mais opções de formatação" AutomationProperties.Name="Mais opções de formatação">
+                        <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
+                        <Button.Flyout><MenuFlyout x:Name="MenuDeFormato"/></Button.Flyout>
+                    </Button>
+                </Grid>
+            </ContentControl>
+            <ListView x:Name="Anexos" Grid.Row="1" SelectionMode="None" MaxHeight="80" Visibility="Collapsed"
+                      AutomationProperties.Name="Anexos desta mensagem" AutomationProperties.AutomationId="Correio.AnexosEscrita"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" ItemHeight="40" ItemWidth="284"/>
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    </Style>
+                </ListView.ItemContainerStyle>
+            </ListView>
+            <Button x:Name="ConferirArquivos" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" Height="32"
+                    Style="{StaticResource PmvniComandoFaixa}" Margin="2,3,0,0" Padding="6,0" VerticalAlignment="Top"
+                    IsEnabled="{x:Bind Anexos.IsEnabled, Mode=OneWay}" AutomationProperties.AutomationId="Correio.ConferirAnexos">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="{x:Bind app:Glifos.Lista, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
+                    <TextBlock x:Name="TotalAnexos"/>
+                </StackPanel>
+            </Button>
+            <RichEditBox x:Name="Corpo" Grid.Row="2" Grid.ColumnSpan="2" AutomationProperties.Name="Corpo da mensagem"
+                         AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR"
+                         CornerRadius="8" BorderThickness="0" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" Padding="8,6" AcceptsReturn="True"
+                         IsSpellCheckEnabled="True" IsTextPredictionEnabled="False" TextWrapping="Wrap"
+                         PlaceholderText="Escreva sua mensagem" VerticalContentAlignment="Top"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            <Grid x:Name="FinalDoTexto" Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <Button x:Name="Cartao" Grid.Column="0" Style="{StaticResource SubtleButtonStyle}" Padding="8,3"
+                        HorizontalAlignment="Left" Visibility="Collapsed" AutomationProperties.Name="Conferir assinatura">
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="LegendaCartao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="PreviaCartao" Visibility="Collapsed" Style="{StaticResource BodyTextBlockStyle}"
+                                   TextAlignment="Left" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Citacao" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Padding="8,3"
+                        Visibility="Collapsed" AutomationProperties.Name="Conferir histórico citado"
+                        ToolTipService.ToolTip="Conferir histórico citado">
+                    <TextBlock Text="Histórico citado" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                </Button>
+            </Grid>
+        </Grid>
+        <InfoBar x:Name="Aviso" Grid.Row="4" Severity="Warning" IsClosable="True" IsOpen="False" Margin="8,2"
+                 AutomationProperties.LiveSetting="Polite"/>
+        <Grid x:Name="Rodape" Grid.Row="5" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Padding="16,4"
+              ColumnSpacing="10">
+            <TextBlock x:Name="Situacao" Style="{StaticResource PmvniSecondaryTextStyle}"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <Button x:Name="Cancelar" Grid.Column="1" Content="Cancelar" Visibility="Collapsed" app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Parar, Mode=OneTime}"/>
+            <ProgressBar x:Name="Progresso" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3"
+                         Minimum="0" Maximum="1" Visibility="Collapsed" AutomationProperties.Name="Progresso da mensagem"/>
+        </Grid>
+    </Grid>
+</UserControl>

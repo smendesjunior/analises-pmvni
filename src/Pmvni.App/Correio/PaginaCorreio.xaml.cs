@@ -1,0 +1,341 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.Correio;
+using System.Collections.ObjectModel;
+using Pmvni.App.Correio.Composicao;
+
+namespace Pmvni.App;
+
+public sealed partial class PaginaCorreio : UserControl
+{
+    Window janela = null!;
+    CentralCorreio central = null!;
+    Compositor compositor = null!;
+    NavegacaoEmail navegacao = null!;
+    PerguntasDaJanela dialogos = null!;
+    string raiz = "";
+    Func<string, IReadOnlyList<ArquivoRecebido>?, CancellationToken, Task> processo = null!;
+    Action faixa = null!, buscar = null!;
+    readonly CancellationTokenSource vida = new();
+    CancellationTokenSource? transicao, operacao;
+    readonly Dictionary<string, IReadOnlyList<PastaRemota>> pastas = [];
+    readonly Dictionary<string, AvisoCaixa> estados = [];
+    readonly List<Resumo> resumos = [];
+    readonly Dictionary<string, uint?> cursores = [];
+    readonly Dictionary<string, uint> validades = [];
+    readonly ObservableCollection<LinhaMensagemEmail> linhas = [];
+    readonly ObservableCollection<CartaoVisual> cartoes = [];
+    AbaEmail? aba;
+    Pesquisa? pesquisa;
+    Conversa? conversa;
+    Chave? alvo;
+    bool atualizandoLista, exibirPastas, carregando, ativada;
+    int paginaAuxiliar;
+    string situacao = "";
+    internal string Categoria { get; private set; } = "";
+    internal string Titulo { get; private set; } = "E-mail";
+    internal string ResumoTopo { get; private set; } = "Mensagens e conversas";
+    internal int TotalHistorico => conversa?.Cartoes.Count ?? 0;
+    Preferencias Opcoes => central.Opcoes;
+    string ContaId => navegacao.ContaId;
+    Conta? ContaAtual => Opcoes.Contas.FirstOrDefault(c => c.Id == ContaId);
+    ICorreioRemoto Sessao(Chave chave) => central.Sessao(chave.ContaId);
+    bool Ativa => ativada && !vida.IsCancellationRequested;
+    IReadOnlyList<PastaRemota> PastasDe(string id) => pastas.GetValueOrDefault(id) ?? [];
+    static Visibility Ver(bool exibir) => exibir ? Visibility.Visible : Visibility.Collapsed;
+    public PaginaCorreio()
+    {
+        InitializeComponent();
+        Lista.AddHandler(PointerPressedEvent, aoPressionarMensagem = PressionarMensagem, true);
+        Lista.PreviewKeyDown += ReiniciarClique;
+        Lista.Loaded += IniciarPrevias;
+        Lista.SizeChanged += DimensionarPrevias;
+        Abas.TabCloseRequested += (_, e) => { if (e.Tab.Tag is AbaEmail a) Fazer(() => FecharAbaAsync(a)); };
+        Abas.SelectionChanged += (_, _) =>
+        {
+            if (!Ativa || montandoAbas || Abas.SelectedItem is not TabViewItem item) return;
+            if (item.Tag is AbaEmail a && !ReferenceEquals(aba, a)) Fazer(() => SelecionarAbaAsync(a));
+            else if (item == Entrada && aba != null) Fazer(EntradaAsync);
+        };
+        Divisor(DivPastas, true);
+        Divisor(DivLista, false);
+    }
+
+    internal void Configurar(Window principal, CentralCorreio servico, Compositor escrever, NavegacaoEmail estado,
+        PerguntasDaJanela perguntas, string diretorio,
+        Func<string, IReadOnlyList<ArquivoRecebido>?, CancellationToken, Task> vincular, Action atualizar, Action pesquisar)
+    {
+        (janela, central, compositor, navegacao, dialogos, raiz) = (principal, servico, escrever, estado, perguntas, diretorio);
+        (processo, faixa, buscar) = (vincular, atualizar, pesquisar);
+        ativada = true;
+        compositor.RespostaLiberada += RespostaLiberada;
+    }
+
+    internal async Task EntrarAsync(bool preferencias)
+    {
+        somenteAjustes = preferencias;
+        Navegacao.Visibility = Ver(!preferencias);
+        AtualizarConta();
+        MontarAbas();
+        if (preferencias || ContaAtual == null)
+        {
+            await AreaAsync(5);
+            return;
+        }
+        await EntradaAsync();
+    }
+
+    void AtualizarConta()
+    {
+        if (ContaAtual == null || !central.Ativa(ContaId))
+            navegacao.ContaId = (Opcoes.Contas.FirstOrDefault(c => central.Ativa(c.Id)) ?? Opcoes.Contas.FirstOrDefault())?.Id ?? "";
+    }
+
+    internal void Descarregar()
+    {
+        if (!Ativa) return;
+        Memorizar();
+        compositor.RespostaLiberada -= RespostaLiberada;
+        vida.Cancel();
+        SoltarMovimento();
+        PararAcompanhamento();
+        SoltarPrevias();
+        cacheMiniaturas.Clear();
+        contextoMensagens.Clear();
+        EncerrarRevisao();
+        transicao?.Cancel();
+        operacao?.Cancel();
+        LiberarVisor();
+        if (RodapeResposta.Children.Count > 0) _ = RecolherComSegurancaAsync();
+        LimparLeitura();
+        Auxiliar.Children.Clear();
+        Lista.RemoveHandler(PointerPressedEvent, aoPressionarMensagem);
+        Lista.PreviewKeyDown -= ReiniciarClique;
+        Lista.ItemsSource = null;
+        Historico.ItemsSource = null;
+        Pastas.ItemsSource = null;
+        linhas.Clear();
+        resumos.Clear();
+        Abas.TabItems.Clear();
+    }
+
+    async Task RecolherComSegurancaAsync()
+    {
+        try { await compositor.RecolherEmLinhaAsync(); }
+        catch { if (Ativa) Informar("Confira o rascunho na lista de pendências."); }
+        finally { RodapeResposta.Children.Clear(); }
+    }
+
+    void Memorizar()
+    {
+        if (aba is { Tipo: TipoAbaEmail.Mensagem })
+        {
+            aba.Deslocamento = Rolagem(Historico)?.VerticalOffset ?? 0;
+            aba.Ancora = alvo;
+        }
+        if (Paineis.Visibility != Visibility.Visible || PainelLista.Visibility != Visibility.Visible) return;
+        if (Rolagem(Lista) is { } rolagem) navegacao.Posicoes[EnderecoLista] = rolagem.VerticalOffset;
+    }
+
+    string EnderecoLista
+    {
+        get
+        {
+            var origem = aba?.Tipo == TipoAbaEmail.Pesquisa ? aba : aba?.Origem;
+            return $"{ContaId}\n{navegacao.Pasta}\n{navegacao.ListaUnificada}\n{origem?.Alcance}\n{origem?.MeusProcessos}\n{origem?.Termo}";
+        }
+    }
+
+    async Task<bool> PrepararAsync(Func<Task> preparar)
+    {
+        if (!Ativa) return false;
+        var tarefa = preparar();
+        var iniciada = transicao;
+        await tarefa;
+        return Ativa && iniciada is { IsCancellationRequested: false } && iniciada == transicao;
+    }
+
+    async Task NavegarAsync(Func<CancellationToken, Task> carregar, bool manterLeitura = false)
+    {
+        if (!Ativa) return;
+        Memorizar();
+        SuspenderPrevias();
+        EncerrarRevisao();
+        transicao?.Cancel();
+        var nova = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
+        transicao?.Dispose();
+        transicao = nova;
+        var ct = nova.Token;
+        Aviso.IsOpen = false;
+        carregando = true;
+        Indicador();
+        try
+        {
+            if (!manterLeitura)
+            {
+                LiberarVisor();
+                if (RodapeResposta.Children.Count > 0) await RecolherComSegurancaAsync();
+                ct.ThrowIfCancellationRequested();
+                LimparLeitura();
+                Auxiliar.Children.Clear();
+                paginaAuxiliar = 0;
+                Categoria = "";
+                exibirPastas = false;
+                Auxiliar.Visibility = Visibility.Collapsed;
+                Paineis.Visibility = Visibility.Visible;
+            }
+            await carregar(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            Falha(e);
+            if (linhas.Count == 0) ListaVazia.Text = "Não foi possível abrir esta pasta. Confira a conexão e use Atualizar.";
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+        finally
+        {
+            if (Ativa && transicao == nova)
+            {
+                carregando = false;
+                Indicador();
+                Dispor();
+                AgendarRevisao();
+                AgendarPrevias();
+                faixa();
+            }
+        }
+    }
+
+    async Task TrabalharAsync(Func<CancellationToken, Task> acao)
+    {
+        if (!Ativa) return;
+        if (operacao != null) { Informar("Aguarde a operação em andamento."); return; }
+        using var fonte = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
+        operacao = fonte;
+        Indicador();
+        faixa();
+        try { await acao(fonte.Token); }
+        catch (OperationCanceledException) when (fonte.IsCancellationRequested) { Informar("Operação interrompida. Confira as alterações confirmadas."); }
+        catch (Exception e) { Falha(e); }
+        finally
+        {
+            operacao = null;
+            if (Ativa) { Indicador(); AgendarRevisao(); AgendarPrevias(); faixa(); }
+        }
+    }
+
+    void Indicador()
+    {
+        Progresso.IsIndeterminate = carregando || operacao != null;
+        Progresso.Visibility = Cancelar.Visibility = Ver(Progresso.IsIndeterminate);
+        Situacao.Text = carregando ? "Carregando…" : operacao != null ? "Processando…" : situacao;
+    }
+
+    void CancelarOperacao(object sender, RoutedEventArgs e)
+    {
+        if (operacao != null) operacao.Cancel();
+        else if (carregando) transicao?.Cancel();
+    }
+
+    internal void Informar(string mensagem, InfoBarSeverity gravidade = InfoBarSeverity.Informational)
+    {
+        if (!Ativa) return;
+        Aviso.Message = mensagem;
+        Aviso.Severity = gravidade;
+        Aviso.IsOpen = mensagem.Length > 0;
+    }
+
+    void Falha(Exception e)
+    {
+        if (!Ativa || e is OperationCanceledException) return;
+        if (Autoteste.Ativo) throw new InvalidOperationException("Falha durante o ensaio do e-mail.", e);
+        var mensagem = e switch
+        {
+            MailKit.Security.AuthenticationException => "Autenticação recusada. Confira a conta e a forma de acesso.",
+            MailKit.Security.SslHandshakeException => "Não foi possível validar a conexão segura. Confira o servidor e o certificado.",
+            MailKit.MessageNotFoundException or MailKit.FolderNotFoundException => "O item foi movido ou removido no servidor. Atualize a pasta.",
+            UnauthorizedAccessException => "Acesso negado. Confira as permissões do servidor e da pasta.",
+            MailKit.ServiceNotConnectedException or IOException or System.Net.Sockets.SocketException or TimeoutException =>
+                "Conexão ou arquivo indisponível. Confira a rede e tente novamente.",
+            Pmvni.Correio.Composicao.AvisoComposicao => e.Message,
+            InvalidOperationException or NotSupportedException or FormatException or ArgumentException
+                when e.GetType().Namespace?.StartsWith("System", StringComparison.Ordinal) == true => e.Message,
+            _ => "Não foi possível concluir a ação. Confira os ajustes e atualize a pasta."
+        };
+        Informar(mensagem, InfoBarSeverity.Warning);
+    }
+
+    internal void EstadoDaCaixa(EstadoCaixa estado)
+    {
+        if (!Ativa) return;
+        var anterior = estados.GetValueOrDefault(estado.ContaId);
+        var alterouConexao = (anterior?.Online != false) != estado.Aviso.Online;
+        estados[estado.ContaId] = estado.Aviso;
+        AtualizarTotais();
+        if (alterouConexao && pastas.Count > 0) MontarPastas();
+        else if (Pastas.ItemsSource is IEnumerable<LinhaPastaEmail> itens)
+        {
+            // Mudar somente o número mantém a seleção, a rolagem e o foco.
+            foreach (var linha in itens)
+            {
+                if (linha.Unificada) linha.AtualizarContagem(estado.TotalNaoLidas);
+                else if (linha.ContaId == estado.ContaId && linha.Pasta?.Funcao == FuncaoPasta.Entrada)
+                    linha.AtualizarContagem(estado.Aviso.Online ? estado.Aviso.NaoLidas : null);
+            }
+        }
+        if (estado.ContaId == ContaId && !estado.Aviso.Online)
+            Informar("Sem conexão com esta conta. O Editor tentará novamente.", InfoBarSeverity.Warning);
+        if (estado.Aviso.Online && estado.Aviso.UidValidity != 0 &&
+            (navegacao.Pasta == "INBOX" && validades.TryGetValue(estado.ContaId, out var validade) && estado.Aviso.UidValidity != validade ||
+             anterior is { UidValidity: > 0 } && anterior.UidValidity != estado.Aviso.UidValidity))
+        {
+            Invalidar(estado.ContaId, "INBOX");
+            Informar("O servidor recriou a Entrada. Atualize a pasta antes de continuar.", InfoBarSeverity.Warning);
+        }
+        else if (estado.Aviso.Online && (anterior is { Online: false } || estado.Aviso.RevisaoRemota != (anterior?.RevisaoRemota ?? 0)))
+            AgendarRevisao(estado.ContaId);
+    }
+
+    void Invalidar(string id, string pasta)
+    {
+        bool MesmaPasta(Chave chave) => chave.ContaId == id && chave.Pasta == pasta;
+        if (navegacao.Pasta == pasta)
+        {
+            validades.Remove(id);
+            cursores.Remove(id);
+        }
+        proximasPesquisas = proximasPesquisas.Where(p => p.ContaId != id || p.Pasta != pasta).ToArray();
+        Mais.Visibility = Ver(cursores.Count > 0 || proximasPesquisas.Count > 0);
+        var antigas = resumos.Concat(contextoMensagens.Values)
+            .Concat(conversa?.Cartoes.SelectMany(c => c.Ocorrencias) ?? [])
+            .Select(m => m.Chave).Concat(navegacao.Abas.Select(a => a.Chave).OfType<Chave>())
+            .Where(MesmaPasta).Distinct().ToArray();
+        if (antigas.Length > 0)
+            Fazer(() => ExibirResultadoAsync(new([], [], antigas, [], false, null), sincronizando: true));
+    }
+
+    static ScrollViewer? Rolagem(DependencyObject origem)
+    {
+        if (origem is ScrollViewer leitor) return leitor;
+        for (int i = 0, n = VisualTreeHelper.GetChildrenCount(origem); i < n; i++)
+            if (Rolagem(VisualTreeHelper.GetChild(origem, i)) is { } encontrado) return encontrado;
+        return null;
+    }
+
+    internal void RolarLista(bool fim)
+    {
+        if (linhas.Count > 0) Lista.ScrollIntoView(fim ? linhas[^1] : linhas[0]);
+    }
+
+    internal async Task<Resumo> LocalizarNaEntradaAsync(uint uid)
+    {
+        var sessao = central.Sessao(ContaId);
+        var validade = validades.TryGetValue(ContaId, out var v) ? v :
+            (await sessao.PaginaAsync("INBOX", null, 1, vida.Token)).UidValidity;
+        return await sessao.ResumoAsync(new(ContaId, "INBOX", validade, uid), vida.Token);
+    }
+}

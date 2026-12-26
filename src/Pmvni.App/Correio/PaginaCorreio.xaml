@@ -1,0 +1,366 @@
+<UserControl x:Class="Pmvni.App.PaginaCorreio"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
+  <UserControl.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Light">
+        <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+        <SolidColorBrush x:Key="FundoCorreio" Color="#96FFFFFF"/>
+        <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.10" TintLuminosityOpacity="0.35" FallbackColor="#66FFFFFF"/>
+        <AcrylicBrush x:Key="VidroCorreio" TintColor="#EFFCF5" TintOpacity="0.16" TintLuminosityOpacity="0.54" FallbackColor="#84F4FFF9"/>
+        <SolidColorBrush x:Key="RealceCorreio" Color="#17663A"/>
+        <SolidColorBrush x:Key="EstrelaCorreio" Color="#AE6B07"/>
+        <SolidColorBrush x:Key="ContadorCorreio" Color="#E0F2E8"/>
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#DDF2E7"/>
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#D0EBDE"/>
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#C2E3D2"/>
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="Dark">
+        <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+        <SolidColorBrush x:Key="FundoCorreio" Color="#8A2A3531"/>
+        <AcrylicBrush x:Key="VidroLista" TintColor="#27342E" TintOpacity="0.20" TintLuminosityOpacity="0.36" FallbackColor="#722C3934"/>
+        <AcrylicBrush x:Key="VidroCorreio" TintColor="#152D24" TintOpacity="0.28" TintLuminosityOpacity="0.56" FallbackColor="#95152D24"/>
+        <SolidColorBrush x:Key="RealceCorreio" Color="#8FD3AB"/>
+        <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
+        <SolidColorBrush x:Key="ContadorCorreio" Color="#2F4D3D"/>
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#224838"/>
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#305946"/>
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#3A664F"/>
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="HighContrast">
+        <SolidColorBrush x:Key="FundoCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
+        <SolidColorBrush x:Key="VidroLista" Color="{ThemeResource SystemColorWindowColor}"/>
+        <SolidColorBrush x:Key="VidroCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
+        <SolidColorBrush x:Key="RealceCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        <SolidColorBrush x:Key="EstrelaCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        <SolidColorBrush x:Key="ContadorCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="MinHeight" Value="27"/>
+      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    </Style>
+    <Style x:Key="BotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Padding" Value="5,2"/>
+      <Setter Property="MinWidth" Value="28"/>
+      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    </Style>
+    <Style x:Key="TextoLinha" TargetType="TextBlock">
+      <Setter Property="TextAlignment" Value="Left"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="TextWrapping" Value="NoWrap"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="TituloEmail" TargetType="TextBlock" BasedOn="{StaticResource TextoLinha}">
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="AssuntoEmail" TargetType="TextBlock" BasedOn="{StaticResource TextoLinha}">
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style x:Key="AuxiliarEmail" TargetType="TextBlock" BasedOn="{StaticResource TextoLinha}">
+      <Setter Property="FontSize" Value="{StaticResource PmvniTamanhoRotuloFaixa}"/>
+      <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+    </Style>
+    <Style x:Key="IndicadorEmail" TargetType="TextBlock" BasedOn="{StaticResource AuxiliarEmail}">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="RealceEmail" TargetType="TextBlock" BasedOn="{StaticResource AssuntoEmail}">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="AtalhoEmail" TargetType="Button" BasedOn="{StaticResource BotaoSimples}">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinWidth" Value="24"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Margin" Value="0,-1"/>
+    </Style>
+    <Style x:Key="RespostaEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    </Style>
+    <Style x:Key="PesquisaInicialEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="Padding" Value="13,3,8,3"/>
+      <Setter Property="Background" Value="{ThemeResource VidroCorreio}"/>
+    </Style>
+    <Style x:Key="NovasEmail" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+      <Setter Property="CornerRadius" Value="8"/>
+    </Style>
+    <Style x:Key="Painel" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
+      <Setter Property="local:Elevacao.Altura" Value="6"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Background" Value="{ThemeResource FundoCorreio}"/>
+      <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid x:Name="RaizCorreio" Loaded="AtivarMovimento" Unloaded="DesativarMovimento" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="2" KeyDown="Teclar">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="3" x:Name="Navegacao">
+      <TabView x:Name="Abas" IsAddTabButtonVisible="False" CanDragTabs="False" CanReorderTabs="False"
+               TabWidthMode="SizeToContent" SizeChanged="DisporAbas" TabItemsChanged="MudouAbas"
+               AutomationProperties.Name="Abas de e-mail">
+        <TabView.TabItems>
+          <TabViewItem x:Name="Entrada" Header="Entrada" ToolTipService.ToolTip="Entrada" IsClosable="False" Loaded="AcompanharEntrada" Unloaded="DesligarEntrada" AutomationProperties.AutomationId="EmailEntrada">
+            <TabViewItem.IconSource>
+              <FontIconSource Glyph="{x:Bind local:Glifos.Despacho, Mode=OneTime}"/>
+            </TabViewItem.IconSource>
+          </TabViewItem>
+        </TabView.TabItems>
+      </TabView>
+      <Button Grid.Column="1" x:Name="AcessoEntrada" Style="{StaticResource BotaoSimples}" Visibility="Collapsed"
+              Click="IrEntrada" AutomationProperties.Name="Abrir a Entrada" ToolTipService.ToolTip="Abrir a Entrada">
+        <FontIcon Glyph="{x:Bind local:Glifos.Despacho, Mode=OneTime}" FontSize="16"/>
+      </Button>
+    </Grid>
+    <InfoBar Grid.Row="1" x:Name="Aviso" CornerRadius="8" IsOpen="False" IsClosable="True" AutomationProperties.LiveSetting="Polite"/>
+    <Grid Grid.Row="2" x:Name="Paineis" SizeChanged="Dimensoes">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="ColPastas" Width="188"/><ColumnDefinition x:Name="ColDivPastas" Width="8"/>
+        <ColumnDefinition x:Name="ColLista" Width="308"/><ColumnDefinition x:Name="ColDivLista" Width="8"/>
+        <ColumnDefinition x:Name="ColLeitura" Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="8" local:Elevacao.Altura="6"
+            Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1" Style="{StaticResource PmvniSuperficieElevada}">
+        <Button x:Name="VoltarDasPastas" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+            Style="{StaticResource BotaoSimples}" Click="TrocarPastas" Visibility="Collapsed" Margin="4,0,4,2"
+            AutomationProperties.AutomationId="EmailVoltarDasPastas" ToolTipService.ToolTip="Fechar pastas (Esc)">
+          <StackPanel Orientation="Horizontal" Spacing="9">
+            <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="15" Foreground="{ThemeResource RealceCorreio}"/>
+            <TextBlock x:Name="AcaoDasPastas" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource RealceCorreio}"/>
+          </StackPanel>
+        </Button>
+        <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaCheia}" IsItemClickEnabled="True"
+            RightTapped="MenuPasta" AllowDrop="True" DragOver="SobrePasta" Drop="SoltarNaPasta"
+            SelectionMode="Single" ItemClick="ClicarPasta" AutomationProperties.Name="Pastas e contas" AutomationProperties.AutomationId="EmailPastas">
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{Binding Espaco}" Padding="{Binding Recuo}" MinHeight="27"
+                BorderThickness="{Binding Divisoria}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                AutomationProperties.Name="{Binding Acessivel}" ToolTipService.ToolTip="{Binding Acessivel}"
+                Background="Transparent">
+                <FontIcon FontSize="15" Glyph="{Binding Glifo}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Titulo}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
+                <FontIcon Grid.Column="2" FontSize="12" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
+                          VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Border Grid.Column="2" Visibility="{Binding TemContagem}" VerticalAlignment="Center"
+                    CornerRadius="8" MinWidth="18" Padding="4,1" Background="{ThemeResource ContadorCorreio}">
+                  <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center" Foreground="{ThemeResource RealceCorreio}"/>
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+        <Button Grid.Row="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+            Style="{StaticResource BotaoSimples}" Click="AdicionarConta" AutomationProperties.AutomationId="EmailAdicionarConta"
+            AutomationProperties.Name="Adicionar conta">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <FontIcon Glyph="{x:Bind local:Glifos.Adicionar, Mode=OneTime}" FontSize="15"/>
+            <TextBlock Text="Adicionar conta" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+          </StackPanel>
+        </Button>
+      </Grid>
+      <Grid x:Name="DivPastas" Grid.Column="1" Background="Transparent"/>
+      <Border Grid.Column="2" x:Name="PainelLista" Style="{StaticResource Painel}" Background="{ThemeResource VidroLista}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid RowDefinitions="Auto,Auto" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Padding="5,3" ColumnSpacing="2">
+            <Button x:Name="MostrarPastas" Click="TrocarPastas" Style="{StaticResource BotaoSimples}"
+                    ToolTipService.ToolTip="Mostrar ou recolher pastas" AutomationProperties.Name="Pastas">
+              <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="16"/>
+            </Button>
+            <TextBlock Grid.Column="1" x:Name="PastaAtual" Style="{StaticResource TituloEmail}" Text="Entrada"
+                ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <Button Grid.Column="2" Click="SelecionarVarios" Style="{StaticResource BotaoSimples}"
+                    ToolTipService.ToolTip="Selecionar várias mensagens" AutomationProperties.Name="Seleção múltipla">
+              <FontIcon Glyph="{x:Bind local:Glifos.SelecionarTudo, Mode=OneTime}" FontSize="16"/>
+            </Button>
+            <Button Grid.Column="3" x:Name="Filtrar" Style="{StaticResource BotaoSimples}" Click="AbrirFiltros"
+                    AutomationProperties.Name="Filtros e ordenação" AutomationProperties.AutomationId="EmailFiltros" ToolTipService.ToolTip="Filtrar e ordenar">
+              <FontIcon Glyph="{x:Bind local:Glifos.Filtro, Mode=OneTime}" FontSize="16"/>
+            </Button>
+            <Button Grid.Column="4" x:Name="MenuConta" Style="{StaticResource BotaoSimples}" Click="AbrirOpcoes"
+                ToolTipService.ToolTip="Contas, avisos e preferências" AutomationProperties.Name="Ajustes do correio"
+                AutomationProperties.AutomationId="EmailOpcoes">
+              <FontIcon Glyph="{x:Bind local:Glifos.Engrenagem, Mode=OneTime}" FontSize="16"/>
+            </Button>
+          </Grid>
+          <local:EstiloEmailFaixa Grid.Row="1" x:Name="FiltrosAtivos" Visibility="Collapsed" Margin="9,0,6,5"
+                                 AutomationProperties.Name="Filtros aplicados"/>
+          </Grid>
+          <ListView Grid.Row="1" x:Name="Lista" ItemClick="ClicarMensagem" SelectionChanged="MudouSelecao"
+            RightTapped="MenuResultado" DoubleTapped="DuploClique" ContainerContentChanging="PrepararLinhaMensagem"
+            CanDragItems="True" DragItemsStarting="Arrastar" DragItemsCompleted="TerminouArrasto"
+            SelectionMode="Single" IsItemClickEnabled="True" ItemContainerStyle="{StaticResource LinhaCheia}"
+            AutomationProperties.Name="Conversas" AutomationProperties.AutomationId="EmailLista">
+            <ListView.ItemsPanel>
+              <ItemsPanelTemplate>
+                <ItemsStackPanel CacheLength="1"/>
+              </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="10,Auto,*" Padding="{Binding Margem}" Background="Transparent" BorderThickness="0,0,0,1"
+                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" AutomationProperties.Name="{Binding Acessivel}">
+                  <Border Grid.Column="1" Width="30" Height="30" CornerRadius="15"
+                          VerticalAlignment="Top" Visibility="{Binding Espacosa}" Margin="0,3,7,0">
+                    <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>
+                  </Border>
+                  <Border Width="6" Height="6" CornerRadius="4" HorizontalAlignment="Left" VerticalAlignment="Top"
+                          Margin="0,8,0,0" Background="{ThemeResource RealceCorreio}" Visibility="{Binding NaoLida}"
+                          ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
+                  <StackPanel Grid.Column="2" Spacing="0">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <TextBlock Text="{Binding Autor}" Style="{StaticResource TextoLinha}" FontWeight="{Binding Peso}"
+                                 x:Name="AutorNaLista" ToolTipService.ToolTip="{Binding Autor}"/>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                        <local:EstiloEmailEtiquetaRapida Style="{StaticResource AtalhoEmail}" Width="24"
+                                Visibility="{Binding SemEtiqueta}" Click="EtiquetaRapida"
+                                AutomationProperties.Name="Adicionar etiqueta a esta mensagem" AutomationProperties.AutomationId="EmailEtiquetaRapida"
+                                ToolTipService.ToolTip="Adicionar etiqueta a esta mensagem">
+                          <FontIcon Glyph="{Binding IconeEtiqueta}" FontSize="14" Foreground="{ThemeResource RealceCorreio}"/>
+                        </local:EstiloEmailEtiquetaRapida>
+                        <FontIcon Glyph="{Binding IconeAnexo}" FontSize="13" Visibility="{Binding Anexos}"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="Com anexos"/>
+                        <TextBlock Text="{Binding Horario}" Style="{StaticResource AuxiliarEmail}" FontWeight="{Binding Peso}"/>
+                        <Button Style="{StaticResource AtalhoEmail}" Width="24" AutomationProperties.AutomationId="EmailEstrelaRapida"
+                                Click="EstrelaRapida" AutomationProperties.Name="{Binding DescricaoEstrela}"
+                                ToolTipService.ToolTip="{Binding DescricaoEstrela}">
+                          <Grid>
+                            <FontIcon Glyph="{Binding IconeFavorito}" FontSize="14" Visibility="{Binding Marcada}"
+                                      Foreground="{ThemeResource EstrelaCorreio}"/>
+                            <FontIcon Glyph="{Binding IconeFavoritar}" FontSize="14" Visibility="{Binding Desmarcada}"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                          </Grid>
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <StackPanel Orientation="Horizontal">
+                        <Grid x:Name="ProtocoloNaLista"/>
+                        <FontIcon Glyph="{Binding IconeFixado}" FontSize="12" Visibility="{Binding Fixada}" Margin="0,0,5,0"
+                                Foreground="{ThemeResource RealceCorreio}" ToolTipService.ToolTip="Conversa fixada"/>
+                        <TextBlock Text="{Binding RotuloEdicao}" Visibility="{Binding MostrarEdicao}" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource RealceCorreio}"
+                                 Margin="0,0,6,0" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding AssuntoDaLinha}" FontWeight="{Binding Peso}" Style="{StaticResource AssuntoEmail}"
+                                 x:Name="AssuntoNaLista" ToolTipService.ToolTip="{Binding Assunto}"/>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="6,0,4,0" VerticalAlignment="Center"
+                                  Visibility="{Binding Agrupada}" ToolTipService.ToolTip="{Binding DescricaoContagem}">
+                        <FontIcon Glyph="{Binding IconeRespostas}" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}"/>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding Previa}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarPrevia}" x:Name="PreviaNaLista"/>
+                    <TextBlock Text="{Binding Complemento}" Style="{StaticResource AuxiliarEmail}" Visibility="{Binding MostrarComplemento}"
+                               ToolTipService.ToolTip="{Binding Complemento}"/>
+                    <Grid ColumnDefinitions="*,Auto" Visibility="{Binding Rodape}" Margin="0,2,0,0">
+                      <StackPanel x:Name="MarcasNaLista"/>
+                      <Button Grid.Column="1" Visibility="{Binding Atalho}" Click="AtalhoDireto" Style="{StaticResource AtalhoEmail}" Padding="4,0" ToolTipService.ToolTip="{Binding NomeAtalho}"
+                              AutomationProperties.Name="{Binding NomeAtalho}">
+                        <FontIcon Glyph="{Binding IconeExecutar}" FontSize="13"/>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <TextBlock x:Name="ListaVazia" Grid.Row="1" Style="{StaticResource PmvniSecondaryTextStyle}" Margin="18"
+             HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <Button Grid.Row="2" x:Name="Mais" Content="Carregar mais" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Proximo, Mode=OneTime}" Click="ProximaPagina" Visibility="Collapsed"
+                  HorizontalAlignment="Stretch" Style="{StaticResource BotaoSimples}"/>
+        </Grid>
+      </Border>
+      <Grid x:Name="DivLista" Grid.Column="3" Background="Transparent"/>
+      <Grid x:Name="Leitura" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
+        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="5,3" CornerRadius="8" local:Elevacao.Altura="6"
+              Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+          <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoSimples}"
+                  AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
+            <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="16"/>
+          </Button>
+          <TextBlock Grid.Column="1" x:Name="Assunto" Style="{StaticResource TituloEmail}"
+                     ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+          <ProgressBar x:Name="ConferindoHistorico" Grid.Column="1" Height="2" VerticalAlignment="Bottom"
+                       IsIndeterminate="False" Visibility="Collapsed" Foreground="{ThemeResource RealceCorreio}"
+                       AutomationProperties.Name="Conferindo respostas em outras pastas" ToolTipService.ToolTip="Conferindo respostas em outras pastas"/>
+          <Button Grid.Column="2" Click="MenuConversa" Style="{StaticResource BotaoSimples}" AutomationProperties.Name="Ações da conversa inteira"
+                  ToolTipService.ToolTip="Conversa inteira"><FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="17"/></Button>
+        </Grid>
+        <ListView x:Name="Historico" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False" ItemContainerStyle="{StaticResource LinhaCheia}"
+            AutomationProperties.Name="Histórico da conversa" AutomationProperties.AutomationId="EmailHistorico" Padding="0,0,0,3">
+          <ListView.ItemsPanel>
+            <ItemsPanelTemplate>
+              <ItemsStackPanel CacheLength="1"/>
+            </ItemsPanelTemplate>
+          </ListView.ItemsPanel>
+          <ListView.Header>
+            <Button x:Name="Anteriores" Click="MaisHistorico" Content="Mensagens anteriores" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Anterior, Mode=OneTime}" Style="{StaticResource BotaoSimples}" Visibility="Collapsed"/>
+          </ListView.Header>
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Loaded="MontarCartao" DataContextChanged="ReusarCartao" Unloaded="DesmontarCartao"
+                 AutomationProperties.Name="{Binding Acessivel}" Margin="0,0,0,5"/>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+        <ScrollViewer Grid.Row="1" Visibility="{Binding Visibility, ElementName=Nenhuma}"
+            VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
+          <StackPanel x:Name="Nenhuma" MaxWidth="368" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Spacing="12" Padding="12">
+            <Border Width="56" Height="56" CornerRadius="8" Background="{ThemeResource VidroCorreio}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                Style="{StaticResource PmvniSuperficieElevada}" local:Elevacao.Altura="5">
+              <FontIcon x:Name="IconeInicio" Glyph="{x:Bind local:Glifos.Despacho, Mode=OneTime}" FontSize="30" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+            </Border>
+            <TextBlock x:Name="TituloInicio" Text="Selecione uma conversa" Style="{StaticResource SubtitleTextBlockStyle}"
+                       TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="AtalhosInicio" Spacing="5">
+              <Button x:Name="PesquisarInicio" Style="{StaticResource PesquisaInicialEmail}" Click="AtalhoInicio"
+                  AutomationProperties.Name="Pesquisar no e-mail" AutomationProperties.AcceleratorKey="Ctrl+K">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                  <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar, Mode=OneTime}" FontSize="16"/>
+                  <TextBlock Grid.Column="1" Text="Pesquisar no e-mail" Style="{StaticResource TextoLinha}"/>
+                  <Border Grid.Column="2" CornerRadius="7" Padding="8,3" VerticalAlignment="Center"
+                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                    <TextBlock Text="Ctrl + K" Style="{StaticResource IndicadorEmail}"/>
+                  </Border>
+                </Grid>
+              </Button>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                <Button x:Name="AvancadaInicio" Content="Busca avançada" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Inspecionar, Mode=OneTime}"
+                        Style="{StaticResource BotaoSimples}" Click="AtalhoInicio" HorizontalAlignment="Center"/>
+                <Button x:Name="VistasInicio" Grid.Column="1" Content="Pesquisas salvas" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Favoritar, Mode=OneTime}"
+                        Style="{StaticResource BotaoSimples}" Click="AtalhoInicio" HorizontalAlignment="Center"/>
+              </Grid>
+            </StackPanel>
+            <Button x:Name="EncerrarSelecao" HorizontalAlignment="Center" Content="Encerrar seleção" Visibility="Collapsed"
+                local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Fechar, Mode=OneTime}" Click="SelecionarVarios"/>
+          </StackPanel>
+        </ScrollViewer>
+        <Button Grid.Row="2" x:Name="Novas" Style="{StaticResource NovasEmail}" Visibility="Collapsed" Content="Novas mensagens" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Proximo, Mode=OneTime}" Click="NovasMensagens" HorizontalAlignment="Center"/>
+        <Grid Grid.Row="3" x:Name="RodapeResposta" MaxHeight="300" CornerRadius="8"/>
+      </Grid>
+    </Grid>
+    <Grid Grid.Row="2" x:Name="Auxiliar" Visibility="Collapsed"/>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="4,0,4,2">
+      <TextBlock x:Name="Situacao" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextWrapping="NoWrap" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"
+          VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+      <Button x:Name="Cancelar" Grid.Column="1" Content="Cancelar" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Fechar, Mode=OneTime}" Visibility="Collapsed" Click="CancelarOperacao" Style="{StaticResource BotaoSimples}"/>
+    </Grid>
+    <ProgressBar x:Name="Progresso" Grid.Row="2" VerticalAlignment="Top" IsIndeterminate="False" Visibility="Collapsed"/>
+  </Grid>
+</UserControl>

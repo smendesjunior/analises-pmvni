@@ -53,6 +53,39 @@ function Nativo([string]$programa, [string[]]$argumentos, [string]$o_que) {
     return $saida
 }
 
+function New-ManifestoEditor {
+    param([string]$Executavel, [string]$Esperado, [string]$Versao, [string]$Build, [string]$Url,
+          [Collections.IDictionary]$Plugins, [string]$Notas)
+
+    # Esta é a cópia destinada ao upload. Se o arquivo mudou desde a validação, pare antes da etiqueta.
+    $item = Get-Item -LiteralPath $Executavel
+    $sha = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
+    if ($sha -ne $Esperado) { throw 'SHA-256 da cópia para publicação difere da build validada.' }
+    foreach ($nome in 'ChatGpt', 'Claude', 'Antigravity') {
+        $numero = $null
+        if ($Plugins[$nome] -isnot [string] -or ![Version]::TryParse($Plugins[$nome], [ref]$numero)) {
+            throw "Versão de plugin inválida no manifesto: $nome."
+        }
+    }
+    # Transição 8.x: o atualizador exige Components e 64 hex em CorreioSha256 antes do download.
+    # O único binário com o e-mail agora é o Editor. A versão 9 lê Plugins, sem pacote de correio.
+    return [ordered]@{
+        Version = $Versao
+        Build = $Build
+        Sha256 = $sha
+        Size = $item.Length
+        Url = $Url
+        Plugins = $Plugins
+        Components = [ordered]@{
+            ChatGpt = $Plugins.ChatGpt
+            Claude = $Plugins.Claude
+            Antigravity = $Plugins.Antigravity
+            CorreioSha256 = $sha
+        }
+        Notes = $Notas
+    }
+}
+
 Nativo $gh @('auth', 'status') 'Login do GitHub CLI (gh auth status)' | Out-Null
 $versao = ([xml](Get-Content -LiteralPath (Join-Path $raiz 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('pmvni-publicar-' + [guid]::NewGuid().ToString('N'))
@@ -86,7 +119,6 @@ try {
     if ($doChangelog) { $notas = $doChangelog }
     else { Write-Warning "O CHANGELOG.md não tem a seção '## $versao': as notas saem dos assuntos dos commits. Suba a versão e escreva a seção a cada entrega." }
 
-    $item = Get-Item -LiteralPath $Exe
     # O registro do kit fica na pasta do Codex (CODEX_HOME, se ele mora fora do perfil); a do perfil vale como reserva.
     $registroKit = @($env:CODEX_HOME, (Join-Path $env:USERPROFILE '.codex')) | Where-Object { $_ } |
         ForEach-Object { Join-Path $_ 'pmvni-kit.json' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -96,28 +128,18 @@ try {
     & node (Join-Path $PSScriptRoot 'impacto.mjs') $raiz --conferir-kit $comprovante
     if ($LASTEXITCODE -ne 0) { throw 'Os componentes do kit já não correspondem à build validada.' }
     $plugins = Join-Path $configKit.kit_root '01 - PLUGINS\plugins'
-    $correio = Join-Path $configKit.kit_root '06 - COMPLEMENTOS\Correio'
     $componentes = [ordered]@{
         ChatGpt = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-chatgpt\.codex-plugin\plugin.json') | ConvertFrom-Json).version
         Claude = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-claude\.claude-plugin\plugin.json') | ConvertFrom-Json).version
         Antigravity = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-antigravity\plugin.json') | ConvertFrom-Json).version
-        CorreioSha256 = (Get-FileHash -LiteralPath (Join-Path $correio 'Aplicativo.zip')).Hash
     }
-    if (!$componentes.ChatGpt -or !$componentes.Claude -or !$componentes.Antigravity -or $componentes.CorreioSha256 -ne ([IO.File]::ReadAllText((Join-Path $correio 'Aplicativo.sha256'))).Trim()) { throw 'Componentes do kit incompletos.' }
-    $manifesto = [ordered]@{
-        Version = $versao
-        Build = $Compilacao
-        Sha256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
-        Size = $item.Length
-        Url = "https://github.com/$repo/releases/download/$tag/$nomeExe"
-        Components = $componentes
-        Notes = $notas
-    }
+    $arqExe = Join-Path $temp $nomeExe
+    Copy-Item -LiteralPath $Exe -Destination $arqExe
+    $url = "https://github.com/$repo/releases/download/$tag/$nomeExe"
+    $manifesto = New-ManifestoEditor -Executavel $arqExe -Esperado $v.Sha256 -Versao $versao -Build $Compilacao -Url $url -Plugins $componentes -Notas $notas
     $utf8 = New-Object Text.UTF8Encoding $false
     $arqManifesto = Join-Path $temp $nomeManifesto
     [IO.File]::WriteAllText($arqManifesto, ($manifesto | ConvertTo-Json), $utf8)
-    $arqExe = Join-Path $temp $nomeExe
-    Copy-Item -LiteralPath $item.FullName -Destination $arqExe
     $arqNotas = Join-Path $temp 'notas.md'
     [IO.File]::WriteAllText($arqNotas, "Editor de Relatórios PMVNI $versao (compilação $Compilacao)`n`n$notas`n`nBaixe ``$nomeExe`` e abra (não precisa instalar). As cópias já em uso se atualizam sozinhas.", $utf8)
 

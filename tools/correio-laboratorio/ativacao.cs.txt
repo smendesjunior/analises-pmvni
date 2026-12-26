@@ -1,0 +1,143 @@
+using Microsoft.Win32;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace Pmvni.App;
+
+// Disponível apenas no executável temporário. A ativação COM pode iniciar
+// outra instância sem herdar nenhuma variável de ambiente do coletor.
+internal static class AtivacaoLaboratorio
+{
+    static string? pasta;
+    static bool secundaria;
+
+    static bool Cliente => Environment.GetEnvironmentVariable("PMVNI_LAB_CALLBACK") == "1";
+
+    internal static bool Iniciar(string[] args)
+    {
+        if (!Environment.UserName.Equals("WDAGUtilityAccount", StringComparison.OrdinalIgnoreCase)) return false;
+        var raiz = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "PMVNI-Lab"));
+        if (!string.Equals(Environment.ProcessPath, Path.Combine(raiz, "depois.exe"), StringComparison.OrdinalIgnoreCase))
+            return false;
+        secundaria = args.Contains("----AppNotificationActivated:") && args.Contains("-Embedding");
+        var marcador = Path.Combine(raiz, "ativacao.txt");
+        var local = secundaria && File.Exists(marcador)
+            ? File.ReadAllText(marcador).Trim() : Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+        if (string.IsNullOrWhiteSpace(local) ||
+            !string.Equals(Path.GetDirectoryName(Path.GetFullPath(local)), raiz, StringComparison.OrdinalIgnoreCase) ||
+            !Path.GetFileName(local).StartsWith("rodada-", StringComparison.Ordinal) ||
+            !File.Exists(Path.Combine(local, "marcador-laboratorio"))) return false;
+        bool chamar = Cliente && args is ["--cliente-aviso"];
+        if (!secundaria && !chamar && !args.Contains("--autoteste")) return false;
+        if (secundaria)
+        {
+            if (!File.Exists(marcador) || args.Length != 2) return false;
+            Environment.SetEnvironmentVariable("PMVNI_DADOS_DIR", local);
+            Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", Path.Combine(raiz, "kit"));
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", local);
+            Environment.SetEnvironmentVariable("APPDATA", Path.Combine(local, "roaming"));
+            Environment.SetEnvironmentVariable("OneDrive", Path.Combine(local, "OneDrive"));
+            Environment.SetEnvironmentVariable("OneDriveConsumer", Path.Combine(local, "OneDrive"));
+            Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", Path.Combine(raiz, "WebView2"));
+        }
+        if (secundaria || Cliente || Environment.GetEnvironmentVariable("PMVNI_LAB_ACIONAR_AVISO") == "1")
+        {
+            pasta = local;
+            using var identidade = WindowsIdentity.GetCurrent();
+            bool administrador = new WindowsPrincipal(identidade).IsInRole(WindowsBuiltInRole.Administrator);
+            Evento(chamar ? "inicio-cliente" : "inicio", administrador);
+            if (chamar && (administrador || !File.Exists(marcador))) return false;
+        }
+        return true;
+    }
+
+    // O argumento é lido do próprio aviso já confirmado pelo Windows. Não
+    // guardar a chave na linha de comando, em arquivo ou no registro do teste.
+    internal static async Task ChamarAsync(string payload, string token)
+    {
+        if (!Cliente || pasta == null || secundaria) throw new InvalidOperationException("Sonda inativa.");
+        var botao = XDocument.Parse(payload).Descendants("action")
+            .Single(a => a.Attribute("content")?.Value == "Abrir conversa");
+        var argumentos = botao.Attribute("arguments")?.Value;
+        if (argumentos == null || !argumentos.Contains(token, StringComparison.Ordinal) ||
+            !ArgumentoDeEnsaio(argumentos)) throw new InvalidOperationException("Destino inesperado no botão de teste.");
+        var inicio = new ProcessStartInfo(Environment.ProcessPath!)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+            RedirectStandardInput = true, StandardInputEncoding = new System.Text.UTF8Encoding(false)
+        };
+        inicio.ArgumentList.Add("--cliente-aviso");
+        using var cliente = Process.Start(inicio) ?? throw new InvalidOperationException("O cliente de teste não iniciou.");
+        await cliente.StandardInput.WriteLineAsync(argumentos);
+        cliente.StandardInput.Close();
+        await cliente.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(25));
+        if (cliente.ExitCode != 0) throw new InvalidOperationException($"Falha no cliente de ativação ({cliente.ExitCode}).");
+    }
+
+    static bool ArgumentoDeEnsaio(string texto) => texto.Length is > 0 and <= 1024 &&
+        !texto.Any(char.IsControl) && texto.Contains("assunto=Correio", StringComparison.Ordinal) &&
+        texto.Contains("chave=", StringComparison.Ordinal);
+
+    // Interface pública do SDK do Windows em NotificationActivationCallback.h.
+    [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface INotificationActivationCallback
+    {
+        [PreserveSig]
+        int Activate([MarshalAs(UnmanagedType.LPWStr)] string aplicativo,
+            [MarshalAs(UnmanagedType.LPWStr)] string argumentos, nint dados, uint quantidade);
+    }
+
+    [DllImport("ole32.dll", ExactSpelling = true)]
+    static extern int CoCreateInstance(in Guid classe, nint externo, uint contexto, in Guid iid,
+        [MarshalAs(UnmanagedType.Interface)] out INotificationActivationCallback retorno);
+
+    internal static int Entregar()
+    {
+        if (!Cliente || pasta == null || secundaria || !Console.IsInputRedirected) return 84;
+        try
+        {
+            var argumentos = Console.ReadLine();
+            if (argumentos == null || !ArgumentoDeEnsaio(argumentos)) return 85;
+            var caminho = Environment.ProcessPath!;
+            const string classes = @"HKEY_CURRENT_USER\Software\Classes\";
+            const string aplicativos = classes + @"AppUserModelId\";
+            // Uso restrito ao identificador dinâmico deste executável
+            // descartável. Não enumerar avisos, classes ou outros produtos.
+            var id = Registry.GetValue(aplicativos + caminho.Replace('\\', '.'), "NotificationGUID", null) as string;
+            if (!Guid.TryParse(id, out _)) return 86;
+            var registro = Registry.GetValue(aplicativos + id, "CustomActivator", null) as string;
+            if (!Guid.TryParse(registro, out var classe)) return 87;
+            var comando = Registry.GetValue(classes + @"CLSID\" + registro + @"\LocalServer32", null, null) as string;
+            if (comando == null || !comando.StartsWith($"\"{caminho}\" ----AppNotificationActivated:",
+                StringComparison.OrdinalIgnoreCase)) return 88;
+            Evento("registro-local", true);
+            var iid = typeof(INotificationActivationCallback).GUID;
+            const uint somenteServidorLocal = 4; // CLSCTX_LOCAL_SERVER
+            Marshal.ThrowExceptionForHR(CoCreateInstance(classe, 0, somenteServidorLocal, iid, out var servidor));
+            try
+            {
+                Evento("servidor-com", true);
+                Marshal.ThrowExceptionForHR(servidor.Activate(id, argumentos, 0, 0));
+                Evento("activate", true);
+            }
+            finally { Marshal.ReleaseComObject(servidor); }
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Evento("falha-callback", new { tipo = e.GetType().Name, codigo = e.HResult });
+            return 89;
+        }
+    }
+
+    internal static void Evento(string operacao, object? valor = null)
+    {
+        if (pasta == null) return;
+        var registro = new { secundaria, operacao, valor, utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        lock (typeof(AtivacaoLaboratorio))
+            File.AppendAllText(Path.Combine(pasta, $"ativacao-{Environment.ProcessId}.jsonl"), JsonSerializer.Serialize(registro) + "\n");
+    }
+}

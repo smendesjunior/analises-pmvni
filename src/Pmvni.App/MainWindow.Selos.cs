@@ -9,8 +9,7 @@ using Pmvni.Revisao;
 namespace Pmvni.App;
 
 /// <summary>Selos de pendentes nos ícones do trilho (2026-12-04, pedido do usuário, como os do iPhone):
-/// E-mail = não lidas das caixas de entrada (campo <c>unread</c> que a extensão do correio grava em pmvni-ui-status.json; a leitura fica
-/// em MainWindow.CorreioEstado.cs); Essencial = o quadro "Encaminhados para meu grupo" da mesa; Acompanhamento = linhas da planilha há
+/// E-mail = não lidas das Entradas via IMAP. Essencial = quadro "Encaminhados para meu grupo". Acompanhamento = linhas da planilha há
 /// mais de <see cref="DiasParaSeloDoAcompanhamento"/> dias sem atualização. Nada aqui roda na abertura do Editor: um relógio de 10 s
 /// começa depois de a janela carregar; disco e rede ficam fora da thread da interface; tudo para ao fechar.</summary>
 public sealed partial class MainWindow

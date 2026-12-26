@@ -1,0 +1,203 @@
+// Executável de teste temporário. Referencia a biblioteca real de correio.
+using MimeKit;
+using Pmvni.Correio;
+using Pmvni.Correio.Transporte;
+using Pmvni.Revisao;
+using System.Text.Json;
+using Entrega = Pmvni.Correio.Entrega;
+
+static void Conferir(bool ok, string motivo)
+{
+    if (!ok) throw new InvalidOperationException(motivo);
+}
+
+string raiz = Path.GetFullPath(Environment.CurrentDirectory);
+Conferir(Environment.UserName.Equals("WDAGUtilityAccount", StringComparison.OrdinalIgnoreCase) &&
+    raiz.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase) &&
+    File.Exists("marcador-laboratorio") && args.Length == 1, "Exige a Sandbox do ensaio.");
+using var limite = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+var ct = limite.Token;
+var cofre = new CofreCorreio(Path.Combine(raiz, "cofre"));
+CorreioMailKit Conectar(string nome)
+{
+    string email = nome + "@laboratorio.invalid";
+    var conta = new Conta(nome, email, new("127.0.0.1", 3993, email), new("127.0.0.1", 3465, email))
+    {
+        Copia = CopiaEnviados.Editor, Identidades = [new(nome, email, "Equipe fictícia")],
+        Pastas = new() { [FuncaoPasta.Enviados] = "Sent", [FuncaoPasta.Rascunhos] = "Drafts" }
+    };
+    return CorreioMailKit.CriarLaboratorio(conta, "teste-pmvni", args[0]);
+}
+await using var ana = Conectar("ana");
+await using var bia = Conectar("bia");
+var entrega = new Entrega(cofre, id => id switch
+{
+    "ana" => ana, "bia" => bia, _ => throw new InvalidOperationException("Conta inesperada.")
+});
+foreach (var sessao in new[] { ana, bia })
+{
+    await sessao.TestarAsync(ct);
+    foreach (var pasta in new[] { "Sent", "Drafts" })
+        if (!(await sessao.PastasAsync(ct)).Any(p => p.Nome == pasta))
+            await sessao.CriarPastaAsync(null, pasta, ct);
+}
+
+var pdf = await File.ReadAllBytesAsync("parecer.pdf", ct);
+MimeMessage Escrever(Conta de, Conta para, bool resposta = false)
+{
+    var mensagem = new MimeMessage();
+    mensagem.From.Add(new MailboxAddress(de.Id, de.Endereco));
+    mensagem.To.Add(new MailboxAddress(para.Id, para.Endereco));
+    mensagem.Subject = (resposta ? "Re: " : "") + "Processo 3210/2026 - Parecer";
+    mensagem.MessageId = (resposta ? "retorno" : "parecer") + "@laboratorio.invalid";
+    var corpo = new BodyBuilder { TextBody = (resposta ? "Recebido." : "Segue o parecer.") + "\n\nEquipe fictícia" };
+    if (resposta)
+    {
+        mensagem.InReplyTo = "parecer@laboratorio.invalid";
+        mensagem.References.Add(mensagem.InReplyTo);
+    }
+    else corpo.Attachments.Add("parecer.pdf", pdf, new ContentType("application", "pdf"));
+    mensagem.Body = corpo.ToMessageBody();
+    return mensagem;
+}
+
+async Task<Resumo> ReceberAsync(ICorreioRemoto sessao, string id)
+{
+    while (true)
+    {
+        var pagina = await sessao.BuscarAsync("INBOX", new(Assunto: "3210/2026"), null, 20, ct);
+        if (pagina.Itens.SingleOrDefault(i => i.MessageId == id) is { } recebida) return recebida;
+        await Task.Delay(300, ct);
+    }
+}
+
+using var parecer = Escrever(ana.Conta, bia.Conta);
+await entrega.ProtegerAsync("ana", "edicao", parecer, ct);
+using var restaurada = await new Entrega(new CofreCorreio(Path.Combine(raiz, "cofre")), _ => ana)
+    .RecuperarAsync("ana", "edicao", ct);
+Conferir(restaurada?.MessageId == parecer.MessageId && restaurada?.Attachments.Count() == 1,
+    "Não recuperou a edição da cópia protegida.");
+var envio = await entrega.EnviarAsync("ana", parecer, null, null, ct);
+Conferir(envio.Estado == EstadoEnvio.Concluido, "Falha ao entregar o parecer. " + envio.Estado);
+Conferir(await entrega.BloquearReenvioAsync("ana", parecer.MessageId!, ct), "O reenvio ficou liberado.");
+await entrega.ApagarAsync("ana", "edicao", ct);
+var recebido = await ReceberAsync(bia, parecer.MessageId!);
+var marcado = await bia.AlterarAsync(recebido.Chave, new(Lida: true, Estrela: true), ct);
+Conferir(marcado.Lida && marcado.Estrela, "O servidor não confirmou as marcas.");
+var arquivo = recebido.Anexos.Single(a => a.Nome == "parecer.pdf");
+var anexo = new ArquivoRecebido(arquivo.Nome, (fluxo, token) =>
+    bia.SalvarAnexoAsync(recebido.Chave, arquivo.Parte, fluxo, token));
+var processos = Path.Combine(raiz, "Processos");
+var processo = Path.Combine(processos, "3210-2026");
+var destino = Directory.CreateDirectory(Path.Combine(processo, "Pareceres")).FullName;
+foreach (bool editar in new[] { false, true })
+{
+    var copia = await AnexosMunicipais.SalvarAsync(processos, () => processos, processo, destino, [anexo], ct);
+    if (copia.Salvos.Count != 1)
+    {
+        // Obter o erro original de transporte quando o fluxo da tela o converte em aviso de falha.
+        await bia.SalvarAnexoAsync(recebido.Chave, arquivo.Parte, Stream.Null, ct);
+        throw new InvalidDataException("Não salvou o anexo. " + string.Join(" ", copia.Falhas));
+    }
+    var salvo = copia.Salvos.Single();
+    var bytes = await File.ReadAllBytesAsync(salvo.Caminho, ct);
+    Conferir(copia.Falhas.Count == 0 && bytes.SequenceEqual(pdf), "Divergência no download do PDF.");
+    if (editar)
+    {
+        bytes[12] ^= 1;
+        await File.WriteAllBytesAsync(salvo.Caminho, bytes, ct);
+        File.SetLastWriteTimeUtc(salvo.Caminho, salvo.AlteradoUtc);
+    }
+    var (apagados, mantidos) = AnexosDoCorreio.Desfazer(copia.Salvos);
+    Conferir(editar ? apagados == 0 && mantidos.Count == 1 && File.Exists(salvo.Caminho) :
+        apagados == 1 && !File.Exists(salvo.Caminho), "Desfazer falhou.");
+}
+
+using var resposta = Escrever(bia.Conta, ana.Conta, true);
+var retorno = await entrega.EnviarAsync("bia", resposta, null, null, ct);
+Conferir(retorno.Estado == EstadoEnvio.Concluido, "Falha ao responder. " + retorno.Estado);
+var nova = await ReceberAsync(ana, resposta.MessageId!);
+var enviada = (await ana.PaginaAsync("Sent", null, 20, ct)).Itens.Single();
+var conversa = Conversas.Agrupar([enviada, nova], []).Single();
+Conferir(conversa.Cartoes.Count == 2, "A resposta não entrou na conversa.");
+var cancelar = new CancellationToken(true);
+try
+{
+    await Exportacao.ExportarAsync([ana], cofre, "cancelado.pdf", null, cancelar);
+    throw new InvalidOperationException("Exportação não cancelada.");
+}
+catch (OperationCanceledException) when (!File.Exists("cancelado.pdf")) { }
+using var parcial = CancellationTokenSource.CreateLinkedTokenSource(ct);
+var progresso = new InterromperExportacao(parcial);
+var destinoParcial = Path.Combine(raiz, "interrompido.pdf");
+try
+{
+    await Exportacao.ExportarAsync([ana], cofre, destinoParcial, progresso, parcial.Token);
+    throw new InvalidOperationException("A exportação ignorou o cancelamento durante o histórico.");
+}
+catch (OperationCanceledException) when (!ct.IsCancellationRequested && parcial.IsCancellationRequested &&
+    progresso.Impressas == 1 && !File.Exists(destinoParcial)) { }
+var impressas = await Exportacao.ExportarAsync([ana], cofre, Path.Combine(raiz, "historico.pdf"), null, ct);
+Conferir(impressas == 2 && File.Exists("historico.pdf"), "Histórico incompleto.");
+await using var novaBia = Conectar("bia");
+var persistida = await novaBia.ResumoAsync(recebido.Chave, ct);
+Conferir(persistida.Lida && persistida.Estrela, "As marcas se perderam ao reconectar.");
+Conferir((await entrega.PendentesAsync("ana", ct)).Count == 0 && (await entrega.PendentesAsync("bia", ct)).Count == 0,
+    "Envio ainda pendente.");
+// Um servidor independente deve recuperar também as respostas sem References.
+// Os APPEND não mexem nas duas caixas usadas para contar entregas SMTP.
+const string arvore = "Referencias";
+await ana.CriarPastaAsync(null, arvore, ct);
+static string IdRamo(int posicao) => $"serie{posicao}@laboratorio.invalid";
+for (int i = 1; i <= 9; i++)
+{
+    using var m = new MimeMessage
+    {
+        Subject = "Parecer da série", MessageId = IdRamo(i), Date = DateTimeOffset.UtcNow.AddMinutes(i - 10),
+        Body = new TextPart("plain") { Text = $"Ramo {i}" }
+    };
+    m.From.Add(MailboxAddress.Parse(bia.Conta.Endereco));
+    m.To.Add(MailboxAddress.Parse(ana.Conta.Endereco));
+    if (i is > 1 and < 9)
+    {
+        m.InReplyTo = IdRamo(i - 1);
+        if (i <= 6)
+        {
+            m.References.Add(IdRamo(1));
+            if (i > 2) m.References.Add(IdRamo(i - 1));
+        }
+    }
+    await ana.AnexarAsync(arvore, m, false, ct);
+}
+await using var auditoria = Conectar("ana");
+var arvoreInicial = await auditoria.PaginaAsync(arvore, null, 50, ct);
+Conferir(arvoreInicial.Itens.Count == 9, "O servidor não recebeu o conjunto de ensaio.");
+var semente = arvoreInicial.Itens.Single(m => m.MessageId == IdRamo(1));
+var etapas = new List<int>();
+await foreach (var trecho in Buscador.EtapasHistoricoAsync(auditoria, semente, await auditoria.PastasAsync(ct), ct))
+{
+    var relacionados = Conversas.Agrupar(trecho.Itens, []).Single(c => c.Contem(semente.Chave));
+    etapas.Add(relacionados.Cartoes.Count);
+    Conferir(trecho.Avisos.Count == 0 && relacionados.Cartoes.All(c => c.Mensagem.MessageId != IdRamo(9)),
+        "Ramo incorreto ou incompleto.");
+}
+Conferir(etapas is [6, 8], "Abertura progressiva divergente. Mensagens por etapa " + string.Join(", ", etapas));
+var notificacao = await auditoria.ChegadasAsync(nova.Chave.Uid, nova.Chave.Uid + 1, ct);
+Conferir(notificacao.Itens is [var unica] && unica.Chave == nova.Chave, "Faixa de chegada inconsistente.");
+await File.WriteAllTextAsync("transporte.json", JsonSerializer.Serialize(new
+{
+    envios = 2, rascunhoRecuperado = true, reenvioBloqueado = true, alteracaoPersistida = true,
+    anexoIntegro = true, desfezIntacto = true, preservouEditado = true, cancelou = true, impressas,
+    cartoes = conversa.Cartoes.Count, pendencias = 0, cancelouApos = progresso.Impressas,
+    etapasHistorico = etapas, chegadaConferida = true
+}), ct);
+
+sealed class InterromperExportacao(CancellationTokenSource fonte) : IProgress<ProgressoHistorico>
+{
+    internal int Impressas { get; private set; }
+    public void Report(ProgressoHistorico value)
+    {
+        Impressas = value.Impressas;
+        if (Impressas == 1) fonte.Cancel();
+    }
+}

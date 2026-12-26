@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Pmvni.App;
 
@@ -41,15 +42,18 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     internal static void PrepararMaisComandos(CommandBar barra, Action? aoAbrirPopup = null, Action? aoFecharPopup = null)
     {
-        barra.Loaded += (_, _) =>
+        void AoAbrir(object? sender, object e) => aoAbrirPopup?.Invoke();
+        void AoFechar(object? sender, object e) => aoFecharPopup?.Invoke();
+        barra.Loaded += (sender, _) =>
         {
-            if (Descendente(barra, "OverflowPopup") is Microsoft.UI.Xaml.Controls.Primitives.Popup overflow)
+            var presente = (CommandBar)sender;
+            if (Descendente(presente, "OverflowPopup") is Microsoft.UI.Xaml.Controls.Primitives.Popup overflow)
             {
                 overflow.ShouldConstrainToRootBounds = false;
-                if (aoAbrirPopup is not null) overflow.Opened += (_, _) => aoAbrirPopup();
-                if (aoFecharPopup is not null) overflow.Closed += (_, _) => aoFecharPopup();
+                if (aoAbrirPopup is not null) { overflow.Opened -= AoAbrir; overflow.Opened += AoAbrir; }
+                if (aoFecharPopup is not null) { overflow.Closed -= AoFechar; overflow.Closed += AoFechar; }
             }
-            if (Descendente(barra, "MoreButton") is not Button mais) return;
+            if (Descendente(presente, "MoreButton") is not Button mais) return;
             Movimento.SetPressao(mais, true);
             mais.Height = 32;
             mais.VerticalAlignment = VerticalAlignment.Center;
@@ -68,12 +72,15 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     // Os próprios elementos da página são transferidos uma vez, mantendo eventos, estado,
     // acessibilidade e referências x:Name. Navegar só muda a visibilidade das partes.
-    sealed record Partes(Modulo Modulo, TextBlock Titulo, TextBlock Contexto, PainelQuebra Acoes);
+    sealed record Partes(Modulo Modulo, Border Titulo, Border Contexto, Border Acoes)
+    {
+        public void Mostrar(Visibility estado) => Titulo.Visibility = Contexto.Visibility = Acoes.Visibility = estado;
+    }
     readonly Dictionary<Grid, Partes> partes = [];
     Grid? topoAtual;
     internal bool TemTitulo => topoAtual is not null;
 
-    // A área das páginas também abriga WebView2 e o HWND do e-mail. Só o cabeçalho
+    // A área das páginas também abriga controles WebView2. Só o cabeçalho
     // acompanha a seleção, sem expor o fundo da página durante a troca.
     internal void AnimarTrocaDeModulo() => Movimento.Faixa(TemTitulo ? Identidade : Abas);
 
@@ -96,22 +103,25 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Descrever();
         titulo.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Descrever());
         contexto.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Descrever());
-        partes.Add(origem, new(modulo, titulo, contexto, acoes));
         // Os recipientes controlam apenas a seleção de página. A visibilidade local continua
         // sob controle da própria ferramenta (ex.: pesquisa do e-mail e filtros da planilha).
-        foreach (var (destino, elemento) in new (Grid, FrameworkElement)[] { (Titulos, titulo), (Contextos, contexto), (FerramentasPagina, acoes) })
-            destino.Children.Add(new Border { Child = elemento, Visibility = Visibility.Collapsed });
+        static Border IntegrarParte(Grid destino, FrameworkElement elemento)
+        {
+            var borda = new Border { Child = elemento, Visibility = Visibility.Collapsed };
+            destino.Children.Add(borda);
+            return borda;
+        }
+        partes.Add(origem, new(modulo, IntegrarParte(Titulos, titulo),
+            IntegrarParte(Contextos, contexto), IntegrarParte(FerramentasPagina, acoes)));
     }
 
     internal void ApresentarTopo(Grid? origem)
     {
         if (topoAtual == origem) return;
+        if (topoAtual != null) partes[topoAtual].Mostrar(Visibility.Collapsed);
         topoAtual = origem;
         var ativo = origem == null ? null : partes[origem];
-        foreach (var painel in new[] { Titulos, Contextos, FerramentasPagina })
-            foreach (var borda in painel.Children.OfType<Border>())
-                borda.Visibility = ativo != null && (borda.Child == ativo.Titulo || borda.Child == ativo.Contexto || borda.Child == ativo.Acoes)
-                    ? Visibility.Visible : Visibility.Collapsed;
+        ativo?.Mostrar(Visibility.Visible);
         Identidade.Visibility = ativo == null ? Visibility.Collapsed : Visibility.Visible;
         if (ativo != null) IconePagina.Modulo = ativo.Modulo;
         // Preserve inclusive a última aba do PDF. Módulos com poucas abas admitem mais ações.
@@ -178,40 +188,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     public event Action<string>? ComandoInvocado;
 
-    internal Windows.Foundation.Rect? AncoraDoComando { get; private set; }
-
-    void LigarClique(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase botao, string id)
-    {
-        if (!id.StartsWith("correio.ui.", StringComparison.Ordinal))
-        {
-            botao.Click += (_, _) => ComandoInvocado?.Invoke(id);
-            return;
-        }
-        // O overflow pode fechar durante o Click. O retângulo de automação é
-        // medido na tela antes do fechamento, inclusive para Enter/Espaço.
-        Windows.Foundation.Rect? antes = null;
-        Windows.Foundation.Rect? Medir()
-        {
-            var peer = FrameworkElementAutomationPeer.FromElement(botao) ??
-                FrameworkElementAutomationPeer.CreatePeerForElement(botao);
-            var caixa = peer?.GetBoundingRectangle();
-            return caixa is { Width: > 0, Height: > 0 } ? caixa : null;
-        }
-        botao.AddHandler(UIElement.PointerPressedEvent,
-            new PointerEventHandler((_, _) => antes = Medir()), true);
-        botao.AddHandler(UIElement.PreviewKeyDownEvent,
-            new KeyEventHandler((_, e) =>
-            {
-                if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space) antes = Medir();
-            }), true);
-        botao.Click += (_, _) =>
-        {
-            AncoraDoComando = antes ?? Medir();
-            antes = null;
-            try { ComandoInvocado?.Invoke(id); }
-            finally { AncoraDoComando = null; }
-        };
-    }
+    void LigarClique(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase botao, string id) =>
+        botao.Click += (_, _) => ComandoInvocado?.Invoke(id);
 
     /// <summary>Os itens de um menu que a definição deixa vazio (ex.: Recentes), pedidos a quem monta a faixa cada vez que o menu abre:
     /// texto, valor (o caminho) e dica. Sem este provedor ou sem itens, o menu mostra "Nenhum item".</summary>
@@ -241,17 +219,26 @@ public sealed partial class FaixaDeOpcoes : UserControl
         {
             Baloes.Fechar(this);
             DefinirFaixa(f);
-            Abas.Items.Clear();
-            foreach (var a in f.Abas)
+            // A aba carrega apenas nome, dica e indicador. Reutilize os lugares já
+            // medidos e escolha explicitamente a aba pedida para o novo módulo.
+            var itens = Abas.Items;
+            while (itens.Count > f.Abas.Count) itens.RemoveAt(itens.Count - 1);
+            for (int i = 0; i < f.Abas.Count; i++)
             {
-                var itemAba = new SelectorBarItem { Text = a.Nome, Tag = a.Nome };
-                AutomationProperties.SetName(itemAba, a.Nome);
-                Dicas.Aplicar(itemAba, a.Nome, $"Mostra os comandos da aba {a.Nome}.");
-                AjustarIndicador(itemAba);
-                Abas.Items.Add(itemAba);
+                var nome = f.Abas[i].Nome;
+                bool nova = i == itens.Count;
+                var item = nova ? new SelectorBarItem() : itens[i];
+                if (!nova && item.Text == nome) continue;
+                item.Text = nome;
+                item.Tag = nome;
+                AutomationProperties.SetName(item, nome);
+                Dicas.Aplicar(item, nome, $"Mostra os comandos da aba {nome}.");
+                if (!nova) continue;
+                AjustarIndicador(item);
+                itens.Add(item);
             }
             indiceAba = Math.Clamp(aba, 0, f.Abas.Count - 1);
-            Abas.SelectedItem = Abas.Items[indiceAba];
+            Abas.SelectedItem = itens[indiceAba];
             MontarBotoes();
             MontarPrimario();
         }
@@ -270,7 +257,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     // Conserva a aba aberta, o overflow e o foco quando somente a seleção da mensagem muda.
     internal void AtualizarAbasDoCorreio(DefinicaoFaixa nova)
     {
-        if (definicao?.Modulo != Modulo.Correio) return;
+        if (definicao?.Modulo != Modulo.Correio || ReferenceEquals(definicao, nova)) return;
         string? aba = AbaAtual;
         var anterior = definicao.Abas.FirstOrDefault(a => a.Nome == aba);
         var atual = nova.Abas.FirstOrDefault(a => a.Nome == aba);
@@ -318,16 +305,17 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     public void Habilitar(string id, bool sim)
     {
-        var mudou = Habilitado(id) != sim;
+        // Ao montar um botão, seu estado inicial já vem deste mapa.
+        if (Habilitado(id) == sim) return;
         habilitado[id] = sim;
-        if (primario is not null && primario.Tag as string == id) primario.IsEnabled = sim;
-        if (secundario is not null && secundario.Tag as string == id) secundario.IsEnabled = sim;
-        if (botaoEmissao?.Tag as string == id) botaoEmissao.IsEnabled = sim;
+        if (primario is not null && definicao?.Primario?.Id == id) primario.IsEnabled = sim;
+        if (secundario is not null && definicao?.Secundario?.Id == id) secundario.IsEnabled = sim;
+        if (botaoEmissao is not null && id == ComandosApp.EmitirProcessoAprovado) botaoEmissao.IsEnabled = sim;
         if (visiveis.TryGetValue(id, out var b)) b.IsEnabled = sim;
         if (alternaveis.TryGetValue(id, out var t)) t.IsEnabled = sim;
         if (itensMenu.TryGetValue(id, out var i)) i.IsEnabled = sim;
         // O motivo (terceira linha da dica) só aparece com o botão desabilitado.
-        if (mudou) AtualizarDicas(id);
+        AtualizarDicas(id);
     }
 
     /// <summary>Troca o rótulo do botão (ex.: "Excluir item" ⇄ "Restaurar item"); vale também quando a aba voltar à vista.</summary>
@@ -442,9 +430,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// <summary>Refaz a dica do comando onde ele está à vista (primário, botão da aba, item de menu).</summary>
     void AtualizarDicas(string id)
     {
-        if (primario is not null && primario.Tag as string == id) Dicas.Aplicar(primario, TextoDaDica(id));
-        if (secundario is not null && secundario.Tag as string == id) Dicas.Aplicar(secundario, TextoDaDica(id));
-        if (botaoEmissao?.Tag as string == id) Dicas.Aplicar(botaoEmissao, TextoDaDica(id));
+        if (primario is not null && definicao?.Primario?.Id == id) Dicas.Aplicar(primario, TextoDaDica(id));
+        if (secundario is not null && definicao?.Secundario?.Id == id) Dicas.Aplicar(secundario, TextoDaDica(id));
+        if (botaoEmissao is not null && id == ComandosApp.EmitirProcessoAprovado) Dicas.Aplicar(botaoEmissao, TextoDaDica(id));
         if (visiveis.TryGetValue(id, out var b)) Dicas.Aplicar(b, TextoDaDica(id));
         if (alternaveis.TryGetValue(id, out var t)) Dicas.Aplicar(t, TextoDaDica(id));
         if (itensMenu.TryGetValue(id, out var i)) Dicas.Aplicar(i, TextoDaDica(id, i.Text));
@@ -473,6 +461,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
+        ApresentarGruposEmail();
         PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0 && !definicao.AcoesDaPagina
             ? Visibility.Collapsed : Visibility.Visible;
         string? grupoAnterior = null;
@@ -498,8 +487,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// seleção estica 4 vezes, ScaleX = 4, a partir do centro): a largura do traço passa a ser 1/4 da largura do texto da aba.</summary>
     internal static void AjustarIndicador(SelectorBarItem aba)
     {
-        aba.Loaded += (_, _) => PilulaNaLarguraDoTexto(aba);
-        aba.SizeChanged += (_, _) => PilulaNaLarguraDoTexto(aba);
+        aba.Loaded += static (sender, _) => PilulaNaLarguraDoTexto((SelectorBarItem)sender);
+        aba.SizeChanged += static (sender, _) => PilulaNaLarguraDoTexto((SelectorBarItem)sender);
     }
 
     static void PilulaNaLarguraDoTexto(SelectorBarItem aba)
@@ -513,13 +502,24 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     static DependencyObject? Descendente(DependencyObject raiz, string nome)
     {
-        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(raiz); i++)
+        // O namescope do modelo já indexa os elementos. Evite projetar em C# cada
+        // filho intermediário ao alinhar abas e botões, inclusive os do overflow.
+        if (VisualTreeHelper.GetChildrenCount(raiz) > 0 &&
+            VisualTreeHelper.GetChild(raiz, 0) is FrameworkElement modelo &&
+            modelo.FindName(nome) is FrameworkElement parte) return parte;
+        return Percorrer(raiz);
+
+        DependencyObject? Percorrer(DependencyObject pai)
         {
-            var filho = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(raiz, i);
-            if (filho is FrameworkElement { Name: var n } && n == nome) return filho;
-            if (Descendente(filho, nome) is { } achado) return achado;
+            int total = VisualTreeHelper.GetChildrenCount(pai);
+            for (int i = 0; i < total; i++)
+            {
+                var filho = VisualTreeHelper.GetChild(pai, i);
+                if (filho is FrameworkElement e && e.Name == nome) return e;
+                if (Percorrer(filho) is { } achado) return achado;
+            }
+            return null;
         }
-        return null;
     }
     void MontarPrimario()
     {
@@ -651,34 +651,37 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     internal static void AlinharRotulo(Control controle)
     {
-        controle.Loaded += (_, _) =>
+        controle.Loaded += static (origem, _) =>
         {
+            var botao = (Control)origem;
             // Em LabelOnRight o modelo pode medir 42 DIPs dentro de um comando de 32.
             // Centraliza só o conteúdo excedente. O fundo e a área clicável continuam no botão.
-            if (Descendente(controle, "ContentRoot") is FrameworkElement raiz)
+            if (Descendente(botao, "ContentRoot") is FrameworkElement raiz)
             {
                 var ajuste = new Microsoft.UI.Xaml.Media.TranslateTransform();
                 raiz.RenderTransform = ajuste;
-                void Centralizar() => ajuste.Y = Math.Min(0, (controle.ActualHeight - raiz.ActualHeight) / 2);
+                void Centralizar() => ajuste.Y = Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
                 void AoRedimensionar(object sender, SizeChangedEventArgs args) => Centralizar();
                 void AoDescarregar(object sender, RoutedEventArgs args)
                 {
                     raiz.SizeChanged -= AoRedimensionar;
-                    controle.SizeChanged -= AoRedimensionar;
-                    controle.Unloaded -= AoDescarregar;
+                    botao.SizeChanged -= AoRedimensionar;
+                    botao.Unloaded -= AoDescarregar;
                 }
                 raiz.SizeChanged += AoRedimensionar;
-                controle.SizeChanged += AoRedimensionar;
-                controle.Unloaded += AoDescarregar;
+                botao.SizeChanged += AoRedimensionar;
+                botao.Unloaded += AoDescarregar;
                 Centralizar();
             }
-            if (Descendente(controle, "TextLabel") is TextBlock texto)
+            if (Descendente(botao, "TextLabel") is TextBlock texto)
             {
                 texto.FontSize = (double)Application.Current.Resources["PmvniTamanhoRotuloFaixa"];
                 texto.RenderTransform = new Microsoft.UI.Xaml.Media.TranslateTransform { Y = -3 };
             }
         };
     }
+
+    partial void PrepararEtiquetasEmail(AppBarButton botao);
 
     ICommandBarElement Botao(ComandoFaixa c)
     {
@@ -736,6 +739,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         else LigarClique(b, c.Id);
         if (c.Id == ComandosApp.InicioOriginal) IndicarOriginal(b, Ligado(c.Id));
         visiveis[c.Id] = b;
+        if (c.Id == "correio.etiquetas") PrepararEtiquetasEmail(b);
         return b;
     }
 }

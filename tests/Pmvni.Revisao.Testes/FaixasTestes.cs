@@ -296,7 +296,7 @@ public class FaixasTestes
         Assert.Equal(new[]
         {
             ComandosApp.ProcessosAbrirRelatorio, ComandosApp.ProcessosImportarAnalise, ComandosApp.DespachosNovo, ComandosApp.ProcessosAbrirArquivo,
-            ComandosApp.ArquivoImprimir, ComandosApp.ProcessosAnalisarPdf, ComandosApp.ProcessosAbrirPasta, ComandosApp.ProcessosAtualizar, ComandosApp.ProcessosAno,
+            ComandosApp.ArquivoImprimir, ComandosApp.ArquivoEnviarEmail, ComandosApp.ProcessosAnalisarPdf, ComandosApp.ProcessosAbrirPasta, ComandosApp.ProcessosAtualizar, ComandosApp.ProcessosAno,
         }, inicioP.Comandos.Select(c => c.Id));
         Assert.Equal(TipoComando.Menu, inicioP.Comandos.Single(c => c.Id == ComandosApp.ProcessosAno).Tipo);
         // O menu do ano é dinâmico (os anos vêm da pasta): a definição o deixa vazio, como Recentes.
@@ -311,7 +311,7 @@ public class FaixasTestes
         var despachos = Faixas.Para(Modulo.Despachos);
         var inicioD = despachos.Abas.Single(a => a.Nome == "Página Inicial");
         // 2026-12-06: "Adicionar exigência" abre a janela flutuante da exigência nova (os campos saíram da barra lateral).
-        Assert.Equal(new[] { ComandosApp.DespachosRascunhos, ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir }, inicioD.Comandos.Select(c => c.Id));
+        Assert.Equal(new[] { ComandosApp.DespachosRascunhos, ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir, ComandosApp.ArquivoEnviarEmail }, inicioD.Comandos.Select(c => c.Id));
         Assert.Equal("Rascunhos", inicioD.Comandos[0].Rotulo);
         Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosRascunhos));
         Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosAdicionarExigencia));
@@ -321,6 +321,18 @@ public class FaixasTestes
             ComandosApp.DespachosAtualizar, ComandosApp.DespachosFiltro, ComandosApp.DespachosDoProcesso, ComandosApp.DespachosAgrupar, ComandosApp.DespachosOrdenar,
         })
             Assert.DoesNotContain(Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m))), c => c.Id == id);
+    }
+
+    [Fact]
+    public void preparar_email_so_aparece_nos_modulos_com_documentos()
+    {
+        foreach (var modulo in ComFaixa())
+        {
+            var enviar = Faixas.Comandos(Faixas.Para(modulo)).Where(c => c.Id == ComandosApp.ArquivoEnviarEmail).ToList();
+            if (modulo is Modulo.Relatorios or Modulo.Processos or Modulo.Despachos)
+                Assert.Equal("Enviar por e-mail", Assert.Single(enviar).Rotulo);
+            else Assert.Empty(enviar);
+        }
     }
 
     [Fact]

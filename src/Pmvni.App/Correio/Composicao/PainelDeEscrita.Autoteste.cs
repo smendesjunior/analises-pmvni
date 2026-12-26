@@ -1,0 +1,177 @@
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Correio;
+using Pmvni.Correio.Composicao;
+using Windows.System;
+
+namespace Pmvni.App.Correio.Composicao;
+
+public sealed partial class PainelDeEscrita
+{
+    /// <summary>Exercita o RichEdit, a revisão e o mesmo fluxo do botão Enviar. Exige o
+    /// laboratório temporário em loopback, as portas validadas e os dois endereços reservados.</summary>
+    internal async Task<string> EnsaiarRespostaAsync(Chave origem, string texto, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!Autoteste.Ativo || LaboratorioEmail.CarregarSeAutoteste() is not { } lab ||
+            !emLinha || encerrado || Ocupado || !Enviar.IsEnabled || Corpo.IsReadOnly || Edicao.Origem != origem ||
+            origem is not { ContaId: "ana", Pasta: "INBOX", Uid: > 0, UidValidity: > 0 } ||
+            Edicao.Modo != ModoEscrita.Resposta || Edicao.Conta.Id != origem.ContaId ||
+            Edicao.Conta.Endereco != lab.Contas[0] || Edicao.Identidade.Endereco != lab.Contas[0] ||
+            Edicao.Conta.Imap.Host != lab.Host || Edicao.Conta.Imap.Porta != lab.Imap ||
+            Edicao.Conta.Smtp.Host != lab.Host || Edicao.Conta.Smtp.Porta != lab.Smtp ||
+            Edicao.Conta.Imap.Usuario != lab.Contas[0] || Edicao.Conta.Smtp.Usuario != lab.Contas[0] ||
+            Edicao.Rascunho != null || Edicao.Arquivos.Count > 0 || !string.IsNullOrEmpty(Edicao.Corpo.Texto) ||
+            string.IsNullOrWhiteSpace(Edicao.EmRespostaA) || string.IsNullOrWhiteSpace(Edicao.Assunto) ||
+            string.IsNullOrWhiteSpace(texto) || texto.Length > 4096 ||
+            Enderecamento.MencionaAnexo(Edicao.Assunto + "\n" + texto))
+            throw new InvalidOperationException("O ensaio só pode preencher uma resposta nova e isolada do laboratório.");
+
+        var destino = Edicao.Conferir();
+        if (destino.Para is not [var bia] || bia.Address != lab.Contas[1] || destino.Cc.Length != 0 || destino.Cco.Length != 0)
+            throw new InvalidOperationException("A resposta simulada deve ter apenas a segunda conta do laboratório como destinatária.");
+
+        await EnsaiarEditorAsync(ct);
+        string id = Edicao.Id;
+        Corpo.Document.SetText(TextSetOptions.None, texto);
+        corpoAlterado = true;
+        Capturar();
+        Edicao.DefinirAssinatura(new CartaoInstitucional("Analista de laboratório",
+            "Analista de laboratório\nEquipe de projetos · Laboratório"));
+        Alterar();
+        AtualizarRodape();
+        if (Edicao.Corpo.Texto.ReplaceLineEndings("\n") != texto.ReplaceLineEndings("\n") ||
+            Edicao.Assinatura == null || Edicao.Citacao == null)
+            throw new InvalidOperationException("Confira o corpo, o cartão e o histórico da resposta em linha.");
+        ct.ThrowIfCancellationRequested();
+        var resultado = await EnviarMensagemAsync(agendar: false, ct);
+        if (resultado?.Estado != EstadoEnvio.Concluido || !encerrado)
+            throw new InvalidOperationException($"O ensaio não confirmou a entrega e o encerramento da resposta ({resultado?.Estado}).");
+        return id;
+    }
+
+    // O teste corre somente após validar o laboratório. O RichEdit e o MIME desta
+    // prova são separados da resposta para que a figura nunca seja transmitida.
+    async Task EnsaiarEditorAsync(CancellationToken ct)
+    {
+        var ctrl = VirtualKeyModifiers.Control;
+        var shift = ctrl | VirtualKeyModifiers.Shift;
+        var esperados = new[] { (VirtualKey.S, ctrl), (VirtualKey.O, ctrl), (VirtualKey.K, shift), (VirtualKey.V, shift) };
+        if (KeyboardAccelerators.Any(k => k.Key == VirtualKey.Enter) ||
+            esperados.Any(tecla => !KeyboardAccelerators.Any(k => (k.Key, k.Modifiers) == tecla && ReferenceEquals(k.ScopeOwner, this))))
+            throw new InvalidOperationException("Confira os atalhos e o escopo de foco da composição.");
+
+        using var edicao = new MensagemEmEdicao(Edicao.Conta);
+        var cid = ArquivoDaMensagem.NovoCid();
+        const string pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        using var origem = new MemoryStream(Convert.FromBase64String(pixel), writable: false);
+        var arquivo = await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "amostra.png", "image/png", cid, null, ct);
+        edicao.Arquivos.Add(arquivo);
+        var campo = new RichEditBox();
+        var escritor = new EditorNativo(campo, edicao);
+        campo.Document.SetText(TextSetOptions.None, "Antes figura depois");
+        campo.Document.Selection.SetRange(6, 12);
+        campo.IsReadOnly = true;
+        await escritor.InserirImagemAsync(arquivo, ct);
+        edicao.Corpo = escritor.Capturar();
+        if (!campo.IsReadOnly || !ArquivoDaMensagem.Referido(edicao.Corpo.Html, cid))
+            throw new InvalidOperationException("A inserção CID não manteve a imagem e o bloqueio durante o preparo.");
+        using var mime = edicao.Montar(rascunho: true);
+        using var relida = await MensagemEmEdicao.CarregarAsync(Servicos.Cofre, edicao.Conta, null, mime, ModoEscrita.Rascunho, ct);
+        campo.IsReadOnly = false;
+        var reaberto = new EditorNativo(campo, relida);
+        await reaberto.PreencherAsync(ct);
+        var texto = reaberto.Capturar();
+        if (!ArquivoDaMensagem.Referido(texto.Html, cid) || !texto.Texto.Contains("Antes", StringComparison.Ordinal) ||
+            !texto.Texto.Contains("depois", StringComparison.Ordinal) || texto.Texto.Contains("figura", StringComparison.Ordinal))
+            throw new InvalidOperationException("A reabertura da imagem alterou o texto ao redor da seleção.");
+
+        // Digitar depois da colagem deve continuar o texto, sem apagar o HTML.
+        campo.Document.SetText(TextSetOptions.None, "Antes trecho depois");
+        campo.Document.Selection.SetRange(6, 12);
+        await reaberto.InserirHtmlAsync("<strong>colado</strong>", false, ct);
+        campo.Document.Selection.TypeText("!");
+        if (reaberto.Capturar().Texto != "Antes colado! depois")
+            throw new InvalidOperationException("A digitação substituiu o bloco colado.");
+        campo.Document.Selection.SetRange(6, 13);
+        reaberto.InserirTabela(2, 2);
+        campo.Document.Selection.TypeText("Item");
+        var tabela = reaberto.Capturar();
+        if (tabela.Html?.Split("<td>").Length != 5 || !tabela.Texto.Contains("Item\t", StringComparison.Ordinal))
+            throw new InvalidOperationException("A digitação não preservou a tabela e sua primeira célula.");
+        await EnsaiarTemaAsync(ct);
+    }
+
+    // Painel temporário com seu próprio rascunho e sem acesso ao transporte.
+    // A troca de tema jamais deve repercutir na resposta ou no UID do laboratório.
+    async Task EnsaiarTemaAsync(CancellationToken ct)
+    {
+        uint gravacoes = 0;
+        var local = Servicos with
+        {
+            SalvarRascunhoAsync = (id, _, _, _, _) => Task.FromResult(new Chave(id, "Ensaio", 1, ++gravacoes)),
+            ProtegerAsync = (_, _, _, _) => Task.CompletedTask,
+            ApagarAsync = (_, _, _) => Task.CompletedTask,
+            EnviarAsync = (_, _, _, _, _) => throw new InvalidOperationException()
+        };
+        using var escrita = new SessaoDeEscrita(local, new MensagemEmEdicao(Edicao.Conta));
+        var painel = new PainelDeEscrita(dono, escrita, true, new())
+        {
+            RequestedTheme = ElementTheme.Light, IsHitTestVisible = false, Opacity = 0
+        };
+        try
+        {
+            await painel.PreencherAsync(ct);
+            Grid.SetRowSpan(painel, Raiz.RowDefinitions.Count);
+            Raiz.Children.Add(painel);
+            await Task.Delay(100, ct);
+            var documento = painel.Corpo.Document;
+            documento.SetText(TextSetOptions.None, "Parecer de laboratório");
+            var escolhido = Cor(amostras[2].Rgb);
+            documento.GetRange(0, 7).CharacterFormat.ForegroundColor = escolhido;
+            documento.GetRange(0, 7).CharacterFormat.Name = "Consolas";
+            for (int i = 0; i < 3; i++)
+            {
+                using var dados = new MemoryStream([(byte)i]);
+                var anexo = await ArquivoDaMensagem.CopiarAsync(local.Cofre, dados, $"amostra-{i}.txt", "text/plain", null, null, ct);
+                await painel.IncorporarAsync(anexo, ct);
+            }
+            var primeiro = painel.Anexos.Items[0];
+            var ultimo = painel.Anexos.Items[2];
+            escrita.Edicao.RetirarAnexo(escrita.Edicao.Arquivos[1]);
+            painel.AtualizarAnexos();
+            if (painel.Anexos.Items.Count != 2 || !ReferenceEquals(primeiro, painel.Anexos.Items[0]) ||
+                !ReferenceEquals(ultimo, painel.Anexos.Items[1]) || !await escrita.SalvarAsync(ct))
+                throw new InvalidOperationException("A revisão não preservou os cartões de anexo.");
+            var corpo = escrita.Edicao.Corpo;
+            var chave = escrita.Edicao.Rascunho;
+            painel.RequestedTheme = ElementTheme.Dark;
+            await Task.Delay(120, ct);
+            if (escrita.Alterada || chave != escrita.Edicao.Rascunho || gravacoes != 1 || corpo != painel.editor.Capturar() ||
+                !ReferenceEquals(ultimo, painel.Anexos.Items[1]) || documento.GetRange(0, 7).CharacterFormat.ForegroundColor != escolhido ||
+                documento.GetRange(0, 7).CharacterFormat.Name != "Consolas")
+                throw new InvalidOperationException("O tema alterou o rascunho, a formatação ou os anexos.");
+            painel.RequestedTheme = ElementTheme.Light;
+            documento.GetRange(0, 7).CharacterFormat.Bold = FormatEffect.On;
+            await Task.Delay(120, ct);
+            if (!escrita.Alterada || !await escrita.SalvarAsync(ct) || escrita.Edicao.Corpo.Texto != corpo.Texto ||
+                escrita.Edicao.Corpo.Html == corpo.Html || gravacoes != 2)
+                throw new InvalidOperationException("A edição de formato simultânea à troca de tema não foi gravada.");
+            painel.RequestedTheme = ElementTheme.Dark;
+            await Task.Delay(120, ct);
+            documento.Undo();
+            if (painel.editor.Capturar() != corpo)
+                throw new InvalidOperationException("A mudança visual entrou no histórico de desfazer.");
+            documento.Redo();
+            if (painel.editor.Capturar() != escrita.Edicao.Corpo)
+                throw new InvalidOperationException("Refazer não recuperou a formatação original.");
+        }
+        finally
+        {
+            painel.Desconectar();
+            Raiz.Children.Remove(painel);
+            await new IndiceDeEdicao(local.Cofre).RemoverAsync(escrita.Edicao.Conta.Id, escrita.Edicao.Id);
+        }
+    }
+}

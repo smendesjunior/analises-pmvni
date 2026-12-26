@@ -25,6 +25,10 @@
   <ItemGroup>
     <PackageReference Include="ACadSharp" Version="3.8.67" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(VersaoWindowsAppSDK)" />
+    <!-- Auditoria explícita do XAML, sem adicionar ferramentas ao executável distribuído. -->
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.9.0" PrivateAssets="all"
+                      Condition="'$(AuditarWinUI)' == 'true'" />
+    <ProjectReference Include="..\Pmvni.Correio\Pmvni.Correio.csproj" />
     <!-- Brilho arco-íris de "trabalhando" (2026-11-17): o desfoque das máscaras, como no WinStatusBar (mesma versão). -->
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
     <ProjectReference Include="..\Pmvni.Composicao.Web\Pmvni.Composicao.Web.csproj" />
@@ -46,6 +50,7 @@
     <!-- Gemini Web usa o PNG oficial de gemini.google.com (gemini_sparkle_4g_512_lt_f94943af3be039176192d.png). -->
     <Content Include="Recursos\Modulos\imoveis-128.png;Recursos\Acoes48\*.png;Recursos\Provedores\*.svg;Recursos\Provedores\*.png;Recursos\cabecalho-pmvni*.svg;Recursos\app.ico" CopyToOutputDirectory="PreserveNewest"/>
     <EmbeddedResource Include="Cad\*-MIT.txt" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Correio\LerPdfEmail.html;Correio\LerPdfEmail.js" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Recursos\pdf.html;Recursos\pdf.js;Recursos\pdf-inicio.js" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Recursos\cad.html;Recursos\cad-checks.js" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Recursos\cad-exibir.js" LogicalName="Pmvni.App.cad-exibir.js" />

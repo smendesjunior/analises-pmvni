@@ -1,0 +1,267 @@
+    FundoDaJanela? fundoEnsaio;
+    readonly List<WeakReference> paginasEnsaio = [];
+    readonly List<WeakReference> historicosEnsaio = [];
+    readonly TaskCompletionSource<Pmvni.Correio.Chegada> chegadaEnsaio = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    int novasEnsaio;
+
+    static int CiclosDiagnostico => EnsaioRapido &&
+        int.TryParse(Environment.GetEnvironmentVariable("PMVNI_LAB_DIAGNOSTICO"), out var n) &&
+        n is 60 or 120 or 180 or 240 ? n : 0;
+
+    [System.Runtime.InteropServices.DllImport("user32")]
+    static extern uint GetGuiResources(nint processo, uint tipo);
+
+    void InformarRetencao(int ciclo)
+    {
+        using var processo = Process.GetCurrentProcess();
+        var estado = GC.GetGCMemoryInfo();
+        MedirFase("memoria-" + ciclo, new
+        {
+            mica = fundoEnsaio?.MicaAtiva,
+            acrilico = fundoEnsaio?.AcrilicoAtivo,
+            previasPdf = PaginaCorreio.PdfsProntos,
+            previasImagem = PaginaCorreio.ImagensProntas,
+            gerenciada = GC.GetTotalMemory(false),
+            alocada = GC.GetTotalAllocatedBytes(),
+            totalDoHeap = estado.HeapSizeBytes,
+            comprometidaDoGC = estado.TotalCommittedBytes,
+            fragmentos = estado.FragmentedBytes,
+            geracao0 = GC.CollectionCount(0),
+            geracao1 = GC.CollectionCount(1),
+            geracao2 = GC.CollectionCount(2),
+            paginas = paginasEnsaio.Count(p => p.IsAlive),
+            historicos = historicosEnsaio.Count(p => p.IsAlive),
+            abas = navegacaoEmail.Abas.Count,
+            identificadores = processo.HandleCount,
+            gdi = GetGuiResources(processo.Handle, 0),
+            user = GetGuiResources(processo.Handle, 1)
+        });
+    }
+
+    void ReceberEnsaio(Pmvni.Correio.Chegada chegada)
+    {
+        Interlocked.Increment(ref novasEnsaio);
+        chegadaEnsaio.TrySetResult(chegada);
+    }
+
+    async Task IniciarEnsaioAsync(JsonElement config)
+    {
+        var central = await CentralAsync();
+        if (central.Ativas.Count() != config.GetProperty("contas").GetArrayLength())
+            throw new InvalidOperationException("O ensaio exige as duas contas.");
+        if (!central.Opcoes.Silenciosa)
+            await central.AlterarAsync(p => p with { Silenciosa = true }, vidaCorreio.Token);
+        central.Chegou += ReceberEnsaio;
+        if (EnsaioRapido)
+        {
+            await Task.Delay(1200);
+            MedirFase("estado-inicial", new { total = central.NaoLidas, selo = TrilhoModulos.TextoDoSelo(Modulo.Correio) });
+        }
+    }
+
+    async Task<bool> VerificarAvisoEnsaioAsync()
+    {
+        var central = await CentralAsync();
+        var aviso = await chegadaEnsaio.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var destino = await central.ResolverAvisoAsync(aviso.Token, vidaCorreio.Token);
+        if (destino != aviso.Mensagem.Chave || aviso.Mensagem.Chave.Uid != 10001 ||
+            aviso.MostrarPrevia || Volatile.Read(ref novasEnsaio) != 1)
+            throw new InvalidOperationException("O aviso de chegada não corresponde ao destino privado da entrega.");
+        MedirFase("chegada", new { tokenResolvido = true, previa = aviso.MostrarPrevia });
+        if (!NotificacoesWindows.SondaPermitida) throw new InvalidOperationException("O ambiente não habilitou os avisos.");
+        // O custo do registro e do envio no Windows integra a coleta. Não registrar tokens ou textos.
+        await Task.Delay(750);
+        var suportado = Microsoft.Windows.AppNotifications.AppNotificationManager.IsSupported();
+        var gerenciador = suportado ? Microsoft.Windows.AppNotifications.AppNotificationManager.Default : null;
+        var id = NotificacoesWindows.IdSonda;
+        Microsoft.Windows.AppNotifications.AppNotification? entregue = null;
+        if (gerenciador != null && id > 0)
+            for (int i = 0; i < 10 && entregue == null; i++)
+            {
+                entregue = (await gerenciador.GetAllAsync()).SingleOrDefault(n => n.Id == id);
+                if (entregue == null) await Task.Delay(200);
+            }
+        var privado = entregue?.Payload.Contains("Novo e-mail", StringComparison.Ordinal) == true &&
+            !entregue.Payload.Contains("laboratorio.invalid", StringComparison.OrdinalIgnoreCase) &&
+            !entregue.Payload.Contains("3210/2026", StringComparison.Ordinal) &&
+            entregue.Payload.Contains(aviso.Token, StringComparison.Ordinal);
+        MedirFase("central-de-notificacoes", new { suportado, ajuste = gerenciador?.Setting.ToString(),
+            gerouId = id > 0, noHistorico = entregue != null, privado });
+        if (entregue != null && !privado) throw new InvalidOperationException("Prévia ou destino inesperado.");
+        if (Environment.GetEnvironmentVariable("PMVNI_LAB_EXIGIR_AVISOS") == "1" && !privado)
+            throw new InvalidOperationException("A Central do Windows não confirmou o aviso privado.");
+        // A abertura por token é exercitada em rodada separada para manter a caixa fechada durante o repouso.
+        if (Environment.GetEnvironmentVariable("PMVNI_LAB_AVISOS") != "1") return false;
+        if (Environment.GetEnvironmentVariable("PMVNI_LAB_CALLBACK") == "1")
+        {
+            if (!privado || entregue == null) throw new InvalidOperationException("O Windows não entregou o aviso.");
+            await AtivacaoLaboratorio.ChamarAsync(entregue.Payload, aviso.Token);
+            await EsperarLabAsync(() => Volatile.Read(ref NotificacoesWindows.AcaoSonda) == 1,
+                "O callback COM não encaminhou a ação ao Editor.", 20);
+            MedirFase("ativacao-com", true);
+        }
+        else if (Environment.GetEnvironmentVariable("PMVNI_LAB_ACIONAR_AVISO") == "1")
+        {
+            if (!privado) throw new InvalidOperationException("Nenhum aviso confirmado no Windows.");
+            File.WriteAllText(LabPath("acionar.txt"), "ok");
+            await EsperarLabAsync(() => Volatile.Read(ref NotificacoesWindows.AcaoSonda) == 1,
+                "A Central de Notificações não devolveu a ativação ao Editor.", 40);
+            MedirFase("ativacao-pelo-windows", true);
+        }
+        else AbrirPorAviso(AssuntoAviso.Correio, aviso.Token);
+        await EsperarLabAsync(() => moduloAtual == Modulo.Correio &&
+            paginaEmail?.FindName("Historico") is Microsoft.UI.Xaml.Controls.ListView l &&
+            l.Items.OfType<CartaoVisual>().Any(c => c.Mensagem.Chave == destino),
+            "O clique no aviso não abriu a conversa esperada.");
+        MedirFase("destino-do-aviso", true);
+        await MudarModuloAsync(Modulo.Relatorios);
+        return true;
+    }
+
+    async Task AbrirCaixaEnsaioAsync()
+    {
+        await MudarModuloAsync(Modulo.Correio);
+        await aberturaEmail!;
+        var pagina = paginaEmail ?? throw new InvalidOperationException("A tela de e-mail não abriu.");
+        await EsperarLabAsync(() => pagina.FindName("Lista") is Microsoft.UI.Xaml.Controls.ListView lista &&
+            lista.Items.Count > 0 && lista.ContainerFromIndex(0) != null, "A lista não está utilizável.");
+        if (fundoEnsaio != null && !ReferenceEquals(SystemBackdrop, fundoEnsaio))
+            throw new InvalidOperationException("Os controladores de material da janela foram recriados.");
+        fundoEnsaio ??= SystemBackdrop as FundoDaJanela;
+        if (paginasEnsaio.Count == 0)
+            MedirFase("superficie", new { solicitado = Movimento.TransparenciaPermitida,
+                ativo = fundoEnsaio?.AcrilicoAtivo == true,
+                fundo = SystemBackdrop?.GetType().Name, animacoes = Movimento.Permitido });
+        paginasEnsaio.Add(new WeakReference(pagina));
+        historicosEnsaio.Add(new WeakReference(pagina.FindName("Historico")));
+    }
+
+    async Task PesquisarEnsaioAsync()
+    {
+        var pagina = paginaEmail!;
+        pagina.RolarLista(true);
+        await Task.Delay(550);
+        pagina.RolarLista(false);
+        await Task.Delay(300);
+        await pagina.PesquisarAsync("Parecer");
+        await Task.Delay(1500);
+        if (pagina.FindName("Lista") is not Microsoft.UI.Xaml.Controls.ListView lista ||
+            !lista.Items.OfType<LinhaMensagemEmail>().Any(i => i.Assunto.Contains("Parecer", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("A pesquisa não encontrou o parecer.");
+        await pagina.FecharAbaAtualAsync();
+    }
+
+    async Task AbrirMensagemEnsaioAsync(string alvo)
+    {
+        var pagina = paginaEmail!;
+        var mensagem = await pagina.LocalizarNaEntradaAsync(alvo == "conversa" ? 9999u : 10000u);
+        await pagina.AbrirAlvoAsync(mensagem.Chave);
+        await EsperarLabAsync(() => pagina.FindName("Historico") is Microsoft.UI.Xaml.Controls.ListView lista &&
+            lista.Items.OfType<CartaoVisual>().Any(c => c.Mensagem.Chave == mensagem.Chave),
+            "A conversa não apresentou a mensagem pedida.");
+    }
+
+    async Task ExpandirEnsaioAsync()
+    {
+        var pagina = paginaEmail!;
+        MedirFase("historico", pagina.TotalHistorico);
+        if (pagina.TotalHistorico != 110) throw new InvalidOperationException("A conversa deve reunir 110 mensagens.");
+        var lista = (Microsoft.UI.Xaml.Controls.ListView)pagina.FindName("Historico");
+        if (NosDe(pagina).OfType<Microsoft.UI.Xaml.Controls.WebView2>().Any())
+            throw new InvalidOperationException("O histórico criou um navegador para as mensagens em texto.");
+        var cartao = lista.Items.OfType<CartaoVisual>().Last(c => !c.Expandido);
+        lista.ScrollIntoView(cartao);
+        CartaoEmail? Visivel() => NosDe(lista).OfType<CartaoEmail>().FirstOrDefault(c => c.Visual == cartao);
+        await EsperarLabAsync(() => Visivel() != null, "O cartão não chegou à área de leitura.");
+        var botao = (Microsoft.UI.Xaml.Controls.Button)Visivel()!.FindName("Expandir");
+        new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();
+        await EsperarLabAsync(() => cartao.Expandido,
+            "A expansão do cartão não chegou à área de leitura.");
+    }
+
+    async Task ConferirRespostaEnsaioAsync()
+    {
+        // A janela da mediana já terminou. O pico inclui a expansão completa e a edição em linha.
+        var pagina = paginaEmail!;
+        await pagina.ExpandirLeituraAsync();
+        var selecionada = await pagina.LocalizarNaEntradaAsync(9999);
+        await pagina.RespostaRapidaAsync(selecionada);
+        await EsperarLabAsync(() => pagina.FindName("RodapeResposta") is Microsoft.UI.Xaml.Controls.Grid painel &&
+            painel.Children.Count == 1 && painel.Children[0] is not Microsoft.UI.Xaml.Controls.Button &&
+            painel.ActualHeight > 0, "A resposta rápida não foi apresentada.");
+        await Task.Delay(800);
+        MedirFase("resposta-rapida", true);
+        if (AmbienteCaptura) await CapturarEnsaioAsync("resposta-rapida");
+    }
+
+    async Task ComporEnsaioAsync()
+    {
+        var pagina = paginaEmail!;
+        await AbrirMensagemEnsaioAsync("parecer");
+        var parecer = await pagina.LocalizarNaEntradaAsync(10000);
+        var pdf = parecer.Anexos.Single(a => a.Nome == "parecer.pdf");
+        await pagina.AbrirAnexoAsync(parecer, pdf);
+        await Task.Delay(900);
+        var leitor = NosDe(pagina).OfType<Microsoft.UI.Xaml.Controls.WebView2>().Single();
+        var inicio = Stopwatch.StartNew();
+        while (true)
+        {
+            if (inicio.Elapsed.TotalSeconds > 20) throw new InvalidOperationException("A primeira página do PDF não foi desenhada.");
+            if (Uri.TryCreate(leitor.CoreWebView2.Source, UriKind.Absolute, out var url) &&
+                url.Host.EndsWith(".pmvni.invalid", StringComparison.Ordinal) && url.AbsolutePath == "/leitura.html" &&
+                await leitor.CoreWebView2.ExecuteScriptAsync(
+                    "!!document.querySelector('canvas[aria-label]:not([hidden])') && document.getElementById('estado')?.textContent === ''") == "true")
+                break;
+            await Task.Delay(150);
+        }
+        MedirFase("pdf-desenhado", true);
+        if (AmbienteCaptura) await CapturarEnsaioAsync("pdf");
+        await compositor!.NovaAsync(parecer.Chave.ContaId, arquivos: [LabPath("amostra-12MiB.bin")]);
+        if (!compositor.EnsaioEmJanela.Edicao.Arquivos.Any(a => a.Nome == "amostra-12MiB.bin" && a.Tamanho == 12 * 1024 * 1024))
+            throw new InvalidOperationException("O compositor não incluiu o arquivo de teste.");
+    }
+
+    async Task FecharCompositorEnsaioAsync()
+    {
+        var sessao = compositor!.EnsaioEmJanela;
+        await sessao.DescartarAsync(vidaCorreio.Token);
+        if (!await compositor.FecharAsync(sessao, true) || !sessao.Encerrada || sessao.Edicao.TemAnexo)
+            throw new InvalidOperationException("O descarte não liberou a edição.");
+        await paginaEmail!.FecharAbaAtualAsync();
+        if (NosDe(paginaEmail).OfType<Microsoft.UI.Xaml.Controls.WebView2>().Any())
+            throw new InvalidOperationException("O visor não foi removido ao fechar a aba.");
+        await FecharMensagemEnsaioAsync();
+    }
+
+    Task FecharMensagemEnsaioAsync() => paginaEmail!.FecharAbaAtualAsync();
+
+    async Task TerminarEnsaioAsync()
+    {
+        if (inicioCorreio is not { IsCompletedSuccessfully: true } tarefa) return;
+        var central = tarefa.Result;
+        central.Chegou -= ReceberEnsaio;
+        if (NotificacoesWindows.IdSonda is uint aviso && aviso > 0)
+            await NotificacoesWindows.RemoverAsync(aviso);
+        if (paginasEnsaio.Count > 0 && paginaEmail == null)
+        {
+            // Fora de todas as janelas de medição, verificar se a UI ainda está enraizada.
+            MedirFase("antes-da-coleta", new { paginas = paginasEnsaio.Count(r => r.IsAlive),
+                historicos = historicosEnsaio.Count(r => r.IsAlive) });
+            if (CiclosDiagnostico > 0) InformarRetencao(CiclosDiagnostico + 1);
+            for (int i = 0; i < 3; i++)
+            {
+                await Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); });
+                await Task.Delay(300);
+            }
+            MedirFase("apos-coleta", new { paginas = paginasEnsaio.Count(r => r.IsAlive),
+                historicos = historicosEnsaio.Count(r => r.IsAlive), chegadas = Volatile.Read(ref novasEnsaio) });
+            if (CiclosDiagnostico > 0)
+            {
+                InformarRetencao(CiclosDiagnostico + 2);
+                await Task.Delay(1000);
+            }
+        }
+        vidaCorreio.Cancel();
+        await central.DisposeAsync();
+        correioEncerrado = true;
+    }

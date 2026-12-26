@@ -193,19 +193,22 @@ A página segue o visual do app: as cores, a fonte e os cantos estão no topo de
 
 Ficam na página só os controles do contexto: a barra temporária do desenho em andamento (Desfazer ponto, Concluir, Cancelar), o painel lateral (campos e Conferir da conferência escolhida, Localizar e ChatGPT Terra de cada resultado) e, no rodapé, Cancelar consulta enquanto a IA responde.
 
-### 2.10 E-mail (2026-12-11)
+### 2.10 E-mail nativo (9.0.0)
 
-A faixa é a única barra do módulo: o cabeçalho da página mostra só o título da pasta ou o assunto e, enquanto se pesquisa, o campo de busca. O Thunderbird embutido roda no modo do Editor (sem a barra, as abas e o trilho dele) e publica em `Perfil\pmvni-ui-status.json` os comandos da área à vista; o Editor monta com eles as abas contextuais (`MainWindow.CorreioFaixa.cs`, `Faixas.ParaCorreioContextual`) e devolve o clique por `pmvni-ui-action.json`.
+A faixa é a mesma do Editor, com seleção de grupo, comandos de acesso rápido e menu de excedentes. Em largura reduzida, as pastas, a caixa de mensagens e a leitura se alternam. A aba de Entrada fica disponível quando há outra aba ou pasta. O título do módulo não cria uma segunda barra de janela.
 
 | Posição | Botão | Classe | Condição |
 |---|---|---|---|
-| Primário | Novo e-mail | C | O Thunderbird informa que dá para escrever (há conta). |
-| Secundário | Pesquisar | C | Lista de mensagens, conta, mensagem ou resultado de pesquisa à vista. Abre o campo de busca no cabeçalho (Enter pesquisa, Esc fecha). |
-| Página Inicial | Atualizar | C | O Thunderbird informa que dá para receber. |
-| Página Inicial, Arquivo, Exibir | Os comandos que o Thunderbird publica para a área à vista (Responder, Encaminhar, Arquivar, Excluir, Categorizar ▾, Filtro rápido ⇄…) | C | Habilitado e ligado conforme o estado publicado. |
-| Navegação | E-mail, Pessoas, Calendário, Tarefas, Conversa, Ajustes | F | |
+| Primário | Novo e-mail | C | Uma conta autenticada pode escrever. |
+| Secundário | Pesquisar | C | Ctrl+K e Ctrl+F abrem o campo. Enter pesquisa e Esc fecha. |
+| Início | Atualizar | C | Há uma conta ativa. Atualiza a área corrente. |
+| Início | Responder, Responder a todos, Encaminhar | C | Uma mensagem identificada pela conta, pasta, geração e UID. |
+| Início | Etiquetas, Lida, Estrela, Mover, Arquivar, Excluir, Desfazer | C | A seleção determina o alcance, a marca e a disponibilidade. Desfazer exige uma operação reversível. |
+| Arquivo | Abrir EML, salvar, imprimir, exportar, pendências | C | Ação individual exige uma mensagem. O histórico usa todas as contas configuradas. |
+| Exibir | Painéis, compacta, unificada, leitura ampla, ordem, ampliação | C | A área à vista determina as escolhas. |
+| Navegação | E-mail, Pessoas, Agenda, Tarefas, Conversa, Ajustes | F | A área de conversas instantâneas é independente do histórico de e-mail. |
 
-Com uma extensão de e-mail antiga (sem a lista de comandos), a Página Inicial fica com Atualizar, Responder, Encaminhar, Arquivar e Excluir.
+As ações do clique secundário em resultados pertencem à linha que abriu o menu. A identidade é confirmada novamente no servidor. Em Relatórios, Despachos e Processos, **Enviar por e-mail** prepara arquivos escolhidos para revisão no compositor.
 
 ## 3. Barras próprias de cada página
 

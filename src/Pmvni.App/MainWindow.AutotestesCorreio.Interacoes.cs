@@ -1,0 +1,445 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.Composicao.Web;
+using Pmvni.Correio;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    async Task ConferirEntradaUnificadaAsync()
+    {
+        _ = LaboratorioEmail.CarregarSeAutoteste() ?? throw new InvalidOperationException("Laboratório ausente.");
+        var ct = vidaCorreio.Token;
+        var central = await CentralAsync();
+        var anterior = central.Opcoes.Unificada;
+        var etapas = new List<string>();
+        void Medir(string evento) => etapas.Add($"{DateTimeOffset.UtcNow:O} · {evento}");
+        try
+        {
+            if (moduloAtual == Modulo.Correio) await MudarModuloAsync(Modulo.Relatorios);
+            await central.AlterarAsync(p => p with { Unificada = true }, ct);
+            Medir("Solicitada a Entrada unificada");
+            await MudarModuloAsync(Modulo.Correio);
+            for (int i = 0; i < 300; i++)
+            {
+                if (paginaEmail?.FindName("Lista") is ListView { Items.Count: > 0 }) break;
+                await Task.Delay(50, ct);
+            }
+            if (paginaEmail is not { } pagina || pagina.FindName("Lista") is not ListView { Items.Count: > 0 } lista)
+                throw new InvalidOperationException("Nenhuma conta apresentou a primeira página.");
+            var primeira = lista.Items.Cast<LinhaMensagemEmail>().First(l => l.Mensagem.MessageId == "homonimo@laboratorio.invalid");
+            Medir($"Lista disponível · {lista.Items.Count} linhas · conta {primeira.Conta.Id}");
+            if (!primeira.Unificada) throw new InvalidOperationException("Falta a identificação da conta.");
+            var outra = lista.Items.Cast<LinhaMensagemEmail>().First(l => l.Mensagem.Chave != primeira.Mensagem.Chave);
+            var pendente = new TaskCompletionSource<Chave?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var aberturaAntiga = pagina.AbrirAvisoAsync(pendente.Task);
+            await pagina.AbrirAlvoAsync(primeira.Mensagem.Chave);
+            pendente.SetResult(outra.Mensagem.Chave);
+            await aberturaAntiga;
+            if (navegacaoEmail.Selecionada != primeira.Mensagem.Chave)
+                throw new InvalidOperationException("Um aviso resolvido com atraso mudou a conversa escolhida.");
+            Medir("A escolha manual prevaleceu sobre um aviso anterior que terminou de carregar depois.");
+            if (pagina.TotalHistorico != 1) throw new InvalidOperationException("O homônimo de outra conta entrou no histórico.");
+            Medir("Mensagem aberta sem cruzar contas");
+            await MudarModuloAsync(Modulo.Relatorios);
+            await MudarModuloAsync(Modulo.Correio);
+            var reaberta = await AguardarPaginaAsync();
+            var linhas = ((ListView)reaberta.FindName("Lista")).Items.Cast<LinhaMensagemEmail>().ToArray();
+            var duplicadas = linhas.Where(l => l.Mensagem.MessageId == "homonimo@laboratorio.invalid").ToArray();
+            if (duplicadas.Length != 2 || duplicadas.Select(l => l.Mensagem.Chave.ContaId).Distinct().Count() != 2 ||
+                linhas.Any(l => !l.Unificada || l.Conversa.Cartoes.Any(c => c.Ocorrencias.Any(m => m.Chave.ContaId != l.Conta.Id))))
+                throw new InvalidOperationException("As duas contas não foram mantidas separadas após a retomada.");
+            Medir($"Entrada retomada · {linhas.Length} linhas · dois homônimos independentes");
+            var pastas = (ListView)reaberta.FindName("Pastas");
+            // A LIST do laboratório não oferece STATUS. O monitor pode completar
+            // antes da montagem da página, depois dela ou durante o retorno.
+            for (int i = 0; i < 400; i++)
+            {
+                if (central.NaoLidas.HasValue && pastas.Items.OfType<LinhaPastaEmail>()
+                    .Where(l => l.Pasta?.Funcao == FuncaoPasta.Enviados).Select(l => l.ContaId).Distinct().Count() == 2) break;
+                await Task.Delay(50, ct);
+            }
+            var entradas = pastas.Items.OfType<LinhaPastaEmail>().Where(l => l.Pasta?.Funcao == FuncaoPasta.Entrada).ToArray();
+            var unificada = entradas.Single(l => l.Unificada);
+            var individuais = entradas.Where(l => !l.Unificada).DistinctBy(l => l.ContaId).ToArray();
+            if (individuais.Length != 2 || central.NaoLidas is not int total || unificada.Pasta?.NaoLidas != total ||
+                individuais.Any(l => l.Pasta?.NaoLidas is not int n || n != central.EstadoAtual(l.ContaId)?.Aviso.NaoLidas) ||
+                individuais.Sum(l => l.Pasta!.NaoLidas) != total)
+                throw new InvalidOperationException("Os números das duas entradas não correspondem ao contador geral.");
+            var selecionada = pastas.SelectedItem;
+            var origem = individuais[0];
+            var inicial = central.EstadoAtual(origem.ContaId)!;
+            var originais = inicial.Aviso.NaoLidas!.Value;
+            reaberta.EstadoDaCaixa(inicial with { Aviso = inicial.Aviso with { NaoLidas = 1 }, TotalNaoLidas = total - originais + 1 });
+            if (origem.Contagem != "1" || !origem.Acessivel.EndsWith("1 não lida", StringComparison.Ordinal) ||
+                unificada.Pasta?.NaoLidas != total - originais + 1 || !ReferenceEquals(pastas.SelectedItem, selecionada) ||
+                !pastas.Items.OfType<LinhaPastaEmail>().Any(l => ReferenceEquals(l, origem)))
+                throw new InvalidOperationException("Ao atualizar o contador, a pasta perdeu a indicação ou a seleção.");
+            reaberta.EstadoDaCaixa(inicial);
+            if (origem.Pasta?.NaoLidas != originais || unificada.Pasta?.NaoLidas != total)
+                throw new InvalidOperationException("Os totais da Entrada não foram restaurados.");
+            Medir($"Contadores · {individuais[0].Contagem} + {individuais[1].Contagem} = {total} · mesma seleção, texto acessível e instâncias preservadas");
+            var painel = (ListView)reaberta.FindName("Lista");
+            var principal = navegacaoEmail.ContaId;
+            var filtro = new FiltroRapido(ComAnexos: true);
+            reaberta.AplicarFiltro(filtro);
+            LinhaMensagemEmail Parecer(bool segunda) => painel.Items.OfType<LinhaMensagemEmail>().Single(l =>
+                (l.Conta.Id != principal) == segunda && l.Mensagem.MessageId == "parecer@laboratorio.invalid");
+            var secundario = Parecer(true).Mensagem;
+            await reaberta.AbrirAlvoAsync(secundario.Chave);
+            if (!reaberta.Habilitado(ComandosApp.CorreioExcluir))
+                throw new InvalidOperationException("A mensagem aberta da segunda conta está sem ações.");
+            // A seleção simples pelo teclado ainda não confirmou outra leitura com Enter.
+            painel.SelectedItem = Parecer(false);
+            bool divergencia = reaberta.Habilitado(ComandosApp.CorreioExcluir) ||
+                reaberta.Habilitado(ComandosApp.CorreioResponder) || reaberta.Habilitado("correio.etiquetas");
+            painel.SelectedItem = Parecer(true);
+            if (!reaberta.Habilitado(ComandosApp.CorreioResponder))
+                throw new InvalidOperationException("A resposta não voltou ao restaurar a seleção.");
+            bool visor = false;
+            if (!secundario.Anexos.Any(a => a.Nome == "croqui.png") || !secundario.Anexos.Any(a => a.Nome == "parecer.pdf"))
+                throw new InvalidOperationException("Faltam os dois anexos do parecer da segunda conta.");
+            foreach (var arquivo in secundario.Anexos.Where(a => a.Nome is "croqui.png" or "parecer.pdf"))
+            {
+                await reaberta.AbrirAnexoAsync(secundario, arquivo);
+                visor |= reaberta.Habilitado(ComandosApp.CorreioExcluir) || reaberta.Habilitado(ComandosApp.CorreioResponder) ||
+                    reaberta.Habilitado("correio.etiquetas") || reaberta.Habilitado("correio.salvar");
+                await reaberta.FecharAbaAtualAsync();
+                if (!navegacaoEmail.ListaUnificada || navegacaoEmail.ContaId != principal || navegacaoEmail.Filtro != filtro ||
+                    navegacaoEmail.Selecionada != secundario.Chave || painel.SelectedItem is not LinhaMensagemEmail l ||
+                    l.Mensagem.Chave != secundario.Chave || !l.Unificada || !reaberta.Habilitado(ComandosApp.CorreioResponder))
+                    throw new InvalidOperationException($"Voltar de {arquivo.Nome} mudou a origem da Entrada unificada. " +
+                        $"Ações com seleção divergente: {divergencia}. Ações no visor: {visor}.");
+                Medir($"Voltar de {arquivo.Nome} preservou filtro, seleção e Entrada unificada");
+            }
+            if (divergencia || visor) throw new InvalidOperationException("Ações disponíveis com seleção divergente ou invisível.");
+            await reaberta.VoltarAsync();
+            if (!navegacaoEmail.ListaUnificada || navegacaoEmail.Filtro != filtro ||
+                !ReferenceEquals(painel.SelectedItem, Parecer(true)) || !Parecer(false).Unificada)
+                throw new InvalidOperationException("A volta da conversa perdeu a origem ou a seleção da segunda conta.");
+            Medir("Comandos bloqueados durante a ambiguidade e nas duas prévias, restaurados ao voltar");
+
+            const string termo = "processo:3210/2026";
+            navegacaoEmail.Alcance = AlcancePesquisa.Conta;
+            await reaberta.PesquisarAsync(termo);
+            var destaConta = Parecer(false);
+            if (destaConta.Unificada || !destaConta.ResultadoPesquisa ||
+                painel.Items.OfType<LinhaMensagemEmail>().Any(l => l.Conta.Id != principal))
+                throw new InvalidOperationException("A primeira pesquisa deveria consultar apenas a conta ativa.");
+            await reaberta.AbrirAlvoAsync(destaConta.Mensagem.Chave);
+            await reaberta.AbrirAnexoAsync(destaConta.Mensagem, destaConta.Mensagem.Anexos.Single(a => a.Nome == "croqui.png"));
+            var abas = (TabView)reaberta.FindName("Abas");
+            if (abas.SelectedItem is not TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Anexo } } imagem)
+                throw new InvalidOperationException("A imagem do resultado não abriu em aba.");
+            navegacaoEmail.Alcance = AlcancePesquisa.Todas;
+            await reaberta.PesquisarAsync(termo);
+            if (!Parecer(true).Unificada || !Parecer(false).Unificada ||
+                abas.TabItems.OfType<TabViewItem>().Count(t => t.Tag is AbaEmail { Tipo: TipoAbaEmail.Pesquisa, Termo: termo }) != 2)
+                throw new InvalidOperationException("Consultas de alcance diferente devem ter abas independentes.");
+            abas.SelectedItem = imagem;
+            var paineis = (Grid)reaberta.FindName("Paineis");
+            var progresso = (ProgressBar)reaberta.FindName("Progresso");
+            for (int i = 0; i < 200 && (paineis.Visibility == Visibility.Visible || progresso.IsIndeterminate); i++)
+                await Task.Delay(50, ct);
+            if (paineis.Visibility == Visibility.Visible || progresso.IsIndeterminate)
+                throw new InvalidOperationException("A aba do anexo não voltou a exibir a imagem.");
+            await reaberta.VoltarAsync();
+            if (navegacaoEmail.Selecionada != destaConta.Mensagem.Chave || !reaberta.Habilitado(ComandosApp.CorreioResponder))
+                throw new InvalidOperationException("Perdeu a mensagem original ao voltar da aba do anexo.");
+            await reaberta.VoltarAsync();
+            if (navegacaoEmail.Alcance != AlcancePesquisa.Conta || reaberta.ResumoTopo != destaConta.Conta.Endereco ||
+                abas.SelectedItem is not TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Pesquisa, Alcance: AlcancePesquisa.Conta } } ||
+                painel.Items.OfType<LinhaMensagemEmail>().Any(l => l.Conta.Id != principal || l.Unificada) ||
+                painel.SelectedItem is not LinhaMensagemEmail marcada || marcada.Mensagem.Chave != destaConta.Mensagem.Chave)
+                throw new InvalidOperationException("Voltar pela conversa misturou os resultados de duas pesquisas iguais em contas distintas.");
+            Medir("Duas pesquisas iguais · o retorno pela imagem e pela mensagem restaurou o alcance, a seleção e a conta originais");
+            // Deixe aberturas anteriores em voo e termine em outro módulo. Nenhuma
+            // continuação pode recriar a página por cima do destino mais recente.
+            var preservadas = navegacaoEmail.Abas.ToArray();
+            var aberturas = new List<Task>();
+            for (int i = 0; i < 6; i++)
+            {
+                await MudarModuloAsync(Modulo.Relatorios);
+                await MudarModuloAsync(Modulo.Correio);
+                aberturas.Add(aberturaEmail ?? throw new InvalidOperationException("Abertura rápida ausente."));
+            }
+            await MudarModuloAsync(Modulo.Relatorios);
+            await Task.WhenAll(aberturas).WaitAsync(TimeSpan.FromSeconds(30), ct);
+            if (moduloAtual != Modulo.Relatorios || paginaEmail != null || AreaDeLeituraCorreio.Children.Count != 0)
+                throw new InvalidOperationException("Uma abertura antiga restaurou o correio sobre Relatórios.");
+            await MudarModuloAsync(Modulo.Correio);
+            var final = await AguardarPaginaAsync();
+            if (AreaDeLeituraCorreio.Children.Count != 1 || !ReferenceEquals(AreaDeLeituraCorreio.Children[0], final) ||
+                !navegacaoEmail.ListaUnificada || !preservadas.SequenceEqual(navegacaoEmail.Abas) ||
+                final.FindName("Lista") is not ListView { Items.Count: > 0 })
+                throw new InvalidOperationException("O retorno rápido perdeu as abas ou duplicou a página.");
+            Medir("Seis aberturas interrompidas · uma página na Entrada, abas preservadas");
+            await File.WriteAllLinesAsync(Path.Combine(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!,
+                "unificada.txt"), etapas, ct);
+        }
+        finally
+        {
+            await central.AlterarAsync(p => p with { Unificada = anterior }, ct);
+        }
+    }
+
+    // Teste optativo com a UI real. Não há destino externo, nem conta de usuário.
+    async Task ConferirInteracoesCorreioAsync(bool reinicio = false)
+    {
+        var lab = LaboratorioEmail.CarregarSeAutoteste() ?? throw new InvalidOperationException("Laboratório ausente.");
+        var raiz = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!;
+        var pasta = Directory.CreateDirectory(Path.Combine(raiz, "interacoes")).FullName;
+        var ct = vidaCorreio.Token;
+        await MudarModuloAsync(Modulo.Correio);
+        var pagina = await AguardarPaginaAsync();
+        var central = await CentralAsync();
+        var conta = central.Sessao("ana");
+        await using var prova = lab.Criar(conta.Conta);
+        var dados = await prova.PaginaAsync("INBOX", null, 75, ct);
+        var original = dados.Itens.Single(m => m.MessageId == "parecer@laboratorio.invalid");
+        var alvo = dados.Itens.Single(m => m.MessageId == "homonimo@laboratorio.invalid");
+        var lista = (ListView)pagina.FindName("Lista");
+        IEnumerable<LinhaMensagemEmail> Linhas() => lista.Items.OfType<LinhaMensagemEmail>();
+        IEnumerable<DependencyObject> Popups() => VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot)
+            .Where(p => p.Child != null).SelectMany(p => NosDe(p.Child).Prepend(p.Child));
+        async Task Aguardar(Func<bool> pronto, string falha)
+        {
+            for (int i = 0; i < 150; i++)
+            {
+                if (pronto()) return;
+                await Task.Delay(60, ct);
+            }
+            throw new InvalidOperationException(falha);
+        }
+        async Task Foto(FrameworkElement alvoFoto, string nome)
+        {
+            await Task.Delay(310, ct);
+            alvoFoto.UpdateLayout();
+            await CapturaXaml.CapturarXamlAsync(alvoFoto, Path.Combine(pasta, nome + ".png"));
+        }
+        static void Aplicar(ContentDialog d)
+        {
+            var primario = NosDe(d).OfType<Button>().FirstOrDefault(b => b.Name == "PrimaryButton") ??
+                NosDe(d).OfType<Button>().First(b => b.Content?.ToString() == d.PrimaryButtonText);
+            if (!primario.IsEnabled) throw new InvalidOperationException("A confirmação não está disponível.");
+            ((IInvokeProvider)new ButtonAutomationPeer(primario)).Invoke();
+        }
+
+        bool MostraFiltro() => NosDe(pagina).OfType<Button>().Any(b =>
+            AutomationProperties.GetAutomationId(b) == "EmailAnalistaAtual" &&
+            AutomationProperties.GetName(b).Contains(lab.Contas[0]) && AutomationProperties.GetName(b).Contains("Equipe A"));
+        if (reinicio)
+        {
+            if (central.Opcoes.AnalistasDosProcessos is not [{ ContaId: "ana", Chave: "equipeA" }])
+                throw new InvalidOperationException("O analista selecionado não foi restaurado.");
+            await pagina.AbrirVistaAsync(central.Opcoes.Vistas.Single(v => v.PorAnalista));
+            await Aguardar(MostraFiltro, "O filtro não apareceu após reiniciar.");
+            if (!Linhas().Any(l => l.Mensagem.Chave == alvo.Chave) || Linhas().Any(l => !l.MeusProcessos ||
+                l.Mensagem.Chave.ContaId != "ana" || !l.Alvo.Marcas.Any(m => m.Etiqueta.Chave == "equipeA")))
+                throw new InvalidOperationException("O filtro não foi aplicado após reiniciar.");
+            await pagina.PesquisarAsync("processo:*");
+            if (MostraFiltro() || !Linhas().Any(l => l.Mensagem.Chave.ContaId == "bia"))
+                throw new InvalidOperationException("A busca livre manteve o filtro do analista.");
+            await File.WriteAllTextAsync(Path.Combine(pasta, "reinicio.txt"),
+                "Analista, conta e chave conferidos após reinício. Pesquisa livre continua independente.", ct);
+            return;
+        }
+        // O mesmo menu recebe Shift+F10 e o clique secundário. Confira a ocorrência
+        // com foco, a precedência da pasta especial e a marca efetiva do servidor.
+        await ConferirMenuPastasAsync();
+        await ConferirResponsaveisAsync();
+        await ConferirEdicaoAsync("Drafts", false, EdicaoMensagemEmail.Rascunho);
+        await ConferirEdicaoAsync("Templates", true, EdicaoMensagemEmail.Modelo);
+        await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
+
+        static void Invocar(MenuFlyoutItem item) => ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(item)).Invoke();
+
+        async Task ConferirMenuPastasAsync()
+        {
+            var pastas = (ListView)pagina.FindName("Pastas");
+            if (!pagina.Ligado("correio.pastas")) await pagina.ExecutarAsync("correio.pastas");
+            await Aguardar(() => pastas.Items.OfType<LinhaPastaEmail>().Any(l =>
+                l.ContaId == "ana" && l.Pasta?.Funcao == FuncaoPasta.Rascunhos), "Rascunhos não apareceu nas pastas.");
+            var item = pastas.Items.OfType<LinhaPastaEmail>().Last(l =>
+                l.ContaId == "ana" && l.Pasta?.Funcao == FuncaoPasta.Rascunhos);
+            pastas.ScrollIntoView(item);
+            pastas.UpdateLayout();
+            if (pastas.ContainerFromItem(item) is not ListViewItem celulaPasta || !pagina.AbrirMenuDoFoco(celulaPasta))
+                throw new InvalidOperationException("Não abriu o menu da pasta pelo foco.");
+            await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m => m.Text == "Atualizar pastas"), "Falta o menu de pastas.");
+            var contexto = Popups().OfType<MenuFlyoutPresenter>().First();
+            await Foto(contexto, "menu-pastas");
+            var opcoes = NosDe(contexto).OfType<MenuFlyoutItem>().ToArray();
+            if (!opcoes.Any(m => m.Text == "Fixar nos favoritos" && m.IsEnabled) ||
+                !opcoes.Any(m => m.Text == "Excluir pasta vazia" && !m.IsEnabled) || !Movimento.GetMenu(contexto))
+                throw new InvalidOperationException("O menu de teclado não respeitou a pasta especial ou a animação.");
+            Invocar(opcoes.Single(m => m.Text == "Atualizar pastas"));
+            await Aguardar(() => !Popups().OfType<MenuFlyoutPresenter>().Any() &&
+                pagina.Habilitado("correio.filtros"), "Atualizar pastas não foi concluído.");
+        }
+
+        async Task ConferirResponsaveisAsync()
+        {
+            var anteriores = central.Opcoes.Etiquetas;
+            var novos = Enumerable.Range(1, 20).Select(i =>
+                new Etiqueta("ana", $"pessoa{i:D2}", "Equipe de apoio", "#23754F", TipoEtiqueta.Responsavel));
+            await central.AlterarAsync(p => p with { Etiquetas = [.. anteriores, .. novos] }, ct);
+            try
+            {
+                var inicial = new FiltroRapido(ComAnexos: true);
+                pagina.AplicarFiltro(inicial);
+                async Task SubmenuAsync()
+                {
+                    await pagina.ExecutarAsync("correio.filtros");
+                    await Aguardar(() => Popups().OfType<MenuFlyoutSubItem>().Any(m => m.Text == "Responsável"), "Submenu de responsáveis ausente.");
+                    var responsavel = Popups().OfType<MenuFlyoutSubItem>().First(m => m.Text == "Responsável");
+                    var peer = FrameworkElementAutomationPeer.CreatePeerForElement(responsavel);
+                    if (peer?.GetPattern(PatternInterface.ExpandCollapse) is not IExpandCollapseProvider abrir)
+                        throw new InvalidOperationException("O submenu de responsáveis não oferece expansão por acessibilidade.");
+                    abrir.Expand();
+                    await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m => m.Text == "Pesquisar responsável…"),
+                        "Falta o comando para localizar um responsável fora das primeiras opções.");
+                }
+                await SubmenuAsync();
+                Invocar(Popups().OfType<MenuFlyoutItem>().First(m => m.Text == "Pesquisar responsável…"));
+                var escolher = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A lista de responsáveis não abriu.");
+                await Aguardar(() => NosDe(escolher).OfType<ListView>().Any(), "Não houve lista de responsáveis.");
+                var nomes = NosDe(escolher).OfType<ListView>().Single();
+                var busca = NosDe(escolher).OfType<TextBox>().Single();
+                busca.Text = "Equipe de apoio";
+                await Aguardar(() => nomes.Items.Count == 20, "Faltam opções homônimas.");
+                if (escolher.IsPrimaryButtonEnabled || nomes.Items.Select(t => t.ToString()).Distinct().Count() != 20)
+                    throw new InvalidOperationException("Homônimos sem chave ou confirmação habilitada sem seleção.");
+                busca.Text = "pessoa20";
+                await Aguardar(() => nomes.Items.Count == 1, "O último responsável não é localizável pela chave.");
+                nomes.SelectedIndex = 0;
+                await Foto(escolher, "filtro-responsavel");
+                Aplicar(escolher);
+                await Aguardar(() => navegacaoEmail.Filtro == inicial with { Responsavel = "pessoa20" },
+                    "O responsável escolhido substituiu o filtro de anexos.");
+                await Aguardar(() => !Popups().OfType<ContentDialog>().Any(), "A lista de responsáveis ficou aberta.");
+                await SubmenuAsync();
+                var outras = Popups().OfType<ToggleMenuFlyoutItem>().ToArray();
+                if (!outras.Any(m => m.Text.Contains("pessoa20") && m.IsChecked))
+                    throw new InvalidOperationException("Falta o responsável atual no submenu.");
+                var todas = outras.Single(m => m.Text == "Todas");
+                var padrao = FrameworkElementAutomationPeer.CreatePeerForElement(todas);
+                if (padrao?.GetPattern(PatternInterface.Invoke) is IInvokeProvider limpar) limpar.Invoke();
+                else if (padrao?.GetPattern(PatternInterface.Toggle) is IToggleProvider alternar) alternar.Toggle();
+                else throw new InvalidOperationException("Falta a opção acessível de limpar o responsável.");
+                await Aguardar(() => navegacaoEmail.Filtro == inicial, "Todas não conservou o filtro de anexos.");
+            }
+            finally
+            {
+                pagina.AplicarFiltro(new());
+                await central.AlterarAsync(p => p with { Etiquetas = anteriores }, ct);
+            }
+        }
+
+        async Task ConferirEdicaoAsync(string nome, bool flag, EdicaoMensagemEmail edicao)
+        {
+            using var mime = new MimeKit.MimeMessage
+            {
+                MessageId = $"ensaio-{nome}@laboratorio.invalid",
+                Subject = "Conferência de edição · " + edicao.Rotulo, Date = DateTimeOffset.Now,
+                Body = new MimeKit.TextPart("plain") { Text = "Versão para revisão da equipe de ensaio." }
+            };
+            mime.From.Add(MimeKit.MailboxAddress.Parse(lab.Contas[0]));
+            mime.To.Add(MimeKit.MailboxAddress.Parse(lab.Contas[1]));
+            var chave = await prova.AnexarAsync(nome, mime, flag, ct) ?? throw new InvalidOperationException("O laboratório não confirmou a ocorrência.");
+            await pagina.AbrirPastaAsync("ana", nome, reiniciar: true);
+            var registro = Linhas().Single(l => l.Mensagem.Chave == chave);
+            lista.UpdateLayout();
+            if (registro.Edicao != edicao || registro.Mensagem.Rascunho != flag ||
+                !registro.Acessivel.Contains(edicao.Rotulo) || lista.ContainerFromItem(registro) is not ListViewItem item ||
+                !pagina.AbrirMenuDoFoco(item)) throw new InvalidOperationException("Indicador de edição incorreto em " + nome);
+            await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m => m.Text == edicao.Menu),
+                "Menu sem a ação " + edicao.Menu);
+            Invocar(Popups().OfType<MenuFlyoutItem>().First(m => m.Text == "Abrir conversa"));
+            await Aguardar(() => NosDe(pagina).OfType<Button>().Any(b =>
+                AutomationProperties.GetAutomationId(b) == "EmailRespostaRapida" && AutomationProperties.GetName(b) == edicao.Rodape),
+                "Rodapé sem a ação " + edicao.Rodape);
+            await Foto(Raiz, "edicao-" + nome);
+            if (!(await prova.ResumoAsync(chave, ct)).Rascunho.Equals(flag))
+                throw new InvalidOperationException("A visualização regravou a marca de rascunho.");
+            await pagina.FecharAbaAtualAsync();
+        }
+
+        await prova.AlterarAsync(alvo.Chave, new(Remover: ["equipeA", "equipeB"]), ct);
+        await prova.AlterarAsync(original.Chave, new(Adicionar: ["equipeB"], Remover: ["equipeA"]), ct);
+        await pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
+        await Aguardar(() => Linhas().Any(l => l.Mensagem.Chave == alvo.Chave), "O homônimo não apareceu na lista.");
+        lista.SelectedItem = Linhas().First(l => l.Mensagem.Chave != alvo.Chave);
+        var linha = Linhas().Single(l => l.Mensagem.Chave == alvo.Chave);
+        lista.ScrollIntoView(linha);
+        lista.UpdateLayout();
+        var celula = (ListViewItem)lista.ContainerFromItem(linha);
+        pagina.MenuMensagem(celula, linha.Alvo, grupo: linha.Conversa);
+        await Aguardar(() => Popups().OfType<MenuFlyoutItem>().Any(m =>
+            AutomationProperties.GetAutomationId(m) == "EmailMenuEtiquetas"), "Etiqueta ausente no menu do resultado.");
+        var menu = Popups().OfType<MenuFlyoutPresenter>().First();
+        await Foto(menu, "menu-mensagem");
+        var itens = NosDe(menu).OfType<MenuFlyoutItem>().ToArray();
+        if (itens.Length == 0 || AutomationProperties.GetAutomationId(itens[0]) != "EmailMenuEtiquetas")
+            throw new InvalidOperationException("Etiquetas não é a primeira ação do menu de contexto.");
+        if (!Movimento.GetMenu(menu) || (Movimento.TransparenciaPermitida && menu.Background is not AcrylicBrush))
+            throw new InvalidOperationException("O menu não recebeu o estilo compartilhado do Editor.");
+        ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(itens[0])).Invoke();
+        var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("O seletor não abriu pelo menu.");
+        await Aguardar(() => NosDe(dialogo).OfType<CheckBox>().Any(c => Rotulo(c).Contains("Equipe A")), "Opção não realizada.");
+        var caixa = NosDe(dialogo).OfType<CheckBox>().First(c => Rotulo(c).Contains("Equipe A"));
+        ((IToggleProvider)new CheckBoxAutomationPeer(caixa)).Toggle();
+        if (caixa.IsChecked != true) throw new InvalidOperationException("A responsável não foi selecionada.");
+        await Foto(dialogo, "etiquetas");
+        Aplicar(dialogo);
+        await Aguardar(() => Linhas().Any(l => l.Mensagem.Chave == alvo.Chave &&
+            l.Alvo.Marcas.Any(m => !m.Herdada && m.Etiqueta.Chave == "equipeA")), "A etiqueta não apareceu no resultado clicado.");
+        if (!(await prova.ResumoAsync(alvo.Chave, ct)).Etiquetas.Contains("equipeA") ||
+            (await prova.ResumoAsync(original.Chave, ct)).Etiquetas.Contains("equipeA"))
+            throw new InvalidOperationException("A alteração não atingiu exclusivamente o item do menu.");
+
+        await central.AlterarAsync(p => p with { AnalistasDosProcessos = [] }, ct);
+        var configurar = pagina.ConfigurarAnalistaAsync();
+        var tela = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A escolha do analista não abriu.");
+        await Aguardar(() => NosDe(tela).OfType<ListView>().Any(), "Lista de analistas ausente.");
+        var opcoes = NosDe(tela).OfType<ListView>().Single(l => AutomationProperties.GetAutomationId(l) == "EmailAnalistaEtiquetas");
+        var campo = NosDe(tela).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "EmailAnalistaBusca");
+        campo.Text = "Equipe A";
+        var opcoesA = opcoes.Items.Where(t => t.ToString()!.Contains("Equipe A")).ToArray();
+        if (opcoesA.Length != 2) throw new InvalidOperationException("A opção homônima precisa aparecer para as duas contas.");
+        opcoes.SelectedItems.Add(opcoesA.Single(t => t.ToString()!.Contains(lab.Contas[0])));
+        campo.Text = "";
+        await Foto(tela, "escolher-analista");
+        Aplicar(tela);
+        await configurar.WaitAsync(TimeSpan.FromSeconds(12), ct);
+        if (central.Opcoes.AnalistasDosProcessos is not [{ ContaId: "ana", Chave: "equipeA" }])
+            throw new InvalidOperationException("O filtro de conta e chave não foi conservado.");
+        await pagina.AbrirVistaAsync(central.Opcoes.Vistas.Single(v => v.PorAnalista));
+        await Foto(Raiz, "meus-processos");
+        if (!MostraFiltro()) throw new InvalidOperationException("O filtro ativo de Meus processos não está visível.");
+        if (!Linhas().Any(l => l.Mensagem.Chave == alvo.Chave) ||
+            Linhas().Any(l => l.Mensagem.Chave == original.Chave || l.Mensagem.Chave.ContaId != "ana" ||
+                !l.Alvo.Marcas.Any(m => m.Etiqueta.Chave == "equipeA")) ||
+            !NosDe(lista).Any(c => AutomationProperties.GetAutomationId(c) == "EmailProcessoLista"))
+            throw new InvalidOperationException("Confira o filtro de Meus processos e o selo verde na lista.");
+        await pagina.AbrirAlvoAsync(alvo.Chave);
+        await Foto(Raiz, "conversa-processo");
+        await pagina.VoltarAsync();
+        if (!Linhas().Any(l => l.MeusProcessos && l.Mensagem.Chave == alvo.Chave))
+            throw new InvalidOperationException("A navegação não restaurou o filtro.");
+        await pagina.PesquisarAsync("processo:*");
+        if (!Linhas().Any(l => l.Mensagem.Chave.ContaId == "bia") || Linhas().Any(l => l.MeusProcessos))
+            throw new InvalidOperationException("A pesquisa livre foi contaminada pelo filtro do analista.");
+        await pagina.AbrirAlvoAsync(alvo.Chave);
+        await pagina.FecharAbaAtualAsync();
+        if (MostraFiltro() || !Linhas().Any(l => l.Mensagem.Chave.ContaId == "bia"))
+            throw new InvalidOperationException("A mensagem reaberta não voltou à pesquisa mais recente.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "ensaio.txt"),
+            "Menus de pastas e mensagens, responsável entre 20 homônimos, filtro de anexos, Rascunhos, Modelos, seletor, segunda sessão IMAP, duas contas, Meus processos, selo, voltar e pesquisa livre conferidos.", ct);
+    }
+}

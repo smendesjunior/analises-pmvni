@@ -7,9 +7,9 @@ using PdfSharp.Pdf.IO;
 
 namespace Pmvni.Revisao;
 
-public static class HistoricoDoCorreio
+public static partial class HistoricoDoCorreio
 {
-    /// <summary>Reúne as impressões do Thunderbird em um PDF e reproduz a árvore de pastas nos marcadores.</summary>
+    /// <summary>Reúne impressões em um PDF e reproduz a árvore de pastas nos marcadores.</summary>
     public static int Mesclar(string pasta, JsonElement pastas, Func<bool> cancelado)
     {
         var destino = Path.Combine(pasta, "history.pdf");

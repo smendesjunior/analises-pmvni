@@ -505,18 +505,13 @@ public sealed partial class MainWindow
         bool PluginsEmDia() => AntigravityEmDia(kit) &&
             PluginsInstalados.NoCodex(origens.CodexHome, "analise-chatgpt")?.Versao == entrega.ChatGpt &&
             PluginsInstalados.NoClaude(opcoes.PastaClaude, "analise-claude")?.Versao == entrega.Claude;
-        bool CorreioEmDia() => InstalacaoCorreio.EmDia(RaizCorreio, entrega.CorreioSha256);
-        if (PluginsEmDia() && CorreioEmDia()) return;
+        if (PluginsEmDia()) return;
 
         bool Compativel(string raiz) => AntigravityEmDia(raiz) &&
             ComponentesDoKit.VersaoDoPlugin(raiz, "analise-chatgpt") == entrega.ChatGpt &&
-            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude &&
-            File.Exists(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.zip")) &&
-            File.Exists(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.sha256")) &&
-            string.Equals(File.ReadAllText(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.sha256")).Trim(),
-                entrega.CorreioSha256, StringComparison.OrdinalIgnoreCase);
+            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude;
         if (fonte is null || !await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
-            throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins e e-mail desta entrega.");
+            throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins desta entrega.");
         if (!PluginsEmDia() || !Compativel(kit))
         {
             var scripts = await AtualizadorDoKit.ExtrairAsync();
@@ -536,23 +531,6 @@ public sealed partial class MainWindow
         }
         if (!Compativel(kit) || !PluginsEmDia())
             throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
-        if (!CorreioEmDia())
-        {
-            // O cliente pode estar aberto, inclusive oculto. Só a janela do Editor pode liberá-lo e reabri-lo.
-            var troca = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!fila.TryEnqueue(async () =>
-            {
-                try
-                {
-                    if (fechada || atualizandoComponente) throw new IOException("A atualização do e-mail será tentada novamente.");
-                    await AplicarPacoteDoCorreioAsync(kit);
-                    troca.TrySetResult();
-                }
-                catch (Exception e) { troca.TrySetException(e); }
-            })) throw new InvalidOperationException("A janela do Editor já foi fechada.");
-            await troca.Task;
-        }
-        if (!CorreioEmDia()) throw new InvalidDataException("O complemento de e-mail ainda diverge da entrega.");
     }
 
     static async Task SincronizarCopiaDoKitAsync(IReadOnlyList<string> analises, string scripts, string kit, string pastaPmvni)
@@ -563,30 +541,6 @@ public sealed partial class MainWindow
         await processo.WaitForExitAsync();
         if (processo.ExitCode != 0)
             throw new InvalidDataException(ComponentesDoKit.TextoDoCodigo(processo.ExitCode.ToString(CultureInfo.InvariantCulture)));
-    }
-
-    // O cartão compara com a fonte da rede. A próxima abertura usa a cópia da estação.
-    // Atualizar direto da fonte deixaria o pacote anterior pronto para voltar no próximo arranque.
-    async Task<string> KitParaAtualizarCorreioAsync(Action<string> andamento)
-    {
-        var origens = OrigensDoKitDoComputador();
-        var (fonte, kit) = await Task.Run(() => ComponentesDoKit.FonteDoKit(origens)).WaitAsync(ComponentesDoKit.EsperaDaFonte);
-        if (string.IsNullOrWhiteSpace(fonte) ||
-            string.Equals(Path.TrimEndingDirectorySeparator(fonte), Path.TrimEndingDirectorySeparator(kit), StringComparison.OrdinalIgnoreCase))
-            return kit;
-        string? esperado;
-        try { esperado = await Task.Run(() => InstalacaoCorreio.HashDoPacote(fonte)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
-        catch (TimeoutException e) { throw new IOException("A fonte do e-mail não respondeu. Confira a conexão com a rede da Prefeitura.", e); }
-        if (esperado is null) throw new IOException("O pacote de e-mail não está disponível na fonte do kit. Confira a conexão com a rede da Prefeitura.");
-        bool IgualAFonte() => string.Equals(InstalacaoCorreio.HashDoPacote(kit), esperado, StringComparison.OrdinalIgnoreCase);
-        if (await Task.Run(IgualAFonte)) return kit;
-        andamento("Sincronizando a cópia local do kit para obter o e-mail atualizado…");
-        var scripts = await AtualizadorDoKit.ExtrairAsync();
-        if (fechada) throw new IOException("A janela do Editor já foi fechada.");
-        await SincronizarCopiaDoKitAsync(ProcessosComAnaliseEmAndamento(), scripts, kit, origens.PastaPmvni);
-        if (!await Task.Run(IgualAFonte))
-            throw new InvalidDataException("O pacote local do e-mail ainda difere da fonte. Verifique a conexão e atualize o kit novamente.");
-        return kit;
     }
 
     // ---------- Plugins e ferramentas (Tarefa 21; Ajustes › Kit PMVNI) ----------
@@ -608,7 +562,6 @@ public sealed partial class MainWindow
         p.ListaComponentesKit.SizeChanged += (_, _) => OrganizarCartoesDoKit();
         p.LinhasModelos.SizeChanged += (_, _) => OrganizarEmColunas(p.LinhasModelos, 900, 520);
         // A fonte do kit pode ser uma pasta de rede: só lê quando a página Kit PMVNI é vista (e pelo botão).
-        p.ReabrirPreferencias.Click += ReabrirCorreio;
         p.CategoriaMostrada += _ => { if (moduloAtual == Modulo.Ajustes) AlternarCorreio(PreferenciasCorreio); };
         p.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Kit && PaginaAjustesVisivel && !atualizandoComponente) _ = VerificarComponentesAsync(); };
     }
@@ -694,13 +647,12 @@ public sealed partial class MainWindow
                 linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
             }
             // 2026-12-06: um cartão por módulo do kit, cada um com o próprio botão.
-            var correio = await ComponentesDoKit.LerCorreioUnicoAsync(RaizCorreio, leitura.FonteAcessivel ? leitura.Fonte : null);
             var lida = leitura;
             var modelos = await Task.Run(() => ComponentesDoKit.LerModelos(lida.KitLocal, lida.Fonte, lida.FonteAcessivel));
             var soffice = ajustes.Soffice;
             var pdf = await Task.Run(() => ComponentesDoKit.LerPdf(soffice));
             var poppler = await Task.Run(() => ComponentesDoKit.LerPoppler(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
-            leitura = leitura with { Linhas = [modelos, .. linhasPlugins, correio, pdf, poppler, .. leitura.Linhas] };
+            leitura = leitura with { Linhas = [modelos, .. linhasPlugins, pdf, poppler, .. leitura.Linhas] };
             if (fechada || geracao != geracaoComponentes) return;
             LeituraDoKitAtual = leitura;
             MostrarComponentes(leitura);
@@ -732,7 +684,6 @@ public sealed partial class MainWindow
         "analise-chatgpt" => Glifos.Ia,
         "plugin-analise-claude" => Glifos.Lampada,
         "comparativo-chatgpt" or "plugin-comparativo-claude" => Glifos.Comparar,
-        "correio" => Glifos.Despacho,
         "pdf" => Glifos.Exportar,
         "poppler" => Glifos.Figuras,
         _ => Glifos.Sobre,
@@ -853,9 +804,7 @@ public sealed partial class MainWindow
             var botao = new Button { Content = TextoDoBotao(linha), HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = !atualizandoComponente };
             if (linha.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente) botao.Style = (Style)recursos["AccentButtonStyle"];
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, TextoDoBotao(linha) + " " + linha.Componente.Nome);
-            Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte == "correio"
-                ? "Atualiza o e-mail. Se faltar o pacote mais recente, sincroniza a cópia local do kit antes de instalar."
-                : linha.Componente.Parte is { } parte
+            Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte is { } parte
                 ? "Atualiza só " + ComponentesDoKit.NomeDaParte(parte) + ". O andamento aparece neste cartão."
                 : linha.TextoDica);
             botao.Click += async (_, _) => await AtualizarComponenteAsync(linha);
@@ -954,8 +903,8 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>O botão de um cartão (ou "Atualizar tudo", com <paramref name="linha"/> null). O e-mail é reinstalado pelo próprio Editor; os outros
-    /// módulos avulsos em segundo plano. Para o kit completo, abra a janela do instalador e
+    /// <summary>O botão de um cartão (ou "Atualizar tudo", com <paramref name="linha"/> null).
+    /// Os módulos avulsos rodam em segundo plano. Para o kit completo, abra a janela do instalador e
     /// acompanhe os mesmos eventos no cartão até o usuário fechar a janela.</summary>
     internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
@@ -999,19 +948,6 @@ public sealed partial class MainWindow
         }
         try
         {
-            if (linha?.Componente.Parte == "correio")
-            {
-                Andamento("Conferindo o pacote do e-mail…");
-                var kitDoCorreio = await KitParaAtualizarCorreioAsync(Andamento);
-                if (fechada) return;
-                Andamento("Instalando o e-mail a partir do kit…");
-                await AplicarPacoteDoCorreioAsync(kitDoCorreio);
-                await VerificarComponentesAsync();
-                if (CodigoAposConferirCorreio("0", LeituraDoKitAtual) == "0")
-                    Resultado("0", "E-mail instalado e em dia.");
-                else Resultado("10", "A instalação terminou, mas não foi possível confirmar a versão do e-mail. Verifique o kit novamente.");
-                return;
-            }
             var analises = ProcessosComAnaliseEmAndamento();
             if (analises.Count > 0)
             {
@@ -1067,28 +1003,9 @@ public sealed partial class MainWindow
             try { File.Delete(eventos); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             await VerificarComponentesAsync();
             if (fechada) return;
-            // A mesma versão do Thunderbird e da extensão pode vir em um pacote corrigido.
-            string? pendenciaCorreio = null;
-            if (linha is null && codigo is "0" or "10" && LeituraDoKitAtual is { } leitura)
-            {
-                Andamento("Conferindo o pacote do e-mail…");
-                try
-                {
-                    if (await AplicarPacoteDoCorreioAsync(leitura.KitLocal)) await VerificarComponentesAsync();
-                }
-                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-                {
-                    RegistroErros.Gravar("kit.correio", e);
-                    codigo = "10";
-                    pendenciaCorreio = MensagensDeErro.Traduzir(e);
-                    await VerificarComponentesAsync();
-                }
-            }
-            if (linha is null) codigo = CodigoAposConferirCorreio(codigo, LeituraDoKitAtual);
-            else if (codigo == "0" && LeituraDoKitAtual is null) codigo = "10";
+            if (codigo == "0" && LeituraDoKitAtual is null) codigo = "10";
             var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
                 : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
-            if (pendenciaCorreio is not null) resultado += " Não foi possível atualizar o e-mail. " + pendenciaCorreio + ".";
             Resultado(codigo, resultado);
         }
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode is 5 or 740 or 1260)
@@ -1114,11 +1031,6 @@ public sealed partial class MainWindow
             }
         }
     }
-
-    // O instalador do kit pode terminar com êxito mesmo quando o complemento do Editor ficou pendente.
-    internal static string CodigoAposConferirCorreio(string codigo, LeituraDoKit? leitura) =>
-        codigo == "0" && leitura?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio")?.Situacao != SituacaoComponente.EmDia
-            ? "10" : codigo;
 
     /// <summary>As execuções em andamento na janela e as guardadas para retomada com a trava de execução viva.</summary>
     IReadOnlyList<string> ProcessosComAnaliseEmAndamento()

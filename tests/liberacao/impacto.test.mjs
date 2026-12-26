@@ -10,6 +10,21 @@ const base = 'build-20261212012029';
 const repo = resolve(import.meta.dirname, '../..');
 const c = catalogo(repo);
 const plano = (...arquivos) => planejar(c,{base,arquivos});
+test('o módulo nativo testa contas, comandos, instalação e integração com os avisos', () => {
+    for (const caminho of ['App/Correio/PaginaCorreio.xaml', 'Correio/Transporte/CorreioMailKit.cs',
+        'App/MainWindow.Correio.cs', 'Revisao/Pastas/AnexosDoCorreio.cs', 'App/Logica/NotificacoesWindows.cs',
+        'App/Logica/ComponentesDoKit.cs']) {
+        const p = plano('src/Pmvni.' + caminho);
+        assert.ok(p.cenarios.includes('correio'), caminho);
+        assert.ok(p.cenarios.includes('correio-integracao'), caminho);
+        assert.ok(projetos(p).includes('Correio'), caminho);
+        assert.ok(projetos(p).includes('Revisao'), caminho);
+    }
+    const completa = planejar(c, {base, arquivos:[], completa:true});
+    assert.ok(completa.cenarios.includes('correio-integracao'));
+    assert.ok(projetos(completa).includes('Correio'));
+});
+
 const classes = p => p.dotnet.flatMap(t => t.classes);
 const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
 

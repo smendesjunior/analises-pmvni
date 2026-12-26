@@ -55,7 +55,7 @@ public class CategoriasAjustesTestes
         var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var paginas = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "Paginas");
-        // As preferências do Thunderbird usam uma área própria, fora da rolagem das outras categorias.
+        // As preferências do e-mail usam uma área própria, fora da rolagem das outras categorias.
         Assert.Equal(CategoriasAjustes.Menu.Where(c => c.Tag != CategoriasAjustes.Correio).Select(c => c.Tag),
             paginas.Elements().Select(p => (string?)p.Attribute("Tag")));
         Assert.Equal(Glifos.Livro, CategoriasAjustes.De("legislacao").Glifo);

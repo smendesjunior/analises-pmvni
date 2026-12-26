@@ -132,6 +132,7 @@ public static class Glifos
     public const string Sublinhado = "\uE8DC";
     public const string Tachado = "\uEDE0";
     public const string MarcaTexto = "\uED63";
+    public const string CorDaFonte = "\uE8D3";
     public const string AlinharEsquerda = "\uE8E4";
     public const string Centralizar = "\uE8E3";
     public const string AlinharDireita = "\uE8E2";
@@ -168,6 +169,10 @@ public static class Glifos
     public const string Encaixe = "\uF272";
     /// <summary>Esquadro: modo Ortogonal (o segundo ponto na horizontal ou na vertical do primeiro).</summary>
     public const string Ortogonal = "\uEB3C";
+
+    public const string Fixar = "\uE718";
+    public const string Vinculo = "\uE71B";
+    public const string CaixaDesmarcada = "\uE739";
 
     internal static string DoModulo(Modulo m) => m switch
     {

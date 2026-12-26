@@ -1,3 +1,4 @@
+using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 
@@ -6,20 +7,23 @@ namespace Pmvni.App;
 internal static class NotificacoesWindows
 {
     static AppNotificationManager? gerenciador;
+    static AppInstance? principal;
     static Action<AssuntoAviso?, string?>? ativarJanela;
     static bool falhaDeEnvioRegistrada;
     static readonly AvisosRecentes recentes = new();
     static readonly FotoAvisoWhatsApp fotos = new(Path.Combine(Pmvni.Composicao.Web.PastaDados.Raiz, "fotos-avisos"));
 
-    internal static void Registrar(Action<AssuntoAviso?, string?> ativar)
+    // true só quando o próprio Windows confirmou o redirecionamento. A abertura
+    // normal de arquivos, relatórios e janelas de trabalho continua independente.
+    internal static async Task<bool> RegistrarAsync(Action<AssuntoAviso?, string?> ativar)
     {
         var argumentos = Argumentos.Atual;
         if (Autoteste.Ativo || argumentos.Captura is not null || argumentos.AnexarLeis is not null)
-            return;
+            return false;
         try
         {
             fotos.LimparAntigas();
-            if (!AppNotificationManager.IsSupported()) return;
+            if (!AppNotificationManager.IsSupported()) return false;
             var nativo = AppNotificationManager.Default;
             ativarJanela = ativar;
             nativo.NotificationInvoked += AoInvocar;
@@ -31,8 +35,39 @@ internal static class NotificacoesWindows
                 throw;
             }
             gerenciador = nativo;
+            // Registrar antes de obter os argumentos. A inicialização pelo botão
+            // do Windows pode entregar o clique aqui ou em NotificationInvoked.
+            var atual = AppInstance.GetCurrent();
+            var origem = atual.GetActivatedEventArgs();
+            var dona = AppInstance.FindOrRegisterForKey("PMVNI.Editor.Notificacoes");
+            if (dona.IsCurrent)
+            {
+                principal = dona;
+                dona.Activated += AoRedirecionar;
+            }
+            if (origem.Kind == ExtendedActivationKind.AppNotification &&
+                origem.Data is AppNotificationActivatedEventArgs aviso)
+            {
+                if (!dona.IsCurrent)
+                {
+                    try
+                    {
+                        await dona.RedirectActivationToAsync(origem).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                        return true;
+                    }
+                    catch (Exception e) { RegistroErros.Gravar("redirecionamento de aviso", e); }
+                }
+                AoInvocar(nativo, aviso);
+            }
         }
         catch (Exception e) { RegistroErros.Gravar("registro das notificações do Windows", e); }
+        return false;
+    }
+
+    static void AoRedirecionar(object? sender, AppActivationArguments origem)
+    {
+        if (gerenciador is { } nativo && origem.Kind == ExtendedActivationKind.AppNotification &&
+            origem.Data is AppNotificationActivatedEventArgs aviso) AoInvocar(nativo, aviso);
     }
 
     internal static void Mostrar(AssuntoAviso assunto, string titulo, string texto, string? protocolo = null) =>
@@ -120,6 +155,16 @@ internal static class NotificacoesWindows
         if (gerenciador is not { } nativo) return;
         gerenciador = null;
         ativarJanela = null;
+        if (principal is { } dona)
+        {
+            principal = null;
+            try
+            {
+                dona.Activated -= AoRedirecionar;
+                dona.UnregisterKey();
+            }
+            catch (Exception e) { RegistroErros.Gravar("encerramento da ativação de avisos", e); }
+        }
         try
         {
             nativo.NotificationInvoked -= AoInvocar;

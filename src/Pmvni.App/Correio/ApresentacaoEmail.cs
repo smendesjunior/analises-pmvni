@@ -1,0 +1,183 @@
+using Microsoft.UI.Xaml;
+using MimeKit;
+using Pmvni.Correio;
+using System.ComponentModel;
+using System.Globalization;
+using Windows.UI.Text;
+using Pesos = Microsoft.UI.Text.FontWeights;
+
+namespace Pmvni.App;
+
+internal sealed class LinhaPastaEmail(string contaId, string titulo, string glifo, PastaRemota? pasta = null,
+    VistaSalva? vista = null, int nivel = 0, bool cabecalho = false, bool unificada = false, bool recolhida = false)
+    : INotifyPropertyChanged
+{
+    public string ContaId { get; } = contaId;
+    public string Titulo { get; } = titulo;
+    public string Glifo { get; } = glifo;
+    public PastaRemota? Pasta { get; private set; } = pasta;
+    public VistaSalva? Vista { get; } = vista;
+    public int Nivel { get; } = nivel;
+    public bool Cabecalho { get; } = cabecalho;
+    public bool Unificada { get; } = unificada;
+    public bool Recolhida { get; } = recolhida;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void AtualizarContagem(int? quantidade)
+    {
+        if (Pasta == null || Pasta.NaoLidas == quantidade) return;
+        Pasta = Pasta with { NaoLidas = quantidade };
+        PropertyChanged?.Invoke(this, new(nameof(Contagem)));
+        PropertyChanged?.Invoke(this, new(nameof(TemContagem)));
+        PropertyChanged?.Invoke(this, new(nameof(Peso)));
+        PropertyChanged?.Invoke(this, new(nameof(Acessivel)));
+    }
+
+    public string Acessivel => Titulo + (Cabecalho ? Recolhida ? " · recolhido, expandir" : " · expandido, recolher" : "") +
+        (Pasta?.NaoLidas switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
+    public string Contagem => Pasta?.NaoLidas is > 0 and var n ? n.ToString() : "";
+    public FontWeight Peso => Cabecalho || Contagem.Length > 0 ? Pesos.SemiBold : Pesos.Normal;
+    public Visibility TemContagem => Contagem.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Thickness Recuo => Cabecalho ? new(8, 7, 5, 4) : new(9 + 9 * Nivel, 3, 7, 3);
+    public double Espaco => Cabecalho ? 4 : 7;
+    public Thickness Divisoria => new(0, Cabecalho && ContaId != "#favoritos" ? 1 : 0, 0, 0);
+    public Visibility Grupo => Cabecalho ? Visibility.Visible : Visibility.Collapsed;
+    public string Seta => Recolhida ? Glifos.ExpandirLinha : Glifos.Proximo;
+    public double Tamanho => Cabecalho && ContaId != "#favoritos" ? 12 : 13;
+}
+
+internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta conta, bool compacta,
+    bool unificada, PreferenciaConversa opcoes, AcaoRapida? acao, bool meusProcessos = false,
+    IReadOnlyDictionary<Chave, string>? previas = null, bool resultadoPesquisa = false,
+    FuncaoPasta funcaoPasta = FuncaoPasta.Comum) : INotifyPropertyChanged
+{
+    readonly (int NaoLidas, bool ComAnexos) indicadores = conversa.Indicadores(alvo, resultadoPesquisa);
+    public bool ResultadoPesquisa { get; } = resultadoPesquisa;
+    internal static EdicaoMensagemEmail? ClassificarEdicao(Resumo mensagem, FuncaoPasta pasta) =>
+        EdicaoMensagemEmail.Obter(mensagem.Rascunho, pastaRascunhos: pasta == FuncaoPasta.Rascunhos,
+            pastaModelos: pasta == FuncaoPasta.Modelos);
+    internal EdicaoMensagemEmail? Edicao { get; } = ClassificarEdicao(alvo.Mensagem, funcaoPasta);
+    public string RotuloEdicao => Edicao?.Rotulo ?? "";
+    public Conversa Conversa { get; } = conversa;
+    public Cartao Alvo { get; } = alvo;
+    public Conta Conta { get; } = conta;
+    public bool Compacta { get; } = compacta;
+    public bool Unificada { get; } = unificada;
+    public PreferenciaConversa Opcoes { get; } = opcoes;
+    public AcaoRapida? Acao { get; } = acao;
+    public bool MeusProcessos { get; } = meusProcessos;
+    public Resumo Mensagem => Alvo.Mensagem;
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public void AtualizarPrevia()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(Previa)));
+        PropertyChanged?.Invoke(this, new(nameof(Acessivel)));
+    }
+    public string Autor
+    {
+        get
+        {
+            bool enviada = Alvo.Saida(Conta);
+            var autor = Nome(enviada ? Mensagem.Para : Mensagem.De);
+            return !string.IsNullOrWhiteSpace(autor) ? autor : enviada ? "(Sem destinatário)" : "(Sem remetente)";
+        }
+    }
+    public string Acessivel => string.Join(". ", new[]
+    {
+        Autor, Assunto, Mensagem.Data.LocalDateTime.ToString("g"), DescricaoContagem, DescricaoLeitura,
+        Opcoes.Fixada ? "Fixada" : "", RotuloEdicao,
+        Mensagem.Estrela ? "Com estrela" : "", Anexos == Visibility.Visible ? "Com anexos" : "",
+        string.Join(". ", Alvo.Marcas.Select(CoresEmail.Descrever)), Complemento, Previa
+    }.Where(s => s.Length > 0));
+    public string Assunto => string.IsNullOrWhiteSpace(Mensagem.Assunto) ? "(Sem assunto)" : Mensagem.Assunto;
+    public string AssuntoDaLinha
+    {
+        get
+        {
+            if (!MeusProcessos || Alvo.Processo is not { } p) return Assunto;
+            // O selo substitui apenas o prefixo canônico. Preserve respostas, o texto
+            // integral para leitores de tela e qualquer outra numeração no assunto.
+            var prefixo = $"Processo {p.Numero}/{p.Ano}";
+            var texto = Assunto;
+            if (!texto.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)) return texto;
+            var resto = texto.AsSpan(prefixo.Length);
+            if (!resto.IsEmpty && char.IsDigit(resto[0])) return texto;
+            return resto.TrimStart(" -–—·:".AsSpan()).ToString();
+        }
+    }
+    public string Contagem => Conversa.Cartoes.Count > 1 ? (Conversa.Cartoes.Count - 1).ToString() : "";
+    public string DescricaoContagem => Conversa.Cartoes.Count switch
+    {
+        1 => "Uma mensagem", 2 => "Uma resposta · 2 mensagens na conversa",
+        var n => $"{n - 1} respostas · {n} mensagens na conversa"
+    };
+    public string DescricaoLeitura => indicadores.NaoLidas switch { 0 => "Lida", 1 => "Uma mensagem não lida", var n => $"{n} não lidas" };
+    public string DescricaoEstrela => Mensagem.Estrela ? "Remover estrela" : "Adicionar estrela";
+    public string Horario => Mensagem.Data.LocalDateTime.Date == DateTime.Today
+        ? Mensagem.Data.ToLocalTime().ToString("HH:mm") : Mensagem.Data.ToLocalTime().ToString("dd/MM");
+    public string Previa
+    {
+        get
+        {
+            if (Mensagem.Previa.Length > 0) return Mensagem.Previa;
+            if (previas?.GetValueOrDefault(Mensagem.Chave) is { Length: > 0 } trecho) return trecho;
+            if (Mensagem.Anexos.Length != 0) return string.Join(", ", Mensagem.Anexos.Take(3).Select(a => a.Nome));
+            // Reserve a mesma linha para o trecho, sem deslocar a seleção quando a rede responder.
+            if (Mensagem.OrigemPrevia == null || Compacta) return "";
+            return Mensagem.Para.Length > 0 ? "Para " + Mensagem.Para : "De " + Mensagem.De;
+        }
+    }
+    public string Complemento => string.Join(" · ", new[]
+    {
+        Unificada ? Conta.Endereco : "", Opcoes.Silenciada ? "Silenciada" : "",
+        Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : "",
+        Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
+    }.Where(s => s.Length > 0));
+    public FontWeight Peso => indicadores.NaoLidas > 0 ? Pesos.SemiBold : Pesos.Normal;
+    public Thickness Margem => new(9, Compacta ? 2 : 5, 6, Compacta ? 2 : 5);
+    public Visibility NaoLida => Visivel(indicadores.NaoLidas > 0);
+    public Visibility Espacosa => Visivel(!Compacta);
+    public Visibility MostrarPrevia => Visivel(!Compacta && Previa.Length > 0);
+    public Visibility MostrarComplemento => Visivel(Complemento.Length > 0);
+    public Visibility Anexos => Visivel(indicadores.ComAnexos);
+    public Visibility MostrarEdicao => Visivel(Edicao != null);
+    public Visibility Fixada => Visivel(Opcoes.Fixada);
+    public Visibility Agrupada => Visivel(Conversa.Cartoes.Count > 1);
+    public Visibility Marcada => Visivel(Mensagem.Estrela);
+    public Visibility Desmarcada => Visivel(!Mensagem.Estrela);
+    public Visibility SemEtiqueta => Visivel(Alvo.Marcas.Count == 0);
+    public string IconeEtiqueta => Glifos.Etiqueta;
+    public Visibility Rodape => Visivel(Alvo.Marcas.Count > 0 || Acao != null);
+    public Visibility Atalho => Visivel(Acao != null);
+    // Propriedades de apresentação para o DataTemplate virtualizado da lista.
+    public string IconeAnexo => Glifos.Anexar;
+    public string IconeFavorito => Glifos.Favorito;
+    public string IconeFavoritar => Glifos.Favoritar;
+    public string IconeFixado => Glifos.Fixar;
+    public string IconeRespostas => Glifos.Comentario;
+    public string IconeExecutar => Glifos.Executar;
+    public string NomeAtalho => Acao?.Nome ?? "Ação rápida";
+    static Visibility Visivel(bool ativa) => ativa ? Visibility.Visible : Visibility.Collapsed;
+    public static string Nome(string valor) => MailboxAddress.TryParse(valor, out var endereco)
+        ? string.IsNullOrWhiteSpace(endereco.Name) ? endereco.Address : endereco.Name : valor;
+
+    public static string Sigla(string nome)
+    {
+        var partes = nome.Split('@', 2)[0].Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
+        return partes.Length == 0 ? "?" : (StringInfo.GetNextTextElement(partes[0]) +
+            (partes.Length > 1 ? StringInfo.GetNextTextElement(partes[^1]) : "")).ToUpperInvariant();
+    }
+}
+
+internal sealed class CartaoVisual(Cartao cartao, Conta conta, string dia, bool expandido)
+{
+    public Cartao Cartao { get; set; } = cartao;
+    public Conta Conta { get; } = conta;
+    public Resumo Mensagem => Cartao.Mensagem;
+    public bool Saida => Cartao.Saida(Conta);
+    public string Direcao => Saida ? "Enviado" : "Recebido";
+    public string Autor => LinhaMensagemEmail.Nome(Mensagem.De);
+    public string Dia { get; set; } = dia;
+    public bool Expandido { get; set; } = expandido;
+    public string Acessivel => $"{Direcao} · {Autor} · {Mensagem.Data.LocalDateTime:g} · {Conta.Endereco}";
+}

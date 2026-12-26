@@ -101,8 +101,19 @@ public sealed partial class MainWindow
                 Imóveis e mapas
                 NetTopologySuite (BSD-3-Clause), Microsoft.Data.Sqlite (MIT), SVG.NET (MS-PL) e Three.js (MIT). As bases cartográficas são lidas da pasta QGIS configurada.
 
-                Correio e análise de projetos
-                O kit fornece o Thunderbird com a extensão Cartões Fluent e os plugins de análise para ChatGPT e Claude. Os avisos do Thunderbird estão disponíveis em about:license.
+                E-mail · componentes sob a licença MIT
+                MailKit 5.2.0, MimeKit.Core 5.2.0 e MimeKit.Cryptography 5.2.0 · Jeffrey Stedfast · © .NET Foundation and Contributors
+                BouncyCastle.Cryptography 2.7.0 · © 2000–2026 The Legion of the Bouncy Castle Inc.
+                AngleSharp 1.11.4 · © 2013–2027 AngleSharp
+                Ical.Net 5.2.4 · © 2007–2026 ical-org
+                Microsoft.Data.Sqlite 10.0.14, System.DirectoryServices.Protocols 10.0.14, System.Security.Cryptography.Pkcs e ProtectedData · © Microsoft Corporation. All rights reserved.
+
+                E-mail · componentes sob a licença Apache 2.0
+                Noda Time 3.2.2 · Jon Skeet e colaboradores
+                SQLitePCLRaw 2.1.13 · © 2014–2024 SourceGear, LLC
+
+                Análise de projetos
+                O kit fornece os plugins de análise para ChatGPT, Claude e Antigravity.
 
                 Alvarás e sistemas da Prefeitura
                 A consulta lê a planilha do cadastro e integra os acervos GED e Alfresco. As páginas do Essencial, GPI e Alfresco usam o Microsoft Edge WebView2.
@@ -110,8 +121,9 @@ public sealed partial class MainWindow
                 Interface do Editor
                 Windows App SDK (WinUI 3), Win2D e .NET. As notificações usam o serviço nativo do Windows.
 
-                PDF.js
-                """ + Environment.NewLine + licenca + Environment.NewLine + "Three.js" + Environment.NewLine + leitor?.ReadToEnd(),
+                Licença MIT · Three.js e componentes de e-mail indicados acima
+                """ + Environment.NewLine + leitor?.ReadToEnd() + Environment.NewLine +
+                "Licença Apache 2.0 · PDF.js, Noda Time e SQLitePCLRaw" + Environment.NewLine + licenca,
             TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left,
             IsTextSelectionEnabled = true,
             Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],

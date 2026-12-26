@@ -1,0 +1,116 @@
+namespace Pmvni.Correio.Testes;
+
+public class ConversasTestes
+{
+    static readonly Etiqueta[] Catalogo = [
+        new("a", "antiga", "PROCESSOS JÚNIOR", "#0080ff", TipoEtiqueta.Responsavel),
+        new("a", "atual", "PROCESSOS RAFAELA", "#400080", TipoEtiqueta.Responsavel),
+        new("a", "urgente", "URGENTE", "#ff0000", TipoEtiqueta.Categoria)];
+    static Resumo Mensagem(uint uid, string id, string[] referencias, params string[] etiquetas) =>
+        new(new("a", "INBOX", 9, uid), "Processo 007/2026", "Autor <a@example.invalid>", DateTimeOffset.UnixEpoch.AddMinutes(uid))
+        { MessageId = id, Referencias = referencias, Etiquetas = etiquetas };
+    static readonly Resumo Original = Mensagem(1, "origem", [], "antiga", "urgente");
+    static readonly Resumo Resposta = Mensagem(2, "resposta", ["origem"], "atual");
+    static readonly Resumo Dupla = Mensagem(3, "dupla", ["resposta"], "antiga", "atual");
+    static readonly Resumo Nova = Mensagem(4, "nova", ["origem"]);
+    static readonly Resumo Independente = Resposta with { Chave = new("b", "INBOX", 9, 2), Etiquetas = [] };
+
+    [Fact]
+    public void ResultadoDePesquisaNaoAssumeLeituraOuAnexosDeOutraResposta()
+    {
+        var original = Original with { Lida = true };
+        var resposta = Resposta with { Estrela = true, Rascunho = true, Anexos = [new("2", "parecer.pdf", "application/pdf")] };
+        var c = Assert.Single(Conversas.Agrupar([original, resposta, Nova], Catalogo));
+        Assert.Equal((0, false), c.Indicadores(c.Cartoes[0], resultadoPesquisa: true));
+        Assert.Equal((1, true), c.Indicadores(c.Cartoes[1], resultadoPesquisa: true));
+        Assert.Equal((1, false), c.Indicadores(c.Cartoes[2], resultadoPesquisa: true));
+        Assert.Equal((2, true), c.Indicadores(c.Ultima, resultadoPesquisa: false));
+        var filtro = Pesquisa.Interpretar("tem:anexo é:estrela é:não-lido");
+        Assert.Equal(resposta.Chave, Assert.Single(c.Cartoes, filtro.Aceita).Mensagem.Chave);
+    }
+
+    // Casos de testar-etiquetas.cjs, incluindo a consulta ao original após a nova atribuição.
+    [Theory]
+    [InlineData("origem", "antiga,urgente")]
+    [InlineData("resposta", "atual,urgente*")]
+    [InlineData("dupla", "antiga,atual,urgente*")]
+    [InlineData("nova", "antiga*,atual*,urgente*")]
+    public void HerancaNaoRegravaHistorico(string id, string marcas)
+    {
+        var conversa = Assert.Single(Conversas.Agrupar([Resposta, Nova, Dupla, Original], Catalogo));
+        var alvo = conversa.Cartoes.Single(c => c.Mensagem.MessageId == id);
+        Assert.Equal(marcas, string.Join(',', alvo.Marcas.Select(m => m.Etiqueta.Chave + (m.Herdada ? "*" : "")).Order()));
+        Assert.Equal(["antiga", "urgente"], Original.Etiquetas);
+        Assert.Empty(Nova.Etiquetas);
+    }
+
+    [Fact]
+    public void MesmosIdentificadoresEmOutraConta()
+    {
+        var conversas = Conversas.Agrupar([Original, Resposta, Independente], Catalogo);
+        Assert.Equal(2, conversas.Count);
+        Assert.Empty(conversas.Single(c => c.Contem(Independente.Chave)).Ultima.Marcas);
+        Assert.NotEqual(conversas[0].Id, conversas[1].Id);
+    }
+
+    [Fact]
+    public void TodasSoLimpaResponsavel()
+    {
+        var antes = new FiltroRapido("antiga", true, true, true);
+        var atual = antes.Selecionar("atual", Catalogo);
+        Assert.Equal("atual", atual.Responsavel);
+        Assert.Same(atual, atual.Selecionar("inexistente", Catalogo));
+        Assert.Equal(new FiltroRapido("", true, true, true), atual.Selecionar("", Catalogo));
+    }
+
+    [Fact]
+    public void MesmoAssuntoNaoUneEAssuntoEditadoNaoSepara()
+    {
+        var editada = Resposta with { Referencias = [], EmRespostaA = "<origem>", Assunto = "Processo 8/2026" };
+        var conversa = Conversas.Agrupar([Original, editada, Mensagem(5, "outra", [])], Catalogo);
+        Assert.Equal(2, conversa.Count);
+        var c = conversa.Single(c => c.Contem(editada.Chave));
+        Assert.Equal((7, 2026), c.Cartoes[0].Processo);
+        Assert.Equal((8, 2026), c.Cartoes[1].Processo);
+    }
+
+    [Fact]
+    public void MantemOcorrenciasEGmailNaoDuplicaCartoes()
+    {
+        var a = Original with { GmailMessageId = 55, GmailThreadId = 42 };
+        var copia = a with { Chave = new("a", "Todas", 3, 19) };
+        var b = Nova with { GmailMessageId = 56, GmailThreadId = 42, Referencias = [] };
+        var c = Assert.Single(Conversas.Agrupar([a, copia, b], Catalogo, copia.Chave));
+        Assert.Equal(2, c.Cartoes.Count);
+        Assert.Equal(2, c.Cartoes[0].Ocorrencias.Count);
+        Assert.Equal(copia.Chave, c.Cartoes[0].Mensagem.Chave);
+    }
+
+    [Fact]
+    public void CiclosAncestraisAusentesEIdsRepetidos()
+    {
+        var a = Mensagem(1, "a", ["b"]);
+        var b = Mensagem(2, "b", ["a"]);
+        Assert.Single(Conversas.Agrupar([a, b], Catalogo));
+        Assert.Single(Conversas.Agrupar([a, Mensagem(3, "terceira", ["b"])], Catalogo));
+        Assert.Equal(3, Conversas.Agrupar([Original, Mensagem(6, "origem", []), Resposta], Catalogo).Count);
+    }
+
+    [Fact]
+    public void BuscaCompostaComAcentosPeriodoEArquivos()
+    {
+        var consulta = Pesquisa.Interpretar("de:ana para:bia assunto:\"Prancha nova\" tem:anexo etiqueta:Urgente processo:7/2026 arquivo:planta.pdf desde:1/12/2026 até:20/12/2026 é:não-lido é:estrela");
+        Assert.Equal("ana", consulta.Remota.De);
+        Assert.Equal("bia", consulta.Remota.Para);
+        Assert.Equal("Prancha nova", consulta.Remota.Assunto);
+        Assert.Equal(new DateTime(2026, 12, 21), consulta.Remota.Antes);
+        Assert.True(consulta.Remota.NaoLidas && consulta.Remota.Estrela);
+        var msg = Resposta with { Estrela = true, Anexos = [new("2", "planta.pdf", "application/pdf")] };
+        var c = Assert.Single(Conversas.Agrupar([msg, Original], Catalogo));
+        Assert.True(consulta.Aceita(c.Ultima));
+        Assert.False(consulta.Aceita(c.Ultima with { Mensagem = msg with { Lida = true } }));
+        Assert.False(consulta.Aceita(c.Ultima with { Mensagem = msg with { Estrela = false } }));
+        Assert.False(consulta.Aceita(c.Cartoes[0]));
+        Assert.Throws<FormatException>(() => Pesquisa.Interpretar("desde:31/02/2026"));
+    }
+}

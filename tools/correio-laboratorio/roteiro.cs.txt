@@ -1,0 +1,130 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Pmvni.Composicao.Web;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    static string LabPath(string nome) => Path.Combine(PastaDados.Raiz, nome);
+    static bool EnsaioRapido => Environment.GetEnvironmentVariable("PMVNI_LAB_RAPIDO") == "1";
+    static bool AmbienteCaptura => Environment.GetEnvironmentVariable("PMVNI_LAB_CAPTURAR") == "1";
+
+    static async Task CapturarEnsaioAsync(string nome)
+    {
+        var pedido = LabPath("capturar.txt");
+        await Task.Delay(800);
+        File.WriteAllText(pedido + ".tmp", nome);
+        File.Move(pedido + ".tmp", pedido);
+        await EsperarLabAsync(() => !File.Exists(pedido), "Captura da tela.");
+    }
+
+    static void MedirFase(string fase, object? valor = null)
+    {
+        var registro = new { fase, utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), valor };
+        File.AppendAllText(LabPath("eventos.jsonl"), JsonSerializer.Serialize(registro) + "\n");
+    }
+
+    static async Task EsperarLabAsync(Func<bool> pronto, string operacao, int segundos = 60)
+    {
+        var inicio = Stopwatch.StartNew();
+        while (!pronto())
+        {
+            if (inicio.Elapsed.TotalSeconds > segundos)
+                throw new TimeoutException(operacao);
+            await Task.Delay(80);
+        }
+    }
+
+    async Task RoteiroMemoriaAsync()
+    {
+        var pasta = Path.GetFullPath(PastaDados.Raiz);
+        var origem = Path.GetFullPath(Environment.GetEnvironmentVariable("PMVNI_LAB_CORREIO")!);
+        var temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + "\\";
+        if (!Autoteste.Ativo || !pasta.StartsWith(temp, StringComparison.OrdinalIgnoreCase) ||
+            !origem.StartsWith(temp, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(LabPath("marcador-laboratorio")) ||
+            !Environment.UserName.Equals("WDAGUtilityAccount", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Use o Windows Sandbox isolado e o perfil descartável.");
+        using var doc = JsonDocument.Parse(File.ReadAllText(origem));
+        var config = doc.RootElement;
+        var controle = Path.GetFullPath(config.GetProperty("controle").GetString()!);
+        if (config.GetProperty("host").GetString() != "127.0.0.1" ||
+            !config.GetProperty("contas").EnumerateArray().Select(c => c.GetString())
+                .SequenceEqual(new[] { "ana@laboratorio.invalid", "bia@laboratorio.invalid" }) ||
+            !controle.StartsWith(temp, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Servidor fora do laboratório.");
+        var curto = EnsaioRapido;
+        var estabilizacao = curto ? 2500 : 20_000;
+        var fundo = curto ? 20_000 : 300_000;
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1600, 940));
+        if (AmbienteCaptura || Environment.GetEnvironmentVariable("PMVNI_LAB_AVISOS") == "1")
+        {
+            AppWindow.Move(new Windows.Graphics.PointInt32(0, 0));
+            Activate();
+        }
+        else App.MostrarJanela(this);
+        await MudarModuloAsync(Modulo.Relatorios);
+        await Task.Delay(1000);
+        MedirFase("referencia", new { escala = Raiz.XamlRoot.RasterizationScale, largura = Raiz.ActualWidth, altura = Raiz.ActualHeight });
+        await Task.Delay(curto ? 3000 : 300_000);
+        MedirFase("iniciar");
+        try
+        {
+            await IniciarEnsaioAsync(config);
+            await EsperarLabAsync(() => TrilhoModulos.TextoDoSelo(Modulo.Correio) == "4",
+                "O selo não mostrou as quatro mensagens não lidas das duas contas.", 150);
+            MedirFase("fundo", TrilhoModulos.TextoDoSelo(Modulo.Correio));
+            var cronometro = Stopwatch.StartNew();
+            await Task.Delay(curto ? 2500 : 60_000);
+            File.WriteAllText(controle + ".tmp", """{"acao":"receber"}""");
+            File.Move(controle + ".tmp", controle);
+            MedirFase("receber");
+            await EsperarLabAsync(() => TrilhoModulos.TextoDoSelo(Modulo.Correio) == "5",
+                "Nenhum aviso no selo de mensagens após a entrega de teste.", curto ? 30 : 180);
+            MedirFase("selo", TrilhoModulos.TextoDoSelo(Modulo.Correio));
+            /*VERIFICAR_CHEGADA*/
+            await Task.Delay(Math.Max(0, fundo - (int)cronometro.ElapsedMilliseconds));
+            MedirFase("abrir-caixa");
+            await AbrirCaixaEnsaioAsync();
+            MedirFase("lista");
+            await Task.Delay(estabilizacao);
+            if (AmbienteCaptura) await CapturarEnsaioAsync("entrada");
+            await PesquisarEnsaioAsync();
+            MedirFase("abrir-conversa");
+            await AbrirMensagemEnsaioAsync("conversa");
+            MedirFase("conversa");
+            await ExpandirEnsaioAsync();
+            await Task.Delay(estabilizacao);
+            if (AmbienteCaptura) await CapturarEnsaioAsync("conversa");
+            await FecharMensagemEnsaioAsync();
+            MedirFase("abrir-compositor");
+            await ComporEnsaioAsync();
+            MedirFase("compositor");
+            await Task.Delay(estabilizacao);
+            if (AmbienteCaptura) await CapturarEnsaioAsync("compositor");
+            await FecharCompositorEnsaioAsync();
+            MedirFase("ciclos");
+            for (int i = 1; i <= (curto ? 2 : 30); i++)
+            {
+                await AbrirCaixaEnsaioAsync();
+                await AbrirMensagemEnsaioAsync("parecer");
+                await Task.Delay(450);
+                await FecharMensagemEnsaioAsync();
+                await MudarModuloAsync(Modulo.Relatorios);
+                await Task.Delay(550);
+                MedirFase("ciclo", i);
+            }
+            MedirFase("retorno");
+            await Task.Delay(curto ? 3000 : 60_000);
+            MedirFase("fim");
+        }
+        finally
+        {
+            await TerminarEnsaioAsync();
+        }
+    }
+
+/*VERSAO*/
+}

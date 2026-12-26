@@ -37,13 +37,13 @@ public class RegrasAtualizacaoTestes : IDisposable
         var hash = new string('a', 64);
         var conjunto = System.Text.Json.JsonSerializer.Serialize(new { Build = Atual, Sha256 = hash, Size = 123,
             Components = new { ChatGpt = "1.1.14", Claude = "1.0.11", CorreioSha256 = hash } });
-        Assert.Equal(new ComponentesDaEntrega("1.1.14", "1.0.11", hash), RegrasAtualizacao.Ler(conjunto)?.Componentes);
+        Assert.Equal(new ComponentesDaEntrega("1.1.14", "1.0.11"), RegrasAtualizacao.Ler(conjunto)?.Componentes);
         Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace(Atual, "invalido")));
         Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace(Atual, "2026111512000x")));
         Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace(Atual, "2026111512000")));
         Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace("1.0.11", "")));
         var tres = System.Text.Json.JsonSerializer.Serialize(new { Build = Atual, Sha256 = hash, Size = 123,
-            Components = new { ChatGpt = "1.1.24", Claude = "1.0.21", Antigravity = "1.0.3", CorreioSha256 = hash } });
+            Plugins = new { ChatGpt = "1.1.24", Claude = "1.0.21", Antigravity = "1.0.3" } });
         Assert.Equal("1.0.3", RegrasAtualizacao.Ler(tres)?.Componentes?.Antigravity);
         Assert.Null(RegrasAtualizacao.Ler(tres.Replace("1.0.3", "invalida")));
     }
@@ -128,7 +128,7 @@ public class RegrasAtualizacaoTestes : IDisposable
     {
         var (atual, _) = Executavel("Editor.exe", enchimento: 1);
         var (novo, m) = Executavel("baixado.exe", enchimento: 2);
-        var componentes = new ComponentesDaEntrega("1.0", "1.0", new string('a', 64));
+        var componentes = new ComponentesDaEntrega("1.0", "1.0");
         m = m with { Componentes = componentes };
         var ocupado = new IOException("Feche o Correio e o Editor paralelo antes de atualizar ou reverter.");
         var erros = new List<Exception>();
@@ -157,7 +157,7 @@ public class RegrasAtualizacaoTestes : IDisposable
     {
         var (atual, antigo) = Executavel("Editor.exe", enchimento: 1);
         var (novo, m) = Executavel("baixado.exe", enchimento: 2);
-        m = m with { Componentes = new("1.0", "1.0", new string('a', 64)), Sha256 = new string('0', 64) };
+        m = m with { Componentes = new("1.0", "1.0"), Sha256 = new string('0', 64) };
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             RegrasAtualizacao.AplicarEntregaAsync(m, Atual, "0.0.9", atual, novo, _ => Task.CompletedTask, _ => Assert.Fail()));
         RegrasAtualizacao.Conferir(atual, antigo);
@@ -204,6 +204,38 @@ public class RegrasAtualizacaoTestes : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(15), RegrasAtualizacao.ProximaConsulta(2));
         Assert.Equal(TimeSpan.FromHours(6), RegrasAtualizacao.ProximaConsulta(3));
         Assert.StartsWith("https://github.com/smendesjunior/analises-pmvni/releases/latest/download/", RegrasAtualizacao.UrlManifesto);
+    }
+
+    [Fact]
+    public async Task Transicao_8_para_9_prefere_Plugins_e_mantem_o_Editor_quando_o_kit_esta_indisponivel()
+    {
+        const string anterior = "20261225145959", nova = "20261226120000";
+        var (instalado, _) = Executavel("Editor-8711.exe", compilacao: anterior, enchimento: 8);
+        var (baixado, arquivo) = Executavel("EditorRelatoriosPMVNI.exe", compilacao: nova, enchimento: 9);
+        var plugins = new ComponentesDaEntrega("1.1.30", "1.0.27", "1.0.9");
+        var legado = new { plugins.ChatGpt, plugins.Claude, plugins.Antigravity, CorreioSha256 = arquivo.Sha256 };
+        string Ficha(ComponentesDaEntrega atuais, object? compatibilidade) =>
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Version = "9.0.0", Build = nova, arquivo.Sha256, Size = arquivo.Tamanho, Url = Url("build-" + nova),
+                Plugins = atuais, Components = compatibilidade
+            });
+        var m = Assert.IsType<ManifestoAtualizacao>(RegrasAtualizacao.Ler(Ficha(plugins, legado)));
+        Assert.Equal(plugins, m.Componentes);
+        Assert.Equal("9.0.0", RegrasAtualizacao.VersaoExibida(m.Versao));
+        Assert.True(RegrasAtualizacao.Aceitavel(m, anterior));
+        var erros = new List<Exception>();
+        var pronto = await RegrasAtualizacao.AplicarEntregaAsync(m, anterior, "8.7.11", instalado, baixado,
+            _ => throw new IOException("Kit indisponível no ensaio."), erros.Add);
+        Assert.Equal(EtapaAtualizacao.Pronta, pronto.Etapa);
+        Assert.IsType<IOException>(Assert.Single(erros));
+        RegrasAtualizacao.Conferir(instalado, m);
+        var confirmado = await RegrasAtualizacao.AplicarEntregaAsync(m, nova, "9.0.0", instalado, baixado,
+            versoes => { Assert.Equal(plugins, versoes); return Task.CompletedTask; }, _ => Assert.Fail());
+        Assert.Equal(EtapaAtualizacao.EmDia, confirmado.Etapa);
+        // Um campo do contrato anterior não pode exigir complementos, nem mascarar um erro em Plugins.
+        Assert.Equal(plugins, RegrasAtualizacao.Ler(Ficha(plugins, null))?.Componentes);
+        Assert.Null(RegrasAtualizacao.Ler(Ficha(plugins with { ChatGpt = "invalido" }, legado)));
     }
 
     [Fact]

@@ -10,6 +10,7 @@ public sealed partial class MainWindow
         if (destino.Categoria is { } categoria) await IrParaCategoriaAsync(categoria);
         else await MudarModuloAsync(destino.Modulo);
         if (fechada || moduloAtual != destino.Modulo) return;
+        if (assunto == AssuntoAviso.Correio) await AbrirAvisoCorreioAsync(chave);
         // Um clique atrasado não deve abrir outra conversa que acabou de chegar.
         if (assunto == AssuntoAviso.WhatsApp && chave == chaveDoAvisoWhatsApp)
             EncerrarAvisoWhatsApp(clicado: chave is not null);
