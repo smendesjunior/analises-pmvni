@@ -347,7 +347,10 @@ public sealed partial class PainelDeEscrita : UserControl
         bool estreita = largura < 580;
         int margem = emLinha ? 4 : estreita ? 8 : 14;
         int recuo = emLinha ? 6 : estreita ? 9 : 14;
-        Cabecalho.Margin = new Thickness(margem + 4, margem, margem + 4, 0);
+        var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
+        Cabecalho.Padding = new Thickness(margem + 4 + reservaTitulo.Esquerda, integrado ? 6 : margem,
+            margem + 4 + reservaTitulo.Direita, 0);
+        Cabecalho.ColumnSpacing = integrado ? 44 : 8;
         Barra.Padding = emLinha ? new Thickness(5, 4, 5, 4) : new Thickness(0);
         Barra.Margin = emLinha ? new Thickness(margem, 4, margem, 0) :
             new Thickness(margem + recuo, 6, margem + recuo, margem + recuo);
@@ -381,7 +384,7 @@ public sealed partial class PainelDeEscrita : UserControl
         // Mesmo em largura reduzida, as ações recolhidas continuam no menu.
         bool icones = emLinha || largura < 688;
         bool envioCurto = largura < (emLinha ? 445 : 410);
-        bool cabecalhoCurto = largura < 448;
+        bool cabecalhoCurto = larguraTitulo < 448;
         RotuloEnviar.Visibility = Visivel(!envioCurto);
         Enviar.Padding = envioCurto ? new Thickness(0) : new Thickness(14, 0, 14, 0);
         Enviar.Width = envioCurto ? 32 : double.NaN;
@@ -390,7 +393,7 @@ public sealed partial class PainelDeEscrita : UserControl
             icones ? new Thickness(0) : new Thickness(12, 0, 12, 0);
         BotaoFormato.Width = SelecionarAssinatura.Width = InserirResposta.Width = icones ? 32 : double.NaN;
         AjustarEnvio.Visibility = DescartarEdicao.Visibility = Visivel(!cabecalhoCurto);
-        SalvarEdicao.Visibility = Visivel(largura >= 335);
+        SalvarEdicao.Visibility = Visivel(larguraTitulo >= 335);
         AcoesDaMensagem.Spacing = emLinha || estreita ? 2 : 7;
         InserirResposta.Visibility = Visivel(largura >= (emLinha ? 370 : 334));
         SelecionarAssinatura.Visibility = Visivel(largura >= (emLinha ? 335 : 302));

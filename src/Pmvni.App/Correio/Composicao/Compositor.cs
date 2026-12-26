@@ -339,9 +339,10 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         finally { navegacao.Release(); }
     }
 
-    // A janela de escrita usa a barra nativa, independente da barra personalizada da principal.
+    // O seletor da conta e os comandos do rascunho fazem parte do título da janela.
     static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel)
     {
+        painel.IntegrarTitulo(janela);
         var barra = AppWindowTitleBar.IsCustomizationSupported() ? janela.AppWindow.TitleBar : null;
         var acesso = new Windows.UI.ViewManagement.AccessibilitySettings();
         var cores = new Windows.UI.ViewManagement.UISettings();
@@ -365,6 +366,8 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
             var tema = acesso.HighContrast ? TitleBarTheme.Legacy :
                 painel.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
             if (barra.PreferredTheme != tema) barra.PreferredTheme = tema;
+            barra.ButtonBackgroundColor = barra.ButtonInactiveBackgroundColor =
+                acesso.HighContrast ? null : Microsoft.UI.Colors.Transparent;
         }
         void Tema(FrameworkElement _, object evento) => Atualizar();
         void Contraste(Windows.UI.ViewManagement.UISettings _, object evento) => fila.TryEnqueue(Atualizar);
