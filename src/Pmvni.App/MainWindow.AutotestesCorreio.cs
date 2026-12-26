@@ -84,6 +84,10 @@ public sealed partial class MainWindow
             }
             var definir = NosDe(dialogo).OfType<HyperlinkButton>()
                 .Single(b => AutomationProperties.GetAutomationId(b) == "EmailContaDefinirServidores");
+            // TextChanged é despachado após a digitação. Não dependa da pausa
+            // para fotografia, que só existe nos ensaios visuais opcionais.
+            for (int i = 0; i < 60 && definir.Visibility != Visibility.Visible; i++)
+                await Task.Delay(25);
             if (estado.Text != "Configuração manual" || definir.Visibility != Visibility.Visible)
                 throw new InvalidOperationException("O login não orientou a configuração do provedor desconhecido.");
             ((IInvokeProvider)new HyperlinkButtonAutomationPeer(definir)).Invoke();
