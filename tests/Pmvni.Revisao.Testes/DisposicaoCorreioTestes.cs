@@ -88,6 +88,26 @@ public sealed class DisposicaoCorreioTestes
     }
 
     [Fact]
+    public void PesquisaUsaTodaALarguraEDevolveAsColunasAoAbrirUmaMensagem()
+    {
+        foreach (double largura in new[] { 320, 539, 540, 683, 684, 861, 862, 1024, 1440, 1920 })
+        foreach (bool ampla in new[] { false, true })
+        foreach (bool recolhidas in new[] { false, true })
+        foreach (bool temporarias in new[] { false, true })
+        {
+            DisposicaoCorreio Medir(bool leitura, bool pesquisa) =>
+                DisposicaoCorreio.Calcular(largura, leitura, ampla, recolhidas, temporarias, 365, 480, pesquisa);
+            var resultado = Medir(false, true);
+            Assert.False(resultado.Leitura);
+            Assert.Equal(Medir(false, false).Pastas, resultado.Pastas);
+            Assert.True(resultado.Lista || resultado.SomentePastas);
+            var divisor = resultado.Pastas && resultado.Lista ? DisposicaoCorreio.Divisor : 0;
+            Assert.Equal(largura, resultado.LarguraLista + resultado.LarguraPastas + divisor);
+            Assert.Equal(Medir(true, false), Medir(true, true));
+        }
+    }
+
+    [Fact]
     public void NenhumaCombinacaoEsvaziaOuSobrepoeOsPaineis()
     {
         foreach (var largura in new[] { 320, 539.5, 540, 683.5, 684, 715, 861.5, 862, 900, 930, 1366, 1920 })

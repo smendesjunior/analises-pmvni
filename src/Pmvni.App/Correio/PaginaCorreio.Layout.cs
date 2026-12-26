@@ -23,7 +23,8 @@ public sealed partial class PaginaCorreio
 
     DisposicaoCorreio MedirPaineis(double largura) => DisposicaoCorreio.Calcular(largura, alvo != null,
         Opcoes.LeituraAmpla, Opcoes.PastasRecolhidas, exibirPastas,
-        larguraPastas ?? Opcoes.LarguraPastas, larguraLista ?? Opcoes.LarguraLista);
+        larguraPastas ?? Opcoes.LarguraPastas, larguraLista ?? Opcoes.LarguraLista,
+        pesquisa: aba?.Tipo == TipoAbaEmail.Pesquisa);
 
     void Dispor()
     {
@@ -51,6 +52,7 @@ public sealed partial class PaginaCorreio
         ColLista.Width = paineis.Lista && !paineis.Leitura ? new(1, GridUnitType.Star) : new(paineis.LarguraLista);
         ColDivLista.Width = new(dividirLista ? DisposicaoCorreio.Divisor : 0);
         ColLeitura.Width = paineis.Leitura ? new(1, GridUnitType.Star) : new(0);
+        DisporPesquisa(paineis);
         CabConversa.Visibility = Ver(leitura);
         Nenhuma.Visibility = Ver(!leitura);
         RodapeResposta.MaxHeight = Math.Max(125, Math.Min(308, Paineis.ActualHeight * .48));

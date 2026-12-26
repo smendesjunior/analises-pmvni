@@ -20,7 +20,7 @@ internal readonly record struct DisposicaoCorreio(bool Pastas, bool Lista, bool 
     }
 
     internal static DisposicaoCorreio Calcular(double largura, bool lendo, bool leituraAmpla,
-        bool recolhidas, bool exibirPastas, double larguraPastas, double larguraLista)
+        bool recolhidas, bool exibirPastas, double larguraPastas, double larguraLista, bool pesquisa = false)
     {
         // Na leitura ampla ou com menos de três colunas, Pastas é uma consulta temporária.
         // Se a largura voltar a comportar três colunas, vale a preferência persistida.
@@ -29,7 +29,8 @@ internal readonly record struct DisposicaoCorreio(bool Pastas, bool Lista, bool 
         bool pastas = temporarias ? exibirPastas : !recolhidas;
         bool soPastas = pastas && largura < PastasComOutroPainel;
         bool lista = !soPastas && !ampla;
-        bool leitor = !soPastas && (ampla || largura >= (pastas ? TresPaineis : ListaComLeitura));
+        // Uma consulta não deve reservar um leitor vazio nem abrir a primeira mensagem para preenchê-lo.
+        bool leitor = !soPastas && (!pesquisa || lendo) && (ampla || largura >= (pastas ? TresPaineis : ListaComLeitura));
 
         // Reserve espaço para o painel vizinho e para os divisores visíveis.
         double reserva = !leitor ? 302 + Divisor : !lista ? 360 + Divisor : 260 + 376 + 2 * Divisor;

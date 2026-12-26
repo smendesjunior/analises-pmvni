@@ -97,6 +97,19 @@ public class ConversasTestes
     }
 
     [Fact]
+    public void EdicaoDaBuscaPreservaAspasEscopoEFiltrosSemCampoProprio()
+    {
+        const string termo = "\"de:ana\" estado:pendente outro:termo assunto:\"Vistoria final\" até:2026-12-20 é:estrela tem:anexos";
+        var f = Pesquisa.Separar(termo, paraFormulario: true);
+        Assert.Equal("\"de:ana\" estado:pendente outro:termo", string.Join(' ', f.Termos));
+        Assert.Equal("Vistoria final", f.Campos["assunto"]);
+        Assert.Equal("2026-12-20", f.Campos["ate"]);
+        Assert.True(f.Estrela && f.Anexos && !f.NaoLidas);
+        Assert.Equal(Pesquisa.Interpretar(termo), Pesquisa.Interpretar(string.Join(' ', f.Termos) +
+            " assunto:\"Vistoria final\" ate:\"2026-12-20\" é:estrela tem:anexo"));
+    }
+
+    [Fact]
     public void BuscaCompostaComAcentosPeriodoEArquivos()
     {
         var consulta = Pesquisa.Interpretar("de:ana para:bia assunto:\"Prancha nova\" tem:anexo etiqueta:Urgente processo:7/2026 arquivo:planta.pdf desde:1/12/2026 até:20/12/2026 é:não-lido é:estrela");

@@ -59,7 +59,7 @@ public sealed partial class PaginaCorreio
             aba = existente ?? navegacao.Abrir(new(TipoAbaEmail.Mensagem, titulo, chave.ContaId, chave.Pasta, chave,
                 Individual: individual) { Origem = origem });
             navegacao.Selecionada = chave;
-            Titulo = PastaAtual.Text;
+            Titulo = origem?.Titulo ?? PastaAtual.Text;
             ResumoTopo = remoto.Conta.Endereco;
             Assunto.Text = titulo;
             ToolTipService.SetToolTip(Assunto, titulo);

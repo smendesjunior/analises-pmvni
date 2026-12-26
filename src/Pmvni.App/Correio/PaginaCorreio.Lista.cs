@@ -273,6 +273,7 @@ public sealed partial class PaginaCorreio
         if (!Ativa || paginaAuxiliar != 0 || Paineis.Visibility != Visibility.Visible) return;
         var avisos = central.NaoLidas switch { 1 => "  ·  1 não lida nas entradas",
             { } total => $"  ·  {total} não lidas nas entradas", null => "" };
+        TotalPesquisa.Text = linhas.Count.ToString("N0");
         var rotulo = pesquisa == null ? linhas.Count == 1 ? "conversa" : "conversas" : linhas.Count == 1 ? "resultado" : "resultados";
         situacao = $"{linhas.Count} {rotulo}  ·  " + (resumos.Count == 1 ? "1 mensagem carregada" : $"{resumos.Count} mensagens carregadas") + avisos;
         if (proximasPesquisas.Count > 0) situacao += "  ·  busca parcial, carregue mais";
@@ -378,6 +379,8 @@ public sealed partial class PaginaCorreio
     {
         if (e.ItemContainer.ContentTemplateRoot is not Grid raizLinha) return;
         var linha = e.InRecycleQueue ? null : e.Item as LinhaMensagemEmail;
+        if (linha != null && raizLinha.FindName("DadosDaLinha") is Grid dados)
+            DistribuirResultado(dados, linha.ResultadoPesquisa);
         if (raizLinha.FindName("ProtocoloNaLista") is Grid protocolo)
             PreencherProtocolo(protocolo, linha);
         if (raizLinha.FindName("MarcasNaLista") is StackPanel marcas)

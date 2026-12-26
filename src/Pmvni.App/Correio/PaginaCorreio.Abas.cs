@@ -27,8 +27,9 @@ public sealed partial class PaginaCorreio
                 {
                     var glifo = a.Tipo switch { TipoAbaEmail.Pesquisa => Glifos.Pesquisar,
                         TipoAbaEmail.Anexo => Glifos.Anexar, _ => Glifos.Despacho };
+                    var rotulo = RotuloDaAba(a);
                     item = new TabViewItem { Tag = a, IconSource = new FontIconSource { Glyph = glifo },
-                        Header = new TextBlock { Text = a.Titulo, MaxWidth = 186, MaxLines = 1, TextWrapping = TextWrapping.NoWrap, TextAlignment = TextAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis } };
+                        Header = new TextBlock { Text = rotulo, Tag = rotulo, MaxWidth = 510, MaxLines = 1, TextWrapping = TextWrapping.NoWrap, TextAlignment = TextAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis } };
                     AutomationProperties.SetName(item, a.Titulo);
                     ToolTipService.SetToolTip(item, a.Titulo);
                     Abas.TabItems.Add(item);
@@ -36,6 +37,7 @@ public sealed partial class PaginaCorreio
                 if (ReferenceEquals(a, aba)) selecionar = item;
             }
             Abas.SelectedItem = selecionar;
+            LimitarTitulos();
             Navegacao.Visibility = Ver(!somenteAjustes && (navegacao.Abas.Count > 0 || paginaAuxiliar == 0 && navegacao.Pasta != "INBOX"));
             Entrada.Tapped -= ToqueEntrada;
             Entrada.Tapped += ToqueEntrada;
@@ -75,7 +77,8 @@ public sealed partial class PaginaCorreio
             await NavegarAsync(ct =>
             {
                 aba = origem;
-                Titulo = PastaAtual.Text = origem.Titulo;
+                Titulo = origem.Titulo;
+                PastaAtual.Text = NomeDaLista(origem);
                 ResumoTopo = ResumoDaPesquisa(origem, pesquisa!);
                 MontarAbas();
                 Reagrupar();
@@ -169,12 +172,15 @@ public sealed partial class PaginaCorreio
         navegacao.Filtro = new();
         pesquisa = consulta;
         aba = a;
-        Titulo = PastaAtual.Text = a.Titulo;
+        Titulo = a.Titulo;
+        PastaAtual.Text = NomeDaLista(a);
+        ConsultaAtual.Text = a.Termo ?? "";
         ResumoTopo = ResumoDaPesquisa(a, consulta);
         LimparLista();
         MontarAbas();
         MontarPastas();
         faixa();
+        Dispor();
         await PesquisarPaginaAsync(a, consulta, null, ct);
         ct.ThrowIfCancellationRequested();
         RestaurarLista();
@@ -315,26 +321,60 @@ public sealed partial class PaginaCorreio
 
     async Task BuscaAvancadaAsync()
     {
+        if (!Ativa || XamlRoot == null) return;
+        var original = BarraPesquisa.Visibility == Visibility.Visible ? ConsultaAtual.Text : TermoDaPesquisa ?? "";
+        var filtros = Pesquisa.Separar(original, paraFormulario: true);
         var alcance = Escolha("Pesquisar em", ["Esta pasta", "Esta conta", "Todas as contas ativas"], (int)navegacao.Alcance);
-        var termo = new TextBox { Header = "Palavras e filtros", Text = TermoDaPesquisa ?? "",
-            PlaceholderText = "de:ana tem:anexo etiqueta:Urgente" };
+        var termo = new TextBox { Header = "Palavras e filtros", Text = string.Join(' ', filtros.Termos),
+            TextWrapping = TextWrapping.Wrap, MaxHeight = 94, PlaceholderText = "Palavra ou frase" };
         var campos = new[] { ("de", "De"), ("para", "Para ou Cc"), ("assunto", "Assunto"),
             ("conteudo", "Conteúdo"), ("pasta", "Pasta"), ("responsavel", "Responsável"), ("etiqueta", "Etiqueta"),
-            ("processo", "Processo"), ("arquivo", "Nome do anexo"), ("desde", "De (dia/mês/ano)"), ("ate", "Até (dia/mês/ano)") };
-        var textos = campos.Select(c => new TextBox { Header = c.Item2, Tag = c.Item1 }).ToArray();
-        var lida = new CheckBox { Content = "Somente não lidas" };
-        var estrela = new CheckBox { Content = "Com estrela" };
-        var anexo = new CheckBox { Content = "Com anexos" };
-        var corpo = EstiloEmailBusca.Montar(alcance, termo, lida, estrela, anexo, textos);
-        if (!await PerguntarAsync("Busca avançada", corpo, "Pesquisar", glifo: Glifos.Pesquisar,
-            padrao: ContentDialogButton.Primary)) return;
+            ("processo", "Processo"), ("arquivo", "Nome do anexo"), ("desde", "A partir de"), ("ate", "Até") };
+        var textos = campos.Select(c => new TextBox { Header = c.Item2, Tag = c.Item1,
+            Text = filtros.Campos.GetValueOrDefault(c.Item1, "") }).ToArray();
+        var lida = new CheckBox { Content = "Não lidas", IsChecked = filtros.NaoLidas };
+        var estrela = new CheckBox { Content = "Com estrela", IsChecked = filtros.Estrela };
+        var anexo = new CheckBox { Content = "Com anexos", IsChecked = filtros.Anexos };
+        var corpo = new ScrollViewer
+        {
+            Style = VisualDialogos.Estilo("PmvniRolagemFlutuante"),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = EstiloEmailBusca.Montar(alcance, termo, lida, estrela, anexo, textos)
+        };
+        var dialogo = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = "Busca avançada", PrimaryButtonText = "Pesquisar",
+            CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
+            Style = VisualDialogos.Estilo("PmvniDialogoAcrilico"), BorderThickness = new(1), Content = corpo
+        };
+        dialogo.Resources["ContentDialogMaxWidth"] = 816d;
+        void Dimensionar(object? sender, SizeChangedEventArgs? args)
+        {
+            if (XamlRoot == null) return;
+            corpo.Width = Math.Clamp(XamlRoot.Size.Width - 120, 224, 754);
+            corpo.MaxHeight = Math.Clamp(XamlRoot.Size.Height - 272, 146, 610);
+        }
+        var inicio = Consulta();
+        Dimensionar(null, null);
+        RaizCorreio.SizeChanged += Dimensionar;
+        try
+        {
+            if (await dialogos.MostrarAsync(dialogo, Glifos.Pesquisar) != ContentDialogResult.Primary || !Ativa) return;
+        }
+        finally { RaizCorreio.SizeChanged -= Dimensionar; }
         navegacao.Alcance = (AlcancePesquisa)alcance.SelectedIndex;
-        var consulta = new List<string> { termo.Text.Trim() };
-        if (lida.IsChecked == true) consulta.Add("é:não-lido");
-        if (estrela.IsChecked == true) consulta.Add("é:estrela");
-        if (anexo.IsChecked == true) consulta.Add("tem:anexo");
-        consulta.AddRange(textos.Where(t => !string.IsNullOrWhiteSpace(t.Text))
-            .Select(t => $"{t.Tag}:\"{t.Text.Trim().Replace("\"", "")}\""));
-        await PesquisarAsync(string.Join(" ", consulta).Trim());
+        var nova = Consulta();
+        await PesquisarAsync(nova == inicio ? original : nova);
+
+        string Consulta()
+        {
+            var consulta = new List<string> { termo.Text.Trim() };
+            if (lida.IsChecked == true) consulta.Add("é:não-lido");
+            if (estrela.IsChecked == true) consulta.Add("é:estrela");
+            if (anexo.IsChecked == true) consulta.Add("tem:anexo");
+            consulta.AddRange(textos.Where(t => !string.IsNullOrWhiteSpace(t.Text))
+                .Select(t => $"{t.Tag}:\"{t.Text.Trim().Replace("\"", "")}\""));
+            return string.Join(" ", consulta).Trim();
+        }
     }
 }

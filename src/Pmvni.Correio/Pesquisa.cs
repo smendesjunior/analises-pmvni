@@ -11,7 +11,10 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
     // null distingue a pesquisa digitada de uma pasta virtual sem analista escolhido.
     public EtiquetaAnalista[]? Analistas { get; init; }
 
-    public static Pesquisa Interpretar(string consulta)
+    // Ao editar, mantenha as aspas das palavras livres e os operadores sem
+    // campo próprio. Assim "de:ana" continua texto literal ao alterar outro filtro.
+    internal static (Dictionary<string, string> Campos, List<string> Termos, bool Anexos, bool Estrela, bool NaoLidas)
+        Separar(string consulta, bool paraFormulario)
     {
         var campos = new Dictionary<string, string>();
         var termos = new List<string>();
@@ -20,6 +23,11 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
         {
             var chave = token.Groups[1].Value.ToLowerInvariant();
             var valor = token.Groups[2].Value.Trim('"').Trim();
+            if (paraFormulario && (chave == "estado" || valor.Length == 0))
+            {
+                termos.Add(token.Value);
+                continue;
+            }
             if (valor.Length == 0) continue;
             switch (chave)
             {
@@ -30,9 +38,15 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
                   or "etiqueta" or "arquivo" or "processo" or "desde" or "até" or "ate" or "estado":
                     campos[chave.Replace('á', 'a').Replace('ú', 'u').Replace('é', 'e')] = valor;
                     break;
-                default: termos.Add(chave == "" ? valor : token.Value); break;
+                default: termos.Add(!paraFormulario && chave == "" ? valor : token.Value); break;
             }
         }
+        return (campos, termos, anexos, estrela, naoLidas);
+    }
+
+    public static Pesquisa Interpretar(string consulta)
+    {
+        var (campos, termos, anexos, estrela, naoLidas) = Separar(consulta, paraFormulario: false);
         string? Campo(string nome) => campos.GetValueOrDefault(nome);
         DateTime? Data(string nome)
         {

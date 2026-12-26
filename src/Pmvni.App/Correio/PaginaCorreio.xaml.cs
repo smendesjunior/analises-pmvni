@@ -137,6 +137,9 @@ public sealed partial class PaginaCorreio : UserControl
             aba.Ancora = alvo;
         }
         if (Paineis.Visibility != Visibility.Visible || PainelLista.Visibility != Visibility.Visible) return;
+        // A consulta ocupa toda a lista. A coluna estreita do leitor usa alturas diferentes
+        // e não deve substituir a posição que o usuário deixou nos resultados.
+        if (aba?.Origem?.Tipo == TipoAbaEmail.Pesquisa) return;
         if (Rolagem(Lista) is { } rolagem) navegacao.Posicoes[EnderecoLista] = rolagem.VerticalOffset;
     }
 

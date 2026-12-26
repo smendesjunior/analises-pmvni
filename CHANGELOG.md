@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.1
+
+- A pesquisa do **E-mail** aproveita a largura da janela até você abrir uma mensagem. A aba branca resume os filtros, e a consulta completa fica disponível para edição acima dos resultados.
+- A **Busca avançada** abre com os filtros já preenchidos. Os campos se ajustam à largura da janela e o comando **Limpar filtros** mantém a pasta ou as contas escolhidas.
+
 ## 9.0.0
 
 - O E-mail agora funciona dentro do Editor. Acompanhe várias contas, abra mensagens recebidas e enviadas em uma conversa e responda junto ao histórico. A faixa compacta, os painéis redimensionáveis e a leitura ampla liberam espaço para o conteúdo.

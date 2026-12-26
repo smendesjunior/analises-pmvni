@@ -64,6 +64,75 @@ public sealed partial class MainWindow
                 $" | título {BarraTitulo.ActualHeight:0} | faixa {Faixa.ActualHeight:0} | área de e-mail {area.ActualWidth:0} × {area.ActualHeight:0}" +
                 $" | lista {lista.ActualWidth:0} × {lista.ActualHeight:0} | abas {abas.TabItems.Count} | {SystemBackdrop?.GetType().Name}");
         }
+        async Task ConferirBuscaAsync(string sufixo)
+        {
+            Raiz.UpdateLayout();
+            var campo = (TextBox)pagina.FindName("ConsultaAtual");
+            var painel = (Grid)pagina.FindName("Paineis");
+            var leitura = (Grid)pagina.FindName("Leitura");
+            var divisor = (Grid)pagina.FindName("DivLista");
+            var lado = (Grid)pagina.FindName("Lateral");
+            var titulo = (TextBlock)pagina.FindName("PastaAtual");
+            if (campo.Text != "processo:3210/2026 etiqueta:Urgente" || campo.ActualWidth < 150 ||
+                titulo.IsTextTrimmed || leitura.Visibility != Visibility.Collapsed || divisor.Visibility != Visibility.Collapsed ||
+                lista.ActualWidth < painel.ActualWidth - (lado.Visibility == Visibility.Visible ? lado.ActualWidth + 8 : 0) - 6 ||
+                abas.SelectedItem is not TabViewItem { Header: TextBlock { IsTextTrimmed: false } })
+                throw new InvalidOperationException($"O resultado não aproveitou a largura ou o título ficou cortado em {sufixo}.");
+            var tarefa = pagina.ExecutarAsync("correio.pesquisaAvancada");
+            var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A busca avançada não abriu.");
+            try
+            {
+                for (int i = 0; i < 60 && !dialogo.IsLoaded; i++) await Task.Delay(50, ct);
+                await Task.Delay(380, ct);
+                dialogo.UpdateLayout();
+                var campos = NosDe(dialogo).OfType<TextBox>().Where(t =>
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(t).StartsWith("Email", StringComparison.Ordinal)).ToArray();
+                var palavras = campos.Single(c => c.Header is "Palavras e filtros");
+                if (palavras.Text.Length != 0 || campos.Single(c => c.Tag is "processo").Text != "3210/2026" ||
+                    campos.Single(c => c.Tag is "etiqueta").Text != "Urgente")
+                    throw new InvalidOperationException("A consulta não passou para os campos da busca avançada.");
+                var caixas = NosDe(dialogo).OfType<CheckBox>().ToArray();
+                var de = campos.Single(c => c.Tag is "de");
+                double Y(FrameworkElement e) => e.TransformToVisual(dialogo).TransformPoint(new(0, 0)).Y;
+                if (campos.Length != 12 || caixas.Length != 3 || caixas.Any(c => Y(c) + c.ActualHeight > Y(de) + 1))
+                {
+                    await CapturaXaml.CapturarXamlAsync(dialogo, Path.Combine(pasta, "diagnostico-busca" + sufixo + ".png"));
+                    throw new InvalidOperationException($"Busca avançada com {campos.Length} campos, {caixas.Length} caixas, De em {Y(de)}, limites " +
+                        string.Join(", ", caixas.Select(c => Y(c) + c.ActualHeight)));
+                }
+                var fundo = NosDe(dialogo).OfType<Border>().First(b => b.Name == "BackgroundElement");
+                var raio = (CornerRadius)Application.Current.Resources["PmvniRaioJanelaFlutuante"];
+                if (fundo.CornerRadius != raio || fundo.BorderThickness.Top < 1 || fundo.BorderBrush is null ||
+                    (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast &&
+                        fundo.Background is not Microsoft.UI.Xaml.Media.AcrylicBrush) ||
+                    (Raiz.ActualWidth > 900 && (fundo.ActualWidth < 700 || Math.Abs(Y(caixas[0]) - Y(caixas[2])) > 2)))
+                    throw new InvalidOperationException($"Busca fora do padrão flutuante em {sufixo}: " +
+                        $"{fundo.ActualWidth}, raio {fundo.CornerRadius.TopLeft}, {fundo.Background?.GetType().Name}.");
+                await CapturaXaml.CapturarXamlAsync(fundo, Path.Combine(pasta, "busca-avancada" + sufixo + ".png"));
+                if (File.Exists(Path.Combine(raiz, "capturar-janela")))
+                {
+                    string pedido = Path.Combine(pasta, "captura" + sufixo);
+                    File.WriteAllText(pedido + ".txt", WinRT.Interop.WindowNative.GetWindowHandle(this).ToString());
+                    for (int i = 0; i < 100 && !File.Exists(pedido + ".ok"); i++) await Task.Delay(100, ct);
+                }
+                if (sufixo == "-claro")
+                {
+                    var botao = NosDe(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton");
+                    var par = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao);
+                    ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)par).Invoke();
+                    await tarefa.WaitAsync(TimeSpan.FromSeconds(15), ct);
+                    Raiz.UpdateLayout();
+                    if (lista.Items.Count == 0 || campo.Text != "processo:3210/2026 etiqueta:Urgente")
+                        throw new InvalidOperationException("A busca avançada não retornou à consulta original.");
+                }
+            }
+            finally
+            {
+                if (!tarefa.IsCompleted) dialogo.Hide();
+                await tarefa.WaitAsync(TimeSpan.FromSeconds(12), ct);
+            }
+        }
+
         async Task ConferirGruposAsync()
         {
             var seletor = (SelectorBar)Faixa.FindName("Abas");
@@ -132,6 +201,7 @@ public sealed partial class MainWindow
                 await pagina.PesquisarAsync("processo:3210/2026 etiqueta:Urgente");
                 if (lista.Items.Count == 0) throw new InvalidOperationException("Pesquisa sem o parecer de laboratório.");
                 await FotoAsync("pesquisa" + sufixo);
+                await ConferirBuscaAsync(sufixo);
                 if (!NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "AssuntoNaLista" &&
                     t.Text.Contains("3210/2026", StringComparison.Ordinal) && t.TextHighlighters.Count > 0))
                     throw new InvalidOperationException("A pesquisa deixou de realçar o processo na lista.");
@@ -147,7 +217,14 @@ public sealed partial class MainWindow
             {
                 var escala = Raiz.XamlRoot.RasterizationScale;
                 AppWindow.Resize(new((int)(largura * escala), (int)(662 * escala)));
-                if (largura == 600) await ConferirGruposAsync();
+                if (largura == 600)
+                {
+                    await ConferirGruposAsync();
+                    await pagina.PesquisarAsync("processo:3210/2026 etiqueta:Urgente");
+                    await FotoAsync("pesquisa-600");
+                    await ConferirBuscaAsync("-600");
+                    await pagina.FecharAbaAtualAsync();
+                }
                 await FotoAsync("entrada-" + largura);
                 if (NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "AssuntoNaLista" && t.TextHighlighters.Count != 0))
                     throw new InvalidOperationException("Um realce permaneceu na lista depois de sair da pesquisa.");

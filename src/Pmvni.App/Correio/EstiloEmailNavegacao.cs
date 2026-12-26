@@ -23,9 +23,22 @@ public sealed partial class PaginaCorreio
             ? TabViewWidthMode.Compact : TabViewWidthMode.SizeToContent;
         if (Abas.TabWidthMode != modo) Abas.TabWidthMode = modo;
         // Reserve as duas setas da faixa, o ícone e o botão Fechar, mesmo com um assunto longo.
-        double limite = Math.Clamp(Abas.ActualWidth - 202, 54, 186);
+        double limite = Math.Clamp(Abas.ActualWidth - 202, 54, 510);
+        int busca = 0;
         foreach (var item in Abas.TabItems.OfType<TabViewItem>())
-            if (item.Header is TextBlock texto && texto.MaxWidth != limite) texto.MaxWidth = limite;
+        {
+            if (item.Header is not TextBlock texto || item.Tag is not AbaEmail a) continue;
+            if (texto.MaxWidth != limite) texto.MaxWidth = limite;
+            if (a.Tipo != TipoAbaEmail.Pesquisa) continue;
+            busca++;
+            var titulo = (string)texto.Tag;
+            if (texto.Text != titulo) texto.Text = titulo;
+            // Consultas extensas continuam editáveis por inteiro na lista e disponíveis
+            // na dica e no leitor de tela. Use um nome curto distinto na faixa.
+            texto.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            if (texto.DesiredSize.Width >= limite - 1)
+                texto.Text = limite < 90 ? $"#{busca}" : $"Pesquisa {busca}";
+        }
     }
 
     // Quando o usuário rola as abas, a Entrada pode sair da área visível. O acesso
