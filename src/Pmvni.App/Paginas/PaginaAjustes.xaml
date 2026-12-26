@@ -12,11 +12,11 @@
         <Grid RowSpacing="10">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <StackPanel Orientation="Horizontal" Spacing="9">
-            <FontIcon Glyph="{x:Bind Icone}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="18"/>
+            <FontIcon Glyph="{x:Bind Icone}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="{StaticResource PmvniGlifo18}"/>
             <TextBlock Text="{x:Bind Numero}" Style="{StaticResource PmvniAjusteAjuda}"/>
           </StackPanel>
           <TextBlock Grid.Row="1" Text="{x:Bind Nome}" Style="{StaticResource PmvniAjusteTitulo}"/>
-          <TextBlock Grid.Row="2" Text="{x:Bind Descricao}" TextWrapping="Wrap" Style="{StaticResource PmvniPainelValor}" LineHeight="20"/>
+          <TextBlock Grid.Row="2" Text="{x:Bind Descricao}" TextWrapping="Wrap" Style="{StaticResource PmvniPainelValor}" LineHeight="{StaticResource PmvniLinha20}"/>
           <ContentPresenter Grid.Row="3" Content="{x:Bind Seletores}" HorizontalContentAlignment="Stretch"/>
         </Grid>
       </Border>
@@ -48,7 +48,7 @@
         <local:LinhaComAcoes Grid.Row="2" Grid.ColumnSpan="2">
           <Border VerticalAlignment="Center" HorizontalAlignment="Left" Padding="8,2" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" Visibility="{x:Bind local:PaginaAjustes.VisivelSe(Selo)}">
-            <TextBlock TextAlignment="Left" Text="{x:Bind Selo}" Style="{StaticResource CaptionTextBlockStyle}"/>
+            <TextBlock TextAlignment="Left" Text="{x:Bind Selo}" Style="{StaticResource PmvniTextoLegenda}"/>
           </Border>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Documento}" Content="Substituir arquivo…" Click="AoSubstituir" AutomationProperties.Name="Substituir o arquivo desta lei"
@@ -77,7 +77,7 @@
     <NavigationView x:Name="Menu" x:FieldModifier="internal" PaneDisplayMode="Left" OpenPaneLength="228" CompactPaneLength="48"
                     IsSettingsVisible="False" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                     SelectionChanged="AoEscolherCategoria" AutomationProperties.Name="Categorias dos ajustes">
-      <NavigationView.PaneHeader><Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Padding="12,8"><Viewbox Width="16" Height="16" VerticalAlignment="Center"><Canvas Width="23" Height="21.36"><Path Canvas.Left="-10" Canvas.Top="-10.82" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Data="F0 M16.57,21.5 C16.57,18.78 18.78,16.57 21.5,16.57 C24.22,16.57 26.43,18.78 26.43,21.5 C26.43,24.22 24.22,26.43 21.5,26.43 C18.78,26.43 16.57,24.22 16.57,21.5 Z M21.5,24.79 C19.69,24.79 18.22,23.31 18.22,21.5 C18.22,19.69 19.69,18.21 21.5,18.21 C23.31,18.21 24.79,19.69 24.79,21.5 C24.79,23.31 23.31,24.79 21.5,24.79 Z"/><Path Canvas.Left="-10" Canvas.Top="-10.82" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Data="F0 M32.39,18.81 C32.6,18.93 32.74,19.14 32.79,19.37 C33.07,20.78 33.07,22.22 32.79,23.63 C32.74,23.86 32.6,24.06 32.39,24.18 L29.33,25.93 L29.31,29.38 C29.31,29.62 29.2,29.85 29.02,30.01 C27.91,30.95 26.64,31.66 25.26,32.13 C25.17,32.16 25.08,32.18 24.99,32.18 C24.85,32.18 24.71,32.14 24.59,32.07 L21.5,30.34 L18.41,32.08 C18.21,32.19 17.97,32.21 17.75,32.14 C16.37,31.68 15.09,30.95 13.98,30.01 C13.8,29.85 13.68,29.63 13.68,29.39 L13.67,25.94 L10.61,24.19 C10.4,24.07 10.26,23.87 10.21,23.64 C9.93,22.23 9.93,20.78 10.21,19.37 C10.26,19.14 10.4,18.94 10.61,18.82 L13.67,17.07 L13.69,13.62 C13.69,13.38 13.8,13.15 13.98,12.99 C15.09,12.05 16.36,11.33 17.74,10.86 C17.96,10.79 18.21,10.82 18.41,10.93 L21.5,12.66 L24.59,10.93 C24.79,10.82 25.03,10.8 25.25,10.87 C26.63,11.33 27.91,12.05 29.02,12.99 C29.2,13.15 29.31,13.37 29.31,13.61 L29.33,17.07 L32.39,18.81 Z M31.25,22.95 L28.32,24.62 C28.19,24.69 28.08,24.8 28.01,24.93 C27.95,25.03 27.88,25.14 27.82,25.24 C27.74,25.37 27.7,25.52 27.7,25.67 L27.68,28.98 C26.89,29.6 26.02,30.1 25.08,30.45 L22.12,28.8 C22,28.73 21.86,28.7 21.72,28.7 L21.7,28.7 C21.58,28.7 21.44,28.7 21.32,28.7 C21.17,28.7 21.03,28.73 20.9,28.8 L17.94,30.46 C17,30.11 16.12,29.61 15.33,28.99 L15.32,25.69 C15.32,25.54 15.27,25.39 15.19,25.26 C15.13,25.16 15.07,25.05 15.01,24.94 C14.94,24.81 14.83,24.7 14.7,24.63 L11.76,22.95 C11.61,21.99 11.61,21.01 11.76,20.05 L14.69,18.38 C14.82,18.31 14.93,18.2 15,18.07 C15.06,17.97 15.12,17.86 15.18,17.76 C15.26,17.63 15.31,17.48 15.31,17.33 L15.33,14.02 C16.12,13.4 16.99,12.9 17.93,12.55 L20.89,14.2 C21.02,14.27 21.16,14.3 21.31,14.3 C21.43,14.3 21.56,14.3 21.68,14.3 C21.83,14.3 21.97,14.27 22.1,14.2 L25.06,12.54 C26,12.89 26.88,13.39 27.67,14.01 L27.68,17.31 C27.68,17.46 27.73,17.61 27.81,17.74 C27.87,17.84 27.93,17.95 27.99,18.06 C28.06,18.19 28.17,18.3 28.3,18.37 L31.24,20.05 C31.39,21.01 31.39,21.99 31.24,22.95 L31.25,22.95 Z"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock TextAlignment="Left" Text="Configurações" Style="{StaticResource BodyStrongTextBlockStyle}"/><TextBlock TextAlignment="Left" Text="Preferências do editor" Style="{StaticResource CaptionTextBlockStyle}"/></StackPanel></Grid></NavigationView.PaneHeader>
+      <NavigationView.PaneHeader><Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Padding="12,8"><Viewbox Width="16" Height="16" VerticalAlignment="Center"><Canvas Width="23" Height="21.36"><Path Canvas.Left="-10" Canvas.Top="-10.82" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Data="F0 M16.57,21.5 C16.57,18.78 18.78,16.57 21.5,16.57 C24.22,16.57 26.43,18.78 26.43,21.5 C26.43,24.22 24.22,26.43 21.5,26.43 C18.78,26.43 16.57,24.22 16.57,21.5 Z M21.5,24.79 C19.69,24.79 18.22,23.31 18.22,21.5 C18.22,19.69 19.69,18.21 21.5,18.21 C23.31,18.21 24.79,19.69 24.79,21.5 C24.79,23.31 23.31,24.79 21.5,24.79 Z"/><Path Canvas.Left="-10" Canvas.Top="-10.82" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" Data="F0 M32.39,18.81 C32.6,18.93 32.74,19.14 32.79,19.37 C33.07,20.78 33.07,22.22 32.79,23.63 C32.74,23.86 32.6,24.06 32.39,24.18 L29.33,25.93 L29.31,29.38 C29.31,29.62 29.2,29.85 29.02,30.01 C27.91,30.95 26.64,31.66 25.26,32.13 C25.17,32.16 25.08,32.18 24.99,32.18 C24.85,32.18 24.71,32.14 24.59,32.07 L21.5,30.34 L18.41,32.08 C18.21,32.19 17.97,32.21 17.75,32.14 C16.37,31.68 15.09,30.95 13.98,30.01 C13.8,29.85 13.68,29.63 13.68,29.39 L13.67,25.94 L10.61,24.19 C10.4,24.07 10.26,23.87 10.21,23.64 C9.93,22.23 9.93,20.78 10.21,19.37 C10.26,19.14 10.4,18.94 10.61,18.82 L13.67,17.07 L13.69,13.62 C13.69,13.38 13.8,13.15 13.98,12.99 C15.09,12.05 16.36,11.33 17.74,10.86 C17.96,10.79 18.21,10.82 18.41,10.93 L21.5,12.66 L24.59,10.93 C24.79,10.82 25.03,10.8 25.25,10.87 C26.63,11.33 27.91,12.05 29.02,12.99 C29.2,13.15 29.31,13.37 29.31,13.61 L29.33,17.07 L32.39,18.81 Z M31.25,22.95 L28.32,24.62 C28.19,24.69 28.08,24.8 28.01,24.93 C27.95,25.03 27.88,25.14 27.82,25.24 C27.74,25.37 27.7,25.52 27.7,25.67 L27.68,28.98 C26.89,29.6 26.02,30.1 25.08,30.45 L22.12,28.8 C22,28.73 21.86,28.7 21.72,28.7 L21.7,28.7 C21.58,28.7 21.44,28.7 21.32,28.7 C21.17,28.7 21.03,28.73 20.9,28.8 L17.94,30.46 C17,30.11 16.12,29.61 15.33,28.99 L15.32,25.69 C15.32,25.54 15.27,25.39 15.19,25.26 C15.13,25.16 15.07,25.05 15.01,24.94 C14.94,24.81 14.83,24.7 14.7,24.63 L11.76,22.95 C11.61,21.99 11.61,21.01 11.76,20.05 L14.69,18.38 C14.82,18.31 14.93,18.2 15,18.07 C15.06,17.97 15.12,17.86 15.18,17.76 C15.26,17.63 15.31,17.48 15.31,17.33 L15.33,14.02 C16.12,13.4 16.99,12.9 17.93,12.55 L20.89,14.2 C21.02,14.27 21.16,14.3 21.31,14.3 C21.43,14.3 21.56,14.3 21.68,14.3 C21.83,14.3 21.97,14.27 22.1,14.2 L25.06,12.54 C26,12.89 26.88,13.39 27.67,14.01 L27.68,17.31 C27.68,17.46 27.73,17.61 27.81,17.74 C27.87,17.84 27.93,17.95 27.99,18.06 C28.06,18.19 28.17,18.3 28.3,18.37 L31.24,20.05 C31.39,21.01 31.39,21.99 31.24,22.95 L31.25,22.95 Z"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock TextAlignment="Left" Text="Configurações" Style="{StaticResource PmvniTextoForte}"/><TextBlock TextAlignment="Left" Text="Preferências do editor" Style="{StaticResource PmvniTextoLegenda}"/></StackPanel></Grid></NavigationView.PaneHeader>
       <Grid>
         <Grid x:Name="AreaPreferenciasCorreio" x:FieldModifier="internal" Visibility="Collapsed" Margin="12,5,12,12">
         </Grid>
@@ -90,7 +90,7 @@
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
             <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="{StaticResource PmvniRaioCartao}" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
-                <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource PmvniTextoLegenda}" AutomationProperties.LiveSetting="Polite"/>
               </Border>
           </Grid>
           <Grid x:Name="Paginas">
@@ -625,7 +625,7 @@
                             AutomationProperties.Name="Anexar PDFs das leis"
                             local:Dicas.Titulo="Anexar PDFs…" local:Dicas.Descricao="Guarda uma cópia de cada lei na biblioteca e preserva o PDF original.">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="16"/>
+                      <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo16}"/>
                       <TextBlock TextAlignment="Left" Text="Anexar PDFs…"/>
                     </StackPanel>
                   </Button>
@@ -859,7 +859,7 @@
               <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
                 <StackPanel Spacing="10">
                   <StackPanel Orientation="Horizontal" Spacing="9">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Documento}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="18"/>
+                    <FontIcon Glyph="{x:Bind local:Glifos.Documento}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="{StaticResource PmvniGlifo18}"/>
                     <TextBlock Text="Página PDF" Style="{StaticResource PmvniAjusteTitulo}"/>
                   </StackPanel>
                   <ComboBox x:Name="ModeloPaginaPdf" x:FieldModifier="internal" Header="Modelo" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Modelo da página PDF"/>
@@ -869,7 +869,7 @@
               <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
                 <StackPanel Spacing="10">
                   <StackPanel Orientation="Horizontal" Spacing="9">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Cotas}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="18"/>
+                    <FontIcon Glyph="{x:Bind local:Glifos.Cotas}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="{StaticResource PmvniGlifo18}"/>
                     <TextBlock Text="Página CAD" Style="{StaticResource PmvniAjusteTitulo}"/>
                   </StackPanel>
                   <ComboBox x:Name="ModeloPaginaCad" x:FieldModifier="internal" Header="Modelo" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Modelo da página CAD"/>
@@ -923,7 +923,7 @@
                       <Grid ColumnSpacing="14">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Border Width="48" Height="48" CornerRadius="24" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                          <FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                          <FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="{StaticResource PmvniGlifo22}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                           <TextBlock TextAlignment="Left" Text="Biblioteca de modelos" Style="{StaticResource PmvniAjusteTitulo}"/>
@@ -943,7 +943,7 @@
                     <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6" Padding="12,8">
                       <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoPastaKit" ToolTipService.ToolTip="{Binding Text, ElementName=TextoPastaKit}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                         <Border Grid.Column="2" x:Name="SeloPastaKit" x:FieldModifier="internal" CornerRadius="12" Padding="10,3,10,4" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorTertiaryBrush}">
                           <TextBlock x:Name="TextoSeloPastaKit" x:FieldModifier="internal" Text="Pasta padrão" Style="{StaticResource PmvniAjusteAjuda}"/>
@@ -955,7 +955,7 @@
                     <Grid x:Name="LinhasModelos" x:FieldModifier="internal" ColumnSpacing="10" RowSpacing="10"/>
                     <Grid ColumnSpacing="8">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                      <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="{StaticResource PmvniGlifo14}" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                       <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoModelos" x:FieldModifier="internal" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource PmvniAjusteAjuda}"/>
                     </Grid>
                   </StackPanel>
@@ -970,7 +970,7 @@
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                   <Border x:Name="SeloResumoKit" x:FieldModifier="internal" Width="48" Height="48" CornerRadius="24" VerticalAlignment="Center"
                           Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                    <FontIcon x:Name="IconeResumoKit" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Sincronizar}" FontSize="22"/>
+                    <FontIcon x:Name="IconeResumoKit" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Sincronizar}" FontSize="{StaticResource PmvniGlifo22}"/>
                   </Border>
                   <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <TextBlock x:Name="TituloResumoKit" x:FieldModifier="internal" Text="Verificando o kit…" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
@@ -1230,7 +1230,7 @@
               </local:LinhaComAcoes>
                 <Border CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                   <ScrollViewer MaxHeight="320" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="14,10">
-                    <TextBlock TextAlignment="Left" x:Name="TextoVersoes" x:FieldModifier="internal" FontFamily="Cascadia Mono, Consolas" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True" TextWrapping="NoWrap"/>
+                    <TextBlock TextAlignment="Left" x:Name="TextoVersoes" x:FieldModifier="internal" FontFamily="{StaticResource PmvniFonteCodigo}" Style="{StaticResource PmvniTextoLegenda}" IsTextSelectionEnabled="True" TextWrapping="NoWrap"/>
                   </ScrollViewer>
                 </Border>
               </StackPanel>
@@ -1246,7 +1246,7 @@
     <!-- O topo já confirma a gravação. Reserve o rodapé para falhas, sem cortar o motivo. -->
     <Border x:Name="AvisoDeGravacao" Grid.Row="1" Visibility="Collapsed" Padding="24,8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-        <FontIcon Glyph="{x:Bind local:Glifos.Avisos}" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Avisos}" FontSize="{StaticResource PmvniGlifo14}" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
         <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoSalvo" x:FieldModifier="internal" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniAjusteAjuda}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       </Grid>
     </Border>

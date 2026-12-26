@@ -36,14 +36,14 @@ public sealed partial class MainWindow
         var terminal = new ListView
         {
             Padding = new Thickness(18, 14, 18, 14), CornerRadius = new CornerRadius(8),
-            Header = new TextBlock { Text = "Início do log", FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            Header = new TextBlock { Text = "Início do log", FontFamily = Tipografia.RegistroMono,
                 Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LightGray), Margin = new Thickness(8, 0, 0, 10) },
-            Footer = new TextBlock { Text = "▌", FontSize = 16, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LightGreen),
+            Footer = new TextBlock { Text = "▌", FontSize = Tipografia.Subtitulo, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LightGreen),
                 Margin = new Thickness(8, 6, 0, 6) },
             Height = 410, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = false,
             Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 25, 27, 31)),
             Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.WhiteSmoke),
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"), FontSize = 13,
+            FontFamily = Tipografia.RegistroMono, FontSize = Tipografia.Detalhe,
             ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
                 """<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding}" Style="{StaticResource PmvniTextoLogStyle}"/></DataTemplate>""")
         };
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         {
             IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsSpellCheckEnabled = false,
             Height = 460, Padding = new Thickness(16, 12, 16, 12), CornerRadius = new CornerRadius(8),
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"), FontSize = 12.5,
+            FontFamily = Tipografia.CodigoMono, FontSize = Tipografia.Registro,
             Background = fundo, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 222, 226, 232)),
             BorderThickness = new Thickness(0),
         };

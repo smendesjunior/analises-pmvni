@@ -493,7 +493,7 @@ public sealed partial class PaginaNovoRelatorio
         if (m.Success)
         {
             campo.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = m.Groups[1].Value + " " });
-            campo.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = m.Groups[2].Value, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Normal });
+            campo.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = m.Groups[2].Value, FontSize = Tipografia.Detalhe, FontWeight = Tipografia.PesoNormal });
         }
         else campo.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = texto });
         ToolTipService.SetToolTip(campo, dica);
@@ -556,8 +556,8 @@ public sealed partial class PaginaNovoRelatorio
                 AtualizarRotulo();
                 atualizarCamposCabecalho.Add(AtualizarRotulo);
             }
-            legenda.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
-            legenda.FontSize = 12;
+            legenda.FontWeight = Tipografia.PesoNormal;
+            legenda.FontSize = Tipografia.Legenda;
             legenda.HorizontalAlignment = HorizontalAlignment.Center;
             legenda.TextTrimming = TextTrimming.CharacterEllipsis;
             legenda.Margin = new Thickness(4, 4, 4, 0);
@@ -631,7 +631,7 @@ public sealed partial class PaginaNovoRelatorio
             var topo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var g = Texto(l.Glifo, l.EstiloTexto);
             g.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-            g.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+            g.FontWeight = Tipografia.PesoNormal;
             AutomationProperties.SetAccessibilityView(g, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             topo.Children.Add(g);
             var rotulo = Texto(l.Rotulo, l.EstiloTexto);
@@ -642,7 +642,7 @@ public sealed partial class PaginaNovoRelatorio
             base_.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             base_.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             var valor = Id(Texto(string.IsNullOrEmpty(l.Valor) ? "0" : l.Valor, l.EstiloTexto), l.Id);
-            valor.FontSize = 28;
+            valor.FontSize = Tipografia.Metrica;
             valor.HorizontalAlignment = HorizontalAlignment.Left;
             base_.Children.Add(valor);
             var leg = Texto(l.Legenda, "MnLegendaQuebra");
@@ -952,7 +952,7 @@ public sealed partial class PaginaNovoRelatorio
             {
                 var partes = sessao.Split(" · ", 2, StringSplitOptions.TrimEntries);
                 var nome = Texto(partes[0], "MnCorpoForte");
-                nome.FontSize = 12;
+                nome.FontSize = Tipografia.Legenda;
                 nome.TextWrapping = TextWrapping.Wrap;
                 nome.TextAlignment = marcaDaRota is null ? TextAlignment.Center : TextAlignment.Left;
                 linhas.Children.Add(nome);
@@ -986,7 +986,7 @@ public sealed partial class PaginaNovoRelatorio
         var arco = Anel(52, 5, [(p.Valor ?? 0, "MnArcoVerde")]);
         anel.Children.Add(arco);
         var pct = Id(Texto(TextoPercentualEtapa(p), "MnVerdeForte"), "stagePercent");
-        pct.FontSize = 12;
+        pct.FontSize = Tipografia.Legenda;
         pct.HorizontalAlignment = HorizontalAlignment.Center;
         pct.VerticalAlignment = VerticalAlignment.Center;
         anel.Children.Add(pct);
@@ -1267,8 +1267,8 @@ public sealed partial class PaginaNovoRelatorio
             {
                 marca.Children.Add(new Ellipse { Fill = Estilo<Brush>("SystemFillColorCautionBackgroundBrush"), Stroke = Estilo<Brush>("SystemFillColorCautionBrush"), StrokeThickness = 1 });
                 var aviso = Glifo("!", "MnGlifo", 10);
-                aviso.FontFamily = new FontFamily("Segoe UI");
-                aviso.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+                aviso.FontFamily = Tipografia.Interface;
+                aviso.FontWeight = Tipografia.PesoNegrito;
                 aviso.Foreground = Estilo<Brush>("SystemFillColorCautionBrush");
                 marca.Children.Add(aviso);
                 AutomationProperties.SetName(marca, "Atenção");
@@ -1435,7 +1435,7 @@ public sealed partial class PaginaNovoRelatorio
             {
                 var t = Texto(cabecalho ? valores[k].ToUpper(CultureInfo.GetCultureInfo("pt-BR")) : valores[k],
                     cabecalho ? "MnLegenda" : k == 0 ? "MnCorpoForte" : "MnCorpo");
-                if (cabecalho) { t.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; }
+                if (cabecalho) { t.FontWeight = Tipografia.PesoForte; }
                 if (k >= 2) t.HorizontalAlignment = HorizontalAlignment.Right;
                 celula = t;
             }
@@ -1451,7 +1451,7 @@ public sealed partial class PaginaNovoRelatorio
         var selo = new Border { Width = tamanho, Height = tamanho, CornerRadius = new CornerRadius(tamanho / 4),
             Background = Estilo<Brush>(local ? "SubtleFillColorSecondaryBrush" : "MnIaFundo"), VerticalAlignment = VerticalAlignment.Center };
         var t = Texto(local ? "PC" : "IA", local ? "MnTagTexto" : "MnTagTextoIa");
-        t.FontSize = tamanho > 28 ? 12 : 10;
+        t.FontSize = tamanho > 28 ? Tipografia.Legenda : Tipografia.IndicadorCompacto;
         selo.Child = t;
         AutomationProperties.SetName(selo, local ? "Programa local" : "Inteligência artificial");
         return selo;
@@ -1525,7 +1525,7 @@ public sealed partial class PaginaNovoRelatorio
         anel.Children.Add(Anel(96, 7, variacao is null ? [(total, "MnArcoCinza")] : [(total, arco), (anterior, "MnArcoCinza")]));
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var pct = Id(Texto(usada is { } u ? $"{u.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}%" : "—", "MnValor"), id);
-        pct.FontSize = 18;
+        pct.FontSize = Tipografia.Bloco;
         pct.HorizontalAlignment = HorizontalAlignment.Center;
         centro.Children.Add(pct);
         var usadaT = Texto(usada.HasValue ? "usada" : leituraExibida?.CotaAplicavel == false ? "inaplicável"
@@ -1540,7 +1540,7 @@ public sealed partial class PaginaNovoRelatorio
         if (observado is { } hora)
             pilha.Children.Add(Texto(hora.ToLocalTime().ToString("dd/MM HH:mm:ss"), "MnLegenda"));
         var delta = Texto(Pontos(variacao) + " no intervalo", variacao is null ? "MnLegenda" : estiloDelta);
-        delta.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+        delta.FontWeight = Tipografia.PesoNormal;
         delta.HorizontalAlignment = HorizontalAlignment.Center;
         pilha.Children.Add(delta);
         return pilha;
@@ -1765,7 +1765,7 @@ public sealed partial class PaginaNovoRelatorio
         Grid.SetColumn(t, 1);
         grade.Children.Add(t);
         var sub = Texto(subtitulo, "MnSecundario");
-        sub.FontSize = 13;
+        sub.FontSize = Tipografia.Detalhe;
         Grid.SetColumn(sub, 1);
         Grid.SetRow(sub, 1);
         grade.Children.Add(sub);
@@ -1794,7 +1794,7 @@ public sealed partial class PaginaNovoRelatorio
         {
             var l = Texto(legenda, "MnSecundario");
             if (idLegenda is not null) Id(l, idLegenda);
-            l.FontSize = 13;
+            l.FontSize = Tipografia.Detalhe;
             l.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(l, 1);
             grade.Children.Add(l);
@@ -1811,7 +1811,7 @@ public sealed partial class PaginaNovoRelatorio
     static StackPanel BotaoConteudo(string glifo, string texto)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        p.Children.Add(new FontIcon { Glyph = glifo, FontSize = 14 });
+        p.Children.Add(new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo14 });
         p.Children.Add(new TextBlock { Text = texto });
         return p;
     }

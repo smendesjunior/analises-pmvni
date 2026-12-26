@@ -30,6 +30,36 @@ A referência tem 1.200 quadros em 20 segundos, com 1.440 × 1.080 pixels, 60 fp
 - **Anexos, quadros 51 a 52.** A cor da zona muda em cerca de um quadro. O Editor usa entrada em 80 ms e saída imediata, só na área válida. A abertura de um compactado usa o aviso existente, com 2 DIP de deslocamento e 155 ms.
 - **Progresso.** O primeiro quadro exibe 64% e 15 de 24. Essa fração é 62,5%. Preserve o cálculo, a origem e a indicação de estimativa já implementados no monitor. Nunca avance a barra por tempo.
 
+## Tipografia, hierarquia e espaçamento
+
+A gravação sugere uma fonte sem serifa de sistema. Os tamanhos abaixo são aproximações pela altura visível, pelo espaçamento e pela relação com os controles, em pixels do vídeo. Não há arquivo de fonte nem metadados que comprovem a família ou o peso originais. As medidas do Editor são valores de projeto em DIP antes da escala do Windows.
+
+| Função observada | Estimativa no vídeo | Aplicação e recurso do motor |
+| --- | --- | --- |
+| Preço e total principal | 40–44 px, negrito | Métrica isolada de 28 DIP, `PmvniTipoMetrica`. Os títulos de página usam 24, `PmvniTipoPagina`. |
+| Relógio e dígitos | 20–26 px, seminegrito | Seção 20, bloco 18, subtítulo 16. Preserve o alinhamento de valores que mudam. |
+| Botão, título de cartão e item ativo | 14–15 px, médio a seminegrito | `PmvniTipoBotao` e `PmvniTipoCorpo` 14. Título de pílula com `PmvniPesoNegrito`. |
+| Campo, menu e navegação | 13–15 px, regular | `PmvniTipoMenu` 14. Faixa 12, `PmvniTamanhoRotuloFaixa`. Atalhos à direita em cor secundária. |
+| Metadados, linhas e datas | 12–13 px | `PmvniTipoDetalhe` 13, `PmvniTipoLegenda` 12. No calendário, preserve área de clique maior que o número. |
+| Selo e abreviação | 10–11 px | `PmvniTipoIndicador` 11. Reserve tamanhos menores a contadores compactos com nome acessível. |
+
+A escala fica em `Interface/Tipografia.xaml`. `Tipografia.cs` fornece as mesmas referências para C#. A família é Segoe UI Variable Text com alternativa Segoe UI. Código e registros usam fontes monoespaçadas. Os pesos normal, médio, seminegrito e negrito têm chaves próprias. Os glifos têm escala independente, inclusive `PmvniGlifo16`. Os controles do visor web recebem família e tamanhos pela ponte CSS. Preserve Arial e métricas próprias de pranchas, carimbos, mensagens e documentos.
+
+O vídeo usa intervalos curtos entre ações relacionadas e mais respiro entre grupos. No Editor, ajuste os recuos nomeados de barra, faixa, filtro e menu em `Motor.xaml`. O menu mantém 5 DIP internos. Os espaços de grade que organizam a página são locais. Valide se rótulos longos e atalhos continuam legíveis com escala de texto ampliada.
+
+## Receitas de movimento
+
+| Elemento | O que observar | Regra verificável no Editor |
+| --- | --- | --- |
+| Botão comum e primário | Em 0,28–0,55 s a ação de publicação muda de texto e contraste. No par de ações, o rótulo volta a salvar. | A pressão reduz a escala pelo menor valor entre 3% e 1,5 DIP divididos pelo maior lado. Centro fixo. Pressionar em 90 ms e retornar em 145 ms. Cancele ao perder captura. |
+| Retorno local | O visto substitui o símbolo de cópia. O botão não se desloca. | Troque o glifo em 135 ms após sucesso. Reserve largura e comunique o resultado com texto. Não antecipe a gravação. |
+| Menu | O menu já está aberto. De 0,72 a 1,93 s o fundo acompanha os itens. Excluir usa vermelho. | A abertura é uma escolha do Editor. Origem no centro superior, escala inicial de 97,8% por 96,5%, deslocamento de −6 DIP até zero em 210 ms e opacidade de 42% a 100% em 155 ms. Mantenha Esc, setas e retorno do foco. |
+| Alternadores | O interruptor muda trilha e posição. O grupo de círculos muda cor e ícone. | O interruptor usa o mecanismo nativo. Botão alternável recebe pressão. A faixa sinaliza ligado com visto, preservando o realce de ponteiro. |
+| Campo e etiquetas | O foco acompanha a digitação. O rótulo continua legível quando há texto. | Não use animação de digitação simulada. Mantenha colagem e foco. Remover etiqueta deve preservar o elemento seguinte ou o botão de inclusão. |
+| Abas e painéis | A seleção desliza sem empurrar itens vizinhos. | Na aba, 5 DIP horizontais em 180 ms. Painel lateral, 7 DIP em 215 ms. Janela flutuante, 235 ms para abrir e 165 ms para fechar. |
+
+A direção, a curva, os tempos e os limites compartilhados de pressão e menu estão no código do motor. `Movimento` aplica os efeitos no compositor. Desligue deslocamentos adicionais com movimento reduzido ou alto contraste. Confira sempre o estado final sem animação.
+
 ## Como ler as fichas
 
 “Aplicado” identifica os dois efeitos incorporados nesta entrega. “Padrão relacionado” identifica a correspondência no Editor ou um ponto de aplicação possível. “Referência” registra ideias que não justificam criar uma função. A última coluna indica a regra sugerida, sem prometer a implementação dos 34 comportamentos.

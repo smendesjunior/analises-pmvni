@@ -27,7 +27,7 @@ public sealed partial class ConsultaUsosPdm : UserControl
         {
             var faixa = new Grid { Style = VisualDialogos.Estilo("PmvniCabecalhoProcessos"),
                 Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(6) };
-            faixa.Children.Add(VisualDialogos.Texto(categoria.Key, "BodyStrongTextBlockStyle"));
+            faixa.Children.Add(VisualDialogos.Texto(categoria.Key, "PmvniTextoForte"));
             Grupos.Children.Add(faixa);
             foreach (var grupo in categoria)
             {
@@ -51,7 +51,7 @@ public sealed partial class ConsultaUsosPdm : UserControl
                     var rotulo = char.IsAsciiDigit(nome[^1]) ? nome[..^2] + "\u00A0" + nome[^1] : nome;
                     var link = new HyperlinkButton
                     {
-                        Content = VisualDialogos.Texto(rotulo, "BodyStrongTextBlockStyle"),
+                        Content = VisualDialogos.Texto(rotulo, "PmvniTextoForte"),
                         HorizontalContentAlignment = HorizontalAlignment.Left,
                         Padding = new Thickness(0)
                     };
@@ -67,7 +67,7 @@ public sealed partial class ConsultaUsosPdm : UserControl
                     };
                     titulo.Children.Add(link);
                 }
-                else titulo.Children.Add(VisualDialogos.Texto(nome, "BodyStrongTextBlockStyle"));
+                else titulo.Children.Add(VisualDialogos.Texto(nome, "PmvniTextoForte"));
                 titulo.Children.Add(VisualDialogos.Texto(grupo.Artigo, "PmvniSecondaryTextStyle"));
                 var linha = new Grid { Style = VisualDialogos.Estilo("PmvniLinhaProcesso"),
                     Padding = new Thickness(10, 10, 10, 10) };

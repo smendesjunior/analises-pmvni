@@ -709,8 +709,8 @@ public sealed partial class MainWindow
     {
         var (fundo, icone, glifo) = EstilosDoKit(s);
         var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = 12, Style = icone });
-        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
+        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo12, Style = icone });
+        linha.Children.Add(new TextBlock { Text = texto, FontSize = Tipografia.Legenda, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
         var b = new Border { Style = fundo, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, texto);
         return b;
@@ -774,7 +774,7 @@ public sealed partial class MainWindow
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Style = (Style)recursos["PmvniFundoSuaveKit"], VerticalAlignment = VerticalAlignment.Top,
-                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = 18, Style = (Style)recursos["PmvniIconeDestaqueStyle"] } };
+                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = Tipografia.Glifo18, Style = (Style)recursos["PmvniIconeDestaqueStyle"] } };
             topo.Children.Add(icone);
             var nomes = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             nomes.Children.Add(new TextBlock { Text = linha.Componente.Nome, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
@@ -846,7 +846,7 @@ public sealed partial class MainWindow
             {
                 Width = 36, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
                 Style = (Style)recursos["PmvniFundoSuaveKit"],
-                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = 16, Style = (Style)recursos["PmvniIconeDestaqueStyle"] },
+                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = Tipografia.Glifo16, Style = (Style)recursos["PmvniIconeDestaqueStyle"] },
             });
             var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             textos.Children.Add(new TextBlock { Text = RegistroModelos.Rotulo(tipo), TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });

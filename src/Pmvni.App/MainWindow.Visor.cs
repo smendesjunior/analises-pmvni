@@ -297,7 +297,7 @@ public sealed partial class MainWindow
                 var alca = new Border
                 {
                     Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), VerticalAlignment = VerticalAlignment.Stretch,
-                    Child = new FontIcon { Glyph = Glifos.Arrastar, FontSize = 14, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] },
+                    Child = new FontIcon { Glyph = Glifos.Arrastar, FontSize = Tipografia.Glifo14, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] },
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(alca, "Mover a camada " + nome);
                 ToolTipService.SetToolTip(alca, "Arraste para mudar a posição da camada no mapa (por cima ou por baixo das outras)");
@@ -400,7 +400,7 @@ public sealed partial class MainWindow
         aplicar.HorizontalAlignment = padrao.HorizontalAlignment = HorizontalAlignment.Stretch;
         var botoes = new GradeAdaptavel { MaxColunas = 2, LarguraMinima = 128, Espaco = 8, Children = { aplicar, padrao } };
         var painel = new StackPanel { Spacing = 12, Width = 320 };
-        painel.Children.Add(new TextBlock { Text = "Cor de " + nome, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        painel.Children.Add(new TextBlock { Text = "Cor de " + nome, Style = (Style)Application.Current.Resources["PmvniTextoForte"] });
         painel.Children.Add(seletor);
         painel.Children.Add(botoes);
         var flyout = new Flyout { Content = painel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Right };
@@ -637,7 +637,7 @@ public sealed partial class MainWindow
         var paragrafo = new TextBlock
         {
             Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Margin = new Thickness(0, 6, 0, 2),
-            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+            Style = (Style)Application.Current.Resources["PmvniTextoCorpo"],
         };
         if (alerta) paragrafo.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
         I.LinhasFichaVisor.Children.Add(paragrafo);
@@ -646,8 +646,8 @@ public sealed partial class MainWindow
     void AdicionarGrupoFicha(string titulo) =>
         I.LinhasFichaVisor.Children.Add(new TextBlock
         {
-            Text = titulo, Margin = new Thickness(0, 16, 0, 4), TextWrapping = TextWrapping.Wrap, FontSize = 16,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Text = titulo, Margin = new Thickness(0, 16, 0, 4), TextWrapping = TextWrapping.Wrap, FontSize = Tipografia.Subtitulo,
+            Style = (Style)Application.Current.Resources["PmvniTextoForte"],
         });
 
     void AdicionarLinhaFicha(LinhaFicha l, string? campoDoIndice = null)
@@ -688,7 +688,7 @@ public sealed partial class MainWindow
                     Padding = new Thickness(5, 0, 5, 0), BorderThickness = new Thickness(1),
                     BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 138, 185, 222)),
                     Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 226, 240, 252)),
-                    Child = new TextBlock { Text = fonte, FontSize = 10, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(azul) }
+                    Child = new TextBlock { Text = fonte, FontSize = Tipografia.IndicadorCompacto, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(azul) }
                 };
                 var grupo = new StackPanel { Spacing = 2 };
                 grupo.Children.Add(selo);

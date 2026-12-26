@@ -247,7 +247,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     public async Task<int?> EscolherNaListaAsync(string titulo, string texto, IReadOnlyList<string> itens, int selecionado, string botao, string secundario = "")
     {
         var lista = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 320 };
-        foreach (var i in itens) lista.Items.Add(VisualDialogos.Texto(i, "BodyTextBlockStyle"));
+        foreach (var i in itens) lista.Items.Add(VisualDialogos.Texto(i, "PmvniTextoCorpo"));
         var painel = new StackPanel { Spacing = 12, MinWidth = Math.Clamp(raiz()?.Size.Width - 104 ?? 0, 0, 420) };
         painel.Children.Add(VisualDialogos.Texto(texto));
         painel.Children.Add(lista);
@@ -367,7 +367,7 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     {
         XamlRoot = raiz(),
         Title = titulo,
-        Content = VisualDialogos.Texto(texto, "BodyTextBlockStyle"),
+        Content = VisualDialogos.Texto(texto, "PmvniTextoCorpo"),
         PrimaryButtonText = sim,
         CloseButtonText = nao,
         DefaultButton = ContentDialogButton.Primary,

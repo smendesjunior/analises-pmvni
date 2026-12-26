@@ -170,7 +170,7 @@ public sealed partial class MainWindow
             if (c.Chave is ChaveColuna.Local or ChaveColuna.Profissional or ChaveColuna.Inscricao)
             {
                 // A lâmpada fica no rótulo, depois do lápis; a origem vai para o resumo do cartão.
-                var lampada = new FontIcon { Glyph = Glifos.Lampada, FontSize = 13, Style = Estilo("PmvniIconeDestaqueStyle"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+                var lampada = new FontIcon { Glyph = Glifos.Lampada, FontSize = Tipografia.Glifo13, Style = Estilo("PmvniIconeDestaqueStyle"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
                 AutomationProperties.SetAccessibilityView(lampada, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
                 var linhaRotulo = (Grid)painelTexto.Children[0];
                 Grid.SetColumn(lampada, 3);
@@ -614,7 +614,7 @@ public sealed partial class MainWindow
         textos.Children.Add(new TextBlock { Text = novo ? "Novo processo" : "Editar processo", Style = Estilo("PmvniSecondaryTextStyle") });
         textos.Children.Add(new TextBlock
         {
-            Text = novo ? "Acrescentar à planilha" : l!.Processo, Style = Estilo("SubtitleTextBlockStyle"), TextAlignment = TextAlignment.Left,
+            Text = novo ? "Acrescentar à planilha" : l!.Processo, Style = Estilo("PmvniTextoSecao"), TextAlignment = TextAlignment.Left,
             TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1,
         });
         var pessoas = l is null ? "" : string.Join(" · ", new[] { l.Texto(ChaveColuna.Requerente), l.Texto(ChaveColuna.Profissional) }.Where(t => t.Length > 0).Select(Titulo));
@@ -632,7 +632,7 @@ public sealed partial class MainWindow
             {
                 var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
                 fundo.Child = linha;
-                linha.Children.Add(new FontIcon { Glyph = Glifos.Relogio, FontSize = 12, Foreground = legenda.Foreground });
+                linha.Children.Add(new FontIcon { Glyph = Glifos.Relogio, FontSize = Tipografia.Glifo12, Foreground = legenda.Foreground });
                 linha.Children.Add(legenda);
             }
             etiquetas.Children.Add(prazo);
@@ -679,7 +679,7 @@ public sealed partial class MainWindow
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // o lápis logo depois do texto
         linha.ColumnDefinitions.Add(new ColumnDefinition());
-        var icone = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeSecundarioStyle"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        var icone = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeSecundarioStyle"), FontSize = Tipografia.Glifo14, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         linha.Children.Add(icone);
         var texto = new TextBlock { Text = rotulo, Style = Estilo("PmvniSecondaryTextStyle"), TextTrimming = TextTrimming.CharacterEllipsis };
@@ -709,7 +709,7 @@ public sealed partial class MainWindow
         var g = new Grid { ColumnSpacing = 6, Visibility = Visibility.Collapsed };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition());
-        var icone = new FontIcon { Glyph = Glifos.Lampada, FontSize = 12, Style = Estilo("PmvniIconeDestaqueStyle"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        var icone = new FontIcon { Glyph = Glifos.Lampada, FontSize = Tipografia.Glifo12, Style = Estilo("PmvniIconeDestaqueStyle"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         g.Children.Add(icone);
         var t = new TextBlock { Style = Estilo("PmvniTextoDestaqueStyle"), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left, TextAlignment = TextAlignment.Left };
@@ -740,10 +740,10 @@ public sealed partial class MainWindow
         var cab = new Grid { ColumnSpacing = 10 };
         cab.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cab.ColumnDefinitions.Add(new ColumnDefinition());
-        var icone = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeDestaqueStyle"), FontSize = 18 };
+        var icone = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeDestaqueStyle"), FontSize = Tipografia.Glifo18 };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         cab.Children.Add(icone);
-        var t = new TextBlock { Text = titulo, Style = Estilo("BodyStrongTextBlockStyle"), FontSize = 17, TextAlignment = TextAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        var t = new TextBlock { Text = titulo, Style = Estilo("PmvniTextoForte"), FontSize = Tipografia.Grupo, TextAlignment = TextAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         Grid.SetColumn(t, 1);
         cab.Children.Add(t);
@@ -789,14 +789,14 @@ public sealed partial class MainWindow
             Grid.SetColumn(t, 1);
             conteudo.Children.Add(t);
             var marcado = ReferenceEquals(item, escolhido);
-            var visto = new FontIcon { Glyph = Glifos.Validar, Style = Estilo("PmvniIconeAcao"), FontSize = 14 };
+            var visto = new FontIcon { Glyph = Glifos.Validar, Style = Estilo("PmvniIconeAcao"), FontSize = Tipografia.Glifo14 };
             AutomationProperties.SetAccessibilityView(visto, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             Grid.SetColumn(visto, 2);
             conteudo.Children.Add(visto);
             void Destacar(bool ativo)
             {
                 visto.Visibility = ativo ? Visibility.Visible : Visibility.Collapsed;
-                t.FontWeight = ativo ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+                t.FontWeight = ativo ? Tipografia.PesoForte : Tipografia.PesoNormal;
             }
             Destacar(marcado);
             var b = new ToggleButton

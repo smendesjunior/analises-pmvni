@@ -216,7 +216,7 @@ public sealed partial class PainelDeEscrita
         if (direcao != 0)
         {
             var seta = Icone(direcao < 0 ? Glifos.Voltar : Glifos.Avancar);
-            seta.FontSize = 8;
+            seta.FontSize = Tipografia.Glifo8;
             seta.HorizontalAlignment = HorizontalAlignment.Left;
             painel.Children.Add(seta);
         }

@@ -117,7 +117,7 @@ internal sealed class EditorTextoDespacho
         tachado = Alternar(Glifos.Tachado, "Tachado", "Risca ou tira o risco do texto selecionado.", null, f => f.Strikethrough = Inverter(f.Strikethrough));
 
         // Marca-texto: o botão aplica a cor atual (a faixa embaixo do ícone); a seta escolhe outra cor ou tira a marca.
-        var icone = new FontIcon { Glyph = Glifos.MarcaTexto, FontSize = 16 };
+        var icone = new FontIcon { Glyph = Glifos.MarcaTexto, FontSize = Tipografia.Glifo16 };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         corAtual = new Rectangle { Width = 16, Height = 3, Margin = new Thickness(0, 1, 0, 0), RadiusX = 1, RadiusY = 1 };
         var marcaTexto = new SplitButton
@@ -138,7 +138,7 @@ internal sealed class EditorTextoDespacho
             AlternarAlinhamento(null, IconeJustificado(), "Justificar", "Ctrl+J", ParagraphAlignment.Justify),
         ];
 
-        iconeLista = new FontIcon { Glyph = Glifos.Lista, FontSize = 16 };
+        iconeLista = new FontIcon { Glyph = Glifos.Lista, FontSize = Tipografia.Glifo16 };
         AutomationProperties.SetAccessibilityView(iconeLista, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var menuLista = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         menuLista.Items.Add(ItemLista("Lista com marcadores", MarkerType.Bullet));
@@ -263,7 +263,7 @@ internal sealed class EditorTextoDespacho
 
     static FontIcon NovoIcone(string glifo)
     {
-        var i = new FontIcon { Glyph = glifo, FontSize = 16 };
+        var i = new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16 };
         AutomationProperties.SetAccessibilityView(i, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return i;
     }
@@ -974,7 +974,7 @@ internal sealed class EditorTextoDespacho
 
     static Button BotaoIcone(string glifo, string nome, string descricao, string? atalho, Action acao)
     {
-        var icone = new FontIcon { Glyph = glifo, FontSize = 16 };
+        var icone = new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16 };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var b = new Button { Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
         AutomationProperties.SetName(b, nome);
@@ -985,14 +985,14 @@ internal sealed class EditorTextoDespacho
 
     ToggleButton Alternar(string glifo, string nome, string descricao, string? atalho, Action<ITextCharacterFormat> mudar)
     {
-        var t = NovoAlternador(new FontIcon { Glyph = glifo, FontSize = 16 }, nome, descricao, atalho);
+        var t = NovoAlternador(new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16 }, nome, descricao, atalho);
         t.Click += (_, _) => Formatar(mudar);
         return t;
     }
 
     ToggleButton AlternarAlinhamento(string? glifo, IconElement? desenho, string nome, string atalho, ParagraphAlignment a)
     {
-        var t = NovoAlternador(desenho ?? new FontIcon { Glyph = glifo!, FontSize = 16 }, nome, nome + " o parágrafo.", atalho);
+        var t = NovoAlternador(desenho ?? new FontIcon { Glyph = glifo!, FontSize = Tipografia.Glifo16 }, nome, nome + " o parágrafo.", atalho);
         t.Click += (_, _) => Alinhar(a);
         return t;
     }
@@ -1023,7 +1023,7 @@ internal sealed class EditorTextoDespacho
     {
         var i = new MenuFlyoutItem { Text = texto };
         Dicas.Aplicar(i, i.Text, tipo == MarkerType.None ? "Retira os marcadores ou números dos parágrafos selecionados." : "Formata os parágrafos selecionados com este estilo de lista.");
-        if (tipo == MarkerType.Bullet) i.Icon = new FontIcon { Glyph = Glifos.Lista, FontSize = 16 };
+        if (tipo == MarkerType.Bullet) i.Icon = new FontIcon { Glyph = Glifos.Lista, FontSize = Tipografia.Glifo16 };
         i.Click += (_, _) => Listar(tipo);
         return i;
     }
@@ -1049,7 +1049,7 @@ internal sealed class EditorTextoDespacho
             linha.Children.Add(b);
         }
         grade.Children.Add(linha);
-        var icone = new FontIcon { Glyph = Glifos.NaoConfigurado, FontSize = 16 };
+        var icone = new FontIcon { Glyph = Glifos.NaoConfigurado, FontSize = Tipografia.Glifo16 };
         var sem = new Button
         {
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { icone, new TextBlock { Text = "Sem marca-texto" } } },

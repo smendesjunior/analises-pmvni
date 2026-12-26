@@ -182,7 +182,7 @@ public sealed partial class PaginaCorreio
     internal static TextBlock Legenda(string texto, bool titulo = false)
     {
         var campo = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap,
-            Style = (Style)Application.Current.Resources[titulo ? "BodyStrongTextBlockStyle" : "PmvniSecondaryTextStyle"] };
+            Style = (Style)Application.Current.Resources[titulo ? "PmvniTextoForte" : "PmvniSecondaryTextStyle"] };
         return campo;
     }
 
@@ -199,7 +199,7 @@ public sealed partial class PaginaCorreio
     internal MenuFlyoutItem Item(string titulo, string glifo, Func<Task> executar, bool habilitado = true)
     {
         var item = new MenuFlyoutItem { Text = titulo, IsEnabled = habilitado };
-        if (glifo != "") item.Icon = new FontIcon { Glyph = glifo, FontSize = 16 };
+        if (glifo != "") item.Icon = new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16 };
         item.Click += (_, _) => Fazer(executar);
         return item;
     }

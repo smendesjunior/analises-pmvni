@@ -78,7 +78,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
         AutomationProperties.SetAutomationId(busca, "EmailPesquisarEtiquetas");
         var pesquisar = new Grid();
         pesquisar.Children.Add(busca);
-        pesquisar.Children.Add(new FontIcon { Glyph = Glifos.Pesquisar, FontSize = 15,
+        pesquisar.Children.Add(new FontIcon { Glyph = Glifos.Pesquisar, FontSize = Tipografia.Glifo15,
             Margin = new(11, 0, 0, 0), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left });
         Children.Add(pesquisar);
 
@@ -165,7 +165,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
         var titulo = new TextBlock
         {
             Text = opcao.Etiqueta.Tipo == TipoEtiqueta.Responsavel ? "Responsáveis" : "Categorias",
-            TextAlignment = TextAlignment.Left, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new(0, 8, 0, 3)
+            TextAlignment = TextAlignment.Left, FontWeight = Tipografia.PesoForte, FontSize = Tipografia.Corpo, Margin = new(0, 8, 0, 3)
         };
         suporte.Child = new StackPanel { Children = { titulo, escolha } };
     }
@@ -201,7 +201,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
         }
         else linha.Children.Add(selo);
         var estado = Legenda();
-        var simbolo = new FontIcon { FontSize = 13 };
+        var simbolo = new FontIcon { FontSize = Tipografia.Glifo13 };
         var identificacao = new StackPanel
         {
             Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,

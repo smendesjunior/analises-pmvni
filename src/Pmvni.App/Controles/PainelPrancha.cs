@@ -32,7 +32,7 @@ internal static class PainelPrancha
         topo.ColumnDefinitions.Add(new ColumnDefinition());
         var identidade = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9,
             VerticalAlignment = VerticalAlignment.Center };
-        identidade.Children.Add(new FontIcon { Glyph = glifo, Style = (Style)estilos["PmvniIconeAcao"], FontSize = 20 });
+        identidade.Children.Add(new FontIcon { Glyph = glifo, Style = (Style)estilos["PmvniIconeAcao"], FontSize = Tipografia.Glifo20 });
         identidade.Children.Add(Titulo(titulo));
         topo.Children.Add(identidade);
         if (abas is not null)
@@ -113,7 +113,7 @@ internal static class PainelPrancha
 
     internal static TextBlock Titulo(string texto) => new()
     {
-        Text = texto, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+        Text = texto, Style = (Style)Application.Current.Resources["PmvniTextoForte"],
         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
     };
 

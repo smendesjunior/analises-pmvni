@@ -3,13 +3,13 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
   <UserControl.Resources>
-    <Style x:Key="LegendaCartao" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-      <Setter Property="FontWeight" Value="SemiBold"/>
+    <Style x:Key="LegendaCartao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
+      <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="TextWrapping" Value="NoWrap"/>
     </Style>
     <Style x:Key="DadoCartao" TargetType="TextBlock" BasedOn="{StaticResource LegendaCartao}">
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
     </Style>
     <Style x:Key="ComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniVarComandoCartao}"/>
   </UserControl.Resources>
@@ -57,7 +57,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="Autor" TextAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                  Style="{StaticResource BodyStrongTextBlockStyle}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                  Style="{StaticResource PmvniTextoForte}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               <TextBlock x:Name="Para" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                   Style="{StaticResource PmvniSecondaryTextStyle}" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             </StackPanel>
@@ -69,7 +69,7 @@
             </StackPanel>
             <Button x:Name="Opcoes" Style="{StaticResource ComandoCartao}"
                 AutomationProperties.Name="Ações desta mensagem" ToolTipService.ToolTip="Ações desta mensagem">
-              <FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="15"/>
+              <FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}"/>
             </Button>
           </StackPanel>
           <local:EstiloEmailFaixa x:Name="Etiquetas" VerticalAlignment="Center"
@@ -78,7 +78,7 @@
                 AutomationProperties.Name="Editar etiquetas desta mensagem" AutomationProperties.AutomationId="EmailEditarEtiquetas"
                 ToolTipService.ToolTip="Editar responsáveis e categorias desta mensagem">
               <StackPanel Orientation="Horizontal" Spacing="5">
-                <FontIcon Glyph="{x:Bind local:Glifos.Etiqueta, Mode=OneTime}" FontSize="15" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Etiqueta, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                 <TextBlock x:Name="RotuloEtiquetas" Text="Etiquetas" Style="{StaticResource LegendaCartao}"
                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
               </StackPanel>
@@ -86,7 +86,7 @@
           </local:EstiloEmailFaixa>
         </local:EstiloEmailCabecalho>
         <TextBlock Grid.Row="1" x:Name="Texto" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                   LineHeight="21" Style="{StaticResource BodyTextBlockStyle}" Margin="0,5,0,4"/>
+                   LineHeight="{StaticResource PmvniLinha21}" Style="{StaticResource PmvniTextoCorpo}" Margin="0,5,0,4"/>
         <StackPanel x:Name="Complementos" Grid.Row="2" Spacing="3"/>
         <Grid x:Name="Anexos" Grid.Row="3" Margin="0,2"/>
         <Grid Grid.Row="4" x:Name="RodapeCartao" ColumnDefinitions="*,Auto" ColumnSpacing="5">
@@ -97,18 +97,18 @@
               <Button x:Name="Responder" Style="{StaticResource ComandoCartao}" AutomationProperties.Name="Responder a esta mensagem"
                       ToolTipService.ToolTip="Responder">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <FontIcon Glyph="{x:Bind local:Glifos.Responder, Mode=OneTime}" FontSize="14"/>
+                  <FontIcon Glyph="{x:Bind local:Glifos.Responder, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo14}"/>
                   <TextBlock x:Name="RotuloResponder" Text="Responder" Style="{StaticResource LegendaCartao}"/>
                 </StackPanel>
               </Button>
               <Button x:Name="Encaminhar" Style="{StaticResource ComandoCartao}" AutomationProperties.Name="Encaminhar esta mensagem"
                       ToolTipService.ToolTip="Encaminhar">
-                <FontIcon Glyph="{x:Bind local:Glifos.Avancar, Mode=OneTime}" FontSize="14"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Avancar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo14}"/>
               </Button>
               <Border Width="1" Margin="3,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             </StackPanel>
             <Button x:Name="Expandir" Style="{StaticResource ComandoCartao}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-              <FontIcon x:Name="Chevron" FontSize="12"/>
+              <FontIcon x:Name="Chevron" FontSize="{StaticResource PmvniGlifo12}"/>
             </Button>
           </StackPanel>
         </Grid>

@@ -406,7 +406,7 @@ public sealed partial class PainelAgenda : UserControl
             { new TextBlock { Text = titulo, Style = (Style)Resources["Apoio"] }, Texto(valor) } });
         }
         var titulo = Texto(item.Titulo);
-        titulo.Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"];
+        titulo.Style = (Style)Application.Current.Resources["PmvniTextoSecao"];
         painel.Children.Add(titulo);
         if (item.Pessoa is { } pessoa)
         {

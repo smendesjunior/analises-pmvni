@@ -183,7 +183,7 @@ public sealed partial class PaginaCorreio
             texto = $"De {m.De}\nResposta para {m.ResponderPara}\nPara {m.Para}\nCc {m.Cc}\n" +
                 $"Data {m.Data:g}\nConta {Sessao(m.Chave).Conta.Endereco}\nPasta {m.Chave.Pasta}\nUID {m.Chave.Uid}\n\n{corpo.Cabecalhos}";
         }
-        var campo = new TextBlock { Text = texto, FontFamily = new FontFamily("Consolas"), FontSize = 12,
+        var campo = new TextBlock { Text = texto, FontFamily = Tipografia.RegistroMono, FontSize = Tipografia.Legenda,
             TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         if (await PerguntarAsync(original ? "Original" : "Cabeçalhos da mensagem", campo, "Salvar EML", "Fechar"))
             await SalvarArquivoAsync("Mensagem.eml", (s, token) => Sessao(m.Chave).OriginalAsync(m.Chave, s, token), ct);

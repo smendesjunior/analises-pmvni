@@ -34,7 +34,7 @@
         </Grid>
         <Grid Grid.Row="1" x:Name="Cabecalho" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="4,3">
             <StackPanel VerticalAlignment="Center">
-                <TextBlock x:Name="NomeDaArea" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="NomeDaArea" Style="{StaticResource PmvniTextoSecao}" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="ContaAtual" Style="{StaticResource Apoio}"/>
             </StackPanel>
             <TextBox x:Name="Buscar" Grid.Column="2" Width="310" VerticalAlignment="Center" CornerRadius="{StaticResource PmvniRaioFaixa}"
@@ -54,7 +54,7 @@
                 <Grid RowDefinitions="Auto,*">
                     <Grid ColumnDefinitions="*,Auto" Padding="15,10" BorderThickness="0,0,0,1"
                           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                        <TextBlock x:Name="Subtitulo" TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock x:Name="Subtitulo" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniTextoForte}"/>
                         <TextBlock x:Name="Total" Grid.Column="1" Style="{StaticResource Apoio}" VerticalAlignment="Center"/>
                     </Grid>
                     <ListView x:Name="Lista" Grid.Row="1" ItemContainerStyle="{StaticResource Item}"
@@ -67,14 +67,14 @@
                                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                                     <Border Background="{ThemeResource AccentFillColorTertiaryBrush}"
                                             Width="34" Height="34" CornerRadius="17" VerticalAlignment="Center">
-                                        <FontIcon Glyph="{x:Bind Icone, Mode=OneTime}" FontSize="16"
+                                        <FontIcon Glyph="{x:Bind Icone, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"
                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
                                     </Border>
                                     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind Titulo, Mode=OneTime}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind Titulo, Mode=OneTime}" Style="{StaticResource PmvniTextoForte}" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{x:Bind Resumo, Mode=OneTime}" Style="{StaticResource Apoio}"/>
                                     </StackPanel>
-                                    <FontIcon Grid.Column="2" Glyph="{x:Bind app:Glifos.ExpandirLinha, Mode=OneTime}" FontSize="13" VerticalAlignment="Center"
+                                    <FontIcon Grid.Column="2" Glyph="{x:Bind app:Glifos.ExpandirLinha, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo13}" VerticalAlignment="Center"
                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </DataTemplate>
@@ -82,7 +82,7 @@
                     </ListView>
                     <StackPanel x:Name="Vazio" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Spacing="12" Margin="18" IsHitTestVisible="False">
-                        <FontIcon x:Name="IconeVazio" FontSize="34" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <FontIcon x:Name="IconeVazio" FontSize="{StaticResource PmvniGlifo34}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         <TextBlock x:Name="MensagemVazia" TextAlignment="Center" TextWrapping="Wrap"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>

@@ -8,6 +8,7 @@
         <controls:XamlControlsResources/>
         <ResourceDictionary Source="Recursos/IconesModulos.xaml"/>
         <ResourceDictionary Source="Recursos/IconesMarcas.xaml"/>
+        <ResourceDictionary Source="Interface/Tipografia.xaml"/>
         <ResourceDictionary Source="Interface/Motor.xaml"/>
         <ResourceDictionary Source="Estilos.xaml"/>
         <ResourceDictionary Source="Interface/Variantes.xaml"/>

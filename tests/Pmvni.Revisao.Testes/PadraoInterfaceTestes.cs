@@ -96,7 +96,7 @@ public class PadraoInterfaceTestes
         { "tipografia local em rótulo XAML", @"<TextBlock\b[^>]*\sFont(?:Size|Weight)=""(?!\{)" },
         { "ação textual XAML sem ícone", @"<Button\b(?=[^>]*\sContent=""[^""{]+"")(?![^>]*IconeDeAcao\.Glifo=)[^>]*>" },
         { "letras espaçadas", "CharacterSpacing" },
-        { "ícone de menu fora de 16 px", @"\.Icon>\s*<FontIcon\b(?=[^>]*FontSize="")(?![^>]*FontSize=""16"")[^>]*/>" },
+        { "ícone de menu fora de 16 px", @"\.Icon>\s*<FontIcon\b(?=[^>]*FontSize="")(?![^>]*FontSize=""\{StaticResource PmvniGlifo16\}"")[^>]*/>" },
         // 2026-12-04 (auditoria dos artefatos visuais): Icon="Stop" e QueryIcon="Find" desenham o símbolo fora do catálogo Glifos.
         { "ícone por nome de símbolo (use FontIcon com Glifos)", @"\b(Icon|QueryIcon)=""[A-Z][A-Za-z]+""" },
         // O título que o código troca (assunto do e-mail, tipo do despacho) precisa de limite de linhas: sem ele o cabeçalho cresce e desloca a página.

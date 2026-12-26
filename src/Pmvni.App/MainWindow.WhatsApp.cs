@@ -963,7 +963,7 @@ public sealed partial class MainWindow
                 if (idsRx.Contains(ext.Id))
                 {
                     rotulo.Text += " · Principal";
-                    rotulo.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    rotulo.FontWeight = Tipografia.PesoForte;
                 }
                 linha.Children.Add(rotulo);
 

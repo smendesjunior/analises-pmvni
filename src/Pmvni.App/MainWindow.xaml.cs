@@ -2224,7 +2224,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var linha = new Grid { ColumnSpacing = 24 };
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            linha.Children.Add(VisualDialogos.Texto(rotulo, "BodyTextBlockStyle"));
+            linha.Children.Add(VisualDialogos.Texto(rotulo, "PmvniTextoCorpo"));
             var textoTecla = atalho == "Ctrl+F" && id == ComandosApp.PesquisaFocar ? "Ctrl+K ou Ctrl+F" : Atalhos.Legivel(atalho);
             var tecla = new Border
             {

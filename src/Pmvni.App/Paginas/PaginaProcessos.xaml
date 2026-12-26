@@ -74,7 +74,7 @@
           </Grid.ColumnDefinitions>
           <StackPanel Spacing="2">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+              <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
               <TextBlock Text="Processos" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
             </StackPanel>
             <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
@@ -83,7 +83,7 @@
           <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="1" IsActive="False" Width="18" Height="18"/>
           <Grid Grid.Row="1" Grid.ColumnSpan="2">
             <TextBox TextAlignment="Left" Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroAcervo" x:FieldModifier="internal" PlaceholderText="Número ou nome do processo" AutomationProperties.Name="Filtrar processos"/>
-            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
           </Grid>
         </Grid>
         <!-- 3.2.2: seleção só por clique ou teclado, como no ListView do WinUI. A seleção automática do processo parado sob o mouse
@@ -138,7 +138,7 @@
             <DropDownButton x:Name="BotaoClassificar" x:FieldModifier="internal" AutomationProperties.Name="Ordenar"
                             local:Dicas.Titulo="Ordenar" local:Dicas.Descricao="Ordena os arquivos do processo por nome, data ou tipo, em ordem crescente ou decrescente.">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.Ordenar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Ordenar}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Ordenar"/>
               </StackPanel>
               <DropDownButton.Flyout>
@@ -160,7 +160,7 @@
             <DropDownButton x:Name="BotaoAgrupar" x:FieldModifier="internal" AutomationProperties.Name="Agrupar"
                             local:Dicas.Descricao="Junta os arquivos do processo por etapa ou pasta, por tipo de arquivo ou por data.">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Agrupar"/>
               </StackPanel>
               <DropDownButton.Flyout>
@@ -180,18 +180,18 @@
             <DropDownButton x:Name="BotaoVisualizar" x:FieldModifier="internal" AutomationProperties.Name="Visualizar"
                             local:Dicas.Descricao="Mostra os arquivos do processo em lista (três colunas) ou em miniaturas, com a prévia de cada arquivo.">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.Painel}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Painel}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Visualizar"/>
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                   <ToggleMenuFlyoutItem x:Name="ItemModoLista" x:FieldModifier="internal" Text="Lista" Click="AoEscolherModo"
                       local:Dicas.Titulo="Lista" local:Dicas.Descricao="Organiza os arquivos nas colunas Relatórios, Despachos e Projeto.">
-                    <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
+                    <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
                   </ToggleMenuFlyoutItem>
                   <ToggleMenuFlyoutItem x:Name="ItemModoMiniaturas" x:FieldModifier="internal" Text="Miniaturas" Click="AoEscolherModo"
                       local:Dicas.Titulo="Miniaturas" local:Dicas.Descricao="Mostra uma prévia de cada arquivo do processo.">
-                    <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Figuras}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
+                    <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Figuras}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
                   </ToggleMenuFlyoutItem>
                 </MenuFlyout>
               </DropDownButton.Flyout>
@@ -205,19 +205,19 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8" Grid.Column="0">
             <Grid RowSpacing="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Relatórios" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalRelatorios" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
+              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Relatórios" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalRelatorios" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
               <ListView x:Name="ColunaRelatorios" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Relatórios"/>
             </Grid>
           </Border>
           <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8" Grid.Column="1">
             <Grid RowSpacing="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Despachos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalDespachos" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
+              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Despachos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalDespachos" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
               <ListView x:Name="ColunaDespachos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Despachos"/>
             </Grid>
           </Border>
           <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8" Grid.Column="2">
             <Grid RowSpacing="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Projeto e documentos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalProjeto" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
+              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Projeto e documentos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalProjeto" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
               <ListView x:Name="ColunaProjeto" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Projeto e documentos"/>
             </Grid>
           </Border>
@@ -242,7 +242,7 @@
                       <Button Click="AoAlternarGrupo" Background="Transparent" BorderThickness="0" Padding="4,2"
                               AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Dica}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                          <FontIcon Glyph="{x:Bind Glifo}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                          <FontIcon Glyph="{x:Bind Glifo}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                           <TextBlock TextAlignment="Left" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" VerticalAlignment="Center"/>
                           <TextBlock TextAlignment="Left" Text="{x:Bind Contagem}" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
                         </StackPanel>

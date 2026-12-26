@@ -68,7 +68,7 @@ public sealed partial class PaginaNovoRelatorio
         corpo.Children.Add(Texto(titulo, "MnCorpoForte"));
         var formato = total > 0 ? $"{valor} / {total}" : "—";
         var texto = Texto(formato, "MnCorpoForte");
-        texto.FontSize = 24;
+        texto.FontSize = Tipografia.Pagina;
         corpo.Children.Add(texto);
         var barra = new ProgressBar { Maximum = Math.Max(1, total), Value = valor, IsIndeterminate = false };
         AutomationProperties.SetName(barra, $"{titulo}. {formato}. {legenda}");

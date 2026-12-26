@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         StatusPdf.Text="";
         var painel=new StackPanel { Spacing=8,Padding=new Thickness(12) };
         var titulo=TextoDaPrancha("Calculadora · "+nome);
-        titulo.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
+        titulo.FontWeight=Tipografia.PesoForte;
         painel.Children.Add(titulo);
         var dica=TextoDaPrancha(aviso);
         painel.Children.Add(dica);

@@ -1201,14 +1201,14 @@ public sealed partial class MainWindow
             var n = contagens.TryGetValue(f, out var c) ? c : 0;
             var ligado = f == filtroSituacao;
             var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            if (ligado && f == FiltroSituacao.Todos) conteudo.Children.Add(new FontIcon { Glyph = Glifos.Marca, FontSize = 12 });
+            if (ligado && f == FiltroSituacao.Todos) conteudo.Children.Add(new FontIcon { Glyph = Glifos.Marca, FontSize = Tipografia.Glifo12 });
             if (EtiquetasSituacao.CoresDaClasse(FiltroNavegacao.Classe(f), b.ActualTheme == ElementTheme.Dark) is { } cores)
                 conteudo.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
                 {
                     Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center,
                     Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)(cores.Ponto >> 24), (byte)(cores.Ponto >> 16), (byte)(cores.Ponto >> 8), (byte)cores.Ponto)),
                 });
-            conteudo.Children.Add(new TextBlock { Text = FiltroNavegacao.Rotulo(f), Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] });
+            conteudo.Children.Add(new TextBlock { Text = FiltroNavegacao.Rotulo(f), Style = (Style)Application.Current.Resources["PmvniTextoLegenda"] });
             if (n > 0) conteudo.Children.Add(new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
             b.Content = conteudo;
             b.IsChecked = ligado;

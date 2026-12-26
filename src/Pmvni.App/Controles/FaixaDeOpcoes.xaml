@@ -65,7 +65,7 @@
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                 <FontIcon Glyph="{x:Bind local:Glifos.Conta}" Style="{StaticResource PmvniIconeAcao}"/>
                 <TextBlock x:Name="AtendenteRx" Grid.Column="1" MaxWidth="210" Style="{StaticResource PmvniRotuloFaixa}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Proximo}" FontSize="10"/>
+                <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Proximo}" FontSize="{StaticResource PmvniGlifo10}"/>
               </Grid>
             </Button>
             <Button x:Name="AtalhosRx" Height="{StaticResource PmvniAlturaControle}" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}" AutomationProperties.Name="Atalhos do RX Assistente">

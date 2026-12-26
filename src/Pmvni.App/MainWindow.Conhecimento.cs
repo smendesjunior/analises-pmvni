@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     static TextBlock NotaDaCentral(string texto, bool titulo = false)
     {
         var bloco = new TextBlock { Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-        if (titulo) bloco.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        if (titulo) bloco.FontWeight = Tipografia.PesoForte;
         return bloco;
     }
 

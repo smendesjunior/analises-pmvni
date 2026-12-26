@@ -393,7 +393,7 @@ internal sealed class JanelaPrancha : Window
         vazio.Margin = new Thickness(12);
         vazio.Padding = new Thickness(16);
         var mensagem = new StackPanel { Spacing = 16 };
-        mensagem.Children.Add(new FontIcon { Glyph = Glifos.Documento, FontSize = 16 });
+        mensagem.Children.Add(new FontIcon { Glyph = Glifos.Documento, FontSize = Tipografia.Glifo16 });
         mensagem.Children.Add(new TextBlock { Text = "Nenhum PDF carregado", TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None,
             Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"] });
         mensagem.Children.Add(new TextBlock { Text = "Selecione o PDF das pranchas ou escolha um arquivo do computador para visualizar as páginas.",

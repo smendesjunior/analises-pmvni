@@ -63,7 +63,7 @@
             <Button x:Name="BotaoMostrarRegistroResultado" x:FieldModifier="internal" AutomationProperties.Name="Abrir registro"
                     local:Dicas.Descricao="Abre no Explorador a pasta com o registro do que a IA fez.">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Abrir registro"/>
               </StackPanel>
             </Button>
@@ -101,7 +101,7 @@
         <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
           <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
+              <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
               <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
             </StackPanel>
             <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="3*,4*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
@@ -109,7 +109,7 @@
                   MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
                   AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False"
                   ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
-                <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
+                <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo12}"/></AutoSuggestBox.QueryIcon>
                 <AutoSuggestBox.ItemTemplate>
                   <DataTemplate x:DataType="local:SugestaoProcesso">
                     <TextBlock TextAlignment="Left" Text="{x:Bind Rotulo}" TextWrapping="Wrap"/>
@@ -133,16 +133,16 @@
               <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
                 <StackPanel Spacing="12">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
+                    <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Text="Anexos" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                   </StackPanel>
                   <TextBlock Text="Arraste arquivos para a categoria correspondente ou utilize o botão Anexar arquivos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   <StackPanel>
                     <Grid x:Name="CabecalhoAnexos" Padding="12,8" ColumnDefinitions="4*,5*,Auto" ColumnSpacing="12"
                         Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{ThemeResource ControlCornerRadius}">
-                      <TextBlock Text="Tipo de documento" Style="{StaticResource CaptionTextBlockStyle}"/>
-                      <TextBlock Grid.Column="1" Text="Arquivos e área de soltura" Style="{StaticResource CaptionTextBlockStyle}"/>
-                      <TextBlock Grid.Column="2" Width="160" Text="Ações" Style="{StaticResource CaptionTextBlockStyle}"/>
+                      <TextBlock Text="Tipo de documento" Style="{StaticResource PmvniTextoLegenda}"/>
+                      <TextBlock Grid.Column="1" Text="Arquivos e área de soltura" Style="{StaticResource PmvniTextoLegenda}"/>
+                      <TextBlock Grid.Column="2" Width="160" Text="Ações" Style="{StaticResource PmvniTextoLegenda}"/>
                     </Grid>
                     <StackPanel x:Name="CategoriasAnexos" x:FieldModifier="internal"/>
                   </StackPanel>
@@ -160,7 +160,7 @@
                     </Expander>
                   </StackPanel>
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,8" CornerRadius="{ThemeResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                    <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Grid.Column="1" Text="Os originais são arquivados no processo pelo analista. O Editor extrai ZIP, RAR e 7Z para leitura pela IA. O relatório é salvo pelo Editor na pasta de despacho." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   </Grid>
                 </StackPanel>
@@ -175,7 +175,7 @@
             <Border x:Name="CartaoEscolhaAgente" VerticalAlignment="Top" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
               <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
+                  <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
                   <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                 </StackPanel>
                 <TextBlock Text="Escolha com qual plugin analisar. Os modelos de cada etapa ficam em Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
@@ -195,7 +195,7 @@
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o ChatGPT"/>
                       </StackPanel>
                     </Button>
@@ -217,7 +217,7 @@
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o Claude"/>
                       </StackPanel>
                     </Button>
@@ -239,7 +239,7 @@
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o Antigravity"/>
                       </StackPanel>
                     </Button>
@@ -266,7 +266,7 @@
                     <Button x:Name="BotaoGeminiWeb" x:FieldModifier="internal" AutomationProperties.Name="Analisar com Gemini Web"
                         local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4" Style="{StaticResource PmvniBotaoPrimarioStyle}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com Gemini Web"/>
                       </StackPanel>
                     </Button>
@@ -297,10 +297,10 @@
         <ResourceDictionary>
 
         <Style x:Key="MonitorTituloAtividade" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPaginaStyle}">
-          <Setter Property="FontSize" Value="28"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoMetrica}"/>
         </Style>
         <Style x:Key="MonitorTituloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteTitulo}">
-          <Setter Property="FontSize" Value="20"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoSecao}"/>
         </Style>
         <Style x:Key="MonitorCartao" TargetType="Border" BasedOn="{StaticResource PmvniCartaoSecao}">
           <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
@@ -315,20 +315,20 @@
           <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
         </Style>
         <Style x:Key="MonitorTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteTitulo}">
-          <Setter Property="FontSize" Value="16"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoSubtitulo}"/>
         </Style>
         <Style x:Key="MonitorRotulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniPainelRotulo}">
-          <Setter Property="FontSize" Value="11"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoIndicador}"/>
         </Style>
         <Style x:Key="MonitorLegenda" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
-          <Setter Property="FontSize" Value="13"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
           <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="MonitorTotal" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteTitulo}">
-          <Setter Property="FontSize" Value="29"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoMetricaMedia}"/>
         </Style>
         <Style x:Key="MonitorLegendaLadrilho" TargetType="TextBlock" BasedOn="{StaticResource MonitorLegenda}">
-          <Setter Property="FontSize" Value="11"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoIndicador}"/>
           <Setter Property="TextWrapping" Value="WrapWholeWords"/>
         </Style>
         <Style x:Key="MonitorAoVivo" TargetType="Border" BasedOn="{StaticResource PmvniPilulaVerde}">
@@ -337,7 +337,7 @@
         </Style>
         <!-- Os estilos aplicados em código seguem o tema da página, inclusive quando difere do tema do Windows. -->
         <Style x:Key="MonitorRotuloAtivo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
-          <Setter Property="FontSize" Value="11"/>
+          <Setter Property="FontSize" Value="{StaticResource PmvniTipoIndicador}"/>
         </Style>
         <Style x:Key="MonitorRotuloSucesso" TargetType="TextBlock" BasedOn="{StaticResource MonitorRotulo}">
           <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}"/>
@@ -364,12 +364,12 @@
           <Grid x:Name="IdentificacaoMonitor" Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="14" Margin="0,2,0,0">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <TextBlock Text="Processo" Style="{StaticResource MonitorLegenda}" VerticalAlignment="Center"/>
-              <TextBlock x:Name="ProcessoMonitor" x:FieldModifier="internal" Text="—" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="ProcessoMonitor" x:FieldModifier="internal" Text="—" Style="{StaticResource PmvniTextoForte}" VerticalAlignment="Center"/>
             </StackPanel>
             <Border Grid.Column="1" Width="1" Height="14" Background="{ThemeResource MonitorBorda}"/>
             <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <TextBlock Text="Requerente" Style="{StaticResource MonitorLegenda}" VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="1" x:Name="TextoRequerente" Text="Não informado" Style="{StaticResource BodyStrongTextBlockStyle}"
+              <TextBlock Grid.Column="1" x:Name="TextoRequerente" Text="Não informado" Style="{StaticResource PmvniTextoForte}"
                          TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" VerticalAlignment="Center"/>
             </Grid>
           </Grid>
@@ -398,7 +398,7 @@
                             Background="{ThemeResource MonitorBorda}" Foreground="{ThemeResource MonitorVerde}" local:Trabalhando.Automatico="False"
                             AutomationProperties.Name="Progresso global da análise"/>
                       <TextBlock x:Name="TextoPercentual" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource MonitorRotuloAtivo}"/>
-                      <FontIcon x:Name="IconeStatus" x:FieldModifier="internal" FontSize="18" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw"/>
+                      <FontIcon x:Name="IconeStatus" x:FieldModifier="internal" FontSize="{StaticResource PmvniGlifo18}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw"/>
                     </Grid>
                     <TextBlock x:Name="RotuloEstimado" Text="Estimado" TextAlignment="Center" Style="{StaticResource MonitorLegenda}"/>
                   </StackPanel>
@@ -409,7 +409,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="4"><local:RadarAoVivo x:Name="RadarStatus"/><TextBlock Text="Ao vivo" Style="{StaticResource MonitorRotuloAtivo}"/></StackPanel>
                       </Border>
                     </local:PainelQuebra>
-                    <TextBlock x:Name="TextoEtapaAtual" x:FieldModifier="internal" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TextoEtapaAtual" x:FieldModifier="internal" Style="{StaticResource PmvniTextoCorpo}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TextoTotalEtapas" Style="{StaticResource MonitorLegenda}"/>
                   </StackPanel>
                 </Grid>
@@ -446,7 +446,7 @@
                     Background="{ThemeResource MonitorVerdeSuave}">
                   <StackPanel VerticalAlignment="Center" Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="14" AutomationProperties.AccessibilityView="Raw"/>
+                      <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="{StaticResource PmvniGlifo14}" AutomationProperties.AccessibilityView="Raw"/>
                       <TextBlock Text="Atende" Style="{StaticResource MonitorRotuloSucesso}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <local:PainelQuebra Espaco="6" EspacoLinhas="0">
@@ -459,7 +459,7 @@
                     Background="{ThemeResource MonitorVermelhoSuave}">
                   <StackPanel VerticalAlignment="Center" Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="14" AutomationProperties.AccessibilityView="Raw"/>
+                      <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="{StaticResource PmvniGlifo14}" AutomationProperties.AccessibilityView="Raw"/>
                       <TextBlock Text="Não atende" Style="{StaticResource MonitorRotuloErro}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <local:PainelQuebra Espaco="6" EspacoLinhas="0">
@@ -472,7 +472,7 @@
                     Background="{ThemeResource MonitorOcreSuave}">
                   <StackPanel VerticalAlignment="Center" Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Avisos}" FontSize="14" AutomationProperties.AccessibilityView="Raw"/>
+                      <FontIcon Glyph="{x:Bind local:Glifos.Avisos}" FontSize="{StaticResource PmvniGlifo14}" AutomationProperties.AccessibilityView="Raw"/>
                       <TextBlock Text="Falta comprovar" Style="{StaticResource MonitorRotuloCautela}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <local:PainelQuebra Espaco="6" EspacoLinhas="0">
@@ -485,7 +485,7 @@
                     Background="{ThemeResource MonitorAzulSuave}">
                   <StackPanel VerticalAlignment="Center" Spacing="6">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                      <FontIcon Glyph="{x:Bind local:Glifos.MarcasRevisao}" FontSize="14" AutomationProperties.AccessibilityView="Raw"/>
+                      <FontIcon Glyph="{x:Bind local:Glifos.MarcasRevisao}" FontSize="{StaticResource PmvniGlifo14}" AutomationProperties.AccessibilityView="Raw"/>
                       <TextBlock Text="Divergências" Style="{StaticResource MonitorRotuloDivergencia}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <local:PainelQuebra Espaco="6" EspacoLinhas="0">
@@ -501,7 +501,7 @@
                 <DropDownButton Grid.Column="2" Height="{StaticResource PmvniAlturaControle}" VerticalAlignment="Center" AutomationProperties.Name="Filtrar descobertas"
                     local:Dicas.Descricao="Filtra as descobertas pela classificação.">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                    <FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Text="Filtrar"/>
                   </StackPanel>
                   <DropDownButton.Flyout>
@@ -523,7 +523,7 @@
                   <ScrollViewer x:Name="VazioDescobertas" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center">
                     <StackPanel Spacing="5" Padding="12,8" MaxWidth="420" VerticalAlignment="Center">
                       <Border Style="{StaticResource MonitorLadrilho}" Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center">
-                        <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="24" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="{StaticResource PmvniGlifo24}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
                       </Border>
                       <TextBlock x:Name="TextoSemDescobertas" x:FieldModifier="internal" Text="Aguardando primeiras descobertas"
                           TextAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
@@ -592,7 +592,7 @@
           </Border>
           <Button Click="AbrirLogDoMonitor" HorizontalAlignment="Left"
                   local:Dicas.Descricao="Abre a aba Log nos registros mais recentes da análise.">
-            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16"/><TextBlock Text="Ver registros"/></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Ver registros"/></StackPanel>
           </Button>
         </StackPanel>
         <Border x:Name="PainelLog" Visibility="Collapsed">
@@ -643,10 +643,10 @@
                   AutomationProperties.Name="Evidências por PDF e página"
                   local:Dicas.Descricao="Abre as extrações locais das pranchas deste processo.">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                  <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                  <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                   <TextBlock Grid.Column="1" Text="Evidências por PDF e página" TextWrapping="Wrap"/>
                   <FontIcon x:Name="IconeAbrirEvidencias" Grid.Column="2" Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}"
-                      FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                      FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                 </Grid>
               </Button>
             </local:PainelQuebra>
@@ -710,7 +710,7 @@
 
               <StackPanel Orientation="Horizontal" Spacing="8">
 
-                <FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
 
                 <TextBlock Text="Abrir registro"/>
 
@@ -724,7 +724,7 @@
 
               <StackPanel Orientation="Horizontal" Spacing="8">
 
-                <FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
 
                 <TextBlock Text="Nova análise"/>
 
@@ -738,7 +738,7 @@
 
               <StackPanel Orientation="Horizontal" Spacing="8">
 
-                <FontIcon Glyph="{x:Bind local:Glifos.Pausado}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Pausado}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
 
                 <TextBlock Text="Pausar"/>
 
@@ -752,7 +752,7 @@
 
               <StackPanel Orientation="Horizontal" Spacing="8">
 
-                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
 
                 <TextBlock Text="Cancelar"/>
 
@@ -788,7 +788,7 @@
             </Grid>
             <StackPanel Margin="13,0,0,0" Spacing="1">
               <TextBlock Text="Requerente" Style="{StaticResource MnLegenda}"/>
-              <TextBlock x:Name="NavRequerente" x:FieldModifier="internal" Text="Não informado" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Left" TextAlignment="Left"
+              <TextBlock x:Name="NavRequerente" x:FieldModifier="internal" Text="Não informado" Style="{StaticResource PmvniTextoForte}" HorizontalAlignment="Left" TextAlignment="Left"
                          TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True"/>
             </StackPanel>
           </StackPanel>

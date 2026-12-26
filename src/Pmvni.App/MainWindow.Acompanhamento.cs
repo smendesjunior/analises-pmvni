@@ -822,7 +822,7 @@ public sealed partial class MainWindow
             var rotulo = new TextBlock { Style = Estilo("PmvniTituloColunaProcessos") };
             if (c.Chave == ChaveColuna.Processo)
             {
-                rotulo.Inlines.Add(new Run { Text = "PROCESSO", FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 14 });
+                rotulo.Inlines.Add(new Run { Text = "PROCESSO", FontWeight = Tipografia.PesoNegrito, FontSize = Tipografia.Corpo });
                 rotulo.Inlines.Add(new Run { Text = "/ANO" });
             }
             else rotulo.Text = nomeCol.ToUpper(CulturaPt);
@@ -831,7 +831,7 @@ public sealed partial class MainWindow
             {
                 var seta = new FontIcon { Glyph = ordemDecrescente ? Glifos.OcorrenciaProxima : Glifos.Ocorrencia,
                     // 12 px e centralizada: com 16 px a seta passava da altura da linha do rótulo e a ponta ficava cortada.
-                    FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] };
+                    FontSize = Tipografia.Legenda, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] };
                 Grid.SetColumn(seta, 1);
                 painel.Children.Add(seta);
             }
@@ -1141,8 +1141,8 @@ public sealed partial class MainWindow
     {
         var rotulo = new TextBlock { Style = Estilo("PmvniNumeroProcesso"), MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
         var barra = texto.LastIndexOf('/');
-        rotulo.Inlines.Add(new Run { Text = barra > 0 ? texto[..barra] : texto, FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
-        if (barra > 0) rotulo.Inlines.Add(new Run { Text = texto[barra..], FontSize = 14 });
+        rotulo.Inlines.Add(new Run { Text = barra > 0 ? texto[..barra] : texto, FontSize = Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito });
+        if (barra > 0) rotulo.Inlines.Add(new Run { Text = texto[barra..], FontSize = Tipografia.Corpo });
         var selo = new Border { Child = rotulo, Style = Estilo("PmvniSeloProcesso"), MinWidth = AlcaColuna.Minima };
         ToolTipService.SetToolTip(selo, texto);
         return selo;
@@ -1153,7 +1153,7 @@ public sealed partial class MainWindow
     {
         var rotulo = new TextBlock
         {
-            Style = Estilo("CaptionTextBlockStyle"), Text = texto, TextAlignment = TextAlignment.Center,
+            Style = Estilo("PmvniTextoLegenda"), Text = texto, TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
         };
         var selo = new Border { Style = Estilo("PmvniSeloNeutro"), Child = rotulo };

@@ -51,7 +51,7 @@ public sealed partial class MainWindow
         var leitura = new RichTextBlock
         {
             TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true, FontSize = 14
+            IsTextSelectionEnabled = true, FontSize = Tipografia.Corpo
         };
         foreach (var linha in resposta.Linhas)
         {
@@ -60,14 +60,14 @@ public sealed partial class MainWindow
             var paragrafo = new Paragraph { Margin = new Thickness(lista ? 6 : 0, espaco, 0, 0) };
             if (linha.Titulo)
             {
-                paragrafo.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                paragrafo.FontSize = 15;
+                paragrafo.FontWeight = Tipografia.PesoForte;
+                paragrafo.FontSize = Tipografia.Leitura;
             }
-            if (lista) paragrafo.Inlines.Add(new Run { Text = linha.Marcador, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            if (lista) paragrafo.Inlines.Add(new Run { Text = linha.Marcador, FontWeight = Tipografia.PesoForte });
             foreach (var trecho in linha.Trechos)
             {
                 var parte = new Run { Text = trecho.Texto };
-                if (trecho.Negrito) parte.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                if (trecho.Negrito) parte.FontWeight = Tipografia.PesoForte;
                 if (trecho.Italico) parte.FontStyle = Windows.UI.Text.FontStyle.Italic;
                 paragrafo.Inlines.Add(parte);
             }

@@ -387,7 +387,7 @@ public sealed partial class MainWindow
             var escolhida = ReferenceEquals(versao, v.Escolhida);
             var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             if (escolhida || versao.Original)
-                conteudo.Children.Add(new FontIcon { Glyph = escolhida ? Glifos.Validar : Glifos.Recentes, FontSize = 16 });
+                conteudo.Children.Add(new FontIcon { Glyph = escolhida ? Glifos.Validar : Glifos.Recentes, FontSize = Tipografia.Glifo16 });
             conteudo.Children.Add(new TextBlock { Text = versao.Nome });
             var b = new Button { Content = conteudo, IsEnabled = !ajustandoComIa && geracaoDoMapa is null };
             if (escolhida) b.Style = EstiloDoMapa("PmvniBotaoTonalStyle");

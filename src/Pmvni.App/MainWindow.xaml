@@ -131,12 +131,12 @@
             <Grid Width="16" Height="16" VerticalAlignment="Center">
               <ProgressRing x:Name="AnelAnalise" Foreground="{ThemeResource PmvniTonalTexto}" local:Trabalhando.Automatico="False" IsActive="False" Width="16" Height="16" MinWidth="0" MinHeight="0"
                             AutomationProperties.AccessibilityView="Raw"/>
-              <FontIcon x:Name="IconeAnaliseConcluida" Glyph="{x:Bind local:Glifos.Concluido}" FontSize="16" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoSucesso}" AutomationProperties.AccessibilityView="Raw"/>
-              <FontIcon x:Name="IconeAnalisePausada" Glyph="{x:Bind local:Glifos.Pausado}" FontSize="16" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoAtencao}" AutomationProperties.AccessibilityView="Raw"/>
-              <FontIcon x:Name="IconeAnaliseErro" Glyph="{x:Bind local:Glifos.Erro}" FontSize="16" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoCritico}" AutomationProperties.AccessibilityView="Raw"/>
+              <FontIcon x:Name="IconeAnaliseConcluida" Glyph="{x:Bind local:Glifos.Concluido}" FontSize="{StaticResource PmvniGlifo16}" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoSucesso}" AutomationProperties.AccessibilityView="Raw"/>
+              <FontIcon x:Name="IconeAnalisePausada" Glyph="{x:Bind local:Glifos.Pausado}" FontSize="{StaticResource PmvniGlifo16}" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoAtencao}" AutomationProperties.AccessibilityView="Raw"/>
+              <FontIcon x:Name="IconeAnaliseErro" Glyph="{x:Bind local:Glifos.Erro}" FontSize="{StaticResource PmvniGlifo16}" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoCritico}" AutomationProperties.AccessibilityView="Raw"/>
             </Grid>
             <Grid x:Name="TextosAnalise" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalAlignment="Center" MaxWidth="340">
-              <TextBlock x:Name="TextoBotaoAnalise" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="NoWrap" VerticalAlignment="Center"
+              <TextBlock x:Name="TextoBotaoAnalise" Style="{StaticResource PmvniTextoCorpo}" TextWrapping="NoWrap" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="340"/>
               <TextBlock x:Name="DetalheBotaoAnalise" Grid.Column="1" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" MaxLines="1"/>
@@ -162,7 +162,7 @@
           <Border x:Name="SeloVoceSabia" Grid.Column="0" Margin="3" Padding="11,0,13,0" CornerRadius="15"
                   Background="{ThemeResource VoceSabiaSeloFundo}" BorderBrush="{ThemeResource VoceSabiaSeloBorda}" BorderThickness="1">
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-              <FontIcon Glyph="{x:Bind local:Glifos.Lampada}" FontSize="15" Foreground="{ThemeResource VoceSabiaLampada}" VerticalAlignment="Center"
+              <FontIcon Glyph="{x:Bind local:Glifos.Lampada}" FontSize="{StaticResource PmvniGlifo15}" Foreground="{ThemeResource VoceSabiaLampada}" VerticalAlignment="Center"
                         AutomationProperties.AccessibilityView="Raw"/>
               <TextBlock x:Name="RotuloVoceSabia" Text="Você sabia?" Style="{StaticResource PmvniVoceSabiaSelo}" Foreground="{ThemeResource VoceSabiaTitulo}"
                          VerticalAlignment="Center" TextWrapping="NoWrap"/>
@@ -178,7 +178,7 @@
           <Button x:Name="ProximaDica" Grid.Column="2" Width="28" MinWidth="0" Padding="0" Margin="2,3,3,3"
                   Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" AutomationProperties.Name="Próxima dica"
                   ToolTipService.ToolTip="Próxima dica" Click="AoAvancarDica">
-            <FontIcon Glyph="{x:Bind local:Glifos.ExpandirLinha}" FontSize="13" Foreground="{ThemeResource VoceSabiaTitulo}" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.ExpandirLinha}" FontSize="{StaticResource PmvniGlifo13}" Foreground="{ThemeResource VoceSabiaTitulo}" AutomationProperties.AccessibilityView="Raw"/>
           </Button>
         </Grid>
         <StackPanel x:Name="GruposDoCabecalho" Grid.Row="1" Height="32" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
@@ -290,7 +290,7 @@
         <Grid Grid.Row="1" x:Name="CorpoPdf">
           <Grid x:Name="AreaPdf">
             <StackPanel x:Name="VazioPdf" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
-              <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="48"/>
+              <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="{StaticResource PmvniGlifo48}"/>
               <TextBlock Text="Análise de projetos" Style="{StaticResource PmvniTituloPaginaStyle}" HorizontalAlignment="Center"/>
               <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBaseDestaque}" local:Dicas.Atalho="Ctrl+O"
                       local:Dicas.Descricao="Abre um PDF para analisar regiões, medir e consultar a IA."/>
@@ -306,7 +306,7 @@
               <Button x:Name="FecharLateralPdf" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" VerticalAlignment="Top"
                       AutomationProperties.Name="Recolher assistente"
                       local:Dicas.Descricao="Recolhe o painel flutuante do assistente sobre o PDF.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="{StaticResource PmvniGlifo16}"/>
               </Button>
             </Grid>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -348,12 +348,12 @@
       <Grid x:Name="PainelDoCorreio" Grid.RowSpan="2" RowDefinitions="Auto,*" Visibility="Collapsed">
         <Grid x:Name="TopoCorreio" x:FieldModifier="internal" Visibility="Collapsed">
           <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-          <TextBlock x:Name="ResumoPastaCorreio" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="ResumoPastaCorreio" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource PmvniTextoForte}" TextTrimming="CharacterEllipsis"/>
           <Grid x:Name="PesquisaCorreio" Grid.Column="2" VerticalAlignment="Center">
             <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" AutomationProperties.AutomationId="EmailConsulta" ToolTipService.ToolTip="Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
                    PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
                    KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
-            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
           </Grid>
         </Grid>
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio"/>

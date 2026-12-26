@@ -379,6 +379,10 @@ public sealed partial class MainWindow
                 b.CornerRadius.TopLeft != MotorInterface.Raio.TopLeft)
                 throw new InvalidOperationException($"O botão {chave} não segue o motor.");
         }
+        var titulo = new TextBlock { Style = (Style)recursos["PmvniTituloPilula"] };
+        if (titulo.FontWeight.Weight != Tipografia.PesoNegrito.Weight || titulo.FontSize != Tipografia.Corpo ||
+            titulo.FontFamily.Source != Tipografia.Interface.Source)
+            throw new InvalidOperationException("Título da pílula fora da escala central.");
         var interruptor = new ToggleSwitch { Style = (Style)recursos["PmvniAjusteAlternar"] };
         if (interruptor.FontSize != (double)recursos["PmvniTextoInterruptor"])
             throw new InvalidOperationException("O interruptor de Ajustes não herda o tamanho do texto.");
@@ -387,7 +391,7 @@ public sealed partial class MainWindow
         {
             using var leitor = new StreamReader(MotorInterface.Html(arquivo));
             var html = leitor.ReadToEnd();
-            if (!html.Contains("--pmvni-raio:") || !html.Contains("var(--pmvni-raio,"))
+            if (!html.Contains("--pmvni-raio:") || !html.Contains("var(--pmvni-raio,") || !html.Contains("var(--pmvni-botao,"))
                 throw new InvalidOperationException($"Sem a medida central dos controles em {arquivo}.");
         }
     }

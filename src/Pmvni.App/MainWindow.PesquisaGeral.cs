@@ -485,7 +485,7 @@ public sealed partial class MainWindow
         foreach (var (texto, marcado) in PesquisaGeral.Destacar(item.Titulo, termoGeralMostrado))
         {
             var trecho = new Microsoft.UI.Xaml.Documents.Run { Text = texto };
-            if (marcado) trecho.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+            if (marcado) trecho.FontWeight = Tipografia.PesoNegrito;
             titulo.Inlines.Add(trecho);
         }
         var categoria = (TextBlock)linha.FindName("Categoria");

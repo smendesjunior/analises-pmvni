@@ -30,7 +30,7 @@ public sealed partial class PaginaRelatorios : UserControl
     }
 
     internal static Style EstiloDoTitulo(bool secao) =>
-        (Style)Application.Current.Resources[secao ? "PmvniAjusteTitulo" : "BodyTextBlockStyle"];
+        (Style)Application.Current.Resources[secao ? "PmvniAjusteTitulo" : "PmvniTextoCorpo"];
 
     internal int TotalItensFiltrados { get; set; }
 

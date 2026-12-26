@@ -257,7 +257,7 @@ public sealed partial class MainWindow
         {
             var rotulo = codigo == "g" ? "Confere" : "A conferir";
             var ponto = new Ellipse { Width = 10, Height = 10, Fill = PincelDaCor(codigo), VerticalAlignment = VerticalAlignment.Center };
-            var marca = new FontIcon { Glyph = Glifos.Validar, FontSize = 14, Opacity = 0 };
+            var marca = new FontIcon { Glyph = Glifos.Validar, FontSize = Tipografia.Glifo14, Opacity = 0 };
             var botao = new Button
             {
                 Tag = codigo, IsEnabled = editavel,

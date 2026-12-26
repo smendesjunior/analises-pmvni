@@ -129,7 +129,7 @@ public sealed partial class LinhaDoVao : UserControl
         Codigo.CornerRadius = new CornerRadius(6);
         Codigo.BorderThickness = new Thickness(0);
         Codigo.Background = (Brush)res["ControlFillColorSecondaryBrush"];
-        Codigo.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        Codigo.FontWeight = Tipografia.PesoForte;
         Codigo.TextChanging += (_, _) => { if (!preenchendo) AoDigitar?.Invoke(CampoCodigo, Codigo.Text); };
         cabecalho.Children.Add(Codigo);
         marcaPendente = MolduraDoAmbiente.MarcaPendente();

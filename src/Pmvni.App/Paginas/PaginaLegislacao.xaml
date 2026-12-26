@@ -72,7 +72,7 @@
           <Grid Margin="10,6,10,8">
             <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroLeis" x:FieldModifier="internal" PlaceholderText="Filtrar por título, arquivo ou conteúdo"
                    AutomationProperties.Name="Filtrar as leis"/>
-            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
           </Grid>
           <Grid x:Name="CartoesEsferas" x:FieldModifier="internal" Grid.Row="1" Margin="10,0,10,8" ColumnSpacing="6">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -93,7 +93,7 @@
             <!-- 2026-12-02: um botão embaixo do outro, na largura do painel ("Gerenciar anexos" não cabia na metade). -->
             <StackPanel Spacing="8">
               <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="16"/><TextBlock Text="Anexar PDFs…"/></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Anexar PDFs…"/></StackPanel>
               </Button>
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
                       AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre Ajustes › Legislação para editar títulos e esferas, substituir PDFs ou remover leis."/>
@@ -124,10 +124,10 @@
         <!-- Correções 2026-11-15: leitura padronizada (processador interno do texto da lei) ou o PDF original. -->
         <SelectorBar x:Name="ModoLeitura" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
           <SelectorBarItem x:Name="ModoPadronizado" x:FieldModifier="internal" Text="Leitura padronizada" IsSelected="True">
-            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="16"/></SelectorBarItem.Icon>
+            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="{StaticResource PmvniGlifo16}"/></SelectorBarItem.Icon>
           </SelectorBarItem>
           <SelectorBarItem x:Name="ModoPdf" x:FieldModifier="internal" Text="PDF original">
-            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Original}" FontSize="16"/></SelectorBarItem.Icon>
+            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Original}" FontSize="{StaticResource PmvniGlifo16}"/></SelectorBarItem.Icon>
           </SelectorBarItem>
         </SelectorBar>
         <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="0" AutomationProperties.Name="PDF da lei"/>
@@ -164,19 +164,19 @@
       <TextBlock x:Name="TextoTotalPaginas" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniSecondaryTextStyle}" Text="de 0"/>
       <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Página anterior">
-        <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" FontSize="16"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
       <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Próxima página">
-        <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" FontSize="16"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
       <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Diminuir o zoom">
-        <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="16"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
       <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Aumentar o zoom">
-        <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="16"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
       <TextBlock x:Name="TextoEscala" x:FieldModifier="internal" Grid.Column="7" MinWidth="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
     </Grid>
@@ -187,25 +187,25 @@
               Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsDynamicOverflowEnabled="True">
         <AppBarButton x:Name="VoltarPortal" Label="Voltar" IsEnabled="False" AutomationProperties.Name="Voltar" Click="VoltarNaConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Voltar}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Voltar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton x:Name="AvancarPortal" Label="Avançar" IsEnabled="False" AutomationProperties.Name="Avançar" Click="AvancarNaConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Avancar}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Avancar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton x:Name="PararPortal" Label="Parar" IsEnabled="False" AutomationProperties.Name="Parar carregamento" Click="PararConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Parar}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Parar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton Label="Atualizar" AutomationProperties.Name="Atualizar" local:Dicas.Descricao="Recarrega a página do Leis.org." Click="AtualizarConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Atualizar}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Atualizar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton x:Name="InicioPortal" Label="Página inicial" IsEnabled="False" AutomationProperties.Name="Página inicial" Click="InicioConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Inicio}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Inicio}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton x:Name="SalvarPortal" Label="Salvar PDF…" IsEnabled="False" AutomationProperties.Name="Salvar PDF…" Click="SalvarConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         <AppBarButton Label="Voltar ao acervo" AutomationProperties.Name="Voltar ao acervo de legislação" local:Dicas.Descricao="Fecha a consulta ao Leis.org e mostra as leis anexadas." Click="FecharConsulta">
-          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="16"/></AppBarButton.Icon>
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>
         </CommandBar>
       </Border>

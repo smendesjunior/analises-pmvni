@@ -38,27 +38,27 @@
       <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
       <local:PainelQuebra x:Name="Acoes" Grid.Column="2" Espaco="8" VerticalAlignment="Center">
       <DropDownButton x:Name="BotaoExportar" x:FieldModifier="internal" AutomationProperties.Name="Exportar">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/><TextBlock Text="Exportar"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Exportar"/></StackPanel>
         <DropDownButton.Flyout>
           <MenuFlyout Placement="Bottom">
             <MenuFlyoutItem x:Name="MenuAbrirExcel" x:FieldModifier="internal" Visibility="Collapsed" Text="Abrir no Excel"
                 local:Dicas.Titulo="Abrir no Excel" local:Dicas.Descricao="Abre a planilha de acompanhamento no Excel.">
-              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}" FontSize="16"/></MenuFlyoutItem.Icon>
+              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
             <MenuFlyoutSeparator Visibility="{x:Bind MenuAbrirExcel.Visibility, Mode=OneWay}"/>
             <MenuFlyoutItem x:Name="MenuExportarCsv" x:FieldModifier="internal" Text="Exportar lista filtrada (CSV)…"
                 local:Dicas.Titulo="Exportar lista filtrada (CSV)…" local:Dicas.Descricao="Permite escolher onde salvar os processos filtrados em um arquivo CSV.">
-              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/></MenuFlyoutItem.Icon>
+              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
             <MenuFlyoutItem x:Name="MenuCopiarLista" x:FieldModifier="internal" Text="Copiar lista filtrada"
                 local:Dicas.Titulo="Copiar lista filtrada" local:Dicas.Descricao="Copia os títulos e os dados dos processos filtrados para colar no Excel ou no e-mail.">
-              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/></MenuFlyoutItem.Icon>
+              <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
           </MenuFlyout>
         </DropDownButton.Flyout>
       </DropDownButton>
       <DropDownButton x:Name="BotaoFiltrar" x:FieldModifier="internal" AutomationProperties.Name="Filtrar">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="16"/><TextBlock x:Name="TextoFiltrar" x:FieldModifier="internal" Text="Filtrar"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock x:Name="TextoFiltrar" x:FieldModifier="internal" Text="Filtrar"/></StackPanel>
         <DropDownButton.Flyout>
           <Flyout Placement="Bottom">
             <ScrollViewer MaxHeight="520" Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0">
@@ -70,7 +70,7 @@
       <!-- Escolher as colunas da tabela (pedido do usuário, 2026-11-17); a lista é montada pelo código a cada leitura da planilha. -->
       <DropDownButton x:Name="BotaoColunas" x:FieldModifier="internal" AutomationProperties.Name="Colunas da tabela"
                       local:Dicas.Titulo="Colunas" local:Dicas.Descricao="Escolha as colunas que aparecem na tabela. Para mudar a largura, arraste a borda do título da coluna.">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16"/><TextBlock x:Name="TextoColunas" x:FieldModifier="internal" Text="Colunas"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock x:Name="TextoColunas" x:FieldModifier="internal" Text="Colunas"/></StackPanel>
         <DropDownButton.Flyout>
           <MenuFlyout x:Name="MenuColunas" x:FieldModifier="internal" Placement="Bottom"/>
         </DropDownButton.Flyout>
@@ -85,7 +85,7 @@
           <ToggleButton.Resources>
             <ResourceDictionary Source="ms-appx:///Recursos/AlternadorNeutro.xaml"/>
           </ToggleButton.Resources>
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="16"/><TextBlock Text="Resumo"/></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Resumo"/></StackPanel>
         </ToggleButton>
         </Grid>
       </local:PainelQuebra>
@@ -95,7 +95,7 @@
     <Grid x:Name="Resumo" x:FieldModifier="internal" Grid.Row="1" Margin="0,0,0,12" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
       <Grid Style="{StaticResource PmvniPainelLateral}" Padding="16,12" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-          <FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
+          <FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
           <TextBlock TextAlignment="Left" Grid.Column="1" Text="Andamento dos processos" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           <TextBlock Grid.Column="2" x:Name="TotalResumo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>
@@ -105,7 +105,7 @@
       <Grid Grid.Column="1" x:Name="CartaoAprovacao" x:FieldModifier="internal" Style="{StaticResource PmvniPainelLateral}" Padding="16,12" Width="270">
         <StackPanel Spacing="8">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
             <TextBlock TextAlignment="Left" Text="Status da aprovação" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           </StackPanel>
           <StackPanel x:Name="BlocoAprovacao" x:FieldModifier="internal" Spacing="4"/>
@@ -117,7 +117,7 @@
     <StackPanel Grid.Row="2">
       <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,0,0,12" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
         <TextBox x:Name="CaixaBusca" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" Background="Transparent" BorderThickness="0" PlaceholderText="Pesquisar processo, requerente ou local" AutomationProperties.Name="Pesquisar na planilha"/>
-        <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" Margin="12,0" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" Margin="12,0" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         <DropDownButton Grid.Column="1" x:Name="StatusRapido" x:FieldModifier="internal" Content="Todos os status" AutomationProperties.Name="Filtrar por status" local:Dicas.Descricao="Filtra a tabela por um status da planilha.">
           <DropDownButton.Flyout><MenuFlyout x:Name="MenuStatusRapido" x:FieldModifier="internal"/></DropDownButton.Flyout>
         </DropDownButton>
@@ -178,10 +178,10 @@
             <StackPanel x:Name="AcoesVazio" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
               <Button x:Name="BotaoEscolherVazio" x:FieldModifier="internal"
                       AutomationProperties.Name="Escolher planilha…" local:Dicas.Descricao="Escolhe a planilha de acompanhamento a abrir.">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="16"/><TextBlock Text="Escolher planilha…"/></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Escolher planilha…"/></StackPanel>
               </Button>
               <Button x:Name="BotaoAjustesVazio" x:FieldModifier="internal" AutomationProperties.Name="Abrir Ajustes" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados no local da planilha.">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="16"/><TextBlock Text="Abrir Ajustes"/></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Abrir Ajustes"/></StackPanel>
               </Button>
             </StackPanel>
           </StackPanel>

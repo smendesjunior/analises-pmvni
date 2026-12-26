@@ -4,7 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.0.3
 
-- Botões, interruptores e campos passam a compartilhar padrões de aparência entre os módulos. O trilho, as abas e a organização das telas continuam nos mesmos lugares.
+- Botões, interruptores, menus e campos passam a compartilhar padrões de aparência entre os módulos. Uma escala comum organiza títulos, rótulos, ícones e textos de apoio. O trilho, as abas e a organização das telas continuam nos mesmos lugares.
 - Em **Novo relatório**, um realce suave indica a categoria que receberá os arquivos arrastados. A abertura de um arquivo compactado destaca o aviso de leitura e respeita a preferência de movimento do Windows.
 
 ## 9.0.2

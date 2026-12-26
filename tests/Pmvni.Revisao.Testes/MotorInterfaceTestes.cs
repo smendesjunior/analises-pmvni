@@ -83,13 +83,42 @@ public class MotorInterfaceTestes
         Assert.Contains("PmvniTonalFundo", Valor("PmvniPilulaVerde").ToString());
         Assert.Contains("PmvniTonalTexto", Valor("PmvniTituloPilula").ToString());
         Assert.Contains(Valor("PmvniTituloPilula").Elements(), s =>
-            (string?)s.Attribute("Property") == "FontWeight" && (string?)s.Attribute("Value") == "Bold");
+            (string?)s.Attribute("Property") == "FontWeight" && (string?)s.Attribute("Value") == "{StaticResource PmvniPesoNegrito}");
         var cores = Ler("Recursos/IconesModulos.xaml");
         foreach (var tema in new[] { "Light", "Dark", "HighContrast" })
         {
             var d = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == tema);
             foreach (var nome in new[] { "PmvniTonalTexto", "PmvniTonalFundo", "PmvniAcrilicoFlutuante", "PmvniAcrilicoMenu", "VidroCorreio" })
                 Assert.Contains(d.Elements(), e => (string?)e.Attribute(Chave) == nome);
+        }
+    }
+
+    [Fact]
+    public void escala_de_texto_de_menu_e_de_glifo_tem_uma_unica_origem()
+    {
+        var tipos = Ler("Interface/Tipografia.xaml").Elements().ToDictionary(e => e.Attribute(Chave)!.Value);
+        Assert.Equal("Bold", tipos["PmvniPesoNegrito"].Value);
+        Assert.Equal("PmvniTipoCorpo", (string?)tipos["PmvniTipoMenu"].Attribute("ResourceKey"));
+        Assert.Equal("PmvniTipoCorpo", (string?)tipos["PmvniTipoBotao"].Attribute("ResourceKey"));
+        Assert.Equal(16, (int)tipos["PmvniGlifo16"]);
+        var hierarquia = new[] { "Pagina", "Secao", "Bloco", "Corpo", "Detalhe", "Legenda", "Indicador" }
+            .Select(nivel => (double)tipos["PmvniTipo" + nivel]).ToArray();
+        for (int i = 1; i < hierarquia.Length; i++) Assert.True(hierarquia[i - 1] > hierarquia[i]);
+
+        foreach (var arquivo in Directory.EnumerateFiles(App, "*.xaml", SearchOption.AllDirectories))
+        {
+            var caminho = Path.GetRelativePath(App, arquivo).Replace('\\', '/');
+            if (caminho.StartsWith("obj/") || caminho.StartsWith("bin/") ||
+                caminho is "Interface/Tipografia.xaml" or "Recursos/IconesModulos.xaml") continue;
+            foreach (var elemento in Ler(arquivo).Descendants())
+            {
+                foreach (var prop in new[] { "FontSize", "FontWeight", "FontFamily", "LineHeight" })
+                {
+                    var valor = (string?)elemento.Attribute("Property") == prop ?
+                        (string?)elemento.Attribute("Value") : (string?)elemento.Attribute(prop);
+                    if (valor != null) Assert.True(valor.StartsWith('{'), $"{caminho} {prop}={valor}");
+                }
+            }
         }
     }
 }

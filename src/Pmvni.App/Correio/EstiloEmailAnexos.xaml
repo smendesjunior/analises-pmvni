@@ -11,7 +11,7 @@
     <Button x:Name="Anterior" Style="{StaticResource PassoAnexos}" Visibility="Collapsed"
         AutomationProperties.AutomationId="EmailAnexosAnteriores"
         AutomationProperties.Name="Anexos anteriores" ToolTipService.ToolTip="Anexos anteriores · Shift + roda do mouse">
-      <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="14"/>
+      <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo14}"/>
     </Button>
     <ListView x:Name="Arquivos" Grid.Column="1" Height="56" Width="1" ItemContainerStyle="{StaticResource ItemAnexo}"
         AutomationProperties.AutomationId="EmailFaixaAnexos" SelectionMode="None" IsTabStop="False"
@@ -33,14 +33,14 @@
     <Button x:Name="Proximo" Grid.Column="2" Style="{StaticResource PassoAnexos}" Visibility="Collapsed"
         AutomationProperties.AutomationId="EmailProximosAnexos"
         AutomationProperties.Name="Próximos anexos" ToolTipService.ToolTip="Próximos anexos · Shift + roda do mouse">
-      <FontIcon Glyph="{x:Bind local:Glifos.Avancar, Mode=OneTime}" FontSize="14"/>
+      <FontIcon Glyph="{x:Bind local:Glifos.Avancar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo14}"/>
     </Button>
     <Button x:Name="Salvar" Grid.Column="3" Style="{StaticResource SalvarAnexos}"
         AutomationProperties.AutomationId="EmailSalvarAnexos">
       <StackPanel Orientation="Horizontal" Spacing="7">
-        <FontIcon Glyph="{x:Bind local:Glifos.Pasta, Mode=OneTime}" FontSize="16"/>
+        <FontIcon Glyph="{x:Bind local:Glifos.Pasta, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
         <TextBlock x:Name="SalvarTexto" Visibility="Collapsed" Text="Salvar no processo"
-                   Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                   Style="{StaticResource PmvniTextoCorpo}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
       </StackPanel>
     </Button>
   </Grid>

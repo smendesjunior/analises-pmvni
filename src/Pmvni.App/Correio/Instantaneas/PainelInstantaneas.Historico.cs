@@ -10,7 +10,7 @@ public sealed partial class PainelInstantaneas
     {
         var leitor = new MigradorCorreio(System.IO.Path.GetDirectoryName(central.Cofre.DiretorioPrivado)!);
         var busca = new AutoSuggestBox { Header = "Buscar na cópia preservada",
-            QueryIcon = new FontIcon { Glyph = Glifos.Pesquisar, FontSize = 16 } };
+            QueryIcon = new FontIcon { Glyph = Glifos.Pesquisar, FontSize = Tipografia.Glifo16 } };
         var mensagens = new ListView { MaxHeight = 320, SelectionMode = ListViewSelectionMode.None,
             ItemTemplate = Mensagens.ItemTemplate, ItemContainerStyle = Mensagens.ItemContainerStyle };
         var estado = Dica("");

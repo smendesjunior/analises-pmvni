@@ -16,7 +16,7 @@
       <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     </Style>
     <Style x:Key="IconeLinha" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeSecundarioStyle}">
-      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontSize" Value="{StaticResource PmvniGlifo16}"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="Margin" Value="0,2,0,0"/>
     </Style>
@@ -29,8 +29,8 @@
       <!-- Cabeçalho: ícone · nome do programa · Entrar/Sair. -->
       <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <FontIcon x:Name="LogoOpenAi" Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
-        <FontIcon x:Name="LogoClaude" Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <FontIcon x:Name="LogoOpenAi" Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <FontIcon x:Name="LogoClaude" Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
         <TextBlock TextAlignment="Left" x:Name="TextoServico" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
         <!-- Margem negativa: o texto de Entrar/Sair termina na mesma borda dos valores das linhas, sem perder a área de foco. -->
         <HyperlinkButton x:Name="BotaoConta" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0" VerticalAlignment="Center"/>

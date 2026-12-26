@@ -15,10 +15,10 @@ internal static class AutorizacaoOpenPgp
         void MostrarChave(string rotulo, ChaveOpenPgp chave)
         {
             var resumo = Texto(rotulo + " · " + chave.Endereco);
-            resumo.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            resumo.FontWeight = Tipografia.PesoForte;
             var digitos = Texto(chave.Exibir);
-            digitos.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
-            digitos.FontSize = 12;
+            digitos.FontFamily = Tipografia.RegistroMono;
+            digitos.FontSize = Tipografia.Legenda;
             campos.Children.Add(new StackPanel { Children = { resumo, digitos } });
         }
         MostrarChave(pedido.Abrir ? "Chave pessoal" : "De", pedido.Minha);

@@ -29,7 +29,7 @@ public sealed class LinhaAndamento : Grid
 
     readonly TextBlock hora = new() { Style = Estilo("PmvniSecondaryTextStyle"), MinWidth = 40, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Top };
     readonly TextBlock tipo = new() { Style = Estilo("PmvniPainelRotulo"), VerticalAlignment = VerticalAlignment.Top };
-    readonly TextBlock texto = new() { Style = Estilo("BodyTextBlockStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+    readonly TextBlock texto = new() { Style = Estilo("PmvniTextoCorpo"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
 
     readonly Border selo = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Padding = new Thickness(6, 2, 6, 2) };
 
@@ -73,7 +73,7 @@ public sealed class LinhaAndamento : Grid
         ToolTipService.SetToolTip(hora, a.Hora is null ? "Horário não registrado" : a.Hora.Value.ToString("g"));
         texto.Inlines.Clear();
         var titulo = new Microsoft.UI.Xaml.Documents.Run { Text = a.Titulo };
-        texto.Style = Estilo(erro ? "PmvniTextoErroStyle" : EmCurso ? "PmvniTextoDestaqueStyle" : "BodyTextBlockStyle");
+        texto.Style = Estilo(erro ? "PmvniTextoErroStyle" : EmCurso ? "PmvniTextoDestaqueStyle" : "PmvniTextoCorpo");
         texto.TextWrapping = TextWrapping.Wrap;
         texto.Inlines.Add(titulo);
         if (!string.IsNullOrEmpty(a.Detalhe))

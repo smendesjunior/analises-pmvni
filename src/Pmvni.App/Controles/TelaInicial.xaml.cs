@@ -77,7 +77,7 @@ public sealed partial class TelaInicial : UserControl
         AutomationProperties.SetAccessibilityView(glifo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var titulo = new TextBlock { Text = c.Titulo, Style = Estilo("PmvniCartaoAcaoTitulo") };
         var descricao = new TextBlock { Text = c.Descricao, Style = Estilo("PmvniCartaoAcaoDescricao") };
-        var seta = new FontIcon { Glyph = Glifos.ExpandirLinha, FontSize = 12, Style = Estilo("PmvniIconeAcaoSecundario"), VerticalAlignment = VerticalAlignment.Center };
+        var seta = new FontIcon { Glyph = Glifos.ExpandirLinha, FontSize = Tipografia.Glifo12, Style = Estilo("PmvniIconeAcaoSecundario"), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(seta, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
 
         FrameworkElement conteudo;

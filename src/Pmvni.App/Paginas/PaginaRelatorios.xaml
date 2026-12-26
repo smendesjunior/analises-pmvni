@@ -106,12 +106,12 @@
              filtro são montados pela janela (FiltroNavegacao.Ordem), com a contagem de cada situação. -->
         <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Grid.Row="1" Spacing="8" Margin="16,6,6,8">
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
             <TextBlock Text="Seções do relatório" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           </StackPanel>
           <TextBlock Text="Navegue pelas folhas e exigências da análise" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
           <Grid><TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaFiltroSecoes" x:FieldModifier="internal" PlaceholderText="Pesquisar seção ou item"
-                   AutomationProperties.Name="Pesquisar nas seções e itens"/><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniIconeSecundarioStyle}" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" FontSize="16"/></Grid>
+                   AutomationProperties.Name="Pesquisar nas seções e itens"/><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniIconeSecundarioStyle}" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" FontSize="{StaticResource PmvniGlifo16}"/></Grid>
           <Expander Header="Filtrar por situação" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <Grid ColumnDefinitions="*,*,*,*,*,*" RowDefinitions="Auto,Auto" RowSpacing="5" ColumnSpacing="4" x:Name="BotoesFiltro" x:FieldModifier="internal" AutomationProperties.Name="Filtro rápido de apontamentos"/>
           </Expander>
@@ -138,19 +138,19 @@
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource PmvniRailIndicatorStyle}" Visibility="{x:Bind IndicadorVisivel, Mode=OneWay}"/>
                 <Border Grid.Column="0" VerticalAlignment="Stretch" Margin="0,4" CornerRadius="2" Background="{x:Bind CorSituacao}" Visibility="{x:Bind SituacaoVisivel}"/>
-                <FontIcon Grid.Column="1" Glyph="{x:Bind IconeSecao}" Visibility="{x:Bind IconeSecaoVisivel, Mode=OneWay}" FontSize="16"/>
+                <FontIcon Grid.Column="1" Glyph="{x:Bind IconeSecao}" Visibility="{x:Bind IconeSecaoVisivel, Mode=OneWay}" FontSize="{StaticResource PmvniGlifo16}"/>
                 <TextBlock Grid.Column="1" Text="{x:Bind Numero}" Visibility="{x:Bind NumeroVisivel}" Style="{StaticResource PmvniSecondaryTextStyle}" Margin="0,1,0,0" VerticalAlignment="Top"/>
                 <Button Grid.Column="1" Visibility="{x:Bind ChevronVisivel, Mode=OneWay}" Tag="{x:Bind}" Click="AoClicarChevron"
                         Width="24" Height="{StaticResource PmvniAlturaControle}" Padding="0" VerticalAlignment="Top" Style="{StaticResource PmvniBarraButtonStyle}"
                         AutomationProperties.Name="{x:Bind NomeChevron, Mode=OneWay}" local:Dicas.Descricao="Mostra ou esconde os itens desta seção.">
-                  <FontIcon Glyph="{x:Bind GlifoChevron, Mode=OneWay}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
+                  <FontIcon Glyph="{x:Bind GlifoChevron, Mode=OneWay}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
                 </Button>
                 <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Center">
                   <Grid ColumnDefinitions="Auto,*,Auto">
                     <local:EtiquetaSituacao Compacta="True" Mostrar="{x:Bind MostrarBolinha}" Situacao="{x:Bind Situacao}" Tag="{x:Bind}" Click="AoClicarEtiqueta" Margin="0,0,4,0"/>
                     <TextBlock Grid.Column="1" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Titulo}" Style="{x:Bind local:PaginaRelatorios.EstiloDoTitulo(Secao)}" MaxLines="{x:Bind LinhasTitulo}"
                                TextWrapping="{x:Bind QuebraTitulo}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Alterados}" FontSize="16" Margin="4,0,0,0" Visibility="{x:Bind AlteradoCompactoVisivel}"
+                    <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Alterados}" FontSize="{StaticResource PmvniGlifo16}" Margin="4,0,0,0" Visibility="{x:Bind AlteradoCompactoVisivel}"
                               ToolTipService.ToolTip="O resultado original deste item foi alterado na revisão."/>
                     <Border Grid.Column="2" Visibility="{x:Bind ContagemVisivel, Mode=OneWay}" Margin="4,0,0,0" CornerRadius="9" Padding="7,0,7,1" VerticalAlignment="Center"
                             Background="{ThemeResource SubtleFillColorSecondaryBrush}">
@@ -274,7 +274,7 @@
             <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="1" Background="Transparent"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
               <StackPanel x:Name="PropConteudo" x:FieldModifier="internal" Spacing="8">
-                <TextBlock x:Name="PropTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}"
+                <TextBlock x:Name="PropTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniTextoSecao}"
                            TextWrapping="Wrap" TextTrimming="None" AutomationProperties.HeadingLevel="Level2"/>
                 <!-- Faixa de estado: a situação (no formato da etiqueta do relatório) e o grupo inteiro no relatório. -->
                 <!-- 5.2.1: numa janela estreita (EstreitarJanelaGrupo), a chave "No relatório" desce para baixo da situação e as peças da
@@ -460,7 +460,7 @@
       <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
         <Button x:Name="BotaoMenos" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Diminuir o zoom"
                 ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
-          <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="16"/>
+          <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
         </Button>
         <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="50" Maximum="300" Value="100"
                 StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center" IsEnabled="False"
@@ -468,7 +468,7 @@
         <TextBlock x:Name="TextoZoom" x:FieldModifier="internal" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}" Width="52" TextAlignment="Center" VerticalAlignment="Center"/>
         <Button x:Name="BotaoMais" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Aumentar o zoom"
                 ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
-          <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="16"/>
+          <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
         </Button>
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ajustar}" x:Name="BotaoLargura" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Content="Ajustar largura" Margin="10,0,0,0"
                 ToolTipService.ToolTip="Abra um relatório para ajustar a largura." IsEnabled="False"/>

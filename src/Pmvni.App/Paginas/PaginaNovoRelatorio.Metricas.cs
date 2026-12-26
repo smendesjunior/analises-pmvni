@@ -48,7 +48,7 @@ public sealed partial class PaginaNovoRelatorio
                     EstadoEtapa.Feita => "PmvniSeloSucesso", EstadoEtapa.Erro => "PmvniSeloErro",
                     EstadoEtapa.Agora => "PmvniSeloAtencao", _ => "PmvniSeloNeutro" }),
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = SituacaoDaEtapa(estado, execucaoAtivaNaBarra), Style = Estilo("CaptionTextBlockStyle") }
+                Child = new TextBlock { Text = SituacaoDaEtapa(estado, execucaoAtivaNaBarra), Style = Estilo("PmvniTextoLegenda") }
             };
             Grid.SetColumn(selo, 2);
             topo.Children.Add(selo);
@@ -84,8 +84,8 @@ public sealed partial class PaginaNovoRelatorio
             grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(peso, GridUnitType.Star) });
         for (var i = 0; i < dados.Length; i++)
         {
-            var celula = LegendaGrafico(dados[i], cabecalho ? "MonitorRotulo" : "BodyTextBlockStyle");
-            celula.FontSize = cabecalho ? 11 : 13;
+            var celula = LegendaGrafico(dados[i], cabecalho ? "MonitorRotulo" : "PmvniTextoCorpo");
+            celula.FontSize = cabecalho ? Tipografia.Indicador : Tipografia.Detalhe;
             celula.TextAlignment = i >= 2 ? TextAlignment.Right : TextAlignment.Left;
             celula.HorizontalAlignment = HorizontalAlignment.Stretch;
             Grid.SetColumn(celula, i);
@@ -120,7 +120,7 @@ public sealed partial class PaginaNovoRelatorio
         corpo.ColumnDefinitions.Add(new ColumnDefinition());
         var simbolo = LegendaGrafico(icone, estilo);
         simbolo.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons");
-        simbolo.FontSize = 20;
+        simbolo.FontSize = Tipografia.Glifo20;
         simbolo.HorizontalAlignment = HorizontalAlignment.Center;
         simbolo.VerticalAlignment = VerticalAlignment.Center;
         corpo.Children.Add(new Border { Width = 34, Height = 34, Style = Estilo("MonitorLadrilho"), Padding = new Thickness(0),
@@ -175,7 +175,7 @@ public sealed partial class PaginaNovoRelatorio
             {
                 var painel = new StackPanel { Spacing = 4 };
                 painel.Children.Add(LegendaGrafico(nome));
-                painel.Children.Add(LegendaGrafico(valor, "BodyTextBlockStyle"));
+                painel.Children.Add(LegendaGrafico(valor, "PmvniTextoCorpo"));
                 if (percentual is >= 0 and <= 100) painel.Children.Add(new ProgressBar { Value = percentual.Value });
                 Grid.SetColumn(painel, posicao);
                 linha.Children.Add(painel);

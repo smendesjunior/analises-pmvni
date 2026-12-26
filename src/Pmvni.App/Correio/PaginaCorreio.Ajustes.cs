@@ -97,7 +97,7 @@ public sealed partial class PaginaCorreio
     {
         ct.ThrowIfCancellationRequested();
         var link = new HyperlinkButton { Content = codigo.Endereco.Host, NavigateUri = codigo.Endereco };
-        var texto = new TextBlock { Text = codigo.Codigo, IsTextSelectionEnabled = true, FontSize = 22 };
+        var texto = new TextBlock { Text = codigo.Codigo, IsTextSelectionEnabled = true, FontSize = Tipografia.Resumo };
         return await PerguntarAsync("Autorizar na Microsoft", Campos(Legenda("Abra o endereço e digite este código. Confirme a conta e as permissões no navegador."), link, texto,
             Legenda($"Válido até {codigo.Expira.LocalDateTime:HH:mm}.")), "Já autorizei", glifo: Glifos.Chave);
     }

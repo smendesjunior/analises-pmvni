@@ -432,7 +432,7 @@ public sealed partial class MainWindow
     static StackPanel Rotulo(string glifo, string texto) => new()
     {
         Orientation = Orientation.Horizontal, Spacing = 8,
-        Children = { new FontIcon { Glyph = glifo, FontSize = 16 }, new TextBlock { Text = texto } },
+        Children = { new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16 }, new TextBlock { Text = texto } },
     };
 
     /// <summary>Grava o PDF na pasta DOCUMENTOS do processo como "BCI - CONTRIBUINTE - 01011180077002.pdf" (pedido do usuário, 2026-11-17); o mesmo

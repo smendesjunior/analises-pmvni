@@ -87,7 +87,7 @@
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
     <Setter Property="Padding" Value="14,0"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
   </Style>
   <Style x:Key="PmvniVarFormatarMensagem" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">

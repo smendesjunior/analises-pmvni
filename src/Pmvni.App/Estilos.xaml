@@ -6,13 +6,13 @@
        Recursos\IconesModulos.xaml, com uma versão para o tema claro, o escuro e o alto contraste. -->
 
   <!-- Medidas e bases compartilhadas em Interface/Motor.xaml. -->
-  <Style x:Key="PmvniTituloFlutuante" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+  <Style x:Key="PmvniTituloFlutuante" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoSecao}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniCorpoFlutuante" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+  <Style x:Key="PmvniCorpoFlutuante" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -35,7 +35,7 @@
     <Grid ColumnDefinitions="Auto,*">
       <local:EmblemaDialogo>
         <Border Style="{StaticResource PmvniEmblema}" Visibility="Collapsed" Margin="0,0,12,0">
-          <FontIcon x:Name="IconeDoDialogo" FontSize="20" Foreground="{ThemeResource PmvniTonalTexto}"
+          <FontIcon x:Name="IconeDoDialogo" FontSize="{StaticResource PmvniGlifo20}" Foreground="{ThemeResource PmvniTonalTexto}"
                     AutomationProperties.AccessibilityView="Raw"/>
         </Border>
       </local:EmblemaDialogo>
@@ -58,7 +58,7 @@
   <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
-    <Setter Property="Padding" Value="5"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoMenu}"/>
     <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
@@ -111,7 +111,7 @@
   </Style>
   <Style x:Key="PmvniMensagemProgresso" TargetType="TextBlock" BasedOn="{StaticResource PmvniCorpoFlutuante}"/>
 
-  <Style TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+  <Style TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Center"/>
     <!-- 3.2.2: texto que não cabe termina em reticências (antes era cortado no meio da letra, como nas caixas de seleção estreitas). -->
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -142,12 +142,11 @@
   <!-- Lista de seções da revisão: mais larga para a etiqueta de situação caber ao lado do título (que quebra a linha). -->
   <x:Double x:Key="PmvniLarguraPainelSecoes">360</x:Double>
 
-  <x:Double x:Key="PmvniTamanhoRotuloFaixa">12</x:Double>
-  <Style x:Key="PmvniRotuloFaixa" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+  <Style x:Key="PmvniRotuloFaixa" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
     <Setter Property="FontSize" Value="{StaticResource PmvniTamanhoRotuloFaixa}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
-  <Style x:Key="PmvniSecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+  <Style x:Key="PmvniSecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -170,13 +169,13 @@
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    <Setter Property="FontWeight" Value="Normal"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNormal}"/>
   </Style>
   <Style TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}"/>
   <Style x:Key="PmvniBarraButtonStyle" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="Padding" Value="10,5,10,6"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoBarra}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
@@ -233,7 +232,7 @@
   </Style>
   <Style x:Key="PmvniIconeAcao" TargetType="FontIcon">
     <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}"/>
-    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo16}"/>
   </Style>
   <DataTemplate x:Key="PmvniRotuloComIcone">
     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
@@ -261,7 +260,7 @@
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
   <Style x:Key="PmvniIconeSeloBase" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeAcao}">
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo12}"/>
   </Style>
   <Style x:Key="PmvniTextoSeloSucesso" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}"/>
@@ -395,15 +394,15 @@
   <Style x:Key="PmvniTrilhoFundoPressionadoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniTrilhoRotuloStyle" TargetType="TextBlock">
+  <Style x:Key="PmvniTrilhoRotuloStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
   </Style>
   <Style x:Key="PmvniTrilhoRotuloAtivoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTrilhoRotuloStyle}">
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
   </Style>
   <Style x:Key="PmvniTrilhoGlifoAtivoStyle" TargetType="local:IconeDeModulo" BasedOn="{StaticResource PmvniGlifoModuloStyle}">
     <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
@@ -438,7 +437,7 @@
     <Setter Property="Background" Value="{ThemeResource PmvniGradienteTopoFaixa}"/>
   </Style>
   <Style x:Key="PmvniPainelComandosFaixa" TargetType="Border">
-    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoPainelComandos}"/>
     <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="0,1,0,0"/>
@@ -468,8 +467,8 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Left" />
     <Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
-    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}" />
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNormal}" />
     <Setter Property="Width" Value="40" />
     <Setter Property="UseSystemFocusVisuals" Value="True" />
     <Setter Property="FocusVisualMargin" Value="-3" />
@@ -765,7 +764,7 @@
                 Text="&#xE73E;"
                 Foreground="{ThemeResource AppBarToggleButtonCheckGlyphForeground}"
                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                FontSize="16"
+                FontSize="{StaticResource PmvniGlifo16}"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 Height="14"
@@ -787,7 +786,7 @@
                 Grid.Row="1"
                 Text="{TemplateBinding Label}"
                 Foreground="{TemplateBinding Foreground}"
-                FontSize="12"
+                FontSize="{StaticResource PmvniTipoLegenda}"
                 FontFamily="{TemplateBinding FontFamily}"
                 TextAlignment="Center"
                 TextWrapping="Wrap"
@@ -796,7 +795,7 @@
               <TextBlock x:Name="OverflowTextLabel" Text="{TemplateBinding Label}" Foreground="{TemplateBinding Foreground}" FontSize="{ThemeResource ControlContentThemeFontSize}" FontFamily="{TemplateBinding FontFamily}" TextAlignment="Left" TextTrimming="Clip" TextWrapping="NoWrap" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="38,0,12,0" Padding="{ThemeResource AppBarToggleButtonOverflowTextLabelPadding}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
               <TextBlock x:Name="KeyboardAcceleratorTextLabel"
                 Grid.Column="1"
-                Style="{ThemeResource CaptionTextBlockStyle}"
+                Style="{ThemeResource PmvniTextoLegenda}"
                 Text="{TemplateBinding KeyboardAcceleratorTextOverride}"
                 MinWidth="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KeyboardAcceleratorTextMinWidth}"
                 Margin="24,0,12,0"
@@ -853,7 +852,7 @@
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniTonalBorda}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
-    <Setter Property="Padding" Value="11,5,11,6"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoTonal}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
@@ -861,15 +860,15 @@
   <!-- Cartões dos Ajustes (no padrão do WinStatusBar): grupo com fundo de cartão, borda e raio 8; linha = título + ajuda à esquerda e
        o controle numa coluna de 240 à direita (empilha abaixo de 540 px: LinhaAjuste). -->
 
-  <Style x:Key="PmvniAjusteAjuda" TargetType="TextBlock">
+  <Style x:Key="PmvniAjusteAjuda" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="12"/>
-    <Setter Property="LineHeight" Value="18"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+    <Setter Property="LineHeight" Value="{StaticResource PmvniLinha18}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniAjusteTitulo" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniAjusteTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -887,7 +886,7 @@
       </StackPanel>
     </Border>
   </DataTemplate>
-  <Style x:Key="PmvniAjusteGrupoTitulo" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniAjusteGrupoTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -922,10 +921,10 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="24"/>
   </Style>
-  <Style x:Key="PmvniTituloSecao" TargetType="TextBlock">
+  <Style x:Key="PmvniTituloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="20"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoSecao}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="PmvniSeloPasso" TargetType="Border">
@@ -935,12 +934,12 @@
     <Setter Property="CornerRadius" Value="7"/>
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
   </Style>
-  <Style x:Key="PmvniNumeroPasso" TargetType="TextBlock">
+  <Style x:Key="PmvniNumeroPasso" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="13"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
   </Style>
   <!-- Painéis laterais em cartões (correções 2026-11-16): o painel Propriedades do relatório e, depois, o do Novo despacho. Cada seção é um
@@ -963,14 +962,14 @@
     <Setter Property="MinHeight" Value="34"/>
   </Style>
   <Style x:Key="PmvniPainelCartaoIcone" TargetType="FontIcon">
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo13}"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
-  <Style x:Key="PmvniPainelCartaoTitulo" TargetType="TextBlock">
+  <Style x:Key="PmvniPainelCartaoTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="12"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="PmvniPainelCartaoCorpo" TargetType="StackPanel">
@@ -978,24 +977,24 @@
     <Setter Property="Spacing" Value="10"/>
   </Style>
   <!-- 2026-12-02: faixa "Você sabia?" do cabeçalho: o selo (13, negrito) e o texto da curiosidade (14, médio), em Segoe UI. -->
-  <Style x:Key="PmvniTituloMarcaCompacta" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="23"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+  <Style x:Key="PmvniTituloMarcaCompacta" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoMarca}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
   </Style>
-  <Style x:Key="PmvniVoceSabiaSelo" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="Segoe UI"/>
-    <Setter Property="FontSize" Value="13"/>
-    <Setter Property="FontWeight" Value="Bold"/>
+  <Style x:Key="PmvniVoceSabiaSelo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNegrito}"/>
   </Style>
-  <Style x:Key="PmvniVoceSabiaTexto" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="Segoe UI"/>
-    <Setter Property="FontSize" Value="14"/>
-    <Setter Property="FontWeight" Value="Medium"/>
+  <Style x:Key="PmvniVoceSabiaTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
   </Style>
-  <Style x:Key="PmvniPainelRotulo" TargetType="TextBlock">
+  <Style x:Key="PmvniPainelRotulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="12"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -1038,13 +1037,13 @@
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
-  <Style x:Key="PmvniPainelValor" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+  <Style x:Key="PmvniPainelValor" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="IsTextSelectionEnabled" Value="True"/>
   </Style>
-  <Style x:Key="PmvniPainelValorForte" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniPainelValorForte" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -1064,10 +1063,10 @@
     <Setter Property="Padding" Value="6,0,6,1"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
-  <Style x:Key="PmvniPainelMarcaTexto" TargetType="TextBlock">
+  <Style x:Key="PmvniPainelMarcaTexto" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoIndicador}"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
   </Style>
   <!-- Botão pequeno de um campo do painel ("Restaurar", "Remover"). -->
@@ -1099,14 +1098,14 @@
     <Setter Property="CornerRadius" Value="6"/>
     <Setter Property="Padding" Value="12"/>
   </Style>
-  <Style x:Key="PmvniJanelaOrientacao" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12"/>
+  <Style x:Key="PmvniJanelaOrientacao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniJanelaRotulo" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+  <Style x:Key="PmvniJanelaRotulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
@@ -1117,19 +1116,19 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <!-- O resultado de uma conta no painel (esquadrias): atende, não atende, sem como comparar. -->
-  <Style x:Key="PmvniPainelResultadoOk" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniPainelResultadoOk" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}"/>
   </Style>
-  <Style x:Key="PmvniPainelResultadoErro" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniPainelResultadoErro" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}"/>
   </Style>
-  <Style x:Key="PmvniPainelResultadoNeutro" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniPainelResultadoNeutro" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -1137,18 +1136,18 @@
   </Style>
   <!-- Auditoria de interface (2026-11-17): cores aplicadas em código passam por estilos (o {ThemeResource} do setter segue o tema do app;
        um pincel lido de Application.Current.Resources seguiria o tema do Windows). -->
-  <Style x:Key="PmvniTextoDestaqueStyle" TargetType="TextBlock">
+  <Style x:Key="PmvniTextoDestaqueStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="PmvniIconeDestaqueStyle" TargetType="FontIcon">
     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo12}"/>
   </Style>
-  <Style x:Key="PmvniTextoErroStyle" TargetType="TextBlock">
+  <Style x:Key="PmvniTextoErroStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}"/>
@@ -1199,26 +1198,26 @@
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
   </Style>
-  <Style x:Key="PmvniTituloPaginaStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+  <Style x:Key="PmvniTituloPaginaStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoSecao}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="24"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoPagina}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <!-- Títulos e legendas da Análise de projetos, do Visualizador QGIS e do diário (antes com tamanho e peso locais). -->
-  <Style x:Key="PmvniTituloBlocoStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="18"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+  <Style x:Key="PmvniTituloBlocoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoBloco}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
   </Style>
   <Style x:Key="PmvniLegendaCurtaStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
   </Style>
-  <Style x:Key="PmvniTextoLogStyle" TargetType="TextBlock">
+  <Style x:Key="PmvniTextoLogStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="IsTextSelectionEnabled" Value="True"/>
     <Setter Property="Foreground" Value="WhiteSmoke"/>
-    <Setter Property="FontFamily" Value="Consolas"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteRegistro}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
   </Style>
   <Style x:Key="PmvniGradeLinhaStyle" TargetType="Grid">
     <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
@@ -1259,7 +1258,7 @@
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="3">
         <Image x:Name="Previa" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"/>
       </Border>
-      <TextBlock x:Name="Numero" Grid.Row="1" HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"/>
+      <TextBlock x:Name="Numero" Grid.Row="1" HorizontalAlignment="Center" Style="{StaticResource PmvniTextoLegenda}"/>
     </Grid>
   </DataTemplate>
   <Style x:Key="PmvniLinhaMiniatura" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">

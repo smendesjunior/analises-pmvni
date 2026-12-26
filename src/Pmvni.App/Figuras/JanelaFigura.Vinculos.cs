@@ -121,7 +121,7 @@ internal sealed partial class JanelaFigura
                 {
                     var linha = new StackPanel { Tag = o.Id, Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
                     linha.Children.Add(new TextBlock { Text = o.Titulo, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-                        MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+                        MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["PmvniTextoForte"] });
                     linha.Children.Add(new TextBlock { Text = o.Providencia, TextWrapping = TextWrapping.Wrap,
                         MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"] });
                     AutomationNome(linha, o.Titulo + ". " + o.Providencia);

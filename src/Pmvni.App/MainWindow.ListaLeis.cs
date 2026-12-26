@@ -116,7 +116,7 @@ public sealed partial class MainWindow
             var borda = CorDoTema($"PmvniEsfera{nome}Borda");
             var escolhida = esferaDaLista == e;
             var conteudo = new StackPanel { Spacing = 0, HorizontalAlignment = HorizontalAlignment.Center };
-            conteudo.Children.Add(new FontIcon { Glyph = Glifos.Globo, FontSize = 16, Foreground = texto, Margin = new Thickness(0, 0, 0, 2) });
+            conteudo.Children.Add(new FontIcon { Glyph = Glifos.Globo, FontSize = Tipografia.Glifo16, Foreground = texto, Margin = new Thickness(0, 0, 0, 2) });
             conteudo.Children.Add(new TextBlock { Text = Esferas.Rotulo(e), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], Foreground = texto, HorizontalAlignment = HorizontalAlignment.Center });
             conteudo.Children.Add(new TextBlock { Text = contagem[e].ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], Foreground = texto, HorizontalAlignment = HorizontalAlignment.Center });
@@ -184,12 +184,12 @@ public sealed partial class MainWindow
         {
             var pagina = r.Pagina.ToString(System.Globalization.CultureInfo.InvariantCulture) + (r.Ocr ? " · OCR" : "");
             var texto = new TextBlock { Style = estilo, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Left };
-            texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"p. {pagina} — ", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"p. {pagina} — ", FontWeight = Tipografia.PesoForte });
             if (IndiceLegislacao.TermoNoTrecho(r, termo) is { } alvo)
             {
                 var (inicio, tamanho) = alvo;
                 texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = r.Trecho[..inicio] });
-                texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = r.Trecho.Substring(inicio, tamanho), FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = CorDoTema("PmvniIconeLei") });
+                texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = r.Trecho.Substring(inicio, tamanho), FontWeight = Tipografia.PesoNegrito, Foreground = CorDoTema("PmvniIconeLei") });
                 texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = r.Trecho[(inicio + tamanho)..] });
             }
             else texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = r.Trecho });
@@ -225,7 +225,7 @@ public sealed partial class MainWindow
         grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        grade.Children.Add(new FontIcon { Glyph = Glifos.Livro, FontSize = 16, Foreground = CorDoTema("PmvniIconeLei"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
+        grade.Children.Add(new FontIcon { Glyph = Glifos.Livro, FontSize = Tipografia.Glifo16, Foreground = CorDoTema("PmvniIconeLei"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
 
         var textos = new StackPanel { Spacing = 2 };
         textos.Children.Add(new TextBlock { Text = l.Titulo, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -249,11 +249,11 @@ public sealed partial class MainWindow
             });
             meta.Children.Add(new Border { Width = 1, Height = 14, Style = (Style)Application.Current.Resources["PmvniDivisoriaVerticalStyle"], VerticalAlignment = VerticalAlignment.Center });
         }
-        meta.Children.Add(new FontIcon { Glyph = Glifos.Documento, FontSize = 12, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] });
+        meta.Children.Add(new FontIcon { Glyph = Glifos.Documento, FontSize = Tipografia.Glifo12, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] });
         meta.Children.Add(new TextBlock { Text = l.Paginas, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
         if (l.Selo is { } selo)
         {
-            var aviso = new FontIcon { Glyph = Glifos.Avisos, FontSize = 12, Style = (Style)Application.Current.Resources["PmvniIconeAtencaoStyle"], VerticalAlignment = VerticalAlignment.Center };
+            var aviso = new FontIcon { Glyph = Glifos.Avisos, FontSize = Tipografia.Glifo12, Style = (Style)Application.Current.Resources["PmvniIconeAtencaoStyle"], VerticalAlignment = VerticalAlignment.Center };
             ToolTipService.SetToolTip(aviso, selo);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(aviso, selo);
             meta.Children.Add(aviso);

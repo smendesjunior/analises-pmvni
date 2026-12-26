@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Prancha PDF</title>
 <style>
-:root{color-scheme:light dark;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#1e7544,#80d9a2);--glass:light-dark(#fffffff2,#212624f5)}
+:root{color-scheme:light dark;font:var(--pmvni-corpo,14px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif);--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#1e7544,#80d9a2);--glass:light-dark(#fffffff2,#212624f5)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:transparent;color:CanvasText}
@@ -13,7 +13,7 @@ header,footer,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;pa
 header,footer,nav{padding-block:4px}
 button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:var(--pmvni-raio,4px);padding:4px 8px;background:Canvas;min-height:var(--pmvni-altura,32px)}
 button:hover:not(:disabled),button[aria-pressed=true],button[aria-current=page]{background:color-mix(in srgb,var(--accent) 13%,Canvas);border-color:var(--accent)}
-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-width:32px}
+button{font-size:var(--pmvni-botao,14px);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-width:32px}
 header button:has(>svg:only-child){padding:0}
 button svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
 header{border-bottom:1px solid var(--line)}

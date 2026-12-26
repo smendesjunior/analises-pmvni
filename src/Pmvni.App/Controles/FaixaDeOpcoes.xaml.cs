@@ -63,7 +63,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             {
                 elipse.Style = (Style)Application.Current.Resources["PmvniIconeAcao"];
                 elipse.Glyph = Glifos.MaisOpcoes;
-                elipse.FontSize = 16;
+                elipse.FontSize = Tipografia.Glifo16;
             }
             AutomationProperties.SetName(mais, "Mais comandos");
             Dicas.Aplicar(mais, "Mais comandos", "Abre os comandos da faixa que não cabem na barra.");
@@ -94,9 +94,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var item in ferramentas) acoes.Children.Add(item);
         titulo.TextWrapping = contexto.TextWrapping = TextWrapping.NoWrap;
         titulo.TextTrimming = contexto.TextTrimming = TextTrimming.CharacterEllipsis;
-        titulo.FontSize = 18;
+        titulo.FontSize = Tipografia.Bloco;
         titulo.MaxLines = 1;
-        contexto.FontSize = modulo == Modulo.Correio ? 14 : 12;
+        contexto.FontSize = modulo == Modulo.Correio ? Tipografia.Corpo : Tipografia.Legenda;
         contexto.VerticalAlignment = VerticalAlignment.Center;
         void Descrever() => ToolTipService.SetToolTip(titulo, string.IsNullOrEmpty(contexto.Text)
             ? titulo.Text : titulo.Text + Environment.NewLine + contexto.Text);

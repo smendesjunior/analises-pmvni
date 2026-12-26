@@ -157,11 +157,11 @@ internal static class CoresEmail
         var conteudo = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
         conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         conteudo.ColumnDefinitions.Add(new());
-        var icone = new FontIcon { Glyph = pessoa ? Glifos.Conta : Glifos.Etiqueta, FontSize = detalhar ? 14 : 12,
+        var icone = new FontIcon { Glyph = pessoa ? Glifos.Conta : Glifos.Etiqueta, FontSize = detalhar ? Tipografia.Glifo14 : Tipografia.Glifo12,
             VerticalAlignment = VerticalAlignment.Center };
-        var texto = new TextBlock { Text = marca.Etiqueta.Nome, TextWrapping = TextWrapping.NoWrap, FontSize = 12,
+        var texto = new TextBlock { Text = marca.Etiqueta.Nome, TextWrapping = TextWrapping.NoWrap, FontSize = Tipografia.Legenda,
             TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = detalhar ? 220 : 140,
-            VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
+            VerticalAlignment = VerticalAlignment.Center, FontWeight = Tipografia.PesoForte };
         conteudo.Children.Add(icone);
         Grid.SetColumn(texto, 1);
         conteudo.Children.Add(texto);
@@ -169,8 +169,8 @@ internal static class CoresEmail
         {
             conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             FrameworkElement origem = detalhar
-                ? new TextBlock { Text = "· herdada", FontSize = 12, VerticalAlignment = VerticalAlignment.Center }
-                : new FontIcon { Glyph = Glifos.Vinculo, FontSize = 11 };
+                ? new TextBlock { Text = "· herdada", FontSize = Tipografia.Legenda, VerticalAlignment = VerticalAlignment.Center }
+                : new FontIcon { Glyph = Glifos.Vinculo, FontSize = Tipografia.Glifo11 };
             Grid.SetColumn(origem, 2);
             conteudo.Children.Add(origem);
         }
@@ -274,7 +274,7 @@ internal static class CoresEmail
         }
         if (marcas.Count > 2)
         {
-            var extra = new TextBlock { Text = $"+{marcas.Count - 2}", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            var extra = new TextBlock { Text = $"+{marcas.Count - 2}", FontSize = Tipografia.Legenda, VerticalAlignment = VerticalAlignment.Center };
             ToolTipService.SetToolTip(extra, string.Join("\n", marcas.Select(Descrever)));
             Grid.SetColumn(extra, 2);
             grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -303,13 +303,13 @@ internal static class CoresEmail
             conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             conteudo.ColumnDefinitions.Add(new());
             conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            conteudo.Children.Add(new FontIcon { Glyph = icone, FontSize = 13 });
-            var texto = new TextBlock { Text = marca?.Nome ?? titulo, FontSize = 12, FontWeight = FontWeights.SemiBold,
+            conteudo.Children.Add(new FontIcon { Glyph = icone, FontSize = Tipografia.Glifo13 });
+            var texto = new TextBlock { Text = marca?.Nome ?? titulo, FontSize = Tipografia.Legenda, FontWeight = Tipografia.PesoForte,
                 VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap,
                 TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(texto, 1);
             conteudo.Children.Add(texto);
-            var acao = new FontIcon { Glyph = escolha != null ? Glifos.Editar : Glifos.Fechar, FontSize = 11 };
+            var acao = new FontIcon { Glyph = escolha != null ? Glifos.Editar : Glifos.Fechar, FontSize = Tipografia.Glifo11 };
             Grid.SetColumn(acao, 2);
             conteudo.Children.Add(acao);
             botao.Content = conteudo;
@@ -358,8 +358,8 @@ internal static class CoresEmail
         var estilos = Application.Current.Resources;
         var texto = new TextBlock { Style = (Style)estilos["PmvniNumeroProcesso"], TextWrapping = TextWrapping.NoWrap };
         texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = numero.ToString(CultureInfo.InvariantCulture),
-            FontSize = compacto ? 13 : 18, FontWeight = FontWeights.Bold });
-        texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? 11 : 14 });
+            FontSize = compacto ? Tipografia.Detalhe : Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito });
+        texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? Tipografia.Indicador : Tipografia.Corpo });
         var selo = new Border { Style = (Style)estilos["PmvniSeloProcesso"], Child = texto };
         selo.SizeChanged += AjustarCapsula;
         if (compacto)
@@ -408,7 +408,7 @@ internal static class CoresEmail
             VerticalAlignment = VerticalAlignment.Center, BorderThickness = new(1),
             Child = new TextBlock
             {
-                FontSize = 11, FontWeight = FontWeights.SemiBold,
+                FontSize = Tipografia.Indicador, FontWeight = Tipografia.PesoForte,
                 Text = tipo.Length is > 0 and <= 5 ? tipo : "ARQ", HorizontalAlignment = HorizontalAlignment.Center
             }
         };
@@ -432,8 +432,8 @@ internal static class CoresEmail
         var previa = QuadroDeAnexo(nome, out var imagem);
         var detalhes = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         detalhes.Children.Add(new TextBlock { Text = nome, TextAlignment = TextAlignment.Left,
-            TextWrapping = TextWrapping.NoWrap, FontWeight = FontWeights.SemiBold,
-            FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+            TextWrapping = TextWrapping.NoWrap, FontWeight = Tipografia.PesoForte,
+            FontSize = Tipografia.Detalhe, TextTrimming = TextTrimming.CharacterEllipsis });
         if (!string.IsNullOrEmpty(tamanho))
             detalhes.Children.Add(new TextBlock { Text = tamanho, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
         Grid.SetColumn(detalhes, 1);
@@ -461,6 +461,6 @@ internal static class CoresEmail
         reserva.HorizontalAlignment = fonte == null ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         reserva.VerticalAlignment = fonte == null ? VerticalAlignment.Center : VerticalAlignment.Bottom;
         reserva.Padding = fonte == null ? new(5, 2, 5, 3) : new(2, 0, 2, 1);
-        tipo.FontSize = fonte == null ? 11 : 9;
+        tipo.FontSize = fonte == null ? Tipografia.Indicador : Tipografia.Miniatura;
     }
 }

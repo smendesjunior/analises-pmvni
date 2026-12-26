@@ -4,7 +4,6 @@ using Pmvni.Correio;
 using System.ComponentModel;
 using System.Globalization;
 using Windows.UI.Text;
-using Pesos = Microsoft.UI.Text.FontWeights;
 
 namespace Pmvni.App;
 
@@ -36,7 +35,7 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
     public string Acessivel => Titulo + (Cabecalho ? Recolhida ? " · recolhido, expandir" : " · expandido, recolher" : "") +
         (Pasta?.NaoLidas switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
     public string Contagem => Pasta?.NaoLidas is > 0 and var n ? n.ToString() : "";
-    public FontWeight Peso => Cabecalho || Contagem.Length > 0 ? Pesos.SemiBold : Pesos.Normal;
+    public FontWeight Peso => Cabecalho || Contagem.Length > 0 ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Visibility TemContagem => Contagem.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     public Thickness Recuo => Cabecalho ? new(8, 7, 5, 4) : new(9 + 9 * Nivel, 3, 7, 3);
     public double Espaco => Cabecalho ? 4 : 7;
@@ -136,7 +135,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : "",
         Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
     }.Where(s => s.Length > 0));
-    public FontWeight Peso => indicadores.NaoLidas > 0 ? Pesos.SemiBold : Pesos.Normal;
+    public FontWeight Peso => indicadores.NaoLidas > 0 ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
     public double AlturaMinima => Compacta ? 0 : 56;
     public Visibility NaoLida => Visivel(indicadores.NaoLidas > 0);

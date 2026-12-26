@@ -71,7 +71,7 @@
       position: relative;
       z-index: 5;
       user-select: none;
-      font: 14px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+      font: var(--pmvni-corpo,14px) var(--pmvni-fonte,'Segoe UI Variable Text', 'Segoe UI', sans-serif);
       --intervalo: clamp(6px, 1vw, 18px);
       --lado: clamp(27px, 2.32vw, 33px);
     }
@@ -1393,6 +1393,7 @@
     }
     .acoes button {
       font: inherit;
+      font-size: var(--pmvni-botao,14px);
       border: 1px solid var(--borda);
       border-radius:var(--pmvni-raio,4px);
       padding: 4px 12px;

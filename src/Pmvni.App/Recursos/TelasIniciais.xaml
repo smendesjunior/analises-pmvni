@@ -90,55 +90,55 @@
   </Style>
 
   <!-- Textos (Segoe UI Variable, a fonte do tema do WinUI 3). -->
-  <Style x:Key="PmvniTelaInicialTitulo" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+  <Style x:Key="PmvniTelaInicialTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoSecao}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="24"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoPagina}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
-  <Style x:Key="PmvniTelaInicialFrase" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+  <Style x:Key="PmvniTelaInicialFrase" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniTelaInicialRotuloSecao" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+  <Style x:Key="PmvniTelaInicialRotuloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
-  <Style x:Key="PmvniTelaInicialSubtitulo" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniTelaInicialSubtitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="18"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoBloco}"/>
   </Style>
-  <Style x:Key="PmvniCartaoAcaoTitulo" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniCartaoAcaoTitulo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoSubtitulo}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="MaxLines" Value="2"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
-  <Style x:Key="PmvniCartaoAcaoDescricao" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+  <Style x:Key="PmvniCartaoAcaoDescricao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="MaxLines" Value="2"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniLinhaRecenteNome" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+  <Style x:Key="PmvniLinhaRecenteNome" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
     <Setter Property="TextWrapping" Value="NoWrap"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
-  <Style x:Key="PmvniLinhaRecenteDetalhe" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+  <Style x:Key="PmvniLinhaRecenteDetalhe" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoLegenda}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
     <Setter Property="TextWrapping" Value="NoWrap"/>

@@ -446,7 +446,7 @@ public sealed partial class MainWindow
         R.JanelaGrupoCabecalho.Padding = new Thickness(margem, recuo, recuo, 4);
         R.PropConteudo.Padding = new Thickness(margem, 4, margem, margem);
         R.JanelaGrupoRodape.Padding = new Thickness(margem, 10, margem, recuo);
-        R.PropTitulo.FontSize = estreita ? 18 : 22;
+        R.PropTitulo.FontSize = estreita ? Tipografia.Bloco : Tipografia.Resumo;
         Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
         Grid.SetColumn(R.PropNoPdf, estreita ? 0 : 1);
         R.PropNoPdf.Margin = new Thickness(0, estreita ? 4 : 0, 0, 0);
@@ -1578,7 +1578,7 @@ public sealed partial class MainWindow
     FrameworkElement BotaoAdicionarEsquadria(string linha)
     {
         var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, FontSize = 16 });
+        conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, FontSize = Tipografia.Glifo16 });
         conteudo.Children.Add(new TextBlock { Text = "Adicionar esquadria" });
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var b = new DropDownButton { Content = conteudo, Flyout = menu, HorizontalAlignment = HorizontalAlignment.Left };
@@ -1621,7 +1621,7 @@ public sealed partial class MainWindow
     {
         var res = Application.Current.Resources;
         var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, FontSize = 16 });
+        conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, FontSize = Tipografia.Glifo16 });
         conteudo.Children.Add(new TextBlock { Text = "Adicionar ambiente…" });
         var botao = new Button { Content = conteudo, HorizontalAlignment = HorizontalAlignment.Stretch };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, "Adicionar ambiente");

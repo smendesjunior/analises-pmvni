@@ -451,7 +451,7 @@ public sealed partial class MainWindow
             {
                 var ver = new HyperlinkButton
                 {
-                    Content = new TextBlock { Text = "Ver inscrição atual", Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] },
+                    Content = new TextBlock { Text = "Ver inscrição atual", Style = (Style)Application.Current.Resources["PmvniTextoLegenda"] },
                     Padding = new Thickness(0),
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ver, $"Ver a inscrição atual {suc}");

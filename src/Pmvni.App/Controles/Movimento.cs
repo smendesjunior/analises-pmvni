@@ -49,16 +49,16 @@ public static class Movimento
         var curva = Curva(c);
         visual.CenterPoint = new Vector3(alvo.ActualSize.X / 2, 0, 0);
         var zoom = c.CreateVector3KeyFrameAnimation();
-        zoom.InsertKeyFrame(0, new Vector3(.978f, .965f, 1));
+        zoom.InsertKeyFrame(0, new Vector3(Ritmo.EscalaMenuX, Ritmo.EscalaMenuY, 1));
         zoom.InsertKeyFrame(1, Vector3.One, curva);
         zoom.Duration = TimeSpan.FromMilliseconds(Ritmo.Menu);
         var aparecer = c.CreateScalarKeyFrameAnimation();
-        aparecer.InsertKeyFrame(0, .42f);
+        aparecer.InsertKeyFrame(0, Ritmo.OpacidadeMenu);
         aparecer.InsertKeyFrame(1, (float)alvo.Opacity, curva);
         aparecer.Duration = TimeSpan.FromMilliseconds(Ritmo.Revelar);
         visual.StartAnimation(nameof(Visual.Scale), zoom);
         visual.StartAnimation(nameof(Visual.Opacity), aparecer);
-        Entrar(alvo, 0, -6, Ritmo.Menu);
+        Entrar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu);
     }
 
     public static readonly DependencyProperty PressaoProperty = DependencyProperty.RegisterAttached(
@@ -108,7 +108,7 @@ public static class Movimento
         var visual = ElementCompositionPreview.GetElementVisual(raiz);
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
-        var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, 1.5f / Math.Max(tamanho.X, tamanho.Y)) : 1;
+        var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / Math.Max(tamanho.X, tamanho.Y)) : 1;
         var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
         animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? Ritmo.Pressionar : Ritmo.Soltar);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
@@ -117,7 +117,7 @@ public static class Movimento
     }
 
     static CompositionEasingFunction Curva(Compositor compositor) =>
-        compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, .08f), new Vector2(.24f, 1));
+        compositor.CreateCubicBezierEasingFunction(new Vector2(Ritmo.CurvaX1, Ritmo.CurvaY1), new Vector2(Ritmo.CurvaX2, Ritmo.CurvaY2));
 
     // A camada de realce não recebe cliques. O DragOver se repete enquanto o ponteiro se move.
     internal static void Destino(FrameworkElement realce, bool aceita)
@@ -131,7 +131,7 @@ public static class Movimento
         visual.Opacity = (float)realce.Opacity;
         if (!aceita || !Permitido) return;
         var entrada = visual.Compositor.CreateScalarKeyFrameAnimation();
-        entrada.InsertKeyFrame(0, .40f * visual.Opacity);
+        entrada.InsertKeyFrame(0, Ritmo.OpacidadeDestino * visual.Opacity);
         entrada.InsertKeyFrame(1, visual.Opacity);
         entrada.Duration = TimeSpan.FromMilliseconds(Ritmo.Destino);
         visual.StartAnimation(nameof(Visual.Opacity), entrada);

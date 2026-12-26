@@ -488,7 +488,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         {
             Padding = new Thickness(6, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center,
             Style = Estilo(achado.Verificado ? "PmvniSeloStatusSucessoStyle" : "PmvniSeloStatusAtencaoStyle"),
-            Child = new TextBlock { Text = achado.Verificado ? "Verificada" : "Preliminar", Style = Estilo("CaptionTextBlockStyle") },
+            Child = new TextBlock { Text = achado.Verificado ? "Verificada" : "Preliminar", Style = Estilo("PmvniTextoLegenda") },
         };
         var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 3 };
         cabecalho.Children.Add(cor == "conferir" ? Selo(situacao, "MnTagConferir", "MnTagTextoConferir") : classificacao);
@@ -831,10 +831,10 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             grade.Children.Add(conteudo);
             return grade;
         }
-        var marcaTrilha = new TextBlock { FontSize = 16 };
-        var legenda = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap };
+        var marcaTrilha = new TextBlock { FontSize = Tipografia.Subtitulo };
+        var legenda = new TextBlock { FontSize = Tipografia.Subtitulo, TextWrapping = TextWrapping.Wrap };
         var trilha = ComMarcador(marcaTrilha, legenda);
-        var icone = new FontIcon { FontSize = 20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+        var icone = new FontIcon { FontSize = Tipografia.Glifo20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
         var titulo = new TextBlock { Style = Estilo("MonitorTitulo"), HorizontalAlignment = HorizontalAlignment.Left };
         var selo = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         var descricao = new TextBlock { Style = Estilo("MonitorLegenda"), TextWrapping = TextWrapping.Wrap };
@@ -852,7 +852,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         cabecalho.Children.Add(selo);
         var barra = new ProgressRing { Maximum = 100, IsIndeterminate = false, Width = 46, Height = 46 };
         Trabalhando.SetAutomatico(barra, false);
-        var percentual = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var percentual = new TextBlock { FontSize = Tipografia.Indicador, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var anel = new Grid();
         anel.Children.Add(barra);
         anel.Children.Add(percentual);

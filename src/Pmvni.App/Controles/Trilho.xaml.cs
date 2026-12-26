@@ -208,7 +208,7 @@ public sealed partial class Trilho : UserControl
         i.Selo.Margin = aberta ? new Thickness(6, 0, 12, 0) : new Thickness(0, -4, 0, 0);
         var circulo = (Border)i.Selo.Child;
         circulo.Height = circulo.Width = aberta ? 17.6 : 16;
-        i.SeloTexto.FontSize = aberta ? 8.8 : 8.5;
+        i.SeloTexto.FontSize = aberta ? Tipografia.SeloAberto : Tipografia.SeloFechado;
     }
 
     void AtualizarAlternador()

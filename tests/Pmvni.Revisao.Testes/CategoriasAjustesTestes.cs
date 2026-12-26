@@ -139,7 +139,9 @@ public class CategoriasAjustesTestes
         var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "SeletoresPerfilPlugin.xaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var grupo = pagina.Root!.Elements().Single(e => e.Name.LocalName == "Border");
-        var raio = int.Parse(grupo.Attribute("CornerRadius")!.Value) - int.Parse(grupo.Attribute("Padding")!.Value);
+        var motor = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Interface", "Motor.xaml"));
+        Assert.Equal("{StaticResource PmvniRaioCartao}", grupo.Attribute("CornerRadius")!.Value);
+        var raio = (int)motor.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == "PmvniRaioCartao") - int.Parse(grupo.Attribute("Padding")!.Value);
         Assert.True(raio > 0);
         var botoes = grupo.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
         Assert.Equal(new[] { "EscolherModelo", "EscolherNivel" }, botoes.Select(e => (string?)e.Attribute(x + "Name")));

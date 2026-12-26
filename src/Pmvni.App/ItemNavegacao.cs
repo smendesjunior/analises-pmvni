@@ -41,7 +41,7 @@ public sealed class ItemNavegacao(string rotulo, int folha, string? @ref, bool s
         }
     }
     public string FolhaTexto => "FOLHA " + Folha.ToString("00", CultureInfo.InvariantCulture);
-    public FontWeight Peso => Secao ? FontWeights.SemiBold : FontWeights.Normal;
+    public FontWeight Peso => Secao ? Tipografia.PesoForte : Tipografia.PesoNormal;
 
     /// <summary>Painel de navegação (correções 2026-11-15): o número do item ("01") fica numa coluna própria, o título ao lado e a etiqueta
     /// de situação embaixo dele; seções e figuras não têm número.</summary>

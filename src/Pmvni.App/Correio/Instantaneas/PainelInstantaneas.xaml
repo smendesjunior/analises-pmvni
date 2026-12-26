@@ -10,14 +10,14 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="4">
                 <TextBlock Text="{x:Bind Rotulo, Mode=OneTime}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Grid.Column="1" Text="{x:Bind Contador, Mode=OneWay}"
-                           Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                           Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
     <Grid x:Name="Raiz" Padding="16,8,16,10" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10"
           SizeChanged="Redimensionar">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock Text="Conversa instantânea" Style="{StaticResource SubtitleTextBlockStyle}"
+            <TextBlock Text="Conversa instantânea" Style="{StaticResource PmvniTextoSecao}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             <Button x:Name="Consultar" Grid.Column="1" Content="Histórico" Click="ConsultarHistorico"
                     app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Recentes, Mode=OneTime}"
@@ -28,18 +28,18 @@
                       SelectionChanged="EscolherPerfil" AutomationProperties.Name="Conexões de conversa"/>
             <Button x:Name="Adicionar" Grid.Column="1" Click="AdicionarPerfil" ToolTipService.ToolTip="Nova conexão"
                     AutomationProperties.Name="Nova conexão" AutomationProperties.AutomationId="ConversaNovaConexao">
-                <FontIcon Glyph="{x:Bind app:Glifos.Adicionar, Mode=OneTime}" FontSize="16"/>
+                <FontIcon Glyph="{x:Bind app:Glifos.Adicionar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
             <Button x:Name="Opcoes" Grid.Column="2" ToolTipService.ToolTip="Opções da conexão"
                     AutomationProperties.Name="Opções da conexão">
-                <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="16"/>
+                <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
                 <Button.Flyout>
                     <MenuFlyout>
                         <MenuFlyoutItem Text="Editar conexão" Click="EditarPerfil">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind app:Glifos.Editar, Mode=OneTime}" FontSize="16"/></MenuFlyoutItem.Icon>
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind app:Glifos.Editar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutItem Text="Remover conexão" Click="RemoverPerfil">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind app:Glifos.Excluir, Mode=OneTime}" FontSize="16"/></MenuFlyoutItem.Icon>
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind app:Glifos.Excluir, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                     </MenuFlyout>
                 </Button.Flyout>
@@ -50,7 +50,7 @@
         </Grid>
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="6">
             <ProgressRing x:Name="Processando" Width="18" Height="18" IsActive="False" Visibility="Collapsed"/>
-            <TextBlock x:Name="Estado" Grid.Column="1" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+            <TextBlock x:Name="Estado" Grid.Column="1" TextWrapping="Wrap" Style="{StaticResource PmvniTextoLegenda}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
         </Grid>
         <Grid Grid.Row="3" x:Name="Quadro" ColumnDefinitions="240,*" ColumnSpacing="12">
@@ -65,14 +65,14 @@
                   RowSpacing="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                   BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                    <TextBlock x:Name="Titulo" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
+                    <TextBlock x:Name="Titulo" VerticalAlignment="Center" Style="{StaticResource PmvniTextoForte}"
                                TextTrimming="CharacterEllipsis" Text="Mensagens"/>
                     <ComboBox x:Name="Atalhos" HorizontalAlignment="Stretch" Visibility="Collapsed"
                               DisplayMemberPath="Rotulo" PlaceholderText="Pessoas e salas"
                               SelectionChanged="SelecionarContato" AutomationProperties.Name="Pessoas e salas"/>
                     <Button x:Name="NovaCompacta" Grid.Column="1" Click="NovaConversa" Visibility="Collapsed"
                             AutomationProperties.Name="Nova conversa" ToolTipService.ToolTip="Nova conversa">
-                        <FontIcon Glyph="{x:Bind app:Glifos.Adicionar, Mode=OneTime}" FontSize="16"/>
+                        <FontIcon Glyph="{x:Bind app:Glifos.Adicionar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
                     </Button>
                     <Button x:Name="Participar" Grid.Column="2" Content="Entrar na sala" Visibility="Collapsed"
                             app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Pessoas, Mode=OneTime}"
@@ -85,10 +85,10 @@
                             <Grid RowDefinitions="Auto,Auto" RowSpacing="3" Padding="4,3">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                     <TextBlock Text="{Binding Autor, Mode=OneTime}" TextTrimming="CharacterEllipsis"
-                                        Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        Style="{StaticResource PmvniTextoForte}"/>
                                     <TextBlock Grid.Column="1" Text="{Binding Horario, Mode=OneTime}" VerticalAlignment="Center"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"/>
+                                        Style="{StaticResource PmvniTextoLegenda}"/>
                                 </Grid>
                                 <TextBlock Grid.Row="1" Text="{Binding Texto, Mode=OneTime}" IsTextSelectionEnabled="True"
                                            TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -98,9 +98,9 @@
                 </ListView>
                 <StackPanel x:Name="Inicio" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
                             MaxWidth="396" Spacing="8" Padding="6">
-                    <FontIcon Glyph="{x:Bind app:Glifos.Comentario, Mode=OneTime}" FontSize="30" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                    <FontIcon Glyph="{x:Bind app:Glifos.Comentario, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo30}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                     <TextBlock x:Name="Orientacao" TextWrapping="Wrap" TextAlignment="Center"
-                               Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                               Style="{StaticResource PmvniTextoForte}"/>
                     <TextBlock x:Name="Explicacao" TextWrapping="Wrap" TextAlignment="Center"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <Button x:Name="Comecar" Click="AcaoInicial" HorizontalAlignment="Center"
@@ -116,7 +116,7 @@
                 </Grid>
             </Grid>
         </Grid>
-        <TextBlock Grid.Row="4" x:Name="Rodape" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+        <TextBlock Grid.Row="4" x:Name="Rodape" Style="{StaticResource PmvniTextoLegenda}" TextWrapping="Wrap"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                    Text="As mensagens desta sessão ficam na memória enquanto o painel estiver aberto. A senha não é salva."/>
     </Grid>

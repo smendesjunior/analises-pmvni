@@ -19,7 +19,7 @@ public sealed partial class IconeArquivo : Grid
     static readonly CacheDeIcones<ImageSource?> Cache = new(128);
 
     readonly Image imagem = new() { Stretch = Stretch.Uniform };
-    readonly FontIcon reserva = new() { FontSize = 16, Visibility = Visibility.Collapsed };
+    readonly FontIcon reserva = new() { FontSize = Tipografia.Glifo16, Visibility = Visibility.Collapsed };
 
     public IconeArquivo()
     {

@@ -12,7 +12,7 @@
 :root{color-scheme:light dark;--canvas:#000;--paper:#ffffff;--panel:#f3f3f3;--text:#242622;--muted:#5d6a62;--line:#87998b55;--accent:#226840;--soft:#26844b25;--tonal:#d4eedd;--tonalText:#0f5132;--tonalLine:#8fcda6;--tonalOver:#97d3b2;--alert:#c42b1c;--ok:#0f7b0f;--warn:#9d5d00;--gis:#1689d6}
 @media(prefers-color-scheme:dark){:root{--paper:#2a2c2d;--panel:#202020;--text:#f1f2f1;--muted:#a9b8ae;--line:#6b7a7066;--accent:#4fae78;--soft:#4fae7833;--tonal:#1f4d33;--tonalText:#cfebd9;--tonalLine:#3f8a61;--tonalOver:#326d51;--alert:#ff99a4;--ok:#6ccb5f;--warn:#fce100;--gis:#5ab8f2}}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--panel);color:var(--text);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--panel);color:var(--text);font:var(--pmvni-detalhe,13px)/1.45 var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif)}
 button,input,select,textarea{font:inherit;color:inherit}button,select,input,textarea{background:var(--paper);border:1px solid var(--line);border-radius:var(--pmvni-raio,4px)}
 button{padding:5px 10px;cursor:pointer;line-height:1.45}button:disabled{opacity:.5;cursor:default}button:hover:enabled,button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent)}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -154,7 +154,7 @@ aside p, aside .item > :is(p,strong) { margin:0 }
 aside :is(.field > span, .exibir-props dt) { color:var(--text); font-size:13px; font-weight:600 }
 aside :is(button, input:not([type=checkbox]), select, textarea), #openEmpty {
   min-width:0; max-width:100%; min-height:var(--pmvni-altura,32px); padding:4px 10px;
-  font-size:14px; line-height:20px; border-radius:var(--pmvni-raio,4px);
+  font-size:var(--pmvni-botao,14px); line-height:20px; border-radius:var(--pmvni-raio,4px);
 }
 aside button, #openEmpty {
   display:inline-flex; align-items:center; justify-content:center; gap:8px;

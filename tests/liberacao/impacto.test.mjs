@@ -295,7 +295,7 @@ test('o vínculo da figura acompanha as referências, a imagem e a recomposiçã
 });
 
 test('o motor de interface seleciona a verificação de comandos', () => {
-    for (const arquivo of ['Motor.xaml', 'MotorInterface.cs', 'Variantes.xaml']) {
+    for (const arquivo of ['Motor.xaml', 'MotorInterface.cs', 'Variantes.xaml', 'Tipografia.xaml', 'Tipografia.cs']) {
         const p = plano('src/Pmvni.App/Interface/' + arquivo);
         assert.ok(p.cenarios.includes('comandos'), arquivo);
     }

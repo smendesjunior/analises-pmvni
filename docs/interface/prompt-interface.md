@@ -18,6 +18,10 @@ Você está trabalhando no Editor de Relatórios PMVNI, em WinUI 3 e C#. Leia as
 6. **Respeite os limites de renderização.** Para controles dos visores internos, confira a ponte `MotorInterface.Html` e o CSS do recurso correspondente. Aparência de HTML próprio requer mapeamento explícito. Não modifique o conteúdo de sites externos, mensagens recebidas, desenhos, assinatura, papel, paginação, documentos gerados ou impressão para realizar um ajuste da interface.
 7. **Comprove propagação.** Verifique ao menos duas superfícies que usam a família, uma instância criada em C# e uma variante que deve continuar distinta. Teste foco, teclado, ponteiro, desabilitado, seleção, erro, escala de 100% e 150%, janela estreita, claro, escuro, alto contraste e movimento reduzido quando aplicável. Rode os testes do motor e a rotina do projeto. Atualize o manual se a regra mudar. Relate o arquivo central alterado, as variantes atingidas, as exceções e o que foi efetivamente verificado. Não declare cobertura integral com base apenas na compilação.
 
+## Tipografia e movimento também são regras do motor
+
+Para mudar fonte, peso, glifo, entrelinha ou tamanho, use `Interface/Tipografia.xaml` e o acesso tipado `Tipografia.cs`. Identifique a função do texto antes de escolher a chave. Título de página, seção, bloco, corpo, botão, menu, legenda e indicador têm papéis distintos. Preserve a família de ícones e o texto do documento. Confira rótulos longos, escala do Windows e o contraste dos atalhos. Use recuos de `Motor.xaml`. Para animações, ajuste `Ritmo` e confira pressão, soltura, cancelamento, realce de ponteiro, abertura, foco e movimento reduzido. Diferencie a duração observada no vídeo da escolhida para o aplicativo.
+
 ## Exemplo de pedido
 
 “Deixe a resposta à pressão dos botões comuns mais curta, preservando menus e o tamanho dos controles.”

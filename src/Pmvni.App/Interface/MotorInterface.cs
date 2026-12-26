@@ -22,11 +22,12 @@ internal static class MotorInterface
         using var leitor = new StreamReader(fluxo, Encoding.UTF8);
         var html = leitor.ReadToEnd();
         var css = FormattableString.Invariant(
-            $":root{{--pmvni-raio:{Raio.TopLeft}px;--pmvni-altura:{Altura}px;--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
+            $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{Raio.TopLeft}px;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
+        css += "@media screen { :where(button) { font-family:var(--pmvni-fonte) } }";
         if (Movimento.Permitido)
             css += """
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-                  :where(button:enabled) { transition:scale var(--pmvni-soltar) cubic-bezier(.22,.08,.24,1) }
+                  :where(button:enabled) { transition:scale var(--pmvni-soltar) var(--pmvni-curva) }
                   :where(button:enabled:active) { scale:.99; transition-duration:var(--pmvni-pressionar) }
                 }
                 """;
@@ -43,5 +44,8 @@ internal static class Ritmo
     internal const int Menu = 210, Revelar = 155, Glifo = 135, Dica = 140;
     internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
-    internal const float RecuoMaximo = .03f;
+    internal const float RecuoMaximo = .03f, RecuoBordas = 1.5f;
+    internal const float EscalaMenuX = .978f, EscalaMenuY = .965f, OpacidadeMenu = .42f;
+    internal const float AlturaMenu = -6, OpacidadeDestino = .40f;
+    internal const float CurvaX1 = .22f, CurvaY1 = .08f, CurvaX2 = .24f, CurvaY2 = 1;
 }

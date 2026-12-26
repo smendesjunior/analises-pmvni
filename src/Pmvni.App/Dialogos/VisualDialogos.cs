@@ -70,14 +70,14 @@ internal static class VisualDialogos
         var painel = new StackPanel { Spacing = 16, MaxWidth = 490 };
         var mensagem = estado.Texto.Replace("Clique em Reiniciar agora para usar a nova versão.",
             "Reinicie o Editor para usar a nova versão.", StringComparison.Ordinal);
-        painel.Children.Add(Texto(mensagem, "BodyTextBlockStyle"));
+        painel.Children.Add(Texto(mensagem, "PmvniTextoCorpo"));
         if (!string.IsNullOrWhiteSpace(estado.Notas))
         {
             var itens = new StackPanel { Spacing = 10 };
             foreach (var item in estado.Notas.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var linha = item.StartsWith("- ") || item.StartsWith("* ") ? item[2..] : item;
-                var texto = Texto("", "BodyTextBlockStyle");
+                var texto = Texto("", "PmvniTextoCorpo");
                 texto.IsTextSelectionEnabled = true;
                 var pos = 0;
                 while (linha.IndexOf("**", pos, StringComparison.Ordinal) is int inicio && inicio >= 0)
@@ -85,7 +85,7 @@ internal static class VisualDialogos
                     var fim = linha.IndexOf("**", inicio + 2, StringComparison.Ordinal);
                     if (fim < 0) break;
                     if (inicio > pos) texto.Inlines.Add(new Run { Text = linha[pos..inicio] });
-                    texto.Inlines.Add(new Run { Text = linha[(inicio + 2)..fim], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                    texto.Inlines.Add(new Run { Text = linha[(inicio + 2)..fim], FontWeight = Tipografia.PesoForte });
                     pos = fim + 2;
                 }
                 if (pos < linha.Length) texto.Inlines.Add(new Run { Text = linha[pos..] });

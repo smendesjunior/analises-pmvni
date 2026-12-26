@@ -6,9 +6,9 @@
         ColumnSpacing="12" Padding="12,8" SizeChanged="AjustarLinha"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
     <Grid x:Name="Identificacao" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
-      <FontIcon x:Name="Icone" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
+      <FontIcon x:Name="Icone" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
       <StackPanel Grid.Column="1">
-        <TextBlock x:Name="TituloCategoria" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="TituloCategoria" TextAlignment="Left" Style="{StaticResource PmvniTextoForte}" TextWrapping="Wrap"/>
         <TextBlock x:Name="Quantidade" Style="{StaticResource PmvniSecondaryTextStyle}" Visibility="Collapsed" TextWrapping="Wrap"/>
         <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
       </StackPanel>
@@ -27,7 +27,7 @@
           <ItemsRepeater.ItemTemplate>
             <DataTemplate x:DataType="local:AnexoNovo">
               <Grid DataContext="{x:Bind}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                 <StackPanel Grid.Column="1">
                   <TextBlock Text="{x:Bind Nome}" TextAlignment="Left" TextWrapping="Wrap"/>
                   <TextBlock Text="{x:Bind Detalhe}" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
@@ -42,7 +42,7 @@
           </ItemsRepeater.ItemTemplate>
         </ItemsRepeater>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Center">
-          <FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+          <FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
           <TextBlock x:Name="Dica" Grid.Column="1" Text="Arraste e solte arquivos aqui" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>
       </StackPanel>

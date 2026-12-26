@@ -46,8 +46,8 @@ internal sealed class EstiloEmailAjustes
 
     static Grid Cabecalho(string texto, FrameworkElement? acao = null)
     {
-        var titulo = new TextBlock { Text = texto, FontSize = 17, TextAlignment = TextAlignment.Left,
-            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+        var titulo = new TextBlock { Text = texto, FontSize = Tipografia.Grupo, TextAlignment = TextAlignment.Left,
+            Style = (Style)Application.Current.Resources["PmvniTextoSecao"],
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(titulo, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         var cabecalho = new Grid { MinHeight = 32, ColumnSpacing = 6 };
@@ -85,7 +85,7 @@ internal sealed class EstiloEmailAjustes
     internal void Conta(Conta conta, bool ativa, Button configurar, DropDownButton gerenciar)
     {
         var sigla = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+            FontWeight = Tipografia.PesoForte };
         EstiloEmailAvatar.SetNome(sigla, string.IsNullOrWhiteSpace(conta.Nome) ? conta.Endereco : conta.Nome);
         var cabecalho = new Grid { ColumnSpacing = 8 };
         cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -104,8 +104,8 @@ internal sealed class EstiloEmailAjustes
             Padding = new(7, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center,
             Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children =
             {
-                new FontIcon { Glyph = ativa ? Glifos.Marca : Glifos.Pausado, FontSize = 12 },
-                new TextBlock { Text = ativa ? "Ativa" : "Pausada", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }
+                new FontIcon { Glyph = ativa ? Glifos.Marca : Glifos.Pausado, FontSize = Tipografia.Glifo12 },
+                new TextBlock { Text = ativa ? "Ativa" : "Pausada", FontSize = Tipografia.Legenda, FontWeight = Tipografia.PesoForte }
             } }
         };
         Grid.SetColumn(situacao, 2);

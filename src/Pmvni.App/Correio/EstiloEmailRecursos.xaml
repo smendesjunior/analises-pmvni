@@ -24,11 +24,11 @@
   <DataTemplate x:Key="OpcaoAnalistaEmail">
     <Grid ColumnDefinitions="*,Auto" Padding="0,4" ColumnSpacing="8">
       <StackPanel>
-        <TextBlock Text="{Binding Nome}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Text="{Binding Conta}" Style="{StaticResource CaptionTextBlockStyle}"
+        <TextBlock Text="{Binding Nome}" Style="{StaticResource PmvniTextoForte}" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Conta}" Style="{StaticResource PmvniTextoLegenda}"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
-      <TextBlock Grid.Column="1" Text="{Binding Tipo}" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+      <TextBlock Grid.Column="1" Text="{Binding Tipo}" VerticalAlignment="Center" Style="{StaticResource PmvniTextoLegenda}"
                  Foreground="{ThemeResource PmvniTonalTexto}"/>
     </Grid>
   </DataTemplate>
