@@ -449,8 +449,12 @@ class DespachoWeb(unittest.TestCase):
                     && Math.abs(y(b)-(icone.top+texto.bottom)/2)<=1 && texto.width<b.width;
             }"""), largura)
         self.assertTrue(self.js("""async () => {
-            const b = $('#revisarComIa'), cores = () => getComputedStyle(b.querySelector(':scope > .contorno'),'::before').transform,
-                previa = cores(), letras = getComputedStyle(b).color;
+            const b = $('#revisarComIa'), cores = () => getComputedStyle(b.querySelector(':scope > .contorno'),'::before').transform;
+            // A última mudança de tema ainda pode estar interpolando a cor do texto.
+            // Aguarde só a transição finita da letra antes de medir o estado de repouso.
+            await Promise.all(b.getAnimations().filter(a => a instanceof CSSTransition && a.transitionProperty === 'color')
+                .map(a => a.finished));
+            const previa = cores(), letras = getComputedStyle(b).color;
             await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
             return !b.matches(':hover,:focus,:active') && b.getAttribute('aria-expanded')==='false'
                 && cores()!==previa && letras===getComputedStyle(b).color
