@@ -91,13 +91,22 @@ public sealed partial class PaginaCorreio
     static void DistribuirResultado(Grid dados, bool resultado)
     {
         bool larga = resultado && dados.ActualWidth >= 780;
-        if ((dados.Tag is true) == larga) return;
-        dados.Tag = larga;
         var colunas = dados.ColumnDefinitions;
+        if ((colunas.Count == 4) == larga) return;
         colunas[0].Width = new(larga ? 24 : 1, GridUnitType.Star);
         colunas[1].Width = larga ? new(48, GridUnitType.Star) : GridLength.Auto;
-        colunas[2].Width = larga ? new(28, GridUnitType.Star) : new(0);
-        colunas[3].Width = larga ? new(116) : new(0);
+        // Só o resultado largo precisa reservar colunas para etiquetas e ações.
+        // As linhas da caixa de entrada mantêm apenas as duas colunas originais.
+        if (larga)
+        {
+            colunas.Add(new() { Width = new(28, GridUnitType.Star) });
+            colunas.Add(new() { Width = new(116) });
+        }
+        else
+        {
+            colunas.RemoveAt(3);
+            colunas.RemoveAt(2);
+        }
         dados.ColumnSpacing = larga ? 14 : 0;
         void Posicionar(string nome, int original, int coluna, int linha, int altura)
         {
