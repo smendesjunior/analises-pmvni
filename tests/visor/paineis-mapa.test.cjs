@@ -149,7 +149,9 @@ test('as alças de Lugares, da identificação e da legenda 3D respeitam a ficha
     assert.ok(foto.y+foto.height<=(await legenda.boundingBox()).y);
     await pagina.locator('#modo3d').click();
     await pagina.locator('#modo3d').click();
-    await legenda.waitFor();
+    // O iframe recriado mostra o aside com a largura CSS antes de carregar
+    // os scripts. Espere a primeira medição da alça, sem antecipar o valor.
+    await legenda.locator('[role="separator"][aria-valuetext]').waitFor();
     assert.equal(await largura(legenda),272);
     await legenda.getByRole('separator').press('Home');
     assert.equal(await largura(legenda),322);

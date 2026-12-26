@@ -319,8 +319,19 @@ public sealed partial class MainWindow
             TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "quadros/1/destaque") != "Destaque de teste" ||
             TabelasRevisao.TextoEfetivo(sessao!.Revisao.Projeto, Capa, "protocolo") != data || ultimoErroInesperado != default)
             throw new InvalidOperationException("A data validada não foi preservada após a reabertura.");
-        await Task.Delay(300);
-        if (!R.AbaSecoes.Focus(FocusState.Keyboard)) throw new InvalidOperationException("Foco na aba de seções.");
+        // A confirmação da gravação não garante que a prévia já foi
+        // apresentada. Injete o erro de foco só depois da reabertura efetiva.
+        bool LeituraPronta() => !ocupado && !aplicando && naFila == 0 && !verificandoLeitura &&
+            sessao is { Estado: EstadoGravacao.Salvo, Atual: not null, Desatualizada: false, TemAlteracoesNaoGravadas: false } &&
+            R.Navegador is { IsLoaded: true, CoreWebView2: not null } && R.AbaSecoes.IsLoaded &&
+            Raiz.XamlRoot is { } raiz && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).Count == 0;
+        var limiteLeitura = Environment.TickCount64 + 8000;
+        while (!LeituraPronta() && Environment.TickCount64 < limiteLeitura) await Task.Delay(30);
+        if (!LeituraPronta() || ultimoErroInesperado != default || !R.AbaSecoes.Focus(FocusState.Keyboard))
+            throw new InvalidOperationException("A leitura ou o foco na aba de seções não ficou disponível após reabrir.");
+        await Task.Yield();
+        if (!TemFoco(R.AbaSecoes) || !LeituraPronta() || ultimoErroInesperado != default)
+            throw new InvalidOperationException("O foco ou a prévia não se manteve após reabrir o relatório.");
         AvisarErroInesperado(Nativa(0x8000FFFF));
         await Task.Delay(120);
         if (ultimoErroInesperado != default || sessao.Estado != EstadoGravacao.Salvo)

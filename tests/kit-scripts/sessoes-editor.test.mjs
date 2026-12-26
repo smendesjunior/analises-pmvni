@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as esperar } from 'node:timers/promises';
 import { join } from 'node:path';
 import { linkSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { AG, lerJson } from './kit.mjs';
@@ -40,7 +41,14 @@ function exemplo(t, funcao = 'grupo-01') {
       .map(l => JSON.stringify(l)).join('\n') + '\n');
   diario();
   salvar('sessoes-editor.json', atestado);
-  const perfil = (opcoes = vinculo) => perfilDaSessao(id,p,undefined,opcoes);
+  const perfil = async (opcoes = vinculo) => {
+    // No Windows, a data de criação do arquivo pode chegar antes do relógio
+    // de JS. Aguarde só o marco real da execução, nunca a data do diário.
+    const limite = performance.now() + 500;
+    while (Date.now() < inicio.getTime() && performance.now() < limite) await esperar(2);
+    assert.ok(Date.now() >= inicio.getTime(), 'Relógio do teste ainda anterior à criação do arquivo');
+    return perfilDaSessao(id,p,undefined,opcoes);
+  };
   return {p,id,id_execucao,meta,turno,log,diario,sessao,atestado,vinculo,salvar,perfil,inicio};
 }
 
