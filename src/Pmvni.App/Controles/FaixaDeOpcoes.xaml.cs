@@ -94,7 +94,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var item in ferramentas) acoes.Children.Add(item);
         titulo.TextWrapping = contexto.TextWrapping = TextWrapping.NoWrap;
         titulo.TextTrimming = contexto.TextTrimming = TextTrimming.CharacterEllipsis;
-        titulo.FontSize = Tipografia.Bloco;
+        titulo.FontSize = Tipografia.TituloFaixa;
         titulo.MaxLines = 1;
         contexto.FontSize = modulo == Modulo.Correio ? Tipografia.Corpo : Tipografia.Legenda;
         contexto.VerticalAlignment = VerticalAlignment.Center;

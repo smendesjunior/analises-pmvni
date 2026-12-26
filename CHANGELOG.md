@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.5
+
+- Os títulos de página e seção ficam maiores, verdes e em negrito, sem fundo de pílula. Selos de processo e de estado mantêm a forma.
+- As pesquisas, caixas de texto, opções dos menus, interruptores e calendários passam a usar a mesma paleta, com contraste no foco, na seleção e ao apontar.
+- As áreas de anexos têm fundo próprio e borda tracejada. Ao arrastar arquivos, a categoria válida indica onde soltar. O botão Anexar arquivos continua disponível.
+
 ## 9.0.4
 
 - Ações principais em verde sólido, comandos secundários em cápsulas e campos com cantos mais arredondados. A posição e a altura dos controles continuam as mesmas.

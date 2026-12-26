@@ -266,7 +266,7 @@ public sealed partial class PainelAgenda : UserControl
         var variosDias = eventos.Where(e => e.Fim != null && CatalogoAgenda.Data(e, e.Fim.Value) > CatalogoAgenda.Data(e, e.Inicio)).ToArray();
         calendario = new CalendarView
         {
-            Language = "pt-BR", CornerRadius = new CornerRadius(8), SelectionMode = CalendarViewSelectionMode.Single, IsTodayHighlighted = true,
+            Language = "pt-BR", SelectionMode = CalendarViewSelectionMode.Single, IsTodayHighlighted = true,
             IsOutOfScopeEnabled = true, NumberOfWeeksInView = 6, FirstDayOfWeek = Windows.Globalization.DayOfWeek.Sunday
         };
         calendario.CalendarViewDayItemChanging += (_, e) =>

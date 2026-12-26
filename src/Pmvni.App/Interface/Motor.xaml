@@ -14,7 +14,12 @@
   <Thickness x:Key="PmvniRecuoPainelComandos">8,4</Thickness>
   <Thickness x:Key="PmvniRecuoMenu">6</Thickness>
   <Thickness x:Key="PmvniRecuoFiltro">11,0,12,0</Thickness>
-  <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
+  <CornerRadius x:Key="ControlCornerRadius">11</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioPesquisa">17</CornerRadius>
+  <x:Double x:Key="PmvniRaioSoltura">12</x:Double>
+  <x:Double x:Key="PmvniAlturaSoltura">64</x:Double>
+  <Thickness x:Key="PmvniPaddingMenu">12,8</Thickness>
+  <Thickness x:Key="PmvniPaddingPesquisa">36,5,10,6</Thickness>
   <CornerRadius x:Key="PmvniRaioCartao">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPilula">16</CornerRadius>
   <StaticResource x:Key="PmvniRaioBotao" ResourceKey="PmvniRaioPilula"/>
@@ -43,9 +48,11 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
   </Style>
   <Style TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}"/>
-  <Style x:Key="PmvniBaseToggleSwitch" TargetType="ToggleSwitch">
+  <Style x:Key="PmvniBaseToggleSwitch" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTextoInterruptor}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
+    <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
   </Style>
   <Style TargetType="ToggleSwitch" BasedOn="{StaticResource PmvniBaseToggleSwitch}"/>
   <Style x:Key="PmvniBaseDropDownButton" TargetType="DropDownButton">
@@ -82,11 +89,16 @@
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
+    <Setter Property="SelectionHighlightColor" Value="{ThemeResource PmvniRealceBusca}"/>
   </Style>
   <Style x:Key="PmvniBaseComboBox" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
   </Style>
   <Style x:Key="PmvniBaseNumberBox" TargetType="NumberBox">
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
@@ -97,7 +109,7 @@
   <Style x:Key="PmvniBaseAutoSuggestBox" TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
   </Style>
   <Style TargetType="AutoSuggestBox" BasedOn="{StaticResource PmvniBaseAutoSuggestBox}"/>
   <Style x:Key="PmvniBasePasswordBox" TargetType="PasswordBox">
@@ -149,6 +161,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="local:Movimento.ItemMenu" Value="True"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="MenuFlyoutItem" BasedOn="{StaticResource PmvniBaseMenuFlyoutItem}"/>
   <Style x:Key="PmvniBaseMenuFlyoutSubItem" TargetType="MenuFlyoutSubItem">
@@ -157,6 +170,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="local:Movimento.ItemMenu" Value="True"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource PmvniBaseMenuFlyoutSubItem}"/>
   <Style x:Key="PmvniBaseToggleMenuFlyoutItem" TargetType="ToggleMenuFlyoutItem">
@@ -165,6 +179,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="local:Movimento.ItemMenu" Value="True"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="ToggleMenuFlyoutItem" BasedOn="{StaticResource PmvniBaseToggleMenuFlyoutItem}"/>
   <Style x:Key="PmvniBaseRadioMenuFlyoutItem" TargetType="RadioMenuFlyoutItem">
@@ -173,9 +188,35 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
     <Setter Property="local:Movimento.ItemMenu" Value="True"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource PmvniBaseRadioMenuFlyoutItem}"/>
-  <Style x:Key="PmvniBaseCalendarDatePicker" TargetType="CalendarDatePicker"/>
+  <!-- Mesma grade em Agenda, Editar processo, Capa e nos seletores de data. -->
+  <Style x:Key="PmvniBaseCalendarView" TargetType="CalendarView" BasedOn="{StaticResource DefaultCalendarViewStyle}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+    <Setter Property="DayItemFontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="DayItemFontSize" Value="{StaticResource PmvniTipoLeitura}"/>
+    <Setter Property="MonthYearItemFontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="MonthYearItemFontSize" Value="{StaticResource PmvniTipoSubtitulo}"/>
+    <Setter Property="TodayFontWeight" Value="{StaticResource PmvniPesoNegrito}"/>
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="CalendarItemHoverBackground" Value="{ThemeResource PmvniItemSobre}"/>
+    <Setter Property="CalendarItemPressedBackground" Value="{ThemeResource PmvniItemPressao}"/>
+    <Setter Property="TodayForeground" Value="{ThemeResource AccentButtonForeground}"/>
+    <Setter Property="TodayBackground" Value="{ThemeResource AccentButtonBackground}"/>
+    <Setter Property="SelectedBorderBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+    <Setter Property="SelectedForeground" Value="{ThemeResource PmvniTonalTexto}"/>
+  </Style>
+  <Style TargetType="CalendarView" BasedOn="{StaticResource PmvniBaseCalendarView}"/>
+  <Style x:Key="PmvniBaseCalendarDatePicker" TargetType="CalendarDatePicker">
+    <Setter Property="CalendarViewStyle" Value="{StaticResource PmvniBaseCalendarView}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
+  </Style>
   <Style TargetType="CalendarDatePicker" BasedOn="{StaticResource PmvniBaseCalendarDatePicker}"/>
   <Style x:Key="PmvniBaseDatePicker" TargetType="DatePicker"/>
   <Style TargetType="DatePicker" BasedOn="{StaticResource PmvniBaseDatePicker}"/>
@@ -214,10 +255,10 @@
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNegrito}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
-  <!-- O invólucro acolhe o ícone e o título sem aumentar a altura da linha. -->
-  <Style x:Key="PmvniCabecalhoPilula" TargetType="Border" BasedOn="{StaticResource PmvniPilulaVerde}">
-    <Setter Property="HorizontalAlignment" Value="Left"/>
-    <Setter Property="Padding" Value="11,2,13,2"/>
-    <Setter Property="Margin" Value="0,-2"/>
+  <!-- Cabeçalhos são texto livre. A pílula é reservada aos identificadores e estados. -->
+  <Style x:Key="PmvniTituloLivre" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoForte}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNegrito}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 </ResourceDictionary>

@@ -100,12 +100,10 @@
         </Grid>
         <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
           <StackPanel Spacing="8">
-            <Border Style="{StaticResource PmvniCabecalhoPilula}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Pasta}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
-                <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
-              </StackPanel>
-            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Pasta}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
+              <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
+            </StackPanel>
             <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="3*,4*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
               <AutoSuggestBox x:Name="CaixaFiltro" x:FieldModifier="internal" Header="Pesquisar processo" PlaceholderText="Número ou requerente"
                   MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
@@ -134,12 +132,10 @@
             <StackPanel Spacing="12">
               <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
                 <StackPanel Spacing="12">
-                  <Border Style="{StaticResource PmvniCabecalhoPilula}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
-                      <TextBlock Text="Anexos" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
-                    </StackPanel>
-                  </Border>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Text="Anexos" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                  </StackPanel>
                   <TextBlock Text="Arraste arquivos para a categoria correspondente ou utilize o botão Anexar arquivos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   <StackPanel>
                     <Grid x:Name="CabecalhoAnexos" Padding="12,8" ColumnDefinitions="4*,5*,Auto" ColumnSpacing="12"
@@ -178,12 +174,10 @@
           <ScrollViewer x:Name="RolagemAgentes" Grid.Column="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <Border x:Name="CartaoEscolhaAgente" VerticalAlignment="Top" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
               <StackPanel Spacing="12">
-                <Border Style="{StaticResource PmvniCabecalhoPilula}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
-                    <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
-                  </StackPanel>
-                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
+                  <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                </StackPanel>
                 <TextBlock Text="Escolha com qual plugin analisar. Os modelos de cada etapa ficam em Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">

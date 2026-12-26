@@ -27,7 +27,7 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
     {
         if (Arquivos.ItemsSource is AnexoNovo[] anteriores && anteriores.AsSpan().SequenceEqual(anexos)) return;
         Arquivos.ItemsSource = anexos;
-        Dica.Text = anexos.Length > 0 ? "Arraste mais arquivos aqui" : "Arraste e solte arquivos aqui";
+        RealcarDestino(false);
         Quantidade.Text = anexos.Length > 1 ? $"{anexos.Length} arquivos" : "";
         Quantidade.Visibility = anexos.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         Identificacao.VerticalAlignment = Botao.VerticalAlignment = anexos.Length > 1 ? VerticalAlignment.Top : VerticalAlignment.Center;
@@ -54,20 +54,28 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
         Grid.SetColumnSpan(Botao, compacta ? 3 : 1);
     }
 
+    internal void RealcarDestino(bool aceita)
+    {
+        Movimento.Destino(Realce, aceita);
+        var texto = aceita ? "Solte aqui para anexar" :
+            Arquivos.ItemsSource is AnexoNovo[] { Length: > 0 } ? "Arraste mais arquivos aqui" : "Arraste e solte arquivos aqui";
+        if (Dica.Text != texto) Dica.Text = texto;
+    }
+
     void Arrastar(object sender, DragEventArgs e)
     {
         var aceita = IsEnabled && e.DataView.Contains(StandardDataFormats.StorageItems);
-        Movimento.Destino(Realce, aceita);
+        RealcarDestino(aceita);
         e.AcceptedOperation = aceita ? DataPackageOperation.Copy : DataPackageOperation.None;
         if (aceita) e.DragUIOverride.Caption = "Anexar em " + TituloCategoria.Text;
         e.Handled = true;
     }
 
-    void Sair(object sender, DragEventArgs e) => Movimento.Destino(Realce, false);
+    void Sair(object sender, DragEventArgs e) => RealcarDestino(false);
 
     void Soltar(object sender, DragEventArgs e)
     {
-        Movimento.Destino(Realce, false);
+        RealcarDestino(false);
         if (IsEnabled) ArquivosSoltos?.Invoke(this, e);
     }
 }

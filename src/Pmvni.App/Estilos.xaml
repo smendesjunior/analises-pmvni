@@ -923,7 +923,7 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="24"/>
   </Style>
-  <Style x:Key="PmvniTituloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
+  <Style x:Key="PmvniTituloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloLivre}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoSecao}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -1199,14 +1199,14 @@
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
   </Style>
-  <Style x:Key="PmvniTituloPaginaStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
+  <Style x:Key="PmvniTituloPaginaStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloLivre}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoPagina}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <!-- Títulos e legendas da Análise de projetos, do Visualizador QGIS e do diário (antes com tamanho e peso locais). -->
-  <Style x:Key="PmvniTituloBlocoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
+  <Style x:Key="PmvniTituloBlocoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloLivre}">
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBloco}"/>
   </Style>
   <Style x:Key="PmvniLegendaCurtaStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
@@ -1293,9 +1293,11 @@
   <Style x:Key="PmvniCampoPesquisa" TargetType="TextBox" BasedOn="{StaticResource PmvniBaseTextBox}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
-    <Setter Property="Padding" Value="36,6,8,5"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniPaddingPesquisa}"/>
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniFundoPesquisa}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
   </Style>
   <Style x:Key="PmvniCartaoStatus" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>

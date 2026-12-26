@@ -101,12 +101,14 @@ public class MotorInterfaceTestes
         Assert.Equal("PmvniRaioPilula", (string?)Valor("PmvniRaioBotao").Attribute("ResourceKey"));
         Assert.Equal((double)Valor("PmvniAlturaControle") / 2, (double)Valor("PmvniRaioPilula"));
         Assert.True((double)Valor("PmvniRaioCartao") > (double)Valor("ControlCornerRadius"));
-        Assert.Equal("{StaticResource PmvniPilulaVerde}", (string?)Valor("PmvniCabecalhoPilula").Attribute("BasedOn"));
+        Assert.DoesNotContain("PmvniCabecalhoPilula", Ler("Paginas/PaginaNovoRelatorio.xaml").ToString());
+        Assert.Contains("PmvniPesoNegrito", Valor("PmvniTituloLivre").ToString());
+        Assert.Contains("PmvniTonalTexto", Valor("PmvniTituloLivre").ToString());
         foreach (var nome in new[] { "MenuFlyoutItem", "MenuFlyoutSubItem", "RadioMenuFlyoutItem", "ToggleMenuFlyoutItem" })
             Assert.Contains(Valor("PmvniBase" + nome).Elements(), s =>
                 (string?)s.Attribute("Property") == "local:Movimento.ItemMenu" && (string?)s.Attribute("Value") == "True");
         foreach (var nome in new[] { "PmvniTituloSecao", "PmvniTituloBlocoStyle", "PmvniTituloPaginaStyle" })
-            Assert.Equal("{StaticResource PmvniTituloPilula}", (string?)Estilos(Ler(Ordem[1]))
+            Assert.Equal("{StaticResource PmvniTituloLivre}", (string?)Estilos(Ler(Ordem[1]))
                 .Single(e => (string?)e.Attribute(Chave) == nome).Attribute("BasedOn"));
         var claro = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == "Light");
         string? Cor(string nome) => (string?)claro.Elements().Single(e => (string?)e.Attribute(Chave) == nome).Attribute("Color");
@@ -115,14 +117,36 @@ public class MotorInterfaceTestes
     }
 
     [Fact]
+    public void campos_calendario_pesquisa_e_soltura_usam_as_mesmas_regras()
+    {
+        var motor = Ler(Ordem[0]);
+        XElement Valor(string chave) => motor.Elements().Single(e => (string?)e.Attribute(Chave) == chave);
+        Assert.Contains("PmvniBaseCalendarView", Valor("PmvniBaseCalendarDatePicker").ToString());
+        Assert.Contains("PmvniTipoLeitura", Valor("PmvniBaseCalendarView").ToString());
+        Assert.Contains("TextControlBackground", Valor("PmvniBaseTextBox").ToString());
+        var busca = Estilos(Ler(Ordem[1])).Single(s => (string?)s.Attribute(Chave) == "PmvniCampoPesquisa");
+        Assert.Contains("PmvniRaioPesquisa", busca.ToString());
+        var area = Ler("Controles/LinhaCategoriaAnexos.xaml");
+        Assert.Contains("PmvniFundoSoltura", area.ToString());
+        Assert.Contains("PmvniRaioSoltura", area.ToString());
+        foreach (var tema in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var cores = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == tema);
+            foreach (var nome in new[] { "ToggleSwitchFillOff", "ToggleSwitchKnobFillOff", "ToggleSwitchFillOn",
+                     "PmvniContornoAtivo", "PmvniFundoPesquisa", "TextControlBorderBrushFocused", "PmvniBordaSoltura" })
+                Assert.Single(cores.Elements(), e => (string?)e.Attribute(Chave) == nome);
+        }
+    }
+
+    [Fact]
     public void escala_de_texto_de_menu_e_de_glifo_tem_uma_unica_origem()
     {
         var tipos = Ler("Interface/Tipografia.xaml").Elements().ToDictionary(e => e.Attribute(Chave)!.Value);
         Assert.Equal("Bold", tipos["PmvniPesoNegrito"].Value);
-        Assert.Equal("PmvniTipoCorpo", (string?)tipos["PmvniTipoMenu"].Attribute("ResourceKey"));
+        Assert.Equal("PmvniTipoLeitura", (string?)tipos["PmvniTipoMenu"].Attribute("ResourceKey"));
         Assert.Equal("PmvniTipoCorpo", (string?)tipos["PmvniTipoBotao"].Attribute("ResourceKey"));
         Assert.Equal(16, (int)tipos["PmvniGlifo16"]);
-        var hierarquia = new[] { "Pagina", "Secao", "Bloco", "Corpo", "Detalhe", "Legenda", "Indicador" }
+        var hierarquia = new[] { "Pagina", "TituloFaixa", "Secao", "Bloco", "Corpo", "Detalhe", "Legenda", "Indicador" }
             .Select(nivel => (double)tipos["PmvniTipo" + nivel]).ToArray();
         for (int i = 1; i < hierarquia.Length; i++) Assert.True(hierarquia[i - 1] > hierarquia[i]);
 

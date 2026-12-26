@@ -8,6 +8,30 @@
        O tamanho vem de quem usa (Viewbox sem tamanho): 28 x 28 no trilho, 48 x 48 nas telas vazias. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#187246"/>
+      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#EEF3EF"/>
+      <SolidColorBrush x:Key="PmvniFundoSoltura" Color="#F1F8F3"/>
+      <SolidColorBrush x:Key="PmvniBordaSoltura" Color="#64967A"/>
+      <SolidColorBrush x:Key="TextControlBackground" Color="#F6F7F4"/>
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#F1F8F3"/>
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#AFBFB4"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5B9872"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#187246"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#0F5132"/>
+      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="#0F5132"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#78847D"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="Transparent"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#626F67"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="Transparent"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#4E6156"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="Transparent"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="ButtonBackground" Color="#F1F2EE"/>
       <SolidColorBrush x:Key="ButtonBorderBrush" Color="#20264031"/>
       <SolidColorBrush x:Key="ToggleButtonBackground" Color="#F1F2EE"/>
@@ -191,6 +215,30 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#81DEAC"/>
+      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#242D29"/>
+      <SolidColorBrush x:Key="PmvniFundoSoltura" Color="#22342B"/>
+      <SolidColorBrush x:Key="PmvniBordaSoltura" Color="#77B192"/>
+      <SolidColorBrush x:Key="TextControlBackground" Color="#292E2B"/>
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#18251F"/>
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#293C31"/>
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#718479"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#8EDDAE"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#81DEAC"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="#D4EEDD"/>
+      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="#D4EEDD"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#65716A"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="Transparent"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#0C3021"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#79877F"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="Transparent"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#0C3021"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#586A5E"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="Transparent"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#0C3021"/>
       <SolidColorBrush x:Key="ButtonBackground" Color="#383C39"/>
       <SolidColorBrush x:Key="ButtonBorderBrush" Color="#32FFFFFF"/>
       <SolidColorBrush x:Key="ToggleButtonBackground" Color="#383C39"/>
@@ -372,6 +420,30 @@
   </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
+      <SolidColorBrush x:Key="PmvniContornoAtivo" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniFundoSoltura" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniBordaSoltura" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="TextControlBackground" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="MenuFlyoutItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <SolidColorBrush x:Key="MenuFlyoutSubItemForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       <SolidColorBrush x:Key="ButtonBackground" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="ButtonBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="ToggleButtonBackground" Color="{ThemeResource SystemColorButtonFaceColor}"/>

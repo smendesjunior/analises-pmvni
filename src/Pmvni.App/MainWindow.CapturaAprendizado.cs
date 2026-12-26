@@ -48,6 +48,22 @@ public sealed partial class MainWindow
         ArmazemDeVereditos.Apagar(raiz);
         ArmazemDeVereditos.DefinirUsarLicoes(raiz, true);
         await MudarModuloAsync(Modulo.Ajustes);
+        p.MostrarCategoria(CategoriasAjustes.Geral);
+        await Task.Delay(350);
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "ajustes-gerais.png"));
+        // A pasta desta captura é isolada. Não alterar as preferências do perfil em uso.
+        var interruptor = p.AlternarJanela;
+        var inicial = interruptor.IsOn;
+        try
+        {
+            foreach (var ligado in new[] { false, true })
+            {
+                interruptor.IsOn = ligado;
+                await Task.Delay(300);
+                await CapturaXaml.CapturarXamlAsync(interruptor, Path.Combine(pasta, ligado ? "ligado.png" : "desligado.png"));
+            }
+        }
+        finally { interruptor.IsOn = inicial; }
         p.MostrarCategoria(CategoriasAjustes.Ia);
         await Aguardar(() => p.TextoResumoAprendizado.Text == TextosDoAprendizado.SemRegistro, "Sem registro: o bloco avisa que ainda não há nada");
         Conferir(p.AlternarUsarLicoes.IsOn && !p.BotaoExportarAprendizado.IsEnabled && !p.BotaoApagarAprendizado.IsEnabled

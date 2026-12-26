@@ -32,6 +32,7 @@ internal static class Tipografia
     internal static double Secao => Ler<double>("PmvniTipoSecao");
     internal static double Resumo => Ler<double>("PmvniTipoResumo");
     internal static double Marca => Ler<double>("PmvniTipoMarca");
+    internal static double TituloFaixa => Ler<double>("PmvniTipoTituloFaixa");
     internal static double Pagina => Ler<double>("PmvniTipoPagina");
     internal static double Metrica => Ler<double>("PmvniTipoMetrica");
     internal static double MetricaMedia => Ler<double>("PmvniTipoMetricaMedia");

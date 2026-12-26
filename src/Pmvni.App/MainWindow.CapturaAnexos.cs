@@ -26,6 +26,18 @@ public sealed partial class MainWindow
             }
         if (!await NovoRelatorioAsync()) throw new InvalidOperationException("O formulário não abriu.");
         await AguardarNovoRelatorioAsync();
+        var destino = linhasDeAnexos[DestinoAnexo.ProjetoInicial];
+        await Task.Delay(250);
+        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "formulario.png"));
+        await CapturaXaml.CapturarXamlAsync(destino, Path.Combine(pasta, "destino-vazio.png"));
+        destino.RealcarDestino(true);
+        try
+        {
+            await Task.Delay(180);
+            await CapturaXaml.CapturarXamlAsync(destino, Path.Combine(pasta, "destino-ativo.png"));
+            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "soltura.png"));
+        }
+        finally { destino.RealcarDestino(false); }
         await SoltarArquivosAsync([arquivo], DestinoAnexo.ProjetoInicial);
         if (anexosNR.Count != quantidade || recusasNR.Count != 0 || sessaoCompactadosNR is null)
             throw new InvalidOperationException($"Anexos {anexosNR.Count}, recusas {recusasNR.Count}.");

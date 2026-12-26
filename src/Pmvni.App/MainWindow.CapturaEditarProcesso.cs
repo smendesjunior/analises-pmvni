@@ -67,6 +67,21 @@ public sealed partial class MainWindow
             AppWindow.Resize(new Windows.Graphics.SizeInt32(largura, altura));
             Raiz.RequestedTheme = tema;
             await Capturar(tema == ElementTheme.Light ? "claro" : "escuro");
+            if (tema == ElementTheme.Light)
+            {
+                var menu = (MenuFlyout)Ac.BotaoExportar.Flyout;
+                menu.ShowAt(Ac.BotaoExportar);
+                try
+                {
+                    await Task.Delay(450);
+                    var painel = VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot)
+                        .Where(p => p.Child is not null).SelectMany(p => NosDe(p.Child).Prepend(p.Child))
+                        .OfType<MenuFlyoutPresenter>().First(m => m.IsLoaded);
+                    await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(pasta, "menu-exportar.png"));
+                }
+                finally { menu.Hide(); }
+                await Task.Delay(200);
+            }
             if (Ac.Lista.Items.Count != p.Linhas.Count || Ac.Lista.ContainerFromIndex(0) is not ListViewItem { ContentTemplateRoot: Border { Child: Grid linha } } ||
                 !ReferenceEquals(linha.Tag, Ac.Lista.Items[0]) ||
                 Ac.TextoContagem.Text.Length == 0 || linha.ColumnDefinitions.Count != Ac.CabecalhoTabela.ColumnDefinitions.Count ||
@@ -81,6 +96,10 @@ public sealed partial class MainWindow
             celulasFixas.Any(b => b.RenderTransform is not TranslateTransform t || Math.Abs(t.X - Ac.RolagemTabela.HorizontalOffset) > 1))
             throw new InvalidOperationException("As colunas fixas não acompanharam a rolagem.");
         Ac.RolagemTabela.ChangeView(0, null, null, disableAnimation: true);
+        Ac.CaixaBusca.Focus(FocusState.Programmatic);
+        Ac.CaixaBusca.Text = "Fulano";
+        await Capturar("pesquisa");
+        await CapturaXaml.CapturarXamlAsync(Ac.BarraBusca, Path.Combine(pasta, "pesquisa.png"));
         Ac.CaixaBusca.Text = "processo inexistente na amostra";
         await Capturar("sem-resultados");
         if (Ac.SemResultado.Visibility != Visibility.Visible || Ac.Lista.Items.Count != 0)
@@ -216,6 +235,19 @@ public sealed partial class MainWindow
             dlg = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A edição sem detecção não abriu.");
             await Task.Delay(450);
             await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-inicial.png"));
+            var botaoData = NosDe(dlg).OfType<Button>().First(b => b.Flyout is Flyout { Content: CalendarView } && b.IsEnabled && b.ActualWidth > 0);
+            var seletor = (Flyout)botaoData.Flyout;
+            var calendario = (CalendarView)seletor.Content;
+            botaoData.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            await Task.Delay(200);
+            seletor.ShowAt(botaoData);
+            try
+            {
+                await Task.Delay(550);
+                await CapturaXaml.CapturarXamlAsync(calendario, Path.Combine(pasta, "calendario.png"));
+            }
+            finally { seletor.Hide(); }
+            await Task.Delay(200);
             if (dlg.IsPrimaryButtonEnabled) throw new InvalidOperationException("Gravar deve iniciar desabilitado.");
             var rascunho = NosDe(dlg).OfType<TextBox>().First(t => Rotulo(t) == "Requerente");
             rascunho.Text = "REQUERENTE TESTE DE REDIMENSIONAMENTO";
