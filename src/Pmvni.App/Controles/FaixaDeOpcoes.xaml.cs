@@ -131,7 +131,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             Modulo.Correio => 590,
             Modulo.Relatorios when Abas.Items.Count <= 2 => 395,
             Modulo.Relatorios => 625,
-            Modulo.Acompanhamento or Modulo.Imoveis => 385,
+            Modulo.Imoveis => 385,
             _ => 485
         };
         LinhaTopo.InvalidateMeasure();
@@ -141,7 +141,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
     void DimensionarTopo(double largura)
     {
         DimensionarRx(largura);
-        Identidade.MaxWidth = Math.Clamp(largura * .28, 115, 315);
+        // Reserve espaço para o título de 24 DIP mesmo quando as ações passam à linha de baixo.
+        Identidade.MaxWidth = Math.Clamp(largura * .42, 115, 315);
         // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
         var mostrar = topoAtual != null && partes[topoAtual].Modulo is Modulo.Acompanhamento or Modulo.Pdf or Modulo.Correio;
         Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
