@@ -340,10 +340,9 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     }
 
     // A janela de escrita usa a barra nativa, independente da barra personalizada da principal.
-    static void AcompanharBarraDeEscrita(Window janela, FrameworkElement painel)
+    static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel)
     {
-        if (!AppWindowTitleBar.IsCustomizationSupported()) return;
-        var barra = janela.AppWindow.TitleBar;
+        var barra = AppWindowTitleBar.IsCustomizationSupported() ? janela.AppWindow.TitleBar : null;
         var acesso = new Windows.UI.ViewManagement.AccessibilitySettings();
         var cores = new Windows.UI.ViewManagement.UISettings();
         var fila = painel.DispatcherQueue;
@@ -351,6 +350,18 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         void Atualizar()
         {
             if (encerrada) return;
+            // O material pertence à janela. Alto contraste e efeitos desativados
+            // usam os pincéis sólidos do tema, inclusive se mudarem durante a escrita.
+            bool usar = Movimento.TransparenciaPermitida && Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported();
+            try
+            {
+                if (usar && janela.SystemBackdrop == null)
+                    janela.SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+                if (!usar && janela.SystemBackdrop != null) janela.SystemBackdrop = null;
+            }
+            catch (System.Runtime.InteropServices.COMException) { usar = false; }
+            painel.MaterialDeEscrita(usar && janela.SystemBackdrop != null, acesso.HighContrast);
+            if (barra == null) return;
             var tema = acesso.HighContrast ? TitleBarTheme.Legacy :
                 painel.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
             if (barra.PreferredTheme != tema) barra.PreferredTheme = tema;
@@ -359,13 +370,13 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         void Contraste(Windows.UI.ViewManagement.UISettings _, object evento) => fila.TryEnqueue(Atualizar);
         Atualizar();
         painel.ActualThemeChanged += Tema;
-        try { cores.ColorValuesChanged += Contraste; }
+        try { cores.ColorValuesChanged += Contraste; cores.AdvancedEffectsEnabledChanged += Contraste; }
         catch (System.Runtime.InteropServices.COMException) { }
         janela.Closed += (_, _) =>
         {
             encerrada = true;
             painel.ActualThemeChanged -= Tema;
-            try { cores.ColorValuesChanged -= Contraste; }
+            try { cores.ColorValuesChanged -= Contraste; cores.AdvancedEffectsEnabledChanged -= Contraste; }
             catch (System.Runtime.InteropServices.COMException) { }
         };
     }
@@ -376,8 +387,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         try
         {
             var painel = espaco.Painel ?? await CriarPainelAsync(espaco, false, ct);
-            var janela = new Window { Title = "Escrever e-mail — Editor de Relatórios PMVNI",
-                SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop() };
+            var janela = new Window { Title = "Escrever e-mail — Editor de Relatórios PMVNI" };
             espaco.Janela = janela;
             MainWindow.AplicarIconeDaJanela(janela);
             espaco.Painel = painel;
@@ -385,7 +395,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
             espaco.Suporte = null;
             bool expandiu = linha == espaco;
             if (expandiu) linha = null;
-            painel.ModoJanela(comMica: true);
+            painel.ModoJanela();
             if (principal.Content is FrameworkElement dono)
             {
                 painel.RequestedTheme = dono.ActualTheme;

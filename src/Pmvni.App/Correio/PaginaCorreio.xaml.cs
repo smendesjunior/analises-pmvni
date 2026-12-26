@@ -35,6 +35,10 @@ public sealed partial class PaginaCorreio : UserControl
     bool atualizandoLista, exibirPastas, carregando, ativada;
     int paginaAuxiliar;
     string situacao = "";
+    internal TextBox CampoPesquisa { get; set; } = null!;
+    internal string ContextoDaConta => Opcoes.Contas.Length == 0 ? "" :
+        navegacao.ListaUnificada && pesquisa == null && alvo == null && Opcoes.Contas.Count(c => central.Ativa(c.Id)) > 1
+            ? "Todas as contas ativas" : ContaAtual?.Endereco ?? ResumoTopo;
     internal string Categoria { get; private set; } = "";
     internal string Titulo { get; private set; } = "E-mail";
     internal string ResumoTopo { get; private set; } = "Mensagens e conversas";
@@ -59,10 +63,9 @@ public sealed partial class PaginaCorreio : UserControl
         {
             if (!Ativa || montandoAbas || Abas.SelectedItem is not TabViewItem item) return;
             if (item.Tag is AbaEmail a && !ReferenceEquals(aba, a)) Fazer(() => SelecionarAbaAsync(a));
-            else if (item == Entrada && aba != null) Fazer(EntradaAsync);
+            else if (item == Entrada && aba != null) Fazer(SelecionarListaAsync);
         };
-        Divisor(DivPastas, true);
-        Divisor(DivLista, false);
+        Divisor(DivPastas);
     }
 
     internal void Configurar(Window principal, CentralCorreio servico, Compositor escrever, NavegacaoEmail estado,
@@ -81,7 +84,7 @@ public sealed partial class PaginaCorreio : UserControl
         Navegacao.Visibility = Ver(!preferencias);
         AtualizarConta();
         MontarAbas();
-        if (preferencias || ContaAtual == null)
+        if (preferencias)
         {
             await AreaAsync(5);
             return;
@@ -120,7 +123,9 @@ public sealed partial class PaginaCorreio : UserControl
         Pastas.ItemsSource = null;
         linhas.Clear();
         resumos.Clear();
-        Abas.TabItems.Clear();
+        // O TabView é descartado com a página. Esvaziar sua coleção durante
+        // o descarregamento reagenda foco e seleção para itens já removidos.
+        Entrada.Tapped -= ToqueEntrada;
     }
 
     async Task RecolherComSegurancaAsync()
@@ -142,6 +147,7 @@ public sealed partial class PaginaCorreio : UserControl
         // e não deve substituir a posição que o usuário deixou nos resultados.
         if (aba?.Origem?.Tipo == TipoAbaEmail.Pesquisa) return;
         if (Rolagem(Lista) is { } rolagem) navegacao.Posicoes[EnderecoLista] = rolagem.VerticalOffset;
+        MemorizarLista();
     }
 
     string EnderecoLista

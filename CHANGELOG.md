@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.2
+
+- A **Entrada** organiza remetente, assunto e data em colunas, com prévias legíveis e etiquetas recuperadas. Cada mensagem abre em uma aba própria.
+- A pesquisa fica sempre visível. Quando uma pasta demora, você pode consultar o que já foi encontrado e continuar a pesquisa por etapas.
+- O **E-mail** usa a mesma faixa dos outros módulos. **Entrar** preserva o endereço digitado. A janela de escrita tem fundo acrílico, comandos alinhados e **Enviar** em destaque.
+
 ## 9.0.1
 
 - A pesquisa do **E-mail** aproveita a largura da janela até você abrir uma mensagem. A aba branca resume os filtros, e a consulta completa fica disponível para edição acima dos resultados.

@@ -18,6 +18,7 @@ public static partial class HtmlSeguro
 
     public static string Limpar(string html, bool imagensExternas = false) => Escrever(html, false, imagensExternas);
     public static string Texto(string html) => Escrever(html, true, false).Trim();
+    internal static string TextoDaPrevia(string html) => Escrever(html, true, false, previa: true);
 
     // Catálogo local compartilhado por HTML, RTF e editor. Não permite src, aspas,
     // escapes, funções CSS ou fontes que dependam de um endereço externo.
@@ -29,7 +30,7 @@ public static partial class HtmlSeguro
     static bool EstiloPermitido(string valor) => Estilo().IsMatch(valor) ||
         valor.StartsWith("font-family:", StringComparison.OrdinalIgnoreCase) && Familia(valor[12..].Trim()) != null;
 
-    static string Escrever(string html, bool texto, bool externas)
+    static string Escrever(string html, bool texto, bool externas, bool previa = false)
     {
         if (string.IsNullOrWhiteSpace(html)) return "";
         if (html.Length > 16 * 1024 * 1024) throw new InvalidDataException("HTML muito grande para exibição. Salve o original em EML.");
@@ -54,6 +55,8 @@ public static partial class HtmlSeguro
             }
             if (no is not IElement e || Ignorados.Contains(e.LocalName)) return;
             var tag = e.LocalName;
+            if (previa && (tag is "head" or "title" || e.HasAttribute("hidden") ||
+                string.Equals(e.GetAttribute("aria-hidden"), "true", StringComparison.OrdinalIgnoreCase))) return;
             bool exibir = Permitidos.Contains(tag);
             if (texto)
             {
@@ -96,7 +99,7 @@ public static partial class HtmlSeguro
             {
                 if (Blocos.Contains(tag)) Linha();
                 if (tag is "th" or "td") s.Append('\t');
-                if (tag == "a" && e.GetAttribute("href") is string link && EnderecoPermitido(link, false, false) &&
+                if (!previa && tag == "a" && e.GetAttribute("href") is string link && EnderecoPermitido(link, false, false) &&
                     !e.TextContent.Equals(link, StringComparison.Ordinal)) s.Append(" (").Append(link).Append(')');
             }
             else if (exibir && tag is not ("br" or "hr" or "img")) s.Append("</").Append(tag).Append('>');

@@ -27,6 +27,7 @@ internal static class GlifosDoCorreio
         new("correio.imprimir", "Imprimir", Glifos.Imprimir),
         new("correio.exportar", "Exportar histórico", Glifos.Exportar, Descricao: "Exportar todo o histórico em PDF"),
         new("correio.novapasta", "Nova pasta", Glifos.Pasta),
+        new("correio.adicionarConta", "Adicionar conta", Glifos.Adicionar),
         new("correio.contas", "Contas", Glifos.Conta),
         new("correio.regras", "Regras", Glifos.Filtro),
         new("correio.pendencias", "Pendências", Glifos.Pendente),
@@ -52,6 +53,13 @@ internal static class GlifosDoCorreio
         new(ComandosApp.CorreioEmail, "Voltar ao e-mail", Glifos.Voltar)
     ])], "settings");
 
+    static readonly DefinicaoFaixa PrimeiroAcesso = Faixas.ParaCorreioContextual([new(Faixas.NomePaginaInicial, [
+        new("correio.abrir", "Abrir e-mail", Glifos.Abrir),
+        new("correio.migracao", "Importar perfil", Glifos.Importar),
+        new("correio.contas", "Ajustes do e-mail", Glifos.Engrenagem)
+    ])], "settings") with { Primario = new("correio.adicionarConta", "Adicionar conta", Glifos.Adicionar) };
+
     internal static DefinicaoFaixa Faixa(string categoria) =>
+        categoria == "inicio" ? PrimeiroAcesso :
         categoria is "addressbook" or "calendar" or "tasks" or "chat" or "settings" ? Auxiliares : Mensagens;
 }

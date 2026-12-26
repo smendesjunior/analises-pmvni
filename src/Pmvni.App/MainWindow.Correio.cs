@@ -174,13 +174,12 @@ public sealed partial class MainWindow
             if (!inicio.IsCompleted)
                 area.Children.Add(new ProgressRing { IsActive = true, Width = 32, Height = 32 });
             var central = await inicio;
+            // Uma nova troca pode ocorrer no mesmo ciclo de entrada. Conclua a
+            // mudança da faixa antes de materializar a página e suas abas.
+            await Task.Yield();
             if (geracao != geracaoEmail || fechada) return;
             if (retornoCorreio.HaAcumulo(Environment.TickCount64))
             {
-                // Termine a mudança da faixa antes de abrir espaço para as
-                // liberações do WinRT. Uma navegação posterior tem prioridade.
-                await Task.Yield();
-                if (geracao != geracaoEmail || fechada) return;
                 await retornoCorreio.AguardarAsync(() =>
                 {
                     if (geracao == geracaoEmail && !fechada && area.Children.Count == 0)
@@ -190,6 +189,7 @@ public sealed partial class MainWindow
             }
             var pagina = new PaginaCorreio();
             paginaEmail = pagina;
+            pagina.CampoPesquisa = TermoDeBuscaCorreio;
             pagina.Configurar(this, central, ComposicaoEmail(central), navegacaoEmail, filaDialogos, RaizCorreio,
                 AcaoProcessoDoCorreioAsync, SincronizarFaixaContextual, MostrarCampoDeBuscaDoCorreio);
             area.Children.Clear();
@@ -279,37 +279,18 @@ public sealed partial class MainWindow
         if (moduloAtual != Modulo.Correio || fechada) return;
         var pagina = paginaEmail;
         PaginaCorreio.SincronizarComandos(Faixa, pagina);
-        TituloPastaCorreio.Text = pagina?.Titulo ?? "E-mail";
-        ResumoPastaCorreio.Text = pagina?.ResumoTopo ?? "Mensagens e conversas";
-    }
-
-    void AjustarSuperficieEmail(bool email)
-    {
-        BarraTitulo.Height = email ? 50 : 92;
-        MarcaCompacta.Height = email ? 42 : 80;
-        MarcaCompacta.Width = email ? 88 : 160;
-        FaixaVoceSabia.Visibility = email ? Visibility.Collapsed : Visibility.Visible;
-        BlocoFerramentas.Margin = email ? new(0) : new(0, 0, 0, 8);
-        DicaCompacta.Visibility = email ? Visibility.Visible : Visibility.Collapsed;
-        bool vidro = email && Movimento.TransparenciaPermitida;
-        VidroCorreio.Visibility = vidro ? Visibility.Visible : Visibility.Collapsed;
-        try
+        TituloPastaCorreio.Text = "E-mail";
+        var contexto = pagina?.ContextoDaConta ?? "";
+        if (ResumoPastaCorreio.Text != contexto)
         {
-            if (SystemBackdrop is FundoDaJanela fundo)
-                fundo.Selecionar(vidro);
-            else if (vidro && FundoDaJanela.Disponivel)
-                SystemBackdrop = new FundoDaJanela();
+            ResumoPastaCorreio.Text = contexto;
+            ToolTipService.SetToolTip(ResumoPastaCorreio, contexto);
         }
-        catch (Exception e) when (e is NotSupportedException or System.Runtime.InteropServices.COMException)
-        {
-            // A janela conserva o material disponível quando o compositor do Windows está suspenso.
-        }
-        AjustarPesquisa(Raiz.ActualWidth);
+        AjustarBuscaDoCorreio(Faixa.ActualWidth);
     }
 
     void MostrarCampoDeBuscaDoCorreio()
     {
-        Faixa.BuscaEmailVisivel(true);
         PesquisaCorreio.Visibility = Visibility.Visible;
         AjustarBuscaDoCorreio(Faixa.ActualWidth);
         Movimento.Faixa(PesquisaCorreio);
@@ -319,18 +300,28 @@ public sealed partial class MainWindow
     void FecharBuscaDoCorreio()
     {
         TermoDeBuscaCorreio.Text = "";
-        PesquisaCorreio.Visibility = Visibility.Collapsed;
-        Faixa.BuscaEmailVisivel(false);
+        PesquisaCorreio.Visibility = Visibility.Visible;
     }
 
-    async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
+    void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key is not (VirtualKey.Escape or VirtualKey.Enter)) return;
         e.Handled = true;
         var termo = TermoDeBuscaCorreio.Text.Trim();
-        FecharBuscaDoCorreio();
-        if (e.Key == VirtualKey.Enter && termo.Length > 0 && paginaEmail != null)
-            await paginaEmail.PesquisarAsync(termo);
+        if (e.Key == VirtualKey.Escape)
+        {
+            FecharBuscaDoCorreio();
+            return;
+        }
+        if (termo.Length > 0 && paginaEmail is { } pagina)
+        {
+            if (!pagina.Habilitado(ComandosApp.CorreioPesquisar))
+            {
+                pagina.Informar("Conecte uma conta para pesquisar no e-mail.");
+                return;
+            }
+            pagina.PesquisarPeloCampo(termo);
+        }
     }
 
     void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
@@ -339,5 +330,5 @@ public sealed partial class MainWindow
     }
 
     void AjustarBuscaDoCorreio(double largura) =>
-        PesquisaCorreio.Width = Math.Max(0, Math.Min(largura - 24, Math.Clamp(largura * .42, 240, 400)));
+        PesquisaCorreio.Width = Math.Max(0, Math.Min(largura - 28, largura < 740 ? 460 : Math.Clamp(largura * .42, 280, 400)));
 }

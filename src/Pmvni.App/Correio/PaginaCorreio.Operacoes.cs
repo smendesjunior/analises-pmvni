@@ -41,7 +41,7 @@ public sealed partial class PaginaCorreio
                 Informar("Histórico parcial. Atualize a conversa antes de alterar as mensagens em conjunto.", InfoBarSeverity.Warning);
                 return;
             }
-            var grupo = Conversas.Agrupar(historico.Itens, Opcoes.Etiquetas, atual.Chave).Single(c => c.Contem(atual.Chave));
+            var grupo = Conversas.Agrupar(historico.Itens, Opcoes.Etiquetas, atual.Chave, referencias: Opcoes.ReferenciasEtiquetas).Single(c => c.Contem(atual.Chave));
             mensagens = grupo.Cartoes.Select(c => c.Mensagem).ToArray();
         });
         if (Ativa && mensagens is { Length: > 0 } && rota == transicao && ReferenceEquals(aba, contexto))
@@ -96,7 +96,7 @@ public sealed partial class PaginaCorreio
         {
             var lista = conversa.Cartoes.SelectMany(a => a.Ocorrencias).Where(m => !removidas.Contains(m.Chave))
                 .Select(Aplicar);
-            conversa = Conversas.Agrupar(lista, Opcoes.Etiquetas, c).FirstOrDefault(g => g.Contem(c));
+            conversa = Conversas.Agrupar(lista, Opcoes.Etiquetas, c, referencias: Opcoes.ReferenciasEtiquetas).FirstOrDefault(g => g.Contem(c));
             primeiro = Math.Min(primeiro, Math.Max(0, (conversa?.Cartoes.Count ?? 0) - 1));
             InserirBloco();
         }

@@ -96,7 +96,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         titulo.TextTrimming = contexto.TextTrimming = TextTrimming.CharacterEllipsis;
         titulo.FontSize = 18;
         titulo.MaxLines = 1;
-        contexto.FontSize = 12;
+        contexto.FontSize = modulo == Modulo.Correio ? 14 : 12;
         contexto.VerticalAlignment = VerticalAlignment.Center;
         void Descrever() => ToolTipService.SetToolTip(titulo, string.IsNullOrEmpty(contexto.Text)
             ? titulo.Text : titulo.Text + Environment.NewLine + contexto.Text);
@@ -128,6 +128,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         LinhaTopo.LarguraMinimaDoTexto = ativo?.Modulo switch
         {
             Modulo.Pdf => 800,
+            Modulo.Correio => 590,
             Modulo.Relatorios when Abas.Items.Count <= 2 => 395,
             Modulo.Relatorios => 625,
             Modulo.Acompanhamento or Modulo.Imoveis => 385,
@@ -144,7 +145,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
         var mostrar = topoAtual != null && partes[topoAtual].Modulo is Modulo.Acompanhamento or Modulo.Pdf or Modulo.Correio;
         Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
-        Contextos.MaxWidth = Math.Clamp(largura * .16, 140, 330);
+        Contextos.MaxWidth = topoAtual != null && partes[topoAtual].Modulo == Modulo.Correio
+            ? Math.Clamp(largura * .28, 260, 460) : Math.Clamp(largura * .16, 140, 330);
     }
 
     // O menu compacto da folha usa os mesmos comandos, permissões e recentes da faixa do módulo.
@@ -461,7 +463,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
-        ApresentarGruposEmail();
         PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0 && !definicao.AcoesDaPagina
             ? Visibility.Collapsed : Visibility.Visible;
         string? grupoAnterior = null;

@@ -29,20 +29,77 @@ public sealed record Etiqueta(string ContaId, string Chave, string Nome, string 
     internal static bool MesmoNome(string a, string b) => CultureInfo.GetCultureInfo("pt-BR").CompareInfo
         .Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0;
 
+    // Algumas palavras-chave IMAP antigas representam octetos UTF-8 por =HH.
+    // A chave continua literal em FLAGS, SEARCH, filtros, regras e preferências.
+    static string NomeDaChave(string chave)
+    {
+        if (!chave.Contains('=') || !Transporte.CorreioMailKit.ChaveValida(chave, false)) return chave;
+        Span<byte> bytes = stackalloc byte[chave.Length]; // ChaveValida limita a 1.024 caracteres ASCII.
+        int n = 0;
+        bool codificada = false;
+        for (int i = 0; i < chave.Length; i++)
+        {
+            if (chave[i] != '=') { bytes[n++] = (byte)chave[i]; continue; }
+            if (i + 2 >= chave.Length || !byte.TryParse(chave.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out var valor) || valor < 32 || valor == 127) return chave;
+            // Não interpretar expressões comuns como prioridade=42 ou ano=2026.
+            codificada |= valor >= 128 || valor == 32 && i > 0 && i + 3 < chave.Length &&
+                chave.AsSpan(i + 3).IndexOfAnyExceptInRange('0', '9') >= 0;
+            bytes[n++] = valor;
+            i += 2;
+        }
+        if (!codificada || !System.Text.Unicode.Utf8.IsValid(bytes[..n])) return chave;
+        var nome = Encoding.UTF8.GetString(bytes[..n]);
+        foreach (var simbolo in nome.EnumerateRunes())
+            if (simbolo == Rune.ReplacementChar || Rune.GetUnicodeCategory(simbolo) is UnicodeCategory.Control or
+                UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) return chave;
+        return string.IsNullOrWhiteSpace(nome) ? chave : nome;
+    }
+
+    // Alguns servidores reduzem o ASCII a minúsculas, mas os octetos de
+    // letras acentuadas maiúsculas sobrevivem. Uma inicial maiúscula é normal.
+    static bool CaixaMistaAntiga(string nome)
+    {
+        for (int i = 1; i < nome.Length; i++)
+            if (nome[i] > 127 && char.IsUpper(nome[i]) && char.IsLower(nome[i - 1])) return true;
+        return false;
+    }
+
+    internal Etiqueta ParaExibicao(IEnumerable<Etiqueta> conhecidas, IEnumerable<ReferenciaEtiqueta>? referencias, bool gmail)
+    {
+        if (gmail || MarcadorGmail || !Chave.Contains('=') || !string.IsNullOrWhiteSpace(Nome) &&
+            (!ImportadaImap || !string.Equals(Nome, Chave, StringComparison.OrdinalIgnoreCase))) return this;
+        var sugestao = Desconhecida(ContaId, Chave, conhecidas, referencias);
+        return sugestao.Nome == Chave ? this : this with
+        {
+            Nome = sugestao.Nome,
+            Cor = Cor is "" or "#537E9C" ? sugestao.Cor : Cor,
+            Tipo = Tipo == TipoEtiqueta.Responsavel ? Tipo : sugestao.Tipo
+        };
+    }
+
     public static Etiqueta Desconhecida(string conta, string chave, IEnumerable<Etiqueta>? conhecidas = null,
-        IEnumerable<ReferenciaEtiqueta>? referencias = null)
+        IEnumerable<ReferenciaEtiqueta>? referencias = null, bool gmail = false)
     {
         // O caminho remoto nunca é substituído pela folha. Só um nome completo inequívoco
         // permite herdar a cor e a ordem de outra representação da mesma etiqueta.
         var locais = conhecidas?.Where(e => e.ContaId == conta);
-        var correspondentes = locais?.Where(e => e.Nome == chave).Take(2).ToArray();
+        var nome = gmail ? chave : NomeDaChave(chave);
+        if (nome != chave && locais?.FirstOrDefault(e => string.Equals(e.Chave, chave, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(e.Nome) && !string.Equals(e.Nome, chave, StringComparison.OrdinalIgnoreCase)) is { } registrada)
+            return registrada with { Chave = chave };
+        var correspondentes = locais?.Where(e => nome == chave ? e.Nome == chave : MesmoNome(e.Nome, nome)).Take(2).ToArray();
         if (correspondentes is [var unica]) return unica with { Chave = chave, ImportadaImap = false };
-        string folha = Folha(chave);
-        string? responsavel = Responsavel(chave);
+        string folha = Folha(nome);
+        string? responsavel = Responsavel(nome);
         var referencia = referencias?.FirstOrDefault(r => r.ContaId == conta && MesmoNome(r.Nome, responsavel ?? folha));
+        if (nome != chave && referencia != null && nome.EndsWith(responsavel ?? folha, StringComparison.Ordinal))
+            nome = nome[..^(responsavel ?? folha).Length] + referencia.Nome;
+        else if (nome != chave && referencia == null && responsavel != null && !nome.Contains('/') && CaixaMistaAntiga(responsavel))
+            nome = nome.ToUpperInvariant();
         bool dono = responsavel != null || referencia != null || locais?.Any(e => e.Tipo == TipoEtiqueta.Responsavel &&
             MesmoNome(Responsavel(e.Nome) ?? Folha(e.Nome), folha)) == true;
-        return new(conta, chave, chave, referencia?.CorGmail ?? "#537E9C",
+        return new(conta, chave, nome, referencia?.CorGmail ?? "#537E9C",
             dono ? TipoEtiqueta.Responsavel : TipoEtiqueta.Categoria, int.MaxValue);
     }
 }
@@ -90,7 +147,7 @@ public sealed record Conversa(string Id, IReadOnlyList<Cartao> Cartoes)
 public static class Conversas
 {
     public static IReadOnlyList<Conversa> Agrupar(IEnumerable<Resumo> origem, IEnumerable<Etiqueta> etiquetas,
-        Chave? preferida = null, IReadOnlySet<Chave>? visiveis = null)
+        Chave? preferida = null, IReadOnlySet<Chave>? visiveis = null, IEnumerable<ReferenciaEtiqueta>? referencias = null)
     {
         var catalogo = etiquetas.ToLookup(e => e.ContaId);
         var conversas = new List<Conversa>();
@@ -100,7 +157,8 @@ public static class Conversas
             bool gmailDaConta = itens.Any(m => m.UsaMarcadoresGmail);
             var comparador = Etiqueta.Comparador(gmailDaConta);
             var porChave = catalogo[conta.Key].Where(e => !gmailDaConta || !e.ImportadaImap || e.MarcadorGmail)
-                .DistinctBy(e => e.Chave, comparador).ToDictionary(e => e.Chave, comparador);
+                .DistinctBy(e => e.Chave, comparador).ToDictionary(e => e.Chave,
+                    e => e.ParaExibicao(catalogo[conta.Key], referencias, gmailDaConta), comparador);
             var ids = new Dictionary<string, int>(StringComparer.Ordinal);
             var gmail = new Dictionary<ulong, int>();
             var copias = new Dictionary<string, int>();
@@ -137,7 +195,8 @@ public static class Conversas
                 var ocorrencias = grupo.Select(i => itens[i]).ToArray();
                 var todas = ocorrencias.SelectMany(r => r.Etiquetas).Distinct(comparador)
                     .Where(chave => !string.IsNullOrWhiteSpace(chave) && !chave.StartsWith('\\'))
-                    .Select(chave => porChave.TryGetValue(chave, out var e) ? e : Etiqueta.Desconhecida(conta.Key, chave, porChave.Values))
+                    .Select(chave => porChave.TryGetValue(chave, out var e) ? e :
+                        Etiqueta.Desconhecida(conta.Key, chave, porChave.Values, referencias, gmailDaConta))
                     .OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome).ToArray();
                 var cartoes = new List<Cartao>();
                 foreach (var mesmo in ocorrencias.GroupBy(Identidade))

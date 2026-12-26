@@ -169,7 +169,7 @@ public sealed partial class PaginaCorreio
             await central.AlterarAsync(p => p with { Etiquetas = [.. p.Etiquetas.Where(t => t.ContaId != id || t.Chave != codigo), etiqueta] }, vida.Token);
             if (conversa != null && alvo is { } c)
             {
-                conversa = Conversas.Agrupar(conversa.Cartoes.SelectMany(a => a.Ocorrencias), Opcoes.Etiquetas, c).FirstOrDefault(g => g.Contem(c));
+                conversa = Conversas.Agrupar(conversa.Cartoes.SelectMany(a => a.Ocorrencias), Opcoes.Etiquetas, c, referencias: Opcoes.ReferenciasEtiquetas).FirstOrDefault(g => g.Contem(c));
                 InserirBloco();
             }
             Reagrupar();

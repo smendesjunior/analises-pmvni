@@ -36,6 +36,16 @@ public sealed partial class PaginaCorreio
                 }
                 if (ReferenceEquals(a, aba)) selecionar = item;
             }
+            var pasta = ListaPrincipal();
+            var nome = pasta == null || pasta.Pasta == "INBOX" ? "Entrada" :
+                NomePasta(PastasDe(pasta.ContaId).FirstOrDefault(p => p.Nome == pasta.Pasta), pasta.Pasta);
+            if (Entrada.Header is not TextBlock atual || atual.Text != nome)
+            {
+                Entrada.Header = new TextBlock { Text = nome, MaxWidth = 186, MaxLines = 1,
+                    TextTrimming = TextTrimming.CharacterEllipsis };
+                AutomationProperties.SetName(Entrada, nome);
+                ToolTipService.SetToolTip(Entrada, nome);
+            }
             Abas.SelectedItem = selecionar;
             LimitarTitulos();
             Navegacao.Visibility = Ver(!somenteAjustes && (navegacao.Abas.Count > 0 || paginaAuxiliar == 0 && navegacao.Pasta != "INBOX"));
@@ -47,9 +57,40 @@ public sealed partial class PaginaCorreio
 
     void ToqueEntrada(object sender, TappedRoutedEventArgs e)
     {
-        if (aba == null && !carregando && (paginaAuxiliar != 0 || navegacao.Pasta != "INBOX" ||
-            navegacao.Filtro != new FiltroRapido() || navegacao.ListaUnificada != Opcoes.Unificada)) Fazer(EntradaAsync);
+        // SelectionChanged pode ter acabado de restaurar a lista neste mesmo toque.
+        // Não reinicie o filtro nem encaminhe a pasta restaurada para a Entrada.
+        if (aba == null && !carregando && paginaAuxiliar != 0) Fazer(EntradaAsync);
     }
+
+    OrdenacaoListaEmail OrdenacaoAtual => new(ordemMensagens, ordemInversa,
+        Prioridades.SelectedItem is { } atual ? Math.Max(0, Prioridades.Items.IndexOf(atual)) : 0);
+
+    void MemorizarLista() => navegacao.MemorizarLista(aba, navegacao.Posicoes.GetValueOrDefault(EnderecoLista),
+        resumos.Count, OrdenacaoAtual);
+
+    void AplicarEstadoLista(EstadoListaEmail estado)
+    {
+        if (!navegacao.MesmaPasta(estado)) return;
+        navegacao.RestaurarLista(estado);
+        ordemMensagens = estado.Ordenacao.Ordem;
+        ordemInversa = estado.Ordenacao.Inversa;
+        int indice = estado.Ordenacao.Prioridade;
+        if (UsarPrioridade && indice >= 0 && indice < Prioridades.Items.Count && Prioridades.SelectedItem != Prioridades.Items[indice])
+            Prioridades.SelectedItem = Prioridades.Items[indice];
+        navegacao.Posicoes[EnderecoLista] = estado.Posicao;
+    }
+
+    EstadoListaEmail? ListaPrincipal()
+    {
+        if (paginaAuxiliar != 0) return null;
+        if (aba == null) return navegacao.CapturarLista(0, resumos.Count, OrdenacaoAtual);
+        var leitura = aba.Tipo == TipoAbaEmail.Anexo ? aba.Origem : aba;
+        if (leitura is { Tipo: TipoAbaEmail.Mensagem, Origem: null, Lista: { } inicial }) return inicial;
+        return navegacao.UltimaPasta;
+    }
+
+    Task SelecionarListaAsync() => ListaPrincipal() is { } pasta && central.Ativa(pasta.ContaId)
+        ? RetomarListaAsync(null, pasta) : EntradaAsync();
 
     internal Task FecharAbaAtualAsync() => aba == null ? Task.CompletedTask : FecharAbaAsync(aba);
     async Task FecharAbaAsync(AbaEmail atual)
@@ -67,44 +108,66 @@ public sealed partial class PaginaCorreio
             await EntradaAsync();
             return;
         }
-        if (aba?.Origem is { } origem && navegacao.Abas.Any(a => ReferenceEquals(a, origem)))
+        var origem = navegacao.OrigemAberta(aba);
+        if (origem is { Tipo: TipoAbaEmail.Pesquisa })
+            await RetomarListaAsync(origem, aba?.Lista ?? aba?.Origem?.Lista ?? origem.Lista);
+        else if (origem != null) await SelecionarAbaAsync(origem);
+        else await SelecionarListaAsync();
+    }
+
+    async Task RetomarListaAsync(AbaEmail? consulta, EstadoListaEmail? estado)
+    {
+        // Ao voltar diretamente da leitura, a coleção virtualizada e seus
+        // cursores continuam disponíveis. Não refaça a busca ou a LIST.
+        if (consulta != null)
         {
-            if (origem.Tipo != TipoAbaEmail.Pesquisa || !MesmaPesquisa(origem))
+            if (!MesmaPesquisa(consulta) || ReferenceEquals(aba, consulta))
             {
-                await SelecionarAbaAsync(origem);
-                return;
+                if (!await PrepararAsync(() => PesquisarNaAbaAsync(consulta)) || !ReferenceEquals(aba, consulta)) return;
             }
-            await NavegarAsync(ct =>
-            {
-                aba = origem;
-                Titulo = origem.Titulo;
-                PastaAtual.Text = NomeDaLista(origem);
-                ResumoTopo = ResumoDaPesquisa(origem, pesquisa!);
-                MontarAbas();
-                Reagrupar();
-                RestaurarLista();
-                return Task.CompletedTask;
-            });
         }
-        else if (aba?.Tipo == TipoAbaEmail.Mensagem && pesquisa == null && resumos.Count > 0)
+        else if (estado != null && (pesquisa != null || !navegacao.MesmaPasta(estado) || paginaAuxiliar != 0))
         {
-            await NavegarAsync(ct =>
-            {
-                aba = null;
-                Titulo = PastaAtual.Text;
-                ResumoTopo = navegacao.ListaUnificada ? "Todas as contas ativas" : ContaAtual?.Endereco ?? "";
-                MontarAbas();
-                RestaurarLista();
-                return Task.CompletedTask;
-            });
+            if (!await PrepararAsync(() => AbrirPastaAsync(estado.ContaId, estado.Pasta, estado.Unificada))) return;
         }
-        else await AbrirPastaAsync(ContaId, navegacao.Pasta, navegacao.ListaUnificada);
-        if (Ativa) Lista.Focus(FocusState.Programmatic);
+        if (!Ativa || consulta != null && !navegacao.Aberta(consulta)) return;
+        await NavegarAsync(async ct =>
+        {
+            aba = consulta;
+            Titulo = consulta?.Titulo ?? PastaAtual.Text;
+            if (consulta != null)
+            {
+                PastaAtual.Text = NomeDaLista(consulta);
+                ResumoTopo = ResumoDaPesquisa(consulta, pesquisa!);
+            }
+            else ResumoTopo = navegacao.ListaUnificada ? "Todas as contas ativas" : ContaAtual?.Endereco ?? "";
+            if (estado != null) AplicarEstadoLista(estado);
+            MontarAbas();
+            Dispor();
+            Reagrupar();
+            // Uma busca extensa pode levar segundos por lote. A volta solicita
+            // no máximo mais uma página. As demais ficam em Continuar pesquisa.
+            if (estado is { Posicao: > 0 } && resumos.Count < estado.Carregadas && navegacao.MesmaPasta(estado))
+            {
+                if (consulta != null && pesquisa != null && proximasPesquisas.Count != 0)
+                    await PesquisarPaginaAsync(consulta, pesquisa, proximasPesquisas, ct);
+                else if (consulta == null && cursores.Count != 0) await ProximaAsync(ct);
+                ct.ThrowIfCancellationRequested();
+            }
+            RestaurarLista(focar: true);
+        });
     }
 
     async Task SelecionarAbaAsync(AbaEmail a)
     {
-        if (a.Tipo == TipoAbaEmail.Pesquisa) { await PesquisarNaAbaAsync(a); return; }
+        if (!navegacao.Aberta(a)) return;
+        if (a.Tipo == TipoAbaEmail.Pesquisa)
+        {
+            var estado = ReferenceEquals(aba, a) ? navegacao.CapturarLista(Rolagem(Lista)?.VerticalOffset ?? 0, resumos.Count, OrdenacaoAtual) :
+                ReferenceEquals(aba?.Origem, a) ? aba?.Lista : a.Lista;
+            await RetomarListaAsync(a, estado);
+            return;
+        }
         if (a.Chave is not { } chave) return;
         if (a.Tipo == TipoAbaEmail.Anexo)
         {
@@ -119,24 +182,27 @@ public sealed partial class PaginaCorreio
             });
             return;
         }
-        if (a.Origem is { Tipo: TipoAbaEmail.Pesquisa } anterior && navegacao.Abas.Contains(anterior))
+        if (navegacao.OrigemAberta(a) is { Tipo: TipoAbaEmail.Pesquisa } anterior)
         {
             if (!MesmaPesquisa(anterior) && !await PrepararAsync(() => PesquisarNaAbaAsync(anterior))) return;
         }
         else
         {
-            // Na Entrada unificada, a conta do item pode diferir da conta principal.
-            // Preserve a lista que já contém a ocorrência completa, com filtro e rolagem.
-            bool naUnificada = navegacao.ListaUnificada && resumos.Any(m => m.Chave == chave);
-            if (pesquisa != null || navegacao.Pasta != a.Pasta || resumos.Count == 0 ||
-                (ContaId != a.ContaId && !naUnificada))
+            var lista = a.Origem == null ? a.Lista : null;
+            var conta = lista?.ContaId ?? a.ContaId;
+            var pasta = lista?.Pasta ?? a.Pasta;
+            var unificada = lista?.Unificada ?? false;
+            if (pesquisa != null || paginaAuxiliar != 0 || navegacao.Pasta != pasta ||
+                ContaId != conta || navegacao.ListaUnificada != unificada)
             {
-                if (!await PrepararAsync(() => AbrirPastaAsync(a.ContaId, a.Pasta, selecionada: chave))) return;
+                if (!await PrepararAsync(() => AbrirPastaAsync(conta, pasta, unificada))) return;
             }
         }
-        if (!Ativa || !navegacao.Abas.Contains(a)) return;
+        if (!Ativa || !navegacao.Aberta(a)) return;
         await AbrirAlvoAsync(chave, a.Individual, a);
     }
+
+    internal void PesquisarPeloCampo(string termo) => Fazer(() => PesquisarAsync(termo));
 
     internal Task PesquisarAsync(string termo)
     {
@@ -174,7 +240,7 @@ public sealed partial class PaginaCorreio
         aba = a;
         Titulo = a.Titulo;
         PastaAtual.Text = NomeDaLista(a);
-        ConsultaAtual.Text = a.Termo ?? "";
+        CampoPesquisa.Text = a.Termo ?? "";
         ResumoTopo = ResumoDaPesquisa(a, consulta);
         LimparLista();
         MontarAbas();
@@ -193,10 +259,21 @@ public sealed partial class PaginaCorreio
     {
         var ativas = a.Alcance == AlcancePesquisa.Todas ? central.Ativas.ToArray() : [central.Sessao(ContaId)];
         if (ativas.Length == 0) throw new InvalidOperationException("Ative sua conta para pesquisar no servidor.");
-        var resultado = await Buscador.BuscarAsync(ativas, consulta, a.Alcance == AlcancePesquisa.Pasta ? a.Pasta : null, ct, proximas);
+        if (linhas.Count == 0) ListaVazia.Text = "Pesquisando nas pastas…";
+        ResultadoPesquisa resultado;
+        try
+        {
+            resultado = await Buscador.BuscarAsync(ativas, consulta, a.Alcance == AlcancePesquisa.Pasta ? a.Pasta : null, ct, proximas);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (Ativa && transicao?.Token == ct && ReferenceEquals(aba, a) && linhas.Count == 0) ListaVazia.Text = "Pesquisa cancelada.";
+            throw;
+        }
         ct.ThrowIfCancellationRequested();
         proximasPesquisas = resultado.Proximas;
         herancaLimitada = resultado.HerancaLimitada;
+        Mais.Content = "Continuar pesquisa";
         Mais.Visibility = Ver(proximasPesquisas.Count > 0);
         IncorporarLote(resultado.Itens);
         Reagrupar();
@@ -247,7 +324,7 @@ public sealed partial class PaginaCorreio
             return Task.CompletedTask;
         }));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Filtro("Mais antigas primeiro", navegacao.AntigasPrimeiro, ligado => navegacao.AntigasPrimeiro = ligado);
+        Filtro("Mais antigas primeiro", navegacao.AntigasPrimeiro, ligado => { ordemMensagens = OrdemMensagens.Data; navegacao.AntigasPrimeiro = ligado; });
         menu.Items.Add(Item("Busca avançada", Glifos.Inspecionar, BuscaAvancadaAsync));
         menu.Items.Add(Item("Salvar pesquisa", Glifos.Favoritar, () => VistaAsync(null, TermoDaPesquisa)));
         MostrarMenu(menu, Filtrar);
@@ -322,7 +399,7 @@ public sealed partial class PaginaCorreio
     async Task BuscaAvancadaAsync()
     {
         if (!Ativa || XamlRoot == null) return;
-        var original = BarraPesquisa.Visibility == Visibility.Visible ? ConsultaAtual.Text : TermoDaPesquisa ?? "";
+        var original = CampoPesquisa.Text;
         var filtros = Pesquisa.Separar(original, paraFormulario: true);
         var alcance = Escolha("Pesquisar em", ["Esta pasta", "Esta conta", "Todas as contas ativas"], (int)navegacao.Alcance);
         var termo = new TextBox { Header = "Palavras e filtros", Text = string.Join(' ', filtros.Termos),

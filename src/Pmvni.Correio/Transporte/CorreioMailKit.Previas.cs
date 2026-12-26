@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using MailKit;
 using MimeKit.IO;
 using MimeKit.IO.Filters;
@@ -24,9 +26,29 @@ public sealed partial class CorreioMailKit
             string.IsNullOrWhiteSpace(p.FileName) && (p.IsPlain || p.IsHtml);
     }
 
-    internal static string NormalizarPrevia(string? original)
+    // PREVIEW nativo pode conter marcação, mesmo com MIME text/plain. Reconheça
+    // elementos HTML conhecidos sem confundir comparações ou endereços <nome@domínio>.
+    [GeneratedRegex(@"<(?:!doctype\b|!--|\?xml\b|/?(?:html|head|body|meta|title|style|link|base|script|noscript|template|iframe|object|svg|div|section|article|span|p|br|hr|blockquote|pre|code|b|i|u|em|strong|small|font|center|h[1-6]|ol|ul|li|table|thead|tbody|tfoot|tr|th|td|a|img)(?=[\s>/]|$))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MarcacaoPrevia();
+
+    internal static string NormalizarPrevia(string? original, bool html = false)
     {
-        if (string.IsNullOrWhiteSpace(original)) return "";
+        if (string.IsNullOrEmpty(original)) return "";
+        if (original.Length > LimitePrevia) original = original[..LimitePrevia];
+        if (!html && !original.Contains('<') && (original.Contains("&lt;", StringComparison.OrdinalIgnoreCase) ||
+            original.Contains("&#", StringComparison.Ordinal)))
+        {
+            var decodificado = WebUtility.HtmlDecode(original);
+            if (MarcacaoPrevia().IsMatch(decodificado)) original = decodificado;
+        }
+        if (html || (original.Contains('<') && MarcacaoPrevia().IsMatch(original)))
+        {
+            // A entrada pode acabar no meio do cabeçalho, de um script ou de uma tag.
+            // Um resultado vazio no PREVIEW permite buscar a seção MIME sob demanda.
+            try { original = HtmlSeguro.TextoDaPrevia(original); }
+            catch (InvalidDataException) { return ""; }
+            if (original.Contains('<') && MarcacaoPrevia().IsMatch(original)) return "";
+        }
         const int limite = 180;
         var saida = new StringBuilder(limite);
         bool espaco = false;
@@ -61,8 +83,9 @@ public sealed partial class CorreioMailKit
         ct.ThrowIfCancellationRequested();
         var chave = resumo.Chave;
         ValidarChave(chave);
-        if (resumo.Previa.Length > 0 || resumo.OrigemPrevia is not { } origem)
-            return Task.FromResult(resumo.Previa);
+        var pronta = NormalizarPrevia(resumo.Previa);
+        if (pronta.Length > 0 || resumo.OrigemPrevia is not { } origem)
+            return Task.FromResult(pronta);
         if (origem.Chave != chave) throw MensagemMudou();
         return NaFilaAsync(async (cliente, token) =>
         {
@@ -79,7 +102,7 @@ public sealed partial class CorreioMailKit
                 await saida.FlushAsync(token).ConfigureAwait(false);
             }
             var texto = Codificacao(origem.Charset).GetString(bytes.GetBuffer(), 0, (int)bytes.Length).TrimEnd('\uFFFD');
-            return NormalizarPrevia(origem.Html ? HtmlSeguro.Texto(texto) : texto);
+            return NormalizarPrevia(texto, origem.Html);
         }, ct, leitura: true);
     }
 }

@@ -1,0 +1,130 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Pmvni.App;
+
+public sealed partial class PaginaCorreio
+{
+    OrdemMensagens ordemMensagens;
+    bool ordemInversa;
+    bool UsarPrioridade => pesquisa == null && navegacao.Pasta == "INBOX";
+
+    void MudarPrioridade(SelectorBar sender, SelectorBarSelectionChangedEventArgs e)
+    {
+        if (!Ativa || carregando || !UsarPrioridade || sender.SelectedItem == null) return;
+        Reagrupar();
+        RolarLista(false);
+    }
+
+    static string FaixaDeData(DateTime data, DateTime hoje)
+    {
+        if (data == hoje) return "Hoje";
+        if (data == hoje.AddDays(-1)) return "Ontem";
+        if (data < hoje && data >= hoje.AddDays(-6)) return "Últimos sete dias";
+        if (data.Year == hoje.Year && data.Month == hoje.Month) return "Este mês";
+        return Formatos.Cultura.TextInfo.ToTitleCase(data.ToString("MMMM 'de' yyyy", Formatos.Cultura));
+    }
+
+    LinhaMensagemEmail[] OrdenarLista(List<LinhaMensagemEmail> novas)
+    {
+        if (UsarPrioridade && Prioridades.SelectedItem is { } atual && Prioridades.Items.IndexOf(atual) is 1 or 2)
+        {
+            bool destaques = atual == Prioridades.Items[1];
+            novas.RemoveAll(l => l.Destaque != destaques);
+        }
+        var ordem = novas.OrderByDescending(l => l.Opcoes.Fixada);
+        var invertida = ordemMensagens == OrdemMensagens.Data ? navegacao.AntigasPrimeiro : ordemInversa;
+        var resultado = (ordemMensagens switch
+        {
+            OrdemMensagens.Remetente => invertida ? ordem.ThenByDescending(l => l.Autor, StringComparer.CurrentCultureIgnoreCase)
+                : ordem.ThenBy(l => l.Autor, StringComparer.CurrentCultureIgnoreCase),
+            OrdemMensagens.Assunto => invertida ? ordem.ThenByDescending(l => l.Assunto, StringComparer.CurrentCultureIgnoreCase)
+                : ordem.ThenBy(l => l.Assunto, StringComparer.CurrentCultureIgnoreCase),
+            _ => invertida ? ordem.ThenBy(l => l.Mensagem.Data) : ordem.ThenByDescending(l => l.Mensagem.Data)
+        }).ToArray();
+
+        var hoje = DateTime.Today;
+        string? anterior = null;
+        if (ordemMensagens == OrdemMensagens.Data)
+        {
+            foreach (var linha in resultado)
+            {
+                var periodo = linha.Opcoes.Fixada ? "Fixadas" : FaixaDeData(linha.Mensagem.Data.LocalDateTime.Date, hoje);
+                if (anterior != periodo) linha.Periodo = periodo;
+                anterior = periodo;
+            }
+        }
+        RotuloOrdem.Text = ordemMensagens switch
+        {
+            OrdemMensagens.Remetente => "Por remetente",
+            OrdemMensagens.Assunto => "Por assunto",
+            _ => "Por data"
+        };
+        SentidoRemetente.Visibility = Ver(ordemMensagens == OrdemMensagens.Remetente);
+        SentidoAssunto.Visibility = Ver(ordemMensagens == OrdemMensagens.Assunto);
+        SentidoAssunto.Glyph = SentidoRemetente.Glyph = ordemInversa ? Glifos.Proximo : Glifos.Anterior;
+        SentidoData.Visibility = Ver(ordemMensagens == OrdemMensagens.Data);
+        SentidoData.Glyph = navegacao.AntigasPrimeiro ? Glifos.Anterior : Glifos.Proximo;
+        IrParaData.IsEnabled = resultado.Length > 0 && ordemMensagens == OrdemMensagens.Data;
+        return resultado;
+    }
+
+    void OrdenarPorData(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Data);
+    void OrdenarPorRemetente(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Remetente);
+    void OrdenarPorAssunto(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Assunto);
+
+    void OrdenarPor(OrdemMensagens ordem)
+    {
+        if (ordem == OrdemMensagens.Data)
+            navegacao.AntigasPrimeiro = ordemMensagens == ordem && !navegacao.AntigasPrimeiro;
+        else ordemInversa = ordemMensagens == ordem && !ordemInversa;
+        ordemMensagens = ordem;
+        Reagrupar();
+        RolarLista(false);
+    }
+
+    void EscolherOrdem(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var tipo in Enum.GetValues<OrdemMensagens>())
+        {
+            bool mesma = tipo == ordemMensagens;
+            var rotulo = tipo switch
+            {
+                OrdemMensagens.Data => mesma && !navegacao.AntigasPrimeiro ? "Data · mais antigas primeiro" : "Data · mais recentes primeiro",
+                OrdemMensagens.Remetente => "Remetente",
+                _ => "Assunto"
+            };
+            if (tipo != OrdemMensagens.Data) rotulo += mesma && !ordemInversa ? " · Z a A" : " · A a Z";
+            menu.Items.Add(Item(rotulo, Glifos.Ordenar, () => { OrdenarPor(tipo); return Task.CompletedTask; }));
+        }
+        MostrarMenu(menu, OrdenarMensagens);
+    }
+
+    void EscolherPeriodo(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var linha in linhas.Where(m => m.Periodo.Length > 0))
+            menu.Items.Add(Item(linha.Periodo, Glifos.Ano, () =>
+            {
+                if (linhas.Contains(linha)) Lista.ScrollIntoView(linha, ScrollIntoViewAlignment.Leading);
+                return Task.CompletedTask;
+            }));
+        if (menu.Items.Count > 0) MostrarMenu(menu, IrParaData);
+    }
+
+    void MarcarListaInteira(object sender, RoutedEventArgs e)
+    {
+        bool todas = MarcarLista.IsChecked == true;
+        ModoMultiplo(todas);
+        if (todas) Lista.SelectAll();
+        AtualizarMarcacao();
+    }
+
+    void AtualizarMarcacao()
+    {
+        MarcarLista.IsEnabled = linhas.Count > 0;
+        var quantidade = Lista.SelectionMode == ListViewSelectionMode.Multiple ? Lista.SelectedItems.Count : 0;
+        MarcarLista.IsChecked = quantidade == 0 ? false : quantidade == linhas.Count ? true : null;
+    }
+}

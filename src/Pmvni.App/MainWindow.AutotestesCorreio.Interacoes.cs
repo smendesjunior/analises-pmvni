@@ -18,7 +18,11 @@ public sealed partial class MainWindow
         var central = await CentralAsync();
         var anterior = central.Opcoes.Unificada;
         var etapas = new List<string>();
-        void Medir(string evento) => etapas.Add($"{DateTimeOffset.UtcNow:O} · {evento}");
+        void Medir(string evento)
+        {
+            etapas.Add($"{DateTimeOffset.UtcNow:O} · {evento}");
+            File.WriteAllLines(Path.Combine(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!, "unificada.txt"), etapas);
+        }
         try
         {
             if (moduloAtual == Modulo.Correio) await MudarModuloAsync(Modulo.Relatorios);
@@ -85,6 +89,14 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("Os totais da Entrada não foram restaurados.");
             Medir($"Contadores · {individuais[0].Contagem} + {individuais[1].Contagem} = {total} · mesma seleção, texto acessível e instâncias preservadas");
             var painel = (ListView)reaberta.FindName("Lista");
+            var abas = (TabView)reaberta.FindName("Abas");
+            var progresso = (ProgressBar)reaberta.FindName("Progresso");
+            var listaVisivel = (FrameworkElement)reaberta.FindName("PainelLista");
+            var leitura = (FrameworkElement)reaberta.FindName("Leitura");
+            bool NaLista() => listaVisivel.Visibility == Visibility.Visible && leitura.Visibility == Visibility.Collapsed;
+            bool Lendo(Chave chave) => listaVisivel.Visibility == Visibility.Collapsed && leitura.Visibility == Visibility.Visible &&
+                abas.SelectedItem is TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Mensagem } a } && a.Chave == chave &&
+                navegacaoEmail.Selecionada == chave && !progresso.IsIndeterminate;
             var principal = navegacaoEmail.ContaId;
             var filtro = new FiltroRapido(ComAnexos: true);
             reaberta.AplicarFiltro(filtro);
@@ -92,15 +104,16 @@ public sealed partial class MainWindow
                 (l.Conta.Id != principal) == segunda && l.Mensagem.MessageId == "parecer@laboratorio.invalid");
             var secundario = Parecer(true).Mensagem;
             await reaberta.AbrirAlvoAsync(secundario.Chave);
-            if (!reaberta.Habilitado(ComandosApp.CorreioExcluir))
+            if (!Lendo(secundario.Chave) || abas.SelectedItem is not TabViewItem abaSecundaria ||
+                !reaberta.Habilitado(ComandosApp.CorreioExcluir))
                 throw new InvalidOperationException("A mensagem aberta da segunda conta está sem ações.");
-            // A seleção simples pelo teclado ainda não confirmou outra leitura com Enter.
+            // Mesmo uma seleção programática na lista oculta deve manter as ações
+            // na mensagem da aba de leitura, sem mudar a conta ou o destino.
             painel.SelectedItem = Parecer(false);
-            bool divergencia = reaberta.Habilitado(ComandosApp.CorreioExcluir) ||
-                reaberta.Habilitado(ComandosApp.CorreioResponder) || reaberta.Habilitado("correio.etiquetas");
+            if (!Lendo(secundario.Chave) || !reaberta.Habilitado(ComandosApp.CorreioExcluir) ||
+                !reaberta.Habilitado(ComandosApp.CorreioResponder) || !reaberta.Habilitado("correio.etiquetas"))
+                throw new InvalidOperationException("A lista oculta tomou o destino de uma ação da leitura.");
             painel.SelectedItem = Parecer(true);
-            if (!reaberta.Habilitado(ComandosApp.CorreioResponder))
-                throw new InvalidOperationException("A resposta não voltou ao restaurar a seleção.");
             bool visor = false;
             if (!secundario.Anexos.Any(a => a.Nome == "croqui.png") || !secundario.Anexos.Any(a => a.Nome == "parecer.pdf"))
                 throw new InvalidOperationException("Faltam os dois anexos do parecer da segunda conta.");
@@ -113,27 +126,59 @@ public sealed partial class MainWindow
                 if (!navegacaoEmail.ListaUnificada || navegacaoEmail.ContaId != principal || navegacaoEmail.Filtro != filtro ||
                     navegacaoEmail.Selecionada != secundario.Chave || painel.SelectedItem is not LinhaMensagemEmail l ||
                     l.Mensagem.Chave != secundario.Chave || !l.Unificada || !reaberta.Habilitado(ComandosApp.CorreioResponder))
-                    throw new InvalidOperationException($"Voltar de {arquivo.Nome} mudou a origem da Entrada unificada. " +
-                        $"Ações com seleção divergente: {divergencia}. Ações no visor: {visor}.");
+                    throw new InvalidOperationException($"Voltar de {arquivo.Nome} mudou a origem da Entrada unificada.");
                 Medir($"Voltar de {arquivo.Nome} preservou filtro, seleção e Entrada unificada");
             }
-            if (divergencia || visor) throw new InvalidOperationException("Ações disponíveis com seleção divergente ou invisível.");
+            if (visor) throw new InvalidOperationException("Ação disponível com uma prévia de anexo aberta.");
             await reaberta.VoltarAsync();
-            if (!navegacaoEmail.ListaUnificada || navegacaoEmail.Filtro != filtro ||
+            if (!NaLista() || !navegacaoEmail.ListaUnificada || navegacaoEmail.Filtro != filtro ||
                 !ReferenceEquals(painel.SelectedItem, Parecer(true)) || !Parecer(false).Unificada)
                 throw new InvalidOperationException("A volta da conversa perdeu a origem ou a seleção da segunda conta.");
-            Medir("Comandos bloqueados durante a ambiguidade e nas duas prévias, restaurados ao voltar");
+            Medir("Ações restritas à leitura ativa e bloqueadas nas duas prévias");
+
+            var primeiraConta = Parecer(false).Mensagem.Chave;
+            await reaberta.AbrirAlvoAsync(primeiraConta);
+            if (!Lendo(primeiraConta) || ReferenceEquals(abas.SelectedItem, abaSecundaria) ||
+                !abas.TabItems.Contains(abaSecundaria))
+                throw new InvalidOperationException("A abertura do outro parecer substituiu a aba da segunda conta.");
+            abas.SelectedItem = abaSecundaria;
+            for (int i = 0; i < 200 && !Lendo(secundario.Chave); i++) await Task.Delay(50, ct);
+            if (!Lendo(secundario.Chave) || !reaberta.Habilitado(ComandosApp.CorreioResponder))
+                throw new InvalidOperationException("A aba de leitura não restaurou o parecer da segunda conta.");
+            abas.SelectedItem = abas.TabItems[0];
+            for (int i = 0; i < 200 && (!NaLista() || progresso.IsIndeterminate); i++) await Task.Delay(50, ct);
+            if (!NaLista() || progresso.IsIndeterminate || navegacaoEmail.Filtro != filtro ||
+                !ReferenceEquals(painel.SelectedItem, Parecer(true)))
+                throw new InvalidOperationException("A aba da lista perdeu a seleção ou o filtro da Entrada unificada.");
+            Medir("Dois pareceres em abas de leitura independentes e retorno à aba da lista com o mesmo filtro");
+
+            var varios = (Button)reaberta.FindName("Varios");
+            ((IInvokeProvider)new ButtonAutomationPeer(varios)).Invoke();
+            for (int i = 0; i < 60 && painel.SelectionMode != ListViewSelectionMode.Multiple; i++) await Task.Delay(30, ct);
+            if (painel.SelectionMode != ListViewSelectionMode.Multiple)
+                throw new InvalidOperationException("A seleção múltipla não foi ativada.");
+            painel.SelectedItems.Add(Parecer(false));
+            painel.SelectedItems.Add(Parecer(true));
+            await reaberta.AbrirAlvoAsync(secundario.Chave);
+            if (!Lendo(secundario.Chave) || !reaberta.Habilitado(ComandosApp.CorreioResponder) ||
+                !reaberta.Habilitado("correio.etiquetas"))
+                throw new InvalidOperationException("O lote oculto interferiu nos comandos da mensagem.");
+            await reaberta.FecharAbaAtualAsync();
+            if (!NaLista() || abas.TabItems.Contains(abaSecundaria) || painel.SelectedItems.Count != 2 ||
+                reaberta.Habilitado(ComandosApp.CorreioResponder) || reaberta.Habilitado("correio.etiquetas"))
+                throw new InvalidOperationException("Fechar a aba perdeu o lote ou misturou ações de duas contas.");
+            Medir("Lote de duas contas mantido apenas na lista ao abrir e fechar a leitura");
 
             const string termo = "processo:3210/2026";
             navegacaoEmail.Alcance = AlcancePesquisa.Conta;
             await reaberta.PesquisarAsync(termo);
+            Medir("Pesquisa da conta");
             var destaConta = Parecer(false);
             if (destaConta.Unificada || !destaConta.ResultadoPesquisa ||
                 painel.Items.OfType<LinhaMensagemEmail>().Any(l => l.Conta.Id != principal))
                 throw new InvalidOperationException("A primeira pesquisa deveria consultar apenas a conta ativa.");
             await reaberta.AbrirAlvoAsync(destaConta.Mensagem.Chave);
             await reaberta.AbrirAnexoAsync(destaConta.Mensagem, destaConta.Mensagem.Anexos.Single(a => a.Nome == "croqui.png"));
-            var abas = (TabView)reaberta.FindName("Abas");
             if (abas.SelectedItem is not TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Anexo } } imagem)
                 throw new InvalidOperationException("A imagem do resultado não abriu em aba.");
             navegacaoEmail.Alcance = AlcancePesquisa.Todas;
@@ -141,9 +186,9 @@ public sealed partial class MainWindow
             if (!Parecer(true).Unificada || !Parecer(false).Unificada ||
                 abas.TabItems.OfType<TabViewItem>().Count(t => t.Tag is AbaEmail { Tipo: TipoAbaEmail.Pesquisa, Termo: termo }) != 2)
                 throw new InvalidOperationException("Consultas de alcance diferente devem ter abas independentes.");
+            Medir("Pesquisa nas duas contas e retorno ao anexo");
             abas.SelectedItem = imagem;
             var paineis = (Grid)reaberta.FindName("Paineis");
-            var progresso = (ProgressBar)reaberta.FindName("Progresso");
             for (int i = 0; i < 200 && (paineis.Visibility == Visibility.Visible || progresso.IsIndeterminate); i++)
                 await Task.Delay(50, ct);
             if (paineis.Visibility == Visibility.Visible || progresso.IsIndeterminate)
@@ -152,7 +197,7 @@ public sealed partial class MainWindow
             if (navegacaoEmail.Selecionada != destaConta.Mensagem.Chave || !reaberta.Habilitado(ComandosApp.CorreioResponder))
                 throw new InvalidOperationException("Perdeu a mensagem original ao voltar da aba do anexo.");
             await reaberta.VoltarAsync();
-            if (navegacaoEmail.Alcance != AlcancePesquisa.Conta || reaberta.ResumoTopo != destaConta.Conta.Endereco ||
+            if (!NaLista() || navegacaoEmail.Alcance != AlcancePesquisa.Conta || reaberta.ResumoTopo != destaConta.Conta.Endereco ||
                 abas.SelectedItem is not TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Pesquisa, Alcance: AlcancePesquisa.Conta } } ||
                 painel.Items.OfType<LinhaMensagemEmail>().Any(l => l.Conta.Id != principal || l.Unificada) ||
                 painel.SelectedItem is not LinhaMensagemEmail marcada || marcada.Mensagem.Chave != destaConta.Mensagem.Chave)
@@ -167,20 +212,21 @@ public sealed partial class MainWindow
                 await MudarModuloAsync(Modulo.Relatorios);
                 await MudarModuloAsync(Modulo.Correio);
                 aberturas.Add(aberturaEmail ?? throw new InvalidOperationException("Abertura rápida ausente."));
+                Medir($"Troca imediata {i + 1}");
             }
             await MudarModuloAsync(Modulo.Relatorios);
             await Task.WhenAll(aberturas).WaitAsync(TimeSpan.FromSeconds(30), ct);
             if (moduloAtual != Modulo.Relatorios || paginaEmail != null || AreaDeLeituraCorreio.Children.Count != 0)
                 throw new InvalidOperationException("Uma abertura antiga restaurou o correio sobre Relatórios.");
             await MudarModuloAsync(Modulo.Correio);
+            Medir("Solicitada restauração após as trocas");
             var final = await AguardarPaginaAsync();
             if (AreaDeLeituraCorreio.Children.Count != 1 || !ReferenceEquals(AreaDeLeituraCorreio.Children[0], final) ||
                 !navegacaoEmail.ListaUnificada || !preservadas.SequenceEqual(navegacaoEmail.Abas) ||
                 final.FindName("Lista") is not ListView { Items.Count: > 0 })
                 throw new InvalidOperationException("O retorno rápido perdeu as abas ou duplicou a página.");
             Medir("Seis aberturas interrompidas · uma página na Entrada, abas preservadas");
-            await File.WriteAllLinesAsync(Path.Combine(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!,
-                "unificada.txt"), etapas, ct);
+
         }
         finally
         {

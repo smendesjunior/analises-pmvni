@@ -78,7 +78,7 @@ public sealed partial class PaginaCorreio
         // Preserve versões recentes de leitura, etiquetas, movimento e IDLE. A
         // conferência só fornece os resumos que faltaram na primeira etapa.
         var existentes = anterior.Cartoes.SelectMany(c => c.Ocorrencias);
-        var unida = Conversas.Agrupar(existentes.Concat(adicionais), Opcoes.Etiquetas, chave)
+        var unida = Conversas.Agrupar(existentes.Concat(adicionais), Opcoes.Etiquetas, chave, referencias: Opcoes.ReferenciasEtiquetas)
             .Single(c => c.Contem(chave));
         GuardarContexto(unida.Cartoes.SelectMany(c => c.Ocorrencias));
         int inicio = Math.Clamp(primeiro, 0, anterior.Cartoes.Count - 1);

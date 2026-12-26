@@ -147,6 +147,12 @@ public sealed partial class MainWindow
             await AguardarAsync(() => destino.Children.Count == 1 && destino.Visibility == Visibility.Visible,
                 "O processo não voltou com o assunto.");
             await Task.Delay(180, ct);
+            var cc = (Button)painel.FindName("MostrarCc");
+            var cco = (Button)painel.FindName("MostrarCco");
+            if (destino.Children.Single() is not Button { Content: Border selo } || cc.ActualHeight <= 0 ||
+                Math.Abs(cc.ActualWidth - cco.ActualWidth) > 1 || Math.Abs(cc.ActualHeight - cco.ActualHeight) > 1 ||
+                Math.Abs(cc.ActualHeight - selo.ActualHeight) > 1 || Math.Abs(selo.CornerRadius.TopLeft * 2 - selo.ActualHeight) > 1)
+                throw new InvalidOperationException("As cápsulas de cópia e do número de processo perderam o alinhamento.");
             await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(pasta, "novo-email-claro.png"));
             painel.RequestedTheme = ElementTheme.Dark;
             await Task.Delay(300, ct);

@@ -1,4 +1,4 @@
-"""Glifos das ações das telas iniciais (Despachos e Relatórios), na linguagem dos ícones do trilho (Recursos/Modulos26): vidro lustroso e
+"""Glifos das ações das telas iniciais (Despachos, Relatórios e E-mail), na linguagem dos ícones do trilho (Recursos/Modulos26): vidro lustroso e
 saturado, borda interna clara, reflexo diagonal na metade de cima, sombra colorida suave, frentes de vidro transparente (vê-se o que está
 atrás, sem desfoque) e linhas em pílulas de vidro em relevo. A pasta segue a de Processos do trilho.
 
@@ -6,6 +6,7 @@ Gera os SVG (viewBox 64) em tools/glifos-acoes/svg e os PNG em src/Pmvni.App/Rec
 rasterizada direto do vetor (48 DIP: 48, 60, 72, 84, 96, 108, 120, 144 e 192 px), pelo Edge sem janela, com fundo transparente.
 
 Uso:  python -I tools/glifos-acoes/gerar.py   (precisa do Pillow e do Microsoft Edge)
+Para gerar apenas alguns glifos, acrescente os nomes sem a extensão, separados por espaço.
 """
 from __future__ import annotations
 
@@ -109,6 +110,7 @@ MAIS = f'<path d="M47 40V52M41 46H53" {TRACO}/>'
 CHECK = f'<path d="M41.3 46.2L45.3 50.1L52.7 42.2" {TRACO}/>'
 SETA_SAI = f'<path d="M42.6 50.4L51.4 41.6M44.6 41.4H51.6V48.4" {TRACO}/>'
 SETA_VOLTA = f'<path d="M51.8 40.4V43.6Q51.8 47.2 48.2 47.2H41.8M45.2 43.8L41.8 47.2L45.2 50.6" {TRACO}/>'
+SETA_IMPORTAR = f'<path d="M47 39.6V48.5M42.8 44.5L47 48.7L51.2 44.5M41.6 52.5H52.4" {TRACO}/>'
 # 2026-12-06: Comparar projetos: duas setas opostas (um projeto ao lado do outro).
 COMPARAR = f'<path d="M41.4 42.6H52.2M49 39.4L52.2 42.6L49 45.8M52.6 49.4H41.8M45 46.2L41.8 49.4L45 52.6" {TRACO}/>'
 BRILHO_IA = ('<path d="M47 39.4Q48.1 44.9 53.6 46Q48.1 47.1 47 52.6Q45.9 47.1 40.4 46Q45.9 44.9 47 39.4Z" fill="#FFFFFF"/>'
@@ -195,7 +197,22 @@ def abrir() -> str:
     return svg("Abrir relatório", pasta(dentro), defs)
 
 
+def adicionar_conta() -> str:
+    """Envelope azul com abas sobrepostas, reflexo e placa verde de adição."""
+    defs = defs_cor("e", "azul") + defs_cor("a", "ciano", .84) + defs_cor("v", "verde", .96)
+    fundo = "M12 10H49Q56 10 56 17V42Q56 49 49 49H12Q5 49 5 42V17Q5 10 12 10Z"
+    aba = "M5.6 14.2Q7 10 12 10H49Q54 10 55.4 14.2L34.2 30.7Q30.5 33.6 26.8 30.7Z"
+    corpo = (vidro("e", fundo, "envelope", "M3 7H59V26Q34 23 3 42Z", aro=2.3)
+             + '<path d="M7 45.5L24.7 29.1M54 45.5L36.3 29.1" fill="none" stroke="url(#aro)" stroke-width="1.7"/>'
+             + vidro("a", aba, "aba", "M3 8H58V12Q31 14 16 29Z", aro=1.6, sombra=False)
+             + f'<path d="M6.7 15L26.8 30.7Q30.5 33.6 34.2 30.7L54.3 15" {TRACO} filter="url(#e-relevo)"/>'
+             + placa("v", 47, 45.5, 12.5, MAIS))
+    return svg("Adicionar conta", corpo, defs)
+
+
 ICONES = {
+    "correio-adicionar-conta": adicionar_conta,
+    "correio-importar-perfil": lambda: pasta_com_placa("Importar perfil", "roxo", SETA_IMPORTAR),
     "despacho-correcao": correcao,
     "despacho-aprovacao": lambda: doc_com_placa("Aprovação", "verde", "verde", CHECK),
     "despacho-retirada": lambda: pasta_com_placa("Retirada de processos/projetos", "azul", SETA_SAI),
@@ -224,13 +241,18 @@ def rasterizar(svg_path: pathlib.Path, px: int, destino: pathlib.Path, perfil: p
 
 def main() -> int:
     from PIL import Image
+    nomes = list(dict.fromkeys(sys.argv[1:] or ICONES))
+    for nome in nomes:
+        if nome not in ICONES:
+            print(f"Glifo desconhecido: {nome}", file=sys.stderr)
+            return 1
     SVG_DIR.mkdir(parents=True, exist_ok=True)
     PNG_DIR.mkdir(parents=True, exist_ok=True)
     perfil = pathlib.Path(tempfile.mkdtemp(prefix="glifos-edge-"))
     try:
-        for nome, fazer in ICONES.items():
+        for nome in nomes:
             caminho = SVG_DIR / f"{nome}.svg"
-            caminho.write_text(fazer(), encoding="utf-8")
+            caminho.write_text(ICONES[nome](), encoding="utf-8")
             for escala, px in ESCALAS.items():
                 destino = PNG_DIR / f"{nome}.scale-{escala}.png"
                 rasterizar(caminho, px, destino, perfil)

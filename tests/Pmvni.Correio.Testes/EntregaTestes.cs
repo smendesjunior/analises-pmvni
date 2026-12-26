@@ -180,7 +180,8 @@ internal sealed class ServidorEmMemoria : ICorreioRemoto
     public AceiteSmtp Aceite = AceiteSmtp.Aceito;
     uint uid;
     public Dictionary<Chave, (Resumo Resumo, string Texto)> Itens { get; } = [];
-    public Task<IReadOnlyList<PastaRemota>> PastasAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<PastaRemota>>(
+    public Func<CancellationToken, Task<IReadOnlyList<PastaRemota>>>? ListarPastas { get; init; }
+    public Task<IReadOnlyList<PastaRemota>> PastasAsync(CancellationToken ct) => ListarPastas?.Invoke(ct) ?? Task.FromResult<IReadOnlyList<PastaRemota>>(
         [new("INBOX", FuncaoPasta.Entrada), new("Sent", FuncaoPasta.Enviados), new("Drafts", FuncaoPasta.Rascunhos)]);
     public Task<ReciboSmtp> EnviarAsync(MimeMessage mensagem, IProgress<double>? progresso, CancellationToken ct)
     {
@@ -231,9 +232,11 @@ internal sealed class ServidorEmMemoria : ICorreioRemoto
     public Task RemoverPastaAsync(string pasta, CancellationToken ct) => throw new NotSupportedException();
     public List<ConsultaRemota> Consultas { get; } = [];
     public Func<string, ConsultaRemota, uint?, int, PaginaRemota>? Consultar { get; init; }
+    public Func<string, ConsultaRemota, uint?, int, CancellationToken, Task<PaginaRemota>>? ConsultarComToken { get; init; }
     public Task<PaginaRemota> BuscarAsync(string pasta, ConsultaRemota consulta, uint? antesUid, int limite, CancellationToken ct)
     {
         Consultas.Add(consulta);
+        if (ConsultarComToken != null) return ConsultarComToken(pasta, consulta, antesUid, limite, ct);
         if (Consultar != null) return Task.FromResult(Consultar(pasta, consulta, antesUid, limite));
         if (consulta == new ConsultaRemota()) return PaginaAsync(pasta, antesUid, limite, ct);
         if (consulta.ChavesEtiquetas is not { } chaves) throw new NotSupportedException();

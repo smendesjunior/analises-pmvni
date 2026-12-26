@@ -1,7 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Windows.System;
 using Pmvni.Correio;
 
 namespace Pmvni.App;
@@ -43,70 +41,52 @@ public sealed partial class PaginaCorreio
         Situacao.TextWrapping = resultados ? TextWrapping.Wrap : TextWrapping.NoWrap;
         bool entrada = resultados && aba is { MeusProcessos: false };
         BarraPesquisa.Visibility = Ver(entrada);
-        // O campo usa a mesma linha que os comandos se ainda houver espaço para
-        // editar o termo. O alcance e a paginação pertencem à consulta em curso.
         var largura = paineis.LarguraLista;
-        bool juntos = entrada && largura >= 810;
-        var colunas = CabecalhoLista.ColumnDefinitions;
-        colunas[1].Width = juntos ? GridLength.Auto : new(1, GridUnitType.Star);
-        colunas[2].Width = juntos ? new(1, GridUnitType.Star) : GridLength.Auto;
-        PastaAtual.MaxWidth = juntos ? Math.Min(290, largura * .22) : double.PositiveInfinity;
-        PastaAtual.TextWrapping = resultados ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        PastaAtual.MaxLines = resultados ? 2 : 1;
-        if (!entrada) return;
-        Grid.SetRow(BarraPesquisa, juntos ? 0 : 1);
-        Grid.SetColumn(BarraPesquisa, juntos ? 2 : 0);
-        Grid.SetColumnSpan(BarraPesquisa, juntos ? 1 : 6);
-        TextoBuscaAvancada.Visibility = Ver(largura >= 1030 || !juntos && largura >= 510);
-        TextoSalvarBusca.Visibility = Ver(largura >= 1170 || !juntos && largura >= 710);
+        bool entradaGeral = !resultados && navegacao.Pasta == "INBOX";
+        bool exibirGuias = entradaGeral && largura >= 475;
+        NomePastaAtual.Visibility = Ver(!exibirGuias);
+        Prioridades.Visibility = Ver(exibirGuias);
+        MarcarLista.Visibility = Ver(largura >= 480);
+        TextoBuscaAvancada.Visibility = Ver(largura >= 800);
+        TextoSalvarBusca.Visibility = Ver(largura >= 960);
+        Grid.SetRow(BarraPesquisa, largura < 440 ? 1 : 0);
+        Grid.SetColumn(BarraPesquisa, largura < 440 ? 0 : 3);
+        Grid.SetColumnSpan(BarraPesquisa, largura < 440 ? 9 : 1);
+        IrParaData.Visibility = Ver(largura >= 640);
+        OrdenarMensagens.Visibility = Ver(largura >= 480);
+        RotuloIrPara.Visibility = RotuloFiltrar.Visibility = RotuloOrdem.Visibility = Ver(largura >= (entrada ? 1020 : 810));
+        ColunasMensagens.Visibility = Ver(largura >= 850);
+        TitulosMensagens.Margin = new Thickness((Opcoes.Compacta ? 19 : 56) +
+            (Lista.SelectionMode == ListViewSelectionMode.Multiple ? 32 : 0), 0, 6, 0);
+        PastaAtual.TextWrapping = TextWrapping.Wrap;
+        PastaAtual.MaxLines = 2;
     }
 
-    void EnviarConsulta(object sender, RoutedEventArgs e) => Fazer(() => PesquisarAsync(ConsultaAtual.Text));
-    void SalvarConsulta(object sender, RoutedEventArgs e) => Fazer(() => VistaAsync(null, ConsultaAtual.Text));
+    void SalvarConsulta(object sender, RoutedEventArgs e) => Fazer(() => VistaAsync(null, CampoPesquisa.Text));
     void EditarConsulta(object sender, RoutedEventArgs e) => Fazer(BuscaAvancadaAsync);
-
-    void TeclarConsulta(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter)
-        {
-            e.Handled = true;
-            EnviarConsulta(sender, e);
-        }
-        else if (e.Key == VirtualKey.Escape)
-        {
-            e.Handled = true;
-            ConsultaAtual.Text = TermoDaPesquisa ?? "";
-            Lista.Focus(FocusState.Keyboard);
-        }
-    }
 
     void RedisporResultado(object sender, SizeChangedEventArgs e)
     {
         if (sender is Grid { DataContext: LinhaMensagemEmail linha } dados)
-            DistribuirResultado(dados, linha.ResultadoPesquisa);
+            DistribuirResultado(dados, linha);
     }
 
     // Reutiliza a mesma árvore e os mesmos comandos da lista virtualizada em ambas
     // as disposições. A reciclagem pode mudar o tipo da linha sem mudar a largura.
-    static void DistribuirResultado(Grid dados, bool resultado)
+    static void DistribuirResultado(Grid dados, LinhaMensagemEmail item)
     {
-        bool larga = resultado && dados.ActualWidth >= 780;
+        bool larga = dados.ActualWidth >= (item.Compacta ? 820 : 780);
+        bool complemento = item.MostrarComplemento == Visibility.Visible;
+        var estado = (larga, complemento);
+        if (dados.Tag is ValueTuple<bool, bool> anterior && anterior == estado) return;
+        dados.Tag = estado;
+        // O modelo é estável, inclusive durante a reciclagem do ListView.
+        // Nunca retirar colunas da árvore visual enquanto o WinUI mede as linhas.
         var colunas = dados.ColumnDefinitions;
-        if ((colunas.Count == 4) == larga) return;
         colunas[0].Width = new(larga ? 24 : 1, GridUnitType.Star);
         colunas[1].Width = larga ? new(48, GridUnitType.Star) : GridLength.Auto;
-        // Só o resultado largo precisa reservar colunas para etiquetas e ações.
-        // As linhas da caixa de entrada mantêm apenas as duas colunas originais.
-        if (larga)
-        {
-            colunas.Add(new() { Width = new(28, GridUnitType.Star) });
-            colunas.Add(new() { Width = new(116) });
-        }
-        else
-        {
-            colunas.RemoveAt(3);
-            colunas.RemoveAt(2);
-        }
+        colunas[2].Width = larga ? new(28, GridUnitType.Star) : new(0);
+        colunas[3].Width = larga ? new(136) : new(0);
         dados.ColumnSpacing = larga ? 14 : 0;
         void Posicionar(string nome, int original, int coluna, int linha, int altura)
         {
@@ -117,9 +97,9 @@ public sealed partial class PaginaCorreio
             Grid.SetRowSpan(elemento, larga ? altura : 1);
         }
         Posicionar("TituloDaLinha", 1, 1, 0, 1);
-        Posicionar("PreviaNaLista", 2, 1, 1, 1);
+        Posicionar("PreviaNaLista", 2, complemento ? 1 : 0, 1, 1);
         Posicionar("ContaDaLinha", 3, 0, 1, 1);
-        Posicionar("EtiquetasDaLinha", 4, 2, 0, 2);
+        Posicionar("EtiquetasDaLinha", 4, 2, 0, 1);
         var acoes = (StackPanel)dados.FindName("AcoesDaLinha");
         acoes.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetRowSpan(acoes, larga ? 2 : 1);
@@ -132,6 +112,7 @@ public sealed partial class PaginaCorreio
         assunto.TextWrapping = larga ? TextWrapping.Wrap : TextWrapping.NoWrap;
         assunto.MaxLines = larga ? 2 : 1;
         var previa = (TextBlock)dados.FindName("PreviaNaLista");
+        Grid.SetColumnSpan(previa, larga ? (complemento ? 2 : 3) : 2);
         previa.TextWrapping = larga ? TextWrapping.Wrap : TextWrapping.NoWrap;
         previa.MaxLines = larga ? 2 : 1;
     }

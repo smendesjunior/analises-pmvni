@@ -10,27 +10,22 @@ public sealed partial class PainelDeEscrita
 {
     void MontarComandos()
     {
-        void Acao(CommandBar barra, string titulo, string glifo, Func<Task> executar, bool menu = false)
+        // A faixa de escrita mantém o mesmo destino dos comandos em janela e em linha.
+        // Quando um botão recolhe, sua ação continua disponível no menu.
+        void Comando(string titulo, string glifo, Func<Task> executar, Button? direto = null)
         {
-            var botao = new AppBarButton { Label = titulo, Icon = Icone(glifo) };
-            Movimento.SetPressao(botao, true);
-            ToolTipService.SetToolTip(botao, titulo);
-            AutomationProperties.SetName(botao, titulo);
-            botao.Click += async (_, _) => await ExecutarAsync(executar);
-            if (menu) barra.SecondaryCommands.Add(botao);
-            else barra.PrimaryCommands.Add(botao);
+            var item = new MenuFlyoutItem { Text = titulo, Icon = Icone(glifo) };
+            item.Click += async (_, _) => await ExecutarAsync(executar);
+            MenuDaMensagem.Items.Add(item);
+            if (direto == null) return;
+            direto.Click += async (_, _) => await ExecutarAsync(executar);
+            MenuDaMensagem.Opening += (_, _) => item.Visibility = Visivel(direto.Visibility == Visibility.Collapsed ||
+                (emLinha && (direto == SalvarEdicao || direto == AjustarEnvio || direto == DescartarEdicao)));
         }
-        void Comando(string titulo, string glifo, Func<Task> executar, bool menu = false) =>
-            Acao(Comandos, titulo, glifo, executar, menu);
 
-        botaoFormato.Label = "Formatação";
-        Movimento.SetPressao(botaoFormato, true);
-        botaoFormato.Icon = Icone(Glifos.Texto);
-        ToolTipService.SetToolTip(botaoFormato, "Mostrar ou ocultar formatação");
-        AutomationProperties.SetName(botaoFormato, "Mostrar ou ocultar formatação");
-        botaoFormato.Click += async (_, _) =>
+        BotaoFormato.Click += async (_, _) =>
         {
-            formatacaoVisivel = botaoFormato.IsChecked == true;
+            formatacaoVisivel = BotaoFormato.IsChecked == true;
             if (emLinha && alturaEmLinha < 194)
             {
                 await ExecutarAsync(() => dono.ExpandirAsync(sessao));
@@ -40,15 +35,14 @@ public sealed partial class PainelDeEscrita
             Dimensionar();
             Corpo.Focus(FocusState.Programmatic);
         };
-        Comandos.PrimaryCommands.Add(botaoFormato);
-        Comando("Anexar", Glifos.Anexar, () => EscolherArquivosAsync(false));
-        Comando("Assinatura", Glifos.Editar, EscolherCartaoAsync);
-        Comando("Respostas prontas", Glifos.Comentario, RespostasAsync);
-        Comando("Salvar", Glifos.Salvar, SalvarAsync);
-        Comando("Inserir imagem", Glifos.Figuras, () => EscolherArquivosAsync(true), true);
-        Comando("Colar arquivos", Glifos.Copiar, ColarArquivosAsync, true);
-        Comando("Histórico citado", Glifos.Comentario, ExibirCitacaoAsync, true);
-        Comando("Conferir anexos", Glifos.Anexar, ConferirAnexosAsync, true);
+        Comando("Anexar", Glifos.Anexar, () => EscolherArquivosAsync(false), AnexarArquivos);
+        Comando("Assinatura", Glifos.Editar, EscolherCartaoAsync, SelecionarAssinatura);
+        Comando("Respostas prontas", Glifos.Comentario, RespostasAsync, InserirResposta);
+        Comando("Salvar", Glifos.Salvar, SalvarAsync, SalvarEdicao);
+        Comando("Inserir imagem", Glifos.Figuras, () => EscolherArquivosAsync(true));
+        Comando("Colar arquivos", Glifos.Copiar, ColarArquivosAsync);
+        Comando("Histórico citado", Glifos.Comentario, ExibirCitacaoAsync);
+        Comando("Conferir anexos", Glifos.Anexar, ConferirAnexosAsync);
         if (Servicos.SalvarModeloAsync != null)
             Comando("Salvar em Modelos", Glifos.SalvarComo, async () =>
             {
@@ -56,12 +50,10 @@ public sealed partial class PainelDeEscrita
                 var ct = IniciarOperacao("Salvando o modelo no servidor…");
                 try { await sessao.SalvarModeloAsync(ct); }
                 finally { FinalizarOperacao(); }
-                Avisar("Modelo salvo no servidor.", InfoBarSeverity.Success);
             });
-        Comando("Rascunhos pendentes", Glifos.Pendente, () => dono.ExibirPendenciasAsync(Edicao.Conta.Id, vida.Token), true);
-        Comando("Opções", Glifos.Engrenagem, OpcoesAsync);
-        Comando("Descartar", Glifos.Excluir, DescartarAsync);
-        PainelPrancha.EstilarComandos(Comandos);
+        Comando("Rascunhos pendentes", Glifos.Pendente, () => dono.ExibirPendenciasAsync(Edicao.Conta.Id, vida.Token));
+        Comando("Opções", Glifos.Engrenagem, OpcoesAsync, AjustarEnvio);
+        Comando("Descartar", Glifos.Excluir, DescartarAsync, DescartarEdicao);
     }
 
     Task Formatar(Action aplicar)

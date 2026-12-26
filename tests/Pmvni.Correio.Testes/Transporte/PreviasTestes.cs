@@ -5,6 +5,26 @@ namespace Pmvni.Correio.Testes.Transporte;
 
 public sealed class PreviasTestes
 {
+    [Theory]
+    [InlineData("<!DOCTYPE html> <html> <head> <ti...", "")]
+    [InlineData("<!DOCTYPE html><head><title>Privado</title><style>oculto</style></head><body><script>ignorar()</script><p>Olá, Ana &amp; Bia</p><p>Processo 3/2026</p></body>", "Olá, Ana & Bia Processo 3/2026")]
+    [InlineData("  <HTML><HEAD><TITLE>ignore</TITLE></HEAD><BODY>Revisão <b>concluída</b><br>Mais inform<spa", "Revisão concluída Mais inform")]
+    [InlineData("<p>Início</p><script>alert('diagnóstico')", "Início")]
+    [InlineData("<title>Título</title><style>/* folheto", "")]
+    [InlineData("<div hidden>Propaganda</div><p>Confira <a href='https://externo.invalid/longo'>o parecer</a>.</p>", "Confira o parecer.")]
+    [InlineData("&lt;html&gt;&lt;body&gt;&lt;p&gt;Parecer &amp;amp; análise&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;", "Parecer & análise")]
+    [InlineData("Custos < 300 e quantidade > 2. Equipe <ana@laboratorio.invalid> &amp; B.", "Custos < 300 e quantidade > 2. Equipe <ana@laboratorio.invalid> &amp; B.")]
+    [InlineData("Relação <Código> e <validade> na planilha", "Relação <Código> e <validade> na planilha")]
+    public void PreviaDoServidorReconheceMarcacaoSemAlterarTextoComum(string recebido, string esperado) =>
+        Assert.Equal(esperado, CorreioMailKit.NormalizarPrevia(recebido));
+
+    [Fact]
+    public void PreviaNaoPercorreACartaInteiraNemAbortaOResumoPorHtmlComplexo()
+    {
+        Assert.Empty(CorreioMailKit.NormalizarPrevia("<head><style>" + new string('x', 8192) + "</style></head><p>Fora do limite</p>"));
+        Assert.Empty(CorreioMailKit.NormalizarPrevia(string.Concat(Enumerable.Repeat("<div>", 135)) + "profundo"));
+    }
+
     [Fact]
     public void UmaLinhaSemControleDeDirecaoOuParIncompleto()
     {
@@ -93,11 +113,20 @@ public sealed class PreviasTestes
             Text = "<style>segredo</style><script>armadilha</script><p>Trecho válido</p><img src='https://remoto.invalid/x'>"
         });
         Assert.Equal("Trecho válido", await s.PreviaAsync(html, default));
+        var malRotulado = await GravarAsync(new TextPart("plain")
+        {
+            Text = "<!DOCTYPE html><head><title>oculto</title></head><body><script>segredo</script><p>Revisão de amanhã</p></body>",
+            ContentTransferEncoding = ContentEncoding.QuotedPrintable
+        });
+        Assert.Equal("Revisão de amanhã", await s.PreviaAsync(malRotulado, default));
+        var cache = malRotulado with { Previa = "<head><title>indesejado</title></head><p>Em cache</p>" };
+        Assert.Equal("Em cache", await s.PreviaAsync(cache, default));
+        Assert.Equal("Revisão de amanhã", await s.PreviaAsync(cache with { Previa = "<!doctype html><head><ti" }, default));
         var anexo = await GravarAsync(new TextPart("plain") { Text = "não exibir", FileName = "dados.txt" });
         Assert.Null(anexo.OrigemPrevia);
         Assert.Empty(await s.PreviaAsync(anexo, default));
         var depois = await lab.EstatisticasAsync();
-        Assert.Equal(3, depois["corpos"]);
-        Assert.InRange(depois["bytesCorpo"], 2L * CorreioMailKit.LimitePrevia, 3L * CorreioMailKit.LimitePrevia);
+        Assert.Equal(5, depois["corpos"]);
+        Assert.InRange(depois["bytesCorpo"], 2L * CorreioMailKit.LimitePrevia, 5L * CorreioMailKit.LimitePrevia);
     }
 }

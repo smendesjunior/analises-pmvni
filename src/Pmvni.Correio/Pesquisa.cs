@@ -89,6 +89,8 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
     private static partial Regex Palavras();
 }
 
+// Pasta vazia representa uma conta cuja lista de pastas ainda não chegou.
+// Esse marcador nunca é enviado ao servidor como nome de pasta.
 public sealed record CursorPesquisa(string ContaId, string Pasta, uint? Validade, uint? Antes, bool PorEtiqueta = false);
 
 public sealed record ResultadoPesquisa(IReadOnlyList<Resumo> Itens, IReadOnlyList<string> Avisos)
@@ -103,84 +105,141 @@ public sealed record ResultadoPesquisa(IReadOnlyList<Resumo> Itens, IReadOnlyLis
 public static class Buscador
 {
     public const int PorPagina = 75;
-    public static async Task<ResultadoPesquisa> BuscarAsync(IEnumerable<ICorreioRemoto> sessoes,
-        Pesquisa pesquisa, string? pasta, CancellationToken ct, IReadOnlyList<CursorPesquisa>? continuacao = null)
+    const int ContasPorEtapa = 3, ConsultasPorConta = 4, ResumosPorConta = 2 * PorPagina;
+
+    public static Task<ResultadoPesquisa> BuscarAsync(IEnumerable<ICorreioRemoto> sessoes,
+        Pesquisa pesquisa, string? pasta, CancellationToken ct, IReadOnlyList<CursorPesquisa>? continuacao = null) =>
+        BuscarPaginaAsync(sessoes, pesquisa, pasta, ct, continuacao, TimeSpan.FromSeconds(continuacao == null ? 4 : 15));
+
+    internal static async Task<ResultadoPesquisa> BuscarPaginaAsync(IEnumerable<ICorreioRemoto> sessoes,
+        Pesquisa pesquisa, string? pasta, CancellationToken ct, IReadOnlyList<CursorPesquisa>? continuacao, TimeSpan duracao)
     {
-        var itens = new List<Resumo>();
-        var avisos = new List<string>();
-        var proximas = new List<CursorPesquisa>();
-        await Parallel.ForEachAsync(sessoes, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ct },
-            async (sessao, token) =>
-            {
-                var conta = sessao.Conta;
-                var chaves = pesquisa.Analistas?.Where(a => a.ContaId == conta.Id).Select(a => a.Chave).Distinct().ToArray();
-                if (pesquisa.Analistas is { Length: > 0 } && chaves is not { Length: > 0 }) return;
-                var resultados = new List<Resumo>();
-                var problemas = new List<string>();
-                var restantes = new List<CursorPesquisa>();
-                try
-                {
-                    IEnumerable<CursorPesquisa> pastas;
-                    if (continuacao != null) pastas = continuacao.Where(c => c.ContaId == conta.Id);
-                    else
-                    {
-                        IEnumerable<string> nomes = pasta == null ? (await sessao.PastasAsync(token)).Where(p => p.Selecionavel)
-                            .Select(p => p.Nome) : [pasta];
-                        var todas = nomes.Distinct(StringComparer.Ordinal).Select(n => new CursorPesquisa(conta.Id, n, null, null)).ToArray();
-                        // Primeiro recupere as atribuições explícitas, inclusive muito antigas.
-                        // A página comum preserva respostas que só herdam o responsável.
-                        pastas = chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
-                    }
-                    foreach (var cursor in pastas)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        string nome = cursor.Pasta;
-                        if (pesquisa.Pasta != null && !Pesquisa.Contem(nome, pesquisa.Pasta)) continue;
-                        if (pasta != null && nome != pasta) continue;
-                        // As pastas ainda não consultadas terão prioridade sobre outra página da mesma pasta.
-                        if (resultados.Count >= 600) { restantes.Add(cursor); continue; }
-                        try
-                        {
-                            var criterio = cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota;
-                            var lote = await sessao.BuscarAsync(nome, criterio, cursor.Antes, PorPagina, token);
-                            if (cursor.Validade is { } validade && lote.UidValidity != validade ||
-                                lote.Itens.Any(r => r.Chave.ContaId != conta.Id || r.Chave.Pasta != nome ||
-                                    r.Chave.UidValidity != lote.UidValidity || r.Chave.Uid == 0 || r.Chave.Uid >= cursor.Antes))
-                            {
-                                problemas.Add($"{nome} mudou. Atualize a pesquisa.");
-                                continue;
-                            }
-                            resultados.AddRange(lote.Itens);
-                            if (!lote.HaMais) continue;
-                            if (lote.Itens.Count == 0) problemas.Add($"{nome} mudou. Atualize a pesquisa.");
-                            else restantes.Add(cursor with { Validade = lote.UidValidity, Antes = lote.Itens.Min(m => m.Chave.Uid) });
-                        }
-                        catch (Exception) when (!token.IsCancellationRequested)
-                        {
-                            if (cursor.PorEtiqueta)
-                                problemas.Add($"Pesquisa por etiqueta indisponível em {nome}. Conferindo as mensagens por página.");
-                            else
-                            {
-                                problemas.Add($"{nome} indisponível");
-                                restantes.Add(cursor);
-                            }
-                        }
-                    }
-                }
-                catch (Exception) when (!token.IsCancellationRequested) { problemas.Add("Conta indisponível"); }
-                lock (itens)
-                {
-                    itens.AddRange(resultados);
-                    avisos.AddRange(problemas.Select(problema => $"{conta.Endereco} · {problema}"));
-                    proximas.AddRange(restantes.OrderBy(c => c.Antes.HasValue));
-                }
-            });
-        return new(itens.DistinctBy(m => m.Chave).OrderByDescending(m => m.Data).ToList(), avisos)
+        ct.ThrowIfCancellationRequested();
+        var porAnalista = pesquisa.Analistas is { Length: > 0 };
+        var contas = sessoes.Where(s => !porAnalista || pesquisa.Analistas!.Any(a => a.ContaId == s.Conta.Id))
+            .DistinctBy(s => s.Conta.Id).ToDictionary(s => s.Conta.Id);
+        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porAnalista)).ToArray())
+            .Where(c => contas.ContainsKey(c.ContaId)).GroupBy(c => c.ContaId).ToArray();
+        // Prazo único para LIST, SEARCH e FETCH em todas as contas. Seu vencimento
+        // devolve os lotes concluídos. Cancelar a pesquisa descarta a rodada inteira.
+        using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        prazo.CancelAfter(duracao);
+        var etapas = new ResultadoPesquisa[Math.Min(ContasPorEtapa, fila.Length)];
+        var opcoes = new ParallelOptions { MaxDegreeOfParallelism = ContasPorEtapa, CancellationToken = ct };
+        await Parallel.ForAsync(0, etapas.Length, opcoes, async (i, token) =>
+        {
+            var grupo = fila[i];
+            etapas[i] = await BuscarNaContaAsync(contas[grupo.Key], grupo, pesquisa, pasta, token, prazo.Token);
+        }).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        // Uma conta lenta volta ao fim da fila. Para datas iguais a ordem não depende
+        // de qual servidor respondeu primeiro.
+        var proximas = fila.Skip(etapas.Length).SelectMany(g => g).Concat(etapas.SelectMany(e => e.Proximas)).ToArray();
+        var itens = etapas.SelectMany(e => e.Itens).DistinctBy(m => m.Chave).OrderByDescending(m => m.Data).ToArray();
+        var avisos = etapas.SelectMany(e => e.Avisos).ToArray();
+        return new(itens, avisos)
         {
             Proximas = proximas,
             HerancaLimitada = pesquisa.Etiqueta != null || pesquisa.Responsavel != null ||
-                pesquisa.Analistas is { Length: > 0 } && (proximas.Count != 0 || avisos.Count > 0)
+                porAnalista && (proximas.Length != 0 || avisos.Length > 0)
         };
+    }
+
+    static async Task<ResultadoPesquisa> BuscarNaContaAsync(ICorreioRemoto sessao, IGrouping<string, CursorPesquisa> grupo,
+        Pesquisa pesquisa, string? pasta, CancellationToken ct, CancellationToken prazo)
+    {
+        var conta = sessao.Conta;
+        var chaves = pesquisa.Analistas?.Where(a => a.ContaId == conta.Id).Select(a => a.Chave).Distinct().ToArray();
+        var resultados = new List<Resumo>();
+        var problemas = new List<string>();
+        var restantes = new List<CursorPesquisa>();
+        var retomar = new List<CursorPesquisa>();
+        IEnumerable<CursorPesquisa> pastas = grupo;
+        if (pasta == null && grupo.First().Pasta.Length == 0)
+        {
+            try
+            {
+                prazo.ThrowIfCancellationRequested();
+                var lista = await NoPrazoAsync(sessao.PastasAsync(prazo), prazo);
+                var todas = lista.Where(p => p.Selecionavel && p.Nome.Length > 0)
+                    .OrderBy(p => p.Funcao switch { FuncaoPasta.Entrada => 0, FuncaoPasta.Enviados => 1, _ => 2 })
+                    .DistinctBy(p => p.Nome, StringComparer.Ordinal)
+                    .Select(p => new CursorPesquisa(conta.Id, p.Nome, null, null)).ToArray();
+                // Inclua atribuições explícitas antigas e as respostas que só herdam o responsável.
+                pastas = chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                problemas.Add(prazo.IsCancellationRequested ? "Listagem demorada. Use “Continuar pesquisa”." : "Conta indisponível");
+                restantes.AddRange(grupo);
+                pastas = [];
+            }
+        }
+        int consultas = 0;
+        foreach (var cursor in pastas)
+        {
+            ct.ThrowIfCancellationRequested();
+            string nome = cursor.Pasta;
+            if (nome.Length == 0 || pasta != null && nome != pasta ||
+                pesquisa.Pasta != null && !Pesquisa.Contem(nome, pesquisa.Pasta)) continue;
+            if (consultas >= ConsultasPorConta || resultados.Count >= ResumosPorConta || prazo.IsCancellationRequested)
+            {
+                restantes.Add(cursor);
+                continue;
+            }
+            try
+            {
+                consultas++;
+                var criterio = cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota;
+                int limite = Math.Min(PorPagina, ResumosPorConta - resultados.Count);
+                var lote = await NoPrazoAsync(sessao.BuscarAsync(nome, criterio, cursor.Antes, limite, prazo), prazo);
+                if (cursor.Validade is { } validade && lote.UidValidity != validade ||
+                    lote.Itens.Any(r => r.Chave.ContaId != conta.Id || r.Chave.Pasta != nome ||
+                        r.Chave.UidValidity != lote.UidValidity || r.Chave.Uid == 0 || r.Chave.Uid >= cursor.Antes))
+                {
+                    problemas.Add($"{nome} mudou. Atualize a pesquisa.");
+                    continue;
+                }
+                resultados.AddRange(lote.Itens);
+                if (!lote.HaMais) continue;
+                if (lote.Itens.Count == 0) problemas.Add($"{nome} mudou. Atualize a pesquisa.");
+                else retomar.Add(cursor with { Validade = lote.UidValidity, Antes = lote.Itens.Min(m => m.Chave.Uid) });
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                if (cursor.PorEtiqueta && !prazo.IsCancellationRequested)
+                    problemas.Add($"Pesquisa por etiqueta indisponível em {nome}. Conferindo as mensagens por página.");
+                else
+                {
+                    problemas.Add(prazo.IsCancellationRequested ? $"Pesquisa demorada em {nome}. Use “Continuar pesquisa”." : $"{nome} indisponível");
+                    retomar.Add(cursor);
+                }
+            }
+        }
+        restantes.AddRange(retomar);
+        return new(resultados, problemas.Select(problema => $"{conta.Endereco} · {problema}").ToArray())
+        {
+            Proximas = restantes
+        };
+    }
+
+    static IEnumerable<CursorPesquisa> Iniciar(string id, string? pasta, bool porAnalista)
+    {
+        if (pasta != null && porAnalista) yield return new(id, pasta, null, null, true);
+        yield return new(id, pasta ?? "", null, null);
+    }
+
+    // Um transporte pode demorar a encerrar o comando cancelado. A resposta tardia
+    // não pode avançar o cursor nem alterar a lista entregue à janela.
+    static async Task<T> NoPrazoAsync<T>(Task<T> operacao, CancellationToken ct)
+    {
+        try { return await operacao.WaitAsync(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            _ = operacao.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw;
+        }
     }
 
     // No IMAP sem X-GM-THRID, uma resposta pode conter apenas o ID da mensagem

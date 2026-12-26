@@ -19,8 +19,8 @@ public sealed partial class PaginaCorreio
         if (!await PerguntarAsync("Identidades da conta", Campos(Legenda(conta.Endereco), selecao), "Continuar", glifo: Glifos.Conta)) return;
         var antiga = selecao.SelectedIndex < existentes.Length ? existentes[selecao.SelectedIndex] : null;
         var nome = new TextBox { Header = "Nome para exibição", Text = antiga?.Nome ?? conta.Nome };
-        var endereco = new TextBox { Header = "Endereço autorizado pelo provedor", Text = antiga?.Endereco ?? "", IsReadOnly = antiga != null };
-        var resposta = new TextBox { Header = "Receber as respostas em", Text = antiga?.ResponderPara ?? "" };
+        var endereco = CampoDeConta("EmailIdentidadeEndereco", "Endereço autorizado pelo provedor", antiga?.Endereco ?? "", antiga != null);
+        var resposta = CampoDeConta("EmailIdentidadeResposta", "Receber as respostas em", antiga?.ResponderPara ?? "");
         var assinatura = new TextBox { Header = "Assinatura da identidade", Text = antiga?.Assinatura ?? "", AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MinHeight = 100, MaxHeight = 190 };
         var assinaturaHtml = new CheckBox { Content = "Assinatura em HTML", IsChecked = antiga != null && AssinaturasDaIdentidade.Html(antiga) };

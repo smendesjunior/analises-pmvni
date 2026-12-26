@@ -176,7 +176,7 @@ public sealed record Preferencias
             if (e.ImportadaImap && e.MarcadorGmail != existe) coincidencias[e.Chave] = existe;
         }
         var marcadores = nomes.Select(nome =>
-                Etiqueta.Desconhecida(contaId, nome, originais, ReferenciasEtiquetas) with { MarcadorGmail = true })
+                Etiqueta.Desconhecida(contaId, nome, originais, ReferenciasEtiquetas, gmail: true) with { MarcadorGmail = true })
             .OrderBy(e => e.Chave, StringComparer.Ordinal).ToArray();
         if (gmail == jaEra && coincidencias.Count == 0 && Etiquetas.Where(Automatica).SequenceEqual(marcadores)) return this;
         return this with
@@ -194,9 +194,11 @@ public sealed record Preferencias
         var comparador = Etiqueta.Comparador(gmail);
         var daConta = Etiquetas.Where(e => e.ContaId == contaId);
         var visiveis = gmail ? daConta.Where(e => !e.ImportadaImap || e.MarcadorGmail) : daConta;
-        return visiveis.Concat(itens.Where(m => m.Chave.ContaId == contaId)
-                .SelectMany(m => m.Etiquetas).Where(k => !k.StartsWith('\\') && k.Length > 0).Distinct(comparador)
-                .Select(k => Etiqueta.Desconhecida(contaId, k, daConta, ReferenciasEtiquetas)))
+        return visiveis.Select(e => e.ParaExibicao(daConta, ReferenciasEtiquetas, gmail))
+            .Concat(itens.Where(m => m.Chave.ContaId == contaId)
+                .SelectMany(m => m.Etiquetas, (m, chave) => (Chave: chave, Gmail: gmail || m.UsaMarcadoresGmail))
+                .Where(k => !k.Chave.StartsWith('\\') && k.Chave.Length > 0).DistinctBy(k => k.Chave, comparador)
+                .Select(k => Etiqueta.Desconhecida(contaId, k.Chave, daConta, ReferenciasEtiquetas, k.Gmail)))
             .DistinctBy(e => e.Chave, comparador).OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome);
     }
 }

@@ -468,7 +468,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (direita <= esquerda) return;
 
         controlesDaBarraDeTitulo ??= [BlocoProcesso, BlocoCad, SeloGravacao, BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
-            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia, DicaCompacta];   // a faixa e os selos recebem o cursor (pausa e dicas)
+            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];   // a faixa e os selos recebem o cursor (pausa e dicas)
         var regioes = new List<RectInt32>(controlesDaBarraDeTitulo.Length);
         foreach (var controle in controlesDaBarraDeTitulo)
         {
@@ -497,7 +497,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         double Largura(FrameworkElement e) => e.Visibility == Visibility.Visible ? e.ActualWidth + e.Margin.Left + e.Margin.Right : 0;
         var ocupado = Largura(CabecalhoEsquerdo) + Largura(MolduraAnalise) + Largura(GrupoHistorico) + Largura(GrupoOcorrencias);
         var botoesDaJanelaEFolgas = MargemSistemaEsquerda.Width.Value + MargemSistemaDireita.Width.Value + 84;
-        var sobra = largura - ocupado - botoesDaJanelaEFolgas - (moduloAtual == Modulo.Correio ? 44 : 0);
+        var sobra = largura - ocupado - botoesDaJanelaEFolgas;
         // Sem espaço para a caixa (2026-11-17: "Próxima" cortado na borda): primeiro os rótulos de Anterior/Próxima saem (ficam os ícones,
         // com a dica e o nome para o Narrador); depois os textos da pílula da análise (fica o anel, com o texto na dica); a caixa de pesquisa usa o espaço liberado.
         if (sobra < 220 && RotuloProximo.Visibility == Visibility.Visible)
@@ -521,10 +521,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BotaoAnalise.Padding = analiseCompacta ? new Thickness(0) : new Thickness(12, 0, 12, 0);
         // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
         // A marca cede espaço ao processo ou desenho aberto antes de cortar os comandos à direita.
-        var emCorreio = moduloAtual == Modulo.Correio;
-        var limiteMarca = emCorreio ? 248d : largura < 1100 ? 369d : 492d;
+        var limiteMarca = largura < 1100 ? 369d : 492d;
         var disponivel = Math.Floor(MarcaPrefeitura.ActualWidth + sobra - 180);
-        var minimoMarca = emCorreio ? 208d : 300d;
+        const double minimoMarca = 300d;
         var compacta = disponivel < minimoMarca;
         MarcaCompacta.Visibility = compacta ? Visibility.Visible : Visibility.Collapsed;
         ArteCabecalho.Visibility = compacta ? Visibility.Collapsed : Visibility.Visible;
@@ -1120,7 +1119,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     // No despacho, só o preenchimento sai para mostrar o Mica. Ao sair, o estilo volta a seguir o tema.
     void AtualizarMolduraDasPaginas()
     {
-        if (moduloAtual == Modulo.Correio || moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel)
+        if (moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel)
             MolduraBarras.Background = null;
         else
             MolduraBarras.ClearValue(Border.BackgroundProperty);
@@ -1129,7 +1128,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             Modulo.Relatorios => !novoRelatorioAberto && R.TextoVazio.Visibility == Visibility.Collapsed,
             Modulo.Imoveis => I.VistaRelatorio.Visibility == Visibility.Visible,
-            Modulo.Legislacao or Modulo.Pdf or Modulo.Correio => true,
+            Modulo.Legislacao or Modulo.Pdf => true,
             _ => false,
         };
         MolduraBarras.Opacity = ocultarMoldura ? 0 : 1;
@@ -1152,7 +1151,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         if (anterior != m && AvisoDaPagina.IsOpen) AvisoDaPagina.IsOpen = false;
         moduloAtual = m;
-        if (m == Modulo.Correio || anterior == Modulo.Correio) AjustarSuperficieEmail(m == Modulo.Correio);
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
         PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(m));

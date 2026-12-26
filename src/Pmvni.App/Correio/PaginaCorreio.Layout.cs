@@ -11,7 +11,7 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
-    double? larguraPastas, larguraLista;
+    double? larguraPastas;
 
     void Dimensoes(object sender, SizeChangedEventArgs e)
     {
@@ -22,9 +22,7 @@ public sealed partial class PaginaCorreio
     }
 
     DisposicaoCorreio MedirPaineis(double largura) => DisposicaoCorreio.Calcular(largura, alvo != null,
-        Opcoes.LeituraAmpla, Opcoes.PastasRecolhidas, exibirPastas,
-        larguraPastas ?? Opcoes.LarguraPastas, larguraLista ?? Opcoes.LarguraLista,
-        pesquisa: aba?.Tipo == TipoAbaEmail.Pesquisa);
+        Opcoes.LeituraAmpla, Opcoes.PastasRecolhidas, exibirPastas, larguraPastas ?? Opcoes.LarguraPastas);
 
     void Dispor()
     {
@@ -35,7 +33,6 @@ public sealed partial class PaginaCorreio
         var paineis = MedirPaineis(largura);
         if (!paineis.PastasTemporarias) exibirPastas = false;
         bool dividirPastas = paineis.Pastas && !paineis.SomentePastas;
-        bool dividirLista = paineis.Lista && paineis.Leitura;
         Lateral.Visibility = Ver(paineis.Pastas);
         VoltarDasPastas.Visibility = Ver(exibirPastas && !paineis.Lista);
         if (VoltarDasPastas.Visibility == Visibility.Visible)
@@ -46,11 +43,11 @@ public sealed partial class PaginaCorreio
         PainelLista.Visibility = Ver(paineis.Lista);
         Leitura.Visibility = Ver(paineis.Leitura);
         DivPastas.Visibility = Ver(dividirPastas);
-        DivLista.Visibility = Ver(dividirLista);
+        DivLista.Visibility = Visibility.Collapsed;
         ColPastas.Width = paineis.SomentePastas ? new(1, GridUnitType.Star) : new(paineis.LarguraPastas);
         ColDivPastas.Width = new(dividirPastas ? DisposicaoCorreio.Divisor : 0);
-        ColLista.Width = paineis.Lista && !paineis.Leitura ? new(1, GridUnitType.Star) : new(paineis.LarguraLista);
-        ColDivLista.Width = new(dividirLista ? DisposicaoCorreio.Divisor : 0);
+        ColLista.Width = paineis.Lista ? new(1, GridUnitType.Star) : new(0);
+        ColDivLista.Width = new(0);
         ColLeitura.Width = paineis.Leitura ? new(1, GridUnitType.Star) : new(0);
         DisporPesquisa(paineis);
         CabConversa.Visibility = Ver(leitura);
@@ -60,34 +57,32 @@ public sealed partial class PaginaCorreio
         MenuConta.Visibility = Ver(paginaAuxiliar != 5);
     }
 
-    void Divisor(Grid suporte, bool esquerda)
+    void Divisor(Grid suporte)
     {
-        double Largura() => esquerda ? Lateral.ActualWidth : PainelLista.ActualWidth;
+        double Largura() => Lateral.ActualWidth;
         var alca = new AlcaColuna(Largura) { Width = DisposicaoCorreio.Divisor, UseSystemFocusVisuals = true, IsTabStop = true };
         AutomationProperties.SetAccessibilityView(alca, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
-        AutomationProperties.SetName(alca, esquerda ? "Largura das pastas" : "Largura das conversas");
+        AutomationProperties.SetName(alca, "Largura das pastas");
         ToolTipService.SetToolTip(alca, "Arraste ou use as setas para ajustar. Duplo clique restaura.");
         void Ajustar(double valor)
         {
-            if (esquerda) larguraPastas = Math.Clamp(valor, 170, 390);
-            else larguraLista = Math.Clamp(valor, 260, 580);
+            larguraPastas = Math.Clamp(valor, 170, 390);
             Dispor();
         }
         async Task GuardarAsync(double valor)
         {
             Ajustar(valor);
             var p = larguraPastas;
-            var l = larguraLista;
-            await central.AlterarAsync(op => op with { LarguraPastas = p ?? op.LarguraPastas, LarguraLista = l ?? op.LarguraLista }, vida.Token);
+            await central.AlterarAsync(op => op with { LarguraPastas = p ?? op.LarguraPastas }, vida.Token);
         }
         alca.Mudando += Ajustar;
         alca.Mudou += x => Fazer(() => GuardarAsync(x));
-        alca.Restaurar += () => Fazer(() => GuardarAsync(esquerda ? 188 : 308));
+        alca.Restaurar += () => Fazer(() => GuardarAsync(188));
         alca.KeyDown += (_, e) =>
         {
             if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Home)) return;
             e.Handled = true;
-            Fazer(() => GuardarAsync(e.Key == VirtualKey.Home ? esquerda ? 188 : 308 :
+            Fazer(() => GuardarAsync(e.Key == VirtualKey.Home ? 188 :
                 Largura() + (e.Key == VirtualKey.Left ? -16 : 16)));
         };
         suporte.Children.Add(alca);
@@ -147,7 +142,7 @@ public sealed partial class PaginaCorreio
                 or Correio.Composicao.PainelDeEscrita) return;
             if (pai == Lateral) { nasPastas = true; break; }
             if (pai is ListViewItem { Content: CartaoVisual cartao })
-                outraMensagem |= Lista.SelectionMode == ListViewSelectionMode.Multiple || cartao.Mensagem.Chave != alvo;
+                outraMensagem |= cartao.Mensagem.Chave != alvo;
             if (pai is ListViewItem { Content: LinhaMensagemEmail, IsSelected: false }) outraMensagem = true;
         }
         var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);

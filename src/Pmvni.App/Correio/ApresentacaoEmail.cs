@@ -113,8 +113,11 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     };
     public string DescricaoLeitura => indicadores.NaoLidas switch { 0 => "Lida", 1 => "Uma mensagem não lida", var n => $"{n} não lidas" };
     public string DescricaoEstrela => Mensagem.Estrela ? "Remover estrela" : "Adicionar estrela";
-    public string Horario => Mensagem.Data.LocalDateTime.Date == DateTime.Today
-        ? Mensagem.Data.ToLocalTime().ToString("HH:mm") : Mensagem.Data.ToLocalTime().ToString("dd/MM");
+    public string Periodo { get; set; } = "";
+    public Visibility MostrarPeriodo => Visivel(Periodo.Length > 0);
+    public bool Destaque => Mensagem.Estrela || Opcoes.Fixada || Alvo.Marcas.Count != 0 || Alvo.Processo != null;
+    public string Horario => Mensagem.Data.LocalDateTime.ToString(Mensagem.Data.LocalDateTime.Date == DateTime.Today
+        ? "HH:mm" : Mensagem.Data.LocalDateTime.Date == DateTime.Today.AddDays(-1) ? "ddd HH:mm" : "dd/MM/yyyy", Formatos.Cultura);
     public string Previa
     {
         get
@@ -134,7 +137,8 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
     }.Where(s => s.Length > 0));
     public FontWeight Peso => indicadores.NaoLidas > 0 ? Pesos.SemiBold : Pesos.Normal;
-    public Thickness Margem => new(9, Compacta ? 2 : 5, 6, Compacta ? 2 : 5);
+    public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
+    public double AlturaMinima => Compacta ? 0 : 56;
     public Visibility NaoLida => Visivel(indicadores.NaoLidas > 0);
     public Visibility Espacosa => Visivel(!Compacta);
     public Visibility MostrarPrevia => Visivel(!Compacta && Previa.Length > 0);

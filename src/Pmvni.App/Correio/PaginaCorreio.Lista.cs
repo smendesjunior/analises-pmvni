@@ -13,7 +13,9 @@ public sealed partial class PaginaCorreio
     Task EntradaAsync()
     {
         AtualizarConta();
-        return ContaAtual == null ? AreaAsync(5) : AbrirPastaAsync(ContaId, "INBOX", Opcoes.Unificada, reiniciar: true);
+        if (Opcoes.Contas.Length == 0 && !somenteAjustes) return MostrarInicioEmailAsync();
+        return ContaAtual == null || !central.Ativa(ContaId) ? AreaAsync(5)
+            : AbrirPastaAsync(ContaId, "INBOX", Opcoes.Unificada, reiniciar: true);
     }
 
     internal Task AbrirPastaAsync(string conta, string pasta, bool unificada = false, bool reiniciar = false, Chave? selecionada = null) =>
@@ -32,6 +34,7 @@ public sealed partial class PaginaCorreio
             pesquisa = null;
             MontarAbas();
             LimparLista();
+            CampoPesquisa.Text = "";
             Titulo = PastaAtual.Text = unificada ? "Entrada unificada" : NomePasta(PastasDe(conta).FirstOrDefault(p => p.Nome == pasta), pasta);
             ResumoTopo = unificada ? "Todas as contas ativas" : ContaAtual?.Endereco ?? "";
             faixa();
@@ -74,6 +77,10 @@ public sealed partial class PaginaCorreio
         atualizandoLista = true;
         Lista.SelectedItem = null;
         linhas.Clear();
+        TotalPesquisa.Text = "0";
+        situacao = "";
+        AtualizarMarcacao();
+        Mais.Content = "Carregar mais";
         atualizandoLista = false;
         resumos.Clear();
         cursores.Clear();
@@ -85,13 +92,17 @@ public sealed partial class PaginaCorreio
         AtualizarFiltrosVisiveis(Opcoes);
     }
 
-    void RestaurarLista(Chave? selecionada = null)
+    void RestaurarLista(Chave? selecionada = null, bool focar = false)
     {
         string endereco = EnderecoLista;
+        var atual = transicao;
+        var origem = aba;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!Ativa || EnderecoLista != endereco || linhas.Count == 0) return;
+            if (!Ativa || PainelLista.Visibility != Visibility.Visible || EnderecoLista != endereco || linhas.Count == 0 ||
+                atual != transicao || !ReferenceEquals(aba, origem) || Lista.XamlRoot == null) return;
             Lista.UpdateLayout();
+            if (focar && Lista.IsLoaded && Ativa && atual == transicao) Lista.Focus(FocusState.Programmatic);
             if (selecionada is { } c && linhas.FirstOrDefault(l => l.Conversa.Contem(c)) is { } linha)
                 Lista.ScrollIntoView(linha);
             else if (navegacao.Posicoes.TryGetValue(endereco, out var posicao))
@@ -189,7 +200,7 @@ public sealed partial class PaginaCorreio
         var funcoes = new Dictionary<(string Conta, string Pasta), FuncaoPasta>();
         var exibidas = resumos.Select(m => m.Chave).ToHashSet();
         var todas = resumos.Concat(contextoMensagens.Values.Where(r => !exibidas.Contains(r.Chave)));
-        foreach (var c in Conversas.Agrupar(todas, opcoes.Etiquetas, navegacao.Selecionada, exibidas))
+        foreach (var c in Conversas.Agrupar(todas, opcoes.Etiquetas, navegacao.Selecionada, exibidas, referencias: opcoes.ReferenciasEtiquetas))
         {
             if (!opcoes.Exibir(c, pesquisa?.Estado, DateTimeOffset.Now)) continue;
             var conta = opcoes.Contas.FirstOrDefault(t => t.Id == c.Ultima.Mensagem.Chave.ContaId);
@@ -207,9 +218,7 @@ public sealed partial class PaginaCorreio
                     pesquisa?.Analistas != null, previas, resultadoPesquisa: pesquisa != null, funcaoPasta: funcao));
             }
         }
-        var ordem = novas.OrderByDescending(l => l.Opcoes.Fixada);
-        var ordenadas = (navegacao.AntigasPrimeiro ? ordem.ThenBy(l => l.Mensagem.Data) :
-            ordem.ThenByDescending(l => l.Mensagem.Data)).ToArray();
+        var ordenadas = OrdenarLista(novas);
         atualizandoLista = true;
         try
         {
@@ -227,7 +236,7 @@ public sealed partial class PaginaCorreio
                     else { linhas.Insert(i, nova); continue; }
                 }
                 var atual = linhas[i];
-                if (atual.Mensagem != nova.Mensagem || atual.Compacta != nova.Compacta || atual.MeusProcessos != nova.MeusProcessos ||
+                if (atual.Periodo != nova.Periodo || atual.Mensagem != nova.Mensagem || atual.Compacta != nova.Compacta || atual.MeusProcessos != nova.MeusProcessos ||
                     atual.ResultadoPesquisa != nova.ResultadoPesquisa || atual.Edicao != nova.Edicao ||
                     atual.Opcoes with { Vinculos = null } != nova.Opcoes with { Vinculos = null } ||
                     atual.Unificada != nova.Unificada || atual.Acao != nova.Acao || atual.Conta != nova.Conta ||
@@ -247,7 +256,11 @@ public sealed partial class PaginaCorreio
                 (navegacao.Selecionada is { } chave ? linhas.FirstOrDefault(l => l.Conversa.Contem(chave)) : null);
         }
         finally { atualizandoLista = false; }
-        ListaVazia.Text = linhas.Count != 0 ? "" : pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
+        AtualizarMarcacao();
+        ListaVazia.Text = linhas.Count != 0 ? "" :
+            pesquisa != null && proximasPesquisas.Count > 0 ? "Ainda não há resultados. Continue a pesquisa nas próximas pastas." :
+            UsarPrioridade && Prioridades.SelectedItem != Prioridades.Items[0] ? "Nenhuma mensagem nesta categoria. Veja Todas ou carregue mais." :
+            pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
             navegacao.Filtro != new FiltroRapido() ? "Nenhuma mensagem com estes filtros. Limpe os filtros ou carregue mais." : "Esta pasta está vazia.";
         AtualizarTotais();
         AtualizarFiltrosVisiveis(opcoes);
@@ -276,14 +289,15 @@ public sealed partial class PaginaCorreio
         TotalPesquisa.Text = linhas.Count.ToString("N0");
         var rotulo = pesquisa == null ? linhas.Count == 1 ? "conversa" : "conversas" : linhas.Count == 1 ? "resultado" : "resultados";
         situacao = $"{linhas.Count} {rotulo}  ·  " + (resumos.Count == 1 ? "1 mensagem carregada" : $"{resumos.Count} mensagens carregadas") + avisos;
-        if (proximasPesquisas.Count > 0) situacao += "  ·  busca parcial, carregue mais";
+        if (proximasPesquisas.Count > 0) situacao += "  ·  pesquisa parcial";
         if (herancaLimitada) situacao += "  ·  herança das etiquetas limitada às mensagens carregadas";
         if (!carregando && operacao == null) Situacao.Text = situacao;
     }
 
     void MudouSelecao(object sender, SelectionChangedEventArgs e)
     {
-        if (atualizandoLista || !Ativa) return;
+        if (atualizandoLista || !Ativa || alvo != null || PainelLista.Visibility != Visibility.Visible) return;
+        AtualizarMarcacao();
         if (Lista.SelectedItem is LinhaMensagemEmail linha && Lista.SelectionMode == ListViewSelectionMode.Single)
             navegacao.Selecionada = linha.Mensagem.Chave;
         faixa();
@@ -370,7 +384,8 @@ public sealed partial class PaginaCorreio
         Lista.SelectionMode = ativo ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single;
         if (ativo) Lista.SelectedItems.Clear(); else Lista.SelectedItem = null;
         if (!ativo) navegacao.Selecionada = null;
-        if (Ativa) faixa();
+        AtualizarMarcacao();
+        if (Ativa) { Dispor(); faixa(); }
     }
 
     // Uma inscrição por lista. O contêiner recebe os dados atuais inclusive
@@ -380,7 +395,7 @@ public sealed partial class PaginaCorreio
         if (e.ItemContainer.ContentTemplateRoot is not Grid raizLinha) return;
         var linha = e.InRecycleQueue ? null : e.Item as LinhaMensagemEmail;
         if (linha != null && raizLinha.FindName("DadosDaLinha") is Grid dados)
-            DistribuirResultado(dados, linha.ResultadoPesquisa);
+            DistribuirResultado(dados, linha);
         if (raizLinha.FindName("ProtocoloNaLista") is Grid protocolo)
             PreencherProtocolo(protocolo, linha);
         if (raizLinha.FindName("MarcasNaLista") is StackPanel marcas)

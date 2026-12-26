@@ -27,7 +27,7 @@ public sealed partial class PainelDeEscrita
         var sinal = Icone(fundo ? Glifos.MarcaTexto : Glifos.CorDaFonte);
         var grade = new StackPanel { Spacing = 1, Children = { sinal, amostra } };
         var botao = new Button { Content = grade, Width = 30, Height = 32, Padding = new Thickness(0),
-            Style = VisualDialogos.Estilo("PmvniComandoFaixa"), AllowFocusOnInteraction = false };
+            Style = (Style)Resources["AcaoDiscreta"], AllowFocusOnInteraction = false };
         var menu = new Flyout();
         botao.Flyout = menu;
         Color? atual = null;

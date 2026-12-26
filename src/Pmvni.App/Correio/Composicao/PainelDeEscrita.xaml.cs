@@ -17,7 +17,6 @@ public sealed partial class PainelDeEscrita : UserControl
     readonly EditorNativo editor;
     readonly IReadOnlyList<Identidade> identidades;
     readonly CancellationTokenSource vida = new();
-    readonly AppBarToggleButton botaoFormato = new();
     double alturaEmLinha = 184;
     PreferenciasDeEscrita preferencias;
     CancellationTokenSource? operacao;
@@ -36,8 +35,10 @@ public sealed partial class PainelDeEscrita : UserControl
         this.emLinha = emLinha;
         this.preferencias = preferencias;
         InitializeComponent();
+        PrepararMoldura();
         Loaded += (_, _) =>
         {
+            Movimento.Suspenso(Cabecalho);
             Movimento.Painel(Folha);
             Movimento.Painel(Envelope);
             Movimento.Painel(AreaCorpo);
@@ -280,16 +281,55 @@ public sealed partial class PainelDeEscrita : UserControl
         Dimensionar();
     }
 
-    internal void ModoJanela(bool comMica = false)
+    void PrepararMoldura()
+    {
+        // O seletor é o mesmo ao abrir uma resposta em janela. A conta e a
+        // identidade escolhidas continuam no próprio ComboBox.
+        var posicao = emLinha ? PosicaoEmLinha : PosicaoRemetente;
+        // Antes de Loaded, Parent ainda pode ser nulo. As coleções XAML já existem.
+        if (!posicao.Children.Contains(Remetente))
+        {
+            var atual = emLinha ? PosicaoRemetente : PosicaoEmLinha;
+            atual.Children.Remove(Remetente);
+            posicao.Children.Add(Remetente);
+        }
+        Cabecalho.Visibility = Visivel(!emLinha);
+        Grid.SetRowSpan(Folha, emLinha ? 2 : 3);
+        Folha.CornerRadius = new CornerRadius(emLinha ? 12 : 18);
+        MaterialDeEscrita(false, new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast);
+    }
+
+    internal void MaterialDeEscrita(bool acrilico, bool altoContraste)
+    {
+        if (encerrado) return;
+        Fundo.Opacity = acrilico && !altoContraste ? .06 : 1;
+        Elevar(Remetente, 8);
+        Elevar(Folha, 12);
+        Elevar(Enviar, 5);
+
+        void Elevar(UIElement alvo, int altura)
+        {
+            if (emLinha || altoContraste)
+            {
+                alvo.Shadow = null;
+                alvo.Translation = default;
+                return;
+            }
+            if (alvo.Shadow == null) alvo.Shadow = new Microsoft.UI.Xaml.Media.ThemeShadow();
+            alvo.Translation = new System.Numerics.Vector3(0, 0, altura);
+        }
+    }
+
+    internal void ModoJanela()
     {
         if (emLinha)
         {
             emLinha = false;
             formatacaoVisivel = !Edicao.Simples;
         }
+        PrepararMoldura();
         Campos.Visibility = Visibility.Visible;
         AtualizarDestinoAssunto();
-        Fundo.Opacity = comMica && Movimento.TransparenciaPermitida ? .15 : 1;
         Height = double.NaN;
         Dimensionar();
     }
@@ -305,19 +345,22 @@ public sealed partial class PainelDeEscrita : UserControl
         if (encerrado || Raiz == null) return;
         double largura = ActualWidth > 0 ? ActualWidth : 740;
         bool estreita = largura < 580;
-        int margem = emLinha || estreita ? 4 : 8;
-        Grid.SetRow(Barra, emLinha ? 3 : 0);
-        Barra.Padding = new Thickness(5, 4, 5, 4);
-        Barra.Margin = new Thickness(margem, emLinha ? 4 : margem, margem, 0);
+        int margem = emLinha ? 4 : estreita ? 8 : 14;
+        int recuo = emLinha ? 6 : estreita ? 9 : 14;
+        Cabecalho.Margin = new Thickness(margem + 4, margem, margem + 4, 0);
+        Barra.Padding = emLinha ? new Thickness(5, 4, 5, 4) : new Thickness(0);
+        Barra.Margin = emLinha ? new Thickness(margem, 4, margem, 0) :
+            new Thickness(margem + recuo, 6, margem + recuo, margem + recuo);
         PreviaCartao.Visibility = Visivel(!emLinha && ActualHeight >= 576 && PreviaCartao.Text.Length != 0);
         LegendaCartao.Visibility = Visivel(PreviaCartao.Visibility != Visibility.Visible);
         Resumo.MinHeight = 0;
         Resumo.Height = double.NaN;
         Corpo.MinHeight = 0;
-        Corpo.Padding = new Thickness(8, 6, 8, 6);
-        Folha.Margin = new Thickness(margem, emLinha ? 4 : 6, margem, 0);
-        Envelope.Margin = new Thickness(margem + 10, emLinha ? 6 : 9, margem + 10, 0);
-        AreaCorpo.Margin = new Thickness(margem + 5, 0, margem + 5, 4);
+        Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(4, 8, 4, 8);
+        Folha.Margin = new Thickness(margem, emLinha ? 4 : margem, margem, emLinha ? 0 : margem);
+        Envelope.Margin = emLinha ? new Thickness(margem + 10, 6, margem + 10, 0) :
+            new Thickness(margem + recuo + 4, margem + 7, margem + recuo + 4, 0);
+        AreaCorpo.Margin = new Thickness(margem + recuo, 0, margem + recuo, emLinha ? 4 : 0);
         Expandir.Visibility = Fechar.Visibility = Resumo.Visibility = Visivel(emLinha);
         // A resposta em linha já mostra a contagem no resumo de destinatários.
         ConferirArquivos.Visibility = Visivel(!emLinha && Anexos.Items.Count > 1);
@@ -333,23 +376,28 @@ public sealed partial class PainelDeEscrita : UserControl
         {
             // A resposta curta e o modo texto não criam combos, menus e botões da faixa rica.
             if (ferramentas.Count == 0) MontarFormatacao();
-            DimensionarFormato(largura - 2 * (margem + 5));
+            DimensionarFormato(largura - 2 * (margem + recuo));
         }
-        RotuloEnviar.Visibility = Visivel(largura >= 395);
-        // O modo Bottom do CommandBar ainda reserva a segunda linha do rótulo.
-        // Em telas compactas mantenha os ícones centralizados nos mesmos 32 DIPs.
-        var posicao = estreita || emLinha ? CommandBarLabelPosition.Collapsed : CommandBarLabelPosition.Default;
-        foreach (var comando in Comandos.PrimaryCommands)
-        {
-            if (comando is AppBarButton acao) acao.LabelPosition = posicao;
-            if (comando is AppBarToggleButton opcao) opcao.LabelPosition = posicao;
-            if (comando is Control controle) controle.Width = estreita || emLinha ? 34 : double.NaN;
-        }
+        // Mesmo em largura reduzida, as ações recolhidas continuam no menu.
+        bool icones = emLinha || largura < 688;
+        bool envioCurto = largura < (emLinha ? 445 : 410);
+        bool cabecalhoCurto = largura < 448;
+        RotuloEnviar.Visibility = Visivel(!envioCurto);
+        Enviar.Padding = envioCurto ? new Thickness(0) : new Thickness(14, 0, 14, 0);
+        Enviar.Width = envioCurto ? 32 : double.NaN;
+        NomeFormato.Visibility = NomeAssinatura.Visibility = NomeResposta.Visibility = Visivel(!icones);
+        BotaoFormato.Padding = SelecionarAssinatura.Padding = InserirResposta.Padding =
+            icones ? new Thickness(0) : new Thickness(12, 0, 12, 0);
+        BotaoFormato.Width = SelecionarAssinatura.Width = InserirResposta.Width = icones ? 32 : double.NaN;
+        AjustarEnvio.Visibility = DescartarEdicao.Visibility = Visivel(!cabecalhoCurto);
+        SalvarEdicao.Visibility = Visivel(largura >= 335);
+        AcoesDaMensagem.Spacing = emLinha || estreita ? 2 : 7;
+        InserirResposta.Visibility = Visivel(largura >= (emLinha ? 370 : 334));
+        SelecionarAssinatura.Visibility = Visivel(largura >= (emLinha ? 335 : 302));
+        AnexarArquivos.Visibility = Visivel(largura >= (emLinha ? 295 : 260));
         Movimento.JanelaFlutuante(Formatacao, formatacaoVisivel && !Edicao.Simples);
-        botaoFormato.IsChecked = Formatacao.Visibility == Visibility.Visible;
-        if (botaoFormato.Icon is FontIcon icone)
-            icone.Glyph = !estreita && !emLinha && botaoFormato.IsChecked == true ? Glifos.Marca : Glifos.Texto;
-        botaoFormato.IsEnabled = !Edicao.Simples;
+        BotaoFormato.IsChecked = Formatacao.Visibility == Visibility.Visible;
+        BotaoFormato.IsEnabled = !Edicao.Simples;
         if (emLinha)
         {
             // O rodapé da conversa informa o limite real em DIPs. Reserve primeiro a barra
@@ -385,7 +433,7 @@ public sealed partial class PainelDeEscrita : UserControl
             FinalDoTexto.Visibility = Visibility.Visible;
             Aviso.MaxHeight = double.PositiveInfinity;
             Anexos.Visibility = Visivel(Anexos.Items.Count > 0);
-            Rodape.Padding = new Thickness(12, 3, 12, 3);
+            Rodape.Padding = new Thickness(margem + recuo, 0, margem + recuo, 7);
             Campos.MaxHeight = Math.Clamp(ActualHeight * .42, 86, 224);
             Anexos.MaxHeight = ActualHeight > 520 ? 80 : 40;
         }

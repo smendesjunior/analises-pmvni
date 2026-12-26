@@ -3,6 +3,13 @@ using Pmvni.Correio;
 namespace Pmvni.App;
 
 internal enum TipoAbaEmail { Mensagem, Pesquisa, Anexo }
+internal enum OrdemMensagens { Data, Remetente, Assunto }
+internal readonly record struct OrdenacaoListaEmail(OrdemMensagens Ordem, bool Inversa, int Prioridade);
+
+// ContaId é a conta da lista. Uma ocorrência da Entrada unificada ou de uma
+// pesquisa geral pode pertencer a outra conta, até quando os UIDs coincidem.
+internal sealed record EstadoListaEmail(string ContaId, string Pasta, bool Unificada, FiltroRapido Filtro,
+    bool AntigasPrimeiro, Chave? Selecionada, double Posicao, int Carregadas, OrdenacaoListaEmail Ordenacao);
 
 /// <summary>Uma aba guarda endereços e posição. Nem a árvore visual nem o conteúdo MIME
 /// permanecem vivos por causa de uma aba inativa.</summary>
@@ -16,6 +23,7 @@ internal sealed record AbaEmail(TipoAbaEmail Tipo, string Titulo, string ContaId
         Analistas = MeusProcessos ? opcoes.AnalistasDosProcessos : null
     };
     public AbaEmail? Origem { get; set; }
+    public EstadoListaEmail? Lista { get; set; }
     public Chave? Ancora { get; set; }
     public double Deslocamento { get; set; }
     public HashSet<Chave> Recolhidas { get; } = [];
@@ -38,6 +46,38 @@ internal sealed class NavegacaoEmail
     public Chave? Selecionada { get; set; }
     public Dictionary<string, double> Posicoes { get; } = [];
     public HashSet<string> Recolhidas { get; } = [];
+    public EstadoListaEmail? UltimaPasta { get; private set; }
+
+    public EstadoListaEmail CapturarLista(double posicao, int carregadas, OrdenacaoListaEmail ordenacao = default) =>
+        new(ContaId, Pasta, ListaUnificada, Filtro, AntigasPrimeiro, Selecionada, posicao, carregadas, ordenacao);
+
+    public void MemorizarLista(AbaEmail? aba, double posicao, int carregadas, OrdenacaoListaEmail ordenacao = default)
+    {
+        if (aba == null) UltimaPasta = CapturarLista(posicao, carregadas, ordenacao);
+        else if (aba.Tipo == TipoAbaEmail.Pesquisa) aba.Lista = CapturarLista(posicao, carregadas, ordenacao);
+    }
+
+    public bool MesmaPasta(EstadoListaEmail lista) =>
+        ContaId == lista.ContaId && Pasta == lista.Pasta && ListaUnificada == lista.Unificada;
+
+    public void RestaurarLista(EstadoListaEmail lista)
+    {
+        if (!MesmaPasta(lista)) return;
+        Filtro = lista.Filtro;
+        AntigasPrimeiro = lista.AntigasPrimeiro;
+        Selecionada = lista.Selecionada;
+    }
+
+    public bool Aberta(AbaEmail a) => Abas.Any(atual => ReferenceEquals(a, atual));
+
+    // Um anexo pode continuar aberto depois que a mensagem de origem foi fechada.
+    public AbaEmail? OrigemAberta(AbaEmail? a)
+    {
+        var origem = a?.Origem;
+        if (origem != null && Aberta(origem)) return origem;
+        return origem?.Origem is { } consulta && Aberta(consulta) ? consulta : null;
+    }
+
     public AbaEmail Abrir(AbaEmail nova)
     {
         var existente = Abas.FirstOrDefault(a => a.Mesma(nova));
@@ -46,7 +86,10 @@ internal sealed class NavegacaoEmail
             // Reabrir uma mensagem ou anexo por outro caminho deve manter a aba
             // e a posição, mas o comando Voltar pertence à navegação mais recente.
             if (nova.Tipo != TipoAbaEmail.Pesquisa && !ReferenceEquals(nova.Origem, existente))
+            {
                 existente.Origem = nova.Origem;
+                existente.Lista = nova.Lista;
+            }
             return existente;
         }
         Abas.Add(nova);

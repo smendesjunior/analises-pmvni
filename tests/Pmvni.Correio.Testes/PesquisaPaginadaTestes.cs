@@ -1,0 +1,191 @@
+namespace Pmvni.Correio.Testes;
+
+public class PesquisaPaginadaTestes
+{
+    static readonly Pesquisa consulta = Pesquisa.Interpretar("projeto");
+    static readonly TimeSpan prazo = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan guarda = TimeSpan.FromSeconds(10);
+
+    static Resumo Mensagem(string pasta, uint uid = 1, string conta = "a") =>
+        new(new(conta, pasta, 4, uid), "Projeto", "autor@teste.invalid", DateTimeOffset.UnixEpoch.AddMinutes(uid));
+
+    [Fact]
+    public async Task MuitasPastasVaziasNaoBloqueiamAPrimeiraEtapaNemPerdemAUnicaOcorrencia()
+    {
+        var pastas = Enumerable.Range(1, 90).Select(i => new PastaRemota($"Arquivo/{i}")).ToList();
+        pastas.AddRange([new("Sent", FuncaoPasta.Enviados), new("INBOX", FuncaoPasta.Entrada),
+            new("Arquivo", Selecionavel: false), new("Arquivo/1")]);
+        var chamadas = new List<string>();
+        int listagens = 0;
+        await using var servidor = new ServidorEmMemoria
+        {
+            ListarPastas = _ => { listagens++; return Task.FromResult<IReadOnlyList<PastaRemota>>(pastas); },
+            Consultar = (nome, _, _, _) =>
+            {
+                chamadas.Add(nome);
+                return new(nome == "Arquivo/90" ? [Mensagem(nome)] : [], false, 4);
+            }
+        };
+        var pagina = await Buscador.BuscarAsync([servidor], consulta, null, default);
+        Assert.Empty(pagina.Itens);
+        Assert.True(pagina.Parcial);
+        Assert.Empty(pagina.Avisos);
+        Assert.Equal(["INBOX", "Sent", "Arquivo/1", "Arquivo/2"], chamadas);
+        while (pagina.Proximas.Count > 0)
+        {
+            int antes = chamadas.Count;
+            pagina = await Buscador.BuscarAsync([servidor], consulta, null, default, pagina.Proximas);
+            Assert.InRange(chamadas.Count - antes, 1, 4);
+            Assert.InRange(chamadas.Count, 1, 92);
+        }
+        Assert.False(pagina.Parcial);
+        Assert.Equal("Arquivo/90", Assert.Single(pagina.Itens).Chave.Pasta);
+        Assert.Equal(92, chamadas.Distinct().Count());
+        Assert.Equal(1, listagens);
+        Assert.All(servidor.Consultas, c => Assert.Equal("projeto", c.Texto));
+    }
+
+    [Fact]
+    public async Task ContasNovasTemPrioridadeSemDuplicarUmaSessaoNemAvancarUidDeOutraConta()
+    {
+        var servidores = Enumerable.Range(1, 7).Select(i =>
+        {
+            var id = $"conta{i}";
+            var s = new ServidorEmMemoria
+            {
+                Consultar = (nome, _, antes, _) => antes == null
+                    ? new([Mensagem(nome, 2, id)], true, 4) : new([Mensagem(nome, 1, id)], false, 4)
+            };
+            s.Conta = s.Conta with { Id = id };
+            return s;
+        }).ToArray();
+        var sessoes = servidores.Append(servidores[0]).ToArray();
+        var primeira = await Buscador.BuscarAsync(sessoes, consulta, "INBOX", default);
+        Assert.Equal(["conta1", "conta2", "conta3"], primeira.Itens.Select(m => m.Chave.ContaId));
+        Assert.All(servidores.Skip(3), s => Assert.Empty(s.Consultas));
+        var segunda = await Buscador.BuscarAsync(sessoes, consulta, "INBOX", default, primeira.Proximas);
+        Assert.Equal(["conta4", "conta5", "conta6"], segunda.Itens.Select(m => m.Chave.ContaId));
+        Assert.All(servidores.Take(6), s => Assert.Single(s.Consultas));
+        var chaves = primeira.Itens.Concat(segunda.Itens).Select(m => m.Chave).ToList();
+        var pagina = segunda;
+        while (pagina.Proximas.Count > 0)
+        {
+            pagina = await Buscador.BuscarAsync(sessoes, consulta, "INBOX", default, pagina.Proximas);
+            Assert.InRange(pagina.Itens.Count, 1, 3);
+            chaves.AddRange(pagina.Itens.Select(m => m.Chave));
+            Assert.True(chaves.Count <= 14);
+        }
+        Assert.Equal(14, chaves.Distinct().Count());
+        Assert.All(servidores, s => Assert.Equal(2, s.Consultas.Count));
+    }
+
+    [Fact]
+    public async Task LimiteDeResumosReparteAPaginaSemSaltarMensagensOuRepetirPastasConcluidas()
+    {
+        await using var servidor = new ServidorEmMemoria();
+        foreach (var pasta in new[] { "INBOX", "Sent", "Drafts" })
+            for (uint uid = 1; uid <= (pasta == "Sent" ? 12 : 160); uid++)
+            {
+                var item = Mensagem(pasta, uid);
+                servidor.Itens.Add(item.Chave, (item, ""));
+            }
+        var simples = new Pesquisa(new());
+        var pagina = await Buscador.BuscarAsync([servidor], simples, null, default);
+        Assert.Equal(150, pagina.Itens.Count);
+        Assert.Equal(63, pagina.Itens.Count(m => m.Chave.Pasta == "Drafts"));
+        Assert.DoesNotContain(pagina.Proximas, c => c.Pasta == "Sent");
+        var chaves = pagina.Itens.Select(m => m.Chave).ToList();
+        while (pagina.Proximas.Count > 0)
+        {
+            pagina = await Buscador.BuscarAsync([servidor], simples, null, default, pagina.Proximas);
+            Assert.InRange(pagina.Itens.Count, 1, 150);
+            chaves.AddRange(pagina.Itens.Select(m => m.Chave));
+            Assert.True(chaves.Count <= servidor.Itens.Count);
+        }
+        Assert.Equal(servidor.Itens.Count, chaves.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task PrazoPreservaPrimeiroResultadoERetomaPastaLentaDepoisDasNaoVisitadas()
+    {
+        var lenta = new TaskCompletionSource<PaginaRemota>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ordem = new List<string>();
+        CancellationToken recebido = default;
+        await using var servidor = new ServidorEmMemoria
+        {
+            ConsultarComToken = (nome, _, _, _, ct) =>
+            {
+                ordem.Add(nome);
+                if (nome == "Sent" && ordem.Count == 2)
+                {
+                    recebido = ct;
+                    return lenta.Task; // Simula um comando que ainda não devolveu a conexão.
+                }
+                return Task.FromResult(new PaginaRemota([Mensagem(nome)], false, 4));
+            }
+        };
+        var inicio = await Buscador.BuscarPaginaAsync([servidor], consulta, null, default, null, prazo).WaitAsync(guarda);
+        Assert.True(recebido.IsCancellationRequested);
+        Assert.Equal("INBOX", Assert.Single(inicio.Itens).Chave.Pasta);
+        Assert.Equal(["Drafts", "Sent"], inicio.Proximas.Select(c => c.Pasta));
+        Assert.Single(inicio.Avisos);
+        lenta.SetResult(new([Mensagem("Sent", 77)], false, 4));
+        Assert.Single(inicio.Itens);
+        var fim = await Buscador.BuscarAsync([servidor], consulta, null, default, inicio.Proximas);
+        Assert.False(fim.Parcial);
+        Assert.Equal(["INBOX", "Sent", "Drafts", "Sent"], ordem);
+        Assert.Equal(2, fim.Itens.Count);
+        Assert.All(fim.Itens, m => Assert.Equal(1u, m.Chave.Uid));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ListagemPendenteNaoInterfereNaContaRapidaNemSomeDaContinuacao(bool expirar)
+    {
+        int listagens = 0;
+        var pendente = new TaskCompletionSource<IReadOnlyList<PastaRemota>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var lenta = new ServidorEmMemoria
+        {
+            ListarPastas = _ => ++listagens > 1 ? Task.FromResult<IReadOnlyList<PastaRemota>>([new("Arquivo")])
+                : expirar ? pendente.Task : throw new IOException(),
+            Consultar = (nome, _, _, _) => new([Mensagem(nome)], false, 4)
+        };
+        await using var rapida = new ServidorEmMemoria
+        {
+            Conta = lenta.Conta with { Id = "b" },
+            Consultar = (nome, _, _, _) => new([Mensagem(nome, 1, "b")], false, 4)
+        };
+        var inicio = await Buscador.BuscarPaginaAsync([lenta, rapida], consulta, null, default, null, prazo).WaitAsync(guarda);
+        Assert.Equal(3, inicio.Itens.Count);
+        Assert.Single(inicio.Avisos);
+        Assert.Equal(new CursorPesquisa("a", "", null, null), Assert.Single(inicio.Proximas));
+        if (expirar) pendente.SetException(new IOException());
+        var fim = await Buscador.BuscarAsync([lenta, rapida], consulta, null, default, inicio.Proximas);
+        Assert.False(fim.Parcial);
+        Assert.Equal("Arquivo", Assert.Single(fim.Itens).Chave.Pasta);
+        Assert.Equal(3, rapida.Consultas.Count);
+        Assert.Equal(2, listagens);
+    }
+
+    [Fact]
+    public async Task CancelarPeloUsuarioNaoDevolveUmaPaginaAntigaMesmoSeOTransporteDemorar()
+    {
+        using var cancelamento = new CancellationTokenSource();
+        var pendente = new TaskCompletionSource<PaginaRemota>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entrou = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var servidor = new ServidorEmMemoria
+        {
+            ConsultarComToken = (_, _, _, _, token) => { entrou.SetResult(token); return pendente.Task; }
+        };
+        var busca = Buscador.BuscarAsync([servidor], consulta, null, cancelamento.Token);
+        var recebido = await entrou.Task.WaitAsync(guarda);
+        cancelamento.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => busca.WaitAsync(guarda));
+        Assert.True(recebido.IsCancellationRequested);
+        pendente.SetResult(new([Mensagem("INBOX")], false, 4));
+        Assert.Single(servidor.Consultas);
+        Assert.Equal(0, servidor.Alteracoes);
+        Assert.Equal(0, servidor.Movimentos);
+    }
+}

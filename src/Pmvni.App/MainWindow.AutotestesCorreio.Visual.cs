@@ -67,9 +67,10 @@ public sealed partial class MainWindow
                     string.Join(", ", pessoas.Select(b => $"{b.ActualHeight:0.##}/{b.CornerRadius.TopLeft:0.##}").Distinct()));
             }
             var area = (Grid)pagina.FindName("Paineis");
-            if (Movimento.TransparenciaPermitida && FundoDaJanela.Disponivel &&
-                SystemBackdrop is not FundoDaJanela { AcrilicoAtivo: true })
-                throw new InvalidOperationException("A janela não recebeu o material de acrílico.");
+            if (SystemBackdrop is not Microsoft.UI.Xaml.Media.MicaBackdrop || BarraTitulo.Height != 92 ||
+                FaixaVoceSabia.Visibility != Visibility.Visible || MolduraBarras.Opacity != 1 ||
+                PesquisaCorreio.Visibility != Visibility.Visible || TermoDeBuscaCorreio.ActualWidth < 140)
+                throw new InvalidOperationException("O e-mail perdeu o cabeçalho comum, a moldura ou a busca permanente.");
             medidas.Add($"{nome} | {Raiz.ActualWidth:0} × {Raiz.ActualHeight:0} | escala {Raiz.XamlRoot.RasterizationScale:N2}" +
                 $" | título {BarraTitulo.ActualHeight:0} | faixa {Faixa.ActualHeight:0} | área de e-mail {area.ActualWidth:0} × {area.ActualHeight:0}" +
                 $" | lista {lista.ActualWidth:0} × {lista.ActualHeight:0} | abas {abas.TabItems.Count} | {SystemBackdrop?.GetType().Name}");
@@ -77,7 +78,7 @@ public sealed partial class MainWindow
         async Task ConferirBuscaAsync(string sufixo)
         {
             Raiz.UpdateLayout();
-            var campo = (TextBox)pagina.FindName("ConsultaAtual");
+            var campo = TermoDeBuscaCorreio;
             var painel = (Grid)pagina.FindName("Paineis");
             var leitura = (Grid)pagina.FindName("Leitura");
             var divisor = (Grid)pagina.FindName("DivLista");
@@ -146,18 +147,17 @@ public sealed partial class MainWindow
         async Task ConferirGruposAsync()
         {
             var seletor = (SelectorBar)Faixa.FindName("Abas");
-            var botao = (DropDownButton)Faixa.FindName("GruposEmail");
             var nomes = PaginaCorreio.FaixaEmail().Abas.Select(a => a.Nome).ToArray();
-            if (!seletor.Items.Select(a => a.Text).SequenceEqual(nomes) || botao.Flyout is not MenuFlyout menu ||
-                !menu.Items.OfType<RadioMenuFlyoutItem>().Select(i => i.Text).SequenceEqual(nomes))
-                throw new InvalidOperationException("As abas e o menu do e-mail não correspondem ao módulo aberto.");
+            if (!seletor.Items.Select(a => a.Text).SequenceEqual(nomes) ||
+                Faixa.FindName("LinhaTopo") is not FrameworkElement { Visibility: Visibility.Visible } ||
+                Faixa.FindName("Identidade") is not Grid { Visibility: Visibility.Visible })
+                throw new InvalidOperationException("A faixa do e-mail não mostrou a identificação e as abas do Editor.");
             foreach (var nome in nomes.Skip(1).Append(nomes[0]))
             {
                 Faixa.EscolherAba(nome);
                 Raiz.UpdateLayout();
                 await Task.Delay(60, ct);
-                if (Faixa.AbaAtual != nome || !ReferenceEquals(botao.Flyout, menu) ||
-                    !menu.Items.OfType<RadioMenuFlyoutItem>().Where(i => i.IsChecked).Select(i => i.Text).SequenceEqual([nome]))
+                if (Faixa.AbaAtual != nome || seletor.SelectedItem?.Text != nome)
                     throw new InvalidOperationException($"A faixa não marcou apenas o grupo {nome}.");
             }
             medidas.Add("Grupos da faixa · " + string.Join(", ", nomes));
@@ -182,6 +182,23 @@ public sealed partial class MainWindow
                 await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
                 await ConferirGruposAsync();
                 await FotoAsync("entrada" + sufixo);
+                if (tema == ElementTheme.Light)
+                {
+                    var guias = (SelectorBar)pagina.FindName("Prioridades");
+                    var todas = lista.Items.OfType<LinhaMensagemEmail>().ToArray();
+                    if (guias.Visibility != Visibility.Visible || todas.Length == 0 ||
+                        todas.Any(m => m.AlturaMinima < 56 || m.Margem.Top != m.Margem.Bottom))
+                        throw new InvalidOperationException("A lista padrão perdeu altura ou as guias da Entrada.");
+                    foreach (var indice in new[] { 1, 2, 0 })
+                    {
+                        guias.SelectedItem = guias.Items[indice];
+                        Raiz.UpdateLayout();
+                        var esperadas = todas.Where(m => indice == 0 || m.Destaque == (indice == 1));
+                        if (!lista.Items.OfType<LinhaMensagemEmail>().Select(m => m.Mensagem.Chave)
+                            .SequenceEqual(esperadas.Select(m => m.Mensagem.Chave)))
+                            throw new InvalidOperationException("Destaques, Outros e Todas divergiram das mensagens carregadas.");
+                    }
+                }
                 await pagina.AbrirAlvoAsync(retorno.Chave);
                 if (parecer.Anexos.Length >= 6)
                 {
@@ -236,10 +253,25 @@ public sealed partial class MainWindow
                     await pagina.FecharAbaAtualAsync();
                 }
                 await FotoAsync("entrada-" + largura);
+                void ConferirAbaInteira(bool lendo)
+                {
+                    Raiz.UpdateLayout();
+                    var area = (Grid)pagina.FindName("Paineis");
+                    var conteudo = (FrameworkElement)pagina.FindName(lendo ? "Leitura" : "PainelLista");
+                    var lateral = (FrameworkElement)pagina.FindName("Lateral");
+                    double reservado = Visivel("Lateral") ? lateral.ActualWidth + DisposicaoCorreio.Divisor : 0;
+                    if (Visivel("DivLista") || Visivel("PainelLista") == lendo || Visivel("Leitura") != lendo ||
+                        Math.Abs(conteudo.ActualWidth + reservado - area.ActualWidth) > 2 ||
+                        lendo && abas.SelectedItem is not TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Mensagem } })
+                        throw new InvalidOperationException($"A aba {conteudo.Name} não ocupou a área disponível a {largura}.");
+                    medidas.Add($"{largura} · {conteudo.Name} · {conteudo.ActualWidth:0.#} DIP de {area.ActualWidth - reservado:0.#}");
+                }
+                ConferirAbaInteira(false);
                 if (NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "AssuntoNaLista" && t.TextHighlighters.Count != 0))
                     throw new InvalidOperationException("Um realce permaneceu na lista depois de sair da pesquisa.");
                 await pagina.AbrirAlvoAsync(retorno.Chave);
                 await FotoAsync("leitura-" + largura);
+                ConferirAbaInteira(true);
                 bool ampla = largura is 1066 or 980;
                 if (ampla) await pagina.ExecutarAsync("correio.ampla");
                 if (!Visivel("Leitura") || pagina.Ligado("correio.pastas") || pagina.Ligado("correio.ampla") != ampla)
@@ -248,7 +280,7 @@ public sealed partial class MainWindow
                 await pagina.ExecutarAsync("correio.pastas");
                 await FotoAsync("pastas-" + largura);
                 if (!Visivel("Lateral") || !pagina.Ligado("correio.pastas") ||
-                    Visivel("VoltarDasPastas") == Visivel("PainelLista") ||
+                    !Visivel("VoltarDasPastas") || Visivel("PainelLista") ||
                     (!Visivel("Leitura") && (pagina.Habilitado(ComandosApp.CorreioExcluir) ||
                         pagina.Habilitado("correio.etiquetas") || pagina.Habilitado(ComandosApp.CorreioResponder))) ||
                     central.Opcoes.PastasRecolhidas != recolhidas)
@@ -268,6 +300,7 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException($"A leitura não foi restaurada ao fechar Pastas a {largura}.");
                 if (ampla) await pagina.ExecutarAsync("correio.ampla");
                 await pagina.FecharAbaAtualAsync();
+                ConferirAbaInteira(false);
             }
         }
         finally

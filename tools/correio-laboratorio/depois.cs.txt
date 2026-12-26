@@ -1,4 +1,4 @@
-    FundoDaJanela? fundoEnsaio;
+    Microsoft.UI.Xaml.Media.SystemBackdrop? fundoEnsaio;
     readonly List<WeakReference> paginasEnsaio = [];
     readonly List<WeakReference> historicosEnsaio = [];
     readonly TaskCompletionSource<Pmvni.Correio.Chegada> chegadaEnsaio = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -17,8 +17,8 @@
         var estado = GC.GetGCMemoryInfo();
         MedirFase("memoria-" + ciclo, new
         {
-            mica = fundoEnsaio?.MicaAtiva,
-            acrilico = fundoEnsaio?.AcrilicoAtivo,
+            mica = fundoEnsaio is Microsoft.UI.Xaml.Media.MicaBackdrop,
+            acrilico = fundoEnsaio is Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop,
             previasPdf = PaginaCorreio.PdfsProntos,
             previasImagem = PaginaCorreio.ImagensProntas,
             gerenciada = GC.GetTotalMemory(false),
@@ -127,10 +127,10 @@
             lista.Items.Count > 0 && lista.ContainerFromIndex(0) != null, "A lista não está utilizável.");
         if (fundoEnsaio != null && !ReferenceEquals(SystemBackdrop, fundoEnsaio))
             throw new InvalidOperationException("Os controladores de material da janela foram recriados.");
-        fundoEnsaio ??= SystemBackdrop as FundoDaJanela;
+        fundoEnsaio ??= SystemBackdrop;
         if (paginasEnsaio.Count == 0)
             MedirFase("superficie", new { solicitado = Movimento.TransparenciaPermitida,
-                ativo = fundoEnsaio?.AcrilicoAtivo == true,
+                ativo = fundoEnsaio is Microsoft.UI.Xaml.Media.MicaBackdrop,
                 fundo = SystemBackdrop?.GetType().Name, animacoes = Movimento.Permitido });
         paginasEnsaio.Add(new WeakReference(pagina));
         historicosEnsaio.Add(new WeakReference(pagina.FindName("Historico")));

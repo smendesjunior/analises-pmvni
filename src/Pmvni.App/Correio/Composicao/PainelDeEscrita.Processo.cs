@@ -31,8 +31,15 @@ public sealed partial class PainelDeEscrita
         DestinoAssunto.Children.Clear();
         DestinoAssunto.Visibility = Visivel(chave != null);
         if (chave is not { } p) return;
-        var abrir = new Button { AllowFocusOnInteraction = false, VerticalAlignment = VerticalAlignment.Stretch };
+        var abrir = new Button { AllowFocusOnInteraction = false, VerticalAlignment = VerticalAlignment.Center };
         CoresEmail.Processo(abrir, p.Numero, p.Ano, compacto: true);
+        // O selo da lista é compacto. No envelope, acompanhe os 32 DIPs de Cc e Cco.
+        abrir.Height = MostrarCc.Height;
+        if (abrir.Content is Border selo)
+        {
+            selo.MinHeight = MostrarCc.Height;
+            selo.Padding = new Thickness(12, 0, 12, 0);
+        }
         AutomationProperties.SetAutomationId(abrir, "Correio.ProcessoAssunto");
         abrir.Click += async (_, _) => await ExecutarAsync(AbrirDestinoAssuntoAsync);
         abrir.Loaded += (_, _) => EstiloEmailMovimento.Revelar(abrir, 6, 0, 170, .6f);

@@ -14,12 +14,6 @@
       <ResourceDictionary>
         <ResourceDictionary.ThemeDictionaries>
           <ResourceDictionary x:Key="Light">
-            <LinearGradientBrush x:Key="LuzCorreio" StartPoint="0,0" EndPoint="1,0.78">
-              <GradientStop Color="#5969C4AC" Offset="0"/>
-              <GradientStop Color="#30C8E9D8" Offset="0.33"/>
-              <GradientStop Color="#1DE9F5FA" Offset="0.61"/>
-              <GradientStop Color="#4B96C1D7" Offset="1"/>
-            </LinearGradientBrush>
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni.svg"/>
             <!-- Faixa "Você sabia?" (2026-12-02; verde na 5.5.3): vidro do branco translúcido ao verde-menta; selo em degradê verde suave. -->
             <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
@@ -41,12 +35,6 @@
             <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FF1E5236"/>
           </ResourceDictionary>
           <ResourceDictionary x:Key="Default">
-            <LinearGradientBrush x:Key="LuzCorreio" StartPoint="0,0" EndPoint="1,0.78">
-              <GradientStop Color="#65338072" Offset="0"/>
-              <GradientStop Color="#4C243F37" Offset="0.33"/>
-              <GradientStop Color="#380F161F" Offset="0.61"/>
-              <GradientStop Color="#59244A67" Offset="1"/>
-            </LinearGradientBrush>
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>
             <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
               <GradientStop Color="#1FFFFFFF" Offset="0"/>
@@ -76,8 +64,6 @@
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
 
-    <Border x:Name="VidroCorreio" Grid.ColumnSpan="4" Grid.RowSpan="3" Visibility="Collapsed"
-            Background="{ThemeResource LuzCorreio}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
     <Grid x:Name="BarraTitulo" Grid.Row="0" Grid.ColumnSpan="4" Height="92" Background="Transparent">
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="MargemSistemaEsquerda" Width="0"/>
@@ -258,20 +244,6 @@
         </Border>
         </StackPanel>
         </Grid>
-        <Button x:Name="DicaCompacta" Visibility="Collapsed" Style="{StaticResource PmvniBarraButtonStyle}"
-                Width="32" MinWidth="0" Height="32" Padding="0" CornerRadius="{StaticResource PmvniRaioComandoFlutuante}" AutomationProperties.Name="Você sabia?"
-                ToolTipService.ToolTip="Você sabia?">
-          <FontIcon Glyph="{x:Bind local:Glifos.Lampada}" FontSize="16"/>
-          <Button.Flyout>
-            <Flyout>
-              <StackPanel MaxWidth="336" Spacing="10">
-                <TextBlock Text="Você sabia?" Style="{StaticResource BodyStrongTextBlockStyle}"/>
-                <TextBlock Text="{Binding Text, ElementName=TextoVoceSabia}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Avancar}" Content="Próxima dica" HorizontalAlignment="Right" Click="AoAvancarDica"/>
-              </StackPanel>
-            </Flyout>
-          </Button.Flyout>
-        </Button>
       </StackPanel>
     </Grid>
 
@@ -373,12 +345,12 @@
       <Grid x:Name="AreaWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed"/>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
-      <Grid x:Name="PainelDoCorreio" Grid.RowSpan="2" Padding="0,3,0,0" RowDefinitions="Auto,*" Visibility="Collapsed">
+      <Grid x:Name="PainelDoCorreio" Grid.RowSpan="2" RowDefinitions="Auto,*" Visibility="Collapsed">
         <Grid x:Name="TopoCorreio" x:FieldModifier="internal" Visibility="Collapsed">
           <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-          <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-          <Grid x:Name="PesquisaCorreio" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center">
-            <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" ToolTipService.ToolTip="Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
+          <TextBlock x:Name="ResumoPastaCorreio" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+          <Grid x:Name="PesquisaCorreio" Grid.Column="2" VerticalAlignment="Center">
+            <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" AutomationProperties.AutomationId="EmailConsulta" ToolTipService.ToolTip="Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
                    PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
                    KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
             <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>

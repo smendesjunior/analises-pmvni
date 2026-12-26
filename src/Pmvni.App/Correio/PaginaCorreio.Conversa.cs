@@ -43,7 +43,7 @@ public sealed partial class PaginaCorreio
 
     async Task AbrirAlvoAsync(Chave chave, bool individual, AbaEmail? existente = null, Resumo? esperado = null)
     {
-        if (resumos.Count == 0 || paginaAuxiliar > 0 && aba?.Tipo != TipoAbaEmail.Anexo)
+        if (existente == null && (resumos.Count == 0 && pesquisa == null || paginaAuxiliar > 0 && aba?.Tipo != TipoAbaEmail.Anexo))
         {
             if (!await PrepararAsync(() => AbrirPastaAsync(chave.ContaId, chave.Pasta, selecionada: chave))) return;
         }
@@ -54,15 +54,25 @@ public sealed partial class PaginaCorreio
             ct.ThrowIfCancellationRequested();
             if (mensagem.Chave != chave || esperado != null && !Operacoes.MesmaMensagem(esperado, mensagem))
                 throw new InvalidOperationException("O resultado mudou. Atualize a pasta.");
-            var origem = aba?.Tipo == TipoAbaEmail.Pesquisa ? aba : aba?.Origem?.Tipo == TipoAbaEmail.Pesquisa ? aba.Origem : null;
+            // Uma aba guarda apenas a origem e a posição. A árvore de leitura,
+            // o corpo e os anexos são liberados ao mudar de aba.
+            var origem = existente != null ? navegacao.OrigemAberta(existente) :
+                aba?.Tipo == TipoAbaEmail.Pesquisa ? aba : navegacao.OrigemAberta(aba);
+            if (origem?.Tipo != TipoAbaEmail.Pesquisa) origem = null;
             var titulo = string.IsNullOrWhiteSpace(mensagem.Assunto) ? "(Sem assunto)" : mensagem.Assunto;
-            aba = existente ?? navegacao.Abrir(new(TipoAbaEmail.Mensagem, titulo, chave.ContaId, chave.Pasta, chave,
-                Individual: individual) { Origem = origem });
+            if (existente?.Lista is { } anterior && (existente.Origem == null || origem != null))
+                AplicarEstadoLista(anterior);
             navegacao.Selecionada = chave;
+            var lista = navegacao.CapturarLista(navegacao.Posicoes.GetValueOrDefault(EnderecoLista), resumos.Count, OrdenacaoAtual);
+            aba = existente ?? navegacao.Abrir(new(TipoAbaEmail.Mensagem, titulo, chave.ContaId, chave.Pasta, chave,
+                Individual: individual) { Origem = origem, Lista = lista });
             Titulo = origem?.Titulo ?? PastaAtual.Text;
             ResumoTopo = remoto.Conta.Endereco;
             Assunto.Text = titulo;
             ToolTipService.SetToolTip(Assunto, titulo);
+            var retorno = origem != null ? "Voltar aos resultados" : "Voltar à pasta";
+            AutomationProperties.SetName(BotaoVoltar, retorno);
+            ToolTipService.SetToolTip(BotaoVoltar, retorno);
             leitura = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
             alvo = chave;
             if (resumos.Any(r => r.Chave == mensagem.Chave) || pesquisa == null && mensagem.Chave.Pasta == navegacao.Pasta &&
@@ -81,7 +91,7 @@ public sealed partial class PaginaCorreio
             ct.ThrowIfCancellationRequested();
             var reunidas = individual ? historico.Itens : historico.Itens.Concat(resumos.Where(r => r.Chave.ContaId == chave.ContaId))
                 .DistinctBy(m => m.Chave).ToList();
-            conversa = Conversas.Agrupar(reunidas, Opcoes.Etiquetas, chave).Single(c => c.Contem(chave));
+            conversa = Conversas.Agrupar(reunidas, Opcoes.Etiquetas, chave, referencias: Opcoes.ReferenciasEtiquetas).Single(c => c.Contem(chave));
             GuardarContexto(conversa.Cartoes.SelectMany(c => c.Ocorrencias));
             if (historico.Avisos.Count > 0) Informar("Histórico parcial. " + string.Join(" ", historico.Avisos.Take(2)), InfoBarSeverity.Warning);
             foreach (var item in historico.Itens)
@@ -262,7 +272,7 @@ public sealed partial class PaginaCorreio
         if (conversa == null || alvo is not { } selecionada || mensagem.Chave.ContaId != selecionada.ContaId ||
             aba?.Individual == true || conversa.Contem(mensagem.Chave)) return;
         var ampliada = Conversas.Agrupar(conversa.Cartoes.SelectMany(c => c.Ocorrencias).Append(mensagem),
-            Opcoes.Etiquetas, selecionada).Single(c => c.Contem(selecionada));
+            Opcoes.Etiquetas, selecionada, referencias: Opcoes.ReferenciasEtiquetas).Single(c => c.Contem(selecionada));
         if (!ampliada.Contem(mensagem.Chave)) return;
         var rolagem = Rolagem(Historico);
         var acima = rolagem != null && (Opcoes.RecentesPrimeiro ? rolagem.VerticalOffset > 50 :
@@ -361,7 +371,7 @@ public sealed partial class PaginaCorreio
         if (conversa?.Contem(m.Chave) == true && alvo is { } c)
         {
             var todos = conversa.Cartoes.SelectMany(a => a.Ocorrencias).Select(r => r.Chave == m.Chave ? m : r);
-            conversa = Conversas.Agrupar(todos, Opcoes.Etiquetas, c).FirstOrDefault(a => a.Contem(c));
+            conversa = Conversas.Agrupar(todos, Opcoes.Etiquetas, c, referencias: Opcoes.ReferenciasEtiquetas).FirstOrDefault(a => a.Contem(c));
             InserirBloco();
         }
         Reagrupar();

@@ -10,26 +10,22 @@ namespace Pmvni.App;
 public sealed partial class PaginaCorreio
 {
     internal static DefinicaoFaixa FaixaEmail(string categoria = "") => GlifosDoCorreio.Faixa(categoria);
-    // Uma aba de anexo mantém a lista para Voltar. Nunca usar essa seleção
-    // invisível como destino de uma ação da faixa ou de um atalho de teclado.
+    // O lote da lista continua selecionado ao abrir a leitura pelo menu.
+    // Apenas a aba visível pode ser o destino de um comando ou atalho.
     bool DestinoDaFaixaVisivel()
     {
         if (carregando || Paineis.Visibility != Visibility.Visible || aba?.Tipo == TipoAbaEmail.Anexo) return false;
-        bool lista = PainelLista.Visibility == Visibility.Visible;
-        if (Lista.SelectionMode == ListViewSelectionMode.Multiple || alvo == null) return lista;
-        if (Leitura.Visibility != Visibility.Visible || conversa == null) return false;
-        // As setas podem selecionar outra linha enquanto o leitor ainda exibe a
-        // anterior. Aguarde a abertura com Enter ou a volta à linha da leitura.
-        return !lista || Lista.SelectedItem == null || navegacao.Selecionada == alvo;
+        return alvo == null ? PainelLista.Visibility == Visibility.Visible :
+            Leitura.Visibility == Visibility.Visible && conversa != null;
     }
 
     Resumo[] Selecionadas()
     {
         if (!DestinoDaFaixaVisivel()) return [];
-        if (Lista.SelectionMode == ListViewSelectionMode.Multiple)
-            return Lista.SelectedItems.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem).ToArray();
         if (alvo is { } c)
             return conversa?.Cartoes.SelectMany(a => a.Ocorrencias).FirstOrDefault(r => r.Chave == c) is { } m ? [m] : [];
+        if (Lista.SelectionMode == ListViewSelectionMode.Multiple)
+            return Lista.SelectedItems.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem).ToArray();
         return Lista.SelectedItem is LinhaMensagemEmail linha ? [linha.Mensagem] : [];
     }
 
@@ -55,7 +51,7 @@ public sealed partial class PaginaCorreio
     bool HabilitadoPara(string id, Resumo[]? selecao)
     {
         if (!Ativa) return false;
-        if (id is ComandosApp.CorreioEmail or ComandosApp.CorreioAjustes or "correio.contas" or "correio.migracao") return true;
+        if (id is ComandosApp.CorreioEmail or ComandosApp.CorreioAjustes or "correio.contas" or "correio.adicionarConta" or "correio.migracao") return true;
         if (id is ComandosApp.CorreioPessoas or ComandosApp.CorreioCalendario or ComandosApp.CorreioTarefas or ComandosApp.CorreioConversa)
             return ContaAtual != null;
         if (operacao != null) return false;
@@ -116,6 +112,7 @@ public sealed partial class PaginaCorreio
                 case ComandosApp.CorreioCalendario: await AreaAsync(2); break;
                 case ComandosApp.CorreioTarefas: await AreaAsync(3); break;
                 case ComandosApp.CorreioConversa: await AreaAsync(4); break;
+                case "correio.adicionarConta": await ContaAsync(null); break;
                 case ComandosApp.CorreioAjustes:
                 case "correio.contas": await AreaAsync(5); break;
                 case ComandosApp.CorreioNovo: await compositor.NovaAsync(ContaId, ct: vida.Token); break;
@@ -193,7 +190,7 @@ public sealed partial class PaginaCorreio
         AutomationProperties.SetAutomationId(etiquetas, "EmailMenuEtiquetas");
         AutomationProperties.SetHelpText(etiquetas, "Adicionar ou remover etiquetas desta mensagem");
         menu.Items.Add(etiquetas);
-        if (Lista.SelectionMode == ListViewSelectionMode.Multiple)
+        if (grupo != null && PainelLista.Visibility == Visibility.Visible && Lista.SelectionMode == ListViewSelectionMode.Multiple)
         {
             var selecionadas = Selecionadas();
             if (selecionadas.Length > 1 && selecionadas.Any(r => r.Chave == m.Chave))

@@ -1,6 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Pmvni.Correio;
+using Pmvni.Composicao.Web;
 
 namespace Pmvni.App;
 
@@ -30,13 +34,73 @@ public sealed partial class MainWindow
         var central = await CentralAsync();
         if (central.Opcoes.Contas.Length == 0)
         {
-            if (pagina.Categoria != "settings" || pagina.Habilitado(ComandosApp.CorreioNovo) ||
+            if (pagina.Categoria != "inicio" || pagina.Habilitado(ComandosApp.CorreioNovo) ||
                 pagina.Habilitado(ComandosApp.CorreioAtualizar) || !pagina.Habilitado("correio.contas") ||
-                !NosDe(pagina).OfType<Button>().Any(b => b.Content is "Adicionar conta"))
+                !NosDe(pagina).OfType<TelaInicial>().Any(t => t.RotulosDasAcoes.Contains("Adicionar conta")))
                 throw new InvalidOperationException("Instalação limpa sem acesso aos ajustes de conta.");
+            await ConferirLoginCorreioAsync(pagina);
             await pagina.ExecutarAsync("correio.contas");
             if (pagina.FindName("Auxiliar") is not Grid { Children.Count: 1, Visibility: Visibility.Visible })
                 throw new InvalidOperationException("A abertura de Contas sobrepôs painéis.");
+        }
+    }
+
+    async Task ConferirLoginCorreioAsync(PaginaCorreio pagina)
+    {
+        var raiz = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!;
+        var fotos = Path.Combine(raiz, "acesso-visual");
+        var capturar = Autoteste.Ativo && File.Exists(Path.Combine(raiz, "capturar-janela"));
+        if (capturar)
+        {
+            Directory.CreateDirectory(fotos);
+            await Task.Delay(430);
+            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(fotos, "inicio.png"));
+        }
+        var abertura = pagina.ExecutarAsync("correio.adicionarConta");
+        var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("O login não abriu.");
+        try
+        {
+            var estado = NosDe(dialogo).OfType<TextBlock>()
+                .Single(t => AutomationProperties.GetAutomationId(t) == "EmailContaProvedor");
+            if (estado.Text != "Conecte seu e-mail") throw new InvalidOperationException("Login sem orientação inicial.");
+            if (capturar)
+            {
+                await Task.Delay(350);
+                var caixa = NosDe(dialogo).OfType<Border>().First(b => b.Name == "BackgroundElement");
+                await CapturaXaml.CapturarXamlAsync(caixa, Path.Combine(fotos, "login-inicial.png"));
+            }
+            var endereco = NosDe(dialogo).OfType<TextBox>()
+                .Single(t => AutomationProperties.GetAutomationId(t) == "EmailContaEndereco");
+            const string entrada = "MiXeD.Nome+PMVNI@laboratorio.invalid";
+            foreach (var c in entrada) endereco.Text += c;
+            if (dialogo.PrimaryButtonText != "Entrar" || endereco.IsTextPredictionEnabled ||
+                endereco.IsSpellCheckEnabled || endereco.CharacterCasing != CharacterCasing.Normal)
+                throw new InvalidOperationException("A entrada de endereço pode alterar o texto digitado.");
+            if (capturar)
+            {
+                await Task.Delay(430);
+                var fundo = NosDe(dialogo).OfType<Border>().First(b => b.Name == "BackgroundElement");
+                await CapturaXaml.CapturarXamlAsync(fundo, Path.Combine(fotos, "login.png"));
+            }
+            var definir = NosDe(dialogo).OfType<HyperlinkButton>()
+                .Single(b => AutomationProperties.GetAutomationId(b) == "EmailContaDefinirServidores");
+            if (estado.Text != "Configuração manual" || definir.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("O login não orientou a configuração do provedor desconhecido.");
+            ((IInvokeProvider)new HyperlinkButtonAutomationPeer(definir)).Invoke();
+            await Task.Delay(200);
+            if (!NosDe(dialogo).OfType<Expander>().Any(e => e.IsExpanded))
+                throw new InvalidOperationException("O atalho de servidores não abriu as configurações avançadas.");
+            var entrar = NosDe(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton");
+            ((IInvokeProvider)new ButtonAutomationPeer(entrar)).Invoke();
+            await Task.Delay(180);
+            if (abertura.IsCompleted || endereco.Text != entrada ||
+                !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen))
+                throw new InvalidOperationException("A validação do login modificou o endereço ou fechou o diálogo.");
+        }
+        finally
+        {
+            dialogo.Hide();
+            await abertura.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
 
@@ -53,8 +117,9 @@ public sealed partial class MainWindow
             Pesquisa.Interpretar(TermoDeBuscaCorreio.Text) is not { Remota.De: "ana", Anexos: true, Etiqueta: "Urgente" })
             throw new InvalidOperationException("Filtro composto ou dimensão de busca incorreta.");
         FecharBuscaDoCorreio();
-        if (TermoDeBuscaCorreio.Text.Length > 0 || PesquisaCorreio.Visibility != Visibility.Collapsed)
-            throw new InvalidOperationException("A busca do correio não foi encerrada.");
+        AjustarBuscaDoCorreio(Faixa.ActualWidth);
+        if (TermoDeBuscaCorreio.Text.Length > 0 || PesquisaCorreio.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Ao limpar a pesquisa o campo permanente sumiu.");
     }
 
     async Task ConferirArranqueDoCorreioAsync()
@@ -73,9 +138,9 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("A troca de área não preservou a sessão única do e-mail.");
         if (servico.Opcoes.Contas.Length > 0 && painel.FindName("Lista") is not ListView { Items.Count: > 0 })
             throw new InvalidOperationException("A caixa de laboratório não apresentou mensagens.");
-        var material = SystemBackdrop as FundoDaJanela;
+        var material = SystemBackdrop;
         await MudarModuloAsync(voltar);
-        if (material != null && (!ReferenceEquals(SystemBackdrop, material) || material.AcrilicoAtivo))
+        if (!ReferenceEquals(SystemBackdrop, material) || material is not Microsoft.UI.Xaml.Media.MicaBackdrop)
             throw new InvalidOperationException("O fundo da janela foi recriado ou não voltou ao material do módulo anterior.");
         if (paginaEmail != null || AreaDeLeituraCorreio.Children.Count != 0 || PainelDoCorreio.Visibility != Visibility.Collapsed)
             throw new InvalidOperationException("Controles de leitura retidos depois de sair do módulo.");
