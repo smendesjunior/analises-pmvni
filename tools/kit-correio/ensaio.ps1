@@ -160,8 +160,20 @@ Inventário de 01/01/2026 com 0 entradas em indice_do_kit.json.
     Criar-PacoteSintetico "$raiz\invalido.zip" $true
     $hash = (Get-FileHash -LiteralPath $pacote).Hash
     $padrao = @{Kit=$mestre;Assinaturas=$pacote;Sha256=$hash}
-    & $node "$mestre\$indice\atualizar-indice.mjs" --completo | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'O gerador não iniciou o ensaio.' }
+    $refLicenca = Join-Path $mestre '03 - LEGISLACAO\IMPORTADAS PELO EDITOR\lg_00000000000000000000000000000001\referencia.json'
+    $norma = [ordered]@{esquema='pmvni.norma.v1'; arquivo='referencia.pdf'; titulo='Referência fictícia'; sha256=('a'*64)
+        total_paginas=1; modo='referencia_licenciada'; paginas=@(); dispositivos=@(); pdf_no_kit=$true}
+    foreach ($condicao in 'exigido', 'texto', 'licenciada') {
+        $norma.pdf_no_kit = $condicao -eq 'exigido'
+        $norma.modo = if ($condicao -eq 'texto') { 'texto_por_pagina' } else { 'referencia_licenciada' }
+        Gravar-Sintetico $refLicenca ($norma | ConvertTo-Json -Compress)
+        & $node "$mestre\$indice\atualizar-indice.mjs" --completo | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'O gerador não iniciou o ensaio.' }
+        if ($condicao -ne 'licenciada') {
+            Exigir-Recusa { & $ferramenta @padrao } 'pendências' "Recusa PDF ausente no caso $condicao"
+        }
+    }
+    Conferir-Ensaio ((& $ferramenta @padrao).situacao -eq 'SIMULADO') 'Reconhece referência licenciada sem cópia de PDF'
     [void](Publicar-Sintetico)
     [void](Espelhar $servidorFalso $estacao)
     $original = Inventario-Sintetico $mestre
@@ -268,7 +280,11 @@ Inventário de 01/01/2026 com 0 entradas em indice_do_kit.json.
         $relAnterior = "$mestre\$relativo"
         $dataIndice = [IO.File]::GetLastWriteTimeUtc($relAnterior)
         $bytesIndice = [IO.File]::ReadAllBytes($relAnterior)
-        [IO.File]::AppendAllText($relAnterior,' ')
+        # O gerador normaliza espaços. Uma revisão sintética no JSON precisa
+        # sobreviver à normalização para exigir a troca do índice bloqueado.
+        $jsonIndice = [Text.Encoding]::UTF8.GetString($bytesIndice)
+        if (!$jsonIndice.StartsWith('{')) { throw 'Índice de ensaio inesperado.' }
+        Gravar-Sintetico $relAnterior ('{"revisao_ensaio":2,' + $jsonIndice.Substring(1))
         $interrompida = Sincronizar-Espelho $mestre $servidorFalso
     } finally {
         $emUso.Dispose()

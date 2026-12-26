@@ -46,6 +46,28 @@ async function dadosDoArquivo(caminho) {
     };
 }
 
+// NormaDoKit.Criar representa uma norma licenciada sem licença de cópia
+// por um índice sem páginas. O gerador de dezembro também inclui esse
+// formato em json_sem_pdf. Nenhum outro aviso autoriza a transição.
+async function somenteReferenciasLicenciadas(resultado, entradas) {
+    if (resultado.situacao === 'OK') return true;
+    const leg = resultado.legislacao;
+    if (resultado.situacao !== 'COM_PENDENCIAS' || !leg?.json_sem_pdf?.length ||
+        Object.entries(leg).some(([nome, itens]) => nome !== 'json_sem_pdf' && Array.isArray(itens) && itens.length)) return false;
+    for (const rel of leg.json_sem_pdf) {
+        const entrada = entradas.get(rel);
+        if (!entrada || !/^03 - LEGISLACAO\/IMPORTADAS PELO EDITOR\/lg_[0-9a-f]{32}\/referencia\.json$/i.test(rel)) return false;
+        const dados = await readFile(join(raiz, rel));
+        if (createHash('sha256').update(dados).digest('hex') !== entrada.sha256) return false;
+        const n = JSON.parse(dados.toString('utf8').replace(/^\uFEFF/, ''));
+        if (n.esquema !== 'pmvni.norma.v1' || n.modo !== 'referencia_licenciada' || n.pdf_no_kit !== false ||
+            n.arquivo !== 'referencia.pdf' || !/^[0-9a-f]{64}$/i.test(n.sha256) ||
+            !Array.isArray(n.paginas) || n.paginas.length || !Array.isArray(n.dispositivos) || n.dispositivos.length)
+            return false;
+    }
+    return true;
+}
+
 async function conferir() {
     exigir(tipo === 'anterior' || tipo === 'nativo', 'Escolha o inventário anterior ou o nativo.');
     const anterior = tipo === 'anterior';
@@ -87,7 +109,7 @@ async function conferir() {
         'O instalador ou gerador mudou. Revise a nova versão antes de preparar a transição.');
     const oficial = await import(pathToFileURL(join(raiz, gerador)).href);
     const resultado = await oficial.atualizarIndice({ raiz, simular: true });
-    exigir(resultado.situacao === 'OK' && resultado.total_arquivos === lista.length &&
+    exigir(await somenteReferenciasLicenciadas(resultado, entradas) && resultado.total_arquivos === lista.length &&
         !resultado.removidas.length && !resultado.novas.length && !resultado.gravados.length &&
         !resultado.hashes_alterados.length, 'Há mudanças preexistentes ou pendências no kit. Confira o gerador oficial com --simular.');
     if (!novo) return;
