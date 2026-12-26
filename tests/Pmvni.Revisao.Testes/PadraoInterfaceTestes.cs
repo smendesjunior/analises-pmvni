@@ -257,7 +257,9 @@ public class PadraoInterfaceTestes
             if (valor.StartsWith("{StaticResource ", StringComparison.Ordinal))
             {
                 var motor = XDocument.Load(Path.Combine(Fonte, "Interface", "Motor.xaml"));
-                return (int)motor.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == valor[16..^1]);
+                var formas = XDocument.Load(Path.Combine(Fonte, "Interface", "FormasDoMotor.xaml"));
+                return (int)motor.Root!.Elements().Concat(formas.Root!.Elements())
+                    .Single(e => (string?)e.Attribute(x + "Key") == valor[16..^1]);
             }
             return int.Parse(valor);
         }

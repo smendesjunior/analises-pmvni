@@ -49,7 +49,7 @@
       <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="3" IsActive="False" Width="18" Height="18"/>
     </Grid>
 
-    <ListView x:Name="ListaDespachos" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed" SelectionMode="Single" Padding="12,0,12,8"
+    <ListView x:Name="ListaDespachos" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed" SelectionMode="Single" Padding="{StaticResource PmvniRecuoListaAmpla}"
               AutomationProperties.Name="Despachos">
       <ListView.ItemTemplate>
         <DataTemplate x:DataType="local:ItemDespacho">

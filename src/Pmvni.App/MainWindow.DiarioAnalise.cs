@@ -35,7 +35,7 @@ public sealed partial class MainWindow
     {
         var terminal = new ListView
         {
-            Padding = new Thickness(18, 14, 18, 14), CornerRadius = MotorInterface.RaioCartao,
+            Padding = MotorInterface.RecuoDiario, CornerRadius = MotorInterface.RaioCartao,
             Header = new TextBlock { Text = "Início do log", FontFamily = Tipografia.RegistroMono,
                 Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LightGray), Margin = new Thickness(8, 0, 0, 10) },
             Footer = new TextBlock { Text = "▌", FontSize = Tipografia.Subtitulo, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.LightGreen),
@@ -71,10 +71,10 @@ public sealed partial class MainWindow
         var texto = new TextBox
         {
             IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsSpellCheckEnabled = false,
-            Height = 460, Padding = new Thickness(16, 12, 16, 12), CornerRadius = MotorInterface.RaioCartao,
+            Height = 460, Padding = MotorInterface.RecuoEditor, CornerRadius = MotorInterface.RaioCartao,
             FontFamily = Tipografia.CodigoMono, FontSize = Tipografia.Registro,
             Background = fundo, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 222, 226, 232)),
-            BorderThickness = new Thickness(0),
+            BorderThickness = MotorInterface.SemBorda,
         };
         // O TextBox troca o fundo ao passar o mouse e ao focar: os mesmos tons escuros nos dois estados.
         foreach (var chave in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" }) texto.Resources[chave] = fundo;

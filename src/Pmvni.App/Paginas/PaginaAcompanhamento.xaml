@@ -16,7 +16,7 @@
       </Style>
       <Style x:Key="PmvniCelulaFixaBordaStyle" TargetType="Border" BasedOn="{StaticResource PmvniCelulaFixaStyle}">
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-        <Setter Property="BorderThickness" Value="0,0,1,0"/>
+        <Setter Property="BorderThickness" Value="{StaticResource PmvniBordaDireita}"/>
       </Style>
       <Style x:Key="PmvniCelulaFixaCartaoStyle" TargetType="Border">
         <Setter Property="Background" Value="Transparent"/>
@@ -99,7 +99,7 @@
           <TextBlock TextAlignment="Left" Grid.Column="1" Text="Andamento dos processos" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           <TextBlock Grid.Column="2" x:Name="TotalResumo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>
-        <Grid Grid.Row="1" x:Name="BarraAndamento" x:FieldModifier="internal" Height="10" CornerRadius="5" ColumnSpacing="2"/>
+        <Grid Grid.Row="1" x:Name="BarraAndamento" x:FieldModifier="internal" Height="10" CornerRadius="{StaticResource PmvniRaioEtiqueta}" ColumnSpacing="2"/>
         <Grid Grid.Row="2" x:Name="CartoesStatus" x:FieldModifier="internal" ColumnSpacing="6" RowSpacing="6" SizeChanged="AoDimensionarCartoes"/>
       </Grid>
       <Grid Grid.Column="1" x:Name="CartaoAprovacao" x:FieldModifier="internal" Style="{StaticResource PmvniPainelLateral}" Padding="16,12" Width="270">
@@ -129,7 +129,7 @@
         <InfoBar x:Name="AvisoPendentes" x:FieldModifier="internal" Severity="Error" IsClosable="False" IsOpen="False"/>
         <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
       </local:AreaDeAvisos>
-      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10" Margin="0,0,0,12"
+      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="{StaticResource PmvniRaioPainel}" Padding="24,10" Margin="0,0,0,12"
               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
           <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
@@ -140,7 +140,7 @@
 
     <!-- A tabela ocupa a largura toda, inclusive com uma linha selecionada. -->
     <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" SizeChanged="AoDimensionarTabela">
-      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
+      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Visibility="{Binding Visibility, ElementName=RolagemTabela}">
             <Grid x:Name="TituloLista" ColumnDefinitions="*,Auto" Padding="16,10">
@@ -155,7 +155,7 @@
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
               <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Style="{StaticResource PmvniCabecalhoProcessos}"/>
               <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" AutomationProperties.Name="Processos encontrados"
-                        Padding="0" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
+                        Padding="{StaticResource PmvniSemRecuo}" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
                         ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
                   <DataTemplate>
@@ -185,7 +185,7 @@
               </Button>
             </StackPanel>
           </StackPanel>
-          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="{StaticResource PmvniBordaSuperior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding Visibility, ElementName=RolagemTabela}">
             <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
             <TextBlock Grid.Column="1" x:Name="ContagemCompacta" Margin="12,0,0,0" Visibility="Collapsed" Text="{Binding Text, ElementName=TextoContagem}"

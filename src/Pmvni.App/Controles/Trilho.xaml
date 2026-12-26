@@ -29,7 +29,7 @@
     <Style x:Key="PmvniSeloContornoStyle" TargetType="Border">
       <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
       <Setter Property="Padding" Value="1"/>
-      <Setter Property="CornerRadius" Value="9.8"/>
+      <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSeloTrilhoExterno}"/>
       <Setter Property="HorizontalAlignment" Value="Left"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="IsHitTestVisible" Value="False"/>
@@ -39,7 +39,7 @@
       <Setter Property="Background" Value="{ThemeResource PmvniSeloFundoBrush}"/>
       <Setter Property="Height" Value="17.6"/>
       <Setter Property="Width" Value="17.6"/>
-      <Setter Property="CornerRadius" Value="8.8"/>
+      <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSeloTrilhoInterno}"/>
     </Style>
     <Style x:Key="PmvniSeloTextoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
       <Setter Property="Foreground" Value="{ThemeResource PmvniSeloTextoBrush}"/>
@@ -54,12 +54,12 @@
    </ResourceDictionary>
   </UserControl.Resources>
   <!-- A faixa transparente alcança a borda da janela, inclusive junto aos cantos do acrílico. -->
-  <Grid x:Name="Raiz" Width="52" Background="Transparent"
+  <Grid x:Name="Raiz" Width="52" Background="{StaticResource PmvniFundoTransparente}"
         XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
     <Border x:Name="Vidro" Margin="8" HorizontalAlignment="Left" Visibility="Collapsed"
             Background="{ThemeResource PmvniAcrilicoFlutuante}" Translation="0,0,80"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"
-            CornerRadius="22" IsHitTestVisible="False">
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="{StaticResource PmvniBorda}"
+            CornerRadius="{StaticResource PmvniRaioPainelCompacto}" IsHitTestVisible="False">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
     </Border>
     <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="12,12,4,12">

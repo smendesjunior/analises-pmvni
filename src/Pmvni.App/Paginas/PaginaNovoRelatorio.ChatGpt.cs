@@ -190,7 +190,7 @@ public sealed partial class PaginaNovoRelatorio
                 try { logo.Source = await (marcaOpenAI ??= CarregarMarcaOpenAI()); }
                 catch (Exception erro) { marcaOpenAI = null; RegistroErros.Gravar("monitor.marca-openai", erro); }
             };
-            linha.Children.Add(new Border { Child = logo, Width = 38, Height = 38, CornerRadius = new CornerRadius(19),
+            linha.Children.Add(new Border { Child = logo, Width = 38, Height = 38, CornerRadius = MotorInterface.RaioDestaque,
                 Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White), VerticalAlignment = VerticalAlignment.Center });
             var rotulo = new StackPanel { Spacing = 2, MaxWidth = 176, VerticalAlignment = VerticalAlignment.Center };
             if (perfil?.Papel is { } papel) rotulo.Children.Add(Texto(papel, "MnSecundario"));

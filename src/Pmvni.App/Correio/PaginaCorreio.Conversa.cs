@@ -397,7 +397,7 @@ public sealed partial class PaginaCorreio
         resposta.HorizontalAlignment = HorizontalAlignment.Stretch;
         resposta.Style = (Style)Resources["RespostaEmail"];
         resposta.Margin = new(2, 0, 2, 2);
-        resposta.Padding = new(14, 2, 14, 2);
+        resposta.Padding = MotorInterface.RecuoAcaoConversa;
         AutomationProperties.SetAutomationId(resposta, "EmailRespostaRapida");
         RodapeResposta.Children.Add(resposta);
     }

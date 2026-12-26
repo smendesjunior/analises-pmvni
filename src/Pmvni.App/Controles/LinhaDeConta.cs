@@ -56,7 +56,7 @@ public sealed partial class LinhaDeConta : UserControl
         public void DefinirUnidade(string u)
         {
             unidade.Text = u;
-            Caixa.Padding = new Thickness(10, 5, u.Length == 0 ? 10 : 14 + 9 * u.Length, 6);
+            Caixa.Padding = MotorInterface.RecuoUnidade(u.Length);
         }
 
         public void Trocar(string texto)
@@ -135,7 +135,7 @@ public sealed partial class LinhaDeConta : UserControl
 
         if (podeOcultar)
         {
-            Visivel = new CheckBox { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
+            Visivel = new CheckBox { MinWidth = 0, Padding = MotorInterface.SemRecuo, VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
             AutomationProperties.SetName(Visivel, "Mostrar " + rotulo + " no relatório");
             Dicas.Aplicar(Visivel, "Aparece no relatório", "Desmarcado, este valor sai do relatório; dá para desfazer.");
             Visivel.Click += async (_, _) => { if (AoMudarVisibilidade is { } f) await f(Campo, Visivel.IsChecked == true); };
@@ -178,7 +178,7 @@ public sealed partial class LinhaDeConta : UserControl
                 resultado.Children.Add(new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center });
                 var conteudo = ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, textoChip, null);
                 chipResultado = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-                    BorderThickness = new Thickness(1), CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
+                    BorderThickness = MotorInterface.Borda, CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
                     VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(chipResultado, "Resultado calculado");
                 ToolTipService.SetToolTip(chipResultado, "Valor calculado: só leitura.");
@@ -201,7 +201,7 @@ public sealed partial class LinhaDeConta : UserControl
                 textoTotal = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
                 var total = ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, textoTotal, null);
                 chipTotal = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-                    BorderThickness = new Thickness(1), CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = total,
+                    BorderThickness = MotorInterface.Borda, CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = total,
                     VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(chipTotal, "Vão total calculado");
                 ToolTipService.SetToolTip(chipTotal, "Valor calculado: só leitura.");
@@ -313,7 +313,7 @@ public sealed partial class LinhaDeConta : UserControl
     (DropDownButton, FontIcon, Border) ChipDoVeredito(TextBlock texto)
     {
         var icone = new FontIcon { Glyph = Glifos.Marca, Style = Estilo("PmvniIconeAcao") };
-        var manual = new Border { BorderBrush = Pincel("SystemFillColorSuccessBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+        var manual = new Border { BorderBrush = Pincel("SystemFillColorSuccessBrush"), BorderThickness = MotorInterface.Borda, CornerRadius = MotorInterface.RaioDetalhe,
             Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Manual", Style = Estilo("PmvniPainelMarcaTexto") } };
         var conteudo = ConteudoDoChip(icone, texto, manual);

@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     /// o controle que recebe o foco e o lápis que aparece no rótulo quando o valor muda.</summary>
     sealed record CampoDoProcesso(Coluna Coluna, ValorNovo Antes, Func<ValorNovo?> Ler, Control Controle, UIElement? Alterado);
 
-    const double LarguraLarga = 960, LarguraEstreita = 640, EspacoEtiquetas = 7, MargemRolagem = 14;
+    const double LarguraLarga = 960, LarguraEstreita = 640, EspacoEtiquetas = 7;
 
     static Style Estilo(string chave) => (Style)Application.Current.Resources[chave];
 
@@ -403,8 +403,8 @@ public sealed partial class MainWindow
         // A margem à direita deixa a barra de rolagem fora dos cartões.
         var conteudo = new ScrollViewer
         {
-            Content = pilha, Padding = new Thickness(0, 0, MargemRolagem, 0),
-            Margin = new Thickness(0, 0, -MargemRolagem, 0),
+            Content = pilha, Padding = MotorInterface.RecuoRolagem,
+            Margin = new Thickness(0, 0, -MotorInterface.RecuoRolagem.Right, 0),
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollMode = ScrollMode.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
@@ -731,7 +731,7 @@ public sealed partial class MainWindow
 
     static Border CartaoDoProcesso(FrameworkElement conteudo) => new()
     {
-        Style = Estilo("PmvniCartaoStyle"), CornerRadius = new CornerRadius(14),
+        Style = Estilo("PmvniCartaoStyle"), CornerRadius = MotorInterface.RaioRotulo,
         Padding = new Thickness(16, 14, 16, 16), Child = conteudo,
     };
 
@@ -801,7 +801,7 @@ public sealed partial class MainWindow
             Destacar(marcado);
             var b = new ToggleButton
             {
-                Content = conteudo, IsChecked = marcado, Padding = new Thickness(8, 4, 8, 4),
+                Content = conteudo, IsChecked = marcado, Padding = MotorInterface.RecuoPainelComandos,
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch, MinHeight = MotorInterface.Altura,
             };
@@ -849,7 +849,7 @@ public sealed partial class MainWindow
     static (TextBox Caixa, FrameworkElement Linha, TextBlock Aviso) CampoDeData(string rotulo, string texto, DateTime hoje, Action mudou)
     {
         // O calendário fica dentro da caixa, à esquerda (o "x" de apagar do WinUI continua à direita).
-        var caixa = new TextBox { Text = texto, PlaceholderText = "dd/mm/aaaa", MaxLength = 12, Padding = new Thickness(36, 5, 6, 6) };
+        var caixa = new TextBox { Text = texto, PlaceholderText = "dd/mm/aaaa", MaxLength = 12, Padding = MotorInterface.RecuoBuscaCurta };
         ToolTipService.SetToolTip(caixa, "Digite a data (05/11/2026, 5/11/26 ou \"hoje\") ou escolha no calendário. Apague para deixar em branco.");
         var aviso = new TextBlock { Text = "Data inválida: use dd/mm/aaaa", Style = Estilo("PmvniTextoErroStyle"), TextAlignment = TextAlignment.Left, Visibility = Visibility.Collapsed };
         var calendario = new CalendarView { SelectionMode = CalendarViewSelectionMode.Single, Language = "pt-BR", FirstDayOfWeek = Windows.Globalization.DayOfWeek.Sunday };
@@ -857,7 +857,7 @@ public sealed partial class MainWindow
         var botao = new Button
         {
             Content = new FontIcon { Glyph = Glifos.Ano, Style = Estilo("PmvniIconeAcao") }, Flyout = janela, Style = Estilo("PmvniComandoFaixa"),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 5, 6, 5),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0), Padding = MotorInterface.RecuoIconeDenso,
         };
         AutomationProperties.SetName(botao, "Escolher " + rotulo + " no calendário");
         Dicas.Aplicar(botao, "Escolher data", $"Abre o calendário para preencher o campo {rotulo}.");

@@ -122,8 +122,8 @@ internal sealed class EditorTextoDespacho
         corAtual = new Rectangle { Width = 16, Height = 3, Margin = new Thickness(0, 1, 0, 0), RadiusX = 1, RadiusY = 1 };
         var marcaTexto = new SplitButton
         {
-            Content = new StackPanel { Children = { icone, corAtual } }, Padding = new Thickness(6, 2, 4, 2), VerticalAlignment = VerticalAlignment.Center,
-            Flyout = PaletaDeCores(), Background = Transparente, BorderThickness = new Thickness(0),
+            Content = new StackPanel { Children = { icone, corAtual } }, Padding = MotorInterface.RecuoComandoDuplo, VerticalAlignment = VerticalAlignment.Center,
+            Flyout = PaletaDeCores(), Background = Transparente, BorderThickness = MotorInterface.SemBorda,
         };
         AtualizarCorAtual();
         AutomationProperties.SetName(marcaTexto, "Marca-texto");
@@ -147,16 +147,16 @@ internal sealed class EditorTextoDespacho
         menuLista.Items.Add(ItemLista("Sem lista", MarkerType.None));
         var listas = new DropDownButton
         {
-            Content = iconeLista, Flyout = menuLista, Padding = new Thickness(8, 4, 6, 4), VerticalAlignment = VerticalAlignment.Center,
-            Background = Transparente, BorderThickness = new Thickness(0),
+            Content = iconeLista, Flyout = menuLista, Padding = MotorInterface.RecuoComandoMenu, VerticalAlignment = VerticalAlignment.Center,
+            Background = Transparente, BorderThickness = MotorInterface.SemBorda,
         };
         AutomationProperties.SetName(listas, "Listas");
         Dicas.Aplicar(listas, "Listas", "Transforma os parágrafos selecionados em lista com marcadores ou numerada.", "Ctrl+Shift+L");
 
         var tabela = new DropDownButton
         {
-            Content = NovoIcone(Glifos.Tabela), Flyout = SeletorDeTabela(), Padding = new Thickness(8, 4, 6, 4), VerticalAlignment = VerticalAlignment.Center,
-            Background = Transparente, BorderThickness = new Thickness(0),
+            Content = NovoIcone(Glifos.Tabela), Flyout = SeletorDeTabela(), Padding = MotorInterface.RecuoComandoMenu, VerticalAlignment = VerticalAlignment.Center,
+            Background = Transparente, BorderThickness = MotorInterface.SemBorda,
         };
         AutomationProperties.SetName(tabela, "Inserir tabela");
         Dicas.Aplicar(tabela, "Inserir tabela", "Insere uma tabela no ponto do cursor. Tab passa para a célula seguinte; na última célula, cria uma linha nova.");
@@ -175,7 +175,7 @@ internal sealed class EditorTextoDespacho
         rolagem = new ScrollViewer
         {
             Content = barra, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled, Padding = new Thickness(0, 0, 0, 4),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled, Padding = MotorInterface.RecuoInferior,
         };
         AutomationProperties.SetName(barra, "Formatação do texto");
         if (!embutido) Painel.Children.Add(new TextBlock { Text = nome, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
@@ -276,7 +276,7 @@ internal sealed class EditorTextoDespacho
     {
         instrucao = new TextBox
         {
-            PlaceholderText = "Peça uma mudança à IA. Ex.: deixe mais formal e ponha os prazos em negrito.", BorderThickness = new Thickness(0),
+            PlaceholderText = "Peça uma mudança à IA. Ex.: deixe mais formal e ponha os prazos em negrito.", BorderThickness = MotorInterface.SemBorda,
             Background = Transparente, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, MaxHeight = 100, VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(instrucao, "Instrução para a IA ajustar o texto");
@@ -304,7 +304,7 @@ internal sealed class EditorTextoDespacho
         // A mesma pílula da instrução para a IA da página (raio 22, respiro de 5 px em volta do botão).
         var pilula = new Border
         {
-            Child = linha, Padding = new Thickness(14, 5, 5, 5), CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1),
+            Child = linha, Padding = new Thickness(14, 5, 5, 5), CornerRadius = MotorInterface.RaioPainelCompacto, BorderThickness = MotorInterface.Borda,
             BorderBrush = (Brush)Application.Current.Resources["ControlStrongStrokeColorDefaultBrush"],
             Background = (Brush)Application.Current.Resources["ControlFillColorDefaultBrush"],
         };
@@ -777,7 +777,7 @@ internal sealed class EditorTextoDespacho
             {
                 var q = new Border
                 {
-                    Width = 22, Height = 22, CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), Background = normal,
+                    Width = 22, Height = 22, CornerRadius = MotorInterface.RaioMarcador, BorderThickness = MotorInterface.Borda, Background = normal,
                     BorderBrush = (Brush)Application.Current.Resources["ControlStrongStrokeColorDefaultBrush"],
                 };
                 var (ll, cc) = (l, c);
@@ -976,7 +976,7 @@ internal sealed class EditorTextoDespacho
     {
         var icone = new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16 };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        var b = new Button { Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
+        var b = new Button { Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo, Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
         AutomationProperties.SetName(b, nome);
         Dicas.Aplicar(b, nome, descricao, atalho);
         b.Click += (_, _) => acao();
@@ -1003,8 +1003,8 @@ internal sealed class EditorTextoDespacho
         // Plano como os botões da barra; marcado, o fundo de destaque do app (o verde institucional).
         var t = new ToggleButton
         {
-            Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
-            Background = Transparente, BorderThickness = new Thickness(0),
+            Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo, VerticalAlignment = VerticalAlignment.Center,
+            Background = Transparente, BorderThickness = MotorInterface.SemBorda,
         };
         AutomationProperties.SetName(t, nome);
         Dicas.Aplicar(t, nome, descricao, atalho);
@@ -1038,10 +1038,10 @@ internal sealed class EditorTextoDespacho
         {
             var amostra = new Border
             {
-                Width = 20, Height = 20, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Cor(c)),
-                BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(60, 0, 0, 0)), BorderThickness = new Thickness(1),
+                Width = 20, Height = 20, CornerRadius = MotorInterface.RaioDetalhe, Background = new SolidColorBrush(Cor(c)),
+                BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(60, 0, 0, 0)), BorderThickness = MotorInterface.Borda,
             };
-            var b = new Button { Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
+            var b = new Button { Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo, Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
             AutomationProperties.SetName(b, "Marca-texto " + TextoRico.Nome(c).ToLower(CultureInfo.GetCultureInfo("pt-BR")));
             Dicas.Aplicar(b, TextoRico.Nome(c), "Realça o texto selecionado nesta cor.");
             var cor = c;

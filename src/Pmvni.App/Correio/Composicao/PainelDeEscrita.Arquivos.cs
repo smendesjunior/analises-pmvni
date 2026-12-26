@@ -169,7 +169,7 @@ public sealed partial class PainelDeEscrita
         ToolTipService.SetToolTip(nome, arquivo.Nome);
         var bytes = Texto(tamanho);
         bytes.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
-        var excluir = new Button { Content = Icone(Glifos.Fechar), Padding = new Thickness(6),
+        var excluir = new Button { Content = Icone(Glifos.Fechar), Padding = MotorInterface.RecuoAnexo,
             Style = (Style)Application.Current.Resources["PmvniBaseDiscreto"] };
         item.Tag = excluir;
         NumerarAnexo(excluir, arquivo, indice);
@@ -256,7 +256,7 @@ public sealed partial class PainelDeEscrita
         var icone = Icone(arquivo.Imagem ? Glifos.Figuras : Glifos.Documento);
         var previa = new PreviaAnexo(arquivo, icone, vida.Token);
         var suporte = new Border { Tag = previa, Child = icone, Width = 28, Height = 28,
-            CornerRadius = new(4), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
+            CornerRadius = MotorInterface.RaioDetalhe, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
         suporte.EffectiveViewportChanged += previa.Verificar;
         suporte.Unloaded += previa.Ocultar;
         return suporte;

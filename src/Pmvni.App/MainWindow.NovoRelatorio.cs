@@ -1650,7 +1650,7 @@ public sealed partial class MainWindow
         MostrarMensagem(origem.Severity, origem.Title, origem.Message);
         var aviso = AvisoDoModulo;
         var transparente = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var acoes = new Button { Padding = new Thickness(0), BorderThickness = new Thickness(0), IsTabStop = false, Background = transparente };
+        var acoes = new Button { Padding = MotorInterface.SemRecuo, BorderThickness = MotorInterface.SemBorda, IsTabStop = false, Background = transparente };
         foreach (var chave in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
             acoes.Resources[chave] = transparente;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(acoes, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);

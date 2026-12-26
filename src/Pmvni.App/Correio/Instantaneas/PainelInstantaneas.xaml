@@ -63,7 +63,7 @@
             </Grid>
             <Grid x:Name="Conversa" Grid.Column="1" Padding="12" RowDefinitions="Auto,*,Auto"
                   RowSpacing="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                     <TextBlock x:Name="Titulo" VerticalAlignment="Center" Style="{StaticResource PmvniTextoForte}"
                                TextTrimming="CharacterEllipsis" Text="Mensagens"/>

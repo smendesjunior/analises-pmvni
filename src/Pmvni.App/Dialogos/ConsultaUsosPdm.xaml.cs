@@ -26,7 +26,7 @@ public sealed partial class ConsultaUsosPdm : UserControl
         foreach (var categoria in UsosPdm.Grupos.GroupBy(g => g.Categoria))
         {
             var faixa = new Grid { Style = VisualDialogos.Estilo("PmvniCabecalhoProcessos"),
-                Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(6) };
+                Padding = new Thickness(10, 6, 10, 6), CornerRadius = MotorInterface.RaioMiniatura };
             faixa.Children.Add(VisualDialogos.Texto(categoria.Key, "PmvniTextoForte"));
             Grupos.Children.Add(faixa);
             foreach (var grupo in categoria)
@@ -53,7 +53,7 @@ public sealed partial class ConsultaUsosPdm : UserControl
                     {
                         Content = VisualDialogos.Texto(rotulo, "PmvniTextoForte"),
                         HorizontalContentAlignment = HorizontalAlignment.Left,
-                        Padding = new Thickness(0)
+                        Padding = MotorInterface.SemRecuo
                     };
                     var acao = $"Consultar atividades de {nome}";
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, acao);

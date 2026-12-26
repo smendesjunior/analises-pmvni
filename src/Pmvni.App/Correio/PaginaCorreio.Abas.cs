@@ -422,7 +422,7 @@ public sealed partial class PaginaCorreio
         {
             XamlRoot = XamlRoot, Title = "Busca avançada", PrimaryButtonText = "Pesquisar",
             CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
-            Style = VisualDialogos.Estilo("PmvniDialogoAcrilico"), BorderThickness = new(1), Content = corpo
+            Style = VisualDialogos.Estilo("PmvniDialogoAcrilico"), BorderThickness = MotorInterface.Borda, Content = corpo
         };
         dialogo.Resources["ContentDialogMaxWidth"] = 816d;
         void Dimensionar(object? sender, SizeChangedEventArgs? args)

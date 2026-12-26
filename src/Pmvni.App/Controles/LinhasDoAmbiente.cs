@@ -41,7 +41,7 @@ static class MolduraDoAmbiente
 
     public static CheckBox Marca(string nome, string descricao, bool editavel)
     {
-        var c = new CheckBox { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
+        var c = new CheckBox { MinWidth = 0, Padding = MotorInterface.SemRecuo, VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
         AutomationProperties.SetName(c, nome);
         Dicas.Aplicar(c, "Aparece no relatório", descricao);
         return c;
@@ -53,7 +53,7 @@ static class MolduraDoAmbiente
         texto.TextWrapping = TextWrapping.Wrap;
         var conteudo = LinhaDeConta.ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, texto, null);
         var chip = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1), CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
+            BorderThickness = MotorInterface.Borda, CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
             VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(chip, nome);
         ToolTipService.SetToolTip(chip, "Valor calculado: só leitura.");
@@ -125,9 +125,9 @@ public sealed partial class LinhaDoVao : UserControl
         Codigo.MinWidth = 64;
         Codigo.MinHeight = MotorInterface.Altura;
         Codigo.VerticalAlignment = VerticalAlignment.Center;
-        Codigo.Padding = new Thickness(8, 5, 4, 0);
-        Codigo.CornerRadius = new CornerRadius(6);
-        Codigo.BorderThickness = new Thickness(0);
+        Codigo.Padding = (Thickness)res["PmvniRecuoCampoCodigo"];
+        Codigo.CornerRadius = (CornerRadius)res["PmvniRaioCampoCodigo"];
+        Codigo.BorderThickness = MotorInterface.SemBorda;
         Codigo.Background = (Brush)res["ControlFillColorSecondaryBrush"];
         Codigo.FontWeight = Tipografia.PesoForte;
         Codigo.TextChanging += (_, _) => { if (!preenchendo) AoDigitar?.Invoke(CampoCodigo, Codigo.Text); };

@@ -20,7 +20,7 @@
     </DataTemplate>
     <!-- Modo Miniaturas: o bloco do Explorador em "ícones grandes" — a prévia do arquivo e o nome embaixo, em até três linhas. -->
     <DataTemplate x:Key="ModeloMiniatura" x:DataType="local:ItemArquivo">
-      <StackPanel Width="120" Height="168" Padding="4,6,4,2" Spacing="4" Background="Transparent"
+      <StackPanel Width="120" Height="168" Padding="4,6,4,2" Spacing="4" Background="{StaticResource PmvniFundoTransparente}"
                   AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Dica}">
         <local:MiniaturaArquivo Caminho="{x:Bind Caminho}" HorizontalAlignment="Center"/>
         <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="{x:Bind Texto}" Style="{StaticResource PmvniSecondaryTextStyle}" TextAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" MaxLines="3"
@@ -88,13 +88,13 @@
         </Grid>
         <!-- 3.2.2: seleção só por clique ou teclado, como no ListView do WinUI. A seleção automática do processo parado sob o mouse
              escolhia o item por onde o ponteiro passava a caminho de outro ("não seleciona o item certo"). -->
-        <ListView x:Name="ListaProcessos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" Padding="6,0,6,8"
+        <ListView x:Name="ListaProcessos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" Padding="{StaticResource PmvniRecuoLista}"
                   AutomationProperties.Name="Processos">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="local:LinhaProcesso">
               <Grid Padding="0,8" ColumnSpacing="12" AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Titulo}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Width="36" Height="36" CornerRadius="18" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" VerticalAlignment="Center">
+                <Border Width="36" Height="36" CornerRadius="{StaticResource PmvniRaioTrilho}" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" VerticalAlignment="Center">
                   <TextBlock Text="{x:Bind Iniciais}" Style="{StaticResource PmvniPainelMarcaTexto}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -125,7 +125,7 @@
             <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left" ColumnSpacing="10">
               <TextBlock TextAlignment="Left" x:Name="TextoTituloDetalhe" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                        ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-              <Border x:Name="SeloProtocolo" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,2" CornerRadius="6" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="Collapsed">
+              <Border x:Name="SeloProtocolo" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,2" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="Collapsed">
                 <TextBlock TextAlignment="Center" x:Name="TextoProtocolo" Style="{StaticResource PmvniPainelMarcaTexto}"/>
               </Border>
             </Grid>
@@ -227,7 +227,7 @@
         <Border x:Name="CartaoMiniaturas" x:FieldModifier="internal" Grid.Row="1" Style="{StaticResource PmvniCartaoSecao}" Padding="8" Margin="0"
                 Visibility="Collapsed">
           <Grid>
-            <GridView x:Name="GradeMiniaturas" x:FieldModifier="internal" SelectionMode="Single" IsItemClickEnabled="False" Padding="4,0,4,4"
+            <GridView x:Name="GradeMiniaturas" x:FieldModifier="internal" SelectionMode="Single" IsItemClickEnabled="False" Padding="{StaticResource PmvniRecuoGrade}"
                       IsSynchronizedWithCurrentItem="False"
                       ItemTemplate="{StaticResource ModeloMiniatura}" AutomationProperties.Name="Arquivos do processo em miniaturas">
               <GridView.ItemsPanel>
@@ -239,7 +239,7 @@
                 <GroupStyle HidesIfEmpty="False">
                   <GroupStyle.HeaderTemplate>
                     <DataTemplate x:DataType="local:GrupoMiniaturas">
-                      <Button Click="AoAlternarGrupo" Background="Transparent" BorderThickness="0" Padding="4,2"
+                      <Button Click="AoAlternarGrupo" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniSemBorda}" Padding="{StaticResource PmvniRecuoMinimo}"
                               AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Dica}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                           <FontIcon Glyph="{x:Bind Glifo}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
@@ -256,7 +256,7 @@
                        Style="{StaticResource PmvniSecondaryTextStyle}" Visibility="Collapsed"/>
           </Grid>
         </Border>
-        <ListView x:Name="ListaDetalhe" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" Padding="12,0,12,8" Opacity="0" IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" Width="1" HorizontalAlignment="Left"
+        <ListView x:Name="ListaDetalhe" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" Padding="{StaticResource PmvniRecuoListaAmpla}" Opacity="{StaticResource PmvniOculto}" IsHitTestVisible="False" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" Width="1" HorizontalAlignment="Left"
                   AutomationProperties.Name="Conteúdo do processo">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="local:LinhaDetalhe">

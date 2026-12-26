@@ -23,10 +23,10 @@ public sealed partial class PainelDeEscrita
     {
         string titulo = fundo ? "Realce do texto" : "Cor da fonte";
         string limpar = fundo ? "Sem realce" : "Cor automática";
-        var amostra = new Border { Height = 3, Width = 17, CornerRadius = new CornerRadius(1) };
+        var amostra = new Border { Height = 3, Width = 17, CornerRadius = MotorInterface.RaioAmostra };
         var sinal = Icone(fundo ? Glifos.MarcaTexto : Glifos.CorDaFonte);
         var grade = new StackPanel { Spacing = 1, Children = { sinal, amostra } };
-        var botao = new Button { Content = grade, Width = 30, Height = MotorInterface.Altura, Padding = new Thickness(0),
+        var botao = new Button { Content = grade, Width = 30, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo,
             Style = (Style)Resources["AcaoDiscreta"], AllowFocusOnInteraction = false };
         var menu = new Flyout();
         botao.Flyout = menu;
@@ -68,8 +68,8 @@ public sealed partial class PainelDeEscrita
                 foreach (var (nome, rgb) in amostras.Skip(i).Take(8))
                 {
                     var cor = Cor(rgb);
-                    var quadrado = new Border { Background = new SolidColorBrush(cor), Width = 20, Height = 20, CornerRadius = new CornerRadius(3) };
-                    var opcao = new Button { Width = 28, Height = MotorInterface.Altura, Padding = new Thickness(2), Content = quadrado };
+                    var quadrado = new Border { Background = new SolidColorBrush(cor), Width = 20, Height = 20, CornerRadius = MotorInterface.RaioMarcador };
+                    var opcao = new Button { Width = 28, Height = MotorInterface.Altura, Padding = MotorInterface.RecuoCor, Content = quadrado };
                     AutomationProperties.SetName(opcao, nome);
                     ToolTipService.SetToolTip(opcao, nome);
                     opcao.Click += async (_, _) => { menu.Hide(); await ExecutarAsync(() => Mudar(cor)); };

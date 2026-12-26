@@ -97,7 +97,7 @@ public sealed partial class PaginaCorreio
         {
             Title = "Meus processos", XamlRoot = XamlRoot,
             Content = new ScrollViewer { Content = conteudo, MaxHeight = Math.Clamp(XamlRoot.Size.Height - 242, 140, 486),
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new(1, 1, 10, 2) },
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = MotorInterface.RecuoRolagemContas },
             PrimaryButtonText = existe ? "Salvar" : "Restaurar pasta", CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.None
         };

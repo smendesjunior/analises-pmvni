@@ -83,7 +83,7 @@
             </Grid.ColumnDefinitions>
           </Grid>
           <ListView x:Name="ListaLeis" x:FieldModifier="internal" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True"
-                    Padding="4,2,4,8" AutomationProperties.Name="Leis anexadas" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"/>
+                    Padding="{StaticResource PmvniRecuoListaComTopo}" AutomationProperties.Name="Leis anexadas" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"/>
           <TextBlock x:Name="NenhumaLeiFiltro" x:FieldModifier="internal" Grid.Row="3" Margin="14,12" TextWrapping="Wrap" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
           <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="14,8" Spacing="10">
@@ -92,17 +92,17 @@
             <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <!-- 2026-12-02: um botão embaixo do outro, na largura do painel ("Gerenciar anexos" não cabia na metade). -->
             <StackPanel Spacing="8">
-              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">
+              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="{StaticResource PmvniRecuoAcaoLarga}" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">
                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Anexar PDFs…"/></StackPanel>
               </Button>
-              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
+              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="{StaticResource PmvniRecuoAcaoLarga}" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
                       AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre Ajustes › Legislação para editar títulos e esferas, substituir PDFs ou remover leis."/>
             </StackPanel>
           </StackPanel>
         </Grid>
 
         <TreeView x:Name="ArvoreMarcadores" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" SelectionMode="None"
-                  Padding="4,0,4,8" AutomationProperties.Name="Marcadores do PDF"/>
+                  Padding="{StaticResource PmvniRecuoListaCompacta}" AutomationProperties.Name="Marcadores do PDF"/>
 
         <Grid x:Name="VistaResultados" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed">
           <Grid.RowDefinitions>
@@ -115,11 +115,11 @@
           <TextBlock x:Name="AvisoResultados" x:FieldModifier="internal" Grid.Row="1" Margin="12,0,12,6" TextWrapping="Wrap" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}"/>
           <ListView x:Name="ListaResultados" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
-                    Padding="4,0,4,8" AutomationProperties.Name="Resultados da pesquisa em todas as leis"/>
+                    Padding="{StaticResource PmvniRecuoListaCompacta}" AutomationProperties.Name="Resultados da pesquisa em todas as leis"/>
         </Grid>
       </Grid>
 
-      <Grid Grid.Row="1" Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
+      <Grid Grid.Row="1" Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <!-- Correções 2026-11-15: leitura padronizada (processador interno do texto da lei) ou o PDF original. -->
         <SelectorBar x:Name="ModoLeitura" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
@@ -133,7 +133,7 @@
         <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="0" AutomationProperties.Name="PDF da lei"/>
         <!-- 2026-11-16: os tópicos e artigos resumidos saíram da coluna "Neste documento" e ficam no cartão da lei, na lista. -->
         <Grid x:Name="VistaPadronizada" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed">
-          <ScrollViewer x:Name="RolagemPadronizada" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" Background="Transparent">
+          <ScrollViewer x:Name="RolagemPadronizada" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" Background="{StaticResource PmvniFundoTransparente}">
             <Border Style="{StaticResource PmvniFolha}" MaxWidth="902" Margin="22">
               <StackPanel x:Name="TextoPadronizado" x:FieldModifier="internal" Padding="32" Spacing="10"/>
             </Border>
@@ -146,7 +146,7 @@
     </Grid>
 
     <!-- Rodapé (o mesmo padrão de Relatórios, M4): zoom com ícones e atalhos na dica, "Página n de M" com caixa e a escala. -->
-    <Grid Grid.Row="2" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Grid Grid.Row="2" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
@@ -162,19 +162,19 @@
       <NumberBox x:Name="CaixaPagina" x:FieldModifier="internal" Grid.Column="1" MinWidth="72" Minimum="1" Maximum="1" Value="1"
                  SpinButtonPlacementMode="Hidden" IsEnabled="False" AutomationProperties.Name="Página"/>
       <TextBlock x:Name="TextoTotalPaginas" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniSecondaryTextStyle}" Text="de 0"/>
-      <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
               AutomationProperties.Name="Página anterior">
         <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
-      <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
               AutomationProperties.Name="Próxima página">
         <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
-      <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
               AutomationProperties.Name="Diminuir o zoom">
         <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
-      <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
               AutomationProperties.Name="Aumentar o zoom">
         <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
       </Button>
@@ -183,9 +183,9 @@
     <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
     <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
       <Border Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,2,4,0"/>
-      <Border Margin="0,6,0,6" Padding="6" CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="1"
+      <Border Margin="0,6,0,6" Padding="6" CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="{StaticResource PmvniBorda}"
               Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-        <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsDynamicOverflowEnabled="True">
+        <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="{StaticResource PmvniFundoTransparente}" IsDynamicOverflowEnabled="True">
         <AppBarButton x:Name="VoltarPortal" Label="Voltar" IsEnabled="False" AutomationProperties.Name="Voltar" Click="VoltarNaConsulta">
           <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Voltar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>

@@ -497,7 +497,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         return new Border
         {
             Tag = achado, Padding = new Thickness(20, 12, 20, 12), MinHeight = 70,
-            Style = Estilo("MonitorCartao"), CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(0, 0, 0, 1), Child = textos,
+            Style = Estilo("MonitorCartao"), CornerRadius = MotorInterface.RaioReto, BorderThickness = MotorInterface.BordaInferior, Child = textos,
         };
     }
 
@@ -763,7 +763,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             linha.MarcaTrilha.Style = estilo;
             linha.Selo.Text = SituacaoDaEtapa(estado, atual);
             linha.Percentual.Text = TextoPercentualEtapa(percentualEtapa);
-            linha.Cartao.BorderThickness = atual ? new Thickness(2, 0, 0, 1) : new Thickness(0, 0, 0, 1);
+            linha.Cartao.BorderThickness = atual ? MotorInterface.BordaAbaAtiva : MotorInterface.BordaInferior;
             linha.Cartao.BorderBrush = (Brush)Application.Current.Resources[atual ? "PmvniTonalTexto" : "DividerStrokeColorDefaultBrush"];
             PreencherDetalhes(linha, nome);
             if (linha.Executor.Visibility == Visibility.Visible) descricao += " · " + linha.Executor.Text;
@@ -873,7 +873,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         detalhes.Children.Add(executor);
         detalhes.Children.Add(objecao);
         var expansor = new Expander { Header = cabecalho, Content = detalhes, HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, BorderThickness = MotorInterface.SemBorda,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         expansor.Expanding += (_, _) => barra.IsActive = true;
         expansor.Collapsed += (_, _) => barra.IsActive = false;

@@ -121,7 +121,7 @@ public sealed partial class MainWindow
             painel.Children.Add(avisoEscolha);
 
             // ---------- o mapa ----------
-            var hostMapa = new Grid { CornerRadius = new CornerRadius(4) };
+            var hostMapa = new Grid { CornerRadius = MotorInterface.RaioDetalhe };
             var aviso = new TextBlock { Text = "Preparando o mapa da base municipal…", Style = EstiloDoMapa("PmvniSecondaryTextStyle"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             hostMapa.Children.Add(aviso);

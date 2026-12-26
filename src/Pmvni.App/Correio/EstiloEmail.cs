@@ -177,7 +177,7 @@ internal static class CoresEmail
         var selo = new Border
         {
             Child = conteudo, Padding = detalhar ? new(9, 2, 9, 2) : new(7, 1, 7, 1),
-            CornerRadius = new(pessoa ? (detalhar ? 12 : 10) : 5), BorderThickness = new(1), MinHeight = detalhar ? 24 : 20,
+            CornerRadius = pessoa ? (detalhar ? MotorInterface.RaioSelo : MotorInterface.RaioBlocoCompacto) : MotorInterface.RaioEtiqueta, BorderThickness = MotorInterface.Borda, MinHeight = detalhar ? 24 : 20,
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
             Tag = marca
         };
@@ -196,7 +196,11 @@ internal static class CoresEmail
         double raio = Math.Min(e.NewSize.Width, e.NewSize.Height) / 2;
         if (raio <= 0) return;
         if (sender is Border borda && borda.CornerRadius.TopLeft != raio) borda.CornerRadius = new(raio);
-        if (sender is Button botao && botao.CornerRadius.TopLeft != raio) botao.CornerRadius = new(raio);
+        if (sender is Button botao)
+        {
+            var cantos = FormasDoMotor.Botao(new(raio));
+            if (botao.CornerRadius.TopLeft != cantos.TopLeft) botao.CornerRadius = cantos;
+        }
     }
 
     static void AtualizarSelo(FrameworkElement elemento, object? _)
@@ -404,8 +408,8 @@ internal static class CoresEmail
     {
         var tipo = Path.GetExtension(nome).TrimStart('.').ToUpperInvariant();
         bool pdf = tipo == "PDF";
-        var distintivo = new Border { CornerRadius = new(4), Padding = new(5, 2, 5, 3),
-            VerticalAlignment = VerticalAlignment.Center, BorderThickness = new(1),
+        var distintivo = new Border { CornerRadius = MotorInterface.RaioDetalhe, Padding = new(5, 2, 5, 3),
+            VerticalAlignment = VerticalAlignment.Center, BorderThickness = MotorInterface.Borda,
             Child = new TextBlock
             {
                 FontSize = Tipografia.Indicador, FontWeight = Tipografia.PesoForte,
@@ -420,7 +424,7 @@ internal static class CoresEmail
         imagem = new Image { Visibility = Visibility.Collapsed,
             Stretch = pdf || compacto ? Stretch.Uniform : Stretch.UniformToFill, IsHitTestVisible = false, Tag = distintivo };
         int lado = compacto ? 28 : 38;
-        return new Grid { Width = lado, Height = lado, CornerRadius = new(compacto ? 4 : 7),
+        return new Grid { Width = lado, Height = lado, CornerRadius = compacto ? MotorInterface.RaioDetalhe : MotorInterface.RaioAvatar,
             VerticalAlignment = VerticalAlignment.Center, Children = { distintivo, imagem } };
     }
 

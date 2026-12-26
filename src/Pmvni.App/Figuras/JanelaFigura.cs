@@ -313,7 +313,7 @@ internal sealed partial class JanelaFigura : Window
         dados.Children.Add(caixaTitulo);
         dados.Children.Add(caixaLegenda);
         dados.Children.Add(caixaFonte);
-        painel.Children.Add(new Expander { Header = RotuloCampo("Dados e legenda da figura"), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+        painel.Children.Add(new Expander { Header = RotuloCampo("Dados e legenda da figura"), Padding = MotorInterface.SemRecuo, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = dados });
         LigarTextoFigura(caixaPrancha, "prancha");
         LigarTextoFigura(caixaTitulo, "titulo");
@@ -406,7 +406,7 @@ internal sealed partial class JanelaFigura : Window
 
     Grid MontarFaixa(CommandBar barra, Button concluir)
     {
-        var abas = new SelectorBar { Padding = new Thickness(0), MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
+        var abas = new SelectorBar { Padding = MotorInterface.SemRecuo, MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
         var marcar = new SelectorBarItem { Text = "Marcações" };
         var exibir = new SelectorBarItem { Text = "Exibir" };
         Dicas.Aplicar(exibir, exibir.Text, "Mostra as opções de visualização da figura.");

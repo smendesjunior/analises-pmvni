@@ -51,7 +51,7 @@ internal static class PainelPrancha
         return ComSombraSuperior(new Border
         {
             Style = (Style)estilos["PmvniAjusteGrupo"], Margin = new Thickness(12, 8, 12, 0),
-            BorderThickness = new Thickness(1, 0, 1, 1),
+            BorderThickness = MotorInterface.BordaSemTopo,
             Child = new StackPanel { Children = { topo, corpo } }
         });
     }

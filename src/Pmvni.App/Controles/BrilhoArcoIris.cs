@@ -43,7 +43,7 @@ public static class Trabalhando
         var anel = new ProgressRing { IsActive = false, Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center };
         var q = new Border
         {
-            Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(24), Padding = new Thickness(24, 10, 24, 10),
+            Visibility = Visibility.Collapsed, CornerRadius = MotorInterface.RaioPainel, Padding = new Thickness(24, 10, 24, 10),
             Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
             Child = new StackPanel
             {

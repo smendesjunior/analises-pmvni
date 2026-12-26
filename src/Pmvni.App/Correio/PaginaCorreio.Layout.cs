@@ -222,7 +222,7 @@ public sealed partial class PaginaCorreio
         var d = new ContentDialog { XamlRoot = XamlRoot, Title = titulo, PrimaryButtonText = aplicar,
             CloseButtonText = fechar, DefaultButton = padrao,
             Content = new ScrollViewer { Content = corpo, MaxHeight = Math.Max(145, Math.Min(XamlRoot.Size.Height - 255, 540)),
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new(1, 2, 14, 4) } };
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = MotorInterface.RecuoRolagemCorreio } };
         return await dialogos.MostrarAsync(d, glifo) == ContentDialogResult.Primary && Ativa;
     }
 

@@ -91,7 +91,7 @@ internal sealed class EstiloEmailAjustes
         cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new());
         cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        cabecalho.Children.Add(new Border { Child = sigla, Width = 34, Height = 34, CornerRadius = new(17) });
+        cabecalho.Children.Add(new Border { Child = sigla, Width = 34, Height = 34, CornerRadius = MotorInterface.RaioAreaBusca });
         var dados = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         bool semNome = string.IsNullOrWhiteSpace(conta.Nome);
         dados.Children.Add(Linha(semNome ? conta.Endereco : conta.Nome, true));

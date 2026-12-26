@@ -44,7 +44,7 @@ internal static class AutorizacaoOpenPgp
             Content = new ScrollViewer
             {
                 Content = campos, Style = VisualDialogos.Estilo("PmvniRolagemFlutuante"),
-                MaxHeight = Math.Clamp(raiz.Size.Height - 205, 125, 540), Padding = new Thickness(3, 3, 15, 3)
+                MaxHeight = Math.Clamp(raiz.Size.Height - 205, 125, 540), Padding = MotorInterface.RecuoRolagemDialogo
             },
             PrimaryButtonText = pedido.Abrir ? "Abrir" : pedido.Assinar ? "Assinar e enviar" : "Criptografar e enviar",
             IsPrimaryButtonEnabled = pedido.Abrir,

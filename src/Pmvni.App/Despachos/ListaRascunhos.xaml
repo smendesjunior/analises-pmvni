@@ -16,7 +16,7 @@
       <ListView.ItemTemplate>
         <DataTemplate x:DataType="local:LinhaRascunho">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="0,10"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaInferior}">
             <StackPanel Spacing="2" ToolTipService.ToolTip="{x:Bind Detalhe}">
               <TextBlock Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}"/>
               <TextBlock Text="{x:Bind Nome}" TextTrimming="CharacterEllipsis"/>

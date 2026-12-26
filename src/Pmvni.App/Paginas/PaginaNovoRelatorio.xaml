@@ -170,11 +170,11 @@
                   <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                 </StackPanel>
                 <TextBlock Text="Escolha com qual plugin analisar. Os modelos de cada etapa ficam em Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/openai.svg"/>
                       </Border>
@@ -184,7 +184,7 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                    <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o ChatGPT"/>
@@ -192,11 +192,11 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                <Border x:Name="CartaoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/claude-color.svg"/>
                       </Border>
@@ -206,7 +206,7 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                    <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o Claude"/>
@@ -214,11 +214,11 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                <Border x:Name="CartaoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/antigravity.png"/>
                       </Border>
@@ -228,7 +228,7 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                    <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o Antigravity"/>
@@ -236,11 +236,11 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/gemini.png"/>
                       </Border>
@@ -255,7 +255,7 @@
                       <TextBlock TextWrapping="Wrap" Text="Guardar arquivos desta análise para diagnóstico"/>
                     </CheckBox>
                     <Button x:Name="BotaoGeminiWeb" x:FieldModifier="internal" AutomationProperties.Name="Analisar com Gemini Web"
-                        local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4" Style="{StaticResource PmvniBotaoPrimarioStyle}">
+                        local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}" Style="{StaticResource PmvniBotaoPrimarioStyle}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com Gemini Web"/>
@@ -297,7 +297,7 @@
           <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
           <Setter Property="Background" Value="{ThemeResource MonitorSuperficie}"/>
           <Setter Property="BorderBrush" Value="{ThemeResource MonitorBorda}"/>
-          <Setter Property="BorderThickness" Value="1"/>
+          <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
           <Setter Property="Padding" Value="20,16"/>
         </Style>
         <Style x:Key="MonitorLadrilho" TargetType="Border">
@@ -513,7 +513,7 @@
                   </ScrollViewer>
                   <ScrollViewer x:Name="VazioDescobertas" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center">
                     <StackPanel Spacing="5" Padding="12,8" MaxWidth="420" VerticalAlignment="Center">
-                      <Border Style="{StaticResource MonitorLadrilho}" Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center">
+                      <Border Style="{StaticResource MonitorLadrilho}" Width="48" Height="48" CornerRadius="{StaticResource PmvniRaioPainel}" HorizontalAlignment="Center">
                         <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="{StaticResource PmvniGlifo24}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
                       </Border>
                       <TextBlock x:Name="TextoSemDescobertas" x:FieldModifier="internal" Text="Aguardando primeiras descobertas"
@@ -528,7 +528,7 @@
                 <TextBlock x:Name="TextoFiltro" Text="Exibição: todas as classificações" Style="{StaticResource MonitorLegenda}" VerticalAlignment="Center"/>
                 <HyperlinkButton x:Name="AlternarEvidencias" Click="AlternarPreviaEvidencias" Visibility="Collapsed" Content="Ver todos os registros"
                         local:Dicas.Descricao="Alterna entre a prévia e todos os registros do filtro atual."/>
-                <HyperlinkButton x:Name="LinkEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" MinHeight="{StaticResource PmvniAlturaControle}" HorizontalAlignment="Left" Padding="8,4"
+                <HyperlinkButton x:Name="LinkEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" MinHeight="{StaticResource PmvniAlturaControle}" HorizontalAlignment="Left" Padding="{StaticResource PmvniRecuoPainelComandos}"
                     AutomationProperties.Name="Ver evidências por PDF e página"
                     local:Dicas.Descricao="Mostra o que a análise encontrou em cada página das pranchas.">
                   <TextBlock Text="Ver evidências por PDF e página ›" TextWrapping="Wrap"/>
@@ -574,7 +574,7 @@
               <StackPanel Orientation="Horizontal" Spacing="6"><local:RadarAoVivo x:Name="RadarEtapas"/><TextBlock Text="Em andamento" Style="{StaticResource MonitorRotuloAtivo}"/></StackPanel>
             </Border>
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,10,0,14">
+          <Grid ColumnDefinitions="*,Auto" BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Padding="0,10,0,14">
             <TextBlock x:Name="ContagemAtividades" Style="{StaticResource PmvniAjusteTitulo}"/>
             <TextBlock Grid.Column="1" x:Name="EstimativaAtividades" Style="{StaticResource MonitorLegenda}"/>
           </Grid>
@@ -630,7 +630,7 @@
               <HyperlinkButton x:Name="LinkLogCompleto" Content="Abrir log completo" Click="AlternarLogCompleto" IsEnabled="False"
                       local:Dicas.Descricao="Alterna entre o destaque mais recente e o histórico completo da execução."/>
               <Button x:Name="BotaoEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" HorizontalAlignment="Left"
-                  HorizontalContentAlignment="Stretch" Padding="8,4"
+                  HorizontalContentAlignment="Stretch" Padding="{StaticResource PmvniRecuoPainelComandos}"
                   AutomationProperties.Name="Evidências por PDF e página"
                   local:Dicas.Descricao="Abre as extrações locais das pranchas deste processo.">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
@@ -689,7 +689,7 @@
     <!-- Monitor de análise nativo (3.5.1): cabeçalho e menu em XAML sobre o Mica, no padrão do NavigationView das Configurações; o cabeçalho
          de situação (progresso, tempos e trilha das etapas) fica fixo e só o conteúdo da página rola. Quem desenha o conteúdo é
          PaginaNovoRelatorio.Nativo.cs, a partir dos mesmos dados do monitor de controles escondido (RolagemMonitor). -->
-    <Grid Grid.Row="2" x:Name="MonitorNativo" x:FieldModifier="internal" Visibility="Collapsed" Background="Transparent" RowDefinitions="Auto,*">
+    <Grid Grid.Row="2" x:Name="MonitorNativo" x:FieldModifier="internal" Visibility="Collapsed" Background="{StaticResource PmvniFundoTransparente}" RowDefinitions="Auto,*">
       <Grid x:Name="TopoMonitor" x:FieldModifier="internal" Visibility="Collapsed">
         <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
         <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MnSubtituloMonitor}"/>
@@ -796,7 +796,7 @@
                         HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <Grid>
               <!-- Recebe as sombras dos cartões (ThemeShadow só projeta em quem não é ancestral de quem a lança). -->
-              <Grid x:Name="ReceptorSombras" Background="Transparent"/>
+              <Grid x:Name="ReceptorSombras" Background="{StaticResource PmvniFundoTransparente}"/>
               <StackPanel x:Name="ConteudoMonitor" x:FieldModifier="internal" Padding="20,12,20,24"/>
             </Grid>
           </ScrollViewer>

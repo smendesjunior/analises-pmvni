@@ -117,7 +117,7 @@ internal sealed class JanelaAprovacao : Window
                 botao.Content = Icone(glifo);
                 botao.Height = MotorInterface.Altura;
                 botao.Width = 40;
-                botao.Padding = new Thickness(0);
+                botao.Padding = MotorInterface.SemRecuo;
             }
             else
             {

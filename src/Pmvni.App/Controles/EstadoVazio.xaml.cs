@@ -110,8 +110,8 @@ public sealed partial class EstadoVazio : UserControl
             var b = new Button
             {
                 Height = double.NaN, Content = linha, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(10, 8, 12, 8), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                BorderThickness = new Thickness(0),
+                Padding = MotorInterface.RecuoAcaoVazia, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = MotorInterface.SemBorda,
             };
             AutomationProperties.SetName(b, "Abrir " + texto);
             Dicas.Aplicar(b, texto, "Abre este relatório aberto há pouco: " + caminho);

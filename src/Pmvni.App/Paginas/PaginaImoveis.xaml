@@ -68,7 +68,7 @@
       </Grid.RowDefinitions>
 
       <!-- Uma linha só: dois ComboBox e um TextBox livre, e a lupa (Enter também pesquisa). -->
-      <Grid Style="{StaticResource PmvniSuperficieElevada}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
+      <Grid Style="{StaticResource PmvniSuperficieElevada}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" MaxWidth="280"/><ColumnDefinition Width="1.3*" MinWidth="108" MaxWidth="170"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
@@ -94,7 +94,7 @@
 
       <StackPanel Grid.Row="1" Spacing="6">
         <!-- Quadro "trabalhando" no padrão da pílula da análise (2026-11-17): cantos circulares, barra e texto centralizados. -->
-        <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10"
+        <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="{StaticResource PmvniRaioPainel}" Padding="24,10"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" HorizontalAlignment="Center">
             <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
@@ -107,7 +107,7 @@
         <local:PainelQuebra Grid.Column="1" HorizontalAlignment="Right" x:Name="ResumoVinculos" x:FieldModifier="internal" Espaco="8" EspacoLinhas="4" Visibility="Collapsed"/></Grid>
       </StackPanel>
 
-      <Grid Grid.Row="2" Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
+      <Grid Grid.Row="2" Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
         <!-- As sete colunas com seus mínimos, espaçamentos e recuos ocupam 1106 DIPs. A lista mantém a rolagem vertical. -->
         <ScrollViewer x:Name="RolagemTabela" Visibility="{Binding Visibility, ElementName=ListaResultados}"
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
@@ -150,7 +150,7 @@
     <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="2" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
       <!-- 2026-12-04: raio 8 como os outros cartões; o navegador é recortado por CantosArredondados (PaginaImoveis.xaml.cs), porque o
            CornerRadius do Border não recorta o WebView2. -->
-      <Border CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+      <Border CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
         <controls:WebView2 x:Name="NavegadorGoogleMaps" x:FieldModifier="internal" AutomationProperties.Name="Google Maps"/>
       </Border>
     </Grid>
@@ -159,7 +159,7 @@
          (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
     <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="2" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
       <Grid x:Name="SuperficieMapaVisor" x:FieldModifier="internal">
-        <Border Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
+        <Border Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
           <Grid>
             <Grid x:Name="HostVisor" x:FieldModifier="internal" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"/>
             <StackPanel x:Name="VazioVisor" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460" Padding="16">
@@ -171,7 +171,7 @@
         </Border>
 
         <ToggleButton x:Name="AlternarCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Padding="8,3"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Camadas do mapa"
                       ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" Translation="0,0,12">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
@@ -181,7 +181,7 @@
         </ToggleButton>
         <!-- 2026-12-02: vista de satélite (imagem do Google, a mesma camada "Imagem de satélite" da lista), na altura da busca do mapa. -->
         <ToggleButton x:Name="AlternarSateliteVisor" x:FieldModifier="internal" Visibility="Collapsed"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="96" Padding="8,3"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="96" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Vista de satélite"
                       ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" Translation="0,0,12">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
@@ -190,7 +190,7 @@
           </StackPanel>
         </ToggleButton>
         <Button x:Name="AbrirStreetViewVisor" x:FieldModifier="internal" Visibility="Collapsed" IsEnabled="False"
-                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="120" Padding="6,3"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="120" Padding="{StaticResource PmvniRecuoAcaoCurta}"
                 Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Abrir Street View no navegador"
                 ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" Translation="0,0,12">
           <Button.Shadow><ThemeShadow/></Button.Shadow>
@@ -232,15 +232,15 @@
               <TextBlock x:Name="TituloFichaVisor" x:FieldModifier="internal" Style="{StaticResource PmvniTextoSecao}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                          AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
             </StackPanel>
-            <Button x:Name="FecharFichaVisor" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" VerticalAlignment="Top"
+            <Button x:Name="FecharFichaVisor" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" VerticalAlignment="Top"
                     AutomationProperties.Name="Fechar ficha"
                     local:Dicas.Descricao="Oculta os dados do imóvel selecionado e devolve o foco ao mapa.">
               <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
             <!-- 2026-12-02: o estado da consulta ao GPI (BCI) abaixo do título, na largura do painel: "Consultando GPI…" com o anel; depois, a fonte dos dados. -->
             <Grid x:Name="StatusFichaVisor" x:FieldModifier="internal" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="0,8,0,0" Padding="10,6"
-                  CornerRadius="6" ColumnDefinitions="Auto,*" ColumnSpacing="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.LiveSetting="Polite">
+                  CornerRadius="{StaticResource PmvniRaioMiniatura}" ColumnDefinitions="Auto,*" ColumnSpacing="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" AutomationProperties.LiveSetting="Polite">
               <ProgressRing x:Name="AnelStatusFichaVisor" x:FieldModifier="internal" Width="14" Height="14" IsActive="False" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
               <FontIcon x:Name="IconeStatusFichaVisor" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Cadastro}" FontSize="{StaticResource PmvniGlifo14}" VerticalAlignment="Center" Visibility="Collapsed"/>
               <TextBlock x:Name="TextoStatusFichaVisor" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniTextoLegenda}" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -282,7 +282,7 @@
     <!-- ===== Relatório ===== -->
     <Grid x:Name="VistaRelatorio" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Grid Padding="12,6" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+      <Grid Padding="12,6" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaInferior}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Button x:Name="BotaoVoltar" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Voltar à pesquisa"
                 local:Dicas.Titulo="Voltar à pesquisa" local:Dicas.Descricao="Volta à pesquisa, com os resultados como estavam.">

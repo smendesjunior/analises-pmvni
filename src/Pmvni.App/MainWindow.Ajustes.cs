@@ -711,7 +711,7 @@ public sealed partial class MainWindow
         var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo12, Style = icone });
         linha.Children.Add(new TextBlock { Text = texto, FontSize = Tipografia.Legenda, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
-        var b = new Border { Style = fundo, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
+        var b = new Border { Style = fundo, CornerRadius = MotorInterface.RaioBlocoCompacto, Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, texto);
         return b;
     }
@@ -861,7 +861,7 @@ public sealed partial class MainWindow
             p.LinhasModelos.Children.Add(new Border
             {
                 Style = (Style)recursos["PmvniCartaoModeloKit"],
-                BorderThickness = new Thickness(1), CornerRadius = MotorInterface.RaioCartao, Padding = new Thickness(12, 10, 12, 10), Child = cartao,
+                BorderThickness = MotorInterface.Borda, CornerRadius = MotorInterface.RaioCartao, Padding = new Thickness(12, 10, 12, 10), Child = cartao,
             });
         }
         OrganizarEmColunas(p.LinhasModelos, 900, 520);

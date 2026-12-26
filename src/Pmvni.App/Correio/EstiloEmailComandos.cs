@@ -55,7 +55,7 @@ internal static class EstiloEmailComandos
         comando.Background = fundo;
         comando.BorderBrush = contorno;
         comando.Foreground = texto;
-        comando.BorderThickness = new(1);
+        comando.BorderThickness = MotorInterface.Borda;
         comando.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
     }
 }

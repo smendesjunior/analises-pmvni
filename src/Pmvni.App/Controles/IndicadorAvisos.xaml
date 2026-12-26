@@ -8,7 +8,7 @@
       <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}"/>
     </Style>
   </UserControl.Resources>
-  <DropDownButton x:Name="Botao" x:FieldModifier="internal" Background="Transparent" BorderThickness="0" Padding="8,4"
+  <DropDownButton x:Name="Botao" x:FieldModifier="internal" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniSemBorda}" Padding="{StaticResource PmvniRecuoPainelComandos}"
                   VerticalAlignment="Center" Visibility="Collapsed">
     <StackPanel Orientation="Horizontal" Spacing="8">
       <FontIcon x:Name="Icone" Glyph="{x:Bind local:Glifos.Avisos}" Style="{StaticResource PmvniIconeAcaoSecundario}" AutomationProperties.AccessibilityView="Raw"/>

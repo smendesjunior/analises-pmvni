@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.7
+
+- O motor de interface reúne as regras de botões, menus, campos e comandos internos, inclusive as variantes dos visores, do trilho, do correio e dos seletores.
+- A faixa mantém o espaço de cada comando e o alinhamento dos ícones com e sem os rótulos. Os títulos, painéis e destinos de anexos conservam suas posições.
+
 ## 9.0.6
 
 - No relatório, a área de soltura agora ocupa toda a largura abaixo do título de cada categoria. A lista de arquivos aparece logo depois, sem deslocar o destino para o fim da lista.

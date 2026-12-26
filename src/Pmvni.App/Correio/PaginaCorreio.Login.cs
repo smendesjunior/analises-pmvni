@@ -79,7 +79,7 @@ public sealed partial class PaginaCorreio
         AutomationProperties.SetLiveSetting(estado, AutomationLiveSetting.Polite);
         var detalhe = Legenda("");
         var definir = new HyperlinkButton { Content = "Definir servidores", HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(0), Visibility = Visibility.Collapsed };
+            Padding = MotorInterface.SemRecuo, Visibility = Visibility.Collapsed };
         AutomationProperties.SetAutomationId(definir, "EmailContaDefinirServidores");
         AutomationProperties.SetHelpText(definir, "Abre as configurações avançadas e leva ao servidor IMAP ou SMTP.");
         definir.Click += (_, _) =>

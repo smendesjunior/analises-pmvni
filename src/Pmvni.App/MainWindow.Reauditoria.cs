@@ -266,7 +266,7 @@ public sealed partial class MainWindow
         var dlg = new ContentDialog
         {
             XamlRoot = Raiz.XamlRoot, Title = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens),
-            Content = new ScrollViewer { Content = conteudo, MaxHeight = 560, Padding = new Thickness(0, 0, 14, 0) },
+            Content = new ScrollViewer { Content = conteudo, MaxHeight = 560, Padding = MotorInterface.RecuoRolagem },
             PrimaryButtonText = "Reauditar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme,
         };

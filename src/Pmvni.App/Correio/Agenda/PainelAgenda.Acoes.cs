@@ -20,7 +20,7 @@ public sealed partial class PainelAgenda
         Content = new ScrollViewer
         {
             Content = conteudo, MaxHeight = Math.Clamp((XamlRoot ?? janela.Content.XamlRoot).Size.Height - 230, 120, 570),
-            Style = VisualDialogos.Estilo("PmvniRolagemFlutuante"), Padding = new Thickness(4, 4, 16, 4),
+            Style = VisualDialogos.Estilo("PmvniRolagemFlutuante"), Padding = MotorInterface.RecuoRolagemPainel,
             HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         }
     };

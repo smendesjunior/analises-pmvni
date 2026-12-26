@@ -19,7 +19,7 @@
       <TextBlock Grid.Column="1" x:Name="Dia" Style="{StaticResource LegendaCartao}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       <Border Grid.Column="2" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     </Grid>
-    <Border x:Name="Moldura" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+    <Border x:Name="Moldura" BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
         Padding="12,8,12,4" SizeChanged="AjustarCartao">
       <Border.Resources>
         <ResourceDictionary>
@@ -39,12 +39,12 @@
           </ResourceDictionary.ThemeDictionaries>
           <Style x:Key="CartaoRecebido" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource FundoRecebida}"/>
-            <Setter Property="CornerRadius" Value="8,8,8,3"/>
+            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMensagemRecebida}"/>
             <Setter Property="Margin" Value="0,0,12,0"/>
           </Style>
           <Style x:Key="CartaoEnviado" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource FundoEnviada}"/>
-            <Setter Property="CornerRadius" Value="8,8,3,8"/>
+            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMensagemEnviada}"/>
             <Setter Property="Margin" Value="12,0,0,0"/>
           </Style>
         </ResourceDictionary>
@@ -52,7 +52,7 @@
       <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
         <local:EstiloEmailCabecalho x:Name="CabecalhoCartao">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
-            <Border Width="32" Height="32" CornerRadius="16">
+            <Border Width="32" Height="32" CornerRadius="{StaticResource PmvniRaioCartao}">
               <TextBlock x:Name="Sigla" Style="{StaticResource DadoCartao}" HorizontalAlignment="Center"/>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">

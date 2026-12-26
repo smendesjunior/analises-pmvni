@@ -237,7 +237,7 @@ public sealed partial class PaginaSites : Grid
         var r = Application.Current.Resources;
         var moldura = new Border
         {
-            CornerRadius = MotorInterface.RaioCartao, BorderThickness = new Thickness(1), IsHitTestVisible = false,
+            CornerRadius = MotorInterface.RaioCartao, BorderThickness = MotorInterface.Borda, IsHitTestVisible = false,
             BorderBrush = (Microsoft.UI.Xaml.Media.Brush)r["CardStrokeColorDefaultBrush"],
             Background = (Microsoft.UI.Xaml.Media.Brush)(r.TryGetValue("LayerOnMicaBaseAltFillColorDefaultBrush", out var mica) ? mica : r["LayerFillColorDefaultBrush"]),
             Style = (Style)r["PmvniSuperficieElevada"],

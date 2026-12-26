@@ -47,7 +47,7 @@ public sealed partial class IndicadorAvisos : UserControl
             linha.Children.Add(texto);
             if (a.Folha is { } folha)
             {
-                var ir = new HyperlinkButton { Content = $"Ir à folha {folha}", Padding = new Thickness(0, 2, 0, 2) };
+                var ir = new HyperlinkButton { Content = $"Ir à folha {folha}", Padding = MotorInterface.RecuoLink };
                 AutomationProperties.SetName(ir, $"Ir à folha {folha}");
                 Dicas.Aplicar(ir, $"Ir à folha {folha}", "Rola as folhas até onde está este aviso.");
                 ir.Click += (_, _) => { Lista.Hide(); IrParaFolha?.Invoke(folha); };

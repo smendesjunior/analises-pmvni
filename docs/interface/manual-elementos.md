@@ -4,12 +4,16 @@ Este manual acompanha o [prompt de manutenção](prompt-interface.md). O Editor 
 
 ## Onde mudar uma vez
 
-Na versão 9.0.6, o trilho marca o módulo com fundo verde. Os títulos de página, seção e bloco usam `PmvniTituloLivre` sobre a superfície, sem cápsula ou tarja. Preserve as pílulas de processo, os indicadores de estado e a forma dos botões. Ações principais usam #187246 no tema claro com rótulo branco. As áreas de clique, o tamanho da linha e a posição dos painéis permanecem estáveis.
+Na versão 9.0.7, o trilho marca o módulo com fundo verde. Os títulos de página, seção e bloco usam `PmvniTituloLivre` sobre a superfície, sem cápsula ou tarja. Preserve as pílulas de processo, os indicadores de estado e a forma dos botões. Ações principais usam #187246 no tema claro com rótulo branco. As áreas de clique, o tamanho da linha e a posição dos painéis permanecem estáveis.
 
 Os caminhos abaixo partem de `src/Pmvni.App`. A aplicação reúne os dicionários no início. Após alterar XAML ou C#, recompile e reabra para conferir.
 
 | Ajuste | Origem da regra | Alcance |
 | --- | --- | --- |
+| Raio de todas as ações | `Interface/FormasDoMotor.cs` | `RaioUnico` com valor numérico em DIP substitui as variantes no carregamento, inclusive as dos visores HTML. `null` mantém a forma individual. Os cantos na junção do expansor aberto permanecem retos. |
+| Forma de uma variante | `Interface/FormasDoMotor.xaml` | Ajuste a chave do cabeçalho, cartão, trilho, seletor superior ou inferior, calendário, diálogo, menu de estouro ou outra ação. O dicionário é carregado antes de `Motor.xaml`. |
+| Comandos do Windows | `Interface/PartesDoMotor.cs` | Integre os botões internos pelo controle proprietário. A faixa usa a medida nativa do comando com e sem rótulo. Confira o centro de `ContentViewbox` e a linha dos ícones com tolerância de 1 DIP. |
+| Bordas, preenchimentos e recuos | `Interface/Motor.xaml` e `Interface/MotorInterface.cs` | Atribua o mesmo recurso ao controle criado por código e ao XAML. Separe moldura, superfície e alvo de ação. O recuo da rolagem e a margem correspondente devem usar a mesma medida. |
 | Altura e cantos | `Interface/Motor.xaml` | `PmvniAlturaControle` 32 DIP, `ControlCornerRadius` 11 para campos, pesquisa 17, cartão 16, pílula e botão 16, menu 18 e janela 26. Variantes circulares precisam manter raio e diâmetro compatíveis. |
 | Botões | `PmvniBaseButton`, `PmvniBaseDestaque`, `PmvniBaseDiscreto` | A altura de linha fica em `PmvniBotaoComum`. Cartões de ação mantêm altura livre. O botão comum usa peso médio. O primário usa fundo verde sólido e peso seminegrito. O raio da faixa segue o do botão. |
 | Interruptores | `PmvniBaseToggleSwitch` | O estilo implícito vale também em C#. `PmvniAjusteAlternar` acrescenta alinhamento, largura e rótulos de Ajustes. |

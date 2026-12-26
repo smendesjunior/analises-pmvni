@@ -248,7 +248,7 @@ public sealed partial class CartaoEmail : UserControl
             void Revelar(string titulo, string texto)
             {
                 if (string.IsNullOrWhiteSpace(texto)) return;
-                var expansor = new Expander { Header = titulo, CornerRadius = new(10), HorizontalAlignment = HorizontalAlignment.Stretch,
+                var expansor = new Expander { Header = titulo, CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioExpansorMensagem"], HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch };
                 expansor.Expanding += (_, _) => expansor.Content ??= new TextBlock { Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
                     FontSize = Texto.FontSize, IsTextSelectionEnabled = true };

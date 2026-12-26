@@ -21,12 +21,21 @@ public class TrilhoTestes
         Assert.Equal(lista[0], lista[1]);
         Assert.Equal(lista[0], lista[3]);
         var estilos = XDocument.Load(Path.Combine(app, "Estilos.xaml"));
-        XElement Recurso(string id) => estilos.Descendants().Single(e => (string?)e.Attribute(X + "Key") == id);
+        var formas = XDocument.Load(Path.Combine(app, "Interface", "FormasDoMotor.xaml"));
+        XElement Recurso(string id) => estilos.Descendants().Concat(formas.Descendants()).Single(e => (string?)e.Attribute(X + "Key") == id);
         var raio = int.Parse(Recurso("PmvniRaioItemTrilho").Value);
-        Assert.Equal(int.Parse(vidro.Attribute("CornerRadius")!.Value), raio + lista[0] - margem);
+        Assert.Equal(int.Parse(Medida(app, vidro, "CornerRadius")), raio + lista[0] - margem);
         foreach (var id in new[] { "PmvniTrilhoItemStyle", "PmvniTrilhoFundoInativoStyle" })
             Assert.Contains(Recurso(id).Elements(), s => (string?)s.Attribute("Property") == "CornerRadius" &&
                 (string?)s.Attribute("Value") == "{StaticResource PmvniRaioItemTrilho}");
+    }
+
+    static string Medida(string app, XElement elemento, string propriedade)
+    {
+        var valor = elemento.Attribute(propriedade)!.Value;
+        Assert.StartsWith("{StaticResource ", valor);
+        return XDocument.Load(Path.Combine(app, "Interface", "Motor.xaml")).Root!.Elements()
+            .Single(e => (string?)e.Attribute(X + "Key") == valor[16..^1]).Value;
     }
 
     static XDocument Dicionario() =>
@@ -59,7 +68,7 @@ public class TrilhoTestes
         var lateral = coluna - int.Parse(moldura.Attribute("Margin")!.Value.Split(',')[0]);
         Assert.True(lateral > 0);
         Assert.Equal(lateral, int.Parse(faixa.Attribute("Margin")!.Value.Split(',')[1]));
-        Assert.Equal("0", faixa.Attribute("BorderThickness")!.Value.Split(',')[1]);
+        Assert.Equal("0", Medida(app, faixa, "BorderThickness").Split(',')[1]);
     }
 
     [Fact]

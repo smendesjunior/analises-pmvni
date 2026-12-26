@@ -39,7 +39,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
     }
 
     readonly ListView lista = new() { SelectionMode = ListViewSelectionMode.None, MaxHeight = 312 };
-    readonly TextBox busca = new() { PlaceholderText = "Pesquisar por nome ou chave", Padding = new(34, 5, 8, 5) };
+    readonly TextBox busca = new() { PlaceholderText = "Pesquisar por nome ou chave", Padding = MotorInterface.RecuoBuscaSeletor };
     readonly TextBlock vazio = Legenda();
     readonly TextBlock orientacao = Legenda();
     readonly int total;

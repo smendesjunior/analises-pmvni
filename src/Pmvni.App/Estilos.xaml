@@ -43,6 +43,7 @@
     </Grid>
   </DataTemplate>
   <Style x:Key="PmvniDialogoBase" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
@@ -191,7 +192,7 @@
     <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="CornerRadius" Value="13"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoCabecalho}"/>
     <!-- 3.2.2: o hover é uma pílula recuada 3 px dentro do grupo (raio 16 do grupo - 3 = 13), concêntrica e sem invadir a borda. -->
     <Setter Property="Margin" Value="2"/>
     <Setter Property="MinHeight" Value="0"/>
@@ -284,7 +285,7 @@
   <Style x:Key="PmvniEtiquetaSituacaoStyle" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
     <Setter Property="Padding" Value="7,2,9,3"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="11"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoSituacao}"/>
     <Setter Property="MinHeight" Value="0"/>
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -360,7 +361,6 @@
     <Setter Property="CornerRadius" Value="2"/>
   </Style>
   <!-- Arcos concêntricos com o acrílico do trilho (22 menos o recuo uniforme de 4). -->
-  <CornerRadius x:Key="PmvniRaioItemTrilho">18</CornerRadius>
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
@@ -424,7 +424,7 @@
     <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotao}"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -841,7 +841,7 @@
     <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotao}"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>

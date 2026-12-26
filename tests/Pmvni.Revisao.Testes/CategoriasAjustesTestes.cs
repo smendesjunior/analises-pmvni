@@ -36,7 +36,10 @@ public class CategoriasAjustesTestes
         var rolagem = Nome("Rolagem");
         Assert.Equal("Stretch", (string?)rolagem.Attribute("HorizontalContentAlignment"));
         Assert.Equal("Disabled", (string?)rolagem.Attribute("HorizontalScrollMode"));
-        var recuos = ((string)rolagem.Attribute("Padding")!).Split(',');
+        var recurso = (string)rolagem.Attribute("Padding")!;
+        Assert.StartsWith("{StaticResource ", recurso);
+        var motor = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Interface", "Motor.xaml"));
+        var recuos = motor.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == recurso[16..^1]).Value.Split(',');
         Assert.Equal(4, recuos.Length);
         Assert.Equal(recuos[0], recuos[2]);
         Assert.Equal((string?)rolagem.Attribute("Padding"), (string?)Nome("AreaPreferenciasCorreio").Attribute("Margin"));
@@ -145,7 +148,8 @@ public class CategoriasAjustesTestes
         Assert.True(raio > 0);
         var botoes = grupo.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
         Assert.Equal(new[] { "EscolherModelo", "EscolherNivel" }, botoes.Select(e => (string?)e.Attribute(x + "Name")));
-        var recursos = motor.Descendants().Where(e => e.Name.LocalName == "CornerRadius")
+        var formas = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Interface", "FormasDoMotor.xaml"));
+        var recursos = formas.Descendants().Where(e => e.Name.LocalName == "CornerRadius")
             .ToDictionary(e => $"{{StaticResource {e.Attribute(x + "Key")!.Value}}}", e => e.Value);
         Assert.Equal(new[] { $"{raio},{raio},0,0", $"0,0,{raio},{raio}" }, botoes.Select(e => recursos[e.Attribute("CornerRadius")!.Value]));
     }

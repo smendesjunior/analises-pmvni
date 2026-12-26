@@ -19,7 +19,7 @@
             <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
             <Setter Property="Padding" Value="8,0,2,0"/>
             <Setter Property="Margin" Value="2,1,4,3"/>
         </Style>
@@ -36,8 +36,8 @@
         <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
         <Grid x:Name="Cabecalho" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Grid x:Name="PosicaoRemetente" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="560">
-                <Border x:Name="Remetente" CornerRadius="18" Padding="12,1,2,1"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                <Border x:Name="Remetente" CornerRadius="{StaticResource PmvniRaioTrilho}" Padding="12,1,2,1"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}"
                         Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}">
                     <Grid x:Name="LinhaIdentidade" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6">
                         <FontIcon x:Name="IconeDe" Glyph="{x:Bind app:Glifos.Conta, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"
@@ -67,12 +67,12 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="3" CornerRadius="18" IsHitTestVisible="False"
-                BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioTrilho}" IsHitTestVisible="False"
+                BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"/>
         <Grid x:Name="Envelope" Grid.Row="1" Margin="28,20,28,0" RowDefinitions="Auto,Auto">
             <Button x:Name="Resumo" Grid.Row="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                    Style="{StaticResource PmvniBaseDiscreto}" Visibility="Collapsed" Padding="4,2"
+                    Style="{StaticResource PmvniBaseDiscreto}" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoMinimo}"
                     AutomationProperties.Name="Conferir remetente e destinatários" ToolTipService.ToolTip="Conferir remetente e destinatários">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="RotuloResumo" Style="{StaticResource Rotulo}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
@@ -99,13 +99,13 @@
                     <TextBlock x:Name="RotuloCco" Grid.Row="3" Style="{StaticResource Rotulo}" Text="Cco"/>
                     <AutoSuggestBox x:Name="Cco" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
                                     AutomationProperties.Name="Cco, cópia oculta" AutomationProperties.AutomationId="Correio.Cco"/>
-                    <Border Grid.Row="4" Grid.ColumnSpan="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,1"/>
+                    <Border Grid.Row="4" Grid.ColumnSpan="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaHorizontal}"/>
                     <TextBlock Grid.Row="4" Style="{StaticResource Rotulo}" Text="Assunto"/>
                     <Grid x:Name="LinhaAssunto" Margin="0,4" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto"
                           SizeChanged="DimensionarAssunto">
-                        <TextBox x:Name="Assunto" Padding="8,4" TextChanged="AssuntoMudou"
+                        <TextBox x:Name="Assunto" Padding="{StaticResource PmvniRecuoPainelComandos}" TextChanged="AssuntoMudou"
                                  AutomationProperties.Name="Assunto" AutomationProperties.AutomationId="Correio.Assunto"
-                                 FontWeight="{StaticResource PmvniPesoForte}" CornerRadius="{StaticResource PmvniRaioCartao}" PlaceholderText="Adicione um assunto" Background="Transparent" BorderThickness="0"/>
+                                 FontWeight="{StaticResource PmvniPesoForte}" CornerRadius="{StaticResource PmvniRaioCartao}" PlaceholderText="Adicione um assunto" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniSemBorda}"/>
                         <Grid x:Name="DestinoAssunto" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </Grid>
                 </Grid>
@@ -116,7 +116,7 @@
                             Padding="0,4" AutomationProperties.Name="Formatação">
                 <Grid ColumnDefinitions="Auto,Auto" HorizontalAlignment="Left">
                     <StackPanel x:Name="Ferramentas" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2"/>
-                    <Button x:Name="MaisFormato" Grid.Column="1" Width="30" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource AcaoDiscreta}"
+                    <Button x:Name="MaisFormato" Grid.Column="1" Width="30" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource AcaoDiscreta}"
                             ToolTipService.ToolTip="Mais opções de formatação" AutomationProperties.Name="Mais opções de formatação">
                         <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
                         <Button.Flyout><MenuFlyout x:Name="MenuDeFormato"/></Button.Flyout>
@@ -136,7 +136,7 @@
                 </ListView.ItemContainerStyle>
             </ListView>
             <Button x:Name="ConferirArquivos" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" Height="{StaticResource PmvniAlturaControle}"
-                    Style="{StaticResource AcaoDaMensagem}" Margin="2,3,0,0" Padding="6,0" VerticalAlignment="Top"
+                    Style="{StaticResource AcaoDaMensagem}" Margin="2,3,0,0" Padding="{StaticResource PmvniRecuoHorizontal}" VerticalAlignment="Top"
                     IsEnabled="{x:Bind Anexos.IsEnabled, Mode=OneWay}" AutomationProperties.AutomationId="Correio.ConferirAnexos">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="{x:Bind app:Glifos.Lista, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
@@ -145,12 +145,12 @@
             </Button>
             <RichEditBox x:Name="Corpo" Grid.Row="2" Grid.ColumnSpan="2" AutomationProperties.Name="Corpo da mensagem"
                          AutomationProperties.AutomationId="Correio.Corpo" Language="pt-BR"
-                         CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="0" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" Padding="8,8" AcceptsReturn="True"
+                         CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="{StaticResource PmvniSemBorda}" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" Padding="{StaticResource PmvniRecuoEdicao}" AcceptsReturn="True"
                          IsSpellCheckEnabled="True" IsTextPredictionEnabled="False" TextWrapping="Wrap"
                          PlaceholderText="Escreva sua mensagem" VerticalContentAlignment="Top"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             <Grid x:Name="FinalDoTexto" Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <Button x:Name="Cartao" Grid.Column="0" Style="{StaticResource PmvniBaseDiscreto}" Padding="8,3"
+                <Button x:Name="Cartao" Grid.Column="0" Style="{StaticResource PmvniBaseDiscreto}" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                         HorizontalAlignment="Left" Visibility="Collapsed" AutomationProperties.Name="Conferir assinatura">
                     <StackPanel Spacing="2">
                         <TextBlock x:Name="LegendaCartao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
@@ -158,7 +158,7 @@
                                    TextAlignment="Left" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Citacao" Grid.Column="1" Style="{StaticResource PmvniBaseDiscreto}" Padding="8,3"
+                <Button x:Name="Citacao" Grid.Column="1" Style="{StaticResource PmvniBaseDiscreto}" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                         Visibility="Collapsed" AutomationProperties.Name="Conferir histórico citado"
                         ToolTipService.ToolTip="Conferir histórico citado">
                     <TextBlock Text="Histórico citado" Style="{StaticResource PmvniSecondaryTextStyle}"/>

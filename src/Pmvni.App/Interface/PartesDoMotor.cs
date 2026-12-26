@@ -1,0 +1,121 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+
+namespace Pmvni.App;
+
+/// <summary>
+/// Partes que o WinUI instancia com estilos privados. A família externa é responsável
+/// pelas partes do próprio modelo, sem substituir o template, os eventos ou os comandos.
+/// </summary>
+public static class PartesDoMotor
+{
+    public static readonly DependencyProperty IntegrarProperty = DependencyProperty.RegisterAttached(
+        "Integrar", typeof(bool), typeof(PartesDoMotor), new PropertyMetadata(false, (alvo, args) =>
+        {
+            if (alvo is not FrameworkElement dono) return;
+            dono.Loaded -= AoCarregar;
+            dono.SizeChanged -= AoGanharArea;
+            dono.ActualThemeChanged -= AoTrocarTema;
+            if (dono is TextBox texto) texto.GotFocus -= AoCarregar;
+            if (args.NewValue is not true) return;
+            dono.Loaded += AoCarregar;
+            dono.SizeChanged += AoGanharArea;
+            dono.ActualThemeChanged += AoTrocarTema;
+            if (dono is TextBox campo) campo.GotFocus += AoCarregar;
+            if (dono.IsLoaded) Aplicar(dono);
+        }));
+
+    public static bool GetIntegrar(DependencyObject alvo) => (bool)alvo.GetValue(IntegrarProperty);
+    public static void SetIntegrar(DependencyObject alvo, bool valor) => alvo.SetValue(IntegrarProperty, valor);
+    static void AoCarregar(object sender, RoutedEventArgs _) => Aplicar((FrameworkElement)sender);
+
+    // A barra hospeda um botão por comando. Preserve o modelo nativo que mede o ícone
+    // e o rótulo. Aplicar o modelo compacto também fixaria sua largura e deslocaria o glifo.
+    internal static void ComandoDaFaixa(AppBarButton b) => Ajustar(b, "PmvniRaioFaixa");
+
+    static void AoTrocarTema(FrameworkElement dono, object _) =>
+        dono.DispatcherQueue.TryEnqueue(() => { if (dono.IsLoaded) Aplicar(dono); });
+
+    static void AoGanharArea(object sender, SizeChangedEventArgs e)
+    {
+        // Controles inicialmente recolhidos podem receber o modelo depois de Loaded.
+        if ((e.PreviousSize.Width == 0 || e.PreviousSize.Height == 0) &&
+            e.NewSize.Width > 0 && e.NewSize.Height > 0) Aplicar((FrameworkElement)sender);
+    }
+
+    static void Aplicar(FrameworkElement dono)
+    {
+        // Só na composição do modelo. Não atravessar o conteúdo do usuário ou percorrer itens de listas.
+        void Visitar(DependencyObject pai)
+        {
+            int total = VisualTreeHelper.GetChildrenCount(pai);
+            for (int i = 0; i < total; i++)
+            {
+                var filho = VisualTreeHelper.GetChild(pai, i);
+                if (filho is Control c)
+                {
+                    if (c is AppBarButton or AppBarToggleButton)
+                        Ajustar(c);
+                    else if (c is Button or ToggleButton)
+                    {
+                        switch (c.Name)
+                        {
+                            case "PrimaryButton" or "SecondaryButton" or "CloseButton":
+                                Ajustar(c, "PmvniRaioBotaoDialogo");
+                                break;
+                            case "HeaderButton" or "PreviousButton" or "NextButton":
+                                Ajustar(c, "PmvniRaioBotaoCalendario");
+                                break;
+                            case "MoreButton":
+                                Ajustar(c, "PmvniRaioBotaoMais");
+                                break;
+                            case "ExpanderHeader" or "DeleteButton" or "FirstButton" or "SecondButton" or "QueryButton" or "RevealButton":
+                                Ajustar(c);
+                                break;
+                        }
+                    }
+                    else if (c is TextBox && c.Name is "TextBox" or "InputBox")
+                    {
+                        Ajustar(c);
+                        Visitar(c);
+                    }
+                    else if (c is ScrollViewer && c.Name is "MonthViewScrollViewer" or "YearViewScrollViewer" or "DecadeViewScrollViewer")
+                        Ajustar(c);
+                    else if (c is CalendarView)
+                        Visitar(c);
+                    continue;
+                }
+                if (filho is not (ItemsPresenter or ItemsRepeater or ContentPresenter)) Visitar(filho);
+            }
+        }
+        // Quando aberto, o modelo filtra os cantos na junção com o painel. O par
+        // externo precisa receber o mesmo raio também ao alternar o estado de expansão.
+        if (dono is Expander exp && FormasDoMotor.RaioUnico is double raio)
+            exp.CornerRadius = new(raio);
+        if (dono is CommandBar barra)
+        {
+            // PrimaryItemsControl é uma fronteira de template. Abranger também ações no estouro.
+            foreach (var item in barra.PrimaryCommands.Concat(barra.SecondaryCommands))
+                if (item is AppBarButton or AppBarToggleButton) Ajustar((Control)item);
+        }
+        if (dono is AppBarButton comando)
+        {
+            Ajustar(comando);
+            return;
+        }
+        Visitar(dono);
+    }
+
+    static void Ajustar(Control c, string? raio = null)
+    {
+        // O WinUI mantém o vínculo ao campo e ao expansor em repouso. O raio uniforme é uma opção explícita.
+        if (FormasDoMotor.RaioUnico is double r && c is Button or ToggleButton)
+            c.CornerRadius = new(r);
+        else if (raio is not null)
+            c.CornerRadius = (CornerRadius)Application.Current.Resources[raio];
+        if (MotorInterface.Opacidade != 1)
+            c.Opacity = MotorInterface.Opacidade;
+    }
+}

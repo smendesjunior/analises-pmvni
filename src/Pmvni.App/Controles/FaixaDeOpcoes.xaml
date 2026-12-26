@@ -6,7 +6,7 @@
     <Border x:Name="SombraFaixa" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,4,4,0"/>
   <!-- Um único cartão. A primeira linha reúne o título, as abas e as ferramentas da página. -->
   <Border x:Name="CartaoFaixa" x:FieldModifier="internal" Style="{StaticResource PmvniSuperficieElevada}"
-          CornerRadius="{StaticResource PmvniRaioCartao}" Margin="0,8,0,2" BorderThickness="1,0,1,1"
+          CornerRadius="{StaticResource PmvniRaioCartao}" Margin="0,8,0,2" BorderThickness="{StaticResource PmvniBordaSemTopo}"
           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
     <Grid RowDefinitions="Auto,Auto">
       <local:LinhaComAcoes x:Name="LinhaTopo" Margin="10,2,8,2" LarguraMinimaDoTexto="485">
@@ -16,7 +16,7 @@
             <Grid Grid.Column="1" x:Name="Titulos"/>
             <Border Grid.Column="2" Height="20" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
           </Grid>
-          <SelectorBar Grid.Column="1" x:Name="Abas" SelectionChanged="AoMudarAba" Padding="0" MinHeight="36" VerticalAlignment="Center"/>
+          <SelectorBar Grid.Column="1" x:Name="Abas" SelectionChanged="AoMudarAba" Padding="{StaticResource PmvniSemRecuo}" MinHeight="36" VerticalAlignment="Center"/>
         </Grid>
         <Grid x:Name="FerramentasPagina" VerticalAlignment="Center"/>
       </local:LinhaComAcoes>
@@ -36,7 +36,7 @@
           <ContentControl x:Name="VagaSecundario" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
           <Border Grid.Column="3" Visibility="{Binding Visibility, ElementName=VagaPrimario}" Width="1" Margin="6,6" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
           <CommandBar x:Name="Barra" Grid.Column="4" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True"
-                      Background="Transparent" OverflowButtonVisibility="Auto">
+                      Background="{StaticResource PmvniFundoTransparente}" OverflowButtonVisibility="Auto">
             <CommandBar.Resources>
               <ResourceDictionary>
               <!-- 2026-11-29: o alternador (Painel lateral, Janela do grupo, Marcas…) usa o estilo PmvniAlternadorFaixa (Estilos.xaml), com a
@@ -61,20 +61,20 @@
           <StackPanel x:Name="GrupoRx" Grid.Column="5" Visibility="Collapsed" VerticalAlignment="Center"
                       Orientation="Horizontal" Spacing="3" Margin="6,0,0,0">
             <Border Width="1" Margin="0,5,4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-            <Button x:Name="AtendimentoRx" Height="{StaticResource PmvniAlturaControle}" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}">
+            <Button x:Name="AtendimentoRx" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniRecuoBotaoEstreito}" Style="{StaticResource PmvniComandoFaixa}">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                 <FontIcon Glyph="{x:Bind local:Glifos.Conta}" Style="{StaticResource PmvniIconeAcao}"/>
                 <TextBlock x:Name="AtendenteRx" Grid.Column="1" MaxWidth="210" Style="{StaticResource PmvniRotuloFaixa}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                 <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Proximo}" FontSize="{StaticResource PmvniGlifo10}"/>
               </Grid>
             </Button>
-            <Button x:Name="AtalhosRx" Height="{StaticResource PmvniAlturaControle}" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}" AutomationProperties.Name="Atalhos do RX Assistente">
+            <Button x:Name="AtalhosRx" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniRecuoBotaoEstreito}" Style="{StaticResource PmvniComandoFaixa}" AutomationProperties.Name="Atalhos do RX Assistente">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <FontIcon Glyph="{x:Bind local:Glifos.Atalhos}" Style="{StaticResource PmvniIconeAcao}"/>
                 <TextBlock x:Name="TextoAtalhosRx" Text="Atalhos" Style="{StaticResource PmvniRotuloFaixa}"/>
               </StackPanel>
             </Button>
-            <Button x:Name="AjustesRx" Height="{StaticResource PmvniAlturaControle}" Width="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniComandoFaixa}"
+            <Button x:Name="AjustesRx" Height="{StaticResource PmvniAlturaControle}" Width="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniComandoFaixa}"
                     AutomationProperties.Name="Configurações do RX Assistente">
               <FontIcon Glyph="{x:Bind local:Glifos.Engrenagem}" Style="{StaticResource PmvniIconeAcao}"/>
             </Button>

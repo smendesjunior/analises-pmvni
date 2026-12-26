@@ -306,7 +306,7 @@ public sealed partial class MainWindow
         var botao = new Button
         {
             Content = conteudo, Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(6 + recuo, 3, 6, 3), Margin = new Thickness(0, b.Tipo == TipoBlocoLei.Artigo ? 0 : 4, 0, 0),
+            Padding = MotorInterface.RecuoNivel(recuo), Margin = new Thickness(0, b.Tipo == TipoBlocoLei.Artigo ? 0 : 4, 0, 0),
             Style = EstiloLeitura("PmvniBarraButtonStyle"),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, b.Tipo == TipoBlocoLei.Artigo ? b.Rotulo : b.Rotulo + " " + b.Texto);
@@ -347,7 +347,7 @@ public sealed partial class MainWindow
         foreach (var (peso, estilo) in new[] { (48, "PmvniDivisoriaVerticalStyle"), (28, "PmvniSeloSucesso"), (24, "PmvniSeloAtencao") })
         {
             faixas.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(peso, GridUnitType.Star) });
-            var r = new Border { Style = EstiloLeitura(estilo), Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0) };
+            var r = new Border { Style = EstiloLeitura(estilo), Padding = new Thickness(0), BorderThickness = MotorInterface.SemBorda, CornerRadius = MotorInterface.RaioReto };
             Grid.SetColumn(r, faixas.ColumnDefinitions.Count - 1);
             faixas.Children.Add(r);
         }
@@ -405,7 +405,7 @@ public sealed partial class MainWindow
         var g = new Grid { ColumnSpacing = 14, Margin = new Thickness(0, 10, 0, 6) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new Border { Style = EstiloLeitura("PmvniDivisoriaVerticalStyle"), CornerRadius = new CornerRadius(4) });
+        g.Children.Add(new Border { Style = EstiloLeitura("PmvniDivisoriaVerticalStyle"), CornerRadius = MotorInterface.RaioDetalhe });
         var tb = new TextBlock
         {
             Text = texto, Style = EstiloLeitura("PmvniTituloPaginaStyle"), IsTextSelectionEnabled = true,
@@ -584,7 +584,7 @@ public sealed partial class MainWindow
         topo.Children.Add(resumo);
         var lapis = new Button
         {
-            Style = EstiloLeitura("PmvniBarraButtonStyle"), Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0),
+            Style = EstiloLeitura("PmvniBarraButtonStyle"), Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo,
             Content = new FontIcon { Glyph = Glifos.Editar, Style = EstiloLeitura("PmvniIconeSecundarioStyle") },
         };
         Dicas.Aplicar(lapis, "Escrever o resumo", "Troca o resumo automático deste artigo por um escrito por você.");
@@ -597,7 +597,7 @@ public sealed partial class MainWindow
         resumosNaTela[b.Chave] = (resumo, resumo, b.Resumo);
         AplicarResumo(b.Chave);
 
-        return new Border { Style = EstiloLeitura("PmvniCartaoStyle"), BorderThickness = new Thickness(0, 0, 0, 1),
+        return new Border { Style = EstiloLeitura("PmvniCartaoStyle"), BorderThickness = MotorInterface.BordaInferior,
             Padding = new Thickness(0, 0, 0, 6), Child = topo };
     }
 

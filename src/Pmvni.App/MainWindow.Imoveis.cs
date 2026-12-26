@@ -433,7 +433,7 @@ public sealed partial class MainWindow
         {
             var reg = r.Itens[i];
             var sv = selos[i];
-            var linha = new Grid { Padding = new Thickness(12, 8, 12, 8), ColumnSpacing = 12, Style = (Style)Application.Current.Resources["PmvniGradeLinhaStyle"], BorderThickness = new Thickness(0, 0, 0, 1) };
+            var linha = new Grid { Padding = new Thickness(12, 8, 12, 8), ColumnSpacing = 12, Style = (Style)Application.Current.Resources["PmvniGradeLinhaStyle"], BorderThickness = MotorInterface.BordaInferior };
             TextBlock T(string? s, bool forte = false) => new()
             {
                 Text = s ?? "", Style = (Style)Application.Current.Resources[forte ? "PmvniPainelValorForte" : "PmvniPainelValor"],
@@ -452,21 +452,21 @@ public sealed partial class MainWindow
                 var ver = new HyperlinkButton
                 {
                     Content = new TextBlock { Text = "Ver inscrição atual", Style = (Style)Application.Current.Resources["PmvniTextoLegenda"] },
-                    Padding = new Thickness(0),
+                    Padding = MotorInterface.SemRecuo,
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ver, $"Ver a inscrição atual {suc}");
                 Dicas.Aplicar(ver, "Ver inscrição atual", $"Pesquisa a inscrição {suc}, que substituiu esta.");
                 ver.Click += async (_, _) => await PesquisarInscricaoAsync(suc);
                 celulaSelo = new StackPanel { Spacing = 2, Children = { selo, ver } };
             }
-            var abrir = new Button { Content = "Relatório", Padding = new Thickness(10, 5, 10, 6) };
+            var abrir = new Button { Content = "Relatório", Padding = MotorInterface.RecuoBarra };
             IconeDeAcao.SetGlifo(abrir, Glifos.Relatorio);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Abrir relatório do imóvel " + reg.InscricaoMunicipal);
             Dicas.Aplicar(abrir, "Abrir relatório", "Mostra os dados cadastrais e territoriais do imóvel.");
             abrir.Click += async (_, _) => await AbrirRelatorioDoImovelAsync(reg);
             // 2026-11-17: o Boletim de Cadastro Imobiliário oficial, emitido pelo GPI com a inscrição municipal desta linha.
             // Visual comum, igual ao "Relatório" ao lado: o verde da tela é "Pesquisar".
-            var gerar = new Button { Content = "Gerar boletim", Padding = new Thickness(10, 5, 10, 6) };
+            var gerar = new Button { Content = "Gerar boletim", Padding = MotorInterface.RecuoBarra };
             IconeDeAcao.SetGlifo(gerar, Glifos.Documento);
             Brilho.SetAtivo(gerar, false);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(gerar, "Gerar boletim cadastral do imóvel " + reg.InscricaoMunicipal);
@@ -480,7 +480,7 @@ public sealed partial class MainWindow
             // Com o glifo oficial do QGIS (Recursos/IconesMarcas.xaml), o mesmo da aba Visualizador QGIS.
             var mapa = new Button
             {
-                Padding = new Thickness(10, 5, 10, 6),
+                Padding = MotorInterface.RecuoBarra,
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = 8,

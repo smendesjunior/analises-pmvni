@@ -15,7 +15,7 @@
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoCartao}"/>
     <Setter Property="Padding" Value="20,16,16,16"/>
     <Setter Property="MinHeight" Value="76"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>

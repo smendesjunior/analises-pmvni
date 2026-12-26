@@ -57,7 +57,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             Movimento.SetPressao(mais, true);
             mais.Height = MotorInterface.Altura;
             mais.VerticalAlignment = VerticalAlignment.Center;
-            mais.Padding = new Thickness(0);
+            mais.Padding = MotorInterface.SemRecuo;
             mais.HorizontalContentAlignment = HorizontalAlignment.Center;
             if (Descendente(mais, "EllipsisIcon") is FontIcon elipse)
             {
@@ -716,7 +716,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         }
         // 3.2.2: 32 px de altura, a mesma dos botões do início da faixa: o hover de todos os comandos tem o mesmo tamanho.
         var b = new AppBarButton { Label = rotulo, Icon = icone, Tag = c.Id, IsEnabled = Habilitado(c.Id), Height = MotorInterface.Altura, VerticalAlignment = VerticalAlignment.Center };
-        b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
+        PartesDoMotor.ComandoDaFaixa(b);
         // Correções 2026-11-15: o estado "rótulo à direita" do WinUI anima a margem do texto para 16/10 (StaticResource, não dá para
         // trocar pelo recurso); o texto sobe 3 px por transformação (a animação não mexe nela) e fica na linha do ícone e do primário.
         AlinharRotulo(b);

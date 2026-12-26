@@ -90,7 +90,7 @@ public sealed partial class MainWindow
     }
     static Button CriarBotaoDaPrancha(Panel painel,string texto)
     {
-        var b=new Button { Content=texto,Padding=new Thickness(9,5,9,5) };
+        var b=new Button { Content=texto,Padding=MotorInterface.RecuoBotaoLeitor };
         // Estes rótulos também aparecem com outras funções no restante do Editor.
         var descricao = texto switch
         {

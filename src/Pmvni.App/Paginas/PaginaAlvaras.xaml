@@ -55,7 +55,7 @@
       </local:AreaDeAvisos>
     </StackPanel>
 
-    <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+    <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
       <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" Padding="16,10">
@@ -77,7 +77,7 @@
               <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource PmvniTituloColunaProcessos}"/>
               <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource PmvniTituloColunaProcessos}"/>
             </Grid>
-            <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="0" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
+            <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="{StaticResource PmvniSemRecuo}" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:LinhaAlvara">
@@ -123,7 +123,7 @@
           </Grid>
         </ScrollViewer>
         <local:EstadoVazio x:Name="Vazio" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"/>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="{StaticResource PmvniBordaSuperior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
           <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           <TextBlock Grid.Column="1" Text="Ordenação: ano e número do processo" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>

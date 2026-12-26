@@ -3,7 +3,7 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-    <SelectorBar x:Name="Abas" Padding="0" AutomationProperties.Name="Consulta de usos do solo">
+    <SelectorBar x:Name="Abas" Padding="{StaticResource PmvniSemRecuo}" AutomationProperties.Name="Consulta de usos do solo">
       <SelectorBarItem Text="Grupos de uso"/>
       <SelectorBarItem x:Name="AbaCnae" Text="Atividades por CNAE"/>
     </SelectorBar>
@@ -26,14 +26,14 @@
         <ComboBox Grid.Column="1" x:Name="Filtro" HorizontalAlignment="Stretch" AutomationProperties.Name="Filtrar por grupo"/>
       </Grid>
       <Grid Grid.Row="1" ColumnDefinitions="1.3*,6*,1*,1.5*" Style="{StaticResource PmvniCabecalhoProcessos}"
-            Margin="0,0,16,0" Padding="10,6" CornerRadius="6">
+            Margin="0,0,16,0" Padding="10,6" CornerRadius="{StaticResource PmvniRaioMiniatura}">
         <TextBlock Text="CNAE" Style="{StaticResource PmvniPainelRotulo}"/>
         <TextBlock Grid.Column="1" Text="Atividade" Style="{StaticResource PmvniPainelRotulo}"/>
         <TextBlock Grid.Column="2" Text="Grupo" Style="{StaticResource PmvniPainelRotulo}"/>
         <TextBlock Grid.Column="3" Text="Grupo na zona" Style="{StaticResource PmvniPainelRotulo}"/>
       </Grid>
       <ListView Grid.Row="2" x:Name="Resultados" SelectionMode="None" ItemContainerStyle="{StaticResource PmvniItemProcesso}"
-                Padding="0,0,16,0" AutomationProperties.Name="Atividades do Anexo III">
+                Padding="{StaticResource PmvniRecuoRolagemLargo}" AutomationProperties.Name="Atividades do Anexo III">
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="local:LinhaAtividadePdm">
             <Grid ColumnDefinitions="1.3*,6*,1*,1.5*" Style="{StaticResource PmvniLinhaProcesso}" Padding="10,8">

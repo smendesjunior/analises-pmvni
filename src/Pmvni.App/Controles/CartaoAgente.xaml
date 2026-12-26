@@ -12,7 +12,7 @@
       <Setter Property="RowSpacing" Value="8"/>
       <Setter Property="Padding" Value="0,10"/>
       <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}"/>
-      <Setter Property="BorderThickness" Value="0,1,0,0"/>
+      <Setter Property="BorderThickness" Value="{StaticResource PmvniBordaSuperior}"/>
       <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     </Style>
     <Style x:Key="IconeLinha" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeSecundarioStyle}">
@@ -33,7 +33,7 @@
         <FontIcon x:Name="LogoClaude" Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
         <TextBlock TextAlignment="Left" x:Name="TextoServico" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
         <!-- Margem negativa: o texto de Entrar/Sair termina na mesma borda dos valores das linhas, sem perder a área de foco. -->
-        <HyperlinkButton x:Name="BotaoConta" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0" VerticalAlignment="Center"/>
+        <HyperlinkButton x:Name="BotaoConta" x:FieldModifier="internal" Grid.Column="2" Padding="{StaticResource PmvniRecuoPainelComandos}" Margin="0,0,-8,0" VerticalAlignment="Center"/>
       </Grid>
 
       <!-- Conta lida neste computador (nunca o token). -->
@@ -44,7 +44,7 @@
           <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" x:Name="TextoNomeConta" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniAjusteTitulo}"/>
           <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" x:Name="TextoEmailConta" x:FieldModifier="internal"
                      TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" Style="{StaticResource PmvniAjusteAjuda}"/>
-          <HyperlinkButton HorizontalAlignment="Right" x:Name="LinkConta" x:FieldModifier="internal" Padding="0,2,0,0"/>
+          <HyperlinkButton HorizontalAlignment="Right" x:Name="LinkConta" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoLinkSuperior}"/>
         </StackPanel>
       </Grid>
       <TextBlock TextAlignment="Left" x:Name="TextoNotaConta" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed" Margin="0,0,0,10"/>

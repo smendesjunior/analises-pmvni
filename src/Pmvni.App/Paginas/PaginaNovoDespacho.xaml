@@ -39,8 +39,8 @@
               <local:IconeDeModulo Modulo="Despachos"/>
               <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
                          AutomationProperties.HeadingLevel="Level1"/>
-              <Border Grid.Column="2" Background="Transparent">
-                <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0"
+              <Border Grid.Column="2" Background="{StaticResource PmvniFundoTransparente}">
+                <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}"
                         IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
                         local:Dicas.Descricao="Fecha o despacho e mantém as edições em Rascunhos.">
                   <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
@@ -53,7 +53,7 @@
               </local:AreaDeAvisos>
             </Grid>
 
-            <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+            <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}" Padding="0,8,0,0">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Border Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="1" Style="{StaticResource PmvniNumeroPasso}"/></Border>
                 <TextBlock Text="Origem" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level2"/>
@@ -164,20 +164,20 @@
       </Grid>
 
       <Grid x:Name="BarraRodape" x:FieldModifier="internal" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
-            Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+            Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"
             Visibility="Collapsed" SizeChanged="AcomodarBarra">
         <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button Tag="zoomMenos" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
+          <Button Tag="zoomMenos" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
                   AutomationProperties.Name="Diminuir o zoom" ToolTipService.ToolTip="Diminuir o zoom">
             <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
           </Button>
           <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="10" Maximum="250" Value="100"
                   StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center"
                   AutomationProperties.Name="Zoom do despacho em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do despacho"/>
-          <Button Tag="zoom100" Click="AcaoBarra" Width="52" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Voltar a 100%">
+          <Button Tag="zoom100" Click="AcaoBarra" Width="52" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Voltar a 100%">
             <TextBlock x:Name="TextoZoom" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           </Button>
-          <Button Tag="zoomMais" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
+          <Button Tag="zoomMais" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
                   AutomationProperties.Name="Aumentar o zoom" ToolTipService.ToolTip="Aumentar o zoom">
             <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
           </Button>
@@ -224,7 +224,7 @@
     </Grid>
 
     <!-- Espera (gerar, gravar): Cancelar interrompe a geração e apaga a pasta de trabalho. -->
-    <Grid x:Name="Espera" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Background="Transparent">
+    <Grid x:Name="Espera" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource PmvniFundoTransparente}">
       <ContentControl x:Name="JanelaProgresso" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaProgresso}">
           <StackPanel Spacing="12">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
@@ -246,7 +246,7 @@
 
     <!-- Rodapé: requisitos da etapa e ações na ordem de tabulação. -->
     <Border x:Name="VagaRodapePagina" Grid.Row="2">
-    <Grid x:Name="Rodape" Padding="2,8,2,2" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Grid x:Name="Rodape" Padding="2,8,2,2" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
@@ -255,7 +255,7 @@
       <TextBlock x:Name="TextoFaltandoRodape" x:FieldModifier="internal" Grid.Column="0" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" VerticalAlignment="Center"
                  TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
       <Grid x:Name="AcoesRodape" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto" VerticalAlignment="Bottom">
-        <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoGerar}">
+        <Border Background="{StaticResource PmvniFundoTransparente}" Visibility="{Binding Visibility, ElementName=BotaoGerar}">
           <Button x:Name="BotaoGerar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
                   AutomationProperties.Name="Gerar e conferir"
                   local:Dicas.Descricao="Gera o documento Word e o PDF do despacho e mostra as páginas para conferir.">
@@ -265,17 +265,17 @@
             </StackPanel>
           </Button>
         </Border>
-        <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoGravar}">
+        <Border Background="{StaticResource PmvniFundoTransparente}" Visibility="{Binding Visibility, ElementName=BotaoGravar}">
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" x:Name="BotaoGravar" x:FieldModifier="internal" Content="Gravar na pasta do processo" Style="{StaticResource PmvniBotaoPrimarioStyle}"
                   local:Brilho.Ativo="False" IsEnabled="False" Visibility="Collapsed"
                   local:Dicas.Descricao="Grava o despacho conferido na pasta da etapa do processo."/>
         </Border>
         <!-- O intervalo central permanece com 8 DIP quando Voltar não faz parte desta etapa. -->
-        <Border Grid.Column="1" Background="Transparent" MinWidth="8">
+        <Border Grid.Column="1" Background="{StaticResource PmvniFundoTransparente}" MinWidth="8">
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoVoltar" Margin="8,0" x:FieldModifier="internal" Content="Voltar e editar" Visibility="Collapsed"
                   local:Dicas.Descricao="Volta para a edição do despacho, antes de gravar."/>
         </Border>
-        <Border Grid.Column="2" Background="Transparent">
+        <Border Grid.Column="2" Background="{StaticResource PmvniFundoTransparente}">
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Content="Cancelar"
                   local:Dicas.Descricao="Fecha sem emitir o despacho. As edições ficam em Rascunhos."/>
         </Border>

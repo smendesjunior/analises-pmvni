@@ -66,9 +66,32 @@ public class MotorInterfaceTestes
             foreach (var e in doc.Descendants().Where(e => tipos.Contains(e.Name.LocalName)))
             {
                 Assert.DoesNotMatch(@"\{(?:Static|Theme)Resource (Default\w+|AccentButton|SubtleButton)Style\}", (string?)e.Attribute("Style") ?? "");
+                foreach (var a in e.Attributes().Where(a => a.Name.LocalName is "Padding" or "BorderThickness" or
+                    "CornerRadius" or "FontWeight" or "FontSize" or "Opacity" or "Background" or "Foreground" or "BorderBrush"))
+                    Assert.True(a.Value.StartsWith('{'), $"{caminho} {e.Name.LocalName} {a}");
                 if (e.Name.LocalName.EndsWith("Button", StringComparison.Ordinal))
                     Assert.False(e.Attributes().Any(a => a.Name.LocalName is "Height" or "MinHeight" && a.Value == "32"), $"{caminho} {e}");
             }
+        }
+    }
+
+    [Fact]
+    public void variantes_e_controles_internos_recebem_as_regras_gerais()
+    {
+        var carga = Ler("App.xaml").Descendants().ToList();
+        var formas = carga.Single(e => e.Name.LocalName == "FormasDoMotor");
+        Assert.True(carga.IndexOf(formas) < carga.FindIndex(e => (string?)e.Attribute("Source") == Ordem[0]));
+        var motor = Ler(Ordem[0]);
+        foreach (var estilo in Estilos(motor).Where(e => ((string?)e.Attribute(Chave))?.StartsWith("PmvniBase") == true))
+            Assert.Contains(estilo.Elements(), e => (string?)e.Attribute("Property") == "Opacity" &&
+                (string?)e.Attribute("Value") == "{StaticResource PmvniOpacidadeControle}");
+        foreach (var estilo in Ordem.SelectMany(a => Estilos(Ler(a))))
+        {
+            if ((string?)estilo.Attribute("TargetType") is not ("Button" or "ToggleButton" or "DropDownButton" or
+                "AppBarButton" or "AppBarToggleButton" or "HyperlinkButton" or "RepeatButton" or "SplitButton")) continue;
+            foreach (var raio in estilo.Elements().Where(e => (string?)e.Attribute("Property") == "CornerRadius"))
+                Assert.Matches(@"^\{(?:Static|Theme)Resource PmvniRaio(?:Botao\w*|Faixa|ItemTrilho|Seletor\w+)\}$",
+                    (string)raio.Attribute("Value")!);
         }
     }
 
@@ -98,7 +121,7 @@ public class MotorInterfaceTestes
     {
         var motor = Ler(Ordem[0]);
         XElement Valor(string chave) => motor.Elements().Single(e => (string?)e.Attribute(Chave) == chave);
-        Assert.Equal("PmvniRaioPilula", (string?)Valor("PmvniRaioBotao").Attribute("ResourceKey"));
+        Assert.Equal("PmvniRaioBotaoPadrao", (string?)Valor("PmvniRaioBotao").Attribute("ResourceKey"));
         Assert.Equal((double)Valor("PmvniAlturaControle") / 2, (double)Valor("PmvniRaioPilula"));
         Assert.True((double)Valor("PmvniRaioCartao") > (double)Valor("ControlCornerRadius"));
         Assert.DoesNotContain("PmvniCabecalhoPilula", Ler("Paginas/PaginaNovoRelatorio.xaml").ToString());

@@ -126,7 +126,7 @@ public sealed partial class MainWindow
                 var novo = new Button
                 {
                     Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-                    Padding = new Thickness(4, 8, 4, 6), BorderThickness = new Thickness(2),
+                    Padding = MotorInterface.RecuoAtalho, BorderThickness = MotorInterface.BordaDestaque,
                 };
                 novo.Click += (_, _) => { esferaDaLista = esferaDaLista == e ? null : e; tipoDaLista = null; MontarListaDeLeis(); };
                 Grid.SetColumn(novo, coluna);
@@ -157,7 +157,7 @@ public sealed partial class MainWindow
                 Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], HorizontalAlignment = HorizontalAlignment.Center });
             if (grade.Children.Count == coluna)
             {
-                var novo = new ToggleButton { HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(2, 4, 2, 4) };
+                var novo = new ToggleButton { HorizontalAlignment = HorizontalAlignment.Stretch, Padding = MotorInterface.RecuoAlternador };
                 novo.Click += (_, _) => { tipoDaLista = tipoDaLista == tipo ? null : tipo; MontarListaDeLeis(); };
                 Grid.SetColumn(novo, coluna);
                 grade.Children.Add(novo);
@@ -196,7 +196,7 @@ public sealed partial class MainWindow
             var b = new Button
             {
                 Content = texto, Height = double.NaN, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
-                Padding = new Thickness(6, 3, 6, 4), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
+                Padding = MotorInterface.RecuoAcaoLista, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = MotorInterface.SemBorda,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Página {pagina}: {r.Trecho}");
             Dicas.Aplicar(b, $"Página {pagina}", r.Ocr
@@ -243,7 +243,7 @@ public sealed partial class MainWindow
         {
             meta.Children.Add(new Border
             {
-                Background = CorDoTema("PmvniSeloTipoFundo"), CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 1, 9, 2), VerticalAlignment = VerticalAlignment.Center,
+                Background = CorDoTema("PmvniSeloTipoFundo"), CornerRadius = MotorInterface.RaioBlocoCompacto, Padding = new Thickness(9, 1, 9, 2), VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock { Text = ListaLegislacao.RotuloTipo(tipo), Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
                     Foreground = CorDoTema("PmvniSeloTipoTexto") },
             });
@@ -266,7 +266,7 @@ public sealed partial class MainWindow
         {
             Content = new FontIcon { Glyph = favorita ? Glifos.Favorito : Glifos.Favoritar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"], Foreground = favorita ? CorDoTema("PmvniFavorito") : null },
             Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"],
-            Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
+            Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo, VerticalAlignment = VerticalAlignment.Top,
         };
         var nomeEstrela = favorita ? "Tirar dos favoritos" : "Marcar como favorita";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(estrela, $"{nomeEstrela}: {l.Titulo}");
@@ -320,7 +320,7 @@ public sealed partial class MainWindow
         }
         lista.SelectedItem = aberto;
         if (aberto is null) return;
-        var painel = new StackPanel { Margin = new Thickness(0, 8, 6, 0), Style = (Style)Application.Current.Resources["PmvniPilhaContornoStyle"], BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(4, 0, 0, 0) };
+        var painel = new StackPanel { Margin = new Thickness(0, 8, 6, 0), Style = (Style)Application.Current.Resources["PmvniPilhaContornoStyle"], BorderThickness = MotorInterface.BordaSelecao, Padding = new Thickness(4, 0, 0, 0) };
         Grid.SetRow(painel, 2);
         Grid.SetColumnSpan(painel, 3);
         aberto.Children.Add(painel);

@@ -545,7 +545,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         var compacto = rotulo.Visibility == Visibility.Collapsed;
         botao.Width = compacto ? 32 : double.NaN;
-        if (compacto) botao.Padding = new Thickness(0); else botao.ClearValue(Control.PaddingProperty);
+        if (compacto) botao.Padding = MotorInterface.SemRecuo; else botao.ClearValue(Control.PaddingProperty);
     }
 
     /// <summary>Ajustes › Relatórios e revisão › "Painéis ao abrir": com "Lembrar", o painel lateral como ficou. (O painel Propriedades
@@ -2235,7 +2235,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             linha.Children.Add(tecla);
             lista.Children.Add(linha);
         }
-        return MostrarDialogoAsync("Atalhos de teclado", new ScrollViewer { Content = lista, MaxHeight = 506, Padding = new Thickness(0,0,12,0) }, Glifos.Atalhos);
+        return MostrarDialogoAsync("Atalhos de teclado", new ScrollViewer { Content = lista, MaxHeight = 506, Padding = MotorInterface.RecuoRolagemCurto }, Glifos.Atalhos);
     }
 
     /// <summary>Ajuda › Sobre: leva a Ajustes › Sistema (2026-11-17, como o WinStatusBar).</summary>

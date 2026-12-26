@@ -18,8 +18,8 @@ public sealed partial class HaloAnalise : Grid
     {
         var borda = new Border
         {
-            CornerRadius = new CornerRadius(16),
-            BorderThickness = new Thickness(1.5),
+            CornerRadius = MotorInterface.RaioCartao,
+            BorderThickness = MotorInterface.BordaFoco,
             BorderBrush = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 17, 143, 70))
         };
         Children.Add(borda);

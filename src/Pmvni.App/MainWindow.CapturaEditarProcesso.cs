@@ -67,6 +67,22 @@ public sealed partial class MainWindow
             AppWindow.Resize(new Windows.Graphics.SizeInt32(largura, altura));
             Raiz.RequestedTheme = tema;
             await Capturar(tema == ElementTheme.Light ? "claro" : "escuro");
+            // O WinUI mede cada comando pelo rótulo e pode recolhê-lo. Em ambos os modos
+            // a linha dos glifos deve coincidir com o centro dos botões, até um pixel de ajuste.
+            var centros = new List<double>();
+            foreach (var b in NosDe(Faixa).OfType<AppBarButton>().Where(b => b.IsLoaded && b.ActualWidth > 0 && b.ActualHeight > 0))
+            {
+                var icone = NosDe(b).OfType<FrameworkElement>().FirstOrDefault(e =>
+                    e.Name == "ContentViewbox" && e.ActualWidth > 0 && e.ActualHeight > 0);
+                if (icone is null) continue;
+                var meio = new Windows.Foundation.Point(icone.ActualWidth / 2, icone.ActualHeight / 2);
+                var desvio = icone.TransformToVisual(b).TransformPoint(meio).Y - b.ActualHeight / 2;
+                if (Math.Abs(desvio) > 1)
+                    throw new InvalidOperationException($"Ícone de {b.Label} deslocado {desvio:F2} DIP em {largura} × {altura}.");
+                centros.Add(icone.TransformToVisual(Faixa).TransformPoint(meio).Y);
+            }
+            if (centros.Count < 2 || centros.Max() - centros.Min() > 1)
+                throw new InvalidOperationException($"Confira a linha de ícones da faixa em {largura} × {altura}.");
             if (tema == ElementTheme.Light)
             {
                 var menu = (MenuFlyout)Ac.BotaoExportar.Flyout;

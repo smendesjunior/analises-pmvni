@@ -1174,8 +1174,8 @@ public sealed partial class MainWindow
             Grid.SetColumnSpan(b, i < 3 ? 2 : 3);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.Height = MotorInterface.Altura;
-            b.Padding = new Thickness(3, 0, 3, 0);
-            b.CornerRadius = (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
+            b.Padding = (Thickness)Application.Current.Resources["PmvniRecuoFiltroSituacao"];
+            b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioBotaoSituacao"];
             b.ActualThemeChanged += (_, _) => AtualizarBotoesFiltro(contagensFiltro);
             var filtro = f;
             b.Click += (_, _) =>

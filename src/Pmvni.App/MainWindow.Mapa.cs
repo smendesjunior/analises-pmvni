@@ -171,7 +171,7 @@ public sealed partial class MainWindow
         // Mapa no relatório: a prévia, "Atualizar do QGIS", "Ampliar" e o quadro do terreno.
         var cartao = new StackPanel { Spacing = 8 };
         cartao.Children.Add(new TextBlock { Text = "Mapa no relatório", Style = EstiloDoMapa("PmvniJanelaRotulo") });
-        var host = new Grid { Height = 300, Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = new CornerRadius(4) };
+        var host = new Grid { Height = 300, Background = new SolidColorBrush(Microsoft.UI.Colors.White), CornerRadius = MotorInterface.RaioDetalhe };
         // A estrutura pode ser refeita com a mesma imagem (alteração de ficha ou modo de leitura).
         // O controle novo também precisa receber a fonte em AtualizarPreviaDoMapa.
         imagemDaPreviaDoMapa = null;

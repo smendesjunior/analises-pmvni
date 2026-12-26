@@ -241,13 +241,13 @@ public sealed partial class MainWindow
             var amostra = new Border
             {
                 Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = MotorInterface.RaioDetalhe,
                 Background = tipo == "linha" ? Pincel(traco ?? preenche) : Pincel(preenche),
                 BorderBrush = Pincel(tipo == "linha" ? traco ?? preenche : traco ?? "#888780"),
-                BorderThickness = new Thickness(1.5),
+                BorderThickness = MotorInterface.BordaFoco,
                 Visibility = tipo == "texto" ? Visibility.Collapsed : Visibility.Visible,
             };
-            var caixa = new CheckBox { IsChecked = ligada, MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+            var caixa = new CheckBox { IsChecked = ligada, MinWidth = 0, Padding = MotorInterface.SemRecuo, VerticalAlignment = VerticalAlignment.Center };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixa, nome);
             caixa.Checked += (_, _) => EnviarCamada(id, true);
             caixa.Unchecked += (_, _) => EnviarCamada(id, false);
@@ -268,9 +268,9 @@ public sealed partial class MainWindow
             {
                 var botao = new Button
                 {
-                    Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0),
+                    Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo,
                     VerticalAlignment = VerticalAlignment.Center, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                    BorderThickness = new Thickness(0),
+                    BorderThickness = MotorInterface.SemBorda,
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, "Cor da camada " + nome);
                 Dicas.Aplicar(botao, "Cor da camada", "Clique para escolher a cor desta camada no mapa.");
@@ -588,7 +588,7 @@ public sealed partial class MainWindow
             AdicionarGrupoFicha("Usos do solo · Anexo V");
             var consulta = new HyperlinkButton
             {
-                Content = "Consultar grupos e atividades", Padding = new Thickness(0, 4, 0, 4),
+                Content = "Consultar grupos e atividades", Padding = MotorInterface.RecuoLinkLista,
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
             consulta.Click += async (_, _) => await TentarAsync(() => ConsultarUsosAsync(zona));
@@ -605,7 +605,7 @@ public sealed partial class MainWindow
         if (fonte.Url is { } lei)
             I.LinhasFichaVisor.Children.Add(new HyperlinkButton
             {
-                Content = "Abrir a lei no site da Câmara", NavigateUri = lei, Padding = new Thickness(0, 4, 0, 4), Margin = new Thickness(0, 6, 0, 0),
+                Content = "Abrir a lei no site da Câmara", NavigateUri = lei, Padding = MotorInterface.RecuoLinkLista, Margin = new Thickness(0, 6, 0, 0),
             });
     }
 
@@ -657,7 +657,7 @@ public sealed partial class MainWindow
             var linha = new Grid
             {
                 ColumnSpacing = indice ? 8 : 12, Padding = indice ? new Thickness(0, 5, 0, 5) : new Thickness(0, 7, 0, 7),
-                BorderThickness = new Thickness(0, 0, 0, 1),
+                BorderThickness = MotorInterface.BordaInferior,
                 BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
             };
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indice ? 0.56 : 0.42, GridUnitType.Star) });
@@ -684,8 +684,8 @@ public sealed partial class MainWindow
                 var azul = Microsoft.UI.ColorHelper.FromArgb(255, 22, 79, 130);
                 var selo = new Border
                 {
-                    HorizontalAlignment = HorizontalAlignment.Right, CornerRadius = new CornerRadius(5),
-                    Padding = new Thickness(5, 0, 5, 0), BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Right, CornerRadius = MotorInterface.RaioEtiqueta,
+                    Padding = new Thickness(5, 0, 5, 0), BorderThickness = MotorInterface.Borda,
                     BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 138, 185, 222)),
                     Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 226, 240, 252)),
                     Child = new TextBlock { Text = fonte, FontSize = Tipografia.IndicadorCompacto, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(azul) }

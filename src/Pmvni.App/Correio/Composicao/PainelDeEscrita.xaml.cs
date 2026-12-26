@@ -554,7 +554,7 @@ public sealed partial class PainelDeEscrita : UserControl
             if (conteudo is ScrollViewer rolagem)
             {
                 rolagem.Style = VisualDialogos.Estilo("PmvniRolagemFlutuante");
-                rolagem.Padding = new Thickness(4, 4, 16, 4);
+                rolagem.Padding = MotorInterface.RecuoRolagemPainel;
                 rolagem.MaxHeight = Math.Min(rolagem.MaxHeight, Math.Clamp(XamlRoot.Size.Height - 220, 120, 570));
             }
             var pergunta = new ContentDialog

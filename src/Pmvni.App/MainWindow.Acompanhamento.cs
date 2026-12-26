@@ -449,7 +449,7 @@ public sealed partial class MainWindow
         if (CoresEtiqueta(c) is not { } cores) return TextoCelula(texto);
         return new Border
         {
-            Background = cores.Fundo, CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left,
+            Background = cores.Fundo, CornerRadius = MotorInterface.RaioBloco, Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock { Text = texto, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"],
                 Foreground = cores.Texto, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
         };
@@ -471,7 +471,7 @@ public sealed partial class MainWindow
         painel.Children.Add(rotulo);
         var b = new Border
         {
-            Child = painel, CornerRadius = new CornerRadius(11), Padding = new Thickness(7, 2, 9, 3), BorderThickness = new Thickness(1),
+            Child = painel, CornerRadius = MotorInterface.RaioBloco, Padding = new Thickness(7, 2, 9, 3), BorderThickness = MotorInterface.Borda,
             BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
         };
@@ -598,7 +598,7 @@ public sealed partial class MainWindow
                 pilha.Children.Add(new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
                 conteudo = pilha;
             }
-            var b = new ToggleButton { Style = (Style)Application.Current.Resources["PmvniCartaoStatus"], Content = conteudo, IsChecked = ativo, Padding = compacto ? new Thickness(10, 4, 10, 4) : new Thickness(10, 8, 10, 8) };
+            var b = new ToggleButton { Style = (Style)Application.Current.Resources["PmvniCartaoStatus"], Content = conteudo, IsChecked = ativo, Padding = compacto ? MotorInterface.RecuoBotaoCompacto : MotorInterface.RecuoAcaoNormal };
             var chave = Planilha.Normal(valor);
             b.Click += (_, _) =>
             {
@@ -627,7 +627,7 @@ public sealed partial class MainWindow
     void AdicionarAprovacao(string titulo, int total, Cor? cor)
     {
         var cores = CoresEtiqueta(cor);
-        var linha = new Grid { ColumnSpacing = 8, Padding = new Thickness(10, 3, 10, 3), CornerRadius = new CornerRadius(6),
+        var linha = new Grid { ColumnSpacing = 8, Padding = new Thickness(10, 3, 10, 3), CornerRadius = MotorInterface.RaioMiniatura,
             Background = cores?.Fundo ?? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"] };
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         linha.ColumnDefinitions.Add(new ColumnDefinition());
@@ -836,7 +836,7 @@ public sealed partial class MainWindow
                 painel.Children.Add(seta);
             }
             var b = new Button { Content = painel, Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"],
-                Padding = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch,
+                Padding = MotorInterface.SemRecuo, VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = Centralizada(c) ? HorizontalAlignment.Center : HorizontalAlignment.Left };
             // O sentido da ordem não fica só no ícone: o nome e a dica dizem (Narrador).
             var dicaOrdem = ativa ? $"{nomeCol}, em ordem {(ordemDecrescente ? "decrescente" : "crescente")}. Clique para a ordem {(ordemDecrescente ? "crescente" : "decrescente")}." : $"Ordenar por {nomeCol}";
@@ -1185,7 +1185,7 @@ public sealed partial class MainWindow
                 {
                     var abrir = new Button
                     {
-                        Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = new Thickness(0),
+                        Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = MotorInterface.SemRecuo,
                         IsTabStop = false,
                     };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Editar processo " + texto);
@@ -1232,7 +1232,7 @@ public sealed partial class MainWindow
             g.Children.Add(celula);
         }
         var mais = new Button { Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
-            Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = new Thickness(0), Width = MotorInterface.Altura, Height = MotorInterface.Altura };
+            Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = MotorInterface.SemRecuo, Width = MotorInterface.Altura, Height = MotorInterface.Altura };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Mais ações do processo " + l.Processo);
         Dicas.Aplicar(mais, "Mais ações", "Abre o menu do processo: pasta, edição, status e exclusão.");
         mais.Click += (origem, _) => { var m = new MenuFlyout(); MontarMenuDoProcesso(m, l); m.ShowAt((Button)origem); };
@@ -1314,7 +1314,7 @@ public sealed partial class MainWindow
             foreach (var o in lista)
             {
                 var chave = Planilha.Normal(o);
-                var cb = new CheckBox { Content = o, IsChecked = marcados.Contains(chave), MinHeight = 28, Padding = new Thickness(6, 4, 0, 4) };
+                var cb = new CheckBox { Content = o, IsChecked = marcados.Contains(chave), MinHeight = 28, Padding = MotorInterface.RecuoOpcao };
                 cb.Checked += (_, _) => { marcados.Add(chave); MostrarResumo(); PreencherLista(); };
                 cb.Unchecked += (_, _) => { marcados.Remove(chave); MostrarResumo(); PreencherLista(); };
                 painel.Children.Add(cb);

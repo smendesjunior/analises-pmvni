@@ -511,7 +511,7 @@ public sealed partial class PaginaNovoRelatorio
 
     Grid TrilhaDasEtapas()
     {
-        var trilha = new Grid { Padding = new Thickness(12, 10, 12, 12), BorderThickness = new Thickness(0, 1, 0, 0) };
+        var trilha = new Grid { Padding = new Thickness(12, 10, 12, 12), BorderThickness = MotorInterface.BordaSuperior };
         trilha.BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush");
         AutomationProperties.SetName(trilha, "Progresso das etapas");
         var n = etapasMostradas.Length;
@@ -911,7 +911,7 @@ public sealed partial class PaginaNovoRelatorio
         corpo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         corpo.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         var marca = new Image { Width = 17, Height = 17, Stretch = Stretch.Uniform };
-        var fundoMarca = new Border { Width = 23, Height = 23, CornerRadius = new CornerRadius(12),
+        var fundoMarca = new Border { Width = 23, Height = 23, CornerRadius = MotorInterface.RaioSelo,
             Background = new SolidColorBrush(Microsoft.UI.Colors.White), Child = marca,
             VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(fundoMarca, AccessibilityView.Raw);
@@ -1089,7 +1089,7 @@ public sealed partial class PaginaNovoRelatorio
             faixa.Children.Add(grade);
         }
         if (estado == EstadoEtapa.Agora && execucaoAtivaNaBarra && emCurso) return faixa;
-        var modelo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(16, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0) };
+        var modelo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(16, 0, 0, 0), BorderThickness = MotorInterface.BordaEsquerda };
         modelo.BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush");
         modelo.Children.Add(Texto("Modelo", "MnLegenda"));
         var executor = Texto(origem.Executor.Text, "MnCorpoForte");
@@ -1143,7 +1143,7 @@ public sealed partial class PaginaNovoRelatorio
             var (nome, estado) = etapasMostradas[i];
             var feita = estado == EstadoEtapa.Feita;
             var id = IdDaEtapa(nome);
-            var linha = new StackPanel { BorderThickness = new Thickness(0, i > 0 ? 1 : 0, 0, 0), BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush") };
+            var linha = new StackPanel { BorderThickness = i > 0 ? MotorInterface.BordaSuperior : MotorInterface.SemBorda, BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush") };
             var cabeca = new Grid { ColumnSpacing = 12, Padding = new Thickness(16, 12, 16, 12) };
             cabeca.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             cabeca.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -1345,7 +1345,7 @@ public sealed partial class PaginaNovoRelatorio
         {
             var r = grupo.Last();
             var local = r.Executor == UsoDasIas.Programa;
-            var linha = new Grid { ColumnSpacing = 20, Padding = new Thickness(20, 12, 20, 12), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush") };
+            var linha = new Grid { ColumnSpacing = 20, Padding = new Thickness(20, 12, 20, 12), BorderThickness = MotorInterface.BordaSuperior, BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush") };
             linha.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             linha.ColumnDefinitions.Add(new() { Width = new GridLength(1.3, GridUnitType.Star) });
             linha.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -1829,12 +1829,12 @@ public sealed partial class PaginaNovoRelatorio
         var b = new Button { Style = Estilo<Style>("MnBotaoLinha"), Content = conteudo };
         if (divisoria)
         {
-            b.BorderThickness = new Thickness(0, 1, 0, 0);
+            b.BorderThickness = MotorInterface.BordaSuperior;
             b.BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush");
             // O modelo da linha não desenha borda: a divisória vai no conteúdo.
-            if (conteudo is Grid grade) { grade.BorderThickness = new Thickness(0, 1, 0, 0); grade.BorderBrush = b.BorderBrush; }
-            else if (conteudo is StackPanel pilha) { pilha.BorderThickness = new Thickness(0, 1, 0, 0); pilha.BorderBrush = b.BorderBrush; }
-            else if (conteudo is Border borda) { borda.BorderThickness = new Thickness(0, 1, 0, 0); borda.BorderBrush = b.BorderBrush; }
+            if (conteudo is Grid grade) { grade.BorderThickness = MotorInterface.BordaSuperior; grade.BorderBrush = b.BorderBrush; }
+            else if (conteudo is StackPanel pilha) { pilha.BorderThickness = MotorInterface.BordaSuperior; pilha.BorderBrush = b.BorderBrush; }
+            else if (conteudo is Border borda) { borda.BorderThickness = MotorInterface.BordaSuperior; borda.BorderBrush = b.BorderBrush; }
         }
         AutomationProperties.SetName(b, nome);
         Dicas.Aplicar(b, nome, descricao);
