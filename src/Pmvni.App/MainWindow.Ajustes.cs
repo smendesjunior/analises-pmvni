@@ -773,7 +773,7 @@ public sealed partial class MainWindow
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Style = (Style)recursos["PmvniFundoSuaveKit"], VerticalAlignment = VerticalAlignment.Top,
+            var icone = new Border { Width = 40, Height = 40, CornerRadius = MotorInterface.RaioCartao, Style = (Style)recursos["PmvniFundoSuaveKit"], VerticalAlignment = VerticalAlignment.Top,
                 Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = Tipografia.Glifo18, Style = (Style)recursos["PmvniIconeDestaqueStyle"] } };
             topo.Children.Add(icone);
             var nomes = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -844,7 +844,7 @@ public sealed partial class MainWindow
             cartao.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             cartao.Children.Add(new Border
             {
-                Width = 36, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
+                Width = 36, Height = 36, CornerRadius = MotorInterface.RaioCartao, VerticalAlignment = VerticalAlignment.Top,
                 Style = (Style)recursos["PmvniFundoSuaveKit"],
                 Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = Tipografia.Glifo16, Style = (Style)recursos["PmvniIconeDestaqueStyle"] },
             });
@@ -861,7 +861,7 @@ public sealed partial class MainWindow
             p.LinhasModelos.Children.Add(new Border
             {
                 Style = (Style)recursos["PmvniCartaoModeloKit"],
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Child = cartao,
+                BorderThickness = new Thickness(1), CornerRadius = MotorInterface.RaioCartao, Padding = new Thickness(12, 10, 12, 10), Child = cartao,
             });
         }
         OrganizarEmColunas(p.LinhasModelos, 900, 520);

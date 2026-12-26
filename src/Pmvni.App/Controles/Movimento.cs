@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
 using Windows.UI.ViewManagement;
 
 namespace Pmvni.App;
@@ -61,6 +62,22 @@ public static class Movimento
         Entrar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu);
     }
 
+    public static readonly DependencyProperty ItemMenuProperty = DependencyProperty.RegisterAttached(
+        "ItemMenu", typeof(bool), typeof(Movimento), new PropertyMetadata(false, (o, e) =>
+        {
+            if (o is not FrameworkElement item) return;
+            if (e.NewValue is true) item.PointerEntered += ApontarItem;
+            else item.PointerEntered -= ApontarItem;
+        }));
+    public static bool GetItemMenu(DependencyObject o) => (bool)o.GetValue(ItemMenuProperty);
+    public static void SetItemMenu(DependencyObject o, bool valor) => o.SetValue(ItemMenuProperty, valor);
+
+    static void ApontarItem(object sender, PointerRoutedEventArgs e)
+    {
+        if (Permitido && sender is Control { IsEnabled: true } item && RaizDoModelo(item) is { } raiz)
+            Entrar(raiz, Ritmo.EntradaItem, 0, Ritmo.Sobre);
+    }
+
     public static readonly DependencyProperty PressaoProperty = DependencyProperty.RegisterAttached(
         "Pressao", typeof(bool), typeof(Movimento), new PropertyMetadata(false, AoMudarPressao));
     public static bool GetPressao(DependencyObject o) => (bool)o.GetValue(PressaoProperty);
@@ -77,11 +94,19 @@ public static class Movimento
         {
             var registro = botao.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, AoPressionar);
             botao.SetValue(RegistroProperty, registro);
+            botao.PointerEntered += ApontarBotao;
+            botao.PointerExited += SairBotao;
+            botao.IsEnabledChanged += HabilitarBotao;
+            botao.Unloaded += DescarregarBotao;
         }
         else
         {
             botao.UnregisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (long)botao.GetValue(RegistroProperty));
             botao.ClearValue(RegistroProperty);
+            botao.PointerEntered -= ApontarBotao;
+            botao.PointerExited -= SairBotao;
+            botao.IsEnabledChanged -= HabilitarBotao;
+            botao.Unloaded -= DescarregarBotao;
             if (RaizDoModelo(botao) is { } raiz) RestaurarEscala(raiz);
         }
     }
@@ -96,21 +121,52 @@ public static class Movimento
         visual.Scale = Vector3.One;
     }
 
+    static void ApontarBotao(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is ButtonBase { IsPressed: false } b &&
+            e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
+            EscalarBotao(b, true);
+    }
+
+    static void SairBotao(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is ButtonBase { IsPressed: false } b) EscalarBotao(b, false);
+    }
+
+    static void HabilitarBotao(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) LimparBotao(sender);
+    }
+
+    static void DescarregarBotao(object sender, RoutedEventArgs e) => LimparBotao(sender);
+
+    static void LimparBotao(object sender)
+    {
+        if (sender is ButtonBase b && RaizDoModelo(b) is { } raiz) RestaurarEscala(raiz);
+    }
+
     static void AoPressionar(DependencyObject o, DependencyProperty propriedade)
     {
-        if (o is not ButtonBase botao || RaizDoModelo(botao) is not { } raiz) return;
+        if (o is ButtonBase botao) EscalarBotao(botao, false);
+    }
+
+    static void EscalarBotao(ButtonBase botao, bool sobre)
+    {
+        if (RaizDoModelo(botao) is not { } raiz) return;
         if (!Permitido || !botao.IsLoaded || !botao.IsEnabled || raiz.ActualWidth <= 0)
         {
             RestaurarEscala(raiz);
             return;
         }
-        // Até 0,75 DIP de recuo por borda. O botão, sua âncora e o foco ficam parados.
+        // O teto em DIP preserva a distância entre os comandos. O botão, sua âncora e o foco ficam parados.
         var visual = ElementCompositionPreview.GetElementVisual(raiz);
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
-        var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / Math.Max(tamanho.X, tamanho.Y)) : 1;
+        var lado = Math.Max(tamanho.X, tamanho.Y);
+        var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / lado)
+            : sobre ? 1 + Math.Min(Ritmo.AmpliacaoMaxima, Ritmo.AmpliacaoBordas / lado) : 1;
         var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
-        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? Ritmo.Pressionar : Ritmo.Soltar);
+        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? Ritmo.Pressionar : sobre ? Ritmo.Sobre : Ritmo.Soltar);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
         animacao.InsertKeyFrame(1, new Vector3(escala, escala, 1), Curva(visual.Compositor));
         visual.StartAnimation(nameof(Visual.Scale), animacao);

@@ -145,7 +145,7 @@ public class CategoriasAjustesTestes
         Assert.True(raio > 0);
         var botoes = grupo.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
         Assert.Equal(new[] { "EscolherModelo", "EscolherNivel" }, botoes.Select(e => (string?)e.Attribute(x + "Name")));
-        var recursos = pagina.Descendants().Where(e => e.Name.LocalName == "CornerRadius")
+        var recursos = motor.Descendants().Where(e => e.Name.LocalName == "CornerRadius")
             .ToDictionary(e => $"{{StaticResource {e.Attribute(x + "Key")!.Value}}}", e => e.Value);
         Assert.Equal(new[] { $"{raio},{raio},0,0", $"0,0,{raio},{raio}" }, botoes.Select(e => recursos[e.Attribute("CornerRadius")!.Value]));
     }

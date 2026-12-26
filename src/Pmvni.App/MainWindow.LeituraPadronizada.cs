@@ -380,7 +380,7 @@ public sealed partial class MainWindow
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.Children.Add(new FontIcon
         {
-            Glyph = Glifos.Avisos, FontSize = 16, Width = 24, Height = 24,
+            Glyph = Glifos.Avisos, FontSize = Tipografia.Glifo16, Width = 24, Height = 24,
             Style = EstiloLeitura("PmvniIconeAtencaoStyle"), VerticalAlignment = VerticalAlignment.Top,
         });
         var tb = CartoesDePainel.Apoio("");
@@ -480,7 +480,7 @@ public sealed partial class MainWindow
         var texto = documentoLei = new RichTextBlock
         {
             TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true, SelectionFlyout = null, FontSize = 14
+            IsTextSelectionEnabled = true, SelectionFlyout = null, FontSize = Tipografia.Corpo
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(texto, anexo.Titulo);
         texto.SelectionChanged += (_, _) =>

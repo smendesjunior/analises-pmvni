@@ -79,7 +79,7 @@ public class MotorInterfaceTestes
         XElement Valor(string chave) => motor.Elements().Single(e => (string?)e.Attribute(Chave) == chave);
         Assert.Equal(32, (int)Valor("PmvniAlturaControle"));
         Assert.True((int)Valor("ControlCornerRadius") > 0);
-        Assert.Equal("ControlCornerRadius", (string?)Valor("PmvniRaioFaixa").Attribute("ResourceKey"));
+        Assert.Equal("PmvniRaioBotao", (string?)Valor("PmvniRaioFaixa").Attribute("ResourceKey"));
         Assert.Contains("PmvniTonalFundo", Valor("PmvniPilulaVerde").ToString());
         Assert.Contains("PmvniTonalTexto", Valor("PmvniTituloPilula").ToString());
         Assert.Contains(Valor("PmvniTituloPilula").Elements(), s =>
@@ -91,6 +91,27 @@ public class MotorInterfaceTestes
             foreach (var nome in new[] { "PmvniTonalTexto", "PmvniTonalFundo", "PmvniAcrilicoFlutuante", "PmvniAcrilicoMenu", "VidroCorreio" })
                 Assert.Contains(d.Elements(), e => (string?)e.Attribute(Chave) == nome);
         }
+    }
+
+    [Fact]
+    public void formato_e_identidade_da_referencia_se_propagam_sem_aumentar_a_linha()
+    {
+        var motor = Ler(Ordem[0]);
+        XElement Valor(string chave) => motor.Elements().Single(e => (string?)e.Attribute(Chave) == chave);
+        Assert.Equal("PmvniRaioPilula", (string?)Valor("PmvniRaioBotao").Attribute("ResourceKey"));
+        Assert.Equal((double)Valor("PmvniAlturaControle") / 2, (double)Valor("PmvniRaioPilula"));
+        Assert.True((double)Valor("PmvniRaioCartao") > (double)Valor("ControlCornerRadius"));
+        Assert.Equal("{StaticResource PmvniPilulaVerde}", (string?)Valor("PmvniCabecalhoPilula").Attribute("BasedOn"));
+        foreach (var nome in new[] { "MenuFlyoutItem", "MenuFlyoutSubItem", "RadioMenuFlyoutItem", "ToggleMenuFlyoutItem" })
+            Assert.Contains(Valor("PmvniBase" + nome).Elements(), s =>
+                (string?)s.Attribute("Property") == "local:Movimento.ItemMenu" && (string?)s.Attribute("Value") == "True");
+        foreach (var nome in new[] { "PmvniTituloSecao", "PmvniTituloBlocoStyle", "PmvniTituloPaginaStyle" })
+            Assert.Equal("{StaticResource PmvniTituloPilula}", (string?)Estilos(Ler(Ordem[1]))
+                .Single(e => (string?)e.Attribute(Chave) == nome).Attribute("BasedOn"));
+        var claro = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == "Light");
+        string? Cor(string nome) => (string?)claro.Elements().Single(e => (string?)e.Attribute(Chave) == nome).Attribute("Color");
+        Assert.NotEqual(Cor("AccentButtonBackground"), Cor("PmvniTonalFundo"));
+        Assert.NotEqual(Cor("AccentButtonBackground"), Cor("AccentButtonForeground"));
     }
 
     [Fact]

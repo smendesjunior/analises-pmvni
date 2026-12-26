@@ -87,7 +87,7 @@ internal static class PainelPrancha
         {
             Style = (Style)Application.Current.Resources["PmvniAjusteGrupo"],
             Margin = new Thickness(12, 4, 12, 0), Padding = new Thickness(6, 3, 6, 3),
-            CornerRadius = new CornerRadius(8), Child = barra,
+            CornerRadius = MotorInterface.RaioCartao, Child = barra,
         });
     }
 

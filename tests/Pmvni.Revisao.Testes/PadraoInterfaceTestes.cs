@@ -345,7 +345,7 @@ public class PadraoInterfaceTestes
             Assert.DoesNotContain("FontWeight", m.Value);
             Assert.DoesNotContain("Brilho.Ativo", m.Value);
             Assert.Contains(@"Property=""MinHeight"" Value=""{StaticResource PmvniAlturaControle}""", m.Value);
-            Assert.Contains(@"Property=""CornerRadius"" Value=""{ThemeResource ControlCornerRadius}""", m.Value);
+            Assert.Contains(@"Property=""CornerRadius"" Value=""{ThemeResource PmvniRaioBotao}""", m.Value);
         }
     }
 }

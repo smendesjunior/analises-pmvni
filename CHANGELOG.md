@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.4
+
+- Ações principais em verde sólido, comandos secundários em cápsulas e campos com cantos mais arredondados. A posição e a altura dos controles continuam as mesmas.
+- Os títulos de página e de seção ganham contraste e peso. Em **Novo relatório**, Processo, Anexos e Analisar usam pílulas verdes com ícones.
+- Botões respondem à passagem do mouse e ao clique. O menu acompanha a opção apontada e o trilho marca o módulo atual em verde. Os efeitos respeitam o movimento reduzido do Windows.
+
 ## 9.0.3
 
 - Botões, interruptores, menus e campos passam a compartilhar padrões de aparência entre os módulos. Uma escala comum organiza títulos, rótulos, ícones e textos de apoio. O trilho, as abas e a organização das telas continuam nos mesmos lugares.

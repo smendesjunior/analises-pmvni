@@ -657,7 +657,7 @@ public sealed partial class MainWindow
     static Border SeloDeGlifo(string glifo, double lado = 24, double tamanho = 13)
     {
         var b = new Border { Style = Estilo("PmvniSeloPasso"), Width = lado, Height = lado };
-        if (lado > 24) b.CornerRadius = new CornerRadius(8);
+        if (lado > 24) b.CornerRadius = MotorInterface.RaioCartao;
         b.Child = new TextBlock { Text = glifo, Style = Estilo("PmvniNumeroPasso"), FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"], FontSize = tamanho };
         AutomationProperties.SetAccessibilityView(b, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return b;

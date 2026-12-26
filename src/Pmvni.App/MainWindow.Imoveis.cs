@@ -422,7 +422,7 @@ public sealed partial class MainWindow
             I.ResumoVinculos.Children.Add(new Border
             {
                 Style = EstiloVinculo(grupo.Key.Tom),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = MotorInterface.RaioCartao,
                 Padding = new Thickness(10, 4, 10, 4),
                 Child = new TextBlock { Text = $"{grupo.Count()} · {grupo.Key.Texto}", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] },
             });

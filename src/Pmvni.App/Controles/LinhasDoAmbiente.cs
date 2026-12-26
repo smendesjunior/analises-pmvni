@@ -53,7 +53,7 @@ static class MolduraDoAmbiente
         texto.TextWrapping = TextWrapping.Wrap;
         var conteudo = LinhaDeConta.ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, texto, null);
         var chip = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
+            BorderThickness = new Thickness(1), CornerRadius = MotorInterface.RaioCampo, Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
             VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(chip, nome);
         ToolTipService.SetToolTip(chip, "Valor calculado: só leitura.");

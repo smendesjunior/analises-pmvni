@@ -18,7 +18,7 @@
 
   <!-- CartaoEmail -->
   <Style x:Key="PmvniVarComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
     <Setter Property="MinHeight" Value="26"/>
     <Setter Property="Height" Value="26"/>
     <Setter Property="MinWidth" Value="26"/>
@@ -118,14 +118,14 @@
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="Width" Value="26"/>
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
   <Style x:Key="PmvniVarSalvarAnexos" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
     <Setter Property="MinHeight" Value="34"/>
     <Setter Property="Height" Value="34"/>
     <Setter Property="MinWidth" Value="34"/>
     <Setter Property="Padding" Value="6,2"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
   <Style x:Key="PmvniVarItemAnexo" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
     <Setter Property="Width" Value="180"/>
@@ -152,7 +152,7 @@
     <Setter Property="Height" Value="Auto"/>
     <Setter Property="MinHeight" Value="28"/>
     <Setter Property="Padding" Value="7,2"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
   <Style x:Key="PmvniVarProcessoEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
     <Setter Property="Height" Value="Auto"/>
@@ -208,7 +208,7 @@
     <Setter Property="Height" Value="28"/>
     <Setter Property="Padding" Value="5,2"/>
     <Setter Property="MinWidth" Value="28"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
   <Style x:Key="PmvniVarAtalhoEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}">
     <Setter Property="Padding" Value="0"/>
@@ -219,12 +219,12 @@
   </Style>
   <Style x:Key="PmvniVarRespostaEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
     <Setter Property="Height" Value="36"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
   <Style x:Key="PmvniVarPesquisaInicialEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
     <Setter Property="Height" Value="40"/>
     <Setter Property="Padding" Value="13,3,8,3"/>
     <Setter Property="Background" Value="{ThemeResource VidroCorreio}"/>

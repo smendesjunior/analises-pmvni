@@ -349,7 +349,7 @@ internal sealed class JanelaAprovacao : Window
 
     static FontIcon Icone(string glifo)
     {
-        var icone = new FontIcon { Glyph = glifo, FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
+        var icone = new FontIcon { Glyph = glifo, FontSize = Tipografia.Glifo16, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(icone, AccessibilityView.Raw);
         return icone;
     }

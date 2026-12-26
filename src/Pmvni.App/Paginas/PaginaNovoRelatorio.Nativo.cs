@@ -344,7 +344,7 @@ public sealed partial class PaginaNovoRelatorio
         Elevar(cartao, levantar: false);
         var raiz = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
 
-        var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = new CornerRadius(7, 7, 0, 0) };
+        var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = MotorInterface.TopoCartao };
         var cor = incompleta ? Windows.UI.Color.FromArgb(52, 228, 158, 32) : Windows.UI.Color.FromArgb(52, 47, 160, 95);
         topo.Background = new RadialGradientBrush
         {

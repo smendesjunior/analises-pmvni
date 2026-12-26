@@ -3,14 +3,12 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
   <UserControl.Resources>
-    <!-- O realce acompanha o raio interno (8 menos o recuo de 2), com a divisória reta. -->
-    <CornerRadius x:Key="RaioSeletorSuperior">6,6,0,0</CornerRadius>
-    <CornerRadius x:Key="RaioSeletorInferior">0,0,6,6</CornerRadius>
+    <!-- O realce acompanha o raio interno (raio do cartão menos o recuo de 2), com a divisória reta. -->
     <Style x:Key="LinhaSeletor" TargetType="Button" BasedOn="{StaticResource PmvniVarLinhaSeletor}"/>
   </UserControl.Resources>
   <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="2">
     <StackPanel>
-      <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}" CornerRadius="{StaticResource RaioSeletorSuperior}"
+      <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}" CornerRadius="{StaticResource PmvniRaioSeletorSuperior}"
               local:Dicas.Descricao="Lista os modelos de IA disponíveis para esta etapa da análise.">
         <Grid ColumnSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -20,7 +18,7 @@
         </Grid>
       </Button>
       <Border Height="1" Margin="10,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-      <Button x:Name="EscolherNivel" Style="{StaticResource LinhaSeletor}" CornerRadius="{StaticResource RaioSeletorInferior}"
+      <Button x:Name="EscolherNivel" Style="{StaticResource LinhaSeletor}" CornerRadius="{StaticResource PmvniRaioSeletorInferior}"
               local:Dicas.Descricao="Permite escolher o nível de raciocínio do modelo para esta etapa.">
         <Grid ColumnSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

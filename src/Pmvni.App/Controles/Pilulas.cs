@@ -9,7 +9,7 @@ namespace Pmvni.App;
 /// mostra um estado: filtros do painel de seções, ferramentas do editor de figuras e os botões de alternar da faixa.</summary>
 public static class Pilulas
 {
-    /// <summary>ToggleButton comum (filtros, ferramentas): 32 px de altura, raio 8, ligado = destaque do sistema (padrão do WinUI).</summary>
+    /// <summary>ToggleButton comum (filtros, ferramentas): altura e raio do motor, ligado = destaque do sistema (padrão do WinUI).</summary>
     public static void Estilizar(ToggleButton b)
     {
         b.ClearValue(Control.BackgroundProperty);
