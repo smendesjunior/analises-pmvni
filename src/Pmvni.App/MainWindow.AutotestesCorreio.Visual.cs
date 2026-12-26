@@ -56,6 +56,16 @@ public sealed partial class MainWindow
             await Task.Delay(480, ct);
             Raiz.UpdateLayout();
             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, nome + ".png"));
+            if (nome.StartsWith("pesquisa-", StringComparison.Ordinal) || nome.StartsWith("conversa-", StringComparison.Ordinal))
+            {
+                var pessoas = NosDe(pagina).OfType<Border>().Where(b =>
+                    b.Tag is Marca { Etiqueta.Tipo: TipoEtiqueta.Responsavel } && b.ActualHeight > 0 && b.ActualWidth > 0).ToArray();
+                if (pessoas.Length == 0 || pessoas.Any(b =>
+                    Math.Abs(b.CornerRadius.TopLeft * 2 - Math.Min(b.ActualHeight, b.ActualWidth)) > 0.1))
+                    throw new InvalidOperationException($"Etiqueta de responsável ausente ou deformada em {nome}.");
+                medidas.Add($"{nome} · etiquetas de equipe (altura/raio) · " +
+                    string.Join(", ", pessoas.Select(b => $"{b.ActualHeight:0.##}/{b.CornerRadius.TopLeft:0.##}").Distinct()));
+            }
             var area = (Grid)pagina.FindName("Paineis");
             if (Movimento.TransparenciaPermitida && FundoDaJanela.Disponivel &&
                 SystemBackdrop is not FundoDaJanela { AcrilicoAtivo: true })

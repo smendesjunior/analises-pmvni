@@ -157,7 +157,8 @@ internal static class CoresEmail
         var conteudo = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
         conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         conteudo.ColumnDefinitions.Add(new());
-        var icone = new FontIcon { Glyph = pessoa ? Glifos.Conta : Glifos.Etiqueta, FontSize = detalhar ? 14 : 12 };
+        var icone = new FontIcon { Glyph = pessoa ? Glifos.Conta : Glifos.Etiqueta, FontSize = detalhar ? 14 : 12,
+            VerticalAlignment = VerticalAlignment.Center };
         var texto = new TextBlock { Text = marca.Etiqueta.Nome, TextWrapping = TextWrapping.NoWrap, FontSize = 12,
             TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = detalhar ? 220 : 140,
             VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
@@ -176,15 +177,26 @@ internal static class CoresEmail
         var selo = new Border
         {
             Child = conteudo, Padding = detalhar ? new(9, 2, 9, 2) : new(7, 1, 7, 1),
-            CornerRadius = new(pessoa ? 16 : 5), BorderThickness = new(1), MinHeight = detalhar ? 24 : 20,
+            CornerRadius = new(pessoa ? (detalhar ? 12 : 10) : 5), BorderThickness = new(1), MinHeight = detalhar ? 24 : 20,
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
             Tag = marca
         };
+        if (pessoa) selo.SizeChanged += AjustarCapsula;
         selo.ActualThemeChanged += AtualizarSelo;
         AtualizarSelo(selo, null);
         ToolTipService.SetToolTip(selo, Descrever(marca));
         AutomationProperties.SetName(selo, Descrever(marca));
         return selo;
+    }
+
+    // O WinUI limita os eixos de um canto separadamente. Um raio maior que
+    // meia altura deixa as pontas elípticas, sobretudo na lista compacta.
+    internal static void AjustarCapsula(object sender, SizeChangedEventArgs e)
+    {
+        double raio = Math.Min(e.NewSize.Width, e.NewSize.Height) / 2;
+        if (raio <= 0) return;
+        if (sender is Border borda && borda.CornerRadius.TopLeft != raio) borda.CornerRadius = new(raio);
+        if (sender is Button botao && botao.CornerRadius.TopLeft != raio) botao.CornerRadius = new(raio);
     }
 
     static void AtualizarSelo(FrameworkElement elemento, object? _)
@@ -236,6 +248,7 @@ internal static class CoresEmail
                 ? "SeloResponsavelEmail" : "SeloCategoriaEmail"),
             Content = CriarSelo(marca, true)
         };
+        if (marca.Etiqueta.Tipo == TipoEtiqueta.Responsavel) botao.SizeChanged += AjustarCapsula;
         EstiloEmailMovimento.Realcar(botao);
         DescreverBotao(botao, Descrever(marca) + ". Editar etiquetas desta mensagem");
         return botao;
@@ -348,6 +361,7 @@ internal static class CoresEmail
             FontSize = compacto ? 13 : 18, FontWeight = FontWeights.Bold });
         texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? 11 : 14 });
         var selo = new Border { Style = (Style)estilos["PmvniSeloProcesso"], Child = texto };
+        selo.SizeChanged += AjustarCapsula;
         if (compacto)
         {
             selo.MinHeight = 20;
@@ -361,6 +375,8 @@ internal static class CoresEmail
     internal static void Processo(Button botao, int numero, int ano, bool compacto = false)
     {
         botao.Style = EstiloEmailRecursos.Obter("ProcessoEmail");
+        botao.SizeChanged -= AjustarCapsula;
+        botao.SizeChanged += AjustarCapsula;
         botao.ContentTemplate = null;
         botao.Content = Protocolo(numero, ano, compacto);
         EstiloEmailMovimento.Realcar(botao);

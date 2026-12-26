@@ -196,7 +196,7 @@
               <TextBlock x:Name="PastaAtual" Style="{StaticResource TituloEmail}" Text="Entrada"
                   ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               <Border x:Name="SeloPesquisa" Grid.Column="1" Visibility="Collapsed" Background="{ThemeResource ContadorCorreio}"
-                      Padding="8,1" CornerRadius="12" VerticalAlignment="Center">
+                      Padding="8,1" CornerRadius="9" VerticalAlignment="Center">
                 <TextBlock x:Name="TotalPesquisa" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource RealceCorreio}"/>
               </Border>
             </Grid>

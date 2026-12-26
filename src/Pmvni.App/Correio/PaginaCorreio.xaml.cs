@@ -49,6 +49,7 @@ public sealed partial class PaginaCorreio : UserControl
     public PaginaCorreio()
     {
         InitializeComponent();
+        SeloPesquisa.SizeChanged += CoresEmail.AjustarCapsula;
         Lista.AddHandler(PointerPressedEvent, aoPressionarMensagem = PressionarMensagem, true);
         Lista.PreviewKeyDown += ReiniciarClique;
         Lista.Loaded += IniciarPrevias;
