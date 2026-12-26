@@ -266,7 +266,7 @@ public sealed partial class MainWindow
         {
             Content = new FontIcon { Glyph = favorita ? Glifos.Favorito : Glifos.Favoritar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"], Foreground = favorita ? CorDoTema("PmvniFavorito") : null },
             Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"],
-            Width = 32, Height = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
+            Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top,
         };
         var nomeEstrela = favorita ? "Tirar dos favoritos" : "Marcar como favorita";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(estrela, $"{nomeEstrela}: {l.Titulo}");

@@ -586,6 +586,7 @@ public sealed partial class MainWindow
                 if (!Compactados.EhCompactado(c) || !File.Exists(c)) { lista.Add(c); continue; }
                 NR.TextoArraste.Visibility = Visibility.Visible;
                 NR.TextoArraste.Text = "Abrindo " + Path.GetFileName(c) + "…";
+                Movimento.Suspenso(NR.TextoArraste);
                 // Compactado grande pode levar minutos: "Cancelar abertura" para a extração (nada dele entra como anexo).
                 using var cancelar = new CancellationTokenSource();
                 void AoCancelar(object s, RoutedEventArgs a) => cancelar.Cancel();

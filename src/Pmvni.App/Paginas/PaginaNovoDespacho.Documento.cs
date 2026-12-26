@@ -120,7 +120,7 @@ public sealed partial class PaginaNovoDespacho
             web.WebMessageReceived += (_, e) => ReceberDocumento(e.WebMessageAsJson);
             // 7.2.13: a folha abre por um endereço https servido daqui. Com NavigateToString o documento é about:blank, que não é
             // contexto seguro: navigator.clipboard não existe e o Colar do menu só mostrava "Use Ctrl+V para colar".
-            using var arquivo = typeof(PaginaNovoDespacho).Assembly.GetManifestResourceStream("Pmvni.App.despacho.html")!;
+            using var arquivo = MotorInterface.Html("despacho.html");
             using var copia = new MemoryStream();
             arquivo.CopyTo(copia);
             var folha = copia.ToArray();

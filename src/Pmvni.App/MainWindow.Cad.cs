@@ -173,7 +173,7 @@ public sealed partial class MainWindow
             {
                 var arquivo = new Uri(e.Request.Uri).AbsolutePath;
                 var recurso = arquivo switch { "/cad.html" => "cad.html", "/cad-checks.js" => "cad-checks.js", "/cad-exibir.js" => "cad-exibir.js", "/cad-edicao.js" => "cad-edicao.js", "/cad-ia-conferencia.js" => "cad-ia-conferencia.js", "/cad-ia-assistente.js" => "cad-ia-assistente.js", _ => null };
-                var fluxo = recurso is null ? null : typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App." + recurso);
+                var fluxo = recurso is null ? null : recurso == "cad.html" ? MotorInterface.Html(recurso) : typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App." + recurso);
                 var tipo = arquivo.EndsWith(".html", StringComparison.Ordinal) ? "text/html" : "application/javascript";
                 e.Response = fluxo is null ? sender.Environment.CreateWebResourceResponse(null, 404, "Not found", "")
                     : sender.Environment.CreateWebResourceResponse(fluxo.AsRandomAccessStream(), 200, "OK",

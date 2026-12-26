@@ -84,7 +84,7 @@ public sealed partial class PainelDeEscrita
                 ? new Button { Style = (Style)Resources["AcaoDiscreta"] }
                 : new ToggleButton { Style = (Style)Resources["EfeitoDeTexto"] };
             botao.Width = 30;
-            botao.Height = 32;
+            botao.Height = MotorInterface.Altura;
             botao.MinWidth = botao.MinHeight = 0;
             botao.Padding = new Thickness(0);
             botao.AllowFocusOnInteraction = false;

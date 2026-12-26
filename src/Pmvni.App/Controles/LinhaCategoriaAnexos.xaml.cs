@@ -57,17 +57,17 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
     void Arrastar(object sender, DragEventArgs e)
     {
         var aceita = IsEnabled && e.DataView.Contains(StandardDataFormats.StorageItems);
-        Realce.Visibility = aceita ? Visibility.Visible : Visibility.Collapsed;
+        Movimento.Destino(Realce, aceita);
         e.AcceptedOperation = aceita ? DataPackageOperation.Copy : DataPackageOperation.None;
         if (aceita) e.DragUIOverride.Caption = "Anexar em " + TituloCategoria.Text;
         e.Handled = true;
     }
 
-    void Sair(object sender, DragEventArgs e) => Realce.Visibility = Visibility.Collapsed;
+    void Sair(object sender, DragEventArgs e) => Movimento.Destino(Realce, false);
 
     void Soltar(object sender, DragEventArgs e)
     {
-        Realce.Visibility = Visibility.Collapsed;
+        Movimento.Destino(Realce, false);
         if (IsEnabled) ArquivosSoltos?.Invoke(this, e);
     }
 }

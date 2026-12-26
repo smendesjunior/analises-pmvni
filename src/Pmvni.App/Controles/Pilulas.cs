@@ -15,11 +15,11 @@ public static class Pilulas
         b.ClearValue(Control.BackgroundProperty);
         b.ClearValue(Control.ForegroundProperty);
         b.ClearValue(Control.BorderBrushProperty);
-        b.Height = 32;
+        b.Height = MotorInterface.Altura;
         b.MinHeight = 0;
         b.MinWidth = 0;
-        b.Padding = new Thickness(11, 0, 12, 0);
-        b.CornerRadius = (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
+        b.Padding = MotorInterface.RecuoFiltro;
+        b.CornerRadius = MotorInterface.Raio;
         b.VerticalAlignment = VerticalAlignment.Center;
     }
 

@@ -43,7 +43,7 @@ public sealed partial class PaginaCorreio
     FrameworkElement PainelDeAjustes()
     {
         var adicionar = Botao("Adicionar conta", Glifos.Adicionar, () => ContaAsync(null));
-        adicionar.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        adicionar.Style = (Style)Application.Current.Resources["PmvniBaseDestaque"];
         AutomationProperties.SetAutomationId(adicionar, "EmailConfigurarConta");
         var painel = new EstiloEmailAjustes((Style)Resources["Painel"], Opcoes.Contas.Length == 0, adicionar);
         foreach (var c in Opcoes.Contas)

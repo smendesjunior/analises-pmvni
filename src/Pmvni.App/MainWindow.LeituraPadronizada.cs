@@ -584,7 +584,7 @@ public sealed partial class MainWindow
         topo.Children.Add(resumo);
         var lapis = new Button
         {
-            Style = EstiloLeitura("PmvniBarraButtonStyle"), Width = 32, Height = 32, Padding = new Thickness(0),
+            Style = EstiloLeitura("PmvniBarraButtonStyle"), Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0),
             Content = new FontIcon { Glyph = Glifos.Editar, Style = EstiloLeitura("PmvniIconeSecundarioStyle") },
         };
         Dicas.Aplicar(lapis, "Escrever o resumo", "Troca o resumo automático deste artigo por um escrito por você.");

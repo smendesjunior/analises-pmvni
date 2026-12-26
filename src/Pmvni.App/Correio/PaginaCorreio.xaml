@@ -16,7 +16,6 @@
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#96FFFFFF"/>
         <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.10" TintLuminosityOpacity="0.35" FallbackColor="#66FFFFFF"/>
-        <AcrylicBrush x:Key="VidroCorreio" TintColor="#EFFCF5" TintOpacity="0.16" TintLuminosityOpacity="0.54" FallbackColor="#84F4FFF9"/>
         <SolidColorBrush x:Key="RealceCorreio" Color="#17663A"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#AE6B07"/>
         <SolidColorBrush x:Key="ContadorCorreio" Color="#E0F2E8"/>
@@ -31,7 +30,6 @@
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#8A2A3531"/>
         <AcrylicBrush x:Key="VidroLista" TintColor="#27342E" TintOpacity="0.20" TintLuminosityOpacity="0.36" FallbackColor="#722C3934"/>
-        <AcrylicBrush x:Key="VidroCorreio" TintColor="#152D24" TintOpacity="0.28" TintLuminosityOpacity="0.56" FallbackColor="#95152D24"/>
         <SolidColorBrush x:Key="RealceCorreio" Color="#8FD3AB"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
         <SolidColorBrush x:Key="ContadorCorreio" Color="#2F4D3D"/>
@@ -42,27 +40,14 @@
       <ResourceDictionary x:Key="HighContrast">
         <SolidColorBrush x:Key="FundoCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="VidroLista" Color="{ThemeResource SystemColorWindowColor}"/>
-        <SolidColorBrush x:Key="VidroCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="RealceCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
         <SolidColorBrush x:Key="ContadorCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
       </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
-    <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="Margin" Value="0"/>
-      <Setter Property="MinHeight" Value="27"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    </Style>
-    <Style x:Key="BotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
-      <Setter Property="MinHeight" Value="28"/>
-      <Setter Property="Height" Value="28"/>
-      <Setter Property="Padding" Value="5,2"/>
-      <Setter Property="MinWidth" Value="28"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    </Style>
+    <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}"/>
+    <Style x:Key="BotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}"/>
     <Style x:Key="TextoLinha" TargetType="TextBlock">
       <Setter Property="TextAlignment" Value="Left"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -86,31 +71,13 @@
     <Style x:Key="RealceEmail" TargetType="TextBlock" BasedOn="{StaticResource AssuntoEmail}">
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
-    <Style x:Key="AtalhoEmail" TargetType="Button" BasedOn="{StaticResource BotaoSimples}">
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="MinWidth" Value="24"/>
-      <Setter Property="MinHeight" Value="24"/>
-      <Setter Property="Height" Value="24"/>
-      <Setter Property="Margin" Value="0,-1"/>
-    </Style>
-    <Style x:Key="RespostaEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
-      <Setter Property="Height" Value="36"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    </Style>
-    <Style x:Key="PesquisaInicialEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-      <Setter Property="Height" Value="40"/>
-      <Setter Property="Padding" Value="13,3,8,3"/>
-      <Setter Property="Background" Value="{ThemeResource VidroCorreio}"/>
-    </Style>
-    <Style x:Key="NovasEmail" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-      <Setter Property="CornerRadius" Value="8"/>
-    </Style>
+    <Style x:Key="AtalhoEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarAtalhoEmail}"/>
+    <Style x:Key="RespostaEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarRespostaEmail}"/>
+    <Style x:Key="PesquisaInicialEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarPesquisaInicialEmail}"/>
+    <Style x:Key="NovasEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarNovasEmail}"/>
     <Style x:Key="Painel" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
       <Setter Property="local:Elevacao.Altura" Value="6"/>
-      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
       <Setter Property="Background" Value="{ThemeResource FundoCorreio}"/>
       <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
@@ -135,14 +102,14 @@
         <FontIcon Glyph="{x:Bind local:Glifos.Despacho, Mode=OneTime}" FontSize="16"/>
       </Button>
     </Grid>
-    <InfoBar Grid.Row="1" x:Name="Aviso" CornerRadius="8" IsOpen="False" IsClosable="True" AutomationProperties.LiveSetting="Polite"/>
+    <InfoBar Grid.Row="1" x:Name="Aviso" CornerRadius="{StaticResource PmvniRaioCartao}" IsOpen="False" IsClosable="True" AutomationProperties.LiveSetting="Polite"/>
     <Grid Grid.Row="2" x:Name="Paineis" SizeChanged="Dimensoes">
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="ColPastas" Width="188"/><ColumnDefinition x:Name="ColDivPastas" Width="8"/>
         <ColumnDefinition x:Name="ColLista" Width="*"/><ColumnDefinition x:Name="ColDivLista" Width="0"/>
         <ColumnDefinition x:Name="ColLeitura" Width="0"/>
       </Grid.ColumnDefinitions>
-      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="8" local:Elevacao.Altura="6"
+      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="6"
             Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1" Style="{StaticResource PmvniSuperficieElevada}">
         <Button x:Name="VoltarDasPastas" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -167,7 +134,7 @@
                 <FontIcon Grid.Column="2" FontSize="12" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
                           VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <Border Grid.Column="2" Visibility="{Binding TemContagem}" VerticalAlignment="Center"
-                    CornerRadius="8" MinWidth="18" Padding="4,1" Background="{ThemeResource ContadorCorreio}">
+                    CornerRadius="{StaticResource PmvniRaioCartao}" MinWidth="18" Padding="4,1" Background="{ThemeResource ContadorCorreio}">
                   <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center" Foreground="{ThemeResource RealceCorreio}"/>
                 </Border>
               </Grid>
@@ -308,7 +275,7 @@
                           VerticalAlignment="Top" Visibility="{Binding Espacosa}" Margin="0,3,7,0">
                     <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>
                   </Border>
-                  <Border Width="6" Height="6" CornerRadius="4" HorizontalAlignment="Left" VerticalAlignment="Top"
+                  <Border Width="6" Height="6" CornerRadius="{ThemeResource ControlCornerRadius}" HorizontalAlignment="Left" VerticalAlignment="Top"
                           Margin="0,8,0,0" Background="{ThemeResource RealceCorreio}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
                   <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
@@ -376,7 +343,7 @@
       </Border>
       <Grid x:Name="DivLista" Visibility="Collapsed" Grid.Column="3" Background="Transparent"/>
       <Grid x:Name="Leitura" Visibility="Collapsed" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
-        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="5,3" CornerRadius="8" local:Elevacao.Altura="6"
+        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="5,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="6"
               Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
           <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoSimples}"
                   AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
@@ -411,7 +378,7 @@
             VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled" IsTabStop="False">
           <StackPanel x:Name="Nenhuma" MaxWidth="368" HorizontalAlignment="Center" VerticalAlignment="Center"
               Spacing="12" Padding="12">
-            <Border Width="56" Height="56" CornerRadius="8" Background="{ThemeResource VidroCorreio}"
+            <Border Width="56" Height="56" CornerRadius="{StaticResource PmvniRaioCartao}" Background="{ThemeResource VidroCorreio}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                 Style="{StaticResource PmvniSuperficieElevada}" local:Elevacao.Altura="5">
               <FontIcon x:Name="IconeInicio" Glyph="{x:Bind local:Glifos.Despacho, Mode=OneTime}" FontSize="30" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
@@ -442,7 +409,7 @@
           </StackPanel>
         </ScrollViewer>
         <Button Grid.Row="2" x:Name="Novas" Style="{StaticResource NovasEmail}" Visibility="Collapsed" Content="Novas mensagens" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Proximo, Mode=OneTime}" Click="NovasMensagens" HorizontalAlignment="Center"/>
-        <Grid Grid.Row="3" x:Name="RodapeResposta" MaxHeight="300" CornerRadius="8"/>
+        <Grid Grid.Row="3" x:Name="RodapeResposta" MaxHeight="300" CornerRadius="{StaticResource PmvniRaioCartao}"/>
       </Grid>
     </Grid>
     <Grid Grid.Row="2" x:Name="Auxiliar" Visibility="Collapsed"/>

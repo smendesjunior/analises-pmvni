@@ -802,7 +802,7 @@ public sealed partial class MainWindow
             cartao.Children.Add(andamento);
 
             var botao = new Button { Content = TextoDoBotao(linha), HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = !atualizandoComponente };
-            if (linha.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente) botao.Style = (Style)recursos["AccentButtonStyle"];
+            if (linha.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente) botao.Style = (Style)recursos["PmvniBaseDestaque"];
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, TextoDoBotao(linha) + " " + linha.Componente.Nome);
             Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte is { } parte
                 ? "Atualiza só " + ComponentesDoKit.NomeDaParte(parte) + ". O andamento aparece neste cartão."

@@ -25,7 +25,7 @@
         <TextBlock Text="Recentes" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
       </StackPanel>
       <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-              BorderThickness="1" CornerRadius="8" Padding="4">
+              BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="4">
         <StackPanel x:Name="ListaRecentes" x:FieldModifier="internal" Spacing="2"/>
       </Border>
     </StackPanel>

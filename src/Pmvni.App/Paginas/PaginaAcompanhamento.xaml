@@ -140,7 +140,7 @@
 
     <!-- A tabela ocupa a largura toda, inclusive com uma linha selecionada. -->
     <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" SizeChanged="AoDimensionarTabela">
-      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
+      <Border Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Border Visibility="{Binding Visibility, ElementName=RolagemTabela}">
             <Grid x:Name="TituloLista" ColumnDefinitions="*,Auto" Padding="16,10">

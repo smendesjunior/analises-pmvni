@@ -51,14 +51,14 @@ public static class Movimento
         var zoom = c.CreateVector3KeyFrameAnimation();
         zoom.InsertKeyFrame(0, new Vector3(.978f, .965f, 1));
         zoom.InsertKeyFrame(1, Vector3.One, curva);
-        zoom.Duration = TimeSpan.FromMilliseconds(210);
+        zoom.Duration = TimeSpan.FromMilliseconds(Ritmo.Menu);
         var aparecer = c.CreateScalarKeyFrameAnimation();
         aparecer.InsertKeyFrame(0, .42f);
         aparecer.InsertKeyFrame(1, (float)alvo.Opacity, curva);
-        aparecer.Duration = TimeSpan.FromMilliseconds(155);
+        aparecer.Duration = TimeSpan.FromMilliseconds(Ritmo.Revelar);
         visual.StartAnimation(nameof(Visual.Scale), zoom);
         visual.StartAnimation(nameof(Visual.Opacity), aparecer);
-        Entrar(alvo, 0, -6, 210);
+        Entrar(alvo, 0, -6, Ritmo.Menu);
     }
 
     public static readonly DependencyProperty PressaoProperty = DependencyProperty.RegisterAttached(
@@ -108,9 +108,9 @@ public static class Movimento
         var visual = ElementCompositionPreview.GetElementVisual(raiz);
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
-        var escala = botao.IsPressed ? 1 - Math.Min(.03f, 1.5f / Math.Max(tamanho.X, tamanho.Y)) : 1;
+        var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, 1.5f / Math.Max(tamanho.X, tamanho.Y)) : 1;
         var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
-        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? 90 : 145);
+        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? Ritmo.Pressionar : Ritmo.Soltar);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
         animacao.InsertKeyFrame(1, new Vector3(escala, escala, 1), Curva(visual.Compositor));
         visual.StartAnimation(nameof(Visual.Scale), animacao);
@@ -119,10 +119,28 @@ public static class Movimento
     static CompositionEasingFunction Curva(Compositor compositor) =>
         compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, .08f), new Vector2(.24f, 1));
 
-    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, 175);
-    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 5, 0, 180);
-    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -7 : 7, 0, 215);
-    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 4, 190);
+    // A camada de realce não recebe cliques. O DragOver se repete enquanto o ponteiro se move.
+    internal static void Destino(FrameworkElement realce, bool aceita)
+    {
+        var destino = aceita ? Visibility.Visible : Visibility.Collapsed;
+        if (realce.Visibility == destino) return;
+        realce.Visibility = destino;
+        if (!realce.IsLoaded) return;
+        var visual = ElementCompositionPreview.GetElementVisual(realce);
+        visual.StopAnimation(nameof(Visual.Opacity));
+        visual.Opacity = (float)realce.Opacity;
+        if (!aceita || !Permitido) return;
+        var entrada = visual.Compositor.CreateScalarKeyFrameAnimation();
+        entrada.InsertKeyFrame(0, .40f * visual.Opacity);
+        entrada.InsertKeyFrame(1, visual.Opacity);
+        entrada.Duration = TimeSpan.FromMilliseconds(Ritmo.Destino);
+        visual.StartAnimation(nameof(Visual.Opacity), entrada);
+    }
+
+    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, Ritmo.Faixa);
+    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 5, 0, Ritmo.Aba);
+    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -7 : 7, 0, Ritmo.Lateral);
+    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 4, Ritmo.Painel);
 
     // O centro é local à janela. Nem o arraste nem o tamanho da página mudam o ponto de expansão.
     internal static void CentralizarZoom(FrameworkElement alvo) =>
@@ -139,7 +157,7 @@ public static class Movimento
         {
             CentralizarZoom(janela);
             efeito = c.CreateAnimationGroup();
-            var duracao = TimeSpan.FromMilliseconds(mostrar ? 235 : 165);
+            var duracao = TimeSpan.FromMilliseconds(mostrar ? Ritmo.Abrir : Ritmo.Fechar);
             var curva = mostrar ? Curva(c) :
                 c.CreateCubicBezierEasingFunction(new Vector2(.45f, 0), new Vector2(.85f, .45f));
             var escala = c.CreateVector3KeyFrameAnimation();
@@ -170,8 +188,8 @@ public static class Movimento
         janela.Visibility = destino;
     }
 
-    internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -2, 155);
-    internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, 140);
+    internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -2, Ritmo.Revelar);
+    internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, Ritmo.Dica);
     // A cascata acompanha a abertura real da barra nos dois sentidos, inclusive ao inverter o gesto.
     internal static void RotuloTrilho(FrameworkElement rotulo, int indice, double abertura, double minimo)
     {
@@ -185,7 +203,7 @@ public static class Movimento
     {
         if (icone.Glyph == glifo) return;
         icone.Glyph = glifo;
-        Entrar(icone, 0, 1.5f, 135);
+        Entrar(icone, 0, 1.5f, Ritmo.Glifo);
     }
 
     static readonly DependencyProperty FimDaEntradaProperty = DependencyProperty.RegisterAttached(

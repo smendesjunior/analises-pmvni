@@ -55,7 +55,7 @@
       </local:AreaDeAvisos>
     </StackPanel>
 
-    <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+    <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
       <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" Padding="16,10">

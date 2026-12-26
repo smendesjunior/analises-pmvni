@@ -26,7 +26,7 @@ public sealed partial class PainelDeEscrita
         var amostra = new Border { Height = 3, Width = 17, CornerRadius = new CornerRadius(1) };
         var sinal = Icone(fundo ? Glifos.MarcaTexto : Glifos.CorDaFonte);
         var grade = new StackPanel { Spacing = 1, Children = { sinal, amostra } };
-        var botao = new Button { Content = grade, Width = 30, Height = 32, Padding = new Thickness(0),
+        var botao = new Button { Content = grade, Width = 30, Height = MotorInterface.Altura, Padding = new Thickness(0),
             Style = (Style)Resources["AcaoDiscreta"], AllowFocusOnInteraction = false };
         var menu = new Flyout();
         botao.Flyout = menu;
@@ -69,7 +69,7 @@ public sealed partial class PainelDeEscrita
                 {
                     var cor = Cor(rgb);
                     var quadrado = new Border { Background = new SolidColorBrush(cor), Width = 20, Height = 20, CornerRadius = new CornerRadius(3) };
-                    var opcao = new Button { Width = 28, Height = 32, Padding = new Thickness(2), Content = quadrado };
+                    var opcao = new Button { Width = 28, Height = MotorInterface.Altura, Padding = new Thickness(2), Content = quadrado };
                     AutomationProperties.SetName(opcao, nome);
                     ToolTipService.SetToolTip(opcao, nome);
                     opcao.Click += async (_, _) => { menu.Hide(); await ExecutarAsync(() => Mudar(cor)); };

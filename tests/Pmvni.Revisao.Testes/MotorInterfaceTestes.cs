@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Xunit;
+
+namespace Pmvni.Revisao.Testes;
+
+public class MotorInterfaceTestes
+{
+    static readonly string App = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App");
+    static readonly XName Chave = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Key";
+    static readonly string[] Ordem = ["Interface/Motor.xaml", "Estilos.xaml", "Interface/Variantes.xaml", "Recursos/TelasIniciais.xaml"];
+    static XElement Ler(string arquivo) => XDocument.Load(Path.Combine(App, arquivo)).Root!;
+    static IEnumerable<XElement> Estilos(XElement raiz) => raiz.Descendants().Where(e => e.Name.LocalName == "Style");
+
+    [Fact]
+    public void bases_e_variantes_estao_na_aplicacao_e_toda_familia_tem_estilo_implicito()
+    {
+        var carga = Ler("App.xaml").Descendants().Select(e => (string?)e.Attribute("Source"))
+            .Where(s => Ordem.Contains(s)).ToArray();
+        Assert.Equal(Ordem, carga);
+        var todos = Ordem.SelectMany(a => Estilos(Ler(a))).ToArray();
+        var bases = todos.Where(e => ((string?)e.Attribute(Chave))?.StartsWith("PmvniBase") == true)
+            .Select(e => e.Attribute("TargetType")!.Value).Distinct().ToArray();
+        foreach (var tipo in new[] { "Button", "ToggleButton", "ToggleSwitch", "CheckBox", "DropDownButton",
+                "RadioButton", "AppBarButton", "AppBarToggleButton", "TextBox", "ComboBox", "ProgressRing", "ProgressBar" })
+            Assert.Contains(tipo, bases);
+        foreach (var tipo in bases)
+            Assert.Single(todos, e => e.Attribute(Chave) == null && (string?)e.Attribute("TargetType") == tipo);
+    }
+
+    [Fact]
+    public void cada_estilo_de_controle_chega_a_uma_base_central_do_mesmo_tipo()
+    {
+        var globais = Ordem.SelectMany(a => Estilos(Ler(a))).Where(e => e.Attribute(Chave) != null)
+            .ToDictionary(e => (string)e.Attribute(Chave)!);
+        var tipos = globais.Where(par => par.Key.StartsWith("PmvniBase", StringComparison.Ordinal))
+            .Select(par => (string)par.Value.Attribute("TargetType")!).ToHashSet();
+        foreach (string arquivo in Directory.EnumerateFiles(App, "*.xaml", SearchOption.AllDirectories))
+        {
+            var caminho = Path.GetRelativePath(App, arquivo).Replace('\\', '/');
+            if (caminho.StartsWith("obj/") || caminho.StartsWith("bin/")) continue;
+            var doc = Ler(arquivo);
+            foreach (var estilo in Estilos(doc))
+            {
+                var tipo = estilo.Attribute("TargetType")!.Value;
+                if (!tipos.Contains(tipo)) continue;
+                if (caminho == Ordem[0] && estilo.Attribute(Chave) != null) continue;
+                var atual = estilo;
+                var vistos = new HashSet<string>();
+                while (true)
+                {
+                    var origem = (string?)atual.Attribute("BasedOn") ?? "";
+                    var nome = Regex.Match(origem, @"^\{StaticResource (\w+)\}$").Groups[1].Value;
+                    var local = $"{caminho} {tipo} {estilo.Attribute(Chave)} -> {origem}";
+                    Assert.True(vistos.Add(nome) && globais.ContainsKey(nome), local);
+                    atual = globais[nome];
+                    Assert.True(tipo == (string?)atual.Attribute("TargetType"), local);
+                    if (nome.StartsWith("PmvniBase", StringComparison.Ordinal)) break;
+                }
+            }
+            if (caminho == Ordem[0]) continue;
+            foreach (var e in doc.Descendants().Where(e => tipos.Contains(e.Name.LocalName)))
+            {
+                Assert.DoesNotMatch(@"\{(?:Static|Theme)Resource (Default\w+|AccentButton|SubtleButton)Style\}", (string?)e.Attribute("Style") ?? "");
+                if (e.Name.LocalName.EndsWith("Button", StringComparison.Ordinal))
+                    Assert.False(e.Attributes().Any(a => a.Name.LocalName is "Height" or "MinHeight" && a.Value == "32"), $"{caminho} {e}");
+            }
+        }
+    }
+
+    [Fact]
+    public void medidas_compartilhadas_acrilico_e_pilulas_seguem_os_temas()
+    {
+        var motor = Ler(Ordem[0]);
+        XElement Valor(string chave) => motor.Elements().Single(e => (string?)e.Attribute(Chave) == chave);
+        Assert.Equal(32, (int)Valor("PmvniAlturaControle"));
+        Assert.True((int)Valor("ControlCornerRadius") > 0);
+        Assert.Equal("ControlCornerRadius", (string?)Valor("PmvniRaioFaixa").Attribute("ResourceKey"));
+        Assert.Contains("PmvniTonalFundo", Valor("PmvniPilulaVerde").ToString());
+        Assert.Contains("PmvniTonalTexto", Valor("PmvniTituloPilula").ToString());
+        Assert.Contains(Valor("PmvniTituloPilula").Elements(), s =>
+            (string?)s.Attribute("Property") == "FontWeight" && (string?)s.Attribute("Value") == "Bold");
+        var cores = Ler("Recursos/IconesModulos.xaml");
+        foreach (var tema in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var d = cores.Descendants().Single(e => (string?)e.Attribute(Chave) == tema);
+            foreach (var nome in new[] { "PmvniTonalTexto", "PmvniTonalFundo", "PmvniAcrilicoFlutuante", "PmvniAcrilicoMenu", "VidroCorreio" })
+                Assert.Contains(d.Elements(), e => (string?)e.Attribute(Chave) == nome);
+        }
+    }
+}

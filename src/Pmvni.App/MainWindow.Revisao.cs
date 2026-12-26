@@ -1173,7 +1173,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(b, i < 3 ? i * 2 : (i - 3) * 3);
             Grid.SetColumnSpan(b, i < 3 ? 2 : 3);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
-            b.Height = 32;
+            b.Height = MotorInterface.Altura;
             b.Padding = new Thickness(3, 0, 3, 0);
             b.CornerRadius = (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
             b.ActualThemeChanged += (_, _) => AtualizarBotoesFiltro(contagensFiltro);

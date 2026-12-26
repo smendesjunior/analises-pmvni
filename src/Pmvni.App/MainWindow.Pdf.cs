@@ -347,7 +347,8 @@ public sealed partial class MainWindow
                 if (file=="doc/"+chavePdf && bytesPdf!=null) stream=new MemoryStream(bytesPdf,false);
                 else if(candidataPdf is { } candidata && file=="ref/"+candidata.Hash) stream=new MemoryStream(candidata.Dados,false);
                 else if(file=="ref/"+hashReferenciaPdf && referenciaPdf!=null) stream=new MemoryStream(referenciaPdf,false);
-                else if (file is "pdf.html" or "pdf.js" or "pdf-inicio.js") stream=typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App."+file);
+                else if (file == "pdf.html") stream = MotorInterface.Html(file);
+                else if (file is "pdf.js" or "pdf-inicio.js") stream=typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App."+file);
                 else if (file.StartsWith("pdfjs/") && RecursosLegislacao.ShaPdfJs.ContainsKey(file[6..]) && RecursosLegislacao.Ler(file) is { } data)
                     stream=new MemoryStream(data,false);
                 var tipo=Path.GetExtension(file) switch { ".html"=>"text/html; charset=utf-8",".js" or ".mjs"=>"text/javascript; charset=utf-8",

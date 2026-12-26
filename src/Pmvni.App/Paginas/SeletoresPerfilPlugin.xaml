@@ -6,16 +6,9 @@
     <!-- O realce acompanha o raio interno (8 menos o recuo de 2), com a divisória reta. -->
     <CornerRadius x:Key="RaioSeletorSuperior">6,6,0,0</CornerRadius>
     <CornerRadius x:Key="RaioSeletorInferior">0,0,6,6</CornerRadius>
-    <Style x:Key="LinhaSeletor" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Padding" Value="10,7"/>
-      <Setter Property="MinHeight" Value="36"/>
-    </Style>
+    <Style x:Key="LinhaSeletor" TargetType="Button" BasedOn="{StaticResource PmvniVarLinhaSeletor}"/>
   </UserControl.Resources>
-  <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="2">
+  <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="2">
     <StackPanel>
       <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}" CornerRadius="{StaticResource RaioSeletorSuperior}"
               local:Dicas.Descricao="Lista os modelos de IA disponíveis para esta etapa da análise.">

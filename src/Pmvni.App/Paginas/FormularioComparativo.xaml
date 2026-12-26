@@ -14,7 +14,7 @@
     </Grid>
     <Grid ColumnSpacing="12">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
+      <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <TextBox x:Name="RotuloA" x:FieldModifier="internal" Header="Projeto A"/>
           <ListView Grid.Row="1" x:Name="ListaA" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
@@ -27,7 +27,7 @@
           </Grid>
         </Grid>
       </Border>
-      <Border Grid.Column="1" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
+      <Border Grid.Column="1" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <TextBox x:Name="RotuloB" x:FieldModifier="internal" Header="Projeto B"/>
           <ListView Grid.Row="1" x:Name="ListaB" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>

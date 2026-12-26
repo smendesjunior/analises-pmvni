@@ -8,7 +8,9 @@
         <controls:XamlControlsResources/>
         <ResourceDictionary Source="Recursos/IconesModulos.xaml"/>
         <ResourceDictionary Source="Recursos/IconesMarcas.xaml"/>
+        <ResourceDictionary Source="Interface/Motor.xaml"/>
         <ResourceDictionary Source="Estilos.xaml"/>
+        <ResourceDictionary Source="Interface/Variantes.xaml"/>
         <ResourceDictionary Source="Recursos/TelasIniciais.xaml"/>
       </ResourceDictionary.MergedDictionaries>
       <!-- Auditoria de interface (2026-11-17): a cor de destaque do app é o verde institucional (o mesmo do "Novo relatório"), não a cor

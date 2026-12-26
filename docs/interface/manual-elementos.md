@@ -1,0 +1,110 @@
+# Elementos e movimento do Editor PMVNI
+
+Este manual acompanha o [prompt de manutenção](prompt-interface.md). O Editor preserva as posições e as funções existentes. O catálogo serve para escolher um comportamento de cada vez. Os números de referência seguem as quatro colunas do vídeo, de cima para baixo. As fichas estão agrupadas por uso.
+
+## Onde mudar uma vez
+
+Os caminhos abaixo partem de `src/Pmvni.App`. A aplicação reúne os dicionários no início. Após alterar XAML ou C#, recompile e reabra para conferir.
+
+| Ajuste | Origem da regra | Alcance |
+| --- | --- | --- |
+| Altura e cantos | `Interface/Motor.xaml` | `PmvniAlturaControle` 32 DIP, `ControlCornerRadius` 4, cartão 8, pílula 16, menu 14 e janela 26. Variantes circulares precisam manter raio e diâmetro compatíveis. |
+| Botões | `PmvniBaseButton`, `PmvniBaseDestaque`, `PmvniBaseDiscreto` | A altura de linha fica em `PmvniBotaoComum`. Cartões de ação mantêm altura livre. Os três modelos compartilham o raio. |
+| Interruptores | `PmvniBaseToggleSwitch` | O estilo implícito vale também em C#. `PmvniAjusteAlternar` acrescenta alinhamento, largura e rótulos de Ajustes. |
+| Botões com estado | `PmvniBaseToggleButton` e `PmvniBaseAppBarToggleButton` | Filtros e ferramentas preservam o estado nativo. A faixa mantém o visto e o modelo próprio de `PmvniAlternadorFaixa`. |
+| Pílulas | `PmvniPilulaVerde` e `PmvniTituloPilula` | Fundo tonal, título em negrito, cantos contínuos. O selo compacto usa raio de 12. Texto no tema claro em #0F5132 sobre #D4EEDD. |
+| Temas e materiais | `Recursos/IconesModulos.xaml` e `App.xaml` | O verde institucional é #1E7A46. Preserve os acrílicos e os recursos Light, Dark e HighContrast. Ofereça preenchimento sólido quando o efeito estiver desativado. |
+| Variações | `Estilos.xaml` e `Interface/Variantes.xaml` | As telas usam estilos implícitos ou uma chave que deriva da regra central. Um valor atribuído diretamente no controle tem precedência. O modelo do monitor e os cartões iniciais mantêm seus templates. |
+| C# e HTML | `Interface/MotorInterface.cs` | Controles criados em código leem as mesmas medidas. A ponte fornece variáveis aos controles de CAD, PDF, leitor PDF de e-mail e Despachos. A aplicação das variáveis depende de cada seletor. |
+| Movimento | `Ritmo` e `Controles/Movimento.cs` | Pressionar 90 ms, soltar 145 ms, ícone 135 ms, aba 180 ms, painel 190 ms e lateral 215 ms. Curva cúbica (0,22 / 0,08 / 0,24 / 1). Evite mexer no layout durante a animação. |
+
+## O que a gravação mostra
+
+A referência tem 1.200 quadros em 20 segundos, com 1.440 × 1.080 pixels, 60 fps e sem áudio. As janelas das fichas localizam gestos visíveis e incluem instantes antes e depois. Os tempos de implementação são recomendações ou valores do Editor. A curva original, a fonte e os parâmetros de mola não podem ser recuperados com certeza.
+
+- **Amostras visuais do primeiro quadro.** Fundo #EDEDE8, superfícies #FAFAF7, seleção #E0EFFD, barra #0589FF e zona de soltura #EAF6FE. A compressão afeta os valores. No vídeo os botões têm cerca de 40 px de altura, os cartões têm raio aparente próximo de 20 px e as sombras são difusas. Preserve as medidas atuais do Editor em DIP.
+- **Interruptor, quadros 20 a 32.** O centro branco vai aproximadamente de x=676 a x=697. Cerca de 200 ms. O verde aparece durante o percurso. Use o controle nativo e o estado acessível.
+- **Tabela, quadros 12 a 29.** A maior parte da reorganização ocupa cerca de 280 ms. Evite animar listas extensas. Preserve seleção por identificador.
+- **Expansão, quadros 12 a 25.** A mudança principal ocupa cerca de 220 ms. O cabeçalho continua disponível. Mantenha em texto os avisos importantes.
+- **Carrossel, quadros 85 a 131.** A passagem de paisagem para praia leva cerca de 770 ms. Não automatize a troca de figuras técnicas.
+- **Anexos, quadros 51 a 52.** A cor da zona muda em cerca de um quadro. O Editor usa entrada em 80 ms e saída imediata, só na área válida. A abertura de um compactado usa o aviso existente, com 2 DIP de deslocamento e 155 ms.
+- **Progresso.** O primeiro quadro exibe 64% e 15 de 24. Essa fração é 62,5%. Preserve o cálculo, a origem e a indicação de estimativa já implementados no monitor. Nunca avance a barra por tempo.
+
+## Como ler as fichas
+
+“Aplicado” identifica os dois efeitos incorporados nesta entrega. “Padrão relacionado” identifica a correspondência no Editor ou um ponto de aplicação possível. “Referência” registra ideias que não justificam criar uma função. A última coluna indica a regra sugerida, sem prometer a implementação dos 34 comportamentos.
+
+## Anexos e andamento
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **05 · Área de soltura**<br>0,46–1,34 s | A borda tracejada delimita a área. O fundo azul desaparece quando a operação termina. | Realce a zona existente da categoria válida. Preserve Anexar arquivos, a legenda e as regras de recusa. **Aplicado** · Movimento.Destino | Border + AllowDrop<br>80 ms • entrada e saída |
+| **06 · Arquivo individual**<br>0,48–1,56 s | O texto de envio dá lugar ao nome do arquivo e o ícone à direita fica verde. | Em Anexos, realce o aviso de abertura do compactado. Mantenha o nome e preserve a mensagem de erro. **Aplicado** · Movimento.Suspenso | TextBlock + FontIcon<br>155 ms • entrada do aviso |
+| **03 · Progresso linear**<br>5,58–7,72 s | A barra avança e a legenda alterna entre pausa e atividade. A contagem fica abaixo. | Acompanhe o avanço no controle existente. Use o cálculo do motor e identifique percentuais estimados. **Padrão relacionado** · PmvniBaseProgressBar | ProgressBar<br>Evento real • sem relógio |
+| **27 · Progresso circular**<br>1,57–2,93 s | Um arco azul varia ao redor do percentual. A quantidade absoluta fica ao lado. | Mantenha o anel do monitor para o total global e a barra para um lote. Indique quando a duração é desconhecida. **Padrão relacionado** · BarraResumoEtapas | ProgressRing<br>Atualização pelos dados |
+| **22 · Indicador de etapas**<br>1,13–2,11 s | O número vira um visto azul e os conectores preservam a ordem das três etapas. | No monitor, diferencie etapa atual, concluída e pendente também em texto. Altere só ao receber confirmação. **Padrão relacionado** · PainelEtapas | ItemsControl + FontIcon<br>135 ms • confirmação |
+
+
+## Navegação e leitura
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **01 · Navegação lateral**<br>0,00–1,65 s | O fundo azul acompanha o ponteiro. Ícone e texto mudam de cor juntos. | Trilho de módulos. Preserve a seleção ao sair com o ponteiro e mantenha o foco visível. **Padrão relacionado** · Trilho.xaml | Trilho.xaml<br>180 ms • deslocamento curto |
+| **02 · Seletor de modo**<br>0,12–1,85 s | Uma cápsula branca desliza entre três opções e se ajusta à largura do rótulo. | Mantenha as abas na faixa superior. Sinalize a vista ativa no espaço que ela já ocupa. **Padrão relacionado** · FaixaDeOpcoes.xaml | SelectorBar<br>180 ms • mudar de vista |
+| **16 · Paginação**<br>0,00–1,08 s | O realce branco passa de um número ao seguinte. As setas permanecem nas extremidades. | Em PDF, mantenha a página ativa e o total legíveis. Desative a seta no limite e aceite número direto. **Padrão relacionado** · PmvniBaseNumberBox | NumberBox + Button<br>135 ms • seleção |
+| **25 · Lista expansível**<br>0,00–0,78 s | Uma resposta recolhe enquanto outra abre. Os indicadores giram e o contêiner ajusta a altura. | Em Avisos ao anexar, mantenha a quantidade no cabeçalho. Deixe correções críticas sempre visíveis. **Padrão relacionado** · PmvniBaseExpander | Expander<br>Nativo • sem animação extra |
+| **26 · Barra sobre imagem**<br>0,00–1,05 s | O disco de seleção passa ao próximo ícone. A barra translúcida continua na frente da fotografia. | Em PDF, agrupe ações de visualização sem cobrir cotas ou texto. Garanta fundo opaco em alto contraste. **Referência** · PmvniBaseCommandBar | CommandBar<br>180 ms • troca de modo |
+
+
+## Ações e confirmação
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **08 · Par de comandos**<br>0,32–1,51 s | O botão azul alterna o texto de salvar e salvo. O vizinho neutro mantém o alinhamento. | Em rascunhos, só confirme após gravar. Em falha mantenha as alterações e ofereça nova tentativa. **Padrão relacionado** · PmvniBotaoComum | Button + AccentButtonStyle<br>90 ms pressionar • 145 ms soltar |
+| **11 · Botão com seta**<br>0,45–1,30 s | O texto e a seta mudam no interior da mesma cápsula, sem mover o comando vizinho. | Em um assistente, escreva a ação específica, como Escolher processo. Reserve a largura do maior texto. **Padrão relacionado** · PmvniBarraButtonStyle | Button + FontIcon<br>135 ms • ícone |
+| **12 · Confirmação no botão**<br>1,75–2,76 s | O rótulo de publicação alterna com um estado concluído acompanhado por um visto. | Na exportação, só mostre PDF gerado após o retorno da gravação. Evite emissão repetida. **Padrão relacionado** · PmvniBotaoPrimarioStyle | Button + estado<br>155 ms • após sucesso |
+| **30 · Comando de painel**<br>0,00–0,87 s | A cápsula alterna entre estado neutro e azul com visto. Só o acionador é visível. | Em Miniaturas, reflita o estado real do painel. Ao fechar pelo teclado, devolva o foco ao comando. **Padrão relacionado** · PmvniAlternadorFaixa | ToggleButton<br>215 ms • painel lateral |
+| **34 · Copiar com retorno**<br>0,76–1,96 s | O texto permanece fixo. O símbolo de copiar e o visto verde se alternam na extremidade direita. | Em processos, anuncie Número copiado só após a cópia. Mostre o erro se a área de transferência estiver ocupada. **Padrão relacionado** · Movimento.TrocarGlifo | Button + FontIcon<br>135 ms • retornar após 1,6 s |
+
+
+## Ajustes e seleção
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **07 · Controle deslizante**<br>1,08–2,07 s | A alça acompanha o arraste. O preenchimento e o número variam no mesmo eixo. | No zoom do visor, permita setas e um valor exato. Mantenha a escala de impressão independente. **Padrão relacionado** · PmvniBaseSlider | Slider<br>Direto • sem atraso |
+| **09 · Atalhos independentes**<br>0,22–1,86 s | Quatro discos alternam preenchimento e contraste do ícone de modo independente. | Adote o realce nos modos persistentes já existentes. Exponha nome e estado pressionado mesmo sem cor. **Padrão relacionado** · PmvniBaseToggleButton | ToggleButton<br>100 ms • realce local |
+| **10 · Níveis verticais**<br>0,00–1,56 s | Dois recipientes mudam o nível de preenchimento, com ícones fixos junto à base. | Reserve para ajustes contínuos. Prefira um eixo horizontal com valor no painel de edição. **Referência** · PmvniBaseSlider | Slider vertical<br>Direto • sem atraso |
+| **15 · Interruptor**<br>0,10–0,83 s | O botão branco atravessa a trilha e o fundo cinza fica verde. O conjunto mantém o tamanho. | Use em Ajustes com efeito imediato. Identifique a opção e exponha o valor ligado ou desligado. **Padrão relacionado** · PmvniBaseToggleSwitch | ToggleSwitch<br>Nativo • referência de 200 ms |
+| **18 · Caixa de seleção**<br>0,35–1,18 s | O preenchimento azul e o visto desaparecem. A legenda continua no lugar. | Em formulários, permita clicar na legenda e usar Espaço. Diferencie desmarcado de desabilitado. **Padrão relacionado** · PmvniBaseCheckBox | CheckBox<br>Nativo • resposta imediata |
+
+
+## Entrada e filtros
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **23 · Campo com rótulo**<br>0,00–1,58 s | O rótulo diminui dentro do campo ativo, a borda fica azul e o cursor acompanha a digitação. | Na busca de processo, deixe o rótulo sempre visível e mostre o erro logo abaixo. Preserve colagem e seleção. **Padrão relacionado** · PmvniBaseTextBox | TextBox com Header<br>Foco imediato • sem atraso |
+| **28 · Etiquetas removíveis**<br>0,00–2,58 s | A etiqueta sai e o conjunto se reorganiza. Um campo compacto recebe o novo texto. | Em filtros, exponha Remover seguido do nome. Após retirar, devolva o foco ao item seguinte ou a Adicionar. **Padrão relacionado** · PmvniBaseDiscreto | ItemsControl + Button<br>155 ms • reorganizar |
+| **29 · Calendário**<br>1,78–2,98 s | As setas trocam o mês e a seleção azul destaca uma única data. A grade se reposiciona. | Quando houver data editável, preserve o campo existente, a entrada pelo teclado e a seleção ao trocar o mês. **Padrão relacionado** · PmvniBaseCalendarDatePicker | CalendarDatePicker<br>Nativo • troca de mês |
+| **13 · Ajuste por passos**<br>0,10–1,12 s | Os sinais de menos e mais ficam fixos enquanto o valor central muda. | Em Figuras, incremente medidas com unidade visível e limites. Aceite digitação direta. **Padrão relacionado** · PmvniBaseNumberBox | NumberBox<br>Imediato • sem rolagem |
+| **21 · Código em células**<br>0,00–1,14 s | O foco avança célula a célula e os seis dígitos passam a verde quando o campo é preenchido. | Para o número de processo, mantenha um campo único que aceite colar, editar e ler o valor inteiro. **Referência** · PmvniBaseTextBox | TextBox<br>Sem avanço automático |
+
+
+## Listas e mídia
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **04 · Tabela ordenável**<br>0,00–0,85 s | A seta de ordenação inverte e as linhas trocam de posição sem deslocar o cabeçalho. | Em Acompanhamento, mantenha o processo selecionado pelo identificador. Preserve a rolagem. **Padrão relacionado** · PmvniBaseListViewItem | ListView + Grid<br>180 ms • lista curta |
+| **31 · Menu contextual**<br>0,72–1,93 s | A faixa cinza segue a opção apontada. Ícones e atalhos ficam alinhados e a exclusão usa vermelho. | Aplique aos comandos de arquivo. Use os atalhos reais do Windows e confirme a exclusão pelo nome. **Padrão relacionado** · MenuFlyoutPresenter | MenuFlyout<br>210 ms escala • 155 ms opacidade |
+| **24 · Carrossel de imagens**<br>1,17–2,45 s | Duas fotos dividem a moldura durante o deslocamento e o ponto ativo se alonga. | Em Figuras, avance somente sob comando. Mantenha zoom e ações fora da imagem. Sem reprodução automática. **Referência** · Editor de figuras | FlipView + PipsPager<br>215 ms • sob comando |
+| **32 · Miniaturas empilhadas**<br>0,81–1,79 s | A foto frontal gira e cede lugar à próxima. As bordas brancas separam os planos. | Use só como prévia de uma coleção. Para comparar pranchas, mostre miniaturas alinhadas com nomes e páginas. **Referência** · PmvniLinhaMiniatura | GridView<br>Sem rotação • 135 ms de realce |
+| **17 · Pilha de pessoas**<br>0,00–1,56 s | Cada retrato sobe e cresce ao receber o ponteiro. O último item resume o excedente. | Em E-mail, revele nome e endereço também no foco. Evite sobrepor nomes de responsáveis na tabela. **Referência** · Referência visual | PersonPicture<br>145 ms • elevar 2 DIP |
+
+
+## Avisos e números
+
+| ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
+| --- | --- | --- | --- |
+| **14 · Sino com contador**<br>1,06–1,91 s | Um pequeno selo vermelho aparece no canto do sino e indica uma novidade. | Em Notificações, inclua a contagem no nome acessível. Não repita a animação enquanto houver pendências. **Padrão relacionado** · Notificações | InfoBadge<br>135 ms • uma entrada |
+| **33 · Favorito**<br>0,00–0,86 s | O coração preenchido passa ao contorno e a legenda muda junto com ele. | Se houver itens fixados, use o ícone de alfinete com Fixar e Desafixar. Evite símbolos sociais no relatório. **Referência** · Referência visual | ToggleButton<br>135 ms • trocar ícone |
+| **19 · Contagem de tempo**<br>1,56–2,82 s | Horas, minutos e segundos usam caixas estáveis. O dígito que muda perde e recupera contraste. | No monitor de análise, prefira tempo decorrido real. Evite sugerir prazo sem estimativa confiável. **Padrão relacionado** · Monitor de análise | TextBlock<br>1 s • sem pulsação |
+| **20 · Valor variável**<br>0,22–1,28 s | O preço muda com a quantidade. Os dígitos centrais ganham destaque na troca. | Aproveite apenas a estabilidade dos algarismos em totais. Preserve casas decimais e unidade no laudo. **Referência** · Referência visual | TextBlock<br>Imediato • valor exato |

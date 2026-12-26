@@ -46,7 +46,7 @@
         <TextBlock TextAlignment="Left" Grid.Row="1" Grid.ColumnSpan="2" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource PmvniSecondaryTextStyle}"
                    Text="{x:Bind Detalhe}"/>
         <local:LinhaComAcoes Grid.Row="2" Grid.ColumnSpan="2">
-          <Border VerticalAlignment="Center" HorizontalAlignment="Left" Padding="8,2" CornerRadius="4"
+          <Border VerticalAlignment="Center" HorizontalAlignment="Left" Padding="8,2" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" Visibility="{x:Bind local:PaginaAjustes.VisivelSe(Selo)}">
             <TextBlock TextAlignment="Left" Text="{x:Bind Selo}" Style="{StaticResource CaptionTextBlockStyle}"/>
           </Border>
@@ -89,7 +89,7 @@
             <TextBlock x:Name="TituloCategoria" MaxLines="1" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
-            <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+            <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="{StaticResource PmvniRaioCartao}" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
                 <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
               </Border>
           </Grid>
@@ -981,7 +981,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar" AutomationProperties.Name="Verificar as versões dos módulos do kit"
                             local:Dicas.Titulo="Verificar" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
-                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sincronizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar tudo" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Atualizar todos os módulos do kit"
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sincronizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar tudo" Style="{StaticResource PmvniBaseDestaque}" AutomationProperties.Name="Atualizar todos os módulos do kit"
                             local:Dicas.Titulo="Atualizar tudo" local:Dicas.Descricao="Abre o instalador do kit para atualizar este computador. Feche a janela ao terminar para o Editor conferir os componentes do kit. O E-mail é atualizado com o Editor."/>
                 </StackPanel>
               </local:LinhaComAcoes>

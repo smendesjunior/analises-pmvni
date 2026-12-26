@@ -11,13 +11,7 @@
     <Style x:Key="DadoCartao" TargetType="TextBlock" BasedOn="{StaticResource LegendaCartao}">
       <Setter Property="FontSize" Value="13"/>
     </Style>
-    <Style x:Key="ComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-      <Setter Property="MinHeight" Value="26"/>
-      <Setter Property="Height" Value="26"/>
-      <Setter Property="MinWidth" Value="26"/>
-      <Setter Property="Padding" Value="5,1"/>
-    </Style>
+    <Style x:Key="ComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniVarComandoCartao}"/>
   </UserControl.Resources>
   <StackPanel>
     <Grid x:Name="SeparadorDia" ColumnDefinitions="*,Auto,*" ColumnSpacing="10" Margin="2,0,2,4">

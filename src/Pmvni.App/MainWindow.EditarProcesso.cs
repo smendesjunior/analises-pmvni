@@ -803,7 +803,7 @@ public sealed partial class MainWindow
             {
                 Content = conteudo, IsChecked = marcado, Padding = new Thickness(8, 4, 8, 4),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch, MinHeight = 32,
+                VerticalAlignment = VerticalAlignment.Stretch, MinHeight = MotorInterface.Altura,
             };
             if (cores is { Fundo: SolidColorBrush fundo, Texto: SolidColorBrush texto })
             {

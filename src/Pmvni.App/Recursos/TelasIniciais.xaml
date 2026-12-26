@@ -10,12 +10,12 @@
   <x:Double x:Key="PmvniTelaInicialEspacoRecentes">8</x:Double>
 
   <!-- Cartão de ação: o botão inteiro é a superfície clicável (teclado, Narrador e foco do sistema vêm do Button). -->
-  <Style x:Key="PmvniCartaoAcao" TargetType="Button">
+  <Style x:Key="PmvniCartaoAcao" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="20,16,16,16"/>
     <Setter Property="MinHeight" Value="76"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>

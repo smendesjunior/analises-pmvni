@@ -115,7 +115,7 @@ internal sealed class JanelaAprovacao : Window
             {
                 botao.Style = (Style)estilos["PmvniComandoFaixa"];
                 botao.Content = Icone(glifo);
-                botao.Height = 32;
+                botao.Height = MotorInterface.Altura;
                 botao.Width = 40;
                 botao.Padding = new Thickness(0);
             }

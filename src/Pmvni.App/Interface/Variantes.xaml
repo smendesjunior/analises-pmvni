@@ -1,0 +1,280 @@
+<ResourceDictionary
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
+  <!-- Variações dos padrões. As páginas mantêm uma chave local para preservar o contrato com o código. -->
+
+  <!-- FaixaDeOpcoes -->
+  <Style x:Key="PmvniVarFaixaDeOpcoesAppBarButton" TargetType="AppBarButton" BasedOn="{StaticResource PmvniBaseAppBarButton}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+    <Setter Property="Width" Value="{StaticResource PmvniLarguraComandoFaixa}"/>
+  </Style>
+
+  <!-- PainelAgenda -->
+  <Style x:Key="PmvniVarItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+
+  <!-- CartaoEmail -->
+  <Style x:Key="PmvniVarComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="MinWidth" Value="26"/>
+    <Setter Property="Padding" Value="5,1"/>
+  </Style>
+
+  <!-- PainelDeEscrita -->
+  <Style x:Key="PmvniVarTextoDeEndereco" TargetType="TextBox" BasedOn="{StaticResource PmvniBaseTextBox}">
+    <Setter Property="IsSpellCheckEnabled" Value="False"/>
+    <Setter Property="IsTextPredictionEnabled" Value="False"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Padding" Value="8,4"/>
+  </Style>
+  <Style x:Key="PmvniVarSugestao" TargetType="AutoSuggestBox" BasedOn="{StaticResource PmvniBaseAutoSuggestBox}">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="UpdateTextOnSelect" Value="False"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Margin" Value="0,4"/>
+    <Setter Property="TextBoxStyle" Value="{StaticResource PmvniVarTextoDeEndereco}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style x:Key="PmvniVarEscolhaDeTexto" TargetType="ComboBox" BasedOn="{StaticResource PmvniBaseComboBox}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Padding" Value="7,3,0,3"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PmvniVarEfeitoDeTexto" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Width" Value="30"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="AllowFocusOnInteraction" Value="False"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PmvniVarAcaoDiscreta" TargetType="Button" BasedOn="{StaticResource PmvniBaseDiscreto}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniVarAcaoDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="MinWidth" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniVarCopiaDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDaMensagem}">
+    <Setter Property="MinWidth" Value="68"/>
+    <Setter Property="Padding" Value="8,0"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PmvniVarEnvioDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniBaseDestaque}">
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="Padding" Value="14,0"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniVarFormatarMensagem" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="MinWidth" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniVarEscolhaRemetente" TargetType="ComboBox" BasedOn="{StaticResource PmvniBaseComboBox}">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Padding" Value="8,4,28,4"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+  </Style>
+  <Style x:Key="PmvniVarPainelDeEscritaListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+
+  <!-- EstiloEmailAnexos -->
+  <Style x:Key="PmvniVarPassoAnexos" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Width" Value="26"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarSalvarAnexos" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="MinHeight" Value="34"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="MinWidth" Value="34"/>
+    <Setter Property="Padding" Value="6,2"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarItemAnexo" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="Width" Value="180"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="IsTabStop" Value="False"/>
+  </Style>
+
+  <!-- EstiloEmailRecursos -->
+  <Style x:Key="PmvniVarSeloCategoriaEmail" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="Height" Value="Auto"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Padding" Value="1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+  </Style>
+  <Style x:Key="PmvniVarSeloResponsavelEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarSeloCategoriaEmail}">
+    <Setter Property="CornerRadius" Value="13"/>
+  </Style>
+  <Style x:Key="PmvniVarFiltroEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+    <Setter Property="Height" Value="Auto"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Padding" Value="7,2"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarProcessoEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+    <Setter Property="Height" Value="Auto"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="PmvniVarMenuAnexoEmail" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Margin" Value="2,0,3,0"/>
+    <Setter Property="Width" Value="26"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  </Style>
+  <Style x:Key="PmvniVarAnexoEmail" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="Height" Value="Auto"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="MinHeight" Value="38"/>
+    <Setter Property="MaxWidth" Value="380"/>
+    <Setter Property="Padding" Value="5,3,4,3"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  </Style>
+  <Style x:Key="PmvniVarPainelSeletorEmail" TargetType="ListView" BasedOn="{StaticResource PmvniBaseListView}">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="Padding" Value="4,0,4,4"/>
+  </Style>
+
+  <!-- PainelInstantaneas -->
+  <Style x:Key="PmvniVarLinhaConversa" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="MinHeight" Value="34"/>
+    <Setter Property="Padding" Value="6,4"/>
+  </Style>
+
+  <!-- PaginaCorreio -->
+  <Style x:Key="PmvniVarLinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="MinHeight" Value="27"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarBotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="5,2"/>
+    <Setter Property="MinWidth" Value="28"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarAtalhoEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}">
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="MinWidth" Value="24"/>
+    <Setter Property="MinHeight" Value="24"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="Margin" Value="0,-1"/>
+  </Style>
+  <Style x:Key="PmvniVarRespostaEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+  </Style>
+  <Style x:Key="PmvniVarPesquisaInicialEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="Height" Value="40"/>
+    <Setter Property="Padding" Value="13,3,8,3"/>
+    <Setter Property="Background" Value="{ThemeResource VidroCorreio}"/>
+  </Style>
+  <Style x:Key="PmvniVarNovasEmail" TargetType="Button" BasedOn="{StaticResource PmvniBaseDestaque}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+  </Style>
+
+  <!-- ListaRascunhos -->
+  <Style x:Key="PmvniVarListaRascunhosListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="2,0,12,0"/>
+  </Style>
+
+  <!-- PaginaImoveis -->
+  <Style x:Key="PmvniVarPaginaImoveisListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+  </Style>
+
+  <!-- PaginaNovoRelatorio -->
+  <Style x:Key="PmvniVarPaginaNovoRelatorioListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="0,0,4,0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+
+  <!-- PaginaRelatorios -->
+  <Style x:Key="PmvniVarPaginaRelatoriosListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Padding" Value="2,0,2,0"/>
+    <Setter Property="Margin" Value="0,1,0,1"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+  <Style x:Key="PmvniVarAcaoCabecalhoGrupo" TargetType="Button" BasedOn="{StaticResource PmvniBaseDiscreto}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
+    <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+
+  <!-- SeletoresPerfilPlugin -->
+  <Style x:Key="PmvniVarLinhaSeletor" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="MinHeight" Value="36"/>
+  </Style>
+</ResourceDictionary>

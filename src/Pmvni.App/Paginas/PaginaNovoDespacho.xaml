@@ -40,7 +40,7 @@
               <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
                          AutomationProperties.HeadingLevel="Level1"/>
               <Border Grid.Column="2" Background="Transparent">
-                <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0"
+                <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0"
                         IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
                         local:Dicas.Descricao="Fecha o despacho e mantém as edições em Rascunhos.">
                   <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
@@ -114,7 +114,7 @@
                   </Button>
                 </Grid>
               </StackPanel>
-              <Border Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" CornerRadius="8" Padding="8">
+              <Border Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="8">
                 <StackPanel Spacing="6">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}"
@@ -128,7 +128,7 @@
 
             </StackPanel>
             <!-- 6.2.4: o que falta preencher fica aqui, no painel, e não mais no rodapé (ocupava várias linhas debaixo da folha). -->
-            <Border x:Name="PainelFaltando" x:FieldModifier="internal" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" CornerRadius="8" Padding="8" Visibility="Collapsed">
+            <Border x:Name="PainelFaltando" x:FieldModifier="internal" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="8" Visibility="Collapsed">
               <StackPanel Spacing="4">
                 <TextBlock TextAlignment="Left" Text="Falta preencher" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
                 <TextBlock x:Name="TextoFaltando" x:FieldModifier="internal" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -167,7 +167,7 @@
             Padding="12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
             Visibility="Collapsed" SizeChanged="AcomodarBarra">
         <StackPanel x:Name="GrupoZoom" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-          <Button Tag="zoomMenos" Click="AcaoBarra" Width="32" Height="32" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
+          <Button Tag="zoomMenos" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
                   AutomationProperties.Name="Diminuir o zoom" ToolTipService.ToolTip="Diminuir o zoom">
             <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="16"/>
           </Button>
@@ -177,7 +177,7 @@
           <Button Tag="zoom100" Click="AcaoBarra" Width="52" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Voltar a 100%">
             <TextBlock x:Name="TextoZoom" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           </Button>
-          <Button Tag="zoomMais" Click="AcaoBarra" Width="32" Height="32" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
+          <Button Tag="zoomMais" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" Style="{StaticResource PmvniBarraButtonStyle}"
                   AutomationProperties.Name="Aumentar o zoom" ToolTipService.ToolTip="Aumentar o zoom">
             <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="16"/>
           </Button>

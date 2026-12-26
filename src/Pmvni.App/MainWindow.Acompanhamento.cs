@@ -1232,7 +1232,7 @@ public sealed partial class MainWindow
             g.Children.Add(celula);
         }
         var mais = new Button { Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
-            Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = new Thickness(0), Width = 32, Height = 32 };
+            Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = new Thickness(0), Width = MotorInterface.Altura, Height = MotorInterface.Altura };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Mais ações do processo " + l.Processo);
         Dicas.Aplicar(mais, "Mais ações", "Abre o menu do processo: pasta, edição, status e exclusão.");
         mais.Click += (origem, _) => { var m = new MenuFlyout(); MontarMenuDoProcesso(m, l); m.ShowAt((Button)origem); };

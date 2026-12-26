@@ -28,6 +28,10 @@ Na aba **Página Inicial**, o botão **Revisar com IA** abre dois comandos para 
 
 Para corrigir uma palavra sublinhada durante a digitação, abra o menu com o botão direito. Se a folha identificar a palavra mas omitir o texto das sugestões, o Editor consulta o corretor de português do Windows quando disponível. A troca depende da sua escolha e vale apenas para a palavra e a versão em que o menu foi aberto. Esse recurso dispensa chamadas de IA.
 
+## Padrões da interface
+
+Consulte o [manual dos elementos e das animações](docs/interface/manual-elementos.md) e o [prompt para ajustes pontuais](docs/interface/prompt-interface.md). As medidas e as bases de controle ficam em `src/Pmvni.App/Interface/Motor.xaml`. Uma variação visual deve herdar do padrão da família.
+
 ## Visualização
 
 O zoom inicial dos documentos é 100%. Na transição para a versão 8.0.2, o antigo padrão **Ajustar largura** de Relatórios passa para 100%. A opção pode ser escolhida novamente em Ajustes. O zoom do visor não muda o tamanho da impressão.

@@ -178,7 +178,7 @@ public sealed partial class LinhaDeConta : UserControl
                 resultado.Children.Add(new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center });
                 var conteudo = ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, textoChip, null);
                 chipResultado = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = 32, Child = conteudo,
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
                     VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(chipResultado, "Resultado calculado");
                 ToolTipService.SetToolTip(chipResultado, "Valor calculado: só leitura.");
@@ -201,7 +201,7 @@ public sealed partial class LinhaDeConta : UserControl
                 textoTotal = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
                 var total = ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, textoTotal, null);
                 chipTotal = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = 32, Child = total,
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = total,
                     VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(chipTotal, "Vão total calculado");
                 ToolTipService.SetToolTip(chipTotal, "Valor calculado: só leitura.");

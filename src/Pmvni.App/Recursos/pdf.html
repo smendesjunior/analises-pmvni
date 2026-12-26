@@ -11,7 +11,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:transpa
 header,footer,nav,aside{background:Canvas}
 header,footer,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px}
 header,footer,nav{padding-block:4px}
-button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:4px;padding:4px 8px;background:Canvas;min-height:32px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:var(--pmvni-raio,4px);padding:4px 8px;background:Canvas;min-height:var(--pmvni-altura,32px)}
 button:hover:not(:disabled),button[aria-pressed=true],button[aria-current=page]{background:color-mix(in srgb,var(--accent) 13%,Canvas);border-color:var(--accent)}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-width:32px}
 header button:has(>svg:only-child){padding:0}

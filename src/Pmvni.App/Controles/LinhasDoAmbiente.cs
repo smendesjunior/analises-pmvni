@@ -53,7 +53,7 @@ static class MolduraDoAmbiente
         texto.TextWrapping = TextWrapping.Wrap;
         var conteudo = LinhaDeConta.ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, texto, null);
         var chip = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = 32, Child = conteudo,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = MotorInterface.Altura, Child = conteudo,
             VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(chip, nome);
         ToolTipService.SetToolTip(chip, "Valor calculado: só leitura.");
@@ -123,7 +123,7 @@ public sealed partial class LinhaDoVao : UserControl
         var cabecalho = MolduraDoAmbiente.Fileira(4);
         Codigo = CartoesDePainel.Caixa("", $"Código da esquadria {ordinal}", editavel);
         Codigo.MinWidth = 64;
-        Codigo.MinHeight = 32;
+        Codigo.MinHeight = MotorInterface.Altura;
         Codigo.VerticalAlignment = VerticalAlignment.Center;
         Codigo.Padding = new Thickness(8, 5, 4, 0);
         Codigo.CornerRadius = new CornerRadius(6);

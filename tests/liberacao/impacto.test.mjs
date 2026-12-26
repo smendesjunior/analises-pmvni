@@ -293,3 +293,10 @@ test('o vínculo da figura acompanha as referências, a imagem e a recomposiçã
         assert.ok(classes(p).includes(classe));
     assert.deepEqual(p.cenarios,['abertura','edicao']);
 });
+
+test('o motor de interface seleciona a verificação de comandos', () => {
+    for (const arquivo of ['Motor.xaml', 'MotorInterface.cs', 'Variantes.xaml']) {
+        const p = plano('src/Pmvni.App/Interface/' + arquivo);
+        assert.ok(p.cenarios.includes('comandos'), arquivo);
+    }
+});

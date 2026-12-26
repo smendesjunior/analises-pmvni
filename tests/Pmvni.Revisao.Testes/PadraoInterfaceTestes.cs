@@ -253,7 +253,13 @@ public class PadraoInterfaceTestes
         {
             var bloco = estilos.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == estilo);
             var setter = bloco.Elements().Single(e => (string?)e.Attribute("Property") == propriedade);
-            return (int)setter.Attribute("Value")!;
+            var valor = setter.Attribute("Value")!.Value;
+            if (valor.StartsWith("{StaticResource ", StringComparison.Ordinal))
+            {
+                var motor = XDocument.Load(Path.Combine(Fonte, "Interface", "Motor.xaml"));
+                return (int)motor.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == valor[16..^1]);
+            }
+            return int.Parse(valor);
         }
 
         const string grupo = "PmvniGrupoCabecalho";
@@ -276,7 +282,12 @@ public class PadraoInterfaceTestes
         var estilo = estilos.Root!.Elements().SingleOrDefault(e => (string?)e.Attribute(x + "Key") == "PmvniAlternadorFaixa");
         Assert.NotNull(estilo);
         Assert.Equal("AppBarToggleButton", (string?)estilo!.Attribute("TargetType"));
-        Assert.Null(estilo.Attribute("BasedOn"));   // modelo próprio: nada herdado do padrão
+        Assert.Equal("{StaticResource PmvniBaseAppBarToggleButton}", (string?)estilo.Attribute("BasedOn"));
+        // A base não importa o modelo padrão que substituía o fundo dos estados ligados.
+        var motor = XDocument.Load(Path.Combine(Fonte, "Interface", "Motor.xaml"));
+        var baseDaFaixa = motor.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == "PmvniBaseAppBarToggleButton");
+        Assert.Null(baseDaFaixa.Attribute("BasedOn"));
+        Assert.DoesNotContain(baseDaFaixa.Elements(), e => (string?)e.Attribute("Property") == "Template");
         string? Propriedade(string nome) => estilo.Elements().Where(e => e.Name.LocalName == "Setter")
             .SingleOrDefault(e => (string?)e.Attribute("Property") == nome)?.Attribute("Value")?.Value;
         Assert.Equal("0", Propriedade("BorderThickness"));
@@ -311,8 +322,8 @@ public class PadraoInterfaceTestes
         var faixa = File.ReadAllText(Path.Combine(Fonte, "Controles", "FaixaDeOpcoes.xaml.cs"));
         var criados = Regex.Matches(faixa, @"new AppBarToggleButton\s*\{[^}]*\}").Select(m => m.Value).ToList();
         Assert.NotEmpty(criados);
-        Assert.All(criados, c => Assert.Matches(@"\bHeight\s*=\s*32\b", c));
-        Assert.Matches(@"new AppBarButton\s*\{[^}]*\bHeight\s*=\s*32\b", faixa);
+        Assert.All(criados, c => Assert.Matches(@"\bHeight\s*=\s*MotorInterface\.Altura\b", c));
+        Assert.Matches(@"new AppBarButton\s*\{[^}]*\bHeight\s*=\s*MotorInterface\.Altura\b", faixa);
         Assert.Equal(criados.Count, Regex.Matches(faixa, @"Pilulas\.EstilizarNaFaixa\(").Count);
         var pilulas = File.ReadAllText(Path.Combine(Fonte, "Controles", "Pilulas.cs"));
         Assert.Contains(@"EstiloNaFaixa = ""PmvniAlternadorFaixa""", pilulas);
@@ -333,7 +344,7 @@ public class PadraoInterfaceTestes
             Assert.True(m.Success, chave);
             Assert.DoesNotContain("FontWeight", m.Value);
             Assert.DoesNotContain("Brilho.Ativo", m.Value);
-            Assert.Contains(@"Property=""MinHeight"" Value=""32""", m.Value);
+            Assert.Contains(@"Property=""MinHeight"" Value=""{StaticResource PmvniAlturaControle}""", m.Value);
             Assert.Contains(@"Property=""CornerRadius"" Value=""{ThemeResource ControlCornerRadius}""", m.Value);
         }
     }

@@ -5,11 +5,7 @@
     xmlns:local="using:Pmvni.App.Correio.Instantaneas"
     AutomationProperties.AutomationId="CorreioInstantaneas">
     <UserControl.Resources>
-        <Style x:Key="LinhaConversa" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="MinHeight" Value="34"/>
-            <Setter Property="Padding" Value="6,4"/>
-        </Style>
+        <Style x:Key="LinhaConversa" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaConversa}"/>
         <DataTemplate x:Key="Alvo" x:DataType="local:Interlocutor">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="4">
                 <TextBlock Text="{x:Bind Rotulo, Mode=OneTime}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -67,7 +63,7 @@
             </Grid>
             <Grid x:Name="Conversa" Grid.Column="1" Padding="12" RowDefinitions="Auto,*,Auto"
                   RowSpacing="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                     <TextBlock x:Name="Titulo" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}"
                                TextTrimming="CharacterEllipsis" Text="Mensagens"/>

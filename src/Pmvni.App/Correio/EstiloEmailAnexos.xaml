@@ -3,31 +3,9 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App" IsTabStop="False" HorizontalAlignment="Stretch">
   <UserControl.Resources>
-    <Style x:Key="PassoAnexos" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="Height" Value="32"/>
-      <Setter Property="MinWidth" Value="0"/>
-      <Setter Property="Width" Value="26"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    </Style>
-    <Style x:Key="SalvarAnexos" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
-      <Setter Property="MinHeight" Value="34"/>
-      <Setter Property="Height" Value="34"/>
-      <Setter Property="MinWidth" Value="34"/>
-      <Setter Property="Padding" Value="6,2"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    </Style>
-    <Style x:Key="ItemAnexo" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-      <Setter Property="Width" Value="180"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="VerticalContentAlignment" Value="Stretch"/>
-      <Setter Property="Margin" Value="0"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="MinWidth" Value="0"/>
-      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-      <Setter Property="IsTabStop" Value="False"/>
-    </Style>
+    <Style x:Key="PassoAnexos" TargetType="Button" BasedOn="{StaticResource PmvniVarPassoAnexos}"/>
+    <Style x:Key="SalvarAnexos" TargetType="Button" BasedOn="{StaticResource PmvniVarSalvarAnexos}"/>
+    <Style x:Key="ItemAnexo" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarItemAnexo}"/>
   </UserControl.Resources>
   <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" HorizontalAlignment="Left" VerticalAlignment="Center">
     <Button x:Name="Anterior" Style="{StaticResource PassoAnexos}" Visibility="Collapsed"

@@ -361,8 +361,40 @@ public sealed partial class MainWindow
         }
     }
 
+    static void ConferirMotorInterface()
+    {
+        var recursos = Application.Current.Resources;
+        if (MotorInterface.Altura <= 0 || MotorInterface.Raio.TopLeft <= 0)
+            throw new InvalidOperationException("As medidas do motor não foram carregadas.");
+        foreach (var chave in new[] { "PmvniBotaoComum", "PmvniBotaoPrimarioStyle", "PmvniBaseToggleButton",
+            "PmvniBaseToggleSwitch", "PmvniAjusteAlternar", "PmvniAlternadorFaixa", "PmvniPilulaVerde",
+            "PmvniTituloPilula", "PmvniVarFormatarMensagem", "PmvniVarBotaoSimples", "PmvniVarPesquisaInicialEmail" })
+            if (recursos[chave] is not Style)
+                throw new InvalidOperationException($"Estilo ausente na janela: {chave}.");
+
+        foreach (var chave in new[] { "PmvniBotaoComum", "PmvniBotaoPrimarioStyle", "PmvniBotaoTonalStyle" })
+        {
+            var b = new Button { Style = (Style)recursos[chave] };
+            if (b.Height != MotorInterface.Altura || b.MinHeight != MotorInterface.Altura ||
+                b.CornerRadius.TopLeft != MotorInterface.Raio.TopLeft)
+                throw new InvalidOperationException($"O botão {chave} não segue o motor.");
+        }
+        var interruptor = new ToggleSwitch { Style = (Style)recursos["PmvniAjusteAlternar"] };
+        if (interruptor.FontSize != (double)recursos["PmvniTextoInterruptor"])
+            throw new InvalidOperationException("O interruptor de Ajustes não herda o tamanho do texto.");
+
+        foreach (var arquivo in new[] { "cad.html", "pdf.html", "despacho.html", "LerPdfEmail.html" })
+        {
+            using var leitor = new StreamReader(MotorInterface.Html(arquivo));
+            var html = leitor.ReadToEnd();
+            if (!html.Contains("--pmvni-raio:") || !html.Contains("var(--pmvni-raio,"))
+                throw new InvalidOperationException($"Sem a medida central dos controles em {arquivo}.");
+        }
+    }
+
     void ConferirComandos()
     {
+        ConferirMotorInterface();
         foreach (var (botao, glifo) in new[]
         {
             (BotaoPesquisaAnterior, Glifos.Voltar), (BotaoPesquisaProxima, Glifos.Avancar),

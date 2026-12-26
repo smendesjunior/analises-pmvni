@@ -976,7 +976,7 @@ internal sealed class EditorTextoDespacho
     {
         var icone = new FontIcon { Glyph = glifo, FontSize = 16 };
         AutomationProperties.SetAccessibilityView(icone, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        var b = new Button { Content = icone, Width = 32, Height = 32, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
+        var b = new Button { Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
         AutomationProperties.SetName(b, nome);
         Dicas.Aplicar(b, nome, descricao, atalho);
         b.Click += (_, _) => acao();
@@ -1003,7 +1003,7 @@ internal sealed class EditorTextoDespacho
         // Plano como os botões da barra; marcado, o fundo de destaque do app (o verde institucional).
         var t = new ToggleButton
         {
-            Content = icone, Width = 32, Height = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
+            Content = icone, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
             Background = Transparente, BorderThickness = new Thickness(0),
         };
         AutomationProperties.SetName(t, nome);
@@ -1041,7 +1041,7 @@ internal sealed class EditorTextoDespacho
                 Width = 20, Height = 20, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Cor(c)),
                 BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(60, 0, 0, 0)), BorderThickness = new Thickness(1),
             };
-            var b = new Button { Content = amostra, Width = 32, Height = 32, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
+            var b = new Button { Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"] };
             AutomationProperties.SetName(b, "Marca-texto " + TextoRico.Nome(c).ToLower(CultureInfo.GetCultureInfo("pt-BR")));
             Dicas.Aplicar(b, TextoRico.Nome(c), "Realça o texto selecionado nesta cor.");
             var cor = c;

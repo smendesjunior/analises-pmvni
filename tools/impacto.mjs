@@ -81,7 +81,7 @@ const regras = [
     [/\/(?:Baloes|Dicas|FaixaDeOpcoes)\./i, 'baloes', {Revisao:/PadraoInterface/}],
     [/\/(?:AreaDeAvisos|NavegacaoAvisos)\./i, 'avisos', {Revisao:/NavegacaoAvisos/}],
     [/PaginaImoveis|MainWindow\.(?:Imoveis|Visor|Bci)|RelatorioHtml|ScriptsSites/i, 'imoveis', {}],
-    [/\/(?:MainWindow\.xaml|App\.xaml|Program\.cs|Estilos\.xaml|Controles\/|IconesModulos|Faixa|Modulos|Glifos\.|ComandosApp|Trilho)/i,
+    [/\/(?:MainWindow\.xaml|App\.xaml|Program\.cs|Estilos\.xaml|Interface\/|Controles\/|IconesModulos|Faixa|Modulos|Glifos\.|ComandosApp|Trilho)/i,
         'comandos', {Revisao:/Faixas|Trilho|Interface|NomesAcessiveis|Atalhos|DicasComandos/}],
     [/Pmvni\.Imoveis\/DeteccaoPesquisa/, '', {Imoveis:/DeteccaoPesquisa|PesquisaTestes/,Revisao:/PesquisaGeral/}],
     [/Pmvni\.Legislacao\/TextoPesquisa/, '', {Legislacao:/Indice|LeituraPadronizada/,Web:/LeitorLegislacao/}],

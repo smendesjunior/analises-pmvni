@@ -11,10 +11,7 @@
     <TextBlock x:Name="Vazio" Grid.Row="3" Margin="0,16" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
     <ListView x:Name="Lista" Grid.Row="3" MaxHeight="380" Margin="0,8,0,0" SelectionMode="None" AutomationProperties.Name="Rascunhos de despacho">
       <ListView.ItemContainerStyle>
-        <Style TargetType="ListViewItem">
-          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-          <Setter Property="Padding" Value="2,0,12,0"/>
-        </Style>
+        <Style TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarListaRascunhosListViewItem}"/>
       </ListView.ItemContainerStyle>
       <ListView.ItemTemplate>
         <DataTemplate x:DataType="local:LinhaRascunho">

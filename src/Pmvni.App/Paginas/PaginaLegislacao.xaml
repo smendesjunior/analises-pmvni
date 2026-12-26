@@ -119,7 +119,7 @@
         </Grid>
       </Grid>
 
-      <Grid Grid.Row="1" Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+      <Grid Grid.Row="1" Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource PmvniRaioCartao}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <!-- Correções 2026-11-15: leitura padronizada (processador interno do texto da lei) ou o PDF original. -->
         <SelectorBar x:Name="ModoLeitura" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
@@ -162,19 +162,19 @@
       <NumberBox x:Name="CaixaPagina" x:FieldModifier="internal" Grid.Column="1" MinWidth="72" Minimum="1" Maximum="1" Value="1"
                  SpinButtonPlacementMode="Hidden" IsEnabled="False" AutomationProperties.Name="Página"/>
       <TextBlock x:Name="TextoTotalPaginas" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniSecondaryTextStyle}" Text="de 0"/>
-      <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Página anterior">
         <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" FontSize="16"/>
       </Button>
-      <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Próxima página">
         <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" FontSize="16"/>
       </Button>
-      <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Diminuir o zoom">
         <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="16"/>
       </Button>
-      <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" IsEnabled="False"
+      <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" IsEnabled="False"
               AutomationProperties.Name="Aumentar o zoom">
         <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="16"/>
       </Button>
@@ -183,7 +183,7 @@
     <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
     <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
       <Border Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,2,4,0"/>
-      <Border Margin="0,6,0,6" Padding="6" CornerRadius="8" BorderThickness="1"
+      <Border Margin="0,6,0,6" Padding="6" CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="1"
               Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent" IsDynamicOverflowEnabled="True">
         <AppBarButton x:Name="VoltarPortal" Label="Voltar" IsEnabled="False" AutomationProperties.Name="Voltar" Click="VoltarNaConsulta">

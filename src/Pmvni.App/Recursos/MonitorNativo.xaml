@@ -198,20 +198,20 @@
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
   </Style>
   <Style x:Key="MnLadrilho" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="14,12"/>
   </Style>
   <Style x:Key="MnPainel" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource MnFundoSuave}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="12,10"/>
   </Style>
   <Style x:Key="MnDivisoria" TargetType="Border">
@@ -223,9 +223,9 @@
     <Setter Property="Padding" Value="20,8"/>
   </Style>
   <Style x:Key="MnIconeTile" TargetType="Border">
-    <Setter Property="Width" Value="32"/>
-    <Setter Property="Height" Value="32"/>
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Width" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Background" Value="{ThemeResource MnVerdeClaro}"/>
   </Style>
   <Style x:Key="MnIconeTileNeutro" TargetType="Border" BasedOn="{StaticResource MnIconeTile}">
@@ -327,7 +327,7 @@
   <Style x:Key="MnFormaDivisoria" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
 
   <!-- Linha clicável (evidências, etapas, eventos, consumo por etapa): fundo sutil ao passar o mouse e ao pressionar, foco do sistema. -->
-  <Style x:Key="MnBotaoLinha" TargetType="Button">
+  <Style x:Key="MnBotaoLinha" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>

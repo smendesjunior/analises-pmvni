@@ -170,7 +170,7 @@ public sealed partial class PainelDeEscrita
         var bytes = Texto(tamanho);
         bytes.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
         var excluir = new Button { Content = Icone(Glifos.Fechar), Padding = new Thickness(6),
-            Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
+            Style = (Style)Application.Current.Resources["PmvniBaseDiscreto"] };
         item.Tag = excluir;
         NumerarAnexo(excluir, arquivo, indice);
         Movimento.SetPressao(excluir, true);

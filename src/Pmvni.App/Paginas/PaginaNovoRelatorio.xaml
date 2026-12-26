@@ -98,7 +98,7 @@
                 local:Dicas.Descricao="Fecha esta tela e volta ao relatório que estava aberto."/>
           </local:PainelQuebra>
         </Grid>
-        <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
+        <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
           <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
@@ -130,7 +130,7 @@
         <Grid Grid.Row="1" x:Name="GradeEtapas" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="*,Auto" ColumnDefinitions="2*,*">
           <ScrollViewer x:Name="RolagemAnexos" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
-              <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
+              <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
                 <StackPanel Spacing="12">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
@@ -139,7 +139,7 @@
                   <TextBlock Text="Arraste arquivos para a categoria correspondente ou utilize o botão Anexar arquivos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   <StackPanel>
                     <Grid x:Name="CabecalhoAnexos" Padding="12,8" ColumnDefinitions="4*,5*,Auto" ColumnSpacing="12"
-                        Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="4">
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{ThemeResource ControlCornerRadius}">
                       <TextBlock Text="Tipo de documento" Style="{StaticResource CaptionTextBlockStyle}"/>
                       <TextBlock Grid.Column="1" Text="Arquivos e área de soltura" Style="{StaticResource CaptionTextBlockStyle}"/>
                       <TextBlock Grid.Column="2" Width="160" Text="Ações" Style="{StaticResource CaptionTextBlockStyle}"/>
@@ -159,7 +159,7 @@
                       </ScrollViewer>
                     </Expander>
                   </StackPanel>
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,8" CornerRadius="4" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,8" CornerRadius="{ThemeResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                     <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Grid.Column="1" Text="Os originais são arquivados no processo pelo analista. O Editor extrai ZIP, RAR e 7Z para leitura pela IA. O relatório é salvo pelo Editor na pasta de despacho." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   </Grid>
@@ -172,7 +172,7 @@
             </StackPanel>
           </ScrollViewer>
           <ScrollViewer x:Name="RolagemAgentes" Grid.Column="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <Border x:Name="CartaoEscolhaAgente" VerticalAlignment="Top" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="8" Padding="20,16">
+            <Border x:Name="CartaoEscolhaAgente" VerticalAlignment="Top" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
               <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
@@ -303,14 +303,14 @@
           <Setter Property="FontSize" Value="20"/>
         </Style>
         <Style x:Key="MonitorCartao" TargetType="Border" BasedOn="{StaticResource PmvniCartaoSecao}">
-          <Setter Property="CornerRadius" Value="8"/>
+          <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
           <Setter Property="Background" Value="{ThemeResource MonitorSuperficie}"/>
           <Setter Property="BorderBrush" Value="{ThemeResource MonitorBorda}"/>
           <Setter Property="BorderThickness" Value="1"/>
           <Setter Property="Padding" Value="20,16"/>
         </Style>
         <Style x:Key="MonitorLadrilho" TargetType="Border">
-          <Setter Property="CornerRadius" Value="8"/>
+          <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
           <Setter Property="Padding" Value="8,5"/>
           <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
         </Style>
@@ -331,15 +331,13 @@
           <Setter Property="FontSize" Value="11"/>
           <Setter Property="TextWrapping" Value="WrapWholeWords"/>
         </Style>
-        <Style x:Key="MonitorAoVivo" TargetType="Border">
-          <Setter Property="CornerRadius" Value="12"/>
+        <Style x:Key="MonitorAoVivo" TargetType="Border" BasedOn="{StaticResource PmvniPilulaVerde}">
+          <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSelo}"/>
           <Setter Property="Padding" Value="8,3"/>
-          <Setter Property="VerticalAlignment" Value="Center"/>
-          <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
         </Style>
         <!-- Os estilos aplicados em código seguem o tema da página, inclusive quando difere do tema do Windows. -->
-        <Style x:Key="MonitorRotuloAtivo" TargetType="TextBlock" BasedOn="{StaticResource MonitorRotulo}">
-          <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+        <Style x:Key="MonitorRotuloAtivo" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPilula}">
+          <Setter Property="FontSize" Value="11"/>
         </Style>
         <Style x:Key="MonitorRotuloSucesso" TargetType="TextBlock" BasedOn="{StaticResource MonitorRotulo}">
           <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}"/>
@@ -500,7 +498,7 @@
               <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,6,0,0">
                 <TextBlock Text="Evidências identificadas" Style="{StaticResource MonitorTitulo}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" x:Name="TextoRegistros" Text="0 registros" VerticalAlignment="Center" Style="{StaticResource MonitorLegenda}"/>
-                <DropDownButton Grid.Column="2" Height="32" VerticalAlignment="Center" AutomationProperties.Name="Filtrar descobertas"
+                <DropDownButton Grid.Column="2" Height="{StaticResource PmvniAlturaControle}" VerticalAlignment="Center" AutomationProperties.Name="Filtrar descobertas"
                     local:Dicas.Descricao="Filtra as descobertas pela classificação.">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="{x:Bind local:Glifos.Filtro}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
@@ -539,7 +537,7 @@
                 <TextBlock x:Name="TextoFiltro" Text="Exibição: todas as classificações" Style="{StaticResource MonitorLegenda}" VerticalAlignment="Center"/>
                 <HyperlinkButton x:Name="AlternarEvidencias" Click="AlternarPreviaEvidencias" Visibility="Collapsed" Content="Ver todos os registros"
                         local:Dicas.Descricao="Alterna entre a prévia e todos os registros do filtro atual."/>
-                <HyperlinkButton x:Name="LinkEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" MinHeight="32" HorizontalAlignment="Left" Padding="8,4"
+                <HyperlinkButton x:Name="LinkEvidenciasPdf" x:FieldModifier="internal" Visibility="Collapsed" MinHeight="{StaticResource PmvniAlturaControle}" HorizontalAlignment="Left" Padding="8,4"
                     AutomationProperties.Name="Ver evidências por PDF e página"
                     local:Dicas.Descricao="Mostra o que a análise encontrou em cada página das pranchas.">
                   <TextBlock Text="Ver evidências por PDF e página ›" TextWrapping="Wrap"/>
@@ -555,13 +553,13 @@
           </StackPanel>
           <Grid x:Name="TotaisConsumo" ColumnSpacing="10" RowSpacing="8" SizeChanged="DistribuirMetricas"/>
           <StackPanel x:Name="PainelGraficos"/>
-          <Border Style="{StaticResource MonitorCartao}" Padding="16" CornerRadius="8">
+          <Border Style="{StaticResource MonitorCartao}" Padding="16" CornerRadius="{StaticResource PmvniRaioCartao}">
             <StackPanel Spacing="8">
               <TextBlock Text="Consumo por executor" Style="{StaticResource MonitorTitulo}"/>
               <StackPanel x:Name="ConsumoExecutores" Spacing="6"/>
             </StackPanel>
           </Border>
-          <Border Style="{StaticResource MonitorCartao}" Padding="16" CornerRadius="8">
+          <Border Style="{StaticResource MonitorCartao}" Padding="16" CornerRadius="{StaticResource PmvniRaioCartao}">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <TextBlock Text="Consumo por etapa" Style="{StaticResource MonitorTitulo}"/>
@@ -589,7 +587,7 @@
             <TextBlock x:Name="ContagemAtividades" Style="{StaticResource PmvniAjusteTitulo}"/>
             <TextBlock Grid.Column="1" x:Name="EstimativaAtividades" Style="{StaticResource MonitorLegenda}"/>
           </Grid>
-          <Border Style="{StaticResource MonitorCartao}" Padding="0" CornerRadius="8">
+          <Border Style="{StaticResource MonitorCartao}" Padding="0" CornerRadius="{StaticResource PmvniRaioCartao}">
             <StackPanel x:Name="EtapasAtividades" Spacing="0" AutomationProperties.Name="Atividades por etapa"/>
           </Border>
           <Button Click="AbrirLogDoMonitor" HorizontalAlignment="Left"
@@ -619,7 +617,7 @@
             <Border x:Name="DestaqueRecente" Style="{StaticResource MonitorLadrilho}" Visibility="Collapsed">
               <local:LinhaAndamento x:Name="AtividadeRecente"/>
             </Border>
-            <Border x:Name="CabecalhoLog" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Padding="8,7" CornerRadius="4">
+            <Border x:Name="CabecalhoLog" Background="{ThemeResource SubtleFillColorSecondaryBrush}" Padding="8,7" CornerRadius="{ThemeResource ControlCornerRadius}">
               <Grid ColumnDefinitions="72,90,*" ColumnSpacing="8">
                 <TextBlock Text="HORA" Style="{StaticResource MonitorRotulo}"/>
                 <TextBlock Grid.Column="1" Text="TIPO" Style="{StaticResource MonitorRotulo}"/>
@@ -629,11 +627,7 @@
             <ListView MaxHeight="410" Visibility="Collapsed" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" x:Name="ListaLinhas" x:FieldModifier="internal" SelectionMode="None" IsItemClickEnabled="False"
                 AutomationProperties.Name="Registro de atividades">
               <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                  <Setter Property="MinHeight" Value="0"/>
-                  <Setter Property="Padding" Value="0,0,4,0"/>
-                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                </Style>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarPaginaNovoRelatorioListViewItem}"/>
               </ListView.ItemContainerStyle>
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ItemAtividade">

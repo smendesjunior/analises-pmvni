@@ -268,7 +268,7 @@ public sealed partial class MainWindow
             {
                 var botao = new Button
                 {
-                    Content = amostra, Width = 32, Height = 32, Padding = new Thickness(0),
+                    Content = amostra, Width = MotorInterface.Altura, Height = MotorInterface.Altura, Padding = new Thickness(0),
                     VerticalAlignment = VerticalAlignment.Center, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderThickness = new Thickness(0),
                 };

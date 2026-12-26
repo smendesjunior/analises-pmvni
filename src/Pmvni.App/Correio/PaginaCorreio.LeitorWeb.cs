@@ -73,7 +73,7 @@ public sealed partial class PaginaCorreio
                 if (arquivo == "leitura.html")
                 {
                     tipo = "text/html; charset=utf-8";
-                    fluxo = pdf ? typeof(PaginaCorreio).Assembly.GetManifestResourceStream("Pmvni.App.LerPdfEmail.html") :
+                    fluxo = pdf ? MotorInterface.Html("LerPdfEmail.html") :
                         new MemoryStream(Encoding.UTF8.GetBytes(leitura!.Html), writable: false);
                 }
                 else if (pdf && arquivo == "documento.pdf")

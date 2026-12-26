@@ -292,7 +292,7 @@
             <StackPanel x:Name="VazioPdf" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
               <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="48"/>
               <TextBlock Text="Análise de projetos" Style="{StaticResource PmvniTituloPaginaStyle}" HorizontalAlignment="Center"/>
-              <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" local:Dicas.Atalho="Ctrl+O"
+              <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBaseDestaque}" local:Dicas.Atalho="Ctrl+O"
                       local:Dicas.Descricao="Abre um PDF para analisar regiões, medir e consultar a IA."/>
               <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Stretch"
                       local:Dicas.Descricao="Lista os últimos PDFs abertos para você escolher qual reabrir."/>
@@ -303,7 +303,7 @@
                                AutomationProperties.Name="Redimensionar assistente"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock x:Name="NomeModeloPdf" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource PmvniTituloFlutuante}" VerticalAlignment="Center"/>
-              <Button x:Name="FecharLateralPdf" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" VerticalAlignment="Top"
+              <Button x:Name="FecharLateralPdf" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="0" VerticalAlignment="Top"
                       AutomationProperties.Name="Recolher assistente"
                       local:Dicas.Descricao="Recolhe o painel flutuante do assistente sobre o PDF.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16"/>
@@ -329,7 +329,7 @@
               <TextBlock Text="Ctrl + Enter" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               <Button Grid.Column="1" x:Name="CancelarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Parar}" Content="Cancelar" Visibility="Collapsed"
                       local:Dicas.Descricao="Interrompe a consulta em andamento sobre a prancha."/>
-              <Button Grid.Column="2" x:Name="EnviarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Enviar}" Content="Enviar" Style="{StaticResource AccentButtonStyle}" local:Dicas.Atalho="Ctrl+Enter"
+              <Button Grid.Column="2" x:Name="EnviarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Enviar}" Content="Enviar" Style="{StaticResource PmvniBaseDestaque}" local:Dicas.Atalho="Ctrl+Enter"
                       local:Dicas.Descricao="Envia à IA a pergunta e os trechos selecionados do PDF."/>
             </Grid>
           </Grid>

@@ -101,7 +101,7 @@ public sealed partial class PainelAgenda : UserControl
         detalhes = Comando("Detalhes", Glifos.Sobre, DetalhesAsync);
         editar = Comando("Editar", Glifos.Editar, ct => EditarAsync(Selecionada, ct));
         excluir = Comando("Excluir", Glifos.Excluir, ExcluirAsync);
-        Comandos.PrimaryCommands.Add(new AppBarSeparator { Height = 32, VerticalAlignment = VerticalAlignment.Center });
+        Comandos.PrimaryCommands.Add(new AppBarSeparator { Height = MotorInterface.Altura, VerticalAlignment = VerticalAlignment.Center });
         Comando("Importar", Glifos.Importar, EscolherArquivoAsync);
         exportar = Comando("Exportar", Glifos.Exportar, ExportarAsync);
         Comando("Provedores", Glifos.Engrenagem, ProvedoresAsync);
