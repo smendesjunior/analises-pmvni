@@ -136,16 +136,7 @@
                     <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Text="Anexos" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                   </StackPanel>
-                  <TextBlock Text="Arraste arquivos para a categoria correspondente ou utilize o botão Anexar arquivos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                  <StackPanel>
-                    <Grid x:Name="CabecalhoAnexos" Padding="12,8" ColumnDefinitions="4*,5*,Auto" ColumnSpacing="12"
-                        Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{ThemeResource ControlCornerRadius}">
-                      <TextBlock Text="Tipo de documento" Style="{StaticResource PmvniTextoLegenda}"/>
-                      <TextBlock Grid.Column="1" Text="Arquivos e área de soltura" Style="{StaticResource PmvniTextoLegenda}"/>
-                      <TextBlock Grid.Column="2" Width="160" Text="Ações" Style="{StaticResource PmvniTextoLegenda}"/>
-                    </Grid>
-                    <StackPanel x:Name="CategoriasAnexos" x:FieldModifier="internal"/>
-                  </StackPanel>
+                  <StackPanel x:Name="CategoriasAnexos" Spacing="10" x:FieldModifier="internal"/>
                   <StackPanel Spacing="4" local:AcoesDeAviso.AutoOcultar="True">
                     <TextBlock x:Name="TextoArraste" Visibility="Collapsed" x:FieldModifier="internal" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource PmvniSecondaryTextStyle}"/>

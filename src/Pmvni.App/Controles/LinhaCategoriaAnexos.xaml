@@ -2,53 +2,56 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Pmvni.App">
-  <Grid x:Name="Linha" ColumnDefinitions="4*,5*,Auto" RowDefinitions="Auto,Auto,Auto"
-        ColumnSpacing="12" Padding="12,8" SizeChanged="AjustarLinha"
+  <Grid RowDefinitions="Auto,Auto" RowSpacing="10" Padding="0,4,0,14"
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-    <Grid x:Name="Identificacao" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
-      <FontIcon x:Name="Icone" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
-      <StackPanel Grid.Column="1">
-        <TextBlock x:Name="TituloCategoria" TextAlignment="Left" Style="{StaticResource PmvniTextoForte}" TextWrapping="Wrap"/>
-        <TextBlock x:Name="Quantidade" Style="{StaticResource PmvniSecondaryTextStyle}" Visibility="Collapsed" TextWrapping="Wrap"/>
-        <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-      </StackPanel>
-    </Grid>
-    <Grid x:Name="Zona" Grid.Column="1" Background="Transparent" MinHeight="{StaticResource PmvniAlturaSoltura}" AllowDrop="True"
+    <local:LinhaComAcoes x:Name="Cabecalho" LarguraMinimaDoTexto="230">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+        <FontIcon x:Name="Icone" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
+        <StackPanel Grid.Column="1">
+          <TextBlock x:Name="TituloCategoria" TextAlignment="Left" Style="{StaticResource PmvniTextoForte}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap"/>
+          <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+        </StackPanel>
+        <TextBlock x:Name="Quantidade" Grid.Column="2" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
+      </Grid>
+      <Button x:Name="Botao" Width="160" Padding="8,4" VerticalAlignment="Center" Content="Anexar arquivos"
+              local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Anexar}"/>
+    </local:LinhaComAcoes>
+    <Grid x:Name="Zona" Grid.Row="1" RowDefinitions="Auto,Auto" Background="Transparent" AllowDrop="True"
           DragOver="Arrastar" DragLeave="Sair" Drop="Soltar">
-      <Rectangle RadiusX="{StaticResource PmvniRaioSoltura}" RadiusY="{StaticResource PmvniRaioSoltura}"
-                 StrokeThickness="1" StrokeDashArray="5,4" Fill="{ThemeResource PmvniFundoSoltura}"
-                 Stroke="{ThemeResource PmvniBordaSoltura}" IsHitTestVisible="False"/>
-      <Rectangle x:Name="Realce" RadiusX="{StaticResource PmvniRaioSoltura}" RadiusY="{StaticResource PmvniRaioSoltura}" StrokeThickness="2" Visibility="Collapsed"
-                 Stroke="{ThemeResource PmvniContornoAtivo}" Fill="{ThemeResource PmvniTonalFundo}" IsHitTestVisible="False"/>
-      <StackPanel Padding="8" Spacing="4" VerticalAlignment="Center">
-        <ItemsRepeater x:Name="Arquivos" VerticalCacheLength="1">
-          <ItemsRepeater.Layout>
-            <StackLayout Spacing="4"/>
-          </ItemsRepeater.Layout>
-          <ItemsRepeater.ItemTemplate>
-            <DataTemplate x:DataType="local:AnexoNovo">
-              <Grid DataContext="{x:Bind}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{x:Bind Nome}" TextAlignment="Left" TextWrapping="Wrap"/>
-                  <TextBlock Text="{x:Bind Detalhe}" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-                </StackPanel>
-                <Button Grid.Column="2" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" MinWidth="{StaticResource PmvniAlturaControle}" MinHeight="{StaticResource PmvniAlturaControle}" VerticalAlignment="Center" Padding="0"
-                        Click="AoRemover" AutomationProperties.Name="{x:Bind AcaoRemover}" local:Dicas.Titulo="Remover da lista"
-                        local:Dicas.Descricao="Retira este arquivo da análise e preserva o original no computador.">
-                  <FontIcon Glyph="{x:Bind local:Glifos.Excluir}" Style="{StaticResource PmvniIconeAcao}"/>
-                </Button>
-              </Grid>
-            </DataTemplate>
-          </ItemsRepeater.ItemTemplate>
-        </ItemsRepeater>
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Center">
-          <FontIcon Glyph="{x:Bind local:Glifos.Importar}" Foreground="{ThemeResource PmvniTonalTexto}" FontSize="{StaticResource PmvniGlifo20}" AutomationProperties.AccessibilityView="Raw"/>
-          <TextBlock x:Name="Dica" Grid.Column="1" Text="Arraste e solte arquivos aqui" TextWrapping="Wrap" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource PmvniTextoForte}"/>
-        </Grid>
-      </StackPanel>
+      <Grid x:Name="AreaSoltura" MinHeight="{StaticResource PmvniAlturaSoltura}">
+        <Rectangle RadiusX="{StaticResource PmvniRaioSoltura}" RadiusY="{StaticResource PmvniRaioSoltura}"
+                   StrokeThickness="1" StrokeDashArray="5,4" Fill="{ThemeResource PmvniFundoSoltura}"
+                   Stroke="{ThemeResource PmvniBordaSoltura}" IsHitTestVisible="False"/>
+        <Rectangle x:Name="Realce" RadiusX="{StaticResource PmvniRaioSoltura}" RadiusY="{StaticResource PmvniRaioSoltura}" StrokeThickness="2" Visibility="Collapsed"
+                   Stroke="{ThemeResource PmvniContornoAtivo}" Fill="{ThemeResource PmvniTonalFundo}" IsHitTestVisible="False"/>
+        <StackPanel Padding="12" Spacing="8" VerticalAlignment="Center">
+          <FontIcon Glyph="{x:Bind local:Glifos.ImportarAnalise}" Foreground="{ThemeResource PmvniTonalTexto}"
+                    FontSize="{StaticResource PmvniGlifo24}" AutomationProperties.AccessibilityView="Raw"/>
+          <TextBlock x:Name="Dica" Text="Arraste e solte arquivos aqui" TextAlignment="Center" TextWrapping="Wrap"
+              Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource PmvniTextoForte}"/>
+        </StackPanel>
+      </Grid>
+      <ItemsRepeater Grid.Row="1" x:Name="Arquivos" VerticalCacheLength="1">
+        <ItemsRepeater.Layout>
+          <StackLayout Spacing="4"/>
+        </ItemsRepeater.Layout>
+        <ItemsRepeater.ItemTemplate>
+          <DataTemplate x:DataType="local:AnexoNovo">
+            <Grid DataContext="{x:Bind}" Padding="4,6,4,0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+              <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="{x:Bind Nome}" TextAlignment="Left" TextWrapping="Wrap"/>
+                <TextBlock Text="{x:Bind Detalhe}" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+              </StackPanel>
+              <Button Grid.Column="2" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" MinWidth="{StaticResource PmvniAlturaControle}" MinHeight="{StaticResource PmvniAlturaControle}" VerticalAlignment="Center" Padding="0"
+                      Click="AoRemover" AutomationProperties.Name="{x:Bind AcaoRemover}" local:Dicas.Titulo="Remover da lista"
+                      local:Dicas.Descricao="Retira este arquivo da análise e preserva o original no computador.">
+                <FontIcon Glyph="{x:Bind local:Glifos.Excluir}" Style="{StaticResource PmvniIconeAcao}"/>
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ItemsRepeater.ItemTemplate>
+      </ItemsRepeater>
     </Grid>
-    <Button x:Name="Botao" Width="160" Padding="8,4" Grid.Column="2" VerticalAlignment="Center" Content="Anexar arquivos"
-            local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Anexar}"/>
   </Grid>
 </UserControl>

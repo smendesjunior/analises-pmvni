@@ -28,6 +28,16 @@ public sealed partial class MainWindow
         await AguardarNovoRelatorioAsync();
         var destino = linhasDeAnexos[DestinoAnexo.ProjetoInicial];
         await Task.Delay(250);
+        static void ConferirArea(LinhaCategoriaAnexos categoria)
+        {
+            var cabecalho = (FrameworkElement)categoria.FindName("Cabecalho");
+            var area = (FrameworkElement)categoria.FindName("AreaSoltura");
+            var origem = area.TransformToVisual(categoria).TransformPoint(default);
+            if (area.ActualHeight < 100 || Math.Abs(area.ActualWidth - categoria.ActualWidth) > 2 ||
+                origem.Y < cabecalho.TransformToVisual(categoria).TransformPoint(default).Y + cabecalho.ActualHeight)
+                throw new InvalidOperationException("A área de soltura deve ocupar a largura da categoria abaixo do título.");
+        }
+        foreach (var categoria in linhasDeAnexos.Values) ConferirArea(categoria);
         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "formulario.png"));
         await CapturaXaml.CapturarXamlAsync(destino, Path.Combine(pasta, "destino-vazio.png"));
         destino.RealcarDestino(true);
@@ -54,6 +64,7 @@ public sealed partial class MainWindow
             }
         }
         string Rotulo(Button b) => AutomationProperties.GetName(b) ?? "";
+        ConferirArea(linha);
         var criados = Botoes(linha).Count(b => Rotulo(b).StartsWith("Remover ", StringComparison.Ordinal));
         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "anexos.png"));
         if (criados >= quantidade) throw new InvalidOperationException("O formulário montou todos os anexos fora da tela.");

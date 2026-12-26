@@ -17,7 +17,7 @@
   <CornerRadius x:Key="ControlCornerRadius">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPesquisa">17</CornerRadius>
   <x:Double x:Key="PmvniRaioSoltura">12</x:Double>
-  <x:Double x:Key="PmvniAlturaSoltura">64</x:Double>
+  <x:Double x:Key="PmvniAlturaSoltura">104</x:Double>
   <Thickness x:Key="PmvniPaddingMenu">12,8</Thickness>
   <Thickness x:Key="PmvniPaddingPesquisa">36,5,10,6</Thickness>
   <CornerRadius x:Key="PmvniRaioCartao">16</CornerRadius>

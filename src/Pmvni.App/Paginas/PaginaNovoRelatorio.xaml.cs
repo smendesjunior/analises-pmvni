@@ -22,8 +22,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         CaixaPedido.PlaceholderText = FluxoNovoRelatorio.DicaPedido;
         PainelFormulario.SizeChanged += (_, _) => AjustarFormulario();
         CartaoProcesso.SizeChanged += (_, _) => AjustarFormulario();
-        CategoriasAnexos.SizeChanged += (_, e) =>
-            CabecalhoAnexos.Visibility = Visivel(e.NewSize.Width >= LinhaCategoriaAnexos.LarguraTabela);
         RolagemMonitor.SizeChanged += (_, e) => AjustarColunasExecucao(e.NewSize.Width);
         BotaoEvidenciasPdf.SizeChanged += (_, e) => IconeAbrirEvidencias.Visibility =
             e.NewSize.Width >= 290 ? Visibility.Visible : Visibility.Collapsed;

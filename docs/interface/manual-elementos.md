@@ -4,7 +4,7 @@ Este manual acompanha o [prompt de manutenção](prompt-interface.md). O Editor 
 
 ## Onde mudar uma vez
 
-Na versão 9.0.5, o trilho marca o módulo com fundo verde. Os títulos de página, seção e bloco usam `PmvniTituloLivre` sobre a superfície, sem cápsula ou tarja. Preserve as pílulas de processo, os indicadores de estado e a forma dos botões. Ações principais usam #187246 no tema claro com rótulo branco. As áreas de clique, o tamanho da linha e a posição dos painéis permanecem estáveis.
+Na versão 9.0.6, o trilho marca o módulo com fundo verde. Os títulos de página, seção e bloco usam `PmvniTituloLivre` sobre a superfície, sem cápsula ou tarja. Preserve as pílulas de processo, os indicadores de estado e a forma dos botões. Ações principais usam #187246 no tema claro com rótulo branco. As áreas de clique, o tamanho da linha e a posição dos painéis permanecem estáveis.
 
 Os caminhos abaixo partem de `src/Pmvni.App`. A aplicação reúne os dicionários no início. Após alterar XAML ou C#, recompile e reabra para conferir.
 
@@ -64,6 +64,8 @@ A direção, a curva, os tempos e os limites compartilhados de pressão e menu e
 
 ## Como ler as fichas
 
+Em Anexos, ajuste a altura mínima pelo recurso PmvniAlturaSoltura no motor. A lista de arquivos fica abaixo da área de soltura. O botão permanece com o título e pode passar à linha seguinte em janelas estreitas.
+
 Confira o menu em Acompanhamento → Exportar, a busca e a lista filtrada na mesma tela, as caixas de texto e o calendário em Editar processo, os interruptores em Ajustes → Geral e a área de soltura em Novo relatório → Anexos. No monitor, confira o percentual, as etapas e a expansão dos detalhes. Mantenha cada elemento na função e na posição que já ocupa.
 
 Os arquivos de captura dos testes usam um perfil isolado. A demonstração de arraste aciona o mesmo estado de destino do manipulador DragOver, sem mover fisicamente o ponteiro. O teste em seguida importa um compactado fictício. O calendário abre pelo mesmo seletor usado durante a edição. Os temas claro, escuro e de alto contraste usam recursos próprios.
@@ -75,7 +77,7 @@ Os arquivos de captura dos testes usam um perfil isolado. A demonstração de ar
 
 | ID e elemento | No vídeo | Aplicação pontual | Controle e tempo |
 | --- | --- | --- | --- |
-| **05 · Área de soltura**<br>0,46–1,34 s | A borda tracejada delimita a área. O fundo azul desaparece quando a operação termina. | Fundo suave e borda tracejada em repouso. O destino disponível ganha contorno verde e a mensagem “Solte aqui para anexar”. **Aplicado** · Movimento.Destino | Border + AllowDrop<br>80 ms na entrada • saída imediata |
+| **05 · Área de soltura**<br>0,46–1,34 s | A borda tracejada delimita a área. O fundo azul desaparece quando a operação termina. | Área de 104 DIP ou mais sob o título, na largura da categoria. O contorno verde e “Solte aqui para anexar” indicam o destino. **Aplicado** · Movimento.Destino | Grid + AllowDrop<br>80 ms na entrada • saída imediata |
 | **06 · Arquivo individual**<br>0,48–1,56 s | O texto de envio dá lugar ao nome do arquivo e o ícone à direita fica verde. | Em Anexos, realce o aviso de abertura do compactado. Mantenha o nome e preserve a mensagem de erro. **Aplicado** · Movimento.Suspenso | TextBlock + FontIcon<br>155 ms • entrada do aviso |
 | **03 · Progresso linear**<br>5,58–7,72 s | A barra avança e a legenda alterna entre pausa e atividade. A contagem fica abaixo. | Acompanhe o avanço no controle existente. Use o cálculo do motor e identifique percentuais estimados. **Padrão relacionado** · PmvniBaseProgressBar | ProgressBar<br>Evento real • sem relógio |
 | **27 · Progresso circular**<br>1,57–2,93 s | Um arco azul varia ao redor do percentual. A quantidade absoluta fica ao lado. | Mantenha o anel do monitor para o total global e a barra para um lote. Indique quando a duração é desconhecida. **Padrão relacionado** · BarraResumoEtapas | ProgressRing<br>Atualização pelos dados |

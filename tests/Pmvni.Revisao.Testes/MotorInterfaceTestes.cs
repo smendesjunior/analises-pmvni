@@ -129,6 +129,11 @@ public class MotorInterfaceTestes
         var area = Ler("Controles/LinhaCategoriaAnexos.xaml");
         Assert.Contains("PmvniFundoSoltura", area.ToString());
         Assert.Contains("PmvniRaioSoltura", area.ToString());
+        var destino = area.Descendants().Single(e => (string?)e.Attribute("AllowDrop") == "True");
+        Assert.Equal("1", (string?)destino.Attribute("Grid.Row"));
+        Assert.Null(destino.Parent!.Attribute("ColumnDefinitions"));
+        Assert.Equal("{StaticResource PmvniAlturaSoltura}", (string?)destino.Elements().First().Attribute("MinHeight"));
+        Assert.True((double)Valor("PmvniAlturaSoltura") >= 100);
         foreach (var tema in new[] { "Light", "Dark", "HighContrast" })
         {
             var cores = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == tema);

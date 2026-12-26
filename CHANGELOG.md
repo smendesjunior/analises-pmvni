@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.6
+
+- No relatório, a área de soltura agora ocupa toda a largura abaixo do título de cada categoria. A lista de arquivos aparece logo depois, sem deslocar o destino para o fim da lista.
+- O botão Anexar arquivos fica ao lado do título e passa para a linha seguinte quando falta espaço.
+
 ## 9.0.5
 
 - Os títulos de página e seção ficam maiores, verdes e em negrito, sem fundo de pílula. Selos de processo e de estado mantêm a forma.

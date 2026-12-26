@@ -28,30 +28,13 @@ public sealed partial class LinhaCategoriaAnexos : UserControl
         if (Arquivos.ItemsSource is AnexoNovo[] anteriores && anteriores.AsSpan().SequenceEqual(anexos)) return;
         Arquivos.ItemsSource = anexos;
         RealcarDestino(false);
-        Quantidade.Text = anexos.Length > 1 ? $"{anexos.Length} arquivos" : "";
-        Quantidade.Visibility = anexos.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-        Identificacao.VerticalAlignment = Botao.VerticalAlignment = anexos.Length > 1 ? VerticalAlignment.Top : VerticalAlignment.Center;
+        Quantidade.Text = anexos.Length == 1 ? "1 arquivo" : $"{anexos.Length} arquivos";
+        Quantidade.Visibility = anexos.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void AoRemover(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: AnexoNovo anexo }) Remover?.Invoke(anexo);
-    }
-
-    internal const double LarguraTabela = 620;
-
-    void AjustarLinha(object sender, SizeChangedEventArgs e)
-    {
-        bool compacta = e.NewSize.Width < LarguraTabela;
-        Linha.ColumnSpacing = compacta ? 0 : 12;
-        Linha.RowSpacing = compacta ? 8 : 0;
-        Grid.SetColumnSpan((FrameworkElement)Linha.Children[0], compacta ? 3 : 1);
-        Grid.SetColumnSpan(Zona, compacta ? 3 : 1);
-        Grid.SetColumn(Zona, compacta ? 0 : 1);
-        Grid.SetRow(Zona, compacta ? 1 : 0);
-        Grid.SetColumn(Botao, compacta ? 0 : 2);
-        Grid.SetRow(Botao, compacta ? 2 : 0);
-        Grid.SetColumnSpan(Botao, compacta ? 3 : 1);
     }
 
     internal void RealcarDestino(bool aceita)
