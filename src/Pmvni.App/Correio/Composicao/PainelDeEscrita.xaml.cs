@@ -348,9 +348,17 @@ public sealed partial class PainelDeEscrita : UserControl
         int margem = emLinha ? 4 : estreita ? 8 : 14;
         int recuo = emLinha ? 6 : estreita ? 9 : 14;
         var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
-        Cabecalho.Padding = new Thickness(margem + 4 + reservaTitulo.Esquerda, integrado ? 6 : margem,
-            margem + 4 + reservaTitulo.Direita, 0);
+        // As três ações mantêm o mesmo passo dos três botões de legenda do
+        // sistema. Ambos os grupos ficam centralizados na altura real do título.
+        var intervalo = Math.Max(0, reservaTitulo.Direita / 3 - 32);
+        AcoesRascunho.Spacing = integrado ? intervalo : 4;
+        Cabecalho.Padding = new Thickness(margem + 4 + reservaTitulo.Esquerda, integrado ? 0 : margem,
+            integrado ? reservaTitulo.Direita + intervalo / 2 : margem + 4, 0);
         Cabecalho.ColumnSpacing = integrado ? 44 : 8;
+        bool contaCurta = integrado && larguraTitulo < 245;
+        IconeDe.Visibility = RotuloDe.Visibility = DivisorDe.Visibility = Visivel(!contaCurta);
+        LinhaIdentidade.ColumnSpacing = contaCurta ? 0 : 6;
+        Remetente.Padding = contaCurta ? new Thickness(2, 1, 2, 1) : new Thickness(12, 1, 2, 1);
         Barra.Padding = emLinha ? new Thickness(5, 4, 5, 4) : new Thickness(0);
         Barra.Margin = emLinha ? new Thickness(margem, 4, margem, 0) :
             new Thickness(margem + recuo, 6, margem + recuo, margem + recuo);

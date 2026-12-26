@@ -105,15 +105,15 @@
           AllowDrop="True" AutomationProperties.AutomationId="Correio.Composicao">
         <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
         <Grid x:Name="Cabecalho" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <Grid x:Name="PosicaoRemetente" HorizontalAlignment="Left" MaxWidth="560">
+            <Grid x:Name="PosicaoRemetente" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="560">
                 <Border x:Name="Remetente" CornerRadius="18" Padding="12,1,2,1"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
                         Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}">
-                    <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6">
-                        <FontIcon Glyph="{x:Bind app:Glifos.Conta, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"
+                    <Grid x:Name="LinhaIdentidade" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6">
+                        <FontIcon x:Name="IconeDe" Glyph="{x:Bind app:Glifos.Conta, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"
                                   AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Grid.Column="1" Style="{StaticResource Rotulo}" Text="De"/>
-                        <Border Grid.Column="2" Width="1" Height="16" Margin="3,0,0,0"
+                        <TextBlock x:Name="RotuloDe" Grid.Column="1" Style="{StaticResource Rotulo}" Text="De"/>
+                        <Border x:Name="DivisorDe" Grid.Column="2" Width="1" Height="16" Margin="3,0,0,0"
                                 Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
                         <ComboBox x:Name="De" Grid.Column="3" Style="{StaticResource EscolhaRemetente}"
                                   AutomationProperties.Name="De" AutomationProperties.AutomationId="Correio.De"

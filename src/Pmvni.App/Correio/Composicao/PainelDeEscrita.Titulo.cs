@@ -30,6 +30,9 @@ public sealed partial class PainelDeEscrita
             if (fechado || encerrado || !Cabecalho.IsLoaded || XamlRoot is not { } raiz) return;
             var escala = raiz.RasterizationScale;
             if (LayoutDaJanela.MargensDoTitulo(barra.LeftInset, barra.RightInset, escala) is not { } margens) return;
+            double altura = barra.Height / escala;
+            if (altura > 0 && Math.Abs(Cabecalho.MinHeight - altura) > .1)
+                Cabecalho.MinHeight = altura;
             if (reservaTitulo != margens)
             {
                 reservaTitulo = margens;
