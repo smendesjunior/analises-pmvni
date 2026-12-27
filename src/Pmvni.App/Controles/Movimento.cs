@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -34,7 +35,8 @@ public static class Movimento
         if (!Permitido || sender is not FrameworkElement menu) return;
         // O modelo varia entre Flyout, MenuFlyout e submenus. Um único efeito na raiz
         // acompanha também a moldura e não mantém referências a comandos individuais.
-        var alvo = RaizDoModelo(menu) ?? menu;
+        // Em ComboBox e AutoSuggestBox já recebemos a raiz visual da superfície.
+        var alvo = menu is Control ? RaizDoModelo(menu) ?? menu : menu;
         alvo.Loaded -= AnimarMenu;
         if (alvo.IsLoaded) AnimarMenu(alvo, args);
         else alvo.Loaded += AnimarMenu;
@@ -83,6 +85,11 @@ public static class Movimento
     public static bool GetPressao(DependencyObject o) => (bool)o.GetValue(PressaoProperty);
     public static void SetPressao(DependencyObject o, bool valor) => o.SetValue(PressaoProperty, valor);
 
+    // Um template em desmontagem pode recusar GetElementVisual (E_ACCESSDENIED).
+    // Só há algo a restaurar nos botões que de fato foram animados. A chave fraca
+    // impede que este registro prolongue a vida de um item virtualizado.
+    static readonly ConditionalWeakTable<ButtonBase, Visual> Escalas = new();
+
     static readonly DependencyProperty RegistroProperty = DependencyProperty.RegisterAttached(
         "Registro", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
 
@@ -107,16 +114,16 @@ public static class Movimento
             botao.PointerExited -= SairBotao;
             botao.IsEnabledChanged -= HabilitarBotao;
             botao.Unloaded -= DescarregarBotao;
-            if (RaizDoModelo(botao) is { } raiz) RestaurarEscala(raiz);
+            RestaurarEscala(botao);
         }
     }
 
     static FrameworkElement? RaizDoModelo(FrameworkElement controle) =>
         VisualTreeHelper.GetChildrenCount(controle) > 0 ? VisualTreeHelper.GetChild(controle, 0) as FrameworkElement : null;
 
-    static void RestaurarEscala(FrameworkElement alvo)
+    static void RestaurarEscala(ButtonBase botao)
     {
-        var visual = ElementCompositionPreview.GetElementVisual(alvo);
+        if (!Escalas.Remove(botao, out var visual)) return;
         visual.StopAnimation(nameof(Visual.Scale));
         visual.Scale = Vector3.One;
     }
@@ -142,7 +149,7 @@ public static class Movimento
 
     static void LimparBotao(object sender)
     {
-        if (sender is ButtonBase b && RaizDoModelo(b) is { } raiz) RestaurarEscala(raiz);
+        if (sender is ButtonBase b) RestaurarEscala(b);
     }
 
     static void AoPressionar(DependencyObject o, DependencyProperty propriedade)
@@ -152,14 +159,15 @@ public static class Movimento
 
     static void EscalarBotao(ButtonBase botao, bool sobre)
     {
-        if (RaizDoModelo(botao) is not { } raiz) return;
-        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled || raiz.ActualWidth <= 0)
+        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled ||
+            RaizDoModelo(botao) is not { IsLoaded: true, ActualWidth: > 0 } raiz)
         {
-            RestaurarEscala(raiz);
+            RestaurarEscala(botao);
             return;
         }
         // O teto em DIP preserva a distância entre os comandos. O botão, sua âncora e o foco ficam parados.
         var visual = ElementCompositionPreview.GetElementVisual(raiz);
+        Escalas.AddOrUpdate(botao, visual);
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
         var lado = Math.Max(tamanho.X, tamanho.Y);
@@ -265,7 +273,12 @@ public static class Movimento
     static readonly DependencyProperty FimDaEntradaProperty = DependencyProperty.RegisterAttached(
         "FimDaEntrada", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
 
-    static void Entrar(FrameworkElement alvo, float x, float y, int ms)
+    // Só o conteúdo recém-apresentado ganha a transição de opacidade.
+    // Painéis persistentes e suas sombras continuam apenas se deslocando.
+    internal static void Revelar(FrameworkElement alvo, float x, float y, int ms = Ritmo.Abrir,
+        float inicial = Ritmo.OpacidadeConteudo) => Entrar(alvo, x, y, ms, inicial);
+
+    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float? opacidadeInicial = null)
     {
         if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
         // Seleções rápidas podem trocar o conteúdo do mesmo painel várias vezes. Deixe o
@@ -274,16 +287,22 @@ public static class Movimento
         if (agora < (long)alvo.GetValue(FimDaEntradaProperty)) return;
         alvo.SetValue(FimDaEntradaProperty, agora + ms * Stopwatch.Frequency / 1000);
 
-        // O conteúdo já está visível. Um fade aqui clareava o painel inteiro a cada comando.
         // A sombra já usa UIElement.Translation. Misturar essa propriedade com
         // SetIsTranslationEnabled no Visual faz os cliques atravessarem o painel.
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
+        var curva = Curva(compositor);
         var posicao = alvo.Translation;
         var deslocamento = compositor.CreateVector3KeyFrameAnimation();
         deslocamento.Target = nameof(UIElement.Translation);
         deslocamento.InsertKeyFrame(0, posicao + new Vector3(x, y, 0));
-        deslocamento.InsertKeyFrame(1, posicao, Curva(compositor));
+        deslocamento.InsertKeyFrame(1, posicao, curva);
         deslocamento.Duration = TimeSpan.FromMilliseconds(ms);
         alvo.StartAnimation(deslocamento);
+        if (opacidadeInicial is not { } inicial) return;
+        var mostrar = compositor.CreateScalarKeyFrameAnimation();
+        mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);
+        mostrar.InsertKeyFrame(1, (float)alvo.Opacity, curva);
+        mostrar.Duration = TimeSpan.FromMilliseconds(ms * Ritmo.DuracaoRelativaOpacidade);
+        ElementCompositionPreview.GetElementVisual(alvo).StartAnimation(nameof(Visual.Opacity), mostrar);
     }
 }

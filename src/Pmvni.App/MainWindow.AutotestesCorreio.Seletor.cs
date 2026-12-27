@@ -110,6 +110,21 @@ public sealed partial class MainWindow
             busca.Text = "ANALISE";
             await Aguardar(() => lista.Items.Count == 1 && Caixa("Em análise")?.IsChecked == true, "Pesquisa sem acentos perdeu a seleção.");
             Exigir(AutomationProperties.GetAutomationId(Caixa("Em análise")!) == id, "O filtro trocou o identificador.");
+            var pedidos = new List<Etiqueta?>();
+            seletor.Editar += pedidos.Add;
+            void Acionar(string codigo)
+            {
+                var botao = NosDe(seletor).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == codigo);
+                ((IInvokeProvider)new ButtonAutomationPeer(botao)).Invoke();
+            }
+            Acionar(id.Replace("EmailEtiquetaOpcao", "EmailCorEtiqueta"));
+            await Aguardar(() => pedidos.Count == 1 && pedidos[0]?.Chave == "analise", "Alterar cor perdeu a chave filtrada.");
+            Acionar("EmailNovaEtiqueta");
+            await Aguardar(() => pedidos.Count == 2 && pedidos[1] == null, "O seletor não ofereceu nova etiqueta.");
+            var retomado = new SeletorEtiquetasEmail(catalogo, [primeira, segunda, terceira], [], seletor.EstadoAtual);
+            Exigir(Proposta() && retomado.Adicionar.SequenceEqual(seletor.Adicionar) &&
+                retomado.Remover.SequenceEqual(seletor.Remover) && retomado.EstadoAtual.Busca == "ANALISE",
+                "A edição local perdeu o filtro ou as alterações pendentes.");
             busca.Text = "nenhum resultado";
             await Aguardar(() => lista.Visibility == Visibility.Collapsed, "O estado vazio não apareceu.");
             Exigir(Math.Abs(busca.TransformToVisual(dialogo).TransformPoint(new()).Y - ponto.Y) <= 1, "A pesquisa deslocou o campo.");
@@ -119,7 +134,7 @@ public sealed partial class MainWindow
             Exigir(Proposta() && primeira.Etiquetas.SequenceEqual(["b"]) && segunda.Etiquetas.SequenceEqual(["a", "b"]),
                 "A proposta mudou em rolagem ou alterou as mensagens de origem.");
             await File.WriteAllTextAsync(Path.Combine(pasta, "ensaio.txt"),
-                $"1.505 opções, {quantidade} caixas iniciais, {reciclados} reciclagens. Navegação, estados mistos, pesquisa e homônimos conferidos.", ct);
+                $"1.505 opções, {quantidade} caixas iniciais, {reciclados} reciclagens. Navegação, estados mistos, pesquisa, homônimos, criação e alteração de cor conferidos.", ct);
         }
         finally
         {

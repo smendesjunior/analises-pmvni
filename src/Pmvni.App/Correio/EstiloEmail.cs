@@ -181,26 +181,12 @@ internal static class CoresEmail
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
             Tag = marca
         };
-        if (pessoa) selo.SizeChanged += AjustarCapsula;
+        if (pessoa) Pilulas.SetAdaptar(selo, true);
         selo.ActualThemeChanged += AtualizarSelo;
         AtualizarSelo(selo, null);
         ToolTipService.SetToolTip(selo, Descrever(marca));
         AutomationProperties.SetName(selo, Descrever(marca));
         return selo;
-    }
-
-    // O WinUI limita os eixos de um canto separadamente. Um raio maior que
-    // meia altura deixa as pontas elípticas, sobretudo na lista compacta.
-    internal static void AjustarCapsula(object sender, SizeChangedEventArgs e)
-    {
-        double raio = Math.Min(e.NewSize.Width, e.NewSize.Height) / 2;
-        if (raio <= 0) return;
-        if (sender is Border borda && borda.CornerRadius.TopLeft != raio) borda.CornerRadius = new(raio);
-        if (sender is Button botao)
-        {
-            var cantos = FormasDoMotor.Botao(new(raio));
-            if (botao.CornerRadius.TopLeft != cantos.TopLeft) botao.CornerRadius = cantos;
-        }
     }
 
     static void AtualizarSelo(FrameworkElement elemento, object? _)
@@ -223,19 +209,26 @@ internal static class CoresEmail
         }
     }
 
+    internal static Color CorEtiqueta(Etiqueta etiqueta)
+    {
+        string cor = PaletaEtiquetasEmail.Valida(etiqueta.Cor) ? etiqueta.Cor :
+            PaletaEtiquetasEmail.Automatica(etiqueta.Chave, etiqueta.MarcadorGmail);
+        uint valor = uint.Parse(cor.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return Color.FromArgb(255, (byte)(valor >> 16), (byte)(valor >> 8), (byte)valor);
+    }
+
     internal static (Brush Fundo, Brush Borda, Brush Texto) Paleta(Etiqueta etiqueta, ElementTheme tema)
     {
-        if (etiqueta.Cor is not { Length: 7 } cor || cor[0] != '#' ||
-            !uint.TryParse(cor[1..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var valor)) valor = 0x537E9C;
+        var cor = CorEtiqueta(etiqueta);
         bool escuro = tema == ElementTheme.Dark;
         SolidColorBrush Mistura(int baseCanal, double proporcao)
         {
             byte Aplicar(byte canal) => (byte)(baseCanal + (canal - baseCanal) * proporcao);
-            return new(Color.FromArgb(255, Aplicar((byte)(valor >> 16)), Aplicar((byte)(valor >> 8)), Aplicar((byte)valor)));
+            return new(Color.FromArgb(255, Aplicar(cor.R), Aplicar(cor.G), Aplicar(cor.B)));
         }
         return escuro
-            ? (Mistura(33, .24), Mistura(85, .38), Mistura(255, .26))
-            : (Mistura(255, .16), Mistura(255, .36), Mistura(0, .44));
+            ? (Mistura(28, .30), Mistura(104, .58), Mistura(255, .26))
+            : (Mistura(255, .22), Mistura(220, .51), Mistura(0, .43));
     }
 
     static void DescreverBotao(Button botao, string dica)
@@ -252,7 +245,6 @@ internal static class CoresEmail
                 ? "SeloResponsavelEmail" : "SeloCategoriaEmail"),
             Content = CriarSelo(marca, true)
         };
-        if (marca.Etiqueta.Tipo == TipoEtiqueta.Responsavel) botao.SizeChanged += AjustarCapsula;
         EstiloEmailMovimento.Realcar(botao);
         DescreverBotao(botao, Descrever(marca) + ". Editar etiquetas desta mensagem");
         return botao;
@@ -365,7 +357,6 @@ internal static class CoresEmail
             FontSize = compacto ? Tipografia.Detalhe : Tipografia.Bloco, FontWeight = Tipografia.PesoNegrito });
         texto.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "/" + ano, FontSize = compacto ? Tipografia.Indicador : Tipografia.Corpo });
         var selo = new Border { Style = (Style)estilos["PmvniSeloProcesso"], Child = texto };
-        selo.SizeChanged += AjustarCapsula;
         if (compacto)
         {
             selo.MinHeight = 20;
@@ -379,8 +370,6 @@ internal static class CoresEmail
     internal static void Processo(Button botao, int numero, int ano, bool compacto = false)
     {
         botao.Style = EstiloEmailRecursos.Obter("ProcessoEmail");
-        botao.SizeChanged -= AjustarCapsula;
-        botao.SizeChanged += AjustarCapsula;
         botao.ContentTemplate = null;
         botao.Content = Protocolo(numero, ano, compacto);
         EstiloEmailMovimento.Realcar(botao);

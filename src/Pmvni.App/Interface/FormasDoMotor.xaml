@@ -11,7 +11,7 @@
   <CornerRadius x:Key="PmvniRaioBotaoCartao">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoDialogo">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCalendario">4</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioBotaoMais">0</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBotaoMais">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoHyperlink">0</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoSplit">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoRepeat">0</CornerRadius>

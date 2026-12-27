@@ -9,7 +9,8 @@
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#187246"/>
-      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#EEF3EF"/>
+      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="PmvniBordaPesquisa" Color="#478360"/>
       <SolidColorBrush x:Key="PmvniFundoSoltura" Color="#F1F8F3"/>
       <SolidColorBrush x:Key="PmvniBordaSoltura" Color="#64967A"/>
       <SolidColorBrush x:Key="TextControlBackground" Color="#F6F7F4"/>
@@ -47,8 +48,22 @@
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#97D3B2"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#0B3D22"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#211E7A46"/>
+      <StaticResource x:Key="PmvniRealceResultado" ResourceKey="PmvniItemSobre"/>
+      <SolidColorBrush x:Key="PmvniContornoResultado" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniItemEscolha" Color="#D4EEDD"/>
       <SolidColorBrush x:Key="PmvniItemPressao" Color="#A9DDBD"/>
+      <SolidColorBrush x:Key="PmvniBordaMenu" Color="#42205539"/>
+      <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
+      <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PmvniItemPressao"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="PmvniItemEscolha"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniItemPressao"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="PmvniItemPressao"/>
+      <StaticResource x:Key="MenuFlyoutSubItemChevron" ResourceKey="PmvniContornoAtivo"/>
+      <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="PmvniBordaMenu"/>
+      <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="PmvniContornoAtivo"/>
+      <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="PmvniBordaMenu"/>
       <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="CommandBarOverflowPresenterBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
@@ -216,7 +231,8 @@
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="PmvniContornoAtivo" Color="#81DEAC"/>
-      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#242D29"/>
+      <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="#16271F"/>
+      <SolidColorBrush x:Key="PmvniBordaPesquisa" Color="#72BA90"/>
       <SolidColorBrush x:Key="PmvniFundoSoltura" Color="#22342B"/>
       <SolidColorBrush x:Key="PmvniBordaSoltura" Color="#77B192"/>
       <SolidColorBrush x:Key="TextControlBackground" Color="#292E2B"/>
@@ -254,8 +270,22 @@
       <SolidColorBrush x:Key="PmvniRealceBusca" Color="#367E55"/>
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniItemSobre" Color="#385CB983"/>
+      <StaticResource x:Key="PmvniRealceResultado" ResourceKey="PmvniItemSobre"/>
+      <SolidColorBrush x:Key="PmvniContornoResultado" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniItemEscolha" Color="#1F4D33"/>
       <SolidColorBrush x:Key="PmvniItemPressao" Color="#326D51"/>
+      <SolidColorBrush x:Key="PmvniBordaMenu" Color="#5098DAB5"/>
+      <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
+      <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="PmvniItemPressao"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="PmvniItemEscolha"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="PmvniItemPressao"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="PmvniItemPressao"/>
+      <StaticResource x:Key="MenuFlyoutSubItemChevron" ResourceKey="PmvniContornoAtivo"/>
+      <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="PmvniBordaMenu"/>
+      <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="PmvniContornoAtivo"/>
+      <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="PmvniBordaMenu"/>
       <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="CommandBarOverflowPresenterBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="PmvniItemSobre"/>
@@ -422,6 +452,7 @@
     <ResourceDictionary x:Key="HighContrast">
       <SolidColorBrush x:Key="PmvniContornoAtivo" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniFundoPesquisa" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="PmvniBordaPesquisa" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="PmvniFundoSoltura" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="PmvniBordaSoltura" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="TextControlBackground" Color="{ThemeResource SystemColorWindowColor}"/>
@@ -460,8 +491,22 @@
       <SolidColorBrush x:Key="PmvniTextoBusca" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       <!-- Em alto contraste as cores de realce e de texto continuam sendo o par da paleta do Windows. -->
       <SolidColorBrush x:Key="PmvniItemSobre" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="PmvniRealceResultado" Color="Transparent"/>
+      <SolidColorBrush x:Key="PmvniContornoResultado" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="PmvniItemEscolha" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniItemPressao" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <StaticResource x:Key="PmvniBordaMenu" ResourceKey="TextControlBorderBrush"/>
+      <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="SystemColorWindowColorBrush"/>
+      <StaticResource x:Key="TreeViewItemBackgroundPressed" ResourceKey="SystemColorWindowColorBrush"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="SystemColorWindowColorBrush"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="SystemColorButtonFaceColorBrush"/>
+      <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="SystemColorButtonFaceColorBrush"/>
+      <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="PmvniBordaMenu"/>
+      <SolidColorBrush x:Key="ComboBoxItemPillFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="PmvniBordaMenu"/>
       <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="SystemColorWindowColorBrush"/>
       <StaticResource x:Key="CommandBarOverflowPresenterBackground" ResourceKey="SystemControlBackgroundChromeMediumLowBrush"/>
       <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="SystemColorHighlightColorBrush"/>

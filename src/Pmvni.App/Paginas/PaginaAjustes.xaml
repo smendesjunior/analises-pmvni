@@ -945,7 +945,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoPastaKit" ToolTipService.ToolTip="{Binding Text, ElementName=TextoPastaKit}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
-                        <Border Grid.Column="2" x:Name="SeloPastaKit" x:FieldModifier="internal" CornerRadius="{StaticResource PmvniRaioSelo}" Padding="10,3,10,4" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorTertiaryBrush}">
+                        <Border Grid.Column="2" x:Name="SeloPastaKit" x:FieldModifier="internal" local:Pilulas.Adaptar="True" Padding="10,3,10,4" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorTertiaryBrush}">
                           <TextBlock x:Name="TextoSeloPastaKit" x:FieldModifier="internal" Text="Pasta padrão" Style="{StaticResource PmvniAjusteAjuda}"/>
                         </Border>
                       </Grid>

@@ -343,45 +343,19 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel)
     {
         painel.IntegrarTitulo(janela);
+        var moldura = MolduraFlutuante.Acompanhar(janela, painel);
         var barra = AppWindowTitleBar.IsCustomizationSupported() ? janela.AppWindow.TitleBar : null;
-        var acesso = new Windows.UI.ViewManagement.AccessibilitySettings();
-        var cores = new Windows.UI.ViewManagement.UISettings();
-        var fila = painel.DispatcherQueue;
-        bool encerrada = false;
-        void Atualizar()
+        MaterialFlutuante.Acompanhar(janela, painel, (acrilico, altoContraste) =>
         {
-            if (encerrada) return;
-            // O material pertence à janela. Alto contraste e efeitos desativados
-            // usam os pincéis sólidos do tema, inclusive se mudarem durante a escrita.
-            bool usar = Movimento.TransparenciaPermitida && Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported();
-            try
-            {
-                if (usar && janela.SystemBackdrop == null)
-                    janela.SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
-                if (!usar && janela.SystemBackdrop != null) janela.SystemBackdrop = null;
-            }
-            catch (System.Runtime.InteropServices.COMException) { usar = false; }
-            painel.MaterialDeEscrita(usar && janela.SystemBackdrop != null, acesso.HighContrast);
+            painel.MaterialDeEscrita(acrilico, altoContraste);
+            moldura();
             if (barra == null) return;
-            var tema = acesso.HighContrast ? TitleBarTheme.Legacy :
+            var tema = altoContraste ? TitleBarTheme.Legacy :
                 painel.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
             if (barra.PreferredTheme != tema) barra.PreferredTheme = tema;
             barra.ButtonBackgroundColor = barra.ButtonInactiveBackgroundColor =
-                acesso.HighContrast ? null : Microsoft.UI.Colors.Transparent;
-        }
-        void Tema(FrameworkElement _, object evento) => Atualizar();
-        void Contraste(Windows.UI.ViewManagement.UISettings _, object evento) => fila.TryEnqueue(Atualizar);
-        Atualizar();
-        painel.ActualThemeChanged += Tema;
-        try { cores.ColorValuesChanged += Contraste; cores.AdvancedEffectsEnabledChanged += Contraste; }
-        catch (System.Runtime.InteropServices.COMException) { }
-        janela.Closed += (_, _) =>
-        {
-            encerrada = true;
-            painel.ActualThemeChanged -= Tema;
-            try { cores.ColorValuesChanged -= Contraste; cores.AdvancedEffectsEnabledChanged -= Contraste; }
-            catch (System.Runtime.InteropServices.COMException) { }
-        };
+                altoContraste ? null : Microsoft.UI.Colors.Transparent;
+        });
     }
 
     async Task AbrirJanelaAsync(Espaco espaco, CancellationToken ct)

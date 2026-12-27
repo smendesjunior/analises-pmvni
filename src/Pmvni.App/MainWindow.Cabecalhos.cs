@@ -59,8 +59,53 @@ public sealed partial class MainWindow
     };
 
     // Cenário de desenvolvimento com perfil isolado: a faixa real nas duas larguras.
+    async Task ConferirBuscaDoCabecalhoAsync(string pasta, int largura, JsonObject medida)
+    {
+        // Lista local determinística. Não disparar pesquisa nas pastas ou no índice da estação.
+        var termoAnterior = CaixaPesquisa.Text;
+        var definindoAntes = definindoPesquisa;
+        definindoPesquisa = true;
+        try
+        {
+            CaixaPesquisa.Text = "relatório";
+            var exemplos = new ItemPesquisaGeral[]
+            {
+                new(TipoResultadoGeral.Modulo, "Relatórios", "Análise de projetos", Glifos.DoModulo(Modulo.Relatorios), "relatorios"),
+                new(TipoResultadoGeral.Funcao, "Novo relatório", "Relatórios · Página Inicial", Glifos.DoModulo(Modulo.Relatorios), "novo"),
+                new(TipoResultadoGeral.Ajuste, "Modelos de relatório", "Ajustes · Modelos", Glifos.DoModulo(Modulo.Ajustes), "modelos")
+            };
+            MostrarResultadosGerais(CaixaPesquisa.Text, PesquisaGeral.Pesquisar(CaixaPesquisa.Text, exemplos), false, true);
+            Raiz.UpdateLayout();
+            await Task.Delay(300);
+            var menu = molduraGeral.TransformToVisual(Raiz).TransformPoint(default);
+            var campo = MolduraPesquisa.TransformToVisual(Raiz).TransformPoint(default);
+            medida["largura_busca"] = MolduraPesquisa.ActualWidth;
+            medida["largura_resultados"] = molduraGeral.ActualWidth;
+            medida["itens_resultados"] = linhasGeral.Count;
+            if (!ListaGeralAberta || linhasGeral.Count != exemplos.Length || selecionadoGeral != 0 ||
+                linhasGeral.Any(l => l.Linha.ActualHeight < 1) || MolduraPesquisa.BorderBrush is null ||
+                molduraGeral.ActualWidth + 1 < MolduraPesquisa.ActualWidth ||
+                Math.Abs(menu.X - Math.Min(campo.X, Raiz.ActualWidth - molduraGeral.ActualWidth)) > 1 ||
+                menu.Y < campo.Y + MolduraPesquisa.ActualHeight - 1)
+                throw new InvalidOperationException("Resultados ausentes ou desalinhados na busca do cabeçalho.");
+            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Pesquisa.png"));
+        }
+        finally
+        {
+            FecharPesquisaGeral();
+            CaixaPesquisa.Text = termoAnterior;
+            definindoPesquisa = definindoAntes;
+        }
+    }
+
     async Task CapturarFaixasAsync(string pasta)
     {
+        // Os seletores são montados com os modelos e plugins do laboratório. A
+        // captura isolada não depende de conta, CLI nem cache da estação.
+        if (Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ") is { Length: > 0 } kit &&
+            Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is { Length: > 0 } perfil)
+            OpcoesAgentes = () => new Pmvni.Agentes.OpcoesLocalizacao(perfil, Path.Combine(perfil, "codex"), [], kit, null)
+                { PastaKitAnalise = kit };
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter janela) janela.Restore();
         await Task.Delay(700);
         var medidas = new JsonArray();
@@ -159,6 +204,7 @@ public sealed partial class MainWindow
                     if (CaixaPesquisa.ActualWidth < 90)
                         throw new InvalidOperationException("O resultado ocupou o espaço de digitação da pesquisa.");
                     TextoPesquisa.Text = resultado;
+                    await ConferirBuscaDoCabecalhoAsync(pasta, largura, medida);
                     R.AvisoBloqueio.Message = "Revise o nome e o cargo na assinatura antes de publicar.";
                     R.AvisoMensagem.Title = "Consulta à IA cancelada";
                     R.AvisoMensagem.Message = "Nada mudou no item.";

@@ -273,7 +273,7 @@
     }
     .painel select {
       border-color: color-mix(in srgb, var(--texto) 42%, transparent);
-      border-radius: 5px;
+      border-radius: var(--pmvni-raio, 5px);
       background-color: var(--faixa);
     }
     header .painel button:has(> svg:only-child),
@@ -543,7 +543,7 @@
     #popRevisaoIa {
       width: 294px;
       padding: 5px;
-      border-radius: 12px;
+      border-radius: var(--pmvni-raio-menu, 12px);
       background: color-mix(in srgb, var(--faixa) 95%, transparent);
       backdrop-filter: blur(24px) saturate(135%);
     }
@@ -553,7 +553,7 @@
       align-items: center;
       gap: 3px 10px;
       padding: 9px 10px;
-      border-radius: 7px;
+      border-radius: var(--pmvni-raio-item-menu, 7px);
       font-weight: 600;
     }
     #popRevisaoIa svg {
@@ -736,8 +736,8 @@
       background: var(--faixa);
       color: var(--texto);
       border: 1px solid var(--borda);
-      border-radius: 7px;
-      box-shadow: 0 8px 28px #0000003a;
+      border-radius: var(--pmvni-raio-menu, 7px);
+      box-shadow: var(--pmvni-sombra, 0 8px 28px #0000003a);
       padding: 8px;
       user-select: none;
     }
@@ -752,7 +752,7 @@
       color: inherit;
       background: transparent;
       border: 1px solid transparent;
-      border-radius: 4px;
+      border-radius: var(--pmvni-raio-item-menu, 4px);
       cursor: pointer;
     }
     .popup button:hover {
@@ -825,10 +825,12 @@
       .painel.ativa {
         animation: entraPainel 180ms cubic-bezier(0.22, 0.08, 0.24, 1);
       }
-      .popup:not([hidden]),
+      .popup:not([hidden]) {
+        animation: entraMenu var(--pmvni-menu, 155ms) var(--pmvni-curva, cubic-bezier(0.22, 0.08, 0.24, 1));
+      }
       #busca:not([hidden]),
       dialog[open] {
-        animation: entraMenu 155ms cubic-bezier(0.22, 0.08, 0.24, 1);
+        animation: entraMenu var(--pmvni-revelar, 155ms) var(--pmvni-curva, cubic-bezier(0.22, 0.08, 0.24, 1));
       }
       header {
         transition: box-shadow 0.2s ease;
@@ -1102,8 +1104,8 @@
       backdrop-filter: blur(24px) saturate(135%);
       color: var(--texto);
       border: 1px solid var(--borda);
-      border-radius: 26px;
-      box-shadow: 0 2px 4px var(--sombra-curta), 0 10px 30px var(--sombra-ampla);
+      border-radius: var(--pmvni-raio-painel, 26px);
+      box-shadow: var(--pmvni-sombra, 0 2px 4px var(--sombra-curta), 0 10px 30px var(--sombra-ampla));
     }
     #lateral:has(#navegacao[hidden]) {
       display: none;
@@ -1174,7 +1176,7 @@
       color: inherit;
       background: transparent;
       border: 0;
-      border-radius: 4px;
+      border-radius: var(--pmvni-raio-item-menu, 4px);
       padding: 6px 6px 6px 18px;
       cursor: pointer;
       white-space: normal;
@@ -1199,7 +1201,7 @@
       max-height: min(100% - 12px, max(50px, 100% - 48px));
       display: flex;
       padding: 10px;
-      border-radius: 18px;
+      border-radius: var(--pmvni-raio-busca, 18px);
     }
     #busca .conteudoBusca {
       grid-template-columns: minmax(0, 1fr);

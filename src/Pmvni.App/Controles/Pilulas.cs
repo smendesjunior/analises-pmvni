@@ -9,6 +9,38 @@ namespace Pmvni.App;
 /// mostra um estado: filtros do painel de seções, ferramentas do editor de figuras e os botões de alternar da faixa.</summary>
 public static class Pilulas
 {
+    // O WinUI limita os dois eixos separadamente se o raio ultrapassa meia altura.
+    // Apenas cápsulas de tamanho variável acompanham a medida efetiva do elemento.
+    public static readonly DependencyProperty AdaptarProperty = DependencyProperty.RegisterAttached(
+        "Adaptar", typeof(bool), typeof(Pilulas), new PropertyMetadata(false, (alvo, args) =>
+        {
+            if (alvo is not FrameworkElement elemento) return;
+            if (args.NewValue is true)
+            {
+                elemento.SizeChanged += AoMedir;
+                if (elemento.IsLoaded) Ajustar(elemento, elemento.ActualWidth, elemento.ActualHeight);
+            }
+            else
+            {
+                elemento.SizeChanged -= AoMedir;
+                elemento.ClearValue(elemento is Border ? Border.CornerRadiusProperty : Control.CornerRadiusProperty);
+            }
+        }));
+
+    public static bool GetAdaptar(DependencyObject alvo) => (bool)alvo.GetValue(AdaptarProperty);
+    public static void SetAdaptar(DependencyObject alvo, bool valor) => alvo.SetValue(AdaptarProperty, valor);
+
+    static void AoMedir(object sender, SizeChangedEventArgs e) =>
+        Ajustar((FrameworkElement)sender, e.NewSize.Width, e.NewSize.Height);
+
+    static void Ajustar(FrameworkElement elemento, double largura, double altura)
+    {
+        if (largura <= 0 || altura <= 0) return;
+        var raio = MedidasDaPilula.Raio(largura, altura, elemento is Control ? FormasDoMotor.RaioUnico : null);
+        if (elemento is Border borda && borda.CornerRadius.TopLeft != raio) borda.CornerRadius = new(raio);
+        if (elemento is Control controle && controle.CornerRadius.TopLeft != raio) controle.CornerRadius = new(raio);
+    }
+
     /// <summary>ToggleButton comum (filtros, ferramentas): altura e raio do motor, ligado = destaque do sistema (padrão do WinUI).</summary>
     public static void Estilizar(ToggleButton b)
     {

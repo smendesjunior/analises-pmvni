@@ -201,8 +201,8 @@ public sealed partial class CorreioMailKit
             if (validade != atual.UidValidity) throw MensagemMudou();
             var validos = lote.Where(m => Disponivel(m, atual) && (antesUid is null || m.UniqueId.Id < antesUid))
                 .DistinctBy(m => m.UniqueId.Id).OrderByDescending(m => m.UniqueId.Id).Take(limite).ToArray();
-            if (validos.Length < Math.Min(limite, atual.Count) && (antesUid is not null ||
-                lote.Any(m => m.Flags?.HasFlag(MessageFlags.Deleted) == true)))
+            // Um FETCH parcial não deve deslocar o limite da próxima página sobre um UID não lido.
+            if (validos.Length < Math.Min(limite, atual.Count))
                 return await BuscarNaPastaAsync(cliente, atual, new ConsultaRemota(), antesUid, limite, token).ConfigureAwait(false);
             Registrar(atual, validos.Select(m => m.UniqueId));
             return new PaginaRemota(validos.Select(m => Converter(atual, m)).ToArray(),
@@ -447,14 +447,25 @@ public sealed partial class CorreioMailKit
         }
         var lote = await pasta.FetchAsync(buscar, PedidoResumo(cliente, pasta), ct).ConfigureAwait(false);
         if (pasta.UidValidity != validade) throw MensagemMudou();
-        var filtro = buscar.Select(u => u.Id).ToHashSet();
+        var completos = ConferirResultado(pasta, buscar, lote);
         var etiquetas = consulta.ChavesEtiquetas?.ToHashSet(Gmail(cliente) ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-        var itens = lote.Where(m => Disponivel(m, pasta) && filtro.Contains(m.UniqueId.Id))
-            .DistinctBy(m => m.UniqueId.Id).Select(m => Converter(pasta, m))
+        var itens = completos.Select(m => Converter(pasta, m))
             .Where(m => etiquetas == null || etiquetas.Overlaps(m.Etiquetas));
         if (lidos is { Count: > 0 }) itens = itens.Concat(lidos);
         Registrar(pasta, pagina);
         return new PaginaRemota(itens.OrderByDescending(m => m.Chave.Uid).ToArray(), total > pagina.Length, validade, total);
+    }
+
+    // SEARCH identificou estes UIDs. Uma resposta FETCH incompleta, mesmo com OK,
+    // não prova ausência em Enviados nem autoriza avançar a página da busca.
+    static IMessageSummary[] ConferirResultado(IMailFolder pasta, UniqueId[] pedidos, IEnumerable<IMessageSummary> lote)
+    {
+        var filtro = pedidos.Select(u => u.Id).ToHashSet();
+        var completos = lote.Where(m => Disponivel(m, pasta) && filtro.Contains(m.UniqueId.Id))
+            .DistinctBy(m => m.UniqueId.Id).ToArray();
+        if (completos.Length != filtro.Count)
+            throw new InvalidOperationException("O servidor não confirmou todas as mensagens encontradas. Atualize a pasta.");
+        return completos;
     }
 
     public Task<Chave?> ProcurarMessageIdAsync(string pasta, string id, CancellationToken ct) =>
@@ -466,8 +477,10 @@ public sealed partial class CorreioMailKit
 
     async Task<Chave?> LocalizarAsync(ImapClient cliente, IMailFolder pasta, string id, uint? aPartirDe, CancellationToken ct)
     {
+        var validade = pasta.UidValidity;
         var criterio = Consulta(new ConsultaRemota(MessageId: id), Gmail(cliente));
         var uids = await pasta.SearchAsync(criterio, ct).ConfigureAwait(false);
+        if (pasta.UidValidity != validade) throw MensagemMudou();
         var anteriores = aPartirDe is null && Classificar(pasta).Funcao == FuncaoPasta.Rascunhos &&
             !cliente.Capabilities.Contains(ImapCapability.UidPlus);
         var candidatos = anteriores ? uids.OrderByDescending(u => u.Id).Take(100).ToArray() :
@@ -477,8 +490,10 @@ public sealed partial class CorreioMailKit
             throw new InvalidOperationException("Muitas ocorrências com o mesmo identificador. Confira a pasta remota.");
         var pedido = new FetchRequest(MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags);
         var lote = await pasta.FetchAsync(candidatos, pedido, ct).ConfigureAwait(false);
-        var correspondentes = lote.Where(m => Disponivel(m, pasta) && candidatos.Contains(m.UniqueId) &&
-            Conversas.Id(m.Envelope!.MessageId) == Conversas.Id(id)).ToArray();
+        if (pasta.UidValidity != validade) throw MensagemMudou();
+        var completos = ConferirResultado(pasta, candidatos, lote);
+        if (completos.Any(m => string.IsNullOrWhiteSpace(m.Envelope!.MessageId))) throw MensagemMudou();
+        var correspondentes = completos.Where(m => Conversas.Id(m.Envelope!.MessageId) == Conversas.Id(id)).ToArray();
         // Neste caso a consulta anterior ao APPEND só estabelece o limite inferior. Não excluir
         // versões anteriores e nunca aplicar o desempate a Enviados ou à confirmação de um APPEND.
         if (anteriores && correspondentes.Length > 1 &&

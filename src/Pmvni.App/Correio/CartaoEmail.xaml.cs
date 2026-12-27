@@ -14,7 +14,8 @@ public sealed partial class CartaoEmail : UserControl
     PaginaCorreio? pagina;
     readonly CancellationTokenSource vida;
     CancellationTokenSource? obtendo;
-    CorpoMensagem? corpo;
+    // O cartão já tem os trechos exibidos. Não retenha também o HTML e os cabeçalhos.
+    bool corpoCarregado;
     Cartao? desenhado;
     internal CartaoVisual Visual { get; }
     Resumo Mensagem => Visual.Mensagem;
@@ -52,8 +53,8 @@ public sealed partial class CartaoEmail : UserControl
         PrepararRodape();
         pagina.Expandir(Visual, !Visual.Expandido);
         Atualizar();
-        EstiloEmailMovimento.Revelar(Texto, 0, Visual.Expandido ? -8 : 6, 230, .45f);
-        if (Visual.Expandido) EstiloEmailMovimento.Revelar(Anexos, 12, 0, 250, .4f);
+        Movimento.Revelar(Texto, 0, Visual.Expandido ? -8 : 6, inicial: .45f);
+        if (Visual.Expandido) Movimento.Revelar(Anexos, 12, 0, Ritmo.Expandir, .4f);
     }
 
     void AbrirOpcoes(object sender, RoutedEventArgs e) => pagina?.MenuMensagem(Opcoes, Visual.Cartao);
@@ -113,7 +114,7 @@ public sealed partial class CartaoEmail : UserControl
         obtendo?.Cancel();
         obtendo?.Dispose();
         obtendo = null;
-        corpo = null;
+        corpoCarregado = false;
         desenhado = null;
         Texto.Text = "";
         FecharArquivos();
@@ -166,7 +167,7 @@ public sealed partial class CartaoEmail : UserControl
                 Etiquetas.Children.Add(PaginaCorreio.Legenda(edicao.Rotulo, true));
             if (m.Assunto.Length > 0 && !MesmoAssunto(m.Assunto, pagina.AssuntoAtual))
                 Etiquetas.Children.Add(PaginaCorreio.Legenda(m.Assunto, true));
-            if (alterouMarcas) EstiloEmailMovimento.Revelar(Etiquetas, 0, -6, 235, .5f);
+            if (alterouMarcas) Movimento.Revelar(Etiquetas, 0, -6);
         }
         Etiquetas.Visibility = Etiquetas.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         string acao = Visual.Expandido ? "Recolher" : "Expandir";
@@ -183,7 +184,7 @@ public sealed partial class CartaoEmail : UserControl
         {
             obtendo?.Cancel();
             obtendo = null;
-            corpo = null;
+            corpoCarregado = false;
             Complementos.Children.Clear();
             Texto.MaxLines = 1;
             Texto.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -195,7 +196,7 @@ public sealed partial class CartaoEmail : UserControl
         Texto.Visibility = Visibility.Visible;
         Texto.MaxLines = 0;
         Texto.TextTrimming = TextTrimming.None;
-        if (corpo == null && obtendo == null) Carregar();
+        if (!corpoCarregado && obtendo == null) Carregar();
     }
 
     // Só o prefixo de resposta é redundante. O assunto integral continua na
@@ -238,9 +239,11 @@ public sealed partial class CartaoEmail : UserControl
         try
         {
             var recebido = await pagina.LerAsync(Mensagem, ct);
-            var partes = await Task.Run(() => PartesDoTexto.Separar(recebido.Texto), ct);
+            // Isole a captura de texto do trabalho em segundo plano dos eventos dos expansores.
+            static Task<PartesDoTexto> SepararAsync(string texto, CancellationToken token) =>
+                Task.Run(() => PartesDoTexto.Separar(texto), token);
+            var partes = await SepararAsync(recebido.Texto, ct);
             ct.ThrowIfCancellationRequested();
-            corpo = recebido;
             var previa = Texto.Text;
             Texto.Text = partes.Principal;
             pagina.RealcarCorpo(Texto);
@@ -266,9 +269,10 @@ public sealed partial class CartaoEmail : UserControl
             if (recebido.Texto.Length == 0 && Mensagem.Anexos.Length == 0)
                 Texto.Text = "Mensagem sem texto. Consulte o original ou a assinatura digital no menu.";
             if (previa != Texto.Text)
-                EstiloEmailMovimento.Revelar(Texto, 0, 6, 225, .55f);
+                Movimento.Revelar(Texto, 0, 6, inicial: .55f);
             if (Complementos.Children.Count != 0)
-                EstiloEmailMovimento.Revelar(Complementos, 0, 8, 240, .45f);
+                Movimento.Revelar(Complementos, 0, 8, inicial: .45f);
+            corpoCarregado = true;
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception)

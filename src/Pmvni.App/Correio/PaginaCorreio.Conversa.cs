@@ -52,6 +52,7 @@ public sealed partial class PaginaCorreio
             var remoto = Sessao(chave);
             var mensagem = await remoto.ResumoAsync(chave, ct);
             ct.ThrowIfCancellationRequested();
+            if (existente != null && !navegacao.Aberta(existente)) return;
             if (mensagem.Chave != chave || esperado != null && !Operacoes.MesmaMensagem(esperado, mensagem))
                 throw new InvalidOperationException("O resultado mudou. Atualize a pasta.");
             // Uma aba guarda apenas a origem e a posição. A árvore de leitura,
@@ -100,7 +101,7 @@ public sealed partial class PaginaCorreio
             ExibirHistorico(aba.Ancora, aba.Deslocamento);
             MostrarResposta(mensagem);
             faixa();
-        });
+        }, destino: existente);
     }
 
     void LimparLeitura()

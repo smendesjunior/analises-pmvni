@@ -221,11 +221,16 @@ public sealed partial class MainWindow
             _ => "Enter abre o primeiro resultado.",
         };
         const string geral = "Mostra ajustes, funções, processos, relatórios, despachos e leis com o termo; ↑↓ escolhem, Enter abre, Esc fecha.";
-        Dicas.Aplicar(CaixaPesquisa, PesquisaGeral.NomeAcessivel, $"{geral} {doModulo}", "Ctrl+F / Ctrl+K", string.IsNullOrEmpty(motivo) ? null : motivo);
+        Dicas.Aplicar(CaixaPesquisa, PesquisaGeral.NomeAcessivel, $"{geral} {doModulo}", m == Modulo.Correio ? "" : "Ctrl+F / Ctrl+K", string.IsNullOrEmpty(motivo) ? null : motivo);
     }
 
     /// <summary>Os módulos com pesquisa própria na caixa (Relatórios só com um relatório aberto).</summary>
     static bool TemPesquisaPropria(Modulo m) => m is Modulo.Relatorios or Modulo.Processos or Modulo.Despachos or Modulo.Legislacao or Modulo.Acompanhamento;
+
+    // Ctrl+K pertence à busca de mensagens quando o Correio está em primeiro plano.
+    void ExibirAtalhoPesquisa(Modulo modulo, double largura) =>
+        AtalhoPesquisa.Visibility = modulo != Modulo.Correio && largura >= 300 && TextoPesquisa.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Troca o alvo da caixa de pesquisa com o módulo: a dica ("Pesquisar no relatório", "Pesquisar processos", "Pesquisar despachos") e o
     /// termo, que cada módulo guarda para si (voltar a um módulo traz o termo de antes).</summary>
@@ -235,6 +240,8 @@ public sealed partial class MainWindow
         // AjustarPesquisa adapta o texto de espera à largura. A dica continua específica do módulo.
         dicaDoModulo = DicaDaPesquisaDe(novo);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaixaPesquisa, PesquisaGeral.NomeAcessivel);
+        if (anterior != novo && (anterior == Modulo.Correio || novo == Modulo.Correio))
+            ExibirAtalhoPesquisa(novo, MolduraPesquisa.Width);
         AplicarDicaDaPesquisa(null, novo); // o motivo (Relatórios sem relatório) vem de AtualizarPesquisaHabilitada
         esperaPesquisa?.Stop();
         FecharPesquisaGeral();

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Pmvni.Correio;
 using System.Globalization;
 
@@ -39,7 +40,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
     }
 
     readonly ListView lista = new() { SelectionMode = ListViewSelectionMode.None, MaxHeight = 312 };
-    readonly TextBox busca = new() { PlaceholderText = "Pesquisar por nome ou chave", Padding = MotorInterface.RecuoBuscaSeletor };
+    readonly TextBox busca = new() { PlaceholderText = "Pesquisar por nome ou chave", Style = (Style)Application.Current.Resources["PmvniCampoPesquisa"] };
     readonly TextBlock vazio = Legenda();
     readonly TextBlock orientacao = Legenda();
     readonly int total;
@@ -47,8 +48,12 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
 
     internal string[] Adicionar => opcoes.Where(o => o.Adicionar).Select(o => o.Etiqueta.Chave).ToArray();
     internal string[] Remover => opcoes.Where(o => o.Remover).Select(o => o.Etiqueta.Chave).ToArray();
+    internal sealed record Proposta(string Busca, string[] Incluir, string[] Retirar, string? Focar = null);
+    internal Proposta EstadoAtual => new(busca.Text, Adicionar, Remover);
+    internal event Action<Etiqueta?>? Editar;
 
-    internal SeletorEtiquetasEmail(IReadOnlyList<Etiqueta> etiquetas, IReadOnlyList<Resumo> mensagens, IReadOnlyList<Marca> marcas)
+    internal SeletorEtiquetasEmail(IReadOnlyList<Etiqueta> etiquetas, IReadOnlyList<Resumo> mensagens, IReadOnlyList<Marca> marcas,
+        Proposta? proposta = null)
     {
         total = mensagens.Count;
         if (total == 0 || mensagens.Any(m => m.Chave.ContaId != mensagens[0].Chave.ContaId))
@@ -60,11 +65,27 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
             .CountBy(chave => chave, comparador).ToDictionary(comparador);
         var herdadas = marcas.Where(m => total == 1 && m.Herdada && m.Etiqueta.ContaId == conta)
             .Select(m => m.Etiqueta.Chave).ToHashSet(comparador);
-        opcoes = etiquetas.Where(e => e.ContaId == conta && !string.IsNullOrWhiteSpace(e.Chave) && !e.Chave.StartsWith('\\'))
+        opcoes = etiquetas.Concat(marcas.Select(m => m.Etiqueta))
+            .Where(e => e.ContaId == conta && !string.IsNullOrWhiteSpace(e.Chave) && !e.Chave.StartsWith('\\'))
             .DistinctBy(e => e.Chave, comparador).OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem)
             .ThenBy(e => e.Nome, StringComparer.CurrentCultureIgnoreCase)
             .Select((e, i) => new Opcao(e, i, presentes.GetValueOrDefault(e.Chave), total, herdadas.Contains(e.Chave)))
             .ToArray();
+        if (proposta != null)
+        {
+            busca.Text = proposta.Busca;
+            var incluir = proposta.Incluir.ToHashSet(comparador);
+            var retirar = proposta.Retirar.ToHashSet(comparador);
+            foreach (var opcao in opcoes)
+                if (incluir.Contains(opcao.Etiqueta.Chave)) opcao.Marcada = true;
+                else if (retirar.Contains(opcao.Etiqueta.Chave)) opcao.Marcada = false;
+            if (proposta.Focar != null)
+                lista.Loaded += (_, _) =>
+                {
+                    var alvo = lista.Items.OfType<Opcao>().FirstOrDefault(o => comparador.Equals(o.Etiqueta.Chave, proposta.Focar));
+                    if (alvo != null) lista.ScrollIntoView(alvo);
+                };
+        }
         // Resolver a ambiguidade antes da pesquisa. A chave continua visível
         // mesmo quando o filtro deixa apenas uma das opções homônimas.
         var nomes = new Dictionary<string, Opcao>(StringComparer.CurrentCultureIgnoreCase);
@@ -78,9 +99,19 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
         AutomationProperties.SetAutomationId(busca, "EmailPesquisarEtiquetas");
         var pesquisar = new Grid();
         pesquisar.Children.Add(busca);
-        pesquisar.Children.Add(new FontIcon { Glyph = Glifos.Pesquisar, FontSize = Tipografia.Glifo15,
-            Margin = new(11, 0, 0, 0), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left });
-        Children.Add(pesquisar);
+        pesquisar.Children.Add(new FontIcon { Glyph = Glifos.Pesquisar, Style = (Style)Application.Current.Resources["PmvniLupaPesquisa"] });
+        var nova = new Button { Content = "Nova etiqueta", Style = (Style)Application.Current.Resources["PmvniBotaoTonalStyle"] };
+        IconeDeAcao.SetGlifo(nova, Glifos.Adicionar);
+        AutomationProperties.SetName(nova, "Nova etiqueta");
+        AutomationProperties.SetAutomationId(nova, "EmailNovaEtiqueta");
+        nova.Click += (_, _) => Editar?.Invoke(null);
+        var topo = new Grid { ColumnSpacing = 8 };
+        topo.ColumnDefinitions.Add(new());
+        topo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(nova, 1);
+        topo.Children.Add(nova);
+        topo.Children.Add(pesquisar);
+        Children.Add(topo);
 
         AutomationProperties.SetName(lista, "Responsáveis e categorias");
         AutomationProperties.SetAutomationId(lista, "EmailOpcoesEtiquetas");
@@ -154,9 +185,34 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
         escolha.Tag = e.ItemIndex;
         escolha.LosingFocus += NavegarComSetas;
         suporte.Tag = escolha;
+        var amostra = new Border
+        {
+            Width = Tipografia.Glifo13, Height = Tipografia.Glifo13, CornerRadius = MotorInterface.RaioMarcador,
+            Background = new SolidColorBrush(CoresEmail.CorEtiqueta(opcao.Etiqueta)),
+            BorderThickness = MotorInterface.Borda, BorderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"]
+        };
+        var rotulo = Legenda();
+        rotulo.Text = "Cor";
+        var cor = new Button
+        {
+            Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"],
+            Padding = MotorInterface.RecuoBotaoCompacto,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { amostra, rotulo } }
+        };
+        string dica = $"Alterar cor · {opcao.Etiqueta.Nome}" + (opcao.Homonima ? $" · {opcao.Etiqueta.Chave}" : "");
+        AutomationProperties.SetAutomationId(cor, $"EmailCorEtiqueta{opcao.Indice}");
+        AutomationProperties.SetName(cor, dica);
+        ToolTipService.SetToolTip(cor, dica);
+        cor.Click += (_, _) => Editar?.Invoke(opcao.Etiqueta);
+        var linha = new Grid { ColumnSpacing = 4 };
+        linha.ColumnDefinitions.Add(new());
+        linha.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(cor, 1);
+        linha.Children.Add(escolha);
+        linha.Children.Add(cor);
         if (!opcao.InicioDeGrupo)
         {
-            suporte.Child = escolha;
+            suporte.Child = linha;
             return;
         }
 
@@ -167,7 +223,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
             Text = opcao.Etiqueta.Tipo == TipoEtiqueta.Responsavel ? "Responsáveis" : "Categorias",
             TextAlignment = TextAlignment.Left, FontWeight = Tipografia.PesoForte, FontSize = Tipografia.Corpo, Margin = new(0, 8, 0, 3)
         };
-        suporte.Child = new StackPanel { Children = { titulo, escolha } };
+        suporte.Child = new StackPanel { Children = { titulo, linha } };
     }
 
     void NavegarComSetas(UIElement sender, LosingFocusEventArgs args)

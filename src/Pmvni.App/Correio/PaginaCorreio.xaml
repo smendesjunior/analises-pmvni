@@ -76,7 +76,7 @@
     <Style x:Key="PesquisaInicialEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarPesquisaInicialEmail}"/>
     <Style x:Key="NovasEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarNovasEmail}"/>
     <Style x:Key="Painel" TargetType="Border" BasedOn="{StaticResource PmvniSuperficieElevada}">
-      <Setter Property="local:Elevacao.Altura" Value="6"/>
+      <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoSutil}"/>
       <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
       <Setter Property="Background" Value="{ThemeResource FundoCorreio}"/>
       <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
@@ -109,7 +109,7 @@
         <ColumnDefinition x:Name="ColLista" Width="*"/><ColumnDefinition x:Name="ColDivLista" Width="0"/>
         <ColumnDefinition x:Name="ColLeitura" Width="0"/>
       </Grid.ColumnDefinitions>
-      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="6"
+      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
             Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="{StaticResource PmvniBorda}" Style="{StaticResource PmvniSuperficieElevada}">
         <Button x:Name="VoltarDasPastas" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -343,7 +343,7 @@
       </Border>
       <Grid x:Name="DivLista" Visibility="Collapsed" Grid.Column="3" Background="{StaticResource PmvniFundoTransparente}"/>
       <Grid x:Name="Leitura" Visibility="Collapsed" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
-        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="5,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="6"
+        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="5,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
               Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
           <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoSimples}"
                   AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
@@ -380,7 +380,7 @@
               Spacing="12" Padding="12">
             <Border Width="56" Height="56" CornerRadius="{StaticResource PmvniRaioCartao}" Background="{ThemeResource VidroCorreio}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}"
-                Style="{StaticResource PmvniSuperficieElevada}" local:Elevacao.Altura="5">
+                Style="{StaticResource PmvniSuperficieElevada}" local:Elevacao.Altura="{StaticResource PmvniElevacaoAcao}">
               <FontIcon x:Name="IconeInicio" Glyph="{x:Bind local:Glifos.Despacho, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo30}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
             </Border>
             <TextBlock x:Name="TituloInicio" Text="Selecione uma conversa" Style="{StaticResource PmvniTextoSecao}"

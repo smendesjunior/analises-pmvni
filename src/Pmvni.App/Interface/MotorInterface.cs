@@ -86,39 +86,52 @@ internal static class MotorInterface
     internal static CornerRadius RaioCartao => Recurso<CornerRadius>("PmvniRaioCartao");
     internal static CornerRadius TopoCartao => Recurso<CornerRadius>("PmvniRaioTopoCartao");
 
-    // Estilos para a área de trabalho dos quatro visores. Uma regra de botão não pode
-    // depender da precedência da regra dos campos (header, .acoes, aside e popups).
+    // Medidas das superfícies e das ações próprias dos visores, só em tela.
     static string ControlesHtml(string arquivo)
     {
-        static string Px(double n) => FormattableString.Invariant($"{n}px");
-        static string Variante(double r) => Px(FormasDoMotor.Botao(new(r)).TopLeft);
-        var css = new StringBuilder("@media screen {");
-        void Regra(string seletor, double raio) =>
-            css.Append(seletor).Append("{--pmvni-forma:").Append(Variante(raio)).Append('}');
+        var css = new StringBuilder("@media screen {:root{");
+        void RaioCss(string nome, CornerRadius raio) =>
+            css.Append("--pmvni-raio-").Append(nome).Append(':').Append(FormattableString.Invariant($"{raio.TopLeft}px;"));
+        RaioCss("menu", Recurso<CornerRadius>("PmvniRaioMenu"));
+        RaioCss("item-menu", Recurso<CornerRadius>("PmvniRaioItemMenu"));
+        RaioCss("busca", Recurso<CornerRadius>("PmvniRaioPesquisa"));
+        RaioCss("painel", Recurso<CornerRadius>("PmvniRaioJanelaFlutuante"));
+        RaioCss("amostra", RaioMarcador);
+        RaioCss("reto", RaioReto);
+        css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;"));
+        css.Append("""
+            --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
+            @media (forced-colors:active){:root{--pmvni-sombra:none}}
+            """);
 
-        // --pmvni-forma é definida no botão, nunca em um contêiner que a repassaria aos filhos.
+        // Só os itens de lista, segmentos e amostras diferem da ação comum.
+        // O raio único também alcança essas variantes.
         switch (arquivo)
         {
             case "despacho.html":
-                Regra("header button, #busca button, .acoes button", 11);
-                Regra("#abas > button", 5);
-                Regra("#revisarComIa, #achadosTexto button", 10);
-                Regra("#popRevisaoIa button", 7);
-                Regra(".popup button, #navegacao button", 4);
-                Regra(".cores button", 3);
+                css.Append(".popup button,#navegacao button,#achadosTexto button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
+                css.Append(".cores button{--pmvni-forma:var(--pmvni-raio-amostra)}");
                 break;
             case "cad.html":
-                Regra("aside button, #openEmpty", 11);
-                Regra("#closeAside", 6);
-                Regra("#openAside", 999);
+                css.Append("#openAside{--pmvni-forma:100vmax}");
                 break;
             case "pdf.html":
-                Regra("aside button", 10);
+            case "LerPdfEmail.html":
+                css.Append(":root{--accent:light-dark(#1e7544,#80d9a2)}");
+                if (arquivo == "pdf.html") css.Append("aside button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
+                break;
+            case "visor.html":
+                css.Append("#listaLugares button,#sugestoes button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
+                css.Append("#ferramentas button:not(:focus-visible){--pmvni-forma:var(--pmvni-raio-reto)}");
+                break;
+            case "cena3d.html":
+                css.Append(".zoom button{--pmvni-forma:var(--pmvni-raio-reto)}");
                 break;
         }
-        css.Append("button{border-radius:var(--pmvni-forma,var(--pmvni-raio-botao)) !important;font-weight:500}");
+        var forma = FormasDoMotor.RaioUnico is null ? "var(--pmvni-forma,var(--pmvni-raio-botao))" : "var(--pmvni-raio-botao)";
+        css.Append("button:not(:where(#mesa *)){border-radius:").Append(forma).Append(" !important;font-weight:500}");
         if (Opacidade != 1)
-            css.Append(FormattableString.Invariant($"button,input,select,textarea{{opacity:{Opacidade}}}"));
+            css.Append(FormattableString.Invariant($":is(button,input,select,textarea):not(:where(#mesa *)){{opacity:{Opacidade}}}"));
         return css.Append('}').ToString();
     }
 
@@ -129,24 +142,32 @@ internal static class MotorInterface
         using var fluxo = typeof(MotorInterface).Assembly.GetManifestResourceStream("Pmvni.App." + arquivo)
             ?? throw new FileNotFoundException("Recurso de interface não encontrado.", arquivo);
         using var leitor = new StreamReader(fluxo, Encoding.UTF8);
-        var html = leitor.ReadToEnd();
+        return new MemoryStream(AplicarEstilos(arquivo, leitor.ReadToEnd()), writable: false);
+    }
+
+    // As páginas de Imóveis estão incorporadas em outro assembly e chegam em UTF-8.
+    internal static byte[] Html(string arquivo, byte[] conteudo) =>
+        AplicarEstilos(arquivo, Encoding.UTF8.GetString(conteudo));
+
+    static byte[] AplicarEstilos(string arquivo, string html)
+    {
         var css = FormattableString.Invariant(
             $":root{{--pmvni-fonte:{Tipografia.Interface.Source},sans-serif;--pmvni-corpo:{Tipografia.Corpo}px;--pmvni-detalhe:{Tipografia.Detalhe}px;--pmvni-botao:{Tipografia.Botao}px;--pmvni-raio:{RaioCampo.TopLeft}px;--pmvni-raio-botao:{Raio.TopLeft}px;--pmvni-sobre:{Ritmo.Sobre}ms;--pmvni-altura:{Altura}px;--pmvni-curva:cubic-bezier({Ritmo.CurvaX1},{Ritmo.CurvaY1},{Ritmo.CurvaX2},{Ritmo.CurvaY2});--pmvni-pressionar:{Ritmo.Pressionar}ms;--pmvni-soltar:{Ritmo.Soltar}ms;}}");
-        css += "@media screen { :where(button) { font-family:var(--pmvni-fonte) } }";
+        css += "@media screen { :where(button:not(#mesa *)) { font-family:var(--pmvni-fonte) } }";
         if (Movimento.Permitido)
             css += """
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-                  :where(button:enabled) { transition:scale var(--pmvni-soltar) var(--pmvni-curva) }
+                  :where(button:enabled:not(#mesa *)) { transition:scale var(--pmvni-soltar) var(--pmvni-curva) }
                   @media (hover:hover) {
-                    :where(button:enabled:hover) { scale:1.012; transition-duration:var(--pmvni-sobre) }
+                    :where(button:enabled:hover:not(#mesa *)) { scale:1.012; transition-duration:var(--pmvni-sobre) }
                   }
-                  :where(button:enabled:active) { scale:.975; transition-duration:var(--pmvni-pressionar) }
+                  :where(button:enabled:active:not(#mesa *)) { scale:.975; transition-duration:var(--pmvni-pressionar) }
                 }
                 """;
         css += ControlesHtml(arquivo);
         var inicio = html.IndexOf("</style>", StringComparison.OrdinalIgnoreCase);
         if (inicio < 0) throw new InvalidDataException($"Faltam os estilos de {arquivo}.");
-        return new MemoryStream(Encoding.UTF8.GetBytes(html.Insert(inicio, css)), writable: false);
+        return Encoding.UTF8.GetBytes(html.Insert(inicio, css));
     }
 }
 
@@ -157,6 +178,8 @@ internal static class Ritmo
     internal const int Menu = 210, Revelar = 155, Glifo = 135, Dica = 140;
     internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
+    internal const int Expandir = 260, Colecao = 285;
+    internal const float OpacidadeConteudo = .5f, DuracaoRelativaOpacidade = .85f;
     internal const float RecuoMaximo = .05f, RecuoBordas = 4f;
     internal const float AmpliacaoMaxima = .025f, AmpliacaoBordas = 2.5f, EntradaItem = -2f;
     internal const float EscalaMenuX = .978f, EscalaMenuY = .965f, OpacidadeMenu = .42f;

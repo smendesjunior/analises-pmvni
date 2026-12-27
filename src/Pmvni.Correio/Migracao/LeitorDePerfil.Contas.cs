@@ -289,13 +289,15 @@ internal sealed partial class LeitorDePerfil
             var nome = Valor(PrefixoTag + chave + ".tag");
             if (chave.Length == 0 || nome.Length == 0 || nome.Any(char.IsControl)) continue;
             var cor = Valor(PrefixoTag + chave + ".color");
-            if (cor.Length != 7 || cor[0] != '#' || cor[1..].Any(c => !Uri.IsHexDigit(c))) cor = "#537E9C";
+            bool informada = PaletaEtiquetasEmail.Valida(cor);
+            if (!informada) cor = PaletaEtiquetasEmail.Automatica(chave, gmail: false);
             var folha = Etiqueta.Folha(nome);
             var responsavel = Etiqueta.Responsavel(nome) != null || responsaveis.Any(r => Etiqueta.MesmoNome(r, folha));
             etiquetas.Add(new(conta.Id, chave, nome, cor,
                 responsavel ? TipoEtiqueta.Responsavel : TipoEtiqueta.Categoria, ordem++)
             {
                 ImportadaImap = true,
+                OrigemCor = informada ? OrigemCorEtiqueta.Importada : OrigemCorEtiqueta.Automatica,
                 OrdemOriginal = prefs.GetValueOrDefault(PrefixoTag + chave + ".ordinal")
             });
         }

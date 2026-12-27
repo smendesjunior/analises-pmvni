@@ -13,6 +13,34 @@ public sealed class NavegacaoEmailTestes
     static AbaEmail Consulta(AlcancePesquisa alcance) =>
         new(TipoAbaEmail.Pesquisa, "Pesquisa", "ana", "INBOX", Termo: "processo:3210/2026", Alcance: alcance);
 
+    [Theory]
+    [InlineData("desde:31/02/2026")]
+    [InlineData("desde:02/12/2026 até:01/12/2026")]
+    public void ConsultaInvalidaNaoDeixaAbaQueFalharaNaProximaAbertura(string termo)
+    {
+        var n = new NavegacaoEmail { ContaId = "ana", Alcance = AlcancePesquisa.Conta };
+        var leitura = n.Abrir(Mensagem(Primeira));
+        var invalida = Consulta(AlcancePesquisa.Todas) with { Termo = termo };
+        Assert.Throws<FormatException>(() => n.Abrir(invalida));
+        Assert.Same(leitura, Assert.Single(n.Abas));
+        Assert.Equal(AlcancePesquisa.Conta, n.Alcance);
+    }
+
+    [Fact]
+    public void FecharAbaAnteriorNaoInterrompeAberturaEFecharAPendenteDescartaRespostaTardia()
+    {
+        var n = new NavegacaoEmail();
+        var anterior = n.Abrir(Mensagem(Primeira));
+        var pendente = n.Abrir(Mensagem(Segunda));
+        Assert.False(n.FecharAba(anterior, anterior, pendente));
+        Assert.Same(pendente, Assert.Single(n.Abas));
+        Assert.True(n.FecharAba(pendente, anterior, pendente));
+        var reaberta = n.Abrir(Mensagem(Segunda));
+        Assert.False(n.Aberta(pendente));
+        Assert.False(n.FecharAba(pendente, reaberta, null));
+        Assert.Same(reaberta, Assert.Single(n.Abas));
+    }
+
     [Fact]
     public void MesmoAssuntoEUidsIguaisDeDuasContasTemLeiturasIndependentes()
     {

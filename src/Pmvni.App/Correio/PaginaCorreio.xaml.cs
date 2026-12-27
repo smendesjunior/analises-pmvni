@@ -28,7 +28,7 @@ public sealed partial class PaginaCorreio : UserControl
     readonly Dictionary<string, uint> validades = [];
     readonly ObservableCollection<LinhaMensagemEmail> linhas = [];
     readonly ObservableCollection<CartaoVisual> cartoes = [];
-    AbaEmail? aba;
+    AbaEmail? aba, abaEmAbertura;
     Pesquisa? pesquisa;
     Conversa? conversa;
     Chave? alvo;
@@ -53,7 +53,7 @@ public sealed partial class PaginaCorreio : UserControl
     public PaginaCorreio()
     {
         InitializeComponent();
-        SeloPesquisa.SizeChanged += CoresEmail.AjustarCapsula;
+        Pilulas.SetAdaptar(SeloPesquisa, true);
         Lista.AddHandler(PointerPressedEvent, aoPressionarMensagem = PressionarMensagem, true);
         Lista.PreviewKeyDown += ReiniciarClique;
         Lista.Loaded += IniciarPrevias;
@@ -62,8 +62,10 @@ public sealed partial class PaginaCorreio : UserControl
         Abas.SelectionChanged += (_, _) =>
         {
             if (!Ativa || montandoAbas || Abas.SelectedItem is not TabViewItem item) return;
-            if (item.Tag is AbaEmail a && !ReferenceEquals(aba, a)) Fazer(() => SelecionarAbaAsync(a));
-            else if (item == Entrada && aba != null) Fazer(SelecionarListaAsync);
+            // A seleção visual muda antes de chegar o resumo da mensagem ou do anexo.
+            var destino = abaEmAbertura ?? aba;
+            if (item.Tag is AbaEmail a && !ReferenceEquals(destino, a)) Fazer(() => SelecionarAbaAsync(a));
+            else if (item == Entrada && destino != null) Fazer(SelecionarListaAsync);
         };
         Divisor(DivPastas);
     }
@@ -137,7 +139,7 @@ public sealed partial class PaginaCorreio : UserControl
 
     void Memorizar()
     {
-        if (aba is { Tipo: TipoAbaEmail.Mensagem })
+        if (aba is { Tipo: TipoAbaEmail.Mensagem } && alvo != null)
         {
             aba.Deslocamento = Rolagem(Historico)?.VerticalOffset ?? 0;
             aba.Ancora = alvo;
@@ -168,7 +170,7 @@ public sealed partial class PaginaCorreio : UserControl
         return Ativa && iniciada is { IsCancellationRequested: false } && iniciada == transicao;
     }
 
-    async Task NavegarAsync(Func<CancellationToken, Task> carregar, bool manterLeitura = false)
+    async Task NavegarAsync(Func<CancellationToken, Task> carregar, bool manterLeitura = false, AbaEmail? destino = null)
     {
         if (!Ativa) return;
         Memorizar();
@@ -178,6 +180,7 @@ public sealed partial class PaginaCorreio : UserControl
         var nova = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
         transicao?.Dispose();
         transicao = nova;
+        abaEmAbertura = destino;
         var ct = nova.Token;
         Aviso.IsOpen = false;
         carregando = true;
@@ -210,6 +213,7 @@ public sealed partial class PaginaCorreio : UserControl
         {
             if (Ativa && transicao == nova)
             {
+                abaEmAbertura = null;
                 carregando = false;
                 Indicador();
                 Dispor();

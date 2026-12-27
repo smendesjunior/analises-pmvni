@@ -7,24 +7,38 @@ namespace Pmvni.Correio;
 public sealed record FonteImagem(AnexoRemoto? Incorporada = null, Uri? Remota = null);
 public sealed record LeituraFormatada(string Html, IReadOnlyList<FonteImagem> Fontes, int Bloqueadas)
 {
+    public bool PodeAutorizarExternas { get; private init; }
+    internal static bool TipoPermitido(string tipo) => tipo is "image/jpeg" or "image/png" or "image/gif" or "image/webp";
+
     public static LeituraFormatada Preparar(string conteudo, IReadOnlyList<AnexoRemoto> anexos, bool externas)
     {
         var seguro = HtmlSeguro.Limpar(conteudo, imagensExternas: true);
         using var doc = new HtmlParser().ParseDocument(seguro);
+        const int limiteFontes = 24;
         int bloqueadas = 0;
+        bool podeAutorizar = false;
         var fontes = new List<FonteImagem>();
+        // O resumo é plano. Se duas seções usam o mesmo Content-ID, não há como
+        // distinguir a parte correta para o HTML pela ordem em que vieram.
+        var porCid = new Dictionary<string, AnexoRemoto?>(StringComparer.Ordinal);
+        foreach (var anexo in anexos)
+            if (anexo.Cid is { Length: > 0 } id && !porCid.TryAdd(id, anexo)) porCid[id] = null;
         foreach (var img in doc.QuerySelectorAll("img"))
         {
             string origem = img.GetAttribute("src") ?? "";
             FonteImagem? recurso = null;
-            if (origem.StartsWith("cid:", StringComparison.OrdinalIgnoreCase))
+            if (fontes.Count < limiteFontes && origem.StartsWith("cid:", StringComparison.OrdinalIgnoreCase))
             {
                 var cid = Uri.UnescapeDataString(origem[4..]).Trim('<', '>');
-                var parte = anexos.FirstOrDefault(a => a.Cid == cid && a.Tipo.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
-                if (parte != null && parte.Bytes is <= 8 * 1024 * 1024) recurso = new(parte);
+                if (porCid.GetValueOrDefault(cid) is { Bytes: > 0 and <= 8 * 1024 * 1024 } parte &&
+                    TipoPermitido(parte.Tipo)) recurso = new(parte);
             }
-            else if (externas && Uri.TryCreate(origem, UriKind.Absolute, out var url) && UrlValida(url)) recurso = new(Remota: url);
-            if (recurso == null || fontes.Count >= 24)
+            else if (fontes.Count < limiteFontes && Uri.TryCreate(origem, UriKind.Absolute, out var url) && UrlValida(url))
+            {
+                if (externas) recurso = new(Remota: url);
+                else podeAutorizar = true;
+            }
+            if (recurso == null)
             {
                 bloqueadas++;
                 img.RemoveAttribute("src");
@@ -38,7 +52,7 @@ public sealed record LeituraFormatada(string Html, IReadOnlyList<FonteImagem> Fo
             "<style>body{font:15px/1.55 'Segoe UI',sans-serif;overflow-wrap:anywhere;margin:20px;color:#17221f;background:#fff}" +
             "img,table{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:5px}pre{white-space:pre-wrap}" +
             "blockquote{border-left:3px solid #68897c;margin-left:8px;padding-left:14px}a{color:#126340}</style><body>" +
-            (doc.Body?.InnerHtml ?? "") + "</body></html>", fontes, bloqueadas);
+            (doc.Body?.InnerHtml ?? "") + "</body></html>", fontes, bloqueadas) { PodeAutorizarExternas = podeAutorizar };
     }
 
     internal static bool UrlValida(Uri url) => url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo == "" &&
@@ -84,7 +98,7 @@ public sealed record LeituraFormatada(string Html, IReadOnlyList<FonteImagem> Fo
         using var resposta = await imagens.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, prazo.Token).ConfigureAwait(false);
         var tipo = resposta.Content.Headers.ContentType?.MediaType;
         const int max = 5 * 1024 * 1024;
-        if (resposta.StatusCode != HttpStatusCode.OK || tipo is not ("image/jpeg" or "image/png" or "image/gif" or "image/webp") ||
+        if (resposta.StatusCode != HttpStatusCode.OK || tipo == null || !TipoPermitido(tipo) ||
             resposta.Content.Headers.ContentLength > max) throw new InvalidDataException();
         await using var leitura = await resposta.Content.ReadAsStreamAsync(prazo.Token).ConfigureAwait(false);
         byte[] buf = new byte[65536];

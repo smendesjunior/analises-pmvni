@@ -34,7 +34,7 @@ public sealed partial class PaginaCorreio
                     ToolTipService.SetToolTip(item, a.Titulo);
                     Abas.TabItems.Add(item);
                 }
-                if (ReferenceEquals(a, aba)) selecionar = item;
+                if (ReferenceEquals(a, abaEmAbertura ?? aba)) selecionar = item;
             }
             var pasta = ListaPrincipal();
             var nome = pasta == null || pasta.Pasta == "INBOX" ? "Entrada" :
@@ -92,12 +92,17 @@ public sealed partial class PaginaCorreio
     Task SelecionarListaAsync() => ListaPrincipal() is { } pasta && central.Ativa(pasta.ContaId)
         ? RetomarListaAsync(null, pasta) : EntradaAsync();
 
-    internal Task FecharAbaAtualAsync() => aba == null ? Task.CompletedTask : FecharAbaAsync(aba);
+    internal Task FecharAbaAtualAsync() => (abaEmAbertura ?? aba) is { } atual ? FecharAbaAsync(atual) : Task.CompletedTask;
     async Task FecharAbaAsync(AbaEmail atual)
     {
-        navegacao.Abas.RemoveAll(a => ReferenceEquals(a, atual));
-        if (ReferenceEquals(aba, atual)) await VoltarAsync();
-        else MontarAbas();
+        if (!navegacao.FecharAba(atual, aba, abaEmAbertura)) MontarAbas();
+        else if (ReferenceEquals(aba, atual)) await VoltarAsync();
+        else
+        {
+            // O leitor anterior já foi desmontado. Restaure-o e cancele a abertura pendente.
+            if (aba != null && navegacao.Aberta(aba)) await SelecionarAbaAsync(aba);
+            else await SelecionarListaAsync();
+        }
     }
 
     void Voltar(object sender, RoutedEventArgs e) => Fazer(VoltarAsync);
@@ -121,7 +126,7 @@ public sealed partial class PaginaCorreio
         // cursores continuam disponíveis. Não refaça a busca ou a LIST.
         if (consulta != null)
         {
-            if (!MesmaPesquisa(consulta) || ReferenceEquals(aba, consulta))
+            if (!MesmaPesquisa(consulta) || ReferenceEquals(aba, consulta) && abaEmAbertura == null)
             {
                 if (!await PrepararAsync(() => PesquisarNaAbaAsync(consulta)) || !ReferenceEquals(aba, consulta)) return;
             }
@@ -175,11 +180,12 @@ public sealed partial class PaginaCorreio
             {
                 var m = await Sessao(chave).ResumoAsync(chave, ct);
                 ct.ThrowIfCancellationRequested();
+                if (!navegacao.Aberta(a)) return;
                 if (a.Parte == ParteHtml) { await ExibirHtmlAsync(a, m, false, ct); return; }
                 if (m.Anexos.FirstOrDefault(an => an.Parte == a.Parte) is not { } anexo)
                     throw new InvalidOperationException("O anexo já não está disponível nesta mensagem.");
                 await ExibirAnexoAsync(a, m, anexo, ct);
-            });
+            }, destino: a);
             return;
         }
         if (navegacao.OrigemAberta(a) is { Tipo: TipoAbaEmail.Pesquisa } anterior)
@@ -204,11 +210,11 @@ public sealed partial class PaginaCorreio
 
     internal void PesquisarPeloCampo(string termo) => Fazer(() => PesquisarAsync(termo));
 
-    internal Task PesquisarAsync(string termo)
+    internal Task PesquisarAsync(string termo, AlcancePesquisa? alcance = null)
     {
         if (string.IsNullOrWhiteSpace(termo)) return EntradaAsync();
         return PesquisarNaAbaAsync(navegacao.Abrir(new(TipoAbaEmail.Pesquisa, "Pesquisa · " + termo.Trim(), ContaId,
-            navegacao.Pasta, Termo: termo.Trim(), Alcance: navegacao.Alcance)));
+            navegacao.Pasta, Termo: termo.Trim(), Alcance: alcance ?? navegacao.Alcance)));
     }
 
     // Os termos podem ser idênticos em duas abas de escopos distintos.
@@ -250,7 +256,7 @@ public sealed partial class PaginaCorreio
         await PesquisarPaginaAsync(a, consulta, null, ct);
         ct.ThrowIfCancellationRequested();
         RestaurarLista();
-    });
+    }, destino: a);
 
     IReadOnlyList<CursorPesquisa> proximasPesquisas = [];
     bool herancaLimitada;
@@ -439,9 +445,8 @@ public sealed partial class PaginaCorreio
             if (await dialogos.MostrarAsync(dialogo, Glifos.Pesquisar) != ContentDialogResult.Primary || !Ativa) return;
         }
         finally { RaizCorreio.SizeChanged -= Dimensionar; }
-        navegacao.Alcance = (AlcancePesquisa)alcance.SelectedIndex;
         var nova = Consulta();
-        await PesquisarAsync(nova == inicio ? original : nova);
+        await PesquisarAsync(nova == inicio ? original : nova, (AlcancePesquisa)alcance.SelectedIndex);
 
         string Consulta()
         {

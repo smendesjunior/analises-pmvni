@@ -209,6 +209,22 @@ public sealed class OAuthCorreioTestes
     }
 
     [Fact]
+    public async Task QuedaDeRedeNaRenovacaoGeraErroRecuperavelPeloMonitor()
+    {
+        using var provedor = new Provedor((n, _, _) => n == 1
+            ? throw new HttpRequestException("dado-privado")
+            : (HttpStatusCode.OK, Sucesso));
+        using var cliente = new HttpClient(provedor);
+        var inicial = new Renovacao(Aplicativo, "chave-ficticia", default);
+        var erro = await Assert.ThrowsAsync<IOException>(() =>
+            OAuthCorreio.RenovarAsync(Conta(), inicial, cliente, default));
+        Assert.DoesNotContain("dado-privado", erro.ToString());
+        var acesso = await OAuthCorreio.RenovarAsync(Conta(), inicial, cliente, default);
+        Assert.Equal("novo-acesso", acesso.Imap);
+        Assert.Equal(2, provedor.Chamadas);
+    }
+
+    [Fact]
     public async Task RejeitaParesDeHostDivergentesESenhaAntesDaRede()
     {
         using var provedor = new Provedor((_, _, _) => throw new Exception("Requisição indevida."));

@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.8
+
+- A pesquisa ganhou borda verde persistente, lupa em destaque e resultados alinhados à caixa. A seleção lateral usa o fundo e o ícone preenchido, sem a barra vertical.
+- As faixas, botões, listas e menus compartilham recuos, cantos, realces e animações do Editor.
+- No e-mail, o menu Etiquetas permite criar etiquetas e escolher uma cor da paleta ou informar o código hexadecimal. Os nomes e as cores já definidos são preservados.
+- A janela de escrita ganhou acrílico, contorno arredondado e sombras nos campos. O remetente e as ações do rascunho ficam alinhados aos controles da janela.
+- A pesquisa valida as datas antes de abrir uma aba. Uma resposta atrasada não reabre uma mensagem que você já fechou.
+- A sincronização confere as mensagens não lidas ao começar a receber avisos. Uma resposta incompleta do servidor ao consultar Enviados deixou de liberar uma nova tentativa de envio.
+- A leitura de mensagens com imagens incorporadas utiliza menos memória e avisa quando o conteúdo foi abreviado.
+
 ## 9.0.7
 
 - O motor de interface reúne as regras de botões, menus, campos e comandos internos, inclusive as variantes dos visores, do trilho, do correio e dos seletores.

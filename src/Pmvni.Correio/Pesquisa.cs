@@ -164,7 +164,7 @@ public static class Buscador
                 var todas = lista.Where(p => p.Selecionavel && p.Nome.Length > 0)
                     .OrderBy(p => p.Funcao switch { FuncaoPasta.Entrada => 0, FuncaoPasta.Enviados => 1, _ => 2 })
                     .DistinctBy(p => p.Nome, StringComparer.Ordinal)
-                    .Select(p => new CursorPesquisa(conta.Id, p.Nome, null, null)).ToArray();
+                    .Select(p => new CursorPesquisa(conta.Id, p.Nome, p.UidValidity is > 0 ? p.UidValidity : null, null)).ToArray();
                 // Inclua atribuições explícitas antigas e as respostas que só herdam o responsável.
                 pastas = chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
             }
@@ -193,7 +193,7 @@ public static class Buscador
                 var criterio = cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota;
                 int limite = Math.Min(PorPagina, ResumosPorConta - resultados.Count);
                 var lote = await NoPrazoAsync(sessao.BuscarAsync(nome, criterio, cursor.Antes, limite, prazo), prazo);
-                if (cursor.Validade is { } validade && lote.UidValidity != validade ||
+                if (lote.UidValidity == 0 || cursor.Validade is { } validade && lote.UidValidity != validade ||
                     lote.Itens.Any(r => r.Chave.ContaId != conta.Id || r.Chave.Pasta != nome ||
                         r.Chave.UidValidity != lote.UidValidity || r.Chave.Uid == 0 || r.Chave.Uid >= cursor.Antes))
                 {

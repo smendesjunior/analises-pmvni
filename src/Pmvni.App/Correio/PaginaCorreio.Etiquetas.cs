@@ -22,6 +22,9 @@ public sealed partial class PaginaCorreio
     Task EtiquetarConversaAsync(Resumo origem) =>
         NaConversaInteiraAsync(origem, mensagens => EtiquetarAsync(mensagens, daConversa: true));
 
+    IEnumerable<Resumo> MensagensDoCatalogo() => resumos.Concat(contextoMensagens.Values)
+        .Concat(conversa?.Cartoes.SelectMany(c => c.Ocorrencias) ?? []);
+
     internal async Task EtiquetarAsync(IReadOnlyList<Resumo> mensagens, bool daConversa = false)
     {
         if (mensagens.Count == 0 || mensagens.Select(m => m.Chave.ContaId).Distinct().Count() != 1)
@@ -42,25 +45,47 @@ public sealed partial class PaginaCorreio
                 if (!atual.Etiquetas.ToHashSet(atual.ComparadorEtiquetas).SetEquals(mensagem.Etiquetas)) AtualizarResumo(atual);
             }
         }
+        SeletorEtiquetasEmail.Proposta? proposta = null;
         while (Ativa)
         {
-            var catalogo = Opcoes.Catalogo(id, verificadas.Concat(resumos).Concat(conversa?.Cartoes.Select(c => c.Mensagem) ?? [])).ToArray();
-            if (catalogo.Length == 0)
-            {
-                if (!await EditarEtiquetaAsync(id, null)) return;
-                continue;
-            }
+            var catalogo = Opcoes.Catalogo(id, verificadas.Concat(MensagensDoCatalogo())).ToArray();
             var chave = verificadas[0].Chave;
             IReadOnlyList<Marca> marcas = verificadas.Count != 1 ? [] :
                 conversa?.Cartoes.FirstOrDefault(c => c.Mensagem.Chave == chave)?.Marcas ??
                 linhas.FirstOrDefault(l => l.Mensagem.Chave == chave)?.Alvo.Marcas ?? [];
-            var seletor = new SeletorEtiquetasEmail(catalogo, verificadas, marcas);
+            var seletor = new SeletorEtiquetasEmail(catalogo, verificadas, marcas, proposta);
             var dialogo = new ContentDialog { Title = daConversa ? "Etiquetas da conversa" : "Etiquetas", XamlRoot = XamlRoot,
                 Content = Campos(Legenda(sessao.Conta.Endereco + " · " + (verificadas.Count == 1 ?
                     "Somente esta mensagem" : daConversa ? $"{verificadas.Count} mensagens da conversa" : $"{verificadas.Count} mensagens selecionadas"), true), seletor),
+                PrimaryButtonStyle = (Style)Application.Current.Resources["PmvniBaseDestaque"],
                 PrimaryButtonText = verificadas.Count > 1 ? $"Aplicar a {verificadas.Count}" : "Aplicar",
+                IsPrimaryButtonEnabled = catalogo.Length > 0 || marcas.Count > 0,
                 SecondaryButtonText = "Gerenciar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.None };
+            bool editar = false;
+            Etiqueta? anterior = null;
+            seletor.Editar += etiqueta =>
+            {
+                editar = true;
+                anterior = etiqueta;
+                dialogo.Hide();
+            };
             var resultado = await dialogos.MostrarAsync(dialogo, Glifos.Etiqueta);
+            if (!Ativa) return;
+            proposta = seletor.EstadoAtual;
+            if (editar)
+            {
+                if (anterior != null)
+                {
+                    await AlterarCorEtiquetaAsync(anterior);
+                    proposta = proposta with { Focar = anterior.Chave };
+                }
+                else if (await EditarEtiquetaAsync(id, null, verificadas) is { } criada)
+                {
+                    // Só "Aplicar" envia a proposta. Cancelar mantém a etiqueta no catálogo local.
+                    proposta = proposta with { Busca = "", Incluir = [.. proposta.Incluir, criada.Chave], Focar = criada.Chave };
+                }
+                continue;
+            }
             if (resultado == ContentDialogResult.Secondary) { await CatalogoAsync(id); continue; }
             if (resultado != ContentDialogResult.Primary || !Ativa) return;
             var incluir = seletor.Adicionar;
@@ -75,7 +100,7 @@ public sealed partial class PaginaCorreio
     {
         while (Ativa)
         {
-            var etiquetas = Opcoes.Catalogo(id, resumos.Concat(conversa?.Cartoes.Select(c => c.Mensagem) ?? [])).ToArray();
+            var etiquetas = Opcoes.Catalogo(id, MensagensDoCatalogo()).ToArray();
             var lista = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 280 };
             foreach (var etiqueta in etiquetas)
             {
@@ -124,27 +149,37 @@ public sealed partial class PaginaCorreio
         }
     }
 
-    async Task<bool> EditarEtiquetaAsync(string id, Etiqueta? anterior)
+    async Task AlterarCorEtiquetaAsync(Etiqueta anterior)
+    {
+        var cores = new SeletorCorEtiqueta(anterior);
+        var painel = Campos(Legenda(anterior.Nome, true), cores,
+            Legenda("A cor vale para esta etiqueta em toda a conta neste computador. As mensagens permanecem como estão."));
+        if (await PerguntarAsync("Alterar cor", painel, "Salvar cor", glifo: Glifos.Etiqueta, destacarAplicar: true))
+            await SalvarEtiquetaAsync(anterior with { Cor = cores.Cor }, somenteCor: true);
+    }
+
+    async Task<Etiqueta?> EditarEtiquetaAsync(string id, Etiqueta? anterior, IEnumerable<Resumo>? selecao = null)
     {
         if (anterior == null && central.Ativa(id) && PastasDe(id).Count == 0)
             await central.PastasAsync(id, vida.Token);
         bool gmail = Opcoes.UsaMarcadoresGmail(id);
-        var nome = new TextBox { Header = "Nome", Text = anterior?.Nome ?? "", MaxLength = 100 };
+        var nome = new TextBox { Header = "Nome", Text = anterior?.Nome ?? "", MaxLength = Math.Max(100, anterior?.Nome.Length ?? 0) };
+        AutomationProperties.SetAutomationId(nome, "EmailNomeEtiqueta");
         var chave = new TextBox { Header = gmail ? "Marcador do Gmail" : "Chave IMAP", Text = anterior?.Chave ?? "",
             PlaceholderText = gmail ? "Usar o nome se ficar em branco" : "Gerar uma chave se ficar em branco",
             IsReadOnly = anterior != null, MaxLength = 1024 };
         var tipo = Escolha("Tipo", ["Categoria", "Responsável"], anterior?.Tipo == TipoEtiqueta.Responsavel ? 1 : 0);
         var posicao = new NumberBox { Header = "Ordem", Value = anterior?.Ordem is >= 0 and < 10000 ? anterior.Ordem :
             Opcoes.Etiquetas.Count(t => t.ContaId == id) + 1, Minimum = 0, Maximum = 9999, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-        var cor = new ColorPicker { IsAlphaEnabled = false, IsHexInputVisible = true, IsAlphaSliderVisible = false,
-            IsColorChannelTextInputVisible = false, MaxWidth = 365, MaxHeight = 316 };
-        if (!uint.TryParse(anterior?.Cor.TrimStart('#'), System.Globalization.NumberStyles.HexNumber, null, out var rgb)) rgb = 0x197A57;
-        cor.Color = Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-        var painel = Campos(nome, tipo, posicao, chave, Legenda(gmail ?
+        IEnumerable<Etiqueta> CatalogoAtual() => Opcoes.Catalogo(id, MensagensDoCatalogo().Concat(selecao ?? []));
+        var cores = new SeletorCorEtiqueta(anterior ?? new(id, "", "Nova etiqueta",
+            PaletaEtiquetasEmail.Sugerir(CatalogoAtual()), TipoEtiqueta.Categoria));
+        nome.TextChanged += (_, _) => cores.Exibir(nome.Text, (TipoEtiqueta)tipo.SelectedIndex);
+        tipo.SelectionChanged += (_, _) => cores.Exibir(nome.Text, (TipoEtiqueta)tipo.SelectedIndex);
+        var painel = Campos(nome, cores, tipo, posicao, chave, Legenda(gmail ?
             "O nome de exibição é local. A primeira aplicação pode criar o marcador no Gmail. Editar uma etiqueta existente preserva o nome no servidor." :
-            "Uma chave existente mantém o vínculo com as mensagens. Use uma palavra curta, sem espaços, em IMAP comum."),
-            new Expander { Header = "Cor da etiqueta", Content = cor });
-        while (await PerguntarAsync(anterior == null ? "Nova etiqueta" : "Editar etiqueta", painel, "Salvar", glifo: Glifos.Etiqueta))
+            "Uma chave existente mantém o vínculo com as mensagens. Use uma palavra curta, sem espaços, em IMAP comum."));
+        while (await PerguntarAsync(anterior == null ? "Nova etiqueta" : "Editar etiqueta", painel, "Salvar", glifo: Glifos.Etiqueta, destacarAplicar: true))
         {
             string titulo = nome.Text.Trim(), codigo = anterior?.Chave ?? chave.Text.Trim();
             if (codigo == "") codigo = gmail ? titulo : "pmvni-" + Guid.NewGuid().ToString("N")[..12];
@@ -154,28 +189,29 @@ public sealed partial class PaginaCorreio
                 throw new ArgumentException("Essa chave pertence ao perfil anterior. Escolha outro nome de marcador ou consulte as chaves em Gerenciar etiquetas.");
             if (titulo.Length == 0 || titulo.Any(char.IsControl) ||
                 !Pmvni.Correio.Transporte.CorreioMailKit.ChaveValida(codigo, gmail) ||
-                anterior == null && Opcoes.Catalogo(id, resumos).Any(t => Opcoes.ComparadorEtiquetas(id).Equals(t.Chave, codigo)))
+                anterior == null && CatalogoAtual().Any(t => Opcoes.ComparadorEtiquetas(id).Equals(t.Chave, codigo)))
             {
                 Informar("Confira o nome e a chave. Ela deve ser única na conta e não pode ser um marcador de sistema.", InfoBarSeverity.Warning);
-                return false;
+                return null;
             }
-            var etiqueta = new Etiqueta(id, codigo, titulo, $"#{cor.Color.R:X2}{cor.Color.G:X2}{cor.Color.B:X2}",
-                (TipoEtiqueta)tipo.SelectedIndex, double.IsNaN(posicao.Value) ? 0 : (int)posicao.Value)
-            {
-                ImportadaImap = anterior?.ImportadaImap == true,
-                MarcadorGmail = anterior is { ImportadaImap: true, MarcadorGmail: true },
-                OrdemOriginal = anterior?.OrdemOriginal
-            };
-            await central.AlterarAsync(p => p with { Etiquetas = [.. p.Etiquetas.Where(t => t.ContaId != id || t.Chave != codigo), etiqueta] }, vida.Token);
-            if (conversa != null && alvo is { } c)
-            {
-                conversa = Conversas.Agrupar(conversa.Cartoes.SelectMany(a => a.Ocorrencias), Opcoes.Etiquetas, c, referencias: Opcoes.ReferenciasEtiquetas).FirstOrDefault(g => g.Contem(c));
-                InserirBloco();
-            }
-            Reagrupar();
-            return true;
+            var etiqueta = new Etiqueta(id, codigo, titulo, cores.Cor,
+                (TipoEtiqueta)tipo.SelectedIndex, double.IsNaN(posicao.Value) ? 0 : (int)posicao.Value);
+            await SalvarEtiquetaAsync(etiqueta);
+            return etiqueta;
         }
-        return false;
+        return null;
+    }
+
+    async Task SalvarEtiquetaAsync(Etiqueta etiqueta, bool somenteCor = false)
+    {
+        await central.AlterarAsync(p => p.SalvarEtiqueta(etiqueta, somenteCor), vida.Token);
+        if (conversa != null && alvo is { } c)
+        {
+            conversa = Conversas.Agrupar(conversa.Cartoes.SelectMany(a => a.Ocorrencias), Opcoes.Etiquetas, c,
+                referencias: Opcoes.ReferenciasEtiquetas).FirstOrDefault(g => g.Contem(c));
+            InserirBloco();
+        }
+        Reagrupar();
     }
 
     async Task RapidasAsync(string id)

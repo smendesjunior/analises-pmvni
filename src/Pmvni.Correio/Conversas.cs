@@ -11,6 +11,8 @@ public sealed record Etiqueta(string ContaId, string Chave, string Nome, string 
 {
     public bool MarcadorGmail { get; init; }
     public bool ImportadaImap { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public OrigemCorEtiqueta OrigemCor { get; init; }
     public string? OrdemOriginal { get; init; }
     public override string ToString() => Nome;
 
@@ -65,15 +67,26 @@ public sealed record Etiqueta(string ContaId, string Chave, string Nome, string 
         return false;
     }
 
+    // O antigo preenchimento azul só indica ausência de cor nas entradas
+    // automáticas antigas. A mesma tonalidade escolhida pelo usuário vale sempre.
+    bool SemCor => !PaletaEtiquetasEmail.Valida(Cor) || OrigemCor == OrigemCorEtiqueta.Anterior &&
+        (ImportadaImap || MarcadorGmail) && Cor == "#537E9C";
+
+    Etiqueta ComCor(bool gmail) => SemCor
+        ? this with { Cor = PaletaEtiquetasEmail.Automatica(Chave, gmail), OrigemCor = OrigemCorEtiqueta.Automatica }
+        : this;
+
     internal Etiqueta ParaExibicao(IEnumerable<Etiqueta> conhecidas, IEnumerable<ReferenciaEtiqueta>? referencias, bool gmail)
     {
         if (gmail || MarcadorGmail || !Chave.Contains('=') || !string.IsNullOrWhiteSpace(Nome) &&
-            (!ImportadaImap || !string.Equals(Nome, Chave, StringComparison.OrdinalIgnoreCase))) return this;
+            (!ImportadaImap || !string.Equals(Nome, Chave, StringComparison.OrdinalIgnoreCase))) return ComCor(gmail);
         var sugestao = Desconhecida(ContaId, Chave, conhecidas, referencias);
-        return sugestao.Nome == Chave ? this : this with
+        bool usarCorSugerida = SemCor || OrigemCor == OrigemCorEtiqueta.Automatica;
+        return sugestao.Nome == Chave ? ComCor(gmail) : this with
         {
             Nome = sugestao.Nome,
-            Cor = Cor is "" or "#537E9C" ? sugestao.Cor : Cor,
+            Cor = usarCorSugerida ? sugestao.Cor : Cor,
+            OrigemCor = usarCorSugerida ? sugestao.OrigemCor : OrigemCor,
             Tipo = Tipo == TipoEtiqueta.Responsavel ? Tipo : sugestao.Tipo
         };
     }
@@ -87,9 +100,9 @@ public sealed record Etiqueta(string ContaId, string Chave, string Nome, string 
         var nome = gmail ? chave : NomeDaChave(chave);
         if (nome != chave && locais?.FirstOrDefault(e => string.Equals(e.Chave, chave, StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(e.Nome) && !string.Equals(e.Nome, chave, StringComparison.OrdinalIgnoreCase)) is { } registrada)
-            return registrada with { Chave = chave };
+            return registrada.ComCor(gmail) with { Chave = chave };
         var correspondentes = locais?.Where(e => nome == chave ? e.Nome == chave : MesmoNome(e.Nome, nome)).Take(2).ToArray();
-        if (correspondentes is [var unica]) return unica with { Chave = chave, ImportadaImap = false };
+        if (correspondentes is [var unica]) return unica.ComCor(gmail) with { Chave = chave, ImportadaImap = false };
         string folha = Folha(nome);
         string? responsavel = Responsavel(nome);
         var referencia = referencias?.FirstOrDefault(r => r.ContaId == conta && MesmoNome(r.Nome, responsavel ?? folha));
@@ -99,8 +112,12 @@ public sealed record Etiqueta(string ContaId, string Chave, string Nome, string 
             nome = nome.ToUpperInvariant();
         bool dono = responsavel != null || referencia != null || locais?.Any(e => e.Tipo == TipoEtiqueta.Responsavel &&
             MesmoNome(Responsavel(e.Nome) ?? Folha(e.Nome), folha)) == true;
-        return new(conta, chave, nome, referencia?.CorGmail ?? "#537E9C",
-            dono ? TipoEtiqueta.Responsavel : TipoEtiqueta.Categoria, int.MaxValue);
+        bool temCor = PaletaEtiquetasEmail.Valida(referencia?.CorGmail);
+        return new(conta, chave, nome, temCor ? referencia!.CorGmail! : PaletaEtiquetasEmail.Automatica(chave, gmail),
+            dono ? TipoEtiqueta.Responsavel : TipoEtiqueta.Categoria, int.MaxValue)
+        {
+            OrigemCor = temCor ? OrigemCorEtiqueta.Importada : OrigemCorEtiqueta.Automatica
+        };
     }
 }
 public sealed record Marca(Etiqueta Etiqueta, bool Herdada)

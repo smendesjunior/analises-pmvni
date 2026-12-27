@@ -123,7 +123,7 @@ public sealed partial class PaginaCorreio
             try
             {
                 string tipo;
-                if (imagem.Incorporada is { } a && a.Tipo is "image/jpeg" or "image/png" or "image/gif" or "image/webp")
+                if (imagem.Incorporada is { } a && LeituraFormatada.TipoPermitido(a.Tipo))
                 {
                     tipo = a.Tipo;
                     await Sessao(m.Chave).SalvarAnexoAsync(m.Chave, a.Parte, tmp, ct);

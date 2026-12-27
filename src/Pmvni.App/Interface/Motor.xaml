@@ -1,7 +1,8 @@
 <ResourceDictionary
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:local="using:Pmvni.App">
+  xmlns:local="using:Pmvni.App"
+  xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives">
   <!-- Fonte dos padrões nativos e da ponte com os controles HTML próprios.
        Os estilos implícitos alcançam também controles criados em C#. Estilos com chave
        derivam das mesmas bases, inclusive os de altura livre, cartão e faixa. -->
@@ -12,29 +13,61 @@
   <Thickness x:Key="PmvniRecuoCampoCodigo">8,5,4,0</Thickness>
   <Thickness x:Key="PmvniRecuoFiltroSituacao">3,0,3,0</Thickness>
   <x:Double x:Key="PmvniAlturaControle">32</x:Double>
+  <!-- Profundidade em DIP. Só o eixo Z muda, inclusive nos estados dos cartões. -->
+  <x:Double x:Key="PmvniElevacaoPlana">0</x:Double>
+  <x:Double x:Key="PmvniElevacaoAcao">5</x:Double>
+  <x:Double x:Key="PmvniElevacaoSutil">6</x:Double>
+  <x:Double x:Key="PmvniElevacaoAcaoPrimaria">8</x:Double>
+  <x:Double x:Key="PmvniElevacaoCampo">9</x:Double>
+  <x:Double x:Key="PmvniElevacaoCartao">12</x:Double>
+  <StaticResource x:Key="PmvniElevacaoCampoSobre" ResourceKey="PmvniElevacaoCartao"/>
+  <x:Double x:Key="PmvniElevacaoCampoFoco">14</x:Double>
+  <StaticResource x:Key="PmvniElevacaoEscrita" ResourceKey="PmvniElevacaoCampoFoco"/>
+  <x:Double x:Key="PmvniElevacaoMonitor">16</x:Double>
+  <x:Double x:Key="PmvniElevacaoCartaoSobre">18</x:Double>
+  <x:Double x:Key="PmvniElevacaoFlutuante">24</x:Double>
+  <x:Double x:Key="PmvniElevacaoPainel">32</x:Double>
+  <x:Double x:Key="PmvniElevacaoTrilho">80</x:Double>
+  <x:Double x:Key="PmvniElevacaoJanela">88</x:Double>
+  <x:Double x:Key="PmvniElevacaoGrupo">96</x:Double>
   <x:Double x:Key="PmvniLarguraComandoFaixa">40</x:Double>
   <Thickness x:Key="PmvniRecuoComandoFaixa">10,0</Thickness>
   <Thickness x:Key="PmvniRecuoBarra">10,5,10,6</Thickness>
   <Thickness x:Key="PmvniRecuoTonal">11,5,11,6</Thickness>
   <Thickness x:Key="PmvniRecuoPainelComandos">8,4</Thickness>
-  <Thickness x:Key="PmvniRecuoMenu">6</Thickness>
+  <!-- A diferença entre os raios inclui o traço de 1 e as margens do WinUI.
+       Menu 4,2 e ComboBox 5,2 + 0,4 da lista. Em Mais comandos o botão da
+       faixa mantém o raio 16 e a margem interna é de 4 nos dois eixos. -->
+  <Thickness x:Key="PmvniRecuoMenu">3,5</Thickness>
+  <Thickness x:Key="PmvniRecuoSeparadorMenu">10,3</Thickness>
+  <Thickness x:Key="PmvniRecuoAbertura">28,24</Thickness>
+  <Thickness x:Key="PmvniRecuoFormatacao">0,4</Thickness>
+  <Thickness x:Key="PmvniRecuoMaisComandos">1</Thickness>
+  <Thickness x:Key="ComboBoxDropdownBorderPadding">2,1</Thickness>
+  <StaticResource x:Key="AutoSuggestListMargin" ResourceKey="PmvniRecuoMenu"/>
+  <Thickness x:Key="AutoSuggestListPadding">0</Thickness>
   <Thickness x:Key="PmvniRecuoFiltro">11,0,12,0</Thickness>
   <CornerRadius x:Key="ControlCornerRadius">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPesquisa">17</CornerRadius>
   <x:Double x:Key="PmvniRaioSoltura">12</x:Double>
   <x:Double x:Key="PmvniAlturaSoltura">104</x:Double>
   <Thickness x:Key="PmvniPaddingMenu">12,8</Thickness>
+  <Thickness x:Key="PmvniRecuoResultados">7,7,7,0</Thickness>
   <Thickness x:Key="PmvniPaddingPesquisa">36,5,10,6</Thickness>
   <CornerRadius x:Key="PmvniRaioCartao">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPilula">16</CornerRadius>
   <StaticResource x:Key="PmvniRaioBotao" ResourceKey="PmvniRaioBotaoPadrao"/>
   <StaticResource x:Key="PmvniRaioFaixa" ResourceKey="PmvniRaioBotao"/>
-  <CornerRadius x:Key="PmvniRaioItemMenu">10</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioItemMenu">14</CornerRadius>
   <CornerRadius x:Key="PmvniRaioTopoCartao">15,15,0,0</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSelo">12</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioExternoJanela">24</CornerRadius>
   <CornerRadius x:Key="PmvniRaioJanelaFlutuante">26</CornerRadius>
   <CornerRadius x:Key="PmvniRaioComandoFlutuante">14</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioMenu">18</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioMenu">22</CornerRadius>
+  <StaticResource x:Key="OverlayCornerRadius" ResourceKey="PmvniRaioMenu"/>
+  <StaticResource x:Key="ListViewItemCornerRadius" ResourceKey="PmvniRaioItemMenu"/>
+  <StaticResource x:Key="GridViewItemCornerRadius" ResourceKey="PmvniRaioItemMenu"/>
 
   <!-- Recuos das variantes com medidas próprias. Posição e tamanho dos painéis ficam na página. -->
   <SolidColorBrush x:Key="PmvniFundoTransparente" Color="Transparent"/>
@@ -127,6 +160,7 @@
 
   <!-- Não impor altura fixa a um botão que representa uma linha ou um cartão. -->
   <Style x:Key="PmvniBaseButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
@@ -148,9 +182,11 @@
     <Setter Property="FontSize" Value="{StaticResource PmvniTextoInterruptor}"/>
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ToggleSwitch" BasedOn="{StaticResource PmvniBaseToggleSwitch}"/>
   <Style x:Key="PmvniBaseDropDownButton" TargetType="DropDownButton">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoBotao}"/>
@@ -159,12 +195,14 @@
   </Style>
   <Style TargetType="DropDownButton" BasedOn="{StaticResource PmvniBaseDropDownButton}"/>
   <Style x:Key="PmvniBaseAppBarButton" TargetType="AppBarButton" BasedOn="{StaticResource DefaultAppBarButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioFaixa}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
   </Style>
   <Style TargetType="AppBarButton" BasedOn="{StaticResource PmvniBaseAppBarButton}"/>
   <Style x:Key="PmvniBaseAppBarToggleButton" TargetType="AppBarToggleButton">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioFaixa}"/>
   </Style>
@@ -174,6 +212,7 @@
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoHyperlink}"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
   </Style>
   <Style TargetType="HyperlinkButton" BasedOn="{StaticResource PmvniBaseHyperlinkButton}"/>
   <Style x:Key="PmvniBaseSplitButton" TargetType="SplitButton">
@@ -185,18 +224,21 @@
   <Style x:Key="PmvniBaseRepeatButton" TargetType="RepeatButton">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoRepeat}"/>
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
   </Style>
   <Style TargetType="RepeatButton" BasedOn="{StaticResource PmvniBaseRepeatButton}"/>
   <Style x:Key="PmvniBaseCheckBox" TargetType="CheckBox">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="CheckBox" BasedOn="{StaticResource PmvniBaseCheckBox}"/>
   <Style x:Key="PmvniBaseRadioButton" TargetType="RadioButton">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="RadioButton" BasedOn="{StaticResource PmvniBaseRadioButton}"/>
   <Style x:Key="PmvniBaseTextBox" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
@@ -212,6 +254,7 @@
   <Style x:Key="PmvniBaseComboBox" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="primitives:ComboBoxHelper.KeepInteriorCornersSquare" Value="False"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
@@ -226,9 +269,23 @@
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
   </Style>
   <Style TargetType="NumberBox" BasedOn="{StaticResource PmvniBaseNumberBox}"/>
+  <Style x:Key="PmvniBaseListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+  </Style>
+  <Style x:Key="PmvniItemSugestaoMenu" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoMenu}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
+    <Setter Property="local:Movimento.ItemMenu" Value="True"/>
+  </Style>
   <Style x:Key="PmvniBaseAutoSuggestBox" TargetType="AutoSuggestBox" BasedOn="{StaticResource DefaultAutoSuggestBoxStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="primitives:AutoSuggestBoxHelper.KeepInteriorCornersSquare" Value="False"/>
+    <Setter Property="ItemContainerStyle" Value="{StaticResource PmvniItemSugestaoMenu}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
@@ -244,84 +301,234 @@
   <Style TargetType="PasswordBox" BasedOn="{StaticResource PmvniBasePasswordBox}"/>
   <Style x:Key="PmvniBaseRichEditBox" TargetType="RichEditBox">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
+    <Setter Property="SelectionHighlightColor" Value="{ThemeResource PmvniRealceBusca}"/>
   </Style>
   <Style TargetType="RichEditBox" BasedOn="{StaticResource PmvniBaseRichEditBox}"/>
   <Style x:Key="PmvniBaseComboBoxItem" TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoMenu}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
+    <Setter Property="local:Movimento.ItemMenu" Value="True"/>
   </Style>
   <Style x:Key="PmvniBaseSlider" TargetType="Slider">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="Slider" BasedOn="{StaticResource PmvniBaseSlider}"/>
   <Style x:Key="PmvniBaseProgressBar" TargetType="ProgressBar">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ProgressBar" BasedOn="{StaticResource PmvniBaseProgressBar}"/>
   <Style x:Key="PmvniBaseProgressRing" TargetType="ProgressRing">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ProgressRing" BasedOn="{StaticResource PmvniBaseProgressRing}"/>
   <Style x:Key="PmvniBaseExpander" TargetType="Expander">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="Expander" BasedOn="{StaticResource PmvniBaseExpander}"/>
   <Style x:Key="PmvniBaseInfoBar" TargetType="InfoBar">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
   </Style>
   <Style TargetType="InfoBar" BasedOn="{StaticResource PmvniBaseInfoBar}"/>
   <Style x:Key="PmvniBaseListView" TargetType="ListView">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ListView" BasedOn="{StaticResource PmvniBaseListView}"/>
-  <Style x:Key="PmvniBaseListViewItem" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
-  </Style>
   <Style TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}"/>
   <Style x:Key="PmvniBaseGridView" TargetType="GridView">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="GridView" BasedOn="{StaticResource PmvniBaseGridView}"/>
   <Style x:Key="PmvniBaseGridViewItem" TargetType="GridViewItem">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="GridViewItem" BasedOn="{StaticResource PmvniBaseGridViewItem}"/>
   <Style x:Key="PmvniBaseTreeView" TargetType="TreeView">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="TreeView" BasedOn="{StaticResource PmvniBaseTreeView}"/>
   <Style x:Key="PmvniBaseSelectorBar" TargetType="SelectorBar">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="SelectorBar" BasedOn="{StaticResource PmvniBaseSelectorBar}"/>
   <Style x:Key="PmvniBaseSelectorBarItem" TargetType="SelectorBarItem">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="SelectorBarItem" BasedOn="{StaticResource PmvniBaseSelectorBarItem}"/>
   <Style x:Key="PmvniBaseNavigationView" TargetType="NavigationView">
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="NavigationView" BasedOn="{StaticResource PmvniBaseNavigationView}"/>
   <Style x:Key="PmvniBaseNavigationViewItem" TargetType="NavigationViewItem">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="NavigationViewItem" BasedOn="{StaticResource PmvniBaseNavigationViewItem}"/>
   <Style x:Key="PmvniBaseTabView" TargetType="TabView">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="TabView" BasedOn="{StaticResource PmvniBaseTabView}"/>
   <Style x:Key="PmvniBaseTabViewItem" TargetType="TabViewItem">
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="TabViewItem" BasedOn="{StaticResource PmvniBaseTabViewItem}"/>
-  <Style x:Key="PmvniBaseCommandBar" TargetType="CommandBar">
+  <!-- Os grupos e os itens gerados preservam a navegação e a expansão do modelo nativo. -->
+  <Style x:Key="PmvniBaseRadioButtons" TargetType="RadioButtons">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+  </Style>
+  <Style TargetType="RadioButtons" BasedOn="{StaticResource PmvniBaseRadioButtons}"/>
+  <Style x:Key="PmvniBaseTreeViewItem" TargetType="TreeViewItem">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="local:Movimento.ItemMenu" Value="True"/>
+  </Style>
+  <Style TargetType="TreeViewItem" BasedOn="{StaticResource PmvniBaseTreeViewItem}"/>
+  <Style x:Key="PmvniBasePersonPicture" TargetType="PersonPicture">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
+  </Style>
+  <Style TargetType="PersonPicture" BasedOn="{StaticResource PmvniBasePersonPicture}"/>
+
+  <!-- Nos hospedeiros, preservar a medida do conteúdo, a virtualização e a transparência
+       de cada visor. O estilo do WebView2 atinge só o controle XAML. -->
+  <Style x:Key="PmvniBaseContentControl" TargetType="ContentControl">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+  </Style>
+  <Style TargetType="ContentControl" BasedOn="{StaticResource PmvniBaseContentControl}"/>
+  <Style x:Key="PmvniBaseItemsRepeater" TargetType="ItemsRepeater">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+  </Style>
+  <Style TargetType="ItemsRepeater" BasedOn="{StaticResource PmvniBaseItemsRepeater}"/>
+  <Style x:Key="PmvniBaseWebView2" TargetType="WebView2">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+  </Style>
+  <Style TargetType="WebView2" BasedOn="{StaticResource PmvniBaseWebView2}"/>
+  <Style x:Key="PmvniBaseAppBarElementContainer" TargetType="AppBarElementContainer">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
+  </Style>
+  <Style TargetType="AppBarElementContainer" BasedOn="{StaticResource PmvniBaseAppBarElementContainer}"/>
+  <Style x:Key="PmvniBaseAppBarSeparator" TargetType="AppBarSeparator" BasedOn="{StaticResource DefaultAppBarSeparatorStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniBordaMenu}"/>
+  </Style>
+  <Style TargetType="AppBarSeparator" BasedOn="{StaticResource PmvniBaseAppBarSeparator}"/>
+  <Style x:Key="PmvniBaseMenuFlyoutSeparator" TargetType="MenuFlyoutSeparator">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoSeparadorMenu}"/>
+    <Setter Property="Background" Value="{ThemeResource MenuFlyoutSeparatorBackground}"/>
+  </Style>
+  <Style TargetType="MenuFlyoutSeparator" BasedOn="{StaticResource PmvniBaseMenuFlyoutSeparator}"/>
+  <Style x:Key="PmvniBaseToolTip" TargetType="ToolTip" BasedOn="{StaticResource DefaultToolTipStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemMenu}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
+  </Style>
+  <Style TargetType="ToolTip" BasedOn="{StaticResource PmvniBaseToolTip}"/>
+  <Style x:Key="PmvniBaseContentDialog" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+  </Style>
+  <Style x:Key="PmvniBaseFlyoutPresenter" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniBaseMenuFlyoutPresenter" TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+  </Style>
+  <Style x:Key="PmvniBaseCommandBarOverflowPresenter" TargetType="CommandBarOverflowPresenter" BasedOn="{StaticResource DefaultCommandBarOverflowPresenterStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoMaisComandos}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+  </Style>
+  <Style TargetType="CommandBarOverflowPresenter" BasedOn="{StaticResource PmvniBaseCommandBarOverflowPresenter}"/>
+  <!-- O modelo Fluent traz o recorte da sombra e a borda arredondada dos comandos
+       no painel de estouro. A barra conserva a largura disponível para as ações. -->
+  <Style x:Key="PmvniBaseCommandBar" TargetType="CommandBar" BasedOn="{StaticResource DefaultCommandBarStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniSemRecuo}"/>
+    <Setter Property="CommandBarOverflowPresenterStyle" Value="{StaticResource PmvniBaseCommandBarOverflowPresenter}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
   </Style>
   <Style TargetType="CommandBar" BasedOn="{StaticResource PmvniBaseCommandBar}"/>
-  <Style x:Key="PmvniBaseMenuFlyoutItem" TargetType="MenuFlyoutItem">
+  <Style x:Key="PmvniBaseMenuFlyoutItem" TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoMenu}"/>
@@ -331,7 +538,7 @@
     <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="MenuFlyoutItem" BasedOn="{StaticResource PmvniBaseMenuFlyoutItem}"/>
-  <Style x:Key="PmvniBaseMenuFlyoutSubItem" TargetType="MenuFlyoutSubItem">
+  <Style x:Key="PmvniBaseMenuFlyoutSubItem" TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource DefaultMenuFlyoutSubItemStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoMenu}"/>
@@ -341,7 +548,7 @@
     <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource PmvniBaseMenuFlyoutSubItem}"/>
-  <Style x:Key="PmvniBaseToggleMenuFlyoutItem" TargetType="ToggleMenuFlyoutItem">
+  <Style x:Key="PmvniBaseToggleMenuFlyoutItem" TargetType="ToggleMenuFlyoutItem" BasedOn="{StaticResource DefaultToggleMenuFlyoutItemStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoMenu}"/>
@@ -351,7 +558,7 @@
     <Setter Property="Padding" Value="{StaticResource PmvniPaddingMenu}"/>
   </Style>
   <Style TargetType="ToggleMenuFlyoutItem" BasedOn="{StaticResource PmvniBaseToggleMenuFlyoutItem}"/>
-  <Style x:Key="PmvniBaseRadioMenuFlyoutItem" TargetType="RadioMenuFlyoutItem">
+  <Style x:Key="PmvniBaseRadioMenuFlyoutItem" TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource DefaultRadioMenuFlyoutItemStyle}">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoMenu}"/>
@@ -405,18 +612,26 @@
   <Style x:Key="PmvniBaseColorPicker" TargetType="ColorPicker">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ColorPicker" BasedOn="{StaticResource PmvniBaseColorPicker}"/>
   <Style x:Key="PmvniBaseRatingControl" TargetType="RatingControl">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="RatingControl" BasedOn="{StaticResource PmvniBaseRatingControl}"/>
   <Style x:Key="PmvniBaseTeachingTip" TargetType="TeachingTip">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
   </Style>
   <Style TargetType="TeachingTip" BasedOn="{StaticResource PmvniBaseTeachingTip}"/>
   <Style x:Key="PmvniBaseScrollViewer" TargetType="ScrollViewer">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
   </Style>
   <Style TargetType="ScrollViewer" BasedOn="{StaticResource PmvniBaseScrollViewer}"/>
   <!-- Accent e Subtle têm modelos nativos próprios. Mantêm o mesmo raio dos demais comandos. -->
@@ -436,6 +651,7 @@
     <Setter Property="local:Movimento.Pressao" Value="True"/>
   </Style>
   <Style x:Key="PmvniPilulaVerde" TargetType="Border">
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniTonalBorda}"/>

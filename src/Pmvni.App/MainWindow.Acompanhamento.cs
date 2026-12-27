@@ -447,12 +447,14 @@ public sealed partial class MainWindow
     FrameworkElement Etiqueta(string texto, Cor? c)
     {
         if (CoresEtiqueta(c) is not { } cores) return TextoCelula(texto);
-        return new Border
+        var selo = new Border
         {
-            Background = cores.Fundo, CornerRadius = MotorInterface.RaioBloco, Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left,
+            Background = cores.Fundo, Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = texto, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"],
                 Foreground = cores.Texto, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
         };
+        Pilulas.SetAdaptar(selo, true);
+        return selo;
     }
 
     /// <summary>A etiqueta de status no desenho da etiqueta de situação do editor (<see cref="EtiquetaSituacao"/>): fundo e borda da cor da
@@ -471,12 +473,13 @@ public sealed partial class MainWindow
         painel.Children.Add(rotulo);
         var b = new Border
         {
-            Child = painel, CornerRadius = MotorInterface.RaioBloco, Padding = new Thickness(7, 2, 9, 3), BorderThickness = MotorInterface.Borda,
+            Child = painel, Padding = new Thickness(7, 2, 9, 3), BorderThickness = MotorInterface.Borda,
             BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
         };
         // A borda é um pincel próprio (mexer na opacidade do pincel do texto apagaria o texto também).
         if (cores is { } c2) { b.Background = c2.Fundo; if (c2.Texto is SolidColorBrush t) b.BorderBrush = new SolidColorBrush(t.Color) { Opacity = .35 }; }
+        Pilulas.SetAdaptar(b, true);
         ToolTipService.SetToolTip(b, Titulo(texto));
         return b;
     }
@@ -1157,6 +1160,7 @@ public sealed partial class MainWindow
             TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
         };
         var selo = new Border { Style = Estilo("PmvniSeloNeutro"), Child = rotulo };
+        Pilulas.SetAdaptar(selo, true);
         if (CoresEtiqueta(cor) is { } cores)
         {
             selo.Background = cores.Fundo;
@@ -1188,6 +1192,7 @@ public sealed partial class MainWindow
                         Content = selo, Style = Estilo("PmvniComandoFaixa"), Padding = MotorInterface.SemRecuo,
                         IsTabStop = false,
                     };
+                    Pilulas.SetAdaptar(abrir, true);
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Editar processo " + texto);
                     abrir.Click += async (_, _) =>
                     {

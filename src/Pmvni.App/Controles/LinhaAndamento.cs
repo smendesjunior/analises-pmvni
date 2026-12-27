@@ -41,6 +41,7 @@ public sealed class LinhaAndamento : Grid
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Insert(1, new ColumnDefinition { Width = new GridLength(90) });
         selo.Child = tipo;
+        Pilulas.SetAdaptar(selo, true);
         SetColumn(selo, 1);
         SetColumn(texto, 2);
         Children.Add(selo);

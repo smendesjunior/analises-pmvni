@@ -8,8 +8,22 @@
 body{margin:0;overflow:hidden;background:Canvas;color:CanvasText}
 header{display:flex;align-items:center;padding:4px 12px;gap:7px;flex-wrap:wrap;border-bottom:1px solid GrayText}
 button,input{font:inherit;padding:3px 8px;border-radius:var(--pmvni-raio,4px);border:1px solid GrayText;background:ButtonFace;color:ButtonText}
-button{font-size:var(--pmvni-botao,14px)}button:enabled:hover{background:Highlight;color:HighlightText}button:disabled{opacity:.45}
+button{font-size:var(--pmvni-botao,14px)}button:disabled{opacity:.45}
 #p{width:50px}
+@media screen{
+  button,input{box-sizing:border-box;min-height:var(--pmvni-altura,32px)}
+  button{min-width:var(--pmvni-altura,32px);cursor:pointer}
+  button:disabled{cursor:default}
+  #p{width:68px}
+  :is(button,input):focus-visible{outline:2px solid var(--accent,Highlight);outline-offset:1px}
+}
+@media screen and (forced-colors:none){
+  button:enabled:hover,input:enabled:hover{border-color:var(--accent,Highlight)}
+  button:enabled:hover{background:color-mix(in srgb,var(--accent,Highlight) 13%,Canvas);color:CanvasText}
+}
+@media screen and (forced-colors:active){
+  button:enabled:hover{background:Highlight;color:HighlightText}
+}
 main{height:calc(100vh - var(--barra,42px));overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;background:color-mix(in srgb, CanvasText 8%, Canvas)}
 canvas:not([hidden]){display:block;margin:0 auto;background:#fff}
 #estado:empty{display:none}

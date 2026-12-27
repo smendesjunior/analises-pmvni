@@ -216,13 +216,16 @@ public sealed partial class PaginaCorreio
     }
 
     internal async Task<bool> PerguntarAsync(string titulo, UIElement corpo, string aplicar = "Aplicar",
-        string fechar = "Cancelar", string glifo = Glifos.Despacho, ContentDialogButton padrao = ContentDialogButton.Close)
+        string fechar = "Cancelar", string glifo = Glifos.Despacho, ContentDialogButton padrao = ContentDialogButton.Close,
+        bool destacarAplicar = false)
     {
         if (!Ativa || XamlRoot == null) return false;
         var d = new ContentDialog { XamlRoot = XamlRoot, Title = titulo, PrimaryButtonText = aplicar,
             CloseButtonText = fechar, DefaultButton = padrao,
             Content = new ScrollViewer { Content = corpo, MaxHeight = Math.Max(145, Math.Min(XamlRoot.Size.Height - 255, 540)),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = MotorInterface.RecuoRolagemCorreio } };
+        // A hierarquia visual não muda a ação de Enter nos diálogos de confirmação.
+        if (destacarAplicar) d.PrimaryButtonStyle = (Style)Application.Current.Resources["PmvniBaseDestaque"];
         return await dialogos.MostrarAsync(d, glifo) == ContentDialogResult.Primary && Ativa;
     }
 

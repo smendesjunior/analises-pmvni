@@ -14,12 +14,8 @@ internal static class PainelPrancha
 
     static Grid ComSombraSuperior(Border faixa)
     {
-        var m = faixa.Margin;
-        var sombra = new Border
-        {
-            Style = (Style)Application.Current.Resources["PmvniSombraTopoFaixa"],
-            Margin = new Thickness(m.Left + 4, m.Top - 4, m.Right + 4, 0)
-        };
+        var sombra = new Border { Style = (Style)Application.Current.Resources["PmvniSombraTopoFaixa"] };
+        sombra.Margin = GeometriaDoMotor.MargemSombra(faixa, sombra);
         return new Grid { Children = { sombra, faixa } };
     }
 
@@ -27,7 +23,7 @@ internal static class PainelPrancha
         FrameworkElement? abas = null, FrameworkElement? estado = null)
     {
         var estilos = Application.Current.Resources;
-        var topo = new Grid { MinHeight = 38, Margin = new Thickness(10, 2, 8, 2), ColumnSpacing = 9 };
+        var topo = new Grid { MinHeight = 38, Margin = new Thickness(10, 2, 10, 2), ColumnSpacing = 9 };
         topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         topo.ColumnDefinitions.Add(new ColumnDefinition());
         var identidade = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9,
@@ -47,11 +43,13 @@ internal static class PainelPrancha
             Grid.SetColumn(estado, 2);
             topo.Children.Add(estado);
         }
-        var corpo = new Border { Style = (Style)estilos["PmvniPainelComandosFaixa"], Child = comandos };
+        var corpo = new Border { Style = (Style)estilos["PmvniPainelComandosFaixa"],
+            Padding = GeometriaDoMotor.RecuoFaixa, Child = comandos };
         return ComSombraSuperior(new Border
         {
             Style = (Style)estilos["PmvniAjusteGrupo"], Margin = new Thickness(12, 8, 12, 0),
             BorderThickness = MotorInterface.BordaSemTopo,
+            CornerRadius = GeometriaDoMotor.RaioFaixa(true),
             Child = new StackPanel { Children = { topo, corpo } }
         });
     }
@@ -60,22 +58,17 @@ internal static class PainelPrancha
     {
         barra.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         barra.OverflowButtonVisibility = CommandBarOverflowButtonVisibility.Auto;
-        barra.Resources["AppBarThemeCompactHeight"] = 32d;
-        barra.Resources["AppBarButtonInnerBorderMargin"] = new Thickness(0);
-        barra.Resources["AppBarButtonContentHeight"] = 16d;
-        barra.Resources["AppBarButtonContentViewboxCollapsedMargin"] = new Thickness(0, 8, 0, 8);
-        barra.Resources["AppBarButtonContentViewboxMargin"] = new Thickness(8, 8, 0, 8);
-        barra.Resources["AppBarToggleButtonTextLabelOnRightMargin"] = new Thickness(8, 16, 12, 10);
+        barra.VerticalAlignment = VerticalAlignment.Center;
         FaixaDeOpcoes.PrepararMaisComandos(barra);
         foreach (var comando in barra.PrimaryCommands)
         {
             if (comando is not Control botao || botao is not (AppBarButton or AppBarToggleButton)) continue;
             if (botao is AppBarToggleButton alternador) Pilulas.EstilizarNaFaixa(alternador);
-            else Movimento.SetPressao(botao, true);
             botao.Height = MotorInterface.Altura;
             botao.VerticalAlignment = VerticalAlignment.Center;
             botao.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
-            if (botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed }) botao.Width = 40;
+            if (botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed })
+                botao.Width = GeometriaDoMotor.LarguraComando;
             FaixaDeOpcoes.AlinharRotulo(botao);
         }
     }
@@ -86,8 +79,8 @@ internal static class PainelPrancha
         return ComSombraSuperior(new Border
         {
             Style = (Style)Application.Current.Resources["PmvniAjusteGrupo"],
-            Margin = new Thickness(12, 4, 12, 0), Padding = new Thickness(6, 3, 6, 3),
-            CornerRadius = MotorInterface.RaioCartao, Child = barra,
+            Margin = new Thickness(12, 4, 12, 0), Padding = GeometriaDoMotor.RecuoFaixa,
+            CornerRadius = GeometriaDoMotor.RaioBarra, Child = barra,
         });
     }
 

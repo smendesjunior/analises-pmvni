@@ -83,7 +83,7 @@
           <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="1" IsActive="False" Width="18" Height="18"/>
           <Grid Grid.Row="1" Grid.ColumnSpan="2">
             <TextBox TextAlignment="Left" Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroAcervo" x:FieldModifier="internal" PlaceholderText="Número ou nome do processo" AutomationProperties.Name="Filtrar processos"/>
-            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
           </Grid>
         </Grid>
         <!-- 3.2.2: seleção só por clique ou teclado, como no ListView do WinUI. A seleção automática do processo parado sob o mouse

@@ -193,6 +193,41 @@ public sealed class RegressaoServidorTestes
     }
 
     [ComServidor]
+    public async Task LeituraPorOutroClienteEntreStatusEIdleAtualizaContagemSemNovaMensagem()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");
+        await using var remoto = lab.Sessao();
+        await using var outra = lab.Sessao();
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var ct = prazo.Token;
+        var alvo = (await outra.PaginaAsync("INBOX", null, 10, ct)).Itens.First(m => !m.Lida);
+        using var liberar = new ManualResetEventSlim(false);
+        var avisos = System.Threading.Channels.Channel.CreateUnbounded<AvisoCaixa>();
+        var monitor = Task.Run(() => remoto.MonitorarAsync(aviso =>
+        {
+            avisos.Writer.TryWrite(aviso);
+            liberar.Wait(ct);
+        }, ct));
+        try
+        {
+            var anterior = await avisos.Reader.ReadAsync(ct);
+            await outra.AlterarAsync(alvo.Chave, new(Lida: true), ct);
+            liberar.Set();
+            var atual = await avisos.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(6));
+            Assert.True(atual.Online);
+            Assert.Equal(anterior.NaoLidas - 1, atual.NaoLidas);
+            Assert.Equal(anterior.ProximoUid, atual.ProximoUid);
+            Assert.True(atual.RevisaoRemota > anterior.RevisaoRemota);
+        }
+        finally
+        {
+            liberar.Set();
+            await prazo.CancelAsync();
+            await monitor;
+        }
+    }
+
+    [ComServidor]
     public async Task EventoEntreStatusEIdleSemNovoEvento()
     {
         await using var lab = await ServidorDeEnsaio.CriarAsync();

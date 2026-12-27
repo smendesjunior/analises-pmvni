@@ -50,6 +50,7 @@ public sealed partial class PaginaNovoRelatorio
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock { Text = SituacaoDaEtapa(estado, execucaoAtivaNaBarra), Style = Estilo("PmvniTextoLegenda") }
             };
+            Pilulas.SetAdaptar(selo, true);
             Grid.SetColumn(selo, 2);
             topo.Children.Add(selo);
             corpo.Children.Add(topo);

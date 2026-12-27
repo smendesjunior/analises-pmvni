@@ -32,6 +32,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
     public FaixaDeOpcoes()
     {
         InitializeComponent();
+        PainelComandos.Padding = GeometriaDoMotor.RecuoFaixa;
+        CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(true);
+        SombraFaixa.Margin = GeometriaDoMotor.MargemSombra(CartaoFaixa, SombraFaixa);
         PrepararRx();
         SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
         PrepararMaisComandos(Barra, () => AoAbrirPopup?.Invoke(), () => AoFecharPopup?.Invoke());
@@ -42,6 +45,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     internal static void PrepararMaisComandos(CommandBar barra, Action? aoAbrirPopup = null, Action? aoFecharPopup = null)
     {
+        GeometriaDoMotor.MedirComandos(barra);
         void AoAbrir(object? sender, object e) => aoAbrirPopup?.Invoke();
         void AoFechar(object? sender, object e) => aoFecharPopup?.Invoke();
         barra.Loaded += (sender, _) =>
@@ -56,14 +60,25 @@ public sealed partial class FaixaDeOpcoes : UserControl
             if (Descendente(presente, "MoreButton") is not Button mais) return;
             Movimento.SetPressao(mais, true);
             mais.Height = MotorInterface.Altura;
+            mais.Width = GeometriaDoMotor.LarguraComando;
+            mais.CornerRadius = MotorInterface.Raio;
             mais.VerticalAlignment = VerticalAlignment.Center;
             mais.Padding = MotorInterface.SemRecuo;
             mais.HorizontalContentAlignment = HorizontalAlignment.Center;
+            mais.VerticalContentAlignment = VerticalAlignment.Center;
+            // O modelo reserva 2,6,6,6 para o fundo das reticências. Na faixa o
+            // realce ocupa o comando inteiro, inclusive ao abrir o menu pelo teclado.
+            if (Descendente(mais, "ContentPresenter") is ContentPresenter fundo)
+            {
+                fundo.Margin = MotorInterface.SemRecuo;
+                fundo.CornerRadius = mais.CornerRadius;
+            }
             if (Descendente(mais, "EllipsisIcon") is FontIcon elipse)
             {
                 elipse.Style = (Style)Application.Current.Resources["PmvniIconeAcao"];
                 elipse.Glyph = Glifos.MaisOpcoes;
-                elipse.FontSize = Tipografia.Glifo16;
+                elipse.Height = elipse.FontSize = Tipografia.Glifo16;
+                elipse.VerticalAlignment = VerticalAlignment.Center;
             }
             AutomationProperties.SetName(mais, "Mais comandos");
             Dicas.Aplicar(mais, "Mais comandos", "Abre os comandos da faixa que não cabem na barra.");
@@ -212,7 +227,20 @@ public sealed partial class FaixaDeOpcoes : UserControl
     public bool Compacta
     {
         get => Barra.DefaultLabelPosition == CommandBarDefaultLabelPosition.Collapsed;
-        set => Barra.DefaultLabelPosition = value ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
+        set
+        {
+            if (value == Compacta) return;
+            Barra.DefaultLabelPosition = value ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
+            foreach (var botao in visiveis.Values) DimensionarComando(botao, value);
+        }
+    }
+
+    // A CommandBar nativa pode ignorar o estilo implícito dos botões dinâmicos.
+    // Só o ícone compacto usa largura fixa. O rótulo e o menu medem o próprio texto.
+    static void DimensionarComando(AppBarButton botao, bool compacto)
+    {
+        // ClearValue voltaria à largura de 68 do estilo nativo ao reabrir a faixa.
+        botao.Width = compacto && !botao.IsInOverflow ? GeometriaDoMotor.LarguraComando : double.NaN;
     }
 
     public void Montar(DefinicaoFaixa f, int aba)
@@ -464,8 +492,12 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
-        PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0 && !definicao.AcoesDaPagina
-            ? Visibility.Collapsed : Visibility.Visible;
+        var exibir = definicao.Primario is not null || aba.Comandos.Count > 0 || definicao.AcoesDaPagina;
+        if (exibir != (PainelComandos.Visibility == Visibility.Visible))
+        {
+            PainelComandos.Visibility = exibir ? Visibility.Visible : Visibility.Collapsed;
+            CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(exibir);
+        }
         string? grupoAnterior = null;
         foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id)))
         {
@@ -653,6 +685,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     internal static void AlinharRotulo(Control controle)
     {
+        Movimento.SetPressao(controle, true);
         controle.Loaded += static (origem, _) =>
         {
             var botao = (Control)origem;
@@ -678,7 +711,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
             if (Descendente(botao, "TextLabel") is TextBlock texto)
             {
                 texto.FontSize = (double)Application.Current.Resources["PmvniTamanhoRotuloFaixa"];
-                texto.RenderTransform = new Microsoft.UI.Xaml.Media.TranslateTransform { Y = -3 };
+                var margem = GeometriaDoMotor.MargemRotulo;
+                texto.RenderTransform = new TranslateTransform { Y = (margem.Bottom - margem.Top) / 2 };
             }
         };
     }
@@ -717,8 +751,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
         // 3.2.2: 32 px de altura, a mesma dos botões do início da faixa: o hover de todos os comandos tem o mesmo tamanho.
         var b = new AppBarButton { Label = rotulo, Icon = icone, Tag = c.Id, IsEnabled = Habilitado(c.Id), Height = MotorInterface.Altura, VerticalAlignment = VerticalAlignment.Center };
         PartesDoMotor.ComandoDaFaixa(b);
-        // Correções 2026-11-15: o estado "rótulo à direita" do WinUI anima a margem do texto para 16/10 (StaticResource, não dá para
-        // trocar pelo recurso); o texto sobe 3 px por transformação (a animação não mexe nela) e fica na linha do ícone e do primário.
+        DimensionarComando(b, Compacta);
+        b.RegisterPropertyChangedCallback(AppBarButton.IsInOverflowProperty,
+            (alvo, _) => DimensionarComando((AppBarButton)alvo, Compacta));
         AlinharRotulo(b);
         if (atalho is not null) b.KeyboardAcceleratorTextOverride = atalho;
         // A dica automática do atalho (só "Ctrl+O") não pode tomar o lugar da dica do app, que já traz o atalho no título.

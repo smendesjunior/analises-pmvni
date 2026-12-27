@@ -42,31 +42,19 @@
       <TextBlock Grid.Column="1" Text="{Binding}" Style="{StaticResource PmvniTituloFlutuante}" AutomationProperties.HeadingLevel="Level1"/>
     </Grid>
   </DataTemplate>
-  <Style x:Key="PmvniDialogoBase" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
-    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+  <Style x:Key="PmvniDialogoBase" TargetType="ContentDialog" BasedOn="{StaticResource PmvniBaseContentDialog}">
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style TargetType="ContentDialog" BasedOn="{StaticResource PmvniDialogoBase}"/>
-  <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
-    <Setter Property="local:Movimento.Menu" Value="True"/>
+  <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource PmvniBaseFlyoutPresenter}">
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
-  <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
-    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
-    <Setter Property="Padding" Value="{StaticResource PmvniRecuoMenu}"/>
-    <Setter Property="local:Movimento.Menu" Value="True"/>
+  <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource PmvniBaseMenuFlyoutPresenter}">
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
-    <!-- 2026-12-02: um pouco mais de sombra (8 → 12), a mesma em todos os cartões: barra de botões, cabeçalhos, painéis e tabelas. -->
-    <Setter Property="local:Elevacao.Altura" Value="12"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoCartao}"/>
   </Style>
 
   <!-- A folha opaca acompanha o tema. A sombra nativa se estende sobre o Mica sem escurecer o papel. -->
@@ -74,7 +62,7 @@
     <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="local:Elevacao.Altura" Value="32"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoPainel}"/>
   </Style>
 
   <!-- Janelas flutuantes. A sombra fica em camada própria para suavizá-la sem desbotar
@@ -83,11 +71,11 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="IsHitTestVisible" Value="False"/>
-    <Setter Property="local:Elevacao.Altura" Value="88"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoJanela}"/>
     <Setter Property="Opacity" Value="0.52"/>
   </Style>
   <Style x:Key="PmvniDialogoAcrilico" TargetType="ContentDialog" BasedOn="{StaticResource PmvniDialogoBase}"/>
-  <Style x:Key="PmvniJanelaProgresso" TargetType="ContentControl">
+  <Style x:Key="PmvniJanelaProgresso" TargetType="ContentControl" BasedOn="{StaticResource PmvniBaseContentControl}">
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="IsTabStop" Value="False"/>
@@ -153,7 +141,7 @@
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
 
-  <!-- Indicador do item atual (trilho e lista de seções): 3 x 16, cantos arredondados, cor de destaque do sistema. -->
+  <!-- Indicador do item atual na lista de seções: 3 x 16, cantos arredondados, cor de destaque do sistema. -->
   <Style x:Key="PmvniRailIndicatorStyle" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
     <Setter Property="Width" Value="3"/>
@@ -231,8 +219,9 @@
     <Setter Property="Background" Value="{ThemeResource SystemFillColorNeutralBackgroundBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
   </Style>
-  <Style x:Key="PmvniIconeAcao" TargetType="FontIcon">
-    <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}"/>
+  <Style TargetType="RichTextBlock" BasedOn="{StaticResource PmvniTextoRico}"/>
+  <Style TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}"/>
+  <Style x:Key="PmvniIconeAcao" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="FontSize" Value="{StaticResource PmvniGlifo16}"/>
   </Style>
   <DataTemplate x:Key="PmvniRotuloComIcone">
@@ -283,6 +272,7 @@
   <!-- Etiqueta de situação da lista de seções (a "pill" do relatório): as cores vêm dos recursos de tema conforme a classe do kit; o
        modelo só desenha o fundo, a borda e um véu ao passar o mouse ou clicar. -->
   <Style x:Key="PmvniEtiquetaSituacaoStyle" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
     <Setter Property="Padding" Value="7,2,9,3"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoSituacao}"/>
@@ -354,12 +344,6 @@
   <Style x:Key="PmvniGlifoModuloInativoStyle" TargetType="local:IconeDeModulo" BasedOn="{StaticResource PmvniGlifoModuloStyle}">
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniTrilhoIndicadorStyle" TargetType="Border" BasedOn="{StaticResource PmvniRailIndicatorStyle}">
-    <Setter Property="Width" Value="3"/>
-    <Setter Property="Height" Value="18"/>
-    <Setter Property="Margin" Value="3,0,0,0"/>
-    <Setter Property="CornerRadius" Value="2"/>
-  </Style>
   <!-- Arcos concêntricos com o acrílico do trilho (22 menos o recuo uniforme de 4). -->
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
@@ -371,7 +355,7 @@
     <Setter Property="Padding" Value="0"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioItemTrilho}"/>
     <Setter Property="FocusVisualMargin" Value="0"/>
-    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniTrilhoSelecionadoBorda}"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniContornoAtivo}"/>
     <Setter Property="FocusVisualPrimaryThickness" Value="1"/>
     <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -383,6 +367,8 @@
     <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoAtivoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniTrilhoSelecionadoBorda}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoSobreStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
@@ -416,7 +402,7 @@
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
-    <Setter Property="local:Elevacao.Altura" Value="8"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoAcaoPrimaria}"/>
   </Style>
 
   <!-- Botão circular de envio dentro de caixa em pílula (instrução para a IA): o mesmo destaque, 32 x 32 e raio 16, concêntrico com a pílula. -->
@@ -471,7 +457,7 @@
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}" />
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNormal}" />
-    <Setter Property="Width" Value="40" />
+    <Setter Property="Width" Value="{StaticResource PmvniLarguraComandoFaixa}" />
     <Setter Property="UseSystemFocusVisuals" Value="True" />
     <Setter Property="FocusVisualMargin" Value="-3" />
     <Setter Property="AllowFocusOnInteraction" Value="False" />
@@ -878,7 +864,7 @@
   <DataTemplate x:Key="PmvniBalao">
     <Border MaxWidth="300" Padding="13,9,13,10" CornerRadius="10" BorderThickness="1"
             Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" Translation="0,0,24"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
             IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
       <StackPanel Spacing="3">
@@ -962,7 +948,7 @@
     <Setter Property="Padding" Value="12,7,8,7"/>
     <Setter Property="MinHeight" Value="34"/>
   </Style>
-  <Style x:Key="PmvniPainelCartaoIcone" TargetType="FontIcon">
+  <Style x:Key="PmvniPainelCartaoIcone" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="FontSize" Value="{StaticResource PmvniGlifo13}"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -1144,7 +1130,7 @@
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
-  <Style x:Key="PmvniIconeDestaqueStyle" TargetType="FontIcon">
+  <Style x:Key="PmvniIconeDestaqueStyle" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniGlifo12}"/>
   </Style>
@@ -1154,10 +1140,10 @@
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
-  <Style x:Key="PmvniIconeSecundarioStyle" TargetType="FontIcon">
+  <Style x:Key="PmvniIconeSecundarioStyle" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniIconeAtencaoStyle" TargetType="FontIcon">
+  <Style x:Key="PmvniIconeAtencaoStyle" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
   </Style>
   <Style x:Key="PmvniCartaoStyle" TargetType="Border">
@@ -1288,7 +1274,37 @@
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
-    <Setter Property="local:Elevacao.Altura" Value="32"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoPainel}"/>
+  </Style>
+  <!-- A busca do cabeçalho agrupa entrada, atalho e contagem numa só superfície.
+       As buscas de módulo mantêm os estados nativos do TextBox. -->
+  <Style x:Key="PmvniMolduraPesquisa" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniFundoPesquisa}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaPesquisa}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="local:Elevacao.Altura" Value="{StaticResource PmvniElevacaoSutil}"/>
+  </Style>
+  <Style x:Key="PmvniLupaPesquisa" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeAcao}">
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo16}"/>
+    <Setter Property="Foreground" Value="{ThemeResource PmvniContornoAtivo}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="Margin" Value="12,0,0,0"/>
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="AutomationProperties.AccessibilityView" Value="Raw"/>
+  </Style>
+  <Style x:Key="PmvniSeloPesquisa" TargetType="Border">
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSelo}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Padding" Value="9,2,9,3"/>
+  </Style>
+  <Style x:Key="PmvniTextoSeloPesquisa" TargetType="TextBlock" BasedOn="{StaticResource PmvniSecondaryTextStyle}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoMedio}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="PmvniCampoPesquisa" TargetType="TextBox" BasedOn="{StaticResource PmvniBaseTextBox}">
     <Setter Property="TextAlignment" Value="Left"/>
@@ -1297,8 +1313,46 @@
     <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniFundoPesquisa}"/>
-    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaPesquisa}"/>
   </Style>
+  <Style x:Key="PmvniEntradaPesquisaGeral" TargetType="TextBox" BasedOn="{StaticResource PmvniCampoPesquisa}">
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniSemBorda}"/>
+    <Setter Property="Background" Value="{StaticResource PmvniFundoTransparente}"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <!-- Compilados uma vez. Montar e filtrar resultados não exige interpretar XAML por linha. -->
+  <DataTemplate x:Key="PmvniResultadosPesquisa">
+    <Border Width="480" Style="{StaticResource PmvniSuperficieElevada}" local:Elevacao.Altura="{StaticResource PmvniElevacaoPainel}"
+            CornerRadius="{StaticResource PmvniRaioMenu}" BorderThickness="{StaticResource PmvniBorda}"
+            Background="{ThemeResource PmvniAcrilicoMenu}" BorderBrush="{ThemeResource PmvniBordaMenu}">
+      <Grid RowDefinitions="*,Auto">
+        <ScrollViewer x:Name="Rolagem" MaxHeight="440" Padding="{StaticResource PmvniRecuoResultados}" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Lista" AutomationProperties.Name="Resultados da pesquisa"/>
+        </ScrollViewer>
+        <TextBlock x:Name="Rodape" Grid.Row="1" Margin="18,6,18,10" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+      </Grid>
+    </Border>
+  </DataTemplate>
+  <DataTemplate x:Key="PmvniResultadoPesquisa">
+    <Grid Background="{StaticResource PmvniFundoTransparente}" MinHeight="44" Margin="0,1">
+      <Border x:Name="Realce" CornerRadius="{StaticResource PmvniRaioItemMenu}" Opacity="0" Background="{ThemeResource PmvniRealceResultado}"
+              BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource PmvniContornoResultado}"/>
+      <Border x:Name="Marca" CornerRadius="{StaticResource PmvniRaioItemMenu}" Opacity="0"
+              BorderBrush="{ThemeResource PmvniContornoAtivo}" BorderThickness="{StaticResource PmvniBordaFoco}"/>
+      <Grid Padding="{StaticResource PmvniPaddingMenu}" ColumnSpacing="12" ColumnDefinitions="Auto,*,Auto">
+        <Grid x:Name="Icone" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+        <Border Grid.Column="2" Style="{StaticResource PmvniSeloPesquisa}">
+          <TextBlock x:Name="Categoria" Style="{StaticResource PmvniTextoSeloPesquisa}"/>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+          <TextBlock x:Name="Titulo" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+          <TextBlock x:Name="Onde" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </DataTemplate>
   <Style x:Key="PmvniCartaoStatus" TargetType="ToggleButton" BasedOn="{StaticResource PmvniBaseToggleButton}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource PmvniSuperficieSuave}"/>

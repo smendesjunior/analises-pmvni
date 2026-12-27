@@ -323,7 +323,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
                 var previa = await p.MiniaturaAsync(faixa.Mensagem, arquivo, fonte.Token);
                 if (previa == null || fonte.IsCancellationRequested || fonte != pedida) return;
                 CoresEmail.Miniatura(imagem, previa);
-                EstiloEmailMovimento.Revelar(imagem, 0, 5, 220, .3f);
+                Movimento.Revelar(imagem, 0, 5, Ritmo.Lateral, .3f);
             }
             catch (OperationCanceledException) when (fonte.IsCancellationRequested) { }
             catch (Exception) { /* O arquivo continua acessível pelo ícone de tipo. */ }

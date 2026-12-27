@@ -387,9 +387,11 @@ public sealed partial class MainWindow
         if (interruptor.FontSize != (double)recursos["PmvniTextoInterruptor"])
             throw new InvalidOperationException("O interruptor de Ajustes não herda o tamanho do texto.");
 
-        foreach (var arquivo in new[] { "cad.html", "pdf.html", "despacho.html", "LerPdfEmail.html" })
+        foreach (var arquivo in new[] { "cad.html", "pdf.html", "despacho.html", "LerPdfEmail.html", "visor.html", "cena3d.html" })
         {
-            using var leitor = new StreamReader(MotorInterface.Html(arquivo));
+            using var leitor = new StreamReader(arquivo is "visor.html" or "cena3d.html"
+                ? new MemoryStream(MotorInterface.Html(arquivo, Imoveis.DadosVisor.Recurso(arquivo)), writable: false)
+                : MotorInterface.Html(arquivo));
             var html = leitor.ReadToEnd();
             if (!html.Contains("--pmvni-raio:") || !html.Contains("var(--pmvni-raio,") || !html.Contains("var(--pmvni-botao,"))
                 throw new InvalidOperationException($"Sem a medida central dos controles em {arquivo}.");

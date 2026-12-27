@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Pmvni.Correio;
 using Pmvni.Correio.Composicao;
 using System.Security.Cryptography;
@@ -23,6 +24,7 @@ public sealed partial class PainelDeEscrita : UserControl
     bool emLinha, preenchendo = true, corpoAlterado, encerrado, confirmando, formatacaoVisivel;
     string? corpoInicial;
     ElementTheme temaDoTexto;
+    bool relevoPreparado;
     int dialogos, quantidadeExibida;
     internal bool Ocupado => operacao != null || confirmando || dialogos > 0 || sessao.Enviando;
     MensagemEmEdicao Edicao => sessao.Edicao;
@@ -38,7 +40,9 @@ public sealed partial class PainelDeEscrita : UserControl
         PrepararMoldura();
         Loaded += (_, _) =>
         {
-            Movimento.Suspenso(Cabecalho);
+            // TransformToVisual registra as áreas clicáveis no primeiro layout.
+            // A legenda integrada já deve estar na posição final nesse instante.
+            if (!integrado) Movimento.Suspenso(Cabecalho);
             Movimento.Painel(Folha);
             Movimento.Painel(Envelope);
             Movimento.Painel(AreaCorpo);
@@ -228,7 +232,9 @@ public sealed partial class PainelDeEscrita : UserControl
     internal async Task PreencherAsync(CancellationToken ct, ElementTheme tema = ElementTheme.Default)
     {
         preenchendo = true;
-        De.ItemsSource = identidades.Select(i => string.IsNullOrWhiteSpace(i.Nome) ? i.Endereco : $"{i.Nome} <{i.Endereco}>").ToArray();
+        // Preserve o endereço que distingue contas com o mesmo nome, mesmo em janela estreita.
+        De.ItemsSource = identidades.Select(i => string.IsNullOrWhiteSpace(i.Nome) || i.Nome == i.Endereco
+            ? i.Endereco : $"{i.Endereco} · {i.Nome}").ToArray();
         De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
         De.PlaceholderText = "Escolha a identidade remetente";
         Para.Text = Edicao.Para;
@@ -273,6 +279,7 @@ public sealed partial class PainelDeEscrita : UserControl
         if (encerrado || !abrir && campo.Text.Length > 0) return;
         rotulo.Visibility = campo.Visibility = Visivel(abrir);
         mostrar.Visibility = Visivel(!abrir);
+        AtalhosCopia.Visibility = Visivel(MostrarCc.Visibility == Visibility.Visible || MostrarCco.Visibility == Visibility.Visible);
         if (abrir && !preenchendo)
         {
             Movimento.Suspenso(campo);
@@ -293,31 +300,56 @@ public sealed partial class PainelDeEscrita : UserControl
             atual.Children.Remove(Remetente);
             posicao.Children.Add(Remetente);
         }
+        if (!emLinha)
+        {
+            // A legenda alta mede 48 DIP. O diâmetro de 28 deixa 10 DIP
+            // acima e abaixo da conta sem afastar os comandos do eixo nativo.
+            Remetente.CornerRadius = MotorInterface.RaioRotulo;
+            Remetente.Height = 2 * Remetente.CornerRadius.TopLeft;
+            De.Height = double.NaN;
+            De.MinHeight = 0;
+            De.CornerRadius = MotorInterface.RaioSelo;
+            De.Padding = new Thickness(8, 1, 8, 1);
+        }
         Cabecalho.Visibility = Visivel(!emLinha);
         Grid.SetRowSpan(Folha, emLinha ? 2 : 3);
-        Folha.CornerRadius = new CornerRadius(emLinha ? 12 : 18);
         MaterialDeEscrita(false, new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast);
     }
 
     internal void MaterialDeEscrita(bool acrilico, bool altoContraste)
     {
         if (encerrado) return;
-        Fundo.Opacity = acrilico && !altoContraste ? .06 : 1;
-        Elevar(Remetente, 8);
-        Elevar(Folha, 12);
-        Elevar(Enviar, 5);
-
-        void Elevar(UIElement alvo, int altura)
+        Fundo.Opacity = MaterialFlutuante.OpacidadeFundo(acrilico, altoContraste);
+        bool sombras = !emLinha && !altoContraste;
+        if (sombras == (Folha.Shadow != null)) return;
+        // Em versões que usam projeção, o receptor precisa ser irmão do alvo ou
+        // de um dos seus ancestrais. Compartilhe as duas sombras entre os campos.
+        ThemeShadow? plano = null, campos = null;
+        if (sombras)
         {
-            if (emLinha || altoContraste)
+            if (!relevoPreparado)
             {
-                alvo.Shadow = null;
-                alvo.Translation = default;
-                return;
+                MaterialFlutuante.Relevo(Remetente, De);
+                MaterialFlutuante.Relevo(Para, Para);
+                MaterialFlutuante.Relevo(Cc, Cc);
+                MaterialFlutuante.Relevo(Cco, Cco);
+                MaterialFlutuante.Relevo(Assunto, Assunto);
+                MaterialFlutuante.Relevo(Corpo, Corpo);
+                relevoPreparado = true;
             }
-            if (alvo.Shadow == null) alvo.Shadow = new Microsoft.UI.Xaml.Media.ThemeShadow();
-            alvo.Translation = new System.Numerics.Vector3(0, 0, altura);
+            plano = new ThemeShadow();
+            plano.Receivers.Add(Fundo);
+            campos = new ThemeShadow();
+            campos.Receivers.Add(Folha);
         }
+        MaterialFlutuante.Elevar(Remetente, plano);
+        MaterialFlutuante.Elevar(Folha, plano, MaterialFlutuante.ElevacaoFolha);
+        MaterialFlutuante.Elevar(Para, campos);
+        MaterialFlutuante.Elevar(Cc, campos);
+        MaterialFlutuante.Elevar(Cco, campos);
+        MaterialFlutuante.Elevar(Assunto, campos);
+        MaterialFlutuante.Elevar(Corpo, campos);
+        MaterialFlutuante.Elevar(Enviar, campos, MaterialFlutuante.ElevacaoAcao);
     }
 
     internal void ModoJanela()
@@ -345,20 +377,22 @@ public sealed partial class PainelDeEscrita : UserControl
         if (encerrado || Raiz == null) return;
         double largura = ActualWidth > 0 ? ActualWidth : 740;
         bool estreita = largura < 580;
-        int margem = emLinha ? 4 : estreita ? 8 : 14;
+        double margem = emLinha ? 4 : MaterialFlutuante.MargemTitulo;
+        double topoFolha = emLinha ? 4 : integrado ? 0 : margem;
         int recuo = emLinha ? 6 : estreita ? 9 : 14;
         var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
         // As três ações mantêm o mesmo passo dos três botões de legenda do
         // sistema. Ambos os grupos ficam centralizados na altura real do título.
         var intervalo = Math.Max(0, reservaTitulo.Direita / 3 - 32);
         AcoesRascunho.Spacing = integrado ? intervalo : 4;
-        Cabecalho.Padding = new Thickness(margem + 4 + reservaTitulo.Esquerda, integrado ? 0 : margem,
+        Cabecalho.Padding = new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
             integrado ? reservaTitulo.Direita + intervalo / 2 : margem + 4, 0);
         Cabecalho.ColumnSpacing = integrado ? 44 : 8;
         bool contaCurta = integrado && larguraTitulo < 245;
         IconeDe.Visibility = RotuloDe.Visibility = DivisorDe.Visibility = Visivel(!contaCurta);
         LinhaIdentidade.ColumnSpacing = contaCurta ? 0 : 6;
-        Remetente.Padding = contaCurta ? new Thickness(2, 1, 2, 1) : new Thickness(12, 1, 2, 1);
+        Remetente.Padding = emLinha ? new Thickness(12, 1, 2, 1) :
+            contaCurta ? new Thickness(2, 0, 2, 0) : new Thickness(12, 0, 2, 0);
         Barra.Padding = emLinha ? new Thickness(5, 4, 5, 4) : new Thickness(0);
         Barra.Margin = emLinha ? new Thickness(margem, 4, margem, 0) :
             new Thickness(margem + recuo, 6, margem + recuo, margem + recuo);
@@ -367,10 +401,17 @@ public sealed partial class PainelDeEscrita : UserControl
         Resumo.MinHeight = 0;
         Resumo.Height = double.NaN;
         Corpo.MinHeight = 0;
-        Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(4, 8, 4, 8);
-        Folha.Margin = new Thickness(margem, emLinha ? 4 : margem, margem, emLinha ? 0 : margem);
+        Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(12, 10, 12, 10);
+        Corpo.Margin = emLinha ? default : new Thickness(0, 4, 0, 4);
+        // Os centros de Cco e Enviar acompanham os cantos direitos da folha.
+        // O recuo interno do ScrollViewer evita cortar a sombra dos campos.
+        Folha.CornerRadius = emLinha ? MotorInterface.RaioSelo :
+            new CornerRadius(GeometriaDoMotor.RaioExterno(MotorInterface.RaioCartao.TopLeft, recuo, 0));
+        Folha.Margin = new Thickness(margem, topoFolha, margem, emLinha ? 0 : margem);
+        GradeCampos.Padding = emLinha ? default : new Thickness(6, 0, 6, 0);
+        double lateral = margem + recuo - GradeCampos.Padding.Right;
         Envelope.Margin = emLinha ? new Thickness(margem + 10, 6, margem + 10, 0) :
-            new Thickness(margem + recuo + 4, margem + 7, margem + recuo + 4, 0);
+            new Thickness(lateral, topoFolha + recuo - 4, lateral, 0);
         AreaCorpo.Margin = new Thickness(margem + recuo, 0, margem + recuo, emLinha ? 4 : 0);
         Expandir.Visibility = Fechar.Visibility = Resumo.Visibility = Visivel(emLinha);
         // A resposta em linha já mostra a contagem no resumo de destinatários.

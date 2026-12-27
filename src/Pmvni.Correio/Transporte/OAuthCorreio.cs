@@ -118,7 +118,16 @@ public static class OAuthCorreio
             destino = "https://oauth2.googleapis.com/token";
         }
         else throw new InvalidOperationException("A renovação de acesso está indisponível para estes servidores.");
-        return Ler(await PostAsync(destino, campos, ct, http).ConfigureAwait(false), renovar, TimeProvider.System);
+        try
+        {
+            return Ler(await PostAsync(destino, campos, ct, http).ConfigureAwait(false), renovar, TimeProvider.System);
+        }
+        catch (HttpRequestException)
+        {
+            // Uma queda durante a renovação também deve acionar a reconexão do monitor IMAP.
+            ct.ThrowIfCancellationRequested();
+            throw new IOException("Conexão interrompida ao renovar o acesso ao correio.");
+        }
     }
 
     static Autorizacao Ler(JsonElement dados, Renovacao anterior, TimeProvider relogio)

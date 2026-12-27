@@ -42,7 +42,7 @@ public sealed partial class PainelDeEscrita
         }
         AutomationProperties.SetAutomationId(abrir, "Correio.ProcessoAssunto");
         abrir.Click += async (_, _) => await ExecutarAsync(AbrirDestinoAssuntoAsync);
-        abrir.Loaded += (_, _) => EstiloEmailMovimento.Revelar(abrir, 6, 0, 170, .6f);
+        abrir.Loaded += (_, _) => Movimento.Revelar(abrir, 6, 0, Ritmo.Faixa, .6f);
         DestinoAssunto.Children.Add(abrir);
     }
 

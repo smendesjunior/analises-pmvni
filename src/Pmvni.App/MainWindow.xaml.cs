@@ -132,22 +132,19 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         SetTitleBar(BarraTitulo);
         AcompanharContrasteDaMarca();
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
+        // O realce é uma camada independente. A borda de repouso acompanha o tema
+        // inclusive após a perda de foco, sem medir novamente o texto ou o atalho.
+        bool sobrePesquisa = false;
         void AtualizarBordaPesquisa()
         {
-            if (CaixaPesquisa.FocusState == FocusState.Unfocused)
-                MolduraPesquisa.ClearValue(Grid.BorderBrushProperty);
-            else if (Raiz.Resources.TryGetValue("AccentFillColorDefaultBrush", out var b) && b is Microsoft.UI.Xaml.Media.Brush p)
-                MolduraPesquisa.BorderBrush = p;
-            else if (Application.Current.Resources.ThemeDictionaries.TryGetValue(
-                Raiz.ActualTheme == ElementTheme.Light ? "Light" : "Default", out var d) &&
-                d is ResourceDictionary rd && rd.TryGetValue("AccentFillColorDefaultBrush", out var tb) && tb is Microsoft.UI.Xaml.Media.Brush pt)
-                MolduraPesquisa.BorderBrush = pt;
-            else
-                MolduraPesquisa.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            if (!Movimento.Permitido) FocoPesquisa.OpacityTransition = null;
+            else FocoPesquisa.OpacityTransition ??= new ScalarTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre) };
+            FocoPesquisa.Opacity = CaixaPesquisa.FocusState != FocusState.Unfocused ? 1 : sobrePesquisa ? .48 : 0;
         }
+        MolduraPesquisa.PointerEntered += (_, _) => { sobrePesquisa = true; AtualizarBordaPesquisa(); };
+        MolduraPesquisa.PointerExited += (_, _) => { sobrePesquisa = false; AtualizarBordaPesquisa(); };
         CaixaPesquisa.GotFocus += (_, _) => AtualizarBordaPesquisa();
         CaixaPesquisa.LostFocus += (_, _) => AtualizarBordaPesquisa();
-        Raiz.ActualThemeChanged += (_, _) => AtualizarBordaPesquisa();
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         BarraTitulo.Loaded += (_, _) =>
         {
@@ -537,7 +534,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         TextoPesquisa.MaxWidth = LayoutDaJanela.LimiteResultado(nova);
         CaixaPesquisa.PlaceholderText = nova >= 460 ? PesquisaGeral.Placeholder : "Pesquisar…";
         // 5.5.1: o resultado da pesquisa ocupa o lugar do "Ctrl + K" dentro da caixa.
-        AtalhoPesquisa.Visibility = nova >= 300 && TextoPesquisa.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        ExibirAtalhoPesquisa(moduloAtual, nova);
         if (Math.Abs(MolduraPesquisa.Width - nova) >= 1) MolduraPesquisa.Width = nova;
     }
 

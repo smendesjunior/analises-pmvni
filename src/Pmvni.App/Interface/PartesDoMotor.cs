@@ -19,11 +19,13 @@ public static class PartesDoMotor
             dono.SizeChanged -= AoGanharArea;
             dono.ActualThemeChanged -= AoTrocarTema;
             if (dono is TextBox texto) texto.GotFocus -= AoCarregar;
+            if (dono is CommandBar comandos) comandos.Opening -= AoAbrirComandos;
             if (args.NewValue is not true) return;
             dono.Loaded += AoCarregar;
             dono.SizeChanged += AoGanharArea;
             dono.ActualThemeChanged += AoTrocarTema;
             if (dono is TextBox campo) campo.GotFocus += AoCarregar;
+            if (dono is CommandBar barra) barra.Opening += AoAbrirComandos;
             if (dono.IsLoaded) Aplicar(dono);
         }));
 
@@ -34,6 +36,18 @@ public static class PartesDoMotor
     // A barra hospeda um botão por comando. Preserve o modelo nativo que mede o ícone
     // e o rótulo. Aplicar o modelo compacto também fixaria sua largura e deslocaria o glifo.
     internal static void ComandoDaFaixa(AppBarButton b) => Ajustar(b, "PmvniRaioFaixa");
+
+    // Inclui comandos criados depois de Loaded, sem observar as coleções entre aberturas.
+    static void AoAbrirComandos(object? sender, object _)
+    {
+        if (sender is CommandBar barra) AjustarComandos(barra);
+    }
+
+    static void AjustarComandos(CommandBar barra)
+    {
+        foreach (var item in barra.PrimaryCommands.Concat(barra.SecondaryCommands))
+            if (item is AppBarButton or AppBarToggleButton) Ajustar((Control)item);
+    }
 
     static void AoTrocarTema(FrameworkElement dono, object _) =>
         dono.DispatcherQueue.TryEnqueue(() => { if (dono.IsLoaded) Aplicar(dono); });
@@ -54,14 +68,29 @@ public static class PartesDoMotor
             for (int i = 0; i < total; i++)
             {
                 var filho = VisualTreeHelper.GetChild(pai, i);
+                // O painel de seleção está em outra árvore visual. A raiz de Popup.Child
+                // recebe Loaded a cada abertura, inclusive quando o WinUI intercala um Canvas.
+                if (filho is Popup { Child: FrameworkElement painel } && dono is ComboBox or AutoSuggestBox)
+                {
+                    Movimento.SetMenu(painel, true);
+                    continue;
+                }
+                if (dono is NumberBox && filho is Popup { Child: FrameworkElement botoes })
+                {
+                    Visitar(botoes);
+                    continue;
+                }
                 if (filho is Control c)
                 {
                     if (c is AppBarButton or AppBarToggleButton)
                         Ajustar(c);
-                    else if (c is Button or ToggleButton)
+                    else if (c is ButtonBase)
                     {
                         switch (c.Name)
                         {
+                            case "PrimaryButton" or "SecondaryButton" when dono is SplitButton:
+                                Ajustar(c);
+                                break;
                             case "PrimaryButton" or "SecondaryButton" or "CloseButton":
                                 Ajustar(c, "PmvniRaioBotaoDialogo");
                                 break;
@@ -71,7 +100,9 @@ public static class PartesDoMotor
                             case "MoreButton":
                                 Ajustar(c, "PmvniRaioBotaoMais");
                                 break;
-                            case "ExpanderHeader" or "DeleteButton" or "FirstButton" or "SecondButton" or "QueryButton" or "RevealButton":
+                            case "UpSpinButton" or "DownSpinButton" or "PopupUpSpinButton" or "PopupDownSpinButton":
+                            case "FlyoutButton" or "TogglePaneButton" or "TopNavOverflowButton":
+                            case "ExpanderHeader" or "DeleteButton" or "QueryButton" or "RevealButton":
                                 Ajustar(c);
                                 break;
                         }
@@ -94,12 +125,7 @@ public static class PartesDoMotor
         // externo precisa receber o mesmo raio também ao alternar o estado de expansão.
         if (dono is Expander exp && FormasDoMotor.RaioUnico is double raio)
             exp.CornerRadius = new(raio);
-        if (dono is CommandBar barra)
-        {
-            // PrimaryItemsControl é uma fronteira de template. Abranger também ações no estouro.
-            foreach (var item in barra.PrimaryCommands.Concat(barra.SecondaryCommands))
-                if (item is AppBarButton or AppBarToggleButton) Ajustar((Control)item);
-        }
+        if (dono is CommandBar barra) AjustarComandos(barra);
         if (dono is AppBarButton comando)
         {
             Ajustar(comando);
@@ -110,8 +136,17 @@ public static class PartesDoMotor
 
     static void Ajustar(Control c, string? raio = null)
     {
+        // A barra substitui os estilos implícitos ao transferir comandos para o menu.
+        // Preservar o modelo de largura livre e os eventos dos próprios comandos.
+        if (c is AppBarButton or AppBarToggleButton)
+        {
+            Movimento.SetPressao(c, true);
+            raio ??= "PmvniRaioFaixa";
+        }
+        else if (c is ButtonBase)
+            Movimento.SetPressao(c, true);
         // O WinUI mantém o vínculo ao campo e ao expansor em repouso. O raio uniforme é uma opção explícita.
-        if (FormasDoMotor.RaioUnico is double r && c is Button or ToggleButton)
+        if (FormasDoMotor.RaioUnico is double r && c is ButtonBase)
             c.CornerRadius = new(r);
         else if (raio is not null)
             c.CornerRadius = (CornerRadius)Application.Current.Resources[raio];

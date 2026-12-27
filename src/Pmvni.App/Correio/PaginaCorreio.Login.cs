@@ -133,7 +133,7 @@ public sealed partial class PaginaCorreio
             detalhe.Text = explicacao;
             detalhe.Visibility = Ver(!manual);
             definir.Visibility = Ver(manual);
-            if (mudou) EstiloEmailMovimento.Revelar(descricao, 0, 4, 175, .45f);
+            if (mudou) Movimento.Revelar(descricao, 0, 4, Ritmo.Faixa, .45f);
         }
         void Metodo()
         {

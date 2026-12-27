@@ -115,12 +115,13 @@ internal sealed class ServidorDeEnsaio : IAsyncDisposable
         return dados ?? throw new InvalidDataException("O laboratório não publicou um JSON válido.");
     }
 
-    public Task ControlarAsync(string acao, int segundos = 0) => SolicitarAsync(acao, segundos);
+    public Task ControlarAsync(string acao, int segundos = 0, string pasta = "INBOX") =>
+        SolicitarAsync(acao, segundos, pasta);
 
     public async Task<Dictionary<string, long>> EstatisticasAsync() =>
         (await SolicitarAsync("estatisticas", 0))!;
 
-    async Task<Dictionary<string, long>?> SolicitarAsync(string acao, int segundos)
+    async Task<Dictionary<string, long>?> SolicitarAsync(string acao, int segundos, string pasta = "INBOX")
     {
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         var ct = prazo.Token;
@@ -129,7 +130,7 @@ internal sealed class ServidorDeEnsaio : IAsyncDisposable
         try
         {
             var temporario = Controle + ".novo";
-            var json = JsonSerializer.Serialize(new { acao, segundos });
+            var json = JsonSerializer.Serialize(new { acao, segundos, pasta });
             await ArquivoAsync(() => File.WriteAllTextAsync(temporario, json, ct), ct);
             await ArquivoAsync(() =>
             {

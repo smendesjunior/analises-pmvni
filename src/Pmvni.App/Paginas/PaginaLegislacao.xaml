@@ -72,7 +72,7 @@
           <Grid Margin="10,6,10,8">
             <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="FiltroLeis" x:FieldModifier="internal" PlaceholderText="Filtrar por título, arquivo ou conteúdo"
                    AutomationProperties.Name="Filtrar as leis"/>
-            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
           </Grid>
           <Grid x:Name="CartoesEsferas" x:FieldModifier="internal" Grid.Row="1" Margin="10,0,10,8" ColumnSpacing="6">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -130,7 +130,7 @@
             <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Original}" FontSize="{StaticResource PmvniGlifo16}"/></SelectorBarItem.Icon>
           </SelectorBarItem>
         </SelectorBar>
-        <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="0" AutomationProperties.Name="PDF da lei"/>
+        <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="{StaticResource PmvniOculto}" AutomationProperties.Name="PDF da lei"/>
         <!-- 2026-11-16: os tópicos e artigos resumidos saíram da coluna "Neste documento" e ficam no cartão da lei, na lista. -->
         <Grid x:Name="VistaPadronizada" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed">
           <ScrollViewer x:Name="RolagemPadronizada" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" Background="{StaticResource PmvniFundoTransparente}">

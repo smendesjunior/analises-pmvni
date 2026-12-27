@@ -9,6 +9,25 @@ public class PesquisaPaginadaTestes
     static Resumo Mensagem(string pasta, uint uid = 1, string conta = "a") =>
         new(new(conta, pasta, 4, uid), "Projeto", "autor@teste.invalid", DateTimeOffset.UnixEpoch.AddMinutes(uid));
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task PastaRecriadaEntreListagemEPesquisaNaoMisturaMensagensNemContinua(int validade)
+    {
+        await using var servidor = new ServidorEmMemoria
+        {
+            ListarPastas = _ => Task.FromResult<IReadOnlyList<PastaRemota>>(
+                [new("INBOX", UidValidity: validade == 0 ? null : 4u), new("Sent", UidValidity: 4)]),
+            Consultar = (nome, _, _, _) => nome == "INBOX"
+                ? new([Mensagem(nome) with { Chave = new("a", nome, (uint)validade, 1) }], true, (uint)validade)
+                : new([Mensagem(nome)], false, 4)
+        };
+        var pagina = await Buscador.BuscarAsync([servidor], consulta, null, default);
+        Assert.Equal("Sent", Assert.Single(pagina.Itens).Chave.Pasta);
+        Assert.Contains("INBOX", Assert.Single(pagina.Avisos));
+        Assert.Empty(pagina.Proximas);
+    }
+
     [Fact]
     public async Task MuitasPastasVaziasNaoBloqueiamAPrimeiraEtapaNemPerdemAUnicaOcorrencia()
     {

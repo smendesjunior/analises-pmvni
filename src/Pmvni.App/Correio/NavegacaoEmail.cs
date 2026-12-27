@@ -70,6 +70,10 @@ internal sealed class NavegacaoEmail
 
     public bool Aberta(AbaEmail a) => Abas.Any(atual => ReferenceEquals(a, atual));
 
+    // Devolve true se foi fechada a aba selecionada, mesmo antes de terminar a abertura.
+    public bool FecharAba(AbaEmail fechar, AbaEmail? atual, AbaEmail? emAbertura) =>
+        Abas.RemoveAll(a => ReferenceEquals(a, fechar)) != 0 && ReferenceEquals(fechar, emAbertura ?? atual);
+
     // Um anexo pode continuar aberto depois que a mensagem de origem foi fechada.
     public AbaEmail? OrigemAberta(AbaEmail? a)
     {
@@ -92,6 +96,8 @@ internal sealed class NavegacaoEmail
             }
             return existente;
         }
+        // Uma consulta inválida não pode abrir uma aba nem interromper a leitura.
+        if (nova.Tipo == TipoAbaEmail.Pesquisa) _ = Pesquisa.Interpretar(nova.Termo!);
         Abas.Add(nova);
         return nova;
     }

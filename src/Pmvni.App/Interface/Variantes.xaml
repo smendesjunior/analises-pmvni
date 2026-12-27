@@ -146,15 +146,18 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoCategoria}"/>
   </Style>
   <Style x:Key="PmvniVarSeloResponsavelEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarSeloCategoriaEmail}">
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoResponsavel}"/>
   </Style>
   <Style x:Key="PmvniVarFiltroEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
     <Setter Property="Height" Value="Auto"/>
     <Setter Property="MinHeight" Value="28"/>
     <Setter Property="Padding" Value="7,2"/>
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotao}"/>
   </Style>
   <Style x:Key="PmvniVarProcessoEmail" TargetType="Button" BasedOn="{StaticResource PmvniBotaoComum}">
+    <Setter Property="local:Pilulas.Adaptar" Value="True"/>
     <Setter Property="Height" Value="Auto"/>
     <Setter Property="MinHeight" Value="0"/>
     <Setter Property="Padding" Value="0"/>

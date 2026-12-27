@@ -108,6 +108,7 @@ internal sealed class EstiloEmailAjustes
                 new TextBlock { Text = ativa ? "Ativa" : "Pausada", FontSize = Tipografia.Legenda, FontWeight = Tipografia.PesoForte }
             } }
         };
+        Pilulas.SetAdaptar(situacao, true);
         Grid.SetColumn(situacao, 2);
         cabecalho.Children.Add(situacao);
         var descricao = (ativa ? "" : "Autenticação necessária. ") + $"IMAP {conta.Imap.Host}   ·   SMTP {conta.Smtp.Host}";

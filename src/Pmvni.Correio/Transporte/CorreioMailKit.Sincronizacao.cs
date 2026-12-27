@@ -110,14 +110,23 @@ public sealed partial class CorreioMailKit
         return pasta;
     }
 
-    readonly record struct EstadoEntrada(AvisoCaixa Aviso, bool Idle, long Versao, int Quantidade);
+    readonly record struct EstadoEntrada(AvisoCaixa Aviso, bool Idle, long Versao, int Quantidade, bool PorStatus);
+
+    static async Task<int> ContarNaoLidasAsync(ImapClient cliente, IMailFolder pasta, CancellationToken ct)
+    {
+        var filtro = SearchQuery.NotSeen.And(SearchQuery.NotDeleted);
+        return cliente.Capabilities.Contains(ImapCapability.ESearch)
+            ? (await pasta.SearchAsync(SearchOptions.Count, filtro, ct).ConfigureAwait(false)).Count
+            : (await pasta.SearchAsync(filtro, ct).ConfigureAwait(false)).Count;
+    }
 
     async Task<EstadoEntrada> ConsultarEntradaAsync(ImapClient cliente, CancellationToken ct)
     {
         var pasta = cliente.Inbox;
         int naoLidas;
         uint? proximo;
-        if (!pasta.IsOpen)
+        bool porStatus = !pasta.IsOpen;
+        if (porStatus)
         {
             await pasta.StatusAsync(StatusItems.Unread | StatusItems.UidValidity | StatusItems.UidNext | StatusItems.Count, ct)
                 .ConfigureAwait(false);
@@ -126,10 +135,7 @@ public sealed partial class CorreioMailKit
         }
         else
         {
-            var filtro = SearchQuery.NotSeen.And(SearchQuery.NotDeleted);
-            naoLidas = cliente.Capabilities.Contains(ImapCapability.ESearch)
-                ? (await pasta.SearchAsync(SearchOptions.Count, filtro, ct).ConfigureAwait(false)).Count
-                : (await pasta.SearchAsync(filtro, ct).ConfigureAwait(false)).Count;
+            naoLidas = await ContarNaoLidasAsync(cliente, pasta, ct).ConfigureAwait(false);
             proximo = pasta.UidNext?.Id;
             // EXISTS não precisa incluir UIDNEXT. No modo selecionado STATUS é inadequado,
             // por isso confirme o último UID sem pedir cabeçalhos, estrutura nem conteúdo.
@@ -144,18 +150,22 @@ public sealed partial class CorreioMailKit
         }
         return new(new AvisoCaixa(naoLidas, pasta.UidValidity, proximo)
             { RevisaoRemota = Interlocked.Read(ref _revisaoRemota) },
-            cliente.Capabilities.Contains(ImapCapability.Idle), Interlocked.Read(ref _versaoDaEntrada), pasta.Count);
+            cliente.Capabilities.Contains(ImapCapability.Idle), Interlocked.Read(ref _versaoDaEntrada), pasta.Count, porStatus);
     }
 
     async Task<bool> AguardarEntradaAsync(ImapClient cliente, EstadoEntrada anterior, CancellationToken ct)
     {
+        bool conferirLeitura = anterior.PorStatus || !cliente.Inbox.IsOpen;
         var pasta = await AbrirAsync(cliente, cliente.Inbox.FullName, false, ct).ConfigureAwait(false);
         // STATUS, notificação à interface e SELECT não formam uma operação atômica.
         // O SELECT já inclui o que chegou nesse intervalo e o servidor não precisa
         // repetir EXISTS durante o IDLE. Reconte antes de iniciar a espera.
         if (Interlocked.Read(ref _versaoDaEntrada) != anterior.Versao ||
             Interlocked.Read(ref _revisaoRemota) != anterior.Aviso.RevisaoRemota) return true;
-        if (pasta.UidValidity != anterior.Aviso.UidValidity || pasta.Count != anterior.Quantidade ||
+        // Outra sessão pode ter marcado uma mensagem como lida sem alterar EXISTS ou UIDNEXT.
+        // Só repita a contagem ao selecionar a pasta, antes de iniciar o IDLE.
+        if ((conferirLeitura && await ContarNaoLidasAsync(cliente, pasta, ct).ConfigureAwait(false) != anterior.Aviso.NaoLidas) ||
+            pasta.UidValidity != anterior.Aviso.UidValidity || pasta.Count != anterior.Quantidade ||
             pasta.UidNext?.Id > (anterior.Aviso.ProximoUid ?? 0))
         {
             MudancaRemota(pasta.FullName);

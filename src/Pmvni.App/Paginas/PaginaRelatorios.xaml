@@ -111,7 +111,7 @@
           </StackPanel>
           <TextBlock Text="Navegue pelas folhas e exigências da análise" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
           <Grid><TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaFiltroSecoes" x:FieldModifier="internal" PlaceholderText="Pesquisar seção ou item"
-                   AutomationProperties.Name="Pesquisar nas seções e itens"/><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniIconeSecundarioStyle}" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" FontSize="{StaticResource PmvniGlifo16}"/></Grid>
+                   AutomationProperties.Name="Pesquisar nas seções e itens"/><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/></Grid>
           <Expander Header="Filtrar por situação" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <Grid ColumnDefinitions="*,*,*,*,*,*" RowDefinitions="Auto,Auto" RowSpacing="5" ColumnSpacing="4" x:Name="BotoesFiltro" x:FieldModifier="internal" AutomationProperties.Name="Filtro rápido de apontamentos"/>
           </Expander>
@@ -216,14 +216,14 @@
             </Grid.RowDefinitions>
 
             <!-- Duas alturas para separar a janela da folha, com sombra próxima e sombra difusa. -->
-            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioPainelGrande}" Translation="0,0,24" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
+            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioPainelGrande}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}" Background="{StaticResource PmvniFundoTransparente}" IsHitTestVisible="False">
               <Border.Shadow><ThemeShadow/></Border.Shadow>
               <!-- O WebView2 usa outra superfície. Esta amostra das cores fica recortada sob o acrílico. -->
               <Canvas>
                 <Image x:Name="CoresDaFolha" x:FieldModifier="internal" Stretch="Fill" AutomationProperties.AccessibilityView="Raw"/>
               </Canvas>
             </Border>
-            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioPainelGrande}" Translation="0,0,96" Background="{ThemeResource PmvniAcrilicoFlutuante}"
+            <Border Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioPainelGrande}" local:Elevacao.Altura="{StaticResource PmvniElevacaoGrupo}" Background="{ThemeResource PmvniAcrilicoFlutuante}"
                     BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
               <Border.Shadow><ThemeShadow/></Border.Shadow>
             </Border>

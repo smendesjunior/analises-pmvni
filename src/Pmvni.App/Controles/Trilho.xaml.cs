@@ -246,7 +246,7 @@ public sealed partial class Trilho : UserControl
     /// <summary>Os módulos do trilho, na ordem dada (Ajustes vai para o pé).</summary>
     public IReadOnlyList<Modulo> Modulos => itens.Keys.ToList();
 
-    /// <summary>O módulo marcado como ativo (fundo, barrinha e "Selecionado" para o Narrador), ou null antes do primeiro <see cref="Marcar"/>.</summary>
+    /// <summary>O módulo marcado como ativo (fundo, glifo preenchido e "Selecionado" para o Narrador), ou null antes do primeiro <see cref="Marcar"/>.</summary>
     public Modulo? Ativo => atual;
 
     /// <summary>O botão do módulo (o roteiro foca e navega com as setas).</summary>
@@ -348,7 +348,7 @@ public sealed partial class Trilho : UserControl
         AutomationProperties.SetName(i.Botao, SeloDePendentes.NomeAcessivel(Pmvni.App.Modulos.Rotulo(m), s?.Quantidade, s?.Descricao));
     }
 
-    /// <summary>Marca o módulo ativo com o ícone preenchido e centralizado, indicador e estado para o Narrador.</summary>
+    /// <summary>Marca o módulo ativo com o ícone preenchido e centralizado, fundo móvel e estado para o Narrador.</summary>
     public void Marcar(Modulo ativo) => Marcar(ativo, reconstruido: false);
 
     void Marcar(Modulo ativo, bool reconstruido)

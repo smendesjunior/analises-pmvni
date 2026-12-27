@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Legislacao;
 using Pmvni.Revisao;
@@ -91,29 +90,13 @@ public sealed partial class MainWindow
         return false;
     }
 
-    /// <summary>A lista fica num Popup filho da grade da caixa, logo abaixo da barra de título (a área de arrastar da barra não pode cobri-la).
-    /// O visual vem de XAML com ThemeResource, para seguir o tema do app.</summary>
+    /// <summary>A lista sobrepõe o conteúdo abaixo da área de arraste da barra de título.</summary>
     void MontarListaGeral()
     {
-        molduraGeral = (Border)XamlReader.Load("""
-            <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    Width="480" CornerRadius="8" BorderThickness="1"
-                    Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}">
-              <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <ScrollViewer x:Name="Rolagem" MaxHeight="440" Padding="4,4,4,0" HorizontalScrollBarVisibility="Disabled">
-                  <StackPanel x:Name="Lista" AutomationProperties.Name="Resultados da pesquisa"/>
-                </ScrollViewer>
-                <TextBlock x:Name="Rodape" Grid.Row="1" Margin="14,6,14,8" TextWrapping="Wrap"/>
-              </Grid>
-            </Border>
-            """);
+        molduraGeral = (Border)((DataTemplate)Application.Current.Resources["PmvniResultadosPesquisa"]).LoadContent();
         rolagemGeral = (ScrollViewer)molduraGeral.FindName("Rolagem");
         listaGeral = (StackPanel)molduraGeral.FindName("Lista");
         rodapeGeral = (TextBlock)molduraGeral.FindName("Rodape");
-        rodapeGeral.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
-        molduraGeral.Shadow = new ThemeShadow();
-        molduraGeral.Translation = new System.Numerics.Vector3(0, 0, 32);
         molduraGeral.Visibility = Visibility.Collapsed;
         molduraGeral.HorizontalAlignment = HorizontalAlignment.Left;
         molduraGeral.VerticalAlignment = VerticalAlignment.Top;
@@ -418,9 +401,9 @@ public sealed partial class MainWindow
 
     void PosicionarListaGeral()
     {
-        var canto = CaixaPesquisa.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(0, CaixaPesquisa.ActualHeight));
+        var canto = MolduraPesquisa.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(0, MolduraPesquisa.ActualHeight));
         var topo = Math.Max(canto.Y + 4, BarraTitulo.ActualHeight + 2);
-        molduraGeral.Width = Math.Min(480, Raiz.ActualWidth);
+        molduraGeral.Width = Math.Min(Math.Max(480, MolduraPesquisa.ActualWidth), Raiz.ActualWidth);
         molduraGeral.MaxHeight = Math.Max(0, Raiz.ActualHeight - topo);
         molduraGeral.Margin = new Thickness(Math.Clamp(canto.X, 0, Raiz.ActualWidth - molduraGeral.Width), topo, 0, 0);
     }
@@ -440,25 +423,7 @@ public sealed partial class MainWindow
 
     Grid LinhaGeral(ItemPesquisaGeral item, int indice)
     {
-        var linha = (Grid)XamlReader.Load("""
-            <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                  Background="Transparent" MinHeight="44" Margin="0,1,0,1">
-              <Border x:Name="Realce" CornerRadius="4" Opacity="0" Background="{ThemeResource SubtleFillColorSecondaryBrush}"/>
-              <Border x:Name="Marca" Width="3" Height="18" CornerRadius="1.5" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                      Background="{ThemeResource AccentFillColorDefaultBrush}"/>
-              <Grid Padding="12,6,12,6" ColumnSpacing="12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Grid x:Name="Icone" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                <Border Grid.Column="2" VerticalAlignment="Center" CornerRadius="8" Padding="8,1,8,2" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                  <TextBlock x:Name="Categoria"/>
-                </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                  <TextBlock x:Name="Titulo" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                  <TextBlock x:Name="Onde" TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                </StackPanel>
-              </Grid>
-            </Grid>
-            """);
+        var linha = (Grid)((DataTemplate)Application.Current.Resources["PmvniResultadoPesquisa"]).LoadContent();
         var icone = (Grid)linha.FindName("Icone");
         if (item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo.WhatsApp })
             icone.Children.Add(new IconeDeModulo
@@ -480,8 +445,6 @@ public sealed partial class MainWindow
         }
         // 1.0.0: o trecho que casa com o termo fica em negrito (a cor continua a do tema, claro ou escuro).
         var titulo = (TextBlock)linha.FindName("Titulo");
-        titulo.Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"];
-        titulo.TextWrapping = TextWrapping.NoWrap;
         foreach (var (texto, marcado) in PesquisaGeral.Destacar(item.Titulo, termoGeralMostrado))
         {
             var trecho = new Microsoft.UI.Xaml.Documents.Run { Text = texto };
@@ -490,15 +453,15 @@ public sealed partial class MainWindow
         }
         var categoria = (TextBlock)linha.FindName("Categoria");
         var onde = (TextBlock)linha.FindName("Onde");
-        categoria.Style = onde.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
         categoria.Text = item.Categoria;
         onde.Text = item.Onde;
         AutomationProperties.SetName(linha, item.NomeAcessivel);
         ToolTipService.SetToolTip(linha, item.NomeAcessivel);
         // Pressionar não tira o foco da caixa (a linha não é focável); o resultado abre ao soltar sobre a mesma linha.
         linha.PointerPressed += (_, e) => { SelecionarGeral(indice, anunciar: false); pressionandoLinhaGeral = true; e.Handled = true; };
-        // 2026-11-29: realce ao passar o mouse (mais leve que o da escolha pelo teclado, que fica com opacidade 1 e a marca azul).
+        // O teclado também recebe um contorno completo para distinguir a seleção do ponteiro.
         var realce = (Border)linha.FindName("Realce");
+        if (Movimento.Permitido) realce.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(Ritmo.Sobre) };
         const double RealceDoMouse = .6;
         linha.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) realce.Opacity = RealceDoMouse; };
         linha.PointerExited += (_, _) =>

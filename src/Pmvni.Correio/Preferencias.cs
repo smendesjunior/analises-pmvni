@@ -164,7 +164,8 @@ public sealed record Preferencias
         bool gmail = pastas.Any(p => p.Gmail);
         bool jaEra = UsaMarcadoresGmail(contaId);
         if (!gmail && !jaEra && !Etiquetas.Any(e => e.ContaId == contaId && e.MarcadorGmail)) return this;
-        bool Automatica(Etiqueta e) => e.ContaId == contaId && e.MarcadorGmail && !e.ImportadaImap;
+        bool Automatica(Etiqueta e) => e.ContaId == contaId && e.MarcadorGmail && !e.ImportadaImap &&
+            e.OrigemCor != OrigemCorEtiqueta.Local;
         var originais = Etiquetas.Where(e => e.ContaId == contaId && !Automatica(e)).ToArray();
         var nomes = pastas.Where(p => p.Gmail && !p.Compartilhada && p.Selecionavel && p.Funcao == FuncaoPasta.Comum &&
                 Transporte.CorreioMailKit.ChaveValida(p.Nome, true))
@@ -173,19 +174,40 @@ public sealed record Preferencias
         foreach (var e in originais)
         {
             bool existe = nomes.Remove(e.Chave);
-            if (e.ImportadaImap && e.MarcadorGmail != existe) coincidencias[e.Chave] = existe;
+            if ((e.ImportadaImap || e.OrigemCor == OrigemCorEtiqueta.Local) && e.MarcadorGmail != existe)
+                coincidencias[e.Chave] = existe;
         }
         var marcadores = nomes.Select(nome =>
-                Etiqueta.Desconhecida(contaId, nome, originais, ReferenciasEtiquetas, gmail: true) with { MarcadorGmail = true })
+            {
+                var sugerida = Etiqueta.Desconhecida(contaId, nome, originais, ReferenciasEtiquetas, gmail: true);
+                return sugerida with { MarcadorGmail = true, OrigemCor = sugerida.OrigemCor == OrigemCorEtiqueta.Local
+                    ? OrigemCorEtiqueta.Importada : sugerida.OrigemCor };
+            })
             .OrderBy(e => e.Chave, StringComparer.Ordinal).ToArray();
         if (gmail == jaEra && coincidencias.Count == 0 && Etiquetas.Where(Automatica).SequenceEqual(marcadores)) return this;
         return this with
         {
             ContasGmail = gmail == jaEra ? ContasGmail : gmail ? [.. ContasGmail, contaId] :
                 ContasGmail.Where(id => id != contaId).ToArray(),
-            Etiquetas = [.. Etiquetas.Where(e => !Automatica(e)).Select(e => e.ContaId == contaId && e.ImportadaImap &&
+            Etiquetas = [.. Etiquetas.Where(e => !Automatica(e)).Select(e => e.ContaId == contaId &&
                 coincidencias.TryGetValue(e.Chave, out bool existe) ? e with { MarcadorGmail = existe } : e), .. marcadores]
         };
+    }
+
+    // Ao recolorir, parta da entrada persistida, não da projeção que já pode
+    // ter decodificado o nome ou inferido o responsável de uma chave antiga.
+    internal Preferencias SalvarEtiqueta(Etiqueta exibida, bool somenteCor = false)
+    {
+        if (!PaletaEtiquetasEmail.Valida(exibida.Cor)) throw new ArgumentException("Confira a cor da etiqueta.");
+        var comparar = ComparadorEtiquetas(exibida.ContaId);
+        int indice = Array.FindIndex(Etiquetas, e => e.ContaId == exibida.ContaId && comparar.Equals(e.Chave, exibida.Chave));
+        var atual = indice < 0 ? exibida : Etiquetas[indice];
+        var nova = atual with { Cor = exibida.Cor, OrigemCor = OrigemCorEtiqueta.Local };
+        if (!somenteCor) nova = nova with { Nome = exibida.Nome, Tipo = exibida.Tipo, Ordem = exibida.Ordem };
+        if (indice < 0) return this with { Etiquetas = [.. Etiquetas, nova] };
+        var etiquetas = (Etiqueta[])Etiquetas.Clone();
+        etiquetas[indice] = nova;
+        return this with { Etiquetas = etiquetas };
     }
 
     public IEnumerable<Etiqueta> Catalogo(string contaId, IEnumerable<Resumo> itens)

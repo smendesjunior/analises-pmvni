@@ -60,6 +60,23 @@
   <x:Double x:Key="PmvniGlifo34">34</x:Double>
   <x:Double x:Key="PmvniGlifo48">48</x:Double>
 
+  <!-- O tamanho nativo do símbolo é 20. Ações e selos têm variantes menores.
+       Nunca aplique a fonte de leitura ao mapa de glifos do Windows. -->
+  <Style x:Key="PmvniGlifoPadrao" TargetType="FontIcon">
+    <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo20}"/>
+  </Style>
+
+  <!-- Parágrafos e trechos mantêm as ênfases próprias da lei ou da resposta. -->
+  <Style x:Key="PmvniTextoRico" TargetType="RichTextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNormal}"/>
+    <Setter Property="TextAlignment" Value="Left"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="IsTextSelectionEnabled" Value="True"/>
+  </Style>
+
   <Style x:Key="PmvniTextoCorpo" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>

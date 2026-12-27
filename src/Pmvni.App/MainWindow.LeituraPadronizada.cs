@@ -477,11 +477,7 @@ public sealed partial class MainWindow
 
     void CriarDocumentoLei(Anexo anexo, IReadOnlyList<BlocoLei> blocos)
     {
-        var texto = documentoLei = new RichTextBlock
-        {
-            TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true, SelectionFlyout = null, FontSize = Tipografia.Corpo
-        };
+        var texto = documentoLei = new RichTextBlock { SelectionFlyout = null };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(texto, anexo.Titulo);
         texto.SelectionChanged += (_, _) =>
         {

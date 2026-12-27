@@ -76,7 +76,7 @@
         <ComboBox x:Name="CaixaCondicao" VerticalAlignment="Center" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Condição"/>
         <Grid Grid.Column="2">
           <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaValor" VerticalAlignment="Center" x:FieldModifier="internal" MaxLength="512" PlaceholderText="Digite o valor e tecle Enter" AutomationProperties.Name="Valor da pesquisa"/>
-          <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
         </Grid>
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparPesquisa" x:FieldModifier="internal" Grid.Column="3" Content="Limpar pesquisa" VerticalAlignment="Center"
                 local:Dicas.Descricao="Limpa os critérios e os resultados para iniciar outra consulta de imóveis."/>
@@ -173,7 +173,7 @@
         <ToggleButton x:Name="AlternarCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Camadas do mapa"
-                      ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" Translation="0,0,12">
+                      ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
             <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo15}"/><TextBlock x:Name="RotuloCamadasVisor" x:FieldModifier="internal" Text="Camadas"/>
@@ -183,7 +183,7 @@
         <ToggleButton x:Name="AlternarSateliteVisor" x:FieldModifier="internal" Visibility="Collapsed"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="96" Padding="{StaticResource PmvniRecuoAcaoPequena}"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Vista de satélite"
-                      ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" Translation="0,0,12">
+                      ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
             <FontIcon Glyph="{x:Bind local:Glifos.Globo}" FontSize="{StaticResource PmvniGlifo15}"/><TextBlock x:Name="RotuloSateliteVisor" x:FieldModifier="internal" Text="Satélite"/>
@@ -192,7 +192,7 @@
         <Button x:Name="AbrirStreetViewVisor" x:FieldModifier="internal" Visibility="Collapsed" IsEnabled="False"
                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="{StaticResource PmvniAlturaControle}" MinWidth="36" Width="120" Padding="{StaticResource PmvniRecuoAcaoCurta}"
                 Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Abrir Street View no navegador"
-                ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" Translation="0,0,12">
+                ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
           <Button.Shadow><ThemeShadow/></Button.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
             <FontIcon Glyph="{x:Bind local:Glifos.Camera}" FontSize="{StaticResource PmvniGlifo15}"/>
@@ -208,7 +208,7 @@
             <Grid>
               <TextBox x:Name="FiltroCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
                      PlaceholderText="Filtrar camadas" AutomationProperties.Name="Filtrar camadas" MaxLength="80"/>
-              <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+              <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
             </Grid>
           </StackPanel>
           <TextBlock x:Name="SemCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Margin="0,8" Visibility="Collapsed"

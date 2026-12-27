@@ -37,9 +37,12 @@
                 <TextBlock x:Name="NomeDaArea" Style="{StaticResource PmvniTextoSecao}" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="ContaAtual" Style="{StaticResource Apoio}"/>
             </StackPanel>
-            <TextBox x:Name="Buscar" Grid.Column="2" Width="310" VerticalAlignment="Center" CornerRadius="{StaticResource PmvniRaioFaixa}"
+            <Grid Grid.Column="2" VerticalAlignment="Center">
+              <TextBox x:Name="Buscar" Width="310" Style="{StaticResource PmvniCampoPesquisa}"
                      PlaceholderText="Pesquisar" AutomationProperties.Name="Pesquisar nesta área"
                      AutomationProperties.AutomationId="Correio.Agenda.Pesquisar"/>
+              <FontIcon Glyph="{x:Bind app:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
+            </Grid>
             <Grid x:Name="Faixa" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
                 <ComboBox x:Name="Filtro" CornerRadius="{StaticResource PmvniRaioFaixa}" MinWidth="130" AutomationProperties.Name="Filtrar itens"/>
                 <CalendarDatePicker x:Name="Dia" Grid.Column="1" Visibility="Collapsed" Language="pt-BR" MinWidth="120" CornerRadius="{StaticResource PmvniRaioFaixa}"

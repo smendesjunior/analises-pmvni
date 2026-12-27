@@ -48,11 +48,7 @@ public sealed partial class MainWindow
     static RichTextBlock RespostaDaConversaPdf(PdfConversaFormatada resposta)
     {
         // Um controle por resposta permite selecionar um trecho que atravessa vários parágrafos.
-        var leitura = new RichTextBlock
-        {
-            TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true, FontSize = Tipografia.Corpo
-        };
+        var leitura = new RichTextBlock();
         foreach (var linha in resposta.Linhas)
         {
             bool lista = linha.Marcador.Length > 0;

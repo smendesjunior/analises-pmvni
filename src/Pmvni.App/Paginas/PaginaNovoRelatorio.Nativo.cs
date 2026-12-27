@@ -1739,14 +1739,15 @@ public sealed partial class PaginaNovoRelatorio
     /// <summary>A sombra muda de profundidade sem tirar a borda do cartão debaixo do ponteiro.</summary>
     void Elevar(FrameworkElement elemento, bool levantar = true)
     {
-        var repouso = new Vector3(0, 0, 16);
+        var repouso = (double)Application.Current.Resources["PmvniElevacaoMonitor"];
         elemento.Shadow = sombraCartoes;
-        elemento.Translation = repouso;
+        Elevacao.SetAltura(elemento, repouso);
         if (!levantar) return;
+        var sobre = (double)Application.Current.Resources["PmvniElevacaoPainel"];
         elemento.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
-        elemento.PointerEntered += (_, _) => { if (Movimento.Permitido) elemento.Translation = new Vector3(0, 0, 32); };
-        elemento.PointerExited += (_, _) => elemento.Translation = repouso;
-        elemento.PointerCanceled += (_, _) => elemento.Translation = repouso;
+        elemento.PointerEntered += (_, _) => { if (Movimento.Permitido) Elevacao.SetAltura(elemento, sobre); };
+        elemento.PointerExited += (_, _) => Elevacao.SetAltura(elemento, repouso);
+        elemento.PointerCanceled += (_, _) => Elevacao.SetAltura(elemento, repouso);
     }
 
     Grid TituloDePagina(string glifo, string titulo, string subtitulo, FrameworkElement? direita = null)

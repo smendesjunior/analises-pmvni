@@ -52,7 +52,7 @@ nav button{flex:1;min-width:0}
 /* Mesmo com as barras em mais de uma linha, mantenha a prancha utilizável. */
 main,#stage{min-height:96px}
 main{display:flex;flex:1;position:relative}
-aside,dialog,#notice{background:var(--glass);color:CanvasText;backdrop-filter:blur(24px) saturate(135%);border:1px solid var(--line);border-radius:26px;box-shadow:0 2px 4px #0001,0 10px 30px #0002}
+aside,dialog,#notice{background:var(--glass);color:CanvasText;backdrop-filter:blur(24px) saturate(135%);border:1px solid var(--line);border-radius:var(--pmvni-raio-painel,26px);box-shadow:var(--pmvni-sombra,0 2px 4px #0001,0 10px 30px #0002)}
 aside:has(#thumbs[hidden]){display:none}
 aside{position:relative;display:flex;flex-direction:column;gap:10px;flex:none;width:126px;min-width:min(94px,34vw);max-width:min(300px,40vw);margin:6px;padding:16px 10px 10px}
 #thumbTitle{margin:0 6px;font-size:clamp(13px,3.5vw,16px);font-weight:600;line-height:1.25;overflow-wrap:anywhere}

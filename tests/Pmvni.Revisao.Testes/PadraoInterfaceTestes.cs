@@ -50,11 +50,14 @@ public class PadraoInterfaceTestes
             Assert.Contains(estilo.Elements(), e => (string?)e.Attribute("Property") == "local:Movimento." + efeito &&
                 (string?)e.Attribute("Value") == "True");
 
-        foreach (var tipo in new[] { "FlyoutPresenter", "MenuFlyoutPresenter" })
+        var motor = XDocument.Load(Path.Combine(Fonte, "Interface", "Motor.xaml")).Root!;
+        foreach (var tipo in new[] { "FlyoutPresenter", "MenuFlyoutPresenter", "CommandBarOverflowPresenter" })
         {
-            var menu = estilos.Single(e => (string?)e.Attribute("TargetType") == tipo && e.Attribute(chave) is null);
-            Assert.Equal($"{{StaticResource Default{tipo}Style}}", (string?)menu.Attribute("BasedOn"));
-            TemEfeito(menu, "Menu");
+            var menu = estilos.Concat(motor.Elements()).Single(e => (string?)e.Attribute("TargetType") == tipo && e.Attribute(chave) is null);
+            Assert.Equal($"{{StaticResource PmvniBase{tipo}}}", (string?)menu.Attribute("BasedOn"));
+            var baseMenu = motor.Elements().Single(e => (string?)e.Attribute(chave) == "PmvniBase" + tipo);
+            Assert.Equal($"{{StaticResource Default{tipo}Style}}", (string?)baseMenu.Attribute("BasedOn"));
+            TemEfeito(baseMenu, "Menu");
         }
         foreach (var nome in new[] { "PmvniBotaoComum", "PmvniBotaoPrimarioStyle", "PmvniComandoFaixa",
             "PmvniFaixaMenuPrimarioStyle", "PmvniFaixaMenuComumStyle", "PmvniAlternadorFaixa", "PmvniTrilhoItemStyle" })

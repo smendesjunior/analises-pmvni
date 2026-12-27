@@ -19,15 +19,58 @@ public class LeituraFormatadaTestes
         var pdf = new AnexoRemoto("1.3", "arquivo.pdf", "application/pdf", 549, "pdf");
         var pagina = LeituraFormatada.Preparar(html, [imagem, pdf], false);
         Assert.Equal(imagem, Assert.Single(pagina.Fontes).Incorporada);
+        Assert.True(pagina.PodeAutorizarExternas);
         Assert.True(pagina.Bloqueadas >= 2);
         Assert.Contains("imagem/0", pagina.Html);
         Assert.Contains("Comunicado", pagina.Html);
         foreach (var proibido in new[] { "https://", "srcset", "javascript:", "<form", "script", "onclick", "onerror", "file://", "cid:" })
             Assert.DoesNotContain(proibido, pagina.Html, StringComparison.OrdinalIgnoreCase);
         var autorizada = LeituraFormatada.Preparar(html, [imagem, pdf], true);
+        Assert.False(autorizada.PodeAutorizarExternas);
         Assert.Equal(2, autorizada.Fontes.Count);
         Assert.Equal("teste.invalid", autorizada.Fontes[^1].Remota?.Host);
         Assert.DoesNotContain("https://", autorizada.Html);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CidInexistenteOuAmbiguoNaoEscolheAnexoNemSugereAutorizarRede(bool externas)
+    {
+        var a = new AnexoRemoto("1.1", "foto.png", "image/png", 128, "foto@teste.invalid");
+        var b = a with { Parte = "2.1", Nome = "outra.png" };
+        var leitura = LeituraFormatada.Preparar(
+            "<img src='cid:foto%40teste.invalid' alt='Foto'><img src='cid:ausente'>", [a, b], externas);
+        Assert.Empty(leitura.Fontes);
+        Assert.Equal(2, leitura.Bloqueadas);
+        Assert.Contains("Foto", leitura.Html);
+        Assert.False(leitura.PodeAutorizarExternas);
+    }
+
+    [Fact]
+    public void PartesQueOVisorNaoPodeExibirNaoEsgotamACotaDeImagens()
+    {
+        var html = string.Concat(Enumerable.Repeat("<img src='cid:vetor'>", 24)) +
+            "<img src='cid:vazia'><img src='cid:foto'>";
+        var foto = new AnexoRemoto("3", "foto.png", "image/png", 128, "foto");
+        var leitura = LeituraFormatada.Preparar(html,
+            [new("1", "vetor.svg", "image/svg+xml", 128, "vetor"), new("2", "vazia.png", "image/png", 0, "vazia"), foto], false);
+        Assert.Equal(foto, Assert.Single(leitura.Fontes).Incorporada);
+        Assert.Equal(25, leitura.Bloqueadas);
+        Assert.False(leitura.PodeAutorizarExternas);
+    }
+
+    [Theory]
+    [InlineData(23, true)]
+    [InlineData(24, false)]
+    public void PermissaoExternaSoApareceSeHouverEspacoParaAImagem(int incorporadas, bool podeAutorizar)
+    {
+        var html = string.Concat(Enumerable.Repeat("<img src='cid:foto'>", incorporadas)) +
+            "<img src='https://teste.invalid/foto'>";
+        var leitura = LeituraFormatada.Preparar(html, [new("1", "foto.png", "image/png", 128, "foto")], false);
+        Assert.Equal(incorporadas, leitura.Fontes.Count);
+        Assert.Equal(1, leitura.Bloqueadas);
+        Assert.Equal(podeAutorizar, leitura.PodeAutorizarExternas);
     }
 
     [Theory]

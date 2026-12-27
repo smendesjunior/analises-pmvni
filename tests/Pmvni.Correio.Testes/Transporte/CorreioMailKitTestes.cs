@@ -341,6 +341,46 @@ public sealed class CorreioMailKitTestes
     }
 
     [ComServidor]
+    public async Task EnvelopeIncompletoEmEnviadosNaoAutorizaSubmissaoNemSegundaCopia()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync();
+        await using var remoto = lab.Sessao();
+        using var mensagem = Mensagem("ja-enviada");
+        var entrega = new Entrega(new(Path.Combine(lab.Raiz, "cofre")), _ => remoto);
+        var chave = await remoto.AnexarAsync("Sent", mensagem, false, default);
+        Assert.NotNull(chave);
+        await lab.ControlarAsync("omitir-envelope", pasta: "Sent");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            entrega.EnviarAsync("0", mensagem, null, null, default));
+        await lab.ControlarAsync("omitir-envelope", pasta: "Sent");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            remoto.AnexarAsync("Sent", mensagem, false, default));
+        Assert.Equal(chave, await remoto.ProcurarMessageIdAsync("Sent", mensagem.MessageId!, default));
+        Assert.Equal(EstadoEnvio.AConfirmar, (await entrega.EnviarAsync("0", mensagem, null, null, default)).Estado);
+        Assert.Empty(await entrega.PendentesAsync("0", default));
+        var dados = await lab.EstatisticasAsync();
+        Assert.Equal(0, dados.GetValueOrDefault("submissoes"));
+        Assert.Equal(1, dados["APPEND"]);
+    }
+
+    [ComServidor]
+    public async Task PaginaEBuscaNaoOmitemMensagemPorEnvelopeIncompleto()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync();
+        await using var remoto = lab.Sessao();
+        var esperadas = (await remoto.PaginaAsync("INBOX", null, 5, default)).Itens.Select(m => m.Chave).ToArray();
+        await lab.ControlarAsync("omitir-envelope");
+        var pagina = await remoto.PaginaAsync("INBOX", null, 5, default);
+        Assert.Equal(esperadas, pagina.Itens.Select(m => m.Chave));
+        await lab.ControlarAsync("omitir-envelope");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            remoto.BuscarAsync("INBOX", new(), null, 5, default));
+        var busca = await remoto.BuscarAsync("INBOX", new(), null, 5, default);
+        Assert.Equal(esperadas, busca.Itens.Select(m => m.Chave));
+        Assert.Equal(0, (await lab.EstatisticasAsync()).GetValueOrDefault("corpos"));
+    }
+
+    [ComServidor]
     public async Task SmtpRecusaTamanhoAceiteParcialEQuedaAposData()
     {
         await using var lab = await ServidorDeEnsaio.CriarAsync();

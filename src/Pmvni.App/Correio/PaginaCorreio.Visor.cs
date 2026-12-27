@@ -169,10 +169,15 @@ public sealed partial class PaginaCorreio
         var remetente = MimeKit.MailboxAddress.TryParse(m.De, out var endereco) ? endereco.Address : null;
         var chave = m.Chave.ContaId + "\n" + remetente;
         var autorizado = remetente != null && Opcoes.RemetentesComImagens.Contains(chave, StringComparer.OrdinalIgnoreCase);
-        var leitura = await Task.Run(() => LeituraFormatada.Preparar(corpo.Html, m.Anexos, permitir || autorizado), ct);
+        // Os comandos de autorização permanecem na barra. Não capture o corpo original com eles.
+        static Task<LeituraFormatada> PrepararHtmlAsync(string html, AnexoRemoto[] anexos, bool externas, CancellationToken token) =>
+            Task.Run(() => LeituraFormatada.Preparar(html, anexos, externas), token);
+        var leitura = await PrepararHtmlAsync(corpo.Html, m.Anexos, permitir || autorizado, ct);
         ct.ThrowIfCancellationRequested();
         var painel = new Grid();
         var barra = PrepararVisor(a, m.Assunto, painel);
+        if (corpo.Truncado)
+            barra.Children.Add(Legenda("Prévia limitada. Salve o EML para consultar o original."));
         async Task Autorizar(bool sempre)
         {
             if (!await ConfirmarAsync(sempre ? "Permitir imagens deste remetente?" : "Carregar imagens externas?",
@@ -186,7 +191,7 @@ public sealed partial class PaginaCorreio
         if (leitura.Bloqueadas > 0)
         {
             barra.Children.Add(new TextBlock { Text = $"Imagens bloqueadas · {leitura.Bloqueadas}", VerticalAlignment = VerticalAlignment.Center });
-            if (!permitir && !autorizado)
+            if (leitura.PodeAutorizarExternas)
             {
                 barra.Children.Add(Botao("Permitir uma vez", Glifos.Figuras, () => Autorizar(false), true));
                 if (remetente != null) barra.Children.Add(Botao("Permitir deste remetente", Glifos.Conta, () => Autorizar(true), true));

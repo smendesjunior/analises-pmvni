@@ -170,11 +170,10 @@
   <Style x:Key="MnVerdeForte" TargetType="TextBlock" BasedOn="{StaticResource MnCorpoForte}">
     <Setter Property="Foreground" Value="{ThemeResource MnVerdeTexto}"/>
   </Style>
-  <Style x:Key="MnGlifo" TargetType="FontIcon">
-    <Setter Property="FontSize" Value="{StaticResource PmvniGlifo16}"/>
+  <Style x:Key="MnGlifo" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeAcao}">
     <Setter Property="Foreground" Value="{ThemeResource MnVerde}"/>
   </Style>
-  <Style x:Key="MnGlifoNeutro" TargetType="FontIcon">
+  <Style x:Key="MnGlifoNeutro" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
     <Setter Property="FontSize" Value="{StaticResource PmvniGlifo14}"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
@@ -338,7 +337,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Grid x:Name="Raiz" Background="{TemplateBinding Background}">
+          <Grid x:Name="Raiz" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal"/>

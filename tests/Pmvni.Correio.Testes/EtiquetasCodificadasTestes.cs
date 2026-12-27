@@ -75,7 +75,95 @@ public sealed class EtiquetasCodificadasTestes
         var avulsa = Cartao(opcoes, Mensagem(conta: "c"));
         Assert.Equal("processos Núcleo Azul", avulsa.Nome);
         Assert.Equal("#FFEE11", avulsa.Cor);
-        Assert.Equal("#537E9C", Cartao(opcoes, Mensagem(conta: "d")).Cor);
+        var semReferencia = Cartao(opcoes, Mensagem(conta: "d"));
+        Assert.Equal(OrigemCorEtiqueta.Automatica, semReferencia.OrigemCor);
+        Assert.Equal(PaletaEtiquetasEmail.Automatica(ChaveLegada, false), semReferencia.Cor);
+    }
+
+    [Fact]
+    public void DistingueAutomaticasEmPastasFiltrosEAoHerdarSemGravarPreferencias()
+    {
+        var opcoes = new Preferencias();
+        var origem = Mensagem();
+        var outra = Mensagem("processos=20n=c3=9acleo=20verde");
+        var resposta = origem with { Chave = origem.Chave with { Uid = 77 }, Etiquetas = [],
+            MessageId = "resposta@laboratorio.invalid", EmRespostaA = origem.MessageId };
+        var grupo = Assert.Single(Conversas.Agrupar([origem, resposta], []));
+        var herdada = Assert.Single(grupo.Cartoes.Single(c => c.Mensagem == resposta).Marcas);
+        Assert.True(herdada.Herdada);
+        var direta = Cartao(opcoes, origem);
+        Assert.Equal(direta, herdada.Etiqueta);
+        Assert.NotEqual(direta.Cor, Cartao(opcoes, outra).Cor);
+        Assert.Equal(direta.Cor, Cartao(opcoes, Mensagem(ChaveLegada.ToUpperInvariant())).Cor);
+        Assert.Equal(direta.Cor, opcoes.Catalogo("a", [outra, origem]).Single(e => e.Chave == ChaveLegada).Cor);
+        Assert.Empty(opcoes.Etiquetas);
+        Assert.Empty(resposta.Etiquetas);
+    }
+
+    [Fact]
+    public void CorLocalPreservaChaveNomeBrutoOrdemOrigemEContaMesmoAoEscolherAzulAntigo()
+    {
+        var antiga = new Etiqueta("a", ChaveLegada, ChaveLegada, "#537E9C", TipoEtiqueta.Categoria, 14)
+            { ImportadaImap = true, OrdemOriginal = "000A" };
+        var outra = antiga with { ContaId = "b" };
+        var inicial = new Preferencias { Etiquetas = [antiga, outra] };
+        var exibida = Cartao(inicial, Mensagem());
+        Assert.Equal(OrigemCorEtiqueta.Automatica, exibida.OrigemCor);
+        Assert.Equal(TipoEtiqueta.Responsavel, exibida.Tipo);
+        Assert.NotEqual(antiga.Cor, exibida.Cor);
+        var novas = inicial.SalvarEtiqueta(exibida with { Chave = ChaveLegada.ToUpperInvariant(), Cor = "#537E9C" }, somenteCor: true);
+        var restauradas = JsonSerializer.Deserialize<Preferencias>(JsonSerializer.Serialize(novas))!;
+        Assert.Equal(antiga with { OrigemCor = OrigemCorEtiqueta.Local }, restauradas.Etiquetas[0]);
+        Assert.Equal(outra, restauradas.Etiquetas[1]);
+        var atual = Cartao(restauradas, Mensagem());
+        Assert.Equal(exibida with { Cor = "#537E9C", OrigemCor = OrigemCorEtiqueta.Local }, atual);
+        Assert.Equal(atual, Assert.Single(restauradas.Catalogo("a", [Mensagem()])));
+        Assert.Equal(antiga, inicial.Etiquetas[0]);
+    }
+
+    [Fact]
+    public void CorDeReferenciaPrevaleceSobreAutomaticaMasNuncaSobreUmaEscolhaExplicita()
+    {
+        var importada = Etiqueta.Desconhecida("a", ChaveLegada) with { Nome = ChaveLegada, ImportadaImap = true };
+        var opcoes = new Preferencias
+        {
+            Etiquetas = [importada],
+            ReferenciasEtiquetas = [new("a", "Núcleo Azul", "#660044")]
+        };
+        Assert.Equal("#660044", Cartao(opcoes, Mensagem()).Cor);
+        var azul = importada with { Cor = "#537E9C", OrigemCor = OrigemCorEtiqueta.Importada };
+        Assert.Equal(azul.Cor, Cartao(opcoes with { Etiquetas = [azul] }, Mensagem()).Cor);
+    }
+
+    [Fact]
+    public void GmailRespeitaCaminhoECaixaEAEscolhaPersisteAposAtualizarMarcadores()
+    {
+        PastaRemota[] pastas = [new("Equipe/A") { Gmail = true }, new("Equipe/a") { Gmail = true }];
+        var inicial = new Preferencias().ComMarcadores("a", pastas);
+        var maior = inicial.Etiquetas.Single(e => e.Chave == "Equipe/A");
+        var menor = inicial.Etiquetas.Single(e => e.Chave == "Equipe/a");
+        var atual = inicial.SalvarEtiqueta(maior with { Cor = "#537E9C" }, somenteCor: true);
+        var ausente = atual.ComMarcadores("a", [pastas[1]]);
+        Assert.False(ausente.Etiquetas.Single(e => e.Chave == maior.Chave).MarcadorGmail);
+        var recarregada = ausente.ComMarcadores("a", pastas);
+        Assert.Equal(maior with { Cor = "#537E9C", OrigemCor = OrigemCorEtiqueta.Local },
+            recarregada.Catalogo("a", []).Single(e => e.Chave == maior.Chave));
+        Assert.Equal(menor, recarregada.Etiquetas.Single(e => e.Chave == menor.Chave));
+        Assert.Same(recarregada, recarregada.ComMarcadores("a", pastas));
+    }
+
+    [Fact]
+    public void AoCriarSugereCoresLivresSemSubstituirUmaEscolhaRepetida()
+    {
+        var atual = new Preferencias();
+        foreach (var (nome, cor) in PaletaEtiquetasEmail.Paleta)
+        {
+            Assert.Equal(cor, PaletaEtiquetasEmail.Sugerir(atual.Etiquetas));
+            atual = atual.SalvarEtiqueta(new("a", nome, nome, cor, TipoEtiqueta.Categoria));
+        }
+        var repetida = atual.Etiquetas[0] with { Chave = "outra" };
+        Assert.Equal(repetida, atual.SalvarEtiqueta(repetida).Etiquetas[^1]);
+        Assert.Throws<ArgumentException>(() => atual.SalvarEtiqueta(repetida with { Cor = "#12??45" }));
     }
 
     [Fact]

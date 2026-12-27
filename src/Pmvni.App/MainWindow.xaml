@@ -154,7 +154,7 @@
         <Grid x:Name="BlocoFerramentas" RowDefinitions="Auto,Auto" VerticalAlignment="Top" Margin="0,0,0,8">
         <Grid x:Name="FaixaVoceSabia" Grid.Row="0" Width="0" Height="36" Margin="0,8,0,8" HorizontalAlignment="Left" CornerRadius="{StaticResource PmvniRaioTrilho}"
               Background="{ThemeResource VoceSabiaFundo}" BorderBrush="{ThemeResource VoceSabiaBorda}" BorderThickness="{StaticResource PmvniBorda}"
-              Translation="0,0,6" ColumnDefinitions="Auto,*,Auto"
+              local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}" ColumnDefinitions="Auto,*,Auto"
               AutomationProperties.Name="Você sabia?" AutomationProperties.HelpText="Curiosidades do Código de Obras e do PDM; mudam a cada 30 segundos.">
           <Grid.Shadow><ThemeShadow/></Grid.Shadow>
           <!-- O brilho de vidro: luz que cai do alto, sem cobrir o texto. -->
@@ -207,11 +207,9 @@
         </Border>
         </Grid>
         <Grid VerticalAlignment="Center">
-        <Grid x:Name="MolduraPesquisa" Width="340" CornerRadius="{StaticResource PmvniRaioPesquisa}" BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource TextControlBorderBrush}" Background="{ThemeResource PmvniFundoPesquisa}" VerticalAlignment="Center">
+        <Grid x:Name="MolduraPesquisa" Width="340" Style="{StaticResource PmvniMolduraPesquisa}" VerticalAlignment="Center">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <!-- Pesquisa geral (2026-11-17): além do módulo à vista, acha ajustes, funções, arquivos e leis (lista abaixo da caixa). TextBox nativo
-               em pílula: a borda de foco é a do tema (cor de destaque do Windows). -->
-          <TextBox x:Name="CaixaPesquisa" TextAlignment="Left" VerticalContentAlignment="Center" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniSemBorda}" Height="30" MinHeight="30" CornerRadius="{StaticResource PmvniRaioPesquisa}" Padding="{StaticResource PmvniPaddingPesquisa}" VerticalAlignment="Center"
+          <TextBox x:Name="CaixaPesquisa" Style="{StaticResource PmvniEntradaPesquisaGeral}"
                    PlaceholderText="Pesquisar arquivos, funções, leis e configurações…" AutomationProperties.Name="Pesquisar no app"
                    ToolTipService.ToolTip="Pesquisar no app (Ctrl+K)">
             <TextBox.Resources>
@@ -220,9 +218,12 @@
               <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
             </TextBox.Resources>
           </TextBox>
-          <TextBlock TextAlignment="Center" x:Name="AtalhoPesquisa" Grid.Column="1" Text="Ctrl + K" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalAlignment="Right" IsHitTestVisible="False" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-          <FontIcon x:Name="IconePesquisa" Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniIconeAcaoSecundario}" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                    IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          <Border x:Name="AtalhoPesquisa" Grid.Column="1" Margin="0,0,5,0" IsHitTestVisible="False" Style="{StaticResource PmvniSeloPesquisa}">
+            <TextBlock Text="Ctrl + K" Style="{StaticResource PmvniTextoSeloPesquisa}"/>
+          </Border>
+          <FontIcon x:Name="IconePesquisa" Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
+          <Border x:Name="FocoPesquisa" Grid.ColumnSpan="2" Margin="-1" Opacity="0" IsHitTestVisible="False"
+                  CornerRadius="{StaticResource PmvniRaioPesquisa}" BorderBrush="{ThemeResource PmvniContornoAtivo}" BorderThickness="{StaticResource PmvniBordaDestaque}"/>
           <!-- 5.5.1: o resultado ("3 de 12", "Nenhum resultado") fica dentro da caixa, no lugar do "Ctrl + K" (que some enquanto há resultado). -->
           <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Grid.Column="1" x:Name="TextoPesquisa" Margin="8,0,12,0" MaxWidth="200" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" HorizontalAlignment="Right" TextAlignment="Right" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.Name="Resultado da pesquisa"/>
@@ -350,10 +351,10 @@
           <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
           <TextBlock x:Name="ResumoPastaCorreio" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource PmvniTextoForte}" TextTrimming="CharacterEllipsis"/>
           <Grid x:Name="PesquisaCorreio" Grid.Column="2" VerticalAlignment="Center">
-            <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" AutomationProperties.AutomationId="EmailConsulta" ToolTipService.ToolTip="Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
+            <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" AutomationProperties.AutomationId="EmailConsulta" ToolTipService.ToolTip="Ctrl+K para focar · Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
                    PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
                    KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
-            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
           </Grid>
         </Grid>
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio"/>
@@ -364,7 +365,7 @@
     <!-- Na abertura lenta, acompanha somente a inicialização do visualizador. Não bloqueia o trabalho. -->
     <ContentControl x:Name="AberturaEditor" Grid.Row="2" Grid.Column="2" Canvas.ZIndex="120"
                     Visibility="Collapsed" IsHitTestVisible="False" Style="{StaticResource PmvniJanelaProgresso}"
-                    MaxWidth="464" Padding="28,24">
+                    MaxWidth="464" Padding="{StaticResource PmvniRecuoAbertura}">
       <StackPanel Spacing="20">
         <Image Source="{ThemeResource ImagemCabecalhoPmvni}" Height="62" Stretch="Uniform"
                AutomationProperties.Name="Análise de Projetos da Prefeitura de Venda Nova do Imigrante"/>

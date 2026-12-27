@@ -40,12 +40,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 .alcaPainel{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
 .alcaPainel::before{content:"";justify-self:end;margin-right:2px;width:3px;height:min(46px,100%);border-radius:3px;background:CanvasText;opacity:.6}
 .alcaPainel:is(:hover,:focus-visible,:active)::before{background:var(--acento);opacity:1}
-#mapa :is(#painelLugares,#lugarAtual) button{border:0;color:var(--texto);background:transparent;font:inherit;cursor:pointer;text-align:left;border-radius:4px}
-#mapa :is(#painelLugares,#lugarAtual) button:hover{background:var(--acento-fundo)}
+#mapa :is(#painelLugares,#lugarAtual) button{border:0;color:var(--texto);background:transparent;font:inherit;font-size:var(--pmvni-botao,13px);cursor:pointer;text-align:left;border-radius:var(--pmvni-raio-botao,4px)}
+#mapa :is(#painelLugares,#lugarAtual) button:enabled:hover{background:var(--acento-fundo)}
 #cartaoLugares header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
 #cartaoLugares h2{margin:0;font-size:17px;font-weight:600;line-height:22px}
 #mapa #cartaoLugares .fecharLugar{font-size:21px;line-height:26px;width:28px;min-height:28px;text-align:center;padding:0}
-#mapa #lugarAtual .acaoLugar{font-weight:600;padding:5px 10px;border:1px solid var(--borda2);min-height:32px;max-width:100%;text-align:center}
+#mapa #lugarAtual .acaoLugar{font-weight:600;padding:5px 10px;border:1px solid var(--borda2);min-height:var(--pmvni-altura,32px);max-width:100%;text-align:center}
 #lugarAtual>.acaoLugar{margin-top:12px}
 #mapa #lugarAtual>.acaoLugar:first-of-type{color:light-dark(white,#102818);background:var(--acento);border-color:transparent;margin-right:8px}
 #mapa #lugarAtual>.acaoLugar:first-of-type:hover{background:light-dark(#166539,#ace6c4)}
@@ -53,7 +53,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 #lugarAtual summary{cursor:pointer;color:var(--acento);font-weight:600;padding:4px 0}
 #lugarAtual p{margin:5px 0 0;color:var(--texto2)}
 #lugarAtual details button{margin:6px 6px 0 0}
-#buscarLugar,#categoriaLugar{display:block;font:inherit;color:var(--texto);background:var(--cartao);border:1px solid var(--borda2);border-bottom-color:var(--texto2);border-radius:5px;padding:5px 9px;width:100%;min-height:32px;margin-top:8px}
+#buscarLugar,#categoriaLugar{display:block;font:inherit;color:var(--texto);background:var(--cartao);border:1px solid var(--borda2);border-bottom-color:var(--texto2);border-radius:var(--pmvni-raio,5px);padding:5px 9px;width:100%;min-height:var(--pmvni-altura,32px);margin-top:8px}
 #painelLugares label{display:flex;align-items:center;gap:8px;margin:10px 0 12px;cursor:pointer}
 #mostrarLugares{margin:0;width:16px;height:16px;flex:none}
 #listaLugares{margin-top:7px;border-top:1px solid var(--borda)}
@@ -70,12 +70,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:gra
 canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
 .flutua{position:absolute;background:var(--cartao);border:1px solid var(--borda2);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
-#busca{z-index:4;top:var(--margem);padding:0;height:var(--altura-controle)}
-#busca input{display:block;width:100%;height:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:6px}
+#busca,#cartaoLugares{font:var(--pmvni-detalhe,13px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif)}
+#busca{z-index:4;top:var(--margem);padding:0;height:var(--altura-controle);border-radius:var(--pmvni-raio,6px)}
+#busca input{display:block;width:100%;height:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:inherit}
+#busca:has(input:enabled:hover),#buscarLugar:enabled:hover,#categoriaLugar:enabled:hover{border-color:var(--acento)}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
 #busca svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2;pointer-events:none}
 #sugestoes{top:calc(100% + 9px);left:-1px;right:-1px;max-height:min(280px,calc(100vh - 64px));overflow:auto;display:none;overflow-wrap:anywhere;border-radius:10px;padding:6px;scrollbar-width:thin}
-#sugestoes button{display:block;width:100%;text-align:left;border:0;border-radius:5px;background:transparent;color:var(--texto);font:inherit;padding:8px 10px;cursor:pointer}
+#sugestoes button{display:block;width:100%;text-align:left;border:0;border-radius:var(--pmvni-raio-botao,5px);background:transparent;color:var(--texto);font:inherit;font-size:var(--pmvni-botao,13px);padding:8px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
 #ferramentas{top:var(--topo-ferramentas);display:flex;flex-direction:column;max-height:calc(100% - var(--topo-ferramentas) - var(--rodape));overflow:auto;scrollbar-width:thin}
 /* A faixa de ferramentas fica dentro do mapa, ao lado da ficha nativa do lote. */
@@ -88,12 +90,12 @@ canvas.medindo{cursor:crosshair}
 }
 @media (forced-colors:active){#ferramentas.flutua,#cartaoLugares{border-color:ButtonText;box-shadow:none}#cartaoLugares{--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
 #ferramentas button:focus-visible{outline:2px solid var(--acento);outline-offset:-4px;border-radius:12px}
-#ferramentas button{width:36px;height:36px;flex:none;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);font:600 13px "Segoe UI",sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+#ferramentas button{width:36px;height:36px;flex:none;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);font:600 var(--pmvni-botao,13px) var(--pmvni-fonte,"Segoe UI",sans-serif);cursor:pointer;display:grid;place-items:center;padding:0}
 #ferramentas button[hidden]{display:none}
 #ferramentas button:disabled{opacity:.5;cursor:default}
 #ferramentas button:last-child{border-bottom:0}
-#ferramentas button:enabled:hover{background:var(--borda)}
-#ferramentas button.ligado{background:var(--acento-fundo);color:var(--acento)}
+#ferramentas button:enabled:hover{background:color-mix(in srgb,var(--acento) 13%,var(--cartao))}
+#ferramentas button:is(.ligado,[aria-pressed=true]){background:var(--acento-fundo);color:var(--acento)}
 #ferramentas svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rodape{left:var(--margem);bottom:var(--margem);padding:4px 10px;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--texto2);white-space:nowrap;overflow:hidden}
 #escala{display:flex;align-items:center;gap:6px}
@@ -105,7 +107,7 @@ canvas.medindo{cursor:crosshair}
 /* O WebView começa dentro da borda nativa. A busca, os botões e a ficha compartilham
    a margem do host, altura da linha de 32 e intervalo de 8 em coordenadas da superfície. */
 #mapa{
-  --margem:6px;--altura-controle:32px;--linha:calc(var(--altura-controle) + 8px);
+  --margem:6px;--altura-controle:var(--pmvni-altura,32px);--linha:calc(var(--altura-controle) + 8px);
   --recuo-busca:var(--margem);--ficha-direita:0px;
   --topo-ferramentas:var(--margem);--largura-ferramentas:38px;--rodape:46px;
 }

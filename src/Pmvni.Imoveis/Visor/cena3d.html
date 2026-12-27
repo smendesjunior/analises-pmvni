@@ -19,7 +19,7 @@
   max-height:min(470px,max(45%,100% - 184px),100vh - var(--fim-lugares,0px) - var(--margem,6px) - var(--reserva-credito,0px));
   display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);padding:16px 10px 16px 16px;
   border-radius:26px;box-shadow:0 2px 5px #0001,0 8px 22px -4px #0002}
- #conteudoCena{display:flex;flex-direction:column;gap:10px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;padding-right:6px;overscroll-behavior:contain}
+ #conteudoCena{display:flex;flex-direction:column;gap:10px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;padding-right:6px;overscroll-behavior:contain;font:var(--pmvni-detalhe,13px)/1.4 var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif)}
  #conteudoCena>*{flex:none;min-width:0}
  #conteudoCena svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;color:var(--acento)}
  .alcaPainel{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
@@ -29,13 +29,13 @@
   aside{background:color-mix(in srgb,var(--cartao) 95%,transparent);backdrop-filter:blur(18px) saturate(1.18)}
  }
  @media(forced-colors:active){aside{border-color:ButtonText;box-shadow:none;--acento:Highlight}.alcaPainel::before{forced-color-adjust:none;opacity:1}}
- summary{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:32px;
-  padding:4px 5px 4px 0;border-radius:5px;font-size:15px;line-height:20px;font-weight:600;cursor:pointer;user-select:none}
+ summary{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;min-height:var(--pmvni-altura,32px);
+  padding:4px 5px 4px 0;border-radius:var(--pmvni-raio,5px);font-size:15px;line-height:20px;font-weight:600;cursor:pointer;user-select:none}
  summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
  details[open]>summary::after{transform:translateY(2px) rotate(225deg)}
- summary:hover,button:enabled:hover,#camadasCena label:has(:enabled):hover{background:var(--hover)}
+ summary:hover,button:enabled:hover,#home:enabled:hover,#camadasCena label:has(:enabled):hover{background:var(--hover)}
  #camadasCena{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:2px 8px;margin-top:6px}
- #camadasCena label{display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 0;min-height:32px;border-radius:4px}
+ #camadasCena label{display:flex;align-items:center;gap:8px;cursor:pointer;padding:5px 0;min-height:var(--pmvni-altura,32px);border-radius:var(--pmvni-raio,4px)}
  #camadasCena input{margin:0;accent-color:var(--acento);flex:none;width:16px;height:16px}
  #camadasCena label:has(:disabled){color:var(--secundario);cursor:default}
  #camadasCena p{grid-column:1/-1;margin:6px 0 0;color:var(--secundario);line-height:1.5}
@@ -53,13 +53,13 @@
  #cuboVista .canto circle+circle{opacity:0}
  #cuboVista .canto:is(:hover,:focus-visible) circle+circle{opacity:1}
  #cuboVista .rumo:is(:hover,:focus-visible) text{fill:#165687}
- #home,.zoom{pointer-events:auto;border:1px solid var(--borda);border-radius:6px;background:var(--cartao);box-shadow:0 1px 4px #0002}
+ #home,.zoom{pointer-events:auto;border:1px solid var(--borda);border-radius:var(--pmvni-raio,6px);background:var(--cartao);box-shadow:0 1px 4px #0002}
  #home{position:absolute;top:0;left:0;display:grid;place-items:center;width:28px;min-height:28px;padding:4px}
  #home svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6}
  .zoom{display:flex;width:max-content;margin:-2px auto 0;overflow:hidden}
  .zoom button{background:transparent;border-radius:0;min-height:27px;width:36px;padding:0;font-size:18px}
  .zoom button+button{border-left:1px solid var(--borda)}
- button{font:600 13px "Segoe UI Variable Text","Segoe UI",sans-serif;background:var(--fundo);color:var(--texto);border:0;border-radius:4px;min-height:32px;padding:4px 8px;cursor:pointer}
+ button{font:500 var(--pmvni-botao,13px) var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif);background:var(--fundo);color:var(--texto);border:0;border-radius:var(--pmvni-raio-botao,4px);min-height:var(--pmvni-altura,32px);padding:4px 8px;cursor:pointer}
  button:disabled{opacity:.6;cursor:default}
  #acoesLote{display:flex;flex-wrap:wrap;gap:6px}
  #acoesLote button{border:1px solid var(--borda);background:var(--cartao);min-width:0}
