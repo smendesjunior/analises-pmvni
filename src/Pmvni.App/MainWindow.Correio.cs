@@ -104,9 +104,10 @@ public sealed partial class MainWindow
             await central.IniciarAsync(ct);
             if (lab != null)
             {
-                bool reinicio = Environment.GetEnvironmentVariable("PMVNI_CENARIOS")?.Split(',')
-                    .Any(s => s is "correio-reinicio" or "correio-interacoes-reinicio" or "correio-pendencias-reinicio") == true;
-                if (reinicio && (!central.Ativa("ana") || !central.Ativa("bia") || central.Opcoes.Etiquetas.Length != 6))
+                var cenarios = Environment.GetEnvironmentVariable("PMVNI_CENARIOS")?.Split(',') ?? [];
+                bool reinicio = cenarios.Any(s => s is "correio-reinicio" or "correio-interacoes-reinicio" or "correio-pendencias-reinicio");
+                if (reinicio && (!central.Ativa("ana") || !central.Ativa("bia") ||
+                    !lab.CatalogoRestaurado(central.Opcoes, cenarios.Contains("correio-interacoes-reinicio"))))
                     throw new InvalidOperationException("O reinício não recuperou as contas e as etiquetas do ensaio.");
                 if (!reinicio) await lab.PrepararAsync(central, ct);
             }

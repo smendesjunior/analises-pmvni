@@ -33,6 +33,19 @@ internal sealed record LaboratorioEmail(string Host, int Imap, int Smtp, string 
         c.Imap.Porta == Imap && c.Smtp.Porta == Smtp && Contas.Contains(c.Endereco)
         ? CorreioMailKit.CriarLaboratorio(c, Senha, Sha256) : throw new InvalidOperationException("Conta externa ao ensaio.");
 
+    public static Etiqueta[] EquipeDeApoio() => Enumerable.Range(1, 20)
+        .Select(i => new Etiqueta("ana", $"pessoa{i:D2}", "Equipe de apoio", "#23754F", TipoEtiqueta.Responsavel))
+        .ToArray();
+
+    public bool CatalogoRestaurado(Preferencias opcoes, bool interacoes)
+    {
+        var esperadas = Contas.SelectMany(endereco => new[] { "equipeA", "equipeB", "urgente" }
+            .Select(chave => (endereco.Split('@')[0], chave))).ToHashSet();
+        if (interacoes) esperadas.UnionWith(EquipeDeApoio().Select(e => (e.ContaId, e.Chave)));
+        return opcoes.Etiquetas.Length == esperadas.Count &&
+            esperadas.SetEquals(opcoes.Etiquetas.Select(e => (e.ContaId, e.Chave)));
+    }
+
     public async Task PrepararAsync(CentralCorreio central, CancellationToken ct)
     {
         if (central.Opcoes.Contas.Any(c => !Contas.Contains(c.Endereco)))

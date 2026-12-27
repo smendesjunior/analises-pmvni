@@ -331,10 +331,15 @@ public sealed partial class MainWindow
 
         async Task ConferirResponsaveisAsync()
         {
-            var anteriores = central.Opcoes.Etiquetas;
-            var novos = Enumerable.Range(1, 20).Select(i =>
-                new Etiqueta("ana", $"pessoa{i:D2}", "Equipe de apoio", "#23754F", TipoEtiqueta.Responsavel));
-            await central.AlterarAsync(p => p with { Etiquetas = [.. anteriores, .. novos] }, ct);
+            // As vinte etiquetas do submenu pertencem à conta de ensaio. Conferir a
+            // publicação em outra sessão e a restauração das mesmas chaves no reinício.
+            var novos = LaboratorioEmail.EquipeDeApoio();
+            await central.AlterarAsync(p => p with { Etiquetas = [.. p.Etiquetas, .. novos] }, ct);
+            await central.SincronizarCatalogoAsync("ana", ct, []);
+            var remoto = await CatalogoCompartilhado.SincronizarAsync(new Preferencias(), "ana", (ICatalogoRemoto)prova, ct);
+            if (remoto.Etiquetas.Length != 23 || novos.Any(e => !remoto.Etiquetas.Any(r =>
+                r.Chave == e.Chave && r.Nome == e.Nome && r.Cor == e.Cor && r.Tipo == e.Tipo && r.ContaId == "ana")))
+                throw new InvalidOperationException("O segundo computador não recebeu a equipe completa.");
             try
             {
                 var inicial = new FiltroRapido(ComAnexos: true);
@@ -383,7 +388,6 @@ public sealed partial class MainWindow
             finally
             {
                 pagina.AplicarFiltro(new());
-                await central.AlterarAsync(p => p with { Etiquetas = anteriores }, ct);
             }
         }
 

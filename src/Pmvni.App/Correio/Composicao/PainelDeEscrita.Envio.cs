@@ -42,11 +42,27 @@ public sealed partial class PainelDeEscrita
         if (habilitar) EstadoDaFormatacao();
     }
 
+    // O RichEdit entrega TextChanged de forma assíncrona, inclusive ao
+    // aplicar apenas formatação. Deixe os eventos pendentes atualizarem a
+    // revisão antes de gravar ou montar a mensagem, sem atrasos fixos.
+    Task AguardarEdicaoAsync(CancellationToken ct)
+    {
+        var pronto = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => pronto.TrySetResult()))
+            throw new AvisoComposicao("Não foi possível conferir o texto. Mantenha o rascunho aberto.");
+        return pronto.Task.WaitAsync(ct);
+    }
+
     async Task SalvarAsync()
     {
         if (Ocupado || sessao.Bloqueada) return;
         var ct = IniciarOperacao("Salvando no servidor…");
-        try { if (!await sessao.SalvarAsync(ct)) Avisar(sessao.Situacao); }
+        try
+        {
+            await AguardarEdicaoAsync(ct);
+            if (!encerrado && !await sessao.SalvarAsync(ct)) Avisar(sessao.Situacao);
+        }
         finally { FinalizarOperacao(); }
     }
 
@@ -138,6 +154,8 @@ public sealed partial class PainelDeEscrita
         confirmando = true;
         try
         {
+            await AguardarEdicaoAsync(cancelamento);
+            if (encerrado || sessao.Bloqueada) return null;
             Capturar();
             var enderecos = Edicao.Conferir();
             DateTimeOffset? prazo = agendar ? await EscolherHorarioAsync() : null;

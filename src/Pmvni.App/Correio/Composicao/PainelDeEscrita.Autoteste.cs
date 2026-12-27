@@ -141,11 +141,15 @@ public sealed partial class PainelDeEscrita
             var ultimo = painel.Anexos.Items[2];
             escrita.Edicao.RetirarAnexo(escrita.Edicao.Arquivos[1]);
             painel.AtualizarAnexos();
+            await painel.AguardarEdicaoAsync(ct);
             if (painel.Anexos.Items.Count != 2 || !ReferenceEquals(primeiro, painel.Anexos.Items[0]) ||
                 !ReferenceEquals(ultimo, painel.Anexos.Items[1]) || !await escrita.SalvarAsync(ct))
                 throw new InvalidOperationException("A revisão não preservou os cartões de anexo.");
             var corpo = escrita.Edicao.Corpo;
             var chave = escrita.Edicao.Rascunho;
+            if (gravacoes != 1 || escrita.Alterada || corpo != painel.editor.Capturar() ||
+                corpo.Texto != "Parecer de laboratório")
+                throw new InvalidOperationException("O rascunho divergiu antes da troca de tema.");
             painel.RequestedTheme = ElementTheme.Dark;
             await Task.Delay(120, ct);
             if (escrita.Alterada || chave != escrita.Edicao.Rascunho || gravacoes != 1 || corpo != painel.editor.Capturar() ||
