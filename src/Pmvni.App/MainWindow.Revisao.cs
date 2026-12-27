@@ -1062,7 +1062,8 @@ public sealed partial class MainWindow
     async Task AlternarRegiaoAsync()
     {
         var regioes = new List<FrameworkElement> { Faixa };
-        if (PainelVisivel) regioes.Add(R.PainelNavegacao);
+        if (R.TextoVazio.Visibility == Visibility.Visible) regioes.Add(R.TextoVazio);
+        else if (PainelVisivel) regioes.Add(R.PainelNavegacao);
         if (sessao?.Atual is not null) regioes.Add(R.Navegador);
         if (PropriedadesVisivel) regioes.Add(R.JanelaGrupo);
         var foco = Raiz.XamlRoot is null ? null : FocusManager.GetFocusedElement(Raiz.XamlRoot) as DependencyObject;
@@ -1163,17 +1164,13 @@ public sealed partial class MainWindow
     {
         R.BotoesFiltro.Children.Clear();
         FiltroSituacao[] ordemVisual = [FiltroSituacao.Todos, FiltroSituacao.Atende, FiltroSituacao.NaoAtende, FiltroSituacao.Divergentes, FiltroSituacao.FaltaComprovar];
-        for (int i = 0; i < ordemVisual.Length; i++)
+        foreach (var f in ordemVisual)
         {
-            var f = ordemVisual[i];
             var b = new ToggleButton { Tag = f, IsChecked = f == filtroSituacao };
             Pilulas.Estilizar(b); // o filtro escolhido acende na cor de destaque, como no WinStatusBar
-            // Mais compactos (2026-11-17): os cinco cabem em duas linhas no painel, sem sobra solta numa terceira.
-            Grid.SetRow(b, i / 3);
-            Grid.SetColumn(b, i < 3 ? i * 2 : (i - 3) * 3);
-            Grid.SetColumnSpan(b, i < 3 ? 2 : 3);
-            b.HorizontalAlignment = HorizontalAlignment.Stretch;
-            b.Height = MotorInterface.Altura;
+            // O painel mede cada filtro com a contagem e passa o botão inteiro à linha seguinte quando necessário.
+            b.MinHeight = MotorInterface.Altura;
+            b.Height = double.NaN;
             b.Padding = (Thickness)Application.Current.Resources["PmvniRecuoFiltroSituacao"];
             b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioBotaoSituacao"];
             b.ActualThemeChanged += (_, _) => AtualizarBotoesFiltro(contagensFiltro);
@@ -1200,7 +1197,7 @@ public sealed partial class MainWindow
             if (b.Tag is not FiltroSituacao f) continue;
             var n = contagens.TryGetValue(f, out var c) ? c : 0;
             var ligado = f == filtroSituacao;
-            var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            var conteudo = new Grid { ColumnSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
             if (ligado && f == FiltroSituacao.Todos) conteudo.Children.Add(new FontIcon { Glyph = Glifos.Marca, FontSize = Tipografia.Glifo12 });
             if (EtiquetasSituacao.CoresDaClasse(FiltroNavegacao.Classe(f), b.ActualTheme == ElementTheme.Dark) is { } cores)
                 conteudo.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
@@ -1208,8 +1205,19 @@ public sealed partial class MainWindow
                     Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center,
                     Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb((byte)(cores.Ponto >> 24), (byte)(cores.Ponto >> 16), (byte)(cores.Ponto >> 8), (byte)cores.Ponto)),
                 });
-            conteudo.Children.Add(new TextBlock { Text = FiltroNavegacao.Rotulo(f), Style = (Style)Application.Current.Resources["PmvniTextoLegenda"] });
-            if (n > 0) conteudo.Children.Add(new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
+            if (conteudo.Children.Count > 0) conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            var rotulo = new TextBlock { Text = FiltroNavegacao.Rotulo(f), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniTextoLegenda"] };
+            Grid.SetColumn(rotulo, conteudo.ColumnDefinitions.Count);
+            conteudo.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            conteudo.Children.Add(rotulo);
+            if (n > 0)
+            {
+                var total = new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center,
+                    Style = (Style)Application.Current.Resources[ligado ? "PmvniTextoLegenda" : "PmvniSecondaryTextStyle"] };
+                Grid.SetColumn(total, conteudo.ColumnDefinitions.Count);
+                conteudo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+                conteudo.Children.Add(total);
+            }
             b.Content = conteudo;
             b.IsChecked = ligado;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Mostrar {FiltroNavegacao.Rotulo(f).ToLowerInvariant()}, {n} itens");

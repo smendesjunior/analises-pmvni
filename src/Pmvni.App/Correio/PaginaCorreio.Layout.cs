@@ -47,6 +47,17 @@ public sealed partial class PaginaCorreio
             AutomationProperties.SetName(VoltarDasPastas, AcaoDasPastas.Text);
         }
         PainelLista.Visibility = Ver(paineis.Lista);
+        if (paineis.Lista)
+        {
+            var multipla = Lista.SelectionMode == ListViewSelectionMode.Multiple;
+            Movimento.TrocarGlifo(IconeVarios, multipla ? Glifos.Fechar : Glifos.SelecionarTudo);
+            RotularAcao(Varios, multipla ? "Encerrar seleção" : "Selecionar várias mensagens", multipla
+                ? "Desmarca as mensagens e volta à seleção individual."
+                : "Permite marcar mensagens para executar uma ação em conjunto.");
+            RotularAcao(MostrarPastas, paineis.Pastas ? "Recolher pastas" : "Mostrar pastas", paineis.Pastas
+                ? "Libera espaço para a lista de mensagens."
+                : "Exibe as pastas, etiquetas e contas.");
+        }
         Leitura.Visibility = Ver(paineis.Leitura);
         DivPastas.Visibility = Ver(dividirPastas);
         DivLista.Visibility = Visibility.Collapsed;
@@ -61,6 +72,13 @@ public sealed partial class PaginaCorreio
         RodapeResposta.MaxHeight = Math.Max(125, Math.Min(308, Paineis.ActualHeight * .48));
         compositor.LimitarResposta(RodapeResposta.MaxHeight);
         MenuConta.Visibility = Ver(paginaAuxiliar != 5);
+    }
+
+    static void RotularAcao(Button botao, string nome, string descricao)
+    {
+        if (AutomationProperties.GetName(botao) == nome && Dicas.De(botao) != null) return;
+        AutomationProperties.SetName(botao, nome);
+        Dicas.Aplicar(botao, nome, descricao);
     }
 
     void Divisor(Grid suporte)
@@ -223,7 +241,7 @@ public sealed partial class PaginaCorreio
 
     internal async Task<bool> PerguntarAsync(string titulo, UIElement corpo, string aplicar = "Aplicar",
         string fechar = "Cancelar", string glifo = Glifos.Despacho, ContentDialogButton padrao = ContentDialogButton.Close,
-        bool destacarAplicar = false)
+        bool destacarAplicar = false, Action<ContentDialog>? preparar = null)
     {
         if (!Ativa || XamlRoot == null) return false;
         var d = new ContentDialog { XamlRoot = XamlRoot, Title = titulo, PrimaryButtonText = aplicar,
@@ -232,6 +250,7 @@ public sealed partial class PaginaCorreio
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = MotorInterface.RecuoRolagemCorreio } };
         // A hierarquia visual não muda a ação de Enter nos diálogos de confirmação.
         if (destacarAplicar) d.PrimaryButtonStyle = (Style)Application.Current.Resources["PmvniBaseDestaque"];
+        preparar?.Invoke(d);
         return await dialogos.MostrarAsync(d, glifo) == ContentDialogResult.Primary && Ativa;
     }
 

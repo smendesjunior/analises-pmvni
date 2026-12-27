@@ -12,6 +12,7 @@ public sealed partial class PaginaLegislacao
 
     internal async Task AbrirConsultaAsync()
     {
+        AreaAcervo.Visibility = Visibility.Collapsed;
         Consulta.Visibility = Visibility.Visible;
         if (portalPronto || iniciandoPortal) return;
         iniciandoPortal = true;
@@ -119,7 +120,11 @@ public sealed partial class PaginaLegislacao
     private void PararConsulta(object s, RoutedEventArgs e) => Portal.CoreWebView2?.Stop();
     private async void AtualizarConsulta(object s, RoutedEventArgs e) { if (portalPronto) Portal.Reload(); else await AbrirConsultaAsync(); }
     private void InicioConsulta(object s, RoutedEventArgs e) { if (portalPronto) Portal.Source = new Uri("https://leis.org/"); }
-    private void FecharConsulta(object s, RoutedEventArgs e) => Consulta.Visibility = Visibility.Collapsed;
+    private void FecharConsulta(object s, RoutedEventArgs e)
+    {
+        Consulta.Visibility = Visibility.Collapsed;
+        AreaAcervo.Visibility = Visibility.Visible;
+    }
 
     private async void SalvarConsulta(object s, RoutedEventArgs e)
     {

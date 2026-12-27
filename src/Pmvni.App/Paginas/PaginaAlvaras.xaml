@@ -3,23 +3,6 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:local="using:Pmvni.App">
   <Grid Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,Auto,*,Auto">
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup>
-        <VisualState x:Name="FiltrosNaMesmaLinha">
-          <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="1080"/></VisualState.StateTriggers>
-        </VisualState>
-        <VisualState x:Name="FiltrosEmDuasLinhas">
-          <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0"/></VisualState.StateTriggers>
-          <VisualState.Setters>
-            <Setter Target="CampoTexto.(Grid.ColumnSpan)" Value="2"/>
-            <Setter Target="Filtros.(Grid.Column)" Value="0"/>
-            <Setter Target="Filtros.(Grid.ColumnSpan)" Value="2"/>
-            <Setter Target="Filtros.(Grid.Row)" Value="1"/>
-            <Setter Target="Filtros.Margin" Value="0,8,0,0"/>
-          </VisualState.Setters>
-        </VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
     <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
       <TextBlock Text="Alvarás" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
       <TextBlock Text="Localize processos e consulte os documentos digitalizados do acervo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
@@ -27,26 +10,31 @@
     </Grid>
 
     <StackPanel Grid.Row="1">
-      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Padding="8" Style="{StaticResource PmvniPainelLateral}">
-        <Grid x:Name="CampoTexto">
-          <TextBox x:Name="CaixaPesquisa" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
-                   PlaceholderText="Pesquisar por processo, requerente, assunto ou endereço" AutomationProperties.Name="Pesquisar por processo, requerente, assunto ou endereço"/>
-          <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
-        </Grid>
-        <Grid x:Name="Filtros" Grid.Column="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
-          <ComboBox x:Name="CaixaAno" Grid.Column="0" HorizontalAlignment="Stretch" x:FieldModifier="internal" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Ano do processo"/>
-          <ComboBox x:Name="CaixaDocumentos" Grid.Column="1" HorizontalAlignment="Stretch" x:FieldModifier="internal" SelectedIndex="0" MinWidth="155" VerticalAlignment="Center" AutomationProperties.Name="Documentos">
-            <ComboBoxItem Content="Documentos: todos"/>
-            <ComboBoxItem Content="Com documentos"/>
-            <ComboBoxItem Content="Sem documentos"/>
-            <ComboBoxItem Content="GED a consultar"/>
-          </ComboBox>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="LimparFiltros" Grid.Column="2" HorizontalAlignment="Stretch" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"
-                  local:Dicas.Descricao="Limpa a busca e os filtros de ano e documentos."/>
-          <Button x:Name="BotaoPesquisar" Grid.Column="3" HorizontalAlignment="Stretch" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar" local:Dicas.Atalho="Enter"
-                  Content="Pesquisar" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pesquisar}"
-                  local:Dicas.Descricao="Filtra os alvarás pelo texto informado, pelo ano e pela situação dos documentos."/>
-        </Grid>
+      <Grid Padding="8" Style="{StaticResource PmvniPainelLateral}">
+        <!-- Os filtros descem quando a largura útil não comporta a pesquisa e podem quebrar entre controles. -->
+        <local:LinhaComAcoes LarguraMinimaDoTexto="400">
+          <Grid>
+            <TextBox x:Name="CaixaPesquisa" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
+                     PlaceholderText="Pesquisar por processo, requerente, assunto ou endereço" AutomationProperties.Name="Pesquisar por processo, requerente, assunto ou endereço"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
+          </Grid>
+          <local:PainelQuebra Espaco="8" EspacoLinhas="8" CentrarNaLinha="True">
+            <ComboBox x:Name="CaixaAno" x:FieldModifier="internal" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Ano do processo"
+                      ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"/>
+            <ComboBox x:Name="CaixaDocumentos" x:FieldModifier="internal" SelectedIndex="0" MinWidth="155" VerticalAlignment="Center" AutomationProperties.Name="Documentos"
+                      ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}">
+              <ComboBoxItem Content="Documentos: todos"/>
+              <ComboBoxItem Content="Com documentos"/>
+              <ComboBoxItem Content="Sem documentos"/>
+              <ComboBoxItem Content="GED a consultar"/>
+            </ComboBox>
+            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="LimparFiltros" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"
+                    local:Dicas.Descricao="Limpa a busca e os filtros de ano e documentos."/>
+            <Button x:Name="BotaoPesquisar" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar" local:Dicas.Atalho="Enter"
+                    Content="Pesquisar" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pesquisar}"
+                    local:Dicas.Descricao="Filtra os alvarás pelo texto informado, pelo ano e pela situação dos documentos."/>
+          </local:PainelQuebra>
+        </local:LinhaComAcoes>
       </Grid>
       <local:AreaDeAvisos RecuoAberto="0,12,0,0">
         <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
@@ -56,11 +44,11 @@
     <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
       <Grid RowDefinitions="Auto,*,Auto">
-        <Grid ColumnDefinitions="*,Auto" Padding="16,10">
-          <TextBlock Text="Processos encontrados" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
-          <TextBlock Grid.Column="1" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
+        <local:LinhaComAcoes Margin="16,10">
+          <TextBlock Text="Processos encontrados" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
+          <TextBlock x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
                      VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-        </Grid>
+        </local:LinhaComAcoes>
         <!-- Em 1232 DIPs sobram 159 para Endereço, incluindo o botão Mostrar no mapa. Só a lista rola na vertical. -->
         <ScrollViewer Grid.Row="1" x:Name="RolagemTabela" Visibility="{Binding Visibility, ElementName=Lista}"
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
@@ -79,7 +67,7 @@
                       ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:LinhaAlvara">
-                  <Grid Style="{StaticResource PmvniLinhaProcesso}" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196" AutomationProperties.Name="{x:Bind NomeAcessivel}">
+                  <Grid Style="{StaticResource PmvniLinhaProcesso}" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196" AutomationProperties.Name="{x:Bind NomeAcessivel, Mode=OneWay}">
                     <Border Style="{StaticResource PmvniSeloProcesso}">
                       <TextBlock Style="{StaticResource PmvniNumeroProcesso}" IsTextSelectionEnabled="True"><Run Text="{x:Bind Numero}" FontSize="{StaticResource PmvniTipoBloco}" FontWeight="{StaticResource PmvniPesoNegrito}"/><Run Text="{x:Bind SufixoAno}" FontSize="{StaticResource PmvniTipoCorpo}"/></TextBlock>
                     </Border>
@@ -99,7 +87,7 @@
                       <TextBlock Text="{x:Bind Endereco, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                       <TextBlock Text="{x:Bind InscricaoPdf, Mode=OneWay}" Visibility="{x:Bind TemInscricaoPdf, Mode=OneWay}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                       <Button Tag="{x:Bind}" Content="{x:Bind TextoMapa, Mode=OneWay}" IsEnabled="{x:Bind PodeLocalizarMapa, Mode=OneWay}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"
-                              Style="{StaticResource PmvniPainelBotaoPequeno}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
+                              Style="{StaticResource PmvniPainelBotaoPequeno}" AutomationProperties.Name="{x:Bind AcaoMapaAcessivel, Mode=OneWay}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
                     </StackPanel>
                     <StackPanel Grid.Column="6" Spacing="4" VerticalAlignment="Center">
                       <Button IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -121,12 +109,14 @@
           </Grid>
         </ScrollViewer>
         <local:EstadoVazio x:Name="Vazio" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"/>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="{StaticResource PmvniBordaSuperior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-          <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Grid.Column="1" Text="Ordenação: ano e número do processo" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-        </Grid>
+        <Border Grid.Row="2" Padding="16,8" BorderThickness="{StaticResource PmvniBordaSuperior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+          <local:LinhaComAcoes LarguraMinimaDoTexto="208">
+            <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+            <TextBlock Text="Ordenação: ano e número do processo" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+          </local:LinhaComAcoes>
+        </Border>
       </Grid>
     </Border>
-    <TextBlock Grid.Row="3" x:Name="EstadoAlfresco" x:FieldModifier="internal" Margin="0,6,0,0" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.LiveSetting="Polite"/>
+    <TextBlock Grid.Row="3" x:Name="EstadoAlfresco" x:FieldModifier="internal" Margin="0,6,0,0" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
   </Grid>
 </UserControl>

@@ -182,7 +182,7 @@ public sealed partial class MainWindow
         if (antigo.Parent is not Grid grade) return;
         var i = grade.Children.IndexOf(antigo);
         try { antigo.Close(); } catch (Exception e) { RegistroErros.Gravar("legislacao.leitor", e); }
-        var novo = new WebView2 { Opacity = 0, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
+        var novo = new WebView2 { Opacity = 0, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent, IsTabStop = false, IsHitTestVisible = false };
         // O substituto fica no mesmo lugar da grade (sem isto, ia para a linha 0 e a lei aparecia numa faixa estreita no alto).
         Grid.SetRow(novo, Grid.GetRow(antigo));
         Grid.SetColumn(novo, Grid.GetColumn(antigo));
@@ -516,6 +516,8 @@ public sealed partial class MainWindow
             P.CaixaPagina.Value = Math.Max(1, paginaLei);
         }
         finally { definindoPaginaLei = false; }
+        // O leitor permanece carregado e transparente mesmo sem lei aberta.
+        P.Leitor.IsTabStop = P.Leitor.IsHitTestVisible = aberta;
         P.CaixaPagina.IsEnabled = aberta;
         P.TextoTotalPaginas.Text = "de " + (aberta ? totalPaginasLei : 0).ToString(CultureInfo.InvariantCulture);
         P.TextoEscala.Text = aberta ? Percentual(escalaLei) : "";

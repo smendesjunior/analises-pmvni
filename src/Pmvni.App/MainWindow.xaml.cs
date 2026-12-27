@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             (SvgImageSource)((ResourceDictionary)Raiz.Resources.ThemeDictionaries[tema])["ImagemCabecalhoPmvni"];
         var clara = Arte("Light");
         var escura = Arte("Default");
+        var altoContraste = Arte("HighContrast");
         var paraClaro = clara.UriSource;
         var paraEscuro = escura.UriSource;
         var cores = new Windows.UI.ViewManagement.UISettings();
@@ -106,6 +107,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             }
             if (clara.UriSource != (contraste ?? paraClaro)) clara.UriSource = contraste ?? paraClaro;
             if (escura.UriSource != (contraste ?? paraEscuro)) escura.UriSource = contraste ?? paraEscuro;
+            if (contraste != null && altoContraste.UriSource != contraste) altoContraste.UriSource = contraste;
         }
         Atualizar();
         void Mudou(Windows.UI.ViewManagement.UISettings _, object args) => DispatcherQueue.TryEnqueue(Atualizar);

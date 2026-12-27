@@ -13,6 +13,9 @@
         <StaticResource x:Key="TextControlBorderThemeThicknessFocused" ResourceKey="PmvniBordaFoco"/>
         <Style x:Key="Sugestao" TargetType="AutoSuggestBox" BasedOn="{StaticResource PmvniVarSugestao}"/>
         <Style x:Key="EscolhaDeTexto" TargetType="ComboBox" BasedOn="{StaticResource PmvniVarEscolhaDeTexto}"/>
+        <DataTemplate x:Key="TextoDaLista" x:DataType="x:String">
+            <TextBlock Text="{x:Bind}" TextAlignment="Left" TextWrapping="Wrap" TextTrimming="None" ToolTipService.ToolTip="{x:Bind}"/>
+        </DataTemplate>
         <Style x:Key="LinhaDoParagrafo" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
         </Style>
@@ -85,31 +88,33 @@
                     AutomationProperties.Name="Conferir remetente e destinatários" ToolTipService.ToolTip="Conferir remetente e destinatários">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="RotuloResumo" Style="{StaticResource Rotulo}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
-                    <FontIcon x:Name="IconeResumo" Grid.Column="1" Margin="8,0,0,0" FontSize="{StaticResource PmvniGlifo12}"/>
+                    <FontIcon x:Name="IconeResumo" Grid.Column="1" Margin="8,0,0,0" FontSize="{StaticResource PmvniGlifo12}"
+                              AutomationProperties.AccessibilityView="Raw"/>
                 </Grid>
             </Button>
             <ScrollViewer x:Name="Campos" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="224"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                <Grid x:Name="GradeCampos" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="58,*,Auto">
+                <Grid x:Name="GradeCampos" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="58,*,Auto">
                     <Grid x:Name="PosicaoEmLinha" Grid.ColumnSpan="3"/>
                     <TextBlock Grid.Row="1" Style="{StaticResource Rotulo}" Text="Para"/>
                     <AutoSuggestBox x:Name="Para" Grid.Row="1" Grid.Column="1" Style="{StaticResource Sugestao}"
                                     PlaceholderText="Nome, grupo ou endereço" AutomationProperties.Name="Para"
                                     AutomationProperties.AutomationId="Correio.Para"/>
-                    <StackPanel x:Name="AtalhosCopia" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="6,4,0,4" VerticalAlignment="Center">
+                    <StackPanel x:Name="AtalhosCopia" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="6,4,0,4"
+                                HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="MostrarCc" Style="{StaticResource CopiaDaMensagem}" Content="Cc" Width="68"
                                 app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Pessoas, Mode=OneTime}" AutomationProperties.Name="Adicionar cópia" ToolTipService.ToolTip="Adicionar cópia"/>
                         <Button x:Name="MostrarCco" Style="{StaticResource CopiaDaMensagem}" Content="Cco" Width="68"
                                 app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Bloqueado, Mode=OneTime}" AutomationProperties.Name="Adicionar cópia oculta" ToolTipService.ToolTip="Adicionar cópia oculta"/>
                     </StackPanel>
-                    <TextBlock x:Name="RotuloCc" Grid.Row="2" Style="{StaticResource Rotulo}" Text="Cc"/>
-                    <AutoSuggestBox x:Name="Cc" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
+                    <TextBlock x:Name="RotuloCc" Grid.Row="3" Style="{StaticResource Rotulo}" Text="Cc"/>
+                    <AutoSuggestBox x:Name="Cc" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
                                     AutomationProperties.Name="Cc, cópia" AutomationProperties.AutomationId="Correio.Cc"/>
-                    <TextBlock x:Name="RotuloCco" Grid.Row="3" Style="{StaticResource Rotulo}" Text="Cco"/>
-                    <AutoSuggestBox x:Name="Cco" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
+                    <TextBlock x:Name="RotuloCco" Grid.Row="4" Style="{StaticResource Rotulo}" Text="Cco"/>
+                    <AutoSuggestBox x:Name="Cco" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Sugestao}"
                                     AutomationProperties.Name="Cco, cópia oculta" AutomationProperties.AutomationId="Correio.Cco"/>
-                    <TextBlock Grid.Row="4" Style="{StaticResource Rotulo}" Text="Assunto"/>
-                    <Grid x:Name="LinhaAssunto" Margin="0,4" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto"
+                    <TextBlock Grid.Row="5" Style="{StaticResource Rotulo}" Text="Assunto"/>
+                    <Grid x:Name="LinhaAssunto" Margin="0,4" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto"
                           SizeChanged="DimensionarAssunto">
                         <TextBox x:Name="Assunto" Padding="{StaticResource PmvniRecuoPainelComandos}" TextChanged="AssuntoMudou"
                                  AutomationProperties.Name="Assunto" AutomationProperties.AutomationId="Correio.Assunto"
@@ -234,24 +239,6 @@
                 <Button x:Name="Enviar" Style="{StaticResource EnvioDaMensagem}"
                         AutomationProperties.Name="Enviar mensagem" AutomationProperties.AutomationId="Correio.Enviar"
                         ToolTipService.ToolTip="Enviar mensagem">
-                    <Button.Resources>
-                        <ResourceDictionary>
-                            <ResourceDictionary.ThemeDictionaries>
-                                <ResourceDictionary x:Key="Default">
-                                    <SolidColorBrush x:Key="AccentButtonBackground" Color="#086A40"/>
-                                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#075A36"/>
-                                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#06482D"/>
-                                    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
-                                    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
-                                    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
-                                    <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#075A36"/>
-                                    <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#06482D"/>
-                                    <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#06482D"/>
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="HighContrast"/>
-                            </ResourceDictionary.ThemeDictionaries>
-                        </ResourceDictionary>
-                    </Button.Resources>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon x:Name="IconeEnviar" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock x:Name="RotuloEnviar" Text="Enviar"/>
@@ -264,7 +251,11 @@
         <Grid x:Name="Rodape" Grid.Row="5" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Padding="16,4"
               ColumnSpacing="10">
             <TextBlock x:Name="Situacao" Style="{StaticResource PmvniSecondaryTextStyle}"
-                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                <ToolTipService.ToolTip>
+                    <TextBlock Text="{x:Bind Situacao.Text, Mode=OneWay}" TextWrapping="Wrap" MaxWidth="320"/>
+                </ToolTipService.ToolTip>
+            </TextBlock>
             <Button x:Name="Cancelar" Grid.Column="1" Content="Cancelar" Visibility="Collapsed" app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Parar, Mode=OneTime}"/>
             <ProgressBar x:Name="Progresso" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3"
                          Minimum="0" Maximum="1" Visibility="Collapsed" AutomationProperties.Name="Progresso da mensagem"/>

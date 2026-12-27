@@ -43,23 +43,41 @@ public sealed partial class PaginaCorreio
         BarraPesquisa.Visibility = Ver(entrada);
         var largura = paineis.LarguraLista;
         bool entradaGeral = !resultados && navegacao.Pasta == "INBOX";
-        bool exibirGuias = entradaGeral && largura >= 475;
-        NomePastaAtual.Visibility = Ver(!exibirGuias);
-        Prioridades.Visibility = Ver(exibirGuias);
+        // A prioridade continua filtrando ao estreitar a lista. Mantenha a
+        // opção Todas ao alcance, mesmo com as pastas abertas.
+        bool guiasAbaixo = entradaGeral && largura < 475;
+        NomePastaAtual.Visibility = Ver(!entradaGeral || guiasAbaixo);
+        Prioridades.Visibility = Ver(entradaGeral);
+        Grid.SetRow(Prioridades, guiasAbaixo ? 1 : 0);
+        Grid.SetColumn(Prioridades, guiasAbaixo ? 0 : 2);
+        Grid.SetColumnSpan(Prioridades, guiasAbaixo ? CabecalhoLista.ColumnDefinitions.Count : 1);
         MarcarLista.Visibility = Ver(largura >= 480);
         TextoBuscaAvancada.Visibility = Ver(largura >= 800);
         TextoSalvarBusca.Visibility = Ver(largura >= 960);
         Grid.SetRow(BarraPesquisa, largura < 440 ? 1 : 0);
         Grid.SetColumn(BarraPesquisa, largura < 440 ? 0 : 3);
-        Grid.SetColumnSpan(BarraPesquisa, largura < 440 ? 9 : 1);
+        Grid.SetColumnSpan(BarraPesquisa, largura < 440 ? CabecalhoLista.ColumnDefinitions.Count : 1);
         IrParaData.Visibility = Ver(largura >= 640);
         OrdenarMensagens.Visibility = Ver(largura >= 480);
         RotuloIrPara.Visibility = RotuloFiltrar.Visibility = RotuloOrdem.Visibility = Ver(largura >= (entrada ? 1020 : 810));
-        ColunasMensagens.Visibility = Ver(largura >= 850);
-        TitulosMensagens.Margin = new Thickness((Opcoes.Compacta ? 19 : 56) +
-            (Lista.SelectionMode == ListViewSelectionMode.Multiple ? 32 : 0), 0, 6, 0);
+        var selecao = Lista.SelectionMode == ListViewSelectionMode.Multiple ? 32 : 0;
+        TitulosMensagens.Margin = new Thickness(LinhaMensagemEmail.RecuoAutor(Opcoes.Compacta) + selecao, 0, 6, 0);
+        if (paineis.Lista) DisporColunas(largura - selecao >= 850);
         PastaAtual.TextWrapping = TextWrapping.Wrap;
         PastaAtual.MaxLines = 2;
+    }
+
+    void DisporColunas(bool exibir)
+    {
+        // Um único ponto de mudança para cabeçalho e linhas, inclusive nas
+        // escalas fracionárias. Atualize só os contêineres já materializados.
+        if (ColunasMensagens.Visibility == Ver(exibir)) return;
+        ColunasMensagens.Visibility = Ver(exibir);
+        if (Lista.ItemsPanelRoot is not Panel painel) return;
+        foreach (var item in painel.Children.OfType<ListViewItem>())
+            if (item.Content is LinhaMensagemEmail linha && item.ContentTemplateRoot is Grid raizLinha &&
+                raizLinha.FindName("DadosDaLinha") is Grid dados)
+                DistribuirResultado(dados, linha);
     }
 
     void SalvarConsulta(object sender, RoutedEventArgs e) => Fazer(() => VistaAsync(null, CampoPesquisa.Text));
@@ -73,9 +91,9 @@ public sealed partial class PaginaCorreio
 
     // Reutiliza a mesma árvore e os mesmos comandos da lista virtualizada em ambas
     // as disposições. A reciclagem pode mudar o tipo da linha sem mudar a largura.
-    static void DistribuirResultado(Grid dados, LinhaMensagemEmail item)
+    void DistribuirResultado(Grid dados, LinhaMensagemEmail item)
     {
-        bool larga = dados.ActualWidth >= (item.Compacta ? 820 : 780);
+        bool larga = ColunasMensagens.Visibility == Visibility.Visible;
         bool complemento = item.MostrarComplemento == Visibility.Visible;
         var estado = (larga, complemento);
         if (dados.Tag is ValueTuple<bool, bool> anterior && anterior == estado) return;

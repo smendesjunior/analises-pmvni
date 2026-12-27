@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Correio;
 
@@ -14,18 +15,30 @@ internal sealed class EstiloEmailAjustes
     readonly StackPanel preferencias = new() { Spacing = 8 };
     internal ScrollViewer Painel { get; }
 
-    internal EstiloEmailAjustes(Style estilo, bool semContas, Button adicionar)
+    internal EstiloEmailAjustes(Style estilo, Button adicionar, Button? organizar)
     {
         this.estilo = estilo;
         var grade = new Grid { MaxWidth = 1160, Padding = new(4, 4, 12, 16), RowSpacing = 8 };
         grade.ColumnDefinitions.Add(new() { Width = new(1.12, GridUnitType.Star) });
         var coluna = new ColumnDefinition { Width = new(0) };
         grade.ColumnDefinitions.Add(coluna);
+        // A ação segue o mesmo recuo e a mesma rolagem dos cartões. Vem primeiro também no Tab.
+        if (organizar != null)
+        {
+            var acoesGerais = new EstiloEmailFaixa { Espaco = 10 };
+            acoesGerais.Children.Add(organizar);
+            acoesGerais.Children.Add(PaginaCorreio.Legenda("Veja quais pastas de analistas podem ser reunidas na Entrada de cada conta."));
+            grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            Grid.SetColumnSpan(acoesGerais, 2);
+            grade.Children.Add(acoesGerais);
+        }
+        int linhaContas = grade.RowDefinitions.Count;
         grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
         grade.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        Grid.SetRow(contas, linhaContas);
+        Grid.SetRow(preferencias, linhaContas + 1);
         grade.Children.Add(contas);
         grade.Children.Add(preferencias);
-        Grid.SetRow(preferencias, 1);
         grade.SizeChanged += (_, args) =>
         {
             bool duas = args.NewSize.Width >= 772;
@@ -33,10 +46,10 @@ internal sealed class EstiloEmailAjustes
             grade.ColumnSpacing = duas ? 12 : 0;
             coluna.Width = duas ? new(1, GridUnitType.Star) : new(0);
             Grid.SetColumn(preferencias, duas ? 1 : 0);
-            Grid.SetRow(preferencias, duas ? 0 : 1);
+            Grid.SetRow(preferencias, duas ? linhaContas : linhaContas + 1);
         };
         Painel = new ScrollViewer { Content = grade, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        if (semContas)
+        if (organizar == null)
         {
             contas.Children.Add(Cabecalho("Conecte seu e-mail"));
             Inserir(contas, PaginaCorreio.Legenda("Leia e responda no Editor. As mensagens e os rascunhos ficam nas pastas do servidor IMAP."), adicionar);
@@ -49,7 +62,7 @@ internal sealed class EstiloEmailAjustes
         var titulo = new TextBlock { Text = texto, FontSize = Tipografia.Grupo, TextAlignment = TextAlignment.Left,
             Style = (Style)Application.Current.Resources["PmvniTextoSecao"],
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetHeadingLevel(titulo, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        AutomationProperties.SetHeadingLevel(titulo, AutomationHeadingLevel.Level2);
         var cabecalho = new Grid { MinHeight = 32, ColumnSpacing = 6 };
         cabecalho.ColumnDefinitions.Add(new());
         cabecalho.Children.Add(titulo);
@@ -84,27 +97,40 @@ internal sealed class EstiloEmailAjustes
 
     internal void Conta(Conta conta, bool ativa, Button configurar, DropDownButton gerenciar)
     {
+        bool semNome = string.IsNullOrWhiteSpace(conta.Nome);
+        string nome = semNome ? conta.Endereco : conta.Nome;
         var sigla = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             FontWeight = Tipografia.PesoForte };
-        EstiloEmailAvatar.SetNome(sigla, string.IsNullOrWhiteSpace(conta.Nome) ? conta.Endereco : conta.Nome);
+        EstiloEmailAvatar.SetNome(sigla, nome);
+        AutomationProperties.SetAccessibilityView(sigla, AccessibilityView.Raw);
         var cabecalho = new Grid { ColumnSpacing = 8 };
         cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new());
         cabecalho.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         cabecalho.Children.Add(new Border { Child = sigla, Width = 34, Height = 34, CornerRadius = MotorInterface.RaioAreaBusca });
         var dados = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        bool semNome = string.IsNullOrWhiteSpace(conta.Nome);
-        dados.Children.Add(Linha(semNome ? conta.Endereco : conta.Nome, true));
-        if (!semNome) dados.Children.Add(Linha(conta.Endereco));
+        var titulo = Linha(nome, true);
+        AutomationProperties.SetHeadingLevel(titulo, AutomationHeadingLevel.Level3);
+        dados.Children.Add(titulo);
+        if (!semNome)
+        {
+            // O endereço distingue remetentes homônimos na navegação por títulos.
+            AutomationProperties.SetName(titulo, $"{nome} · {conta.Endereco}");
+            var endereco = Linha(conta.Endereco);
+            AutomationProperties.SetAccessibilityView(endereco, AccessibilityView.Raw);
+            dados.Children.Add(endereco);
+        }
         Grid.SetColumn(dados, 1);
         cabecalho.Children.Add(dados);
+        var icone = new FontIcon { Glyph = ativa ? Glifos.Marca : Glifos.Pausado, FontSize = Tipografia.Glifo12 };
+        AutomationProperties.SetAccessibilityView(icone, AccessibilityView.Raw);
         var situacao = new Border
         {
             Style = (Style)Application.Current.Resources[ativa ? "PmvniSeloSucesso" : "PmvniSeloAtencao"],
             Padding = new(7, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center,
             Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children =
             {
-                new FontIcon { Glyph = ativa ? Glifos.Marca : Glifos.Pausado, FontSize = Tipografia.Glifo12 },
+                icone,
                 new TextBlock { Text = ativa ? "Ativa" : "Pausada", FontSize = Tipografia.Legenda, FontWeight = Tipografia.PesoForte }
             } }
         };

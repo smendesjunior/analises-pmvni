@@ -53,7 +53,6 @@ public sealed partial class PaginaCorreio : UserControl
     public PaginaCorreio()
     {
         InitializeComponent();
-        Pilulas.SetAdaptar(SeloPesquisa, true);
         Lista.AddHandler(PointerPressedEvent, aoPressionarMensagem = PressionarMensagem, true);
         Lista.PreviewKeyDown += ReiniciarClique;
         Lista.Loaded += IniciarPrevias;
@@ -244,6 +243,7 @@ public sealed partial class PaginaCorreio : UserControl
 
     void Indicador()
     {
+        Prioridades.IsEnabled = !carregando;
         Progresso.IsIndeterminate = carregando || operacao != null;
         Progresso.Visibility = Cancelar.Visibility = Ver(Progresso.IsIndeterminate);
         Situacao.Text = carregando ? "Carregando…" : operacao != null ? "Processando…" : situacao;
@@ -289,6 +289,7 @@ public sealed partial class PaginaCorreio : UserControl
         var anterior = estados.GetValueOrDefault(estado.ContaId);
         var alterouConexao = (anterior?.Online != false) != estado.Aviso.Online;
         estados[estado.ContaId] = estado.Aviso;
+        if (anterior != estado.Aviso) AgendarContagem(estado.ContaId);
         AtualizarTotais();
         if (alterouConexao && pastas.Count > 0) MontarPastas();
         else if (Pastas.ItemsSource is IEnumerable<LinhaPastaEmail> itens)

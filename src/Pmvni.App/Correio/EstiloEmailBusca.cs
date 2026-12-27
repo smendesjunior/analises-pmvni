@@ -23,6 +23,9 @@ internal static class EstiloEmailBusca
             if (campo.Tag is "desde" or "ate")
             {
                 campo.PlaceholderText = "dd/mm/aaaa";
+                Dicas.Aplicar(campo, campo.Header as string ?? "Data", campo.Tag is "desde"
+                    ? "Informe o primeiro dia da pesquisa, como 01/12/2026."
+                    : "Informe o último dia da pesquisa, como 31/12/2026.");
             }
             grade.Children.Add(campo);
         }
@@ -30,6 +33,7 @@ internal static class EstiloEmailBusca
         var limpar = new Button { Content = "Limpar filtros", Style = VisualDialogos.Estilo("PmvniBarraButtonStyle"),
             VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right };
         IconeDeAcao.SetGlifo(limpar, Glifos.Limpar);
+        Dicas.Aplicar(limpar, "Limpar filtros", "Apaga as palavras e os filtros sem mudar onde pesquisar.");
         limpar.Click += (_, _) =>
         {
             termo.Text = "";

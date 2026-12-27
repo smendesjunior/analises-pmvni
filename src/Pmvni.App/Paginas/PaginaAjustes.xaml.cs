@@ -117,6 +117,10 @@ public sealed partial class PaginaAjustes : UserControl
 
     public static int IndiceDaEsfera(Esfera e) => Esferas.Indice(e);
 
+    public static string NomeSubstituirArquivo(string titulo) => $"Substituir arquivo da lei {titulo}";
+
+    public static string NomeExcluirLei(string titulo) => $"Excluir lei {titulo}";
+
     public static Visibility VisivelSe(string? texto) => string.IsNullOrEmpty(texto) ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>O modelo vincula o DataContext da grade à lei exibida, inclusive ao reciclar uma linha.</summary>

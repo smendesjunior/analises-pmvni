@@ -176,8 +176,11 @@ public sealed partial class CartaoEmail : UserControl
         CabecalhoCartao.Recolhido = !Visual.Expandido;
         CoresEmail.DensidadeCartao(Moldura, Texto, Visual.Expandido);
         AutomationProperties.SetName(Expandir, acao + " mensagem de " + Autor.Text);
-        Texto.FontSize = 14d * pagina.ZoomMensagem / 100;
+        Texto.FontSize = Tipografia.Corpo * pagina.ZoomMensagem / 100;
         Texto.LineHeight = Math.Ceiling(Texto.FontSize * 1.48);
+        foreach (var filho in Complementos.Children)
+            if (filho is Expander { Content: TextBlock trecho })
+                AplicarZoom(trecho);
         ExibirArquivos();
         Complementos.Visibility = Visual.Expandido ? Visibility.Visible : Visibility.Collapsed;
         if (!Visual.Expandido)
@@ -189,14 +192,26 @@ public sealed partial class CartaoEmail : UserControl
             Texto.MaxLines = 1;
             Texto.TextTrimming = TextTrimming.CharacterEllipsis;
             // O assunto já está no topo da conversa ou na faixa do cartão, caso seja diferente.
-            Texto.Text = m.Previa.Length > 0 ? m.Previa : string.Join(", ", m.Anexos.Select(a => a.Nome));
-            Texto.Visibility = Texto.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ExibirTexto(m.Previa.Length > 0 ? m.Previa : string.Join(", ", m.Anexos.Select(a => a.Nome)));
             return;
         }
-        Texto.Visibility = Visibility.Visible;
         Texto.MaxLines = 0;
         Texto.TextTrimming = TextTrimming.None;
         if (!corpoCarregado && obtendo == null) Carregar();
+    }
+
+    void AplicarZoom(TextBlock trecho)
+    {
+        trecho.FontSize = Texto.FontSize;
+        trecho.LineHeight = Texto.LineHeight;
+    }
+
+    void ExibirTexto(string texto, bool aviso = false)
+    {
+        Texto.Text = texto;
+        Texto.Visibility = texto.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (aviso) Texto.TextHighlighters.Clear();
+        else pagina?.RealcarCorpo(Texto);
     }
 
     // Só o prefixo de resposta é redundante. O assunto integral continua na
@@ -235,9 +250,10 @@ public sealed partial class CartaoEmail : UserControl
         using var fonte = CancellationTokenSource.CreateLinkedTokenSource(vida.Token);
         obtendo = fonte;
         var ct = fonte.Token;
-        Texto.Text = Mensagem.Previa.Length > 0 ? Mensagem.Previa : "Carregando mensagem…";
         try
         {
+            if (Mensagem.Previa.Length > 0) ExibirTexto(Mensagem.Previa);
+            else ExibirTexto("Carregando mensagem…", aviso: true);
             var recebido = await pagina.LerAsync(Mensagem, ct);
             // Isole a captura de texto do trabalho em segundo plano dos eventos dos expansores.
             static Task<PartesDoTexto> SepararAsync(string texto, CancellationToken token) =>
@@ -245,29 +261,36 @@ public sealed partial class CartaoEmail : UserControl
             var partes = await SepararAsync(recebido.Texto, ct);
             ct.ThrowIfCancellationRequested();
             var previa = Texto.Text;
-            Texto.Text = partes.Principal;
-            pagina.RealcarCorpo(Texto);
+            var principal = partes.Principal;
             Complementos.Children.Clear();
             void Revelar(string titulo, string texto)
             {
                 if (string.IsNullOrWhiteSpace(texto)) return;
                 var expansor = new Expander { Header = titulo, CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioExpansorMensagem"], HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                expansor.Expanding += (_, _) => expansor.Content ??= new TextBlock { Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
-                    FontSize = Texto.FontSize, IsTextSelectionEnabled = true };
+                expansor.Expanding += (_, _) =>
+                {
+                    if (expansor.Content != null) return;
+                    var trecho = new TextBlock { Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap,
+                        Style = Texto.Style, IsTextSelectionEnabled = true };
+                    AplicarZoom(trecho);
+                    pagina?.RealcarCorpo(trecho);
+                    expansor.Content = trecho;
+                };
                 expansor.Collapsed += (_, _) => expansor.Content = null;
                 Complementos.Children.Add(expansor);
             }
             if (partes.Assinatura.Length > 0 && partes.Assinatura.Length < 115 && partes.Assinatura.Count(x => x == '\n') < 3)
-                Texto.Text += "\n\n" + partes.Assinatura;
+                principal = principal.Length == 0 ? partes.Assinatura : principal + "\n\n" + partes.Assinatura;
             else Revelar("Assinatura", partes.Assinatura);
             Revelar("Mensagens citadas", partes.Citacao);
             if (recebido.Html is { Length: > 0 })
                 Complementos.Children.Add(pagina.Botao("Ver versão formatada", Glifos.Visualizar, () => pagina.ExibirHtmlAsync(Mensagem), true));
             if (recebido.Truncado)
                 Complementos.Children.Add(PaginaCorreio.Legenda("Prévia limitada. Salve o original em EML para consultar todo o conteúdo."));
-            if (recebido.Texto.Length == 0 && Mensagem.Anexos.Length == 0)
-                Texto.Text = "Mensagem sem texto. Consulte o original ou a assinatura digital no menu.";
+            if (string.IsNullOrWhiteSpace(recebido.Texto) && Mensagem.Anexos.Length == 0)
+                ExibirTexto("Mensagem sem texto. Consulte o original ou a assinatura digital no menu.", aviso: true);
+            else ExibirTexto(principal);
             if (previa != Texto.Text)
                 Movimento.Revelar(Texto, 0, 6, inicial: .55f);
             if (Complementos.Children.Count != 0)
@@ -277,7 +300,7 @@ public sealed partial class CartaoEmail : UserControl
         catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception)
         {
-            Texto.Text = "Esta mensagem não está disponível. Confira a conexão ou atualize a pasta.";
+            ExibirTexto("Esta mensagem não está disponível. Confira a conexão ou atualize a pasta.", aviso: true);
             Complementos.Children.Clear();
             Complementos.Children.Add(pagina.Botao("Tentar novamente", Glifos.Atualizar, () =>
             {

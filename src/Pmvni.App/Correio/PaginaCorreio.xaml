@@ -16,12 +16,7 @@
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#96FFFFFF"/>
         <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.10" TintLuminosityOpacity="0.35" FallbackColor="#66FFFFFF"/>
-        <SolidColorBrush x:Key="RealceCorreio" Color="#17663A"/>
-        <SolidColorBrush x:Key="EstrelaCorreio" Color="#AE6B07"/>
-        <SolidColorBrush x:Key="ContadorCorreio" Color="#E0F2E8"/>
-        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#DDF2E7"/>
-        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#D0EBDE"/>
-        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#C2E3D2"/>
+        <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="Dark">
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#AC303A36"/>
@@ -30,19 +25,12 @@
         <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         <SolidColorBrush x:Key="FundoCorreio" Color="#8A2A3531"/>
         <AcrylicBrush x:Key="VidroLista" TintColor="#27342E" TintOpacity="0.20" TintLuminosityOpacity="0.36" FallbackColor="#722C3934"/>
-        <SolidColorBrush x:Key="RealceCorreio" Color="#8FD3AB"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
-        <SolidColorBrush x:Key="ContadorCorreio" Color="#2F4D3D"/>
-        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#224838"/>
-        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#305946"/>
-        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#3A664F"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="HighContrast">
         <SolidColorBrush x:Key="FundoCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="VidroLista" Color="{ThemeResource SystemColorWindowColor}"/>
-        <SolidColorBrush x:Key="RealceCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
-        <SolidColorBrush x:Key="ContadorCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
       </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
@@ -51,7 +39,7 @@
       <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
       <Setter Property="Padding" Value="{StaticResource PmvniRecuoLink}"/>
     </Style>
-    <Style x:Key="IconeLateralEmail" TargetType="FontIcon">
+    <Style x:Key="IconeLateralEmail" TargetType="FontIcon" BasedOn="{StaticResource PmvniGlifoPadrao}">
       <Setter Property="FontSize" Value="{StaticResource PmvniGlifo15}"/>
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     </Style>
@@ -70,7 +58,7 @@
       <Setter Property="FontSize" Value="{StaticResource PmvniTipoDetalhe}"/>
     </Style>
     <Style x:Key="AuxiliarEmail" TargetType="TextBlock" BasedOn="{StaticResource TextoLinha}">
-      <Setter Property="FontSize" Value="{StaticResource PmvniTamanhoRotuloFaixa}"/>
+      <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     </Style>
     <Style x:Key="IndicadorEmail" TargetType="TextBlock" BasedOn="{StaticResource AuxiliarEmail}">
@@ -124,8 +112,8 @@
             Style="{StaticResource BotaoSimples}" Click="TrocarPastas" Visibility="Collapsed" Margin="4,0,4,2"
             AutomationProperties.AutomationId="EmailVoltarDasPastas" ToolTipService.ToolTip="Fechar pastas (Esc)">
           <StackPanel Orientation="Horizontal" Spacing="9">
-            <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}" Foreground="{ThemeResource RealceCorreio}"/>
-            <TextBlock x:Name="AcaoDasPastas" Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource RealceCorreio}"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}" Foreground="{ThemeResource PmvniTonalTexto}"/>
+            <TextBlock x:Name="AcaoDasPastas" Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource PmvniTonalTexto}"/>
           </StackPanel>
         </Button>
         <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaPasta}" IsItemClickEnabled="True"
@@ -145,9 +133,9 @@
                 <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Acessivel}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
                 <FontIcon Grid.Column="2" FontSize="{StaticResource PmvniGlifo12}" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
                           VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <Border Grid.Column="2" Visibility="{Binding TemContagem}" VerticalAlignment="Center"
-                    CornerRadius="{StaticResource PmvniRaioCartao}" MinWidth="18" Padding="4,1" Background="{ThemeResource ContadorCorreio}">
-                  <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center" Foreground="{ThemeResource RealceCorreio}"/>
+                <Border Grid.Column="2" Visibility="{Binding TemContagem}" Style="{StaticResource PmvniPilulaVerde}"
+                    BorderThickness="{StaticResource PmvniBorda}" MinWidth="18" Padding="3,0">
+                  <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center" Foreground="{ThemeResource PmvniTonalTexto}"/>
                 </Border>
               </Grid>
             </DataTemplate>
@@ -174,21 +162,18 @@
             <CheckBox Grid.Column="1" x:Name="MarcarLista" MinWidth="26" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
                       VerticalAlignment="Center" HorizontalAlignment="Center" ToolTipService.ToolTip="Selecionar mensagens carregadas"
                       AutomationProperties.Name="Selecionar todas as mensagens carregadas"/>
-            <Grid Grid.Column="2">
-              <SelectorBar x:Name="Prioridades" Visibility="Collapsed" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
-                           SelectionChanged="MudarPrioridade" AutomationProperties.Name="Exibir mensagens">
-                <SelectorBarItem Text="Todas" IsSelected="True"/>
-                <SelectorBarItem Text="Destaques" ToolTipService.ToolTip="Mensagens com estrela, etiqueta, processo ou conversa fixada"/>
-                <SelectorBarItem Text="Outros" ToolTipService.ToolTip="Demais mensagens"/>
-              </SelectorBar>
-              <Grid x:Name="NomePastaAtual" ColumnDefinitions="*,Auto" HorizontalAlignment="Left" ColumnSpacing="8" VerticalAlignment="Center">
-                <TextBlock x:Name="PastaAtual" Style="{StaticResource TituloEmail}" Text="Entrada"
-                    ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                <Border x:Name="SeloPesquisa" Grid.Column="1" Visibility="Collapsed" Background="{ThemeResource ContadorCorreio}"
-                        Padding="8,1" VerticalAlignment="Center">
-                  <TextBlock x:Name="TotalPesquisa" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource RealceCorreio}"/>
-                </Border>
-              </Grid>
+            <SelectorBar Grid.Column="2" x:Name="Prioridades" Visibility="Collapsed" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
+                         SelectionChanged="MudarPrioridade" AutomationProperties.Name="Exibir mensagens">
+              <SelectorBarItem Text="Todas" IsSelected="True"/>
+              <SelectorBarItem Text="Destaques" ToolTipService.ToolTip="Mensagens com estrela, etiqueta, processo ou conversa fixada"/>
+              <SelectorBarItem Text="Outros" ToolTipService.ToolTip="Demais mensagens"/>
+            </SelectorBar>
+            <Grid Grid.Column="2" x:Name="NomePastaAtual" ColumnDefinitions="*,Auto" HorizontalAlignment="Left" ColumnSpacing="8" VerticalAlignment="Center">
+              <TextBlock x:Name="PastaAtual" Style="{StaticResource TituloEmail}" Text="Entrada"
+                  ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              <Border x:Name="SeloPesquisa" Grid.Column="1" Visibility="Collapsed" Style="{StaticResource PmvniSeloPesquisa}" Padding="8,1">
+                <TextBlock x:Name="TotalPesquisa" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource PmvniTonalTexto}"/>
+              </Border>
             </Grid>
             <Grid x:Name="BarraPesquisa" Grid.Column="3" Visibility="Collapsed" ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="4" Margin="2,1">
               <Button Grid.Column="1" Click="EditarConsulta" Style="{StaticResource BotaoSimples}" VerticalAlignment="Center"
@@ -207,8 +192,8 @@
               </Button>
             </Grid>
             <Button x:Name="Varios" Grid.Column="4" Click="SelecionarVarios" Style="{StaticResource BotaoSimples}"
-                    ToolTipService.ToolTip="Selecionar várias mensagens" AutomationProperties.Name="Seleção múltipla">
-              <FontIcon Glyph="{x:Bind local:Glifos.SelecionarTudo, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
+                    AutomationProperties.Name="Selecionar várias mensagens">
+              <FontIcon x:Name="IconeVarios" Glyph="{x:Bind local:Glifos.SelecionarTudo, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
             <Button Grid.Column="5" x:Name="IrParaData" Click="EscolherPeriodo" Style="{StaticResource BotaoSimples}"
                     AutomationProperties.Name="Ir para o período" ToolTipService.ToolTip="Ir para o período">
@@ -254,8 +239,9 @@
                     <FontIcon x:Name="SentidoAssunto" FontSize="{StaticResource PmvniGlifo11}" Visibility="Collapsed"/>
                   </StackPanel>
                 </Button>
-                <TextBlock Grid.Column="2" Text="Etiquetas" VerticalAlignment="Center"/>
-                <Button Grid.Column="3" Click="OrdenarPorData" Style="{StaticResource BotaoSimples}" HorizontalAlignment="Right">
+                <TextBlock Grid.Column="2" Text="Etiquetas" Style="{StaticResource TextoLinha}"/>
+                <Button Grid.Column="3" Click="OrdenarPorData" Style="{StaticResource BotaoSimples}" HorizontalAlignment="Right"
+                        AutomationProperties.Name="Ordenar por data de recebimento">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Text="Recebido"/>
                     <FontIcon x:Name="SentidoData" FontSize="{StaticResource PmvniGlifo11}" Glyph="{x:Bind local:Glifos.Proximo, Mode=OneTime}"/>
@@ -277,9 +263,9 @@
             <ListView.ItemTemplate>
               <DataTemplate>
                 <Grid RowDefinitions="Auto,Auto" AutomationProperties.Name="{Binding Acessivel}">
-                  <Border Padding="14,4" Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{Binding MostrarPeriodo}"
+                  <Border Padding="{Binding RecuoPeriodo}" Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{Binding MostrarPeriodo}"
                           BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <TextBlock Text="{Binding Periodo}" Margin="42,0,0,0" Style="{StaticResource PmvniTextoForte}"/>
+                    <TextBlock Text="{Binding Periodo}" Style="{StaticResource PmvniTextoForte}" TextAlignment="Left"/>
                   </Border>
                 <Grid Grid.Row="1" ColumnDefinitions="10,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
@@ -288,7 +274,7 @@
                     <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>
                   </Border>
                   <Border Width="6" Height="6" CornerRadius="{ThemeResource ControlCornerRadius}" HorizontalAlignment="Left" VerticalAlignment="Top"
-                          Margin="0,8,0,0" Background="{ThemeResource RealceCorreio}" Visibility="{Binding NaoLida}"
+                          Margin="0,8,0,0" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
                   <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
@@ -299,7 +285,7 @@
                                 Visibility="{Binding SemEtiqueta}" Click="EtiquetaRapida"
                                 AutomationProperties.Name="Adicionar etiqueta a esta mensagem" AutomationProperties.AutomationId="EmailEtiquetaRapida"
                                 ToolTipService.ToolTip="Adicionar etiqueta a esta mensagem">
-                          <FontIcon Glyph="{Binding IconeEtiqueta}" FontSize="{StaticResource PmvniGlifo14}" Foreground="{ThemeResource RealceCorreio}"/>
+                          <FontIcon Glyph="{Binding IconeEtiqueta}" FontSize="{StaticResource PmvniGlifo14}" Foreground="{ThemeResource PmvniTonalTexto}"/>
                         </local:EstiloEmailEtiquetaRapida>
                         <FontIcon Glyph="{Binding IconeAnexo}" FontSize="{StaticResource PmvniGlifo13}" Visibility="{Binding Anexos}"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="Com anexos"/>
@@ -319,8 +305,8 @@
                       <StackPanel Orientation="Horizontal">
                         <Grid x:Name="ProtocoloNaLista"/>
                         <FontIcon Glyph="{Binding IconeFixado}" FontSize="{StaticResource PmvniGlifo12}" Visibility="{Binding Fixada}" Margin="0,0,5,0"
-                                Foreground="{ThemeResource RealceCorreio}" ToolTipService.ToolTip="Conversa fixada"/>
-                        <TextBlock Text="{Binding RotuloEdicao}" Visibility="{Binding MostrarEdicao}" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource RealceCorreio}"
+                                Foreground="{ThemeResource PmvniTonalTexto}" ToolTipService.ToolTip="Conversa fixada"/>
+                        <TextBlock Text="{Binding RotuloEdicao}" Visibility="{Binding MostrarEdicao}" Style="{StaticResource RealceEmail}" Foreground="{ThemeResource PmvniTonalTexto}"
                                  Margin="0,0,6,0" VerticalAlignment="Center"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding AssuntoDaLinha}" FontWeight="{Binding Peso}" Style="{StaticResource AssuntoEmail}"
@@ -364,7 +350,7 @@
           <TextBlock Grid.Column="1" x:Name="Assunto" Style="{StaticResource TituloEmail}"
                      ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
           <ProgressBar x:Name="ConferindoHistorico" Grid.Column="1" Height="2" VerticalAlignment="Bottom"
-                       IsIndeterminate="False" Visibility="Collapsed" Foreground="{ThemeResource RealceCorreio}"
+                       IsIndeterminate="False" Visibility="Collapsed" Foreground="{ThemeResource PmvniTonalTexto}"
                        AutomationProperties.Name="Conferindo respostas em outras pastas" ToolTipService.ToolTip="Conferindo respostas em outras pastas"/>
           <Button Grid.Column="2" Click="MenuConversa" Style="{StaticResource BotaoSimples}" AutomationProperties.Name="Ações da conversa inteira"
                   ToolTipService.ToolTip="Conversa inteira"><FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo17}"/></Button>
@@ -430,6 +416,7 @@
           VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
       <Button x:Name="Cancelar" Grid.Column="1" Content="Cancelar" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Fechar, Mode=OneTime}" Visibility="Collapsed" Click="CancelarOperacao" Style="{StaticResource BotaoSimples}"/>
     </Grid>
-    <ProgressBar x:Name="Progresso" Grid.Row="2" VerticalAlignment="Top" IsIndeterminate="False" Visibility="Collapsed"/>
+    <ProgressBar x:Name="Progresso" Grid.Row="2" VerticalAlignment="Top" IsIndeterminate="False" Visibility="Collapsed"
+                 AutomationProperties.Name="Operação de e-mail em andamento"/>
   </Grid>
 </UserControl>

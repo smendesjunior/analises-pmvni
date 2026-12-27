@@ -247,7 +247,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     // A CommandBar nativa pode ignorar o estilo implícito dos botões dinâmicos.
     // Só o ícone compacto usa largura fixa. O rótulo e o menu medem o próprio texto.
-    static void DimensionarComando(AppBarButton botao, bool compacto)
+    internal static void DimensionarComando(AppBarButton botao, bool compacto)
     {
         // ClearValue voltaria à largura de 68 do estilo nativo ao reabrir a faixa.
         // Ao retornar do menu o modelo nativo pode conservar o rótulo embaixo

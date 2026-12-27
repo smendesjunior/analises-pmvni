@@ -92,9 +92,8 @@ public sealed partial class MainWindow
             paginaEmail?.Receber(chegada.Mensagem);
             if (chegada.Token.Length == 0) return;
             var mensagem = chegada.Mensagem;
-            var aviso = AvisoDoSistema.Criar(AssuntoAviso.Correio,
-                chegada.MostrarPrevia ? "E-mail · " + mensagem.De : "Novo e-mail",
-                chegada.MostrarPrevia ? mensagem.Assunto : "Você recebeu uma mensagem. Abra a conversa para ler.");
+            var (titulo, texto) = chegada.TextoDoAviso();
+            var aviso = AvisoDoSistema.Criar(AssuntoAviso.Correio, titulo, texto);
             var evento = Conversas.ChaveLocal(mensagem.Chave.ContaId, mensagem.Chave.ToString());
             var id = NotificacoesWindows.Enviar(aviso, chegada.Silenciosa, chegada.Token, evento);
             if (id == null && !Autoteste.Ativo)

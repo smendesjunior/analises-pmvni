@@ -4,43 +4,53 @@
   xmlns:local="using:Pmvni.App">
   <!-- 2026-12-06: Relatórios › Comparar projetos. O formulário do diálogo: processo (opcional), tipo de comparação, os arquivos e o rótulo
        de cada projeto, o pedido para a IA e o plugin dos Ajustes. A janela (MainWindow.Comparativo.cs) o preenche e lê. -->
-  <StackPanel Spacing="12" MinWidth="560">
+  <UserControl.Resources>
+    <DataTemplate x:Key="NomeArquivoComparativo" x:DataType="x:String">
+      <TextBlock Text="{x:Bind}" Style="{StaticResource PmvniTextoCorpo}" TextWrapping="Wrap" TextAlignment="Left" Margin="0,4"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel Spacing="12">
     <TextBlock TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"
       Text="A IA compara os dois projetos (desenho, textos e cotas) e o Editor monta um relatório que diz se eles estão iguais e mostra cada diferença."/>
-    <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <!-- As duas grades passam juntas para uma coluna abaixo dos 560 disponíveis no corpo do diálogo. -->
+    <local:GradeAdaptavel MaxColunas="2" LarguraMinima="274" Espaco="12">
       <ComboBox x:Name="CaixaTipo" x:FieldModifier="internal" Header="Tipo de comparação" HorizontalAlignment="Stretch"/>
-      <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" Header="Processo (opcional)" HorizontalAlignment="Stretch"/>
-    </Grid>
-    <Grid ColumnSpacing="12">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Header="Processo (opcional)" HorizontalAlignment="Stretch"/>
+    </local:GradeAdaptavel>
+    <local:GradeAdaptavel MaxColunas="2" LarguraMinima="274" Espaco="12">
       <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <TextBox x:Name="RotuloA" x:FieldModifier="internal" Header="Projeto A"/>
-          <ListView Grid.Row="1" x:Name="ListaA" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
-          <TextBlock Grid.Row="1" x:Name="VazioA" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhum arquivo escolhido."/>
-          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <ListView Grid.Row="1" x:Name="ListaA" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"
+                    ItemTemplate="{StaticResource NomeArquivoComparativo}" AutomationProperties.Name="Arquivos do projeto A"/>
+          <TextBlock Grid.Row="1" x:Name="VazioA" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" Text="Nenhum arquivo escolhido."/>
+          <local:LinhaComAcoes Grid.Row="2" LarguraMinimaDoTexto="156">
             <Button x:Name="BotaoArquivosA" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoIcone}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"
+                    AutomationProperties.Name="Escolher arquivos do projeto A"
                     local:Dicas.Descricao="Acrescenta arquivos ao projeto A para comparar com o projeto B."/>
-            <Button Grid.Column="1" x:Name="BotaoLimparA" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoBotaoIcone}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"
+            <Button x:Name="BotaoLimparA" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoBotaoIcone}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"
+                    AutomationProperties.Name="Limpar arquivos do projeto A"
                     local:Dicas.Descricao="Esvazia a lista do projeto A e mantém os arquivos no computador."/>
-          </Grid>
+          </local:LinhaComAcoes>
         </Grid>
       </Border>
-      <Border Grid.Column="1" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="12">
+      <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <TextBox x:Name="RotuloB" x:FieldModifier="internal" Header="Projeto B"/>
-          <ListView Grid.Row="1" x:Name="ListaB" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
-          <TextBlock Grid.Row="1" x:Name="VazioB" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhum arquivo escolhido."/>
-          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <ListView Grid.Row="1" x:Name="ListaB" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"
+                    ItemTemplate="{StaticResource NomeArquivoComparativo}" AutomationProperties.Name="Arquivos do projeto B"/>
+          <TextBlock Grid.Row="1" x:Name="VazioB" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" Text="Nenhum arquivo escolhido."/>
+          <local:LinhaComAcoes Grid.Row="2" LarguraMinimaDoTexto="156">
             <Button x:Name="BotaoArquivosB" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoIcone}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"
+                    AutomationProperties.Name="Escolher arquivos do projeto B"
                     local:Dicas.Descricao="Acrescenta arquivos ao projeto B para comparar com o projeto A."/>
-            <Button Grid.Column="1" x:Name="BotaoLimparB" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoBotaoIcone}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"
+            <Button x:Name="BotaoLimparB" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoBotaoIcone}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"
+                    AutomationProperties.Name="Limpar arquivos do projeto B"
                     local:Dicas.Descricao="Esvazia a lista do projeto B e mantém os arquivos no computador."/>
-          </Grid>
+          </local:LinhaComAcoes>
         </Grid>
       </Border>
-    </Grid>
+    </local:GradeAdaptavel>
     <TextBox x:Name="CaixaPedido" x:FieldModifier="internal" Header="Pedido para a IA (opcional)" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120"
       PlaceholderText="Ex.: confira só as plantas e as escadas."/>
     <Grid ColumnSpacing="8">

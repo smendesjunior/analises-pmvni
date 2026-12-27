@@ -1,6 +1,7 @@
 <UserControl x:Class="Pmvni.App.TelaInicial"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
   <!-- Tela inicial de Despachos e Relatórios (sem documento aberto): título, frase, seções de cartões de ação (glifo colorido de 48, título,
        descrição e chevron; a superfície inteira é clicável), Recentes (Relatórios) e uma nota de rodapé com atalho. Conteúdo centralizado,
        no máximo 960 de largura; as colunas de cada seção se ajustam à largura (GradeAdaptavel). Os estilos ficam em Recursos/TelasIniciais.xaml;
@@ -22,14 +23,10 @@
                        VerticalAlignment="Top" Visibility="Collapsed"/>
           </Grid>
         </StackPanel>
-        <Grid x:Name="Rodape" ColumnSpacing="16" Margin="0,24,0,0" Visibility="Collapsed">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
+        <local:LinhaComAcoes x:Name="Rodape" Margin="0,24,0,0" Visibility="Collapsed">
           <TextBlock x:Name="TextoRodape" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-          <Button x:Name="BotaoRodape" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Center"/>
-        </Grid>
+          <Button x:Name="BotaoRodape" Visibility="Collapsed" VerticalAlignment="Center"/>
+        </local:LinhaComAcoes>
       </StackPanel>
     </Grid>
   </ScrollViewer>

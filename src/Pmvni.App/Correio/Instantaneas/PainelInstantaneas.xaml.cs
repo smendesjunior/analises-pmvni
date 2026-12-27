@@ -26,11 +26,18 @@ public sealed class Interlocutor(string destino, bool sala) : INotifyPropertyCha
     public string Rotulo => sala ? "Sala · " + destino : destino;
     int pendentes;
     public string Contador => pendentes > 0 ? pendentes.ToString() : "";
+    public string Acessivel => pendentes switch
+    {
+        0 => Rotulo,
+        1 => Rotulo + " · 1 mensagem não lida",
+        _ => $"{Rotulo} · {pendentes} mensagens não lidas"
+    };
     public event PropertyChangedEventHandler? PropertyChanged;
     internal void Marcar(bool lida)
     {
         pendentes = lida ? 0 : pendentes + 1;
         PropertyChanged?.Invoke(this, new(nameof(Contador)));
+        PropertyChanged?.Invoke(this, new(nameof(Acessivel)));
     }
     public override string ToString() => Rotulo;
 }
@@ -94,6 +101,18 @@ public sealed partial class PainelInstantaneas : UserControl
         Lateral.Visibility = Titulo.Visibility = Ver(!compacto);
         NovaCompacta.Visibility = Atalhos.Visibility = Ver(compacto);
         Rodape.Visibility = Ver(e.NewSize.Height >= 470);
+
+        // Preserve espaço para escolher a conexão e o destino, inclusive com os rótulos mais longos.
+        bool estreito = e.NewSize.Width < 440;
+        void Posicionar(Button botao, int coluna)
+        {
+            Grid.SetRow(botao, estreito ? 1 : 0);
+            Grid.SetColumn(botao, estreito ? 0 : coluna);
+            Grid.SetColumnSpan(botao, estreito ? coluna + 1 : 1);
+            botao.Margin = estreito ? new Thickness(0, 6, 0, 0) : MotorInterface.SemRecuo;
+        }
+        Posicionar(Alternar, 3);
+        Posicionar(Participar, 2);
     }
 
     void EscolherPerfil(object sender, SelectionChangedEventArgs e)
@@ -132,6 +151,7 @@ public sealed partial class PainelInstantaneas : UserControl
         Comecar.Content = perfil == null ? "Adicionar conexão" : Online ? "Nova conversa" : "Conectar";
         Comecar.IsEnabled = !conectando;
         Inicio.Visibility = Ver(destino == null);
+        Mensagens.Visibility = Ver(destino != null);
         Titulo.Text = destino?.Rotulo ?? "Mensagens";
         Participar.Visibility = Ver(destino?.Sala == true);
         Participar.Content = destino?.Participando == true ? "Sair da sala" : "Entrar na sala";
@@ -249,9 +269,9 @@ public sealed partial class PainelInstantaneas : UserControl
             contato.Marcar(true);
             Contatos.SelectedItem = Atalhos.SelectedItem = contato;
             Mensagens.ItemsSource = contato.Itens;
-            if (contato.Itens.Count > 0) Mensagens.ScrollIntoView(contato.Itens[^1]);
             Texto.Text = contato.Rascunho;
             Atualizar();
+            if (contato.Itens.Count > 0) Mensagens.ScrollIntoView(contato.Itens[^1]);
         }
         finally { escolhendo = false; }
     }

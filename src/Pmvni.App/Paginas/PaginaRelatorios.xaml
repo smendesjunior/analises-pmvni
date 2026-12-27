@@ -46,12 +46,12 @@
       <InfoBar x:Name="AvisoConflito" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
                Title="Conflito: o arquivo mudou no disco">
         <InfoBar.Content>
-          <StackPanel local:AcoesDeAviso.AutoOcultar="True" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+          <local:PainelQuebra local:AcoesDeAviso.AutoOcultar="True" Espaco="8" EspacoLinhas="8" Margin="0,0,0,12">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.SalvarComo}" x:Name="BotaoSalvarCopia" x:FieldModifier="internal" Content="Salvar como cópia"
                     local:Dicas.Descricao="Grava as suas alterações num arquivo novo, sem mexer no arquivo que mudou no disco."/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoRecarregar" x:FieldModifier="internal" Content="Recarregar"
                     local:Dicas.Descricao="Deixa de lado o que está na tela e abre a versão que está no disco."/>
-          </StackPanel>
+          </local:PainelQuebra>
         </InfoBar.Content>
       </InfoBar>
       <!-- Onda 1, item 1: a última alteração está no relatório mas a tela não foi recomposta; a exportação fica bloqueada até recompor. -->
@@ -88,7 +88,8 @@
       </Grid.ColumnDefinitions>
 
       <!-- Painel lateral (recolhível por Exibir › Painel lateral): abas Seções, Excluídos (n) e Histórico. -->
-      <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Style="{StaticResource PmvniPainelLateral}" Padding="0,8,10,8" Margin="0,0,12,0">
+      <Grid x:Name="PainelNavegacao" x:FieldModifier="internal" Grid.Column="0" Width="{StaticResource PmvniLarguraPainelSecoes}" Margin="0,0,12,0">
+      <Grid x:Name="ConteudoNavegacao" Style="{StaticResource PmvniPainelLateral}" Padding="0,8,10,8">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
@@ -96,7 +97,7 @@
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <!-- Arrastar a borda muda a largura do painel (correção 2026-11-16). -->
-        <local:AlcaDeLargura Borda="Right" Chave="relatorios.secoes"/>
+        <local:AlcaDeLargura x:Name="AlcaSecoes" Borda="Right" Chave="relatorios.secoes" AutomationProperties.Name="Redimensionar painel de seções"/>
         <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Grid.Row="0" Margin="12,0,12,2">
           <SelectorBarItem x:Name="AbaSecoes" x:FieldModifier="internal" Text="Seções" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaExcluidos" x:FieldModifier="internal" Text="Excluídos (0)"/>
@@ -105,15 +106,15 @@
         <!-- Painel de navegação (correções 2026-11-15): pesquisa por texto ou situação e filtro rápido dos apontamentos. Os botões do
              filtro são montados pela janela (FiltroNavegacao.Ordem), com a contagem de cada situação. -->
         <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Grid.Row="1" Spacing="8" Margin="16,6,6,8">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
-            <TextBlock Text="Seções do relatório" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
-          </StackPanel>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
+            <TextBlock Grid.Column="1" Text="Seções do relatório" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
+          </Grid>
           <TextBlock Text="Navegue pelas folhas e exigências da análise" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
           <Grid><TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaFiltroSecoes" x:FieldModifier="internal" PlaceholderText="Pesquisar seção ou item"
                    AutomationProperties.Name="Pesquisar nas seções e itens"/><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/></Grid>
           <Expander Header="Filtrar por situação" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-          <Grid ColumnDefinitions="*,*,*,*,*,*" RowDefinitions="Auto,Auto" RowSpacing="5" ColumnSpacing="4" x:Name="BotoesFiltro" x:FieldModifier="internal" AutomationProperties.Name="Filtro rápido de apontamentos"/>
+            <local:PainelQuebra Espaco="4" EspacoLinhas="5" CentrarNaLinha="True" x:Name="BotoesFiltro" x:FieldModifier="internal" AutomationProperties.Name="Filtro rápido de apontamentos"/>
           </Expander>
         </StackPanel>
         <ListView x:Name="ListaNavegacao" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
@@ -171,16 +172,16 @@
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Padding="12,8" ColumnSpacing="6" Visibility="{Binding Visibility, ElementName=ListaNavegacao}">
-          <TextBlock x:Name="ContagemNavegacao" TextAlignment="Left" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="MaisItens" Grid.Column="1" Content="Ver mais itens" Click="AvancarNavegacao"
+        <local:LinhaComAcoes Grid.Row="3" Margin="12,8" LarguraMinimaDoTexto="112" Visibility="{Binding Visibility, ElementName=ListaNavegacao}">
+          <TextBlock x:Name="ContagemNavegacao" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="MaisItens" Content="Ver mais itens" Click="AvancarNavegacao"
                   AutomationProperties.Name="Ver mais itens"/>
-        </Grid>
+        </local:LinhaComAcoes>
         <!-- Excluídos: cada linha com o número original, o título e Restaurar (as linhas são montadas pela janela). -->
         <ListView x:Name="ListaExcluidos" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
                   Padding="{StaticResource PmvniRecuoLista}" Visibility="Collapsed" AutomationProperties.Name="Itens excluídos"/>
         <TextBlock x:Name="TextoSemExcluidos" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed" Margin="16,12"
-                   Text="Nenhum item excluído." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                   Text="Nenhum item excluído." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         <!-- Histórico do pacote (historico.jsonl), mais recente primeiro. -->
         <ListView x:Name="ListaHistorico" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" Visibility="Collapsed"
                   Padding="{StaticResource PmvniRecuoLista}" AutomationProperties.Name="Histórico de alterações">
@@ -191,10 +192,11 @@
           </ListView.ItemTemplate>
         </ListView>
       </Grid>
+      </Grid>
 
       <!-- Só as folhas A4 e suas sombras são pintadas. Nos vãos aparece o Mica da janela. -->
       <Grid Grid.Column="1" x:Name="AreaCentral" x:FieldModifier="internal">
-        <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal" DefaultBackgroundColor="Transparent">
+        <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal" DefaultBackgroundColor="Transparent" AutomationProperties.Name="Folhas do relatório">
           <!-- A ponte do WinUI pinta outra camada atrás do HTML. Preserve a chave de alto contraste do sistema. -->
           <controls:WebView2.Resources>
             <SolidColorBrush x:Key="BrushForThemeBackgroundColor" Color="#00000000"/>
@@ -365,7 +367,7 @@
                     <TextBlock x:Name="PropJustificativaAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
                     <TextBlock x:Name="PropAjustarAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.LiveSetting="Polite"
                                Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed"/>
-                    <Button HorizontalAlignment="Left" x:Name="PropAjustarTexto" x:FieldModifier="internal" Visibility="Collapsed"
+                    <Button HorizontalAlignment="Left" x:Name="PropAjustarTexto" x:FieldModifier="internal" Height="Auto" Visibility="Collapsed"
                             AutomationProperties.Name="{x:Bind PropAjustarRotulo.Text, Mode=OneWay}"
                             local:Dicas.Descricao="A IA reajusta o grupo inteiro (verificação, providência, base legal, referência e, se a instrução pedir, a situação). Um Desfazer volta tudo.">
                       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -465,7 +467,7 @@
         <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="50" Maximum="300" Value="100"
                 StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center" IsEnabled="False"
                 AutomationProperties.Name="Zoom do relatório em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do relatório"/>
-        <TextBlock x:Name="TextoZoom" x:FieldModifier="internal" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}" Width="52" TextAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock x:Name="TextoZoom" x:FieldModifier="internal" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}" MinWidth="52" TextAlignment="Center" VerticalAlignment="Center"/>
         <Button x:Name="BotaoMais" x:FieldModifier="internal" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Aumentar o zoom"
                 ToolTipService.ToolTip="Abra um relatório para mudar o zoom." IsEnabled="False">
           <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>

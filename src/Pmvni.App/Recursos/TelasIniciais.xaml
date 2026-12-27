@@ -76,11 +76,10 @@
     <Setter Property="VerticalContentAlignment" Value="Top"/>
   </Style>
 
-  <!-- Linha de Recentes: a linha inteira é clicável, sem ícones; 60 de altura. -->
+  <!-- A linha de Recentes tem pelo menos 60 DIPs e cresce com a escala de texto do Windows. -->
   <Style x:Key="PmvniLinhaRecente" TargetType="Button" BasedOn="{StaticResource PmvniCartaoAcao}">
     <Setter Property="Padding" Value="16,8,16,8"/>
     <Setter Property="MinHeight" Value="60"/>
-    <Setter Property="Height" Value="60"/>
   </Style>
 
   <!-- Textos (Segoe UI Variable, a fonte do tema do WinUI 3). -->

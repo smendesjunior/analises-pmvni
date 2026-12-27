@@ -155,6 +155,12 @@ class Laboratorio:
                 pasta.receber(carta(conta, f"retorno-{num}", "Re: Processo 3210/2026 - Parecer",
                                     "Recebido no laboratório.", resposta="parecer", quando=data),
                               data=data)
+            elif acao == "receber-aviso":
+                # Cabeçalhos MIME com acentos, marcação e entidade HTML. O corpo
+                # de teste não deve ser incluído na notificação.
+                pasta.receber(carta(conta, f"aviso-{pasta.proximo}",
+                                    "<b>Revisão</b> &amp; análise<script>erro()</script>",
+                                    "Corpo reservado.", nome="Bia São José", anexo="html"))
             elif acao == "alterar-responsavel":
                 self.alterar_responsavel.add(id(pasta))
             elif acao == "colisao-em-enviados":

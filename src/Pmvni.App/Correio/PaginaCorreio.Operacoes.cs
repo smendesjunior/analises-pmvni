@@ -74,6 +74,8 @@ public sealed partial class PaginaCorreio
         if (!Ativa) return;
         var removidas = resultado.Removidas.ToHashSet();
         var confirmadas = resultado.Confirmadas.ToDictionary(r => r.Chave);
+        foreach (var id in confirmadas.Keys.Concat(removidas).Select(k => k.ContaId).Distinct())
+            AgendarContagem(id);
         if (!sincronizando) desfazer = !desfazendo && resultado.Retornos.Count > 0 ? resultado.Retornos : null;
         var gmail = confirmadas.Values.Where(r => r.GmailMessageId.HasValue)
             .GroupBy(r => (r.Chave.ContaId, r.GmailMessageId)).ToDictionary(g => g.Key, g => g.First());

@@ -53,7 +53,7 @@ do {
 } until (Test-Path -LiteralPath "$local\acionar.txt")
 $prazo = [DateTime]::UtcNow.AddSeconds(25)
 $abrir = [DateTime]::UtcNow.AddSeconds(3)
-$estado = [ordered]@{titulo=$false; botao=$false; acionado=$false; atalho=$false; expandiu=$false}
+$estado = [ordered]@{titulo=$false; texto=$false; botao=$false; acionado=$false; atalho=$false; expandiu=$false}
 $vistos = @{}
 $controles = @{}
 do {
@@ -88,6 +88,7 @@ do {
             foreach ($item in $objetos) {
                 $nome = $item.Current.Name
                 if ($nome -like '*Novo e-mail*') { $titulo = $true }
+                if ($nome -like '*Você recebeu uma mensagem. Abra a conversa para ler.*') { $estado.texto = $true }
                 if ($item.Current.AutomationId -match 'Notif|xpand|Chevron|ction') {
                     $controles[$item.Current.AutomationId] = $item.Current.ControlType.ProgrammaticName
                 }

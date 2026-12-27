@@ -37,6 +37,8 @@ public sealed class LinhaAgenda
     internal string Conta => Pessoa?.ContaId ?? Compromisso!.ContaId;
     internal string? Origem => Pessoa?.Origem ?? Compromisso?.Origem;
     internal bool Compartilhado => Conta.Length == 0;
+    internal bool MesmoItem(LinhaAgenda? outra) => outra != null && Pessoa == outra.Pessoa &&
+        Compromisso == outra.Compromisso && Data == outra.Data;
     public string Titulo { get; }
     public string Resumo { get; }
     public string Icone { get; }
@@ -78,6 +80,8 @@ public sealed partial class PainelAgenda : UserControl
         this.compositor = compositor;
         this.avisar = avisar;
         InitializeComponent();
+        Barra.Padding = GeometriaDoMotor.RecuoFaixa;
+        Barra.CornerRadius = GeometriaDoMotor.RaioBarra;
         Movimento.SetPressao(Novo, true);
         Movimento.SetPressao(Hoje, true);
         Movimento.SetPressao(Cancelar, true);
@@ -107,6 +111,10 @@ public sealed partial class PainelAgenda : UserControl
         Comando("Provedores", Glifos.Engrenagem, ProvedoresAsync);
         copiar = Comando("Salvar cópia local", Glifos.Copiar, CopiarAsync, secundario: true);
         PainelPrancha.EstilarComandos(Comandos);
+        foreach (var botao in Comandos.PrimaryCommands.OfType<AppBarButton>())
+            botao.RegisterPropertyChangedCallback(AppBarButton.IsInOverflowProperty,
+                (alvo, _) => FaixaDeOpcoes.DimensionarComando((AppBarButton)alvo,
+                    Comandos.DefaultLabelPosition == CommandBarDefaultLabelPosition.Collapsed));
         Buscar.TextChanged += (_, _) => { if (!preenchendo) pesquisa.Start(); };
         Buscar.KeyDown += (_, e) =>
         {
@@ -128,7 +136,7 @@ public sealed partial class PainelAgenda : UserControl
         };
         Dia.DateChanged += (_, e) => { if (!preenchendo && e.NewDate is { } data) EscolherDia(data); };
         Hoje.Click += (_, _) => EscolherDia(DateTimeOffset.Now.Date);
-        Lista.SelectionChanged += (_, _) => { if (!preenchendo) MostrarFicha(); };
+        Lista.SelectionChanged += (_, _) => { if (!preenchendo) MostrarFicha(reposicionar: true); };
         Lista.DoubleTapped += (_, _) => { if (Selecionada != null) _ = ExecutarAsync(DetalhesAsync); };
         Lista.KeyDown += (_, e) =>
         {
@@ -160,6 +168,7 @@ public sealed partial class PainelAgenda : UserControl
         NomeDaArea.Text = Pessoas ? "Pessoas" : Eventos ? "Agenda" : "Tarefas";
         ContaAtual.Text = central.Opcoes.Contas.FirstOrDefault(c => c.Id == conta)?.Endereco ?? "Selecione uma conta";
         Buscar.PlaceholderText = Pessoas ? "Pesquisar pessoas e grupos" : Eventos ? "Pesquisar compromissos" : "Pesquisar tarefas";
+        AutomationProperties.SetName(Buscar, Buscar.PlaceholderText);
         Filtro.ItemsSource = Pessoas ? new[] { "Todos", "Contatos", "Grupos", "Neste computador", "Provedores" } :
             Eventos ? ["Próximos", "Dia selecionado", "Todos"] : ["Pendentes", "Hoje", "Atrasadas", "Concluídas", "Todas"];
         Filtro.SelectedIndex = 0;
@@ -169,6 +178,7 @@ public sealed partial class PainelAgenda : UserControl
         tarefa.Visibility = Ver(Tarefas);
         Novo.IsEnabled = ContaDisponivel;
         AutomationProperties.SetName(Novo, (Tarefas ? "Nova " : "Novo ") + Tipo);
+        ToolTipService.SetToolTip(Novo, AutomationProperties.GetName(Novo));
         IconeVazio.Glyph = Pessoas ? Glifos.Pessoas : Eventos ? Glifos.Ano : Glifos.Conferir;
         Estado.Text = "Os itens locais ficam neste computador. Use Provedores para conectar e atualizar uma coleção.";
         preenchendo = false;
@@ -206,17 +216,17 @@ public sealed partial class PainelAgenda : UserControl
         Grid.SetColumn(Faixa, compacto ? 0 : 1);
         Grid.SetColumnSpan(Faixa, compacto ? 3 : 1);
         Faixa.Margin = new Thickness(0, compacto ? 8 : 0, 0, 0);
+        Faixa.MaxWidth = compacto ? double.PositiveInfinity : largura * .55;
         Buscar.Width = Math.Clamp(largura * (compacto ? .46 : .30), 135, 390);
         ContaAtual.Visibility = Ver(largura >= 405);
-        Hoje.Visibility = Ver(Eventos && largura > 395);
-        Dia.MinWidth = largura < 420 ? 90 : 135;
-        Filtro.MinWidth = largura < 420 ? 92 : 138;
-        Filtro.MaxWidth = largura < 420 ? 135 : 220;
         RotuloNovo.Text = largura < 490 ? (Tarefas ? "Nova" : "Novo") : (Tarefas ? "Nova " : "Novo ") + Tipo;
-        foreach (var botao in Comandos.PrimaryCommands.OfType<AppBarButton>())
+        bool soIcones = largura < 725;
+        var posicao = soIcones ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
+        if (Comandos.DefaultLabelPosition != posicao)
         {
-            botao.LabelPosition = largura < 725 ? CommandBarLabelPosition.Collapsed : CommandBarLabelPosition.Default;
-            botao.Width = largura < 725 ? 34 : double.NaN;
+            Comandos.DefaultLabelPosition = posicao;
+            foreach (var botao in Comandos.PrimaryCommands.OfType<AppBarButton>())
+                FaixaDeOpcoes.DimensionarComando(botao, soIcones);
         }
         if (mes && calendario == null) CriarCalendario();
     }
@@ -269,14 +279,15 @@ public sealed partial class PainelAgenda : UserControl
             Language = "pt-BR", SelectionMode = CalendarViewSelectionMode.Single, IsTodayHighlighted = true,
             IsOutOfScopeEnabled = true, NumberOfWeeksInView = 6, FirstDayOfWeek = Windows.Globalization.DayOfWeek.Sunday
         };
-        calendario.CalendarViewDayItemChanging += (_, e) =>
+        AutomationProperties.SetName(calendario, "Calendário da agenda");
+        calendario.CalendarViewDayItemChanging += (vista, e) =>
         {
             if (e.InRecycleQueue) return;
             var data = e.Item.Date.Date;
             int total = indice.GetValueOrDefault(data);
             if (total == 0 && variosDias.Any(a => CatalogoAgenda.Ocorre(a, data))) total = 1;
-            var marca = Windows.UI.Color.FromArgb(255, 34, 145, 91);
-            e.Item.SetDensityColors(Enumerable.Repeat(marca, Math.Min(total, 3)));
+            if (vista.SelectedBorderBrush is SolidColorBrush marca)
+                e.Item.SetDensityColors(Enumerable.Repeat(marca.Color, Math.Min(total, 3)));
         };
         calendario.SelectedDates.Add(dia);
         calendario.SetDisplayDate(dia);
@@ -350,8 +361,7 @@ public sealed partial class PainelAgenda : UserControl
         var resultado = itens.ToArray();
         preenchendo = true;
         Lista.ItemsSource = resultado;
-        Lista.SelectedItem = resultado.FirstOrDefault(i => selecionar != null ? i.Origem == selecionar :
-            anterior != null && i.Pessoa == anterior.Pessoa && i.Compromisso == anterior.Compromisso && i.Data == anterior.Data)
+        Lista.SelectedItem = resultado.FirstOrDefault(i => selecionar != null ? i.Origem == selecionar : i.MesmoItem(anterior))
             ?? resultado.FirstOrDefault();
         preenchendo = false;
         Subtitulo.Text = FiltroAtual == "Dia selecionado" ? dia.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("pt-BR"))
@@ -360,14 +370,14 @@ public sealed partial class PainelAgenda : UserControl
         Vazio.Visibility = Ver(resultado.Length == 0);
         MensagemVazia.Text = busca.Length > 0 ? "Nenhum resultado para esta pesquisa." :
             Eventos ? "Nenhum compromisso neste período." : Pessoas ? "Nenhum contato nesta lista." : "Nenhuma tarefa neste filtro.";
-        MostrarFicha();
+        MostrarFicha(reposicionar: Selecionada?.MesmoItem(anterior) != true);
     }
 
     bool Conectado(ReferenciaDav? remoto) => remoto == null || Provedores().Any(p =>
         p.Id == remoto.ProvedorId && p.ContaId == conta && p.Ativo &&
         p.Tipo == (Pessoas ? TipoProvedor.CardDav : TipoProvedor.CalDav));
 
-    void MostrarFicha()
+    void MostrarFicha(bool reposicionar = false)
     {
         var item = Selecionada;
         bool editavel = item != null && item.Remoto?.SomenteLeitura != true && Conectado(item.Remoto) && ContaDisponivel;
@@ -380,6 +390,8 @@ public sealed partial class PainelAgenda : UserControl
         tarefa.Label = item?.Compromisso?.Concluido == true ? "Reabrir" : "Concluir";
         AutomationProperties.SetName(tarefa, tarefa.Label);
         ToolTipService.SetToolTip(tarefa, tarefa.Label);
+        if (reposicionar && RolagemFicha.VerticalOffset > 0)
+            RolagemFicha.ChangeView(null, 0, null, disableAnimation: true);
         Ficha.Children.Clear();
         if (item == null)
         {

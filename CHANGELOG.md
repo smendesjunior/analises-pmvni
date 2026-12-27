@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.11
+
+- Ao abrir uma etiqueta, o Editor consulta todas as pastas da conta no servidor e apresenta os resultados em lotes automáticos. Inclui mensagens antigas e respostas que herdaram a etiqueta.
+- A lateral mostra as mensagens não lidas ao lado de cada etiqueta. A contagem acompanha a chegada de e-mails, as mudanças de leitura e a troca de responsável.
+- Os avisos do Windows mostram texto legível quando o remetente ou o assunto contém marcação HTML. A prévia continua opcional.
+- Revisamos o alinhamento das listas, os formulários, as barras de comandos, a navegação por teclado e a adaptação das páginas a janelas estreitas e fontes maiores.
+
 ## 9.0.10
 
 - A lateral, o menu Etiquetas e o filtro Meus processos também mostram etiquetas anunciadas pela Entrada que não aparecem nas primeiras mensagens. Cada conta mantém seus nomes e cores.

@@ -174,6 +174,9 @@ $plano = @(
     }
     if ($Avisos) {
         @{versao='depois'; rodada='avisos'; serie='avisos'; tema='claro'; avisos=$true}
+        if ($ExigirAvisosWindows) {
+            @{versao='depois'; rodada='previa'; serie='avisos'; tema='claro'; avisos=$true}
+        }
         if ($ConferirCallback) {
             @{versao='depois'; rodada='callback'; serie='avisos'; tema='claro'; avisos=$true; callback=$true}
         }

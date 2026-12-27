@@ -24,14 +24,14 @@
       <!-- Depois de gravar um despacho (Novo despacho ou Gerar PDF): o que foi gravado e onde, com os botões para abrir. -->
       <InfoBar x:Name="AvisoGravado" x:FieldModifier="internal" Severity="Success" IsOpen="False" IsClosable="True" Title="Despacho gravado" Tag="fixo">
         <InfoBar.Content>
-          <StackPanel local:AcoesDeAviso.AutoOcultar="True" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+          <local:PainelQuebra local:AcoesDeAviso.AutoOcultar="True" Espaco="8" EspacoLinhas="8" Margin="0,0,0,12">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirEmOutraJanela}" x:Name="BotaoAbrirDocxGravado" x:FieldModifier="internal" Content="Abrir no Word"
                     local:Dicas.Descricao="Abre no Word o despacho que acabou de ser gravado."/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirEmOutraJanela}" x:Name="BotaoAbrirPdfGravado" x:FieldModifier="internal" Content="Abrir PDF"
                     local:Dicas.Descricao="Abre o PDF do despacho que acabou de ser gravado."/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoMostrarGravado" x:FieldModifier="internal" Content="Mostrar no Explorador"
                     local:Dicas.Descricao="Abre a pasta do despacho gravado no Explorador de Arquivos."/>
-          </StackPanel>
+          </local:PainelQuebra>
         </InfoBar.Content>
       </InfoBar>
     </local:AreaDeAvisos>
@@ -43,7 +43,7 @@
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
           <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="{StaticResource PmvniGlifo14}" Style="{StaticResource PmvniIconeAcaoSecundario}" AutomationProperties.AccessibilityView="Raw"/>
           <TextBlock Grid.Column="1" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis" AutomationProperties.Name="Quantidade de despachos"/>
+                     TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </Grid>
       </Border>
       <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="3" IsActive="False" Width="18" Height="18"/>
@@ -65,7 +65,7 @@
     <!-- Tela inicial (Criar despacho): Análise de projetos (Correção, Aprovação), Movimentação de processos (Retirada, Devolução) e
          Outros despachos (Uso geral), em cartões; montada pela janela (IniciarEstadoVazio) com os comandos do menu Novo despacho da faixa.
          TextoListaVazia continua guardado fora da tela (a janela escreve nele). -->
-    <local:TelaInicial x:Name="Vazio" x:FieldModifier="internal" Grid.Row="2"/>
+    <local:TelaInicial x:Name="Vazio" x:FieldModifier="internal" Grid.Row="2" Margin="{StaticResource PmvniRecuoPaginaModulo}"/>
     <Border Grid.Row="2" Visibility="Collapsed">
       <TextBlock x:Name="TextoListaVazia" x:FieldModifier="internal" Visibility="Collapsed"/>
     </Border>

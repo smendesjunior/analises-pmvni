@@ -367,6 +367,7 @@ public sealed partial class PaginaCorreio
     void AtualizarResumo(Resumo m)
     {
         if (!Ativa) return;
+        AgendarContagem(m.Chave.ContaId);
         if (resumos.Any(r => r.Chave == m.Chave)) Incorporar(m);
         GuardarContexto([m]);
         if (conversa?.Contem(m.Chave) == true && alvo is { } c)

@@ -27,10 +27,15 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
     public string? Endereco { get; } = endereco;
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    int? naoLidasEtiqueta;
+    int? NaoLidas => Pasta?.NaoLidas ?? naoLidasEtiqueta;
+
     public void AtualizarContagem(int? quantidade)
     {
-        if (Pasta == null || Pasta.NaoLidas == quantidade) return;
-        Pasta = Pasta with { NaoLidas = quantidade };
+        if (NaoLidas == quantidade) return;
+        if (Pasta != null) Pasta = Pasta with { NaoLidas = quantidade };
+        else if (Etiqueta != null) naoLidasEtiqueta = quantidade;
+        else return;
         PropertyChanged?.Invoke(this, new(nameof(Contagem)));
         PropertyChanged?.Invoke(this, new(nameof(TemContagem)));
         PropertyChanged?.Invoke(this, new(nameof(Peso)));
@@ -41,22 +46,24 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
         (Etiqueta == null ? "" : Etiqueta.Tipo == TipoEtiqueta.Responsavel ? " · Analista" : " · Categoria") +
         (Endereco == null ? "" : " · " + Endereco) +
         (Cabecalho ? Recolhida ? " · recolhido, expandir" : " · expandido, recolher" : "") +
-        (Pasta?.NaoLidas switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
-    public string Contagem => Pasta?.NaoLidas is > 0 and var n ? n.ToString() : "";
-    public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || Contagem.Length > 0
+        (NaoLidas switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
+    public string Contagem => NaoLidas is > 0 and var n ? n.ToString() : "";
+    public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || NaoLidas > 0
         ? Tipografia.PesoForte : Tipografia.PesoNormal;
-    public Visibility TemContagem => Contagem.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility TemContagem => NaoLidas > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Thickness Recuo => GrupoEtiquetas ? new(18, 5, 5, 3) : Cabecalho ? new(8, 7, 5, 4) : new(9 + 9 * Nivel, 3, 7, 3);
     public double Espaco => Cabecalho ? 4 : 7;
     public Thickness Divisoria => new(0, Cabecalho && ContaId != "#favoritos" ? 1 : 0, 0, 0);
     public Visibility Grupo => Cabecalho ? Visibility.Visible : Visibility.Collapsed;
     public string Seta => Recolhida ? Glifos.ExpandirLinha : Glifos.Proximo;
-    public double Tamanho => Cabecalho && ContaId != "#favoritos" ? 12 : 13;
+    public double Tamanho => Cabecalho && ContaId != "#favoritos" ? Tipografia.Legenda : Tipografia.Detalhe;
 
+    // O catálogo atualiza as instâncias das etiquetas mesmo após a montagem da lista.
     public bool MesmaLinha(LinhaPastaEmail outra) => ReferenceEquals(this, outra) ||
+        Etiqueta == null && outra.Etiqueta == null &&
         ContaId == outra.ContaId && Titulo == outra.Titulo && Glifo == outra.Glifo && Pasta == outra.Pasta &&
         Vista == outra.Vista && Nivel == outra.Nivel && Cabecalho == outra.Cabecalho && Unificada == outra.Unificada &&
-        Recolhida == outra.Recolhida && Etiqueta == outra.Etiqueta && GrupoEtiquetas == outra.GrupoEtiquetas &&
+        Recolhida == outra.Recolhida && GrupoEtiquetas == outra.GrupoEtiquetas &&
         CriarEtiqueta == outra.CriarEtiqueta && Endereco == outra.Endereco;
 }
 
@@ -152,6 +159,9 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     }.Where(s => s.Length > 0));
     public FontWeight Peso => indicadores.NaoLidas > 0 ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
+    // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
+    internal static double RecuoAutor(bool compacta) => 9 + 10 + (compacta ? 0 : 30 + 7);
+    public Thickness RecuoPeriodo => new(RecuoAutor(Compacta), 4, 14, 4);
     public double AlturaMinima => Compacta ? 0 : 56;
     public Visibility NaoLida => Visivel(indicadores.NaoLidas > 0);
     public Visibility Espacosa => Visivel(!Compacta);

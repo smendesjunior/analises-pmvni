@@ -9,7 +9,6 @@
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <!-- Avisos (um por vez, com setas para os demais). -->
@@ -28,7 +27,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="4" VerticalAlignment="Center">
           <TextBlock x:Name="TextoProgressoAnexo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
-          <ProgressBar x:Name="BarraProgressoAnexo" x:FieldModifier="internal" IsIndeterminate="True" local:Trabalhando.Automatico="False"/>
+          <ProgressBar x:Name="BarraProgressoAnexo" x:FieldModifier="internal" IsIndeterminate="True" local:Trabalhando.Automatico="False" AutomationProperties.Name="Anexação de PDFs das leis"/>
         </StackPanel>
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelarAnexo" x:FieldModifier="internal" Grid.Column="1" Content="Cancelar"
                 AutomationProperties.Name="Cancelar a anexação" local:Dicas.Titulo="Cancelar"
@@ -36,7 +35,7 @@
       </Grid>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*">
+    <Grid x:Name="AreaAcervo" Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*,Auto">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
@@ -86,19 +85,17 @@
                     Padding="{StaticResource PmvniRecuoListaComTopo}" AutomationProperties.Name="Leis anexadas" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"/>
           <TextBlock x:Name="NenhumaLeiFiltro" x:FieldModifier="internal" Grid.Row="3" Margin="10,12" TextWrapping="Wrap" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
-          <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="10,8" Spacing="10">
-            <!-- 2026-12-02: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza genérico). -->
-            <local:IconeDeModulo Modulo="Legislacao" Width="48" Height="48" HorizontalAlignment="Left"/>
-            <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
-            <!-- 2026-12-02: um botão embaixo do outro, na largura do painel ("Gerenciar anexos" não cabia na metade). -->
-            <StackPanel Spacing="8">
-              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="{StaticResource PmvniRecuoAcaoLarga}" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Anexar PDFs…"/></StackPanel>
-              </Button>
-              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="{StaticResource PmvniRecuoAcaoLarga}" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
-                      AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre Ajustes › Legislação para editar títulos e esferas, substituir PDFs ou remover leis."/>
+          <ScrollViewer x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="10,8" Spacing="10">
+              <local:IconeDeModulo Modulo="Legislacao" Width="48" Height="48" HorizontalAlignment="Left" AutomationProperties.AccessibilityView="Raw"/>
+              <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+              <StackPanel Spacing="8">
+                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Anexar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="{StaticResource PmvniRecuoAcaoLarga}" x:Name="BotaoAnexar" x:FieldModifier="internal" Content="Anexar PDFs…" AutomationProperties.Name="Anexar PDFs…"/>
+                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="{StaticResource PmvniRecuoAcaoLarga}" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
+                        AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre Ajustes › Legislação para editar títulos e esferas, substituir PDFs ou remover leis."/>
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
+          </ScrollViewer>
         </Grid>
 
         <TreeView x:Name="ArvoreMarcadores" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" SelectionMode="None"
@@ -130,7 +127,8 @@
             <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Original}" FontSize="{StaticResource PmvniGlifo16}"/></SelectorBarItem.Icon>
           </SelectorBarItem>
         </SelectorBar>
-        <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="{StaticResource PmvniOculto}" AutomationProperties.Name="PDF da lei"/>
+        <controls:WebView2 x:Name="Leitor" x:FieldModifier="internal" Grid.Row="1" DefaultBackgroundColor="Transparent" Opacity="{StaticResource PmvniOculto}"
+                           IsTabStop="False" IsHitTestVisible="False" AutomationProperties.Name="PDF da lei"/>
         <!-- 2026-11-16: os tópicos e artigos resumidos saíram da coluna "Neste documento" e ficam no cartão da lei, na lista. -->
         <Grid x:Name="VistaPadronizada" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed">
           <ScrollViewer x:Name="RolagemPadronizada" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" Background="{StaticResource PmvniFundoTransparente}">
@@ -143,46 +141,46 @@
                    TextWrapping="Wrap" Margin="24" Style="{StaticResource PmvniSecondaryTextStyle}"
                    Text="Escolha uma lei na lista para ler."/>
       </Grid>
-    </Grid>
 
-    <!-- Rodapé (o mesmo padrão de Relatórios, M4): zoom com ícones e atalhos na dica, "Página n de M" com caixa e a escala. -->
-    <Grid Grid.Row="2" Visibility="{x:Bind CaixaPagina.IsEnabled, Mode=OneWay}" Margin="{StaticResource PmvniRecuoPaginaModulo}"
-          Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-      </Grid.ColumnDefinitions>
-      <TextBlock Text="Página" Style="{StaticResource PmvniPainelRotulo}"/>
-      <NumberBox x:Name="CaixaPagina" x:FieldModifier="internal" Grid.Column="1" MinWidth="72" Minimum="1" Maximum="1" Value="1"
-                 SpinButtonPlacementMode="Hidden" IsEnabled="False" AutomationProperties.Name="Página"/>
-      <TextBlock x:Name="TextoTotalPaginas" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniSecondaryTextStyle}" Text="de 0"/>
-      <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
-              AutomationProperties.Name="Página anterior">
-        <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" FontSize="{StaticResource PmvniGlifo16}"/>
-      </Button>
-      <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
-              AutomationProperties.Name="Próxima página">
-        <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" FontSize="{StaticResource PmvniGlifo16}"/>
-      </Button>
-      <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
-              AutomationProperties.Name="Diminuir o zoom">
-        <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
-      </Button>
-      <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
-              AutomationProperties.Name="Aumentar o zoom">
-        <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
-      </Button>
-      <TextBlock x:Name="TextoEscala" x:FieldModifier="internal" Grid.Column="7" MinWidth="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+      <!-- O rodapé pertence ao acervo e sai da navegação por teclado durante a consulta. -->
+      <Grid Grid.Row="2" Grid.ColumnSpan="2" Visibility="{x:Bind CaixaPagina.IsEnabled, Mode=OneWay}" Margin="{StaticResource PmvniRecuoPaginaModulo}"
+            Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="Página" Style="{StaticResource PmvniPainelRotulo}"/>
+        <NumberBox x:Name="CaixaPagina" x:FieldModifier="internal" Grid.Column="1" MinWidth="72" Minimum="1" Maximum="1" Value="1"
+                   SpinButtonPlacementMode="Hidden" IsEnabled="False" AutomationProperties.Name="Página"/>
+        <TextBlock x:Name="TextoTotalPaginas" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniSecondaryTextStyle}" Text="de 0"/>
+        <Button x:Name="BotaoPaginaAnterior" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
+                AutomationProperties.Name="Página anterior">
+          <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" FontSize="{StaticResource PmvniGlifo16}"/>
+        </Button>
+        <Button x:Name="BotaoPaginaProxima" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
+                AutomationProperties.Name="Próxima página">
+          <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" FontSize="{StaticResource PmvniGlifo16}"/>
+        </Button>
+        <Button x:Name="BotaoZoomMenos" x:FieldModifier="internal" Grid.Column="6" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
+                AutomationProperties.Name="Diminuir o zoom">
+          <FontIcon Glyph="{x:Bind local:Glifos.Diminuir}" FontSize="{StaticResource PmvniGlifo16}"/>
+        </Button>
+        <Button x:Name="BotaoZoomMais" x:FieldModifier="internal" Grid.Column="8" Style="{StaticResource PmvniBarraButtonStyle}" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" IsEnabled="False"
+                AutomationProperties.Name="Aumentar o zoom">
+          <FontIcon Glyph="{x:Bind local:Glifos.Aumentar}" FontSize="{StaticResource PmvniGlifo16}"/>
+        </Button>
+        <TextBlock x:Name="TextoEscala" x:FieldModifier="internal" Grid.Column="7" MinWidth="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+      </Grid>
     </Grid>
-    <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
-    <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
+    <!-- O portal ocupa a área do acervo, mantendo os avisos e o cancelamento de anexos acessíveis. -->
+    <Grid x:Name="Consulta" Grid.Row="1" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
       <Border x:Name="SombraPortal" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="21,2,21,0"/>
       <Border x:Name="FaixaPortal" Margin="0,6,0,6" Style="{StaticResource PmvniAjusteGrupo}">
         <CommandBar x:Name="ComandosPortal" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True">

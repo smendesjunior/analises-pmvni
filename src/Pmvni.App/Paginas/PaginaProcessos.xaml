@@ -66,19 +66,19 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <local:AlcaDeLargura Borda="Right" Chave="processos.lista" Minimo="200"/>
+        <local:AlcaDeLargura Borda="Right" Chave="processos.lista" Minimo="200" AutomationProperties.Name="Ajustar a largura da lista de processos"/>
         <Grid Grid.Row="0" Padding="16,16,6,8" RowDefinitions="Auto,Auto" RowSpacing="2" ColumnSpacing="8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel Spacing="2">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBlock Text="Processos" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
-            </StackPanel>
+              <TextBlock Grid.Column="1" Text="Processos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
+            </Grid>
             <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis" AutomationProperties.Name="Quantidade de processos"/>
+                     TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
           </StackPanel>
           <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="1" IsActive="False" Width="18" Height="18"/>
           <Grid Grid.Row="1" Grid.ColumnSpan="2">
@@ -98,7 +98,7 @@
                   <TextBlock Text="{x:Bind Iniciais}" Style="{StaticResource PmvniPainelMarcaTexto}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" MaxLines="2" TextTrimming="CharacterEllipsis"/>
                   <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextAlignment="Left" Text="{x:Bind Detalhe}" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Grid>
@@ -201,27 +201,50 @@
         <!-- Modo Lista (correções 2026-11-15): três colunas (Relatórios, Despachos, Projeto), cada uma agrupada e ordenada pela escolha
              de Agrupar e Classificar. A ListaDetalhe guarda a seleção (os comandos e o roteiro leem dela) e fica fora da tela; as colunas
              mostram as mesmas linhas. -->
-        <Grid Grid.Row="1" x:Name="GradeColunas" x:FieldModifier="internal" ColumnSpacing="12">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8" Grid.Column="0">
-            <Grid RowSpacing="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Relatórios" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalRelatorios" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
-              <ListView x:Name="ColunaRelatorios" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Relatórios"/>
-            </Grid>
-          </Border>
-          <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8" Grid.Column="1">
-            <Grid RowSpacing="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Despachos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalDespachos" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
-              <ListView x:Name="ColunaDespachos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Despachos"/>
-            </Grid>
-          </Border>
-          <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8" Grid.Column="2">
-            <Grid RowSpacing="4"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <Grid ColumnDefinitions="*,Auto" Margin="6,4"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"><FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock TextAlignment="Left" Grid.Column="1" Text="Projeto e documentos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}"/></Grid><TextBlock TextAlignment="Center" x:Name="TotalProjeto" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/></Grid>
-              <ListView x:Name="ColunaProjeto" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Projeto e documentos"/>
-            </Grid>
-          </Border>
+        <!-- Cada coluna conserva 184 DIPs mesmo com a lista lateral alargada. Só as listas rolam na vertical. -->
+        <ScrollViewer x:Name="RolagemColunas" Grid.Row="1" Visibility="{Binding Visibility, ElementName=GradeColunas}"
+                      HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+          <Grid x:Name="GradeColunas" x:FieldModifier="internal" ColumnSpacing="{StaticResource PmvniEspacoModulo}"
+                ColumnDefinitions="*,*,*" MinWidth="576" Width="{Binding ViewportWidth, ElementName=RolagemColunas}">
+            <Border Style="{StaticResource PmvniCartaoSecao}" Padding="8">
+              <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                <local:LinhaComAcoes Margin="6,4" LarguraMinimaDoTexto="154">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Grid.Column="1" Text="Relatórios" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level3"/>
+                  </Grid>
+                  <TextBlock x:Name="TotalRelatorios" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                </local:LinhaComAcoes>
+                <ListView x:Name="ColunaRelatorios" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Relatórios"/>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
+              <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                <local:LinhaComAcoes Margin="6,4" LarguraMinimaDoTexto="154">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Grid.Column="1" Text="Despachos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level3"/>
+                  </Grid>
+                  <TextBlock x:Name="TotalDespachos" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                </local:LinhaComAcoes>
+                <ListView x:Name="ColunaDespachos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Despachos"/>
+              </Grid>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource PmvniCartaoSecao}" Padding="8">
+              <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                <local:LinhaComAcoes Margin="6,4" LarguraMinimaDoTexto="154">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock Grid.Column="1" Text="Projeto e documentos" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level3"/>
+                  </Grid>
+                  <TextBlock x:Name="TotalProjeto" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                </local:LinhaComAcoes>
+                <ListView x:Name="ColunaProjeto" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" ItemTemplate="{StaticResource ModeloLinhaDetalhe}" AutomationProperties.Name="Projeto e documentos"/>
+              </Grid>
+            </Border>
           </Grid>
+        </ScrollViewer>
         <!-- Modo Miniaturas (2026-11-16): no lugar das três colunas, uma grade só, como o Explorador em "ícones grandes": todos os
              arquivos do processo com a prévia, em grupos que se recolhem pelo cabeçalho. A grade só cria os blocos que estão na tela. -->
         <Border x:Name="CartaoMiniaturas" x:FieldModifier="internal" Grid.Row="1" Style="{StaticResource PmvniCartaoSecao}" Padding="8" Margin="0"
@@ -241,11 +264,11 @@
                     <DataTemplate x:DataType="local:GrupoMiniaturas">
                       <Button Click="AoAlternarGrupo" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniSemBorda}" Padding="{StaticResource PmvniRecuoMinimo}"
                               AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Dica}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                           <FontIcon Glyph="{x:Bind Glifo}" FontSize="{StaticResource PmvniGlifo16}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                          <TextBlock TextAlignment="Left" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" VerticalAlignment="Center"/>
-                          <TextBlock TextAlignment="Left" Text="{x:Bind Contagem}" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
-                        </StackPanel>
+                          <TextBlock Grid.Column="1" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Titulo}"/>
+                          <TextBlock Grid.Column="2" Text="{x:Bind Contagem}" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                        </Grid>
                       </Button>
                     </DataTemplate>
                   </GroupStyle.HeaderTemplate>
@@ -272,7 +295,7 @@
         <!-- Auditoria de interface (2026-11-17): a frase fica no meio da área, maior (antes, pequena no canto de uma área enorme). -->
         <TextBlock x:Name="TextoSemProcesso" x:FieldModifier="internal" Grid.Row="1" Margin="20,12" TextWrapping="Wrap" MaxWidth="440"
                    HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                   Text="Escolha um processo na lista." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                   Text="Escolha um processo na lista." Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.LiveSetting="Polite"/>
       </Grid>
     </Grid>
   </Grid>

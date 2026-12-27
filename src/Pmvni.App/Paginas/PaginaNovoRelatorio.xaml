@@ -57,7 +57,7 @@
       <InfoBar x:Name="AvisoResultado" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="True">
         <InfoBar.Content>
           <!-- Some quando os dois botões estão escondidos: senão a margem deixava o aviso mais alto e o texto fora do centro. -->
-          <StackPanel local:AcoesDeAviso.AutoOcultar="True" x:Name="AcoesResultado" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+          <local:PainelQuebra local:AcoesDeAviso.AutoOcultar="True" x:Name="AcoesResultado" x:FieldModifier="internal" Espaco="8" EspacoLinhas="8" CentrarNaLinha="True" Margin="0,0,0,12">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.ImportarAnalise}" x:Name="BotaoImportarPendente" x:FieldModifier="internal" Content="Importar relatório" Visibility="Collapsed" local:Brilho.Ativo="False"
                     local:Dicas.Descricao="Traz para o app o relatório da análise que terminou com o editor fechado."/>
             <Button x:Name="BotaoMostrarRegistroResultado" x:FieldModifier="internal" AutomationProperties.Name="Abrir registro"
@@ -67,7 +67,7 @@
                 <TextBlock Text="Abrir registro"/>
               </StackPanel>
             </Button>
-          </StackPanel>
+          </local:PainelQuebra>
         </InfoBar.Content>
       </InfoBar>
     </local:AreaDeAvisos>
@@ -117,7 +117,7 @@
                 </AutoSuggestBox.ItemTemplate>
               </AutoSuggestBox>
               <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" MinWidth="0" Header="Processo selecionado" PlaceholderText="Escolha o processo"
-                  AutomationProperties.Name="Processo"/>
+                  AutomationProperties.Name="Processo" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"/>
               <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoCriarProcesso" x:FieldModifier="internal" Grid.Column="2" VerticalAlignment="Bottom" Content="Criar processo…"
                   local:Dicas.Descricao="Cria a pasta de um processo novo na pasta de processos."/>
             </Grid>
@@ -138,7 +138,7 @@
                   </StackPanel>
                   <StackPanel x:Name="CategoriasAnexos" Spacing="10" x:FieldModifier="internal"/>
                   <StackPanel Spacing="4" local:AcoesDeAviso.AutoOcultar="True">
-                    <TextBlock x:Name="TextoArraste" Visibility="Collapsed" x:FieldModifier="internal" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                    <TextBlock x:Name="TextoArraste" Visibility="Collapsed" x:FieldModifier="internal" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource PmvniSecondaryTextStyle}"/>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelarAbertura" x:FieldModifier="internal" Content="Cancelar abertura" Visibility="Collapsed"
                         local:Dicas.Descricao="Interrompe a extração deste arquivo compactado."/>
@@ -184,11 +184,11 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Height="Auto" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="Analisar com o ChatGPT"/>
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" Text="Analisar com o ChatGPT" TextWrapping="Wrap" TextAlignment="Center"/>
+                      </Grid>
                     </Button>
                   </StackPanel>
                 </Border>
@@ -206,11 +206,11 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Height="Auto" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="Analisar com o Claude"/>
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" Text="Analisar com o Claude" TextWrapping="Wrap" TextAlignment="Center"/>
+                      </Grid>
                     </Button>
                   </StackPanel>
                 </Border>
@@ -228,11 +228,11 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Height="Auto" Padding="{StaticResource PmvniRecuoBotaoCompacto}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="Analisar com o Antigravity"/>
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" Text="Analisar com o Antigravity" TextWrapping="Wrap" TextAlignment="Center"/>
+                      </Grid>
                     </Button>
                   </StackPanel>
                 </Border>
@@ -255,11 +255,11 @@
                       <TextBlock TextWrapping="Wrap" Text="Guardar arquivos desta análise para diagnóstico"/>
                     </CheckBox>
                     <Button x:Name="BotaoGeminiWeb" x:FieldModifier="internal" AutomationProperties.Name="Analisar com Gemini Web"
-                        local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="{StaticResource PmvniRecuoBotaoCompacto}" Style="{StaticResource PmvniBotaoPrimarioStyle}">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Height="Auto" Padding="{StaticResource PmvniRecuoBotaoCompacto}" Style="{StaticResource PmvniBotaoPrimarioStyle}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="Analisar com Gemini Web"/>
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" Text="Analisar com Gemini Web" TextWrapping="Wrap" TextAlignment="Center"/>
+                      </Grid>
                     </Button>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="CancelarGeminiWeb" x:FieldModifier="internal" Content="Cancelar análise Gemini Web" Visibility="Collapsed"/>
                   </StackPanel>

@@ -55,7 +55,6 @@ public sealed partial class PainelDeEscrita : UserControl
         IconeEnviar.Glyph = Glifos.Enviar;
         IconeFechar.Glyph = Glifos.Fechar;
         IconeExpandir.Glyph = Glifos.AbrirEmOutraJanela;
-        IconeResumo.Glyph = Glifos.ExpandirLinha;
         Corpo.IsSpellCheckEnabled = preferencias.Ortografia;
         Enviar.Click += async (_, _) => await ExecutarAsync(() => EnviarMensagemAsync(agendar: false));
         Agendar.Click += async (_, _) => await ExecutarAsync(() => EnviarMensagemAsync(agendar: true));
@@ -377,6 +376,23 @@ public sealed partial class PainelDeEscrita : UserControl
         Dimensionar();
     }
 
+    static void AjustarAcao(Control botao, TextBlock rotulo, bool compacto)
+    {
+        var visibilidade = Visivel(!compacto);
+        if (rotulo.Visibility == visibilidade) return;
+        rotulo.Visibility = visibilidade;
+        if (compacto)
+        {
+            botao.Width = MotorInterface.Altura;
+            botao.Padding = MotorInterface.SemRecuo;
+        }
+        else
+        {
+            botao.ClearValue(FrameworkElement.WidthProperty);
+            botao.ClearValue(Control.PaddingProperty);
+        }
+    }
+
     void Dimensionar()
     {
         if (encerrado || Raiz == null) return;
@@ -388,7 +404,7 @@ public sealed partial class PainelDeEscrita : UserControl
         var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
         // As três ações mantêm o mesmo passo dos três botões de legenda do
         // sistema. Ambos os grupos ficam centralizados na altura real do título.
-        var intervalo = Math.Max(0, reservaTitulo.Direita / 3 - 32);
+        var intervalo = Math.Max(0, reservaTitulo.Direita / 3 - MotorInterface.Altura);
         AcoesRascunho.Spacing = integrado ? intervalo : 4;
         Cabecalho.Padding = new Thickness(margem + reservaTitulo.Esquerda, integrado ? 0 : margem,
             integrado ? reservaTitulo.Direita + intervalo / 2 : margem + 4, 0);
@@ -421,6 +437,15 @@ public sealed partial class PainelDeEscrita : UserControl
         double lateral = margem + recuo - GradeCampos.Padding.Right;
         Envelope.Margin = emLinha ? new Thickness(margem + 10, 6, margem + 10, 0) :
             new Thickness(lateral, topoFolha + recuo - 4, lateral, 0);
+        // Reserve pelo menos 136 DIPs para digitar o endereço. A linha extra
+        // recolhe sozinha quando ambos os campos de cópia estão abertos.
+        double larguraCampos = largura - 2 * (Envelope.Margin.Left + GradeCampos.Padding.Left);
+        double atalhos = MostrarCc.Width + MostrarCco.Width + AtalhosCopia.Spacing + AtalhosCopia.Margin.Left;
+        bool copiasAbaixo = larguraCampos - GradeCampos.ColumnDefinitions[0].Width.Value - atalhos < 136;
+        Grid.SetColumnSpan(Para, copiasAbaixo ? 2 : 1);
+        Grid.SetRow(AtalhosCopia, copiasAbaixo ? 2 : 1);
+        Grid.SetColumn(AtalhosCopia, copiasAbaixo ? 0 : 2);
+        Grid.SetColumnSpan(AtalhosCopia, copiasAbaixo ? 3 : 1);
         AreaCorpo.Margin = new Thickness(margem + recuo, 0, margem + recuo, emLinha ? 4 : 0);
         Expandir.Visibility = Fechar.Visibility = Resumo.Visibility = Visivel(emLinha);
         // A resposta em linha já mostra a contagem no resumo de destinatários.
@@ -433,25 +458,32 @@ public sealed partial class PainelDeEscrita : UserControl
         Aviso.VerticalAlignment = VerticalAlignment.Top;
         Aviso.Margin = !Aviso.IsOpen ? default : emLinha ? new Thickness(8, 2, 8, 2) :
             new Thickness(fim, 2, fim, rodapeAberto ? 6 : fim);
-        if (emLinha && alturaEmLinha < 208) Campos.Visibility = Visibility.Collapsed;
+        if (emLinha)
+        {
+            bool abrirJanela = alturaEmLinha < 208;
+            if (abrirJanela) Campos.Visibility = Visibility.Collapsed;
+            bool exibindo = Campos.Visibility == Visibility.Visible;
+            Movimento.TrocarGlifo(IconeResumo, abrirJanela ? Glifos.AbrirEmOutraJanela :
+                exibindo ? Glifos.Proximo : Glifos.ExpandirLinha);
+            AutomationProperties.SetHelpText(Resumo, abrirJanela ? "Abrir a resposta em outra janela" :
+                exibindo ? "Recolher destinatários" : "Expandir destinatários");
+        }
         if (emLinha && alturaEmLinha < 194) formatacaoVisivel = false;
         if (formatacaoVisivel && !Edicao.Simples)
         {
             // A resposta curta e o modo texto não criam combos, menus e botões da faixa rica.
             if (ferramentas.Count == 0) MontarFormatacao();
             DimensionarFormato(largura - 2 * (margem + recuo));
+            if (Formatacao.Visibility != Visibility.Visible) EstadoDaFormatacao();
         }
         // Mesmo em largura reduzida, as ações recolhidas continuam no menu.
         bool icones = emLinha || largura < 688;
         bool envioCurto = largura < (emLinha ? 445 : 410);
         bool cabecalhoCurto = larguraTitulo < 448;
-        RotuloEnviar.Visibility = Visivel(!envioCurto);
-        Enviar.Padding = envioCurto ? new Thickness(0) : new Thickness(14, 0, 14, 0);
-        Enviar.Width = envioCurto ? 32 : double.NaN;
-        NomeFormato.Visibility = NomeAssinatura.Visibility = NomeResposta.Visibility = Visivel(!icones);
-        BotaoFormato.Padding = SelecionarAssinatura.Padding = InserirResposta.Padding =
-            icones ? new Thickness(0) : new Thickness(12, 0, 12, 0);
-        BotaoFormato.Width = SelecionarAssinatura.Width = InserirResposta.Width = icones ? 32 : double.NaN;
+        AjustarAcao(Enviar, RotuloEnviar, envioCurto);
+        AjustarAcao(BotaoFormato, NomeFormato, icones);
+        AjustarAcao(SelecionarAssinatura, NomeAssinatura, icones);
+        AjustarAcao(InserirResposta, NomeResposta, icones);
         AjustarEnvio.Visibility = DescartarEdicao.Visibility = Visivel(!cabecalhoCurto);
         SalvarEdicao.Visibility = Visivel(larguraTitulo >= 335);
         AcoesDaMensagem.Spacing = emLinha || estreita ? 2 : 7;
@@ -466,7 +498,8 @@ public sealed partial class PainelDeEscrita : UserControl
             // O rodapé da conversa informa o limite real em DIPs. Reserve primeiro a barra
             // Enviar e o estado da gravação. O restante fica com o histórico e o texto.
             var estado = Rodape.Visibility != Visibility.Visible ? 0 : Cancelar.Visibility == Visibility.Visible ? 43 : 24;
-            var formato = Formatacao.Visibility == Visibility.Visible ? 38 : 0;
+            var formato = Formatacao.Visibility == Visibility.Visible
+                ? MotorInterface.Altura + Formatacao.Padding.Top + Formatacao.Padding.Bottom : 0;
             Campos.MaxHeight = Math.Clamp(alturaEmLinha - estado - formato - 145, 36, 108);
             var campos = Campos.Visibility == Visibility.Visible ? Campos.MaxHeight : 0;
             var anexos = Anexos.Items.Count > 0 && alturaEmLinha - estado - formato - campos >= 184 ? 42 : 0;
@@ -568,7 +601,6 @@ public sealed partial class PainelDeEscrita : UserControl
             if (Edicao.Criptografar) avisos.Add("Criptografia " + Edicao.Protocolo);
             if (sessao.Situacao.Length > 0) avisos.Add(sessao.Situacao);
             Situacao.Text = string.Join("  ·  ", avisos);
-            ToolTipService.SetToolTip(Situacao, Situacao.Text);
             Rodape.Visibility = Visivel(Situacao.Text.Length > 0);
         }
         Dimensionar();

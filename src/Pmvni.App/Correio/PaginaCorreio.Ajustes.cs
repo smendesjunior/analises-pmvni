@@ -45,7 +45,14 @@ public sealed partial class PaginaCorreio
         var adicionar = Botao("Adicionar conta", Glifos.Adicionar, () => ContaAsync(null));
         adicionar.Style = (Style)Application.Current.Resources["PmvniBaseDestaque"];
         AutomationProperties.SetAutomationId(adicionar, "EmailConfigurarConta");
-        var painel = new EstiloEmailAjustes((Style)Resources["Painel"], Opcoes.Contas.Length == 0, adicionar);
+        Button? organizar = null;
+        if (Opcoes.Contas.Length > 0)
+        {
+            organizar = Botao("Organizar por etiquetas", Glifos.Etiqueta, () => OrganizarPorEtiquetasAsync(ContaId));
+            AutomationProperties.SetAutomationId(organizar, "EmailOrganizarEtiquetas");
+            AutomationProperties.SetHelpText(organizar, "Revisar as pastas pessoais de analistas de todas as contas antes de mover mensagens.");
+        }
+        var painel = new EstiloEmailAjustes((Style)Resources["Painel"], adicionar, organizar);
         foreach (var c in Opcoes.Contas)
         {
             var configurar = Botao(central.Ativa(c.Id) ? "Servidores e acesso" : "Conectar conta", Glifos.Conta, () => ContaAsync(c));
@@ -90,20 +97,7 @@ public sealed partial class PaginaCorreio
         AutomationProperties.SetAutomationId(processos, "EmailAjustesAnalista");
         painel.Computador(Botao("Pesquisas salvas", Glifos.Favoritar, VistasAsync, true),
             Botao("Imagens de remetentes autorizados", Glifos.Figuras, RevisarImagensAsync, true), processos);
-        if (Opcoes.Contas.Length == 0) return painel.Painel;
-        var organizar = Botao("Organizar por etiquetas", Glifos.Etiqueta, () => OrganizarPorEtiquetasAsync(ContaId));
-        AutomationProperties.SetAutomationId(organizar, "EmailOrganizarEtiquetas");
-        AutomationProperties.SetHelpText(organizar, "Revisar as pastas pessoais de analistas de todas as contas antes de mover mensagens.");
-        var acoesGerais = new EstiloEmailFaixa { Espaco = 10, MaxWidth = 1160, Margin = new(4, 4, 12, 4) };
-        acoesGerais.Children.Add(organizar);
-        acoesGerais.Children.Add(Legenda("Veja quais pastas de analistas podem ser reunidas na Entrada de cada conta."));
-        var conjunto = new Grid();
-        conjunto.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        conjunto.RowDefinitions.Add(new());
-        conjunto.Children.Add(acoesGerais);
-        Grid.SetRow(painel.Painel, 1);
-        conjunto.Children.Add(painel.Painel);
-        return conjunto;
+        return painel.Painel;
     }
 
     async Task<bool> MostrarCodigoAsync(CodigoMicrosoft codigo, CancellationToken ct)

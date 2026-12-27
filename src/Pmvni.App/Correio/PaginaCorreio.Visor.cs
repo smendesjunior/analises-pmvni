@@ -30,13 +30,26 @@ public sealed partial class PaginaCorreio
         navegacao.Abrir(new(TipoAbaEmail.Anexo, nome, m.Chave.ContaId, m.Chave.Pasta, m.Chave, parte)
         { Origem = aba?.Tipo == TipoAbaEmail.Anexo ? aba.Origem : aba });
 
+    static bool UsaVisor(AnexoRemoto a) => Pdf(a) || Imagem(a);
+
+    internal static string AcaoAnexo(AnexoRemoto a) =>
+        UsaVisor(a) ? "Abrir" : Importavel(a) ? "Revisar e importar" : "Salvar como";
+
     internal Task AbrirAnexoAsync(Resumo m, AnexoRemoto a)
     {
-        if (!Pdf(a) && !Imagem(a)) return Importavel(a) ? ImportarAnexoAsync(m, a) : SalvarAnexoAsync(m, a);
+        if (!UsaVisor(a)) return Importavel(a) ? ImportarAnexoAsync(m, a) : SalvarAnexoAsync(m, a);
         return NavegarAsync(ct => ExibirAnexoAsync(NovaAbaAnexo(m, a.Nome, a.Parte), m, a, ct));
     }
 
-    StackPanel PrepararVisor(AbaEmail a, string descricao, FrameworkElement conteudo)
+    Button BotaoVisor(string titulo, string glifo, Func<Task> executar, bool simples = true)
+    {
+        var botao = Botao(titulo, glifo, executar, simples);
+        // Mantenha a altura mínima do estilo quando o Windows ampliar o texto.
+        botao.Height = double.NaN;
+        return botao;
+    }
+
+    EstiloEmailFaixa PrepararVisor(AbaEmail a, string descricao, FrameworkElement conteudo)
     {
         aba = a;
         Titulo = a.Titulo;
@@ -47,11 +60,12 @@ public sealed partial class PaginaCorreio
         var layout = new Grid { RowSpacing = 6 };
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        var barra = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new(6, 3, 6, 7) };
-        barra.Children.Add(Botao("Voltar", Glifos.Voltar, VoltarAsync, true));
-        layout.Children.Add(new ScrollViewer { Content = barra, HorizontalScrollMode = ScrollMode.Enabled,
-            VerticalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var barra = new EstiloEmailFaixa { Espaco = 6, Margin = new(6, 3, 6, 7) };
+        barra.Children.Add(BotaoVisor("Voltar", Glifos.Voltar, VoltarAsync));
+        // As ações quebram em linhas sem esconder o zoom na lateral nem ocupar todo o visor.
+        layout.Children.Add(new ScrollViewer { Content = barra, MaxHeight = 4 * MotorInterface.Altura,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Grid.SetRow(conteudo, 1);
         layout.Children.Add(conteudo);
         Auxiliar.Children.Add(layout);
@@ -73,8 +87,8 @@ public sealed partial class PaginaCorreio
             CoresEmail.Processo(abrir, protocolo.Numero, protocolo.Ano);
             barra.Children.Add(abrir);
         }
-        barra.Children.Add(Botao("Salvar no processo", Glifos.Pasta, () => ProcessoAsync(atual, [anexo])));
-        barra.Children.Add(Botao("Salvar como…", Glifos.SalvarComo, () => SalvarAnexoAsync(atual, anexo), true));
+        barra.Children.Add(BotaoVisor("Salvar no processo", Glifos.Pasta, () => ProcessoAsync(atual, [anexo]), simples: false));
+        barra.Children.Add(BotaoVisor("Salvar como…", Glifos.SalvarComo, () => SalvarAnexoAsync(atual, anexo)));
         FileStream? tmp = central.Cofre.Temporario();
         try
         {
@@ -93,7 +107,7 @@ public sealed partial class PaginaCorreio
         finally { tmp?.Dispose(); }
     }
 
-    async Task MostrarImagemAsync(Grid painel, StackPanel barra, Stream arquivo, Resumo mensagem, AnexoRemoto anexo, CancellationToken ct)
+    async Task MostrarImagemAsync(Grid painel, EstiloEmailFaixa barra, Stream arquivo, Resumo mensagem, AnexoRemoto anexo, CancellationToken ct)
     {
         var imagens = mensagem.Anexos.Where(Imagem).ToArray();
         int indice = Array.IndexOf(imagens, anexo);
@@ -149,13 +163,15 @@ public sealed partial class PaginaCorreio
         }
         if (imagens.Length > 1)
         {
-            barra.Children.Add(Botao("Anterior", Glifos.Anterior, () => AbrirAnexoAsync(mensagem, imagens[(indice + imagens.Length - 1) % imagens.Length]), true));
-            barra.Children.Add(new TextBlock { Text = $"{indice + 1} de {imagens.Length}", VerticalAlignment = VerticalAlignment.Center });
-            barra.Children.Add(Botao("Próxima", Glifos.Proximo, () => AbrirAnexoAsync(mensagem, imagens[(indice + 1) % imagens.Length]), true));
+            var passos = new EstiloEmailFaixa { Espaco = barra.Espaco };
+            passos.Children.Add(BotaoVisor("Anterior", Glifos.Voltar, () => AbrirAnexoAsync(mensagem, imagens[(indice + imagens.Length - 1) % imagens.Length])));
+            passos.Children.Add(new TextBlock { Text = $"{indice + 1} de {imagens.Length}", VerticalAlignment = VerticalAlignment.Center });
+            passos.Children.Add(BotaoVisor("Próxima", Glifos.Avancar, () => AbrirAnexoAsync(mensagem, imagens[(indice + 1) % imagens.Length])));
+            barra.Children.Add(passos);
         }
-        barra.Children.Add(Botao("Reduzir", Glifos.Diminuir, () => Zoom(.8f), true));
-        barra.Children.Add(Botao("Ajustar", Glifos.Ajustar, () => Zoom(0), true));
-        barra.Children.Add(Botao("Ampliar", Glifos.Aumentar, () => Zoom(1.25f), true));
+        barra.Children.Add(BotaoVisor("Reduzir", Glifos.Diminuir, () => Zoom(.8f)));
+        barra.Children.Add(BotaoVisor("Ajustar", Glifos.Ajustar, () => Zoom(0)));
+        barra.Children.Add(BotaoVisor("Ampliar", Glifos.Aumentar, () => Zoom(1.25f)));
     }
 
     internal Task ExibirHtmlAsync(Resumo m) => NavegarAsync(ct =>
@@ -190,14 +206,14 @@ public sealed partial class PaginaCorreio
         }
         if (leitura.Bloqueadas > 0)
         {
-            barra.Children.Add(new TextBlock { Text = $"Imagens bloqueadas · {leitura.Bloqueadas}", VerticalAlignment = VerticalAlignment.Center });
+            barra.Children.Add(Legenda($"Imagens bloqueadas · {leitura.Bloqueadas}"));
             if (leitura.PodeAutorizarExternas)
             {
-                barra.Children.Add(Botao("Permitir uma vez", Glifos.Figuras, () => Autorizar(false), true));
-                if (remetente != null) barra.Children.Add(Botao("Permitir deste remetente", Glifos.Conta, () => Autorizar(true), true));
+                barra.Children.Add(BotaoVisor("Permitir uma vez", Glifos.Figuras, () => Autorizar(false)));
+                if (remetente != null) barra.Children.Add(BotaoVisor("Permitir deste remetente", Glifos.Conta, () => Autorizar(true)));
             }
         }
-        if (autorizado) barra.Children.Add(Botao("Rever permissões", Glifos.Figuras, RevisarImagensAsync, true));
+        if (autorizado) barra.Children.Add(BotaoVisor("Rever permissões", Glifos.Figuras, RevisarImagensAsync));
         await MostrarWebAsync(painel, null, leitura, m, ct);
     }
 

@@ -1,8 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Pmvni.Correio;
 using MimeKit;
 using Pmvni.Correio.Composicao;
@@ -11,6 +10,52 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
+    // Mantenha o aviso junto ao campo, inclusive nas opções avançadas do login.
+    static void AvisarCampo(InfoBar aviso, StackPanel painel, Control? campo, string mensagem)
+    {
+        var grupo = campo?.Parent as StackPanel ?? painel;
+        int posicao = grupo.Children.IndexOf(aviso);
+        if (posicao < 0 || (campo == null ? posicao != 0 : posicao + 1 != grupo.Children.IndexOf(campo)))
+        {
+            if (aviso.Parent is StackPanel anterior) anterior.Children.Remove(aviso);
+            grupo.Children.Insert(campo == null ? 0 : Math.Max(0, grupo.Children.IndexOf(campo)), aviso);
+        }
+        aviso.Message = mensagem;
+        AutomationProperties.SetLiveSetting(aviso, AutomationLiveSetting.Assertive);
+        AutomationProperties.SetName(aviso, mensagem);
+        aviso.Visibility = Visibility.Visible;
+        aviso.IsOpen = true;
+        // A expansão do formulário pode terminar depois do clique em Entrar.
+        FrameworkElement alvo = campo is { IsLoaded: false } ? campo : aviso;
+        void Focar()
+        {
+            if (!aviso.IsLoaded || !aviso.IsOpen) return;
+            if (campo?.IsLoaded != true) { aviso.StartBringIntoView(); return; }
+            campo.Focus(FocusState.Programmatic);
+            campo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
+        }
+        void Carregou(object sender, RoutedEventArgs args)
+        {
+            alvo.Loaded -= Carregou;
+            alvo.DispatcherQueue.TryEnqueue(Focar);
+        }
+        if (alvo.IsLoaded) alvo.DispatcherQueue.TryEnqueue(Focar);
+        else alvo.Loaded += Carregou;
+    }
+
+    Task<bool> SalvarFormularioContaAsync(string titulo, StackPanel painel, string glifo,
+        Func<(Control Campo, string Mensagem)?> validar) =>
+        PerguntarAsync(titulo, painel, "Salvar", glifo: glifo, preparar: dialogo =>
+        {
+            var aviso = new InfoBar { Severity = InfoBarSeverity.Error };
+            dialogo.PrimaryButtonClick += (_, e) =>
+            {
+                if (validar() is not { } falha) return;
+                e.Cancel = true;
+                AvisarCampo(aviso, painel, falha.Campo, falha.Mensagem);
+            };
+        });
+
     async Task IdentidadesAsync(Conta conta, string? sugerida = null)
     {
         var existentes = conta.Identidades;
@@ -56,6 +101,7 @@ public sealed partial class PaginaCorreio
         void AtualizarMetodo()
         {
             certificados.Visibility = Ver(metodo.SelectedIndex == 0);
+            chavePgp.Visibility = Ver(metodo.SelectedIndex > 0 || pessoais.Length == 0);
             chavePgp.Text = metodo.SelectedIndex > 0 && metodo.SelectedIndex <= pessoais.Length
                 ? pessoais[metodo.SelectedIndex - 1].Descricao
                 : "Para usar OpenPGP, importe a chave pessoal protegida em Chaves OpenPGP no menu da conta e selecione-a aqui.";
@@ -80,14 +126,31 @@ public sealed partial class PaginaCorreio
             painel.Children.Add(usarConta);
         }
         painel.Children.Add(remover);
-        if (!await PerguntarAsync("Editar identidade", painel, "Salvar", glifo: Glifos.Conta)) return;
-        var alias = new Identidade(nome.Text.Trim(), endereco.Text.Trim(),
-            assinaturaHtml.IsChecked == true ? AssinaturasDaIdentidade.PrepararHtml(assinatura.Text) : assinatura.Text,
-            resposta.Text.Trim().Length == 0 ? null : resposta.Text.Trim()) { AssinaturaHtml = assinaturaHtml.IsChecked == true };
+        Identidade? alias = null;
+        ChaveOpenPgp? escolhida = null;
         static bool Valido(string texto) => MailboxAddress.TryParse(texto, out var caixa) && caixa.Address == texto && texto.Contains('@');
-        if (!Valido(alias.Endereco) || alias.ResponderPara is { } para && !Valido(para) ||
-            antiga == null && existentes.Any(i => i.Endereco.Equals(alias.Endereco, StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException("Confira os endereços. Uma identidade não pode ser duplicada.");
+        (Control, string)? Validar()
+        {
+            string remetente = endereco.Text.Trim(), para = resposta.Text.Trim();
+            if (!Valido(remetente)) return (endereco, "Informe o endereço completo da identidade.");
+            if (antiga == null && existentes.Any(i => i.Endereco.Equals(remetente, StringComparison.OrdinalIgnoreCase)))
+                return (endereco, "Já existe uma identidade com este endereço.");
+            if (para.Length > 0 && !Valido(para)) return (resposta, "Confira o endereço para receber as respostas.");
+            escolhida = metodo.SelectedIndex > 0 && metodo.SelectedIndex <= pessoais.Length ? pessoais[metodo.SelectedIndex - 1] : null;
+            if (remover.IsChecked != true && escolhida != null &&
+                (assinar.IsChecked == true && !escolhida.Assina || cifrar.IsChecked == true && !escolhida.Cifra))
+                return (metodo, "A chave escolhida não permite a assinatura ou a criptografia solicitada.");
+            bool emHtml = assinaturaHtml.IsChecked == true;
+            string texto = assinatura.Text;
+            try { if (emHtml) texto = AssinaturasDaIdentidade.PrepararHtml(texto); }
+            catch (InvalidDataException)
+            {
+                return (assinatura, "Simplifique o HTML da assinatura. Use até oito imagens PNG, JPEG ou GIF, com até 2 MiB por imagem e 4 MiB no total.");
+            }
+            alias = new Identidade(nome.Text.Trim(), remetente, texto, para.Length == 0 ? null : para) { AssinaturaHtml = emHtml };
+            return null;
+        }
+        if (!await SalvarFormularioContaAsync("Editar identidade", painel, Glifos.Conta, Validar) || alias == null) return;
         if (remover.IsChecked != true && vinculo != null && usarConta.IsChecked == true &&
             (pendente || vinculo.Smtp != null && vinculo.Smtp != conta.Smtp || vinculo.Pastas.Any(p => conta.Pastas.GetValueOrDefault(p.Key) != p.Value)) &&
             !await ConfirmarAsync("Confirmar os servidores da conta?", $"{alias.Endereco}\nAs novas mensagens usarão o SMTP {conta.Smtp.Host} e as pastas da conta {conta.Endereco}. Os vínculos anteriores desta identidade serão substituídos.", "Usar esta conta")) return;
@@ -96,10 +159,6 @@ public sealed partial class PaginaCorreio
         if (antiga != null) lista.Remove(antiga);
         if (remover.IsChecked != true) lista.Insert(padrao.IsChecked == true ? 0 : lista.Count, alias);
         var nova = conta with { Identidades = lista.ToArray() };
-        var escolhida = metodo.SelectedIndex > 0 && metodo.SelectedIndex <= pessoais.Length ? pessoais[metodo.SelectedIndex - 1] : null;
-        if (remover.IsChecked != true && escolhida != null &&
-            (assinar.IsChecked == true && !escolhida.Assina || cifrar.IsChecked == true && !escolhida.Cifra))
-            throw new InvalidOperationException("A chave escolhida não permite a assinatura ou a criptografia solicitada.");
         string? impressao = metodo.SelectedIndex == 0 ? "" : escolhida?.Impressao ?? seg?.ImpressaoOpenPgp;
         if (remover.IsChecked != true && impressao == "" && (naoConfirmada || usarPgp >= 0) &&
             !await ConfirmarAsync("Usar S/MIME nesta identidade?", "As novas mensagens usarão os certificados do Windows. As chaves OpenPGP disponíveis serão mantidas.", "Usar S/MIME")) return;
@@ -139,14 +198,20 @@ public sealed partial class PaginaCorreio
             escolhas[papel] = Escolha(nome, nomes, Math.Max(0, Array.IndexOf(nomes, conta.Pastas.GetValueOrDefault(papel))));
             painel.Children.Add(escolhas[papel]);
         }
-        if (!await PerguntarAsync("Pastas especiais", painel, "Salvar", glifo: Glifos.Pasta)) return;
         var alteradas = new Dictionary<FuncaoPasta, string>(conta.Pastas);
-        foreach (var (funcao, escolha) in escolhas)
+        (Control, string)? Validar()
         {
-            if (escolha.SelectedIndex <= 0) alteradas.Remove(funcao);
-            else alteradas[funcao] = nomes[escolha.SelectedIndex];
+            foreach (var (funcao, escolha) in escolhas)
+            {
+                if (escolha.SelectedIndex <= 0) alteradas.Remove(funcao);
+                else alteradas[funcao] = nomes[escolha.SelectedIndex];
+            }
+            var repetida = alteradas.GroupBy(p => p.Value).FirstOrDefault(g => g.Count() > 1);
+            if (repetida == null) return null;
+            var alvo = repetida.Select(p => escolhas.GetValueOrDefault(p.Key)).LastOrDefault(c => c != null);
+            return (alvo ?? escolhas.Values.First(), "Escolha pastas diferentes para cada função.");
         }
-        if (alteradas.Values.Distinct().Count() != alteradas.Count) throw new ArgumentException("Escolha pastas diferentes para cada função.");
+        if (!await SalvarFormularioContaAsync("Pastas especiais", painel, Glifos.Pasta, Validar)) return;
         await central.SalvarContaAsync(conta with { Pastas = alteradas }, null, ct);
         consultadas.Remove(conta.Id);
         await AreaAsync(5);
@@ -177,19 +242,28 @@ public sealed partial class PaginaCorreio
         var lida = new CheckBox { Content = "Marcar como lida", IsChecked = antiga?.MarcarLida ?? false };
         var ativa = new CheckBox { Content = "Regra ativa", IsChecked = antiga?.Ativa ?? true };
         var excluir = new CheckBox { Content = "Excluir regra", Visibility = Ver(antiga != null) };
-        if (!await PerguntarAsync("Regra de recebimento", Campos(nome, de, para, assunto, destino, et, lida, ativa, excluir), "Salvar", glifo: Glifos.Filtro)) return;
-        var regra = new RegraLocal(id, nome.Text.Trim(), de.Text.Trim(), para.Text.Trim(), assunto.Text.Trim(),
-            destino.SelectedIndex > 0 ? pastas[destino.SelectedIndex - 1] : null, et.SelectedIndex > 0 ? catalogo[et.SelectedIndex - 1].Chave : null,
-            lida.IsChecked == true, ativa.IsChecked == true);
+        var painel = Campos(nome, de, para, assunto, destino, et, lida, ativa, excluir);
+        RegraLocal? regra = null;
+        (Control, string)? Validar()
+        {
+            regra = new RegraLocal(id, nome.Text.Trim(), de.Text.Trim(), para.Text.Trim(), assunto.Text.Trim(),
+                destino.SelectedIndex > 0 ? pastas[destino.SelectedIndex - 1] : null, et.SelectedIndex > 0 ? catalogo[et.SelectedIndex - 1].Chave : null,
+                lida.IsChecked == true, ativa.IsChecked == true);
+            if (excluir.IsChecked == true) return null;
+            if (regra.Ativa && Opcoes.ChaveAnteriorSemMarcador(id, regra.Etiqueta))
+                return (et, "A chave anterior não corresponde a um marcador do Gmail. Escolha o marcador antes de ativar a regra.");
+            if (regra.Nome.Length == 0) return (nome, "Informe um nome para a regra.");
+            if (regra.De.Length + regra.Para.Length + regra.Assunto.Length == 0)
+                return (de, "Informe um critério de remetente, destinatário ou assunto.");
+            if (regra.Pasta == null && regra.Etiqueta == null && !regra.MarcarLida)
+                return (destino, "Escolha uma pasta ou etiqueta, ou marque a mensagem como lida.");
+            return null;
+        }
+        if (!await SalvarFormularioContaAsync("Regra de recebimento", painel, Glifos.Filtro, Validar) || regra == null) return;
         if (excluir.IsChecked == true)
         {
             if (!await ConfirmarAsync("Excluir regra?", antiga!.Nome, "Excluir")) return;
         }
-        else if (regra.Ativa && Opcoes.ChaveAnteriorSemMarcador(id, regra.Etiqueta))
-            throw new ArgumentException("A chave anterior não corresponde a um marcador do Gmail. Escolha o marcador antes de ativar a regra.");
-        else if (regra.Nome.Length == 0 || regra.De.Length + regra.Para.Length + regra.Assunto.Length == 0 ||
-            regra.Pasta == null && regra.Etiqueta == null && !regra.MarcarLida)
-            throw new ArgumentException("Informe o nome, um critério e ao menos uma ação.");
         await central.AlterarAsync(o => o with { Regras = excluir.IsChecked == true ? o.Regras.Where(r => r != antiga).ToArray() :
             antiga == null ? [.. o.Regras, regra] : o.Regras.Select(r => r == antiga ? regra : r).ToArray() }, vida.Token);
     }
@@ -200,6 +274,7 @@ public sealed partial class PaginaCorreio
         var pendentes = await central.Entrega.PendentesAsync(id, ct);
         if (pendentes.Count == 0) { await compositor.ExibirPendenciasAsync(id, ct); return; }
         var lista = new ListView { MaxHeight = 300, SelectionMode = ListViewSelectionMode.Single };
+        AutomationProperties.SetName(lista, "Envios para conferir");
         foreach (var p in pendentes)
         {
             var titulo = p.Aceite == AceiteSmtp.Incerto ? "Envio a confirmar" :
@@ -213,6 +288,7 @@ public sealed partial class PaginaCorreio
         lista.SelectedIndex = 0;
         var d = new ContentDialog { Title = "Envios para conferir", Content = lista, XamlRoot = XamlRoot,
             PrimaryButtonText = "Revisar", SecondaryButtonText = "Rascunhos", CloseButtonText = "Fechar" };
+        lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedIndex >= 0;
         var acao = await dialogos.MostrarAsync(d, Glifos.Pendente);
         if (acao == ContentDialogResult.Secondary) { await compositor.ExibirPendenciasAsync(id, ct); return; }
         if (acao != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;

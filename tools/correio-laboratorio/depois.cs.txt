@@ -49,8 +49,8 @@
         var central = await CentralAsync();
         if (central.Ativas.Count() != config.GetProperty("contas").GetArrayLength())
             throw new InvalidOperationException("O ensaio exige as duas contas.");
-        if (!central.Opcoes.Silenciosa)
-            await central.AlterarAsync(p => p with { Silenciosa = true }, vidaCorreio.Token);
+        if (!central.Opcoes.Silenciosa || central.Opcoes.MostrarPrevia != EnsaioPrevia)
+            await central.AlterarAsync(p => p with { Silenciosa = true, MostrarPrevia = EnsaioPrevia }, vidaCorreio.Token);
         central.Chegou += ReceberEnsaio;
         if (EnsaioRapido)
         {
@@ -65,8 +65,8 @@
         var aviso = await chegadaEnsaio.Task.WaitAsync(TimeSpan.FromSeconds(30));
         var destino = await central.ResolverAvisoAsync(aviso.Token, vidaCorreio.Token);
         if (destino != aviso.Mensagem.Chave || aviso.Mensagem.Chave.Uid != 10001 ||
-            aviso.MostrarPrevia || Volatile.Read(ref novasEnsaio) != 1)
-            throw new InvalidOperationException("O aviso de chegada não corresponde ao destino privado da entrega.");
+            aviso.MostrarPrevia != EnsaioPrevia || Volatile.Read(ref novasEnsaio) != 1)
+            throw new InvalidOperationException("O aviso de chegada não corresponde ao destino e à preferência de prévia.");
         MedirFase("chegada", new { tokenResolvido = true, previa = aviso.MostrarPrevia });
         if (!NotificacoesWindows.SondaPermitida) throw new InvalidOperationException("O ambiente não habilitou os avisos.");
         // O custo do registro e do envio no Windows integra a coleta. Não registrar tokens ou textos.
@@ -81,15 +81,25 @@
                 entregue = (await gerenciador.GetAllAsync()).SingleOrDefault(n => n.Id == id);
                 if (entregue == null) await Task.Delay(200);
             }
-        var privado = entregue?.Payload.Contains("Novo e-mail", StringComparison.Ordinal) == true &&
+        // Confira os valores que o Windows armazenou, depois de desfazer o escape XML.
+        // O registro contém somente os resultados das comparações.
+        var xml = entregue == null ? null : System.Xml.Linq.XDocument.Parse(entregue.Payload);
+        var linhas = xml?.Descendants("text").Select(t => t.Value).ToArray();
+        var textoCorreto = EnsaioPrevia
+            ? linhas is ["E-mail · Bia São José <bia@laboratorio.invalid>", "Revisão & análise"]
+            : linhas is ["Novo e-mail", "Você recebeu uma mensagem. Abra a conversa para ler."];
+        var acao = xml?.Descendants("action").SingleOrDefault();
+        var botaoCorreto = acao?.Attribute("content")?.Value == "Abrir conversa" &&
+            acao.Attribute("arguments")?.Value.Contains(aviso.Token, StringComparison.Ordinal) == true;
+        var privado = !EnsaioPrevia && textoCorreto && botaoCorreto && entregue != null &&
             !entregue.Payload.Contains("laboratorio.invalid", StringComparison.OrdinalIgnoreCase) &&
-            !entregue.Payload.Contains("3210/2026", StringComparison.Ordinal) &&
-            entregue.Payload.Contains(aviso.Token, StringComparison.Ordinal);
+            !entregue.Payload.Contains("3210/2026", StringComparison.Ordinal);
+        var confirmado = EnsaioPrevia ? textoCorreto && botaoCorreto : privado;
         MedirFase("central-de-notificacoes", new { suportado, ajuste = gerenciador?.Setting.ToString(),
-            gerouId = id > 0, noHistorico = entregue != null, privado });
-        if (entregue != null && !privado) throw new InvalidOperationException("Prévia ou destino inesperado.");
-        if (Environment.GetEnvironmentVariable("PMVNI_LAB_EXIGIR_AVISOS") == "1" && !privado)
-            throw new InvalidOperationException("A Central do Windows não confirmou o aviso privado.");
+            gerouId = id > 0, noHistorico = entregue != null, privado, textoCorreto, botaoCorreto });
+        if (entregue != null && !confirmado) throw new InvalidOperationException("Prévia ou destino inesperado.");
+        if (Environment.GetEnvironmentVariable("PMVNI_LAB_EXIGIR_AVISOS") == "1" && !confirmado)
+            throw new InvalidOperationException("A Central do Windows não confirmou o conteúdo do aviso.");
         // A abertura por token é exercitada em rodada separada para manter a caixa fechada durante o repouso.
         if (Environment.GetEnvironmentVariable("PMVNI_LAB_AVISOS") != "1") return false;
         if (Environment.GetEnvironmentVariable("PMVNI_LAB_CALLBACK") == "1")

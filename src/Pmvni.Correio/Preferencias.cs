@@ -232,7 +232,35 @@ public sealed record Autorizacao(string Imap, string Smtp)
     public Transporte.Renovacao? Renovar { get; init; }
     public override string ToString() => "[Credencial protegida]";
 }
-public sealed record Chegada(Resumo Mensagem, string Token, bool MostrarPrevia, bool Silenciosa);
+public sealed record Chegada(Resumo Mensagem, string Token, bool MostrarPrevia, bool Silenciosa)
+{
+    internal (string Titulo, string Texto) TextoDoAviso()
+    {
+        if (!MostrarPrevia) return ("Novo e-mail", "Você recebeu uma mensagem. Abra a conversa para ler.");
+
+        // O envelope IMAP já passou pela decodificação MIME. Trate a marcação que
+        // alguns remetentes deixam nos cabeçalhos sem consultar o corpo da mensagem.
+        static string Cabecalho(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor)) return "";
+            var trecho = valor[..Math.Min(valor.Length, Transporte.CorreioMailKit.LimitePrevia)];
+            var texto = Transporte.CorreioMailKit.NormalizarPrevia(System.Net.WebUtility.HtmlDecode(trecho));
+            return texto.Contains("=?", StringComparison.Ordinal) && texto.Contains("?=", StringComparison.Ordinal)
+                ? "" : texto;
+        }
+
+        string autor;
+        if (MimeKit.MailboxAddress.TryParse(Mensagem.De, out var de))
+        {
+            var nome = Cabecalho(de.Name);
+            autor = nome.Length > 0 ? $"{nome} <{de.Address}>" : de.Address;
+        }
+        else autor = Cabecalho(Mensagem.De);
+        var assunto = Cabecalho(Mensagem.Assunto);
+        return (autor.Length > 0 ? "E-mail · " + autor : "Novo e-mail",
+            assunto.Length > 0 ? assunto : "(Sem assunto)");
+    }
+}
 public sealed record EstadoCaixa(string ContaId, AvisoCaixa Aviso, int? TotalNaoLidas);
 public sealed record DestinoAviso(string Token, Chave Chave, DateTimeOffset Quando);
 

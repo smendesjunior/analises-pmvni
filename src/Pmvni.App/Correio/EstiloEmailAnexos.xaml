@@ -13,7 +13,7 @@
         AutomationProperties.Name="Anexos anteriores" ToolTipService.ToolTip="Anexos anteriores · Shift + roda do mouse">
       <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo14}"/>
     </Button>
-    <ListView x:Name="Arquivos" Grid.Column="1" Height="56" Width="1" ItemContainerStyle="{StaticResource ItemAnexo}"
+    <ListView x:Name="Arquivos" Grid.Column="1" MinHeight="56" Width="1" ItemContainerStyle="{StaticResource ItemAnexo}"
         AutomationProperties.AutomationId="EmailFaixaAnexos" SelectionMode="None" IsTabStop="False"
         IsItemClickEnabled="False" SingleSelectionFollowsFocus="False"
         ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden"
@@ -35,7 +35,7 @@
         AutomationProperties.Name="Próximos anexos" ToolTipService.ToolTip="Próximos anexos · Shift + roda do mouse">
       <FontIcon Glyph="{x:Bind local:Glifos.Avancar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo14}"/>
     </Button>
-    <Button x:Name="Salvar" Grid.Column="3" Style="{StaticResource SalvarAnexos}"
+    <Button x:Name="Salvar" Grid.Column="3" Style="{StaticResource SalvarAnexos}" Height="Auto"
         AutomationProperties.AutomationId="EmailSalvarAnexos">
       <StackPanel Orientation="Horizontal" Spacing="7">
         <FontIcon Glyph="{x:Bind local:Glifos.Pasta, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>

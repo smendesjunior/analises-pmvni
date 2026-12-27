@@ -36,10 +36,8 @@ public sealed partial class EstadoVazio : UserControl
         idPrimario = primario?.Id;
         if (primario is { } p)
         {
-            var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            conteudo.Children.Add(new FontIcon { Glyph = p.Glifo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] });
-            conteudo.Children.Add(new TextBlock { Text = p.Rotulo, VerticalAlignment = VerticalAlignment.Center });
-            BotaoPrimario.Content = conteudo;
+            BotaoPrimario.Content = p.Rotulo;
+            IconeDeAcao.SetGlifo(BotaoPrimario, p.Glifo);
             AutomationProperties.SetName(BotaoPrimario, p.Rotulo);
             Dicas.AplicarComando(BotaoPrimario, p.Id, p.Rotulo, modulo);
             BotaoPrimario.Visibility = Visibility.Visible;
@@ -48,10 +46,8 @@ public sealed partial class EstadoVazio : UserControl
         idSecundario = secundario?.Id;
         if (secundario is { } s)
         {
-            var c2 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            c2.Children.Add(new FontIcon { Glyph = glifoSecundario ?? Glifos.Abrir, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] });
-            c2.Children.Add(new TextBlock { Text = s.Rotulo, VerticalAlignment = VerticalAlignment.Center });
-            BotaoSecundario.Content = c2;
+            BotaoSecundario.Content = s.Rotulo;
+            IconeDeAcao.SetGlifo(BotaoSecundario, glifoSecundario ?? Glifos.Abrir);
             AutomationProperties.SetName(BotaoSecundario, s.Rotulo);
             Dicas.AplicarComando(BotaoSecundario, s.Id, s.Rotulo, modulo);
             BotaoSecundario.Visibility = Visibility.Visible;

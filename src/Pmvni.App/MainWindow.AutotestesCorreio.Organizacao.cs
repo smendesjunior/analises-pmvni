@@ -37,6 +37,13 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("Sessão externa ao laboratório de organização.");
         }
 
+        var inicial = await sessoes[0].BuscarAsync("INBOX", new(MessageId: "informe-0@laboratorio.invalid"), null, 1, ct);
+        var antiga = inicial.Itens.SingleOrDefault(m => m.MessageId == "informe-0@laboratorio.invalid");
+        if (antiga != null)
+        {
+            await sessoes[0].AlterarAsync(antiga.Chave, new(Lida: false, Adicionar: ["equipeA"]), ct);
+            await pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
+        }
         await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
         await Task.Delay(300, ct);
         Raiz.UpdateLayout();
@@ -52,6 +59,33 @@ public sealed partial class MainWindow
             p.ContaId == "ana" && p.Etiqueta?.Chave == "equipeA");
         pastas.ScrollIntoView(alvo);
         await pagina.AbrirEtiquetaAsync(alvo);
+        if (antiga != null)
+        {
+            if (pagina.FindName("Mais") is not Button { Visibility: Visibility.Collapsed } ||
+                !lista.Items.OfType<LinhaMensagemEmail>().Any(l => l.Mensagem.Chave == antiga.Chave))
+                throw new InvalidOperationException("A etiqueta não alcançou a primeira mensagem sem paginação manual.");
+            async Task ConferirIndicadorAsync()
+            {
+                var total = lista.Items.OfType<LinhaMensagemEmail>().Count(l => !l.Mensagem.Lida);
+                for (int tentativa = 0; tentativa < 150; tentativa++)
+                {
+                    if (pastas.SelectedItem is LinhaPastaEmail { Etiqueta.Chave: "equipeA" } atual &&
+                        atual.Contagem == (total == 0 ? "" : total.ToString()) &&
+                        atual.TemContagem == (total > 0 ? Visibility.Visible : Visibility.Collapsed))
+                    {
+                        medidas.Add($"Equipe A · {lista.Items.Count} resultados · mensagens não lidas no contador e na lista = {total}.");
+                        return;
+                    }
+                    await Task.Delay(100, ct);
+                }
+                throw new InvalidOperationException($"A lateral não confirmou {total} mensagens não lidas da etiqueta.");
+            }
+            await ConferirIndicadorAsync();
+            await fotoAsync("etiqueta-nao-lidas");
+            await pagina.AlterarAsync([lista.Items.OfType<LinhaMensagemEmail>()
+                .Single(l => l.Mensagem.Chave == antiga.Chave).Mensagem], new(Lida: true));
+            await ConferirIndicadorAsync();
+        }
         await fotoAsync("etiqueta-claro");
         if (abas.SelectedItem is not TabViewItem { Tag: AbaEmail { EtiquetaExata: { ContaId: "ana", Chave: "equipeA" } } } ||
             pastas.SelectedItem is not LinhaPastaEmail { ContaId: "ana", Etiqueta.Chave: "equipeA" } ||

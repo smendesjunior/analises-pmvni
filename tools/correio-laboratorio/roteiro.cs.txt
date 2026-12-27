@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     static string LabPath(string nome) => Path.Combine(PastaDados.Raiz, nome);
     static bool EnsaioRapido => Environment.GetEnvironmentVariable("PMVNI_LAB_RAPIDO") == "1";
     static bool AmbienteCaptura => Environment.GetEnvironmentVariable("PMVNI_LAB_CAPTURAR") == "1";
+    static bool EnsaioPrevia => Environment.GetEnvironmentVariable("PMVNI_LAB_PREVIA") == "1";
 
     static async Task CapturarEnsaioAsync(string nome)
     {
@@ -78,7 +79,7 @@ public sealed partial class MainWindow
             MedirFase("fundo", TrilhoModulos.TextoDoSelo(Modulo.Correio));
             var cronometro = Stopwatch.StartNew();
             await Task.Delay(curto ? 2500 : 60_000);
-            File.WriteAllText(controle + ".tmp", """{"acao":"receber"}""");
+            File.WriteAllText(controle + ".tmp", EnsaioPrevia ? """{"acao":"receber-aviso"}""" : """{"acao":"receber"}""");
             File.Move(controle + ".tmp", controle);
             MedirFase("receber");
             await EsperarLabAsync(() => TrilhoModulos.TextoDoSelo(Modulo.Correio) == "5",

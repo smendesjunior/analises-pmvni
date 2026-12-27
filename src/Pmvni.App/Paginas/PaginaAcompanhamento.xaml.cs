@@ -5,6 +5,17 @@ namespace Pmvni.App;
 /// <summary>Módulo Acompanhamento de processos: só a casca; a janela preenche e reage (MainWindow.Acompanhamento.cs).</summary>
 public sealed partial class PaginaAcompanhamento : UserControl
 {
+    // Uma aba pode ter muitas opções de status e de aprovação. Mesmo ao reabrir o resumo
+    // em tela baixa, só ele rola se passar do espaço que sobra entre a busca e a tabela.
+    void AoDimensionarPagina(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e)
+    {
+        var recuo = RaizPagina.Padding;
+        var margem = RolagemResumo.Margin;
+        var disponivel = RaizPagina.ActualHeight - recuo.Top - recuo.Bottom - margem.Top - margem.Bottom
+            - BuscaEAvisos.ActualHeight - LinhaTabela.MinHeight;
+        RolagemResumo.MaxHeight = Math.Max(0, disponivel);
+    }
+
     // Em telas baixas, reserva espaço para pelo menos duas linhas de processo e mantém a contagem à vista.
     void AoDimensionarTabela(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e)
     {

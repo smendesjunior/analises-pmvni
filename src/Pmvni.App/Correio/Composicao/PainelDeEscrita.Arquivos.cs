@@ -110,10 +110,16 @@ public sealed partial class PainelDeEscrita
         Capturar();
         var arquivos = Edicao.Anexos.ToArray();
         if (arquivos.Length == 0) { Avisar("A mensagem não tem anexos.", InfoBarSeverity.Informational); return; }
-        var lista = new ListView { MaxHeight = 320, ItemsSource = arquivos.Select(DescricaoDoAnexo).ToArray(), SelectedIndex = 0 };
+        var lista = new ListView { MaxHeight = Math.Clamp((XamlRoot?.Size.Height ?? 540) - 220, 120, 320),
+            ItemTemplate = (DataTemplate)Resources["TextoDaLista"], SelectionMode = ListViewSelectionMode.Single,
+            ItemsSource = arquivos.Select(DescricaoDoAnexo).ToArray(), SelectedIndex = 0 };
         AutomationProperties.SetName(lista, "Arquivos anexados");
-        if (await PerguntarAsync("Anexos da mensagem", lista, "Remover", "Voltar") != ContentDialogResult.Primary ||
-            lista.SelectedIndex < 0) return;
+        var pedido = await PerguntarAsync("Anexos da mensagem", lista, "Remover", "Voltar", configurar: d =>
+        {
+            d.IsPrimaryButtonEnabled = lista.SelectedIndex >= 0;
+            lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedIndex >= 0;
+        });
+        if (pedido != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
         var retirado = arquivos[lista.SelectedIndex];
         if (!Edicao.RetirarAnexo(retirado)) return;
         AtualizarAnexos();

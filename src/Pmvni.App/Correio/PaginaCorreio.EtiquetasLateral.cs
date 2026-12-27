@@ -73,6 +73,7 @@ public sealed partial class PaginaCorreio
                 if (linha.Mensagem.Chave.ContaId == conta.Id) novo.Registrar(linha.Conversa);
             etiquetasLaterais[conta.Id] = novo;
             MontarPastas();
+            if (!consulta.Contando && consulta.NaoLidasPorEtiqueta == null) AgendarContagem(conta.Id);
         }
         catch (Exception) when (!Ativa || ct.IsCancellationRequested) { }
         catch (Exception)
@@ -111,7 +112,11 @@ public sealed partial class PaginaCorreio
             recolhida: recolhido, grupoEtiquetas: true, endereco: conta.Endereco));
         if (recolhido || !etiquetasLaterais.TryGetValue(conta.Id, out var catalogo)) return;
         var linhasDaConta = catalogo.Linhas();
-        if (linhasDaConta.Length > 0) itens.AddRange(linhasDaConta);
+        if (linhasDaConta.Length > 0)
+        {
+            ExibirContagem(conta.Id, linhasDaConta);
+            itens.AddRange(linhasDaConta);
+        }
         else itens.Add(new(conta.Id, "Nova etiqueta…", Glifos.Adicionar, nivel: 2, criarEtiqueta: true, endereco: conta.Endereco));
     }
 

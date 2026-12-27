@@ -44,6 +44,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
         Arquivos.PreviewKeyDown += Teclado;
         Arquivos.Loaded += Carregar;
         Arquivos.Unloaded += Descarregar;
+        Salvar.SizeChanged += Redimensionar;
         SizeChanged += Redimensionar;
     }
 
@@ -104,6 +105,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
         Salvar.Click -= Escolher;
         Anterior.Click -= Mover;
         Proximo.Click -= Mover;
+        Salvar.SizeChanged -= Redimensionar;
         SizeChanged -= Redimensionar;
         Arquivos.PreviewKeyDown -= Teclado;
         Arquivos.Loaded -= Carregar;
@@ -137,17 +139,35 @@ public sealed partial class EstiloEmailAnexos : UserControl
 
     void Dimensionar()
     {
-        if (ActualWidth < 1) return;
         int total = Mensagem.Anexos.Length;
-        bool amplo = total * 180 + 164 <= ActualWidth;
-        bool rolar = total * 174 + 36 > ActualWidth;
-        SalvarTexto.Visibility = amplo ? Visibility.Visible : Visibility.Collapsed;
+        if (ActualWidth < 1 || total == 0) return;
+        escala = XamlRoot?.RasterizationScale ?? 1;
+        // O texto ampliado pelo Windows pode ultrapassar a reserva normal do botão.
+        var livre = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        bool amplo = total * 180d + 164 <= ActualWidth;
+        if (amplo)
+        {
+            SalvarTexto.Visibility = Visibility.Visible;
+            Salvar.Measure(livre);
+            amplo = total * 180d + Salvar.DesiredSize.Width <= ActualWidth;
+        }
+        if (!amplo)
+        {
+            SalvarTexto.Visibility = Visibility.Collapsed;
+            Salvar.Measure(livre);
+        }
+        double espaco = ActualWidth - Math.Max(amplo ? 164 : 36, Salvar.DesiredSize.Width);
+        bool rolar = total > 1 && total * 174d > espaco;
         Anterior.Visibility = Proximo.Visibility = rolar ? Visibility.Visible : Visibility.Collapsed;
-        double espaco = Math.Max(1, ActualWidth - (amplo ? 164 : 36) - (rolar ? 52 : 0));
+        if (rolar)
+        {
+            Anterior.Measure(livre);
+            Proximo.Measure(livre);
+            espaco -= Anterior.DesiredSize.Width + Proximo.DesiredSize.Width;
+        }
         // Cada célula é arredondada separadamente pelo WinUI. Arredondar o
         // passo uma só vez evita acumular o erro em listas compridas a 125%.
-        escala = XamlRoot?.RasterizationScale ?? 1;
-        int visiveis = rolar ? Math.Clamp((int)(espaco / 170), 1, total) : total;
+        int visiveis = rolar ? Math.Clamp((int)(espaco / 170), 1, total - 1) : total;
         double largura = Math.Min(espaco / visiveis, rolar ? 340 : total == 1 ? 296 : 224);
         passo = Math.Max(1, Math.Floor(largura * escala) / escala);
         Arquivos.Width = passo * visiveis;
@@ -235,14 +255,21 @@ public sealed partial class EstiloEmailAnexos : UserControl
             tamanho = tamanho.Length == 0 ? ordem : $"{ordem} · {tamanho}";
             descricao += " · " + ordem;
         }
-        if (pagina.Repetido(Mensagem, anexo)) tamanho += " · mesmo nome e tamanho";
+        if (anexo.Bytes is not null && pagina.Repetido(Mensagem, anexo)) tamanho += " · mesmo nome e tamanho";
         var imagem = CoresEmail.Anexo(abrir, anexo.Nome, tamanho);
+        var acao = PaginaCorreio.AcaoAnexo(anexo);
+        if (acao != "Abrir")
+        {
+            var dica = acao + " " + anexo.Nome + (tamanho.Length == 0 ? "" : " · " + tamanho);
+            AutomationProperties.SetName(abrir, dica);
+            ToolTipService.SetToolTip(abrir, dica);
+        }
         AutomationProperties.SetAutomationId(imagem, "EmailMiniatura");
         AutomationProperties.SetName(imagem, "Miniatura de " + descricao);
         var menu = new Button { Content = new FontIcon { Glyph = Glifos.MaisOpcoes } };
         EstiloEmailMovimento.Realcar(menu);
         AutomationProperties.SetName(menu, "Ações do anexo " + descricao);
-        ToolTipService.SetToolTip(menu, "Salvar, abrir ou importar");
+        ToolTipService.SetToolTip(menu, "Ações do anexo " + descricao);
         var grupo = CoresEmail.GrupoAnexo(abrir, menu);
         suporte.Tag = new Celula(this, grupo, anexo, imagem, abrir, menu);
         suporte.Child = grupo;
@@ -268,7 +295,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
             Abrir = abrir;
             Menu = menu;
             abrir.Click += AbrirArquivo;
-            abrir.RightTapped += OpcoesPonteiro;
+            grupo.RightTapped += OpcoesPonteiro;
             menu.Click += Opcoes;
             grupo.PointerWheelChanged += faixa.Roda;
             grupo.EffectiveViewportChanged += Verificar;
@@ -281,7 +308,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
         }
 
         void OpcoesPonteiro(object sender, RightTappedRoutedEventArgs e) =>
-            faixa.pagina?.MenuAnexo(Abrir, faixa.Mensagem, arquivo, e);
+            faixa.pagina?.MenuAnexo(grupo, faixa.Mensagem, arquivo, e);
 
         void Opcoes(object sender, RoutedEventArgs e) =>
             faixa.pagina?.MenuAnexo(Menu, faixa.Mensagem, arquivo);
@@ -291,7 +318,7 @@ public sealed partial class EstiloEmailAnexos : UserControl
         internal void Liberar()
         {
             Abrir.Click -= AbrirArquivo;
-            Abrir.RightTapped -= OpcoesPonteiro;
+            grupo.RightTapped -= OpcoesPonteiro;
             Menu.Click -= Opcoes;
             grupo.PointerWheelChanged -= faixa.Roda;
             grupo.EffectiveViewportChanged -= Verificar;

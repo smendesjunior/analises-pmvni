@@ -85,6 +85,7 @@ public sealed partial class PaginaCorreio
         resumos.Clear();
         cursores.Clear();
         proximasPesquisas = [];
+        etiquetaPendente = false;
         herancaLimitada = false;
         validades.Clear();
         Mais.Visibility = Visibility.Collapsed;
@@ -200,12 +201,15 @@ public sealed partial class PaginaCorreio
         var novas = new List<LinhaMensagemEmail>();
         var funcoes = new Dictionary<(string Conta, string Pasta), FuncaoPasta>();
         var exibidas = resumos.Select(m => m.Chave).ToHashSet();
-        var todas = resumos.Concat(contextoMensagens.Values.Where(r => !exibidas.Contains(r.Chave)));
+        // A etiqueta confere a conversa no servidor. Um resumo de uma aba antiga
+        // não pode reintroduzir uma marca que já foi removida em outro aparelho.
+        var todas = pesquisa?.EtiquetaExata != null ? resumos :
+            resumos.Concat(contextoMensagens.Values.Where(r => !exibidas.Contains(r.Chave)));
         foreach (var c in Conversas.Agrupar(todas, opcoes.Etiquetas, navegacao.Selecionada, exibidas, referencias: opcoes.ReferenciasEtiquetas))
         {
             if (etiquetasLaterais.TryGetValue(c.Ultima.Mensagem.Chave.ContaId, out var catalogo))
                 atualizarEtiquetas |= catalogo.Registrar(c);
-            if (!opcoes.Exibir(c, pesquisa?.Estado, DateTimeOffset.Now)) continue;
+            if (pesquisa?.EtiquetaExata == null && !opcoes.Exibir(c, pesquisa?.Estado, DateTimeOffset.Now)) continue;
             var conta = opcoes.Contas.FirstOrDefault(t => t.Id == c.Ultima.Mensagem.Chave.ContaId);
             if (conta == null) continue;
             var aceitaveis = c.Cartoes.Where(m => exibidas.Contains(m.Mensagem.Chave) && navegacao.Filtro.Aceita(m) && (pesquisa?.Aceita(m) ?? true));
@@ -261,6 +265,8 @@ public sealed partial class PaginaCorreio
         finally { atualizandoLista = false; }
         AtualizarMarcacao();
         ListaVazia.Text = linhas.Count != 0 ? "" :
+            etiquetaPendente ? "Consultando a etiqueta no servidor…" :
+            pesquisa?.EtiquetaExata != null && navegacao.Filtro == new FiltroRapido() ? "Nenhum e-mail com esta etiqueta." :
             pesquisa != null && proximasPesquisas.Count > 0 ? "Ainda não há resultados. Continue a pesquisa nas próximas pastas." :
             UsarPrioridade && Prioridades.SelectedItem != Prioridades.Items[0] ? "Nenhuma mensagem nesta categoria. Veja Todas ou carregue mais." :
             pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
@@ -293,7 +299,13 @@ public sealed partial class PaginaCorreio
         TotalPesquisa.Text = linhas.Count.ToString("N0");
         var rotulo = pesquisa == null ? linhas.Count == 1 ? "conversa" : "conversas" : linhas.Count == 1 ? "resultado" : "resultados";
         situacao = $"{linhas.Count} {rotulo}  ·  " + (resumos.Count == 1 ? "1 mensagem carregada" : $"{resumos.Count} mensagens carregadas") + avisos;
-        if (proximasPesquisas.Count > 0) situacao += "  ·  pesquisa parcial";
+        if (pesquisa?.EtiquetaExata != null)
+        {
+            var naoLidas = linhas.Count(l => !l.Mensagem.Lida);
+            situacao = (linhas.Count == 1 ? "1 e-mail" : $"{linhas.Count:N0} e-mails") + "  ·  " +
+                (naoLidas == 1 ? "1 não lido" : $"{naoLidas:N0} não lidos");
+        }
+        if (proximasPesquisas.Count > 0 || etiquetaPendente) situacao += "  ·  pesquisa parcial";
         if (herancaLimitada) situacao += "  ·  herança das etiquetas limitada às mensagens carregadas";
         if (!carregando && operacao == null) Situacao.Text = situacao;
     }

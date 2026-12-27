@@ -76,12 +76,12 @@ def pdf():
 
 
 def carta(conta, chave, assunto, texto, *, quando=MOMENTO, resposta="", raiz="",
-          enviada=False, anexo=None, miniatura=PNG):
+          enviada=False, anexo=None, miniatura=PNG, nome=None):
     outro = CONTAS[1 - CONTAS.index(conta)]
     origem, destino = (conta, outro) if enviada else (outro, conta)
     msg = email.message.EmailMessage(policy=email.policy.SMTP)
     msg["Date"] = email.utils.format_datetime(quando)
-    msg["From"] = f"{origem[:3].title()} Laboratorio <{origem}>"
+    msg["From"] = f"{nome or origem[:3].title() + ' Laboratorio'} <{origem}>"
     msg["To"] = destino
     msg["Subject"] = assunto
     msg["Message-ID"] = f"<{chave}@laboratorio.invalid>"

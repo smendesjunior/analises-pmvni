@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Correio;
 using Pmvni.Correio.Instantaneas;
@@ -20,6 +22,13 @@ public sealed partial class PainelInstantaneas
     async Task<bool> MostrarAsync(ContentDialog dialogo)
     {
         Vida.ThrowIfCancellationRequested();
+        VisualDialogos.Preparar(dialogo, dialogo.Title switch
+        {
+            "Remover conexão" => Glifos.Avisos,
+            "Histórico de conversas" => Glifos.Recentes,
+            "Nova conexão de conversa" or "Editar conexão" => Glifos.Engrenagem,
+            _ => Glifos.Comentario
+        });
         using var encerrar = Vida.Register(() => DispatcherQueue.TryEnqueue(dialogo.Hide));
         var resultado = await dialogo.ShowAsync();
         Vida.ThrowIfCancellationRequested();
@@ -27,6 +36,14 @@ public sealed partial class PainelInstantaneas
     }
 
     static TextBlock Dica(string texto) => new() { Text = texto, TextWrapping = TextWrapping.Wrap };
+
+    static TextBlock Aviso()
+    {
+        var texto = Dica("");
+        AutomationProperties.SetLiveSetting(texto, AutomationLiveSetting.Polite);
+        return texto;
+    }
+
     static ComboBox OpcoesDe(string rotulo, string[] itens, int indice) => new()
     {
         Header = rotulo, ItemsSource = itens, SelectedIndex = indice, HorizontalAlignment = HorizontalAlignment.Stretch
@@ -61,10 +78,14 @@ public sealed partial class PainelInstantaneas
         var login = new TextBox { Text = perfil?.Servidor.Usuario ?? "", MaxLength = 1024 };
         var tls = OpcoesDe("Segurança", ["TLS direto", "STARTTLS obrigatório"], perfil?.Servidor.Tls == Tls.StartTls ? 1 : 0);
         var porta = new NumberBox { Header = "Porta", Minimum = 1, Maximum = 65535, Value = perfil?.Servidor.Porta ?? 6697 };
-        var erro = Dica("");
+        var erro = Aviso();
         var formulario = new StackPanel { Spacing = 8, Children = { nome, protocolo, host, login, tls, porta, erro } };
         var dialogo = Dialogo(perfil == null ? "Nova conexão de conversa" : "Editar conexão", "Salvar",
-            new ScrollViewer { Content = formulario, MaxHeight = 450 });
+            new ScrollViewer
+            {
+                Content = formulario, MaxHeight = Math.Clamp(janela.Content.XamlRoot.Size.Height - 230, 120, 450),
+                Style = VisualDialogos.Estilo("PmvniRolagemFlutuante"), Padding = MotorInterface.RecuoRolagemPainel
+            });
         void Ajustar(bool alterou)
         {
             bool irc = protocolo.SelectedIndex == 0;
@@ -97,6 +118,7 @@ public sealed partial class PainelInstantaneas
             {
                 args.Cancel = true;
                 erro.Text = ex.Message;
+                erro.StartBringIntoView();
             }
         };
         if (!await MostrarAsync(dialogo) || novo == null) return;
@@ -127,13 +149,18 @@ public sealed partial class PainelInstantaneas
         var sala = new CheckBox { Content = irc ? "Entrar em um canal" : "Entrar em uma sala" };
         var endereco = new TextBox { Header = irc ? "Apelido ou canal" : "Endereço XMPP",
             PlaceholderText = irc ? "apelido ou #canal" : "nome@domínio" };
-        var erro = Dica("");
+        var erro = Aviso();
         var dialogo = Dialogo("Nova conversa", "Abrir", new StackPanel { Spacing = 8, Children = { endereco, sala, erro } });
         if (irc) endereco.TextChanged += (_, _) => sala.IsChecked = endereco.Text.TrimStart().FirstOrDefault() is '#' or '&';
         dialogo.PrimaryButtonClick += (_, args) =>
         {
             try { perfil.ValidarDestino(endereco.Text.Trim(), sala.IsChecked == true); }
-            catch (ArgumentException ex) { args.Cancel = true; erro.Text = ex.Message; }
+            catch (ArgumentException ex)
+            {
+                args.Cancel = true;
+                erro.Text = ex.Message;
+                erro.StartBringIntoView();
+            }
         };
         if (!await MostrarAsync(dialogo) || !Online) return;
         var alvo = Obter(endereco.Text.Trim(), sala.IsChecked == true);

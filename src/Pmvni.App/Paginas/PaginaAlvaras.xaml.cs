@@ -183,16 +183,18 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
             if (localizandoMapa == value) return;
             localizandoMapa = value;
             PropertyChanged?.Invoke(this, new(nameof(TextoMapa)));
+            PropertyChanged?.Invoke(this, new(nameof(AcaoMapaAcessivel)));
             PropertyChanged?.Invoke(this, new(nameof(PodeLocalizarMapa)));
         }
     }
     public string TextoMapa => LocalizandoMapa ? "Localizando…" : "Mostrar no mapa";
+    public string AcaoMapaAcessivel => $"{TextoMapa} · {Numero}{SufixoAno} · {Nome}";
     public bool PodeLocalizarMapa => !LocalizandoMapa;
     public bool PodeExplorer => Identificacao.HasValue || Arquivos.Count > 0;
     public string AcaoExplorerAcessivel => $"Abrir no Explorer · {Numero}{SufixoAno} · {Nome}";
     public string DicaExplorer => Arquivos.Count > 0 ? "Mostra o PDF do Alfresco no Explorador." :
         PodeExplorer ? "Localizar a pasta do processo." : "Protocolo sem identificação ou arquivo local.";
-    public string AcaoPdfAcessivel => $"{TextoPdf} · {Protocolo} · {Nome}";
+    public string AcaoPdfAcessivel => $"{TextoPdf} · {Numero}{SufixoAno} · {Nome}";
     public string Ano => AnoProcesso.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string Protocolo => a.Protocolo;
     public string Numero => Identificacao?.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -234,11 +236,17 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
         PropertyChanged?.Invoke(this, new(nameof(Endereco)));
         PropertyChanged?.Invoke(this, new(nameof(InscricaoPdf)));
         PropertyChanged?.Invoke(this, new(nameof(TemInscricaoPdf)));
+        PropertyChanged?.Invoke(this, new(nameof(NomeAcessivel)));
     }
     public string Situacao => exibicao.Situacao;
     public string Observacao => exibicao.Observacao;
     public Visibility Aprovado => Situacao.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TemSituacao => Situacao.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TemObservacao => Observacao.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public string NomeAcessivel => string.Join(", ", new[] { "Processo " + a.Protocolo, a.Nome, a.Tipo, a.Area, a.Endereco, a.Obs }.Where(t => t.Length > 0));
+    public string NomeAcessivel => string.Join(", ", new[]
+    {
+        $"Processo {Numero}{SufixoAno}", Nome, exibicao.Assunto, Observacao,
+        Situacao.Length == 0 ? "Aprovado" : Situacao, exibicao.Area, Endereco, InscricaoPdf
+    }.Where(t => t.Length > 0 && t != "—"));
+    public override string ToString() => NomeAcessivel;
 }

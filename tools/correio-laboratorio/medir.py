@@ -507,6 +507,7 @@ def executar(args):
                 "PMVNI_LAB_RAPIDO": "1" if args.rapido else "0",
                 "PMVNI_LAB_CAPTURAR": "1" if args.capturar else "0",
                 "PMVNI_LAB_AVISOS": "1" if args.avisos else "0",
+                "PMVNI_LAB_PREVIA": "1" if args.avisos and args.rodada == "previa" else "0",
                 "PMVNI_LAB_ACIONAR_AVISO": "1" if args.acionar_aviso else "0",
                 "PMVNI_LAB_CALLBACK": "1" if args.callback else "0",
                 "PMVNI_LAB_DIAGNOSTICO": str(args.diagnostico or 0),

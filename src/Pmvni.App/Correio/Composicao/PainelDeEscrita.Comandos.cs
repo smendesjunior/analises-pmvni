@@ -12,11 +12,12 @@ public sealed partial class PainelDeEscrita
     {
         // A faixa de escrita mantém o mesmo destino dos comandos em janela e em linha.
         // Quando um botão recolhe, sua ação continua disponível no menu.
-        void Comando(string titulo, string glifo, Func<Task> executar, Button? direto = null)
+        void Comando(string titulo, string glifo, Func<Task> executar, Button? direto = null, Func<bool>? habilitado = null)
         {
             var item = new MenuFlyoutItem { Text = titulo, Icon = Icone(glifo) };
             item.Click += async (_, _) => await ExecutarAsync(executar);
             MenuDaMensagem.Items.Add(item);
+            if (habilitado != null) MenuDaMensagem.Opening += (_, _) => item.IsEnabled = habilitado();
             if (direto == null) return;
             direto.Click += async (_, _) => await ExecutarAsync(executar);
             MenuDaMensagem.Opening += (_, _) => item.Visibility = Visivel(direto.Visibility == Visibility.Collapsed ||
@@ -39,10 +40,10 @@ public sealed partial class PainelDeEscrita
         Comando("Assinatura", Glifos.Editar, EscolherCartaoAsync, SelecionarAssinatura);
         Comando("Respostas prontas", Glifos.Comentario, RespostasAsync, InserirResposta);
         Comando("Salvar", Glifos.Salvar, SalvarAsync, SalvarEdicao);
-        Comando("Inserir imagem", Glifos.Figuras, () => EscolherArquivosAsync(true));
+        Comando("Inserir imagem", Glifos.Figuras, () => EscolherArquivosAsync(true), habilitado: () => !Edicao.Simples);
         Comando("Colar arquivos", Glifos.Copiar, ColarArquivosAsync);
-        Comando("Histórico citado", Glifos.Comentario, ExibirCitacaoAsync);
-        Comando("Conferir anexos", Glifos.Anexar, ConferirAnexosAsync);
+        Comando("Histórico citado", Glifos.Comentario, ExibirCitacaoAsync, habilitado: () => Edicao.Citacao != null);
+        Comando("Conferir anexos", Glifos.Anexar, ConferirAnexosAsync, habilitado: () => Edicao.TemAnexo);
         if (Servicos.SalvarModeloAsync != null)
             Comando("Salvar em Modelos", Glifos.SalvarComo, async () =>
             {
@@ -142,21 +143,33 @@ public sealed partial class PainelDeEscrita
         while (!encerrado)
         {
             var busca = new TextBox { Header = "Buscar por nome ou texto" };
-            var lista = new ListView { MaxHeight = 186, SelectionMode = ListViewSelectionMode.Single };
+            var lista = new ListView { MaxHeight = 186, SelectionMode = ListViewSelectionMode.Single,
+                ItemTemplate = (DataTemplate)Resources["TextoDaLista"] };
+            AutomationProperties.SetName(lista, "Respostas prontas");
             var previa = Texto("");
-            previa.MaxLines = 4;
+            previa.IsTextSelectionEnabled = true;
+            var leitura = new ScrollViewer { Content = previa, MaxHeight = 104, IsTabStop = true,
+                Style = VisualDialogos.Estilo("PmvniRolagemFlutuante"), Margin = default };
+            AutomationProperties.SetName(leitura, "Prévia da resposta");
+            // Títulos podem se repetir. Mantenha a ordem do filtro para inserir a resposta exibida.
+            RespostaPronta[] filtradas = [];
+            RespostaPronta? Selecionada() => lista.SelectedIndex >= 0 && lista.SelectedIndex < filtradas.Length
+                ? filtradas[lista.SelectedIndex] : null;
+            void AtualizarPrevia()
+            {
+                previa.Text = Selecionada()?.Texto ?? (filtradas.Length == 0
+                    ? "Nenhuma resposta encontrada." : "Nenhuma resposta selecionada.");
+                if (leitura.VerticalOffset > 0) leitura.ChangeView(null, 0, null, true);
+            }
             void Filtrar()
             {
-                lista.Items.Clear();
-                foreach (var item in respostas.Where(i => Enderecamento.Contem(i.Titulo, busca.Text) || Enderecamento.Contem(i.Texto, busca.Text)))
-                    lista.Items.Add(new ListViewItem { Content = item.Titulo, Tag = item });
-                lista.SelectedIndex = lista.Items.Count > 0 ? 0 : -1;
-                previa.Text = lista.Items.Count > 0 ? ((RespostaPronta)((ListViewItem)lista.Items[0]).Tag).Texto : "Nenhuma resposta encontrada.";
+                filtradas = respostas.Where(i => Enderecamento.Contem(i.Titulo, busca.Text) ||
+                    Enderecamento.Contem(i.Texto, busca.Text)).ToArray();
+                lista.ItemsSource = filtradas.Select(i => i.Titulo).ToArray();
+                lista.SelectedIndex = filtradas.Length > 0 ? 0 : -1;
+                AtualizarPrevia();
             }
-            lista.SelectionChanged += (_, _) =>
-            {
-                if (lista.SelectedItem is ListViewItem { Tag: RespostaPronta resposta }) previa.Text = resposta.Texto;
-            };
+            lista.SelectionChanged += (_, _) => AtualizarPrevia();
             busca.TextChanged += (_, _) => Filtrar();
             Filtrar();
             bool vazia = respostas.Count == 0;
@@ -166,16 +179,18 @@ public sealed partial class PainelDeEscrita
             {
                 painel.Children.Add(busca);
                 painel.Children.Add(lista);
-                painel.Children.Add(previa);
+                painel.Children.Add(leitura);
             }
             painel.Children.Add(Texto("As respostas ficam protegidas neste computador. Para guardar uma mensagem completa no servidor, use Salvar em Modelos."));
             var pedido = await PerguntarAsync("Respostas prontas", painel, vazia ? "Criar resposta" : "Inserir",
                 "Voltar", vazia ? null : "Gerenciar", d =>
                 {
-                    if (!vazia) lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItem != null;
+                    if (vazia) return;
+                    d.IsPrimaryButtonEnabled = Selecionada() != null;
+                    lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = Selecionada() != null;
                 });
             if (pedido == ContentDialogResult.None) return;
-            var selecionada = (lista.SelectedItem as ListViewItem)?.Tag as RespostaPronta;
+            var selecionada = Selecionada();
             if (!vazia && pedido == ContentDialogResult.Primary)
             {
                 if (selecionada != null) { editor.InserirTexto(selecionada.Texto); return; }

@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         {
             var botoes = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p => BotaoDoProvedor(p));
             var rotulos = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), p =>
-                (BotaoDoProvedor(p).Content as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text);
+                (BotaoDoProvedor(p).Content as Panel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text);
             d["botoes"] = rotulos;
             var botoesOk = botoes.Values.Distinct().Count() == 3 && Provedores.DaAnalise.All(p =>
                 rotulos[Provedores.Sufixo(p)] == "Analisar com o " + Provedores.Nome(p)

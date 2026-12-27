@@ -205,6 +205,7 @@ public sealed partial class PaginaCorreio
     async Task SalvarEtiquetaAsync(Etiqueta etiqueta, bool somenteCor = false)
     {
         await central.AlterarAsync(p => p.SalvarEtiqueta(etiqueta, somenteCor), vida.Token);
+        if (!somenteCor) AgendarContagem(etiqueta.ContaId);
         if (conversa != null && alvo is { } c)
         {
             conversa = Conversas.Agrupar(conversa.Cartoes.SelectMany(a => a.Ocorrencias), Opcoes.Etiquetas, c,

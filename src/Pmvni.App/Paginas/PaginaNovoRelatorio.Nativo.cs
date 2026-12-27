@@ -44,7 +44,7 @@ public sealed partial class PaginaNovoRelatorio
                 conteudo.Children.Add(botao);
             }
             if (evidencia.Sha256.Length != 64)
-                conteudo.Children.Add(new TextBlock { Text = "A fonte desta parcela não tem assinatura documental verificável." });
+                conteudo.Children.Add(new TextBlock { Text = "A fonte desta parcela não tem assinatura documental verificável.", TextWrapping = TextWrapping.Wrap });
             else
             {
                 AdicionarBotao("Abrir página da peça", false);
@@ -759,20 +759,26 @@ public sealed partial class PaginaNovoRelatorio
         };
         var grade = new Grid { ColumnSpacing = 16, Padding = new Thickness(0, 12, 16, 12) };
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(3) });
-        grade.ColumnDefinitions.Add(new() { Width = new GridLength(250) });
+        grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 250 });
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grade.Children.Add(new Rectangle { Style = Estilo<Style>(faixa), Margin = new Thickness(0, -12, 0, -12) });
-        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var meta = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, VerticalAlignment = VerticalAlignment.Center };
         var classe = Texto(Classificacao(a), estiloTexto);
         classe.HorizontalAlignment = HorizontalAlignment.Left;
+        classe.TextWrapping = TextWrapping.Wrap;
         meta.Children.Add(cor == "conferir" ? Selo(classe.Text, "MnTagConferir", "MnTagTextoConferir") : classe);
         meta.Children.Add(Id(a.Verificado ? Selo("Verificada", "MnTagSucesso", "MnTagTextoSucesso") : Selo("Preliminar", "MnTagAtencao", "MnTagTextoAtencao"), "verification"));
         Grid.SetColumn(meta, 1);
         grade.Children.Add(meta);
-        var texto = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        var texto = new Grid { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        texto.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        texto.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         texto.Children.Add(Texto(a.Id, "MnCorpoForte"));
-        texto.Children.Add(Texto(a.Titulo, "MnCorpo"));
+        var titulo = Texto(a.Titulo, "MnCorpo");
+        titulo.TextWrapping = TextWrapping.Wrap;
+        Grid.SetColumn(titulo, 1);
+        texto.Children.Add(titulo);
         Grid.SetColumn(texto, 2);
         grade.Children.Add(texto);
         var seta = Glifo(Glifos.ExpandirLinha, "MnGlifoNeutro", 12);

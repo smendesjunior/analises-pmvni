@@ -132,7 +132,8 @@ public sealed partial class PaginaCorreio
         // cursores continuam disponíveis. Não refaça a busca ou a LIST.
         if (consulta != null)
         {
-            if (!MesmaPesquisa(consulta) || ReferenceEquals(aba, consulta) && abaEmAbertura == null)
+            if (!MesmaPesquisa(consulta) || consulta.EtiquetaExata != null && etiquetaPendente ||
+                ReferenceEquals(aba, consulta) && abaEmAbertura == null)
             {
                 if (!await PrepararAsync(() => PesquisarNaAbaAsync(consulta)) || !ReferenceEquals(aba, consulta)) return;
             }
@@ -259,7 +260,8 @@ public sealed partial class PaginaCorreio
         MontarPastas();
         faixa();
         Dispor();
-        await PesquisarPaginaAsync(a, consulta, null, ct);
+        if (consulta.EtiquetaExata is { } marca) await CarregarEtiquetaAsync(marca, ct);
+        else await PesquisarPaginaAsync(a, consulta, null, ct);
         ct.ThrowIfCancellationRequested();
         RestaurarLista();
     }, destino: a);

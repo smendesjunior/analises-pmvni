@@ -78,7 +78,8 @@
                     </DataTemplate>
                   </AutoSuggestBox.ItemTemplate>
                 </AutoSuggestBox>
-                <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Processo"/>
+                <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Processo"
+                          ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"/>
                 <Grid ColumnSpacing="8" Margin="0,4,0,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoNovoProcesso" x:FieldModifier="internal" Content="Criar processo…" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar um processo novo"
@@ -96,10 +97,13 @@
                 <Grid ColumnSpacing="8">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <ComboBox x:Name="CaixaRelatorio" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Relatório base"/>
-                  <Button x:Name="BotaoEscolherRelatorio" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch"
+                  <Button x:Name="BotaoEscolherRelatorio" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" Height="Auto"
                           AutomationProperties.Name="Escolher o arquivo do relatório"
                           local:Dicas.Titulo="Escolher arquivo…" local:Dicas.Descricao="Usa um relatório (.rpmvni) de qualquer pasta, ou o dados.json da análise.">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Abrir}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Escolher arquivo…"/></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                      <FontIcon Glyph="{x:Bind local:Glifos.Abrir}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
+                      <TextBlock Grid.Column="1" Text="Escolher arquivo…" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </Grid>
                   </Button>
                 </Grid>
               </StackPanel>
@@ -108,9 +112,12 @@
                 <Grid ColumnSpacing="8">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <ComboBox x:Name="CaixaEtapa" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pasta da etapa"/>
-                  <Button x:Name="BotaoNovaPasta" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar pasta nova"
+                  <Button x:Name="BotaoNovaPasta" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" Height="Auto" AutomationProperties.Name="Criar pasta nova"
                           local:Dicas.Titulo="Criar pasta…" local:Dicas.Descricao="Cria uma pasta de etapa nova no processo para guardar este despacho.">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Criar pasta…"/></StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                      <FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
+                      <TextBlock Grid.Column="1" Text="Criar pasta…" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </Grid>
                   </Button>
                 </Grid>
               </StackPanel>
@@ -174,7 +181,8 @@
           <Slider x:Name="ControleZoom" x:FieldModifier="internal" Width="104" Minimum="10" Maximum="250" Value="100"
                   StepFrequency="1" SmallChange="1" LargeChange="10" VerticalAlignment="Center"
                   AutomationProperties.Name="Zoom do despacho em porcentagem" ToolTipService.ToolTip="Arraste para ajustar o zoom do despacho"/>
-          <Button Tag="zoom100" Click="AcaoBarra" Width="52" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}" ToolTipService.ToolTip="Voltar a 100%">
+          <Button Tag="zoom100" Click="AcaoBarra" MinWidth="52" Height="Auto" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
+                  AutomationProperties.Name="{x:Bind TextoZoom.Text, Mode=OneWay}" AutomationProperties.HelpText="Voltar ao zoom de 100%" ToolTipService.ToolTip="Voltar a 100%">
             <TextBlock x:Name="TextoZoom" Text="100 %" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           </Button>
           <Button Tag="zoomMais" Click="AcaoBarra" Width="{StaticResource PmvniAlturaControle}" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource PmvniBarraButtonStyle}"
@@ -212,11 +220,11 @@
         <InfoBar x:Name="AvisoErros" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O despacho gerado não passou na validação"/>
         <InfoBar x:Name="AvisoSemPdf" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O PDF não foi gerado: o despacho não será gravado"/>
         <TextBlock x:Name="TextoFontes" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock x:Name="TextoPaginas" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
+        <local:PainelQuebra Espaco="8" EspacoLinhas="8" CentrarNaLinha="True">
+          <TextBlock x:Name="TextoPaginas" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.SelecionarTudo}" x:Name="BotaoMarcarTodas" x:FieldModifier="internal" Content="Marcar todas as páginas" Visibility="Collapsed"
                   local:Dicas.Descricao="Marca todas as páginas do PDF como conferidas."/>
-        </StackPanel>
+        </local:PainelQuebra>
       </StackPanel>
       <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="ListaPaginas" x:FieldModifier="internal" Padding="22" Spacing="16" HorizontalAlignment="Center"/>
@@ -253,16 +261,16 @@
       </Grid.ColumnDefinitions>
       <!-- Só quando o painel lateral não está à vista (conferência): uma linha. -->
       <TextBlock x:Name="TextoFaltandoRodape" x:FieldModifier="internal" Grid.Column="0" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" VerticalAlignment="Center"
-                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Visibility="Collapsed"/>
       <Grid x:Name="AcoesRodape" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto" VerticalAlignment="Bottom">
         <Border Background="{StaticResource PmvniFundoTransparente}" Visibility="{Binding Visibility, ElementName=BotaoGerar}">
-          <Button x:Name="BotaoGerar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
+          <Button x:Name="BotaoGerar" HorizontalAlignment="Stretch" Height="Auto" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
                   AutomationProperties.Name="Gerar e conferir"
                   local:Dicas.Descricao="Gera o documento Word e o PDF do despacho e mostra as páginas para conferir.">
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="{StaticResource PmvniGlifo16}" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBlock Text="Gerar e conferir"/>
-            </StackPanel>
+              <TextBlock Grid.Column="1" Text="Gerar e conferir" TextWrapping="Wrap" TextAlignment="Center"/>
+            </Grid>
           </Button>
         </Border>
         <Border Background="{StaticResource PmvniFundoTransparente}" Visibility="{Binding Visibility, ElementName=BotaoGravar}">

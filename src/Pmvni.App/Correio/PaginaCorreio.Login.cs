@@ -53,6 +53,7 @@ public sealed partial class PaginaCorreio
         AutomationProperties.SetAutomationId(senha, "EmailContaSenha");
         var diferente = new CheckBox { Content = "Usar outra credencial no SMTP" };
         var senhaSmtp = new PasswordBox { Header = "Senha SMTP", Visibility = Visibility.Collapsed };
+        AutomationProperties.SetAutomationId(senhaSmtp, "EmailContaSenhaSmtp");
         var cliente = CampoDeConta("EmailContaClienteOAuth", "ID do aplicativo OAuth registrado", escopo: InputScopeNameValue.AlphanumericHalfWidth);
         var renovar = new PasswordBox { Header = "Token de renovação autorizado (Google)" };
         var segredo = new PasswordBox { Header = "Segredo do aplicativo para desktop (Google)" };
@@ -66,7 +67,7 @@ public sealed partial class PaginaCorreio
                 imap, pi, tlsImap, usuario, smtp, ps, tlsSmtp, usuarioSmtp, copia, limite)
         };
         AutomationProperties.SetAutomationId(avancado, "EmailContaAvancado");
-        var erro = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Error, Visibility = Visibility.Collapsed };
+        var erro = new InfoBar { Severity = InfoBarSeverity.Error, Visibility = Visibility.Collapsed };
         AutomationProperties.SetAutomationId(erro, "EmailContaErro");
         var envelope = new Image
         {
@@ -134,6 +135,8 @@ public sealed partial class PaginaCorreio
             detalhe.Visibility = Ver(!manual);
             definir.Visibility = Ver(manual);
             if (mudou) Movimento.Revelar(descricao, 0, 4, Ritmo.Faixa, .45f);
+            if (mudou && estado.IsLoaded && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                FrameworkElementAutomationPeer.CreatePeerForElement(estado)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
         void Metodo()
         {
@@ -193,21 +196,22 @@ public sealed partial class PaginaCorreio
 
         Conta? aprovada = null;
         bool RenovacaoAutomatica() => oauth.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(cliente.Text);
-        void Avisar(string texto, bool expandir = false)
+        void Avisar(string texto, bool expandir = false, Control? campo = null)
         {
             if (expandir) avancado.IsExpanded = true;
-            erro.Message = texto;
-            erro.Visibility = Visibility.Visible;
-            erro.IsOpen = true;
-            if (erro.IsLoaded) DispatcherQueue.TryEnqueue(() => { if (erro.IsLoaded) erro.StartBringIntoView(); });
+            AvisarCampo(erro, painel, campo, texto);
         }
+        // As falhas de conexão chegam com o diálogo fechado. A posição de rolagem
+        // da tentativa anterior pode estar no fim das configurações avançadas.
+        dialogo.Opened += (_, _) => { if (erro.IsOpen) erro.StartBringIntoView(); };
         dialogo.PrimaryButtonClick += (_, e) =>
         {
             e.Cancel = true;
-            if (!EnderecoValido(email.Text)) { Avisar("Informe o endereço completo, sem espaços antes ou depois."); return; }
+            if (!EnderecoValido(email.Text)) { Avisar("Informe o endereço completo, sem espaços antes ou depois.", campo: email); return; }
             Sugerir();
             static bool Porta(double n) => n is >= 1 and <= 65535 && Math.Truncate(n) == n;
-            if (!Porta(pi.Value) || !Porta(ps.Value)) { Avisar("Informe as portas IMAP e SMTP de 1 a 65535.", true); return; }
+            if (!Porta(pi.Value) || !Porta(ps.Value))
+            { Avisar("Informe as portas IMAP e SMTP de 1 a 65535.", true, !Porta(pi.Value) ? pi : ps); return; }
             var conta = modelo with
             {
                 Ativa = true, Nome = nome.Text.Trim(),
@@ -217,24 +221,29 @@ public sealed partial class PaginaCorreio
                 Identidades = atual?.Identidades is { Length: > 0 } identidades ? identidades : [new(nome.Text.Trim(), modelo.Endereco)]
             };
             try { ContaProvedor.CredencialSmtp(conta); }
-            catch (ArgumentException) { Avisar("Confira os servidores IMAP e SMTP e os usuários nas configurações avançadas.", true); return; }
+            catch (ArgumentException)
+            {
+                var vazio = new[] { imap, usuario, smtp, usuarioSmtp }.FirstOrDefault(c => !c.IsReadOnly && string.IsNullOrWhiteSpace(c.Text));
+                Avisar("Confira os servidores IMAP e SMTP e os usuários nas configurações avançadas.", true, vazio);
+                return;
+            }
             if (RenovacaoAutomatica())
             {
                 if (!OAuthCorreio.Microsoft(conta) && !OAuthCorreio.Google(conta))
-                { Avisar("Para estes servidores, retire o ID do aplicativo e informe um token de acesso.", true); return; }
+                { Avisar("Para estes servidores, retire o ID do aplicativo e informe um token de acesso.", true, cliente); return; }
                 if (OAuthCorreio.Google(conta) && string.IsNullOrWhiteSpace(renovar.Password))
-                { Avisar("Informe o token de renovação autorizado pelo Google.", true); return; }
+                { Avisar("Informe o token de renovação autorizado pelo Google.", true, renovar); return; }
             }
             else if (senha.Password.Length == 0)
             {
-                if (metodo.SelectedIndex == 2) Avisar("Informe o token de acesso ou configure a autorização OAuth nas opções avançadas.", true);
-                else Avisar("Informe a senha da conta.");
+                if (metodo.SelectedIndex == 2) Avisar("Informe o token de acesso ou configure a autorização OAuth nas opções avançadas.", true, senha);
+                else Avisar("Informe a senha da conta.", campo: senha);
                 return;
             }
             else if (diferente.IsChecked == true && senhaSmtp.Password.Length == 0)
-            { Avisar("Informe a credencial SMTP.", true); return; }
+            { Avisar("Informe a credencial SMTP.", true, senhaSmtp); return; }
             else if (metodo.SelectedIndex != metodoSmtp.SelectedIndex && senha.Password == senhaSmtp.Password)
-            { Avisar("Os métodos de autenticação são diferentes. Informe uma credencial para cada serviço.", true); return; }
+            { Avisar("Os métodos de autenticação são diferentes. Informe uma credencial para cada serviço.", true, senhaSmtp); return; }
             if (Autoteste.Ativo) { Avisar("O autoteste não conecta contas externas."); return; }
             aprovada = conta;
             e.Cancel = false;

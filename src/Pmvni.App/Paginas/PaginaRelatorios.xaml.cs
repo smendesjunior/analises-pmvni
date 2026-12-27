@@ -10,6 +10,7 @@ public sealed partial class PaginaRelatorios : UserControl
     public PaginaRelatorios()
     {
         InitializeComponent();
+        AlcaSecoes.Alvo = PainelNavegacao;
         // Tela inicial à vista: o painel de seções (vazio) fica escondido e o subtítulo do cabeçalho fala do que dá para fazer; enquanto
         // o relatório abre, a tela inicial permanece visível e a camada transparente intercepta os cliques.
         TextoVazio.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarTelaInicial());
@@ -23,8 +24,10 @@ public sealed partial class PaginaRelatorios : UserControl
     {
         var vazio = TextoVazio.Visibility == Visibility.Visible;
         var esperando = Espera.Visibility == Visibility.Visible;
-        PainelNavegacao.Opacity = vazio ? 0 : 1;
-        PainelNavegacao.IsHitTestVisible = !vazio;
+        // Preserve a largura da folha durante a abertura, sem deixar focáveis os controles escondidos.
+        ConteudoNavegacao.Visibility = vazio ? Visibility.Collapsed : Visibility.Visible;
+        Navegador.IsTabStop = !vazio;
+        Navegador.IsHitTestVisible = !vazio;
         TextoVazio.IsHitTestVisible = !esperando;
         SubtituloModulo.Text = vazio ? "Crie, importe ou abra relatórios de análise." : "Edite as seções e revise o relatório do processo.";
     }

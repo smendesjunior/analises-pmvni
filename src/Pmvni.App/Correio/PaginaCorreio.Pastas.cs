@@ -49,6 +49,8 @@ public sealed partial class PaginaCorreio
     {
         public ICorreioRemoto Sessao { get; } = sessao;
         public IReadOnlyList<string> Chaves { get; set; } = [];
+        public IReadOnlyDictionary<string, int>? NaoLidasPorEtiqueta { get; set; }
+        public bool Contando, Recontar;
         public Task Tarefa { get; set; } = Task.CompletedTask;
     }
 
@@ -74,7 +76,8 @@ public sealed partial class PaginaCorreio
                 var anterior = consultadas.GetValueOrDefault(c.Id);
                 consultadas[c.Id] = consulta = new(sessao)
                 {
-                    Chaves = anterior?.Sessao == sessao ? anterior.Chaves : []
+                    Chaves = anterior?.Sessao == sessao ? anterior.Chaves : [],
+                    NaoLidasPorEtiqueta = anterior?.Sessao == sessao ? anterior.NaoLidasPorEtiqueta : null
                 };
                 consulta.Tarefa = RenovarPastasAsync(c, consulta, aguardarRede ? ct : vida.Token);
             }
@@ -101,6 +104,7 @@ public sealed partial class PaginaCorreio
             // Não prender o carregamento das pastas ou das mensagens à leitura de FLAGS.
             if (consulta.Sessao is IMigracaoDePastas servidor && !novas.Any(p => p.Gmail))
                 _ = RenovarEtiquetasDaEntradaAsync(conta, consulta, servidor, vida.Token);
+            AgendarContagem(conta.Id);
         }
         catch (Exception)
         {

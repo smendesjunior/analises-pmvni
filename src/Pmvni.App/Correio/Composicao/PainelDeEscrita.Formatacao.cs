@@ -22,7 +22,7 @@ public sealed partial class PainelDeEscrita
     double larguraDaFaixa;
     double larguraDivisoria;
     bool sincronizando;
-    int larguraAnterior = -1;
+    double larguraAnterior = -1;
     static readonly string[] estilos = ["Normal", "Título", "Subtítulo", "Seção", "Citação", "Código"];
     static readonly int[] tamanhos = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 44, 48, 49];
 
@@ -53,16 +53,18 @@ public sealed partial class PainelDeEscrita
                 ItemsSource = opcoes.ToArray(), PlaceholderText = nome };
             caixa.SelectionChanged += async (_, _) =>
             {
-                if (sincronizando || caixa.SelectedIndex < 0) return;
                 int indice = caixa.SelectedIndex;
+                ToolTipService.SetToolTip(caixa, indice >= 0 ? $"{nome} · {opcoes[indice]}" : nome);
+                if (sincronizando || indice < 0) return;
                 await ExecutarAsync(() => Formatar(() => alterar(indice)));
             };
             MenuFlyoutItemBase Menu()
             {
                 var submenu = new MenuFlyoutSubItem { Text = nome };
+                var selecionado = atual();
                 foreach (var (rotulo, indice) in opcoes.Select((valor, i) => (valor, i)))
                 {
-                    var opcao = new ToggleMenuFlyoutItem { Text = rotulo, IsChecked = indice == atual() };
+                    var opcao = new ToggleMenuFlyoutItem { Text = rotulo, IsChecked = indice == selecionado };
                     opcao.Click += async (_, _) => await ExecutarAsync(() => Formatar(() => alterar(indice)));
                     submenu.Items.Add(opcao);
                 }
@@ -73,7 +75,6 @@ public sealed partial class PainelDeEscrita
                 var indice = atual();
                 if (caixa.SelectedIndex == indice) return;
                 caixa.SelectedIndex = indice;
-                ToolTipService.SetToolTip(caixa, indice >= 0 ? $"{nome} · {opcoes[indice]}" : nome);
             }));
         }
 
@@ -163,7 +164,6 @@ public sealed partial class PainelDeEscrita
 
         porPrioridade = ferramentas.OrderBy(f => f.Prioridade).ToArray();
         MenuDeFormato.Opening += (_, _) => OrganizarMenuDeFormato();
-        Ferramentas.SizeChanged += (_, _) => EstadoDaFormatacao();
         Formatacao.SizeChanged += (_, _) => DimensionarFormato(Formatacao.ActualWidth);
         Corpo.TextChanged += (_, _) => EstadoDaFormatacao();
     }
@@ -227,8 +227,9 @@ public sealed partial class PainelDeEscrita
     {
         if (ferramentas.Count == 0 || largura <= 0) return;
         var escala = XamlRoot?.RasterizationScale ?? 1;
-        if (escalaDaFaixa == escala && larguraAnterior == (int)largura) return;
-        larguraAnterior = (int)largura;
+        if (escalaDaFaixa == escala && larguraAnterior == largura) return;
+        bool atualizar = larguraAnterior < 0;
+        larguraAnterior = largura;
         // A 125% o WinUI arredonda cada botão de 30 DIPs para 38 px. Somar as
         // larguras nominais deixaria o último botão cortado em até oito DIPs.
         double Medir(double dip) => Math.Round(dip * escala, MidpointRounding.AwayFromZero) / escala;
@@ -249,7 +250,11 @@ public sealed partial class PainelDeEscrita
         {
             double necessario = Medir(f.Elemento.Width) + espaco + (temGrupo && !grupos[f.Grupo] ? larguraDivisoria : 0);
             bool cabe = necessario <= disponivel;
-            f.Elemento.Visibility = Visivel(cabe);
+            if (f.Elemento.Visibility != Visivel(cabe))
+            {
+                f.Elemento.Visibility = Visivel(cabe);
+                atualizar |= cabe;
+            }
             if (!cabe) { temMenu = true; continue; }
             disponivel -= necessario;
             grupos[f.Grupo] = true;
@@ -262,6 +267,8 @@ public sealed partial class PainelDeEscrita
             primeiro |= grupos[grupo];
         }
         MaisFormato.Visibility = Visivel(temMenu);
+        // Um comando pode substituir outro de mesma largura sem alterar o tamanho da faixa.
+        if (atualizar) EstadoDaFormatacao();
     }
 
     void EstadoDaFormatacao()
