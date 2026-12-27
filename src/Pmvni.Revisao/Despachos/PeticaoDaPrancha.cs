@@ -20,7 +20,9 @@ public static class PeticaoDaPrancha
                 if (DateOnly.TryParseExact(pasta.Name, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out _)) continue;
                 var processo = Processos.Interpretar(pasta.FullName);
-                if (processo.Protocolo is { } protocolo) yield return protocolo;
+                // Uma pasta de arquivo também pode ter quatro algarismos entre hífens.
+                // Só aceite anos válidos para petições, como no nome do PDF e na criação.
+                if (processo.Ano is >= 1900 and <= 2099 && processo.Protocolo is { } protocolo) yield return protocolo;
                 else yield return pasta.Name;
             }
         }
