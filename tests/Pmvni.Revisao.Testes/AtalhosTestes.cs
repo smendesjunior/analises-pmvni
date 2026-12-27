@@ -128,7 +128,11 @@ public class AtalhosTestes
     public void atalhos_da_janela_e_dicas_correspondem_ao_modulo_visivel()
     {
         var conhecidos = IdsConhecidos();
-        var registradas = Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys).Union(Atalhos.MapaDe(Modulo.Cad).Keys).ToHashSet();
+        conhecidos.UnionWith(CatalogoPdf.Acoes.Keys);
+        var registradas = Atalhos.TeclasDaJanela.ToHashSet();
+        Assert.Equal(Atalhos.TeclasDaJanela.Count(), registradas.Count);
+        Assert.Contains("Ctrl+K", registradas);
+        Assert.Contains("F11", registradas);
         foreach (var modulo in Faixas.Disponiveis)
         {
             var mapa = Atalhos.MapaDe(modulo);
@@ -174,6 +178,17 @@ public class AtalhosTestes
         Assert.Null(Atalhos.Comando("Shift+F3", Modulo.Cad));
         foreach (var modulo in Faixas.Disponiveis.Where(m => m != Modulo.Cad))
             Assert.Null(Atalhos.Comando("F8", modulo));
+    }
+
+    [Fact]
+    public void tela_cheia_aparece_na_ajuda_na_dica_e_na_pesquisa_somente_no_pdf()
+    {
+        var id = CatalogoPdf.Acoes.Single(p => p.Value.Nome == "Tela cheia").Key;
+        Assert.Equal(id, Atalhos.MapaDe(Modulo.Pdf)["F11"]);
+        Assert.Equal("F11", DicasComandos.Atalho(id, Modulo.Pdf));
+        Assert.Equal(id, PesquisaGeral.Pesquisar("F11", PesquisaGeral.Funcoes())[0].Itens[0].Dado);
+        foreach (var modulo in Faixas.Disponiveis.Where(m => m != Modulo.Pdf))
+            Assert.Null(Atalhos.Comando("F11", modulo));
     }
 
     [Fact]

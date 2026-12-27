@@ -82,6 +82,8 @@ public static class ModeloComparativo
         // Os pares: ids estáveis (P01…), a situação normalizada.
         var paresSaida = new JsonArray();
         var situacaoDoPar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var citadosA = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var citadosB = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ids = pares.Select((p, i) => Texto(p["id"]) ?? "P" + (i + 1).ToString("00", CultureInfo.InvariantCulture)).ToArray();
         var repetidos = ids.GroupBy(id => id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
             .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -91,8 +93,8 @@ public static class ModeloComparativo
             var p = pares[i];
             var id = ids[i];
             var sit = SituacaoDoPar(Texto(p["situacao"]));
-            var a = Folha(p["a"]);
-            var b = Folha(p["b"]);
+            var a = Folha(p["a"], d.A, citadosA);
+            var b = Folha(p["b"], d.B, citadosB);
             var folhasValidas = sit == "SEM_CORRESPONDENTE"
                 ? (p["a"] is null && b is not null) || (p["b"] is null && a is not null)
                 : a is not null && b is not null;
@@ -202,6 +204,23 @@ public static class ModeloComparativo
             });
         }
 
+        // Versões anteriores ao comprovante podiam devolver todos os pares como iguais e omitir uma peça inteira.
+        if (paresSaida.Count > 0 && !situacaoDoPar.ContainsValue("NAO_VERIFICADO"))
+        {
+            var faltam = d.A.Pecas.Where(p => !citadosA.Contains(p.Nome)).Select(p => "A: " + p.Nome)
+                .Concat(d.B.Pecas.Where(p => !citadosB.Contains(p.Nome)).Select(p => "B: " + p.Nome)).ToList();
+            if (faltam.Count > 0)
+                itens.Add(new JsonObject
+                {
+                    ["titulo"] = "Arquivos sem conferência",
+                    ["situacao"] = "NAO_COMPROVADO",
+                    ["verificacao"] = "Arquivos ausentes dos pares comparados: " + string.Join("; ", faltam) + ".",
+                    ["providencia"] = "Repetir a comparação ou comparar os arquivos manualmente.",
+                    ["base_legal"] = Lista(d.A),
+                    ["referencia"] = Lista(d.B),
+                    ["conferir"] = Obs(["nem todos os arquivos selecionados foram comparados"]),
+                });
+        }
         var nDif = itens.OfType<JsonObject>().Count(i => i["situacao"]?.ToString() == "DIVERGENCIA_INTERNA");
         var nNao = itens.OfType<JsonObject>().Count(i => i["situacao"]?.ToString() == "NAO_COMPROVADO");
         if (itens.Count == 0 || c is null)
@@ -277,7 +296,8 @@ public static class ModeloComparativo
         if (contagem["documento"] > 0) contas.Add(contagem["documento"] + " de documento");
         var conclusao = resultado switch
         {
-            Iguais => $"Os projetos {d.A.Rotulo} e {d.B.Rotulo} estão IGUAIS: nos {Contar(paresSaida.Count, "par comparado", "pares comparados")} não foi encontrada diferença de desenho, texto ou cota.",
+            Iguais => $"Os projetos {d.A.Rotulo} e {d.B.Rotulo} estão IGUAIS. Não foi encontrada diferença de desenho, texto ou cota "
+                + (paresSaida.Count == 1 ? "no par comparado." : $"nos {paresSaida.Count} pares comparados."),
             Diferentes => $"Os projetos {d.A.Rotulo} e {d.B.Rotulo} estão DIFERENTES: {Contar(nDif, "diferença encontrada", "diferenças encontradas")}"
                 + (contas.Count > 0 ? " (" + string.Join(", ", contas) + ")" : "") + $" em {resumoPares}.",
             _ => $"A comparação entre {d.A.Rotulo} e {d.B.Rotulo} ficou INCONCLUSIVA: há pontos não verificados e nenhuma diferença confirmada.",
@@ -344,19 +364,26 @@ public static class ModeloComparativo
     }
 
     /// <summary>"ARQ-01.pdf, p. 2 — Planta baixa (ARQ 01/05)".</summary>
-    static string? Folha(JsonNode? no)
+    static string? Folha(JsonNode? no, LadoComparado? lado = null, HashSet<string>? citados = null)
     {
-        if (no is JsonValue) return Texto(no);
-        if (no is not JsonObject f) return null;
+        // Entregas antigas também descrevem a folha por extenso. Um valor numérico não identifica uma folha.
+        if (no is JsonValue valor && valor.TryGetValue<string>(out _) && Texto(no) is { } descricao)
+        {
+            if (lado is not null)
+                foreach (var p in lado.Pecas)
+                    if (lado.Pecas.Count == 1 || descricao.Contains(p.Nome, StringComparison.OrdinalIgnoreCase)) citados?.Add(p.Nome);
+            return descricao;
+        }
+        if (no is not JsonObject f || f["arquivo"] is not JsonValue nome || !nome.TryGetValue<string>(out _)) return null;
         var arquivo = Texto(f["arquivo"]);
         if (arquivo is null) return null;
         var texto = Path.GetFileName(arquivo);
         if (string.IsNullOrWhiteSpace(texto)) return null;
-        if (f["pagina"] is { } pagina)
-        {
-            if (!int.TryParse(Texto(pagina), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pg) || pg <= 0) return null;
-            texto += ", p. " + pg.ToString(CultureInfo.InvariantCulture);
-        }
+        if (lado is not null && !lado.Pecas.Any(p => string.Equals(p.Nome, arquivo, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(p.Caminho, arquivo, StringComparison.OrdinalIgnoreCase))) return null;
+        if (!int.TryParse(Texto(f["pagina"]), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pg) || pg <= 0) return null;
+        citados?.Add(texto);
+        texto += ", p. " + pg.ToString(CultureInfo.InvariantCulture);
         var detalhe = string.Join(" ", new[] { Texto(f["titulo"]), Texto(f["prancha"]) is { } pr ? "(" + pr + ")" : null }.OfType<string>());
         return detalhe.Length > 0 ? texto + " — " + detalhe : texto;
     }

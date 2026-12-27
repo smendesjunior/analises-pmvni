@@ -116,7 +116,7 @@ public static class GravadorPlanilha
                 ms.Position = 0;
                 List<int> linhas;
                 using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
-                    linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba, novaColuna, cabecalhosOriginais);
+                    linhas = PacoteXlsx.Processar(zip, p => Aplicar(p, alteracoes, hoje ?? DateTime.Today, aba, novaColuna, cabecalhosOriginais));
                 using (var saida = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     criouTemporario = true;
@@ -127,7 +127,7 @@ public static class GravadorPlanilha
                 }
                 // Confere relendo o .tmp: tem de abrir como planilha, com a mesma aba e as mesmas linhas de processo que a gravação deixou.
                 using (var conf = new ZipArchive(new FileStream(tmp, FileMode.Open, FileAccess.Read, FileShare.Read), ZipArchiveMode.Read))
-                    resultado = new(linhas, LeitorPlanilha.Ler(new PacoteXlsx(conf), caminho, aba, listarAbas: true),
+                    resultado = new(linhas, PacoteXlsx.Processar(conf, p => LeitorPlanilha.Ler(p, caminho, aba, listarAbas: true)),
                         ms.GetBuffer().AsMemory(0, checked((int)ms.Length)));
                 // Só cria a cópia quando o novo arquivo já foi conferido. O original ainda está sob acesso exclusivo.
                 if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
@@ -468,7 +468,7 @@ public static class GravadorPlanilha
         var cel = existente ?? Celula(row, r, c, modelo);
         cel.Elements().Remove();
         cel.Attribute("t")?.Remove();
-        if (v.Data is { } d) cel.Add(new XElement(S + "v", (d.ToOADate() - p.DeslocamentoData).ToString("R", CultureInfo.InvariantCulture)));
+        if (v.Data is { } d) cel.Add(new XElement(S + "v", Planilha.SerialDaData(d, p.DeslocamentoData).ToString("R", CultureInfo.InvariantCulture)));
         else if (v.Numero is { } n) cel.Add(new XElement(S + "v", n.ToString("R", CultureInfo.InvariantCulture)));
         else
         {

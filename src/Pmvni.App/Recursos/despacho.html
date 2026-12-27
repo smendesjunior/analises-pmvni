@@ -3270,6 +3270,16 @@ SOFTWARE.
     }
     const BLOCOS = ['p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre'];
     const EM_LINHA = ['span', 'font', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'sup', 'sub', 'a', 'mark', 'small', 'code'];
+    function trechosDaCelula(celula) {
+      // Uma célula só admite trechos. Preserve também o conteúdo de tabelas internas coladas.
+      return ler(celula).flatMap((p, i) => [
+        ...(i ? [{ texto: '\n' }] : []),
+        ...(p.trechos || p.tabela.flatMap((linha, j) => [
+          ...(j ? [{ texto: '; ' }] : []),
+          ...linha.flatMap((c, k) => [...(k ? [{ texto: ' | ' }] : []), ...c]),
+        ])),
+      ]);
+    }
     function ler(el) {
       const ps = [];
       let atual = null,
@@ -3281,7 +3291,8 @@ SOFTWARE.
       function walk(n, fmt = {}, align = '', list = '') {
         if (n.nodeType === 3) {
           if (!n.data) return;
-          const linhas = n.data.replaceAll('\r\n', '\n').replaceAll('​', '').split('\n');
+          const conteudo = n.data.replaceAll('\r\n', '\n').replaceAll('​', '');
+          const linhas = list ? [conteudo] : conteudo.split('\n');
           linhas.forEach((texto, i) => {
             if (i || !atual) linha(align, list);
             if (texto) atual.trechos.push({ ...fmt, texto });
@@ -3291,18 +3302,17 @@ SOFTWARE.
         if (n.nodeType !== 1) return;
         const tag = n.localName;
         if (tag === 'table') {
-          ps.push({
-            tabela: [...n.rows].map((row) =>
-              [...row.cells].map((c) =>
-                ler(c).flatMap((p, i) => [...(i ? [{ texto: '\n' }] : []), ...(p.trechos || [])]),
-              ),
-            ),
-          });
+          ps.push({ tabela: [...n.rows].map(row => [...row.cells].map(trechosDaCelula)) });
           atual = null;
           return;
         }
         if (tag === 'br') {
           if (!atual) linha(align, list);
+          // Shift+Enter mantém o mesmo item da lista. O último <br> só sustenta o cursor do Chromium.
+          if (list) {
+            if (n.nextSibling) atual.trechos.push({ ...fmt, texto: '\n' });
+            return;
+          }
           atual = null;
           return;
         }
@@ -3410,9 +3420,32 @@ SOFTWARE.
     }
 
     /* ================= Colar ================= */
+    // O formato do despacho é retangular. Uma célula mesclada deixa vazias as posições que cobre,
+    // sem deslocar as colunas seguintes. Só materialize colunas usadas por alguma célula da origem.
+    function separarMesclas(tab) {
+      const colunas = new Set(), ocupadas = new Map();
+      const linhas = [...tab.rows].map(tr => {
+        if (!tr.sectionRowIndex) ocupadas.clear();
+        let x = 0;
+        const celulas = new Map();
+        for (const c of tr.cells) {
+          while (ocupadas.get(x)?.ate > tr.sectionRowIndex) x = ocupadas.get(x).fim;
+          colunas.add(x);
+          celulas.set(x, c);
+          if (c.rowSpan !== 1) ocupadas.set(x, { fim: x + c.colSpan, ate: tr.sectionRowIndex + (c.rowSpan || Infinity) });
+          x += c.colSpan;
+        }
+        return { tr, celulas };
+      });
+      const ordem = [...colunas].sort((a, b) => a - b);
+      for (const { tr, celulas } of linhas) tr.replaceChildren(...ordem.map(i => celulas.get(i) || node('td')));
+    }
     function limparHtml(html) {
       const doc = new DOMParser().parseFromString(html, 'text/html');
       for (const n of doc.querySelectorAll('style,script,meta,link,title,img,svg,object,iframe,head')) n.remove();
+      for (const tab of doc.querySelectorAll('table')) {
+        if (tab.querySelector('[rowspan],[colspan]')) separarMesclas(tab);
+      }
       const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT),
         nos = [],
         ehBloco = (n) => n.nodeType === 1 && /^(body|div|p|ul|ol|li|table|tbody|thead|tr|td|th|h\d|blockquote|br)$/.test(n.localName),
@@ -3484,7 +3517,7 @@ SOFTWARE.
               trechos: ps.flatMap((p, i) => [
                 ...(i ? [{ texto: ' ' }] : []),
                 ...(p.tabela ? p.tabela.flat(1).flatMap((c, j) => [...(j ? [{ texto: ' ' }] : []), ...c]) : p.trechos),
-              ]),
+              ]).map(t => ({ ...t, texto: t.texto.replace(/[\r\n]+/g, ' ') })),
             },
           ];
         if (ps.some((p) => p.tabela || p.trechos.length)) {
@@ -3667,18 +3700,18 @@ SOFTWARE.
       let cursor = null;
       if (r.collapsed) {
         // Sem seleção, vale a palavra em que o cursor está, e o cursor fica onde estava.
-        const n = r.startContainer,
-          L = /[\p{L}\p{N}]/u;
-        if (n.nodeType !== 3) return;
-        let a = r.startOffset,
+        const { texto, nos } = textoDoCampo(ativo),
+          origem = nos.find(n => n.no === r.startContainer),
+          L = /[\p{L}\p{M}\p{N}]/u;
+        if (!origem) return;
+        let a = origem.de + r.startOffset,
           b = a;
-        while (a > 0 && L.test(n.data[a - 1])) a--;
-        while (b < n.length && L.test(n.data[b])) b++;
+        while (a > 0 && L.test(texto[a - 1])) a--;
+        while (b < texto.length && L.test(texto[b])) b++;
         if (a === b) return;
-        cursor = [n, r.startOffset];
-        r = document.createRange();
-        r.setStart(n, a);
-        r.setEnd(n, b);
+        cursor = [r.startContainer, r.startOffset];
+        r = faixaDeGramatica(nos, a, b);
+        if (!r) return;
       }
       const w = document.createTreeWalker(ativo, NodeFilter.SHOW_TEXT),
         partes = [];
@@ -4410,15 +4443,14 @@ SOFTWARE.
         letra = /[\p{L}\p{N}]/u;
       achados = [];
       if (q && !$('#busca').hidden) {
-        const alvo = sens ? q : q.toLowerCase();
+        // Busque no original. Converter toda a linha para minúsculas pode deslocar os índices (por exemplo, İ).
+        const alvo = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), sens ? 'gu' : 'giu');
         for (const { texto, nos } of trechosDaBusca()) {
-          const base = sens ? texto : texto.toLowerCase();
-          if (base.length !== texto.length) continue;
-          for (let i = base.indexOf(alvo); i >= 0; i = base.indexOf(alvo, i + alvo.length)) {
-            if (inteira && (letra.test(base[i - 1] || '') || letra.test(base[i + alvo.length] || ''))) continue;
+          for (const { index: i, 0: trecho } of texto.matchAll(alvo)) {
+            if (inteira && (letra.test(texto[i - 1] || '') || letra.test(texto[i + trecho.length] || ''))) continue;
             const r = document.createRange();
             r.setStart(...ponto(nos, i, false));
-            r.setEnd(...ponto(nos, i + alvo.length, true));
+            r.setEnd(...ponto(nos, i + trecho.length, true));
             achados.push(r);
           }
         }

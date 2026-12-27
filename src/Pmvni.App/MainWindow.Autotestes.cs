@@ -24,6 +24,7 @@ public sealed partial class MainWindow
                     case "comandos":
                         ConferirComandos();
                         await ConferirAlternadorDaFaixaAsync();
+                        await FaixaDeOpcoes.ConferirCliquesAsync();
                         break;
                     case "imoveis": await ConferirRelatorioImoveisAsync(); break;
                     case "rx": await ConferirRxAsync(); break;

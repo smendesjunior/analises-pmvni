@@ -90,6 +90,29 @@ public class DeteccaoPesquisaTestes
     }
 
     [Theory]
+    [InlineData("0101118")]
+    [InlineData("01.01.118")]
+    [InlineData("01011180077")]
+    [InlineData("01.01.118.0077")]
+    public void prefixo_automatico_encontra_inscricoes_atuais_e_anteriores_independente_da_mascara(string prefixo)
+    {
+        RegistroCadastro[] registros =
+        [
+            R(1, ("inscricao_municipal", "01.01.118.0077.001")),
+            R(2, ("inscricao_municipal", "01011180077002")),
+            R(3, ("inscricao_municipal_anterior", "01.01.118.0077.003")),
+            R(4, ("inscricao_municipal", "01.01.119.0077.004")),
+        ];
+        IEnumerable<long> Buscar(Condicao condicao) => Pesquisa.Aplicar(registros, Campos,
+            new Consulta(DeteccaoPesquisa.Automatico, condicao, prefixo)).Itens.Select(r => r.LinhaFonte).Order();
+        Assert.Equal([1L, 2L, 3L], Buscar(Condicao.Contem));
+        Assert.Equal([1L, 2L, 3L], Buscar(Condicao.ComecaCom));
+        Assert.Equal([4L], Buscar(Condicao.NaoContem));
+        var manual = Pesquisa.Aplicar(registros, Campos, new Consulta("inscricao_municipal", Condicao.ComecaCom, "0101118"));
+        Assert.Equal(2L, Assert.Single(manual.Itens).LinhaFonte);
+    }
+
+    [Theory]
     [InlineData(Condicao.Diferente)]
     [InlineData(Condicao.NaoContem)]
     public void exclusao_que_esvazia_o_resultado_nao_reintroduz_o_bairro_por_outro_campo(Condicao condicao)

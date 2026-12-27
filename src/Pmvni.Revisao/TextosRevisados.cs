@@ -106,7 +106,11 @@ public static class TextosRevisados
     public static IReadOnlyList<(string Alvo, string Campo)> CamposOcultos(Projeto p) =>
         p.TextosDoModelo.Select(o => o.Key.Split('/')).Where(k => k.Length == 3 && k[0] == "campo")
             .Select(k => (Alvo: Uri.UnescapeDataString(k[1]), Campo: Uri.UnescapeDataString(k[2])))
-            .Where(c => c.Campo != ObsAConferir.Campo).ToArray();
+            .Where(c => c.Campo != ObsAConferir.Campo)
+            // Uma marcação removida já não tem o que exibir. A chave fica no projeto para o desfazer.
+            .Where(c => p.Figuras is null || !c.Campo.StartsWith("marcacao/", StringComparison.Ordinal)
+                || p.Figuras.FirstOrDefault(f => f.Id == c.Alvo)?.Buscar(c.Campo.Split('/')[1]) is not null)
+            .ToArray();
 
     internal static Efeito? Calcular(Projeto p, DefinirVisibilidadeDoCampo comando)
     {

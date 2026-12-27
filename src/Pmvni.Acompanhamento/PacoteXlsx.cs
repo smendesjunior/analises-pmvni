@@ -23,6 +23,17 @@ internal sealed class PacoteXlsx
     readonly List<int> formatoDoEstilo = [];
     readonly Dictionary<int, string> formatos = [];
 
+    // Conversões de atributos XML, inclusive as feitas ao ler tabelas e células, podem falhar
+    // antes de a aba ser exibida. A janela trata esses casos como arquivo inválido e mantém as edições pendentes.
+    internal static T Processar<T>(ZipArchive zip, Func<PacoteXlsx, T> operacao)
+    {
+        try { return operacao(new PacoteXlsx(zip)); }
+        catch (Exception e) when (e is FormatException or OverflowException)
+        {
+            throw new InvalidDataException("A planilha contém um valor ou uma referência inválida. Confira o arquivo no Excel.", e);
+        }
+    }
+
     public PacoteXlsx(ZipArchive zip)
     {
         this.zip = zip;

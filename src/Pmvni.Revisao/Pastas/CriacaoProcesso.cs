@@ -95,7 +95,14 @@ public static class CriacaoProcesso
         var nome = NomeRequerente(requerente);
 
         var numerico = int.TryParse(identificador, NumberStyles.None, CultureInfo.InvariantCulture, out var numero);
-        var existentes = Localizar(raiz, identificador, ano);
+        var componente = ComponenteDaPasta(identificador);
+        var processos = Processos.Listar(raiz, CancellationToken.None).Itens;
+        // Quando o marcador está bloqueado ou ilegível, a listagem conserva o código da pasta.
+        // A coincidência impede criar uma segunda pasta, mas não autoriza escolher a primeira sem conferência.
+        if (componente != identificador && processos.Any(p => p.Ano == ano &&
+            string.Equals(p.Identificador, componente, StringComparison.OrdinalIgnoreCase)))
+            throw new IOException($"Não foi possível conferir o identificador da pasta de {identificador}/{ano}. Confira o arquivo {ArquivoIdentificador} e tente de novo.");
+        var existentes = Localizar(processos, identificador, ano);
         // Como o uma_pasta do kit: mais de uma pasta para o processo é o usuário quem decide; nada é criado nem escolhido.
         if (existentes.Count > 1)
             throw new IOException("Há mais de uma pasta para o processo " + identificador + "/" + ano.ToString(CultureInfo.InvariantCulture)
@@ -108,7 +115,6 @@ public static class CriacaoProcesso
         if (Directory.Exists(pastaAno) && new DirectoryInfo(pastaAno).LinkTarget is not null)
             throw new IOException($"A pasta {anoTexto} é um atalho (link); o editor não cria processos nela.");
 
-        var componente = ComponenteDaPasta(identificador);
         var pasta = Path.Combine(raiz, anoTexto, string.Create(CultureInfo.InvariantCulture, $"{componente} - {ano} - {nome}"));
         Directory.CreateDirectory(pasta);
         if (Processos.EhLink(pasta)) throw new IOException("A pasta do processo é um link.");

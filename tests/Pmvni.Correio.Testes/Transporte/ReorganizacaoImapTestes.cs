@@ -6,6 +6,22 @@ namespace Pmvni.Correio.Testes.Transporte;
 public sealed class ReorganizacaoImapTestes
 {
     [ComServidor]
+    public async Task AssinaturaCanceladaNaOutraSessaoDesapareceAoAtualizarSemReconectar()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");
+        await using var principal = lab.Sessao();
+        await using var outra = lab.Sessao();
+        const string nome = "Equipe";
+        await principal.CriarPastaAsync(null, nome, default);
+        foreach (bool assinar in new[] { true, false, true })
+        {
+            await principal.AssinarAsync(nome, assinar, default);
+            var pasta = Assert.Single(await outra.PastasAsync(default), p => p.Nome == nome);
+            Assert.Equal(assinar, pasta.Assinada);
+        }
+    }
+
+    [ComServidor]
     public async Task DescobreEtiquetasAnunciadasSemVarreduraMesmoComEntradaAbertaParaEscrita()
     {
         await using var lab = await ServidorDeEnsaio.CriarAsync();

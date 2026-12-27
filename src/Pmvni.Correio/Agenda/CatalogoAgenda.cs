@@ -26,12 +26,15 @@ internal sealed record LoteAgenda(PessoaCorreio[] Pessoas, Compromisso[] Agenda,
     {
         var origens = atuais.Pessoas.Where(p => p.Origem != null).Select(p => (p.ContaId, p.Origem)).ToHashSet();
         var enderecos = atuais.Pessoas.Select(ChavePessoa).ToHashSet();
-        var eventos = atuais.Agenda.Select(a => (a.ContaId, a.Id, a.Tarefa, a.Inicio)).ToHashSet();
+        // Uma exceção da primeira ocorrência pode ter o mesmo início da série.
+        static (string, string, bool, DateTimeOffset, string?) ChaveEvento(Compromisso a) =>
+            (a.ContaId, a.Id, a.Tarefa, a.Inicio, Intercambio.Instancia(a));
+        var eventos = atuais.Agenda.Select(ChaveEvento).ToHashSet();
         var fontes = atuais.Agenda.Where(a => a.Origem != null).Select(a => (a.ContaId, a.Origem)).ToHashSet();
         var pessoas = Pessoas.Where(p => p.Remoto == null && (p.Origem == null || origens.Add((p.ContaId, p.Origem))) &&
             enderecos.Add(ChavePessoa(p))).ToArray();
         var agenda = Agenda.Where(a => a.Remoto == null && (a.Origem == null || fontes.Add((a.ContaId, a.Origem))) &&
-            eventos.Add((a.ContaId, a.Id, a.Tarefa, a.Inicio))).ToArray();
+            eventos.Add(ChaveEvento(a))).ToArray();
         return new(pessoas, agenda, Ignorados + Total - pessoas.Length - agenda.Length);
 
         static (string Conta, string Nome, string Enderecos, bool Grupo, string Telefone) ChavePessoa(PessoaCorreio p) =>

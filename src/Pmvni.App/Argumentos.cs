@@ -11,21 +11,35 @@ internal sealed record Argumentos(string? Dados, string? AnexarLeis = null, stri
     public string? CanalEntrega { get; init; }
     public static Argumentos Atual { get; private set; } = new(Dados: null);
 
+    // Um argumento vazio entre aspas é válido na linha de comando, mas não é um caminho.
+    // A leitura ocorre antes de o Editor ter janela para exibir um erro.
+    internal static string? Caminho(string valor) =>
+        string.IsNullOrWhiteSpace(valor) || valor.Contains('\0') ? null : Path.GetFullPath(valor);
+
+    internal static bool FaltaDestino(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+            if (args[i] is "--autoteste" or "--captura" or "--anexar-leis")
+                if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal) || Caminho(args[i + 1]) is null)
+                    return true;
+        return false;
+    }
+
     public static Argumentos Ler(string[] args)
     {
         string? dados = null, leis = null, captura = null, canal = null;
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--autoteste") { i++; continue; } // tratado por Autoteste.Configurar
-            if (args[i] == "--anexar-leis") { if (i + 1 < args.Length) leis = Path.GetFullPath(args[++i]); continue; }
+            if (args[i] == "--anexar-leis") { if (i + 1 < args.Length) leis = Caminho(args[++i]) ?? leis; continue; }
             if (args[i] == "--confirmar-entrega" && i + 1 < args.Length)
             {
                 if (Guid.TryParseExact(args[++i], "N", out var id)) canal = id.ToString("N");
                 continue;
             }
-            if (args[i] == "--captura") { if (i + 1 < args.Length) captura = Path.GetFullPath(args[++i]); continue; }
+            if (args[i] == "--captura") { if (i + 1 < args.Length) captura = Caminho(args[++i]) ?? captura; continue; }
             if (args[i].Equals("-Embedding", StringComparison.OrdinalIgnoreCase)) continue; // ativação COM de notificações
-            if (!args[i].StartsWith("--", StringComparison.Ordinal) && dados is null) dados = Path.GetFullPath(args[i]);
+            if (!args[i].StartsWith("--", StringComparison.Ordinal) && dados is null) dados = Caminho(args[i]);
         }
         return Atual = new Argumentos(dados, leis, captura) { CanalEntrega = canal };
     }

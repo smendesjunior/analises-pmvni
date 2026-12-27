@@ -124,7 +124,12 @@ public sealed partial class MainWindow
             var hostMapa = new Grid { CornerRadius = MotorInterface.RaioDetalhe };
             var aviso = new TextBlock { Text = "Preparando o mapa da base municipal…", Style = EstiloDoMapa("PmvniSecondaryTextStyle"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-            hostMapa.Children.Add(aviso);
+            var tentarNovamente = new Button { Content = "Tentar novamente", Visibility = Visibility.Collapsed,
+                HorizontalAlignment = HorizontalAlignment.Center };
+            var estadoMapa = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 12 };
+            estadoMapa.Children.Add(aviso);
+            estadoMapa.Children.Add(tentarNovamente);
+            hostMapa.Children.Add(estadoMapa);
             var conteudo = new Grid();
             var colunaPainel = new ColumnDefinition();
             var linhaPainel = new RowDefinition();
@@ -221,6 +226,27 @@ public sealed partial class MainWindow
             dialogo.Closed += (_, _) => { pedido++; fimDaBusca.Cancel(); };
             var tokenBusca = fimDaBusca.Token;
 
+            tentarNovamente.Click += (_, _) =>
+            {
+                if (tokenBusca.IsCancellationRequested || core is null) return;
+                try
+                {
+                    tentarNovamente.Visibility = Visibility.Collapsed;
+                    aviso.Text = "Preparando o mapa da base municipal…";
+                    web.Visibility = Visibility.Visible;
+                    // A geração pode ter terminado normalmente e a página ter recebido JSON inválido.
+                    if (ReferenceEquals(camadasVisor.Atual, camadas)) camadasVisor.Invalidar();
+                    camadas = camadasVisor.Obter(b);
+                    core.Navigate(UrlDoSeletor);
+                }
+                catch (Exception x)
+                {
+                    RegistroErros.Gravar("mapa.seletor.recarregar", x);
+                    web.Visibility = Visibility.Collapsed;
+                    aviso.Text = "O mapa não abriu. Cancele e abra o seletor novamente.";
+                }
+            };
+
             async Task AoReceber(string json)
             {
                 if (tokenBusca.IsCancellationRequested) return;
@@ -236,9 +262,24 @@ public sealed partial class MainWindow
                         versao.TryGetInt32(out var recebida) && recebida == versaoModo:
                         versaoNaPagina = recebida;
                         break;
+                    case "erroCarga":
+                        var motivoCarga = m.TryGetProperty("mensagem", out var falha) && falha.ValueKind == JsonValueKind.String
+                            ? falha.GetString() : "Camadas indisponíveis.";
+                        RegistroErros.Gravar("mapa.seletor.dados", new InvalidOperationException(motivoCarga));
+                        pedido++;
+                        visivel = false;
+                        versaoNaPagina = -1;
+                        MostrarEscolha(null, "Aguarde o carregamento do mapa para escolher o terreno.");
+                        web.Visibility = Visibility.Collapsed;
+                        aviso.Text = "Não foi possível carregar as camadas do mapa.";
+                        aviso.Visibility = Visibility.Visible;
+                        tentarNovamente.Visibility = Visibility.Visible;
+                        break;
                     case "pronto":
                         visivel = true;
+                        web.Visibility = Visibility.Visible;
                         aviso.Visibility = Visibility.Collapsed;
+                        tentarNovamente.Visibility = Visibility.Collapsed;
                         if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0)
                             Enviar(new { tipo = "preferencias", cores = ajustes.VisorCores, ordem = ajustes.VisorOrdem });
                         EnviarModo();
@@ -387,6 +428,7 @@ public sealed partial class MainWindow
                         if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                         aviso.Text = $"O mapa não abriu ({e.WebErrorStatus}). Feche e tente de novo.";
                         aviso.Visibility = Visibility.Visible;
+                        if (!tokenBusca.IsCancellationRequested) tentarNovamente.Visibility = Visibility.Visible;
                     };
                     core.Navigate(UrlDoSeletor);
                 }

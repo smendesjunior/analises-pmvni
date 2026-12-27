@@ -75,8 +75,10 @@ public sealed record PainelDoConhecimento(AcervoDeRevisoes Acervo, ResumoDasRevi
 
     public string Markdown()
     {
-        var linhas = new List<string> { "## Indicadores de revisão", "", Destinos, "", Mudancas, "",
-            "Cada original conta uma vez. A retirada ou mudança de situação, por si só, não comprova erro da IA.", "" };
+        var linhas = new List<string> { "## Indicadores de revisão", "",
+            "Os indicadores combinam as revisões locais com o histórico importado. Cada original conta uma vez, pela revisão mais recente. " +
+            "Só entram na contagem de mudanças as situações de origem e destino identificadas.", "",
+            Destinos, "", Mudancas, "", "A retirada ou mudança de situação, por si só, não comprova erro da IA.", "" };
         linhas.AddRange(Transicoes.Select(t => "- " + t));
         if (Revisoes.Reincidencias.Count > 0)
         {

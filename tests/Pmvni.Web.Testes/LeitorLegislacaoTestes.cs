@@ -117,6 +117,24 @@ public sealed class LeitorLegislacaoTestes : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ajusta_a_folha_quando_o_painel_muda_sem_alterar_zoom_manual()
+    {
+        await leitor.AbrirAsync(Fixture(Lei));
+        await Js("document.querySelector('#container').style.cssText='width:900px;height:720px'");
+        await leitor.ZoomAsync("largura");
+        await Js("document.querySelector('#container').style.width='540px'");
+        Assert.True(await Esperar(async () => (await Js("document.querySelector('.page').clientWidth")).GetInt32() is > 450 and <= 540));
+        await leitor.ZoomAsync("pagina");
+        await Js("document.querySelector('#container').style.height='420px'");
+        Assert.True(await Esperar(async () => (await Js("document.querySelector('.page').clientHeight")).GetInt32() is > 350 and <= 420));
+        await leitor.ZoomAsync("mais");
+        var manual = (await Js("document.querySelector('.page').clientHeight")).GetInt32();
+        await Js("document.querySelector('#container').style.height='720px'");
+        await Js("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+        Assert.Equal(manual, (await Js("document.querySelector('.page').clientHeight")).GetInt32());
+    }
+
+    [Fact]
     public async Task navega_por_pagina_e_marcador()
     {
         await leitor.AbrirAsync(Fixture(Lei));

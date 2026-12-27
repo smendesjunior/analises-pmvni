@@ -21,26 +21,38 @@ internal sealed record Enderecamento(MailboxAddress[] Para, MailboxAddress[] Cc,
         return identidades;
     }
 
+    // O mesmo domínio pode vir em Unicode no cadastro e em Punycode no MIME.
+    // Compare as duas formas, mas use sempre a identidade cadastrada para o envio.
+    static string Chave(MailboxAddress email) => DominioNormalizado(email) is { } dominio
+        ? email.LocalPart + "@" + dominio : email.Address;
+
+    static string Chave(string endereco) =>
+        MailboxAddress.TryParse(Sintaxe, endereco, out var email) && Igual.Equals(email.Address, endereco)
+            ? Chave(email) : endereco;
+
+    internal static bool MesmaCaixa(Identidade identidade, MailboxAddress email) =>
+        Igual.Equals(Chave(identidade.Endereco), Chave(email));
+
     // A conta já foi indicada pelo chamador. Aqui só se escolhe uma das identidades dessa conta.
     internal static Identidade Escolher(Conta conta, IEnumerable<MailboxAddress> candidatos)
     {
         var opcoes = Identidades(conta);
         foreach (var email in candidatos)
-            if (opcoes.FirstOrDefault(i => Igual.Equals(i.Endereco, email.Address)) is { } identidade)
+            if (opcoes.FirstOrDefault(i => MesmaCaixa(i, email)) is { } identidade)
                 return identidade;
         return opcoes[0];
     }
 
     internal static Enderecamento Resposta(Conta conta, MimeMessage original, bool todos)
     {
-        var vistos = new HashSet<string>(Identidades(conta).Select(i => i.Endereco), Igual);
+        var vistos = new HashSet<string>(Identidades(conta).Select(i => Chave(i.Endereco)), Igual);
         var diretos = original.ReplyTo.Mailboxes.Any() ? original.ReplyTo.Mailboxes : original.From.Mailboxes;
-        var para = diretos.Where(i => vistos.Add(i.Address)).ToArray();
+        var para = diretos.Where(i => vistos.Add(Chave(i))).ToArray();
         // Ao complementar uma mensagem de autoria própria, mantenha os destinatários visíveis.
-        if (para.Length == 0 && original.From.Mailboxes.Any(i => conta.Minha(i.Address)))
-            para = original.To.Mailboxes.Where(i => vistos.Add(i.Address)).ToArray();
+        if (para.Length == 0 && original.From.Mailboxes.Any(i => vistos.Contains(Chave(i))))
+            para = original.To.Mailboxes.Where(i => vistos.Add(Chave(i))).ToArray();
         var cc = todos ? original.To.Mailboxes.Concat(original.Cc.Mailboxes)
-            .Where(i => vistos.Add(i.Address)).ToArray() : [];
+            .Where(i => vistos.Add(Chave(i))).ToArray() : [];
         if (para.Length == 0 && cc.Length > 0)
             (para, cc) = (cc[..1], cc[1..]);
         return new(para, cc, []);
@@ -67,8 +79,6 @@ internal sealed record Enderecamento(MailboxAddress[] Para, MailboxAddress[] Cc,
         }
 
         var vistos = new HashSet<string>(Igual);
-        static string Chave(MailboxAddress email) => DominioNormalizado(email) is { } dominio
-            ? email.LocalPart + "@" + dominio : email.Address;
         var principais = Ler("Para", para).Where(i => vistos.Add(Chave(i))).ToArray();
         var copias = Ler("Cc", cc).Where(i => vistos.Add(Chave(i))).ToArray();
         var ocultos = Ler("Cco", cco);

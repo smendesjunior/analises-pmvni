@@ -106,8 +106,7 @@ public sealed partial class MainWindow
         if (await PastaQgisEmUsoAsync() is { } pasta && !fechada && Al.Visibility == Visibility.Visible &&
             await CarregarBaseAsync(pasta) is { } b && !fechada && Al.Visibility == Visibility.Visible)
         {
-            if (Al.Lista.ItemsSource is List<LinhaAlvara> linhas)
-                foreach (var linha in linhas) linha.AplicarDadosPdf(dadosPdfAlvaras, b.Cadastro);
+            AtualizarEnderecosDosAlvaras();
             _ = camadasVisor.Obter(b);
         }
     }
@@ -178,8 +177,7 @@ public sealed partial class MainWindow
             // Uma consulta ao mapa pode ter extraído dados enquanto o índice era lido.
             foreach (var (caminho, imovel) in dados) dadosPdfAlvaras.TryAdd(caminho, imovel);
             Al.EstadoAlfresco.Text = "";
-            if (Al.Lista.ItemsSource is List<LinhaAlvara> linhas)
-                foreach (var linha in linhas) linha.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
+            AtualizarEnderecosDosAlvaras();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -363,12 +361,29 @@ public sealed partial class MainWindow
         escolhendoFiltrosAlvaras = false;
     }
 
+    void AtualizarEnderecosDosAlvaras()
+    {
+        // O índice ou o cadastro pode trazer um endereço de uma linha que a pesquisa havia excluído.
+        if (!string.IsNullOrWhiteSpace(Al.CaixaPesquisa.Text)) FiltrarAlvaras();
+        else if (Al.Lista.ItemsSource is List<LinhaAlvara> linhas)
+            foreach (var linha in linhas) linha.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
+    }
+
     void FiltrarAlvaras()
     {
         if (escolhendoFiltrosAlvaras || lendoAlvaras && alvaras.Count == 0) return;
         var p = Al;
         var ano = (p.CaixaAno.SelectedItem as ComboBoxItem)?.Tag as int?;
-        MostrarAlvaras(ListaAlvaras.Filtrar(alvaras, p.CaixaPesquisa.Text, ano));
+        string? Complemento(Alvara a)
+        {
+            if (IndiceAlfresco.IdentificarProtocolo(a) is not { Ano: <= 2018 } ||
+                indiceAlfresco?.Localizar(a) is not { Count: > 0 } arquivos) return null;
+            var linha = new LinhaAlvara(a, arquivos);
+            linha.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
+            return linha.Endereco + " " + linha.InscricaoPdf;
+        }
+        MostrarAlvaras(ListaAlvaras.Filtrar(alvaras, p.CaixaPesquisa.Text, ano,
+            dadosPdfAlvaras.Count == 0 ? null : Complemento));
     }
 
     void MostrarAlvaras(IReadOnlyList<Alvara> achados)

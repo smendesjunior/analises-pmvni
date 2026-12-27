@@ -148,10 +148,33 @@ public static class GeometriaFigura
         ArgumentNullException.ThrowIfNull(marcas);
         var lista = new List<FormaMarca>();
         foreach (var x in marcas) lista.Add(Forma(m, x));
+        // Setas alinhadas ou próximas da borda podem pôr dois números no mesmo ponto.
+        // Reserve espaço para os círculos seguintes sem alterar a ordem das camadas nem as posições gravadas.
+        var margens = Enumerable.Range(0, lista.Count).Where(i => lista[i].Numero.HasValue)
+            .GroupBy(i => lista[i].Numero!.Value.X);
+        foreach (var margem in margens)
+        {
+            var indices = margem.OrderBy(i => lista[i].Marca.Altura).ToArray();
+            if (indices.Length < 2) continue;
+            var minimo = m.CentroNumero("esquerda", 0).Y;
+            var fim = m.CentroNumero("esquerda", 1).Y;
+            var passo = Math.Min(2 * (m.Raio + 2), (fim - minimo) / (indices.Length - 1));
+            for (var j = 0; j < indices.Length; j++)
+            {
+                var i = indices[j];
+                var centro = lista[i].Numero!.Value;
+                var maximo = fim - (indices.Length - 1 - j) * passo;
+                var y = Math.Min(maximo, Math.Max(minimo, centro.Y));
+                if (y != centro.Y) lista[i] = Forma(m, lista[i].Marca, centro with { Y = y });
+                minimo = y + passo;
+            }
+        }
         return lista;
     }
 
-    public static FormaMarca Forma(MedidasFigura m, MarcaDesenho x)
+    public static FormaMarca Forma(MedidasFigura m, MarcaDesenho x) => Forma(m, x, m.CentroNumero(x.Lado, x.Altura));
+
+    static FormaMarca Forma(MedidasFigura m, MarcaDesenho x, Ponto centro)
     {
         if (x.Tipo == TiposMarcacao.Texto)
         {
@@ -169,7 +192,6 @@ public static class GeometriaFigura
             raio = MedidasFigura.RaioDaCaixa(z.X - a.X, z.Y - a.Y);
         }
 
-        var centro = m.CentroNumero(x.Lado, x.Altura);
         Ponto ponta;
         if (caixa is { } c)
         {

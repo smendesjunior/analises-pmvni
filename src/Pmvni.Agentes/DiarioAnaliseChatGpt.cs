@@ -83,12 +83,23 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
         return turnos == TurnosMedidos;
     }
 
-    long? TotalSessoes(string campo)
+    static long? Contador(long? n) => n is >= 0 and <= TokensDaSessao.Maximo ? n : null;
+
+    long? TotalSessoes(string campo, long? coordenador)
     {
-        // A lista vem do sessoes.mjs do plugin: item ou "tokens" fora do formato (ou contador não inteiro) fica de fora, sem lançar na tela.
-        var valores = SessoesTecnicas?.Select(s => ((s as JsonObject)?["tokens"] as JsonObject)?[campo] is JsonValue v && v.TryGetValue<long>(out var n) ? n : (long?)null)
-            .OfType<long>().ToArray();
-        return valores is { Length: > 0 } ? valores.Sum() : null;
+        // A lista pode estar incompleta. Um campo negativo ou excessivo invalida apenas a medição desse campo.
+        long? soma = null;
+        if (SessoesTecnicas is { } sessoes)
+            foreach (var s in sessoes)
+            {
+                if (((s as JsonObject)?["tokens"] as JsonObject)?[campo] is not JsonValue v || !v.TryGetValue<long>(out var n)) continue;
+                var atual = soma ?? 0;
+                if (n < 0 || n > TokensDaSessao.Maximo - atual) return null;
+                soma = atual + n;
+            }
+        var medido = Contador(coordenador);
+        if (soma is null) return medido;
+        return ProvedorEfetivo == Provedor.Antigravity && medido.HasValue ? Contador(soma + medido) : soma;
     }
     public AmostraDaConta? Inicial { get; set; }
     public AmostraDaConta? Ultima { get; set; }
@@ -97,13 +108,27 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     public string? FalhaCota { get; set; }
     public string? Origem { get; set; }
 
+    // Diários parciais podem ter janelas nulas, sem invalidar a medição de tokens nem as demais cotas.
+    static IEnumerable<JanelaDaConta> Janelas(AmostraDaConta? amostra) =>
+        amostra?.Janelas?.Where(j => j is { Minutos: > 0, Usada: >= 0 and <= 100 }) ?? [];
+
+    internal (double? Usada, DateTimeOffset? Hora) CotaMedida(int minutos)
+    {
+        if (!TemCotaCodex) return (null, null);
+        if (Janelas(Ultima).FirstOrDefault(j => j.Minutos == minutos) is { } janela)
+            return (janela.Usada, Ultima!.Hora);
+        if (minutos == 300 && Ultima5hSessao is { Usada: >= 0 and <= 100 } sessao)
+            return (sessao.Usada, sessao.Hora);
+        return (null, null);
+    }
+
     internal double? Variacao(int minutos)
     {
         if (!TemCotaCodex) return null;
-        var antes = Inicial?.Janelas.FirstOrDefault(j => j.Minutos == minutos);
-        var depois = Ultima?.Janelas.FirstOrDefault(j => j.Minutos == minutos);
+        var antes = Janelas(Inicial).FirstOrDefault(j => j.Minutos == minutos);
+        var depois = Janelas(Ultima).FirstOrDefault(j => j.Minutos == minutos);
         return antes is not null && depois is not null && Inicial!.Hora < Ultima!.Hora &&
-            !JanelasInterrompidas.Contains(minutos) && Inicial.Conta is { } conta && conta == Ultima.Conta &&
+            JanelasInterrompidas?.Contains(minutos) == false && Inicial.Conta is { } conta && conta == Ultima.Conta &&
             antes.Reinicia.HasValue && antes.Reinicia == depois.Reinicia && depois.Usada >= antes.Usada
             ? depois.Usada - antes.Usada : null;
     }
@@ -119,9 +144,7 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
                 "cached_input_tokens" => saldo.Cache,
                 _ => null
             };
-        var sessoes = TotalSessoes(campo);
-        return ProvedorEfetivo == Provedor.Antigravity && sessoes.HasValue && coordenador.HasValue
-            ? sessoes + coordenador : sessoes ?? coordenador;
+        return TotalSessoes(campo, coordenador);
     }
 
     internal UsoEtapa UsoDaSessao() => new("Sessão " + NomeExecutor, NomeExecutor, ModeloCoordenador,
@@ -130,22 +153,23 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     {
         EntradaIncluiCache = TemCotaCodex, CacheGravado = ProvedorEfetivo == Provedor.Claude ? Medido("cache_creation_input_tokens", CacheGravado) : null,
         Plano = TemCotaCodex ? Ultima?.Plano : null,
-        Usada5h = TemCotaCodex ? Ultima?.Janelas.FirstOrDefault(j => j.Minutos == 300)?.Usada ?? Ultima5hSessao?.Usada : null,
-        UsadaSemana = TemCotaCodex ? Ultima?.Janelas.FirstOrDefault(j => j.Minutos == 10080)?.Usada : null
+        Usada5h = CotaMedida(300).Usada,
+        UsadaSemana = CotaMedida(10080).Usada
     };
 
     internal string Texto()
     {
+        static string Duracao(TimeSpan d) => d < TimeSpan.Zero ? "indisponível" : $"{(int)d.TotalHours:00}:{d.Minutes:00}:{d.Seconds:00}";
         var linhas = new List<string> { $"{Processo} · {NomeExecutor} · {Estado}", $"Início {Inicio.LocalDateTime:g}" +
-            (Fim is { } fim ? $" · Fim {fim.LocalDateTime:g} · Duração {(fim - Inicio):hh\\:mm\\:ss}" : "") };
+            (Fim is { } fim ? $" · Fim {fim.LocalDateTime:g} · Duração {Duracao(fim - Inicio)}" : "") };
         if (!string.IsNullOrWhiteSpace(ModeloCoordenador)) linhas.Add($"Modelo do coordenador · {ModeloCoordenador}");
         if (TemCotaCodex && FilaDireta is not null)
         {
             var n = FilaDireta.Sessoes?.Count ?? 0;
             linhas.Add($"Fila do Editor · {TurnosMedidos:N0} {(TurnosMedidos == 1 ? "turno medido" : "turnos medidos")} em {n:N0} {(n == 1 ? "sessão" : "sessões")}.");
         }
-        else if (TemCotaCodex && SaldoAcumulado is null) linhas.Add(Entrada is { } entrada && Saida is { } saida
-            ? $"Tokens dos turnos informados pela sessão Codex · {entrada + saida:N0} no total · entrada {entrada:N0} (cache {Cache?.ToString("N0") ?? "não informado"}) · saída {saida:N0} · {TurnosMedidos} turno(s) medido(s)"
+        else if (TemCotaCodex && SaldoAcumulado is null) linhas.Add(Contador(Entrada) is { } entrada && Contador(Saida) is { } saida
+            ? $"Tokens dos turnos informados pela sessão Codex · {entrada + saida:N0} no total · entrada {entrada:N0} (cache {Contador(Cache)?.ToString("N0") ?? "não informado"}) · saída {saida:N0} · {TurnosMedidos} turno(s) medido(s)"
             : "Tokens sem medição registrada pelo Codex.");
         static string Numero(long? n) => n?.ToString("N0") ?? "—";
         if (ContagemParcial)
@@ -178,12 +202,12 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
         if (TemCotaCodex && Ultima is { } atual)
         {
             linhas.Add($"Cota da conta {atual.Plano} · leitura {atual.Hora.LocalDateTime:G}");
-            foreach (var minutos in atual.Janelas.Select(j => j.Minutos).Append(300).Append(10080).Distinct().Order())
+            foreach (var minutos in Janelas(atual).Select(j => j.Minutos).Append(300).Append(10080).Distinct().Order())
             {
                 var nome = minutos switch { 300 => "5 horas", 10080 => "Semana", _ => $"{minutos} minutos" };
-                var j = atual.Janelas.FirstOrDefault(x => x.Minutos == minutos);
-                var antes = Inicial?.Janelas.FirstOrDefault(x => x.Minutos == minutos);
-                if (j is null && minutos == 300 && Ultima5hSessao is not null) continue;
+                var j = Janelas(atual).FirstOrDefault(x => x.Minutos == minutos);
+                var antes = Janelas(Inicial).FirstOrDefault(x => x.Minutos == minutos);
+                if (j is null && minutos == 300 && CotaMedida(300).Usada.HasValue) continue;
                 if (j is null) { linhas.Add($"{nome} · janela não informada pela conta"); continue; }
                 linhas.Add(Variacao(minutos) is { } delta ? $"{nome} · {antes!.Usada:0.##}% → {j.Usada:0.##}% · variação da conta {delta:0.##} p.p."
                     : $"{nome} · {j.Usada:0.##}% usados · sem amostras comparáveis para a variação");
@@ -249,6 +273,7 @@ internal sealed partial class DiarioAnaliseChatGpt : IDisposable
         {
             using var fs = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var registro = JsonSerializer.Deserialize<ConsumoDoPlugin>(fs, opcoesLeitura);
+            if (registro?.ProvedorPlugin is { } provedor && !Enum.IsDefined(provedor)) return null;
             // Os diários anteriores gravavam UsaClaude também no Antigravity. A pasta identifica o plugin original.
             if (registro is { ProvedorPlugin: null, UsaClaude: true } &&
                 arquivo.Split('/', '\\').Contains(OrquestradorAnalise.NomeDoPlugin(Provedor.Antigravity), StringComparer.OrdinalIgnoreCase))

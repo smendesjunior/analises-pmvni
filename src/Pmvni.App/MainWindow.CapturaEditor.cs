@@ -165,6 +165,11 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("O Editor não tentou salvar após liberar o arquivo.");
         var outro = RascunhosGuardados.Ler(RaizRascunhos, processo, aprovacao) ?? throw new InvalidOperationException("A área não foi salva.");
         if (!outro.Estado.Igual(novo.Rascunho!.Salvar())) throw new InvalidOperationException("A segunda edição da área não foi salva.");
+        var painel = new ListaRascunhos();
+        painel.Carregar([new(original.Ficha, false, false), new(outro.Ficha, true, false)], false, " correcao ");
+        if (painel.FindName("Lista") is not ListView { ItemsSource: IReadOnlyList<LinhaRascunho> filtrados }
+            || filtrados.Count != 1 || filtrados[0].Ficha != original.Ficha)
+            throw new InvalidOperationException("A pesquisa sem acentos não encontrou o rascunho de correção.");
         await FocarNaFolhaParaCapturaAsync("cabecalho:protocolo");
         await N.DocumentoEditavel.ExecuteScriptAsync("document.querySelector('[data-tab=despacho]').click(); document.querySelector('[data-action=rascunhos]').click()");
         var lista = await Esperar("Rascunhos");

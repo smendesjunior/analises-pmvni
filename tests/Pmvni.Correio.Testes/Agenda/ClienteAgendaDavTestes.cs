@@ -180,6 +180,17 @@ public class ClienteAgendaDavTestes
     }
 
     [Fact]
+    public void ProvedorDesativadoExigeNomeMesmoSemEndereco()
+    {
+        var inativo = Provedor with { Id = "pendente", Nome = " ", Ativo = false, Endereco = "" };
+        Assert.Throws<FormatException>(() => ProvedoresAgenda.Configurar(Dados(), "a", null, inativo));
+        var identificado = inativo with { Nome = "Contatos da equipe" };
+        var atual = ProvedoresAgenda.Configurar(Dados(), "a", null, identificado);
+        Assert.Contains(identificado, atual.Provedores);
+        Assert.Throws<FormatException>(() => ProvedoresAgenda.Configurar(atual, "a", identificado, inativo));
+    }
+
+    [Fact]
     public void AutenticacaoNaoPodeSerReutilizadaEntreContasOuServidores()
     {
         Assert.NotEqual(ProvedoresAgenda.Chave(Provedor), ProvedoresAgenda.Chave(Provedor with { ContaId = "b" }));

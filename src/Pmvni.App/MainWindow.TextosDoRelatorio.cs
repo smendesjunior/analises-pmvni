@@ -98,19 +98,7 @@ public sealed partial class MainWindow
     {
         PrepararPropriedadesDeTexto("Figura", figura.TextoBase("titulo"), figura.Incluida);
         var inicial = CamadaFiguras.Inicial(projeto).Find(f => f.Id == figura.Id);
-        var campos = new List<(string Campo, string Nome)>
-        {
-            ("titulo", "Título"), ("prancha", "Prancha"), ("fonte", "Fonte"), ("texto", "Legenda"),
-        };
-        var numeradas = figura.Marcacoes.Where(m => m.Numerada);
-        if (projeto.Figuras is not null) numeradas = CamadaFiguras.Numeradas(figura).Select(x => x.Marcacao);
-        foreach (var (marca, indice) in numeradas.Select((marca, indice) => (marca, indice + 1)))
-        {
-            campos.Add(($"marcacao/{marca.Id}/elemento", $"Nota {indice} · título"));
-            campos.Add(($"marcacao/{marca.Id}/texto", $"Nota {indice} · texto"));
-        }
-        foreach (var (marca, indice) in figura.Marcacoes.Where(m => !m.Numerada).Select((marca, indice) => (marca, indice + 1)))
-            campos.Add(($"marcacao/{marca.Id}/texto", $"Marcação de texto {indice} · texto"));
+        var campos = MenuFiguras.Campos(figura, projeto.Figuras is not null);
         MontarCampos(figura.Id, campos, Editavel, c => TextoDaFigura(figura, c), c => TextoDaFigura(inicial, c),
             c => inicial is not null && TextoDaFigura(figura, c) != TextoDaFigura(inicial, c),
             "Restaura o texto recebido para esta figura.",
@@ -299,11 +287,18 @@ public sealed partial class MainWindow
     {
         if (sessao?.Revisao.Projeto is not { } p) return;
         var ocultos = (TextosDoRelatorio ?? new Dictionary<string, TextoDoModelo>()).Where(x => !x.Value.Visivel).ToArray();
-        var figuras = p.Figuras?.Where(f => !f.Incluida).ToArray() ?? [];
+        var todas = p.Figuras ?? CamadaFiguras.Inicial(p);
+        var figuras = todas.Where(f => !f.Incluida).ToArray();
         var campos = TextosRevisados.CamposOcultos(p);
         if (ocultos.Length + figuras.Length + campos.Count == 0) return;
+        var rotulos = FigurasDoMenu(p).ToDictionary(f => f.Id, f => f.Texto, StringComparer.Ordinal);
         string RotuloCampoOculto((string Alvo, string Campo) c)
         {
+            if (todas.Find(f => f.Id == c.Alvo) is { } figura)
+            {
+                var rotulo = rotulos.GetValueOrDefault(figura.Id) ?? "Figura excluída — " + figura.TextoBase("titulo");
+                return MenuFiguras.RotuloCampoOculto(figura, p.Figuras is not null, rotulo, c.Campo);
+            }
             if (p.Item(c.Alvo) is not { } item)
                 return $"{TabelasRevisao.Rotulo(c.Alvo)} · {(c.Campo.Length == 0 ? "Linha" : TabelasRevisao.NomeDoCampo(c.Campo))}";
             var grupo = p.NumeroAtual(item.Id) is { } numero ? $"ITEM {numero:00}"

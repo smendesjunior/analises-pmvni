@@ -90,6 +90,20 @@ public static class TextosConsulta
 
     public static bool Baixada(RegistroCadastro r) => r.Situacao.Trim().StartsWith("baixad", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>O atalho de inscrição atual só é seguro se as sucessoras ativas apontarem para uma única inscrição.</summary>
+    public static SeloVinculo SeloDaPesquisa(RegistroCadastro r, VinculoMapa v, IReadOnlyList<RegistroCadastro> sucessoras)
+    {
+        if (v != VinculoMapa.SemLote || !Baixada(r) || sucessoras.Count == 0) return Selo(r, v);
+        var ativas = sucessoras.Where(Cadastro.Ativo)
+            .Select(s => s.InscricaoMunicipal)
+            .Where(s => Inscricoes.Normalizar(s) is not null)
+            .DistinctBy(s => Inscricoes.Normalizar(s)).Take(2).ToArray();
+        if (ativas.Length == 1) return Selo(r, v, ativas[0]);
+        return new("Inscrição baixada", TomVinculo.Neutro, ativas.Length > 1
+            ? "Há mais de uma inscrição ativa que substituiu esta. Confira as sucessoras no cadastro."
+            : "O cadastro não indica uma inscrição sucessora ativa e válida.");
+    }
+
     /// <summary>O selo da tabela (2026-11-17). Inscrição baixada (cancelada, unificada ou desmembrada) sem lote não é erro: o desenho só tem
     /// os lotes atuais. Ela leva um selo neutro, a explicação e, se o cadastro indicar, a inscrição que a substituiu.</summary>
     public static SeloVinculo Selo(RegistroCadastro r, VinculoMapa v, string? sucessora = null)

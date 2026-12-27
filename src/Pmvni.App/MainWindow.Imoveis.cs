@@ -373,8 +373,8 @@ public sealed partial class MainWindow
             var (r, selos) = await Task.Run(() =>
             {
                 var p = Pesquisa.Aplicar(b.Cadastro.Registros, b.Cadastro.Campos, consulta, cts.Token);
-                return (p, p.Itens.Select(i => TextosConsulta.Selo(i, b.VinculoRapido(i),
-                    b.Cadastro.Sucessoras(i.InscricaoMunicipal).Select(s => s.InscricaoMunicipal).FirstOrDefault())).ToList());
+                return (p, p.Itens.Select(i => TextosConsulta.SeloDaPesquisa(i, b.VinculoRapido(i),
+                    b.Cadastro.Sucessoras(i.InscricaoMunicipal))).ToList());
             }, cts.Token);
             if (cts.IsCancellationRequested || fechada || geracao != geracaoPesquisaImoveis) return;
             consultaImoveis = consulta;

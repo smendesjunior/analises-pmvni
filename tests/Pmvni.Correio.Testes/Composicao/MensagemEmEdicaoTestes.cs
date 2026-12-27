@@ -31,6 +31,32 @@ public class MensagemEmEdicaoTestes
         return await MimeMessage.LoadAsync(memoria);
     }
 
+    [Theory]
+    [InlineData("alias@café.invalid", "alias@xn--caf-dma.invalid")]
+    [InlineData("alias@xn--caf-dma.invalid", "alias@café.invalid")]
+    public async Task ResponderEReabrirPreservaAliasInternacionalSemCopiaParaSi(string configurado, string recebido)
+    {
+        using var lab = new LaboratorioComposicao();
+        var conta = LaboratorioComposicao.Conta with { Identidades = [new("Equipe", configurado)] };
+        using var entrada = Exemplo();
+        entrada.To.Clear();
+        entrada.To.Add(MailboxAddress.Parse(recebido));
+        entrada.Cc.AddRange(InternetAddressList.Parse("colega@editor.invalid, " + configurado));
+        using var resposta = await MensagemEmEdicao.CarregarAsync(lab.Cofre, conta, Fonte, entrada, ModoEscrita.Todos, default);
+        using var envio = resposta.Montar(false);
+        Assert.Equal(configurado, Assert.Single(envio.From.Mailboxes).Address);
+        Assert.Equal("colega@editor.invalid", Assert.Single(envio.Cc.Mailboxes).Address);
+        Assert.Equal("retorno@autor.invalid", Assert.Single(envio.To.Mailboxes).Address);
+
+        envio.From.Clear();
+        envio.From.Add(MailboxAddress.Parse(recebido));
+        using var reaberta = await MensagemEmEdicao.CarregarAsync(lab.Cofre, conta, Rascunho, envio, ModoEscrita.Rascunho, default);
+        Assert.False(reaberta.RevisarIdentidade);
+        Assert.Equal(configurado, reaberta.Identidade.Endereco);
+        var complemento = Enderecamento.Resposta(conta, envio, false);
+        Assert.Equal("retorno@autor.invalid", Assert.Single(complemento.Para).Address);
+    }
+
     [Fact]
     public async Task EncaminharConviteComContentIdPreservaMetodoEAnexo()
     {

@@ -131,14 +131,34 @@ function painel(pontos) {
     });
     const ui = {};
     const document = {createElement:criar,getElementById:id => ui[id] ??= criar()};
-    const api = vm.runInNewContext(script, {document, Option:class {}});
     const eventos = [];
+    const api = vm.runInNewContext(script, {document, Option:class {},window:{open:url=>eventos.push(url)}});
     const cena = {irLugar:p=>eventos.push('3D '+p.id), restaurarSelecao:()=>eventos.push('limpar')};
     const mapa = api.criar({crs:31984,pontos}, {
         desenhar(){}, centralizar:p=>eventos.push('2D '+p.id), janela:()=>cena
     });
     return {ui, mapa, eventos};
 }
+
+test('Street View só oferece panoramas com coordenadas válidas', () => {
+    const base={id:'teste',nome:'Praça',categoria:'praca',situacao:'Exemplo',aliases:[],modelos:[],utm:[270040,7750030]};
+    function abrir(dados) {
+        const p={...base,...dados};
+        const {mapa,ui,eventos}=painel([p]);
+        mapa.selecionar(p);
+        const botao=ui.lugarAtual.children.find(c=>c.textContent==='Street View');
+        if (!botao) return null;
+        botao.onclick();
+        return new URL(eventos.at(-1)).searchParams;
+    }
+    for(const p of [{},{latitude:-20},{panorama:[99,0]},{panorama:[10,181]},{panorama:['0',0]},{panorama:[NaN,0]}]){
+        assert.equal(abrir(p),null);
+    }
+    assert.equal(abrir({latitude:-20,longitude:-41}).get('viewpoint'),'-20,-41');
+    const alvo=abrir({panorama:[-20,-42,46]});
+    assert.equal(alvo.get('viewpoint'),'-20,-42');
+    assert.equal(alvo.get('heading'),'46');
+});
 
 test('a ficha de referência sem posição é pesquisável e não desloca nenhuma câmera', () => {
     const p = {...dados.pontos[0], nome:'Sede em revisão', situacao:'pendente', utm:null, modelos:[]};

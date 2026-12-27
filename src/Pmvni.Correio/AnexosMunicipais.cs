@@ -1,8 +1,24 @@
+using MimeKit;
 using Pmvni.Revisao;
 
 namespace Pmvni.Correio;
 
-public sealed record ArquivoRecebido(string Nome, Func<Stream, CancellationToken, Task> Baixar);
+public sealed record ArquivoRecebido(string Nome, Func<Stream, CancellationToken, Task> Baixar)
+{
+    // Os fluxos pertencem ao MIME aberto. Copie apenas o anexo escolhido e
+    // mantenha uma mensagem encaminhada inteira, inclusive os anexos dela.
+    internal static IEnumerable<ArquivoRecebido> DaMensagem(MimeMessage mensagem)
+    {
+        foreach (var parte in mensagem.Attachments)
+        {
+            if (parte is MessagePart { Message: { } aninhada })
+                yield return new(parte.ContentDisposition?.FileName ?? parte.ContentType.Name ?? "mensagem.eml",
+                    (destino, ct) => aninhada.WriteToAsync(destino, ct));
+            else if (parte is MimePart { Content: { } conteudo } arquivo)
+                yield return new(arquivo.FileName ?? "Anexo", (destino, ct) => conteudo.DecodeToAsync(destino, ct));
+        }
+    }
+}
 
 public static class AnexosMunicipais
 {

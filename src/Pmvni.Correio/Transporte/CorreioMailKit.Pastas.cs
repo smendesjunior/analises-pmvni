@@ -84,6 +84,7 @@ public sealed partial class CorreioMailKit
         {
             var pastas = new Dictionary<string, IMailFolder>(StringComparer.Ordinal);
             var assinadas = new HashSet<string>(StringComparer.Ordinal);
+            bool listaAssinaturas = cliente.Capabilities.Contains(ImapCapability.ListExtended);
             var status = cliente.Capabilities.Contains(ImapCapability.ListStatus)
                 ? StatusItems.Unread | StatusItems.Count | StatusItems.UidValidity : StatusItems.None;
             var raiz = cliente.PersonalNamespaces.Count > 0 ? Prefixo(cliente.PersonalNamespaces[0]) : "";
@@ -95,10 +96,12 @@ public sealed partial class CorreioMailKit
                 foreach (var pasta in lista)
                 {
                     if (!pasta.Exists || string.IsNullOrWhiteSpace(pasta.FullName)) continue;
-                    if (pasta.IsSubscribed) assinadas.Add(pasta.FullName);
+                    // Sem LIST-EXTENDED a pasta em cache pode conservar uma inscrição
+                    // cancelada em outra sessão. Use apenas o LSUB desta atualização.
+                    if (listaAssinaturas && pasta.IsSubscribed) assinadas.Add(pasta.FullName);
                     pastas[pasta.FullName] = pasta;
                 }
-                if (!cliente.Capabilities.Contains(ImapCapability.ListExtended))
+                if (!listaAssinaturas)
                 {
                     var inscritas = await cliente.GetFoldersAsync(espaco, true, token).ConfigureAwait(false);
                     foreach (var pasta in inscritas) assinadas.Add(pasta.FullName);

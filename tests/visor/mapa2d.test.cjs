@@ -12,6 +12,21 @@ function trecho(de,ate){
   return script.slice(a,b);
 }
 
+test('falhas das camadas avisam o host e uma nova tentativa pode completar a abertura',async()=>{
+  const carregar=new Function('fetch','montar','$','enviar','return '+
+    trecho('fetch("camadas.json")','new ResizeObserver(redimensionar)'));
+  const mensagens=[],aviso={},camadas={origem:[0,0],camadas:[]};
+  const abrir=resposta=>carregar(async()=>resposta,dados=>mensagens.push({tipo:'pronto',dados}),()=>aviso,m=>mensagens.push(m));
+  await abrir({ok:false,status:500});
+  await abrir({ok:true,json:async()=>{throw Error('JSON inválido');}});
+  await abrir({ok:true,json:async()=>camadas});
+  assert.deepEqual(mensagens,[
+    {tipo:'erroCarga',mensagem:'500'},
+    {tipo:'erroCarga',mensagem:'JSON inválido'},
+    {tipo:'pronto',dados:camadas}
+  ]);
+});
+
 test('as linhas que atravessam a janela têm rótulo mesmo com o ponto médio fora da vista',()=>{
   const maior=new Function('telaX','telaY','larguraLivre','H',
     trecho('function recortarSegmento(', 'function desenharRotulos(')+'return maiorTrecho;')(x=>x,y=>y,()=>500,400);
@@ -260,6 +275,30 @@ function executarCenarios(){
       verificar(ultimo().tipo==='regiao' && ultimo().pontos[2][1]===7750015,'revalidar polígono reaberto em UTM');
       post('revisarRegiao'); tecla('Backspace'); tecla('Enter');
       verificar(ultimo().tipo==='regiaoIncompleta','revisão preserva os vértices');
+      const tela=$('tela'),capturar=tela.setPointerCapture;
+      tela.setPointerCapture=()=>{}; // Os eventos sintéticos não têm ponteiro físico para capturar.
+      const marcar=(x,y)=>{
+        const r=tela.getBoundingClientRect();
+        for(const tipo of ['pointerdown','pointerup'])
+          tela.dispatchEvent(new PointerEvent(tipo,{isPrimary:true,button:0,clientX:r.x+x,clientY:r.y+y}));
+      };
+      const iniciarPoligono=()=>{
+        post('limparRegiao');
+        for(let i=0;i<198;i++)marcar(100+i*3,100);
+        marcar(700,300);
+      };
+      iniciarPoligono();
+      marcar(697,300); marcar(697,300);
+      tela.dispatchEvent(new MouseEvent('dblclick'));
+      verificar(ultimo().tipo==='regiao'&&ultimo().pontos.length===200,'duplo clique preserva o vértice 200 perto do anterior');
+      iniciarPoligono();
+      marcar(650,300); marcar(100,300);
+      const antes=mensagens.length;
+      tecla('Enter');
+      verificar(mensagens.length===antes&&$('medida').textContent.includes('200 vértices'),'não enviar região truncada');
+      tecla('Backspace'); tecla('Enter');
+      verificar(ultimo().tipo==='regiao'&&ultimo().pontos.length===200,'corrigir excesso de vértices');
+      tela.setPointerCapture=capturar;
       vis.s=20; atualizarEscala();
       verificar($('textoEscala').textContent==='50 cm','escala submétrica');
       finalizar('OK');

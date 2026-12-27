@@ -153,10 +153,13 @@ public static partial class OrganizacaoArquivos
             return partes.Length == 1 ? etapa : etapa + " · " + string.Join('\\', partes.Skip(1));
         }
         if (string.Equals(partes[0], ".pmvni-ai", StringComparison.OrdinalIgnoreCase)) return "Análises da IA";
-        // Não fundir PROJETO\DOCUMENTOS com DOCUMENTOS nem PROJETO\PROJETO com a pasta PROJETO.
+        // O rótulo é também a chave de agrupamento. Conserve o prefixo se ele distinguir duas origens.
         if (string.Equals(partes[0], "PROJETO", StringComparison.OrdinalIgnoreCase) && partes.Length > 1
             && !string.Equals(partes[1], "DOCUMENTOS", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(partes[1], "PROJETO", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(partes[1], "PROJETO", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(partes[1], "Pasta do processo", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(partes[1], "Análises da IA", StringComparison.OrdinalIgnoreCase)
+            && !Pmvni.Revisao.Etapas.PastaDeRelatorio(partes[1]))
             return string.Join('\\', partes.Skip(1));
         return p;
     }

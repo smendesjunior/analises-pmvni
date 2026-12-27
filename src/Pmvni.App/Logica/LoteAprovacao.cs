@@ -47,8 +47,7 @@ internal sealed class FolhaAprovacao(PranchaAprovacao arquivo, int pagina, doubl
             var bloco = MarcasAprovacao.NotasEmPontos(Nx, Ny, Largura, Altura, LarguraNotas);
             area = new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura);
         }
-        var larguraPt = Math.Min(LarguraSelo / MarcasAprovacao.DipPorPonto,
-            Math.Min(Largura, Altura * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt));
+        var larguraPt = MarcasAprovacao.AjustarLarguraCarimbo(LarguraSelo / MarcasAprovacao.DipPorPonto, Largura, Altura);
         var selo = MarcasAprovacao.CarimboEmPontos(X, Y, Largura, Altura, larguraPt);
         return new MarcacaoAprovacao(Pagina, TemCarimbo, selo.X, selo.Y, area, Escolhidas.ToArray(), larguraPt);
     }

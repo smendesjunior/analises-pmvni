@@ -164,6 +164,37 @@ test("larguras e níveis entre vistas", () => {
   );
   assert.equal(check("niveis", [text("a", "+0,15"), text("b", "+3,20"), dim("c", 0, 3.2)])[0].status, "alert");
 });
+test("Escada recusa quantidades negativas de espelhos, inclusive no texto com sinal antes do número", () => {
+  const avaliar = s => check("rampas",[text("n",s),text("a","Altura do espelho 18 cm"),text("d","Desnível 2,88 m")])[0];
+  assert.equal(avaliar("Espelhos: 16").status,"ok");
+  assert.equal(avaliar("16 espelhos").status,"ok");
+  for(const s of ["Espelhos: -16","-16 espelhos","Nº de espelhos: -16","Espelhos: − 16"]){
+    assert.equal(avaliar(s).status,"review",s);
+  }
+});
+test("Rótulos explícitos de níveis têm precedência sobre a ordem dos valores", () => {
+  const avaliar = (a,b,params={}) => check("niveis",[text("a",a),text("b",b),text("h","Piso a piso 3,00 m")],params)[0];
+  const superior = "Nível superior: 3,00 m", inferior = "Nível inferior: 0,00 m";
+  assert.equal(avaliar(superior,inferior).status,"ok");
+  assert.equal(avaliar("+3,00","+0,00").status,"ok");
+  assert.equal(avaliar("Nível inferior: 6,00 m",superior).status,"review");
+  assert.equal(avaliar("Nível inferior: 6,00 m","+3,00").status,"review");
+  assert.equal(avaliar("Nível superior: 6,00 m",superior).status,"review");
+  assert.equal(avaliar("Nível inferior: 6,00 m",superior,{inferior:0}).status,"ok");
+});
+test("QGIS distingue um lote que atravessa um vazio côncavo de outro inteiramente dentro dele", () => {
+  const transformar = pontos => pontos.map(([x,y])=>[288000+x,7800000+y]);
+  const borda = transformar([[0,0],[20,0],[20,20],[0,20],[0,0]]);
+  const vazio = transformar([[2,2],[18,2],[18,18],[12,18],[12,6],[8,6],[8,18],[2,18],[2,2]]);
+  function conferir(pontos){
+    const lot = poly("L",transformar(pontos));
+    const gis = {points:[...lot.pontos,lot.pontos[0]],zones:[{name:"Z1",rings:[borda,vazio]}]};
+    return check("qgis",[lot],{referencial:"utm"},{gis})[2];
+  }
+  assert.equal(conferir([[4,8],[16,8],[16,16],[4,16]]).detail,"Z1");
+  assert.equal(conferir([[3,8],[6,8],[6,12],[3,12]]).status,"review");
+  assert.equal(conferir([[2,2],[8,2],[8,18],[2,18]]).status,"review");
+});
 test("QGIS: área, deslocamento UTM confirmado, translação e zonas incidentes", () => {
   const lot = rect("a", 0, 0, 10, 10),
     geo = rect("q", 250000, 7700000, 10, 10);

@@ -904,10 +904,22 @@
     const marked = ts.filter(t => /^(nv|nivel|cota de nivel|piso acabado|nivel (inferior|superior|inicial|final))$/.test(t.role)
       || (!t.role && /^\s*[+\-−±]/.test(t.e.texto)));
     const other = ts.filter(t => !t.role && !marked.includes(t) && finite(linear(t)));
-    const values = (marked.length >= 2 ? marked : [...marked,...other]).map(linear).filter(finite).sort((a,b) => a-b);
+    const values = (marked.length >= 2 ? marked : [...marked,...other]).filter(t => finite(linear(t)));
     let a = numeric(params.inferior), b = numeric(params.superior);
-    if (values.length === 2) { a ??= values[0]; b ??= values[1]; }
-    if (values.length === 1 && (a !== null || b !== null)) { a ??= values[0]; b ??= values[0]; }
+    // Níveis com rótulo não podem trocar de papel para que o desnível fique positivo.
+    const inferior = "nivel inferior", superior = "nivel superior";
+    if (values.length === 2) {
+      const [lo,hi] = values.sort((x,y) => linear(x)-linear(y));
+      const invertidos = lo.role === superior || hi.role === inferior;
+      const abaixo = invertidos ? hi : lo, acima = invertidos ? lo : hi;
+      if (abaixo.role !== superior && acima.role !== inferior) {
+        a ??= linear(abaixo); b ??= linear(acima);
+      }
+    }
+    if (values.length === 1 && (a !== null || b !== null)) {
+      if (values[0].role !== superior) a ??= linear(values[0]);
+      if (values[0].role !== inferior) b ??= linear(values[0]);
+    }
     return { rise: a !== null && b !== null && b > a ? b-a : null, height: marked.length === 2 ? linear(only(other)) : null };
   }
   function singleDistance(c) {
@@ -918,7 +930,7 @@
     const p = c.params, ts = annotations(c.selected),
       rise = numeric(p.desnivel) ?? byLabel(ts,/^(desnivel|dh|Δh|diferenca de nivel)$/i) ?? levels(ts).rise;
     // Um número decimal é altura, nunca quantidade. O texto da quantidade não serve também de altura.
-    const counts = c.selected.filter(e => e.tipo === "texto" && !/\d[.,]\d/.test(e.texto))
+    const counts = c.selected.filter(e => e.tipo === "texto" && !/\d[.,]\d|[-−–]\s*\d/.test(e.texto))
         .map(e => ({ e, m: normalize(e.texto).match(/^(?:n(?:umero|[º°o])? de )?espelhos?\s*[:=]?\s*(\d+)$|^(\d+)\s*espelhos?$/) }))
         .filter(x => x.m);
     const steps = numeric(p.espelhos) ?? (counts.length === 1 ? Number(counts[0].m[1] || counts[0].m[2]) : null);
@@ -1090,7 +1102,7 @@
     for (const z of g.zones || []) {
       const rr = z.rings?.length ? z.rings : [z.points];
       if (!rr[0]?.length) continue;
-      if (interiorsOverlap(ring, rr[0]) && !rr.slice(1).some((h) => ring.every((p) => inside(p, h))))
+      if (interiorsOverlap(ring, rr[0]) && !rr.slice(1).some(h => contained(h, ring)))
         names.add(z.name);
     }
     if (g.zones?.length)

@@ -23,6 +23,22 @@ public class CriacaoProcessoTestes
     }
 
     [Fact]
+    public void marcador_do_identificador_em_uso_nao_permite_duplicar_a_pasta()
+    {
+        using var t = Ambiente.PastaDeTeste("proc-marcador-em-uso");
+        var original = CriacaoProcesso.Criar(t, "AB/33", 2099, "Exemplo").Processo;
+        var marcador = Path.Combine(original.Pasta, CriacaoProcesso.ArquivoIdentificador);
+        using (File.Open(marcador, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<IOException>(() => CriacaoProcesso.Criar(t, "AB/33", 2099, "Outro"));
+
+        Assert.Single(Processos.Listar(t, CancellationToken.None).Itens);
+        var (processo, criado) = CriacaoProcesso.Criar(t, "AB/33", 2099, "Outro");
+        Assert.False(criado);
+        Assert.Equal(original.Pasta, processo.Pasta);
+        Assert.Equal("AB/33/2099", processo.Protocolo);
+    }
+
+    [Fact]
     public void protocolo_com_prefixo_literal_nao_se_confunde_com_numero_e_reabre_o_marcador_antigo()
     {
         using var t = Ambiente.PastaDeTeste("proc-prefixo-literal");

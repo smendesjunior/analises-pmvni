@@ -29,4 +29,27 @@ public class MenuFigurasTestes
         Assert.Equal(new[] { ("f1", "Figura 1 — Implantação"), ("f2", "Figura 2"), ("f3", "Figura 3 — Volumetria") }, itens);
         Assert.Empty(MenuFiguras.Itens([]));
     }
+
+    [Fact]
+    public void conteudo_oculto_identifica_figura_nota_texto_e_legenda_e_ignora_marca_removida()
+    {
+        var c = RelatorioFicticio.Curto();
+        var p = c.Projeto;
+        var s = new SessaoRevisao(p, c.Historico, Ambiente.Contexto());
+        s.Aplicar(new IncluirFigura("fig_1", "assets/vista.png", "ARQ", "Fachada", "Projeto"));
+        s.Aplicar(new IncluirMarcacao("fig_1", "mk_1", "seta", Alvo: [.7, .2]));
+        s.Aplicar(new IncluirMarcacao("fig_1", "mk_2", "seta", Alvo: [.2, .8]));
+        s.Aplicar(new IncluirMarcacao("fig_1", "mk_3", "texto", Posicao: [.5, .5], Texto: "Porta"));
+        var figura = p.Figuras!.Single(f => f.Id == "fig_1");
+        string Rotulo(string campo) => MenuFiguras.RotuloCampoOculto(figura, true, "Figura 1 — Fachada", campo);
+        Assert.Equal("Figura 1 — Fachada · Legenda", Rotulo("texto"));
+        Assert.Equal("Figura 1 — Fachada · Nota 2", Rotulo("marcacao/mk_1"));
+        Assert.Equal("Figura 1 — Fachada · Nota 1 · título", Rotulo("marcacao/mk_2/elemento"));
+        Assert.Equal("Figura 1 — Fachada · Marcação de texto 1", Rotulo("marcacao/mk_3"));
+        s.Aplicar(new DefinirVisibilidadeDoCampo("fig_1", "marcacao/mk_1", false));
+        s.Aplicar(new ExcluirMarcacao("fig_1", "mk_1"));
+        Assert.DoesNotContain(("fig_1", "marcacao/mk_1"), TextosRevisados.CamposOcultos(p));
+        s.Desfazer();
+        Assert.Contains(("fig_1", "marcacao/mk_1"), TextosRevisados.CamposOcultos(p));
+    }
 }

@@ -110,6 +110,23 @@ public static class FluxoNovoRelatorio
     /// <summary>"0001/2099", ou o nome da pasta quando ela foge do padrão.</summary>
     public static string Identificacao(Processo p) => ListasPastas.NumeroDoProcesso(p) ?? p.NomePasta;
 
+    /// <summary>O protocolo completo identifica a comparação na capa e no pedido. Só o número inteiro compõe o nome de arquivo,
+    /// pois o identificador livre pode conter barras ou outros caracteres reservados.</summary>
+    internal static (string? Protocolo, string NomeArquivo) IdentificacaoDoComparativo(Processo? processo) =>
+        (processo?.Protocolo, processo is { Numero: { } numero, Ano: { } ano }
+            ? string.Create(CultureInfo.InvariantCulture, $"COMPARATIVO_{numero:D4}_{ano}.RPMVNI") : "COMPARATIVO.RPMVNI");
+
+    /// <summary>O pedido e os anexos são da seleção no clique. Se a pasta mudar durante o preparo, nada deve ser enviado.</summary>
+    internal static async Task<GeminiWebAnalise.EntradaProcesso?> PrepararGeminiAsync(
+        GeminiWebAnalise.EntradaProcesso entrada, Func<Task<string?>> resolverQgis, Func<Processo?> selecionado, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pasta = await resolverQgis().WaitAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        return string.Equals(entrada.Processo.Pasta, selecionado()?.Pasta, StringComparison.OrdinalIgnoreCase)
+            ? entrada with { PastaQgis = pasta } : null;
+    }
+
     /// <summary>"Analisando com o ChatGPT · 0001/2099 · 12 min"; a partir de 60 min, "2 h 05 min".</summary>
     public static string TituloExecucao(Provedor p, Processo pr, TimeSpan decorrido) =>
         $"{TituloExecucao(p, pr)} · {TempoLegivel(decorrido)}";
@@ -255,7 +272,7 @@ public static class FluxoNovoRelatorio
 
     public static string TextoProcessoExiste(string numero, int ano, string pasta) => $"O processo {numero}/{ano} já existe: {pasta}.";
 
-    /// <summary>Os campos do diálogo "Criar processo": número positivo aceito pelo kit, ano de 4 dígitos entre 1990 e o ano atual + 1 e requerente não vazio.
+    /// <summary>O diálogo de criação aceita um identificador, o ano de protocolo e um requerente válido para o nome da pasta.
     /// null = "Criar" fica desabilitado.</summary>
     public static DadosNovoProcesso? LerNovoProcesso(string numero, string ano, string requerente, int anoAtual)
     {
@@ -265,7 +282,9 @@ public static class FluxoNovoRelatorio
         if (numero.Length == 0) return null;
         if (ano.Length != 4 || !ano.All(char.IsAsciiDigit)) return null;
         var a = int.Parse(ano, CultureInfo.InvariantCulture);
-        if (a < 1990 || a > anoAtual + 1 || requerente.Length == 0) return null;
+        if (a < 1990 || a > 2099 || a > anoAtual + 1 || requerente.Length == 0) return null;
+        try { CriacaoProcesso.NomeRequerente(requerente); }
+        catch (ArgumentException) { return null; }
         return new DadosNovoProcesso(numero, a, requerente);
     }
 }

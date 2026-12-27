@@ -225,7 +225,7 @@ internal sealed class MensagemEmEdicao : IDisposable
             {
                 estado.Identidade = Enderecamento.Escolher(conta, mensagem.From.Mailboxes);
                 var remetentes = mensagem.From.Mailboxes.ToArray();
-                estado.RevisarIdentidade = remetentes.Length != 1 || !conta.Minha(remetentes[0].Address);
+                estado.RevisarIdentidade = remetentes.Length != 1 || !Enderecamento.MesmaCaixa(estado.Identidade, remetentes[0]);
                 if (estado.RevisarIdentidade) estado.remetentesOriginais = remetentes;
                 estado.Para = Enderecamento.Exibir(mensagem.To.Mailboxes);
                 estado.Cc = Enderecamento.Exibir(mensagem.Cc.Mailboxes);

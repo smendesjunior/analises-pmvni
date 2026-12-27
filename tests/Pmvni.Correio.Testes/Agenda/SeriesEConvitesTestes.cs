@@ -18,6 +18,36 @@ public class SeriesEConvitesTestes
     const string Base = "BEGIN:VEVENT\r\nUID:teste@exemplo.invalid\r\nSUMMARY:Reunião\r\n" +
         "DTSTART:20261201T130000Z\r\nDTEND:20261201T140000Z\r\n";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImportarSerieComCancelamentoDaPrimeiraDataPreservaExcecao(bool inverter)
+    {
+        const string serie = Base + "RRULE:FREQ=WEEKLY;COUNT=3\r\nEND:VEVENT\r\n";
+        const string excecao = Base + "RECURRENCE-ID:20261201T130000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n";
+        var dados = await Ler((inverter ? excecao + serie : serie + excecao) + excecao);
+        var lote = new LoteAgenda([], dados).Preparar(new());
+        Assert.Equal(2, lote.Total);
+        Assert.Equal(1, lote.Ignorados);
+        using var lab = new LaboratorioComposicao();
+        await lab.Cofre.GravarAsync("calendario", lote.Adicionar(new()));
+        var reaberta = await lab.Cofre.LerAsync<Preferencias>("calendario", default);
+        Assert.NotNull(reaberta);
+        Assert.Empty(lote.Preparar(reaberta).Agenda);
+        var agenda = SeriesAgenda.Projetar(reaberta.Agenda, new(2026, 12, 1), new(2027, 1, 1), default);
+        Assert.Equal([8, 15], reaberta.Agenda.SelectMany(agenda.Datas).Select(a => a.Inicio.UtcDateTime.Day).Order());
+    }
+
+    [Fact]
+    public async Task PeriodoLocalDoPainelExpandeOsDiasDaSerie()
+    {
+        var dados = await Ler(Base + "RRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\n");
+        var inicio = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Local);
+        var serie = SeriesAgenda.Projetar(dados, inicio, inicio.AddMonths(15), default);
+        Assert.Equal(0, serie.NaoExpandidas);
+        Assert.Equal([1, 2, 3], serie.Datas(Assert.Single(dados)).Select(a => a.Inicio.UtcDateTime.Day));
+    }
+
     [Fact]
     public async Task SerieSemanalExcluiUmaDataENaoDuplicaOEventoBase()
     {

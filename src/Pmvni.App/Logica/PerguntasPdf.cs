@@ -33,6 +33,9 @@ internal static class PerguntasPdf
             { Grupo: "Localizar" or "Varredura" } => "Agrupe as ocorrências por página e elemento, sem contar a mesma ocorrência duas vezes.",
             _ => ""
         };
+        var formato = acao is { Grupo: "Representação", Nome: "Extrair tabelas na lateral" }
+            ? "Apresente cada tabela em texto simples, uma linha por registro e colunas separadas por |. Repita os cabeçalhos em cada tabela."
+            : "Use parágrafos curtos separados por linha em branco. Quando houver vários resultados, agrupe por elemento com títulos curtos (## Título) e um resultado por linha (- item). Destaque só valores decisivos em **negrito**. Evite tabelas, salvo pedido expresso do analista.";
         // O conjunto de dados pode ser extenso. A pergunta atual, inclusive ao repetir, fica por último.
         return $"""
             Execute o pedido do analista ao final desta mensagem. Responda em português do Brasil usando somente o material fornecido. Não execute ações externas nem crie arquivos.
@@ -47,7 +50,7 @@ internal static class PerguntasPdf
 
             Como responder
             Comece pela resposta direta e seu motivo. Execute cada item pedido. Entregue o resultado observado, calculado ou redigido, conforme a tarefa. Localize cada constatação pela letra e página ou pelo documento e página. Em cálculos, mostre a fórmula com os valores substituídos, unidades, resultado e eventual diferença. Se faltar um dado, entregue a parte verificável e especifique o que falta e em qual vista procurá-lo.
-            Escreva para um painel estreito. Use parágrafos curtos separados por linha em branco. Quando houver vários resultados, agrupe por elemento com títulos curtos (## Título) e um resultado por linha (- item). Destaque só valores decisivos em **negrito**. Evite tabelas, HTML, blocos de código e fórmulas em LaTeX.
+            Escreva para um painel estreito. {formato} Evite HTML, blocos de código e fórmulas em LaTeX.
             Modo {modo}. {detalhe}
             {tarefa}
             """ + "\nPedido do analista: " + texto + "\n";

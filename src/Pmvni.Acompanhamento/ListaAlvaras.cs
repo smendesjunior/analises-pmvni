@@ -99,8 +99,11 @@ public static class ListaAlvaras
             break;
         }
         // Colunas a partir de 0 (A = 0), como em Planilha.Referencia.
-        cNome ??= 0; cProt ??= 1; cTipo ??= 2;
-        if (cArea is null && cEnd is null && !cObs.Contains(3)) cArea = 3;
+        cNome ??= 0; cProt ??= 1;
+        // Nas abas antigas a posição supre um título ausente, mas nunca pode repetir outra coluna identificada.
+        bool Livre(int col) => col != cNome && col != cProt && col != cTipo && col != cArea && col != cEnd && !cObs.Contains(col);
+        if (cTipo is null && Livre(2)) cTipo = 2;
+        if (cArea is null && cEnd is null && Livre(3)) cArea = 3;
         string Em(Dictionary<int, string> l, int? c) => c is { } k && l.TryGetValue(k, out var t) ? t : "";
         foreach (var (r, l) in linhas.Where(x => x.Key >= inicio))
         {
@@ -116,11 +119,28 @@ public static class ListaAlvaras
     }
 
     /// <summary>Os alvarás com todos os termos da pesquisa (sem acentos, em qualquer coluna) e do ano escolhido (null = todos).</summary>
-    public static IReadOnlyList<Alvara> Filtrar(IReadOnlyList<Alvara> todos, string? pesquisa, int? ano = null)
+    public static IReadOnlyList<Alvara> Filtrar(IReadOnlyList<Alvara> todos, string? pesquisa, int? ano = null) =>
+        Filtrar(todos, pesquisa, ano, null);
+
+    /// <summary>Consulta o complemento exibido na tabela apenas se algum termo faltar nos dados da planilha.</summary>
+    public static IReadOnlyList<Alvara> Filtrar(IReadOnlyList<Alvara> todos, string? pesquisa, int? ano,
+        Func<Alvara, string?>? complemento)
     {
         ArgumentNullException.ThrowIfNull(todos);
         var termos = Normalizar(pesquisa ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return todos.Where(a => (ano is null || a.AnoProcesso == ano) && termos.All(t => a.Chave.Contains(t, StringComparison.Ordinal))).ToList();
+        return todos.Where(a =>
+        {
+            if (ano is not null && a.AnoProcesso != ano) return false;
+            string? extra = null;
+            foreach (var termo in termos)
+            {
+                if (a.Chave.Contains(termo, StringComparison.Ordinal)) continue;
+                if (complemento is null) return false;
+                extra ??= Normalizar(complemento(a) ?? "");
+                if (!extra.Contains(termo, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }).ToList();
     }
 
     /// <summary>Os anos da lista, do mais recente ao mais antigo.</summary>

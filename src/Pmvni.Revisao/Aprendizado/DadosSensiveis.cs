@@ -13,7 +13,7 @@ namespace Pmvni.Revisao;
 public static partial class DadosSensiveis
 {
     // CPF e CNPJ, com ou sem pontuação.
-    [GeneratedRegex(@"(?<![0-9])[0-9]{3}\.?[0-9]{3}\.?[0-9]{3}\s?-\s?[0-9]{2}(?![0-9])|(?<![0-9])[0-9]{2}\.?[0-9]{3}\.?[0-9]{3}\s?/\s?[0-9]{4}\s?-?\s?[0-9]{2}(?![0-9])|(?<![0-9])[0-9]{11}(?![0-9])|(?<![0-9])[0-9]{14}(?![0-9])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![0-9])(?:[0-9]{3}[.\s]?[0-9]{3}[.\s]?[0-9]{3}|[0-9]{2}[.\s]?[0-9]{3}[.\s]?[0-9]{3}\s?/?\s?[0-9]{4})\s?-?\s?[0-9]{2}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex CpfOuCnpj();
 
     // N/AAAA: número de processo, a não ser que venha logo depois do nome de uma norma (LC nº 70/1990, Decreto 123/2020).
@@ -24,18 +24,22 @@ public static partial class DadosSensiveis
     private static partial Regex AntesDeNorma();
 
     // Palavra que anuncia um identificador, seguida de número: processo 123, matrícula nº 4.567, inscrição 01.02.003, CREA 12345, lote 7.
-    [GeneratedRegex(@"\b(?:processo|proc\.|protocolo|matr[ií]cula|transcri[cç][aã]o|inscri[cç][aã]o|cadastro|iptu|ccir|nirf|crea|cau|rrt|cei|cno|rg|cep|lote|quadra|gleba)\b(?:\s+(?:imobili[aá]ria|municipal|cadastral|administrativo|digital|n[uú]mero))?\s*(?:n[ºo°.]{1,2}|:|-)?\s*[0-9]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:processo|proc|protocolo|matr[ií]cula|transcri[cç][aã]o|inscri[cç][aã]o|cadastro|iptu|ccir|nirf|crea|cau|rrt|cei|cno|rg|cep|lote|quadra|gleba)\b\.?(?:\s+(?:imobili[aá]ria|municipal|cadastral|administrativo|digital|n[uú]mero))?\s*(?:n[ºo°.]{1,2}\s*)?[:-]?\s*[0-9]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex IdentificadorComNumero();
+
+    // A sigla de responsabilidade técnica é distinta de "art. 102" ou "Art 102" em uma citação da lei.
+    [GeneratedRegex(@"\b(?:(?:crea|cau|rrt)\b(?:\s*[-/]\s*[a-z]{2}\b)?|art\b(?=\s+n[ºo°.])|(?-i:ART)\b(?!\.))\s*(?:n[ºo°.]{1,2}\s*)?[:-]?\s*[a-z]?[0-9]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex RegistroProfissional();
 
     [GeneratedRegex(@"(?<![0-9])[0-9]{5}-[0-9]{3}(?![0-9])|(?<![0-9])[0-9]{2}\.[0-9]{3}-[0-9]{3}(?![0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex Cep();
 
     // Logradouro com nome (Rua das Palmeiras, Av. Brasil, Rodovia BR-101, Rua 7) e bairro com nome; "a rua" ou "da avenida" sozinhos não contam.
-    [GeneratedRegex(@"\b(?i:rua|r\.|avenida|av\.|travessa|tv\.|alameda|al\.|rodovia|rod\.|estrada|pra[cç]a|p[cç]a\.|largo|beco|servid[aã]o|viela|bairro|loteamento|condom[ií]nio|residencial|edif[ií]cio|ed\.)\s+(?:(?i:d[aeo]s?)\s+)?[\p{Lu}0-9]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?i:rua|r\.|avenida|av\.|travessa|tv\.|alameda|al\.|rodovia|rod\.|estrada|pra[cç]a|p[cç]a\.|largo|beco|servid[aã]o|viela|bairro|loteamento|condom[ií]nio|residencial|edif[ií]cio|ed\.)\s+(?:(?i:d[aeo]s?)\s+)?(?:[\p{Lu}0-9]|\p{L}+(?:\s+\p{L}+){0,5},\s*(?:[Nn][ºo°.]{1,2}\s*)?[0-9])", RegexOptions.CultureInvariant)]
     private static partial Regex LugarComNome();
 
     // Tratamento ou papel seguido de nome próprio: Sr. Fulano, requerente Beltrano, eng. Sicrano.
-    [GeneratedRegex(@"\b(?i:sr|sra|srta|senhor|senhora|dr|dra|eng|engº|engª|engenheir[oa]|arq|arquitet[oa]|requerente|propriet[aá]ri[oa]|interessad[oa]|respons[aá]vel t[eé]cnic[oa]|autor|autora|esp[oó]lio de|herdeir[oa]s? de)\b\.?:?\s+\p{Lu}\p{Ll}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?i:sr|sra|srta|senhor|senhora|dr|dra|eng|engº|engª|engenheir[oa]|arq|arquitet[oa]|requerente|propriet[aá]ri[oa]|interessad[oa]|respons[aá]vel t[eé]cnic[oa]|autor|autora|esp[oó]lio de|herdeir[oa]s? de)\b\.?:?\s+\p{Lu}\p{L}", RegexOptions.CultureInvariant)]
     private static partial Regex PapelComNome();
 
     [GeneratedRegex(@"[\w.+-]+@[\w-]+\.[\w.-]+|\(?[0-9]{2}\)?\s?9?[0-9]{4}-?[0-9]{4}(?![0-9])", RegexOptions.CultureInvariant)]
@@ -84,7 +88,7 @@ public static partial class DadosSensiveis
     {
         if (string.IsNullOrWhiteSpace(texto)) return false;
         if (CpfOuCnpj().IsMatch(texto) || Cep().IsMatch(texto) || IdentificadorComNumero().IsMatch(texto) || LugarComNome().IsMatch(texto)
-            || PapelComNome().IsMatch(texto) || ContatoPessoal().IsMatch(texto))
+            || RegistroProfissional().IsMatch(texto) || PapelComNome().IsMatch(texto) || ContatoPessoal().IsMatch(texto))
             return true;
         foreach (Match m in NumeroBarraAno().Matches(texto))
             if (!AntesDeNorma().IsMatch(texto[..m.Index])) return true;

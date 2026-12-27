@@ -219,6 +219,24 @@ public sealed class FormularioProcessoTestes : IDisposable
 
     // ---------- mudanças ----------
 
+    [Theory]
+    [InlineData(ChaveColuna.Requerente, "JOAO", "João", "JOÃO")]
+    [InlineData(ChaveColuna.Local, "RUA SAO JOSE", "Rua São José", "RUA SÃO JOSÉ")]
+    [InlineData(ChaveColuna.Profissional, "JOSE", "José", "JOSÉ")]
+    [InlineData(ChaveColuna.Observacao, "ITEM A ITEM B", "Item A\r\rItem B", "ITEM A\n\nITEM B")]
+    public void Edicao_de_acento_ou_quebra_de_linha_em_texto_livre_grava_e_reabre(ChaveColuna chave, string inicial, string digitado, string esperado)
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var c = p.Coluna(chave)!;
+        var l = p.Linhas[0];
+        var antes = new ValorNovo(Texto: inicial);
+        GravadorPlanilha.Gravar(arquivo, [new(l.Linha, l.Processo, new Dictionary<int, ValorNovo> { [c.Indice] = antes })]);
+        var agora = FormularioProcesso.ValorDaCaixa(c, antes, inicial, digitado);
+        var mudancas = FormularioProcesso.Mudancas([(c, antes, agora)], novo: false);
+        GravadorPlanilha.Gravar(arquivo, FormularioProcesso.AlteracoesParaGravar(l, mudancas, []));
+        Assert.Equal(esperado, LeitorPlanilha.Ler(arquivo).Linhas[0].Celula(c.Indice).Texto);
+    }
+
     [Fact]
     public void Campos_intactos_mantem_texto_e_tipo_ao_editar_outro_campo()
     {

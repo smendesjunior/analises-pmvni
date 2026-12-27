@@ -288,6 +288,34 @@ public sealed partial class MainWindow
         historicoPdf.Turnos.RemoveAt(historicoPdf.Turnos.Count - 1);
         ExibirConversaPdf();
 
+        // Salvar resposta deve recuperar a consulta mesmo após uma anotação manual.
+        var respostaParaSalvar=historicoPdf.Turnos.Last(t=>t.Consulta && t.Conversa==historicoPdf.Conversa);
+        var manual=new TurnoPdf("Apontamento","Anotação","Manual",respostaParaSalvar.Regioes,
+            DateTimeOffset.Now,historicoPdf.Conversa){Estado="Corrigido"};
+        historicoPdf.Turnos.Add(manual);
+        filtroDoHistoricoPdf="termo sem ocorrência";
+        await ComandoPdfAsync(new("Exibir","Apontamentos","Salvar resposta"));
+        if(respostaParaSalvar.Estado!="Revisar" || manual.Estado!="Corrigido" ||
+            VistaPdf.SelectedIndex!=1 || filtroDoHistoricoPdf!="")
+            throw new InvalidOperationException("Salvar resposta alterou o apontamento manual ou ocultou a resposta salva.");
+        respostaParaSalvar.Estado="Confirmar";
+        await ComandoPdfAsync(new("Exibir","Apontamentos","Salvar resposta"));
+        if(respostaParaSalvar.Estado!="Confirmar")
+            throw new InvalidOperationException("Salvar novamente uma resposta apagou o estado da revisão.");
+        filtroDoHistoricoPdf=respostaParaSalvar.Pergunta;
+        ExibirConversaPdf();
+        await ComandoPdfAsync(new("Exibir","Apontamentos","Descartar"));
+        if(respostaParaSalvar.Estado!="Descartar" || manual.Estado!="Corrigido")
+            throw new InvalidOperationException("Descartar alterou uma marca oculta pelo filtro.");
+        historicoPdf.Turnos.Remove(manual);
+        respostaParaSalvar.Estado="";
+        VistaPdf.SelectedIndex=0;
+        PedidoPdf.Text="";
+        await ComandoPdfAsync(new("Página Inicial","Favoritos","Compartilhar comandos"));
+        if(!StatusPdf.Text.Contains("Digite o pedido") || VistaPdf.SelectedIndex!=0)
+            throw new InvalidOperationException("Compartilhar sem pedido deve orientar a escrever antes de copiar.");
+        PedidoPdf.Text=rascunho;
+
         // Uma escolha pendente só pode ser aplicada ao documento e à conversa em que começou.
         var outraConversa=conversaInicial+1;
         TrocarConversaPdf(outraConversa,nova:true);

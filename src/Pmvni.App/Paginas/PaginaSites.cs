@@ -194,16 +194,21 @@ public sealed partial class PaginaSites : Grid
         catch (Exception e)
         {
             RegistroErros.Gravar("sites", e);
-            if (atual != m) return;
-            var tentar = new Button { Content = "Tentar novamente" };
-            tentar.Click += async (_, _) => { if (atual == m) await MostrarAsync(m); };
-            aviso.ActionButton = tentar;
-            aviso.Title = "O navegador não abriu";
-            aviso.Message = e.Message;
-            aviso.IsOpen = true;
+            OferecerNovaTentativa(m, "O navegador não abriu", e.Message);
         }
         if (atual == m && navegadores.TryGetValue(m, out var web)) web.Exibir(true);
         EstadoMudou?.Invoke();
+    }
+
+    void OferecerNovaTentativa(Modulo m, string titulo, string mensagem)
+    {
+        if (atual != m) return;
+        var tentar = new Button { Content = "Tentar novamente" };
+        tentar.Click += async (_, _) => { if (atual == m) await MostrarAsync(m); };
+        aviso.ActionButton = tentar;
+        aviso.Title = titulo;
+        aviso.Message = mensagem;
+        aviso.IsOpen = true;
     }
 
     /// <summary>O selo não deve acordar a página de trabalho nem aguardar um script suspenso.</summary>
@@ -279,6 +284,7 @@ public sealed partial class PaginaSites : Grid
             // deixava o quadro (e o brilho dele) aceso para sempre.
             core.NavigationStarting += (_, e) =>
             {
+                if (navegacoes.GetValueOrDefault(m) != navegacao) return;
                 navegacao.Iniciar(e.NavigationId);
                 MostrarProgresso();
                 MostrarErroDeNavegacao(m);
@@ -297,7 +303,25 @@ public sealed partial class PaginaSites : Grid
                 if (atual == m) EstadoMudou?.Invoke();
                 if (e.IsSuccess) await AposMudancaAsync(m, core);
             };
-            core.ProcessFailed += (_, _) => navegacao.InvalidarDocumento();
+            core.ProcessFailed += (_, e) =>
+            {
+                if (navegacoes.GetValueOrDefault(m) != navegacao) return;
+                var encerrou = e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited
+                    or CoreWebView2ProcessFailedKind.RenderProcessExited;
+                navegacao.InvalidarDocumento(encerrou);
+                if (!encerrou) return;
+                // A tarefa concluída ainda aponta para o navegador encerrado. A nova tentativa
+                // deve criar outro WebView, inclusive se o site estava em segundo plano.
+                criando.Remove(m);
+                navegacoes.Remove(m);
+                navegadores.Remove(m);
+                Children.Remove(web);
+                try { navegador.Dispose(); } catch (Exception erro) { RegistroErros.Gravar("sites.fechar", erro); }
+                MostrarProgresso();
+                if (atual != m) return;
+                OferecerNovaTentativa(m, "O navegador foi encerrado", "Tente abrir o site novamente.");
+                EstadoMudou?.Invoke();
+            };
             core.HistoryChanged += (_, _) => { if (atual == m) EstadoMudou?.Invoke(); };
             core.SourceChanged += async (_, _) =>
             {

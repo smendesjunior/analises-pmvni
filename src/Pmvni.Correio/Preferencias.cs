@@ -140,6 +140,27 @@ public sealed record Preferencias
     public bool Silenciosa { get; init; }
     public double LarguraPastas { get; init; } = 188;
     public double LarguraLista { get; init; } = 308;
+
+    internal Preferencias AlterarVista(VistaSalva? anterior, VistaSalva? nova)
+    {
+        // Perfis antigos podem conter duas pesquisas iguais. Edite somente a
+        // instância escolhida, inclusive se a lista mudar com o diálogo aberto.
+        var vistas = Vistas.ToList();
+        var posicao = anterior == null ? vistas.Count : vistas.FindIndex(v => ReferenceEquals(v, anterior));
+        if (posicao < 0)
+            throw new InvalidOperationException("A pesquisa foi alterada. Abra a lista novamente.");
+        if (anterior != null) vistas.RemoveAt(posicao);
+        if (nova != null)
+        {
+            if (nova.PorAnalista && vistas.Any(v => v.PorAnalista))
+                throw new ArgumentException("Já existe uma pasta Meus processos. Edite a pesquisa existente.");
+            if (vistas.Contains(nova))
+                throw new ArgumentException("Já existe uma pesquisa com esse nome e esses critérios.");
+            vistas.Insert(posicao, nova);
+        }
+        return this with { Vistas = [.. vistas] };
+    }
+
     internal PreferenciaConversa? Configurada(Conversa c) => Conversas.FirstOrDefault(p => p.Localizar(c));
     public PreferenciaConversa DaConversa(Conversa c) => Configurada(c) ?? new(c.Id, Referencia: c.Ultima.Mensagem.Chave);
     public Preferencias Alterar(Conversa c, Func<PreferenciaConversa, PreferenciaConversa> alterar)

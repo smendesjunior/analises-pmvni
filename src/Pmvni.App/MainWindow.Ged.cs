@@ -164,7 +164,7 @@ public sealed partial class MainWindow
         await ExecutarNoGedAsync(linha, async (core, numero, ano, ct) =>
         {
             var titulo = linha.Ged is { } titulos && indice < titulos.Count ? titulos[indice] : "";
-            await ConsultaGed.AbrirAsync(core, numero, ano, indice, titulo, t => EntrarNoGedAsync(core, t), ct);
+            await ConsultaGed.AbrirAsync(core, numero, ano, indice, titulo, t => EntrarNoGedAsync(core, t), ct, linha.Ged);
             return true;
         });
     }

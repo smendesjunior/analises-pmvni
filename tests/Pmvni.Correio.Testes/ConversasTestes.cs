@@ -2,6 +2,38 @@ namespace Pmvni.Correio.Testes;
 
 public class ConversasTestes
 {
+    [Fact]
+    public void AlterarPesquisaRepetidaMantemAsOutrasNoLugar()
+    {
+        var primeira = new VistaSalva("Equipe", "tem:anexo");
+        var segunda = primeira with { };
+        var outra = VistaSalva.MeusProcessos;
+        var opcoes = new Preferencias { Vistas = [primeira, segunda, outra] };
+        var editada = segunda with { Nome = "Obras" };
+        var resultado = opcoes.AlterarVista(segunda, editada);
+        Assert.Equal([primeira, editada, outra], resultado.Vistas);
+        Assert.Same(primeira, opcoes.AlterarVista(segunda, null).Vistas[0]);
+        Assert.Equal([primeira, outra], opcoes.AlterarVista(segunda, null).Vistas);
+        Assert.Throws<InvalidOperationException>(() => resultado.AlterarVista(segunda, null));
+        Assert.Throws<ArgumentException>(() => resultado.AlterarVista(null, segunda));
+        Assert.Throws<ArgumentException>(() => resultado.AlterarVista(editada, segunda));
+        Assert.Throws<ArgumentException>(() => resultado.AlterarVista(null, outra with { Nome = "Outra pasta" }));
+    }
+
+    [Fact]
+    public void OperadoresIgnoramMaiusculasSemModificarNomesNemTermosLivres()
+    {
+        const string consulta = "TEM:ANEXO É:NÃO-LIDO IS:STARRED ESTADO:ADIADO pasta:EquipeA \"TEM:ANEXO\"";
+        var pesquisa = Pesquisa.Interpretar(consulta);
+        Assert.True(pesquisa.Anexos && pesquisa.Remota.NaoLidas && pesquisa.Remota.Estrela);
+        Assert.Equal("adiado", pesquisa.Estado);
+        Assert.Equal("EquipeA", pesquisa.Pasta);
+        Assert.Equal("TEM:ANEXO", pesquisa.Remota.Texto);
+        var formulario = Pesquisa.Separar(consulta, paraFormulario: true);
+        Assert.True(formulario.Anexos && formulario.NaoLidas && formulario.Estrela);
+        Assert.Equal(["ESTADO:ADIADO", "\"TEM:ANEXO\""], formulario.Termos);
+    }
+
     static readonly Etiqueta[] Catalogo = [
         new("a", "antiga", "PROCESSOS JÚNIOR", "#0080ff", TipoEtiqueta.Responsavel),
         new("a", "atual", "PROCESSOS RAFAELA", "#400080", TipoEtiqueta.Responsavel),

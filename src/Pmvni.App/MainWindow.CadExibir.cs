@@ -75,7 +75,7 @@ public sealed partial class MainWindow
             static double Numero(JsonElement j, string nome) => j.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : double.NaN;
             var formato = Texto(msg, "formato");
             var inteiro = Texto(msg, "escopo") == "layout";
-            var nome = NomeDaVistaCad(doc, inteiro);
+            var nome = doc.NomeDaVista(estadoCad.Layout, inteiro, estadoCad.Principal ? null : nomeRevisaoCad);
             switch (formato)
             {
                 case "png":
@@ -116,18 +116,6 @@ public sealed partial class MainWindow
         }
         catch (Exception) when (fechada) { }
         finally { cadEmOperacao = false; operacaoCad.Release(); AtualizarTelaCad(); }
-    }
-
-    /// <summary>O nome sugerido para o arquivo da vista: o do desenho, o layout à vista e se é a vista ou o layout inteiro.</summary>
-    string NomeDaVistaCad(DocumentoCad doc, bool inteiro)
-    {
-        var partes = new List<string> { Path.GetFileNameWithoutExtension(doc.Nome) };
-        if (estadoCad.Layout.Length > 0) partes.Add(estadoCad.Layout);
-        partes.Add(inteiro ? "layout" : "vista");
-        var nome = string.Join(" - ", partes);
-        foreach (var c in Path.GetInvalidFileNameChars()) nome = nome.Replace(c, '_');
-        // Sem ponto no nome: o seletor trataria o que vem depois dele como extensão.
-        return nome.Replace('.', '_').Trim();
     }
 
     /// <summary>Os bytes do PNG que a página mandou como <c>data:image/png;base64,…</c>; recusa o que não é um PNG.</summary>

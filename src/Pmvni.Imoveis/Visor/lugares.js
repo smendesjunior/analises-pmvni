@@ -64,10 +64,10 @@ globalThis.LugaresVNI=(()=>{
    const ir=elemento('button',janela()?'Ver no 2D':'Ver no 3D','acaoLugar');
    ir.hidden=!p.utm||$('modo3d').hidden;ir.onclick=()=>{$('modo3d').click();detalhes(p)};
    ficha.append(ir);
-   if(p.utm&&!$('modo3d').hidden){
+   const [lat,lon,rumo]=Array.isArray(p.panorama)?p.panorama:[p.latitude,p.longitude];
+   if(p.utm&&!$('modo3d').hidden&&Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180){
     const ver=elemento('button','Street View','acaoLugar');
     ver.title='Abrir panorama no Google Maps, se disponível';
-    const [lat,lon,rumo]=p.panorama||[p.latitude,p.longitude];
     ver.onclick=()=>window.open('https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+lat+','+lon+(Number.isFinite(rumo)?'&heading='+rumo:''),'_blank','noopener');
     ficha.append(ver);
    }

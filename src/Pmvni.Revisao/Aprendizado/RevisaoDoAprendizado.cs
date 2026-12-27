@@ -29,9 +29,8 @@ public static class RevisaoDoAprendizado
         L();
         L($"Gerado em {agora.ToLocalTime().ToString("dd/MM/yyyy 'às' HH:mm", PtBr)} pelo Editor de Relatórios PMVNI.");
         L();
-        L("Este arquivo resume o que o analista fez com os itens que a IA gerou. Serve para a revisão periódica do kit de análise: " +
-          "o que retirar, o que acrescentar e como redigir. Não traz número de processo, nome de requerente nem endereço; confira os " +
-          "textos antes de compartilhar, porque as redações vêm dos relatórios.");
+        L("O resumo e as listas de itens usam apenas as revisões locais do analista. O histórico importado entra nos indicadores de revisão. " +
+          "Confira as redações antes de compartilhar o arquivo, pois os textos vêm dos relatórios.");
         L();
         L("## Resumo");
         L();

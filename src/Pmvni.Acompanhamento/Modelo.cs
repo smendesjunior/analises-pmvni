@@ -251,11 +251,19 @@ public static class Planilha
         return (int.MaxValue, long.MaxValue);
     }
 
+    // Na base de 1900 o Excel reserva o serial 60 para 29/02/1900. Até 28/02, o serial é um dia menor que o OLE.
+    internal static double SerialDaData(DateTime data, int deslocamento)
+    {
+        var serial = data.ToOADate() - deslocamento;
+        return deslocamento == 0 && serial is >= 2 and < 61 ? serial - 1 : serial;
+    }
+
     public static DateTime? ComoData(Celula c)
     {
         if (c.Numero is { } n)
         {
             var serial = n + c.DeslocamentoData;
+            if (c.DeslocamentoData == 0 && serial is >= 1 and < 60) serial++;
             if (serial > 1 && serial < 2958465) return DateTime.FromOADate(serial);
         }
         if (c.Texto.Length > 0 && DateTime.TryParseExact(c.Texto.Trim(), ["dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return d;

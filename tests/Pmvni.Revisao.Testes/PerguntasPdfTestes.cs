@@ -91,6 +91,16 @@ public class PerguntasPdfTestes
     }
 
     [Fact]
+    public void Extrair_tabelas_nao_contradiz_o_formato_do_pedido()
+    {
+        var acao = new AcaoPdf("Edificação", "Representação", "Extrair tabelas na lateral");
+        var pedido = PerguntasPdf.MontarPedido(PerguntasPdf.Criar(acao), acao, "Técnico", "Automático", [], new { });
+        Assert.Contains("formato tabular", pedido);
+        Assert.Contains("uma linha por registro", pedido);
+        Assert.DoesNotContain("Evite tabelas", pedido);
+    }
+
+    [Fact]
     public void Toda_calculadora_do_catalogo_aceita_os_campos_indicados()
     {
         foreach (var acao in CatalogoPdf.Acoes.Values.Where(a => a.Grupo == "Calculadora"))

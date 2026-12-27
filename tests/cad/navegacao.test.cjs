@@ -294,6 +294,24 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
     await comando("limparSelecao");await quadro();
     assert.ok((await tela())===original,"A seleção deixou traços na vista geral");
   });
+  await t.test("Trocar seleções grandes de mesmo tamanho atualiza e copia as propriedades corretas", async () => {
+    const lote = (camada,y,x) => Array.from({length:2001},(_,i)=>({
+      ...linha(camada+i,y+i/500), camada, pontos:[[20,y+i/500],[x,y+i/500]]
+    }));
+    await abrir(linha("A",0),linha("B",70),...lote("BASE_A",18,70),...lote("BASE_B",48,80));
+    const painel = page.locator("#exibirPropriedades");
+    if (await painel.isHidden()) await comando("propriedades");
+    for(const [y,camada,total] of [[15,"BASE_A","100.050,00"],[45,"BASE_B","120.060,00"]]){
+      await arrastar([15,y],[85,y+12]);
+      await quadro();
+      assert.equal((await estado()).selecao,2001);
+      assert.ok((await painel.innerText()).includes(camada));
+      await painel.getByRole("button",{name:"Copiar propriedades"}).click();
+      const copia = await page.evaluate(()=>saidas.findLast(m=>m.tipo==="copiar").texto);
+      assert.ok(copia.includes(camada) && copia.includes(total), copia);
+    }
+    await comando("propriedades");
+  });
   await t.test("Desenho grande conserva encaixes e invalida os traços ao ocultar camadas e substituir o arquivo",async()=>{
     const es=Array.from({length:2000},(_,i)=>{
       const x=i%50*2,y=Math.floor(i/50)*2;
@@ -360,6 +378,22 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
     const antes = await exclusoes();
     await page.keyboard.press("Delete");
     assert.equal(await exclusoes(),antes);
+  });
+  await t.test("Criar em camada oculta não permite apagar a nova entidade invisível com Delete", async () => {
+    const es=[linha("A",0),linha("B",10)];
+    await abrir(es[0]);
+    await ocultar();
+    const atualizar=()=>receber({tipo:"documento",atualizacao:true,dados:doc(...es),selecionado:"B"});
+    await atualizar();
+    assert.equal((await estado()).selecao,0);
+    await page.locator("#canvas").focus();
+    const exclusoes=()=>page.evaluate(()=>saidas.filter(m=>m.tipo==="edicao" && m.op==="excluir").length);
+    const antes=await exclusoes();
+    await page.keyboard.press("Delete");
+    assert.equal(await exclusoes(),antes);
+    await camadas.getByRole("button",{name:"Todas"}).click();
+    await atualizar();
+    assert.equal((await estado()).selecao,1);
   });
   await t.test("Medir distância respeita Ortogonal nos dois eixos", async () => {
     await abrir(linha("A",0));

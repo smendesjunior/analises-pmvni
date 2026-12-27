@@ -92,7 +92,7 @@ public sealed partial class MainWindow
             {
                 var nome = relatorio.Dados.Processo is { } numero ? "Relatório " + NomeDeArquivo(numero) : "Relatório";
                 temporaria = CofreCorreio.PastaPrivada(Path.Combine(Path.GetTempPath(), "Pmvni.Impressao", Guid.NewGuid().ToString("N")));
-                var (ok, x, _, _) = await ExportarParaAsync(Path.Combine(temporaria, nome + ".pdf"), paraImprimir: true);
+                var (ok, x, _, _) = await PrepararPdfDoRelatorioAsync(Path.Combine(temporaria, nome + ".pdf"), DestinoPdfRelatorio.Anexo);
                 if (!ok || x == null) return;
                 Incluir(x.CaminhoPdf, nome + ".pdf", true);
                 assunto.Text = "Relatório · " + relatorio.Dados.Processo;

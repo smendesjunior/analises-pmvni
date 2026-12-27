@@ -536,14 +536,22 @@ public static class Processos
         return lista.OrderBy(a => a.Relativo, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>Caminho (sem sobrescrever) do pacote de uma importação: número/ano da pasta, senão o da capa. Regra do kit (correção
-    /// 2026-11-16): o relatório é entrega da etapa e fica em <c>DESPACHO NN - AAAA-MM-DD</c> — a etapa existente de maior número que ainda
-    /// não tem despacho, senão a próxima, com a data de hoje (<see cref="Etapas.Sugerida"/>). A pasta da etapa é criada aqui.</summary>
-    public static string NomeImportacao(Processo p, string? processoDaCapa, DateOnly hoje)
+    /// <summary>Calcula o caminho sem ocupar a etapa enquanto a análise ainda não foi validada.</summary>
+    public static string DestinoImportacao(Processo p, string? processoDaCapa, DateOnly hoje)
     {
         var (numero, ano) = p.Numero is not null && p.Ano is not null ? (p.Numero, p.Ano) : NomesArquivo.DoProcessoDaCapa(processoDaCapa);
         var etapa = Etapas.SugerirPastaRelatorio(p.Pasta, hoje);
-        Directory.CreateDirectory(etapa);
         return NomesArquivo.Livre(etapa, NomesArquivo.Importacao(numero, ano));
+    }
+
+    public static void PrepararPastaImportacao(string destino) =>
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destino))!);
+
+    /// <summary>Calcula o nome livre e cria a pasta RELATÓRIO da data para uma entrega já validada.</summary>
+    public static string NomeImportacao(Processo p, string? processoDaCapa, DateOnly hoje)
+    {
+        var destino = DestinoImportacao(p, processoDaCapa, hoje);
+        PrepararPastaImportacao(destino);
+        return destino;
     }
 }

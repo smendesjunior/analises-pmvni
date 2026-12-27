@@ -22,7 +22,10 @@ public sealed record DiferencaItem(
     IReadOnlyList<DiferencaCampo> Campos,
     IReadOnlyList<string> CitacoesConvertidas,
     string? Justificativa = null,
-    bool Criado = false);
+    bool Criado = false)
+{
+    public IReadOnlyList<string> CamposOcultos { get; init; } = [];
+}
 
 /// <summary>O que mudou numa linha de tabela (<see cref="TabelasRevisao"/>) em relação ao original. <see cref="Campos"/> leva o caminho
 /// do texto em <see cref="DiferencaCampo.Campo"/>; <see cref="SituacaoRevisada"/> null = a situação não foi revista.</summary>
@@ -34,7 +37,10 @@ public sealed record DiferencaLinha(
     IReadOnlyList<DiferencaCampo> Campos,
     string? Justificativa,
     Veredito? VereditoManual = null,
-    string? MotivoManual = null);
+    string? MotivoManual = null)
+{
+    public IReadOnlyList<string> CamposOcultos { get; init; } = [];
+}
 
 /// <summary>Uma citação "item NN" que a importação converteu em token (desenho §8.5): onde estava, o trecho como veio e o item citado
 /// com a numeração de hoje. Na conclusão não há item de origem.</summary>
@@ -51,7 +57,15 @@ public sealed record CitacaoImportada(string? Item, int? NumeroDoItem, int? Nume
 /// do projeto e do histórico; nada aqui muda o projeto.</summary>
 public static class Comparacao
 {
-    /// <summary>Os itens com alguma revisão (situação, campo de texto ou exclusão), na ordem original. Item sem revisão não entra, mesmo que
+    static IEnumerable<string> CamposOcultosDoItem(Projeto p, ItemRevisao it) =>
+        Campos.Editaveis.Where(c => !TextosRevisados.CampoVisivel(p, it.Id, c));
+
+    /// <summary>O filtro da navegação inclui mudanças de visibilidade mesmo quando o texto foi mantido.</summary>
+    public static bool ItemAlterado(Projeto p, ItemRevisao it) =>
+        !it.Incluido || it.Situacao.Revisada is not null || it.Campos.Values.Any(c => c.Revisado is not null)
+        || CamposOcultosDoItem(p, it).Any();
+
+    /// <summary>Os itens com alguma revisão (situação, texto, visibilidade ou exclusão), na ordem original. Item sem revisão não entra, mesmo que
     /// tenha citações convertidas (essas ficam em <see cref="CitacoesImportadas"/>).</summary>
     public static IReadOnlyList<DiferencaItem> Diferencas(Projeto p, IReadOnlyList<RegistroHistorico> h)
     {
@@ -71,7 +85,8 @@ public static class Comparacao
                 campos.Add(new DiferencaCampo(nome, original, revisado));
             }
             var mudouSituacao = it.Situacao.Revisada is not null;
-            if (campos.Count == 0 && !mudouSituacao && it.Incluido) continue;
+            var ocultos = CamposOcultosDoItem(p, it).ToArray();
+            if (campos.Count == 0 && !mudouSituacao && it.Incluido && ocultos.Length == 0) continue;
 
             string? situacaoOriginal = null;
             if (mudouSituacao && it.Situacao.Original is JsonValue so && so.TryGetValue<string>(out var codigo)) situacaoOriginal = codigo;
@@ -79,20 +94,22 @@ public static class Comparacao
                 it.Id, p.NumeroAtual(it.Id), it.NumeroOriginal, !it.Incluido,
                 situacaoOriginal, it.Situacao.Revisada, campos,
                 citacoes.Where(c => c.Item == it.Id).Select(c => c.Texto).ToList(),
-                string.IsNullOrWhiteSpace(it.Situacao.Justificativa) ? null : it.Situacao.Justificativa, it.Criado));
+                string.IsNullOrWhiteSpace(it.Situacao.Justificativa) ? null : it.Situacao.Justificativa, it.Criado)
+                { CamposOcultos = ocultos });
         }
         return lista;
     }
 
-    /// <summary>As linhas de tabela com alguma revisão (situação ou texto), na ordem em que saem no relatório.</summary>
+    /// <summary>As linhas de tabela com alguma revisão (situação, texto ou visibilidade), na ordem do relatório.</summary>
     public static IReadOnlyList<DiferencaLinha> DiferencasLinhas(Projeto p)
     {
         ArgumentNullException.ThrowIfNull(p);
         var lista = new List<DiferencaLinha>();
+        var ocultos = TextosRevisados.CamposOcultos(p).ToLookup(c => c.Alvo, c => c.Campo);
         foreach (var id in TabelasRevisao.Ids(p))
         {
             p.Linhas.TryGetValue(id, out var l);
-            if (l?.Revisada != true && !TabelasRevisao.TemAcrescimo(p, id)) continue;
+            if (l?.Revisada != true && !TabelasRevisao.TemAcrescimo(p, id) && !ocultos.Contains(id)) continue;
             // O que o usuário acrescentou (a linha inteira ou uma esquadria) não tem original: aparece como texto novo.
             bool Novo(string caminho) =>
                 TabelasRevisao.Acrescentado(p, id) || caminho.Split('/') is { Length: > 2 } partes && TabelasRevisao.Acrescentado(p, id, partes[0] + "/" + partes[1]);
@@ -101,7 +118,8 @@ public static class Comparacao
                 .Select(c => new DiferencaCampo(c, Novo(c) ? "" : TabelasRevisao.TextoOriginal(p, id, c) ?? "", TabelasRevisao.TextoEfetivo(p, id, c) ?? "")).ToList();
             lista.Add(new DiferencaLinha(id, TabelasRevisao.Descricao(p, id),
                 l?.Situacao is null ? null : TabelasRevisao.SituacaoOriginal(p, id), l?.Situacao, campos,
-                string.IsNullOrWhiteSpace(l?.Justificativa) ? null : l!.Justificativa, l?.VereditoManual, l?.MotivoManual));
+                string.IsNullOrWhiteSpace(l?.Justificativa) ? null : l!.Justificativa, l?.VereditoManual, l?.MotivoManual)
+                { CamposOcultos = ocultos[id].ToArray() });
         }
         return lista;
     }
@@ -151,6 +169,7 @@ public static class Comparacao
             linhas.Add("");
             linhas.Add(Rotulo(d));
             if (d.Excluido) linhas.Add("  Excluído do relatório (não sai no PDF).");
+            foreach (var campo in d.CamposOcultos) linhas.Add("  Campo oculto no relatório: " + NomeDoCampo(campo));
             if (LinhaDaSituacao(d) is { } situacao) linhas.Add("  " + situacao);
             if (d.Justificativa is not null) linhas.Add("  Justificativa: " + d.Justificativa);
             foreach (var c in d.Campos)
@@ -170,6 +189,8 @@ public static class Comparacao
             {
                 linhas.Add("");
                 linhas.Add(d.Descricao);
+                foreach (var campo in d.CamposOcultos)
+                    linhas.Add(campo.Length == 0 ? "  Linha oculta no relatório." : "  Campo oculto no relatório: " + TabelasRevisao.NomeDoCampo(campo));
                 if (d.SituacaoRevisada is not null)
                     linhas.Add("  Situação: " + ConferenciaRevisao.TextoSituacao(d.SituacaoOriginal) + " → " + ConferenciaRevisao.TextoSituacao(d.SituacaoRevisada));
                 if (d.VereditoManual is { } veredito)

@@ -396,7 +396,7 @@ public sealed partial class MainWindow
             await MostrarLeituraPadronizadaAsync(anexo);
             if (fechada || !ReferenceEquals(leitorPdf, l) || leiAberta?.Id != id) return false;
             navegacaoLeis.ExibirDocumento();
-            if (pagina is not null && (termo is null || ocr) && leituraPadronizadaLigada) P.ModoLeitura.SelectedItem = P.ModoPdf;
+            if (pagina is not null && (termo is null || ocr) && leituraPadronizadaLigada) SelecionarPdfPorComando();
             // Ao seguir um resultado, as setas de ocorrência e F3 percorrem a lei escolhida.
             escopoTodas = termo is null && ajustes.LegislacaoEscopo == "todas";
             AtualizarDicaDaPesquisaLegislacao();
@@ -481,7 +481,7 @@ public sealed partial class MainWindow
     {
         if (!P.ConsultaVisivel && !NaLeituraPadronizada) return;
         P.ConsultaVisivel = false;
-        P.ModoLeitura.SelectedItem = P.ModoPdf;
+        SelecionarPdfPorComando();
         P.Leitor.UpdateLayout();
     }
 

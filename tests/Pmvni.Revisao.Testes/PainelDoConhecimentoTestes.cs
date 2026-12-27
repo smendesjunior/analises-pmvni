@@ -41,6 +41,7 @@ public sealed class PainelDoConhecimentoTestes
         Assert.Equal("OF-COTAS", Assert.Single(p.Revisoes.Reincidencias).Id);
         Assert.Contains("4 de 6", p.Mudancas);
         Assert.Contains("2 rascunhos", p.Historico);
+        Assert.Contains("pela revisão mais recente", p.Markdown());
         Assert.DoesNotContain(h.Relatorio, p.Markdown());
         Assert.False(LicoesDoAnalista.Entregar(raiz, Path.Combine(raiz, "refs"), agora));
         ArmazemDeVereditos.Apagar(raiz);

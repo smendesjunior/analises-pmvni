@@ -5,7 +5,10 @@ namespace Pmvni.Revisao;
 public static class PeticaoDaPrancha
 {
     static readonly Regex Identificador = new(
-        @"^\s*(?:(?:PROCC?\.?|PROCESSO|PETI[ÇC][ÃA]O)\s*)?(?<n>[\p{L}\p{Nd}][\p{L}\p{Nd}._-]*)\s*[-_]\s*(?<ano>(?:19|20)[0-9]{2})(?=\s*-|\s*$)",
+        @"^\s*(?:FINALIZADO\s*-\s*)?(?:(?:PROCESSO|PROCC?|PETI[ÇC][ÃA]O)(?:\s*[._-]\s*|\s+|(?=\d)))?(?<n>[\p{L}\p{Nd}][\p{L}\p{Nd}._-]*)\s*[-_]\s*(?<ano>(?:19|20)[0-9]{2})(?=\s*-|\s*$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Data = new(@"(?<!\d)[0-9]{4}-[0-9]{2}-[0-9]{2}(?!\d)");
+    static readonly Regex PastaAuxiliar = new(@"^\s*(?:FOLHAS?|PRANCHAS?|REVIS[ÃA]O|DESPACHO)\s+\d",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static string? Identificar(string caminho)
@@ -17,13 +20,20 @@ public static class PeticaoDaPrancha
             yield return Path.GetFileNameWithoutExtension(arquivo.Name);
             for (var pasta = arquivo.Directory; pasta is not null; pasta = pasta.Parent)
             {
-                if (DateOnly.TryParseExact(pasta.Name, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out _)) continue;
+                // Use o mesmo prefixo no arquivo e na pasta, inclusive em PROCESSO123 e em identificadores como PROCURA.
+                if (Identificador.IsMatch(pasta.Name))
+                {
+                    yield return pasta.Name;
+                    continue;
+                }
+                // A busca livre também interpreta datas, números de revisão e intervalos ("FOLHAS 1-10")
+                // como protocolos. Nessas pastas, procure a identidade do processo na pasta superior.
+                if (PastaAuxiliar.IsMatch(pasta.Name) || Data.Matches(pasta.Name).Any(m => DateOnly.TryParseExact(m.Value, "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))) continue;
                 var processo = Processos.Interpretar(pasta.FullName);
                 // Uma pasta de arquivo também pode ter quatro algarismos entre hífens.
                 // Só aceite anos válidos para petições, como no nome do PDF e na criação.
                 if (processo.Ano is >= 1900 and <= 2099 && processo.Protocolo is { } protocolo) yield return protocolo;
-                else yield return pasta.Name;
             }
         }
         foreach (var nome in Nomes())
@@ -37,7 +47,7 @@ public static class PeticaoDaPrancha
             var m = Identificador.Match(nome);
             if (!m.Success) continue;
             var encontrado = m.Groups["n"].Value + "/" + m.Groups["ano"].Value;
-            if (numero is not null && numero != encontrado) return null;
+            if (numero is not null && !string.Equals(numero, encontrado, StringComparison.OrdinalIgnoreCase)) return null;
             numero = encontrado;
         }
         return numero;

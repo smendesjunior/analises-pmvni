@@ -241,6 +241,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         if (File.Exists(destino)) throw new IOException("Já existe um arquivo com esse nome: " + Path.GetFileName(destino) + ". Escolha outro nome.");
         var origem = Path.GetFullPath(dadosJson);
         var conteudo = Importador.Importar(File.ReadAllBytes(origem), origem, modelo, ContextoUsuario.Atual(), entrega);
+        if (entrega) Processos.PrepararPastaImportacao(destino);
         return Pacote.Gravar(destino, conteudo, esperado: null);
     });
 

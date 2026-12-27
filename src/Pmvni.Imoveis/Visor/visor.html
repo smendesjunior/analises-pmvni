@@ -1364,9 +1364,16 @@ function cantosDoRetangulo(){
   const [a, b] = [retangulo.ini, retangulo.fim || retangulo.ini];
   return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
 }
+const limiteVertices = 200;
+let ultimoCliqueIncluido = false;
+function avisarLimiteVertices(px,py){
+  $("medida").textContent = "Limite de 200 vértices. Use Backspace para remover o último ponto.";
+  posicionarMedida(px,py);
+}
 // Área do polígono em m² (decímetros² / 100), para o aviso junto ao cursor.
 function areaM2(pts){ let s = 0; for (let i = 0; i < pts.length; i++){ const a = pts[i], b = pts[(i+1) % pts.length]; s += a[0]*b[1] - b[0]*a[1]; } return Math.abs(s)/2/100; }
 function mostrarArea(pts, px, py){
+  if (regiao.length > limiteVertices){ avisarLimiteVertices(px,py); return; }
   const m = $("medida");
   if (pts.length < 3){ m.style.display = "none"; return; }
   m.textContent = `${br2.format(areaM2(pts))} m²`;
@@ -1383,10 +1390,11 @@ function enviarRegiao(){
 }
 function fecharPoligono(duploClique = false){
   // Só o duplo clique pode repetir o último vértice. Enter preserva vértices próximos.
-  if (duploClique && regiao.length >= 2){
+  if (duploClique && ultimoCliqueIncluido && regiao.length >= 2){
     const a = regiao.at(-1), b = regiao.at(-2);
     if (Math.hypot((a[0]-b[0])*vis.s, (a[1]-b[1])*vis.s) < 5) regiao.pop();
   }
+  if (regiao.length > limiteVertices) return;
   if (regiao.length < 3){ enviar({ tipo:"regiaoIncompleta" }); return; }
   regiaoFechada = true; $("medida").style.display = "none"; desenhar(); enviarRegiao();
 }
@@ -1500,8 +1508,12 @@ tela.addEventListener("pointerup", e => {
   if (clicarNoNome(e.offsetX, e.offsetY)) return;
   if (modoSel === "poligono"){
     if (regiaoFechada){ regiao = []; regiaoFechada = false; enviar({ tipo:"regiaoLimpa" }); }
-    if (regiao.length >= 200) return;
-    regiao.push(mundo(e.offsetX, e.offsetY)); desenhar(); return;
+    // Guarde um ponto excedente até distinguir o duplo clique de um vértice a mais.
+    // O excesso precisa ser corrigido antes do envio, sem truncar o terreno.
+    ultimoCliqueIncluido = regiao.length <= limiteVertices;
+    if (ultimoCliqueIncluido) regiao.push(mundo(e.offsetX, e.offsetY));
+    if (regiao.length > limiteVertices) avisarLimiteVertices(e.offsetX,e.offsetY);
+    desenhar(); return;
   }
   escolherNoPonto(e.offsetX, e.offsetY);
 });

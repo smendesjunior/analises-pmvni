@@ -78,7 +78,9 @@ static class ScriptsSites
               selA = ss.find(s => [...s.options].some(o => o.text.trim() === 'Inscrição Municipal'));
               selB = ss.find(s => [...s.options].some(o => o.text.trim() === 'Igual') && [...s.options].some(o => o.text.trim() === 'Contém'));
             }
-            return selA && selB ? { g, selA, selB, campo: [...g.querySelectorAll('input.form-control')].find(vis), botao: g.querySelector('.fa-search').closest('button, a, span') } : null;
+            const icone = g.querySelector('.fa-search');
+            return selA && selB ? { g, selA, selB, campo: [...g.querySelectorAll('input.form-control')].find(vis),
+              botao: icone.closest('button, a') || icone.closest('span') } : null;
           };
           const fichaInsc = () => todos('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]');
           // Uma ficha aberta nas abas numeradas mantém o campo da inscrição na aba de cadastro oculta.
@@ -153,7 +155,9 @@ static class ScriptsSites
               const aba = nome => [...document.querySelectorAll('a')].filter(vis).find(e => txt(e).replace(/\s*×$/, '') === nome);
               const manut = aba('Contribuintes Manutenção');
               if (manut) { clicar(manut); return { ok: true, passo: 'aba' }; }
-              const sug = [...document.querySelectorAll('.tt-suggestion')].filter(vis).find(e => txt(e).endsWith('Contribuintes Manutenção'));
+              const sugestoes = todos('.tt-suggestion').filter(habilitado);
+              const sug = sugestoes.find(e => txt(e) === 'Contribuintes Manutenção') ||
+                sugestoes.find(e => txt(e).endsWith('Contribuintes Manutenção'));
               if (sug) { clicar(sug); return { ok: true, passo: 'sugestao' }; }
               const busca = document.querySelector('input.tt-input');
               if (!busca) return { ok: false, erro: 'busca' };
@@ -207,10 +211,13 @@ static class ScriptsSites
                 s.dispatchEvent(new Event('change', { bubbles: true }));
               }
               if (mudou) return { ok: true, mudou: true };
-              for (const r of document.querySelectorAll('tr.dx-data-row')) r.setAttribute('data-pmvni-velha', '');
-              window.__pmvniBusca = { inicio: Date.now(), viuCarga: false };
               escrever(f.campo, a.insc);
               if (f.campo.value !== a.insc) return { ok: false, erro: 'campo' };
+              // O preenchimento pode redesenhar a barra ou deixar a lupa inativa por um instante.
+              if (!f.botao.isConnected || !vis(f.botao) || !habilitado(f.botao))
+                return { ok: false, mudou: true, erro: 'lupa indisponível' };
+              for (const r of document.querySelectorAll('tr.dx-data-row')) r.setAttribute('data-pmvni-velha', '');
+              window.__pmvniBusca = { inicio: Date.now(), viuCarga: false };
               clicar(f.botao);
               return { ok: true };
             }
@@ -230,7 +237,8 @@ static class ScriptsSites
                   .map(r => chave(txt([...r.children].filter(e => e.tagName === 'TD')[ci]))));
                 const alheias = (a.cond || 'Igual') === 'Igual' && todasNovas.some(v => v !== a.insc);
                 if (alheias && Date.now() - busca.inicio < 20000) {
-                  for (const r of document.querySelectorAll('tr.dx-data-row')) r.setAttribute('data-pmvni-velha', '');
+                  // A grade pode remover apenas as linhas alheias. Não invalide uma linha
+                  // exata que já chegou após a pesquisa e continuará presente no resultado.
                   return { ok: true, pronto: false, alheias: true };
                 }
               }
@@ -240,7 +248,7 @@ static class ScriptsSites
               const ls = linhasExatas(a.insc);
               if (ls.length !== 1) return { ok: false, erro: 'linhas ' + ls.length };
               const bs = todos('a[title="Consultar"]', ls[0].r);
-              if (bs.length !== 1) return { ok: false, erro: 'botao' };
+              if (bs.length !== 1 || !habilitado(bs[0])) return { ok: false, erro: 'botao' };
               clicar(bs[0]); return { ok: true };
             }
             case 'ficha': {

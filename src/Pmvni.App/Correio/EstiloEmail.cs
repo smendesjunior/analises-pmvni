@@ -46,7 +46,9 @@ public sealed class EstiloEmailFaixa : Panel
             if (filho.Visibility == Visibility.Collapsed) continue;
             if (!posicionar) filho.Measure(new Size(largura, double.PositiveInfinity));
             var tamanho = filho.DesiredSize;
-            if (x > 0 && x + tamanho.Width > largura)
+            // Size devolve a largura medida em precisão simples. Na organização,
+            // a mesma soma em double não deve abrir uma linha extra por arredondamento.
+            if (x > 0 && (float)(x + tamanho.Width) > largura)
             {
                 OrganizarAte(i);
                 inicio = i;

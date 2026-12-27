@@ -40,7 +40,15 @@ public static class Etapas
         var data = hoje.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         foreach (var etapa in etapas)
             if (etapa.Nome.Groups[2].Value == data) return etapa.Pasta;
-        var numero = etapas.Count == 0 ? 1 : checked(int.Parse(etapas[0].Nome.Groups[1].Value, CultureInfo.InvariantCulture) + 1);
+        var maior = etapas.Count == 0 ? 0 : int.Parse(etapas[0].Nome.Groups[1].Value, CultureInfo.InvariantCulture);
+        int numero;
+        if (maior == int.MaxValue)
+        {
+            // Como nos despachos, preserve a pasta existente e use o primeiro número livre.
+            var ocupados = etapas.Select(e => int.Parse(e.Nome.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();
+            numero = Enumerable.Range(1, int.MaxValue).First(n => !ocupados.Contains(n));
+        }
+        else numero = maior + 1;
         return Path.Combine(processo, $"RELATÓRIO {numero:00} - {data}");
     }
 

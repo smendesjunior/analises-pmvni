@@ -130,7 +130,8 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
             {
                 if (ct.IsCancellationRequested) break;
                 var nome = Path.GetFileName(caminho);
-                if (!nomes.Add(Chave(nome))) { ignorados++; continue; }
+                var chave = Chave(nome);
+                if (nomes.Contains(chave)) { ignorados++; continue; }
                 p?.Report(new ProgressoAnexo(nome, 0, 0));
                 (Entrada Entrada, ResultadoExtracao Resultado)? r = null;
                 try
@@ -138,6 +139,8 @@ internal sealed class SessaoLegislacao : IAsyncDisposable
                     r = await PrepararEExtrairAsync(caminho, null, nome, p, ct);
                     var pronto = r.Value;
                     var anexo = await Task.Run(() => Acervo.Confirmar(pronto.Entrada, pronto.Resultado));
+                    // Uma recusa não reserva o nome de outro PDF válido no mesmo lote.
+                    nomes.Add(chave);
                     anexados.Add(anexo);
                     await PublicarIndiceAsync(anexo);
                 }

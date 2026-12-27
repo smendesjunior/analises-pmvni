@@ -321,6 +321,24 @@ public class InteracaoFiguraTestes
     }
 
     [Fact]
+    public void numeros_alinhados_sao_clicaveis_e_o_arrasto_parte_do_centro_visivel()
+    {
+        var marcas = new[] { Regiao, Seta with { Lado = "esquerda", Altura = Regiao.Altura } };
+        var formas = GeometriaFigura.Calcular(M, marcas);
+        foreach (var forma in formas)
+            Assert.Equal(new AcertoFigura(forma.Marca.Id!, AlcaFigura.Numero),
+                InteracaoFigura.Acertar(M, marcas, forma.Numero!.Value, null, 10));
+        var de = formas[1].Numero!.Value;
+        var x = InteracaoFigura.MarcaParaArrasto(M, formas[1], AlcaFigura.Numero);
+        var gesto = new GestoFigura();
+        gesto.IniciarArrasto(M, x, AlcaFigura.Numero, de);
+        Assert.Null(gesto.Concluir("fig", de));
+        gesto.IniciarArrasto(M, x, AlcaFigura.Numero, de);
+        var mover = Assert.IsType<MoverMarcacao>(gesto.Concluir("fig", de with { Y = de.Y + 15 }));
+        Assert.Equal(de.Y + 15, mover.Altura!.Value * M.AlturaImagem, 6);
+    }
+
+    [Fact]
     public void sem_movimento_nao_gera_comando()
     {
         var p = M.ParaPixel(.4, .4);
@@ -337,6 +355,9 @@ public class InteracaoFiguraTestes
 
     [Theory]
     [InlineData(@"C:\p\PROJETO\ARQ 01-03.pdf", "ARQ 01/03")]
+    [InlineData("ARQ 03-2026.pdf", "ARQ 03-2026")]
+    [InlineData("ARQ 01-1001.pdf", "ARQ 01-1001")]
+    [InlineData("ARQ 01-100-r7.pdf", "ARQ 01/100")]
     [InlineData(@"C:\p\PROJETO\arq_2_5.pdf", "ARQ 02/05")]
     [InlineData(@"C:\p\PROJETO\Planta baixa.pdf", "Planta baixa")]
     public void prancha_sugerida_pelo_nome(string caminho, string esperado) =>

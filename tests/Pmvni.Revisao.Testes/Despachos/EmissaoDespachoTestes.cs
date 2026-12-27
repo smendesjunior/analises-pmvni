@@ -340,17 +340,20 @@ public sealed class EmissaoDespachoTestes
             t.MensagemSemPdf);
     }
 
-    [Fact]
-    public void pdf_sem_verdana_nao_e_entregue()
+    [Theory]
+    [InlineData("ArialMT")]
+    [InlineData("VerdanaFalsa")]
+    [InlineData("Verdana-Falsa")]
+    public void pdf_sem_verdana_nao_e_entregue(string fonte)
     {
         using var c = new Cena("emissao-sem-verdana");
 
-        var p = c.Preparar(ConversorFalso.Com(PdfFicticio.Criar(1, "ArialMT")));
+        var p = c.Preparar(ConversorFalso.Com(PdfFicticio.Criar(1, fonte)));
 
         Assert.Empty(p.Erros);
         Assert.Null(p.Pdf);
         Assert.Equal("SEM_VERDANA", p.SemPdfMotivo);
-        Assert.Equal("O PDF saiu sem a fonte Verdana (fontes: ArialMT); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", p.MensagemSemPdf);
+        Assert.Equal($"O PDF saiu sem a fonte Verdana (fontes: {fonte}); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", p.MensagemSemPdf);
     }
 
     [Fact]

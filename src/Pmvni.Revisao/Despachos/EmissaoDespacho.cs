@@ -83,6 +83,10 @@ public static class EmissaoDespacho
     const string ModeloMudou = "O modelo do kit mudou depois de aberto; abra o Novo despacho de novo.";
     const string DocxMudou = "O DOCX mudou durante a conversão; gere o despacho de novo.";
 
+    // InfoPdf já remove o prefixo do subconjunto. Confira a família, inclusive as variantes do Word e do LibreOffice.
+    internal static bool EhVerdana(string fonte) => fonte is "Verdana" or "Verdana-Bold" or "Verdana-Italic"
+        or "Verdana-BoldItalic" or "Verdana,Bold" or "Verdana,Italic" or "Verdana,BoldItalic";
+
     /// <summary>Converte <paramref name="caminhoDocx"/> e confere: o DOCX não mudou (sha), o PDF abre no leitor mínimo e usa a Verdana.</summary>
     static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct)
     {
@@ -133,7 +137,7 @@ public static class EmissaoDespacho
         try { info = InfoPdf.Ler(r.Pdf); }
         catch (InvalidDataException e) { return SemPdf("CONVERSAO_FALHOU", Falhou("PDF ilegível: " + e.Message.TrimEnd('.'))); }
         var fontes = InfoPdf.Fontes(r.Pdf);
-        if (!fontes.Any(f => f.StartsWith("Verdana", StringComparison.Ordinal)))
+        if (!fontes.Any(EhVerdana))
             return SemPdf("SEM_VERDANA", "O PDF saiu sem a fonte Verdana (fontes: " + (fontes.Count == 0 ? "nenhuma" : string.Join(", ", fontes))
                                          + "); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", fontes);
         if (assinador is null) return new Preparacao(pastaTrabalho, docx, r.Pdf, info.Paginas, fontes, null, null, Array.Empty<string>());

@@ -12,6 +12,16 @@ namespace Pmvni.App.Cad;
 public sealed class CriacaoCadTestes
 {
     [Fact]
+    public void ExportacaoUsaONomeDaRevisaoSomenteQuandoElaEstaEmExibicao()
+    {
+        var desenho = DocumentoCad.Novo();
+        Assert.Equal("Desenho novo - Model - layout", desenho.NomeDaVista("Model", true, null));
+        Assert.Equal("Obra A_1 - revisão - Folha 1 - vista", desenho.NomeDaVista("Folha 1", false, "Obra A.1.dxf"));
+        Assert.Equal("Desenho novo - revisão - Model - layout", desenho.NomeDaVista("Model", true, "Desenho novo.dwg"));
+        Assert.Equal("Desenho novo - Model - vista", desenho.NomeDaVista("Model", false, null));
+    }
+
+    [Fact]
     public void VisorOmiteCamposNulosSemPerderDadosDaEdicao()
     {
         var doc = DocumentoCad.Novo();

@@ -48,8 +48,8 @@ public sealed partial class MainWindow
     static string PastaRxIncluida => Path.Combine(PastaCopiasWhatsApp, "RXAssistente-" + VersaoRxAssistente);
     static string RxRemovida => Path.Combine(PastaWhatsApp, "rx-assistente.removida");
     static bool EhRxAssistente(string id) => string.Equals(id, IdRxAssistente, StringComparison.OrdinalIgnoreCase);
-    static bool EhRxAssistente(ExtensaoWhatsApp ext) => EhRxAssistente(ext.Id) ||
-        (DentroDasCopiasWhatsApp(ext.Pasta) && Path.GetFileName(ext.Pasta).StartsWith(IdRxAssistente + "_", StringComparison.OrdinalIgnoreCase));
+    static bool EhRxAssistente(ExtensaoWhatsApp ext) =>
+        CopiaExtensaoWhatsApp.Identificar(ext.Id, ext.Pasta, IdRxAssistente, PastaCopiasWhatsApp);
 
     const string AjudaExtensoesWhatsApp =
         "O RX Assistente vem com o Editor e pode ser desligado, removido ou reinstalado aqui. As extensões valem só no WhatsApp deste app. Use \"Adicionar extensão…\" " +
@@ -97,11 +97,7 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.WhatsAppInicio] = () => { NucleoWhatsApp?.Navigate(EnderecoWhatsApp); return Task.CompletedTask; };
-        manipuladores[ComandosApp.WhatsAppNavegador] = () =>
-        {
-            if (Pmvni.Revisao.TravaDeProgramas.Permitidos is null) _ = Windows.System.Launcher.LaunchUriAsync(new Uri(EnderecoWhatsApp));
-            return Task.CompletedTask;
-        };
+        manipuladores[ComandosApp.WhatsAppNavegador] = () => AbrirPaginaNoNavegadorAsync(EnderecoWhatsApp, Modulo.WhatsApp);
         manipuladores[ComandosApp.WhatsAppExtensaoAdicionar] = AdicionarExtensaoWhatsAppAsync;
         manipuladores[ComandosApp.WhatsAppExtensaoImportar] = ImportarExtensaoWhatsAppAsync;
         manipuladores[ComandosApp.WhatsAppExtensoes] = GerenciarExtensoesWhatsAppAsync;
@@ -116,6 +112,7 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.WhatsAppAvancar, core?.CanGoForward == true);
         Faixa.Habilitar(ComandosApp.WhatsAppAtualizar, pronto || permitirNovaTentativa);
         Faixa.Habilitar(ComandosApp.WhatsAppInicio, pronto);
+        Faixa.Habilitar(ComandosApp.WhatsAppNavegador, Pmvni.Revisao.TravaDeProgramas.Permitidos is null);
         Faixa.Habilitar(ComandosApp.WhatsAppExtensaoAdicionar, pronto);
         Faixa.Habilitar(ComandosApp.WhatsAppExtensaoImportar, pronto);
         Faixa.Habilitar(ComandosApp.WhatsAppExtensoes, pronto);
@@ -292,7 +289,12 @@ public sealed partial class MainWindow
                     if (!chegada.Pronta && !WhatsAppEmFoco) EntregarAvisoWhatsApp(chegada);
                 }
             };
-            core.NavigationStarting += (_, _) => LimparPendenciasWhatsApp();
+            var navegacao = new NavegacaoSite();
+            core.NavigationStarting += (_, e) =>
+            {
+                navegacao.Iniciar(e.NavigationId);
+                LimparPendenciasWhatsApp();
+            };
             core.DocumentTitleChanged += async (_, _) => await AtualizarSeloWhatsAppAsync();
             try
             {
@@ -302,20 +304,17 @@ public sealed partial class MainWindow
             }
             catch (Exception e) { RegistroErros.Gravar("whatsapp.notificacoes", e); }
             // Links das conversas e janelas novas: abrem no navegador do Windows; o WhatsApp continua na página dele.
-            core.NewWindowRequested += (_, e) =>
+            core.NewWindowRequested += async (_, e) =>
             {
-                // O descarte abaixo usa uma variável: "_" aqui é o parâmetro do remetente.
                 e.Handled = true;
-                if (Pmvni.Revisao.TravaDeProgramas.Permitidos is null && Uri.TryCreate(e.Uri, UriKind.Absolute, out var destino)
-                    && destino.Scheme is "http" or "https")
-                {
-                    var abertura = Windows.System.Launcher.LaunchUriAsync(destino);
-                }
+                await AbrirPaginaNoNavegadorAsync(e.Uri, Modulo.WhatsApp);
             };
             core.HistoryChanged += (_, _) => HabilitarFaixaWhatsApp();
             core.NavigationCompleted += (_, e) =>
             {
-                if (fechada) return;
+                // Um redirecionamento ou uma nova carga pode terminar antes da anterior.
+                // Só a navegação atual pode retirar o aviso de erro ou reativar as notificações.
+                if (fechada || !navegacao.Concluir(e.NavigationId, null, e.IsSuccess)) return;
                 if (e.IsSuccess && PendenciasWhatsApp.EhWhatsApp(core.Source))
                 {
                     relogioWhatsApp.Start();
@@ -714,34 +713,47 @@ public sealed partial class MainWindow
         return string.IsNullOrWhiteSpace(pagina) ? null : pagina.TrimStart('/');
     }
 
-    static bool DentroDasCopiasWhatsApp(string pasta)
-    {
-        try
-        {
-            var copias = Path.GetFullPath(PastaCopiasWhatsApp).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            return Path.GetFullPath(pasta).StartsWith(copias, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
-    }
+    static bool DentroDasCopiasWhatsApp(string pasta) => CopiaExtensaoWhatsApp.DentroDasCopias(pasta, PastaCopiasWhatsApp);
 
     /// <summary>Instala a extensão da pasta no perfil do WhatsApp, guarda-a e recarrega a página. As guardadas que <paramref name="substitui"/>
     /// aponta (a mesma pasta, ou a versão anterior de uma importada) saem antes.</summary>
-    async Task InstalarExtensaoWhatsAppAsync(string pasta, Func<ExtensaoWhatsApp, bool> substitui)
+    async Task InstalarExtensaoWhatsAppAsync(string pasta, Func<ExtensaoWhatsApp, bool> substitui, string? copiarDe = null)
     {
         if (NucleoWhatsApp is not { } core) return;
         var guardadas = LerExtensoesWhatsApp(exigirLeitura: true);
         var antigas = guardadas.Where(substitui).ToList();
-        if (antigas.Count > 0)
+        var removeu = false;
+        async Task LiberarAsync()
         {
+            if (antigas.Count == 0) return;
             foreach (var instalada in await core.Profile.GetBrowserExtensionsAsync())
                 if (antigas.Any(a => string.Equals(a.Id, instalada.Id, StringComparison.OrdinalIgnoreCase)))
-                    try { await instalada.RemoveAsync(); } catch (Exception e) { RegistroErros.Gravar("whatsapp.extensao.substituir", e); }
-            guardadas.RemoveAll(g => antigas.Contains(g));
+                {
+                    await instalada.RemoveAsync();
+                    removeu = true;
+                }
         }
-        var nova = await core.Profile.AddBrowserExtensionAsync(pasta);
+        CoreWebView2BrowserExtension nova;
+        try
+        {
+            if (copiarDe is null)
+            {
+                await LiberarAsync();
+                nova = await core.Profile.AddBrowserExtensionAsync(pasta);
+            }
+            else nova = await CopiaExtensaoWhatsApp.InstalarAsync(copiarDe, pasta, LiberarAsync,
+                async () => await core.Profile.AddBrowserExtensionAsync(pasta));
+        }
+        catch
+        {
+            // O registro anterior continua íntegro até a instalação da nova cópia.
+            if (removeu) await RestaurarExtensoesWhatsAppAsync(core.Profile);
+            throw;
+        }
         var nome = NomeDaExtensao(pasta) ?? nova.Name;
-        guardadas.RemoveAll(g => string.Equals(g.Id, nova.Id, StringComparison.OrdinalIgnoreCase));
-        guardadas.Add(new ExtensaoWhatsApp(nova.Id, nome, pasta, true));
+        guardadas.RemoveAll(g => antigas.Contains(g) || string.Equals(g.Id, nova.Id, StringComparison.OrdinalIgnoreCase));
+        var registro = new ExtensaoWhatsApp(nova.Id, nome, pasta, true);
+        guardadas.Add(registro);
         try { GravarExtensoesWhatsApp(guardadas, exigirGravacao: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -750,7 +762,7 @@ public sealed partial class MainWindow
                 $"A instalação de {nome} pode não persistir na próxima abertura. {e.Message}");
             return;
         }
-        if (EhRxAssistente(nova.Id)) File.Delete(RxRemovida);
+        if (EhRxAssistente(registro)) File.Delete(RxRemovida);
         foreach (var antiga in antigas)
             if (!string.Equals(antiga.Pasta, pasta, StringComparison.OrdinalIgnoreCase) && DentroDasCopiasWhatsApp(antiga.Pasta))
                 try { Directory.Delete(antiga.Pasta, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -822,20 +834,6 @@ public sealed partial class MainWindow
             .ThenBy(x => x.Nome, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Navegador, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Copia a pasta da extensão (sem <c>_metadata</c>, que é da loja e não vale numa extensão descompactada).</summary>
-    static void CopiarExtensao(string origem, string destino)
-    {
-        Directory.CreateDirectory(destino);
-        foreach (var arquivo in Directory.EnumerateFiles(origem))
-            File.Copy(arquivo, Path.Combine(destino, Path.GetFileName(arquivo)), overwrite: true);
-        foreach (var pasta in Directory.EnumerateDirectories(origem))
-        {
-            var nome = Path.GetFileName(pasta);
-            if (string.Equals(nome, "_metadata", StringComparison.OrdinalIgnoreCase)) continue;
-            CopiarExtensao(pasta, Path.Combine(destino, nome));
-        }
-    }
-
     /// <summary>"Importar do Chrome/Edge…": lista as extensões instaladas nos navegadores do usuário e instala uma cópia da escolhida.</summary>
     async Task ImportarExtensaoWhatsAppAsync()
     {
@@ -873,30 +871,9 @@ public sealed partial class MainWindow
         var destino = Path.Combine(PastaCopiasWhatsApp, prefixo + escolhida.Versao);
         if (!DentroDasCopiasWhatsApp(destino) || !File.Exists(Path.Combine(escolhida.Pasta, "manifest.json")))
             throw new IOException("A extensão não está mais disponível. Abra a lista de importação novamente.");
-        // Reimportar a mesma versão: a instalada sai antes, para a pasta dela poder ser trocada.
-        if (Directory.Exists(destino))
-        {
-            await RemoverExtensoesWhatsAppAsync(g => string.Equals(g.Pasta, destino, StringComparison.OrdinalIgnoreCase));
-            await Task.Run(() => Directory.Delete(destino, recursive: true));
-        }
-        await Task.Run(() => CopiarExtensao(escolhida.Pasta, destino));
         await InstalarExtensaoWhatsAppAsync(destino, g => DentroDasCopiasWhatsApp(g.Pasta)
             && (Path.GetFileName(g.Pasta.TrimEnd(Path.DirectorySeparatorChar)).StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)
-                || (EhRxAssistente(escolhida.Id) && g.Pasta == PastaRxIncluida)));
-    }
-
-    /// <summary>Tira do perfil e da lista guardada as extensões que o filtro aponta (os arquivos ficam).</summary>
-    async Task RemoverExtensoesWhatsAppAsync(Func<ExtensaoWhatsApp, bool> quais)
-    {
-        if (NucleoWhatsApp is not { } core) return;
-        var guardadas = LerExtensoesWhatsApp(exigirLeitura: true);
-        var saem = guardadas.Where(quais).ToList();
-        if (saem.Count == 0) return;
-        foreach (var instalada in await core.Profile.GetBrowserExtensionsAsync())
-            if (saem.Any(s => string.Equals(s.Id, instalada.Id, StringComparison.OrdinalIgnoreCase)))
-                await instalada.RemoveAsync();
-        guardadas.RemoveAll(g => saem.Contains(g));
-        GravarExtensoesWhatsApp(guardadas, exigirGravacao: true);
+                || (EhRxAssistente(escolhida.Id) && g.Pasta == PastaRxIncluida)), escolhida.Pasta);
     }
 
     (ContentDialog Dialogo, StackPanel Painel, TextBlock Vazio, ScrollViewer Conteudo, Button Reinstalar) DialogoExtensoesWhatsApp(bool semExtensoes, bool temRx)

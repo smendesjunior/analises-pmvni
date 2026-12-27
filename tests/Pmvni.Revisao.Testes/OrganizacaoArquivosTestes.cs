@@ -105,6 +105,19 @@ public class OrganizacaoArquivosTestes
         Assert.All(grupos, g => Assert.Single(g.Itens));
     }
 
+    [Theory]
+    [InlineData("", "Pasta do processo")]
+    [InlineData(@".pmvni-ai\REV1", "Análises da IA")]
+    [InlineData("RELATÓRIO 01 - 2099-02-22", "RELATÓRIO 01 - 2099-02-22")]
+    public void miniaturas_de_subpasta_de_projeto_nao_se_misturam_com_grupo_homonimo(string pasta, string rotulo)
+    {
+        var grupos = OrganizacaoArquivos.Organizar(
+            [Arq(Path.Combine(pasta, "exemplo.pdf")), Arq(Path.Combine("PROJETO", rotulo, "exemplo.pdf"))],
+            ExibicaoArquivos.Padrao, Hoje);
+        Assert.Equal([Path.Combine("PROJETO", rotulo), rotulo], grupos.Select(g => g.Titulo));
+        Assert.All(grupos, g => Assert.Single(g.Itens));
+    }
+
     static List<LinhaDetalhe> Projeto() =>
     [
         Arq(@"PROJETO\REVISÃO 01\10.jpeg", Local(2026, 11, 15)),

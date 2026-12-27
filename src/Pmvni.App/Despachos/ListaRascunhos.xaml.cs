@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Revisao;
@@ -40,7 +41,8 @@ public sealed partial class ListaRascunhos : UserControl
     void Atualizar()
     {
         var termo = Busca.Text.Trim();
-        var visiveis = linhas.Where(l => l.Detalhe.Contains(termo, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var visiveis = linhas.Where(l => Formatos.Cultura.CompareInfo.IndexOf(l.Detalhe, termo,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0).ToList();
         Lista.ItemsSource = visiveis;
         Lista.Visibility = visiveis.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Vazio.Visibility = visiveis.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

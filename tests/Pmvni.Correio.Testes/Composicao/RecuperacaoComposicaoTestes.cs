@@ -267,6 +267,23 @@ public class RecuperacaoComposicaoTestes
         Assert.Equal(3, relogio.Segundos);
     }
 
+    [Fact]
+    public async Task CancelarAoConfirmarORascunhoNaoRecriaAgendamentoAoSalvarNovamente()
+    {
+        using var lab = new LaboratorioComposicao();
+        using var cancelar = new CancellationTokenSource();
+        using var s = new SessaoDeEscrita(Servicos(lab), Nova());
+        s.Mudou += () => { if (s.Estado == LocalDoRascunho.Servidor) cancelar.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            s.EnviarAsync(0, DateTimeOffset.UtcNow.AddHours(1), null, cancelar.Token));
+        Assert.False(s.Enviando || s.Bloqueada);
+        s.Edicao.Assunto = "Revisado após cancelar";
+        s.Alterar(false);
+        Assert.True(await s.SalvarAsync());
+        Assert.Empty(await new IndiceDeEdicao(lab.Cofre).ListarAsync(Conta.Id));
+        Assert.Null(s.Agendado);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

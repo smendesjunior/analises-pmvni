@@ -67,6 +67,7 @@ let golaEsquerda = GOLA_ESQUERDA_PX;
 let observador: IntersectionObserver | null = null;
 let temporizador: number | undefined;
 let ultimaFolha = 0;
+let ultimoZoomInformado = 0;
 /** O ajuste em vigor (2026-11-17): "largura"/"pagina" acompanham a janela e a gola; null = zoom manual. */
 let ajusteVigente: { modo: 'largura' | 'pagina'; maximo?: number } | null = null;
 
@@ -112,9 +113,13 @@ function centralizar(): void {
 export const zoomAtual = (): number => zoom;
 
 /** Vão mínimo à esquerda das folhas (px de tela); recentraliza se a tela já está ativa. */
-export function definirGola(px: number): void {
+export function definirGola(px: number, enviar: Enviar): void {
   golaEsquerda = px;
-  if (ativa && !reajustar()) centralizar();
+  if (!ativa) return;
+  const anterior = zoom;
+  if (!reajustar()) centralizar();
+  // A mudança da margem pode reajustar a largura sem cruzar um limiar do IntersectionObserver.
+  if (zoom !== anterior) agendarFolhaVisivel(enviar);
 }
 
 /** Largura útil para a folha: a gola da esquerda (marcas e etiquetas de excluído) e a margem da direita ficam de fora,
@@ -163,13 +168,14 @@ function observar(enviar: Enviar): void {
   agendarFolhaVisivel(enviar);
 }
 
-/** Indicador de folha: avisa o host (mensagem `folhaVisivel`) depois que a rolagem assenta, só quando a folha muda. */
+/** Avisa o host depois que a rolagem assenta, quando a folha ou o zoom mudou. */
 function agendarFolhaVisivel(enviar: Enviar): void {
   window.clearTimeout(temporizador);
   temporizador = window.setTimeout(() => {
     const folha = folhaAtual();
-    if (folha === 0 || folha === ultimaFolha) return;
+    if (folha === 0 || (folha === ultimaFolha && zoom === ultimoZoomInformado)) return;
     ultimaFolha = folha;
+    ultimoZoomInformado = zoom;
     enviar('folhaVisivel', 'folhaVisivel', estado());
   }, ESPERA_FOLHA_VISIVEL_MS);
 }

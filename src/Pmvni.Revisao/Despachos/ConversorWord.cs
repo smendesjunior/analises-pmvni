@@ -325,6 +325,6 @@ public sealed class ConversorPreferido(IConversorPdf principal, IConversorPdf re
     {
         try { Pmvni.Composicao.InfoPdf.Ler(pdf); }
         catch (InvalidDataException e) { return e.Message; }
-        return Pmvni.Composicao.InfoPdf.Fontes(pdf).Any(f => f.StartsWith("Verdana", StringComparison.Ordinal)) ? null : "sem Verdana";
+        return Pmvni.Composicao.InfoPdf.Fontes(pdf).Any(EmissaoDespacho.EhVerdana) ? null : "sem Verdana";
     }
 }

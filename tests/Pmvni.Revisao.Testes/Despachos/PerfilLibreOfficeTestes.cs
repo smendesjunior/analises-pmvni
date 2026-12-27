@@ -29,6 +29,23 @@ public sealed class PerfilLibreOfficeTestes
     }
 
     [Fact]
+    public void pasta_da_conversao_espera_o_arquivo_ser_liberado()
+    {
+        using var pasta = Ambiente.PastaDeTeste("conversao-liberar");
+        var trabalho = new PastaDeConversao(pasta);
+        using var arquivo = File.Open(Path.Combine(trabalho.Caminho, "copia.docx"), FileMode.Create, FileAccess.Write, FileShare.None);
+        var filho = new Thread(() =>
+        {
+            Thread.Sleep(60);
+            arquivo.Dispose();
+        });
+        filho.Start();
+        try { trabalho.Dispose(); }
+        finally { filho.Join(); }
+        Assert.False(Directory.Exists(trabalho.Caminho));
+    }
+
+    [Fact]
     public void converter_na_mesma_pasta_preserva_arquivos_de_outra_operacao()
     {
         using var pasta = Ambiente.PastaDeTeste("trabalho-lo");

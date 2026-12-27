@@ -15,6 +15,15 @@ public static class InteracaoFigura
 {
     const double Minimo = .005; // Tamanho mínimo de região aceito pelo motor, em cada eixo.
 
+    /// <summary>Se o desenho afastou números sobrepostos, o arrasto começa na altura visível do número.</summary>
+    internal static MarcaDesenho MarcaParaArrasto(MedidasFigura m, FormaMarca forma, AlcaFigura alca)
+    {
+        var marca = forma.Marca;
+        if (alca == AlcaFigura.Numero && forma.Numero is { } numero && numero.Y != m.CentroNumero(marca.Lado, marca.Altura).Y)
+            return marca with { Altura = numero.Y / m.AlturaImagem };
+        return marca;
+    }
+
     /// <summary>O que está em <paramref name="p"/>: primeiro as alças da marcação selecionada (cantos da caixa, ponta da seta), depois, da
     /// camada de cima para a de baixo, o texto, o número, a haste e a caixa. <paramref name="tolerancia"/> em pixels da figura.</summary>
     public static AcertoFigura? Acertar(MedidasFigura m, IReadOnlyList<MarcaDesenho> marcas, Ponto p, string? selecionada, double tolerancia)

@@ -477,8 +477,8 @@ internal sealed partial class JanelaFigura : Window
     void EnquadrarIndicacao()
     {
         if (medidas is not { } m || selecionada is null || rolagem.ViewportWidth <= 0 || rolagem.ViewportHeight <= 0 ||
-            MarcasAtuais().FirstOrDefault(x => x.Id == selecionada) is not { } marca) return;
-        var forma = GeometriaFigura.Forma(m, marca);
+            GeometriaFigura.Calcular(m, MarcasAtuais()).FirstOrDefault(x => x.Marca.Id == selecionada) is not { } forma) return;
+        var marca = forma.Marca;
         var centro = forma.Texto ?? forma.PontaSeta ?? m.ParaPixel(.5, .5);
         var (w, h) = forma.Texto.HasValue ? GeometriaFigura.TamanhoCaixaTexto(m, marca.Texto ?? "") : (m.Fonte * 5d, m.Fonte * 5d);
         if (forma.Caixa is { } caixa)
@@ -1134,13 +1134,14 @@ internal sealed partial class JanelaFigura : Window
     AcertoFigura? PressionarSelecionar(MedidasFigura m, Ponto p, double tolerancia)
     {
         if (figura is not { Incluida: true } f) return null;
-        var acerto = InteracaoFigura.Acertar(m, CamadaFiguras.Desenho(f), p, selecionada, tolerancia);
+        var marcas = CamadaFiguras.Desenho(f);
+        var acerto = InteracaoFigura.Acertar(m, marcas, p, selecionada, tolerancia);
         selecionada = acerto?.Marcacao;
         SincronizarLista();
         if (acerto is null && f.TemGravadas)
             estado.Text = "Os números desenhados na imagem pelo kit não se selecionam na imagem: escolha-os na lista Marcações, ao lado.";
-        if (acerto is not null && CamadaFiguras.Desenho(f).FirstOrDefault(x => x.Id == acerto.Marcacao) is { } x)
-            gesto.IniciarArrasto(m, x, acerto.Alca, p);
+        if (acerto is not null && GeometriaFigura.Calcular(m, marcas).FirstOrDefault(x => x.Marca.Id == acerto.Marcacao) is { } forma)
+            gesto.IniciarArrasto(m, InteracaoFigura.MarcaParaArrasto(m, forma, acerto.Alca), acerto.Alca, p);
         return acerto;
     }
 

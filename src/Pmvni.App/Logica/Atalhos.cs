@@ -96,6 +96,7 @@ public static class Atalhos
     static readonly Dictionary<string, string> MapaPdf = new(Navegacao(), StringComparer.Ordinal)
     {
         ["Ctrl+O"] = ComandosApp.PdfAbrir,
+        ["F11"] = CatalogoPdf.Acoes.Single(p => p.Value.Nome == "Tela cheia").Key,
     };
 
     static readonly Dictionary<string, string> MapaCad = new(Navegacao(), StringComparer.Ordinal)
@@ -128,6 +129,10 @@ public static class Atalhos
 
     static readonly Dictionary<Modulo, IReadOnlyDictionary<string, string>> Mapas =
         Enum.GetValues<Modulo>().ToDictionary(m => m, CriarMapa);
+
+    // Cada tecla é registrada uma única vez e resolvida no mapa do módulo visível.
+    internal static IEnumerable<string> TeclasDaJanela =>
+        Mapas.Values.SelectMany(m => m.Keys).Append("Ctrl+K").Distinct(StringComparer.Ordinal);
 
     /// <summary>Atalhos aceitos pela janela no módulo visível.</summary>
     public static IReadOnlyDictionary<string, string> MapaDe(Modulo m, bool novoRelatorioAberto = false,

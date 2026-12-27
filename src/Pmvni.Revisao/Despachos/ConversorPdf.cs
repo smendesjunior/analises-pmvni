@@ -34,8 +34,18 @@ internal sealed class PastaDeConversao : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(Caminho, recursive: true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // o chamador também limpa a pasta de trabalho
+        // No cancelamento a espera do processo pai pode terminar antes de os filhos liberarem
+        // o diretório de trabalho. Tente novamente por até 375 ms antes da limpeza pelo chamador.
+        for (var pausa = 25; ; pausa *= 2)
+        {
+            try { Directory.Delete(Caminho, recursive: true); return; }
+            catch (DirectoryNotFoundException) { return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (pausa > 200) return;
+                Thread.Sleep(pausa);
+            }
+        }
     }
 }
 

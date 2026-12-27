@@ -358,6 +358,18 @@ public sealed class TextoRicoTestes
     }
 
     [Fact]
+    public void quebra_na_lista_sobrevive_ao_rascunho_e_ao_docx_sem_duplicar_marcadores()
+    {
+        var rico = new TextoRico([new ParagrafoRico([new("Conferir"), new("\n"), new("área")], Lista: ListaRica.Numerada)]);
+        var relido = TextoRicoJson.Ler(TextoRicoJson.Escrever(rico))!;
+        var bloco = Assert.Single(TextoRicoDocx.Blocos(relido));
+        Assert.Equal("1.", bloco.Marcador);
+        var docx = new XElement(W + "p", TextoRicoDocx.Runs(null, bloco.Paragrafo, bloco.Marcador));
+        Assert.Single(docx.Descendants(W + "br"));
+        Assert.Equal("1.\tConferir\nárea", TextoRicoDocx.TextoBloco(docx));
+    }
+
+    [Fact]
     public void listas_com_dois_digitos_usam_o_mesmo_recuo_e_a_proxima_recomeca()
     {
         var pares = Enumerable.Range(1, 12).Select(i => new ParagrafoRico([new($"Item {i}")], Lista: ListaRica.Numerada));

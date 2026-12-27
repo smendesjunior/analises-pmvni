@@ -44,6 +44,7 @@ internal static class ProvedoresAgenda
     internal static Preferencias Configurar(Preferencias atuais, string conta, ProvedorCorreio? anterior, ProvedorCorreio novo)
     {
         if (novo.ContaId != conta || !atuais.Contas.Any(c => c.Id == conta)) throw CatalogoAgenda.Conflito();
+        if (string.IsNullOrWhiteSpace(novo.Nome)) throw new FormatException("Informe o nome do provedor.");
         if (novo.Ativo) _ = Validar(novo);
         var outro = atuais.Provedores.FirstOrDefault(p => p.Id == novo.Id);
         if (anterior != outro || anterior != null && (!CatalogoAgenda.DaConta(anterior.ContaId, conta) ||

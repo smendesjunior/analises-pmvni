@@ -138,6 +138,12 @@ function iniciarVisor(v) {
     evento("paginaMudou", { atual: e.pageNumber, total: viewer.pagesCount });
   });
   eventBus.on("scalechanging", () => evento("zoomMudou", { escala: viewer.currentScale }));
+  new ResizeObserver(() => {
+    if (!documento || !container.clientWidth || !container.clientHeight) return;
+    const modo = viewer.currentScaleValue;
+    if (modo === "page-width") aplicarZoom("largura");
+    else if (modo === "page-fit") aplicarZoom("pagina");
+  }).observe(container, { box: "border-box" });
 }
 async function fecharAtual() {
   geracao++;

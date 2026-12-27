@@ -572,6 +572,7 @@ public static class TabelasRevisao
             "detalhes" when p.Length == 2 && numero is not null => "Detalhe " + numero,
             "textos" when p.Length == 2 && numero is not null => "Texto da situação " + numero,
             "minimo" when p.Length == 3 && numero is not null && p[2] == "texto" => "Mínimo exigido " + numero,
+            "vaos" when p.Length == 2 && numero is not null => "Vão " + numero,
             "vaos" when p.Length == 3 && numero is not null => "Vão " + numero + " — " + p[2] switch
             {
                 "codigo" => "código",

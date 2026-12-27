@@ -47,6 +47,40 @@ public sealed class IntegridadePlanilhaTestes(Xunit.Abstractions.ITestOutputHelp
     }
 
     [Theory]
+    [InlineData("ausente", "0")]
+    [InlineData("999999999999", "0")]
+    [InlineData("2", "na")]
+    public void Atributo_invalido_da_planilha_e_erro_de_arquivo_sem_substituir_o_original(string linha, string base1904)
+    {
+        Criar($"""<row r="{linha}"><c r="A2" t="str"><v>01/2099</v></c></row>""",
+            propriedades: $"""<workbookPr date1904="{base1904}"/>""");
+        var original = File.ReadAllBytes(Arquivo);
+        Assert.Throws<InvalidDataException>(() => LeitorPlanilha.Ler(Arquivo));
+        Assert.Throws<InvalidDataException>(() => LeitorPlanilha.LerTodas(Arquivo));
+        Assert.Throws<InvalidDataException>(() => GravadorPlanilha.Gravar(Arquivo,
+            [new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new("Novo local") })]));
+        Assert.Equal(original, File.ReadAllBytes(Arquivo));
+        Assert.Single(pasta.GetFiles());
+    }
+
+    [Theory]
+    [InlineData("1", 1, 1, 0)]
+    [InlineData("59.5", 2, 28, 12)]
+    [InlineData("61", 3, 1, 0)]
+    public void Datas_do_inicio_de_1900_correspondem_aos_seriais_do_Excel(string serial, int mes, int dia, int hora)
+    {
+        Criar($"""<row r="2"><c r="A2" t="str"><v>01/2099</v></c><c r="B2"><v>{serial}</v></c></row>""", colunaB: "Atualização");
+        var data = new DateTime(1900, mes, dia, hora, 0, 0);
+        Assert.Equal(data, Assert.Single(LeitorPlanilha.Ler(Arquivo).Linhas).Atualizacao);
+        GravadorPlanilha.Gravar(Arquivo, [new(2, "01/2099", new Dictionary<int, ValorNovo> { [1] = new(Data: data) })]);
+        using var zip = ZipFile.OpenRead(Arquivo);
+        using var folha = zip.GetEntry("xl/worksheets/p.xml")!.Open();
+        XNamespace ns = S;
+        var b2 = XDocument.Load(folha).Descendants(ns + "c").Single(c => (string?)c.Attribute("r") == "B2");
+        Assert.Equal(serial, b2.Element(ns + "v")!.Value);
+    }
+
+    [Theory]
     [InlineData("", "46368.5", "46369.5")]
     [InlineData("""<workbookPr date1904="0"/>""", "46368.5", "46369.5")]
     [InlineData("""<workbookPr date1904="false"/>""", "46368.5", "46369.5")]

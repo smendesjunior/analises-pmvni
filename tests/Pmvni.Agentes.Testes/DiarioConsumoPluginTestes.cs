@@ -11,6 +11,77 @@ public class DiarioConsumoPluginTestes
         Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(trabalho, DiarioAnaliseChatGpt.Pasta))).Consumo;
 
     [Fact]
+    public void Consumo_exibe_horas_acumuladas_e_a_hora_de_cada_leitura()
+    {
+        var inicio = DateTimeOffset.Parse("2099-01-01T10:00:00Z");
+        var consumo = new ConsumoDoPlugin("Teste", inicio)
+        {
+            Fim = inicio.AddHours(27).AddMinutes(12),
+            Ultima = new(inicio.AddHours(3), "conta", "plano", [new(10080, 18, null)]),
+            Ultima5hSessao = new(inicio.AddHours(2), 42, null)
+        };
+        Assert.Contains("Duração 27:12:00", consumo.Texto());
+        Assert.Equal(42, consumo.UsoDaSessao().Usada5h);
+        Assert.Equal(18, consumo.UsoDaSessao().UsadaSemana);
+        Assert.Equal(inicio.AddHours(2), consumo.CotaMedida(300).Hora);
+        Assert.Equal(inicio.AddHours(3), consumo.CotaMedida(10080).Hora);
+        consumo.Ultima5hSessao = null;
+        Assert.Null(consumo.CotaMedida(300).Hora);
+    }
+
+    [Fact]
+    public void Ignora_provedor_desconhecido_sem_atribuir_seus_tokens_ao_Claude()
+    {
+        using var pasta = Ambiente.PastaDeTeste("provedor-desconhecido");
+        var arquivo = Path.Combine(pasta, "teste" + DiarioAnaliseChatGpt.Sufixo);
+        File.WriteAllText(arquivo, """{"Processo":"Teste","ProvedorPlugin":99,"Entrada":100,"Saida":30}""");
+        Assert.Null(DiarioAnaliseChatGpt.LerConsumo(arquivo));
+    }
+
+    [Theory]
+    [InlineData(-4L)]
+    [InlineData(long.MaxValue)]
+    [InlineData(TokensDaSessao.Maximo)]
+    public void Contador_invalido_nao_interrompe_a_exibicao_das_demais_medidas(long entrada)
+    {
+        var consumo = new ConsumoDoPlugin("Teste", DateTimeOffset.UtcNow)
+        {
+            ProvedorPlugin = Provedor.Claude,
+            SessoesTecnicas = JsonNode.Parse($$$"""
+                [{"tokens":{"input_tokens":{{{entrada}}},"output_tokens":4}},
+                 {"tokens":{"input_tokens":1,"output_tokens":6}}]
+                """)!.AsArray()
+        };
+        Assert.Null(consumo.UsoDaSessao().Entrada);
+        Assert.Equal(10L, consumo.UsoDaSessao().Saida);
+        Assert.Contains("entrada —", consumo.Texto());
+    }
+
+    [Fact]
+    public void Diario_incompleto_preserva_os_tokens_e_omite_variacao_sem_historico()
+    {
+        using var pasta = Ambiente.PastaDeTeste("consumo-incompleto");
+        var hora = DateTimeOffset.UtcNow;
+        var original = new ConsumoDoPlugin("Teste", hora)
+        {
+            Inicial = new(hora, "conta", "plano", [new(300, 12, 42)]),
+            Ultima = new(hora.AddMinutes(1), "conta", "plano", [null!, new(300, 13, 42)]),
+            JanelasInterrompidas = null!,
+            Entrada = 50, Saida = 10
+        };
+        var arquivo = Path.Combine(pasta, "teste" + DiarioAnaliseChatGpt.Sufixo);
+        File.WriteAllText(arquivo, JsonSerializer.Serialize(original));
+        var lido = Assert.IsType<ConsumoDoPlugin>(DiarioAnaliseChatGpt.LerConsumo(arquivo));
+        Assert.Null(lido.Variacao(300));
+        Assert.Equal(13, lido.UsoDaSessao().Usada5h);
+        Assert.Contains("sem amostras comparáveis", lido.Texto());
+        lido.Ultima = new(hora, "conta", "plano", null!);
+        Assert.Null(lido.CotaMedida(300).Hora);
+        Assert.Equal(50L, lido.UsoDaSessao().Entrada);
+        Assert.Contains("janela não informada", lido.Texto());
+    }
+
+    [Fact]
     public void Antigravity_soma_coordenador_e_delegados_uma_vez_por_tentativa()
     {
         using var t = Ambiente.PastaDeTeste("consumo-agy");

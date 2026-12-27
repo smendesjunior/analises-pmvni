@@ -9,6 +9,10 @@ public static class ConfigSites
 
     /// <summary>Ao abrir, apaga do perfil dos sites as senhas e os formulários que o navegador guardou. Os cookies (login lembrado) ficam.</summary>
     public static bool ApagarPreenchimentoGuardado => true;
+
+    // Uma URL de blob ou uma página interna só existe no próprio WebView.
+    internal static Uri? DestinoExterno(string? endereco) =>
+        Uri.TryCreate(endereco, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null;
 }
 
 /// <summary>A conclusão de uma carga cancelada não deve encerrar a carga que a substituiu.</summary>
@@ -36,7 +40,12 @@ internal sealed class NavegacaoSite
         return true;
     }
 
-    internal void InvalidarDocumento() => DocumentoPronto = null;
+    internal void InvalidarDocumento(bool processoEncerrado = false)
+    {
+        DocumentoPronto = null;
+        // Uma conclusão tardia do processo que morreu não pode tornar o documento válido de novo.
+        if (processoEncerrado) emCurso = null;
+    }
 
     internal static bool NotificacaoNativa(Exception? erro) =>
         erro is System.Runtime.InteropServices.COMException

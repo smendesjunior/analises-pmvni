@@ -43,7 +43,7 @@ public sealed class Cadastro
     public IReadOnlyList<RegistroCadastro> PorInscricao(string inscricao) =>
         porInscricao.TryGetValue(Inscricoes.Normalizar(inscricao) ?? inscricao, out var l) ? l : [];
 
-    static bool Ativo(RegistroCadastro registro) =>
+    internal static bool Ativo(RegistroCadastro registro) =>
         !registro.Campos.ContainsKey("situacao") || registro.Situacao.Trim().Equals("Ativo", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Para a ficha de uma feição, sem escolher o primeiro entre homônimos cadastrais.

@@ -477,10 +477,10 @@ function draw(pts,text,color,closed,index){
     parte.append(title);
   }
 }
-const pageScales = () => active.scales.filter(s=>s.page===active.page);
+const pageScales = (d=active,page=d.page) => d.scales.filter(s=>s.page===page);
 const size = a => (a[2]-a[0])*(a[3]-a[1]);
 // A menor região prevalece. Em empate a ordenação estável preserva a ordem de calibração.
-const orderedScales = () => pageScales().sort((a,b)=>size(a.area)-size(b.area));
+const orderedScales = (d,page) => pageScales(d,page).sort((a,b)=>size(a.area)-size(b.area));
 function scaleAt(p,scales=orderedScales()){
   return scales.find(s=>inside(p,s.area));
 }
@@ -510,8 +510,8 @@ function crossesScale(pts,area,edgesOnly=false){
   }
   return !edgesOnly && containsCenter;
 }
-function scaleFor(pts){
-  const scales=orderedScales(), scale=scaleAt(pts[0],scales);
+function scaleFor(pts,scales=orderedScales()){
+  const scale=scaleAt(pts[0],scales);
   if (!scale || !pts.every(p=>scaleAt(p,scales)===scale)) return;
   const [x,y,r,b]=bounds(pts);
   // Uma região de maior prioridade pode atravessar o traço sem conter seus vértices.
@@ -525,6 +525,7 @@ function quantity(m,power=1){
   return fmt(m*factor**power)+' '+unit()+(power===2?'²':'');
 }
 function measureText(a){
+  if (a.scaleConflict) return 'Rever escala';
   if (a.template) return a.template.label+' · '+(a.template.label==='Giro'?'Ø '+quantity(a.template.width):
     quantity(a.template.width)+' × '+quantity(a.template.height));
   if (a.areaM2!=null) return quantity(a.areaM2,2);
@@ -594,6 +595,27 @@ function calibrate(a,b){
   send('calibrate',{page:active.page,...origin(active),length:dist(a,b),area});
   cancelGesture();
 }
+// A geometria da marca não muda ao recalibrar. Corrija apenas os valores derivados.
+// Um gabarito tem dimensões fixas e não pode ser redimensionado sem nova confirmação.
+function refreshMeasurement(i,d){
+  if (!i.scale || i.page!==d.page || (i.reference||'')!==d.id) return;
+  const scales=orderedScales(d,i.page);
+  // Ao restaurar uma evidência sem calibração local, mantenha a medição do histórico.
+  if (!scales.length) return;
+  const scale=scaleFor(i.pts,scales);
+  if (!scale || (i.template && scale.k!==i.scale.k)){
+    i.scaleConflict=true;
+  }else{
+    delete i.scaleConflict;
+    const ratio=scale.k/i.scale.k;
+    if (i.areaM2!=null) i.areaM2*=ratio**2;
+    if (i.lengthM!=null) i.lengthM*=ratio;
+    if (i.diameterM!=null) i.diameterM*=ratio;
+    if (i.sidesM) i.sidesM=i.sidesM.map(x=>x*ratio);
+    i.scale=scale;
+  }
+  i.measure=measureText(i);
+}
 async function calibrated(s){
   const pending=pendingScale;
   pendingScale=null;
@@ -612,8 +634,10 @@ async function calibrated(s){
   d.scales=d.scales.filter(a=>a!==old);
   d.scales.push({page:s.page,area,k:s.k,baseline,knownM:s.k*dist(...baseline)});
   tool='Retângulo';
-  paint();
-  note('Escala calibrada pela cota de '+quantity(s.k*dist(...baseline))+'. Confira outra dimensão antes de concluir.');
+  for (const i of items) refreshMeasurement(i,d);
+  sync();
+  note('Escala calibrada pela cota de '+quantity(s.k*dist(...baseline))+'. '+
+    (items.some(i=>i.scaleConflict)?'Refaça ou remova as marcações com aviso de escala.':'Confira outra dimensão antes de concluir.'));
 }
 const poly = () => ['Área poligonal','Perímetro','Ângulo'].includes(tool);
 const freehand = () => ['Contorno livre','Desenho livre'].includes(tool);
@@ -697,7 +721,7 @@ function completeGesture(p){
     if (!points.every(v=>inside(v,pg.view)) || (i.scale && scale?.k!==i.scale.k))
       throw Error('Mantenha a região na página e na mesma escala da medição.');
     i.pts=points;
-    if (i.scale) i.scale=scale;
+    if (i.scale) {i.scale=scale;delete i.scaleConflict;i.measure=measureText(i);}
     if (i.kind==='Busca') {i.measure=''; i.kind='Retângulo';}
     cancelGesture(); sync(); return;
   }
@@ -835,14 +859,29 @@ function resetSearch(query){
   d.hit=-1;
   showHits();
 }
-async function locate(text){
+// A busca livre aceita fragmentos. Um código ou uma cota não pode ser parte de
+// outro identificador ou número, mesmo quando as unidades vêm no próximo trecho.
+function matchesTerm(line,value,q,firstLength,exact){
+  let start=value.indexOf(q);
+  if (start<0 || start>=firstLength) return false;
+  if (!exact) return true;
+  const positions=Array.from(line.matchAll(/\S/g),m=>m.index);
+  while (start>=0 && start<firstLength){
+    const before=line.slice(0,positions[start]), after=line.slice(positions[start+q.length-1]+1);
+    if (!/[\p{L}\p{N}_]$/u.test(before) && !/^[\p{L}\p{N}_]/u.test(after) &&
+        !(/\d[.,]$/.test(before) && /^\d/.test(q)) && !(/\d$/.test(q) && /^[.,]\d/.test(after))) return true;
+    start=value.indexOf(q,start+1);
+  }
+  return false;
+}
+async function locate(text,exact=false){
   const query=String(text||'').trim(), d=active;
   if (!d) return;
   resetSearch(query);
   if (!query) return note('Informe o texto ou código a localizar.');
   const id=searchId, term=normalize(query);
   if (!term) return note('Informe um termo de busca válido.');
-  const terms=[term,...(Object.hasOwn(synonyms,term)?synonyms[term]:[])].map(q=>q.replaceAll(' ',''));
+  const terms=[term,...(!exact && Object.hasOwn(synonyms,term)?synonyms[term]:[])].map(q=>q.replaceAll(' ',''));
   $('find').value=query;
   const matches=[];
   try{
@@ -859,9 +898,9 @@ async function locate(text){
           const a=words[j],prev=words[j-1];
           if (j>i && (prev.hasEOL || dist(positioned(prev)[1],positioned(a)[0])>Math.max(prev.height,a.height,4)*2)) break;
           line+=(line?' ':'')+a.str;
-          const value=normalize(line).replaceAll(' ','');
+          const normalized=normalize(line), value=normalized.replaceAll(' ','');
           if (i===j) firstLength=value.length;
-          if (terms.some(q=>{const start=value.indexOf(q);return start>=0 && start<firstLength;})){
+          if (terms.some(q=>matchesTerm(normalized,value,q,firstLength,exact))){
             const [x,y,r,b]=bounds(words.slice(i,j+1).flatMap(a=>positioned(a)));
             const [l,t,u,v]=p.view;
             const pts=box([Math.max(l,x-3),Math.max(t,y-3),Math.min(u,r+3),Math.min(v,b+3)]);
@@ -912,11 +951,18 @@ async function go(i,search){
   if (d!==active) await activate(d,i.page);
   else if (changed || i.page!==d.page || !vp) await render(i.page,d.fit);
   if (d!==active || !here(i) || !vp || (search!=null && search!==searchId)) return;
+  // O painel nativo envia uma cópia da ocorrência. Sincronize as setas com a linha clicada.
+  if (search==null && i.kind==='Busca'){
+    const hit=d.matches.findIndex(a=>a.page===i.page && JSON.stringify(a.pts)===JSON.stringify(i.pts));
+    if (hit>=0){d.hit=hit;search=searchId;showHits();}
+  }
   const index=items.findIndex(a=>here(a) && JSON.stringify(a.pts)===JSON.stringify(i.pts));
   if (index<0){
     if (i.kind==='Busca') items=items.filter(a=>a.kind!=='Busca' || a.reference!==i.reference);
     if (items.length>=12) return note('Remova uma das 12 seleções para restaurar a evidência.');
-    items.push(selectionOnly(i,d));
+    const restored=selectionOnly(i,d);
+    refreshMeasurement(restored,d);
+    items.push(restored);
   }
   centralizarRegiao(i);
   registrarPosicao(search!=null ? {item:index<0?items.at(-1):items[index],id:search} : null);
@@ -941,6 +987,7 @@ function selectionOnly(i,d){
 function snapshot(i){
   const d=source(i);
   validate(i,d);
+  if (i.scaleConflict) throw Error('Refaça ou remova as marcações com aviso de escala antes de continuar.');
   const item=structuredClone(selectionOnly(i,d));
   // Rótulo da busca pode conter texto da camada OCR invisível na imagem.
   if (item.kind==='Busca') item.measure='';
@@ -1430,7 +1477,7 @@ host.addEventListener('message',async({data:m})=>{
         }
         break;
       case 'calibrated':await calibrated(m.scale);break;
-      case 'search':await locate(m.text);break;
+      case 'search':await locate(m.text,m.exact);break;
       case 'tool':await selectTool(m);break;
     }
   }catch(e){

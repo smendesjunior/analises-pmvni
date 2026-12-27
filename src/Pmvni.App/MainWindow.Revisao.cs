@@ -1134,7 +1134,7 @@ public sealed partial class MainWindow
             if (i.Ref is not null && !i.Secao && p?.Item(i.Ref) is { } it)
             {
                 i.Situacao = SituacaoEfetiva(it);
-                i.Alterado = TemRevisao(it);
+                i.Alterado = Comparacao.ItemAlterado(p, it);
             }
         }
         var entradas = navegacaoCompleta.Select(i => new EntradaNavegacao(i.Rotulo, i.Secao, i.Situacao, i.Alterado)).ToList();

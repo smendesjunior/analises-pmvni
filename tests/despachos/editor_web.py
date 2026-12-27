@@ -1143,6 +1143,15 @@ class DespachoWeb(unittest.TestCase):
         self.js("receber({tipo:'estadoInstrucao', ocupado:false})")
         self.assertTrue(self.page.is_enabled("#instrucaoDocumento"))
 
+    def test_busca_literal_nao_desloca_o_trecho_apos_maiuscula_unicode(self):
+        self.js("ativo.innerHTML = 'İstanbul <b>Área</b> (A+B)'")
+        self.page.keyboard.press("Control+h")
+        self.page.fill("#buscaTexto", "área (A+B)")
+        self.assertEqual("1 de 1", self.page.inner_text("#buscaConta"))
+        self.page.fill("#trocaTexto", "Lote 7")
+        self.page.click("[data-b=um]")
+        self.assertEqual("İstanbul Lote 7", self.js("buscar('texto').textContent"))
+
     def test_busca_respeita_celulas_paragrafos_e_quebras(self):
         self.js("""() => {
           inserirTabela(1,2);
@@ -1231,6 +1240,39 @@ class DespachoWeb(unittest.TestCase):
         self.js(r"""escolher('simples'); acoes.selTudo(); inserirColado('', 'uma\r\nduas',true)""")
         self.assertEqual("uma duas",self.js("ativo.textContent"))
         self.assertTrue(self.page.is_disabled("[data-cmd=bold]"))
+
+    def test_colar_tabela_com_mesclas_mantem_linhas_e_colunas_ao_reabrir(self):
+        self._colar_html('<table><tr><td rowspan="2">Projeto</td><td>Área A</td><td>12</td></tr>'
+                         '<tr><td>Área B</td><td>18</td></tr><tr><td colspan="2">Total</td><td>30</td></tr></table>')
+        self.js("rico(ativo, mensagens.filter(m => m.tipo === 'editar').at(-1).rico)")
+        self.assertEqual([["Projeto", "Área A", "12"], ["", "Área B", "18"], ["Total", "", "30"]],
+                         self.js("[...ativo.querySelectorAll('tr')].map(l => [...l.cells].map(c => c.textContent))"))
+
+    def test_colar_tabela_aninhada_conserva_texto_e_estilo_ao_reabrir(self):
+        self._colar_html('<table><tr><td>Antes<table><tr><td><b>Área</b></td><td>42</td></tr>'
+                         '<tr><td>Lote</td><td>7</td></tr></table>Depois</td><td>Fim</td></tr></table>')
+        tabela = self.js("""() => {
+            rico(ativo, mensagens.filter(m => m.tipo === 'editar').at(-1).rico);
+            return ler(ativo).find(p => p.tabela).tabela;
+        }""")
+        self.assertEqual(1, len(tabela))
+        self.assertEqual(["Antes\nÁrea | 42; Lote | 7\nDepois", "Fim"],
+                         ["".join(t["texto"] for t in c) for c in tabela[0]])
+        self.assertTrue(any(t["texto"] == "Área" and t.get("negrito") for t in tabela[0][0]))
+
+    def test_colar_tabela_com_quebra_em_campo_curto_mantem_uma_linha(self):
+        self._campos_vermelhos()
+        self.page.locator('[data-chave="cabecalho:protocolo"]').click()
+        self._colar_html('<table><tr><td><b>ABC</b><br>123</td><td>ES</td></tr></table>')
+        self.assertEqual("ABC 123 ES", self.js("ativo.textContent"))
+        self.assertEqual(1, self.js("mensagens.at(-1).rico.length"))
+        self.assertTrue(self.js("mensagens.at(-1).rico[0].trechos[0].negrito"))
+
+    def test_colar_tabela_em_celula_mantem_uma_linha(self):
+        self.js("inserirTabela(2,2)")
+        self._colar_html('<table><tr><td><p>A</p><p>B</p></td><td>C</td></tr></table>')
+        self.assertEqual(1, self.js("ativo.querySelectorAll('table').length"))
+        self.assertEqual("A B C", self.js("ativo.querySelector('td').textContent"))
 
     def test_localizar_e_substituir_em_janela_estreita(self):
         self.page.set_viewport_size({"width": 320, "height": 335})
@@ -1359,6 +1401,17 @@ class DespachoWeb(unittest.TestCase):
                         self.assertEqual(esperado.casefold(), ts[-1][propriedade].casefold())
                     else:
                         self.assertIn(ts[-1].get(propriedade), (None, "Nenhuma"))
+
+    def test_caixa_sem_selecao_altera_palavra_inteira_com_dois_estilos(self):
+        self.js("""() => {
+            ativo.innerHTML = '<b>lo</b>te 33';
+            reporSelecao(ativo, [1, 1]);
+        }""")
+        self.page.click("#caixa")
+        self.page.click("[data-caixa=maiusculas]")
+        self.assertEqual("LOTE 33", self.js("ativo.textContent"))
+        self.assertEqual("LO", self.js("ativo.querySelector('b').textContent"))
+        self.assertEqual([1, 1], self.js("medirSelecao(ativo)"))
 
     def test_caixa_respeita_formatos_e_pontuacao(self):
         for modo, esperado in [
@@ -1668,6 +1721,18 @@ class DespachoWeb(unittest.TestCase):
         self.assertTrue(self.js("ativo.textContent.trim().endsWith('m3')"))
         self.page.click("#btOrtografia")
         self.assertTrue(self.js("listaDeCampos().every(c=>c.spellcheck)"))
+
+    def test_quebra_de_linha_na_lista_nao_cria_marcador_ao_reabrir(self):
+        for cmd in ("insertOrderedList", "insertUnorderedList"):
+            with self.subTest(cmd=cmd):
+                self.js("abrir()")
+                self._selecionar(8, 9)
+                self.js("cmd => comando(cmd)", cmd)
+                self.page.keyboard.press("Shift+Enter")
+                self.assertEqual(1, self.js("ativo.querySelectorAll('li').length"))
+                self.js("rico(ativo, mensagens.filter(m => m.tipo === 'editar').at(-1).rico)")
+                self.assertEqual(1, self.js("ativo.querySelectorAll('li').length"))
+                self.assertEqual("Conferir\nárea", self.js("ler(ativo)[0].trechos.map(t => t.texto).join('')"))
 
     def test_quebra_de_linha_e_campo_seguinte(self):
         self._selecionar(8, 9)

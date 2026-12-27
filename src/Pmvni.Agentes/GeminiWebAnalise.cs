@@ -56,6 +56,25 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
         Action? AoArquivarAnexos = null,
         bool PreservarDiagnostico = false);
 
+    internal static void ArquivarAnexos(EntradaProcesso entrada, CancellationToken ct)
+    {
+        if (entrada.AnexosNovos.Count == 0) return;
+        var plano = Arquivamento.Planejar(entrada.Processo.Pasta, entrada.AnexosNovos, ct);
+        // A seleção pode ter mudado no disco. Confira o lote inteiro antes da primeira cópia.
+        foreach (var item in plano)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (item.Recusa is { } motivo) throw new InvalidDataException(motivo);
+            if (new FileInfo(item.Origem).Length == 0)
+                throw new InvalidDataException(Path.GetFileName(item.Origem) + " está vazio.");
+        }
+        var copiados = Arquivamento.Arquivar(entrada.Processo.Pasta, plano, ct);
+        ct.ThrowIfCancellationRequested();
+        if (copiados.FirstOrDefault(a => a.Tamanho == 0) is { } vazio)
+            throw new IOException(Path.GetFileName(vazio.Origem) + " ficou vazio durante a cópia.");
+        entrada.AoArquivarAnexos?.Invoke();
+    }
+
     internal sealed class FormatoRespostaGeminiException(string mensagem) : Exception(mensagem);
     internal sealed class AnexoZipRejeitadoException(string mensagem) : Exception(mensagem);
 
@@ -159,12 +178,7 @@ public sealed partial class GeminiWebAnalise(string node, string ferramentas, st
             throw new InvalidDataException("A numeração do checklist diverge do plano do kit.");
 
         // 1. Arquivar novos anexos adicionados no formulário na pasta do processo pelo padrão oficial.
-        if (entrada.AnexosNovos.Count > 0)
-        {
-            var planoAnexos = Arquivamento.Planejar(entrada.Processo.Pasta, entrada.AnexosNovos, ct);
-            _ = Arquivamento.Arquivar(entrada.Processo.Pasta, planoAnexos, ct);
-            entrada.AoArquivarAnexos?.Invoke();
-        }
+        ArquivarAnexos(entrada, ct);
 
         // 2. Ler e inventariar todas as peças reais do processo selecionado.
         progresso?.Report("Lendo e inventariando as peças reais do processo…");

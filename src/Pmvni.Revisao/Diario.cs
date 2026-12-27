@@ -106,11 +106,23 @@ public sealed class Diario : IDisposable
         _f.Flush(true);
     }
 
-    /// <summary>Fecha e apaga o diário (o pacote foi gravado).</summary>
+    /// <summary>Descarta o diário após gravar o pacote ou confirmar o descarte do rascunho.</summary>
     public void Descartar()
     {
-        Dispose();
-        try { File.Delete(_caminho); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (_f is not { } arquivo) return;
+        // Um leitor pode impedir a exclusão no Windows. Retire os registros enquanto ainda
+        // temos o arquivo aberto para escrita, antes de liberar a sessão para outra abertura.
+        var vazio = false;
+        try
+        {
+            arquivo.SetLength(0);
+            arquivo.Flush(true);
+            vazio = true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Ainda podemos excluir. */ }
+        finally { Dispose(); }
+        try { File.Delete(_caminho); }
+        catch (Exception e) when (vazio && e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Fecha sem apagar (o diário fica para uma recuperação).</summary>

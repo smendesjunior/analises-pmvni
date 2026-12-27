@@ -84,6 +84,7 @@ public sealed class ItemPesquisaGeral
     internal string[] PalavrasTitulo { get; }
     internal string TudoNormal { get; }
     internal string[] TodasPalavras { get; }
+    internal string[] Atalhos { get; init; } = [];
 
     /// <summary>A categoria do item na lista (1.0.0): Arquivos, Processos, Legislação, Configurações, Funções ou Módulos.</summary>
     public string Categoria => PesquisaGeral.NomeDoGrupo(Tipo);
@@ -125,7 +126,15 @@ public static class PesquisaGeral
     {
         if (string.IsNullOrEmpty(texto)) return "";
         var sb = new StringBuilder(texto.Length);
-        foreach (var c in texto.Normalize(NormalizationForm.FormD))
+        string decomposto;
+        try { decomposto = texto.Normalize(NormalizationForm.FormD); }
+        catch (ArgumentException)
+        {
+            // Uma edição ou um nome de arquivo pode conter metade de um par substituto.
+            // Repare apenas as sequências inválidas e conserve os demais caracteres.
+            decomposto = Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(texto)).Normalize(NormalizationForm.FormD);
+        }
+        foreach (var c in decomposto)
             if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
         return sb.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
     }
@@ -144,21 +153,24 @@ public static class PesquisaGeral
         return lista.ToArray();
     }
 
-    /// <summary>Os pontos do item para o termo (0 = não casa). Igual ao título 1000; o título começa com o termo 900; toda palavra digitada
+    /// <summary>Os pontos do item para o termo (0 = não casa). Igual ao título ou ao atalho 1000; o título começa com o termo 900; toda palavra digitada
     /// começa uma palavra do título 800 (750 se a primeira não é a primeira do título); começa uma palavra do item (onde, descrição…) 500;
     /// o título contém o termo 400; o item contém cada palavra 200.</summary>
     public static int Pontuar(ItemPesquisaGeral item, string termo)
     {
         var q = Normalizar(termo).Trim();
-        return Pontuar(item, q, Palavras(q));
+        return Pontuar(item, q, Palavras(q), Tecla(q));
     }
 
-    static int Pontuar(ItemPesquisaGeral item, string q, string[] tokens)
+    // A dica mostra o sinal de menos tipográfico. Aceite também a tecla comum e espaços entre teclas.
+    static string Tecla(string termo) => termo.Replace(" ", "").Replace('−', '-');
+
+    static int Pontuar(ItemPesquisaGeral item, string q, string[] tokens, string tecla)
     {
         if (item.PontosFixos is { } fixos) return fixos;
         if (q.Length == 0 || tokens.Length == 0) return 0;
         var t = item.TituloNormal;
-        if (t == q) return 1000;
+        if (t == q || (item.Atalhos.Length > 0 && item.Atalhos.Contains(tecla, StringComparer.OrdinalIgnoreCase))) return 1000;
         if (t.StartsWith(q, StringComparison.Ordinal)) return 900;
         if (tokens.All(tok => item.PalavrasTitulo.Any(w => w.StartsWith(tok, StringComparison.Ordinal))))
             return item.PalavrasTitulo.Length > 0 && item.PalavrasTitulo[0].StartsWith(tokens[0], StringComparison.Ordinal) ? 800 : 750;
@@ -230,6 +242,7 @@ public static class PesquisaGeral
         var q = Normalizar(termo).Trim();
         var tokens = Palavras(q);
         if (q.Length < MinimoDoTermo || tokens.Length == 0) return [];
+        var tecla = Tecla(q);
         var vistos = new HashSet<string>(StringComparer.Ordinal);
         var achados = new List<(ItemPesquisaGeral Item, int Pontos)>();
         var n = 0;
@@ -237,7 +250,7 @@ public static class PesquisaGeral
         {
             if ((++n & 255) == 0) ct.ThrowIfCancellationRequested();
             if (!vistos.Add(item.Chave)) continue;
-            var p = Pontuar(item, q, tokens);
+            var p = Pontuar(item, q, tokens, tecla);
             if (p > 0) achados.Add((item, p));
         }
         ct.ThrowIfCancellationRequested();
@@ -280,9 +293,10 @@ public static class PesquisaGeral
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in Faixas.Disponiveis)
         {
-            var atalho = Modulos.TemAtalho(m) ? $" · Ctrl+{Modulos.Numero(m)}" : "";
-            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Modulo, Modulos.Rotulo(m), "Módulo" + atalho, Modulos.Glifo(m), "modulo:" + m,
-                [Modulos.Descricao(m), "ir para", "abrir", SinonimosDoModulo(m)], Modulos.Comando(m), m));
+            var atalho = Modulos.TemAtalho(m) ? $"Ctrl+{Modulos.Numero(m)}" : null;
+            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Modulo, Modulos.Rotulo(m), atalho is null ? "Módulo" : $"Módulo · {atalho}",
+                Modulos.Glifo(m), "modulo:" + m, [Modulos.Descricao(m), "ir para", "abrir", SinonimosDoModulo(m)], Modulos.Comando(m), m)
+                { Atalhos = atalho is null ? [] : [atalho] });
         }
         // Complete o catálogo básico com as abas da página de mensagens, preservando a
         // ordem de comandos homônimos como Imprimir e os atalhos das outras páginas.
@@ -316,7 +330,8 @@ public static class PesquisaGeral
                 var atalho = DicasComandos.Atalho(id, m);
                 DicasComandos.Descricoes.TryGetValue(id, out var descricao);
                 lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Funcao, titulo, atalho is null ? onde : $"{onde} · {atalho}",
-                    string.IsNullOrEmpty(glifo) ? Glifos.Pesquisar : glifo, "funcao:" + id, [.. palavras, descricao], id, m));
+                    string.IsNullOrEmpty(glifo) ? Glifos.Pesquisar : glifo, "funcao:" + id, [.. palavras, descricao], id, m)
+                    { Atalhos = atalho?.Split(" ou ").Select(Tecla).ToArray() ?? [] });
             }
         }
         return lista;

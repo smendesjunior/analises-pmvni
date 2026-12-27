@@ -189,8 +189,9 @@ public static partial class FormularioProcesso
     /// <summary>Colunas que o formulário grava em maiúsculas (como a planilha usa).</summary>
     public static bool EmMaiusculas(Coluna c) => c.Chave is ChaveColuna.Requerente or ChaveColuna.Local or ChaveColuna.Profissional or ChaveColuna.Observacao;
 
-    /// <summary>Colunas cujo valor é comparado sem caixa e sem acento para saber se mudou (as em maiúsculas e as listas).</summary>
-    public static bool ComparaSemCaixa(Coluna c) => EmMaiusculas(c) || c.Tipo == TipoColuna.Lista;
+    /// <summary>Somente opções de lista são equivalentes sem acentos e com espaços normalizados.
+    /// No texto livre as correções de grafia e as quebras de linha precisam ser gravadas.</summary>
+    public static bool ComparaSemCaixa(Coluna c) => c.Tipo == TipoColuna.Lista;
 
     /// <summary>O texto de um campo: quebras de linha do Windows ("\r\n", "\r") viram "\n" (como o Excel grava), sem espaços nas pontas.</summary>
     public static string LimparTexto(string? t, bool maiusculas = false)

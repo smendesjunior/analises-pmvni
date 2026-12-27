@@ -737,7 +737,7 @@
   }
 
   function acompanharPagina() {
-    const d = api.doc(), selecao = api.selected;
+    const d = api.doc();
     const doc = [api.source, api.layout, d ? d.byId.size : -1].join("|");
     if (doc !== chaveDoc) {
       chaveDoc = doc;
@@ -751,7 +751,9 @@
     }
     // Sem desenho, ou com um comando de desenho ou de marcação de pontos da página em uso, a medição sai de cena.
     if (medida && (!d || api.draft || api.picking)) { medida = null; cursor = null; toque = null; sujo.barra = true; }
-    const sel = !selecao ? "" : selecao.size > 2000 ? "n" + selecao.size : [...selecao].join(",");
+    // O contexto já contém os IDs e só é montado ao alterar a seleção. Duas janelas
+    // com a mesma quantidade de entidades podem ter medidas e camadas diferentes.
+    const sel = api.selectionContext;
     if (sel !== chaveSel) { chaveSel = sel; sujo.props = true; }
     if ((sujo.camadas || sujo.props || sujo.barra) && !agendado) agendado = setTimeout(atualizarPaineis, 0);
   }

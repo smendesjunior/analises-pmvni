@@ -8,6 +8,7 @@ public sealed partial class PaginaLegislacao
 {
     private bool iniciandoPortal;
     private bool portalPronto;
+    private long pedidoPdfPortal;
     private readonly Dictionary<string, string> pdfsDaConsulta = new();
 
     internal event Action? ConsultaMudou;
@@ -39,6 +40,7 @@ public sealed partial class PaginaLegislacao
             core.HistoryChanged += (_, _) => AtualizarNavegacao();
             core.NavigationStarting += (_, _) =>
             {
+                pedidoPdfPortal++;
                 PararPortal.IsEnabled = true;
                 SalvarPortal.IsEnabled = false;
                 AtualizarDicasDoPortal();
@@ -108,9 +110,12 @@ public sealed partial class PaginaLegislacao
         string arquivo = Path.Combine(pasta, Guid.NewGuid().ToString("N") + ".pdf");
         e.ResultFilePath = arquivo;
         e.Handled = true;
+        var pedido = ++pedidoPdfPortal;
         MostrarEstado("Carregando o PDF da norma…");
         download.StateChanged += (_, _) =>
         {
+            // Um PDF atrasado não pode substituir o que o usuário escolheu depois.
+            if (pedido != pedidoPdfPortal) return;
             if (download.State == CoreWebView2DownloadState.Interrupted) MostrarEstado("O carregamento do PDF foi interrompido.");
             if (download.State != CoreWebView2DownloadState.Completed) return;
             try
@@ -129,9 +134,17 @@ public sealed partial class PaginaLegislacao
 
     private void VoltarNaConsulta(object s, RoutedEventArgs e) { if (Portal.CanGoBack) Portal.GoBack(); }
     private void AvancarNaConsulta(object s, RoutedEventArgs e) { if (Portal.CanGoForward) Portal.GoForward(); }
-    internal void FecharPortal() => Portal.Close();
+    internal void FecharPortal()
+    {
+        pedidoPdfPortal++;
+        Portal.Close();
+    }
 
-    private void PararConsulta(object s, RoutedEventArgs e) => Portal.CoreWebView2?.Stop();
+    private void PararConsulta(object s, RoutedEventArgs e)
+    {
+        pedidoPdfPortal++;
+        Portal.CoreWebView2?.Stop();
+    }
     private async void AtualizarConsulta(object s, RoutedEventArgs e) { if (portalPronto) Portal.Reload(); else await AbrirConsultaAsync(); }
     private void InicioConsulta(object s, RoutedEventArgs e) { if (portalPronto) Portal.Source = new Uri("https://leis.org/"); }
     private void FecharConsulta(object s, RoutedEventArgs e) => ConsultaVisivel = false;
@@ -145,7 +158,9 @@ public sealed partial class PaginaLegislacao
         {
             var destino = await Perguntas.Atual.SalvarArquivoAsync("Legislação.pdf", ".pdf");
             if (destino == null || origem != core.Source) return;
-            if (pdfsDaConsulta.TryGetValue(origem, out var arquivo)) File.Copy(arquivo, ArquivoGerado.Caminho(destino), true);
+            // O fragmento identifica uma página no visor, sem alterar o arquivo baixado.
+            var semFragmento = origem.Split('#', 2)[0];
+            if (pdfsDaConsulta.TryGetValue(semFragmento, out var arquivo)) File.Copy(arquivo, ArquivoGerado.Caminho(destino), true);
             else if (!await core.PrintToPdfAsync(destino, null)) { MostrarEstado("Não foi possível salvar esta página como PDF."); return; }
             MostrarEstado("PDF salvo.");
         }

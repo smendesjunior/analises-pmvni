@@ -1310,7 +1310,15 @@ function handle(m){
     results=[];showResults();
     $("empty").hidden=true;$("nav").hidden=false;$("interpretation").hidden=$("copyAi").hidden=true;
     showSource("main",update?previousLayout:null);
-    if(update){selected=new Set(m.selecionado?[m.selecionado]:previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;fittedBox=undefined;updateSelection();draw();}
+    if(update){
+      const ids=m.selecionado?[m.selecionado]:previousSelection;
+      // O desenho pode criar a entidade na camada atual mesmo quando foi ocultada no visor.
+      selected=new Set(ids.filter(id=>{
+        const e=docs.main.byId.get(id);
+        return e && (e.layout||"Model")===layout && window.CadExibir?.visivel(e)!==false;
+      }));
+      view=previousView;fittedBox=undefined;updateSelection();draw();
+    }
     message(update?"Alteração aplicada. Use Salvar cópia… para gravar.":docs.main.data.nome+" · "+docs.main.byId.size+" entidade(s).");
   }else if(m.tipo==="revisao"){
     docs.revision=wrap(m.dados);
@@ -1357,7 +1365,8 @@ send("pronto");report(true);
 try{
   window.CadExibir?.iniciar({send,message,world,screen,doc,draw,pickAt,label,action,updateSelection,cancelDraft,setPicking,canvas,bridge,palette,
     get layout(){return layout;},get source(){return source;},get view(){return view;},get W(){return W;},get H(){return H;},
-    get selected(){return selected;},get busy(){return busy;},get draft(){return draft;},get picking(){return picking;},
+    get selected(){return selected;},get selectionContext(){return selectionContext;},
+    get busy(){return busy;},get draft(){return draft;},get picking(){return picking;},
     get pan(){return pan;},set pan(v){pan=!!v;setPicking(false);report();}});
 }catch(error){message("Falha ao iniciar as funções de exibição do CAD · "+error.message);}
 // Editar (cad-edicao.js): desfazer, refazer, excluir, mover, copiar, girar, encaixe e ortogonal usam o estado desta página por esta interface.

@@ -318,6 +318,21 @@ public class MarcasAprovacaoTestes
     }
 
     [Fact]
+    public void Carimbo_cabe_na_altura_exata_da_folha_pequena_na_tela_e_no_pdf()
+    {
+        const double dip = MarcasAprovacao.DipPorPonto;
+        foreach (var altura in new[] { 54, 71, 76, 88, 108, 142, 143 })
+        {
+            var folha = new PranchaAprovacao("Pequena.pdf", [], "11/2099", [(300, altura)]).Folhas[0];
+            folha.LarguraSelo = MarcasAprovacao.AjustarLarguraCarimbo(folha.LarguraSelo, folha.Largura * dip, altura * dip);
+            var alturaSelo = CarimboAprovado.AlturaPara(folha.LarguraSelo);
+            Assert.InRange(alturaSelo, altura * dip - 1e-8, altura * dip);
+            folha.TemCarimbo = true;
+            Assert.InRange(CarimboAprovado.AlturaPara(folha.ParaPdf().LarguraCarimbo), altura - 1e-8, altura);
+        }
+    }
+
+    [Fact]
     public void Observacoes_mudam_so_de_largura_pela_lateral_e_ficam_na_folha()
     {
         // Direita: a esquerda fica parada; esquerda: a direita fica parada.
@@ -334,6 +349,7 @@ public class MarcasAprovacaoTestes
     [Fact]
     public void Observacoes_mais_estreitas_mantem_a_letra_e_ficam_mais_altas()
     {
+        AssinaturaPdf.PrepararFontes();
         var itens = ObservacaoPrancha.Predefinidas.Take(3).ToList();
         double Altura(double largura)
         {
@@ -343,6 +359,53 @@ public class MarcasAprovacaoTestes
             return ObservacaoPrancha.Desenhar(g, new PdfSharp.Drawing.XRect(0, 0, largura, 2000), itens);
         }
         Assert.True(Altura(200) > Altura(315));
+    }
+
+    [Theory]
+    [InlineData("\r\n", 12)]
+    [InlineData("\n", 12)]
+    [InlineData("\r", 12)]
+    [InlineData("\r\n\r\n", 24)]
+    public void Observacao_preserva_as_quebras_de_linha_digitadas_no_pdf(string quebra, int distancia)
+    {
+        var (dados, altura) = DesenharNota("Primeira" + quebra + "Segunda");
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(dados);
+        var palavras = pdf.GetPage(1).GetWords().ToList();
+        double Base(string palavra) => Assert.Single(palavras, p => p.Text == palavra).Letters[0].StartBaseLine.Y;
+        Assert.Equal(distancia, Base("Primeira") - Base("Segunda"), 4);
+        Assert.Equal(DesenharNota("Primeira Segunda").Altura + distancia, altura, 4);
+    }
+
+    [Fact]
+    public void Estreitar_observacao_com_identificador_longo_preserva_todos_os_caracteres_sem_reduzir_a_letra()
+    {
+        var identificador = new string('X', 48);
+        var (dados, altura) = DesenharNota(identificador);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(dados);
+        var letras = pdf.GetPage(1).Letters.Where(l => l.Value == "X").ToArray();
+        Assert.Equal(identificador.Length, letras.Length);
+        Assert.True(letras.Select(l => l.StartBaseLine.Y).Distinct().Count() > 1);
+        Assert.All(letras, l =>
+        {
+            Assert.Equal(9, l.PointSize, 3);
+            Assert.InRange(l.StartBaseLine.X, 20, 170);
+            Assert.InRange(l.EndBaseLine.X, 20, 170);
+        });
+        Assert.True(altura > DesenharNota("Curta").Altura);
+    }
+
+    static (byte[] Dados, double Altura) DesenharNota(string texto)
+    {
+        AssinaturaPdf.PrepararFontes();
+        using var doc = new PdfSharp.Pdf.PdfDocument();
+        var pagina = doc.AddPage();
+        var largura = MarcasAprovacao.LarguraMinimaNotasDip / MarcasAprovacao.DipPorPonto;
+        double altura;
+        using (var g = PdfSharp.Drawing.XGraphics.FromPdfPage(pagina))
+            altura = ObservacaoPrancha.Desenhar(g, new PdfSharp.Drawing.XRect(20, 20, largura, 400), [new(texto, "")]);
+        using var dados = new MemoryStream();
+        doc.Save(dados);
+        return (dados.ToArray(), altura);
     }
 
     [Fact]
@@ -391,6 +454,36 @@ public class MarcasAprovacaoTestes
         Assert.Equal(0.6, menor.Peticao / normal.Peticao, 2);
         Assert.Equal(0.6, menor.Ano / normal.Ano, 2);
         Assert.Equal(0.6, menor.Rotulo / normal.Rotulo, 2);
+    }
+
+    [Theory]
+    [InlineData("NOME FICTICIO MUITO COMPRIDO DA FAMILIA DE TESTES LONGUISSIMOS", "123456")]
+    [InlineData("FAMILIAFICTICIADEUMTESTEMUITOMUITOLONGO", "12345678-123456789012345678901234567890")]
+    public void Visto_com_nome_ou_matricula_longos_fica_dentro_do_campo(string titular, string matricula)
+    {
+        AssinaturaPdf.PrepararFontes();
+        using var doc = new PdfSharp.Pdf.PdfDocument();
+        var pagina = doc.AddPage();
+        var escala = CarimboAprovado.LarguraPt / 1200;
+        var campo = new PdfSharp.Drawing.XRect(40, 40, 498 * escala, 170 * escala);
+        var quando = new DateTimeOffset(2031, 3, 10, 13, 38, 45, TimeSpan.FromHours(-3));
+        using (var g = PdfSharp.Drawing.XGraphics.FromPdfPage(pagina))
+            CarimboAprovado.DesenharVisto(g, campo, titular, quando, matricula);
+        using var dados = new MemoryStream();
+        doc.Save(dados);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(dados.ToArray());
+        var p = pdf.GetPage(1);
+        Assert.Contains(titular.Replace(" ", ""), p.Text.Replace(" ", ""));
+        Assert.Contains(matricula, p.Text);
+        Assert.Contains("10/03/2031", p.Text);
+        foreach (var palavra in p.GetWords())
+        {
+            var caixa = palavra.BoundingBox;
+            Assert.InRange(caixa.Left, campo.X - .1, campo.Right + .1);
+            Assert.InRange(caixa.Right, campo.X - .1, campo.Right + .1);
+            Assert.InRange(p.Height - caixa.Top, campo.Y - .1, campo.Bottom + .1);
+            Assert.InRange(p.Height - caixa.Bottom, campo.Y - .1, campo.Bottom + .1);
+        }
     }
 
     [Theory]

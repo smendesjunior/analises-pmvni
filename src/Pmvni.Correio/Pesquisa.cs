@@ -32,6 +32,7 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
                 continue;
             }
             if (valor.Length == 0) continue;
+            if (chave is "tem" or "é" or "is" or "e" or "estado") valor = valor.ToLowerInvariant();
             switch (chave)
             {
                 case "tem" when valor is "anexo" or "anexos": anexos = true; break;

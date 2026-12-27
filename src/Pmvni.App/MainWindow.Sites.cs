@@ -18,6 +18,18 @@ public sealed partial class MainWindow
 
     static readonly Modulo[] SitesDaPrefeitura = [Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco];
 
+    async Task AbrirPaginaNoNavegadorAsync(string? endereco, Modulo origem)
+    {
+        if (Pmvni.Revisao.TravaDeProgramas.Permitidos is not null || ConfigSites.DestinoExterno(endereco) is not { } destino) return;
+        try
+        {
+            if (await Windows.System.Launcher.LaunchUriAsync(destino)) return;
+        }
+        catch (Exception e) { RegistroErros.Gravar("sites.navegador", e); }
+        if (!fechada && moduloAtual == origem)
+            MostrarMensagem(InfoBarSeverity.Warning, "A página não abriu no navegador", "Confira o navegador padrão do Windows e tente novamente.");
+    }
+
     async Task PrepararSitesAoAbrirAsync()
     {
         if (Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }

@@ -95,6 +95,13 @@ function iniciarVisor(v: BibliotecaVisor): void {
     evento('paginaMudou', { atual: e.pageNumber, total: viewer.pagesCount });
   });
   eventBus.on('scalechanging', () => evento('zoomMudou', { escala: viewer.currentScale }));
+  // A janela e o painel lateral alteram a área disponível. O zoom manual deve permanecer fixo.
+  new ResizeObserver(() => {
+    if (!documento || !container.clientWidth || !container.clientHeight) return;
+    const modo = viewer.currentScaleValue;
+    if (modo === 'page-width') aplicarZoom('largura');
+    else if (modo === 'page-fit') aplicarZoom('pagina');
+  }).observe(container, { box: 'border-box' });
 }
 
 // ---------- abrir e fechar ----------

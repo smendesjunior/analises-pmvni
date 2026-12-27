@@ -20,6 +20,19 @@ internal sealed partial class DocumentoCad
             tipo = revisao ? "revisao" : "documento", dados = Modelo(), atualizacao, selecionado
         }, JsonModeloCad);
 
+    // Distingue a referência mesmo quando os dois arquivos vieram de pastas diferentes com o mesmo nome.
+    internal string NomeDaVista(string layout, bool inteiro, string? revisao)
+    {
+        var partes = new List<string> { Path.GetFileNameWithoutExtension(revisao ?? Nome) };
+        if (revisao != null) partes.Add("revisão");
+        if (layout.Length > 0) partes.Add(layout);
+        partes.Add(inteiro ? "layout" : "vista");
+        var nome = string.Join(" - ", partes);
+        foreach (var c in Path.GetInvalidFileNameChars()) nome = nome.Replace(c, '_');
+        // Sem ponto no nome, pois o seletor trataria o que vem depois dele como extensão.
+        return nome.Replace('.', '_').Trim();
+    }
+
     /// <summary>As camadas do desenho para o painel Exibir › Camadas do visor: nome, cor (#rrggbb, a do índice ou a cor verdadeira) e
     /// se o arquivo a traz desligada, congelada ou travada. Só leitura: ligar e desligar camadas no visor não altera o desenho.</summary>
     internal object[] Camadas()

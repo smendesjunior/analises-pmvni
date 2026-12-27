@@ -1411,6 +1411,7 @@ var Paginador = (() => {
   var observador = null;
   var temporizador;
   var ultimaFolha = 0;
+  var ultimoZoomInformado = 0;
   var ajusteVigente = null;
   var folhas = () => Array.from(document.querySelectorAll("section.folha"));
   var raiz = document.documentElement;
@@ -1448,9 +1449,12 @@ var Paginador = (() => {
     raiz.style.setProperty("--pmvni-tela-x", `${x}px`);
   }
   var zoomAtual = () => zoom;
-  function definirGola(px) {
+  function definirGola(px, enviar2) {
     golaEsquerda = px;
-    if (ativa && !reajustar()) centralizar();
+    if (!ativa) return;
+    const anterior = zoom;
+    if (!reajustar()) centralizar();
+    if (zoom !== anterior) agendarFolhaVisivel(enviar2);
   }
   function larguraUtil() {
     return raiz.clientWidth - Math.max(golaEsquerda, MARGEM_AJUSTE_PX) - MARGEM_AJUSTE_PX;
@@ -1492,8 +1496,9 @@ var Paginador = (() => {
     window.clearTimeout(temporizador);
     temporizador = window.setTimeout(() => {
       const folha = folhaAtual();
-      if (folha === 0 || folha === ultimaFolha) return;
+      if (folha === 0 || folha === ultimaFolha && zoom === ultimoZoomInformado) return;
       ultimaFolha = folha;
+      ultimoZoomInformado = zoom;
       enviar2("folhaVisivel", "folhaVisivel", estado());
     }, ESPERA_FOLHA_VISIVEL_MS);
   }
@@ -1904,7 +1909,7 @@ ${CSS_MARCAS}`;
       else desmarcarCampos();
       aplicarSelecao(e.selecao);
       const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento("excluidoClicado", { id, x, y }));
-      definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
+      definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX, enviar2);
       if (e.ancora) restaurarAncora(e.ancora, lerVizinhos(dados.ancora));
       return { tipo: "estadoAplicado", dados: { camposMarcados, marcasDesenhadas } };
     });

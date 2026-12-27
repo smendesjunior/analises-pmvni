@@ -55,6 +55,43 @@ public class FiguraSvgTestes
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(.5)]
+    [InlineData(1)]
+    public void numeros_na_mesma_altura_se_separam_por_margem_sem_mudar_os_alvos(double altura)
+    {
+        var m = MedidasFigura.De(800, 600);
+        MarcaDesenho Seta(int n, string lado) => new(TiposMarcacao.Seta, n, [n * .2, .3], null, lado, altura, null, null);
+        var marcas = new[] { Seta(1, "esquerda"), Seta(3, "direita"), Seta(2, "esquerda") };
+        var formas = GeometriaFigura.Calcular(m, marcas);
+        var primeiro = formas[0].Numero!.Value;
+        var segundo = formas[2].Numero!.Value;
+        Assert.True(segundo.Y - primeiro.Y >= 2 * (m.Raio + 2));
+        Assert.InRange(primeiro.Y, m.Raio + 4, m.AlturaImagem - m.Raio - 4);
+        Assert.InRange(segundo.Y, m.Raio + 4, m.AlturaImagem - m.Raio - 4);
+        Assert.Equal(m.CentroNumero("direita", altura), formas[1].Numero!.Value);
+        for (var i = 0; i < marcas.Length; i++)
+        {
+            Assert.Same(marcas[i], formas[i].Marca);
+            Assert.Equal(m.ParaPixel(marcas[i].Alvo![0], .3), formas[i].PontaSeta!.Value);
+        }
+    }
+
+    [Fact]
+    public void svg_mostra_os_dois_numeros_de_setas_alinhadas()
+    {
+        var bytes = File.ReadAllBytes(Corpus(Path.Combine("img", "fig1.png")));
+        var svg = System.Xml.Linq.XElement.Parse(SvgFigura.Compor(bytes, [
+            new MarcaDesenho(TiposMarcacao.Seta, 1, [.2, .5], null, "esquerda", .5, null, null),
+            new MarcaDesenho(TiposMarcacao.Seta, 2, [.4, .5], null, "esquerda", .5, null, null),
+        ]));
+        var rotulos = svg.Elements(svg.Name.Namespace + "text").ToArray();
+        Assert.Equal(new[] { "1", "2" }, rotulos.Select(t => t.Value));
+        var raio = (double)svg.Elements(svg.Name.Namespace + "circle").First().Attribute("r")!;
+        Assert.True((double)rotulos[1].Attribute("y")! - (double)rotulos[0].Attribute("y")! >= 2 * raio);
+    }
+
+    [Theory]
     [InlineData(0, 0)]
     [InlineData(1, 1)]
     public void texto_na_borda_fica_inteiro_sobre_a_imagem_sem_mudar_a_posicao_gravada(double x, double y)

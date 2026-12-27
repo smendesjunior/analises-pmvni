@@ -41,4 +41,18 @@ public class QualidadeRecorteTestes
         Assert.Equal(240u, r.PixelsLargura);
         Assert.Throws<ArgumentException>(() => RecortePdf.ParaRelatorio(0, 0, 0, 5, 500, 500, 960, 960, QualidadeRecorte.Impressao));
     }
+
+    [Theory]
+    [InlineData(QualidadeRecorte.Compacta, 3999, 8_000_000)]
+    [InlineData(QualidadeRecorte.Impressao, 3955, 12_000_000)]
+    [InlineData(QualidadeRecorte.Detalhes, 3983, 20_000_000)]
+    public void teto_de_pixels_vale_tambem_apos_arredondar_os_dois_eixos(QualidadeRecorte qualidade, int altura, int maximo)
+    {
+        var r = RecortePdf.ParaRelatorio(0, 0, 100, 100, 100, 100, 4000, altura, qualidade);
+        Assert.Equal(4000, r.Largura);
+        Assert.Equal(altura, r.Altura);
+        Assert.InRange(r.PixelsLargura * r.PixelsAltura, 1u, (uint)maximo);
+        Assert.Equal((uint)Math.Round(4000 * r.Dpi / 96), r.PixelsLargura);
+        Assert.Equal((uint)Math.Round(altura * r.Dpi / 96), r.PixelsAltura);
+    }
 }

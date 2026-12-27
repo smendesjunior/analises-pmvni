@@ -128,6 +128,21 @@ public class ProcessosTestes
     }
 
     [Fact]
+    public void planejar_destino_antes_de_validar_analise_nao_cria_etapa_nem_consume_numero()
+    {
+        using var pasta = Ambiente.PastaDeTeste("destino-sem-etapa");
+        var processo = CriacaoProcesso.Criar(pasta, 5, 2099, "EXEMPLO").Processo;
+        var dia = new DateOnly(2099, 3, 10);
+        var destino = Processos.DestinoImportacao(processo, null, dia);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(destino)));
+        var aprovado = Processos.DestinoImportacao(processo, null, dia.AddDays(1));
+        Assert.Equal(Path.Combine(processo.Pasta, "RELATÓRIO 01 - 2099-03-11", "RELATORIO_0005_2099.RPMVNI"), aprovado);
+        Processos.PrepararPastaImportacao(aprovado);
+        Assert.True(Directory.Exists(Path.GetDirectoryName(aprovado)));
+        Assert.Equal(aprovado, Processos.NomeImportacao(processo, null, dia.AddDays(1)));
+    }
+
+    [Fact]
     public void relatorio_importado_vai_para_a_pasta_despacho_e_aparece_em_processos()
     {
         // Correção 2026-11-16 (regra do kit): o relatório novo fica na pasta da etapa, não na raiz do processo.

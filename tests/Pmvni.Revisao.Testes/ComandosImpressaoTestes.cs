@@ -6,6 +6,18 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Imprimir (2026-11-17): quando o comando fica habilitado em cada módulo e, quando não fica, o motivo da dica.</summary>
 public class ComandosImpressaoTestes
 {
+    [Fact]
+    public void avisos_de_pdf_distinguem_anexo_impressao_e_exportacao()
+    {
+        Assert.Equal("Exportar com avisos?", DestinoPdfRelatorio.Arquivo.Pergunta);
+        Assert.Equal("Imprimir com avisos?", DestinoPdfRelatorio.Impressao.Pergunta);
+        var anexo = DestinoPdfRelatorio.Anexo;
+        Assert.Equal("Anexar com avisos?", anexo.Pergunta);
+        Assert.Equal("Anexar", anexo.Acao);
+        Assert.All(new[] { anexo.Recusa, anexo.Cancelamento, anexo.Bloqueio, anexo.Falha, anexo.Notificacao },
+            texto => Assert.Contains("anex", texto, StringComparison.OrdinalIgnoreCase));
+    }
+
     [Theory]
     [InlineData(@"C:\p\PROJETO\planta.pdf", ModoImpressao.Visualizador)]
     [InlineData(@"C:\p\foto.JPG", ModoImpressao.Visualizador)]

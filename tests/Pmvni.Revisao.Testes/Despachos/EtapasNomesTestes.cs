@@ -15,6 +15,16 @@ public sealed class EtapasNomesTestes
     static string[] Subpastas(string p) => Directory.GetDirectories(p).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
 
     [Fact]
+    public void numero_maximo_em_pasta_de_relatorio_nao_impede_proxima_importacao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("relatorio-numero-maximo");
+        Directory.CreateDirectory(Path.Combine(pasta, "RELATÓRIO 01 - 2099-03-08"));
+        var ultima = Directory.CreateDirectory(Path.Combine(pasta, "RELATÓRIO 2147483647 - 2099-03-09")).FullName;
+        Assert.Equal(ultima, Etapas.SugerirPastaRelatorio(pasta, Hoje.AddDays(-1)));
+        Assert.Equal(Path.Combine(pasta, "RELATÓRIO 02 - 2099-03-10"), Etapas.SugerirPastaRelatorio(pasta, Hoje));
+    }
+
+    [Fact]
     public void etapa_nova_e_a_seguinte_das_existentes()
     {
         var (pasta, a) = Arvore("etapa-nova");

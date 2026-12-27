@@ -135,6 +135,12 @@ public static class ValidacaoDespacho
                     Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente, "cabecalho:requerente");
                     Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto, "cabecalho:assunto");
                 }
+                if (!d.DestinatarioOculto)
+                {
+                    var destinatario = d.Destinatario ?? PreenchimentoDocx.LerModelo(modelo, d.Tipo).Paragrafos
+                        .Single(p => p.Papel == PapelParagrafo.Destinatario).Texto;
+                    if (!textos.Contains(destinatario)) erros.Add("O despacho não traz o valor de Destinatário.");
+                }
                 if (!textos.Any(t => t.Contains(d.DataPorExtenso, StringComparison.Ordinal))) erros.Add("O despacho não traz o valor de data.");
 
                 var cursor = 0;

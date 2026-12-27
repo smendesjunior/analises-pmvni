@@ -164,6 +164,21 @@ public sealed class ConversorWordTestes(ITestOutputHelper saida)
     }
 
     [Fact]
+    public void Preferido_confere_o_nome_da_fonte_antes_de_escolher_o_PDF()
+    {
+        var falso = PdfFicticio.Criar(1, "BAAAAA+VerdanaFalsa");
+        var verdadeiro = PdfFicticio.Criar(1, "CAAAAA+Verdana-BoldItalic");
+        var principal = new ConversorFalso(_ => new ResultadoConversao(falso, null, null));
+        var reserva = new ConversorFalso(_ => new ResultadoConversao(verdadeiro, null, null));
+        var preferido = new ConversorPreferido(principal, reserva);
+        Assert.Equal(verdadeiro, preferido.Converter("a.docx", "t", CancellationToken.None).Pdf);
+        Assert.Same(reserva, preferido.Usado);
+        var invertido = new ConversorPreferido(reserva, principal);
+        Assert.Equal(verdadeiro, invertido.Converter("a.docx", "t", CancellationToken.None).Pdf);
+        Assert.Same(reserva, invertido.Usado);
+    }
+
+    [Fact]
     public void Preferido_tenta_a_reserva_quando_o_PDF_do_principal_nao_vale()
     {
         // O "PDF" do Word não abre (ou sairia sem Verdana): o LibreOffice tenta e o PDF dele é o que segue.

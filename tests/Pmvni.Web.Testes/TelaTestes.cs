@@ -112,7 +112,7 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
         Assert.Equal(iA.AlturaMm, iB.AlturaMm, 3);
         Assert.Equal(await comp.Documento.TextoPorFolhaAsync(), await tela.Documento.TextoPorFolhaAsync());
 
-        // Página a página, os pixels do PDF são idênticos (o PDF do Windows vem do mesmo Chromium, sem sombra nem fundo de tela).
+        // Compare cada página e confirme pelos bytes do PDF se o Windows variar a rasterização.
         var dir = Path.Combine(Ambiente.RaizRepositorio(), "tests", "saida", "tela");
         Directory.CreateDirectory(dir);
         var pa = Path.Combine(dir, "antes.pdf");
@@ -123,11 +123,7 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
         var da = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaA);
         using var entradaB = File.OpenRead(pb).AsRandomAccessStream();
         var db = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaB);
-        Assert.Equal(da.PageCount, db.PageCount);
-        for (uint i = 0; i < da.PageCount; i++)
-        {
-            Assert.Equal(await Pixels(da, i), await Pixels(db, i));
-        }
+        await ComparacaoDePaginas.ConferirAsync(da, db, antes, depois);
 
         // O PDF exportado depois de abrir na tela é o mesmo do Verificador: mesmo HTML (sha256), mesmas páginas.
         var pdf = Path.Combine(dir, "exportado.pdf");
@@ -174,6 +170,44 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
             var alto = (await Js("document.documentElement.clientHeight")).GetDouble();
             Assert.True(pagina.GetProperty("zoom").GetDouble() <= largura.GetProperty("zoom").GetDouble() + 1e-9);
             Assert.True(pagina.GetProperty("zoom").GetDouble() * 297 * 96 / 25.4 <= alto + 1);
+        }
+        finally { tela.Documento.Recebida -= Ouvir; }
+    }
+
+    [Fact]
+    public async Task ajuste_de_largura_informa_o_novo_zoom_ao_alternar_marcas_na_mesma_folha()
+    {
+        await AbrirAsync("curto");
+        var limite = TimeSpan.FromSeconds(10);
+        var eventos = System.Threading.Channels.Channel.CreateUnbounded<JsonElement>();
+        void Ouvir(Pmvni.Composicao.Web.Ponte.MensagemWeb m)
+        {
+            if (m is { Tipo: "folhaVisivel", Id: "folhaVisivel" }) eventos.Writer.TryWrite(m.Dados.Clone());
+        }
+        async Task<double> ZoomInformadoAsync()
+        {
+            var dados = await eventos.Reader.ReadAsync().AsTask().WaitAsync(limite);
+            Assert.Equal(1, dados.GetProperty("folha").GetInt32());
+            return dados.GetProperty("zoom").GetDouble();
+        }
+        tela.Documento.Recebida += Ouvir;
+        try
+        {
+            var ajuste = await tela.Documento.ChamarAsync("definirZoom", new { ajustar = "largura" }, limite);
+            var inicial = ajuste.GetProperty("zoom").GetDouble();
+            Assert.Equal(inicial, await ZoomInformadoAsync());
+            foreach (var visiveis in new[] { true, false })
+            {
+                await tela.Documento.ChamarAsync("estadoEditor", new
+                {
+                    selecao = (string?)null, campos = true,
+                    marcas = new { visiveis, alterados = Array.Empty<string>(), excluidos = Array.Empty<string>() },
+                }, limite);
+                var zoom = await ZoomInformadoAsync();
+                Assert.Equal((await Js("Number(document.documentElement.style.getPropertyValue('--pmvni-zoom'))")).GetDouble(), zoom);
+                if (visiveis) Assert.True(zoom < inicial);
+                else Assert.Equal(inicial, zoom);
+            }
         }
         finally { tela.Documento.Recebida -= Ouvir; }
     }
@@ -274,19 +308,6 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
     }
 
     // ---------- apoio ----------
-
-    static async Task<string> Pixels(Windows.Data.Pdf.PdfDocument doc, uint i)
-    {
-        using var pagina = doc.GetPage(i);
-        using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-        await pagina.RenderToStreamAsync(fluxo);
-        fluxo.Seek(0);
-        var dec = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(fluxo);
-        var px = await dec.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
-            new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
-            Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
-        return dec.PixelWidth + "x" + dec.PixelHeight + ":" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(px.DetachPixelData()));
-    }
 
     static ConfigFolhas Cfg(string caso) => ConfigFolhas.PadraoDeDados(Modelo, CaminhoCorpus(caso));
 

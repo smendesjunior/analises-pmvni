@@ -137,6 +137,21 @@ public sealed partial class MainWindow
         await ProcurarNaVezAsync(termo, 0);
         Conferir(ocorrenciasLeitor.Count > 0 && trechoAtivo is not null, "Localizar na leitura uma palavra indexada");
         await CapturaXaml.CapturarXamlAsync(P, Path.Combine(pasta, "leis.png"));
+        var anexoFinal = topicosLei.FindIndex(t => t.Bloco.Pagina == totalPaginasLei && t.Bloco.Pagina > 1);
+        if (anexoFinal >= 0)
+        {
+            var irAoFinal = (Button)topicosNoCartao!.Children[anexoFinal];
+            await Aguardar(() => irAoFinal.IsLoaded, "Botão do último tópico disponível");
+            new ButtonAutomationPeer(irAoFinal).Invoke();
+            await Aguardar(() => paginaLei == totalPaginasLei && Faixa.Habilitado(ComandosApp.LegislacaoPaginaAnterior) &&
+                !Faixa.Habilitado(ComandosApp.LegislacaoPaginaProxima), "A faixa acompanha a página do último tópico");
+            P.ModoLeitura.SelectedItem = P.ModoPdf;
+            await NaFilaAsync(() => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(35));
+            var paginaVisivel = await P.Leitor.CoreWebView2.ExecuteScriptAsync(
+                $"document.querySelector('.page[data-page-number=\"{totalPaginasLei}\"]').getBoundingClientRect().top < document.querySelector('#container').clientHeight");
+            Conferir(paginaVisivel == "true" && paginaLei == totalPaginasLei, "A troca para o PDF original acompanha a página do tópico");
+            P.ModoLeitura.SelectedItem = P.ModoPadronizado;
+        }
         await IrPaginaLegislacaoAsync(2).WaitAsync(TimeSpan.FromSeconds(35));
         Conferir(!NaLeituraPadronizada && paginaLei == 2, "Ir à página 2 do PDF original");
         P.ConsultaVisivel = true;

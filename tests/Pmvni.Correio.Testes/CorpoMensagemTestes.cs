@@ -6,6 +6,37 @@ namespace Pmvni.Correio.Testes;
 
 public sealed class CorpoMensagemTestes
 {
+    [Theory]
+    [InlineData("original.eml")]
+    [InlineData(null)]
+    public async Task AnexosEmlIncluemMensagemCompletaEArquivoBinario(string? nome)
+    {
+        var encaminhada = new MessagePart
+        {
+            Message = Alternativas("Texto encaminhado"),
+            ContentDisposition = new ContentDisposition(ContentDisposition.Attachment)
+        };
+        if (nome != null) encaminhada.ContentDisposition.FileName = nome;
+        byte[] bytes = [0, 255, 42, 99];
+        var corpo = new BodyBuilder { TextBody = "Segue o material" };
+        corpo.Attachments.Add("anexo.pdf", bytes);
+        corpo.Attachments.Add(encaminhada);
+        using var entrada = new MimeMessage { Body = corpo.ToMessageBody() };
+        using var origem = new MemoryStream(Bytes(entrada));
+        using var lida = await MimeMessage.LoadAsync(origem, MimeContentStorage.Source);
+        var anexos = ArquivoRecebido.DaMensagem(lida).ToArray();
+        Assert.Equal(["anexo.pdf", nome ?? "mensagem.eml"], anexos.Select(a => a.Nome));
+        using var pdf = new MemoryStream();
+        await anexos[0].Baixar(pdf, default);
+        Assert.Equal(bytes, pdf.ToArray());
+        using var eml = new MemoryStream();
+        await anexos[1].Baixar(eml, default);
+        eml.Position = 0;
+        using var reaberta = await MimeMessage.LoadAsync(eml);
+        Assert.Equal("alternativas@teste.invalid", reaberta.MessageId);
+        Assert.Equal("Texto encaminhado", reaberta.TextBody?.TrimEnd());
+    }
+
     const string Html = "<p>Parecer <strong>123</strong></p><script>ignorar()</script>";
     static MimeMessage Alternativas(string simples)
     {

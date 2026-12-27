@@ -183,21 +183,27 @@ public static class CarimboAprovado
         var data = quando.ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.InvariantCulture) + " · UTC" +
                    (quando.Offset < TimeSpan.Zero ? "−" : "+") + quando.Offset.ToString("hh\\:mm", CultureInfo.InvariantCulture);
         var largura = area.Width * 0.94;
-        XFont fonteNome = new("Arial", 6.5 * fator, XFontStyleEx.Bold);
-        List<string> linhas = [];
-        for (var passoNome = 6.5; passoNome >= 4.5; passoNome -= 0.25)
+        XFont fonteNome;
+        List<string> linhas;
+        // Reserve a altura da matrícula e da data antes de escolher o tamanho do nome. Com três linhas
+        // e matrícula, o antigo mínimo de 4,5 pt empurrava a data para fora do campo.
+        var alturaNome = area.Height - 2 * (rotulo + vao) - alturaMatricula - .6 * fator;
+        for (var passoNome = 6.5; ; passoNome -= 0.25)
         {
             var tamanho = passoNome * fator;
             fonteNome = new XFont("Arial", tamanho, XFontStyleEx.Bold);
             linhas = Quebrar(gfx, fonteNome, nome, largura);
-            var alturaTotal = rotulo + vao + linhas.Count * tamanho * entrelinha + vao + alturaMatricula + rotulo;
-            if (linhas.Count <= 3 && alturaTotal <= area.Height && linhas.All(l => gfx.MeasureString(l, fonteNome).Width <= largura)) break;
+            if ((linhas.Count <= 3 && linhas.Count * tamanho * entrelinha <= alturaNome) || passoNome <= .25) break;
         }
         var passo = fonteNome.Size * entrelinha;
         var total = rotulo + vao + linhas.Count * passo + vao + alturaMatricula + rotulo;
         var y = area.Y + Math.Max(0, (area.Height - total) / 2);
         void Linha(string texto, XFont fonte, XColor cor, double altura)
         {
+            // Uma matrícula ou um sobrenome sem espaços não pode invadir o quadro vizinho.
+            var medida = gfx.MeasureString(texto, fonte).Width;
+            if (medida > largura)
+                fonte = new XFont("Arial", fonte.Size * largura / medida, fonte.Style);
             gfx.DrawString(texto, fonte, new XSolidBrush(cor), new XRect(area.X, y, area.Width, altura), XStringFormats.Center);
             y += altura;
         }

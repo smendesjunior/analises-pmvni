@@ -1212,6 +1212,18 @@ public partial class OrquestradorTestes
         Assert.Equal(esperado, OrquestradorAnalise.FeicaoDaConsultaConfere(consulta, territorial));
     }
 
+    sealed class CancelarAoAguardarConta(CancellationTokenSource cancelar) : IProgress<ProgressoAnalise>
+    {
+        public bool Aguardou { get; private set; }
+
+        public void Report(ProgressoAnalise valor)
+        {
+            if (valor.Situacao?.Codigo != "AGUARDANDO_CONTA") return;
+            Aguardou = true;
+            cancelar.Cancel();
+        }
+    }
+
     [Fact]
     public async Task AnaliseChatGpt_RecusaPluginAusenteEContaIndisponivel()
     {
@@ -1226,8 +1238,11 @@ public partial class OrquestradorTestes
         var skill = Directory.CreateDirectory(Path.Combine(c.Pasta, "kit", "skills", "analise-chatgpt")).FullName;
         File.WriteAllText(Path.Combine(skill, "SKILL.md"), "Teste de conta indisponível");
         var pronto = pedido with { Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex } };
-        using var cancelar = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        var fim = await c.Orq().ExecutarAsync(pronto, c.Progresso, cancelar.Token);
+        // O agente falso pode levar mais de dois segundos para abrir sob carga. Cancele ao entrar na espera.
+        using var cancelar = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var progresso = new CancelarAoAguardarConta(cancelar);
+        var fim = await c.Orq().ExecutarAsync(pronto, progresso, cancelar.Token);
+        Assert.True(progresso.Aguardou);
         Assert.Equal("cancelada", fim.Situacao);
         var pasta = OrquestradorAnalise.PastaAnaliseChatGpt(pronto.RaizDados, pronto.Processo.Pasta, pronto.Registro.Pasta);
         Assert.Contains(Directory.GetFiles(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta), "*.eventos.jsonl"),

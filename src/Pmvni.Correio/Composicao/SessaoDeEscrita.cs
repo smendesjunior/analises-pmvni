@@ -266,8 +266,8 @@ internal sealed class SessaoDeEscrita : IDisposable
             {
                 if (prazo <= relogio.GetUtcNow())
                     throw new AvisoComposicao("O horário já passou. Revise a mensagem antes de enviar.");
+                await indice.GuardarAsync(Vinculo(false) with { Agendado = prazo }, ct);
                 Agendado = prazo;
-                await indice.GuardarAsync(Vinculo(false), ct);
                 try
                 {
                     await EsperarAsync(prazo.Value, agendar: true, progresso, ct);

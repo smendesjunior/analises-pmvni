@@ -1249,12 +1249,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         manipuladores[ComandosApp.SiteAvancar] = () => { PaginaDeSites.Avancar(); return Task.CompletedTask; };
         manipuladores[ComandosApp.SiteAtualizar] = () => { PaginaDeSites.Atualizar(); return Task.CompletedTask; };
         manipuladores[ComandosApp.SiteInicio] = () => { PaginaDeSites.Inicio(); return Task.CompletedTask; };
-        manipuladores[ComandosApp.SiteNavegador] = () =>
-        {
-            if (TravaDeProgramas.Permitidos is null && PaginaDeSites.EnderecoAtual is { } u && Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-                _ = Windows.System.Launcher.LaunchUriAsync(uri);
-            return Task.CompletedTask;
-        };
+        manipuladores[ComandosApp.SiteNavegador] = () => AbrirPaginaNoNavegadorAsync(PaginaDeSites.EnderecoAtual, moduloAtual);
         PaginaDeSites.EstadoMudou += AtualizarComandos;
         manipuladores[ComandosApp.ArquivoImportar] = ImportarPeloSeletorAsync;
         manipuladores[ComandosApp.ArquivoAbrir] = AbrirPeloSeletorAsync;
@@ -1318,22 +1313,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // sobre a janela sempre que o ponteiro parava num espaço vazio. As dicas dos botões já mostram cada atalho.
         Raiz.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Raiz.KeyboardAccelerators.Clear();
-        var telaCheiaPdf = new KeyboardAccelerator { Key = VirtualKey.F11 };
-        var comandoTelaCheiaPdf = CatalogoPdf.Acoes.Single(p => p.Value.Nome == "Tela cheia").Key;
-        telaCheiaPdf.Invoked += async (_, a) =>
-        {
-            if (moduloAtual != Modulo.Pdf) return;
-            a.Handled = true;
-            await ExecutarComandoAsync(comandoTelaCheiaPdf);
-        };
-        Raiz.KeyboardAccelerators.Add(telaCheiaPdf);
         SairTelaCheiaPdf.Click += async (_, _) => await TentarAsync(() =>
         {
             RestaurarJanelaDoPdf();
             return Task.CompletedTask;
         });
-        foreach (var atalho in Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys, StringComparer.Ordinal)
-                     .Union(Atalhos.MapaDe(Modulo.Cad).Keys, StringComparer.Ordinal).Append("Ctrl+K"))
+        foreach (var atalho in Atalhos.TeclasDaJanela)
         {
             foreach (var (mods, tecla) in Teclas(atalho))
             {
@@ -1397,7 +1382,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.Habilitar(ComandosApp.SiteAvancar, PaginaDeSites.Atual?.CanGoForward == true);
         Faixa.Habilitar(ComandosApp.SiteAtualizar, PaginaDeSites.Atual is not null);
         Faixa.Habilitar(ComandosApp.SiteInicio, PaginaDeSites.Atual is not null);
-        Faixa.Habilitar(ComandosApp.SiteNavegador, PaginaDeSites.Atual is not null);
+        Faixa.Habilitar(ComandosApp.SiteNavegador, TravaDeProgramas.Permitidos is null && ConfigSites.DestinoExterno(PaginaDeSites.EnderecoAtual) is not null);
         Faixa.Habilitar(ComandosApp.ArquivoAbrir, pronto);
         Faixa.Habilitar(ComandosApp.ArquivoSalvar, folhas && sessao is { SomenteLeitura: false });
         Faixa.Habilitar(ComandosApp.ArquivoSalvarComo, folhas);
@@ -1980,11 +1965,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// Recusa se o pacote mudou no disco. Devolve o resultado ou o motivo da recusa (também num InfoBar).
     /// <paramref name="paraImprimir"/> (Imprimir, 2026-11-17): o mesmo PDF, num arquivo temporário; os textos falam de impressão e não há
     /// aviso de "PDF exportado" (a janela de impressão abre em seguida).</summary>
-    internal async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> ExportarParaAsync(string caminhoPdf, bool paraImprimir = false)
+    internal Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> ExportarParaAsync(string caminhoPdf, bool paraImprimir = false) =>
+        PrepararPdfDoRelatorioAsync(caminhoPdf, paraImprimir ? DestinoPdfRelatorio.Impressao : DestinoPdfRelatorio.Arquivo);
+
+    async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> PrepararPdfDoRelatorioAsync(string caminhoPdf, DestinoPdfRelatorio destino)
     {
-        var recusada = paraImprimir ? "Impressão recusada" : "Exportação recusada";
+        var recusada = destino.Recusa;
         void AvisarFalhaNaExportacao(string motivo) => NotificacoesWindows.Mostrar(AssuntoAviso.Exportacao,
-            paraImprimir ? "A impressão não pôde ser preparada" : "A exportação do PDF não foi concluída",
+            destino.Notificacao,
             motivo, sessao?.Atual?.Dados.Processo);
 
         if (sessao?.Atual is null) return (false, null, "Nenhum relatório aberto.", null);
@@ -2011,9 +1999,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         var avisos = r.Preparado.AvisosExportacao;
         if (avisos.Count > 0
-            && !await Perguntas.Atual.ConfirmarAsync(paraImprimir ? "Imprimir com avisos?" : "Exportar com avisos?", string.Join(Environment.NewLine, avisos),
-                paraImprimir ? "Imprimir" : "Exportar", "Cancelar", destrutiva: false))
-            return (false, null, paraImprimir ? "Impressão cancelada." : "Exportação cancelada.", null);
+            && !await Perguntas.Atual.ConfirmarAsync(destino.Pergunta, string.Join(Environment.NewLine, avisos),
+                destino.Acao, "Cancelar", destrutiva: false))
+            return (false, null, destino.Cancelamento, null);
         // Durante o diálogo de confirmação o batimento da trava pode ter colocado a sessão em somente leitura ou conflito.
         if (sessao.TemAlteracoesNaoGravadas && (sessao.SomenteLeitura || sessao.Estado == EstadoGravacao.Conflito))
         {
@@ -2023,7 +2011,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             AvisarFalhaNaExportacao("Há alterações sem salvar. Salve uma cópia do relatório antes de prosseguir.");
             return (false, null, semGravar.Message, semGravar);
         }
-        Ocupar(paraImprimir ? OperacaoEditor.Imprimir : OperacaoEditor.Exportar);
+        Ocupar(destino == DestinoPdfRelatorio.Anexo ? new OperacaoEditor("Preparando o anexo", "Gerando o PDF do relatório para o e-mail.")
+            : destino == DestinoPdfRelatorio.Impressao ? OperacaoEditor.Imprimir : OperacaoEditor.Exportar);
         R.AvisoMensagem.IsOpen = false;
         try
         {
@@ -2031,7 +2020,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             // Com um salvamento automático em curso, espera ele (a gravação vai na fila do gravador): o disco e o "esperado" batem.
             if (sessao.Estado is EstadoGravacao.NaoSalvo or EstadoGravacao.Salvando) await sessao.GravarAsync();
             var x = await sessao.ExportarAsync(caminhoPdf);
-            if (!paraImprimir)
+            if (destino == DestinoPdfRelatorio.Arquivo)
             {
                 RegistrarVereditoDoRelatorio(sessao);   // aprendizado do analista: só grava se o relatório foi editado
                 MostrarMensagem(x.Avisos.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "PDF exportado", string.Join(" ", x.Avisos) + $" {x.Folhas} folhas em {x.CaminhoPdf}. Recibo: {Path.GetFileName(x.CaminhoRecibo)}.");
@@ -2052,7 +2041,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         catch (ConferenciaFinalException e)
         {
-            MostrarMensagem(InfoBarSeverity.Error, (paraImprimir ? "Impressão bloqueada" : "Exportação bloqueada") + ": o relatório ainda não está completo", string.Join(Environment.NewLine, e.Erros));
+            MostrarMensagem(InfoBarSeverity.Error, destino.Bloqueio + ": o relatório ainda não está completo", string.Join(Environment.NewLine, e.Erros));
             AvisarFalhaNaExportacao("A conferência final encontrou pendências. Revise os itens sinalizados.");
             return (false, null, e.Message, e);
         }
@@ -2065,7 +2054,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         catch (Exception e)
         {
             var texto = Erro(e);
-            MostrarMensagem(InfoBarSeverity.Error, paraImprimir ? "Não foi possível preparar a impressão" : "Não foi possível exportar o PDF", texto);
+            MostrarMensagem(InfoBarSeverity.Error, destino.Falha, texto);
             AvisarFalhaNaExportacao("Confira o acesso à pasta de destino e os avisos em Relatórios.");
             return (false, null, texto, e);
         }

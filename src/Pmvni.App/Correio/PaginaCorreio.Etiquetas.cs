@@ -268,7 +268,7 @@ public sealed partial class PaginaCorreio
     async Task RemoverVistaAsync(VistaSalva v)
     {
         if (!await ConfirmarAsync("Remover pesquisa salva?", v.Nome + "\nSuas mensagens ficarão nas pastas atuais.", "Remover")) return;
-        await central.AlterarAsync(p => p with { Vistas = p.Vistas.Where(x => x != v).ToArray() }, vida.Token);
+        await central.AlterarAsync(p => p.AlterarVista(v, null), vida.Token);
         MontarPastas();
     }
 
@@ -281,12 +281,9 @@ public sealed partial class PaginaCorreio
         if (!await PerguntarAsync("Pesquisa salva", Campos(nome, consulta, ajuda, remover), "Salvar", glifo: Glifos.Favorito)) return;
         if (remover.IsChecked == true && antiga != null) { await RemoverVistaAsync(antiga); return; }
         var nova = new VistaSalva(nome.Text.Trim(), consulta.Text.Trim()) { UsaAnalista = antiga?.PorAnalista == true };
-        if (nova.PorAnalista && Opcoes.Vistas.Any(v => v.PorAnalista && v != antiga))
-            throw new ArgumentException("Já existe uma pasta Meus processos. Edite a pesquisa existente.");
         if (nova.Nome.Length == 0 || nova.Consulta.Length == 0) throw new ArgumentException("Preencha o nome e os critérios da pesquisa.");
         _ = Pesquisa.Interpretar(nova.Consulta);
-        await central.AlterarAsync(p => p with { Vistas = antiga == null ? [.. p.Vistas, nova] :
-            p.Vistas.Select(x => x == antiga ? nova : x).ToArray() }, vida.Token);
+        await central.AlterarAsync(p => p.AlterarVista(antiga, nova), vida.Token);
         MontarPastas();
     }
 }

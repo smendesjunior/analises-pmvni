@@ -150,8 +150,8 @@ public sealed partial class PaginaCorreio
         var dados = Campos(Legenda(mime.Subject ?? "(Sem assunto)", true), Legenda($"De {mime.From}\nPara {mime.To}\n{mime.Date.LocalDateTime:g}"));
         var texto = await Task.Run(() => CorpoMensagem.ExtrairTexto(mime), ct);
         dados.Children.Add(new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        foreach (var anexo in mime.Attachments.OfType<MimePart>())
-            dados.Children.Add(Legenda("Anexo · " + (anexo.FileName ?? anexo.ContentType.MimeType)));
+        foreach (var anexo in ArquivoRecebido.DaMensagem(mime))
+            dados.Children.Add(Legenda("Anexo · " + anexo.Nome));
         var contas = Opcoes.Contas.Where(c => central.Ativa(c.Id)).ToArray();
         var escolher = Escolha("Importar para a conta", contas, -1);
         dados.Children.Add(escolher);
@@ -198,14 +198,14 @@ public sealed partial class PaginaCorreio
             (pedido, token) => AutorizacaoOpenPgp.PedirAsync(XamlRoot, pedido, token), ct) : await SegurancaMime.AbrirAsync(mime, ct);
         var texto = CorpoMensagem.ExtrairTexto(mime);
         var caixa = Campos(Legenda(estado, true), new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        var anexos = mime.Attachments.OfType<MimePart>().Where(p => p.Content != null).ToArray();
-        var seletor = Escolha("Salvar um anexo", anexos.Select(a => a.FileName ?? "Anexo"), -1);
+        var anexos = ArquivoRecebido.DaMensagem(mime).ToArray();
+        var seletor = Escolha("Salvar um anexo", anexos.Select(a => a.Nome), -1);
         if (anexos.Length > 0) caixa.Children.Add(seletor);
         if (await PerguntarAsync("Assinatura e criptografia", caixa, anexos.Length > 0 ? "Salvar anexo" : "", "Fechar", Glifos.Certificado) &&
             seletor.SelectedIndex >= 0)
         {
             var anexo = anexos[seletor.SelectedIndex];
-            await SalvarArquivoAsync(anexo.FileName ?? "Anexo", (s, token) => anexo.Content!.DecodeToAsync(s, token), ct);
+            await SalvarArquivoAsync(anexo.Nome, anexo.Baixar, ct);
         }
     });
 

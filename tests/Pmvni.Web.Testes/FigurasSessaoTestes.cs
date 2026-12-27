@@ -59,6 +59,19 @@ public sealed class FigurasSessaoTestes : IAsyncLifetime
     }
 
     [Fact]
+    public async Task recusa_nao_impede_anexar_homonimo_valido_no_mesmo_lote()
+    {
+        var protegido=Original("Água.pdf", PdfLegislacaoFicticio.Todos["OUTRAS/SENHA - FICTICIA.pdf"]);
+        var valido=Original("agua.pdf", PdfLegislacaoFicticio.Todos["MUNICIPAL/LEI 9.999-2099 - FICTICIA.pdf"]);
+        var (anexados, recusas, ignorados)=await sessao.AnexarContandoAsync(
+            [protegido, valido, valido], null, CancellationToken.None);
+        Assert.Single(recusas);
+        Assert.Equal(1, ignorados);
+        Assert.Equal("agua.pdf", Assert.Single(anexados).ArquivoOriginal);
+        Assert.Equal("agua.pdf", Assert.Single(sessao.Acervo.Listar()).ArquivoOriginal);
+    }
+
+    [Fact]
     public async Task excluir_a_lei_durante_a_leitura_das_figuras_cancela_a_leitura_e_nada_espera()
     {
         var id = await AnexarAsync("FIGURAS GRANDE - FICTICIA.pdf", PdfLegislacaoFicticio.GerarComFigurasGrande(150));

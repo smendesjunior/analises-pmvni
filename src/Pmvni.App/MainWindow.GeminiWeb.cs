@@ -30,7 +30,7 @@ public sealed partial class MainWindow
             ? "Login automático ativado. O Editor usará sua conta Google no modo Tarefas (Neon)."
             : "Entre uma vez em Abrir Gemini Web ou ative o login automático acima.";
         p.SalvarLoginGemini.Click += (_, _) => SalvarLoginGemini();
-        p.LoginGeminiWeb.Click += async (_, _) => await MostrarGeminiWebAsync(analisar: false);
+        p.LoginGeminiWeb.Click += async (_, _) => await TentarAsync(() => MostrarGeminiWebAsync(analisar: false));
         Closed += (_, _) => operacaoGeminiWeb?.Cancel();
     }
 
@@ -62,57 +62,89 @@ public sealed partial class MainWindow
         var anterior = CofreGemini.Ler(RaizGeminiWeb);
         if (anterior is not null)
             NR.SituacaoGeminiWeb.Text = $"Conta configurada ({anterior.Usuario}) · pronto para analisar.";
-        NR.BotaoGeminiWeb.Click += async (_, _) => await MostrarGeminiWebAsync(analisar: true);
+        NR.BotaoGeminiWeb.Click += async (_, _) => await TentarAsync(() => MostrarGeminiWebAsync(analisar: true));
         NR.CancelarGeminiWeb.Click += (_, _) => operacaoGeminiWeb?.Cancel();
     }
 
     async Task MostrarGeminiWebAsync(bool analisar)
     {
         if (operacaoGeminiWeb is not null || fechada) return;
+        if (analisar && (FormularioOcupado || ProcessoEmExecucao)) return;
+        // Reserve a sessão antes de ler as peças e o QGIS. A espera também pode ser cancelada.
+        using var cancelar = new CancellationTokenSource();
+        operacaoGeminiWeb = cancelar;
+        try
+        {
+            PaginaDeAjustes.LoginGeminiWeb.IsEnabled = false;
+            NR.CancelarGeminiWeb.Visibility = analisar ? Visibility.Visible : Visibility.Collapsed;
+            NR.DiagnosticoGeminiWeb.IsEnabled = false;
+            AtualizarBotoesNR();
+            await AbrirSessaoGeminiWebAsync(analisar, cancelar);
+        }
+        catch (OperationCanceledException) when (cancelar.IsCancellationRequested)
+        {
+            if (analisar && !fechada) NR.SituacaoGeminiWeb.Text = "Análise do Gemini Web cancelada.";
+        }
+        finally
+        {
+            operacaoGeminiWeb = null;
+            if (!fechada)
+            {
+                PaginaDeAjustes.LoginGeminiWeb.IsEnabled = true;
+                NR.CancelarGeminiWeb.Visibility = Visibility.Collapsed;
+                NR.DiagnosticoGeminiWeb.IsEnabled = true;
+                AtualizarBotoesNR();
+            }
+        }
+    }
+
+    async Task AbrirSessaoGeminiWebAsync(bool analisar, CancellationTokenSource cancelar)
+    {
+        var ct = cancelar.Token;
         GeminiWebAnalise.EntradaProcesso? entradaReal = null;
-        IReadOnlyList<AnexoNovo>? enviados = null;
+        string? node = null;
         if (analisar)
         {
-            if (FormularioOcupado || ProcessoEmExecucao) return;
             NR.AvisoMensagem.IsOpen = false;
             NR.AvisoResultado.IsOpen = false;
-            if (processoNR is null || !Directory.Exists(processoNR.Pasta))
+            if (processoNR is not { } processo || !Directory.Exists(processo.Pasta))
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Selecione o processo", "Escolha o processo no campo acima e confira as peças antes de analisar com o Gemini Web.");
                 return;
             }
-            if (pecasAgentes.Node is null || !File.Exists(pecasAgentes.Node))
-            {
-                MostrarMensagem(InfoBarSeverity.Warning, "Node.js não encontrado", "Instale o Node.js neste computador para montar o relatório editável do Gemini Web.");
-                return;
-            }
-            await LerPecasAsync();
-            if (fechada || processoNR is null) return;
-            var instantaneo = anexosNR.ToList();
-            enviados = instantaneo;
-            var anexos = instantaneo.Select(x => (x.Origem, x.Destino)).ToList();
-            var pastaQgis = await ajustes.ResolverPastaQgisAsync();
-            entradaReal = new GeminiWebAnalise.EntradaProcesso(processoNR, anexos, PedidoTexto, pastaQgis, AoArquivarAnexos: () =>
+            var rascunho = anexosNR;
+            var enviados = rascunho.ToArray();
+            var anexos = enviados.Select(x => (x.Origem, x.Destino)).ToArray();
+            var entrada = new GeminiWebAnalise.EntradaProcesso(processo, anexos, PedidoTexto, null, AoArquivarAnexos: () =>
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (fechada || enviados is null) return;
-                    foreach (var a in enviados) anexosNR.Remove(a);
+                    if (fechada) return;
+                    foreach (var a in enviados) rascunho.Remove(a);
+                    if (!ReferenceEquals(rascunho, anexosNR)) return;
                     recusasNR.Clear();
                     NR.TextoRecusas.Text = "";
                     NR.DetalhesAnexos.Visibility = Visibility.Collapsed;
                     RenderizarAnexos();
                 });
             }, PreservarDiagnostico: NR.DiagnosticoGeminiWeb.IsChecked == true);
+            node = (await LerPecasAsync().WaitAsync(ct)).Node;
+            ct.ThrowIfCancellationRequested();
+            if (fechada) return;
+            if (node is null || !File.Exists(node))
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Node.js não encontrado", "Instale o Node.js neste computador para montar o relatório editável do Gemini Web.");
+                return;
+            }
+            entradaReal = await FluxoNovoRelatorio.PrepararGeminiAsync(entrada, ajustes.ResolverPastaQgisAsync, () => processoNR, ct);
+            if (fechada || ct.IsCancellationRequested) return;
+            if (entradaReal is null || !ReferenceEquals(rascunho, anexosNR) || ProcessoEmExecucao)
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Processo indisponível", "Confira a seleção e os anexos antes de iniciar a análise novamente.");
+                return;
+            }
             NR.DiagnosticoGeminiWeb.IsChecked = false;
         }
-
-        using var cancelar = new CancellationTokenSource();
-        var ct = cancelar.Token;
-        operacaoGeminiWeb = cancelar;
-        PaginaDeAjustes.LoginGeminiWeb.IsEnabled = false;
-        NR.CancelarGeminiWeb.Visibility = analisar ? Visibility.Visible : Visibility.Collapsed;
-        AtualizarBotoesNR();
 
         var web = new WebView2();
         var estado = new TextBlock { Text = "Abrindo o Gemini Web…", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
@@ -151,13 +183,6 @@ public sealed partial class MainWindow
             cancelar.Cancel();
             Raiz.SizeChanged -= AoRedimensionar;
             web.Close();
-            operacaoGeminiWeb = null;
-            if (!fechada)
-            {
-                PaginaDeAjustes.LoginGeminiWeb.IsEnabled = true;
-                NR.CancelarGeminiWeb.Visibility = Visibility.Collapsed;
-                AtualizarBotoesNR();
-            }
         }
         if (resultado is not null && !fechada)
         {
@@ -221,7 +246,7 @@ public sealed partial class MainWindow
 
                 var progresso = new Progress<string>(mensagem => { if (!ct.IsCancellationRequested) estado.Text = NR.SituacaoGeminiWeb.Text = mensagem; });
                 var ferramentas = GeminiWebAnalise.GarantirFerramentas(Path.Combine(RaizGeminiWeb, "ferramentas"));
-                var agente = new GeminiWebAnalise(pecasAgentes.Node!, ferramentas, Path.Combine(RaizGeminiWeb, "perfil-webview2"), ajustes.PastaKitEfetiva)
+                var agente = new GeminiWebAnalise(node!, ferramentas, Path.Combine(RaizGeminiWeb, "perfil-webview2"), ajustes.PastaKitEfetiva)
                 {
                     SolicitarNoWebView = (etapa, pedido, anexos, novaConversa, exigirJson, token) =>
                         SolicitarGeminiNaTelaAsync(gemini, etapa, pedido, anexos, novaConversa, exigirJson, progresso, token),

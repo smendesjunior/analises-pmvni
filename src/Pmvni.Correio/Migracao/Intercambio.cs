@@ -449,6 +449,13 @@ public static class Intercambio
         item.Texto("STATUS").Equals("COMPLETED", StringComparison.OrdinalIgnoreCase) ||
         item.Obter("COMPLETED") != null || item.Texto("PERCENT-COMPLETE") == "100";
 
+    internal static string? Instancia(Compromisso evento)
+    {
+        if (evento.Ics is not { } dados || !dados.Contains("RECURRENCE-ID", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return Componentes(dados, true, default).FirstOrDefault()?.Obter("RECURRENCE-ID")?.Valor;
+    }
+
     public static async Task<Compromisso[]> LerIcsAsync(Stream entrada, string contaId, string origem, CancellationToken ct)
     {
         var dados = await LerAsync(entrada, ct).ConfigureAwait(false);

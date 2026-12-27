@@ -15,9 +15,9 @@ internal static class Autoteste
     public static void Configurar(string[] args)
     {
         var i = Array.IndexOf(args, "--autoteste");
-        if (i >= 0 && i + 1 < args.Length)
+        if (i >= 0 && i + 1 < args.Length && Argumentos.Caminho(args[i + 1]) is { } destino)
         {
-            arquivo = Path.GetFullPath(args[i + 1]);
+            arquivo = destino;
             CodigoSaida = 1;
         }
     }

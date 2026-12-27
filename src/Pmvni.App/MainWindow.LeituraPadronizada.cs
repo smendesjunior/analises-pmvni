@@ -112,9 +112,30 @@ public sealed partial class MainWindow
         return new(ocorrencias.Count, indiceBusca + 1, paginaDaOcorrencia);
     }
 
+    bool selecionandoPdfPorComando;
+
+    void SelecionarPdfPorComando()
+    {
+        selecionandoPdfPorComando = true;
+        try { P.ModoLeitura.SelectedItem = P.ModoPdf; }
+        finally { selecionandoPdfPorComando = false; }
+    }
+
     void IniciarLeituraPadronizada()
     {
-        P.ModoLeitura.SelectionChanged += (_, _) => AplicarModoLeitura();
+        P.ModoLeitura.SelectionChanged += (_, _) =>
+        {
+            var pagina = paginaLei;
+            AplicarModoLeitura();
+            // O seletor manual acompanha o tópico ou a ocorrência da leitura.
+            // Uma troca solicitada pelos comandos de navegação já tem destino próprio.
+            if (selecionandoPdfPorComando || !leituraPadronizadaLigada || NaLeituraPadronizada ||
+                navegacaoLeis.Documento is not { } documento) return;
+            P.Leitor.UpdateLayout();
+            _ = NaFilaAsync(() => !fechada && moduloAtual == Modulo.Legislacao && !P.ConsultaVisivel &&
+                !NaLeituraPadronizada && navegacaoLeis.AindaAberto(documento)
+                    ? TentarAsync(() => IrPaginaNaVezAsync(pagina)) : Task.CompletedTask);
+        };
     }
 
     /// <summary>Depois de abrir a lei: estrutura o texto (fora da thread da janela) com as figuras e os resumos guardados e mostra a
@@ -324,6 +345,7 @@ public sealed partial class MainWindow
             indiceBusca = -1;
             paginaLei = b.Pagina;
             AtualizarRodapeLegislacao();
+            AtualizarComandos();
             RealcarBloco(alvo, true);
         };
         return botao;

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Agentes;
@@ -62,26 +61,27 @@ public sealed partial class MainWindow
         // O destino: na etapa do processo (RELATÓRIO NN - data), ou onde o usuário escolher.
         var hoje = DateOnly.FromDateTime(DateTime.Now);
         var processo = f.Processo;
+        var (protocolo, nomeArquivo) = FluxoNovoRelatorio.IdentificacaoDoComparativo(processo);
         string? destino;
         if (processo is not null)
         {
             var etapa = Etapas.SugerirPastaRelatorio(processo.Pasta, hoje);
-            destino = NomesArquivo.Livre(etapa, NomeDoComparativo(processo.Numero, processo.Ano));
+            destino = NomesArquivo.Livre(etapa, nomeArquivo);
         }
         else
         {
-            destino = await Perguntas.Atual.SalvarArquivoAsync(NomeDoComparativo(null, null), ".rpmvni");
+            destino = await Perguntas.Atual.SalvarArquivoAsync(nomeArquivo, ".rpmvni");
             if (destino is null || !DestinoNovo(destino)) return;
         }
 
         var (ladoA, ladoB) = await PrepararLadosComparativoAsync(f);
-        var dados = new DadosDoComparativo(processo is { Numero: { } n, Ano: { } a } ? $"{n}/{a}" : null, processo?.Requerente, f.Tipo, f.Pedido, ladoA, ladoB,
+        var dados = new DadosDoComparativo(protocolo, processo?.Requerente, f.Tipo, f.Pedido, ladoA, ladoB,
             Pmvni.Composicao.Profissional.Atual?.NomeLinha, Pmvni.Composicao.Profissional.Atual?.Cargo(), hoje);
         var pedido = new PedidoComparativo(provedor, pecas, raizDados, dados)
         {
             RotaCodex = ajustes.RotaCodex, PastaKitSessao = ajustes.PastaKitEfetiva, Perfil = perfil,
         };
-        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource(), Destino = destino, Protocolo = processo?.Protocolo };
+        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource(), Destino = destino, Protocolo = protocolo };
         comparativo = c;
         var progresso = new Progress<string>(linha =>
         {
@@ -148,9 +148,6 @@ public sealed partial class MainWindow
         finally { d.Hide(); }
         await mostrando;
     }
-
-    static string NomeDoComparativo(int? numero, int? ano) =>
-        numero is { } n && ano is { } a ? string.Create(CultureInfo.InvariantCulture, $"COMPARATIVO_{n:D4}_{a}.RPMVNI") : "COMPARATIVO.RPMVNI";
 
     /// <summary>O andamento: a última linha da IA, "Segundo plano" (fecha e continua) e "Cancelar comparação".</summary>
     async Task MostrarAndamentoComparativoAsync(ComparativoEmCurso c)

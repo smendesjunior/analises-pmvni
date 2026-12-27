@@ -130,7 +130,12 @@ public sealed class ComparativoTestes
     [InlineData("id-repetido")]
     [InlineData("folha-ausente")]
     [InlineData("folha-booleana")]
+    [InlineData("folha-numerica")]
     [InlineData("arquivo-booleano")]
+    [InlineData("arquivo-numerico")]
+    [InlineData("arquivo-estranho")]
+    [InlineData("lado-trocado")]
+    [InlineData("pagina-ausente")]
     [InlineData("pagina-zero")]
     [InlineData("pagina-negativa")]
     [InlineData("sem-correspondente-invalido")]
@@ -149,7 +154,12 @@ public sealed class ComparativoTestes
             case "id-repetido": c["pares"]![1]!["id"] = "p01"; break;
             case "folha-ausente": c["pares"]![1]!["b"] = null; break;
             case "folha-booleana": c["pares"]![1]!["a"] = false; break;
+            case "folha-numerica": c["pares"]![1]!["a"] = 42; break;
             case "arquivo-booleano": c["pares"]![1]!["b"]!["arquivo"] = true; break;
+            case "arquivo-numerico": c["pares"]![1]!["b"]!["arquivo"] = 42; break;
+            case "arquivo-estranho": c["pares"]![1]!["a"]!["arquivo"] = "outra.pdf"; break;
+            case "lado-trocado": c["pares"]![1]!["b"]!["arquivo"] = "arquitetura.pdf"; break;
+            case "pagina-ausente": c["pares"]![1]!["b"]!["pagina"] = null; break;
             case "pagina-zero": c["pares"]![1]!["b"]!["pagina"] = 0; break;
             case "pagina-negativa": c["pares"]![1]!["a"]!["pagina"] = "-1"; break;
             case "sem-correspondente-invalido":
@@ -185,6 +195,32 @@ public sealed class ComparativoTestes
         Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
         Assert.Contains(dados["itens"]!.AsArray(), i => i!["situacao"]!.ToString() == "NAO_COMPROVADO" && i["conferir"] is not null);
         Importar(dados, pasta);
+    }
+
+    [Fact]
+    public void Modelo_PecaOmitidaImpedeConclusaoDeIgualdade()
+    {
+        var d = Dados();
+        var extra = new PecaComparada(@"C:\x\extra.pdf", "extra.pdf", new string('c', 64), 25);
+        var c = Cenario();
+        c["diferencas"] = new JsonArray();
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        var dados = ModeloComparativo.Montar(d with { B = d.B with { Pecas = [.. d.B.Pecas, extra] } }, c);
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
+        Assert.Contains(dados["itens"]!.AsArray(), i => i!["situacao"]!.ToString() == "NAO_COMPROVADO"
+            && i["verificacao"]!.ToString().Contains("B: extra.pdf", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Modelo_AceitaFolhaTextualAntigaEConcordaComParUnico()
+    {
+        var c = Cenario();
+        c["diferencas"] = new JsonArray();
+        c["pares"]!.AsArray().RemoveAt(0);
+        c["pares"]![0]!["a"] = "arquitetura.pdf p. 2";
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Iguais, ModeloComparativo.ResultadoDe(dados));
+        Assert.Contains("no par comparado", dados["conclusao"]!.ToString());
     }
 
     [Fact]
@@ -652,6 +688,25 @@ public sealed class ComparativoTestes
         // Perfil que a CLI recusaria: vale o padrão.
         File.WriteAllText(Path.Combine(pasta, "comparativo.local.json"), """{"claude":{"modelo":"gpt-x","esforco":"high"}}""");
         Assert.Equal(AjustesDoComparativo.Padrao(Provedor.Claude), AjustesDoComparativo.Perfil(pasta, Provedor.Claude));
+    }
+
+    [Theory]
+    [InlineData("{\"claude\":{\"modelo\":\"claude-sonnet-5-5\"")]
+    [InlineData("[]")]
+    [InlineData("{\"plugin\":\"chatgpt\",\"plugin\":\"claude\"}")]
+    [InlineData("{\"claude\":{\"modelo\":\"claude-x\",\"modelo\":\"claude-y\",\"esforco\":\"low\"}}")]
+    public void Ajustes_PerfilInvalidoAbreComPadraoSemSobrescreverOOriginal(string conteudo)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-ajustes-invalido");
+        var arquivo = Path.Combine(pasta, "comparativo.local.json");
+        File.WriteAllText(arquivo, conteudo);
+        Assert.Equal(Provedor.ChatGpt, AjustesDoComparativo.Plugin(pasta));
+        Assert.Equal(AjustesDoComparativo.Padrao(Provedor.Claude), AjustesDoComparativo.Perfil(pasta, Provedor.Claude));
+        Assert.Throws<IOException>(() => AjustesDoComparativo.EscolherPlugin(pasta, Provedor.Antigravity));
+        Assert.Throws<IOException>(() => AjustesDoComparativo.EscolherPerfil(pasta, Provedor.Claude,
+            new PerfilComparativo("claude-opus-5-5", "xhigh")));
+        Assert.Equal(conteudo, File.ReadAllText(arquivo));
+        Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
     }
 
     [Fact]

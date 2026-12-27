@@ -138,6 +138,46 @@ public sealed partial class MainWindow
         if (Linha().Caixa.Text != original) throw new InvalidOperationException("Desfazer não restaurou o texto na caixa.");
         await ExecutarComandoAsync(ComandosApp.EditarRefazer);
         if (Linha().Caixa.Text != revisado) throw new InvalidOperationException("Refazer não restaurou o texto ajustado.");
+        // Exercitar a caixa e a marca reais. Um PDF oculto por engano não pode
+        // passar pelo teste só porque a camada de revisão diz que o campo está ativo.
+        const string referencia = "referencia", sentinela = "REFPMVNI85341";
+        LinhaDeCampo Referencia() => camposNoPainel[referencia].Linha;
+        bool Visivel() => TextosRevisados.CampoVisivel(sessao!.Revisao.Projeto, item, referencia);
+        async Task AlternarReferenciaAsync(bool incluir)
+        {
+            if (Referencia().Visivel is not { IsEnabled: true } marca || marca.IsChecked != !incluir)
+                throw new InvalidOperationException("A marca da referência não acompanha a visibilidade do campo.");
+            new CheckBoxAutomationPeer(marca).Toggle();
+            var inicio = Environment.TickCount64;
+            do
+            {
+                await Task.Delay(30);
+                if (!Aplicando && Visivel() == incluir && Referencia().Visivel?.IsChecked == incluir) return;
+            } while (Environment.TickCount64 - inicio < 15000);
+            throw new InvalidOperationException("A marca da referência não alterou a folha. " + InfoMensagemAtual.Message);
+        }
+        async Task ConferirPdfAsync(string nome, bool incluir)
+        {
+            await SalvarAsync();
+            var caminho = Path.Combine(pasta, nome + ".pdf");
+            var saida = await sessao!.ExportarAsync(caminho);
+            var texto = await Task.Run(() =>
+            {
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(caminho);
+                if (pdf.NumberOfPages != saida.Folhas || pdf.NumberOfPages == 0)
+                    throw new InvalidOperationException("O PDF não corresponde à paginação do relatório.");
+                return string.Concat(Enumerable.Range(1, pdf.NumberOfPages).Select(n => pdf.GetPage(n).Text));
+            });
+            var letras = string.Concat(texto.Where(char.IsLetterOrDigit));
+            if (!letras.Contains("Conferênciadoprojeto", StringComparison.OrdinalIgnoreCase) ||
+                letras.Contains(sentinela, StringComparison.OrdinalIgnoreCase) != incluir)
+                throw new InvalidOperationException($"O PDF {nome} perdeu o título editado ou divergiu da visibilidade da referência.");
+        }
+        Referencia().Caixa.Text = sentinela;
+        await Referencia().ValidarAsync();
+        if (pendentes.Pendente(referencia) || !Visivel()) throw new InvalidOperationException("A referência editada não foi validada.");
+        await ConferirPdfAsync("referencia-visivel", true);
+        await AlternarReferenciaAsync(false);
         await SalvarAsync();
         if (!await FecharSessaoAsync()) throw new InvalidOperationException("Falha ao fechar o pacote de teste.");
         if (hostComposicao is not null || documento?.Render is not null || documento?.Config is not null)
@@ -148,6 +188,11 @@ public sealed partial class MainWindow
         await SelecionarAsync(item);
         AbrirJanelaGrupo(campo);
         if (Gravado() != revisado || Linha().Caixa.Text != revisado) throw new InvalidOperationException("O ajuste da IA não sobreviveu à reabertura.");
+        if (Visivel() || Referencia().Visivel?.IsChecked != false || Referencia().Caixa.Text != sentinela)
+            throw new InvalidOperationException("Reabrir perdeu o texto ou a ocultação da referência.");
+        await ConferirPdfAsync("referencia-oculta", false);
+        await AlternarReferenciaAsync(true);
+        await ConferirPdfAsync("referencia-restaurada", true);
         resposta = new(TaskCreationOptions.RunContinuationsAsynchronously);
         pedido = PedirIaParaCampoAsync(campo, Linha(), _ => resposta.Task);
         Linha().Caixa.Text = "Texto em digitação";
@@ -160,7 +205,7 @@ public sealed partial class MainWindow
         await ConferirProtocoloAsync(pacote);
         await ConferirRecargaAsync(pacote);
         await ConferirCancelamentoDaPartidaAsync(pasta);
-        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Menu da folha, F2, conclusão, legendas, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Menu da folha, F2, conclusão, legendas, validação, histórico, reabertura, campo visível, oculto e restaurado nos PDFs, edição concorrente e protocolo conferidos.");
     }
 
     async Task<(string Chave, string Texto)> ConferirTextosDaFolhaAsync(string item)

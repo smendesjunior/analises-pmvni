@@ -108,6 +108,84 @@ public class AjustesTestes
         Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task janelas_preservam_abas_larguras_e_agentes_distintos_na_mesma_opcao(bool inverter)
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-mapas");
+        var inicial = new Ajustes();
+        inicial.LargurasPaineis["removido"] = 230;
+        inicial.Salvar(pasta);
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.AbaPorModulo[Modulo.Relatorios] = "Arquivo";
+        a.LargurasPaineis.Remove("removido");
+        a.LargurasPaineis["lateral"] = 320;
+        a.Agentes[Provedor.ChatGpt].Executavel = "a.exe";
+        b.AbaPorModulo[Modulo.Ajustes] = "Ajuda";
+        b.LargurasPaineis["propriedades"] = 400;
+        b.Agentes[Provedor.Claude].Executavel = "b.exe";
+        b.Agentes[Provedor.ChatGpt].AvisoVersao = Ajustes.VersaoAviso;
+        b.Agentes[Provedor.ChatGpt].AvisoEm = DateTimeOffset.UnixEpoch;
+        (inverter ? b : a).Salvar(pasta);
+        Assert.True(await (inverter ? a : b).SalvarNavegacaoAsync(pasta));
+
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.Equal("Arquivo", reaberto.AbaPorModulo[Modulo.Relatorios]);
+        Assert.Equal("Ajuda", reaberto.AbaPorModulo[Modulo.Ajustes]);
+        Assert.DoesNotContain("removido", reaberto.LargurasPaineis.Keys);
+        Assert.Equal(320, reaberto.LargurasPaineis["lateral"]);
+        Assert.Equal(400, reaberto.LargurasPaineis["propriedades"]);
+        Assert.Equal("a.exe", reaberto.Agentes[Provedor.ChatGpt].Executavel);
+        Assert.True(reaberto.Agentes[Provedor.ChatGpt].AvisoAceito);
+        Assert.Equal(DateTimeOffset.UnixEpoch, reaberto.Agentes[Provedor.ChatGpt].AvisoEm);
+        Assert.Equal("b.exe", reaberto.Agentes[Provedor.Claude].Executavel);
+    }
+
+    [Fact]
+    public async Task limpar_recentes_nao_traz_arquivos_de_volta_ao_salvar_em_outra_janela()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-recentes-limpos");
+        var a = new Ajustes();
+        a.AdicionarRecente("antigo");
+        a.AdicionarRecente("reabrir");
+        a.Salvar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.LimparRecentes();
+        a.Salvar(pasta);
+        b.AdicionarRecente("novo");
+        Assert.True(await b.SalvarNavegacaoAsync(pasta));
+        Assert.Equal(["novo"], Ajustes.Carregar(pasta).Recentes);
+        a.LimparRecentes();
+        a.Salvar(pasta);
+        Assert.Empty(Ajustes.Carregar(pasta).Recentes);
+        b.AdicionarRecente("reabrir");
+        b.Salvar(pasta);
+        Assert.Equal(["reabrir"], Ajustes.Carregar(pasta).Recentes);
+    }
+
+    [Fact]
+    public async Task aberturas_simultaneas_preservam_os_recentes_e_respeitam_a_ordem_e_o_limite()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-recentes-janelas");
+        var inicial = new Ajustes { RecentesMax = 5 };
+        foreach (var nome in new[] { "a", "b", "c", "d" }) inicial.AdicionarRecente(nome);
+        inicial.Salvar(pasta);
+        var a = Ajustes.Carregar(pasta);
+        var b = Ajustes.Carregar(pasta);
+        a.AdicionarRecente("e");
+        b.AdicionarRecente("f");
+        await Task.WhenAll(Task.Run(() => a.Salvar(pasta)), Task.Run(() => b.Salvar(pasta)));
+        var lista = Ajustes.Carregar(pasta).Recentes;
+        Assert.Equal(["e", "f"], lista.Take(2).Order());
+        Assert.Equal(["d", "c", "b"], lista.Skip(2));
+        // Reabrir o mesmo item que já está no topo local ainda conta como um novo acesso.
+        b.AdicionarRecente("f");
+        b.Salvar(pasta);
+        Assert.Equal(["f", "e", "d", "c", "b"], Ajustes.Carregar(pasta).Recentes);
+    }
+
     [Fact]
     public void trilho_inicia_recolhido_e_lembra_a_escolha_ate_restaurar()
     {

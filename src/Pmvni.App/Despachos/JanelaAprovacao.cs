@@ -524,7 +524,7 @@ internal sealed class JanelaAprovacao : Window
         if (carimbo)
         {
             // Um carimbo ampliado numa página maior pode não caber nesta: encolhe só o necessário.
-            Atual.LarguraSelo = Math.Min(Atual.LarguraSelo, Math.Min(folha.Width, folha.Height * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt));
+            Atual.LarguraSelo = MarcasAprovacao.AjustarLarguraCarimbo(Atual.LarguraSelo, folha.Width, folha.Height);
             selo.Width = Atual.LarguraSelo; selo.Height = CarimboAprovado.AlturaPara(Atual.LarguraSelo);
         }
         var largura = carimbo ? selo.Width : LarguraNotasNaFolha;

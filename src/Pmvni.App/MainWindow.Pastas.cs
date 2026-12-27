@@ -655,7 +655,7 @@ public sealed partial class MainWindow
                 string? capa = null;
                 try { capa = DadosRelatorio.DeBytes(File.ReadAllBytes(json), "").Processo; }
                 catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { /* a importação diz o que há de errado */ }
-                return Processos.NomeImportacao(p, capa, Hoje());
+                return Processos.DestinoImportacao(p, capa, Hoje());
             });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

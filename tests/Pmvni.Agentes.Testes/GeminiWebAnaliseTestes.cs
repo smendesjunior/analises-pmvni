@@ -8,6 +8,32 @@ namespace Pmvni.Agentes.Testes;
 
 public sealed class GeminiWebAnaliseTestes
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Arquivamento_confere_o_lote_antes_de_limpar_o_formulario(bool vazio)
+    {
+        using var raiz = Ambiente.PastaDeTeste("gemini-anexos");
+        var (processo, _) = CriacaoProcesso.Criar(raiz, "0001", 2026, "Fictício");
+        var primeiro = Path.Combine(raiz, "projeto.pdf");
+        var segundo = Path.Combine(raiz, "memorial.pdf");
+        File.WriteAllText(primeiro, "Desenho fictício");
+        if (vazio) File.WriteAllText(segundo, "");
+        var avisos = 0;
+        var entrada = new GeminiWebAnalise.EntradaProcesso(processo,
+            [(primeiro, DestinoAnexo.ProjetoInicial), (segundo, DestinoAnexo.Documento)], null, null, () => avisos++);
+        var erro = Assert.Throws<InvalidDataException>(() => GeminiWebAnalise.ArquivarAnexos(entrada, CancellationToken.None));
+        Assert.Contains("memorial.pdf", erro.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, avisos);
+        Assert.Empty(Directory.EnumerateFiles(processo.Pasta, "*", SearchOption.AllDirectories));
+
+        File.WriteAllText(segundo, "Memorial fictício");
+        GeminiWebAnalise.ArquivarAnexos(entrada, CancellationToken.None);
+        Assert.Equal(1, avisos);
+        Assert.Equal("Memorial fictício", File.ReadAllText(Path.Combine(processo.Pasta, "DOCUMENTOS", "MEMORIAL.PDF")));
+        Assert.Equal("Desenho fictício", File.ReadAllText(Path.Combine(processo.Pasta, "PROJETO", "INICIAL", "PROJETO.PDF")));
+    }
+
     static string? KitReal()
     {
         var ponteiro = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex", "pmvni-kit.json");

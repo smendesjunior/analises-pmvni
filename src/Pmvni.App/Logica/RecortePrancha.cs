@@ -62,7 +62,7 @@ public static class RecortePrancha
     public static string SugerirPrancha(string caminho)
     {
         var nome = System.IO.Path.GetFileNameWithoutExtension(caminho).Trim();
-        var m = System.Text.RegularExpressions.Regex.Match(nome, @"^([A-Za-z]{2,5})\s*[-_ ]?\s*(\d{1,3})\s*[-_/]\s*(\d{1,3})");
+        var m = System.Text.RegularExpressions.Regex.Match(nome, @"^([A-Za-z]{2,5})\s*[-_ ]?\s*(\d{1,3})\s*[-_/]\s*(\d{1,3})(?!\d)");
         return m.Success ? m.Groups[1].Value.ToUpperInvariant() + " " + m.Groups[2].Value.PadLeft(2, '0') + "/" + m.Groups[3].Value.PadLeft(2, '0') : nome;
     }
 
@@ -91,7 +91,12 @@ public sealed record RecortePdf(double X, double Y, double Largura, double Altur
         var lado = Math.Max(w, h);
         var desejado = Math.Clamp(alvo * 96 / lado, baseDpi, limiteDpi);
         var teto = 96 * Math.Min(ladoMax / lado, Math.Sqrt(pixelsMax / (w * h)));
-        return Dimensionar(a, b, w, h, Math.Floor(Math.Min(desejado, teto) * 100) / 100);
+        // Os dois eixos podem arredondar para cima. Reduza a resolução comum até o PNG caber no limite.
+        var centesimos = Math.Floor(Math.Min(desejado, teto) * 100);
+        var recorte = Dimensionar(a, b, w, h, centesimos / 100);
+        while (recorte.PixelsLargura * recorte.PixelsAltura > pixelsMax)
+            recorte = Dimensionar(a, b, w, h, --centesimos / 100);
+        return recorte;
     }
 
     public static RecortePdf DeTela(double x0, double y0, double x1, double y1,

@@ -322,6 +322,17 @@ def conferir(page):
     instrumento("Distância")
     arrastar(240,250,60,80)
     assert abs(proximo_item()["lengthM"]-5)<1e-5
+    # A substituição da escala deve chegar tanto à lateral quanto ao cálculo local.
+    for comprimento in (20,10):
+        instrumento("Calibrar escala por desenho")
+        arrastar(200,200,200,0)
+        base=receber("calibrate")
+        page.evaluate("scale=>enviar({type:'calibrated',scale})",
+                      {"page":1,"k":comprimento/base["length"],"area":base["area"]})
+        page.locator("#warning button[value='replace']").click()
+        receber("note")
+        assert abs(proximo_item()["lengthM"]-comprimento/2)<1e-5
+        assert abs(captura(local=True)["refs"][0]["lengthM"]-comprimento/2)<1e-5
     page.locator("#unit").select_option("cm")
     assert items_atuais()["measure"]=="500 cm"
     page.locator("#unit").select_option("m")
@@ -596,6 +607,12 @@ def conferir(page):
     assert page.locator("#num").input_value()=="2"
     botao("back")
     assert page.locator("#num").input_value()=="1"
+    # Clicar no segundo resultado no painel do Editor precisa posicionar também as setas.
+    achados=comando("search","matches",text="NOVO")["items"]
+    comando("goto","items",item=achados[1])
+    assert page.locator("#hits").inner_text()=="2 / 2"
+    botao("forward")
+    assert page.locator("#num").input_value()=="1"
     sem_clique=page.evaluate("""()=>[...document.querySelectorAll('button')].map(b=>b.id||b.value)
         .filter(id=>id && !botoesPdf.has(id))""")
     assert not sem_clique, sem_clique
@@ -646,6 +663,17 @@ def conferir(page):
         else:
             assert (x,y)==(12,63), "A troca de PDF desfez o deslocamento manual"
     print("PDF.js OK · centro e rolagem manual ao alternar a referência com miniaturas")
+    with pymupdf.open() as cotas:
+        folha=cotas.new_page(width=500,height=500)
+        folha.insert_text((20,45),"J04 Rampa 0,75 m")
+        folha.insert_text((20,85),"J040 Planta 10,75 m")
+        arquivos["doc/cotas"]=cotas.tobytes()
+    comando("open","opened",key="cotas",filename="Cotas.pdf")
+    for termo in ("J04","0,75 m"):
+        assert len(comando("search","matches",text=termo)["items"])==2
+        achados=comando("search","matches",text=termo,exact=True)["items"]
+        assert len(achados)==1 and "Rampa" in achados[0]["measure"]
+    print("PDF.js OK · código e medida específica sem coincidências parciais")
     assert not erros, erros
 
 if __name__ == "__main__":

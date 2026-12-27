@@ -44,6 +44,35 @@ public class FluxoNovoRelatorioTestes
     static readonly Processo P0001Parecido = new(Arvore + @"\2099\0001 - 2099 - FULANO", "0001 - 2099 - FULANO", 1, 2099, "FULANO");
     static readonly IReadOnlyList<Processo> Todos = [P0012, P0001Parecido, P0001];
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Preparo_do_Gemini_nao_transfere_anexos_ou_pedido_a_outra_selecao(bool mudar)
+    {
+        var qgis = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var atual = P0001;
+        var entrada = new GeminiWebAnalise.EntradaProcesso(atual, [("planta.pdf", DestinoAnexo.ProjetoInicial)],
+            "Conferir recuos.", null, PreservarDiagnostico: true);
+        var tarefa = FluxoNovoRelatorio.PrepararGeminiAsync(entrada, () => qgis.Task, () => atual, CancellationToken.None);
+        if (mudar) atual = P0012;
+        qgis.SetResult("base");
+        var pronta = await tarefa;
+        if (mudar) Assert.Null(pronta);
+        else Assert.Equal(entrada with { PastaQgis = "base" }, pronta);
+    }
+
+    [Fact]
+    public async Task Cancelar_durante_a_leitura_do_Qgis_impede_a_partida_do_Gemini()
+    {
+        using var cancelar = new CancellationTokenSource();
+        var entrada = new GeminiWebAnalise.EntradaProcesso(P0001, [], null, null);
+        var qgis = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tarefa = FluxoNovoRelatorio.PrepararGeminiAsync(entrada, () => qgis.Task, () => P0001, cancelar.Token);
+        cancelar.Cancel();
+        qgis.SetResult("base");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tarefa);
+    }
+
     /// <summary>Todas as peças achadas: o Codex, o Claude Code, o Node.js e os dois plugins atuais nas versões mínimas do Editor.</summary>
     static readonly Pecas Completas = new(@"C:\x\codex.exe", @"C:\x\claude.exe")
     {
@@ -212,6 +241,30 @@ public class FluxoNovoRelatorioTestes
         Assert.Equal("O processo 9998/2099 já existe: C:\\p\\2099\\9998 - 2099 - X.",FluxoNovoRelatorio.TextoProcessoExiste(9998, 2099, @"C:\p\2099\9998 - 2099 - X"));
     }
 
+    [Theory]
+    [InlineData("00007", "COMPARATIVO_0007_2026.RPMVNI")]
+    [InlineData("001AB", "COMPARATIVO.RPMVNI")]
+    [InlineData("123456789012", "COMPARATIVO.RPMVNI")]
+    [InlineData("PROC/42:A", "COMPARATIVO.RPMVNI")]
+    public void Comparativo_preserva_o_protocolo_sem_usar_identificador_livre_no_caminho(string id, string nome)
+    {
+        using var raiz = Ambiente.PastaDeTeste("protocolo-comparativo");
+        CriacaoProcesso.Criar(raiz, id, 2026, "Fictício");
+        var processo = Assert.Single(Processos.Listar(raiz, CancellationToken.None).Itens);
+        var (protocolo, arquivo) = FluxoNovoRelatorio.IdentificacaoDoComparativo(processo);
+        Assert.Equal(id + "/2026", protocolo);
+        Assert.Equal(nome, arquivo);
+        Assert.Equal(arquivo, Path.GetFileName(arquivo));
+    }
+
+    [Fact]
+    public void Comparativo_sem_processo_tem_nome_generico()
+    {
+        var (protocolo, arquivo) = FluxoNovoRelatorio.IdentificacaoDoComparativo(null);
+        Assert.Null(protocolo);
+        Assert.Equal("COMPARATIVO.RPMVNI", arquivo);
+    }
+
     [Fact]
     public void dados_do_novo_processo()
     {
@@ -219,9 +272,11 @@ public class FluxoNovoRelatorioTestes
         Assert.Equal(new DadosNovoProcesso(123456, 2027, "X"), FluxoNovoRelatorio.LerNovoProcesso("123456", "2027", "X", 2026));    // ano atual + 1
         Assert.Equal(new DadosNovoProcesso(1, 1990, "X"), FluxoNovoRelatorio.LerNovoProcesso("1", "1990", "X", 2026));
         Assert.Equal(new DadosNovoProcesso(1234567, 2026, "X"), FluxoNovoRelatorio.LerNovoProcesso("1234567", "2026", "X", 2026));
+        Assert.Null(FluxoNovoRelatorio.LerNovoProcesso("1", "2100", "X", 2099));
         foreach (var (n, a, r) in new[]
         {
             ("", "2026", "X"),
+            ("1", "2026", "???"), ("1", "2026", " .. "), ("1", "2026", "/"),
             ("1", "1989", "X"), ("1", "2028", "X"), ("1", "26", "X"), ("1", "20266", "X"), ("1", "2026", "  "), ("1", "2026", ""),
         })
             Assert.Null(FluxoNovoRelatorio.LerNovoProcesso(n, a, r, 2026));

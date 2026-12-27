@@ -70,12 +70,46 @@ public class PesquisaGeralTestes
             Assert.False(PesquisaGeral.ApenasLocalizarNoCorreio(id));
     }
 
+    [Theory]
+    [InlineData("Ctrl+S", ComandosApp.ArquivoSalvar)]
+    [InlineData("ctrl + p", ComandosApp.ArquivoImprimir)]
+    [InlineData("Ctrl+K", ComandosApp.CorreioPesquisar)]
+    [InlineData("Ctrl+F", ComandosApp.CorreioPesquisar)]
+    [InlineData("Ctrl+5", ComandosApp.ModuloAjustes)]
+    [InlineData("Ctrl++", ComandosApp.ExibirMais)]
+    [InlineData("Ctrl+-", ComandosApp.ExibirMenos)]
+    [InlineData("Ctrl+−", ComandosApp.ExibirMenos)]
+    public void prioriza_o_atalho_inteiro_antes_de_palavras_que_contem_a_letra(string termo, string id)
+    {
+        var itens = Achados(termo, PesquisaGeral.Funcoes());
+        Assert.Contains(itens, i => i.Dado as string == id && PesquisaGeral.Pontuar(i, termo) == 1000);
+        Assert.Equal(1000, PesquisaGeral.Pontuar(itens[0], termo));
+        if (termo == "Ctrl+S") Assert.Equal(ComandosApp.ArquivoSalvar, itens[0].Dado);
+    }
+
+    [Fact]
+    public void limite_do_grupo_nao_esconde_atalhos_compartilhados_de_abrir()
+    {
+        var itens = Achados("Ctrl+O", PesquisaGeral.Funcoes());
+        foreach (var id in new[] { ComandosApp.ArquivoAbrir, ComandosApp.DespachosAbrir, ComandosApp.PdfAbrir,
+            ComandosApp.CadAbrir, ComandosApp.ProcessosAbrirArquivo, ComandosApp.ProcessosAbrirRelatorio })
+            Assert.Contains(itens, i => i.Dado as string == id && PesquisaGeral.Pontuar(i, "Ctrl+O") == 1000);
+    }
+
     [Fact]
     public void normaliza_sem_acento_e_sem_caixa_e_separa_palavras()
     {
         Assert.Equal("relatorios e revisao", PesquisaGeral.Normalizar("Relatórios e Revisão"));
         Assert.Equal(["processo", "15004", "2026"], PesquisaGeral.Palavras(PesquisaGeral.Normalizar("Processo 15004/2026")));
         Assert.Empty(PesquisaGeral.Palavras(""));
+    }
+
+    [Fact]
+    public void pesquisa_repara_pares_incompletos_sem_perder_o_restante_do_texto()
+    {
+        Assert.Equal("a�🤝�i", PesquisaGeral.Normalizar("Á\ud800🤝\udc00Í"));
+        var arquivo = new ItemPesquisaGeral(TipoResultadoGeral.Documento, "Relatório \udc00 📝", "", "", "doc");
+        Assert.Equal(arquivo, Assert.Single(Achados("relatorio\ud800", [arquivo])));
     }
 
     [Fact]

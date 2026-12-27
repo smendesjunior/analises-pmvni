@@ -434,7 +434,7 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
     const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento('excluidoClicado', { id, x, y }));
     // A margem só cresce além da das marcas quando há etiqueta de excluído para caber (as marcas ficam na camada, que
     // anda junto com as folhas: mudar a margem depois de desenhar não as desalinha).
-    definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
+    definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX, enviar);
     if (e.ancora) restaurarAncora(e.ancora, lerVizinhos(dados.ancora)); // 2026-11-29: com os vizinhos (o bloco do topo pode ter saído)
     return { tipo: 'estadoAplicado', dados: { camposMarcados, marcasDesenhadas } };
   });

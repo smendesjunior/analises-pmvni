@@ -190,11 +190,27 @@ public class VinculoTestes : IDisposable
         var v = b.VinculoRapido(r);
         Assert.Equal(VinculoMapa.SemLote, v);
         Assert.Equal(BaseFicticia.Sucessora, Assert.Single(b.Cadastro.Sucessoras(r.InscricaoMunicipal)).InscricaoMunicipal);
-        var selo = TextosConsulta.Selo(r, v, BaseFicticia.Sucessora);
+        var selo = TextosConsulta.SeloDaPesquisa(r, v, b.Cadastro.Sucessoras(r.InscricaoMunicipal));
         Assert.Equal(("Inscrição baixada", TomVinculo.Neutro, BaseFicticia.Sucessora), (selo.Texto, selo.Tom, selo.Sucessora));
         Assert.Contains(BaseFicticia.Sucessora, selo.Dica);
         // ativa sem lote continua com o selo vermelho
         Assert.Equal(TomVinculo.Erro, TextosConsulta.Selo(Reg(BaseFicticia.Sucessora), VinculoMapa.SemLote).Tom);
+    }
+
+    [Fact]
+    public void inscricao_atual_exige_sucessora_ativa_sem_ambiguidade()
+    {
+        var baixada = Reg(BaseFicticia.Baixada);
+        var ativa = Reg(BaseFicticia.Sucessora);
+        var outra = Reg(BaseFicticia.Lote6);
+        SeloVinculo Selo(params RegistroCadastro[] opcoes) =>
+            TextosConsulta.SeloDaPesquisa(baixada, VinculoMapa.SemLote, opcoes);
+        Assert.Equal(ativa.InscricaoMunicipal, Selo(baixada, ativa).Sucessora);
+        Assert.Equal(ativa.InscricaoMunicipal, Selo(ativa, ativa).Sucessora);
+        Assert.Null(Selo(baixada).Sucessora);
+        Assert.Null(Selo(ativa, outra).Sucessora);
+        Assert.Null(Selo(outra, ativa).Sucessora);
+        Assert.Contains("mais de uma", Selo(ativa, outra).Dica);
     }
 }
 

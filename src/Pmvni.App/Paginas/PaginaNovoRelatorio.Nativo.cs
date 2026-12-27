@@ -1507,8 +1507,10 @@ public sealed partial class PaginaNovoRelatorio
         var aneis = new Grid { ColumnSpacing = 12 };
         aneis.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         aneis.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        aneis.Children.Add(AnelDeCota("Cota de 5 h", usadaCurta, curta?.Cota5h, "MnArcoOcre", "MnTagTextoAtencao", "shortPercent", ConsumoDoPlugin?.Ultima?.Hora ?? leitura?.CotaObservadaEm));
-        var s = AnelDeCota("Cota semanal", usadaSemana, semana?.CotaSemana, "MnArcoLilas", "MnTagTextoIa", "weeklyPercent", ConsumoDoPlugin?.Ultima?.Hora ?? leitura?.CotaSemanaObservadaEm);
+        var horaCurta = usadaCurta.HasValue ? ConsumoDoPlugin?.CotaMedida(300).Hora ?? leitura?.CotaObservadaEm : null;
+        var horaSemana = usadaSemana.HasValue ? ConsumoDoPlugin?.CotaMedida(10080).Hora ?? leitura?.CotaSemanaObservadaEm : null;
+        aneis.Children.Add(AnelDeCota("Cota de 5 h", usadaCurta, curta?.Cota5h, "MnArcoOcre", "MnTagTextoAtencao", "shortPercent", horaCurta));
+        var s = AnelDeCota("Cota semanal", usadaSemana, semana?.CotaSemana, "MnArcoLilas", "MnTagTextoIa", "weeklyPercent", horaSemana);
         Grid.SetColumn(s, 1);
         aneis.Children.Add(s);
         corpo.Children.Add(aneis);

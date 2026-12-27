@@ -47,8 +47,8 @@ public sealed partial class MainWindow
         p.BotaoAtualizarDiagnostico.Click += (_, _) => p.TextoVersoes.Text = RelatorioDiagnostico();
         p.BotaoCopiarInformacoes.Click += (_, _) =>
         {
-            AreaTransferencia.Copiar($"Análise de Projetos – PMVNI {TextoVersaoCompleta()}\nWindows: {TextoSistema}\nRuntime: {TextoRuntime}\nExecutável: {Environment.ProcessPath}\nDados: {PastaDados.Raiz}");
-            p.TextoCopiado.Text = "Informações copiadas. Cole no e-mail ao relatar um problema.";
+            p.TextoCopiado.Text = InformacoesSuporte.Copiar(AreaTransferencia.Copiar,
+                TextoVersaoCompleta(), TextoSistema, TextoRuntime, Environment.ProcessPath, PastaDados.Raiz);
             p.TextoCopiado.Visibility = Visibility.Visible;
         };
         p.BotaoLicencaPdfJs.Click += async (_, _) => await TentarAsync(MostrarLicencaPdfJsAsync);

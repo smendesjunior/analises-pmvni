@@ -56,6 +56,8 @@ internal static class Program
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
             return Pmvni.Imoveis.MapaParaAnalise.Executar(args, Console.Error);
         }
+        // Uma operação técnica sem destino não deve abrir uma sessão normal por engano.
+        if (Argumentos.FaltaDestino(args)) return 2;
         return IniciarJanela(args);
     }
 

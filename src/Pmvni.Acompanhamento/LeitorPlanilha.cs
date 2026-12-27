@@ -30,7 +30,7 @@ public static class LeitorPlanilha
             return lida;
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
-        return Ler(new PacoteXlsx(zip), caminho, aba, listarAbas: true);
+        return PacoteXlsx.Processar(zip, p => Ler(p, caminho, aba, listarAbas: true));
     }
 
     /// <summary>Lê todas as abas que seguem o modelo (as que o seletor de abas do módulo consegue mostrar); as que não têm o cabeçalho
@@ -42,7 +42,11 @@ public static class LeitorPlanilha
         fs.CopyTo(ms);
         ms.Position = 0;
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
-        var p = new PacoteXlsx(zip);
+        return PacoteXlsx.Processar(zip, p => LerTodas(p, caminho));
+    }
+
+    static IReadOnlyList<PlanilhaLida> LerTodas(PacoteXlsx p, string caminho)
+    {
         var lidas = new List<PlanilhaLida>();
         var nomes = new List<string>();
         foreach (var folha in AbasDeProcessos(p))

@@ -64,6 +64,25 @@ public class ListaAlvarasTestes
     }
 
     [Fact]
+    public void colunas_opcionais_ausentes_nao_repetem_valores_de_outras_colunas()
+    {
+        var arquivo = CriarPlanilha(
+            ("2097", Linha(1, Celula("A1", "NOME"), Celula("B1", "PROTOCOLO"), Celula("C1", "ENDEREÇO"), Celula("D1", "OBS"))
+                + Linha(2, Celula("A2", "EXEMPLO A"), Celula("B2", "12"), Celula("C2", "RUA A"), Celula("D2", "2ª via"))),
+            ("2098", Linha(1, Celula("B1", "NOME"), Celula("C1", "PROTOCOLO"), Celula("D1", "TIPO DE PROJETO"))
+                + Linha(2, Celula("B2", "EXEMPLO B"), Celula("C2", "13"), Celula("D2", "REFORMA"))));
+        try
+        {
+            var lista = ListaAlvaras.Ler(arquivo);
+            var a = lista.Single(x => x.Ano == 2097);
+            Assert.Equal(("", "", "RUA A", "2ª via"), (a.Tipo, a.Area, a.Endereco, a.Obs));
+            var b = lista.Single(x => x.Ano == 2098);
+            Assert.Equal(("13", "REFORMA", ""), (b.Protocolo, b.Tipo, b.Area));
+        }
+        finally { File.Delete(arquivo); }
+    }
+
+    [Fact]
     public void pesquisa_sem_acento_em_qualquer_coluna_e_por_ano()
     {
         var arquivo = Exemplo();
@@ -77,6 +96,26 @@ public class ListaAlvarasTestes
             Assert.Single(ListaAlvaras.Filtrar(lista, "residencial", 2001));
             Assert.Equal(5, ListaAlvaras.Filtrar(lista, "  ").Count);
             Assert.Empty(ListaAlvaras.Filtrar(lista, "ademar 2014"));             // todos os termos precisam aparecer
+        }
+        finally { File.Delete(arquivo); }
+    }
+
+    [Fact]
+    public void pesquisa_combina_colunas_da_planilha_e_endereco_exibido_do_acervo()
+    {
+        var arquivo = CriarPlanilha(("2018", Linha(7, Celula("A7", "Exemplo"), Celula("B7", "65/2018"))));
+        try
+        {
+            var lista = ListaAlvaras.Ler(arquivo);
+            var consultas = 0;
+            string Complemento(Alvara a) { consultas++; return "Rua São João, 44"; }
+            Assert.Single(ListaAlvaras.Filtrar(lista, "exemplo 65", 2018, Complemento));
+            Assert.Empty(ListaAlvaras.Filtrar(lista, "joao", 2017, Complemento));
+            Assert.Equal(0, consultas);
+            Assert.Single(ListaAlvaras.Filtrar(lista, "exemplo sao joao 44", 2018, Complemento));
+            Assert.Equal(1, consultas);
+            Assert.Empty(ListaAlvaras.Filtrar(lista, "exemplo joao 55", 2018, Complemento));
+            Assert.Empty(ListaAlvaras.Filtrar(lista, "joao"));
         }
         finally { File.Delete(arquivo); }
     }

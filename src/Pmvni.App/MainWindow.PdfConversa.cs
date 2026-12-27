@@ -105,13 +105,14 @@ public sealed partial class MainWindow
         painel.Children.Add(b);
         return b;
     }
-    void CopiarDaPrancha(string texto)
+    void CopiarDaPrancha(string texto,string sucesso="Resposta copiada.")
     {
         try
         {
             var pacote=new DataPackage();
             pacote.SetText(texto);
             Clipboard.SetContent(pacote);
+            StatusPdf.Text = sucesso;
         }
         catch (System.Runtime.InteropServices.COMException erro)
         {
@@ -146,6 +147,13 @@ public sealed partial class MainWindow
         }
     }
     string filtroDoHistoricoPdf="";
+    IEnumerable<TurnoPdf> TurnosDaVistaPdf(int vista)
+    {
+        var lista=historicoPdf.Turnos.Where(t=>vista switch { 1=>t.Estado!="",2=>true,_=>t.Conversa==historicoPdf.Conversa });
+        return vista is 1 or 2 && filtroDoHistoricoPdf.Length!=0
+            ? lista.Where(t=>new[]{t.Pergunta,t.Resposta,t.Modelo,t.Estado}.Any(v=>v.Contains(filtroDoHistoricoPdf,StringComparison.OrdinalIgnoreCase)))
+            : lista;
+    }
     JsonElement[] resultadosBuscaPdf = [];
     void TrocarConversaPdf(int conversa, bool nova=false)
     {
@@ -236,7 +244,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            var lista=historicoPdf.Turnos.Where(t=>vista switch { 1=>t.Estado!="",2=>true,_=>t.Conversa==historicoPdf.Conversa });
+            var lista=TurnosDaVistaPdf(vista);
             if(vista is 1 or 2)
             {
                 var busca=new TextBox {PlaceholderText="Buscar no histórico e nos estados",Text=filtroDoHistoricoPdf};
@@ -252,8 +260,6 @@ public sealed partial class MainWindow
                 BotaoDaPrancha(botoes,"Filtrar",()=>{filtroDoHistoricoPdf=busca.Text.Trim();ExibirConversaPdf();});
                 BotaoDaPrancha(botoes,"Limpar",()=>{filtroDoHistoricoPdf="";ExibirConversaPdf();});
                 painel.Children.Add(botoes);
-                if(filtroDoHistoricoPdf.Length!=0)
-                    lista=lista.Where(t=>new[]{t.Pergunta,t.Resposta,t.Modelo,t.Estado}.Any(v=>v.Contains(filtroDoHistoricoPdf,StringComparison.OrdinalIgnoreCase)));
                 if(!lista.Any())painel.Children.Add(TextoDaPrancha("Nenhum item encontrado."));
             }
             foreach(var t in vista==0?lista:lista.Reverse())

@@ -113,6 +113,26 @@ public class DiarioTestes
     }
 
     [Fact]
+    public void descarte_com_leitor_aberto_nao_oferece_novamente_as_alteracoes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("diario-leitor");
+        var pacote = Path.Combine(pasta, "a.rpmvni");
+        using var d = Diario.Iniciar(pasta, pacote, "abc");
+        Trabalho(Importar(), d);
+        Assert.NotNull(Diario.Ler(pasta, pacote, "abc"));
+
+        // O leitor permite a gravação, mas impede o Windows de apagar o arquivo.
+        using (File.Open(Diario.CaminhoDe(pasta, pacote), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            d.Descartar();
+
+        Assert.Null(Diario.Ler(pasta, pacote, "abc"));
+        using var proximo = Diario.Iniciar(pasta, pacote, "abc");
+        proximo.Registrar(new RegistroHistorico(1, DateTimeOffset.UtcNow, "ana", "editar", null, null, null, null, null));
+        Assert.Single(Diario.Ler(pasta, pacote, "abc")!.Registros);
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(pasta, "recuperacao"), "*.orfao-*.jsonl"));
+    }
+
+    [Fact]
     public void arquivar_renomeia_para_orfao()
     {
         using var pasta = Ambiente.PastaDeTeste("diario-orfao");

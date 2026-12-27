@@ -34,6 +34,7 @@ public sealed partial class MainWindow
     Task? iniciandoCad;
     bool cadPronto, cadModificado, cadEmOperacao;
     DocumentoCad? documentoCad;
+    string? nomeRevisaoCad;
     EstadoCad estadoCad = new(false, false, true, false, false, null, "", Array.Empty<string>(), 0, false, false);
     CancellationTokenSource? consultaTerra;
     int pedidoTerra;
@@ -288,11 +289,13 @@ public sealed partial class MainWindow
                     var vazio = DocumentoCad.Novo();
                     await MostrarDocumentoCadAsync(vazio, false, false);
                     documentoCad = vazio;
+                    nomeRevisaoCad = null;
                     cadModificado = false;
                     break;
                 case "fechar":
                     if (!await ResolverAlteracoesCadAsync()) { EnviarCad(new { tipo = "cancelado" }); break; }
                     documentoCad = null;
+                    nomeRevisaoCad = null;
                     cadModificado = false;
                     EnviarCad(new { tipo = "fechado" });
                     break;
@@ -437,6 +440,7 @@ public sealed partial class MainWindow
     {
         var novo = await Task.Run(() => DocumentoCad.Abrir(caminho));
         await MostrarDocumentoCadAsync(novo, revisao, false);
+        nomeRevisaoCad = revisao ? novo.Nome : null;
         if (revisao) return;
         documentoCad = novo;
         cadModificado = false;

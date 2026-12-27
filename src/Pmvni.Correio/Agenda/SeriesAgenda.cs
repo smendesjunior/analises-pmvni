@@ -38,7 +38,11 @@ internal sealed class SeriesAgenda
                 var calendario = Ical.Net.Calendar.Load(texto.ToString());
                 if (calendario?.Events.Count != itens.Length || calendario.Events.Count(e => e.RecurrenceIdentifier == null) != 1)
                     throw new InvalidDataException();
-                var ocorrencias = calendario.GetOccurrences(new CalDateTime(desde.Date), new EvaluationOptions
+                // DateTime.Today traz Kind.Local. A grade usa o dia civil selecionado
+                // e o CalDateTime não aceita o marcador Local. Preserve a meia-noite.
+                var inicioDaGrade = desde.Kind == DateTimeKind.Local
+                    ? DateTime.SpecifyKind(desde.Date, DateTimeKind.Unspecified) : desde.Date;
+                var ocorrencias = calendario.GetOccurrences(new CalDateTime(inicioDaGrade), new EvaluationOptions
                 {
                     MaxUnmatchedIncrementsLimit = 256
                 });

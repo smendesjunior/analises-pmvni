@@ -25,10 +25,23 @@ public static class AjustesDoComparativo
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
-    static JsonObject Ler(string raiz)
+    static JsonObject Ler(string raiz, bool paraGravar = false)
     {
-        try { return JsonNode.Parse(File.ReadAllBytes(Path.Combine(raiz, Arquivo))) as JsonObject ?? []; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
+        try
+        {
+            // Valide inclusive os objetos de cada provedor antes de consultar qualquer chave.
+            var dados = File.ReadAllBytes(Path.Combine(raiz, Arquivo));
+            return JsonNode.Parse(dados, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false })
+                as JsonObject ?? throw new JsonException("Era esperado um objeto com os ajustes.");
+        }
+        catch (FileNotFoundException) { return []; }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            if (paraGravar) throw new IOException($"O arquivo {Arquivo} está inválido. Corrija-o antes de salvar.", e);
+            return [];
+        }
+        // Os padrões permitem abrir a tela, mas não podem substituir um perfil sem leitura.
+        catch (Exception e) when (!paraGravar && e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     /// <summary>O plugin escolhido (padrão: ChatGPT).</summary>
@@ -59,7 +72,7 @@ public static class AjustesDoComparativo
         catch (AbandonedMutexException) { }
         try
         {
-            var o = Ler(raiz);
+            var o = Ler(raiz, paraGravar: true);
             mudar(o);
             var arquivo = Path.Combine(raiz, Arquivo);
             var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";

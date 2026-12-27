@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.13
+
+- A revisão de relatórios inclui campos ocultados no filtro de alterações. O recorte de figuras respeita o limite de pixels e os números de indicações sobrepostas ficam separados quando há espaço.
+- Nos despachos, a pesquisa encontra nomes sem exigir acentos. A edição de tabelas e listas preserva o texto ao colar e quebrar linhas.
+- Na emissão de projetos aprovados, o carimbo acomoda nomes e matrículas longos. As observações conservam as quebras de linha ao mudar a largura da caixa.
+- O e-mail respeita o cancelamento do agendamento ao salvar, exibe mensagens anexadas em formato EML e evita incluir o próprio remetente nas respostas a todos quando o domínio tem acentos.
+- No PDF, recalibrar uma medição atualiza o valor anotado. Na legislação, o ajuste de largura e de página inteira acompanha o tamanho da janela.
+- Correções na seleção de terrenos, nas conferências de CAD, na pesquisa de alvarás, nas planilhas de acompanhamento e na escolha de anexos com o mesmo nome no GED.
+
 ## 9.0.12
 
 - Os cantos de botões, barras, menus e janelas acompanham a distância até a borda que os envolve. O ajuste vale também para a navegação compacta, os anexos de e-mail e os visores de documentos e mapas.

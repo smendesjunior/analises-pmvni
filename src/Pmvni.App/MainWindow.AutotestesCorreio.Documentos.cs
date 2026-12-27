@@ -169,6 +169,8 @@ public sealed partial class MainWindow
             await painel.AnexarAsync([homonimo], false);
             using var conferirOutro = File.Open(homonimo, FileMode.Open, FileAccess.Read, FileShare.None);
             cartoes[2] = (Border)lista.Items[2];
+            await AguardarAsync(() => NosDe(cartoes[2]).OfType<Button>().Any(),
+                "O cartão reposto não apresentou o botão de remoção.");
             if (ReferenceEquals(Remover(cartoes[2]), removerOutro) || !ReferenceEquals(cartoes[0], lista.Items[0]) ||
                 !ReferenceEquals(cartoes[1], lista.Items[1]))
                 throw new InvalidOperationException("A reposição de um anexo trocou cartões.");
@@ -176,6 +178,10 @@ public sealed partial class MainWindow
             resumo.Focus(FocusState.Keyboard);
             Acionar(resumo);
             dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A conferência não abriu.");
+            // A abertura do popup antecede a criação dos controles na árvore visual.
+            await AguardarAsync(() => dialogo.IsLoaded && NosDe(dialogo).OfType<ListView>().Any() &&
+                NosDe(dialogo).OfType<Button>().Any(b => b.Name == "PrimaryButton"),
+                "A conferência de anexos não apresentou a lista e o botão de confirmação.");
             var escolha = NosDe(dialogo).OfType<ListView>().Single();
             if (escolha.Items.Count != 3 || escolha.Items.Select(o => o.ToString()).Distinct().Count() != 3 ||
                 escolha.Items.Where((o, i) => o.ToString() != $"{i + 1} · {sessao.Edicao.Arquivos[i].Tamanho:N0} bytes · {sessao.Edicao.Arquivos[i].Nome}").Any())
@@ -280,6 +286,30 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("O visor da imagem está vazio.");
         ConferirComandosDaMensagem(false, "no visor da imagem");
         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "imagem.png"));
+        if (original.Anexos.Count(a => a.Tipo.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) == 2)
+        {
+            async Task AcionarImagemAsync(string titulo, string contador)
+            {
+                Raiz.UpdateLayout();
+                var botao = NosDe(auxiliar).OfType<Button>().Single(b => AutomationProperties.GetName(b) == titulo);
+                var grupo = (FrameworkElement)botao.Parent;
+                var posicao = botao.TransformToVisual(grupo).TransformPoint(new());
+                if (!botao.IsEnabled || botao.ActualWidth <= 0 || botao.ActualHeight <= 0 ||
+                    posicao.X + botao.ActualWidth > grupo.ActualWidth + 1 ||
+                    posicao.Y + botao.ActualHeight > grupo.ActualHeight + 1)
+                    throw new InvalidOperationException($"O botão {titulo} ficou fora da faixa do visor de imagens.");
+                ((IInvokeProvider)new ButtonAutomationPeer(botao)).Invoke();
+                for (int tentativa = 0; tentativa < 100; tentativa++)
+                {
+                    await Task.Delay(80, ct);
+                    if (NosDe(auxiliar).OfType<TextBlock>().Any(t => t.Text == contador) &&
+                        NosDe(auxiliar).OfType<Image>().Any(i => i.Source != null)) return;
+                }
+                throw new InvalidOperationException($"O botão {titulo} não exibiu a imagem {contador}.");
+            }
+            await AcionarImagemAsync("Próxima", "2 de 2");
+            await AcionarImagemAsync("Anterior", "1 de 2");
+        }
         await pagina.VoltarAsync();
         ConferirComandosDaMensagem(true, "ao voltar da imagem");
         await pagina.AbrirAnexoAsync(original, pdf);

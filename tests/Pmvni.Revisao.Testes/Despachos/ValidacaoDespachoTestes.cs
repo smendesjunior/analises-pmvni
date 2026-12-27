@@ -143,6 +143,25 @@ public sealed class ValidacaoDespachoTestes
     }
 
     [Fact]
+    public void confere_destinatario_do_modelo_editado_e_oculto()
+    {
+        foreach (var tipo in new[] { TipoDespacho.Correcao, TipoDespacho.Aprovacao })
+        {
+            var modelo = PreenchimentoDocxTestes.Modelo(tipo);
+            var padrao = PreenchimentoDocxTestes.Final(tipo);
+            var editado = padrao with { Destinatario = "AO SETOR DE TESTES:" };
+            var oculto = editado with { DestinatarioOculto = true };
+            var docx = PreenchimentoDocx.Preencher(modelo, editado);
+            Assert.Empty(ValidacaoDespacho.Conteudo(modelo, docx, editado));
+            Assert.Empty(ValidacaoDespacho.Conteudo(modelo, PreenchimentoDocx.Preencher(modelo, oculto), oculto));
+            const string erro = "O despacho não traz o valor de Destinatário.";
+            Assert.Contains(erro, ValidacaoDespacho.Conteudo(modelo, docx, padrao));
+            Assert.Contains(erro, ValidacaoDespacho.Conteudo(modelo,
+                TrocarXml(docx, "AO SETOR DE TESTES:", "AO OUTRO SETOR:"), editado));
+        }
+    }
+
+    [Fact]
     public void valor_ausente_e_apontado()
     {
         var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Correcao);

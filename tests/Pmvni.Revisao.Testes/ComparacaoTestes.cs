@@ -93,6 +93,51 @@ public class ComparacaoTestes
     }
 
     [Fact]
+    public void ocultar_um_campo_conta_como_alteracao_sem_mudar_o_texto_original()
+    {
+        var c = Importar("curto");
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        var id = s.Projeto.Incluidos[0].Id;
+        s.Aplicar(new DefinirVisibilidadeDoCampo(id, "referencia", false));
+        var reaberto = ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto));
+        var d = Comparacao.Diferencas(reaberto, s.HistoricoCompleto);
+        var item = Assert.Single(d);
+        Assert.Equal(id, item.Item);
+        Assert.Empty(item.Campos);
+        Assert.Equal("referencia", Assert.Single(item.CamposOcultos));
+        Assert.Contains("Campo oculto no relatório: Referência", Comparacao.Texto(d, []));
+        Assert.True(Comparacao.ItemAlterado(reaberto, reaberto.Item(id)!));
+        s.Desfazer();
+        Assert.False(Comparacao.ItemAlterado(s.Projeto, s.Projeto.Item(id)!));
+        Assert.Empty(Comparacao.Diferencas(s.Projeto, s.HistoricoCompleto));
+        s.Refazer();
+        s.Aplicar(new DefinirCampo(id, "titulo", "Título revisado"));
+        var ambos = Assert.Single(Comparacao.Diferencas(s.Projeto, s.HistoricoCompleto));
+        Assert.Equal("titulo", Assert.Single(ambos.Campos).Campo);
+        Assert.Equal("referencia", Assert.Single(ambos.CamposOcultos));
+        s.Aplicar(new DefinirVisibilidadeDoCampo(id, "referencia", true));
+        Assert.Empty(Assert.Single(Comparacao.Diferencas(s.Projeto, s.HistoricoCompleto)).CamposOcultos);
+    }
+
+    [Fact]
+    public void comparacao_inclui_a_visibilidade_da_linha_e_do_vao()
+    {
+        var c = Importar("longo");
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        s.Aplicar(new DefinirVisibilidadeDoCampo("ambientes/01", "vaos/0", false));
+        s.Aplicar(new DefinirVisibilidadeDoCampo("indices/02", "", false));
+        var linhas = Comparacao.DiferencasLinhas(s.Projeto);
+        Assert.Equal(2, linhas.Count);
+        var texto = Comparacao.Texto([], [], linhas);
+        Assert.Contains("Linha oculta no relatório.", texto);
+        Assert.Contains("Campo oculto no relatório: Vão 1", texto);
+        s.Desfazer();
+        Assert.Equal("ambientes/01", Assert.Single(Comparacao.DiferencasLinhas(s.Projeto)).Linha);
+        s.Desfazer();
+        Assert.Empty(Comparacao.DiferencasLinhas(s.Projeto));
+    }
+
+    [Fact]
     public void sem_alteracoes_nada_a_comparar()
     {
         var c = Importar("curto");

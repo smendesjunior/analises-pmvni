@@ -626,6 +626,8 @@ public sealed class AprendizadoDoAnalistaTestes
         var texto = "Conforme o CPF " + string.Join(".", "123", "456", "789") + "-09 informado.";
         Assert.True(DadosSensiveis.Tem(texto));
         Assert.Null(DadosSensiveis.Publicavel(texto));
+        Assert.Null(DadosSensiveis.Publicavel(texto.Replace("-", "")));
+        Assert.Null(DadosSensiveis.Publicavel(texto.Replace('.', ' ').Replace('-', ' ')));
     }
 
     [Theory]
@@ -639,6 +641,15 @@ public sealed class AprendizadoDoAnalistaTestes
     [InlineData("Cotar a testada na Av. Exemplo.")]
     [InlineData("Unificar o Lote 12 da quadra 5.")]
     [InlineData("Solicitado pelo Sr. Fulano de Tal.")]
+    [InlineData("Solicitado pelo requerente FICTÍCIO TESTALFA.")]
+    [InlineData("Conferir requerente: TESTALFA TESTBETA.")]
+    [InlineData("Conferir responsável técnico TESTALFA TESTBETA.")]
+    [InlineData("Conferir o proc. 000000.")]
+    [InlineData("Conferir o processo nº: 000000.")]
+    [InlineData("Conferir o registro CAU A000000-0.")]
+    [InlineData("Conferir o registro CREA-ES 000000.")]
+    [InlineData("Conferir a responsabilidade ART nº 000000.")]
+    [InlineData("Conferir a testada na rua testalfa, 000.")]
     [InlineData("Assinatura da proprietária Beltrana Fictícia.")]
     [InlineData("Enviar para fulano@exemplo.com.")]
     [InlineData("Imóvel no CEP 12345-678.")]
@@ -646,6 +657,7 @@ public sealed class AprendizadoDoAnalistaTestes
     {
         Assert.True(DadosSensiveis.Tem(texto));
         Assert.Null(DadosSensiveis.Publicavel(texto));
+        Assert.NotNull(CentralDeConhecimento.Validar("OF-COTAS", "leitura", texto));
     }
 
     [Theory]
@@ -654,6 +666,8 @@ public sealed class AprendizadoDoAnalistaTestes
     [InlineData("Indicar a largura da rua e do passeio na implantação.")]
     [InlineData("Apresentar a matrícula atualizada do imóvel.")]
     [InlineData("Atender à NBR 9050:2020, item 6.3.")]
+    [InlineData("Apresentar a ART conforme o Art 102 da lei municipal.")]
+    [InlineData("Verificar a assinatura do responsável técnico na ART.")]
     [InlineData("Demarcar 2 vagas de 2,40 m x 5,00 m e corrigir o quadro de áreas: 123,45 m² no térreo.")]
     [InlineData("O requerente deve apresentar a planta na escala 1/2000.")]
     public void texto_tecnico_e_citacao_de_norma_continuam_publicaveis(string texto)
@@ -725,6 +739,7 @@ public sealed class AprendizadoDoAnalistaTestes
         var md = RevisaoDoAprendizado.Markdown(r, Agora);
 
         Assert.StartsWith("# Aprendizado do analista: revisão", md, StringComparison.Ordinal);
+        Assert.Contains("apenas as revisões locais", md, StringComparison.Ordinal);
         Assert.Contains("- Relatórios considerados: 3", md, StringComparison.Ordinal);
         Assert.Contains("- Itens gerados pela IA: 8", md, StringComparison.Ordinal);
         Assert.Contains("- Aproveitamento (mantidos + editados): 50%", md, StringComparison.Ordinal);

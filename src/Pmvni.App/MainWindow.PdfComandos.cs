@@ -182,7 +182,17 @@ public sealed partial class MainWindow
             if(grupo=="Favoritos")
             {
                 var texto=PedidoPdf.Text.Trim();
-                if(nome=="Compartilhar comandos"&&texto!=""){CopiarDaPrancha(texto);StatusPdf.Text="Pedido copiado.";return;}
+                if(nome=="Compartilhar comandos")
+                {
+                    MostrarLateralPdf();
+                    if(texto=="")
+                    {
+                        PreencherPdf("");
+                        StatusPdf.Text="Digite o pedido que deseja copiar.";
+                    }
+                    else CopiarDaPrancha(texto,"Pedido copiado.");
+                    return;
+                }
                 if(nome=="Atalhos"){await MostrarAtalhosAsync();return;}
                 if(nome=="Ocultar categorias"){await PersonalizarPdfAsync();return;}
                 if(nome is "Fixar pergunta" or "Criar pergunta")
@@ -210,12 +220,30 @@ public sealed partial class MainWindow
                     if(regioesPdf.Length==0){StatusPdf.Text="Selecione um trecho da prancha.";return;}
                     historicoPdf.Turnos.Add(new("Apontamento",PedidoPdf.Text,"Manual",regioesPdf,DateTimeOffset.Now,historicoPdf.Conversa){Estado="Revisar"});
                 }
-                else if(nome=="Histórico por versão"){VistaPdf.SelectedIndex=2;return;}
+                else if(nome=="Histórico por versão")
+                {
+                    filtroDoHistoricoPdf="";
+                    if(VistaPdf.SelectedIndex==2)ExibirConversaPdf();
+                    else VistaPdf.SelectedIndex=2;
+                    return;
+                }
+                else if(nome=="Salvar resposta")
+                {
+                    var resposta=historicoPdf.Turnos.LastOrDefault(t=>t.Conversa==historicoPdf.Conversa &&
+                        (t.Consulta || t.ValoresCalculo!=null));
+                    if(resposta is null){StatusPdf.Text="Faça uma consulta ou um cálculo antes de salvar uma resposta.";return;}
+                    if(resposta.Estado=="")resposta.Estado="Revisar";
+                }
                 else if(nome!="Filtrar")
                 {
-                    if(historicoPdf.Turnos.LastOrDefault(t=>t.Conversa==historicoPdf.Conversa) is not {} t){StatusPdf.Text="Faça uma consulta ou marque a seleção primeiro.";return;}
-                    t.Estado=nome=="Salvar resposta"?"Revisar":nome;
+                    if(TurnosDaVistaPdf(VistaPdf.SelectedIndex).LastOrDefault() is not {} t)
+                    {
+                        StatusPdf.Text=VistaPdf.SelectedIndex is 1 or 2 ? "Nenhum item nesta lista. Confira o filtro." : "Faça uma consulta ou marque a seleção primeiro.";
+                        return;
+                    }
+                    t.Estado=nome;
                 }
+                if(nome!="Filtrar")filtroDoHistoricoPdf="";
                 SalvarPdf();VistaPdf.SelectedIndex=1;ExibirConversaPdf();return;
             }
             if(grupo=="Modo")
@@ -259,7 +287,7 @@ public sealed partial class MainWindow
             if(grupo=="Localizar"&&nome is "Texto ou elemento livre" or "Janelas por código" or "Medida específica")
             {
                 if (await PedirBuscaPdfAsync(nome, PedidoPdf.Text.Trim()) is { Length: > 0 } busca)
-                    PostPdf(new {type="search",key=chavePdf,text=busca});
+                    PostPdf(new {type="search",key=chavePdf,text=busca,exact=nome!="Texto ou elemento livre"});
                 return;
             }
             await PerguntarPelaFaixaPdfAsync(acao,PerguntasPdf.Criar(acao));

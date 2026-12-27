@@ -95,6 +95,10 @@ public sealed class Ajustes
     public int IntervaloAutosaveS { get; set; } = 30;
     public bool MarcasRevisao { get; set; } = true;
     public List<string> Recentes { get; } = new();
+    // A janela pode estar com uma lista antiga. Só os arquivos que ela realmente abriu
+    // desde a última gravação podem voltar ao topo da lista compartilhada.
+    readonly List<(long Ordem, string Caminho)> aberturas = [];
+    long ordemAbertura, ultimaAberturaGravada;
 
     int recentesMax = MaxRecentes;
     /// <summary>Quantos recentes ficam (5, 10 ou 20); diminuir corta os mais antigos.</summary>
@@ -106,6 +110,7 @@ public sealed class Ajustes
             if (!OpcoesRecentes.Contains(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "Quantidade de recentes fora das opções.");
             recentesMax = value;
             if (Recentes.Count > value) Recentes.RemoveRange(value, Recentes.Count - value);
+            if (aberturas.Count > value) aberturas.RemoveRange(value, aberturas.Count - value);
         }
     }
 
@@ -234,6 +239,7 @@ public sealed class Ajustes
     public void LimparRecentes()
     {
         Recentes.Clear();
+        aberturas.Clear();
         RecentesLimposEmUtc = DateTime.UtcNow.Ticks;
     }
 
@@ -553,6 +559,9 @@ public sealed class Ajustes
         Recentes.RemoveAll(r => string.Equals(r, caminho, StringComparison.OrdinalIgnoreCase));
         Recentes.Insert(0, caminho);
         if (Recentes.Count > recentesMax) Recentes.RemoveRange(recentesMax, Recentes.Count - recentesMax);
+        aberturas.RemoveAll(a => string.Equals(a.Caminho, caminho, StringComparison.OrdinalIgnoreCase));
+        aberturas.Insert(0, (++ordemAbertura, caminho));
+        if (aberturas.Count > recentesMax) aberturas.RemoveAt(recentesMax);
     }
 
     /// <summary>Os recentes que ainda existem, do mais novo ao mais antigo: o que sumiu não aparece (nada fica desabilitado). A lista
@@ -660,13 +669,15 @@ public sealed class Ajustes
     JsonObject? locais;
     long pedido, pendente;
     internal bool NavegacaoPendente => Interlocked.Read(ref pendente) != 0;
+    sealed record Gravacao(JsonObject Dados, (long Ordem, string Caminho)[] Aberturas);
+    Gravacao Capturar() => new(DadosParaGravacao(), [.. aberturas]);
 
     /// <summary>Captura na janela e grava fora dela. Uma nova navegação ou uma gravação explícita
     /// substitui o pedido pendente, inclusive durante a restauração e o fechamento.</summary>
     internal async Task<bool> SalvarNavegacaoAsync(string raizDados)
     {
         if (SomenteLeitura) return false;
-        var copia = DadosParaGravacao();
+        var copia = Capturar();
         var id = Interlocked.Increment(ref pedido);
         Interlocked.Exchange(ref pendente, id);
         await Task.Delay(180).ConfigureAwait(false);
@@ -681,10 +692,10 @@ public sealed class Ajustes
         if (SomenteLeitura) throw new IOException("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
         var id = Interlocked.Increment(ref pedido);
         Interlocked.Exchange(ref pendente, 0);
-        if (Gravar(raizDados, DadosParaGravacao(), id, restaurar) && restaurar) RestaurarPadrao();
+        if (Gravar(raizDados, Capturar(), id, restaurar) && restaurar) RestaurarPadrao();
     }
 
-    bool Gravar(string raizDados, JsonObject copia, long id, bool restaurar)
+    bool Gravar(string raizDados, Gravacao copia, long id, bool restaurar)
     {
         var arquivo = Path.GetFullPath(Path.Combine(raizDados, NomeArquivo));
         var chave = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(arquivo.ToUpperInvariant()));
@@ -704,8 +715,9 @@ public sealed class Ajustes
         finally { mutex.ReleaseMutex(); }
     }
 
-    void GravarPerfil(string raizDados, string arquivo, JsonObject copia, bool restaurar)
+    void GravarPerfil(string raizDados, string arquivo, Gravacao gravacao, bool restaurar)
     {
+        var copia = gravacao.Dados;
         Directory.CreateDirectory(raizDados);
         var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
         JsonObject? antigo = null, existente = null;
@@ -731,9 +743,46 @@ public sealed class Ajustes
         // Compare com o último estado DESTA janela. Opções que ela não alterou continuam
         // com o valor atual do disco, validado pelo mesmo leitor usado na abertura.
         if (existente is not null && locais is not null && string.Equals(perfil, arquivo, StringComparison.OrdinalIgnoreCase))
+        {
             foreach (var (chave, valor) in copia)
-                if (JsonNode.DeepEquals(valor, locais[chave]) && !JsonNode.DeepEquals(valor, existente[chave]))
-                    j[chave] = existente[chave]?.DeepClone();
+            {
+                if (JsonNode.DeepEquals(valor, locais[chave]))
+                {
+                    if (!JsonNode.DeepEquals(valor, existente[chave])) j[chave] = existente[chave]?.DeepClone();
+                }
+                else if (chave == "agentes")
+                {
+                    foreach (var (provedor, dados) in j[chave]!.AsObject())
+                    {
+                        var anterior = locais[chave]![provedor]!;
+                        var disco = existente[chave]![provedor]!;
+                        foreach (var campo in new[] { "executavel", "modo" })
+                            if (JsonNode.DeepEquals(dados![campo], anterior[campo]))
+                                dados[campo] = disco[campo]?.DeepClone();
+                        // Versão e data descrevem o mesmo aceite.
+                        if (JsonNode.DeepEquals(dados!["aviso_versao"], anterior["aviso_versao"])
+                            && JsonNode.DeepEquals(dados["aviso_em"], anterior["aviso_em"]))
+                        {
+                            dados["aviso_versao"] = disco["aviso_versao"]?.DeepClone();
+                            dados["aviso_em"] = disco["aviso_em"]?.DeepClone();
+                        }
+                    }
+                }
+                else if (chave is "aba_por_modulo" or "larguras_paineis" or "acompanhamento_larguras" or "visor_cores"
+                    or "plugins_vistos" or "ia_modelos" or "paineis")
+                    CombinarMapa(j[chave]!.AsObject(), locais[chave]!.AsObject(), existente[chave]!.AsObject());
+            }
+            // Limpar deve prevalecer mesmo quando esta janela já via uma lista vazia.
+            if (!JsonNode.DeepEquals(copia["recentes_limpos_utc"], locais["recentes_limpos_utc"]))
+                j["recentes"] = copia["recentes"]!.DeepClone();
+            else if (!JsonNode.DeepEquals(existente["recentes"], locais["recentes"]))
+            {
+                var novos = gravacao.Aberturas.TakeWhile(a => a.Ordem > ultimaAberturaGravada).Select(a => a.Caminho);
+                var disco = existente["recentes"]!.AsArray().Select(r => r!.GetValue<string>());
+                j["recentes"] = new JsonArray(novos.Concat(disco).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(j["recentes_max"]!.GetValue<int>()).Select(r => (JsonNode)r).ToArray());
+            }
+        }
         if (restaurar)
         {
             var combinado = LerAjustes(j);
@@ -750,6 +799,18 @@ public sealed class Ajustes
         if (!JsonNode.DeepEquals(antigo, j)) GravarArquivo(arquivo, j);
         perfil = arquivo;
         locais = copia;
+        if (gravacao.Aberturas.Length > 0) ultimaAberturaGravada = gravacao.Aberturas[0].Ordem;
+    }
+
+    // Cada módulo, painel ou fonte é independente. Modelo e nível de uma fonte ficam juntos.
+    static void CombinarMapa(JsonObject mapa, JsonObject anterior, JsonObject disco)
+    {
+        foreach (var chave in anterior.Select(p => p.Key).Union(disco.Select(p => p.Key)))
+        {
+            if (!JsonNode.DeepEquals(mapa[chave], anterior[chave])) continue;
+            if (disco.ContainsKey(chave)) mapa[chave] = disco[chave]?.DeepClone();
+            else mapa.Remove(chave);
+        }
     }
 
     static void GravarArquivo(string arquivo, JsonObject j)

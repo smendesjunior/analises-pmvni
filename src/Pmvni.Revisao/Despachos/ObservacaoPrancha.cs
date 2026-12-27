@@ -1,3 +1,4 @@
+using System.Globalization;
 using PdfSharp.Drawing;
 
 namespace Pmvni.Revisao;
@@ -28,21 +29,50 @@ public sealed record ObservacaoPrancha(string Texto, string Referencia)
         const double alturaLinha = 12;
         var trechos = new List<(string Texto, XFont Fonte, double X, double Base, double Largura)>();
         double x = 0, y = alturaLinha;
+        void NovaLinha()
+        {
+            x = 0;
+            y += alturaLinha;
+        }
+        void Palavra(string palavra, XFont fonte, double espaco)
+        {
+            var largura = grafico.MeasureString(palavra, fonte).Width;
+            if (x > 0 && x + largura > limites.Width) NovaLinha();
+            // A caixa na tela admite texto sem espaços, como um identificador. Se nem numa linha
+            // inteira ele couber, quebre entre caracteres completos, sem encolher a fonte.
+            if (largura > limites.Width)
+            {
+                var caracteres = StringInfo.GetTextElementEnumerator(palavra);
+                var inicio = 0;
+                largura = 0;
+                while (caracteres.MoveNext())
+                {
+                    var medida = grafico.MeasureString(caracteres.GetTextElement(), fonte).Width;
+                    if (medida > limites.Width)
+                        throw new ArgumentException("Um caractere da observação excede a largura disponível.");
+                    if (largura + medida > limites.Width)
+                    {
+                        trechos.Add((palavra[inicio..caracteres.ElementIndex], fonte, x, y, largura));
+                        NovaLinha();
+                        inicio = caracteres.ElementIndex;
+                        largura = 0;
+                    }
+                    largura += medida;
+                }
+                palavra = palavra[inicio..];
+            }
+            trechos.Add((palavra, fonte, x, y, largura));
+            x += largura + espaco;
+        }
         void Acrescentar(string texto, XFont fonte)
         {
             var espaco = grafico.MeasureString(" ", fonte).Width;
-            foreach (var palavra in texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            var linhas = texto.ReplaceLineEndings("\n").Split('\n');
+            for (var i = 0; i < linhas.Length; i++)
             {
-                var largura = grafico.MeasureString(palavra, fonte).Width;
-                if (largura > limites.Width)
-                    throw new ArgumentException("Uma palavra da observação excede a largura disponível.");
-                if (x > 0 && x + largura > limites.Width)
-                {
-                    x = 0;
-                    y += alturaLinha;
-                }
-                trechos.Add((palavra, fonte, x, y, largura));
-                x += largura + espaco;
+                if (i > 0) NovaLinha();
+                foreach (var palavra in linhas[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                    Palavra(palavra, fonte, espaco);
             }
         }
         Acrescentar("OBSERVAÇÕES:", negrito);

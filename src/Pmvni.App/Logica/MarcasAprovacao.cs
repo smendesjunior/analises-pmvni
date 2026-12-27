@@ -39,6 +39,16 @@ public static class MarcasAprovacao
     public static bool Contem(double x, double y, double largura, double altura, double px, double py) =>
         largura > 0 && altura > 0 && px >= x && px <= x + largura && py >= y && py <= y + altura;
 
+    /// <summary>Mantém o carimbo proporcional em folhas pequenas. Todas as medidas devem estar na mesma unidade.</summary>
+    internal static double AjustarLarguraCarimbo(double largura, double larguraFolha, double alturaFolha)
+    {
+        var ajustada = Math.Min(largura, Math.Min(larguraFolha, alturaFolha * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt));
+        // O arredondamento da proporção inversa pode devolver 144,00000000000003 para uma folha de 144 DIP.
+        while (ajustada > 0 && CarimboAprovado.AlturaPara(ajustada) > alturaFolha)
+            ajustada = Math.BitDecrement(ajustada);
+        return ajustada;
+    }
+
     /// <summary>Posição do carimbo em pontos do PDF, a partir da posição na tela (DIP), dentro da página de
     /// <paramref name="larguraPagina"/> × <paramref name="alturaPagina"/> pontos. <paramref name="largura"/> é a largura do carimbo em pontos
     /// (nula = tamanho padrão).</summary>
@@ -61,11 +71,10 @@ public static class MarcasAprovacao
     public static (double X, double Largura) RedimensionarCarimbo(bool ladoEsquerdo, double x, double y, double largura,
         double deslocamento, double larguraFolha, double alturaFolha, double larguraPadrao)
     {
-        var proporcao = CarimboAprovado.AlturaPt / CarimboAprovado.LarguraPt;
         var direita = x + largura;
         var nova = ladoEsquerdo ? largura - deslocamento : largura + deslocamento;
-        var maxima = Math.Min(larguraPadrao * EscalaMaximaCarimbo, ladoEsquerdo ? direita : larguraFolha - x);
-        maxima = Math.Max(0, Math.Min(maxima, (alturaFolha - y) / proporcao));
+        var maxima = Math.Max(0, AjustarLarguraCarimbo(larguraPadrao * EscalaMaximaCarimbo,
+            ladoEsquerdo ? direita : larguraFolha - x, alturaFolha - y));
         nova = Math.Clamp(nova, Math.Min(larguraPadrao * EscalaMinimaCarimbo, maxima), maxima);
         return (ladoEsquerdo ? direita - nova : x, nova);
     }
