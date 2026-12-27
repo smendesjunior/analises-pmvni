@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.14
+
+- A busca no relatório encontra palavras e frases que atravessam trechos em negrito, itálico ou com outras formatações dentro do mesmo parágrafo.
+- No editor de figuras, use **Duplicar** para criar uma cópia independente. Em **Posição e moldura**, arraste a figura e ajuste a ordem, a largura, os recuos e a borda. A imagem e a legenda ficam juntas no relatório e no PDF.
+- Na aprovação, cada folha tem seu próprio histórico de **Desfazer** e **Refazer**. **Girar carimbo** gira o carimbo em passos de 90° e mantém as observações na orientação original.
+- Na leitura de PDF, os comandos de IA permitem escolher o modelo e o esforço para as perguntas sobre o documento e consultar o uso informado pelo provedor.
+- Os 11 gabaritos do PDF agora mostram a geometria de cada tipo. A faixa da vaga acessível é ajustável e os recortes usam o contorno do gabarito sobre o desenho original.
+- Em **Ajustes → Sistema**, exporte suas preferências para um arquivo JSON e confira as mudanças antes de importar. Contas, credenciais e histórico ficam no computador.
+
 ## 9.0.13
 
 - A revisão de relatórios inclui campos ocultados no filtro de alterações. O recorte de figuras respeita o limite de pixels e os números de indicações sobrepostas ficam separados quando há espaço.

@@ -39,7 +39,7 @@ public sealed record JanelaGuardada(int X, int Y, int Largura, int Altura, bool 
 /// <summary>Ajustes locais do app em <c>&lt;raiz de dados&gt;\ajustes.json</c> (nunca no pacote): módulo e aba ativos, tema, intervalo
 /// do salvamento automático, marcas de revisão, recentes, pasta de processos e pasta do kit PMVNI. Arquivo ilegível vira <c>ajustes.corrompido.json</c>
 /// (sem sobrescrever outro) e o app segue com o padrão; valores fora do permitido voltam ao padrão.</summary>
-public sealed class Ajustes
+public sealed partial class Ajustes
 {
     public const string NomeArquivo = "ajustes.json";
     public static readonly IReadOnlyList<int> Intervalos = [15, 30, 60, 120];
@@ -669,7 +669,7 @@ public sealed class Ajustes
     JsonObject? locais;
     long pedido, pendente;
     internal bool NavegacaoPendente => Interlocked.Read(ref pendente) != 0;
-    sealed record Gravacao(JsonObject Dados, (long Ordem, string Caminho)[] Aberturas);
+    sealed record Gravacao(JsonObject Dados, (long Ordem, string Caminho)[] Aberturas, ImportacaoPreferencias? Importacao = null);
     Gravacao Capturar() => new(DadosParaGravacao(), [.. aberturas]);
 
     /// <summary>Captura na janela e grava fora dela. Uma nova navegação ou uma gravação explícita
@@ -729,6 +729,7 @@ public sealed class Ajustes
             {
                 var lido = LerObjeto(arquivo);
                 var opcoes = LerAjustes(lido).DadosParaGravacao();
+                gravacao.Importacao?.ConferirDisco(locais, opcoes, arquivo);
                 if (Texto(lido, "versao_gravada") != versao)
                     File.Copy(arquivo, ArquivoGerado.Caminho(Path.Combine(raizDados, "ajustes.anterior.json")), overwrite: true);
                 antigo = lido;
@@ -736,6 +737,8 @@ public sealed class Ajustes
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException)
             {
+                if (gravacao.Importacao is not null)
+                    throw new InvalidDataException("Os ajustes locais estão ilegíveis. Reabra o Editor antes de importar preferências.");
                 File.Copy(arquivo, NomesArquivo.Livre(raizDados, "ajustes.corrompido.json"));
             }
         });
@@ -779,8 +782,11 @@ public sealed class Ajustes
             {
                 var novos = gravacao.Aberturas.TakeWhile(a => a.Ordem > ultimaAberturaGravada).Select(a => a.Caminho);
                 var disco = existente["recentes"]!.AsArray().Select(r => r!.GetValue<string>());
-                j["recentes"] = new JsonArray(novos.Concat(disco).Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(j["recentes_max"]!.GetValue<int>()).Select(r => (JsonNode)r).ToArray());
+                var combinados = novos.Concat(disco).Distinct(StringComparer.OrdinalIgnoreCase);
+                var limite = j["recentes_max"]!.GetValue<int>();
+                if (gravacao.Importacao?.Muda("recentes_max") == true && combinados.Skip(limite).Any())
+                    throw new InvalidDataException("A lista de arquivos recentes mudou. Importe novamente.");
+                j["recentes"] = new JsonArray(combinados.Take(limite).Select(r => (JsonNode)r).ToArray());
             }
         }
         if (restaurar)

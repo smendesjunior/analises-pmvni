@@ -32,7 +32,7 @@ public static class CategoriasAjustes
         new(Ia, "Inteligência artificial", "As contas das IAs, o que o Novo relatório pergunta antes de seguir e a IA da revisão.", Glifos.Ia),
         new(Modelos, "Modelos da análise", "Escolha o plugin da análise e ajuste o modelo e a inteligência de cada grupo e da auditoria.", Glifos.Propriedades),
         new(Kit, "Kit PMVNI", "Modelos de despacho, plugin de análise e atualizações desta estação.", Glifos.Arquivar),
-        new(Sobre, "Sistema", "Atualizações, suporte, restaurar os ajustes, diagnóstico e informações sobre o editor.", Glifos.Sobre, Rodape: true),
+        new(Sobre, "Sistema", "Atualizações, suporte, transferência de preferências, restauração e informações sobre o Editor.", Glifos.Sobre, Rodape: true),
     ];
 
     /// <summary>A categoria da etiqueta; uma etiqueta desconhecida leva à primeira (Geral).</summary>

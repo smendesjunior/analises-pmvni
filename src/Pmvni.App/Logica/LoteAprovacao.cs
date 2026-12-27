@@ -14,20 +14,71 @@ internal sealed class FolhaAprovacao(PranchaAprovacao arquivo, int pagina, doubl
     internal bool TemCarimbo, NotasPosicionadas;
     internal double X, Y, Nx, Ny;
     internal double LarguraSelo = CarimboAprovado.LarguraPt * MarcasAprovacao.DipPorPonto;
+    internal int RotacaoSelo { get; private set; }
     internal double LarguraNotas = MarcasAprovacao.LarguraNotasDip;
     internal List<ObservacaoPrancha> Escolhidas = [];
     internal bool TemNotas => NotasPosicionadas && Escolhidas.Count > 0;
     internal bool FaltaPosicionar => !NotasPosicionadas && Escolhidas.Count > 0;
     internal bool Marcada => TemCarimbo || TemNotas;
 
-    internal void Desfazer()
+    // Só as marcações desta folha entram no histórico. As observações são imutáveis,
+    // mas a lista de cada passo precisa ser independente da seleção em edição.
+    readonly record struct Estado((bool Tem, double X, double Y, double Largura, int Rotacao) Selo,
+        (bool Postas, double X, double Y, double Largura) Notas, ObservacaoPrancha[] Escolhidas);
+    readonly Stack<Estado> desfazer = new(), refazer = new();
+    internal bool PodeDesfazer => desfazer.Count > 0;
+    internal bool PodeRefazer => refazer.Count > 0;
+    Estado Capturar() => new((TemCarimbo, X, Y, LarguraSelo, RotacaoSelo),
+        (NotasPosicionadas, Nx, Ny, LarguraNotas), [.. Escolhidas]);
+
+    void Restaurar(Estado estado)
     {
-        if (Escolhidas.Count == 0) TemCarimbo = false;
-        else
+        (TemCarimbo, X, Y, LarguraSelo, RotacaoSelo) = estado.Selo;
+        (NotasPosicionadas, Nx, Ny, LarguraNotas) = estado.Notas;
+        Escolhidas = [.. estado.Escolhidas];
+    }
+
+    internal void Alterar(Action editar)
+    {
+        var antes = Capturar();
+        try { editar(); }
+        catch { Restaurar(antes); throw; }
+        if (antes.Selo == (TemCarimbo, X, Y, LarguraSelo, RotacaoSelo) &&
+            antes.Notas == (NotasPosicionadas, Nx, Ny, LarguraNotas) && antes.Escolhidas.SequenceEqual(Escolhidas)) return;
+        // Escolher um bloco novo e clicar para posicioná-lo são uma inclusão. Desfazer
+        // deve retirar o bloco, sem deixá-lo de novo preso ao ponteiro. Se houve outra
+        // operação entre a escolha e o clique, preserve o passo intermediário.
+        var completouInclusao = !antes.Notas.Postas && antes.Escolhidas.Length > 0 && TemNotas &&
+            desfazer.TryPeek(out var inicio) && inicio.Escolhidas.Length == 0 && inicio.Selo == antes.Selo;
+        if (!completouInclusao) desfazer.Push(antes);
+        refazer.Clear();
+    }
+
+    void Percorrer(Stack<Estado> origem, Stack<Estado> destino)
+    {
+        if (!origem.TryPop(out var estado)) return;
+        destino.Push(Capturar());
+        Restaurar(estado);
+    }
+
+    internal void Desfazer() => Percorrer(desfazer, refazer);
+    internal void Refazer() => Percorrer(refazer, desfazer);
+
+    internal void GirarCarimbo()
+    {
+        if (!TemCarimbo) return;
+        Alterar(() =>
         {
-            NotasPosicionadas = false;
-            Escolhidas.Clear();
-        }
+            var antes = CarimboAprovado.Caixa(LarguraSelo, RotacaoSelo);
+            RotacaoSelo = (RotacaoSelo + 90) % 360;
+            var largura = Largura * MarcasAprovacao.DipPorPonto;
+            var altura = Altura * MarcasAprovacao.DipPorPonto;
+            LarguraSelo = MarcasAprovacao.AjustarLarguraCarimbo(LarguraSelo, largura, altura, RotacaoSelo);
+            var depois = CarimboAprovado.Caixa(LarguraSelo, RotacaoSelo);
+            // Mantém o centro, exceto quando é preciso trazer a caixa de volta para dentro da folha.
+            (X, Y) = MarcasAprovacao.Limitar(X + (antes.Largura - depois.Largura) / 2,
+                Y + (antes.Altura - depois.Altura) / 2, largura, altura, depois.Largura, depois.Altura);
+        });
     }
 
     /// <summary>Passa a ter as mesmas observações de outra folha, na mesma largura de bloco. A posição é a desta folha: a que o bloco
@@ -47,9 +98,9 @@ internal sealed class FolhaAprovacao(PranchaAprovacao arquivo, int pagina, doubl
             var bloco = MarcasAprovacao.NotasEmPontos(Nx, Ny, Largura, Altura, LarguraNotas);
             area = new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura);
         }
-        var larguraPt = MarcasAprovacao.AjustarLarguraCarimbo(LarguraSelo / MarcasAprovacao.DipPorPonto, Largura, Altura);
-        var selo = MarcasAprovacao.CarimboEmPontos(X, Y, Largura, Altura, larguraPt);
-        return new MarcacaoAprovacao(Pagina, TemCarimbo, selo.X, selo.Y, area, Escolhidas.ToArray(), larguraPt);
+        var larguraPt = MarcasAprovacao.AjustarLarguraCarimbo(LarguraSelo / MarcasAprovacao.DipPorPonto, Largura, Altura, RotacaoSelo);
+        var selo = MarcasAprovacao.CarimboEmPontos(X, Y, Largura, Altura, larguraPt, RotacaoSelo);
+        return new MarcacaoAprovacao(Pagina, TemCarimbo, selo.X, selo.Y, area, Escolhidas.ToArray(), larguraPt, RotacaoSelo);
     }
 }
 

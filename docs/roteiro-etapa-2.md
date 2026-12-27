@@ -55,8 +55,9 @@ A partir da Tarefa 11 (desenho §5.5, §8.5, §9): **Pesquisa** na barra de tít
 Enter = próxima, Shift+Enter = anterior, Esc limpa e volta às folhas, Ctrl+F foca a caixa). A página recebe `pesquisar {termo,
 passo}` e responde `pesquisado {total, atual, ref}`; o realce usa a CSS Custom Highlight API (`CSS.highlights`,
 `::highlight(pmvni-busca)` e `::highlight(pmvni-busca-atual)`, só em `@media screen`): nenhum elemento, atributo ou nó de texto é
-criado nas folhas, então nada do realce entra no PDF nem no HTML exportado. A busca é feita dentro de cada nó de texto da área útil,
-sem diferenciar maiúsculas nem acentos (NFD, um caractere por caractere); depois de cada recomposição o host refaz a pesquisa com a
+criado nas folhas, então nada do realce entra no PDF nem no HTML exportado. A busca encontra palavras e frases mesmo quando mudam
+de estilo no mesmo bloco da folha. Ignora caixa e acentos, trata espaços consecutivos como um só e mantém um realce por ocorrência.
+Blocos distintos, campos ocultos e limites de folha interrompem a busca. Depois de cada recomposição o host refaz a pesquisa com a
 mesma ocorrência atual (`pesquisar` com `atual`, sem rolar). **Tema** (Exibir › Tema: Sistema, Claro, Escuro; guardado em
 `ajustes.json`; só a janela muda, as folhas continuam brancas). **Recentes** (Arquivo › Recentes: os 10 últimos `.pmvrel` abertos ou
 gravados, o mais novo primeiro; só aparece o que ainda existe, nada fica desabilitado). **Comparar com o original** (Revisão: só os

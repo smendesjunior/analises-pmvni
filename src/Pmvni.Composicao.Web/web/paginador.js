@@ -2032,14 +2032,18 @@ ${CSS_MARCAS}`;
   var indice = 0;
   var ocorrencias = [];
   function normalizarBusca(s) {
-    return s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase();
+    return s.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/\s+/g, " ");
   }
   function posicoesOriginais(s) {
     const posicoes = [];
     let inicio = 0;
+    let espaco = false;
     for (const c of s) {
-      const tamanho = normalizarBusca(c).length;
-      for (let j = 0; j < tamanho; j++) posicoes.push(inicio);
+      const texto2 = normalizarBusca(c);
+      if (texto2 && !(espaco && texto2 === " ")) {
+        for (let j = 0; j < texto2.length; j++) posicoes.push(inicio);
+        espaco = texto2 === " ";
+      }
       inicio += c.length;
     }
     posicoes.push(inicio);
@@ -2063,34 +2067,52 @@ ${CSS_MARCAS}`;
     ocorrencias = [];
     indice = 0;
   }
-  function nosDeTexto2() {
-    const nos = [];
-    for (const area of Array.from(document.querySelectorAll("section.folha > .area"))) {
-      const passeio = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
-      for (let n = passeio.nextNode(); n; n = passeio.nextNode()) {
-        const no = n;
-        const pai = no.parentElement;
-        if (!pai || no.data === "") continue;
-        if (pai.closest(`[${ATR_OCULTO}], style, script`)) continue;
-        nos.push(no);
-      }
+  function buscarNoTrecho(nos, alvo, achadas) {
+    const original = nos.map((no) => no.data).join("");
+    const texto2 = normalizarBusca(original);
+    const primeira = texto2.indexOf(alvo);
+    if (primeira < 0) return;
+    const posicoes = texto2.length !== original.length || new RegExp("\\p{M}", "u").test(original) ? posicoesOriginais(original) : void 0;
+    let k = 0, base = 0;
+    function localizar3(posicao2) {
+      while (k + 1 < nos.length && base + nos[k].length <= posicao2) base += nos[k++].length;
+      return [nos[k], posicao2 - base];
     }
-    return nos;
+    for (let i = primeira; i >= 0; i = texto2.indexOf(alvo, i + alvo.length)) {
+      const inicio = posicoes?.[i] ?? i;
+      const fim = posicoes?.[i + alvo.length] ?? i + alvo.length;
+      const r = document.createRange();
+      r.setStart(...localizar3(inicio));
+      const [ultimo, local] = localizar3(fim - 1);
+      r.setEnd(ultimo, local + 1);
+      achadas.push(r);
+    }
   }
   function buscar(alvo) {
     const achadas = [];
-    for (const no of nosDeTexto2()) {
-      const texto2 = normalizarBusca(no.data);
-      const primeira = texto2.indexOf(alvo);
-      if (primeira < 0) continue;
-      if (no.parentElement?.closest("pmvni-texto")?.style.display === "none") continue;
-      const posicoes = texto2.length !== no.length || new RegExp("\\p{M}", "u").test(no.data) ? posicoesOriginais(no.data) : void 0;
-      for (let i = primeira; i >= 0; i = texto2.indexOf(alvo, i + alvo.length)) {
-        const r = document.createRange();
-        r.setStart(no, posicoes?.[i] ?? i);
-        r.setEnd(no, posicoes?.[i + alvo.length] ?? i + alvo.length);
-        achadas.push(r);
+    const nos = [];
+    function concluir() {
+      if (nos.length) buscarNoTrecho(nos, alvo, achadas);
+      nos.length = 0;
+    }
+    function visitar(el) {
+      for (let no = el.firstChild; no; no = no.nextSibling) {
+        if (no instanceof Text && no.length) nos.push(no);
+        if (!(no instanceof Element)) continue;
+        const cs = estilo(no);
+        if (no.hasAttribute(ATR_OCULTO) || no.matches("script, style, br, img, svg") || cs.display === "none" || cs.visibility !== "visible") {
+          concluir();
+          continue;
+        }
+        const bloco = no.hasAttribute("data-ref") || cs.display !== "inline" && cs.display !== "contents";
+        if (bloco) concluir();
+        visitar(no);
+        if (bloco) concluir();
       }
+    }
+    for (const area of Array.from(document.querySelectorAll("section.folha > .area"))) {
+      visitar(area);
+      concluir();
     }
     return achadas;
   }

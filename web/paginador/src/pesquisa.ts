@@ -4,8 +4,8 @@
 //
 // Protocolo: o host manda `pesquisar {termo, passo}` e a web responde `pesquisado {total, atual, ref}`.
 //   - termo vazio ou só com espaços limpa os realces e responde total 0;
-//   - a busca é feita dentro de cada nó de texto da área útil das folhas (nada atravessa dois nós), sem diferenciar
-//     maiúsculas nem acentos. Os intervalos de realce usam as posições originais, inclusive com acentos decompostos;
+//   - a busca acompanha o texto contínuo de cada bloco da área útil, inclusive entre estilos. Os intervalos de
+//     realce usam as posições originais, inclusive com acentos decompostos e espaços colapsados;
 //   - passo 0: busca de novo e mantém a ocorrência atual se o termo é o mesmo (a primeira se o termo mudou, e então rola até ela);
 //     passo 1 / -1: próxima / anterior (com volta ao fim e ao começo) e rola até ela;
 //   - passo 0 com `atual` (1-based): o host refaz a pesquisa depois de recompor (o documento é outro, o estado da página
@@ -14,6 +14,7 @@
 
 import { ATR_OCULTO } from './fragmentar';
 import type { Manipulador } from './index';
+import { estilo } from './medida';
 import type { TipoHost } from './mensagens';
 import { ErroComposicao } from './plano';
 
@@ -34,18 +35,22 @@ let termoAtual = '';
 let indice = 0;
 let ocorrencias: Range[] = [];
 
-/** Aceita acentos compostos e decompostos tanto no termo quanto no documento. */
+/** Aceita acentos compostos e decompostos e trata sequências de espaços como um só. */
 export function normalizarBusca(s: string): string {
-  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ');
 }
 
 /** O Range usa unidades UTF-16. A posição da próxima letra inclui no realce os acentos da anterior. */
 function posicoesOriginais(s: string): number[] {
   const posicoes: number[] = [];
   let inicio = 0;
+  let espaco = false;
   for (const c of s) {
-    const tamanho = normalizarBusca(c).length;
-    for (let j = 0; j < tamanho; j++) posicoes.push(inicio);
+    const texto = normalizarBusca(c);
+    if (texto && !(espaco && texto === ' ')) {
+      for (let j = 0; j < texto.length; j++) posicoes.push(inicio);
+      espaco = texto === ' ';
+    }
     inicio += c.length;
   }
   posicoes.push(inicio);
@@ -77,38 +82,58 @@ function limparRealces(): void {
   indice = 0;
 }
 
-/** Os nós de texto da área útil das folhas que contam para a busca (fora do que o paginador oculta). */
-function nosDeTexto(): Text[] {
-  const nos: Text[] = [];
-  for (const area of Array.from(document.querySelectorAll<HTMLElement>('section.folha > .area'))) {
-    const passeio = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
-    for (let n = passeio.nextNode(); n; n = passeio.nextNode()) {
-      const no = n as Text;
-      const pai = no.parentElement;
-      if (!pai || no.data === '') continue;
-      if (pai.closest(`[${ATR_OCULTO}], style, script`)) continue;
-      nos.push(no);
-    }
+/** Um único Range por ocorrência, mesmo quando a frase ou a própria palavra muda de estilo. */
+function buscarNoTrecho(nos: Text[], alvo: string, achadas: Range[]): void {
+  const original = nos.map(no => no.data).join('');
+  const texto = normalizarBusca(original);
+  const primeira = texto.indexOf(alvo);
+  if (primeira < 0) return;
+  const posicoes = texto.length !== original.length || /\p{M}/u.test(original) ? posicoesOriginais(original) : undefined;
+
+  // As ocorrências não se sobrepõem. Percorre os nós uma só vez, na ordem das extremidades.
+  let k = 0, base = 0;
+  function localizar(posicao: number): [Text, number] {
+    while (k + 1 < nos.length && base + nos[k]!.length <= posicao) base += nos[k++]!.length;
+    return [nos[k]!, posicao - base];
   }
-  return nos;
+  for (let i = primeira; i >= 0; i = texto.indexOf(alvo, i + alvo.length)) {
+    const inicio = posicoes?.[i] ?? i;
+    const fim = posicoes?.[i + alvo.length] ?? i + alvo.length;
+    const r = document.createRange();
+    r.setStart(...localizar(inicio));
+    const [ultimo, local] = localizar(fim - 1);
+    r.setEnd(ultimo, local + 1);
+    achadas.push(r);
+  }
 }
 
-/** Todas as ocorrências (não sobrepostas) do termo normalizado, na ordem do documento. */
+/** Mantém juntos os textos inline. Blocos, conteúdo oculto e folhas delimitam os trechos. */
 function buscar(alvo: string): Range[] {
   const achadas: Range[] = [];
-  for (const no of nosDeTexto()) {
-    const texto = normalizarBusca(no.data);
-    const primeira = texto.indexOf(alvo);
-    if (primeira < 0) continue;
-    // A revisão pode ocultar um campo mantendo o texto original no DOM.
-    if (no.parentElement?.closest<HTMLElement>('pmvni-texto')?.style.display === 'none') continue;
-    const posicoes = texto.length !== no.length || /\p{M}/u.test(no.data) ? posicoesOriginais(no.data) : undefined;
-    for (let i = primeira; i >= 0; i = texto.indexOf(alvo, i + alvo.length)) {
-      const r = document.createRange();
-      r.setStart(no, posicoes?.[i] ?? i);
-      r.setEnd(no, posicoes?.[i + alvo.length] ?? i + alvo.length);
-      achadas.push(r);
+  const nos: Text[] = [];
+  function concluir(): void {
+    if (nos.length) buscarNoTrecho(nos, alvo, achadas);
+    nos.length = 0;
+  }
+  function visitar(el: Element): void {
+    for (let no = el.firstChild; no; no = no.nextSibling) {
+      if (no instanceof Text && no.length) nos.push(no);
+      if (!(no instanceof Element)) continue;
+      const cs = estilo(no);
+      if (no.hasAttribute(ATR_OCULTO) || no.matches('script, style, br, img, svg') ||
+          cs.display === 'none' || cs.visibility !== 'visible') {
+        concluir();
+        continue;
+      }
+      const bloco = no.hasAttribute('data-ref') || (cs.display !== 'inline' && cs.display !== 'contents');
+      if (bloco) concluir();
+      visitar(no);
+      if (bloco) concluir();
     }
+  }
+  for (const area of Array.from(document.querySelectorAll('section.folha > .area'))) {
+    visitar(area);
+    concluir();
   }
   return achadas;
 }

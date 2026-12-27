@@ -187,7 +187,9 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     {
         var seletor = new Microsoft.Windows.Storage.Pickers.FileSavePicker(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(Janela));
         seletor.SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary;
-        seletor.FileTypeChoices.Add(Tipos.TryGetValue(extensao, out var t) ? t : extensao, [extensao.ToUpperInvariant()]);
+        var tipo = nomeSugerido == Ajustes.NomePreferencias && extensao == ".json"
+            ? "Preferências do Editor PMVNI (.json)" : Tipos.TryGetValue(extensao, out var t) ? t : extensao;
+        seletor.FileTypeChoices.Add(tipo, [extensao.ToUpperInvariant()]);
         seletor.SuggestedFileName = Path.GetFileNameWithoutExtension(nomeSugerido).ToUpperInvariant();
         var escolhido = await Acompanhar("salvar arquivo", () => seletor.PickSaveFileAsync().AsTask());
         return escolhido is null ? null : ArquivoGerado.Caminho(escolhido.Path);

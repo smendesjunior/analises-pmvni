@@ -7,6 +7,67 @@ namespace Pmvni.App;
 
 public sealed partial class MainWindow
 {
+    async Task ConferirModeloPdfAsync()
+    {
+        var original = ajustes.ModeloPdf;
+        var cad = ajustes.ModeloCad;
+        var consultar = consultarModeloPdf;
+        var rascunho = PedidoPdf.Text;
+        var total = historicoPdf.Turnos.Count;
+        ModeloPrancha[] catalogo = [ModeloPrancha.Ler("chatgpt:gpt-teste"), ModeloPrancha.Ler("chatgpt:gpt-teste#low"),
+            ModeloPrancha.Ler("claude:claude-teste"), ModeloPrancha.Ler("claude:claude-teste#high")];
+        try
+        {
+            ajustes.ModeloPdf = catalogo[0].Chave;
+            foreach (var (nome, destino) in new[] { ("Claude", 2), ("Esforço", 3), ("ChatGPT", 1) })
+            {
+                var atual = ModeloPrancha.Ler(ajustes.ModeloPdf);
+                var opcoes = ModeloDaPerguntaPdf.Opcoes(nome, atual, catalogo);
+                var (dialogo, escolha) = SeletorModeloPdf(nome, atual, catalogo, opcoes, instalado: true);
+                var caixas = ((StackPanel)dialogo.Content).Children.OfType<ComboBox>().ToArray();
+                if (caixas.Length != (nome == "Esforço" ? 1 : 2) || caixas[^1].Items.Count != 2)
+                    throw new InvalidOperationException("Seletores do PDF incorretos em " + nome);
+                caixas[^1].SelectedIndex = destino == 2 ? 0 : 1;
+                if (escolha() != catalogo[destino] || !dialogo.IsPrimaryButtonEnabled || ajustes.ModeloPdf != atual.Chave)
+                    throw new InvalidOperationException("A seleção do PDF não aguardou a confirmação ou perdeu o nível.");
+                AplicarModeloPdf(escolha()!, instalado: true);
+                if (ajustes.ModeloPdf != catalogo[destino].Chave || ajustes.ModeloCad != cad || PedidoPdf.Text != rascunho ||
+                    NomeModeloPdf.Text != ModeloDaPerguntaPdf.Nome(catalogo[destino]))
+                    throw new InvalidOperationException("Falha ao aplicar somente a escolha de IA da página PDF.");
+            }
+            var chamadas = new List<string>();
+            consultarModeloPdf = (_, modelo, _, _, _) =>
+            {
+                chamadas.Add(modelo.Chave);
+                return Task.FromResult(new Cad.RespostaIaCad("Resposta local", modelo.Nome)
+                {
+                    Tokens = chamadas.Count == 1 ? new(12, 7, 3, null, null, true) : null
+                });
+            };
+            compararModeloPdf = catalogo[3].Chave;
+            modoPdf = "Comparar IAs";
+            await EnviarPedidoPdfAsync("Compare os modelos.");
+            if (!chamadas.SequenceEqual([catalogo[1].Chave, catalogo[3].Chave]) ||
+                historicoPdf.Turnos.Last().Uso is not { Imagens: 1, Principal.Tokens.Entrada: 12, Segunda: { Tokens: null } } uso ||
+                uso.Duracao < uso.Principal.Duracao + uso.Segunda.Duracao || PedidoPdf.Text != rascunho)
+                throw new InvalidOperationException("A comparação PDF perdeu o modelo, a medição ou o rascunho.");
+            var consultas = historicoPdf.Turnos.Count(t => t.Conversa == historicoPdf.Conversa && t.Consulta);
+            foreach (var arquivos in new[] { true, false })
+                if (PainelDeConsultasPdf(arquivos).Children.OfType<Border>().Count() != consultas)
+                    throw new InvalidOperationException("A lista de consultas do PDF incluiu cálculos locais.");
+        }
+        finally
+        {
+            consultarModeloPdf = consultar;
+            ajustes.ModeloPdf = original;
+            compararModeloPdf = null;
+            modoPdf = "Técnico";
+            historicoPdf.Turnos.RemoveRange(total, historicoPdf.Turnos.Count - total);
+            AtualizarModeloPdf();
+            ExibirConversaPdf();
+        }
+    }
+
     void ConferirLeituraDoHistoricoPdf()
     {
         var pasta = Directory.CreateTempSubdirectory("pmvni-teste-historico-pdf-");
@@ -159,6 +220,7 @@ public sealed partial class MainWindow
             historicoPdf.Turnos.Last().Pergunta!=rascunho || PedidoPdf.Text!="")
             throw new InvalidOperationException("A pergunta digitada não chegou ao modelo com o recorte. "+StatusPdf.Text);
         PreencherPdf(rascunho);
+        await ConferirModeloPdfAsync();
         foreach(AcaoPdf acao in new AcaoPdf[] {
             new("Página Inicial","Está correto?","Está correto?"),
             new("Acessibilidade","Rampas","Calcular inclinação"),

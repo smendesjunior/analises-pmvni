@@ -151,6 +151,63 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task pesquisa_frase_entre_estilos_com_um_realce_por_ocorrencia()
+    {
+        using var a = await AbrirAsync("longo");
+        await Js("""
+            (() => {
+              const areas = document.querySelectorAll('section.folha > .area');
+              areas[0].insertAdjacentHTML('afterbegin',
+                '<p data-ref="a">📍 Q<em>ZX</em>&nbsp;  <b>Ac</b>\u0327a\u0303o <pmvni-texto>A</pmvni-texto><i>\u0301</i>.</p>');
+              areas[areas.length - 1].insertAdjacentHTML('afterbegin',
+                '<p data-ref="b"><strong>QZX A</strong><span>ção</span> Á!</p>');
+              window.folhasAntes = [...areas].map(area => area.outerHTML);
+            })()
+            """);
+        var textoAntes = await tela.Documento.TextoPorFolhaAsync();
+        const string termo = "qzx acao a";
+        var primeira = await PesquisarAsync(termo, 0);
+        Assert.Equal(2, primeira.GetProperty("total").GetInt32());
+        Assert.Equal("a", primeira.GetProperty("ref").GetString());
+        var realces = await Js("[...CSS.highlights.get('pmvni-busca')].map(r => r.toString())");
+        Assert.Equal(2, realces.GetArrayLength());
+        Assert.Equal("QZX\u00a0  Ac\u0327a\u0303o A\u0301", realces[0].GetString());
+        Assert.Equal("QZX Ação Á", realces[1].GetString());
+
+        var segunda = await PesquisarAsync(termo, 1);
+        Assert.Equal(2, segunda.GetProperty("atual").GetInt32());
+        Assert.Equal("b", segunda.GetProperty("ref").GetString());
+        Assert.Equal("QZX Ação Á", (await Js("[...CSS.highlights.get('pmvni-busca-atual')][0].toString()")).GetString());
+        Assert.True(await OcorrenciaAtualVisivelAsync());
+        Assert.Equal("a", (await PesquisarAsync(termo, -1)).GetProperty("ref").GetString());
+        Assert.Equal(2, (await PesquisarAsync("QZX AÇÃO Á", 0)).GetProperty("total").GetInt32());
+        Assert.Equal(textoAntes, await tela.Documento.TextoPorFolhaAsync());
+        Assert.True((await Js("[...document.querySelectorAll('section.folha > .area')].every((area, i) => area.outerHTML === window.folhasAntes[i])")).GetBoolean());
+    }
+
+    [Fact]
+    public async Task pesquisa_nao_junta_blocos_campos_ocultos_ou_folhas()
+    {
+        using var a = await AbrirAsync("longo");
+        await Js("""
+            (() => {
+              const areas = document.querySelectorAll('section.folha > .area');
+              areas[0].insertAdjacentHTML('beforeend',
+                '<p>QZ1</p><p>X</p>' +
+                '<p>QZ2<span style="display:block">X</span></p>' +
+                '<p>QZ3<pmvni-texto style="display:none">QZX</pmvni-texto>X</p>' +
+                '<p>QZ4<span data-pmvni-oculto>QZX</span>X</p>' +
+                '<span data-ref="a">QZ5</span><span data-ref="b">X</span>' +
+                '<table><tr><td>QZ6</td><td>X</td></tr></table>' +
+                '<span>QZ7</span>');
+              areas[1].insertAdjacentHTML('afterbegin', '<span>X</span>');
+            })()
+            """);
+        foreach (var termo in new[] { "QZX", "QZ1X", "QZ2X", "QZ3X", "QZ4X", "QZ5X", "QZ6X", "QZ7X" })
+            Assert.Equal(0, (await PesquisarAsync(termo, 0)).GetProperty("total").GetInt32());
+    }
+
+    [Fact]
     public async Task pesquisa_com_zoom_traz_para_a_tela_as_ocorrencias_dos_dois_lados()
     {
         using var a = await AbrirAsync("curto");
@@ -232,10 +289,13 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
     {
         using var a = await AbrirAsync("longo");
         var pdfSem = await tela.Documento.ImprimirPdfAsync();
-        var r = await PesquisarAsync("verificacao", 0);
-        Assert.True(r.GetProperty("total").GetInt32() > 0);
+        // No modelo oficial, o número do item e o título ficam em elementos diferentes.
+        const string termo = "1 — Item de teste";
+        var r = await PesquisarAsync(termo, 0);
+        Assert.True(r.GetProperty("total").GetInt32() > 1);
+        Assert.Equal(a.Ids[0], r.GetProperty("ref").GetString());
         Assert.Equal(1, (await Js("CSS.highlights.get('pmvni-busca-atual').size")).GetInt32());
-        await PesquisarAsync("verificacao", 1);
+        await PesquisarAsync(termo, 1);
         await Js("""
             (() => {
               window.marcadaAntes = [...CSS.highlights.get('pmvni-busca-atual')][0];

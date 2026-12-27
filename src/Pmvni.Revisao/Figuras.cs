@@ -115,6 +115,8 @@ public sealed class FiguraRevisao
 
     /// <summary>A imagem recebida já traz números e setas desenhados (figura do kit sem o plano de marcações).</summary>
     public bool TemGravadas => Marcacoes.Any(m => m.Gravada);
+    public AparenciaFigura Aparencia => Base[AparenciaFigura.Chave] is JsonObject o
+        ? AparenciaFigura.Ler(k => o[k]?.ToString()) : AparenciaFigura.Padrao;
 
     public string TextoBase(string campo) => Base[campo] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
@@ -155,6 +157,16 @@ public static partial class CamadaFiguras
 {
     /// <summary>Máximo de números por figura (regra do kit; a conferência recusa mais de 6 notas).</summary>
     public const int MaximoNumeradas = 6;
+
+    // A visibilidade é externa à figura. A cópia e seus campos ocultos devem ser
+    // registrados juntos para desfazer, refazer e recuperar a edição atomicamente.
+    public static Comando Duplicar(Projeto projeto, string origem, string nova)
+    {
+        var passos = new List<Comando> { new DuplicarFigura(origem, nova) };
+        foreach (var (alvo, campo) in TextosRevisados.CamposOcultos(projeto))
+            if (alvo == origem) passos.Add(new DefinirVisibilidadeDoCampo(nova, campo, false));
+        return new Lote(nova, passos, "Duplicar figura");
+    }
 
     /// <summary>Campos de texto da figura editáveis pelo comando <see cref="DefinirTextoFigura"/>.</summary>
     public static IReadOnlyList<string> CamposTexto { get; } = new[] { "prancha", "titulo", "texto", "fonte" };

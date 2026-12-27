@@ -162,14 +162,9 @@ public sealed partial class MainWindow
                     return;
                 }
                 if(nome is "Arquivos consultados" or "Tempo e consumo disponível")
-                {
-                    MostrarLateralPdf();
-                    filtroDoHistoricoPdf="";
-                    if(VistaPdf.SelectedIndex==2)ExibirConversaPdf();
-                    else VistaPdf.SelectedIndex=2;
-                    StatusPdf.Text=nome=="Arquivos consultados"?"Os arquivos estão indicados em cada consulta.":"Tempo indicado em cada resposta. As contas podem não informar consumo.";return;
-                }
-                await IrParaCategoriaAsync(CategoriasAjustes.Modelos);return;
+                    await MostrarConsultasPdfAsync(nome);
+                else await ConfigurarModeloPdfAsync(nome);
+                return;
             }
             if(nome=="Mostrar lateral"){MostrarLateralPdf(LateralPdf.Visibility!=Visibility.Visible);return;}
             if(nome=="Recolher faixa"){compactoPdf=!Faixa.Compacta;AplicarLargura(Raiz.ActualWidth);return;}
@@ -206,8 +201,21 @@ public sealed partial class MainWindow
             if(!prontoPdf){MostrarLateralPdf();StatusPdf.Text="Abra um PDF para usar esta opção.";return;}
             if(grupo=="Gabaritos")
             {
-                var v=await ValoresPdfAsync("Gabarito · "+nome,nome=="Giro"?["Diâmetro (m)"]:["Largura (m)","Comprimento (m)"]);
-                if(v!=null)PostPdf(new {type="tool",key=chavePdf,name="Gabarito",label=nome,width=v[0],height=v[^1]});
+                string[] campos=nome switch
+                {
+                    "Giro"=>["Diâmetro (m)"],
+                    "Portas"=>["Largura da folha para abertura de 90° (m)"],
+                    "Vaga acessível"=>["Largura da vaga sem a faixa (m)","Comprimento (m)","Largura da faixa lateral (m)"],
+                    "Manobra de veículo"=>["Raio interno da curva de 90° (m)","Largura da faixa de manobra (m)"],
+                    "Afastamentos"=>["Afastamento da divisa (m)","Extensão da divisa (m)"],
+                    "Projeção de abertura"=>["Largura do vão (m)","Projeção perpendicular (m)"],
+                    _=>["Largura (m)","Comprimento (m)"]
+                };
+                var chave=chavePdf;
+                var v=await ValoresPdfAsync("Gabarito · "+nome,campos);
+                if(v!=null && prontoPdf && chave==chavePdf)
+                    PostPdf(new {type="tool",key=chave,name="Gabarito",label=nome,width=v[0],
+                        height=v.Length>1?v[1]:v[0],aisleM=v.Length>2?v[2]:(double?)null});
                 return;
             }
             if(grupo=="Instrumentos"&&nome=="Retângulo"){PostPdf(new {type="tool",key=chavePdf,name=nome,measure=true});return;}
@@ -254,8 +262,7 @@ public sealed partial class MainWindow
                     var conversa=sessao.Conversa;
                     await AtualizarAgyPranchasAsync(await LerPecasAsync());
                     if(!PodeAplicarEscolhaPdf(sessao,conversa))return;
-                    MostrarModelosPrancha();
-                    var outro = await SegundaOpiniaoPdfAsync(NomeModeloPdf.Text, opcoesPrancha.Where(x => x.Chave != ajustes.ModeloPdf));
+                    var outro = await SegundaOpiniaoPdfAsync(NomeModeloPdf.Text, CatalogoPrancha().Where(x => x.Chave != ajustes.ModeloPdf));
                     if (outro is null || !PodeAplicarEscolhaPdf(sessao, conversa)) return;
                     compararModeloPdf=outro;
                 }

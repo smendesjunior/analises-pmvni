@@ -13,6 +13,8 @@ public static class ComparacaoFiguras
         var linhas = new List<string>();
         if (p.Figuras is null) return linhas;
         var iniciais = CamadaFiguras.Inicial(p).ToDictionary(f => f.Id, StringComparer.Ordinal);
+        var ordemInicial = p.Figuras.Where(f => f.Incluida && f.Origem.HasValue).OrderBy(f => f.Origem).ToArray();
+        var indiceOriginal = 0;
         var numero = 0;
         foreach (var f in p.Figuras)
         {
@@ -21,7 +23,12 @@ public static class ComparacaoFiguras
             var detalhes = new List<string>();
             iniciais.TryGetValue(f.Id, out var ini);
             if (ini is null)
-                detalhes.Add("Recorte de prancha incluído" + Origem(f.Recorte) + ".");
+                detalhes.Add(f.TextoBase("_copia_de").Length > 0
+                    ? "Figura duplicada." : "Recorte de prancha incluído" + Origem(f.Recorte) + ".");
+            if (f.Incluida && f.Origem.HasValue && ordemInicial[indiceOriginal++] != f)
+                detalhes.Add("Ordem da figura alterada.");
+            if (f.Aparencia != (ini?.Aparencia ?? Pmvni.Composicao.Figuras.AparenciaFigura.Padrao))
+                detalhes.Add("Posição, tamanho ou moldura da figura alterados.");
             if (!f.Incluida) detalhes.Add("Excluída do relatório (não sai no PDF).");
             foreach (var campo in CamadaFiguras.CamposTexto)
             {

@@ -1082,6 +1082,23 @@
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>
+            <TextBlock TextAlignment="Left" Text="Preferências" Style="{StaticResource PmvniTituloSecao}"/>
+            <local:PainelCartoesAjustes>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <local:LinhaComAcoes Margin="16,12">
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock TextAlignment="Left" Text="Transferir preferências" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock TextAlignment="Left" Text="Salve em JSON as opções de aparência, inicialização, relatórios e módulos. Contas, senhas, dados pessoais, pastas e histórico ficam neste computador. Confira as mudanças antes de importar." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="BotaoExportarPreferencias" x:FieldModifier="internal" Content="Exportar…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Exportar}"
+                            AutomationProperties.Name="Exportar preferências" local:Dicas.Titulo="Exportar preferências" local:Dicas.Descricao="Salva as opções transferíveis do Editor em um arquivo JSON."/>
+                    <Button x:Name="BotaoImportarPreferencias" x:FieldModifier="internal" Content="Importar…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Importar}"
+                            AutomationProperties.Name="Importar preferências" local:Dicas.Titulo="Importar preferências" local:Dicas.Descricao="Lê um arquivo JSON do Editor e mostra as mudanças para sua confirmação."/>
+                  </StackPanel>
+                </local:LinhaComAcoes>
+              </Border>
+            </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Restaurar" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
               <Border Style="{StaticResource PmvniAjusteGrupo}">

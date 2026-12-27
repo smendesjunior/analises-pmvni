@@ -16,13 +16,17 @@ public class MarcasAprovacaoTestes
         var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(900, 700)]);
         var lote = new LoteAprovacao([a, b]);
         var primeira = lote.Folhas[0];
-        primeira.TemCarimbo = primeira.NotasPosicionadas = true;
+        primeira.TemCarimbo = true;
         primeira.X = 40;
         primeira.LarguraSelo = 300;
         primeira.Nx = 80;
         primeira.Ny = 360;
         primeira.LarguraNotas = 380;
-        primeira.Escolhidas = [new("Nota da primeira folha", "")];
+        primeira.Alterar(() =>
+        {
+            primeira.NotasPosicionadas = true;
+            primeira.Escolhidas = [new("Nota da primeira folha", "")];
+        });
         lote.Folhas[1].TemCarimbo = true;
         lote.Folhas[1].Y = 32;
         lote.Folhas[2].NotasPosicionadas = true;
@@ -57,7 +61,7 @@ public class MarcasAprovacaoTestes
         var b = new PranchaAprovacao("B.pdf", [], "", [(900, 700), (900, 700)]);
         var lote = new LoteAprovacao([a, b]);
         a.Folhas[0].TemCarimbo = true;
-        a.Folhas[1].Escolhidas = [new("Falta posicionar", "")];
+        a.Folhas[1].Alterar(() => a.Folhas[1].Escolhidas = [new("Falta posicionar", "")]);
         Assert.Same(a.Folhas[1], lote.Pendencia()!.Value.Folha);
         a.Folhas[1].Desfazer();
         Assert.Same(b.Folhas[0], lote.Pendencia()!.Value.Folha);
@@ -103,7 +107,7 @@ public class MarcasAprovacaoTestes
 
         // Folha sem observações: recebe a seleção e a largura, e fica esperando a posição nela.
         var segunda = lote.Folhas[1];
-        segunda.RepetirNotasDe(primeira);
+        segunda.Alterar(() => segunda.RepetirNotasDe(primeira));
         Assert.Equal([ObservacaoPrancha.Predefinidas[1], livre], segunda.Escolhidas);
         Assert.Equal(380, segunda.LarguraNotas);
         Assert.True(segunda.FaltaPosicionar);
@@ -120,6 +124,108 @@ public class MarcasAprovacaoTestes
         Assert.Equal(2, primeira.Escolhidas.Count);
         Assert.Single(terceira.Escolhidas);
         Assert.Empty(segunda.Escolhidas);
+        segunda.Refazer();
+        Assert.Equal(primeira.Escolhidas, segunda.Escolhidas);
+        Assert.True(segunda.FaltaPosicionar);
+        segunda.Alterar(() => { segunda.Nx = 130; segunda.Ny = 180; segunda.NotasPosicionadas = true; });
+        segunda.Desfazer();
+        Assert.Empty(segunda.Escolhidas);
+        Assert.False(segunda.FaltaPosicionar);
+        Assert.False(segunda.PodeDesfazer);
+        segunda.Refazer();
+        Assert.Equal(primeira.Escolhidas, segunda.Escolhidas);
+        Assert.Equal((true, 130d, 180d, 380d), (segunda.TemNotas, segunda.Nx, segunda.Ny, segunda.LarguraNotas));
+    }
+
+    [Fact]
+    public void Historico_registra_um_passo_por_acao_e_preserva_as_demais_folhas()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (600, 800)]);
+        var b = new PranchaAprovacao("B.pdf", [], "43/2026", [(900, 700)]);
+        var lote = new LoteAprovacao([a, b]);
+        var f = lote.Folhas[1];
+        var outra = lote.Folhas[2];
+        f.GirarCarimbo();
+        Assert.False(f.PodeDesfazer);
+        f.Alterar(() => { f.TemCarimbo = true; f.X = f.Y = 160; });
+        f.Alterar(() => { f.Escolhidas = [new("Primeira", "")]; f.NotasPosicionadas = true; f.Ny = 500; });
+        f.Alterar(() => { f.X = 234; f.Y = 90; });
+        f.GirarCarimbo();
+        var girada = f.ParaPdf();
+        f.Alterar(() => { f.LarguraSelo = 190; f.X = 200; });
+        f.Alterar(() => { f.Nx = 50; f.Ny = 560; f.LarguraNotas = 310; f.Escolhidas.Clear(); });
+        outra.Alterar(() => outra.TemCarimbo = true);
+        outra.GirarCarimbo();
+        f.Desfazer();
+        Assert.Equal(("Primeira", 0d, 500d, 420d), (Assert.Single(f.Escolhidas).Texto, f.Nx, f.Ny, f.LarguraNotas));
+        f.Desfazer();
+        Assert.Equal((girada.X, girada.Y, girada.LarguraCarimbo), (f.ParaPdf().X, f.ParaPdf().Y, f.ParaPdf().LarguraCarimbo));
+        f.Desfazer();
+        Assert.Equal((234d, 90d, 0), (f.X, f.Y, f.RotacaoSelo));
+        f.Desfazer();
+        Assert.Equal((160d, 160d), (f.X, f.Y));
+        Assert.True(f.TemNotas);
+        f.Desfazer();
+        Assert.False(f.TemNotas);
+        Assert.True(f.TemCarimbo);
+        f.Desfazer();
+        Assert.False(f.Marcada);
+        Assert.False(f.PodeDesfazer);
+        Assert.True(f.PodeRefazer);
+        for (int i = 0; i < 6; i++) f.Refazer();
+        Assert.False(f.PodeRefazer);
+        Assert.Equal((90, 190d, 200d, 310d), (f.RotacaoSelo, f.LarguraSelo, f.X, f.LarguraNotas));
+        Assert.Empty(f.Escolhidas);
+        f.Desfazer();
+        f.Alterar(() => f.Escolhidas = [.. f.Escolhidas]); // confirmar sem mudar nada
+        Assert.True(f.PodeRefazer);
+        f.Alterar(() => f.Nx = 80);
+        Assert.False(f.PodeRefazer);
+        Assert.Equal(90, Assert.Single(b.Marcacoes()).RotacaoCarimbo);
+        Assert.False(lote.Folhas[0].PodeDesfazer);
+    }
+
+    [Fact]
+    public void Giro_mantem_o_centro_e_limita_a_caixa_a_folhas_pequenas()
+    {
+        var a = new PranchaAprovacao("A.pdf", [], "42/2026", [(800, 600), (400, 165)]);
+        var f = a.Folhas[0];
+        f.TemCarimbo = true; f.X = f.Y = 200;
+        var centroX = f.X + f.LarguraSelo / 2;
+        var centroY = f.Y + CarimboAprovado.AlturaPara(f.LarguraSelo) / 2;
+        foreach (var angulo in new[] { 90, 180, 270, 0 })
+        {
+            f.GirarCarimbo();
+            var caixa = CarimboAprovado.Caixa(f.LarguraSelo, angulo);
+            Assert.Equal(angulo, f.ParaPdf().RotacaoCarimbo);
+            Assert.Equal(centroX, f.X + caixa.Largura / 2, 6);
+            Assert.Equal(centroY, f.Y + caixa.Altura / 2, 6);
+        }
+        var pequena = a.Folhas[1];
+        pequena.TemCarimbo = true; pequena.X = 250; pequena.Y = 10;
+        pequena.GirarCarimbo();
+        var m = pequena.ParaPdf();
+        Assert.Equal(165, m.LarguraCarimbo, 6);
+        Assert.Equal(0, m.Y);
+        Assert.True(m.X + CarimboAprovado.AlturaPara(m.LarguraCarimbo) <= 400);
+        pequena.Desfazer();
+        Assert.Equal(CarimboAprovado.LarguraPt, pequena.ParaPdf().LarguraCarimbo, 6);
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(270)]
+    public void Alcas_do_carimbo_em_pe_seguem_a_largura_visivel_e_respeitam_a_altura(int giro)
+    {
+        var direita = 120 + CarimboAprovado.AlturaPara(300);
+        var (x, largura) = MarcasAprovacao.RedimensionarCarimbo(true, 120, 80, 300, -40, 900, 900, 300, giro);
+        Assert.Equal(80, x, 6);
+        Assert.Equal(direita, x + CarimboAprovado.AlturaPara(largura), 6);
+        (x, largura) = MarcasAprovacao.RedimensionarCarimbo(false, 120, 80, 300, 200, 900, 420, 300, giro);
+        Assert.Equal((120d, 340d), (x, largura));
+        var pdf = MarcasAprovacao.CarimboEmPontos(1000, 1000, 400, 450, 250, giro);
+        Assert.Equal(400 - CarimboAprovado.AlturaPara(250), pdf.X, 6);
+        Assert.Equal(200, pdf.Y);
     }
 
     [Fact]

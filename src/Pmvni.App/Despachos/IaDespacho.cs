@@ -182,7 +182,11 @@ internal static class IaDespacho
     /// APIs, põe só a chave da fonte escolhida — <c>AmbienteFilho.Aplicar</c>).</summary>
     internal sealed record OpcoesIa(bool PreferirCodex = false, IReadOnlyList<string>? ArgumentosCodex = null, bool SemArquivos = false, TimeSpan? Limite = null,
         IReadOnlyList<string>? ArgumentosClaude = null, Action<IDictionary<string, string?>>? Ambiente = null, ComandoIa? ComandoPontual = null,
-        bool ClaudeStreamJson = false);
+        bool ClaudeStreamJson = false)
+    {
+        // Só a consulta visual do PDF pede os eventos para ler o consumo da chamada.
+        internal Action<string>? EventosCodex { get; init; }
+    }
 
     /// <summary>A linha de comando de uma pergunta: o programa, os argumentos (sempre separados) e, no Codex, o arquivo da resposta final.</summary>
     internal sealed record ComandoIa(string Programa, IReadOnlyList<string> Argumentos, string? UltimaMensagem, bool Codex);
@@ -203,6 +207,7 @@ internal static class IaDespacho
             args.AddRange(["--disable", "plugins", "--disable", "apps", "--disable", "hooks", "-c", "web_search=\"disabled\""]);
             if (semArquivos || !comPasta) args.AddRange(["--disable", "shell_tool"]);
             if (semArquivos) args.Add("--ephemeral");
+            if (opcoes?.EventosCodex is not null) args.Add("--json");
             args.AddRange(["-c", Pmvni.Agentes.RotaCodex.JanelaEditor]);
             if (opcoes?.ArgumentosCodex is { } modelo) args.AddRange(modelo);
             args.AddRange(["--cd", dir, "--output-last-message", ultima, "-"]);
@@ -319,8 +324,14 @@ internal static class IaDespacho
             if (ultima is not null && File.Exists(ultima))
             {
                 var final = await File.ReadAllTextAsync(ultima, Encoding.UTF8, CancellationToken.None);
-                if (final.Trim().Length > 0) return final;
+                if (final.Trim().Length > 0)
+                {
+                    opcoes?.EventosCodex?.Invoke(Ler(saida));
+                    return final;
+                }
             }
+            // A saída estruturada pode conter diagnósticos. Ela nunca é o texto da resposta.
+            if (opcoes?.EventosCodex is not null) throw new InvalidOperationException("O Codex não forneceu a resposta final.");
             return Ler(saida);
         }
         // O tempo-limite pode vencer ainda na escrita do pedido (programa que não lê a entrada): é erro com mensagem, nunca um cancelamento calado.

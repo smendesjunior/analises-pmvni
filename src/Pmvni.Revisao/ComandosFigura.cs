@@ -45,6 +45,11 @@ public sealed record ExcluirFigura(string Figura) : ComandoFigura(Figura);
 /// <summary>Devolve ao relatório uma figura excluída.</summary>
 public sealed record RestaurarFigura(string Figura) : ComandoFigura(Figura);
 
+internal sealed record DuplicarFigura(string Figura, string Nova) : ComandoFigura(Figura);
+
+/// <summary>Ordem entre as figuras incluídas, começando em 1. Null conserva a posição.</summary>
+public sealed record DisporFigura(string Figura, AparenciaFigura Aparencia, int? Ordem = null) : ComandoFigura(Figura);
+
 /// <summary>O efeito dos comandos de figura: <c>Antes</c>/<c>Depois</c> são a camada de figuras inteira (null = sem camada, o relatório
 /// como veio do kit), <c>Item</c> = a figura, <c>Campo</c> = a marcação (ou o campo de texto). Desfazer até o primeiro comando devolve o
 /// relatório exatamente ao do kit.</summary>
@@ -54,6 +59,7 @@ internal static class MotorFiguras
     {
         nameof(IncluirMarcacao), nameof(MoverMarcacao), nameof(RedimensionarMarcacao), nameof(ExcluirMarcacao), nameof(DefinirLegenda),
         nameof(VincularItens), nameof(DefinirTextoFigura), nameof(IncluirFigura), nameof(ExcluirFigura), nameof(RestaurarFigura),
+        nameof(DuplicarFigura), nameof(DisporFigura),
     };
 
     public static bool EhTipo(string tipo) => Tipos.Contains(tipo);
@@ -94,6 +100,37 @@ internal static class MotorFiguras
             var fig = camada.FirstOrDefault(f => f.Id == c.Figura) ?? throw new ComandoRecusadoException("A figura não existe no relatório.");
             switch (c)
             {
+                case DuplicarFigura d:
+                    if (!fig.Incluida || string.IsNullOrWhiteSpace(d.Nova) || d.Nova.Length > 128 ||
+                        camada.Any(f => f.Id == d.Nova) || p.Item(d.Nova) is not null)
+                        throw new ComandoRecusadoException("Não foi possível identificar a cópia da figura.");
+                    var copia = fig.Clonar();
+                    copia.Id = d.Nova;
+                    copia.Origem = null;
+                    copia.Base["id"] = d.Nova;
+                    copia.Base["_copia_de"] = fig.Id;
+                    // As chaves das marcações são locais à figura. Preservá-las mantém
+                    // válidos os caminhos de campos ocultos, sem compartilhar os objetos.
+                    camada.Insert(camada.IndexOf(fig) + 1, copia);
+                    break;
+                case DisporFigura d:
+                    if (!fig.Incluida || !d.Aparencia.Valida)
+                        throw new ComandoRecusadoException("Confira a posição e a moldura da figura.");
+                    if (d.Ordem is int ordem)
+                    {
+                        var incluidas = camada.Where(f => f.Incluida).ToList();
+                        if (ordem < 1 || ordem > incluidas.Count)
+                            throw new ComandoRecusadoException("Escolha uma posição existente no relatório.");
+                        if (incluidas[ordem - 1] != fig)
+                        {
+                            var destino = camada.IndexOf(incluidas[ordem - 1]);
+                            camada.Remove(fig);
+                            camada.Insert(destino, fig);
+                        }
+                    }
+                    if (d.Aparencia == AparenciaFigura.Padrao) fig.Base.Remove(AparenciaFigura.Chave);
+                    else fig.Base[AparenciaFigura.Chave] = d.Aparencia.ParaJson();
+                    break;
                 case ExcluirFigura:
                     fig.Incluida = false;
                     break;
@@ -282,6 +319,8 @@ internal static class MotorFiguras
             nameof(IncluirFigura) => "Recorte de prancha incluído como " + rotulo,
             nameof(ExcluirFigura) => "Excluída a " + rotulo,
             nameof(RestaurarFigura) => "Restaurada a " + rotulo,
+            nameof(DuplicarFigura) => "Duplicada a " + rotulo,
+            nameof(DisporFigura) => "Posição ou moldura alterada na " + rotulo,
             _ => null,
         };
     }

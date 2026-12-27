@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         public string? AlcanceSemFontes { get; init; }
         public string? ChaveModelo { get; init; }
         public bool Consulta { get; init; }
+        public UsoConsultaPdf? Uso { get; init; }
         public double[]? ValoresCalculo { get; init; }
         public AcaoPdf? Comando { get; init; }
         public string Estado { get; set; } = "";
@@ -141,9 +142,11 @@ public sealed partial class MainWindow
     void AtualizarModeloPdf()
     {
         if(compararModeloPdf==ajustes.ModeloPdf){compararModeloPdf=null;modoPdf="Técnico";}
-        NomeModeloPdf.Text = ModeloPrancha.Ler(ajustes.ModeloPdf).Nome;
+        NomeModeloPdf.Text = ModeloDaPerguntaPdf.Nome(ModeloPrancha.Ler(ajustes.ModeloPdf));
+        ToolTipService.SetToolTip(NomeModeloPdf, NomeModeloPdf.Text);
         var anexos = EvidenciasPdf.RotularAnexos(documentosPdf.Values, [Path.GetFileName(caminhoPdf)]);
-        ContextoPdf.Text = alcancePdf+" · "+modoPdf + string.Concat(fontesPdf.Concat(anexos.Select(a=>a.Nome)).Select(s=>" · "+s)) + (compararModeloPdf==null?"":" · "+compararModeloPdf);
+        ContextoPdf.Text = alcancePdf+" · "+modoPdf + string.Concat(fontesPdf.Concat(anexos.Select(a=>a.Nome)).Select(s=>" · "+s)) +
+            (ModeloPrancha.TentarLer(compararModeloPdf) is { } outro ? " · " + ModeloDaPerguntaPdf.Nome(outro) : "");
         ToolTipService.SetToolTip(ContextoPdf, ContextoPdf.Text);
         EnviarPdf.IsEnabled = prontoPdf && consultaPdf is null && aberturaReferenciaPdf is null;
         HabilitarFaixaPdf();
@@ -153,8 +156,11 @@ public sealed partial class MainWindow
         if(moduloAtual!=Modulo.Pdf || Faixa.Definicao?.Modulo!=Modulo.Pdf)return;
         var livre = consultaPdf == null && aberturaReferenciaPdf == null;
         var temHistorico = historicoPdf.Turnos.Any(t=>t.Conversa==historicoPdf.Conversa && t.Consulta);
+        var modelo = ModeloPrancha.Ler(ajustes.ModeloPdf);
         foreach(var (id,a) in CatalogoPdf.Acoes)
         {
+            if(a.Grupo=="Modelo" && a.Nome is "ChatGPT" or "Claude" or "Esforço")
+                Faixa.DefinirRotulo(id, ModeloDaPerguntaPdf.Rotulo(a.Nome, modelo));
             bool habilitado=a.Nome switch
             {
                 "Abrir referência" => prontoPdf&&livre,
@@ -162,9 +168,10 @@ public sealed partial class MainWindow
                 "Repetir" => prontoPdf&&temHistorico&&livre,
                 "Cancelar" => consultaPdf!=null,
                 "Tempo e consumo disponível" or "Arquivos consultados" => temHistorico,
+                _ when a.Grupo=="Modelo" => livre,
                 "Limpar seleção" or "Marcar seleção" => prontoPdf&&regioesPdf.Length>0,
                 "Mostrar lateral" or "Recolher faixa" or "Tela cheia" => true,
-                _ when a.Grupo is "Arquivo" or "Guia" or "Favoritos" or "Modelo" => true,
+                _ when a.Grupo is "Arquivo" or "Guia" or "Favoritos" => true,
                 _ => prontoPdf&&livre
             };
             Faixa.Habilitar(id,habilitado);

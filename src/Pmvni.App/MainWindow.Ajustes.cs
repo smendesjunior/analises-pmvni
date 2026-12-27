@@ -208,6 +208,9 @@ public sealed partial class MainWindow
         p.BotaoVerAtalhos.Click += async (_, _) => await TentarAsync(MostrarAtalhosAsync);
         p.TextoPastaDados.Text = PastaDados.Raiz;
         p.BotaoAbrirPastaDados.Click += async (_, _) => await AbrirPastaDosAjustesAsync(PastaDados.Raiz);
+        p.BotaoExportarPreferencias.IsEnabled = p.BotaoImportarPreferencias.IsEnabled = !ajustes.SomenteLeitura;
+        p.BotaoExportarPreferencias.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ExportarPreferenciasAsync));
+        p.BotaoImportarPreferencias.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(ImportarPreferenciasAsync));
         p.BotaoRestaurarAjustes.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await RestaurarAjustesAsync()));
         p.TextoPerfilSoffice.Text = Path.Combine(PastaDados.Raiz, "lo");
 
@@ -473,7 +476,7 @@ public sealed partial class MainWindow
             SalvarAjustes();
         };
         p.BotaoVerificarAtualizacoes.Click += async (_, _) => await Atualizador.VerificarAsync();
-        p.BotaoReiniciarAtualizacao.Click += (_, _) => ReiniciarParaAtualizacao();
+        p.BotaoReiniciarAtualizacao.Click += (_, _) => ReiniciarEditor();
         var fila = DispatcherQueue;
         Atualizador.SincronizarComponentes = entrega => SincronizarEntregaAsync(entrega, fila);
         Atualizador.AutomaticaLigada = () => ajustes.AtualizarAutomaticamente;
@@ -1075,7 +1078,7 @@ public sealed partial class MainWindow
     Microsoft.UI.Dispatching.DispatcherQueueTimer? relogioLembreteAtualizacao;
     bool avisoAtualizacaoAberto;
 
-    void ReiniciarParaAtualizacao()
+    void ReiniciarEditor()
     {
         relogioLembreteAtualizacao?.Stop();
         Atualizador.PedirReabertura();
@@ -1095,7 +1098,7 @@ public sealed partial class MainWindow
             if (fechada) return;
             if (resposta == ContentDialogResult.Primary)
             {
-                ReiniciarParaAtualizacao();
+                ReiniciarEditor();
                 return;
             }
             AgendarLembreteAtualizacao(e);

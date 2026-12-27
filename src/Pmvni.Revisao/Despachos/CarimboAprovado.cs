@@ -6,9 +6,10 @@ using System.Text;
 
 namespace Pmvni.Revisao;
 
-/// <summary>Marcações de uma folha. A página começa em zero. Medidas em pontos da área visível do PDF.</summary>
+/// <summary>Marcações em pontos da folha visível. X e Y são o canto da caixa após o giro horário,
+/// e LarguraCarimbo é a largura da arte antes de girar. A página começa em zero.</summary>
 public sealed record MarcacaoAprovacao(int Pagina, bool TemCarimbo, double X, double Y, XRect? Bloco,
-    IReadOnlyList<ObservacaoPrancha> Observacoes, double LarguraCarimbo = CarimboAprovado.LarguraPt);
+    IReadOnlyList<ObservacaoPrancha> Observacoes, double LarguraCarimbo = CarimboAprovado.LarguraPt, int RotacaoCarimbo = 0);
 
 public sealed class MarcacaoInvalidaException(int pagina, ArgumentException erro) : ArgumentException(erro.Message, erro)
 {
@@ -23,6 +24,21 @@ public static class CarimboAprovado
 
     /// <summary>Altura do carimbo de <paramref name="largura"/> pontos, na proporção da arte oficial.</summary>
     public static double AlturaPara(double largura) => largura * AlturaPt / LarguraPt;
+
+    /// <summary>Caixa visível e posição do canto de origem da arte dentro dela, em DIP ou pontos.
+    /// O giro do carimbo é independente da rotação da própria página.</summary>
+    public static (double Largura, double Altura, double OrigemX, double OrigemY) Caixa(double largura, int rotacao)
+    {
+        var altura = AlturaPara(largura);
+        return rotacao switch
+        {
+            0 => (largura, altura, 0, 0),
+            90 => (altura, largura, altura, 0),
+            180 => (largura, altura, largura, altura),
+            270 => (altura, largura, 0, largura),
+            _ => throw new ArgumentException("Rotação do carimbo inválida.", nameof(rotacao))
+        };
+    }
 
     public static (double Largura, double Altura)[] DimensoesVisiveis(byte[] prancha)
     {
@@ -60,8 +76,8 @@ public static class CarimboAprovado
     public static byte[] Desenhar(byte[] prancha, int pagina, double x, double y, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao,
         IReadOnlyList<ObservacaoPrancha>? observacoes = null, XRect? areaObservacoes = null, bool incluirCarimbo = true, bool mostrarCertificado = true,
-        string? matricula = null, double? largura = null) =>
-        DesenharLote(prancha, [new(pagina, incluirCarimbo, x, y, areaObservacoes, observacoes ?? [], largura ?? LarguraPt)],
+        string? matricula = null, double? largura = null, int rotacao = 0) =>
+        DesenharLote(prancha, [new(pagina, incluirCarimbo, x, y, areaObservacoes, observacoes ?? [], largura ?? LarguraPt, rotacao)],
             peticao, analista, emissao, mostrarCertificado, matricula);
 
     /// <summary>Desenha o conjunto de uma vez sobre a base, sem assinar. Uma falha descarta a prévia inteira.</summary>
@@ -98,16 +114,16 @@ public static class CarimboAprovado
     static void DesenharFolha(PdfDocument doc, XPdfForm modelo, MarcacaoAprovacao marca, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao, bool mostrarCertificado, string? matricula)
     {
-        var (pagina, incluirCarimbo, x, y, areaObservacoes, observacoes, larguraCarimbo) = marca;
+        var (pagina, incluirCarimbo, x, y, areaObservacoes, observacoes, larguraCarimbo, rotacao) = marca;
         if (incluirCarimbo && (!double.IsFinite(larguraCarimbo) || larguraCarimbo <= 0))
             throw new ArgumentException("Tamanho do carimbo inválido.");
         if (!incluirCarimbo && observacoes is not { Count: > 0 }) throw new ArgumentException("Selecione um carimbo ou observações.");
-        var alturaCarimbo = AlturaPara(larguraCarimbo);
+        var caixa = Caixa(larguraCarimbo, rotacao);
         var fator = larguraCarimbo / LarguraPt;
         var folha = doc.Pages[pagina];
         var geometria = new GeometriaPrancha(folha);
         if (incluirCarimbo && (!double.IsFinite(x) || !double.IsFinite(y) || x < 0 || y < 0 ||
-            x + larguraCarimbo - geometria.Largura > 1e-8 || y + alturaCarimbo - geometria.Altura > 1e-8))
+            x + caixa.Largura - geometria.Largura > 1e-8 || y + caixa.Altura - geometria.Altura > 1e-8))
             throw new ArgumentException("O carimbo deve caber por inteiro na prancha.");
         // Coordenadas da arte oficial normalizadas para 1200 de largura.
         var escala = larguraCarimbo / 1200;
@@ -116,7 +132,6 @@ public static class CarimboAprovado
         var camada = doc.AddPage();
         camada.Width = XUnit.FromPoint(geometria.Largura);
         camada.Height = XUnit.FromPoint(geometria.Altura);
-        var visto = Area(645, 600, 498, 170);
         using (var gfx = XGraphics.FromPdfPage(camada))
         {
             if (observacoes is { Count: > 0 })
@@ -128,13 +143,20 @@ public static class CarimboAprovado
                     throw new ArgumentException("Escolha um espaço para as observações dentro da prancha.");
                 // A altura disponível se estende até o pé da folha. Só o texto efetivamente ocupado pode cobrir o carimbo.
                 var alturaTexto = ObservacaoPrancha.Desenhar(gfx, bloco, observacoes);
-                if (incluirCarimbo && x < bloco.Right && x + larguraCarimbo > bloco.X &&
-                    y < bloco.Y + alturaTexto && y + alturaCarimbo > bloco.Y)
+                if (incluirCarimbo && x < bloco.Right && x + caixa.Largura > bloco.X &&
+                    y < bloco.Y + alturaTexto && y + caixa.Altura > bloco.Y)
                     throw new ArgumentException("O carimbo e as observações se sobrepõem. Mova uma das marcações.");
             }
             if (incluirCarimbo)
             {
-                gfx.DrawImage(modelo, x, y, larguraCarimbo, alturaCarimbo);
+                // Só a arte e os campos giram. O bloco de observações já foi desenhado na orientação da folha.
+                if (rotacao != 0)
+                {
+                    gfx.TranslateTransform(x + caixa.OrigemX, y + caixa.OrigemY);
+                    gfx.RotateTransform(rotacao);
+                    x = y = 0;
+                }
+                gfx.DrawImage(modelo, x, y, larguraCarimbo, AlturaPara(larguraCarimbo));
                 void Preencher(XRect area, string texto)
                 {
                     var fonte = new XFont("Arial", 8 * fator);
@@ -145,7 +167,7 @@ public static class CarimboAprovado
                 // 2026-12-07, a pedido: os campos de data da arte (dd/MM/aaaa) ficam em branco; a data e a hora continuam no visto do
                 // analista e na própria assinatura digital.
                 Preencher(Area(525, 429, 625, 55), peticao.Trim());
-                if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao, matricula, fator);
+                if (mostrarCertificado) DesenharVisto(gfx, Area(645, 600, 498, 170), analista.Info.Titular, emissao, matricula, fator);
             }
         }
         var forma = new PdfDictionary(doc);

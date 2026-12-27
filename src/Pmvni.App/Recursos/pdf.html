@@ -82,6 +82,12 @@ aside canvas{max-width:100%;max-height:calc(100% - 24px);margin-block:auto;objec
 #marks text{font:600 12px "Segoe UI Variable Text","Segoe UI",sans-serif}
 footer{border-top:1px solid var(--line);font-size:13px}
 #tool{font-weight:600}
+#templateTools{display:flex;align-items:center;gap:4px}
+#templateTools button{padding-inline:6px}
+@media(max-width:600px){
+ footer:has(#templateTools:not([hidden])) #tool{flex:1 1 100px;max-width:none}
+ footer:has(#templateTools:not([hidden])) #scale{flex-basis:70%;text-align:left}
+}
 #notice{position:absolute;inset:6px 6px auto auto;font-weight:600;line-height:1.4;padding:16px;max-width:90%;pointer-events:none}
 dialog{padding:clamp(16px,3vw,22px);max-width:calc(100% - 12px);max-height:calc(100% - 12px)}
 dialog::backdrop{background:transparent}
@@ -166,6 +172,11 @@ dialog h2 svg{width:34px;height:34px;padding:7px;border-radius:12px;flex:none;fi
 </main>
 <footer>
   <span id="tool">Retângulo</span>
+  <div id="templateTools" role="group" aria-label="Orientação do gabarito" hidden>
+    <button id="templateRotate" title="Girar o gabarito 90° no sentido horário" aria-label="Girar o gabarito 90 graus no sentido horário"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/></svg>90°</button>
+    <button id="templateMirror" title="Inverter o lado do gabarito" aria-pressed="false">Espelhar</button>
+    <button id="templateDone" title="Voltar à seleção sem apagar o gabarito">Concluir</button>
+  </div>
   <div class="tools">
     <button id="snap" title="Encaixe em vértices vetoriais" aria-pressed="false">Encaixe</button>
     <button id="add" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>Seleção</button>

@@ -1,5 +1,6 @@
 """PDF.js real no Edge. Usa PyMuPDF e Playwright, sem conta de IA ou arquivos de usuários."""
 from base64 import b64decode
+from math import dist
 from pathlib import Path
 from urllib.parse import urlsplit
 import pymupdf
@@ -417,7 +418,7 @@ def conferir(page):
     assert page.locator("#scroll").bounding_box()["height"]>=96
     assert page.locator("#stage").bounding_box()["height"]>=96
     assert page.evaluate("""()=>[...document.querySelectorAll('header button,header input,footer button,footer select')]
-        .every(b=>b.hidden || b.getBoundingClientRect().height===32)""")
+        .every(b=>b.closest('[hidden]') || b.getBoundingClientRect().height===32)""")
     page.locator("#reset").click()
     def area_sobreposta():
         return page.locator("#stage").bounding_box()
@@ -450,7 +451,6 @@ def conferir(page):
     print("PDF.js OK · cálculo local, seleção estrita, entorno, contorno côncavo, duas regiões, página e PDF completo")
     print("PDF.js OK · seleção justa, texto cortado, região antiga, busca, clique de apontar e recorte reduzido")
 
-    comando("open", "opened", key="principal", filename="Principal.pdf")
     def limpar():
         comando("tool","items",name="Limpar seleção")
     def rejeitar(alcance, local=False):
@@ -461,6 +461,118 @@ def conferir(page):
         page.locator("#"+id).click()
         page.wait_for_function("()=>document.getElementById('notice').hidden")
     vermelho, verde, azul = (255,0,0), (0,255,0), (0,0,255)
+    # Gabaritos. Pontos coloridos dentro e fora dos setores distinguem o contorno
+    # de sua caixa envolvente e evidenciam qualquer desenho auxiliar no PNG.
+    with pymupdf.open() as modelos:
+        p=modelos.new_page(width=600,height=500)
+        for x,y,cor in [(250,200,(1,0,0)),(350,300,(0,0,1)),(300,250,(0,1,0))]:
+            p.draw_rect((x-5,500-y-5,x+5,500-y+5),color=None,fill=cor)
+        arquivos["doc/modelos"]=modelos.tobytes()
+    comando("open","opened",key="modelos",filename="Modelos fictícios.pdf")
+    def posicao(x,y):
+        r=page.locator("#marks").bounding_box()
+        return r["x"]+x,r["y"]+y
+    def contorno():
+        # Meça no SVG sem somar a espessura do traço em pixels.
+        return page.locator("#marks polygon[data-move]").evaluate("p=>{const b=p.getBBox();return [b.width,b.height]}")
+    def calibrar(k):
+        instrumento("Calibrar escala por desenho")
+        arrastar(*posicao(30,40),200,0)
+        base=receber("calibrate")
+        assert base["length"]==200
+        page.evaluate("scale=>enviar({type:'calibrated',scale})",{"page":1,"k":k,"area":base["area"]})
+    assert "Calibre" in comando("tool","error",name="Gabarito",label="Giro",width=3)["text"]
+    calibrar(.025)
+    receber("note")
+    for nome in ["Vaga acessível","Desconhecido"]:
+        comando("tool","error",name="Gabarito",label=nome,width=3,height=4)
+    catalogo=(ROOT/"Pmvni.App/Logica/CatalogoPdf.cs").read_text(encoding="utf-8")
+    nomes=next(linha.split("|")[1].split(";") for linha in catalogo.splitlines() if linha.startswith("Gabaritos|"))
+    icones=set()
+    branco=(255,255,255)
+    for nome in nomes:
+        limpar()
+        medidas={"width":3,"height":4}
+        if nome=="Vaga acessível": medidas["aisleM"]=1.5
+        if nome=="Manobra de veículo": medidas={"width":2.5,"height":1.5}
+        instrumento("Gabarito",label=nome,**medidas)
+        page.mouse.move(*posicao(300,250))
+        paths=page.locator("#marks path[data-template]")
+        desenho=paths.evaluate_all("nodes=>nodes.map(p=>p.getAttribute('d')).join('|')")
+        assert desenho and desenho not in icones and "NaN" not in desenho, nome
+        icones.add(desenho)
+        page.mouse.click(*posicao(300,250))
+        i=proximo_item()
+        assert i["measure"].startswith("Simulação · "+nome) and i["template"]["label"]==nome
+        assert paths.evaluate_all("nodes=>nodes.map(p=>p.getAttribute('d')).join('|')")==desenho
+        w,h={"Giro":(3,3),"Portas":(3,3),"Manobra de veículo":(4,4),"Vaga acessível":(4.5,4)}.get(nome,(3,4))
+        quadro=contorno()
+        assert dist(quadro,[w*40,h*40])<.01, (nome,quadro)
+        local=captura(local=True)["refs"][0]
+        assert local==i and not any(k in local for k in ("text","sidesM","areaM2","lengthM","diameterM"))
+        if nome in ("Portas","Manobra de veículo"):
+            c=captura(scope="Somente seleção")
+            conferir_pixel(c,0,(250,200),vermelho if nome=="Portas" else branco)
+            conferir_pixel(c,0,(350,300),branco)
+            conferir_pixel(c,0,(300,250),verde)
+            assert c["refs"][0]["template"]==i["template"]
+            if nome=="Portas":
+                assert all(abs(dist(i["pts"][0],p)*.025-3)<1e-6 for p in i["pts"][1:])
+            else:
+                assert {round(dist([220,170],p)*.025,5) for p in i["pts"]}=={2.5,4}
+                tamanho=page.viewport_size
+                page.set_viewport_size({"width":340,"height":300})
+                aguardar_quadro()
+                assert page.evaluate("""()=>document.getElementById('scroll').clientHeight>=96 &&
+                    [...document.querySelectorAll('footer button')].every(b=>b.getBoundingClientRect().bottom<=innerHeight)""")
+                page.set_viewport_size(tamanho)
+                aguardar_quadro()
+        if nome=="Vaga acessível":
+            botao("templateMirror")
+            botao("templateRotate")
+            page.locator("#unit").select_option("cm")
+            orientada=items_atuais()
+            assert orientada["template"]["mirrored"] and "faixa 150 cm" in orientada["measure"]
+            assert dist(contorno(),[160,180])<.01
+            botao("templateDone")
+            assert page.locator("#templateTools").is_hidden()
+            arrastar(*posicao(300,250),30,20)
+            movida=captura(scope="Somente seleção")["refs"][0]
+            assert movida["template"]==orientada["template"]
+            assert all(abs(a+30-x)<.01 and abs(b-20-y)<.01 for (a,b),(x,y) in zip(orientada["pts"],movida["pts"]))
+            limpar()
+            divergente=dict(movida,template=dict(movida["template"],aisleM=2))
+            assert "contorno" in comando("goto","error",item=divergente)["text"]
+            comando("goto","items",item=movida)
+            assert items_atuais()=={k:v for k,v in movida.items() if k not in ("rotation","crop")}
+            assert paths.count()>0
+            botao("plus")
+            assert abs(contorno()[0]-200)<.01
+            botao("out")
+            page.locator("#unit").select_option("m")
+    # Históricos anteriores guardavam só o retângulo. Não atribuir um arco retroativamente.
+    limpar()
+    antiga=selecionar([[240,170],[360,170],[360,330],[240,330]],kind="Gabarito",scale={"k":.025},
+                      template={"label":"Portas","width":3,"height":4})["items"][0]
+    assert paths.count()==0 and "3 m × 4 m" in antiga["measure"]
+    assert captura(local=True)["refs"][0]["pts"]==antiga["pts"]
+    limpar()
+    # A orientação da folha e a rotação individual não podem inverter largura e comprimento.
+    botao("rotate")
+    instrumento("Gabarito",label="Faixa livre",width=1.5,height=4)
+    page.mouse.click(*posicao(35,200))
+    perto_da_borda=proximo_item()
+    assert dist(contorno(),[60,160])<.01
+    botao("templateRotate")
+    assert "mesma escala" in receber("note")["text"]
+    assert captura(local=True)["refs"][0]==perto_da_borda
+    calibrar(.05)
+    page.locator("#warning button[value='replace']").click()
+    assert proximo_item()["scaleConflict"]
+    rejeitar("Somente seleção")
+    print(f"PDF.js OK · {len(icones)} gabaritos, parâmetros, orientação, máscara, movimento, histórico e conflito de escala")
+
+    comando("open", "opened", key="principal", filename="Principal.pdf")
     regiao = [[0,120],[100,120],[100,240],[0,240]]
     poligono = [[0,120],[140,120],[140,150],[100,150],[100,240],[0,240]]
     selecionar(poligono, kind="Contorno livre")

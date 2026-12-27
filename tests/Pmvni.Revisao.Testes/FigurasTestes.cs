@@ -23,6 +23,70 @@ public class FigurasTestes
     private static string PrimeiraFigura(SessaoRevisao s) => CamadaFiguras.Inicial(s.Projeto)[0].Id;
 
     [Fact]
+    public void duplicar_mantem_ocultos_e_historico_sem_mudar_a_origem()
+    {
+        var c = Importar("longo");
+        var s = Sessao(c);
+        var fig = PrimeiraFigura(s);
+        s.Aplicar(new IncluirMarcacao(fig, "a", TiposMarcacao.Texto, Posicao: [.3, .4], Texto: "Teste"));
+        s.Aplicar(new DefinirVisibilidadeDoCampo(fig, "marcacao/a", false));
+        var antes = DadosEfetivos.Gerar(s.Projeto).Json;
+        s.Aplicar(CamadaFiguras.Duplicar(s.Projeto, fig, "duplicada"));
+        Assert.Equal("duplicada", s.Projeto.Figuras![1].Id);
+        Assert.Null(s.Projeto.Figuras[1].Origem);
+        Assert.Contains("Figura duplicada.", ComparacaoFiguras.Texto(s.Projeto));
+        Assert.False(TextosRevisados.CampoVisivel(s.Projeto, "duplicada", "marcacao/a"));
+        s.Desfazer();
+        Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
+        Assert.True(TextosRevisados.CampoVisivel(s.Projeto, "duplicada", "marcacao/a"));
+        s.Refazer();
+        s.Aplicar(new DefinirLegenda("duplicada", "a", null, "Outro"));
+        Assert.Equal("Teste", s.Projeto.Figuras![0].Buscar("a")!.Texto);
+        Assert.Equal("Outro", s.Projeto.Figuras[1].Buscar("a")!.Texto);
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(CamadaFiguras.Duplicar(s.Projeto, fig, "duplicada")));
+    }
+
+    [Fact]
+    public void disposicao_da_figura_muda_a_ordem_e_o_html_e_sobrevive_a_reabertura()
+    {
+        var c = Importar("longo");
+        var s = Sessao(c);
+        var fig = PrimeiraFigura(s);
+        var original = DadosEfetivos.Gerar(s.Projeto).Json;
+        var a = new AparenciaFigura(70, 25, 8, "#436215", 3, 12, "dashed");
+        s.Aplicar(new DisporFigura(fig, a, 2));
+        var relido = ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto));
+        Assert.Equal(fig, relido.Figuras![1].Id);
+        Assert.Equal(a, relido.Figuras[1].Aparencia);
+        Assert.Contains("moldura", ComparacaoFiguras.Texto(relido));
+        using var pasta = Ambiente.PastaDeTeste("dispor-figura");
+        c.ExtrairAssets(pasta);
+        var html = RelatorioRenderer.Renderizar(DadosEfetivos.Gerar(relido).Json,
+            Path.Combine(pasta, "dados.json"), new(false, false), Modelo);
+        Assert.True(html.Ok, string.Join(", ", html.Erros));
+        Assert.Contains("width:70%;margin-left:25%;margin-top:8mm;border:3px dashed #436215", html.Html);
+        Assert.Equal(fig, html.Refs.Single(r => r.Seletor == ".fig" && r.Indice == 1).Id);
+        s.Desfazer();
+        Assert.Equal(original, DadosEfetivos.Gerar(s.Projeto).Json);
+        s.Refazer();
+        Assert.Equal(a, s.Projeto.Figuras![1].Aparencia);
+        s.Aplicar(new DisporFigura(fig, AparenciaFigura.Padrao, 1));
+        Assert.Equal(AparenciaFigura.Padrao, s.Projeto.Figuras![0].Aparencia);
+        Assert.DoesNotContain(AparenciaFigura.Chave, FigurasEfetivas(s.Projeto)[0]!.ToJsonString());
+    }
+
+    [Fact]
+    public void disposicao_limita_area_e_recusa_estilos_arbitrarios()
+    {
+        var s = Sessao(Importar("longo"));
+        var fig = PrimeiraFigura(s);
+        foreach (var a in new AparenciaFigura[] { new(85, 16), new(55, -1), new(Recuo: 200), new(Cor: "#000;{}"),
+            new(Traco: "url(x)"), new(Raio: 99), new(Espessura: -1) })
+            Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DisporFigura(fig, a)));
+        Assert.Null(s.Projeto.Figuras);
+    }
+
+    [Fact]
     public void exportacao_distingue_marcacoes_manuais_sem_vinculo_das_notas_do_kit()
     {
         var c = Importar("longo");

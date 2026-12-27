@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
@@ -370,7 +371,7 @@ public sealed partial class MainWindow
         var principal=Path.GetFileName(caminhoPdf);
         var conversa=sessao.Conversa;
         var modelo=ModeloPrancha.TentarLer(ajustes.ModeloPdf);
-        if(modelo is null){StatusPdf.Text="Selecione o modelo do PDF em Ajustes › Modelos da análise.";return;}
+        if(modelo is null){StatusPdf.Text="Selecione o modelo do PDF em IA › Modelo.";return;}
         var scope=alcancePdf;
         var modo=modoPdf;
         var fontes=scope=="Somente seleção"?Array.Empty<string>():fontesPdf.ToArray();
@@ -380,6 +381,7 @@ public sealed partial class MainWindow
         var visor=baseDoVisor;
         var cadastro=baseImoveis??visor;
         var inicio=DateTimeOffset.Now;
+        var tempoTotal=Stopwatch.StartNew();
         using var consulta=CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
         IniciarConsultaPdf(consulta);
         var ct=consulta.Token;
@@ -434,24 +436,36 @@ public sealed partial class MainWindow
             };
             var prompt=PerguntasPdf.MontarPedido(texto,acao,modo,scope,refs,contexto);
             ct.ThrowIfCancellationRequested();
-            StatusPdf.Text="Consultando "+modelo.Nome+"…";
+            var nomeModelo = ModeloDaPerguntaPdf.Nome(modelo);
+            StatusPdf.Text="Consultando "+nomeModelo+"…";
+            var cronometro=Stopwatch.StartNew();
             var resposta=await consultarModeloPdf(pecas,modelo,prompt,imagens,ct);
+            var primeira = new UsoModeloPdf(nomeModelo,cronometro.Elapsed,resposta.Tokens);
+            UsoModeloPdf? segunda = null;
             var resultado=resposta.Texto;
             if(segundo!=null)
             {
                 ct.ThrowIfCancellationRequested();
-                StatusPdf.Text="Segunda consulta · "+segundo;
+                var outroModelo=ModeloPrancha.Ler(segundo);
+                var nomeOutro=ModeloDaPerguntaPdf.Nome(outroModelo);
+                StatusPdf.Text="Segunda consulta · "+nomeOutro;
+                cronometro.Restart();
                 try
                 {
-                    var outra=await consultarModeloPdf(pecas,ModeloPrancha.Ler(segundo),prompt,imagens,ct);
-                    resultado=resposta.Ia+"\n"+resultado+"\n\n"+outra.Ia+"\n"+outra.Texto;
+                    var outra=await consultarModeloPdf(pecas,outroModelo,prompt,imagens,ct);
+                    segunda=new(nomeOutro,cronometro.Elapsed,outra.Tokens);
+                    resultado=nomeModelo+"\n"+resultado+"\n\n"+nomeOutro+"\n"+outra.Texto;
                 }
-                catch(Exception erro) when(erro is not OperationCanceledException){resultado+="\n\nSegunda consulta indisponível · "+erro.Message;}
+                catch(Exception erro) when(erro is not OperationCanceledException)
+                {
+                    segunda=new(nomeOutro,cronometro.Elapsed,null,Falhou:true);
+                    resultado+="\n\nSegunda consulta indisponível · "+erro.Message;
+                }
             }
             ct.ThrowIfCancellationRequested();
             if(sessao!=historicoPdf||fechada)return;
-            var tempo=DateTimeOffset.Now-inicio;
-            var resumo=$"{resposta.Ia} · {tempo.TotalSeconds:N0} s · {imagens.Count} {(imagens.Count == 1 ? "imagem" : "imagens")} · {scope}";
+            var uso=new UsoConsultaPdf(tempoTotal.Elapsed,imagens.Count,primeira,segunda);
+            var resumo=$"{nomeModelo} · {uso.Resumo()} · {scope}";
             if(scope.Contains("completo"))resumo+=$" · texto de {m.GetProperty("texts").GetArrayLength()}/{m.GetProperty("pages")} páginas (limite de 52 mil caracteres)";
             if(refs.Any(r=>r.TryGetProperty("reduced",out _)))resumo+=" · recorte reduzido, selecione uma área menor para ler letras pequenas";
             if(rotulados.Length>0)resumo+=" · "+string.Join(", ",rotulados.Select(a=>a.Nome));
@@ -465,7 +479,7 @@ public sealed partial class MainWindow
             if(segundo!=null && compararModeloPdf==segundo){compararModeloPdf=null;modoPdf="Técnico";}
             if(conta!=null)sessao.Turnos.Add(conta);
             sessao.Turnos.Add(new(texto,resultado,resumo,refs,inicio,conversa)
-                {Fontes=anexos,Consulta=true,Comando=acao,ChaveModelo=modelo.Chave,Arquivos=usados,Comparacao=segundo!=null,AlcanceSemFontes=alcanceSimples});
+                {Fontes=anexos,Consulta=true,Uso=uso,Comando=acao,ChaveModelo=modelo.Chave,Arquivos=usados,Comparacao=segundo!=null,AlcanceSemFontes=alcanceSimples});
             if(pronto==null && PedidoPdf.Text.Trim()==texto)PedidoPdf.Text="";
             if(sessao.Conversa==conversa && moduloAtual==Modulo.Pdf)
             {

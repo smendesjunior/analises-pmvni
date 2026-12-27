@@ -40,8 +40,9 @@ public static class MarcasAprovacao
         largura > 0 && altura > 0 && px >= x && px <= x + largura && py >= y && py <= y + altura;
 
     /// <summary>Mantém o carimbo proporcional em folhas pequenas. Todas as medidas devem estar na mesma unidade.</summary>
-    internal static double AjustarLarguraCarimbo(double largura, double larguraFolha, double alturaFolha)
+    internal static double AjustarLarguraCarimbo(double largura, double larguraFolha, double alturaFolha, int rotacao = 0)
     {
+        if (rotacao is 90 or 270) (larguraFolha, alturaFolha) = (alturaFolha, larguraFolha);
         var ajustada = Math.Min(largura, Math.Min(larguraFolha, alturaFolha * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt));
         // O arredondamento da proporção inversa pode devolver 144,00000000000003 para uma folha de 144 DIP.
         while (ajustada > 0 && CarimboAprovado.AlturaPara(ajustada) > alturaFolha)
@@ -52,10 +53,11 @@ public static class MarcasAprovacao
     /// <summary>Posição do carimbo em pontos do PDF, a partir da posição na tela (DIP), dentro da página de
     /// <paramref name="larguraPagina"/> × <paramref name="alturaPagina"/> pontos. <paramref name="largura"/> é a largura do carimbo em pontos
     /// (nula = tamanho padrão).</summary>
-    public static (double X, double Y) CarimboEmPontos(double x, double y, double larguraPagina, double alturaPagina, double? largura = null)
+    public static (double X, double Y) CarimboEmPontos(double x, double y, double larguraPagina, double alturaPagina,
+        double? largura = null, int rotacao = 0)
     {
-        var l = largura ?? CarimboAprovado.LarguraPt;
-        return Limitar(x / DipPorPonto, y / DipPorPonto, larguraPagina, alturaPagina, l, CarimboAprovado.AlturaPara(l));
+        var caixa = CarimboAprovado.Caixa(largura ?? CarimboAprovado.LarguraPt, rotacao);
+        return Limitar(x / DipPorPonto, y / DipPorPonto, larguraPagina, alturaPagina, caixa.Largura, caixa.Altura);
     }
 
     /// <summary>Menor e maior tamanho do carimbo, em relação ao padrão.</summary>
@@ -67,16 +69,19 @@ public static class MarcasAprovacao
     /// <summary>Redimensiona o carimbo arrastando uma lateral, na proporção da arte: puxando a esquerda, a lateral direita fica parada;
     /// puxando a direita, a esquerda fica parada; o topo nunca se move. O tamanho fica entre <see cref="EscalaMinimaCarimbo"/> e
     /// <see cref="EscalaMaximaCarimbo"/> do padrão e o carimbo continua inteiro dentro da folha. Tudo em DIP da folha.</summary>
-    /// <returns>A nova esquerda e a nova largura (a altura é <see cref="CarimboAprovado.AlturaPara"/> da largura).</returns>
+    /// <returns>A nova esquerda da caixa e a nova largura da arte antes de girar.</returns>
     public static (double X, double Largura) RedimensionarCarimbo(bool ladoEsquerdo, double x, double y, double largura,
-        double deslocamento, double larguraFolha, double alturaFolha, double larguraPadrao)
+        double deslocamento, double larguraFolha, double alturaFolha, double larguraPadrao, int rotacao = 0)
     {
-        var direita = x + largura;
-        var nova = ladoEsquerdo ? largura - deslocamento : largura + deslocamento;
+        if (deslocamento == 0) return (x, largura);
+        var direita = x + CarimboAprovado.Caixa(largura, rotacao).Largura;
+        // Em pé, a alça horizontal altera a altura da arte. Converta a distância para a largura original.
+        var delta = rotacao is 90 or 270 ? deslocamento * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt : deslocamento;
+        var nova = ladoEsquerdo ? largura - delta : largura + delta;
         var maxima = Math.Max(0, AjustarLarguraCarimbo(larguraPadrao * EscalaMaximaCarimbo,
-            ladoEsquerdo ? direita : larguraFolha - x, alturaFolha - y));
+            ladoEsquerdo ? direita : larguraFolha - x, alturaFolha - y, rotacao));
         nova = Math.Clamp(nova, Math.Min(larguraPadrao * EscalaMinimaCarimbo, maxima), maxima);
-        return (ladoEsquerdo ? direita - nova : x, nova);
+        return (ladoEsquerdo ? direita - CarimboAprovado.Caixa(nova, rotacao).Largura : x, nova);
     }
 
     /// <summary>Qual lateral do carimbo (em <paramref name="x"/>, <paramref name="y"/>, de <paramref name="largura"/> × <paramref name="altura"/>)

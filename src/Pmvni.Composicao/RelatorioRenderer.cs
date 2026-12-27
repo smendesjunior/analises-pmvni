@@ -203,7 +203,19 @@ public static class RelatorioRenderer
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);
         if (editarTextos && textos is not null) html = MarcarMapaDaLocalizacao(html);
-        return new ResultadoRender(html, previaComAvisos ? [] : erros, MontarRefs(html, html.Contains("<div class=\"card ") ? itens : [], html.Contains("<div class=\"fig\">") ? figuras : []))
+        var refs = MontarRefs(html, html.Contains("<div class=\"card ") ? itens : [], html.Contains("<div class=\"fig\">") ? figuras : []);
+        if (figuras.Any(f => Dados.Obter(f, Figuras.AparenciaFigura.Chave) is not null))
+        {
+            var indice = 0;
+            html = Regex.Replace(html, "<div class=\"fig\">", m =>
+            {
+                if (indice >= figuras.Count || Dados.Obter(figuras[indice++], Figuras.AparenciaFigura.Chave)
+                    is not IReadOnlyDictionary<string, object?> a) return m.Value;
+                var estilo = Figuras.AparenciaFigura.Ler(k => a.GetValueOrDefault(k)?.ToString()).Estilo();
+                return estilo.Length == 0 ? m.Value : $"<div class=\"fig\" style=\"{estilo}\">";
+            });
+        }
+        return new ResultadoRender(html, previaComAvisos ? [] : erros, refs)
         {
             Textos = textos?.Campos ?? new Dictionary<string, TextoDoModelo>(),
         };

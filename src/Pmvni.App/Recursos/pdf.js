@@ -445,16 +445,19 @@ function shape(name,attrs){
   return el;
 }
 // A moldura e a alça vivem em pixels da tela. As coordenadas do PDF e do recorte nunca são arredondadas.
-function draw(pts,text,color,closed,index){
+function draw(pts,text,color,closed,index,t){
   if (!pts.length) return;
   const coords=pts.map(p=>map(p));
   const move=index==null?{}:{'data-move':index};
   const type=closed?'polygon':'polyline';
   const path={points:coords.join(' '),'pointer-events':'none','stroke-linejoin':'round','stroke-linecap':'round'};
+  if (t?.version===2 && ['Faixa livre','Vaga comum','Vaga acessível','Afastamentos','Patamar','Projeção de abertura'].includes(t.label))
+    path['stroke-dasharray']='5 4';
   // Um filete claro separa o traço tanto das linhas do projeto quanto de fotografias.
   shape(type,{...path,stroke:'#fff','stroke-width':2.5,'stroke-opacity':.8,fill:'none'});
   shape(type,{...path,stroke:color,'stroke-width':1.25,fill:closed?color:'none','fill-opacity':.08,
     ...(items[index]?.template?move:{})});
+  if (t?.version===2) drawTemplate(t,pts,color);
   if (!text) return;
   const [left,top]=bounds(coords);
   const h=20, margem=2;
@@ -526,8 +529,18 @@ function quantity(m,power=1){
 }
 function measureText(a){
   if (a.scaleConflict) return 'Rever escala';
-  if (a.template) return a.template.label+' · '+(a.template.label==='Giro'?'Ø '+quantity(a.template.width):
-    quantity(a.template.width)+' × '+quantity(a.template.height));
+  if (a.template){
+    const t=a.template, w=quantity(t.width), h=quantity(t.height);
+    let value=w+' × '+h;
+    if (t.label==='Giro') value='Ø '+w;
+    if (t.version===2){
+      if (t.label==='Portas') value='folha '+w+' · 90°';
+      if (t.label==='Vaga acessível') value+=' + faixa '+quantity(t.aisleM);
+      if (t.label==='Manobra de veículo') value='90° · raio interno '+quantity(t.innerRadiusM)+' + faixa '+quantity(t.sweepM);
+      if (t.label==='Projeção de abertura') value='vão '+w+' · avanço '+h;
+    }
+    return 'Simulação · '+t.label+' · '+value;
+  }
   if (a.areaM2!=null) return quantity(a.areaM2,2);
   if (a.lengthM!=null) return quantity(a.lengthM);
   if (a.diameterM!=null) return 'Ø '+quantity(a.diameterM);
@@ -543,12 +556,19 @@ function showScale(p){
 function paint(){
   svg.replaceChildren();
   pressed('add',multi); pressed('snap',snap);
-  $('tool').textContent=tool==='Gabarito'?template.label:tool;
+  const usingTemplate=tool==='Gabarito';
+  $('tool').textContent=usingTemplate?'Simulação · '+template.label:tool;
+  $('templateTools').hidden=!usingTemplate;
+  if (usingTemplate){
+    $('templateRotate').hidden=template.label==='Giro';
+    $('templateMirror').hidden=!['Transferência','Portas','Vaga acessível','Manobra de veículo','Patamar'].includes(template.label);
+    pressed('templateMirror',template.mirrored);
+  }
   $('overlay').hidden=items.length<2;
   if (!vp) return;
   items.forEach((a,i)=>{
     if (!here(a) || gesture?.index===i) return;
-    draw(a.pts,label(i)+' '+measureText(a),i%2?'#93460b':'#006853',a.closed??a.pts.length>2,i);
+    draw(a.pts,label(i)+' '+measureText(a),i%2?'#93460b':'#006853',a.closed??a.pts.length>2,i,a.template);
   });
   if (points.length){
     const i=gesture?.index, movendo=items[i];
@@ -556,7 +576,7 @@ function paint(){
     const closed=movendo ? (movendo.closed??points.length>2)
       : tool==='Gabarito'||tool==='Círculo'||(points.length===4 && !poly() && !freehand());
     const indice=movendo?i:(multi||gesture?.add?items.length:0);
-    draw(points,'',indice%2?'#93460b':'#006853',closed);
+    draw(points,'',indice%2?'#93460b':'#006853',closed,null,movendo?movendo.template:usingTemplate?template:null);
   }
   showScale(points[0]);
 }
@@ -695,12 +715,169 @@ function calculate(){
 function circle([x,y],r){
   return Array.from({length:96},(_,i)=>[x+r*Math.cos(i*Math.PI/48),y+r*Math.sin(i*Math.PI/48)]);
 }
-function templatePoints(p){
-  const s=scaleAt(p);
+// Os parâmetros são informados em metros. O referencial inicial acompanha a vista
+// aberta e fica registrado no histórico, independentemente das rotações posteriores.
+function newTemplate({label,width,height,aisleM}){
+  const t={version:2,label,width,height,turn:vp.rotation/90,mirrored:false};
+  if (label==='Giro' || label==='Portas') t.height=width;
+  if (label==='Vaga acessível') t.aisleM=aisleM;
+  if (label==='Manobra de veículo'){
+    t.innerRadiusM=width; t.sweepM=height;
+    t.width=t.height=width+height;
+  }
+  checkTemplate(t);
+  return t;
+}
+const templateWidth=t=>t.label==='Vaga acessível'?t.width+t.aisleM:t.width;
+function checkTemplate(t){
+  const values=[t.width,t.height,templateWidth(t)];
+  switch (t.label){
+    case 'Giro': case 'Portas':
+      if (t.width!==t.height) throw Error('Confira o raio do gabarito.');
+      break;
+    case 'Vaga acessível': values.push(t.aisleM); break;
+    case 'Manobra de veículo':
+      values.push(t.innerRadiusM,t.sweepM);
+      if (t.width!==t.height || t.width!==t.innerRadiusM+t.sweepM) throw Error('Confira os raios da manobra.');
+      break;
+    case 'Transferência': case 'Faixa livre': case 'Vaga comum': case 'Afastamentos':
+    case 'Ambiente mínimo': case 'Patamar': case 'Projeção de abertura': break;
+    default: throw Error('Escolha um gabarito disponível na faixa.');
+  }
+  if (!values.every(x=>Number.isFinite(x) && x>0)) throw Error('Informe dimensões positivas em metros.');
+  if (![0,1,2,3].includes(t.turn) || typeof t.mirrored!=='boolean') throw Error('Confira a orientação do gabarito.');
+}
+// O quadrado local [0,1]² vai aos quatro cantos do retângulo em coordenadas PDF.
+// Contorno e símbolos usam a mesma transformação, inclusive ao arrastar e reabrir.
+function templateProject(t,rect){
+  const corners=box(rect), a=corners[t.turn], b=corners[(t.turn+1)%4], c=corners[(t.turn+3)%4];
+  return ([x,y])=>{
+    if (t.mirrored) x=1-x;
+    return [a[0]+(b[0]-a[0])*x+(c[0]-a[0])*y,a[1]+(b[1]-a[1])*x+(c[1]-a[1])*y];
+  };
+}
+const quarterArc=r=>Array.from({length:49},(_,i)=>[r*Math.cos(i*Math.PI/96),r*Math.sin(i*Math.PI/96)]);
+function templatePoints(p,t=template,s=scaleAt(p)){
   if (!s) return [];
-  const w=template.width/(2*s.k), h=template.height/(2*s.k);
-  if (template.label==='Giro') return circle(p,w);
-  return box([p[0]-w,p[1]-h,p[0]+w,p[1]+h]);
+  let w=templateWidth(t)/(2*s.k), h=t.height/(2*s.k);
+  if (!Number.isFinite(w+h) || w<=0 || h<=0) return [];
+  if (t.label==='Giro') return circle(p,w);
+  if (t.turn%2) [w,h]=[h,w];
+  const project=templateProject(t,[p[0]-w,p[1]-h,p[0]+w,p[1]+h]);
+  if (t.label==='Portas') return [[0,0],...quarterArc(1)].map(project);
+  if (t.label==='Manobra de veículo')
+    return [...quarterArc(1),...quarterArc(t.innerRadiusM/t.width).reverse()].map(project);
+  return box([0,0,1,1]).map(project);
+}
+// Só o contorno acima delimita a evidência. Os pictogramas indicam a finalidade
+// e o sentido do gabarito e não representam medidas de mobiliário ou de veículos.
+function drawTemplate(t,pts,color){
+  const project=templateProject(t,bounds(pts));
+  const w=templateWidth(t), h=t.height, size=Math.min(w,h);
+  const lines=[], guides=[];
+  function arrow(a,b,both=false){
+    const dx=(b[0]-a[0])*w, dy=(b[1]-a[1])*h;
+    const k=Math.min(.28,size*.09/Math.hypot(dx,dy));
+    const tip=([x,y],s)=>[[x-s*(dx+dy*.55)/w,y-s*(dy-dx*.55)/h],[x,y],
+      [x-s*(dx-dy*.55)/w,y-s*(dy+dx*.55)/h]];
+    lines.push([a,b],tip(b,k));
+    if (both) lines.push(tip(a,-k));
+  }
+  function chair(x,y,side){
+    const at=([u,v])=>[x+u*side/w,y+v*side/h];
+    lines.push(circle([-.1,.38],.09).map(at),
+      [[-.12,.23],[-.08,-.1],[.17,-.1],[.31,-.4],[.43,-.35]].map(at),
+      [[-.1,.07],[.14,.07]].map(at));
+    guides.push(circle([-.15,-.17],.29).map(at));
+  }
+  switch (t.label){
+    case 'Giro':
+      arrow([.02,.5],[.98,.5],true);
+      guides.push([[.5,.12],[.5,.88]]);
+      break;
+    case 'Transferência':
+      chair(.48,.61,Math.min(.7*w,.58*h));
+      arrow([.15,.18],[.96,.18]);
+      lines.push([[1,0],[1,1]]);
+      break;
+    case 'Portas':
+      lines.push([[0,0],[0,1]],[[0,.05],[.05,.05],[.05,0]]);
+      guides.push([[0,0],[Math.SQRT1_2,Math.SQRT1_2]]);
+      break;
+    case 'Faixa livre':
+      lines.push([[0,0],[0,1]],[[1,0],[1,1]]);
+      arrow([.5,.08],[.5,.92],true);
+      break;
+    case 'Vaga comum': case 'Vaga acessível': {
+      const x=t.width/w;
+      lines.push([[0,0],[0,1],[x,1],[x,0]]);
+      if (t.label==='Vaga acessível'){
+        // A faixa adicional tem a largura digitada e percorre toda a vaga.
+        lines.push([[1,0],[1,1],[x,1]]);
+        const count=clamp(Math.round(2*h/t.aisleM),3,24);
+        for (let i=0;i<count;i++) guides.push([[x,i/count],[1,(i+1)/count]]);
+        chair(x/2,.5,Math.min(.72*t.width,.75*h));
+      }else{
+        const car=([u,v])=>[.5+u*Math.min(.64,h*.76/w/2),.5+v*Math.min(.76,w*1.28/h)];
+        lines.push(...[[[-.5,-.4],[-.38,-.5],[.38,-.5],[.5,-.4],[.5,.4],[.38,.5],[-.38,.5],[-.5,.4],[-.5,-.4]],
+          [[-.48,.31],[-.33,.15],[.33,.15],[.48,.31]], [[-.48,-.33],[-.33,-.22],[.33,-.22],[.48,-.33]]]
+          .map(path=>path.map(car)));
+      }
+      break;
+    }
+    case 'Manobra de veículo': {
+      const path=quarterArc((1+t.innerRadiusM/t.width)/2);
+      guides.push(path);
+      arrow(path.at(-5),path.at(-1));
+      break;
+    }
+    case 'Afastamentos':
+      lines.push([[0,0],[0,1]]);
+      for (let i=0;i<8;i++) guides.push([[0,i/8],[Math.min(.18,h/w/12),(i+1)/8]]);
+      arrow([0,.5],[1,.5],true);
+      break;
+    case 'Ambiente mínimo':
+      arrow([0,.18],[1,.18],true);
+      arrow([.18,0],[.18,1],true);
+      break;
+    case 'Patamar':
+      lines.push([[0,0],[1,0]],[[1,0],[1,1]],[[.4,.08],[.4,.6]]);
+      arrow([.4,.6],[.92,.6]);
+      break;
+    case 'Projeção de abertura':
+      lines.push([[0,.08],[0,0],[1,0],[1,.08]]);
+      for (const x of [.17,.83]) arrow([x,0],[x,1]);
+      break;
+  }
+  for (const [paths,width] of [[guides,1.25],[lines,2]]){
+    if (!paths.length) continue;
+    const d=paths.map(path=>'M'+path.map(p=>map(project(p))).join(' ')).join('');
+    const attrs={d,fill:'none','pointer-events':'none','stroke-linecap':'round','stroke-linejoin':'round'};
+    shape('path',{...attrs,stroke:'#fff','stroke-width':width+1.5,'stroke-opacity':.8});
+    shape('path',{...attrs,stroke:color,'stroke-width':width,'data-template':t.label});
+  }
+}
+const currentTemplate=()=>items.find(i=>here(i) && i.template===template);
+function templateCenter(pts){
+  const [x,y,r,b]=bounds(pts);
+  return [(x+r)/2,(y+b)/2];
+}
+function orientTemplate(mirror){
+  if (!vp || tool!=='Gabarito' || gesture) return;
+  const next={...template};
+  if (mirror) next.mirrored=!next.mirrored;
+  else next.turn=(next.turn+3)%4;
+  const i=currentTemplate();
+  if (i){
+    const pts=templatePoints(templateCenter(i.pts),next,i.scale);
+    const scale=pts.length && scaleFor(pts);
+    if (i.scaleConflict || !scale || scale.k!==i.scale.k)
+      throw Error('Para girar ou espelhar, mantenha o gabarito inteiro na mesma escala.');
+    Object.assign(i,{pts,template:next,scale});
+  }
+  template=next;
+  points=[];
+  if (i) sync(); else paint();
 }
 function updatePoints(p){
   const a=gesture.start;
@@ -728,7 +905,10 @@ function completeGesture(p){
   if (tool==='Calibrar escala por desenho') return calibrate(a,p);
   if (tool==='Gabarito'){
     const scale=points.length && scaleFor(points);
-    if (!scale) throw Error('Posicione o gabarito por inteiro em uma região calibrada compatível com as dimensões.');
+    if (!scale || scale.k!==scaleAt(p)?.k) throw Error('Posicione o gabarito por inteiro em uma região calibrada compatível com as dimensões.');
+    checkRegion({pts:points,closed:true},pg);
+    // Cada cópia tem sua orientação própria, mesmo no modo de múltiplas seleções.
+    template={...template};
     return finish(points,{template,scale});
   }
   if (tool==='Distância' || tool==='Medir retângulo') return calculate();
@@ -811,7 +991,10 @@ svg.onpointermove=e=>{
   if (pan){scroll.scrollTo(pan[2]+pan[0]-e.clientX,pan[3]+pan[1]-e.clientY);return;}
   const p=pointer(e);
   if (gesture) {updatePoints(p); paint();}
-  else if (tool==='Gabarito') {points=templatePoints(p); paint();}
+  else if (tool==='Gabarito') {
+    points=(!multi && !e.ctrlKey && !e.shiftKey && currentTemplate())?[]:templatePoints(p);
+    paint();
+  }
   showScale(p);
   snapMark();
 };
@@ -934,6 +1117,13 @@ function validate(i,d){
       !Array.isArray(i.pts) || i.pts.length<2 || i.pts.length>1000 ||
       i.pts.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)))
     throw Error('A região não é válida para esta versão do PDF.');
+  if (i.template?.version===2){
+    checkTemplate(i.template);
+    if (!i.closed || !Number.isFinite(i.scale?.k) || i.scale.k<=0) throw Error('Confira a escala do gabarito.');
+    const expected=templatePoints(templateCenter(i.pts),i.template,i.scale);
+    if (i.pts.length!==expected.length || expected.some((p,n)=>dist(p,i.pts[n])>1e-6))
+      throw Error('O contorno salvo não corresponde às dimensões do gabarito.');
+  }
 }
 async function go(i,search){
   const d=source(i);
@@ -956,12 +1146,14 @@ async function go(i,search){
     const hit=d.matches.findIndex(a=>a.page===i.page && JSON.stringify(a.pts)===JSON.stringify(i.pts));
     if (hit>=0){d.hit=hit;search=searchId;showHits();}
   }
-  const index=items.findIndex(a=>here(a) && JSON.stringify(a.pts)===JSON.stringify(i.pts));
+  const index=items.findIndex(a=>here(a) && JSON.stringify(a.pts)===JSON.stringify(i.pts) &&
+    JSON.stringify(a.template)===JSON.stringify(i.template));
   if (index<0){
     if (i.kind==='Busca') items=items.filter(a=>a.kind!=='Busca' || a.reference!==i.reference);
     if (items.length>=12) return note('Remova uma das 12 seleções para restaurar a evidência.');
     const restored=selectionOnly(i,d);
     refreshMeasurement(restored,d);
+    if (restored.template) restored.measure=measureText(restored);
     items.push(restored);
   }
   centralizarRegiao(i);
@@ -1353,15 +1545,15 @@ async function selectTool(m){
       return loadVertices();
     case 'Sobreposição':case 'Sobrepor':case 'Alinhar versões':return overlay();
     case 'Gabarito':
-      if (![m.width,m.height].every(x=>Number.isFinite(x)&&x>0)) throw Error('Informe dimensões positivas em metros.');
-      template={width:m.width,height:m.label==='Giro'?m.width:m.height,label:m.label};
+      if (!vp || !pageScales().length) throw Error('Calibre uma dimensão conhecida nesta página antes de posicionar o gabarito.');
+      template=newTemplate(m);
       break;
   }
   tool=m.name==='Retângulo' && m.measure?'Medir retângulo':m.name;
   cancelGesture();
   const instructions={
     'Calibrar escala por desenho':'Trace a cota conhecida dentro da última seleção. Sem seleção, a escala vale na página inteira.',
-    'Gabarito':'Posicione o centro na região calibrada. Arraste para mover. O contorno simula apenas as dimensões informadas.',
+    'Gabarito':'Posicione o centro na região calibrada. Arraste para mover e use o rodapé para ajustar. A simulação usa as dimensões informadas.',
     'Ângulo':'Marque três pontos. O segundo é o vértice do ângulo.',
     'Círculo':'Arraste do centro até a borda. Para obter o diâmetro, calibre a escala.',
     'Distância':'Arraste entre dois pontos na região calibrada.'
@@ -1377,6 +1569,9 @@ onClick('ref',()=>activate(reference));
 onClick('prev',()=>render(active.page-1,active.fit));
 onClick('next',()=>render(active.page+1,active.fit));
 onClick('out',()=>magnify(.8));
+onClick('templateRotate',()=>orientTemplate(false));
+onClick('templateMirror',()=>orientTemplate(true));
+onClick('templateDone',()=>selectTool({name:'Retângulo'}));
 onClick('add',()=>{multi=!multi;paint();});
 onClick('search',()=>locate($('find').value));
 $('num').onchange=run(e=>active?.doc && render(+e.target.value,active.fit));

@@ -31,11 +31,14 @@ public sealed partial class MainWindow
         finally { lendoAgy = false; }
     }
 
+    IReadOnlyList<ModeloPrancha> CatalogoPrancha() =>
+        ModeloPrancha.Opcoes(CatalogoDeModelos.Lista(FonteIa.Codex).Modelos,
+            CatalogoDeModelos.Lista(FonteIa.ClaudeCode).Modelos.Concat(CatalogoDeModelos.Lista(FonteIa.AnthropicApi).Modelos), modelosAgy);
+
     void MostrarModelosPrancha()
     {
         var p = PaginaDeAjustes;
-        var opcoes = ModeloPrancha.Opcoes(CatalogoDeModelos.Lista(FonteIa.Codex).Modelos,
-            CatalogoDeModelos.Lista(FonteIa.ClaudeCode).Modelos.Concat(CatalogoDeModelos.Lista(FonteIa.AnthropicApi).Modelos), modelosAgy);
+        var opcoes = CatalogoPrancha();
         p.EstadoModelosPrancha.Text = "Cada página usa o modelo escolhido pela conta do respectivo aplicativo." +
             (agyLido ? "" : " O Antigravity mostra a lista de reserva do Editor.");
         if (opcoes.SequenceEqual(opcoesPrancha)
@@ -116,7 +119,7 @@ public sealed partial class MainWindow
             if (rota.Recusa is { } recusa) throw new InvalidOperationException(recusa);
             rotaCodex = RotaCodex.ArgumentosConta(rota.Rota!);
         }
-        var texto = await Task.Run(() => modelo.ConsultarAsync(pecas, pedido, imagens, rotaCodex, ct), ct);
-        return new(texto, modelo.Nome);
+        var (texto, tokens) = await Task.Run(() => modelo.ConsultarAsync(pecas, pedido, imagens, rotaCodex, ct), ct);
+        return new(texto, modelo.Nome) { Tokens = tokens };
     }
 }

@@ -48,7 +48,10 @@ internal sealed class JanelaAprovacao : Window
     Point inicioArraste;
     double inicioHorizontal, inicioVertical;
     readonly Image pagina = new();
-    readonly Image selo = new() { IsHitTestVisible = false, Opacity = .9, Visibility = Visibility.Collapsed };
+    // O Canvas mede a caixa depois do giro. A arte gira dentro dele sem alterar o cálculo do arraste e das alças.
+    readonly Canvas selo = new() { IsHitTestVisible = false, Opacity = .9, Visibility = Visibility.Collapsed };
+    readonly Image arteSelo = new() { Stretch = Stretch.Fill };
+    readonly RotateTransform giro = new();
     // Centralizado, em Arial e na altura de linha do PDF (12 pt), na mesma largura do bloco: o PDF centraliza cada linha nessa largura.
     readonly TextBlock notas = new()
     {
@@ -60,7 +63,7 @@ internal sealed class JanelaAprovacao : Window
     readonly TextBlock estado = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock orientacao = new() { TextAlignment = TextAlignment.Left, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock zoom = new() { Text = "100%" };
-    readonly Button mostrarMiniaturas, anterior, proxima, conferir, emitir, editar, posicionar, adicionarNotas, desfazer;
+    readonly Button mostrarMiniaturas, anterior, proxima, conferir, emitir, editar, posicionar, girar, adicionarNotas, desfazer, refazer;
     readonly PainelMiniaturas miniaturas = new("aprovacao.miniaturas");
     readonly ComboBox seletor = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox peticao = new() { Width = 155, PlaceholderText = "Número/ano" };
@@ -106,11 +109,11 @@ internal sealed class JanelaAprovacao : Window
         var barra = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         var marcas = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
         Button Acao(StackPanel grupo, string nome, string glifo, string descricao, Func<Task> executar,
-            bool destaque = false, bool apenasIcone = false, bool dicaQuandoDesabilitado = false)
+            bool destaque = false, bool apenasIcone = false, bool dicaQuandoDesabilitado = false, string? atalho = null)
         {
             var botao = new Button { Content = nome, VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(botao, nome);
-            Dicas.Aplicar(botao, nome, descricao);
+            Dicas.Aplicar(botao, nome, descricao, atalho);
             if (apenasIcone)
             {
                 botao.Style = (Style)estilos["PmvniComandoFaixa"];
@@ -159,13 +162,29 @@ internal sealed class JanelaAprovacao : Window
         barra.Children.Add(separador);
         editar = Acao(marcas, "Voltar à edição", Glifos.Editar, "Ajuste qualquer folha e confira novamente.", () => ExibirAsync(indice, null));
         posicionar = Acao(marcas, "Posicionar carimbo", Glifos.EmitirProcessoAprovado, "Coloca ou move o carimbo nesta folha.", () => { modo = Colocacao.Selo; return Task.CompletedTask; });
+        girar = Acao(marcas, "Girar carimbo", Glifos.Girar, "Gira o carimbo desta folha 90° no sentido horário.",
+            () => AlterarMarcas(Atual.GirarCarimbo), dicaQuandoDesabilitado: true);
         adicionarNotas = Acao(marcas, "Observações…", Glifos.Comentario, "Inclua ou altere as observações desta folha.", EscolherNotasAsync);
-        desfazer = Acao(marcas, "Desfazer", Glifos.Desfazer, "Retira as observações desta folha ou, se não houver, o carimbo.", () =>
+        desfazer = Acao(marcas, "Desfazer", Glifos.Desfazer, "Desfaz a última alteração das marcações desta folha.",
+            () => AlterarMarcas(Atual.Desfazer), dicaQuandoDesabilitado: true, atalho: "Ctrl+Z");
+        refazer = Acao(marcas, "Refazer", Glifos.Refazer, "Refaz a última alteração desfeita nesta folha.",
+            () => AlterarMarcas(Atual.Refazer), dicaQuandoDesabilitado: true, atalho: "Ctrl+Y");
+        void AtalhoHistorico(VirtualKey tecla, VirtualKeyModifiers modificadores, bool repetir)
         {
-            Atual.Desfazer();
-            modo = Colocacao.Nenhuma;
-            return Task.CompletedTask;
-        });
+            var atalho = new KeyboardAccelerator { Key = tecla, Modifiers = modificadores };
+            atalho.Invoked += async (_, e) =>
+            {
+                // O campo Petição e as caixas do diálogo mantêm o histórico de texto nativo.
+                if (carregando || EmRevisao || peticao.FocusState != FocusState.Unfocused ||
+                    !(repetir ? refazer : desfazer).IsEnabled) return;
+                e.Handled = true;
+                await ExecutarAsync(() => AlterarMarcas(repetir ? Atual.Refazer : Atual.Desfazer));
+            };
+            raiz.KeyboardAccelerators.Add(atalho);
+        }
+        AtalhoHistorico(VirtualKey.Z, VirtualKeyModifiers.Control, false);
+        AtalhoHistorico(VirtualKey.Y, VirtualKeyModifiers.Control, true);
+        AtalhoHistorico(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, true);
         var comandos = new StackPanel { Orientation = Orientation.Horizontal, Children = { barra, marcas } };
         var ferramentas = new ScrollViewer { Content = comandos, HorizontalScrollMode = ScrollMode.Enabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -182,7 +201,7 @@ internal sealed class JanelaAprovacao : Window
         esc.Invoked += (_, a) =>
         {
             if (carregando || EmRevisao) return;
-            if (Atual.FaltaPosicionar) Atual.Desfazer();
+            if (Atual.FaltaPosicionar) Atual.Alterar(() => Atual.Escolhidas.Clear());
             aviso = null;
             if (ponteiroDaMarca is not null) CancelarArrasteDaMarca(); // Esc no meio do arraste devolve a marca ao lugar
             if (ponteiroDoTamanho is not null) CancelarRedimensionamento();
@@ -196,6 +215,8 @@ internal sealed class JanelaAprovacao : Window
             if (!carregando) fim.TrySetResult(null);
         };
         folha.Background = new SolidColorBrush(Colors.White);
+        arteSelo.RenderTransform = giro;
+        selo.Children.Add(arteSelo);
         folha.Children.Add(pagina); folha.Children.Add(selo); folha.Children.Add(alcaEsquerda); folha.Children.Add(alcaDireita); folha.Children.Add(notas);
         folha.Children.Add(alcaNotasEsquerda); folha.Children.Add(alcaNotasDireita);
         vista.Content = folha;
@@ -244,7 +265,6 @@ internal sealed class JanelaAprovacao : Window
         orientacao.Margin = new Thickness(20, 8, 20, 12);
         Grid.SetRow(orientacao, 2);
         raiz.Children.Add(orientacao);
-        selo.Width = Atual.LarguraSelo; selo.Height = CarimboAprovado.AlturaPara(Atual.LarguraSelo);
         folha.PointerWheelChanged += (_, e) =>
         {
             if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) || carregando || pagina.Source is null) return;
@@ -375,13 +395,33 @@ internal sealed class JanelaAprovacao : Window
     void ArrastarAte(Point ponto) => vista.ChangeView(inicioHorizontal + inicioArraste.X - ponto.X,
         inicioVertical + inicioArraste.Y - ponto.Y, null, disableAnimation: true);
 
+    Task AlterarMarcas(Action acao)
+    {
+        acao();
+        modo = Atual.FaltaPosicionar ? Colocacao.Notas : Colocacao.Nenhuma;
+        PreencherNotas();
+        return Task.CompletedTask;
+    }
+
+    void DimensionarSelo(double largura)
+    {
+        var caixa = CarimboAprovado.Caixa(largura, Atual.RotacaoSelo);
+        selo.Width = caixa.Largura;
+        selo.Height = caixa.Altura;
+        arteSelo.Width = largura;
+        arteSelo.Height = CarimboAprovado.AlturaPara(largura);
+        giro.Angle = Atual.RotacaoSelo;
+        Canvas.SetLeft(arteSelo, caixa.OrigemX);
+        Canvas.SetTop(arteSelo, caixa.OrigemY);
+    }
+
     /// <summary>A marca já posta nesta página sob o ponto (as observações ficam por cima do carimbo).</summary>
     FrameworkElement? MarcaEm(Point p)
     {
         if (EmRevisao || modo != Colocacao.Nenhuma) return null;
         if (Atual.TemNotas && MarcasAprovacao.Contem(Atual.Nx, Atual.Ny, notas.ActualWidth, notas.ActualHeight, p.X, p.Y))
             return notas;
-        if (Atual.TemCarimbo && MarcasAprovacao.Contem(Atual.X, Atual.Y, selo.ActualWidth, selo.ActualHeight, p.X, p.Y)) return selo;
+        if (Atual.TemCarimbo && MarcasAprovacao.Contem(Atual.X, Atual.Y, selo.Width, selo.Height, p.X, p.Y)) return selo;
         return null;
     }
 
@@ -399,8 +439,11 @@ internal sealed class JanelaAprovacao : Window
         if (arrasteMarca.Moveu)
         {
             aviso = null;
-            if (marca == selo) { Atual.X = Canvas.GetLeft(selo); Atual.Y = Canvas.GetTop(selo); }
-            else { Atual.Nx = Canvas.GetLeft(notas); Atual.Ny = Canvas.GetTop(notas); }
+            Atual.Alterar(() =>
+            {
+                if (marca == selo) { Atual.X = Canvas.GetLeft(selo); Atual.Y = Canvas.GetTop(selo); }
+                else { Atual.Nx = Canvas.GetLeft(notas); Atual.Ny = Canvas.GetTop(notas); }
+            });
             Atualizar();
         }
         else if (marca == notas) _ = ExecutarAsync(EscolherNotasAsync);
@@ -447,8 +490,8 @@ internal sealed class JanelaAprovacao : Window
         if (redimensionada == selo)
         {
             var (novoX, novaLargura) = MarcasAprovacao.RedimensionarCarimbo(puxandoEsquerda, tamanhoInicioX, Atual.Y, tamanhoInicioLargura,
-                ponteiroX - tamanhoInicioPonteiro, folha.Width, folha.Height, LarguraPadraoSelo);
-            selo.Width = novaLargura; selo.Height = CarimboAprovado.AlturaPara(novaLargura);
+                ponteiroX - tamanhoInicioPonteiro, folha.Width, folha.Height, LarguraPadraoSelo, Atual.RotacaoSelo);
+            DimensionarSelo(novaLargura);
             Canvas.SetLeft(selo, novoX);
             estado.Text = $"Carimbo: {novaLargura / LarguraPadraoSelo:P0} do tamanho padrão";
         }
@@ -468,14 +511,17 @@ internal sealed class JanelaAprovacao : Window
         aviso = null;
         Redimensionar(ponteiroX);
         ponteiroDoTamanho = null;
-        if (redimensionada == selo) { Atual.X = Canvas.GetLeft(selo); Atual.LarguraSelo = selo.Width; }
-        else if (redimensionada == notas)
+        Atual.Alterar(() =>
         {
-            Atual.Nx = Canvas.GetLeft(notas); Atual.LarguraNotas = notas.Width;
-            // Mais estreito, o texto fica mais alto: sobe o bloco só o necessário para continuar inteiro na folha.
-            notas.Measure(new Windows.Foundation.Size(Atual.LarguraNotas, double.PositiveInfinity));
-            (Atual.Nx, Atual.Ny) = MarcasAprovacao.Limitar(Atual.Nx, Atual.Ny, folha.Width, folha.Height, Atual.LarguraNotas, notas.DesiredSize.Height);
-        }
+            if (redimensionada == selo) { Atual.X = Canvas.GetLeft(selo); Atual.LarguraSelo = arteSelo.Width; }
+            else if (redimensionada == notas)
+            {
+                Atual.Nx = Canvas.GetLeft(notas); Atual.LarguraNotas = notas.Width;
+                // Mais estreito, o texto fica mais alto: sobe o bloco só o necessário para continuar inteiro na folha.
+                notas.Measure(new Windows.Foundation.Size(Atual.LarguraNotas, double.PositiveInfinity));
+                (Atual.Nx, Atual.Ny) = MarcasAprovacao.Limitar(Atual.Nx, Atual.Ny, folha.Width, folha.Height, Atual.LarguraNotas, notas.DesiredSize.Height);
+            }
+        });
         redimensionada = null;
         Atualizar();
     }
@@ -521,12 +567,8 @@ internal sealed class JanelaAprovacao : Window
         bool carimbo = modo == Colocacao.Selo;
         FrameworkElement elemento = carimbo ? selo : notas;
         if (!carimbo && Atual.Escolhidas.Count == 0) return;
-        if (carimbo)
-        {
-            // Um carimbo ampliado numa página maior pode não caber nesta: encolhe só o necessário.
-            Atual.LarguraSelo = MarcasAprovacao.AjustarLarguraCarimbo(Atual.LarguraSelo, folha.Width, folha.Height);
-            selo.Width = Atual.LarguraSelo; selo.Height = CarimboAprovado.AlturaPara(Atual.LarguraSelo);
-        }
+        // Mover o ponteiro antes do clique ainda não altera o tamanho gravado ou o histórico.
+        if (carimbo) DimensionarSelo(MarcasAprovacao.AjustarLarguraCarimbo(Atual.LarguraSelo, folha.Width, folha.Height, Atual.RotacaoSelo));
         var largura = carimbo ? selo.Width : LarguraNotasNaFolha;
         if (largura > folha.Width || carimbo && selo.Height > folha.Height) return;
         elemento.Width = largura;
@@ -536,9 +578,12 @@ internal sealed class JanelaAprovacao : Window
         Canvas.SetLeft(elemento, px); Canvas.SetTop(elemento, py); elemento.Visibility = Visibility.Visible;
         if (!aceita) return;
         aviso = null;
-        if (carimbo) { Atual.X = px; Atual.Y = py; Atual.TemCarimbo = true; }
-        else { Atual.Nx = px; Atual.Ny = py; Atual.NotasPosicionadas = true; }
-        modo = Colocacao.Nenhuma;
+        Atual.Alterar(() =>
+        {
+            if (carimbo) { Atual.X = px; Atual.Y = py; Atual.LarguraSelo = arteSelo.Width; Atual.TemCarimbo = true; }
+            else { Atual.Nx = px; Atual.Ny = py; Atual.NotasPosicionadas = true; }
+        });
+        modo = Atual.FaltaPosicionar ? Colocacao.Notas : Colocacao.Nenhuma;
         Atualizar();
     }
 
@@ -591,7 +636,7 @@ internal sealed class JanelaAprovacao : Window
         folha.MostrarMao(modo == Colocacao.Nenhuma);
         selo.Visibility = !EmRevisao && Atual.TemCarimbo ? Visibility.Visible : Visibility.Collapsed;
         notas.Visibility = !EmRevisao && Atual.TemNotas ? Visibility.Visible : Visibility.Collapsed;
-        selo.Width = Atual.LarguraSelo; selo.Height = CarimboAprovado.AlturaPara(Atual.LarguraSelo);
+        DimensionarSelo(Atual.LarguraSelo);
         if (Atual.TemNotas) notas.Width = LarguraNotasNaFolha;
         Canvas.SetLeft(selo, Atual.X); Canvas.SetTop(selo, Atual.Y); Canvas.SetLeft(notas, Atual.Nx); Canvas.SetTop(notas, Atual.Ny);
         PosicionarAlcas();
@@ -601,13 +646,18 @@ internal sealed class JanelaAprovacao : Window
         proxima.IsEnabled = pronta && indice + 1 < lote.Folhas.Length;
         DicasDeBotoesDoDespacho.Atualizar(anterior, pronta ? "Esta é a primeira folha." : "Aguarde o carregamento.");
         DicasDeBotoesDoDespacho.Atualizar(proxima, pronta ? "Esta é a última folha." : "Aguarde o carregamento.");
-        conferir.Visibility = posicionar.Visibility = adicionarNotas.Visibility = desfazer.Visibility =
+        conferir.Visibility = posicionar.Visibility = girar.Visibility = adicionarNotas.Visibility = desfazer.Visibility = refazer.Visibility =
             EmRevisao ? Visibility.Collapsed : Visibility.Visible;
         editar.Visibility = emitir.Visibility = EmRevisao ? Visibility.Visible : Visibility.Collapsed;
         peticao.IsReadOnly = EmRevisao;
         conferir.IsEnabled = posicionar.IsEnabled = adicionarNotas.IsEnabled = editar.IsEnabled = emitir.IsEnabled =
             seletor.IsEnabled = peticao.IsEnabled = pronta;
-        desfazer.IsEnabled = pronta && (Atual.Marcada || Atual.FaltaPosicionar);
+        girar.IsEnabled = pronta && !EmRevisao && Atual.TemCarimbo;
+        desfazer.IsEnabled = pronta && !EmRevisao && Atual.PodeDesfazer;
+        refazer.IsEnabled = pronta && !EmRevisao && Atual.PodeRefazer;
+        DicasDeBotoesDoDespacho.Atualizar(girar, "Posicione um carimbo nesta folha para girá-lo.");
+        DicasDeBotoesDoDespacho.Atualizar(desfazer, "Não há alterações para desfazer nesta folha.");
+        DicasDeBotoesDoDespacho.Atualizar(refazer, "Não há alterações para refazer nesta folha.");
         var opcao = (ComboBoxItem)seletor.Items[indice];
         var rotulo = Rotulo(Atual);
         if (opcao.Content as string != rotulo)
@@ -624,7 +674,7 @@ internal sealed class JanelaAprovacao : Window
             Colocacao.Selo => "Clique na folha para posicionar o carimbo de aprovação.",
             Colocacao.Notas => "Clique na folha para posicionar as observações. Esc descarta a seleção ainda sem posição.",
             _ when EmRevisao => "Prévia dos PDFs. Confira as folhas, volte à edição se precisar ou escolha a pasta para confirmar a emissão.",
-            _ when Atual.Marcada => "Arraste as marcas para movê-las ou puxe as laterais para ajustar a largura. Clique nas observações para alterá-las. As marcações ficam guardadas ao mudar de folha.",
+            _ when Atual.Marcada => "Arraste as marcas para movê-las ou puxe as laterais para ajustar a largura. Clique nas observações para alterá-las. Desfazer e Refazer atuam nesta folha.",
             _ => "Posicione o carimbo e as observações nas folhas desejadas. Use as miniaturas, as setas ou a lista para navegar e confira o conjunto ao final.",
         };
     }
@@ -672,35 +722,31 @@ internal sealed class JanelaAprovacao : Window
             }
             VisualDialogos.Preparar(dialogo, Glifos.Editar);
             var resposta = await dialogo.ShowAsync();
-            if (repetirDaOrigem && origem is not null) Atual.RepetirNotasDe(origem);
-            else if (resposta != ContentDialogResult.Primary) return;
-            else
+            if (!repetirDaOrigem && resposta != ContentDialogResult.Primary) return;
+            Atual.Alterar(() =>
             {
-                ObservacaoPrancha? criada = null;
-                if (!string.IsNullOrWhiteSpace(nova.Text))
+                if (repetirDaOrigem && origem is not null) Atual.RepetirNotasDe(origem);
+                else
                 {
-                    criada = new ObservacaoPrancha(nova.Text.Trim(), referencia.Text.Trim());
-                    if (!itens.Contains(criada)) personalizadas.Add(criada);
+                    ObservacaoPrancha? criada = null;
+                    if (!string.IsNullOrWhiteSpace(nova.Text))
+                    {
+                        criada = new ObservacaoPrancha(nova.Text.Trim(), referencia.Text.Trim());
+                        if (!itens.Contains(criada)) personalizadas.Add(criada);
+                    }
+                    Atual.Escolhidas = MarcasAprovacao.Reescolher(itens, caixas.Select(c => c.IsChecked == true).ToArray(), criada);
                 }
-                Atual.Escolhidas = MarcasAprovacao.Reescolher(itens, caixas.Select(c => c.IsChecked == true).ToArray(), criada);
-            }
-            PreencherNotas();
-            if (Atual.Escolhidas.Count == 0)
-            {
-                Atual.NotasPosicionadas = false; modo = Colocacao.Nenhuma;
-            }
-            else if (noLugar)
-            {
-                var largura = LarguraNotasNaFolha;
-                notas.Width = largura;
-                notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
-                (Atual.Nx, Atual.Ny) = MarcasAprovacao.Limitar(Atual.Nx, Atual.Ny, folha.Width, folha.Height, largura, notas.DesiredSize.Height);
-                modo = Colocacao.Nenhuma;
-            }
-            else
-            {
-                Atual.NotasPosicionadas = false; modo = Colocacao.Notas;
-            }
+                PreencherNotas();
+                Atual.NotasPosicionadas = noLugar && Atual.Escolhidas.Count > 0;
+                if (Atual.TemNotas)
+                {
+                    var largura = LarguraNotasNaFolha;
+                    notas.Width = largura;
+                    notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
+                    (Atual.Nx, Atual.Ny) = MarcasAprovacao.Limitar(Atual.Nx, Atual.Ny, folha.Width, folha.Height, largura, notas.DesiredSize.Height);
+                }
+            });
+            modo = Atual.FaltaPosicionar ? Colocacao.Notas : Colocacao.Nenhuma;
         }
         finally { escolhendoNotas = false; }
     }
@@ -904,12 +950,16 @@ internal sealed class JanelaAprovacao : Window
         {
             var recursos = Application.Current.Resources;
             if (janela.posicionar.Style != (Style)recursos["PmvniComandoFaixa"] ||
+                janela.girar.Style != janela.posicionar.Style || janela.desfazer.Style != janela.posicionar.Style ||
+                janela.refazer.Style != janela.posicionar.Style ||
                 janela.anterior.Style != (Style)recursos["PmvniComandoFaixa"] ||
                 janela.editar.Style != (Style)recursos["PmvniComandoFaixa"] ||
                 janela.conferir.Style != (Style)recursos["PmvniBotaoPrimarioStyle"] ||
                 janela.emitir.Style != (Style)recursos["PmvniBotaoPrimarioStyle"])
                 throw new InvalidOperationException("Confira a barra de marcações e a barra de prévia das pranchas.");
             await Task.Delay(800);
+            if (janela.girar.IsEnabled || janela.desfazer.IsEnabled || janela.refazer.IsEnabled)
+                throw new InvalidOperationException("A folha vazia não deve permitir girar, desfazer ou refazer.");
             if (janela.vista.ZoomFactor != 1f) throw new InvalidOperationException("A prancha de aprovação não abriu em 100%.");
             if (janela.miniaturas.Visibility != Visibility.Visible || janela.miniaturas.IndiceSelecionado != 0)
                 throw new InvalidOperationException("As miniaturas da aprovação não acompanharam a primeira folha.");
@@ -1033,6 +1083,28 @@ internal sealed class JanelaAprovacao : Window
             if (janela.peticao.Text != "00043/2026" || janela.vista.ZoomFactor != 1f)
                 throw new InvalidOperationException($"Troca de PDF por miniatura: petição '{janela.peticao.Text}', zoom {janela.vista.ZoomFactor:P2}. {janela.aviso}");
             janela.modo = Colocacao.Selo; janela.Posicionar(110, 90, true);
+            await Acionar(janela.girar);
+            var girado = janela.Atual.ParaPdf();
+            if (girado.RotacaoCarimbo != 90 || janela.giro.Angle != 90 || janela.selo.Width >= janela.selo.Height ||
+                janela.selo.Height != janela.arteSelo.Width || janela.lote.Folhas[0].RotacaoSelo != 0)
+                throw new InvalidOperationException("O carimbo não girou individualmente na terceira folha.");
+            await Acionar(janela.desfazer);
+            if (janela.Atual.RotacaoSelo != 0 || !janela.refazer.IsEnabled || (janela.Atual.X, janela.Atual.Y) != (110d, 90d))
+                throw new InvalidOperationException("Desfazer o giro não recuperou o carimbo original.");
+            await Acionar(janela.refazer);
+            if (janela.Atual.RotacaoSelo != 90 || janela.refazer.IsEnabled)
+                throw new InvalidOperationException("Refazer não recuperou o giro.");
+            var direita = janela.Atual.X + janela.selo.Width;
+            janela.IniciarRedimensionamento(janela.selo, false, direita);
+            janela.ponteiroDoTamanho = 0;
+            janela.ConcluirRedimensionamento(direita + 30);
+            janela.selo.UpdateLayout();
+            if (Math.Abs(janela.Atual.X + janela.selo.Width - direita - 30) > .01)
+                throw new InvalidOperationException("A alça do carimbo girado não acompanhou o ponteiro.");
+            Arrastar(janela.Atual.X + 20, janela.Atual.Y + 20, 120, 120);
+            if (Math.Abs(janela.Atual.X - 100) > .01 || Math.Abs(janela.Atual.Y - 100) > .01)
+                throw new InvalidOperationException("O carimbo girado não acompanhou o arraste.");
+            await Gravar(janela.raiz, "aprovacao-11-giro.png");
             await Acionar(janela.conferir);
             if (janela.indice != 1 || janela.miniaturas.IndiceSelecionado != 1 || janela.modo != Colocacao.Notas || janela.EmRevisao)
                 throw new InvalidOperationException("Não retornou à nota sem posição.");
@@ -1055,6 +1127,9 @@ internal sealed class JanelaAprovacao : Window
             if (janela.miniaturas.IndiceSelecionado != 0) throw new InvalidOperationException("A conferência não voltou à primeira miniatura.");
             await EscolherMiniatura(2);
             if (!janela.EmRevisao || !janela.peticao.IsReadOnly) throw new InvalidOperationException("As miniaturas saíram do modo de conferência.");
+            if (janela.girar.IsEnabled || janela.desfazer.IsEnabled || janela.refazer.IsEnabled || janela.Atual.RotacaoSelo != 90)
+                throw new InvalidOperationException("A conferência perdeu o giro ou permitiu mudar as marcas.");
+            await Gravar(janela.raiz, "aprovacao-12-giro-conferido.png");
             await EscolherMiniatura(0);
             await ConferirImagemAsync();
             await Gravar(janela.raiz, "aprovacao-7-conferencia.png");
@@ -1124,6 +1199,9 @@ internal sealed class JanelaAprovacao : Window
         if (emissao?.Itens.Count != 2) { relato.Add("ERRO: a janela não devolveu as pranchas."); }
         else
         {
+            if (emissao.Itens[1].Marcas.Single().RotacaoCarimbo != 90 || emissao.Itens[0].Marcas.Any(m => m.RotacaoCarimbo != 0))
+                throw new InvalidOperationException("A emissão não preservou a rotação de cada folha.");
+            relato.Add("Giro individual de 90° no segundo PDF, Desfazer e Refazer, tamanho, arraste e conferência verificados.");
             var marca = lote.Folhas[0].ParaPdf();
             var desenhada = emissao.Itens[0].Desenhada;
             relato.Add($"PDF: carimbo ({marca.X:0.0},{marca.Y:0.0}) pt, largura {marca.LarguraCarimbo:0.0} pt; observações {marca.Bloco} pt; {marca.Observacoes.Count} itens");
@@ -1285,7 +1363,7 @@ internal sealed class JanelaAprovacao : Window
             await pag.RenderizarNoEditorAsync(imagem, new PdfPageRenderOptions { DestinationWidth = 700 });
             imagem.Seek(0); var bmp = new BitmapImage(); await bmp.SetSourceAsync(imagem);
             if (janela.fechada) return null;
-            janela.selo.Source = bmp;
+            janela.arteSelo.Source = bmp;
             await janela.NavegarAsync(0);
             janela.Atualizar();
             if (aoCarregar is not null && !janela.fechada) await aoCarregar(janela);

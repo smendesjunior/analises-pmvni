@@ -7,7 +7,10 @@ using System.Text.Unicode;
 namespace Pmvni.App.Cad;
 
 /// <summary>A resposta da IA do CAD: o texto (JSON ou corrido) e quem respondeu, para a tela.</summary>
-internal sealed record RespostaIaCad(string Texto, string Ia);
+internal sealed record RespostaIaCad(string Texto, string Ia)
+{
+    internal TokensPrancha? Tokens { get; init; }
+}
 
 /// <summary>Nenhuma IA disponível ou configurada para o CAD. A mensagem é o aviso curto que a tela mostra; o que é determinístico segue.</summary>
 internal sealed class IaCadIndisponivelException(string mensagem) : InvalidOperationException(mensagem);

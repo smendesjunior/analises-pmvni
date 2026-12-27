@@ -103,6 +103,7 @@ internal sealed partial class JanelaFigura : Window
         AppWindow.Closing += (janela, e) =>
         {
             if (fechada || host.Sessao != sessao || sessao.SomenteLeitura) return;
+            if (alterandoDisposicao) { e.Cancel = true; return; }
             if (FocoEmTexto()) rolagem.Focus(FocusState.Programmatic);
             if (edicoesPendentes == 0) return;
             e.Cancel = true;
@@ -159,7 +160,7 @@ internal sealed partial class JanelaFigura : Window
     }
 
     public string Figura => figuraId;
-    internal bool TemEdicoesPendentes => edicoesPendentes > 0;
+    internal bool TemEdicoesPendentes => edicoesPendentes > 0 || alterandoDisposicao;
     internal bool PertenceASessao(SessaoEdicao atual) => sessao == atual;
 
     internal async Task ConferirFechamentoParaCapturaAsync(Func<Task<bool>> tentarFechar)
@@ -308,6 +309,7 @@ internal sealed partial class JanelaFigura : Window
 
         // Painel lateral
         var painel = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
+        painel.Children.Add(AcoesDeDisposicao());
         var dados = new StackPanel { Spacing = 8 };
         dados.Children.Add(caixaPrancha);
         dados.Children.Add(caixaTitulo);
@@ -604,6 +606,7 @@ internal sealed partial class JanelaFigura : Window
         miniaturas.Selecionar(Array.FindIndex(atuais, f => f.Id == figuraId));
         var disponivel = figura is { Incluida: true };
         var somenteLeitura = sessao.SomenteLeitura || !disponivel;
+        botaoDispor.IsEnabled = botaoDuplicar.IsEnabled = !somenteLeitura && !alterandoDisposicao;
         foreach (var b in botoes.Values) b.IsEnabled = !somenteLeitura;
         botaoInserir.IsEnabled = !sessao.SomenteLeitura;
         caixaPrancha.IsReadOnly = caixaTitulo.IsReadOnly = caixaFonte.IsReadOnly = caixaLegenda.IsReadOnly =
@@ -1271,11 +1274,12 @@ internal sealed partial class JanelaFigura : Window
         }
     }
 
-    async Task HistoricoAsync(bool refazer)
+    internal async Task HistoricoAsync(bool refazer)
     {
         CancelarArrasto();
         edicoesPendentes++;
         await filaEdicoes.WaitAsync();
+        var anterior = miniaturas.IndiceSelecionado;
         aplicando = true;
         try
         {
@@ -1294,5 +1298,8 @@ internal sealed partial class JanelaFigura : Window
             filaEdicoes.Release();
             Atualizar();
         }
+        // Ao desfazer a duplicação, a miniatura que estava aberta deixa de existir.
+        if (figura is null && anterior >= 0 && figurasDaLista.Length > 0)
+            await TrocarFiguraAsync(Math.Clamp(anterior - 1, 0, figurasDaLista.Length - 1));
     }
 }

@@ -383,13 +383,16 @@ public sealed class AssinaturaDigitalTestes
         var antes = Quando.AddDays(-1);
         var entrada = App.PranchaAprovacao.Abrir(caminho, antes);
         entrada.Peticao = "PET-ORIGINAL";
-        entrada.Folhas[0].TemCarimbo = true;
+        entrada.Folhas[0].Alterar(() => entrada.Folhas[0].TemCarimbo = true);
+        entrada.Folhas[0].GirarCarimbo();
         var previa = CarimboAprovado.DesenharLote(entrada.Original, entrada.Marcacoes(), entrada.Peticao, certificado, antes);
         var lote = new App.LoteAprovacao([entrada]).PrepararEmissao(pasta,
             new Dictionary<App.PranchaAprovacao, byte[]> { [entrada] = previa });
         entrada.Peticao = "PET-ALTERADA";
         entrada.Folhas[0].Desfazer();
         var item = Assert.Single(lote.Itens);
+        Assert.Equal(0, entrada.Folhas[0].RotacaoSelo);
+        Assert.Equal(90, Assert.Single(item.Marcas).RotacaoCarimbo);
         var bytes = item.Assinar(certificado, Quando, true, null);
         using var pdf = UglyToad.PdfPig.PdfDocument.Open(bytes);
         foreach (var pagina in pdf.GetPages())
@@ -399,6 +402,8 @@ public sealed class AssinaturaDigitalTestes
             Assert.DoesNotContain($"{antes:dd/MM/yyyy}", pagina.Text);
         }
         Assert.Contains("PET-ORIGINAL", pdf.GetPage(1).Text);
+        var letra = pdf.GetPage(1).Letters[pdf.GetPage(1).Text.IndexOf("PET-ORIGINAL", StringComparison.Ordinal)];
+        Assert.True(letra.EndBaseLine.Y < letra.StartBaseLine.Y);
         Assert.Contains($"{Quando:dd/MM/yyyy} às {Quando:HH:mm}", pdf.GetPage(1).Text);
         File.WriteAllBytes(caminho, [42]);
         Assert.ThrowsAny<IOException>(() => item.Assinar(certificado, Quando, true, null));
@@ -495,6 +500,64 @@ public sealed class AssinaturaDigitalTestes
     }
 
     [Fact]
+    public void Cada_carimbo_gira_com_peticao_e_visto_sem_girar_as_observacoes_ou_a_folha()
+    {
+        using var pasta = Ambiente.PastaDeTeste("giro-carimbos");
+        using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
+        using var original = new PdfSharp.Pdf.PdfDocument();
+        var marcas = new List<MarcacaoAprovacao>();
+        foreach (var giroFolha in new[] { 0, 90, 180, 270 })
+        foreach (var giroSelo in new[] { 0, 90, 180, 270 })
+        {
+            var folha = original.AddPage();
+            folha.CropBox = new PdfRectangle(new XRect(15, 25, 500, 700));
+            folha.Rotate = giroFolha;
+            marcas.Add(new(marcas.Count, true, 60, 80, new XRect(50, 310, 250, 150), [new("NotaFixa", "")], 180, giroSelo));
+        }
+        using var memoria = new MemoryStream();
+        original.Save(memoria);
+        var previa = CarimboAprovado.DesenharLote(memoria.ToArray(), marcas, "GIRO42", c, Quando);
+        var assinada = CarimboAprovado.Assinar(previa, 0, c, Quando).Pdf;
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(assinada);
+        Assert.Equal(16, pdf.NumberOfPages);
+        foreach (var pagina in pdf.GetPages())
+        {
+            var marca = marcas[pagina.Number - 1];
+            var palavras = pagina.GetWords().ToArray();
+            var nota = Assert.Single(palavras, p => p.Text == "NotaFixa").Letters[0];
+            Assert.True(nota.EndBaseLine.X > nota.StartBaseLine.X);
+            Assert.Equal(nota.StartBaseLine.Y, nota.EndBaseLine.Y, 3);
+            // Volte à orientação da arte para medir os campos em todas as combinações de giros.
+            (double X, double Y) NaArte(double x, double y)
+            {
+                x -= marca.X;
+                y = pagina.Height - y - marca.Y;
+                var altura = CarimboAprovado.AlturaPara(marca.LarguraCarimbo);
+                return marca.RotacaoCarimbo switch
+                {
+                    0 => (x, y),
+                    90 => (y, altura - x),
+                    180 => (marca.LarguraCarimbo - x, altura - y),
+                    _ => (marca.LarguraCarimbo - y, x)
+                };
+            }
+            foreach (var (texto, topo, baseY) in new[] { ("GIRO42", 429, 484), ("ASSINADO", 600, 770) })
+            {
+                // GetWords separa letras nas linhas verticais. Leia os glifos na ordem do fluxo do PDF.
+                var letras = pagina.Letters.Skip(pagina.Text.IndexOf(texto, StringComparison.Ordinal)).Take(texto.Length).ToArray();
+                Assert.Equal(texto, string.Concat(letras.Select(l => l.Value)));
+                var inicio = NaArte(letras[0].StartBaseLine.X, letras[0].StartBaseLine.Y);
+                var fim = NaArte(letras[^1].EndBaseLine.X, letras[^1].EndBaseLine.Y);
+                var escala = marca.LarguraCarimbo / 1200;
+                Assert.InRange(inicio.X, 525 * escala, 1150 * escala);
+                Assert.InRange(inicio.Y, topo * escala, baseY * escala);
+                Assert.True(fim.X > inicio.X);
+                Assert.Equal(inicio.Y, fim.Y, 3);
+            }
+        }
+    }
+
+    [Fact]
     public void Lote_de_pranchas_indica_a_folha_com_pendencia_e_permite_corrigir()
     {
         using var pasta = Ambiente.PastaDeTeste("lote-pendencias");
@@ -510,6 +573,11 @@ public sealed class AssinaturaDigitalTestes
             Assert.Contains(trecho, erro.Message, StringComparison.OrdinalIgnoreCase);
         }
         Falha(segunda with { Bloco = new XRect(180, 160, 250, 200) }, "sobrep");
+        Falha(segunda with { RotacaoCarimbo = 90 }, "sobrep");
+        Falha(segunda with { RotacaoCarimbo = 45 }, "rotação");
+        Falha(segunda with { RotacaoCarimbo = 270, Y = 650 }, "caber");
+        // A lateral direita fica livre após o giro do carimbo.
+        Desenhar(primeira, segunda with { RotacaoCarimbo = 270, Bloco = new XRect(180, 160, 250, 200) });
         Falha(segunda with { Bloco = new XRect(20, 210, 250, 8) }, "altura");
         Falha(segunda with { X = 570 }, "caber");
         Falha(segunda with { Bloco = null }, "espaço");

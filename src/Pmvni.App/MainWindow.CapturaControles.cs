@@ -486,6 +486,43 @@ public sealed partial class MainWindow
                 ((FrameworkElement)janelaFigura.Content).ClearValue(FrameworkElement.MaxWidthProperty);
                 abas.SelectedItem = abas.Items.Single(i => i.Text == "Marcações");
                 await CapturarJanela(janelaFigura, "figura");
+                var editor = janelaFigura;
+                ((FrameworkElement)editor.Content).ClearValue(FrameworkElement.MaxWidthProperty);
+                Button AcaoFigura(string texto) => NosDe(editor.Content).OfType<Button>().Single(b => Equals(b.Content, texto));
+                var quantidade = FigurasDoMenu(s.Revisao.Projeto).Count;
+                var duplicar = AcaoFigura("Duplicar");
+                Clicar(AcaoFigura("Posição e moldura"));
+                ContentDialog? Modal() => VisualTreeHelper.GetOpenPopupsForXamlRoot(editor.Content.XamlRoot)
+                    .Select(x => x.Child).OfType<ContentDialog>().FirstOrDefault(d => d.IsLoaded);
+                await Esperar(() => Modal() is { } d && NosDe(d).OfType<Button>().Any(b => b.Name == "PrimaryButton" && b.IsLoaded),
+                    "Abrir posição e moldura da figura");
+                var modal = Modal()!;
+                NumberBox Medida(string texto) => NosDe(modal).OfType<NumberBox>().Single(n => Equals(n.Header, texto));
+                Medida("Largura (%)").Value = 72;
+                Medida("À esquerda (%)").Value = 12;
+                Medida("Acima (mm)").Value = 6;
+                Medida("Espessura (px)").Value = 3;
+                NosDe(modal).OfType<ComboBox>().Single(c => c.Items.Contains("Tracejado")).SelectedIndex = 1;
+                await Task.Delay(300);
+                await CapturaXaml.CapturarXamlAsync(modal, Path.Combine(pasta, "figura-posicao.png"));
+                Clicar(NosDe(modal).OfType<Button>().Single(b => b.Name == "PrimaryButton"));
+                await Esperar(() => duplicar.IsEnabled && !editor.TemEdicoesPendentes &&
+                    s.Revisao.Projeto.Figuras?.Single(f => f.Id == figura).Aparencia is
+                    { Largura: 72, Esquerda: 12, Recuo: 6, Espessura: 3, Traco: "dashed" }, "Aplicar posição e moldura");
+                Clicar(duplicar);
+                await Esperar(() => editor.Figura != figura && duplicar.IsEnabled && !editor.TemEdicoesPendentes &&
+                    FigurasDoMenu(s.Revisao.Projeto).Count == quantidade + 1, "Abrir a cópia da figura");
+                var arquivoFigura = Path.Combine(pasta, "figura-formatada.pdf");
+                await SalvarAsync();
+                await s.ExportarAsync(arquivoFigura);
+                Conferir(new FileInfo(arquivoFigura).Length > 0, "Gerar o PDF com a figura e a cópia");
+                await editor.HistoricoAsync(false);
+                Conferir(editor.Figura == figura && FigurasDoMenu(s.Revisao.Projeto).Count == quantidade,
+                    "Desfazer a cópia e voltar para a original");
+                await editor.HistoricoAsync(true);
+                Conferir(FigurasDoMenu(s.Revisao.Projeto).Count == quantidade + 1, "Refazer a duplicação");
+                await editor.HistoricoAsync(false);
+                await editor.HistoricoAsync(false);
                 await janelaFigura.ConferirFechamentoParaCapturaAsync(FecharSessaoAsync);
                 Conferir(sessao == s, "Preservar a sessão durante uma edição de figura pendente");
                 var painel = janelaFigura.Content;

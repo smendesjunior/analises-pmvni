@@ -3,6 +3,51 @@ using Pmvni.Agentes;
 
 namespace Pmvni.App;
 
+/// <summary>Somente contadores informados no resultado desta chamada. As convenções de cache variam por provedor.</summary>
+internal sealed record TokensPrancha(long? Entrada, long? Saida, long? CacheLido, long? CacheGravado,
+    long? Raciocinio, bool EntradaIncluiCache)
+{
+    internal static TokensPrancha? Ler(Provedor fonte, JsonElement evento)
+    {
+        if (!evento.TryGetProperty("usage", out var uso) || uso.ValueKind != JsonValueKind.Object) return null;
+        long? Valor(string nome) => uso.TryGetProperty(nome, out var item) && item.ValueKind == JsonValueKind.Number &&
+            item.TryGetInt64(out var n) && n >= 0 ? n : null;
+        var entrada = Valor("input_tokens");
+        var saida = Valor("output_tokens");
+        var cache = Valor(fonte switch
+        {
+            Provedor.ChatGpt => "cached_input_tokens",
+            Provedor.Claude => "cache_read_input_tokens",
+            _ => "cache_read_tokens"
+        });
+        if (fonte == Provedor.ChatGpt && cache > entrada) cache = null;
+        var gravado = fonte == Provedor.Claude ? Valor("cache_creation_input_tokens") : null;
+        var raciocinio = fonte == Provedor.Antigravity ? Valor("thinking_tokens") : null;
+        return (entrada ?? saida ?? cache ?? gravado ?? raciocinio) is null ? null :
+            new(entrada, saida, cache, gravado, raciocinio, fonte == Provedor.ChatGpt);
+    }
+
+    // O PDF abre uma única consulta efêmera. Ignora diagnósticos e não soma eventos repetidos.
+    internal static TokensPrancha? DoCodex(string saida)
+    {
+        using var leitor = new StringReader(saida);
+        while (leitor.ReadLine() is { } linha)
+        {
+            if (!linha.Contains("turn.completed", StringComparison.Ordinal)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(linha);
+                var evento = doc.RootElement;
+                if (evento.ValueKind == JsonValueKind.Object && evento.TryGetProperty("type", out var tipo) &&
+                    tipo.ValueKind == JsonValueKind.String && tipo.GetString() == "turn.completed")
+                    return Ler(Provedor.ChatGpt, evento);
+            }
+            catch (JsonException) { /* Um diagnóstico ilegível não invalida a resposta final. */ }
+        }
+        return null;
+    }
+}
+
 /// <summary>Uma escolha da página CAD ou PDF. O Antigravity inclui o esforço no próprio id do modelo.</summary>
 internal sealed record ModeloPrancha(Provedor Fonte, string Id, string Esforco = "")
 {
@@ -103,7 +148,7 @@ internal sealed record ModeloPrancha(Provedor Fonte, string Id, string Esforco =
             [.. Argumentos, "--sandbox", "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json", "-p="], null, false) });
     }
 
-    internal async Task<string> ConsultarAsync(Pecas pecas, string pedido, IReadOnlyList<string> imagens, IReadOnlyList<string> rotaCodex, CancellationToken ct)
+    internal async Task<(string Texto, TokensPrancha? Tokens)> ConsultarAsync(Pecas pecas, string pedido, IReadOnlyList<string> imagens, IReadOnlyList<string> rotaCodex, CancellationToken ct)
     {
         var programa = Programa(pecas);
         var arquivos = new List<string>();
@@ -122,11 +167,14 @@ internal sealed record ModeloPrancha(Provedor Fonte, string Id, string Esforco =
                 }
             }
             var (entrada, opcoes) = Preparar(programa, pedido, Fonte == Provedor.Claude ? imagens : arquivos, rotaCodex);
+            TokensPrancha? tokens = null;
+            if (Fonte == Provedor.ChatGpt && imagens.Count > 0)
+                opcoes = opcoes with { EventosCodex = eventos => tokens = TokensPrancha.DoCodex(eventos) };
             var texto = await IaDespacho.PerguntarAsync(Fonte == Provedor.Claude ? programa : null,
                 Fonte == Provedor.ChatGpt ? programa : null, entrada, ct, pasta: pasta?.FullName, opcoes: opcoes).ConfigureAwait(false);
-            if (Fonte == Provedor.Antigravity || opcoes.ClaudeStreamJson) texto = Resultado(texto);
+            if (Fonte == Provedor.Antigravity || opcoes.ClaudeStreamJson) texto = Resultado(texto, out tokens);
             if (string.IsNullOrWhiteSpace(texto)) throw new InvalidOperationException("Resposta vazia de " + Nome);
-            return texto.Trim();
+            return (texto.Trim(), tokens);
         }
         finally
         {
@@ -136,7 +184,9 @@ internal sealed record ModeloPrancha(Provedor Fonte, string Id, string Esforco =
         }
     }
 
-    internal string Resultado(string saida)
+    internal string Resultado(string saida) => Resultado(saida, out _);
+
+    internal string Resultado(string saida, out TokensPrancha? tokens)
     {
         foreach (var linha in saida.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -150,6 +200,7 @@ internal sealed record ModeloPrancha(Provedor Fonte, string Id, string Esforco =
             {
                 if (r.TryGetProperty("is_error", out var erro) && erro.ValueKind == JsonValueKind.True)
                     throw new InvalidOperationException(resultado.GetString());
+                tokens = TokensPrancha.Ler(Fonte, r);
                 return resultado.GetString() ?? "";
             }
             if (Fonte == Provedor.Antigravity && resultado.ValueKind == JsonValueKind.Object)
@@ -158,7 +209,11 @@ internal sealed record ModeloPrancha(Provedor Fonte, string Id, string Esforco =
                     throw new InvalidOperationException(motivo.GetString());
                 if (resultado.TryGetProperty("status", out var estado) && estado.GetString() != "SUCCESS")
                     throw new InvalidOperationException("O Antigravity interrompeu a consulta.");
-                if (resultado.TryGetProperty("response", out var resposta)) return resposta.GetString() ?? "";
+                if (resultado.TryGetProperty("response", out var resposta))
+                {
+                    tokens = TokensPrancha.Ler(Fonte, resultado);
+                    return resposta.GetString() ?? "";
+                }
             }
         }
         throw new InvalidOperationException("Sem resposta final de " + Nome);
