@@ -193,6 +193,11 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
         tela.Documento.Recebida += Ouvir;
         try
         {
+            // A folha informada é a que cruza o centro da janela. Em um host estreito
+            // e alto, mostrar as marcas pode pôr a segunda folha nesse ponto.
+            // Fixe a área útil para exercitar justamente a troca de zoom SEM trocar a folha.
+            await tela.CdpAsync("Emulation.setDeviceMetricsOverride", """{"width":1024,"height":720,"deviceScaleFactor":1,"mobile":false}""");
+            await Js("window.scrollTo(0, 0); window.scrollY");
             var ajuste = await tela.Documento.ChamarAsync("definirZoom", new { ajustar = "largura" }, limite);
             var inicial = ajuste.GetProperty("zoom").GetDouble();
             Assert.Equal(inicial, await ZoomInformadoAsync());
@@ -209,7 +214,11 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
                 else Assert.Equal(inicial, zoom);
             }
         }
-        finally { tela.Documento.Recebida -= Ouvir; }
+        finally
+        {
+            tela.Documento.Recebida -= Ouvir;
+            await tela.CdpAsync("Emulation.setDeviceMetricsOverride", """{"width":0,"height":0,"deviceScaleFactor":1,"mobile":false}""");
+        }
     }
 
     [Fact]
