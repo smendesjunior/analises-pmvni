@@ -169,7 +169,8 @@ public sealed partial class PaginaCorreio
         };
         if (aplicar)
         {
-            d.PrimaryButtonStyle = VisualDialogos.Estilo("PmvniBaseDestaque");
+            // O botão padrão já recebe o verde do WinUI. Reserve o destaque para Cancelar.
+            d.PrimaryButtonStyle = VisualDialogos.Estilo("PmvniBaseButton");
             d.CloseButtonStyle = VisualDialogos.Estilo("PmvniBaseButton");
         }
         d.Resources["ContentDialogMaxWidth"] = 704d;
