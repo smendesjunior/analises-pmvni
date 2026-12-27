@@ -255,6 +255,29 @@ public sealed class EmissaoDespachoTestes
     }
 
     [Fact]
+    public async Task gerar_pdf_aguarda_leitor_temporario_do_recibo()
+    {
+        using var c = new Cena("emissao-recibo-em-leitura");
+        var e = c.Gravar(c.Preparar(new ConversorAusente()), null);
+        var p = EmissaoDespacho.PrepararPdf(e.Docx, Path.Combine(c.Pasta, "trabalho-pdf"), ConversorFalso.Com(PdfVerdana), CancellationToken.None);
+        using var leitor = File.OpenRead(e.Recibo);
+        Task liberar = Task.CompletedTask;
+        async Task LiberarLeitorAsync()
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+            leitor.Dispose();
+        }
+        try
+        {
+            var entrega = EmissaoDespacho.GravarPdf(p, e.Docx, [1, 2], "teste", Ambiente.Contexto(),
+                _ => liberar = LiberarLeitorAsync());
+            Assert.Equal(PdfVerdana, File.ReadAllBytes(entrega.Pdf!));
+            Assert.Equal(DocxFicticio.Sha(PdfVerdana), (string?)ReciboDespacho.Ler(e.Recibo)["pdf"]!["sha256"]);
+        }
+        finally { await liberar; }
+    }
+
+    [Fact]
     public void gerar_pdf_que_falha_na_troca_do_recibo_apaga_o_pdf()
     {
         using var c = new Cena("emissao-pdf-troca");

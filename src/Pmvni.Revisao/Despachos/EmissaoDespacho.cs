@@ -396,10 +396,23 @@ public static class EmissaoDespacho
             using var pdf = File.OpenRead(caminhoPdf);
             if (EstadoDisco.De(pdf).Sha256 != RegistroModelos.Sha(p.Pdf))
                 throw new IOException("O PDF mudou durante a gravação do recibo.");
-            // O Windows exige o fechamento do próprio leitor antes de substituir o recibo.
-            if (EstadoDisco.Ler(caminhoRecibo).Sha256 != hashRecibo)
-                throw new IOException("O recibo mudou durante a gravação. Confira a versão atual antes de gerar o PDF.");
-            File.Move(tmp, ArquivoGerado.Caminho(caminhoRecibo), overwrite: true);
+            // Um leitor temporário pode impedir a troca no Windows. Confira de novo a
+            // cada tentativa, mantendo o DOCX e o PDF protegidos durante toda a espera.
+            for (int tentativa = 0; ; tentativa++)
+            {
+                if (EstadoDisco.Ler(caminhoRecibo).Sha256 != hashRecibo)
+                    throw new IOException("O recibo mudou durante a gravação. Confira a versão atual antes de gerar o PDF.");
+                try
+                {
+                    File.Move(tmp, ArquivoGerado.Caminho(caminhoRecibo), overwrite: true);
+                    break;
+                }
+                catch (Exception erro) when (tentativa < 5 &&
+                    (erro is UnauthorizedAccessException || erro is IOException && (erro.HResult & 0xffff) is 32 or 33))
+                {
+                    Thread.Sleep(25 << tentativa);
+                }
+            }
             criouTmp = false;
         }
         catch (Exception e)
