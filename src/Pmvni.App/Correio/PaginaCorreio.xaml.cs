@@ -77,6 +77,7 @@ public sealed partial class PaginaCorreio : UserControl
         (processo, faixa, buscar) = (vincular, atualizar, pesquisar);
         ativada = true;
         compositor.RespostaLiberada += RespostaLiberada;
+        _ = AcompanharCatalogosAsync(vida.Token);
     }
 
     internal async Task EntrarAsync(bool preferencias)
@@ -290,6 +291,8 @@ public sealed partial class PaginaCorreio : UserControl
         var alterouConexao = (anterior?.Online != false) != estado.Aviso.Online;
         estados[estado.ContaId] = estado.Aviso;
         if (anterior != estado.Aviso) AgendarContagem(estado.ContaId);
+        if (anterior?.Online == false && estado.Aviso.Online && consultadas.TryGetValue(estado.ContaId, out var consulta))
+            _ = ConsultarCatalogoAsync(estado.ContaId, consulta);
         AtualizarTotais();
         if (alterouConexao && pastas.Count > 0) MontarPastas();
         else if (Pastas.ItemsSource is IEnumerable<LinhaPastaEmail> itens)

@@ -205,8 +205,12 @@ public sealed partial class CorreioMailKit
             if (validos.Length < Math.Min(limite, atual.Count))
                 return await BuscarNaPastaAsync(cliente, atual, new ConsultaRemota(), antesUid, limite, token).ConfigureAwait(false);
             Registrar(atual, validos.Select(m => m.UniqueId));
-            return new PaginaRemota(validos.Select(m => Converter(atual, m)).ToArray(),
-                validos.Length > 0 && validos[^1].Index > 0, validade, atual.Count);
+            var itens = validos.Select(m => Converter(atual, m)).Where(m => !RegistroInterno(m)).ToArray();
+            bool haMais = validos.Length > 0 && validos[^1].Index > 0;
+            if (itens.Length == 0 && haMais)
+                return await BuscarNaPastaAsync(cliente, atual, new ConsultaRemota(), validos[^1].UniqueId.Id, limite, token)
+                    .ConfigureAwait(false);
+            return new PaginaRemota(itens, haMais, validade, atual.Count - (validos.Length - itens.Length));
         }, ct, leitura: true);
 
     static readonly UnicodeEncoding Utf16Be = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
@@ -412,6 +416,22 @@ public sealed partial class CorreioMailKit
     }
 
     async Task<PaginaRemota> BuscarNaPastaAsync(ImapClient cliente, IMailFolder pasta, ConsultaRemota consulta,
+        uint? antesUid, int limite, CancellationToken ct)
+    {
+        while (true)
+        {
+            var pagina = await BuscarPaginaAsync(cliente, pasta, consulta, antesUid, limite, ct).ConfigureAwait(false);
+            if (!pagina.Itens.Any(RegistroInterno)) return pagina;
+            var itens = pagina.Itens.Where(m => !RegistroInterno(m)).ToArray();
+            if (itens.Length > 0 || !pagina.HaMais)
+                return pagina with { Itens = itens, Total = pagina.Total - (pagina.Itens.Count - itens.Length) };
+            // Uma página inteira de metadados em Todos os e-mails não encerra a busca.
+            if (pagina.Itens[^1].Chave.Uid >= antesUid) throw MensagemMudou();
+            antesUid = pagina.Itens[^1].Chave.Uid;
+        }
+    }
+
+    async Task<PaginaRemota> BuscarPaginaAsync(ImapClient cliente, IMailFolder pasta, ConsultaRemota consulta,
         uint? antesUid, int limite, CancellationToken ct)
     {
         if (antesUid is <= 1 || consulta.ChavesEtiquetas is { Length: 0 })

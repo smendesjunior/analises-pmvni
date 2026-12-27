@@ -164,7 +164,8 @@ public sealed record Conversa(string Id, IReadOnlyList<Cartao> Cartoes)
 public static class Conversas
 {
     public static IReadOnlyList<Conversa> Agrupar(IEnumerable<Resumo> origem, IEnumerable<Etiqueta> etiquetas,
-        Chave? preferida = null, IReadOnlySet<Chave>? visiveis = null, IEnumerable<ReferenciaEtiqueta>? referencias = null)
+        Chave? preferida = null, IReadOnlySet<Chave>? visiveis = null, IEnumerable<ReferenciaEtiqueta>? referencias = null,
+        bool preferirEntrada = false)
     {
         var catalogo = etiquetas.ToLookup(e => e.ContaId);
         var conversas = new List<Conversa>();
@@ -219,7 +220,9 @@ public static class Conversas
                 foreach (var mesmo in ocorrencias.GroupBy(Identidade))
                 {
                     var varias = mesmo.OrderByDescending(r => visiveis?.Contains(r.Chave) ?? true)
-                        .ThenByDescending(r => r.Chave == preferida).ToArray();
+                        .ThenByDescending(r => r.Chave == preferida)
+                        .ThenByDescending(r => preferirEntrada && r.Chave.Pasta.Equals("INBOX", StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
                     var alvo = varias[0];
                     var explicitas = alvo.Etiquetas.ToHashSet(comparador);
                     var temDono = todas.Any(e => e.Tipo == TipoEtiqueta.Responsavel && explicitas.Contains(e.Chave));

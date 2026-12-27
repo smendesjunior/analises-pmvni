@@ -87,6 +87,17 @@ public class ConversasTestes
     }
 
     [Fact]
+    public void EtiquetaPrefereEntradaMesmoSeACopiaNaLixeiraPossuiUidMenor()
+    {
+        var entrada = Original with { Chave = new("a", "INBOX", 1, 100) };
+        var copia = entrada with { Chave = new("a", "Lixeira", 2, 1) };
+        var grupo = Assert.Single(Conversas.Agrupar([copia, entrada], Catalogo, preferirEntrada: true));
+        var cartao = Assert.Single(grupo.Cartoes);
+        Assert.Equal(entrada.Chave, cartao.Mensagem.Chave);
+        Assert.Equal(2, cartao.Ocorrencias.Count);
+    }
+
+    [Fact]
     public void CiclosAncestraisAusentesEIdsRepetidos()
     {
         var a = Mensagem(1, "a", ["b"]);

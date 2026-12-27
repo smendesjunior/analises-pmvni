@@ -105,6 +105,11 @@ public sealed partial class CorreioMailKit
                 }
             }
             pastas.TryAdd(cliente.Inbox.FullName, cliente.Inbox);
+            var catalogo = raiz + NomeCatalogo;
+            if (pastas.TryGetValue(catalogo, out var candidata) &&
+                !pastas.Keys.Any(n => n.StartsWith(catalogo + candidata.DirectorySeparator, StringComparison.Ordinal)) &&
+                await OcultarCatalogoAsync(cliente, candidata, token).ConfigureAwait(false))
+                pastas.Remove(catalogo);
             var externas = pastas.Keys.Where(n => Compartilhada(cliente, n)).ToHashSet(StringComparer.Ordinal);
             var escolhidas = pastas.Values.Select(p => (Pasta: p, Papel: Classificar(p, externas.Contains(p.FullName))))
                 .Where(item => item.Papel.Funcao != FuncaoPasta.Comum)

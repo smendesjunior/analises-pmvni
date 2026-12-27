@@ -51,6 +51,7 @@ public sealed partial class PaginaCorreio
         public IReadOnlyList<string> Chaves { get; set; } = [];
         public IReadOnlyDictionary<string, int>? NaoLidasPorEtiqueta { get; set; }
         public bool Contando, Recontar;
+        public bool FalhaCatalogo, ConsultandoCatalogo;
         public Task Tarefa { get; set; } = Task.CompletedTask;
     }
 
@@ -102,9 +103,15 @@ public sealed partial class PaginaCorreio
                 MontarPastas();
             }
             // Não prender o carregamento das pastas ou das mensagens à leitura de FLAGS.
-            if (consulta.Sessao is IMigracaoDePastas servidor && !novas.Any(p => p.Gmail))
-                _ = RenovarEtiquetasDaEntradaAsync(conta, consulta, servidor, vida.Token);
+            _ = RenovarCatalogoAsync();
             AgendarContagem(conta.Id);
+
+            async Task RenovarCatalogoAsync()
+            {
+                if (consulta.Sessao is IMigracaoDePastas servidor && !novas.Any(p => p.Gmail))
+                    await RenovarEtiquetasDaEntradaAsync(conta, consulta, servidor, vida.Token);
+                await ConsultarCatalogoAsync(conta.Id, consulta);
+            }
         }
         catch (Exception)
         {

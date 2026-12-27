@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.0.11
 
+- Os computadores que usam a mesma conta compartilham nomes, cores, tipos e ordem das etiquetas. O Editor retoma alterações pendentes ao reconectar. A pasta técnica fica oculta no Editor e pode aparecer em outros aplicativos.
 - Ao abrir uma etiqueta, o Editor consulta todas as pastas da conta no servidor e apresenta os resultados em lotes automáticos. Inclui mensagens antigas e respostas que herdaram a etiqueta.
 - A lateral mostra as mensagens não lidas ao lado de cada etiqueta. A contagem acompanha a chegada de e-mails, as mudanças de leitura e a troca de responsável.
 - Os avisos do Windows mostram texto legível quando o remetente ou o assunto contém marcação HTML. A prévia continua opcional.

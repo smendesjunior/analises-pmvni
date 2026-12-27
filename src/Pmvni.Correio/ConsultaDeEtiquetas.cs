@@ -37,7 +37,7 @@ internal sealed class ConsultaDeEtiquetas(ICorreioRemoto sessao, CancellationTok
         var totais = new Dictionary<string, int>(Etiqueta.Comparador(pastas.Any(p => p.Gmail) ||
             opcoes.UsaMarcadoresGmail(sessao.Conta.Id) || busca.conhecidos.Values.Any(m => m.UsaMarcadoresGmail)));
         foreach (var conversa in Conversas.Agrupar(busca.conhecidos.Values, opcoes.Etiquetas,
-                     referencias: opcoes.ReferenciasEtiquetas))
+                     referencias: opcoes.ReferenciasEtiquetas, preferirEntrada: true))
         {
             ct.ThrowIfCancellationRequested();
             foreach (var cartao in conversa.Cartoes)

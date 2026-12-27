@@ -92,6 +92,8 @@ public sealed record Preferencias
     public int Versao { get; init; } = 1;
     public Conta[] Contas { get; init; } = [];
     public Etiqueta[] Etiquetas { get; init; } = [];
+    [System.Text.Json.Serialization.JsonInclude]
+    internal EdicaoEtiqueta[] EdicoesEtiquetas { get; init; } = [];
     public RegraLocal[] Regras { get; init; } = [];
     public PreferenciaConversa[] Conversas { get; init; } = [];
     public PastaFixada[] Favoritos { get; init; } = [];

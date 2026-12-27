@@ -205,7 +205,8 @@ public sealed partial class PaginaCorreio
         // não pode reintroduzir uma marca que já foi removida em outro aparelho.
         var todas = pesquisa?.EtiquetaExata != null ? resumos :
             resumos.Concat(contextoMensagens.Values.Where(r => !exibidas.Contains(r.Chave)));
-        foreach (var c in Conversas.Agrupar(todas, opcoes.Etiquetas, navegacao.Selecionada, exibidas, referencias: opcoes.ReferenciasEtiquetas))
+        foreach (var c in Conversas.Agrupar(todas, opcoes.Etiquetas, navegacao.Selecionada, exibidas,
+                     referencias: opcoes.ReferenciasEtiquetas, preferirEntrada: pesquisa?.EtiquetaExata != null))
         {
             if (etiquetasLaterais.TryGetValue(c.Ultima.Mensagem.Chave.ContaId, out var catalogo))
                 atualizarEtiquetas |= catalogo.Registrar(c);

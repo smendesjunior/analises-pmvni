@@ -16,6 +16,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
     sealed record CicloConta(ICorreioRemoto Remoto, CancellationTokenSource Fim, SemaphoreSlim Credencial)
     {
         internal Task Trabalho { get; set; } = Task.CompletedTask;
+        internal SemaphoreSlim Catalogo { get; } = new(1, 1);
     }
     readonly ConcurrentDictionary<string, CicloConta> ciclos = new();
     readonly ConcurrentDictionary<string, AvisoCaixa> estados = new();

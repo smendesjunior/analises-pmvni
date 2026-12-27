@@ -81,7 +81,7 @@ public sealed partial class PaginaCorreio
                 }
                 else if (await EditarEtiquetaAsync(id, null, verificadas) is { } criada)
                 {
-                    // Só "Aplicar" envia a proposta. Cancelar mantém a etiqueta no catálogo local.
+                    // Só "Aplicar" muda as mensagens. Cancelar mantém a etiqueta criada.
                     proposta = proposta with { Busca = "", Incluir = [.. proposta.Incluir, criada.Chave], Focar = criada.Chave };
                 }
                 continue;
@@ -110,7 +110,7 @@ public sealed partial class PaginaCorreio
                 lista.Items.Add(linha);
             }
             if (etiquetas.Length > 0) lista.SelectedIndex = 0;
-            var conteudo = Campos(Legenda("Os nomes, cores e tipos são locais. A chave identifica a marca sincronizada no servidor."), lista);
+            var conteudo = Campos(Legenda("O Editor sincroniza nome, cor, tipo e ordem entre computadores pela sua conta. A pasta técnica pode aparecer em outros aplicativos de e-mail."), lista);
             if (Opcoes.UsaMarcadoresGmail(id) && Opcoes.Etiquetas.Any(t => t.ContaId == id && t.ImportadaImap))
             {
                 var anteriores = new Expander { Header = "Consultar chaves do perfil anterior" };
@@ -153,7 +153,7 @@ public sealed partial class PaginaCorreio
     {
         var cores = new SeletorCorEtiqueta(anterior);
         var painel = Campos(cores,
-            Legenda("A cor vale para esta etiqueta em toda a conta neste computador. As mensagens permanecem como estão."));
+            Legenda("A nova cor aparecerá nos outros computadores desta conta. As mensagens permanecem como estão."));
         if (await PerguntarAsync("Alterar cor", painel, "Salvar cor", glifo: Glifos.Etiqueta, padrao: ContentDialogButton.None, destacarAplicar: true))
             await SalvarEtiquetaAsync(anterior with { Cor = cores.Cor }, somenteCor: true);
     }
@@ -177,7 +177,7 @@ public sealed partial class PaginaCorreio
         nome.TextChanged += (_, _) => cores.Exibir(nome.Text, (TipoEtiqueta)tipo.SelectedIndex);
         tipo.SelectionChanged += (_, _) => cores.Exibir(nome.Text, (TipoEtiqueta)tipo.SelectedIndex);
         var painel = Campos(nome, cores, tipo, posicao, chave, Legenda(gmail ?
-            "O nome de exibição é local. A primeira aplicação pode criar o marcador no Gmail. Editar uma etiqueta existente preserva o nome no servidor." :
+            "O nome de exibição é compartilhado no Editor. A primeira aplicação pode criar o marcador no Gmail. Editar uma etiqueta preserva a chave do Gmail." :
             "Uma chave existente mantém o vínculo com as mensagens. Use uma palavra curta, sem espaços, em IMAP comum."));
         while (await PerguntarAsync(anterior == null ? "Nova etiqueta" : "Editar etiqueta", painel, "Salvar", glifo: Glifos.Etiqueta, padrao: ContentDialogButton.None, destacarAplicar: true))
         {
@@ -204,7 +204,13 @@ public sealed partial class PaginaCorreio
 
     async Task SalvarEtiquetaAsync(Etiqueta etiqueta, bool somenteCor = false)
     {
-        await central.AlterarAsync(p => p.SalvarEtiqueta(etiqueta, somenteCor), vida.Token);
+        await central.AlterarAsync(p => CatalogoCompartilhado.Editar(p, etiqueta, somenteCor), vida.Token);
+        if (!Ativa) return;
+        if (consultadas.TryGetValue(etiqueta.ContaId, out var consulta))
+            _ = ConsultarCatalogoAsync(etiqueta.ContaId, consulta, edicao: true);
+        else if (central.Ativa(etiqueta.ContaId))
+            await CarregarPastasAsync(vida.Token, false, aguardarRede: false, somente: etiqueta.ContaId);
+        else Informar("Etiqueta salva neste computador. A sincronização aguarda a reconexão da conta.");
         if (!somenteCor) AgendarContagem(etiqueta.ContaId);
         if (conversa != null && alvo is { } c)
         {
