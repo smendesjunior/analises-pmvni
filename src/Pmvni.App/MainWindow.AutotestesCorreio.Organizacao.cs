@@ -71,6 +71,13 @@ public sealed partial class MainWindow
             medidas.Add("Organização não solicitada neste simulador. Use --visual --incremental sem Gmail.");
             return;
         }
+        var etiquetas = pastas.Items.OfType<LinhaPastaEmail>().Select(l => l.Etiqueta).OfType<Etiqueta>().ToArray();
+        if (etiquetas.Where(e => e.Chave == "Processos=20=C3=81rea=20TI").ToArray() is not
+                [{ ContaId: "ana", Nome: "Processos Área TI", Tipo: TipoEtiqueta.Responsavel }] ||
+            etiquetas.Where(e => e.Chave == "Equipe=20Norte").ToArray() is not
+                [{ ContaId: "bia", Nome: "Equipe Norte", Tipo: TipoEtiqueta.Categoria }])
+            throw new InvalidOperationException("A lateral perdeu ou misturou etiquetas anunciadas só pela Entrada.");
+        medidas.Add("Etiquetas sem mensagens · uma por conta, sem duplicação.");
         const string nome = "PROCESSOS Equipe A";
         foreach (var sessao in sessoes)
             if ((await sessao.PastasAsync(ct)).Any(p => p.Nome == nome))

@@ -48,7 +48,7 @@ public sealed partial class PaginaCorreio
         SeletorEtiquetasEmail.Proposta? proposta = null;
         while (Ativa)
         {
-            var catalogo = Opcoes.Catalogo(id, verificadas.Concat(MensagensDoCatalogo())).ToArray();
+            var catalogo = Opcoes.Catalogo(id, verificadas.Concat(MensagensDoCatalogo()), ChavesDaEntrada(id)).ToArray();
             var chave = verificadas[0].Chave;
             IReadOnlyList<Marca> marcas = verificadas.Count != 1 ? [] :
                 conversa?.Cartoes.FirstOrDefault(c => c.Mensagem.Chave == chave)?.Marcas ??
@@ -100,7 +100,7 @@ public sealed partial class PaginaCorreio
     {
         while (Ativa)
         {
-            var etiquetas = Opcoes.Catalogo(id, MensagensDoCatalogo()).ToArray();
+            var etiquetas = Opcoes.Catalogo(id, MensagensDoCatalogo(), ChavesDaEntrada(id)).ToArray();
             var lista = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 280 };
             foreach (var etiqueta in etiquetas)
             {
@@ -171,7 +171,7 @@ public sealed partial class PaginaCorreio
         var tipo = Escolha("Tipo", ["Categoria", "Responsável"], anterior?.Tipo == TipoEtiqueta.Responsavel ? 1 : 0);
         var posicao = new NumberBox { Header = "Ordem", Value = anterior?.Ordem is >= 0 and < 10000 ? anterior.Ordem :
             Opcoes.Etiquetas.Count(t => t.ContaId == id) + 1, Minimum = 0, Maximum = 9999, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
-        IEnumerable<Etiqueta> CatalogoAtual() => Opcoes.Catalogo(id, MensagensDoCatalogo().Concat(selecao ?? []));
+        IEnumerable<Etiqueta> CatalogoAtual() => Opcoes.Catalogo(id, MensagensDoCatalogo().Concat(selecao ?? []), ChavesDaEntrada(id));
         var cores = new SeletorCorEtiqueta(anterior ?? new(id, "", "Nova etiqueta",
             PaletaEtiquetasEmail.Sugerir(CatalogoAtual()), TipoEtiqueta.Categoria));
         nome.TextChanged += (_, _) => cores.Exibir(nome.Text, (TipoEtiqueta)tipo.SelectedIndex);
@@ -224,7 +224,7 @@ public sealed partial class PaginaCorreio
             if (!await PerguntarAsync("Ações rápidas", Campos(texto, lista), "Continuar", glifo: Glifos.Executar)) return;
             var antiga = lista.SelectedIndex > 0 ? anteriores[lista.SelectedIndex - 1] : null;
             var nome = new TextBox { Header = "Nome da ação", Text = antiga?.Nome ?? "" };
-            var etiquetas = Opcoes.Catalogo(id, resumos).ToArray();
+            var etiquetas = Opcoes.Catalogo(id, resumos, ChavesDaEntrada(id)).ToArray();
             if (etiquetas.Length == 0) { await CatalogoAsync(id); continue; }
             var opcoes = etiquetas.Select(t => new CheckBox { IsChecked = antiga?.Etiquetas.Contains(t.Chave, Opcoes.ComparadorEtiquetas(id)) ?? false,
                 Content = CoresEmail.Amostra(t), Tag = t.Chave }).ToArray();

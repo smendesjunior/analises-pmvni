@@ -280,7 +280,7 @@ public sealed partial class PaginaCorreio
 
     void AtualizarFiltrosVisiveis(Preferencias opcoes) =>
         CoresEmail.Filtros(FiltrosAtivos, navegacao.Filtro, navegacao.Filtro.Responsavel.Length == 0 ? null :
-            opcoes.Catalogo(ContaId, resumos).FirstOrDefault(t =>
+            opcoes.Catalogo(ContaId, resumos, ChavesDaEntrada(ContaId)).FirstOrDefault(t =>
                 opcoes.ComparadorEtiquetas(ContaId).Equals(t.Chave, navegacao.Filtro.Responsavel)),
             AplicarFiltro, DescreverAnalista(opcoes),
             () => Fazer(ConfigurarAnalistaAsync));

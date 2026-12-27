@@ -42,7 +42,7 @@ public sealed partial class PaginaCorreio
         foreach (var grupo in filtros.GroupBy(f => f.ContaId))
         {
             var conta = opcoes.Contas.FirstOrDefault(c => c.Id == grupo.Key);
-            var catalogo = opcoes.Catalogo(grupo.Key, resumos).ToArray();
+            var catalogo = opcoes.Catalogo(grupo.Key, resumos, ChavesDaEntrada(grupo.Key)).ToArray();
             var comparador = opcoes.ComparadorEtiquetas(grupo.Key);
             foreach (var item in grupo)
             {
@@ -64,7 +64,7 @@ public sealed partial class PaginaCorreio
         if (!Ativa || XamlRoot == null) return;
         var opcoes = Opcoes;
         var mensagens = resumos.Concat(contextoMensagens.Values).Concat(conversa?.Cartoes.Select(c => c.Mensagem) ?? []).ToArray();
-        var catalogo = opcoes.Contas.SelectMany(c => opcoes.Catalogo(c.Id, mensagens)
+        var catalogo = opcoes.Contas.SelectMany(c => opcoes.Catalogo(c.Id, mensagens, ChavesDaEntrada(c.Id))
             .GroupBy(e => e.Nome, StringComparer.CurrentCultureIgnoreCase)
             .SelectMany(g => g.Select(e => new OpcaoAnalista(e, c.Endereco, g.Count() > 1)))).OrderByDescending(o => o.Etiqueta.Tipo)
             .ThenBy(o => o.Etiqueta.Ordem).ThenBy(o => o.Nome).ThenBy(o => o.Conta).ToArray();
@@ -154,8 +154,9 @@ public sealed partial class PaginaCorreio
         if (await dialogos.MostrarAsync(dialogo, Glifos.Pessoas) != ContentDialogResult.Primary || !Ativa) return;
         var escolhidas = todas.IsChecked == true ? [] : selecao.ToArray();
         if (todas.IsChecked != true && escolhidas.Length == 0) return;
+        var mapa = opcoes.Contas.ToDictionary(c => c.Id, c => ChavesDaEntrada(c.Id));
         await central.AlterarAsync(p => EtiquetaAnalista.Configurar(p, escolhidas,
-            p.Contas.SelectMany(c => p.Catalogo(c.Id, mensagens)).ToArray()), vida.Token);
+            p.Contas.SelectMany(c => p.Catalogo(c.Id, mensagens, mapa.GetValueOrDefault(c.Id))).ToArray()), vida.Token);
         MontarPastas();
         if (paginaAuxiliar == 0 && pesquisa?.Analistas != null && aba is { } atual)
         {

@@ -17,6 +17,23 @@ public sealed class NavegacaoEmailTestes
         new(conta, chave, "Equipe", "#D37B35", TipoEtiqueta.Responsavel);
 
     [Fact]
+    public void CatalogoIncluiEtiquetasAnunciadasSemMensagensEMantemPrioridadeLocal()
+    {
+        const string antiga = "Processos=20=C3=81rea=20TI";
+        var local = Rotulo("ana", "azul");
+        var opcoes = new Preferencias { Etiquetas = [local, Rotulo("bia", antiga)], ContasGmail = ["bia"] };
+        var lista = opcoes.Catalogo("ana", [], [antiga, "AZUL", antiga, "$Junk", "Junk", "NonJunk", "\\Seen"]).ToArray();
+        Assert.Equal(2, lista.Length);
+        Assert.Contains(local, lista);
+        var extra = Assert.Single(lista, e => e.Chave == antiga);
+        Assert.Equal("Processos Área TI", extra.Nome);
+        Assert.Equal("ana", extra.ContaId);
+        Assert.Equal(TipoEtiqueta.Responsavel, extra.Tipo);
+        Assert.DoesNotContain(opcoes.Catalogo("bia", [], ["outra"]), e => e.Chave == "outra");
+        Assert.Single(opcoes.Catalogo("ana", []));
+    }
+
+    [Fact]
     public void EtiquetasComMesmoNomeNaoMisturamChavesContasOuOutrasAbas()
     {
         var n = new NavegacaoEmail { ContaId = "ana" };

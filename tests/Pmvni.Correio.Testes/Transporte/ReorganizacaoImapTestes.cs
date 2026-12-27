@@ -203,6 +203,24 @@ public sealed class ReorganizacaoImapTestes
         }
     }
 
+    [Theory]
+    [InlineData(false, "Processos Ana", "id-1", "Ausente")]
+    [InlineData(false, "Temporaria", "id-1", "Ausente")]
+    [InlineData(true, "Outra", "id-2", "Ausente")]
+    [InlineData(true, "Outra", "id-1", "Incerta")]
+    [InlineData(true, "PROCESSOS ANA", "id-2", "Incerta")]
+    [InlineData(true, "Temporaria", null, "Incerta")]
+    [InlineData(true, "Temporaria", "id-2", "Incerta")]
+    [InlineData(true, "TEMPORARIA", "id-1", "Incerta")]
+    [InlineData(true, "Temporaria", "id-1", "Presente")]
+    public void ConfereNomesEIdentidadeAposDelete(bool existe, string nome, string? id, string resultado)
+    {
+        var reserva = new CorreioMailKit.Reserva("Processos Ana", "Temporaria", "id-1");
+        Assert.Equal(resultado, reserva.Conferir([(existe, nome, id)]).ToString());
+        Assert.Equal(CorreioMailKit.SituacaoReserva.Incerta,
+            reserva.Conferir([(true, "Temporaria", "id-1"), (true, "Processos Ana", "id-2")]));
+    }
+
     [ComServidor]
     public async Task RevalidaEmStatusFinalEConfereRemocaoNoServidor()
     {

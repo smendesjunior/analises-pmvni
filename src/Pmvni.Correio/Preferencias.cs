@@ -210,7 +210,7 @@ public sealed record Preferencias
         return this with { Etiquetas = etiquetas };
     }
 
-    public IEnumerable<Etiqueta> Catalogo(string contaId, IEnumerable<Resumo> itens)
+    public IEnumerable<Etiqueta> Catalogo(string contaId, IEnumerable<Resumo> itens, IEnumerable<string>? anunciadas = null)
     {
         bool gmail = UsaMarcadoresGmail(contaId);
         var comparador = Etiqueta.Comparador(gmail);
@@ -219,6 +219,8 @@ public sealed record Preferencias
         return visiveis.Select(e => e.ParaExibicao(daConta, ReferenciasEtiquetas, gmail))
             .Concat(itens.Where(m => m.Chave.ContaId == contaId)
                 .SelectMany(m => m.Etiquetas, (m, chave) => (Chave: chave, Gmail: gmail || m.UsaMarcadoresGmail))
+                .Concat(gmail || anunciadas == null ? [] : anunciadas.Where(Transporte.CorreioMailKit.ChaveDeUsuario)
+                    .Select(chave => (Chave: chave, Gmail: false)))
                 .Where(k => !k.Chave.StartsWith('\\') && k.Chave.Length > 0).DistinctBy(k => k.Chave, comparador)
                 .Select(k => Etiqueta.Desconhecida(contaId, k.Chave, daConta, ReferenciasEtiquetas, k.Gmail)))
             .DistinctBy(e => e.Chave, comparador).OrderByDescending(e => e.Tipo).ThenBy(e => e.Ordem).ThenBy(e => e.Nome);

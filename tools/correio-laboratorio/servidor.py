@@ -107,6 +107,7 @@ class Laboratorio:
                  previas=False):
         self.contas = {c: acervo(c, min(tamanho, 160) if i else tamanho, grande=(i == 0), visual=visual)
                        for i, c in enumerate(CONTAS)}
+        self.visual = visual
         self.espacos = espacos
         self.previas = previas
         self.delimitador = "." if espacos else "/"
@@ -558,7 +559,11 @@ class Imap(Sessao):
             self.enviar("* 0 RECENT")
             self.enviar(f"* OK [UIDVALIDITY {self.pasta.validade}] valida")
             self.enviar(f"* OK [UIDNEXT {self.pasta.proximo}] proxima")
-            self.enviar(f"* FLAGS ({BANDEIRAS})")
+            # Etiquetas anunciadas pela Entrada, ausentes de todas as mensagens do ensaio.
+            extra = ""
+            if self.lab.visual and self.lab.incremental and not self.lab.gmail and args[0] == "INBOX":
+                extra = " Processos=20=C3=81rea=20TI" if self.conta == CONTAS[0] else " Equipe=20Norte"
+            self.enviar(f"* FLAGS ({BANDEIRAS}{extra})")
             extras = "" if id(self.pasta) in self.lab.restritas else r" \*"
             permanentes = "" if self.leitura else BANDEIRAS + extras
             self.enviar(f"* OK [PERMANENTFLAGS ({permanentes})] permitido")

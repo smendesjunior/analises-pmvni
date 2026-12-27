@@ -166,7 +166,7 @@ public sealed partial class PaginaCorreio
         var pastas = PastasDe(id).Where(p => p.Selecionavel && p.Funcao != FuncaoPasta.Entrada).Select(p => p.Nome)
             .Concat(antiga?.Pasta == null ? [] : new[] { antiga.Pasta }).Distinct().ToList();
         var destino = Escolha("Mover para", pastas.Prepend("Manter na Entrada"), 1 + pastas.IndexOf(antiga?.Pasta ?? ""));
-        var catalogo = Opcoes.Catalogo(id, resumos).ToList();
+        var catalogo = Opcoes.Catalogo(id, resumos, ChavesDaEntrada(id)).ToList();
         if (antiga?.Etiqueta is { } anterior && catalogo.All(x => x.Chave != anterior))
         {
             var ausente = Etiqueta.Desconhecida(id, anterior);

@@ -48,6 +48,7 @@ public sealed partial class PaginaCorreio
     sealed class ConsultaPastas(ICorreioRemoto sessao)
     {
         public ICorreioRemoto Sessao { get; } = sessao;
+        public IReadOnlyList<string> Chaves { get; set; } = [];
         public Task Tarefa { get; set; } = Task.CompletedTask;
     }
 
@@ -70,7 +71,11 @@ public sealed partial class PaginaCorreio
             var sessao = central.Sessao(c.Id);
             if (forcar || !consultadas.TryGetValue(c.Id, out var consulta) || !ReferenceEquals(consulta.Sessao, sessao))
             {
-                consultadas[c.Id] = consulta = new(sessao);
+                var anterior = consultadas.GetValueOrDefault(c.Id);
+                consultadas[c.Id] = consulta = new(sessao)
+                {
+                    Chaves = anterior?.Sessao == sessao ? anterior.Chaves : []
+                };
                 consulta.Tarefa = RenovarPastasAsync(c, consulta, aguardarRede ? ct : vida.Token);
             }
             if (aguardarRede) pendentes.Add(consulta.Tarefa);
@@ -88,9 +93,14 @@ public sealed partial class PaginaCorreio
             if (!Vigente() || !central.Ativa(conta.Id) || !ReferenceEquals(consulta.Sessao, central.Sessao(conta.Id))) return;
             // A lista conhecida já está visível. Preserve a seleção e os controles
             // de todas as contas se o servidor apenas confirmou os mesmos dados.
-            if (pastas.TryGetValue(conta.Id, out var atuais) && atuais.SequenceEqual(novas) && !CatalogoLateralMudou(Opcoes)) return;
-            pastas[conta.Id] = novas;
-            MontarPastas();
+            if (!pastas.TryGetValue(conta.Id, out var atuais) || !atuais.SequenceEqual(novas) || CatalogoLateralMudou(Opcoes))
+            {
+                pastas[conta.Id] = novas;
+                MontarPastas();
+            }
+            // Não prender o carregamento das pastas ou das mensagens à leitura de FLAGS.
+            if (consulta.Sessao is IMigracaoDePastas servidor && !novas.Any(p => p.Gmail))
+                _ = RenovarEtiquetasDaEntradaAsync(conta, consulta, servidor, vida.Token);
         }
         catch (Exception)
         {

@@ -37,7 +37,28 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
         }, ct, leitura: true);
 
-    sealed record Reserva(string Original, string Temporaria, string? Id);
+    internal enum SituacaoReserva { Ausente, Presente, Incerta }
+
+    internal sealed record Reserva(string Original, string Temporaria, string? Id)
+    {
+        internal SituacaoReserva Conferir(IEnumerable<(bool Existe, string Nome, string? Id)> pastas)
+        {
+            bool presente = false;
+            foreach (var pasta in pastas)
+            {
+                if (!pasta.Existe) continue; // Uma inscrição órfã não é uma pasta.
+                if (pasta.Nome.Equals(Original, StringComparison.OrdinalIgnoreCase)) return SituacaoReserva.Incerta;
+                if (pasta.Nome.Equals(Temporaria, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (presente || pasta.Nome != Temporaria || !string.IsNullOrEmpty(Id) && pasta.Id != Id)
+                        return SituacaoReserva.Incerta;
+                    presente = true;
+                }
+                else if (!string.IsNullOrEmpty(Id) && pasta.Id == Id) return SituacaoReserva.Incerta;
+            }
+            return presente ? SituacaoReserva.Presente : SituacaoReserva.Ausente;
+        }
+    }
 
     async Task<IMailFolder> PastaDeAnalistaAsync(ImapClient cliente, string nome, uint validade, CancellationToken ct,
         Reserva? reserva = null, bool retirarInscricao = false)
@@ -65,7 +86,7 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
             new(p.FullName, Delimitador: p.DirectorySeparator) { PrefixoRaiz = prefixo });
         char separador = pasta.DirectorySeparator;
         if (reserva != null && (nome != reserva.Temporaria || !string.IsNullOrEmpty(reserva.Id) && pasta.Id != reserva.Id ||
-            lista.Any(p => p.FullName.Equals(reserva.Original, StringComparison.OrdinalIgnoreCase) ||
+            lista.Any(p => p.Exists && p.FullName.Equals(reserva.Original, StringComparison.OrdinalIgnoreCase) ||
                 p.FullName.StartsWith(reserva.Original + separador, StringComparison.OrdinalIgnoreCase))))
             throw OrigemInsegura();
         var pessoa = reserva == null ? Analista(pasta) : null;
@@ -235,6 +256,42 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
         }
     }
 
+    async Task ConfirmarExclusaoAsync(FolderNamespace raiz, IMailFolder pai, Reserva reserva, uint validade, CancellationToken ct)
+    {
+        // DELETE recebeu OK. Repetir somente a leitura, inclusive após reconexão.
+        // Só dois LIST concordantes sobre a mesma reserva permitem conferir sua
+        // geração e restaurá-la quando o servidor ignorou a exclusão.
+        bool presente = true;
+        for (int tentativa = 0; tentativa < 2; tentativa++)
+        {
+            try
+            {
+                var cliente = await ConexaoAsync(ct).ConfigureAwait(false);
+                var espaco = cliente.PersonalNamespaces.FirstOrDefault(e =>
+                    e.Path == raiz.Path && e.DirectorySeparator == raiz.DirectorySeparator);
+                if (espaco == null || !string.IsNullOrEmpty(reserva.Id) && !cliente.Capabilities.Contains(ImapCapability.ObjectID))
+                    throw OrigemInsegura();
+                var status = string.IsNullOrEmpty(reserva.Id) ? StatusItems.None : StatusItems.MailboxId;
+                var lista = await cliente.GetFoldersAsync(espaco, status, false, ct).ConfigureAwait(false);
+                var situacao = reserva.Conferir(lista.Select(p => (p.Exists, p.FullName, p.Id)));
+                if (situacao == SituacaoReserva.Ausente) return;
+                presente &= situacao == SituacaoReserva.Presente;
+            }
+            catch (Exception erro)
+            {
+                presente = false;
+                if (PerdaDeConexao(erro) || erro is OperationCanceledException) Invalidar();
+                ct.ThrowIfCancellationRequested();
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        if (presente && _cliente is { IsConnected: true } conectado &&
+            await RestaurarAsync(conectado, pai, reserva, validade).ConfigureAwait(false))
+            throw new InvalidOperationException("O servidor manteve a pasta. O nome e a inscrição originais foram restaurados.");
+        throw new InvalidOperationException($"O servidor aceitou a exclusão, mas a verificação não foi conclusiva. Confira " +
+            $"{reserva.Original} e {reserva.Temporaria} em todas as pastas, inclusive as não inscritas.");
+    }
+
     public Task RemoverSeVaziaAsync(string pasta, uint uidValidity, CancellationToken ct) =>
         NaFilaAsync(async (cliente, token) =>
         {
@@ -250,6 +307,7 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
                 throw OrigemInsegura();
             await ConferirPermissoesAsync(pai, token, AccessRight.CreateFolder).ConfigureAwait(false);
             var reserva = new Reserva(pasta, prefixo + nome, atual.Id);
+            var raiz = cliente.PersonalNamespaces[0];
             token.ThrowIfCancellationRequested();
             bool renomeada = false;
             try
@@ -261,11 +319,6 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
                     .ConfigureAwait(false);
                 if (atual.FullName != reserva.Temporaria || atual.FullName == pasta) throw OrigemInsegura();
                 await atual.DeleteAsync(token).ConfigureAwait(false);
-                var restantes = await cliente.GetFoldersAsync(cliente.PersonalNamespaces[0], false, token).ConfigureAwait(false);
-                if (restantes.Any(p => p.FullName.Equals(reserva.Temporaria, StringComparison.OrdinalIgnoreCase) ||
-                    p.FullName.Equals(pasta, StringComparison.OrdinalIgnoreCase)))
-                    throw OrigemInsegura();
-                return true;
             }
             catch (Exception erro)
             {
@@ -276,5 +329,7 @@ public sealed partial class CorreioMailKit : IMigracaoDePastas
                 throw new InvalidOperationException($"Remoção não confirmada. Confira {pasta} e {reserva.Temporaria} em todas as pastas, " +
                     "inclusive as não inscritas. Se a temporária existir, inscreva-a e recupere as mensagens antes de continuar.");
             }
+            await ConfirmarExclusaoAsync(raiz, pai, reserva, uidValidity, token).ConfigureAwait(false);
+            return true;
         }, ct);
 }

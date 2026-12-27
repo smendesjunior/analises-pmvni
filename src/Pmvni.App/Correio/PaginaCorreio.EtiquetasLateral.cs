@@ -9,9 +9,9 @@ public sealed partial class PaginaCorreio
 {
     // Guarde apenas o catálogo e os modelos da lateral. O ListView cria os ícones
     // e pincéis das linhas visíveis, inclusive quando há milhares de etiquetas.
-    sealed class EtiquetasDaConta(Conta conta, Preferencias opcoes)
+    sealed class EtiquetasDaConta(Conta conta, Preferencias opcoes, IReadOnlyList<string> chaves)
     {
-        readonly Dictionary<string, Etiqueta> porChave = opcoes.Catalogo(conta.Id, [])
+        readonly Dictionary<string, Etiqueta> porChave = opcoes.Catalogo(conta.Id, [], chaves)
             .ToDictionary(e => e.Chave, opcoes.ComparadorEtiquetas(conta.Id));
         LinhaPastaEmail[]? linhas;
         HashSet<string>? repetidos;
@@ -53,6 +53,37 @@ public sealed partial class PaginaCorreio
         }
     }
 
+    IReadOnlyList<string> ChavesDaEntrada(string conta) =>
+        consultadas.TryGetValue(conta, out var consulta) && central.Ativa(conta) &&
+        ReferenceEquals(central.Sessao(conta), consulta.Sessao) ? consulta.Chaves : [];
+
+    async Task RenovarEtiquetasDaEntradaAsync(Conta conta, ConsultaPastas consulta, IMigracaoDePastas servidor,
+        CancellationToken ct)
+    {
+        try
+        {
+            // Uma leitura por atualização de pastas. Nenhum SEARCH, corpo ou anexo.
+            var chaves = await servidor.ChavesDaEntradaAsync(ct);
+            if (ct.IsCancellationRequested || !Ativa || !ReferenceEquals(consultadas.GetValueOrDefault(conta.Id), consulta) ||
+                !central.Ativa(conta.Id) || !ReferenceEquals(central.Sessao(conta.Id), consulta.Sessao) ||
+                consulta.Chaves.SequenceEqual(chaves, StringComparer.OrdinalIgnoreCase)) return;
+            consulta.Chaves = chaves;
+            var novo = new EtiquetasDaConta(conta, Opcoes, chaves);
+            foreach (var linha in linhas)
+                if (linha.Mensagem.Chave.ContaId == conta.Id) novo.Registrar(linha.Conversa);
+            etiquetasLaterais[conta.Id] = novo;
+            MontarPastas();
+        }
+        catch (Exception) when (!Ativa || ct.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            // A listagem de pastas continua válida se o servidor negar EXAMINE.
+            if (ReferenceEquals(consultadas.GetValueOrDefault(conta.Id), consulta))
+                Informar("Não foi possível atualizar as etiquetas da Entrada. As etiquetas conhecidas foram mantidas.",
+                    InfoBarSeverity.Warning);
+        }
+    }
+
     readonly Dictionary<string, EtiquetasDaConta> etiquetasLaterais = [];
     Etiqueta[]? etiquetasExibidas;
     ReferenciaEtiqueta[]? referenciasExibidas;
@@ -69,7 +100,7 @@ public sealed partial class PaginaCorreio
         (etiquetasExibidas, referenciasExibidas, marcadoresExibidos, contasExibidas) =
             (p.Etiquetas, p.ReferenciasEtiquetas, p.ContasGmail, p.Contas);
         etiquetasLaterais.Clear();
-        foreach (var conta in p.Contas) etiquetasLaterais[conta.Id] = new(conta, p);
+        foreach (var conta in p.Contas) etiquetasLaterais[conta.Id] = new(conta, p, ChavesDaEntrada(conta.Id));
         return true;
     }
 

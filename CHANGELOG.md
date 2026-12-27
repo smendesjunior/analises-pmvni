@@ -2,6 +2,17 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.10
+
+- A lateral, o menu Etiquetas e o filtro Meus processos também mostram etiquetas anunciadas pela Entrada que não aparecem nas primeiras mensagens. Cada conta mantém seus nomes e cores.
+- Depois de remover uma pasta vazia, o Editor confere a lista do servidor novamente se houver dúvida. A conferência ignora inscrições que já não apontam para pastas existentes.
+
+## 9.0.9
+
+- A lateral do e-mail tem mais espaço entre linhas e agrupa as etiquetas por conta. Cada etiqueta abre sua própria aba.
+- O comando Organizar por etiquetas apresenta as pastas pessoais de analistas com correspondência única. Depois da confirmação, o Editor move as mensagens para a Entrada da própria conta, confere as etiquetas e só então remove as pastas vazias.
+- A janela de escrita ganhou margens uniformes e cantos concêntricos. Ajustamos também os seletores, menus, animações e o alinhamento das faixas de comandos.
+
 ## 9.0.8
 
 - A pesquisa ganhou borda verde persistente, lupa em destaque e resultados alinhados à caixa. A seleção lateral usa o fundo e o ícone preenchido, sem a barra vertical.

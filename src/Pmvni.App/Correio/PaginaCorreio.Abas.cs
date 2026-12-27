@@ -346,7 +346,7 @@ public sealed partial class PaginaCorreio
     MenuFlyoutSubItem MenuResponsavel(FiltroRapido filtro)
     {
         var menu = new MenuFlyoutSubItem { Text = "Responsável", Icon = new FontIcon { Glyph = Glifos.Pessoas } };
-        var catalogo = Opcoes.Catalogo(ContaId, resumos).Where(x => x.Tipo == TipoEtiqueta.Responsavel).ToArray();
+        var catalogo = Opcoes.Catalogo(ContaId, resumos, ChavesDaEntrada(ContaId)).Where(x => x.Tipo == TipoEtiqueta.Responsavel).ToArray();
         var comparar = Opcoes.ComparadorEtiquetas(ContaId);
         var repetidos = catalogo.GroupBy(e => e.Nome, StringComparer.CurrentCultureIgnoreCase)
             .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
