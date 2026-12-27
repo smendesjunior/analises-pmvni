@@ -119,7 +119,7 @@
 
     <!-- 2026-12-02: sem espaço fixo entre a pesquisa e os avisos (fechados, somavam espaço vazio): eles ganham o espaço só quando abertos. -->
     <StackPanel x:Name="BuscaEAvisos" Grid.Row="2" SizeChanged="AoDimensionarPagina">
-      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,0,0,12" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
+      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,0,0,12" Style="{StaticResource PmvniPainelLateral}">
         <local:LinhaComAcoes LarguraMinimaDoTexto="260">
           <Grid>
             <TextBox x:Name="CaixaBusca" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" PlaceholderText="Pesquisar processo, requerente ou local" AutomationProperties.Name="Pesquisar na planilha"/>

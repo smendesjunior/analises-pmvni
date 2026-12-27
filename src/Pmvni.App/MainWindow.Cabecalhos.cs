@@ -82,6 +82,15 @@ public sealed partial class MainWindow
             medida["largura_busca"] = MolduraPesquisa.ActualWidth;
             medida["largura_resultados"] = molduraGeral.ActualWidth;
             medida["itens_resultados"] = linhasGeral.Count;
+            if (AtalhoPesquisa.Visibility == Visibility.Visible)
+            {
+                var selo = AtalhoPesquisa.TransformToVisual(MolduraPesquisa).TransformPoint(default);
+                var direita = MolduraPesquisa.ActualWidth - selo.X - AtalhoPesquisa.ActualWidth;
+                var recuo = MolduraPesquisa.CornerRadius.TopRight - AtalhoPesquisa.CornerRadius.TopRight;
+                if (Math.Abs(direita - recuo) > 1 || Math.Abs(selo.Y - recuo) > 1 ||
+                    FocoPesquisa.CornerRadius.TopRight != MolduraPesquisa.CornerRadius.TopRight)
+                    throw new InvalidOperationException("O selo Ctrl + K ou o contorno de foco perdeu o alinhamento com a pesquisa.");
+            }
             if (!ListaGeralAberta || linhasGeral.Count != exemplos.Length || selecionadoGeral != 0 ||
                 linhasGeral.Any(l => l.Linha.ActualHeight < 1) || MolduraPesquisa.BorderBrush is null ||
                 molduraGeral.ActualWidth + 1 < MolduraPesquisa.ActualWidth ||
@@ -138,6 +147,13 @@ public sealed partial class MainWindow
                 var posicao = Faixa.CartaoFaixa.TransformToVisual(MolduraBarras).TransformPoint(new Windows.Foundation.Point());
                 medida["recuos_faixa"] = new JsonArray(posicao.X, posicao.Y,
                     MolduraBarras.ActualWidth - posicao.X - Faixa.CartaoFaixa.ActualWidth);
+                if (MolduraBarras.Opacity > 0 && Faixa.Visibility == Visibility.Visible)
+                {
+                    var recuo = MolduraBarras.CornerRadius.TopLeft - Faixa.CartaoFaixa.CornerRadius.TopLeft;
+                    var direitaFaixa = MolduraBarras.ActualWidth - posicao.X - Faixa.CartaoFaixa.ActualWidth;
+                    if (Math.Abs(posicao.X - recuo) > 1 || Math.Abs(posicao.Y - recuo) > 1 || Math.Abs(direitaFaixa - recuo) > 1)
+                        throw new InvalidOperationException($"A faixa do módulo {m} perdeu o alinhamento com a moldura.");
+                }
                 if (m == Modulo.Ajustes)
                 {
                     var pagina = PaginaDeAjustes;

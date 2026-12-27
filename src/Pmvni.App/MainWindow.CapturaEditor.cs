@@ -45,6 +45,7 @@ public sealed partial class MainWindow
                 if (cartao.CornerRadius.TopLeft < 24 || sombra is null || sombra.Translation.Z < 64 || sombra.Opacity > .65 ||
                     (Movimento.TransparenciaPermitida && cartao.Background is not AcrylicBrush))
                     throw new InvalidOperationException("Confira o acrílico, os cantos e a sombra da janela de andamento.");
+                ConferirCantoDoRodape(cartao, cartao.CornerRadius, botao);
                 var centro = botao.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(botao.ActualWidth / 2, botao.ActualHeight / 2));
                 var alvo = VisualTreeHelper.FindElementsInHostCoordinates(centro, Raiz).FirstOrDefault();
                 if (alvo is null || !DentroDe(alvo, botao) || !botao.IsEnabled || pagina.TextoEspera.IsTextTrimmed || pagina.TituloEspera.IsTextTrimmed)

@@ -93,14 +93,15 @@ internal static class MotorInterface
         void RaioCss(string nome, CornerRadius raio) =>
             css.Append("--pmvni-raio-").Append(nome).Append(':').Append(FormattableString.Invariant($"{raio.TopLeft}px;"));
         RaioCss("menu", Recurso<CornerRadius>("PmvniRaioMenu"));
-        RaioCss("item-menu", Recurso<CornerRadius>("PmvniRaioItemMenu"));
+        RaioCss("item-menu", FormasDoMotor.Botao(Recurso<CornerRadius>("PmvniRaioItemMenu")));
         RaioCss("busca", Recurso<CornerRadius>("PmvniRaioPesquisa"));
         RaioCss("painel", Recurso<CornerRadius>("PmvniRaioJanelaFlutuante"));
         RaioCss("cartao", RaioCartao);
-        RaioCss("amostra", RaioMarcador);
+        RaioCss("amostra", FormasDoMotor.Botao(RaioMarcador));
         RaioCss("reto", RaioReto);
         css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;--pmvni-aba:{Ritmo.Aba}ms;--pmvni-glifo:{Ritmo.Glifo}ms;"));
         css.Append("""
+            --pmvni-recuo-menu:max(0px,calc(var(--pmvni-raio-menu) - var(--pmvni-raio-item-menu) - 1px));
             --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
             @media (forced-colors:active){:root{--pmvni-sombra:none}}
             """);
@@ -123,10 +124,10 @@ internal static class MotorInterface
                 break;
             case "visor.html":
                 css.Append("#listaLugares button,#sugestoes button{--pmvni-forma:var(--pmvni-raio-item-menu)}");
-                css.Append("#ferramentas button:not(:focus-visible){--pmvni-forma:var(--pmvni-raio-reto)}");
+                css.Append("#ferramentas button{--pmvni-forma:var(--pmvni-raio-reto);scale:none}");
                 break;
             case "cena3d.html":
-                css.Append(".zoom button{--pmvni-forma:var(--pmvni-raio-reto)}");
+                css.Append(".zoom button{--pmvni-forma:var(--pmvni-raio-reto);scale:none}");
                 break;
         }
         var forma = FormasDoMotor.RaioUnico is null ? "var(--pmvni-forma,var(--pmvni-raio-botao))" : "var(--pmvni-raio-botao)";

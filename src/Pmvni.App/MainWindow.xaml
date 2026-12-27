@@ -169,7 +169,7 @@
           <Grid.Shadow><ThemeShadow/></Grid.Shadow>
           <!-- O brilho de vidro: luz que cai do alto, sem cobrir o texto. -->
           <Border Grid.ColumnSpan="3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" Background="{ThemeResource VoceSabiaBrilho}" IsHitTestVisible="False"/>
-          <Border x:Name="SeloVoceSabia" Grid.Column="0" Margin="3" Padding="11,0,13,0" CornerRadius="{StaticResource PmvniRaioMoldura}"
+          <Border x:Name="SeloVoceSabia" Grid.Column="0" Margin="3" Padding="11,0,13,0" CornerRadius="{StaticResource PmvniRaioRotulo}"
                   Background="{ThemeResource VoceSabiaSeloFundo}" BorderBrush="{ThemeResource VoceSabiaSeloBorda}" BorderThickness="{StaticResource PmvniBorda}">
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
               <FontIcon Glyph="{x:Bind local:Glifos.Lampada}" FontSize="{StaticResource PmvniGlifo15}" Foreground="{ThemeResource VoceSabiaLampada}" VerticalAlignment="Center"
@@ -186,6 +186,7 @@
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
           </ScrollViewer>
           <Button x:Name="ProximaDica" Grid.Column="2" Width="28" MinWidth="0" Padding="{StaticResource PmvniSemRecuo}" Margin="2,3,3,3"
+                  CornerRadius="{StaticResource PmvniRaioBotaoProximaDica}"
                   Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" Foreground="{ThemeResource VoceSabiaTitulo}" AutomationProperties.Name="Próxima dica"
                   ToolTipService.ToolTip="Próxima dica" Click="AoAvancarDica">
             <FontIcon Glyph="{x:Bind local:Glifos.ExpandirLinha}" FontSize="{StaticResource PmvniGlifo13}" AutomationProperties.AccessibilityView="Raw"/>
@@ -228,12 +229,12 @@
               <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
             </TextBox.Resources>
           </TextBox>
-          <Border x:Name="AtalhoPesquisa" Grid.Column="1" Margin="0,0,5,0" IsHitTestVisible="False" Style="{StaticResource PmvniSeloPesquisa}">
+          <Border x:Name="AtalhoPesquisa" Grid.Column="1" IsHitTestVisible="False" Style="{StaticResource PmvniSeloPesquisa}">
             <TextBlock Text="Ctrl + K" Style="{StaticResource PmvniTextoSeloPesquisa}"/>
           </Border>
           <FontIcon x:Name="IconePesquisa" Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/>
           <Border x:Name="FocoPesquisa" Grid.ColumnSpan="2" Margin="-1" Opacity="0" IsHitTestVisible="False"
-                  CornerRadius="{StaticResource PmvniRaioPesquisa}" BorderBrush="{ThemeResource PmvniContornoAtivo}" BorderThickness="{StaticResource PmvniBordaDestaque}"/>
+                  CornerRadius="{StaticResource PmvniRaioPilula}" BorderBrush="{ThemeResource PmvniContornoAtivo}" BorderThickness="{StaticResource PmvniBordaDestaque}"/>
           <!-- 5.5.1: o resultado ("3 de 12", "Nenhum resultado") fica dentro da caixa, no lugar do "Ctrl + K" (que some enquanto há resultado). -->
           <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Grid.Column="1" x:Name="TextoPesquisa" Margin="8,0,12,0" MaxWidth="200" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" HorizontalAlignment="Right" TextAlignment="Right" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.HelpText="Resultado da pesquisa" AutomationProperties.LiveSetting="Polite"/>
@@ -258,8 +259,9 @@
       </StackPanel>
     </Grid>
 
+    <!-- A faixa e os cartões ficam a 8 DIP do contorno externo (13 − 5, já inclui a borda). -->
     <Border x:Name="MolduraBarras" Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" Grid.ColumnSpan="3"
-            Margin="5,0,5,5" CornerRadius="{StaticResource PmvniRaioBlocoCompacto}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            Margin="5,0,5,5" CornerRadius="{StaticResource PmvniRaioExternoJanela}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="{StaticResource PmvniBorda}" IsHitTestVisible="False">
       <Border.Style>
         <Style TargetType="Border">

@@ -420,7 +420,7 @@ public sealed partial class MainWindow
         // O corpo nativo tem um recorte próprio e, no tema claro, um preenchimento branco opaco.
         dlg.Resources["OverlayCornerRadius"] = Application.Current.Resources["PmvniRaioJanelaFlutuante"];
         dlg.Resources["ContentDialogTopOverlay"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        dlg.Resources["ContentDialogPadding"] = new Thickness(20, 14, 20, 14);
+        dlg.Resources["ContentDialogPadding"] = VisualDialogos.RecuoJanela;
         dlg.Resources["ContentDialogMaxWidth"] = LarguraLarga + 48;
         dlg.Resources["ContentDialogMaxHeight"] = 860d;
 
@@ -551,7 +551,8 @@ public sealed partial class MainWindow
             return;
         }
         rodape.Background = null; // o acrílico já cobre a janela inteira
-        rodape.Padding = new Thickness(20, 12, 20, 12);
+        VisualDialogos.AlinharRodape(dlg);
+        gravar.VerticalAlignment = cancelar.VerticalAlignment = VerticalAlignment.Bottom;
         rodape.ColumnDefinitions[2].Width = GridLength.Auto;
         rodape.ColumnDefinitions[4].Width = GridLength.Auto;
         Grid.SetColumn(cancelar, 2);
@@ -607,7 +608,8 @@ public sealed partial class MainWindow
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var selo = SeloDeGlifo(novo ? Glifos.NovoItem : Glifos.Editar, 44, 20);
-        selo.VerticalAlignment = VerticalAlignment.Center;
+        selo.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioBotaoDialogo"];
+        selo.VerticalAlignment = VerticalAlignment.Top;
         g.Children.Add(selo);
 
         var textos = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };

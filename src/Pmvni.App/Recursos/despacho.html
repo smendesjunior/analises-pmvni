@@ -154,15 +154,18 @@
       font-weight: 600;
     }
     .painel {
+      --recuo-faixa: 5px;
+      --raio-primeiro: var(--pmvni-raio-botao, 16px);
+      --raio-topo: calc(var(--raio-primeiro) + var(--recuo-faixa) + 1px);
       display: none;
       align-items: stretch;
       overflow-x: auto;
       overflow-y: hidden;
-      padding: 5px 0;
+      padding: var(--recuo-faixa) 0;
       min-height: 110px;
       background: var(--faixa);
       border: 1px solid var(--borda);
-      border-radius: 10px;
+      border-radius: var(--raio-topo) var(--pmvni-raio-cartao, 16px) var(--pmvni-raio-cartao, 16px);
       box-shadow: 0 1px 3px var(--sombra-ampla), 0 5px 12px var(--sombra-curta);
       scrollbar-width: thin;
     }
@@ -178,6 +181,23 @@
       grid-template-rows: 1fr auto;
       padding: 0 var(--intervalo);
       border-inline-end: 1px solid var(--separador);
+    }
+    /* Só os comandos nas extremidades da faixa acompanham a curva externa. */
+    .grupo:first-child {
+      padding-inline-start: var(--recuo-faixa);
+    }
+    .grupo:first-child > .corpo,
+    .grupo:first-child > .linhas > .linha:first-child {
+      align-items: start;
+    }
+    .grupo:first-child .linhas {
+      align-content: start;
+    }
+    .painel[data-painel='despacho'] {
+      --raio-primeiro: var(--pmvni-raio, 11px);
+    }
+    .painel[data-painel='tabela'] {
+      --raio-primeiro: min(var(--pmvni-raio-botao, 16px), 15px);
     }
     .grupo:last-child {
       border: 0;
@@ -365,11 +385,17 @@
     #grupoSelecao {
       border-inline-end: 0;
     }
+    .painel[data-painel='inicio'] {
+      --recuo-ia: 12px;
+      --raio-ia: calc(var(--pmvni-raio-botao, 16px) + var(--recuo-ia) + 1px);
+      border-top-right-radius: var(--raio-ia);
+      border-bottom-right-radius: var(--raio-ia);
+    }
     #grupoRevisaoIa {
       margin-inline-start: auto;
       border-inline-start: 1px solid var(--separador);
       grid-template-rows: 1fr;
-      padding-inline: 12px;
+      padding-inline: var(--recuo-ia);
     }
     #revisarComIa {
       --tinta: #202020;
@@ -503,12 +529,10 @@
       }
     }
     @media (max-width: 980px) {
-      #grupoRevisaoIa {
-        padding-inline: 10px;
-      }
       #revisarComIa {
         --desfoque-externo: 2.6px;
-        width: 120px;
+        /* Mantém a largura do grupo compacto ao reservar doze pixels para o halo. */
+        width: 116px;
         font-size: 13px;
       }
     }
@@ -542,8 +566,6 @@
     }
     #popRevisaoIa {
       width: 294px;
-      padding: 5px;
-      border-radius: var(--pmvni-raio-menu, 12px);
       background: color-mix(in srgb, var(--faixa) 95%, transparent);
       backdrop-filter: blur(24px) saturate(135%);
     }
@@ -553,7 +575,6 @@
       align-items: center;
       gap: 3px 10px;
       padding: 9px 10px;
-      border-radius: var(--pmvni-raio-item-menu, 7px);
       font-weight: 600;
     }
     #popRevisaoIa svg {
@@ -655,8 +676,14 @@
     }
     @media (max-height: 500px) {
       .painel {
+        --recuo-faixa: 3px;
         min-height: 0;
-        padding-block: 3px;
+      }
+      .painel[data-painel='inicio'] {
+        --recuo-ia: 10.5px;
+      }
+      .painel[data-painel='tabela'] {
+        --raio-primeiro: min(var(--pmvni-raio-botao, 16px), 13px);
       }
       .painel button,
       .painel select {
@@ -736,9 +763,9 @@
       background: var(--faixa);
       color: var(--texto);
       border: 1px solid var(--borda);
-      border-radius: var(--pmvni-raio-menu, 7px);
+      border-radius: var(--pmvni-raio-menu, 22px);
       box-shadow: var(--pmvni-sombra, 0 8px 28px #0000003a);
-      padding: 8px;
+      padding: var(--pmvni-recuo-menu, 7px);
       user-select: none;
     }
     .popup h4 {
@@ -752,7 +779,7 @@
       color: inherit;
       background: transparent;
       border: 1px solid transparent;
-      border-radius: var(--pmvni-raio-item-menu, 4px);
+      border-radius: var(--pmvni-raio-item-menu, 14px);
       cursor: pointer;
     }
     .popup button:enabled:hover {
@@ -845,6 +872,7 @@
       min-width: 190px;
     }
     .menu button {
+      min-height: 28px;
       text-align: left;
       padding: 5px 9px;
     }
@@ -1106,12 +1134,16 @@
       display: none;
     }
     #lateral {
+      --recuo-nav: 10px;
+      --raio-base: calc(var(--pmvni-raio-item-menu, 14px) + var(--recuo-nav) + 1px);
       display: flex;
       position: relative;
       width: 230px;
       min-width: min(144px, 36vw);
       max-width: min(520px, 48vw);
-      padding: 16px 10px 10px;
+      padding: 16px var(--recuo-nav) var(--recuo-nav);
+      border-bottom-left-radius: var(--raio-base);
+      border-bottom-right-radius: var(--raio-base);
       margin: 6px;
       flex: none;
     }
@@ -1165,6 +1197,7 @@
     }
     #navegacao button {
       --pmvni-escala-sobre: 1;
+      min-height: 28px;
       display: block;
       width: 100%;
       text-align: left;
@@ -1172,7 +1205,7 @@
       color: inherit;
       background: transparent;
       border: 0;
-      border-radius: var(--pmvni-raio-item-menu, 4px);
+      border-radius: var(--pmvni-raio-item-menu, 14px);
       padding: 6px 6px 6px 18px;
       cursor: pointer;
       white-space: normal;
@@ -1191,6 +1224,10 @@
       outline-offset: -2px;
     }
     #busca {
+      --recuo-busca: 10px;
+      --altura-busca: 26px;
+      --raio-campo: min(var(--pmvni-raio, 11px), var(--altura-busca) / 2);
+      --raio-fechar: min(var(--pmvni-raio-botao, 16px), var(--altura-busca) / 2);
       position: absolute;
       top: 6px;
       right: 6px;
@@ -1201,8 +1238,18 @@
       /* Deixar uma linha da folha à vista sem esconder os controles nas janelas mais baixas. */
       max-height: min(100% - 12px, max(50px, 100% - 48px));
       display: flex;
-      padding: 10px;
-      border-radius: var(--pmvni-raio-busca, 18px);
+      padding: var(--recuo-busca);
+      border-radius: calc(var(--raio-campo) + var(--recuo-busca) + 1px)
+        calc(var(--raio-fechar) + var(--recuo-busca) + 1px) var(--pmvni-raio-busca, 17px) var(--pmvni-raio-busca, 17px);
+    }
+    #busca button,
+    #busca input[type='text'] {
+      height: var(--altura-busca);
+      border-radius: var(--raio-campo);
+    }
+    #busca [data-b='fechar'] {
+      min-width: var(--altura-busca);
+      border-radius: var(--raio-fechar);
     }
     #busca .conteudoBusca {
       grid-template-columns: minmax(0, 1fr);
@@ -1243,7 +1290,13 @@
 
     /* ---------- Caixas de diálogo ---------- */
     dialog {
-      padding: clamp(16px, 3vw, 22px);
+      --recuo-dialogo: clamp(12px, 2vw, 16px);
+      --raio-icone: 12px;
+      --raio-acoes: min(var(--pmvni-raio-botao, 16px), var(--pmvni-altura, 32px) / 2);
+      --raio-base: calc(var(--raio-acoes) + var(--recuo-dialogo) + 1px);
+      --raio-titulo: calc(var(--raio-icone) + var(--recuo-dialogo) + 1px);
+      padding: var(--recuo-dialogo);
+      border-radius: var(--raio-titulo) var(--raio-titulo) var(--raio-base) var(--raio-base);
       width: 428px;
       max-width: calc(100% - 12px);
       max-height: calc(100% - 12px);
@@ -1269,7 +1322,7 @@
       flex: none;
       width: 34px;
       height: 34px;
-      border-radius: 12px;
+      border-radius: var(--raio-icone);
       padding: 7px;
       background: var(--realce2);
       color: var(--realce);
@@ -1422,7 +1475,7 @@
       font: inherit;
       font-size: var(--pmvni-botao,14px);
       border: 1px solid var(--borda);
-      border-radius:var(--pmvni-raio,4px);
+      border-radius: var(--raio-acoes);
       padding: 4px 12px;
       min-height:var(--pmvni-altura,32px);
       min-width: min(112px, 100%);

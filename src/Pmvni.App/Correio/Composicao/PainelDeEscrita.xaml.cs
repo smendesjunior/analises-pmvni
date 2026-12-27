@@ -305,9 +305,9 @@ public sealed partial class PainelDeEscrita : UserControl
             // acima e abaixo da conta sem afastar os comandos do eixo nativo.
             Remetente.CornerRadius = MotorInterface.RaioRotulo;
             Remetente.Height = 2 * Remetente.CornerRadius.TopLeft;
-            De.Height = double.NaN;
             De.MinHeight = 0;
             De.CornerRadius = MotorInterface.RaioSelo;
+            De.Height = 2 * De.CornerRadius.TopLeft;
             De.Padding = new Thickness(8, 1, 8, 1);
         }
         Cabecalho.Visibility = Visivel(!emLinha);
@@ -400,7 +400,7 @@ public sealed partial class PainelDeEscrita : UserControl
         bool estreita = largura < 580;
         double margem = emLinha ? 4 : MaterialFlutuante.MargemTitulo;
         double topoFolha = emLinha ? 4 : integrado ? 0 : margem;
-        int recuo = emLinha ? 6 : estreita ? 9 : 14;
+        int recuo = emLinha ? 4 : estreita ? 9 : 14;
         var larguraTitulo = largura - reservaTitulo.Esquerda - reservaTitulo.Direita;
         // As três ações mantêm o mesmo passo dos três botões de legenda do
         // sistema. Ambos os grupos ficam centralizados na altura real do título.
@@ -412,30 +412,28 @@ public sealed partial class PainelDeEscrita : UserControl
         bool contaCurta = integrado && larguraTitulo < 245;
         IconeDe.Visibility = RotuloDe.Visibility = DivisorDe.Visibility = Visivel(!contaCurta);
         LinhaIdentidade.ColumnSpacing = contaCurta ? 0 : 6;
-        Remetente.Padding = emLinha ? new Thickness(12, 1, 2, 1) :
-            contaCurta ? new Thickness(2, 0, 2, 0) : new Thickness(12, 0, 2, 0);
-        Barra.Padding = emLinha ? new Thickness(5, 4, 5, 4) : new Thickness(0);
+        // De fica dentro da borda do remetente. Desconte o traço ao calcular a folga.
+        double folga = GeometriaDoMotor.Recuo(Remetente.CornerRadius.TopRight, De.CornerRadius.TopRight, Remetente.BorderThickness.Right);
+        Remetente.Padding = new Thickness(contaCurta ? folga : 12, folga, folga, folga);
         // A superfície engloba também o aviso e o rodapé. Só o último item
         // visível reserva a folga inferior, inclusive durante o envio.
         var fim = margem + recuo;
         bool rodapeAberto = Rodape.Visibility == Visibility.Visible;
-        Barra.Margin = emLinha ? new Thickness(margem, 4, margem, 0) :
+        Barra.Margin = emLinha ? new Thickness(margem, 8, margem, margem) :
             new Thickness(fim, 6, fim, rodapeAberto || Aviso.IsOpen ? 6 : fim);
         PreviaCartao.Visibility = Visivel(!emLinha && ActualHeight >= 576 && PreviaCartao.Text.Length != 0);
         LegendaCartao.Visibility = Visivel(PreviaCartao.Visibility != Visibility.Visible);
-        Resumo.MinHeight = 0;
+        Resumo.MinHeight = 2 * MotorInterface.RaioRotulo.TopLeft;
         Resumo.Height = double.NaN;
         Corpo.MinHeight = 0;
         Corpo.Padding = emLinha ? new Thickness(8, 6, 8, 6) : new Thickness(12, 10, 12, 10);
         Corpo.Margin = emLinha ? default : new Thickness(0, 4, 0, 4);
         // Os centros de Cco e Enviar acompanham os cantos direitos da folha.
         // O recuo interno do ScrollViewer evita cortar a sombra dos campos.
-        Folha.CornerRadius = emLinha ? MotorInterface.RaioSelo :
-            new CornerRadius(GeometriaDoMotor.RaioExterno(MotorInterface.RaioCartao.TopLeft, recuo, 0));
         Folha.Margin = new Thickness(margem, topoFolha, margem, emLinha ? 0 : margem);
         GradeCampos.Padding = emLinha ? default : new Thickness(6, 0, 6, 0);
         double lateral = margem + recuo - GradeCampos.Padding.Right;
-        Envelope.Margin = emLinha ? new Thickness(margem + 10, 6, margem + 10, 0) :
+        Envelope.Margin = emLinha ? new Thickness(lateral, topoFolha + recuo, lateral, 0) :
             new Thickness(lateral, topoFolha + recuo - 4, lateral, 0);
         // Reserve pelo menos 136 DIPs para digitar o endereço. A linha extra
         // recolhe sozinha quando ambos os campos de cópia estão abertos.
@@ -446,11 +444,10 @@ public sealed partial class PainelDeEscrita : UserControl
         Grid.SetRow(AtalhosCopia, copiasAbaixo ? 2 : 1);
         Grid.SetColumn(AtalhosCopia, copiasAbaixo ? 0 : 2);
         Grid.SetColumnSpan(AtalhosCopia, copiasAbaixo ? 3 : 1);
-        AreaCorpo.Margin = new Thickness(margem + recuo, 0, margem + recuo, emLinha ? 4 : 0);
+        AreaCorpo.Margin = new Thickness(fim, 0, fim, emLinha ? recuo : 0);
         Expandir.Visibility = Fechar.Visibility = Resumo.Visibility = Visivel(emLinha);
         // A resposta em linha já mostra a contagem no resumo de destinatários.
         ConferirArquivos.Visibility = Visivel(!emLinha && Anexos.Items.Count > 1);
-        Fundo.CornerRadius = new CornerRadius(emLinha ? 8 : 0);
         Situacao.MaxLines = emLinha ? 1 : 0;
         Situacao.TextTrimming = emLinha ? TextTrimming.CharacterEllipsis : TextTrimming.None;
         Grid.SetRow(Aviso, emLinha ? 1 : 4);
@@ -511,11 +508,9 @@ public sealed partial class PainelDeEscrita : UserControl
             FinalDoTexto.Visibility = Visivel(disponivel >= 160);
             if (disponivel < 144)
             {
+                Resumo.MinHeight = 0;
                 Resumo.Height = 23;
-                Barra.Margin = new Thickness(margem, 2, margem, 0);
-                Barra.Padding = new Thickness(6, 0, 6, 0);
-                Envelope.Margin = new Thickness(margem + 10, 4, margem + 10, 0);
-                AreaCorpo.Margin = new Thickness(margem + 6, 0, margem + 6, disponivel < 110 ? 5 : 2);
+                Barra.Margin = new Thickness(margem, 2, margem, rodapeAberto ? 0 : margem);
                 Corpo.Padding = new Thickness(8, 1, 8, 1);
             }
             if (disponivel < 130 && Cancelar.Visibility == Visibility.Visible)
@@ -533,6 +528,19 @@ public sealed partial class PainelDeEscrita : UserControl
             Campos.MaxHeight = Math.Clamp(ActualHeight * .42, 86, 224);
             Anexos.MaxHeight = ActualHeight > 520 ? 80 : 40;
         }
+        // Folha e Fundo são irmãos dos controles, então as margens já incluem a borda.
+        // Em linha, Enviar fica sob a folha, diretamente sobre o fundo.
+        double envio = Math.Min(Enviar.CornerRadius.BottomRight, MotorInterface.Altura / 2);
+        double limiteResumo = (double.IsNaN(Resumo.Height) ? Resumo.MinHeight : Resumo.Height) / 2;
+        Resumo.CornerRadius = FormasDoMotor.Botao(new CornerRadius(limiteResumo));
+        double topo = emLinha && Resumo.Visibility == Visibility.Visible
+            ? Math.Min(Resumo.CornerRadius.TopRight, limiteResumo) : MotorInterface.RaioCartao.TopRight;
+        double raioTopo = GeometriaDoMotor.RaioExterno(topo, recuo, 0);
+        double raioBase = GeometriaDoMotor.RaioExterno(emLinha ? Corpo.CornerRadius.BottomRight : envio, recuo, 0);
+        Folha.CornerRadius = new CornerRadius(raioTopo, raioTopo, raioBase, raioBase);
+        double topoFundo = GeometriaDoMotor.RaioExterno(raioTopo, topoFolha, 0);
+        double baseFundo = GeometriaDoMotor.RaioExterno(envio, Barra.Margin.Right, 0);
+        Fundo.CornerRadius = emLinha ? new CornerRadius(topoFundo, topoFundo, baseFundo, baseFundo) : MotorInterface.RaioReto;
     }
 
     internal void Desconectar()

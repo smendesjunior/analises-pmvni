@@ -98,7 +98,7 @@
                 local:Dicas.Descricao="Fecha esta tela e volta ao relatório que estava aberto."/>
           </local:PainelQuebra>
         </Grid>
-        <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
+        <Border x:Name="CartaoProcesso" Style="{StaticResource PmvniCartaoRelatorio}">
           <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Pasta}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
@@ -130,7 +130,7 @@
         <Grid Grid.Row="1" x:Name="GradeEtapas" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="*,Auto" ColumnDefinitions="2*,*">
           <ScrollViewer x:Name="RolagemAnexos" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
-              <Border Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
+              <Border Style="{StaticResource PmvniCartaoRelatorio}">
                 <StackPanel Spacing="12">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Anexar}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
@@ -163,17 +163,17 @@
             </StackPanel>
           </ScrollViewer>
           <ScrollViewer x:Name="RolagemAgentes" Grid.Column="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <Border x:Name="CartaoEscolhaAgente" VerticalAlignment="Top" Style="{StaticResource PmvniCartaoSecao}" CornerRadius="{StaticResource PmvniRaioCartao}" Padding="20,16">
+            <Border x:Name="CartaoEscolhaAgente" VerticalAlignment="Top" Style="{StaticResource PmvniCartaoRelatorio}">
               <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <FontIcon Foreground="{ThemeResource PmvniTonalTexto}" Glyph="{x:Bind local:Glifos.Ia}" FontSize="{StaticResource PmvniGlifo18}" AutomationProperties.AccessibilityView="Raw"/>
                   <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                 </StackPanel>
                 <TextBlock Text="Escolha com qual plugin analisar. Os modelos de cada etapa ficam em Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
+                <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoRelatorio}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                      <Border Width="40" Height="40" VerticalAlignment="Top" CornerRadius="{StaticResource PmvniRaioCartao}" Background="{StaticResource PmvniBrancoDocumento}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/openai.svg"/>
@@ -192,10 +192,10 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
+                <Border x:Name="CartaoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoRelatorio}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                      <Border Width="40" Height="40" VerticalAlignment="Top" CornerRadius="{StaticResource PmvniRaioCartao}" Background="{StaticResource PmvniBrancoDocumento}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/claude-color.svg"/>
@@ -214,10 +214,10 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
+                <Border x:Name="CartaoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoRelatorio}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                      <Border Width="40" Height="40" VerticalAlignment="Top" CornerRadius="{StaticResource PmvniRaioCartao}" Background="{StaticResource PmvniBrancoDocumento}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/antigravity.png"/>
@@ -236,10 +236,10 @@
                     </Button>
                   </StackPanel>
                 </Border>
-                <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="{StaticResource PmvniRaioMiniatura}">
+                <Border x:Name="CartaoGeminiWeb" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoRelatorio}">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
-                      <Border Width="40" Height="40" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{StaticResource PmvniBrancoDocumento}"
+                      <Border Width="40" Height="40" VerticalAlignment="Top" CornerRadius="{StaticResource PmvniRaioCartao}" Background="{StaticResource PmvniBrancoDocumento}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
                         <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
                             Source="ms-appx:///Recursos/Provedores/gemini.png"/>

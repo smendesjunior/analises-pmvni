@@ -167,7 +167,13 @@ public static class PartesDoMotor
             Ajustar(comando);
             return;
         }
+        if (dono is ContentControl { Name: "JanelaProgresso" } progresso)
+        {
+            progresso.Padding = VisualDialogos.RecuoJanela;
+            return;
+        }
         Visitar(dono);
+        if (dono is ContentDialog dialogo) VisualDialogos.AlinharRodape(dialogo);
     }
 
     static void Ajustar(Control c, string? raio = null)

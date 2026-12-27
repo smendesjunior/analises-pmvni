@@ -29,11 +29,14 @@ public sealed partial class Trilho : UserControl
     readonly RectangleGeometry recorteDaSelecao = new();
     readonly RectangleGeometry recorteDaLista = new();
     readonly TransicaoDoTrilho transicao = new();
+    readonly double limiteRaio;
     Modulo? atual;
 
     public Trilho()
     {
         InitializeComponent();
+        limiteRaio = ((CornerRadius)Application.Current.Resources["PmvniRaioItemTrilho"]).TopLeft;
+        Alternar.SizeChanged += (_, e) => AjustarArcos(Alternar, FundoAlternar, e.NewSize);
         Vidro.Width = LarguraAberta - Vidro.Margin.Left - Vidro.Margin.Right;
         AtualizarAlternador();
         Alternar.GotFocus += (_, _) => PintarAlternador();
@@ -238,6 +241,30 @@ public sealed partial class Trilho : UserControl
             botao.Height = altura;
     }
 
+    // O WinUI limita cada eixo em separado. A medida final inclui a compactação
+    // da lista e o arredondamento de pixels da escala do monitor.
+    void AjustarArcos(Button botao, Border fundo, Size tamanho)
+    {
+        if (tamanho.Width <= 0 || tamanho.Height <= 0) return;
+        var raio = MedidasDaPilula.Raio(tamanho.Width, tamanho.Height, limiteRaio);
+        botao.CornerRadius = fundo.CornerRadius = new CornerRadius(raio);
+
+        // As duas margens partem da raiz. A diferença já inclui a borda do vidro.
+        var arcos = Vidro.CornerRadius;
+        if (Cima.Children.FirstOrDefault() == botao)
+        {
+            var topo = GeometriaDoMotor.RaioExterno(raio, Lista.Margin.Top - Vidro.Margin.Top, 0);
+            Vidro.CornerRadius = new(topo, topo, arcos.BottomRight, arcos.BottomLeft);
+        }
+        else if (botao == Alternar || botao.Parent == Baixo)
+        {
+            var pe = GeometriaDoMotor.RaioExterno(raio, Lista.Margin.Bottom - Vidro.Margin.Bottom, 0);
+            Vidro.CornerRadius = botao == Alternar
+                ? new(arcos.TopLeft, arcos.TopRight, pe, arcos.BottomLeft)
+                : new(arcos.TopLeft, arcos.TopRight, arcos.BottomRight, pe);
+        }
+    }
+
     /// <summary>Quanto o trilho ainda rola (0 = todos os módulos cabem). Para o modo --captura.</summary>
     internal double SobraDeRolagem => Rolagem.ScrollableHeight;
 
@@ -297,6 +324,7 @@ public sealed partial class Trilho : UserControl
             if (Pmvni.App.Modulos.TemAtalho(m))
                 AutomationProperties.SetAcceleratorKey(botao, "Ctrl+" + Pmvni.App.Modulos.Numero(m));
             Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m), m);
+            botao.SizeChanged += (_, e) => AjustarArcos(botao, fundo, e.NewSize);
             botao.Loaded += (_, _) => { if (atual == m) MostrarModuloAtivo(); };
             botao.Click += (_, _) =>
             {
@@ -400,6 +428,8 @@ public sealed partial class Trilho : UserControl
         var translacao = new Vector3((float)posicao.X, (float)posicao.Y, 0);
         var recorte = new Rect(0, topo - posicao.Y, botao.ActualWidth, fim - topo);
         var visivel = DestaqueDaSelecao.Visibility == Visibility.Visible;
+        if (FundoDaSelecao.CornerRadius.TopLeft != botao.CornerRadius.TopLeft)
+            FundoDaSelecao.CornerRadius = botao.CornerRadius;
         if (DestaqueDaSelecao.Width != botao.ActualWidth || DestaqueDaSelecao.Height != botao.ActualHeight)
         {
             DestaqueDaSelecao.Width = botao.ActualWidth;

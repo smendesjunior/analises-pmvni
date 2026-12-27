@@ -28,6 +28,7 @@
     <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent"/>
     <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent"/>
     <Style x:Key="PmvniSeloContornoStyle" TargetType="Border">
+      <Setter Property="local:Pilulas.Adaptar" Value="True"/>
       <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
       <Setter Property="Padding" Value="1"/>
       <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSeloTrilhoExterno}"/>
@@ -37,6 +38,7 @@
       <Setter Property="Visibility" Value="Collapsed"/>
     </Style>
     <Style x:Key="PmvniSeloFundoStyle" TargetType="Border">
+      <Setter Property="local:Pilulas.Adaptar" Value="True"/>
       <Setter Property="Background" Value="{ThemeResource PmvniSeloFundoBrush}"/>
       <Setter Property="Height" Value="17.6"/>
       <Setter Property="Width" Value="17.6"/>
@@ -66,7 +68,7 @@
     <Grid x:Name="Lista" RowDefinitions="*,Auto" Margin="12,12,4,12">
       <Canvas x:Name="CamadaDaSelecao" Grid.RowSpan="2" IsHitTestVisible="False">
         <Grid x:Name="DestaqueDaSelecao" Visibility="Collapsed">
-          <Border Style="{StaticResource PmvniTrilhoFundoAtivoStyle}"/>
+          <Border x:Name="FundoDaSelecao" Style="{StaticResource PmvniTrilhoFundoAtivoStyle}"/>
         </Grid>
       </Canvas>
       <!-- Os botões se ajustam à altura. Em alturas extremas, o teclado ainda alcança todos os módulos. -->

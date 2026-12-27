@@ -17,6 +17,12 @@ public sealed partial class PaginaNovoDespacho : UserControl
     public PaginaNovoDespacho()
     {
         InitializeComponent();
+        // Fechar, Gerar e Cancelar ficam à mesma distância da borda lateral e da borda mais próxima.
+        var recuo = MotorInterface.RecuoEditor.Bottom;
+        ConteudoOrigem.Padding = new Thickness(recuo, recuo, recuo, 8);
+        AreaAutomatico.Padding = new Thickness(recuo, 8, recuo, 8);
+        var raioAcao = Math.Min(MotorInterface.Raio.TopLeft, MotorInterface.Altura / 2);
+        PainelOrigem.CornerRadius = new CornerRadius(GeometriaDoMotor.RaioExterno(raioAcao, recuo, PainelOrigem.BorderThickness.Bottom));
         ControleZoom.ValueChanged += (_, e) =>
         {
             if (!atualizandoZoom) EnviarDocumento(new { tipo = "barra", versao = versaoFolha, acao = "zoom", valor = e.NewValue });
@@ -53,7 +59,8 @@ public sealed partial class PaginaNovoDespacho : UserControl
         Grid.SetColumnSpan(AcoesRodape, noPainel ? 2 : 1);
         AcoesRodape.ColumnDefinitions[0].Width = AcoesRodape.ColumnDefinitions[2].Width =
             noPainel ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        Rodape.Padding = noPainel ? new Thickness(16, 8, 16, 16) : new Thickness(2, 8, 2, 2);
+        var recuo = ConteudoOrigem.Padding.Left;
+        Rodape.Padding = noPainel ? new Thickness(recuo, 8, recuo, recuo) : new Thickness(2, 8, 2, 2);
     }
 
     /// <summary>As pendências ficam no painel lateral; no rodapé, numa linha, só quando o painel não está à vista (conferência).</summary>

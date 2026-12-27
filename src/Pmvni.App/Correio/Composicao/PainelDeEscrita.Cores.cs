@@ -19,6 +19,16 @@ public sealed partial class PainelDeEscrita
 
     static Color Cor(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
+    static Button AmostraDeCor(Color cor)
+    {
+        double lado = MotorInterface.Altura;
+        const double diametro = 20;
+        double recuo = (lado - diametro) / 2;
+        var amostra = new Border { Background = new SolidColorBrush(cor), Width = diametro, Height = diametro,
+            CornerRadius = new CornerRadius(GeometriaDoMotor.RaioInterno(Math.Min(MotorInterface.Raio.TopLeft, lado / 2), recuo, 0)) };
+        return new Button { Style = (Style)Application.Current.Resources["PmvniVarAmostraCorEscrita"], Content = amostra };
+    }
+
     Ferramenta EscolherCor(bool fundo)
     {
         string titulo = fundo ? "Realce do texto" : "Cor da fonte";
@@ -27,7 +37,7 @@ public sealed partial class PainelDeEscrita
         var sinal = Icone(fundo ? Glifos.MarcaTexto : Glifos.CorDaFonte);
         var grade = new StackPanel { Spacing = 1, Children = { sinal, amostra } };
         var botao = new Button { Content = grade, Width = 30, Height = MotorInterface.Altura, Padding = MotorInterface.SemRecuo,
-            Style = (Style)Resources["AcaoDiscreta"], AllowFocusOnInteraction = false };
+            Style = (Style)Resources["AcaoDeFormato"], AllowFocusOnInteraction = false };
         var menu = new Flyout();
         botao.Flyout = menu;
         Color? atual = null;
@@ -68,8 +78,7 @@ public sealed partial class PainelDeEscrita
                 foreach (var (nome, rgb) in amostras.Skip(i).Take(8))
                 {
                     var cor = Cor(rgb);
-                    var quadrado = new Border { Background = new SolidColorBrush(cor), Width = 20, Height = 20, CornerRadius = MotorInterface.RaioMarcador };
-                    var opcao = new Button { Width = 28, Height = MotorInterface.Altura, Padding = MotorInterface.RecuoCor, Content = quadrado };
+                    var opcao = AmostraDeCor(cor);
                     AutomationProperties.SetName(opcao, nome);
                     ToolTipService.SetToolTip(opcao, nome);
                     opcao.Click += async (_, _) => { menu.Hide(); await ExecutarAsync(() => Mudar(cor)); };

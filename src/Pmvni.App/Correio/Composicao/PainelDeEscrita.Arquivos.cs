@@ -175,8 +175,8 @@ public sealed partial class PainelDeEscrita
         ToolTipService.SetToolTip(nome, arquivo.Nome);
         var bytes = Texto(tamanho);
         bytes.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
-        var excluir = new Button { Content = Icone(Glifos.Fechar), Padding = MotorInterface.RecuoAnexo,
-            Style = (Style)Application.Current.Resources["PmvniBaseDiscreto"] };
+        var excluir = new Button { Content = Icone(Glifos.Fechar),
+            Style = (Style)Application.Current.Resources["PmvniVarRemoverAnexoEscrita"] };
         item.Tag = excluir;
         NumerarAnexo(excluir, arquivo, indice);
         Movimento.SetPressao(excluir, true);
@@ -245,6 +245,7 @@ public sealed partial class PainelDeEscrita
                 if (previa == null || pedido != fonte || fonte.IsCancellationRequested || !suporte.IsLoaded) return;
                 var nome = arquivo.Tipo == "application/pdf" ? "arquivo.pdf" : arquivo.Nome;
                 var quadro = CoresEmail.QuadroDeAnexo(nome, out var imagem, compacto: true);
+                quadro.CornerRadius = suporte.CornerRadius;
                 CoresEmail.Miniatura(imagem, previa);
                 AutomationProperties.SetName(imagem, "Miniatura de " + arquivo.Nome);
                 exibida = imagem;
@@ -261,8 +262,9 @@ public sealed partial class PainelDeEscrita
         if (!PaginaCorreio.AdmiteMiniatura(arquivo)) return Icone(Glifos.Anexar);
         var icone = Icone(arquivo.Imagem ? Glifos.Figuras : Glifos.Documento);
         var previa = new PreviaAnexo(arquivo, icone, vida.Token);
-        var suporte = new Border { Tag = previa, Child = icone, Width = 28, Height = 28,
-            CornerRadius = MotorInterface.RaioDetalhe, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
+        var lado = 2 * MotorInterface.RaioRotulo.TopLeft;
+        var suporte = new Border { Tag = previa, Child = icone, Width = lado, Height = lado,
+            CornerRadius = MotorInterface.RaioRotulo, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
         suporte.EffectiveViewportChanged += previa.Verificar;
         suporte.Unloaded += previa.Ocultar;
         return suporte;

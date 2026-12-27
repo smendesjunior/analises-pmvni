@@ -157,6 +157,13 @@ def conferir(page):
     assert page.locator("#thumbPane").bounding_box()["width"] > largura
     page.wait_for_function("()=>{const list=document.querySelector('#thumbs');return list.scrollHeight>list.clientHeight}",timeout=3000)
     assert page.locator("#thumbPane").evaluate("""pane=>{
+        const list=pane.querySelector('#thumbs'), thumb=list.lastElementChild;
+        const raio=e=>parseFloat(getComputedStyle(e).borderBottomLeftRadius);
+        const a=pane.getBoundingClientRect(), b=list.getBoundingClientRect();
+        return Math.abs(b.left-a.left-(raio(pane)-raio(thumb)))<1 &&
+            Math.abs(a.bottom-b.bottom-(raio(pane)-raio(thumb)))<1;
+    }"""), "A última miniatura deve acompanhar o canto inferior da moldura"
+    assert page.locator("#thumbPane").evaluate("""pane=>{
         const frame=pane.getBoundingClientRect(), title=pane.querySelector('h2').getBoundingClientRect();
         const list=pane.querySelector('#thumbs'), scroll=list.scrollTop;
         list.scrollTop=list.scrollHeight;

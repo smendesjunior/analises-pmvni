@@ -48,7 +48,6 @@ internal static class EstiloEmailComandos
             comando.ClearValue(Control.BorderBrushProperty);
             comando.ClearValue(Control.ForegroundProperty);
             comando.ClearValue(Control.BorderThicknessProperty);
-            if (!Pilulas.GetAdaptar(comando)) comando.CornerRadius = MotorInterface.Raio;
             return;
         }
         var (fundo, contorno, texto) = CoresEmail.Paleta(marca.Etiqueta, comando.ActualTheme);
@@ -56,6 +55,5 @@ internal static class EstiloEmailComandos
         comando.BorderBrush = contorno;
         comando.Foreground = texto;
         comando.BorderThickness = MotorInterface.Borda;
-        if (!Pilulas.GetAdaptar(comando)) comando.CornerRadius = MotorInterface.Raio;
     }
 }

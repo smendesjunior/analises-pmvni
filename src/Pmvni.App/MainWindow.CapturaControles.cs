@@ -77,6 +77,17 @@ public sealed partial class MainWindow
             await Esperar(() => rolagem.VerticalOffset < 1, "Voltar ao início da janela do grupo");
         }
 
+        void ConferirCanto(FrameworkElement painel, double raio, Button botao, bool inferior)
+        {
+            var origem = botao.TransformToVisual(painel).TransformPoint(default);
+            var direita = painel.ActualWidth - origem.X - botao.ActualWidth;
+            var vertical = inferior ? painel.ActualHeight - origem.Y - botao.ActualHeight : origem.Y;
+            var recuo = raio - (inferior ? botao.CornerRadius.BottomRight : botao.CornerRadius.TopRight);
+            Conferir(Math.Abs(direita - recuo) <= 1.5 && Math.Abs(vertical - recuo) <= 1.5 &&
+                botao.ActualWidth >= MotorInterface.Altura - 1 && botao.ActualHeight >= MotorInterface.Altura - 1,
+                $"Canto de {Rotulo(botao)} em {painel.ActualWidth:F0} DIP, recuos {direita:F1} e {vertical:F1}, esperado {recuo:F1}");
+        }
+
         await Task.Delay(250);
         Raiz.UpdateLayout();
         await ConferirJanelaAsync();
@@ -104,6 +115,11 @@ public sealed partial class MainWindow
             R.BotaoFecharPropriedades.Focus(FocusState.Programmatic);
             R.PropRolagem.ChangeView(null, 0, null, true);
             await Esperar(() => R.PropRolagem.VerticalOffset < 1, "Início do conteúdo acessível em " + largura);
+            var moldura = R.JanelaGrupo.Children.OfType<Border>().Single(b => b.BorderThickness.Top > 0);
+            ConferirCanto(R.JanelaGrupo, moldura.CornerRadius.TopRight, R.BotaoFecharPropriedades, inferior: false);
+            ConferirCanto(R.JanelaGrupo, moldura.CornerRadius.BottomRight, R.JanelaGrupoConcluir, inferior: true);
+            var cartao = (Border)Linha().Content;
+            ConferirCanto(cartao, cartao.CornerRadius.TopRight, Linha().Ia, inferior: false);
             await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, $"item-{largura}.png"));
             Conferir(R.PropRolagem.ViewportHeight >= 90 && R.PropRolagem.ScrollableWidth < 1 &&
                 Canvas.GetLeft(R.JanelaGrupo) >= 0 && Canvas.GetTop(R.JanelaGrupo) >= 0 &&

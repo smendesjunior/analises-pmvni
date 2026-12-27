@@ -51,11 +51,61 @@ public sealed partial class MainWindow
         var medidas = new List<string>();
         var lista = (ListView)pagina.FindName("Lista");
         var abas = (TabView)pagina.FindName("Abas");
+        void ConferirCanto(FrameworkElement externo, FrameworkElement interno, bool direita, bool conferirBase)
+        {
+            static double Raio(FrameworkElement e) => e switch
+            {
+                Border b => b.CornerRadius.TopLeft,
+                Grid g => g.CornerRadius.TopLeft,
+                Button b => b.CornerRadius.TopLeft,
+                _ => throw new InvalidOperationException("Elemento inesperado no ensaio dos cantos.")
+            };
+            var posicao = interno.TransformToVisual(externo).TransformPoint(default);
+            double lado = direita ? externo.ActualWidth - posicao.X - interno.ActualWidth : posicao.X;
+            double baseInferior = externo.ActualHeight - posicao.Y - interno.ActualHeight;
+            double recuo = Raio(externo) - Raio(interno);
+            // A borda e o recuo são arredondados separadamente pelo WinUI.
+            double tolerancia = 1.5 / Raiz.XamlRoot.RasterizationScale + 0.01;
+            if (Math.Abs(lado - recuo) > tolerancia || Math.Abs(posicao.Y - recuo) > tolerancia ||
+                conferirBase && Math.Abs(baseInferior - recuo) > tolerancia)
+                throw new InvalidOperationException($"Cantos desalinhados em {externo.Name} / {interno.Name}, " +
+                    $"recuo esperado {recuo:0.##} DIP, lateral {lado:0.##}, topo {posicao.Y:0.##}, base {baseInferior:0.##}.");
+        }
+
         async Task FotoAsync(string nome)
         {
             await Task.Delay(480, ct);
             Raiz.UpdateLayout();
             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, nome + ".png"));
+            if (nome.StartsWith("entrada-") || nome.StartsWith("pesquisa-"))
+            {
+                var moldura = (Border)pagina.FindName("PainelLista");
+                ConferirCanto(moldura, (Button)pagina.FindName("MostrarPastas"), false, false);
+                ConferirCanto(moldura, (Button)pagina.FindName("MenuConta"), true, false);
+            }
+            if (nome.StartsWith("conversa-") || nome.StartsWith("leitura-"))
+            {
+                var cabecalho = (Grid)pagina.FindName("CabConversa");
+                ConferirCanto(cabecalho, (Button)pagina.FindName("BotaoVoltar"), false, true);
+                ConferirCanto(cabecalho, cabecalho.Children.OfType<Button>().Single(b => Grid.GetColumn(b) == 2), true, true);
+                var estiloGrupo = EstiloEmailRecursos.Obter("GrupoAnexoEmail");
+                var grupos = NosDe(cabecalho.Parent).OfType<Grid>().Where(g =>
+                    g.Style == estiloGrupo && g.ActualHeight > 0).ToArray();
+                if (grupos.Length == 0 && nome.StartsWith("conversa-"))
+                    throw new InvalidOperationException("Nenhum grupo de anexos disponível para medir.");
+                foreach (var grupo in grupos)
+                {
+                    var arquivo = grupo.Children.OfType<Button>().Single(b => Grid.GetColumn(b) == 0);
+                    var menu = grupo.Children.OfType<Button>().Single(b => Grid.GetColumn(b) == 2);
+                    var quadro = (Grid)((Grid)arquivo.Content).Children[0];
+                    ConferirCanto(grupo, arquivo, false, true);
+                    ConferirCanto(grupo, menu, true, true);
+                    ConferirCanto(grupo, quadro, false, true);
+                    if (menu.ActualWidth < 25 || menu.ActualHeight < 29)
+                        throw new InvalidOperationException("O menu de anexo perdeu área de clique.");
+                }
+                medidas.Add($"{nome} · cantos do cabeçalho e de {grupos.Length} grupos de anexos conferidos.");
+            }
             if (nome.StartsWith("pesquisa-", StringComparison.Ordinal) || nome.StartsWith("conversa-", StringComparison.Ordinal))
             {
                 var pessoas = NosDe(pagina).OfType<Border>().Where(b =>

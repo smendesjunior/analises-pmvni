@@ -413,7 +413,10 @@ internal static class CoresEmail
         imagem = new Image { Visibility = Visibility.Collapsed,
             Stretch = pdf || compacto ? Stretch.Uniform : Stretch.UniformToFill, IsHitTestVisible = false, Tag = distintivo };
         int lado = compacto ? 28 : 38;
-        return new Grid { Width = lado, Height = lado, CornerRadius = compacto ? MotorInterface.RaioDetalhe : MotorInterface.RaioAvatar,
+        // O recuo da miniatura é medido dentro do botão, que não tem borda.
+        var raio = compacto ? MotorInterface.RaioDetalhe :
+            new CornerRadius(GeometriaDoMotor.RaioInterno(MotorInterface.RaioCartao.TopLeft, MotorInterface.RecuoAnexo.Left, 0));
+        return new Grid { Width = lado, Height = lado, CornerRadius = raio,
             VerticalAlignment = VerticalAlignment.Center, Children = { distintivo, imagem } };
     }
 

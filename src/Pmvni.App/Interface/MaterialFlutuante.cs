@@ -15,8 +15,9 @@ internal static class MaterialFlutuante
     internal static float ElevacaoAcao => Elevacao("PmvniElevacaoAcao");
     static float ElevacaoCampo => Elevacao("PmvniElevacaoCampo");
     internal static double OpacidadeFundo(bool acrilico, bool altoContraste) => acrilico && !altoContraste ? .01 : 1;
-    internal static double MargemTitulo => Math.Max(0,
-        ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).TopLeft - MotorInterface.RaioRotulo.TopLeft);
+    internal static double MargemTitulo => GeometriaDoMotor.Recuo(
+        ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).TopLeft,
+        MotorInterface.RaioRotulo.TopLeft, 0);
 
     internal static void Relevo(FrameworkElement alvo, Control entrada)
     {

@@ -442,10 +442,12 @@ public sealed partial class MainWindow
     void EstreitarJanelaGrupo(double largura)
     {
         var estreita = largura < LarguraEstreitaJanelaGrupo;
-        const int margem = 16, recuo = 16;
-        R.JanelaGrupoCabecalho.Padding = new Thickness(margem, recuo, recuo, 4);
+        // Cabeçalho e rodapé ficam sobre a moldura. O traço já está incluído
+        // nos 12 DIP entre o raio externo de 28 e os botões de raio 16.
+        const int margem = 12;
+        R.JanelaGrupoCabecalho.Padding = new Thickness(margem, margem, margem, 4);
         R.PropConteudo.Padding = new Thickness(margem, 4, margem, margem);
-        R.JanelaGrupoRodape.Padding = new Thickness(margem, 10, margem, recuo);
+        R.JanelaGrupoRodape.Padding = new Thickness(margem, 10, margem, margem);
         R.PropTitulo.FontSize = estreita ? Tipografia.Bloco : Tipografia.Resumo;
         Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
         Grid.SetColumn(R.PropNoPdf, estreita ? 0 : 1);

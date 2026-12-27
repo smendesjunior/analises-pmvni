@@ -106,7 +106,7 @@
              filtro são montados pela janela (FiltroNavegacao.Ordem), com a contagem de cada situação. -->
         <Grid Grid.Row="1" RowDefinitions="Auto,*" SizeChanged="AoDimensionarSecoes">
         <ScrollViewer x:Name="PainelFiltros" x:FieldModifier="internal" MaxHeight="0" HorizontalContentAlignment="Stretch"
-                      Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0" Padding="0,0,14,0"
+                      Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0" Padding="{StaticResource PmvniRecuoRolagem}"
                       AutomationProperties.Name="Pesquisa e filtros das seções">
         <StackPanel Spacing="8" Margin="16,6,0,8">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -241,7 +241,9 @@
             <!-- Cabeçalho: arrastar move a janela. -->
             <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" ColumnSpacing="4" Background="{StaticResource PmvniFundoTransparente}">
               <Grid.Resources>
-                <Style x:Key="AcaoCabecalhoGrupo" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoCabecalhoGrupo}"/>
+                <Style x:Key="AcaoCabecalhoGrupo" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoCabecalhoGrupo}">
+                  <Setter Property="VerticalAlignment" Value="Top"/>
+                </Style>
               </Grid.Resources>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -421,7 +423,7 @@
                           AutomationProperties.Name="Cancelar a consulta à IA" local:Dicas.Descricao="Interrompe a consulta à IA; nada muda no relatório."/>
                 </local:PainelQuebra>
               </StackPanel>
-              <local:PainelQuebra x:Name="JanelaGrupoRodapeBotoes" x:FieldModifier="internal" Grid.Column="1" Espaco="8" EspacoLinhas="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <local:PainelQuebra x:Name="JanelaGrupoRodapeBotoes" x:FieldModifier="internal" Grid.Column="1" Espaco="8" EspacoLinhas="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                 <Button x:Name="PropRestaurarOriginal" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Restaurar original"
                         AutomationProperties.Name="Restaurar original" local:Dicas.Descricao="Desfaz as edições deste grupo e volta ao texto original recebido."/>
                 <Button x:Name="JanelaGrupoConcluir" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Marca}" Content="Concluir"

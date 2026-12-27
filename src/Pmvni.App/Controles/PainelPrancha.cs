@@ -44,7 +44,8 @@ internal static class PainelPrancha
             topo.Children.Add(estado);
         }
         var corpo = new Border { Style = (Style)estilos["PmvniPainelComandosFaixa"],
-            Padding = GeometriaDoMotor.RecuoFaixa, Child = comandos };
+            Padding = GeometriaDoMotor.RecuoFaixa, CornerRadius = GeometriaDoMotor.RaioPainelComandos,
+            Child = comandos };
         return ComSombraSuperior(new Border
         {
             Style = (Style)estilos["PmvniAjusteGrupo"], Margin = new Thickness(12, 8, 12, 0),

@@ -44,6 +44,13 @@
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
     </Style>
     <Style x:Key="BotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}"/>
+    <!-- O botão acompanha a altura da primeira linha, mesmo com as guias da Entrada.
+         O canto externo soma o raio do botão (13), o recuo (3) e a borda (1). -->
+    <Style x:Key="BotaoCantoCorreio" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}">
+      <Setter Property="Height" Value="Auto"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoCabecalho}"/>
+    </Style>
     <Style x:Key="TextoLinha" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
       <Setter Property="TextAlignment" Value="Left"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -151,11 +158,12 @@
         </Button>
       </Grid>
       <Grid x:Name="DivPastas" Grid.Column="1" Background="{StaticResource PmvniFundoTransparente}"/>
-      <Border Grid.Column="2" x:Name="PainelLista" Style="{StaticResource Painel}" Background="{ThemeResource VidroLista}">
+      <Border Grid.Column="2" x:Name="PainelLista" Style="{StaticResource Painel}" Background="{ThemeResource VidroLista}"
+              CornerRadius="{StaticResource PmvniRaioAreaBusca}">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid RowDefinitions="Auto,Auto,Auto" BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-          <Grid x:Name="CabecalhoLista" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Padding="5,3" ColumnSpacing="2">
-            <Button x:Name="MostrarPastas" Click="TrocarPastas" Style="{StaticResource BotaoSimples}"
+          <Grid x:Name="CabecalhoLista" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Padding="3" ColumnSpacing="2">
+            <Button x:Name="MostrarPastas" Click="TrocarPastas" Style="{StaticResource BotaoCantoCorreio}"
                     ToolTipService.ToolTip="Mostrar ou recolher pastas" AutomationProperties.Name="Pastas">
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
@@ -216,7 +224,7 @@
                 <TextBlock x:Name="RotuloOrdem" Text="Por data"/>
               </StackPanel>
             </Button>
-            <Button Grid.Column="8" x:Name="MenuConta" Style="{StaticResource BotaoSimples}" Click="AbrirOpcoes"
+            <Button Grid.Column="8" x:Name="MenuConta" Style="{StaticResource BotaoCantoCorreio}" Click="AbrirOpcoes"
                 ToolTipService.ToolTip="Contas, avisos e preferências" AutomationProperties.Name="Ajustes do correio"
                 AutomationProperties.AutomationId="EmailOpcoes">
               <FontIcon Glyph="{x:Bind local:Glifos.Engrenagem, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
@@ -341,9 +349,9 @@
       </Border>
       <Grid x:Name="DivLista" Visibility="Collapsed" Grid.Column="3" Background="{StaticResource PmvniFundoTransparente}"/>
       <Grid x:Name="Leitura" Visibility="Collapsed" Grid.Column="4" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="4">
-        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="5,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
+        <Grid x:Name="CabConversa" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Padding="3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
               Style="{StaticResource PmvniSuperficieElevada}" Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
-          <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoSimples}"
+          <Button x:Name="BotaoVoltar" Click="Voltar" Style="{StaticResource BotaoCantoCorreio}"
                   AutomationProperties.Name="Voltar à pasta" ToolTipService.ToolTip="Voltar à pasta">
             <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
           </Button>
@@ -352,7 +360,7 @@
           <ProgressBar x:Name="ConferindoHistorico" Grid.Column="1" Height="2" VerticalAlignment="Bottom"
                        IsIndeterminate="False" Visibility="Collapsed" Foreground="{ThemeResource PmvniTonalTexto}"
                        AutomationProperties.Name="Conferindo respostas em outras pastas" ToolTipService.ToolTip="Conferindo respostas em outras pastas"/>
-          <Button Grid.Column="2" Click="MenuConversa" Style="{StaticResource BotaoSimples}" AutomationProperties.Name="Ações da conversa inteira"
+          <Button Grid.Column="2" Click="MenuConversa" Style="{StaticResource BotaoCantoCorreio}" AutomationProperties.Name="Ações da conversa inteira"
                   ToolTipService.ToolTip="Conversa inteira"><FontIcon Glyph="{x:Bind local:Glifos.MaisOpcoes, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo17}"/></Button>
         </Grid>
         <ListView x:Name="Historico" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False" ItemContainerStyle="{StaticResource LinhaCheia}"

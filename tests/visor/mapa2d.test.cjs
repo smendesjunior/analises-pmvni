@@ -133,6 +133,13 @@ function executarCenarios(){
       verificar(![...$('sugestoes').children].some(b=>['vazio','1234'].includes(b.textContent)),
         'não sugerir lote sem geometria');
       verificar($('sugestoes').children.length===2,'busca local só inclui os dois lotes visíveis');
+      {
+        const menu=$('sugestoes'), primeiro=menu.firstElementChild;
+        const externo=menu.getBoundingClientRect(), interno=primeiro.getBoundingClientRect();
+        const raio=e=>parseFloat(getComputedStyle(e).borderTopLeftRadius);
+        verificar(interno.left-externo.left===raio(menu)-raio(primeiro) &&
+          interno.top-externo.top===raio(menu)-raio(primeiro),'cantos da sugestão alinhados ao menu');
+      }
       busca.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       verificar(busca.getAttribute('aria-expanded')==='false','Escape fecha a busca');
       busca.blur();

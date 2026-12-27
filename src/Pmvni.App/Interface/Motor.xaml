@@ -152,8 +152,6 @@
   <CornerRadius x:Key="PmvniRaioIndicadorSecao">1.5</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSeloGravacao">13</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSombraTopoFaixa">4,4,0,0</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioPreviaFolha">5</CornerRadius>
-  <CornerRadius x:Key="PmvniRaioLinhaMiniatura">7</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelCompacto">22</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainel">24</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelGrande">28</CornerRadius>

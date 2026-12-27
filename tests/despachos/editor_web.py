@@ -605,6 +605,53 @@ class DespachoWeb(unittest.TestCase):
         self.assertTrue(self.js("""() => $$('#grupoSelecao button').every(b=>
             b.title && b.getAttribute('aria-label')===b.title && b.querySelector('svg').getBoundingClientRect().width > 0)"""))
 
+    def test_arcos_do_motor_seguem_os_recuos_reais_nas_duas_alturas(self):
+        # O WebView recebe os raios dos controles pela ponte MotorInterface. Usar também outra
+        # combinação nos menus impede que os recuos fixos de um tema passem por coincidência.
+        self.page.emulate_media(reduced_motion="reduce")
+        self.page.add_style_tag(content="""
+            :root { --pmvni-raio-botao:16px; --pmvni-raio:11px; --pmvni-altura:32px; }
+            .popup button { --pmvni-forma:var(--pmvni-raio-item-menu) }
+            button:not(:where(#mesa *)) { border-radius:var(--pmvni-forma,var(--pmvni-raio-botao)) !important; }
+        """)
+        for largura, altura, item, recuo in [(1240, 760, 14, 7), (900, 475, 12, 6)]:
+            self.page.set_viewport_size(dict(width=largura, height=altura))
+            medidas = self.js("""([item, recuo]) => {
+                const css = document.documentElement.style, dados = [];
+                css.setProperty('--pmvni-raio-item-menu', item+'px');
+                css.setProperty('--pmvni-recuo-menu', recuo+'px');
+                css.setProperty('--pmvni-raio-menu', (item+recuo+1)+'px');
+                function medir(pai, filho, lado='Left', borda='Top') {
+                    const r = 'border'+borda+lado+'Radius', x = lado.toLowerCase(), y = borda.toLowerCase(),
+                        a = pai.getBoundingClientRect(), b = filho.getBoundingClientRect(),
+                        raio = Math.min(parseFloat(getComputedStyle(filho)[r]), b.width/2, b.height/2);
+                    dados.push([pai.id || pai.dataset.painel, r, Math.abs(a[x]-b[x]), Math.abs(a[y]-b[y]),
+                        parseFloat(getComputedStyle(pai)[r])-raio]);
+                }
+                for (const p of $$('.painel')) {
+                    p.style.display = 'flex';
+                    medir(p, p.querySelector('.grupo:first-child :is(button,select)'));
+                    if (p.dataset.painel === 'inicio') medir(p, $('#revisarComIa'), 'Right');
+                    p.style.display = '';
+                }
+                abrirContexto(120,180);
+                medir($('#popContexto'), $('#contexto button'));
+                $('#popRevisaoIa').hidden = false;
+                medir($('#popRevisaoIa'), $('#popRevisaoIa button'));
+                $('#busca').hidden = false;
+                medir($('#busca'), $('#buscaTexto'));
+                medir($('#busca'), $('#busca [data-b=fechar]'), 'Right');
+                $('#contagem').showModal();
+                medir($('#contagem'), $('#contagem .titulo svg'));
+                medir($('#contagem'), $('#contagem button'), 'Right', 'Bottom');
+                $('#contagem').close();
+                return dados;
+            }""", [item, recuo])
+            for pai, canto, x, y, diferenca in medidas:
+                with self.subTest(largura=largura, pai=pai, canto=canto):
+                    self.assertAlmostEqual(x, diferenca, delta=.5)
+                    self.assertAlmostEqual(y, diferenca, delta=.5)
+
     def test_duplo_clique_alterna_faixa_e_clique_simples_expande(self):
         aba = self.page.locator("[data-tab=inicio]")
         recolhida = "document.querySelector('#faixa').classList.contains('recolhida')"

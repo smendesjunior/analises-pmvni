@@ -54,14 +54,15 @@ main,#stage{min-height:96px}
 main{display:flex;flex:1;position:relative}
 aside,dialog,#notice{background:var(--glass);color:CanvasText;backdrop-filter:blur(24px) saturate(135%);border:1px solid var(--line);border-radius:var(--pmvni-raio-painel,26px);box-shadow:var(--pmvni-sombra,0 2px 4px #0001,0 10px 30px #0002)}
 aside:has(#thumbs[hidden]){display:none}
-aside{position:relative;display:flex;flex-direction:column;gap:10px;flex:none;width:126px;min-width:min(94px,34vw);max-width:min(300px,40vw);margin:6px;padding:16px 10px 10px}
-#thumbTitle{margin:0 6px;font-size:clamp(13px,3.5vw,16px);font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+/* O último botão acompanha os cantos inferiores. Reserve também os 10 px da alça. */
+aside{--recuo-miniaturas:max(10px,calc(var(--pmvni-raio-painel,26px) - var(--pmvni-raio-item-menu,14px) - 1px));position:relative;display:flex;flex-direction:column;gap:10px;flex:none;width:126px;min-width:min(94px,34vw);max-width:min(300px,40vw);margin:6px;padding:16px var(--recuo-miniaturas) var(--recuo-miniaturas)}
+#thumbTitle{margin:0 max(0px,calc(16px - var(--recuo-miniaturas)));font-size:clamp(13px,3.5vw,16px);font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 #thumbs{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;--pmvni-escala-sobre:1}
 #thumbs button:focus-visible,#scroll:focus-visible,#stage:focus-visible{outline-offset:-3px}
 #thumbGrip{position:absolute;right:0;top:50%;transform:translateY(-50%);height:min(70px,100% - 32px);width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
 #thumbGrip::after{content:"";justify-self:end;margin-right:2px;width:3px;height:46px;max-height:70%;border-radius:3px;background:color-mix(in srgb,CanvasText 50%,transparent)}
 #thumbGrip:is(:hover,:focus-visible,:active)::after{background:var(--accent)}
-aside button{width:100%;height:clamp(136px, var(--thumbHeight,136px),258px);display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:6px;padding-block:6px;border-radius:10px;font-variant-numeric:tabular-nums}
+aside button{width:100%;height:clamp(136px, var(--thumbHeight,136px),258px);display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:6px;padding-block:6px;border-radius:var(--pmvni-raio-item-menu,14px);font-variant-numeric:tabular-nums}
 aside button:last-child{margin-bottom:0}
 aside button[aria-current=page]{font-weight:600}
 aside canvas{max-width:100%;max-height:calc(100% - 24px);margin-block:auto;object-fit:contain;display:block;box-shadow:0 1px 3px #0002}

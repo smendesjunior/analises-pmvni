@@ -1209,8 +1209,9 @@
               </Border>
             </local:PainelCartoesAjustes>
             <Expander Header="Diagnóstico completo" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
-              <StackPanel Padding="16,12" Spacing="10">
+            <!-- Os arcos inferiores do quadro e do cartão compartilham o centro: 6 + 12 + 1 DIP. -->
+            <Border Style="{StaticResource PmvniAjusteGrupo}" CornerRadius="{StaticResource PmvniRaioDestaque}">
+              <StackPanel Padding="12" Spacing="10">
               <local:LinhaComAcoes>
                 <StackPanel Spacing="4" VerticalAlignment="Center">
                   <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Consulte as versões, as pastas e o estado atual do editor para investigar um problema."/>

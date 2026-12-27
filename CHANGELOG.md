@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.0.12
 
+- Os cantos de botões, barras, menus e janelas acompanham a distância até a borda que os envolve. O ajuste vale também para a navegação compacta, os anexos de e-mail e os visores de documentos e mapas.
 - No despacho de Aprovação, use o botão direito e escolha **Editar parágrafo inteiro** para reescrever as frases do tipo de obra e da área total. Os campos obrigatórios continuam ligados à folha e reaparecem em rascunhos antigos que os tinham ocultado.
 - Nos relatórios, o botão direito e F2 abrem a edição de textos do modelo e legendas de figuras. A seleção acompanha o trecho escolhido. Desfazer e refazer atualizam as opções de legenda, e uma edição da capa fica vinculada ao relatório em que começou.
 - Ao escrever um e-mail, o Editor aguarda a última digitação e a colagem antes de concluir a operação. Na Entrada unificada, o cabeçalho e os comandos usam a conta da mensagem aberta.

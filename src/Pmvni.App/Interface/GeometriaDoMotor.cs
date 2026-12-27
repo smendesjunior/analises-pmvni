@@ -4,17 +4,24 @@ using Microsoft.UI.Xaml.Controls;
 namespace Pmvni.App;
 
 /// <summary>Medidas das barras no mesmo sistema de coordenadas dos comandos, em DIP.</summary>
-internal static class GeometriaDoMotor
+internal static partial class GeometriaDoMotor
 {
-    internal static double RaioExterno(double raioInterno, double recuo, double borda) =>
-        raioInterno + recuo + borda;
-
     // A folga vertical define também as laterais. A altura da linha permanece a mesma.
     internal static Thickness RecuoFaixa => new(MotorInterface.RecuoPainelComandos.Bottom);
     internal static double LarguraComando => (double)Application.Current.Resources["PmvniLarguraComandoFaixa"];
     internal static CornerRadius RaioBarra => new(RaioExterno(
         Math.Min(MotorInterface.Raio.TopLeft, MotorInterface.Altura / 2),
         RecuoFaixa.Bottom, MotorInterface.Borda.Bottom));
+
+    // O painel colorido encosta no lado interno da borda do cartão. Em cima há só a divisória.
+    internal static CornerRadius RaioPainelComandos
+    {
+        get
+        {
+            var raio = RaioInterno(RaioBarra.BottomLeft, 0, MotorInterface.BordaSemTopo.Bottom);
+            return new(0, 0, raio, raio);
+        }
+    }
 
     // O título livre e as abas ocupam os cantos de cima, inclusive se o cabeçalho
     // quebrar em duas linhas. Apenas a última linha de comandos toca os cantos de baixo.

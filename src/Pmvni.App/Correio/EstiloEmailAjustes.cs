@@ -52,7 +52,7 @@ internal sealed class EstiloEmailAjustes
         if (organizar == null)
         {
             contas.Children.Add(Cabecalho("Conecte seu e-mail"));
-            Inserir(contas, PaginaCorreio.Legenda("Leia e responda no Editor. As mensagens e os rascunhos ficam nas pastas do servidor IMAP."), adicionar);
+            Inserir(contas, [PaginaCorreio.Legenda("Leia e responda no Editor. As mensagens e os rascunhos ficam nas pastas do servidor IMAP."), adicionar], adicionar);
         }
         else contas.Children.Add(Cabecalho("Contas de e-mail", adicionar));
     }
@@ -75,14 +75,31 @@ internal sealed class EstiloEmailAjustes
         return cabecalho;
     }
 
-    void Inserir(StackPanel coluna, params UIElement[] conteudo)
+    void Inserir(StackPanel coluna, UIElement[] conteudo, Button? acao = null)
     {
         var bloco = new StackPanel { Spacing = 7 };
         foreach (var filho in conteudo)
         {
             bloco.Children.Add(filho);
         }
-        coluna.Children.Add(new Border { Child = bloco, Style = estilo, Padding = new(13, 10, 13, 10) });
+        var cartao = new Border { Child = bloco, Style = estilo, Padding = new(13, 10, 13, 10) };
+        if (acao != null)
+        {
+            // Só a borda vizinha à linha de ações acompanha o botão. O canto
+            // junto ao texto mantém a forma de cartão, inclusive em duas colunas.
+            bool topo = conteudo[0] == acao;
+            var recuo = cartao.Padding.Bottom;
+            cartao.Padding = new(recuo);
+            acao.SizeChanged += (_, args) =>
+            {
+                var interno = Math.Min(acao.CornerRadius.TopLeft, args.NewSize.Height / 2);
+                var raio = GeometriaDoMotor.RaioExterno(interno, recuo, cartao.BorderThickness.Bottom);
+                var normal = MotorInterface.RaioCartao;
+                cartao.CornerRadius = topo ? new(raio, raio, normal.BottomRight, normal.BottomLeft)
+                    : new(normal.TopLeft, normal.TopRight, raio, raio);
+            };
+        }
+        coluna.Children.Add(cartao);
     }
 
     static TextBlock Linha(string texto, bool titulo = false, int linhas = 1)
@@ -143,13 +160,13 @@ internal sealed class EstiloEmailAjustes
         ToolTipService.SetToolTip(configurar, conta + "\n" + descricao);
         ToolTipService.SetToolTip(gerenciar, conta.ToString());
         var acoes = new EstiloEmailFaixa { Espaco = 7, Children = { configurar, gerenciar } };
-        Inserir(contas, cabecalho, Linha(descricao, linhas: 2), acoes);
+        Inserir(contas, [cabecalho, Linha(descricao, linhas: 2), acoes], configurar);
     }
 
     internal void Migracao(Button recuperar)
     {
         contas.Children.Add(Cabecalho("Migração e recuperação"));
-        Inserir(contas, PaginaCorreio.Legenda("A importação examina apenas o perfil do Editor, verifica a cópia de segurança e pede nova autenticação. Nenhuma mensagem é enviada."), recuperar);
+        Inserir(contas, [PaginaCorreio.Legenda("A importação examina apenas o perfil do Editor, verifica a cópia de segurança e pede nova autenticação. Nenhuma mensagem é enviada."), recuperar], recuperar);
     }
 
     internal void Avisos(ToggleSwitch avisar, CheckBox previa, CheckBox semSom)
@@ -161,7 +178,7 @@ internal sealed class EstiloEmailAjustes
         var opcoes = new EstiloEmailFaixa { Espaco = 16, Children = { previa, semSom },
             Visibility = avisar.IsOn ? Visibility.Visible : Visibility.Collapsed };
         avisar.Toggled += (_, _) => Movimento.JanelaFlutuante(opcoes, avisar.IsOn);
-        Inserir(preferencias, avisar, opcoes, PaginaCorreio.Legenda("Com o Editor aberto, o aviso leva à conversa. Para receber desde a abertura, habilite Iniciar E-mail em Ajustes › Geral."));
+        Inserir(preferencias, [avisar, opcoes, PaginaCorreio.Legenda("Com o Editor aberto, o aviso leva à conversa. Para receber desde a abertura, habilite Iniciar E-mail em Ajustes › Geral.")]);
     }
 
     internal void Computador(Button vistas, Button imagens, Button? processos = null)
@@ -177,6 +194,6 @@ internal sealed class EstiloEmailAjustes
             acoes.Add(botao);
         }
         acoes.Add(PaginaCorreio.Legenda("Larguras, densidade, lembretes, regras e silenciamento ficam protegidos na sua conta do Windows."));
-        Inserir(preferencias, [.. acoes]);
+        Inserir(preferencias, [.. acoes], processos ?? vistas);
     }
 }

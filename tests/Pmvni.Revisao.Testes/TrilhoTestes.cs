@@ -34,7 +34,8 @@ public class TrilhoTestes
     {
         var valor = elemento.Attribute(propriedade)!.Value;
         Assert.StartsWith("{StaticResource ", valor);
-        return XDocument.Load(Path.Combine(app, "Interface", "Motor.xaml")).Root!.Elements()
+        return new[] { "Motor.xaml", "FormasDoMotor.xaml" }.SelectMany(nome =>
+            XDocument.Load(Path.Combine(app, "Interface", nome)).Root!.Elements())
             .Single(e => (string?)e.Attribute(X + "Key") == valor[16..^1]).Value;
     }
 
@@ -64,11 +65,50 @@ public class TrilhoTestes
         var moldura = raiz.Elements().Single(e => (string?)e.Attribute(X + "Name") == "MolduraBarras");
         var faixa = XDocument.Load(Path.Combine(app, "Controles", "FaixaDeOpcoes.xaml")).Descendants()
             .Single(e => (string?)e.Attribute(X + "Name") == "CartaoFaixa");
-        var coluna = int.Parse(raiz.Attribute("ColumnDefinitions")!.Value.Split(',')[1]);
-        var lateral = coluna - int.Parse(moldura.Attribute("Margin")!.Value.Split(',')[0]);
+        var colunas = raiz.Attribute("ColumnDefinitions")!.Value.Split(',');
+        var margem = moldura.Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+        var lateral = int.Parse(colunas[1]) - margem[0];
         Assert.True(lateral > 0);
+        Assert.Equal(lateral, int.Parse(colunas[3]) - margem[2]);
         Assert.Equal(lateral, int.Parse(faixa.Attribute("Margin")!.Value.Split(',')[1]));
         Assert.Equal("0", Medida(app, faixa, "BorderThickness").Split(',')[1]);
+        Assert.Equal(lateral + int.Parse(Medida(app, faixa, "CornerRadius")), int.Parse(Medida(app, moldura, "CornerRadius")));
+
+        // A linha final fica reservada para as barras de zoom. Os demais cartões terminam acima dela.
+        var area = raiz.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "AreaPaginas");
+        var reserva = int.Parse(area.Attribute("RowDefinitions")!.Value.Split(',')[1]);
+        Assert.Equal(lateral, int.Parse(area.Attribute("Margin")!.Value.Split(',')[3]) + reserva - margem[3]);
+
+        // No despacho sem a faixa comum, o painel de origem chega ao mesmo recuo nos dois eixos.
+        var despacho = XDocument.Load(Path.Combine(app, "Paginas", "PaginaNovoDespacho.xaml"));
+        var painel = despacho.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "PainelOrigem");
+        static int[] Lados(XElement e, string nome) => e.Attribute(nome)!.Value.Split(',').Select(int.Parse).ToArray();
+        var pagina = Lados(painel.Parent!.Parent!, "Padding");
+        var edicao = Lados(painel.Parent!, "Margin");
+        var origem = Lados(painel, "Margin");
+        Assert.Equal(lateral, pagina[1] + edicao[1] + origem[1]);
+        Assert.Equal(0, pagina[2] + edicao[2] + origem[2]);
+    }
+
+    [Fact]
+    public void selo_e_botao_de_dica_seguem_os_dois_arcos_da_faixa()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var janela = XDocument.Load(Path.Combine(app, "MainWindow.xaml"));
+        XElement Elemento(string nome) => janela.Descendants().Single(e => (string?)e.Attribute(X + "Name") == nome);
+        var faixa = Elemento("FaixaVoceSabia");
+        var raio = int.Parse(Medida(app, faixa, "CornerRadius"));
+        var borda = int.Parse(Medida(app, faixa, "BorderThickness"));
+        Assert.Equal(2 * raio, int.Parse(faixa.Attribute("Height")!.Value));
+        foreach (var (nome, lado) in new[] { ("SeloVoceSabia", 0), ("ProximaDica", 2) })
+        {
+            var filho = Elemento(nome);
+            var margem = filho.Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+            var recuo = margem.Length == 1 ? margem[0] : margem[lado];
+            Assert.Equal(recuo, margem.Length == 1 ? margem[0] : margem[1]);
+            Assert.Equal(recuo, margem[^1]);
+            Assert.Equal(raio - borda - recuo, int.Parse(Medida(app, filho, "CornerRadius")));
+        }
     }
 
     [Fact]

@@ -14,7 +14,7 @@ Os caminhos abaixo partem de `src/Pmvni.App`. A aplicação reúne os dicionári
 | Forma de uma variante | `Interface/FormasDoMotor.xaml` | Ajuste a chave do cabeçalho, cartão, trilho, seletor superior ou inferior, calendário, diálogo, menu de estouro ou outra ação. O dicionário é carregado antes de `Motor.xaml`. |
 | Comandos do Windows | `Interface/PartesDoMotor.cs` | Integre os botões internos pelo controle proprietário. A faixa usa a medida nativa do comando com e sem rótulo. Confira o centro de `ContentViewbox` e a linha dos ícones com tolerância de 1 DIP. |
 | Bordas, preenchimentos e recuos | `Interface/Motor.xaml` e `Interface/MotorInterface.cs` | Atribua o mesmo recurso ao controle criado por código e ao XAML. Separe moldura, superfície e alvo de ação. O recuo da rolagem e a margem correspondente devem usar a mesma medida. |
-| Altura e cantos | `Interface/Motor.xaml` | `PmvniAlturaControle` 32 DIP, `ControlCornerRadius` 11 para campos, pesquisa 17, cartão 16, pílula e botão 16, menu 18 e janela 26. Variantes circulares precisam manter raio e diâmetro compatíveis. |
+| Altura e cantos | `Interface/Motor.xaml` e `Interface/FormasDoMotor.xaml` | `PmvniAlturaControle` 32 DIP, `ControlCornerRadius` 11 para campos, pesquisa 17, cartão 16, pílula e botão 16, item de menu 14, menu 22 e painel flutuante 26. Variantes circulares precisam manter raio e diâmetro compatíveis. |
 | Botões | `PmvniBaseButton`, `PmvniBaseDestaque`, `PmvniBaseDiscreto` | A altura de linha fica em `PmvniBotaoComum`. Cartões de ação mantêm altura livre. O botão comum usa peso médio. O primário usa fundo verde sólido e peso seminegrito. O raio da faixa segue o do botão. |
 | Interruptores | `PmvniBaseToggleSwitch` | O estilo implícito vale também em C#. `PmvniAjusteAlternar` acrescenta alinhamento, largura e rótulos de Ajustes. |
 | Botões com estado | `PmvniBaseToggleButton` e `PmvniBaseAppBarToggleButton` | Filtros e ferramentas preservam o estado nativo. Em `PmvniAlternadorFaixa`, só o modo compacto fixa a largura. Em Mais comandos, o ícone original acompanha o rótulo e o visto ocupa uma coluna própria. Ao voltar à faixa, o visto substitui o ícone da opção ligada. |
@@ -51,7 +51,15 @@ A gravação sugere uma fonte sem serifa de sistema. Os tamanhos abaixo são apr
 
 A escala fica em `Interface/Tipografia.xaml`. `Tipografia.cs` fornece as mesmas referências para C#. A família é Segoe UI Variable Text com alternativa Segoe UI. Código e registros usam fontes monoespaçadas. Os pesos normal, médio, seminegrito e negrito têm chaves próprias. Os glifos têm escala independente, inclusive `PmvniGlifo16`. Os controles do visor web recebem família e tamanhos pela ponte CSS. Preserve Arial e métricas próprias de pranchas, carimbos, mensagens e documentos.
 
-O vídeo usa intervalos curtos entre ações relacionadas e mais respiro entre grupos. No Editor, ajuste os recuos nomeados de barra, faixa, filtro e menu em `Motor.xaml`. O menu mantém 6 DIP internos. Os espaços de grade que organizam a página são locais. Valide se rótulos longos e atalhos continuam legíveis com escala de texto ampliada.
+O vídeo usa intervalos curtos entre ações relacionadas e mais respiro entre grupos. No Editor, ajuste os recuos nomeados de barra, faixa, filtro e menu em `Motor.xaml`. Os espaços de grade que organizam a página são locais. Valide se rótulos longos e atalhos continuam legíveis com escala de texto ampliada.
+
+### Cantos de controles encaixados
+
+Para que os arcos tenham o mesmo centro, use o mesmo afastamento nos dois eixos. O raio externo é a soma do raio interno efetivo, da folga e da espessura da borda externa. Ao medir diretamente entre os contornos, a distância já inclui essa borda. Use `GeometriaDoMotor` e limite o raio de uma pílula à metade da menor dimensão visível.
+
+- Nos menus, os 22 DIP externos correspondem a 14 do item, 7 de folga e 1 de borda. Desconte as margens que o modelo nativo do WinUI já fornece. Nos visores, o motor calcula `--pmvni-recuo-menu` a partir dos dois raios.
+- Em barras com largura variável, confira os botões das pontas com e sem rótulo. Preserve as emendas retas de comandos unidos também ao selecionar, pressionar ou navegar pelo teclado. Mantenha o foco visível.
+- Nos diálogos e nas janelas com conteúdo rolável, confira os cantos junto às ações do rodapé e ao botão de fechar. Meça o elemento já disposto, incluindo as margens do modelo e a escala da janela.
 
 ## Receitas de movimento
 

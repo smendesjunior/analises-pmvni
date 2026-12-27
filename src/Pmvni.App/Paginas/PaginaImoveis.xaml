@@ -68,7 +68,7 @@
       </Grid.RowDefinitions>
 
       <!-- Quando os três campos perdem espaço, os dois comandos passam juntos para a linha seguinte. -->
-      <Grid Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnDefinitions="*,Auto" ColumnSpacing="8" Padding="8">
+      <Grid x:Name="BarraBusca" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <local:LinhaComAcoes Grid.ColumnSpan="2" LarguraMinimaDoTexto="640">
           <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
@@ -77,8 +77,10 @@
               <ColumnDefinition Width="3*"/>
             </Grid.ColumnDefinitions>
             <ComboBox x:Name="CaixaParametro" VerticalAlignment="Center" x:FieldModifier="internal" HorizontalAlignment="Stretch" PlaceholderText="Parâmetro" AutomationProperties.Name="Parâmetro da pesquisa"
+                      CornerRadius="{StaticResource PmvniRaioPesquisa}"
                       ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"/>
             <ComboBox x:Name="CaixaCondicao" VerticalAlignment="Center" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Condição"
+                      CornerRadius="{StaticResource PmvniRaioPesquisa}"
                       ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}"/>
             <Grid Grid.Column="2">
               <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaValor" VerticalAlignment="Center" x:FieldModifier="internal" MaxLength="512" PlaceholderText="Digite o valor e tecle Enter" AutomationProperties.Name="Valor da pesquisa"/>
@@ -238,7 +240,7 @@
           <local:AlcaDeLargura x:Name="AlcaFichaVisor" x:FieldModifier="internal" Borda="Left" Minimo="264" Maximo="760"
                               Chave="imoveis.ficha" AutomationProperties.Name="Redimensionar ficha do mapa"/>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
-            <StackPanel Spacing="2">
+            <StackPanel x:Name="CabecalhoFichaVisor" Spacing="2">
               <TextBlock x:Name="RotuloFichaVisor" x:FieldModifier="internal" Text="Lote selecionado" Style="{StaticResource PmvniPainelRotulo}"/>
               <TextBlock x:Name="TituloFichaVisor" x:FieldModifier="internal" Style="{StaticResource PmvniTextoSecao}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                          AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>

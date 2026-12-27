@@ -33,6 +33,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         InitializeComponent();
         PainelComandos.Padding = GeometriaDoMotor.RecuoFaixa;
+        PainelComandos.CornerRadius = GeometriaDoMotor.RaioPainelComandos;
         CartaoFaixa.CornerRadius = GeometriaDoMotor.RaioFaixa(true);
         SombraFaixa.Margin = GeometriaDoMotor.MargemSombra(CartaoFaixa, SombraFaixa);
         PrepararRx();

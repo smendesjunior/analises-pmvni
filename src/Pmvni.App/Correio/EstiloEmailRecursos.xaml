@@ -9,7 +9,8 @@
   <Style x:Key="ProcessoEmail" TargetType="Button" BasedOn="{StaticResource PmvniVarProcessoEmail}"/>
   <Style x:Key="GrupoAnexoEmail" TargetType="Grid">
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+    <!-- O arquivo encosta na borda de 1 DIP. O menu mantém 3 DIP de folga. -->
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioAreaBusca}"/>
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>

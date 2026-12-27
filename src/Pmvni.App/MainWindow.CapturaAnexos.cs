@@ -38,6 +38,19 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A área de soltura deve ocupar a largura da categoria abaixo do título.");
         }
         foreach (var categoria in linhasDeAnexos.Values) ConferirArea(categoria);
+        foreach (var (cartao, botao) in new[] { (NR.CartaoPluginChatGpt, NR.BotaoChatGpt), (NR.CartaoClaude, NR.BotaoClaude),
+            (NR.CartaoAntigravity, NR.BotaoAntigravity), (NR.CartaoGeminiWeb, NR.BotaoGeminiWeb) })
+        {
+            var logo = NosDe(cartao).OfType<Border>().Single(b => b.Child is Image);
+            var inicio = logo.TransformToVisual(cartao).TransformPoint(default);
+            var fim = botao.TransformToVisual(cartao).TransformPoint(default);
+            var superior = cartao.CornerRadius.TopLeft - logo.CornerRadius.TopLeft;
+            var inferior = cartao.CornerRadius.BottomRight - botao.CornerRadius.BottomRight;
+            if (Math.Abs(inicio.X - superior) > 1.5 || Math.Abs(inicio.Y - superior) > 1.5 ||
+                Math.Abs(fim.X - inferior) > 1.5 || Math.Abs(cartao.ActualWidth - fim.X - botao.ActualWidth - inferior) > 1.5 ||
+                Math.Abs(cartao.ActualHeight - fim.Y - botao.ActualHeight - inferior) > 1.5 || botao.ActualHeight < MotorInterface.Altura - 1)
+                throw new InvalidOperationException($"Recuos de {cartao.Name}. Logo em {inicio}, botão em {fim}, altura {botao.ActualHeight}.");
+        }
         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "formulario.png"));
         await CapturaXaml.CapturarXamlAsync(destino, Path.Combine(pasta, "destino-vazio.png"));
         destino.RealcarDestino(true);

@@ -82,7 +82,7 @@ public sealed partial class PainelDeEscrita
             Func<bool>? marcado = null, UIElement? icone = null, Func<bool>? habilitado = null)
         {
             ButtonBase botao = marcado == null
-                ? new Button { Style = (Style)Resources["AcaoDiscreta"] }
+                ? new Button { Style = (Style)Resources["AcaoDeFormato"] }
                 : new ToggleButton { Style = (Style)Resources["EfeitoDeTexto"] };
             botao.Width = 30;
             botao.Height = MotorInterface.Altura;

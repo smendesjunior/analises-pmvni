@@ -134,6 +134,17 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         SetTitleBar(BarraTitulo);
         AcompanharContrasteDaMarca();
         MolduraPesquisa.Tapped += (_, _) => CaixaPesquisa.Focus(FocusState.Pointer);
+        // A altura do selo Ctrl + K acompanha a escala de texto do Windows.
+        // Deixe à direita a mesma folga que ele já tem acima e abaixo.
+        void AlinharAtalhoPesquisa(object sender, SizeChangedEventArgs args)
+        {
+            if (AtalhoPesquisa.ActualHeight <= 0 || MolduraPesquisa.ActualHeight <= 0) return;
+            var recuo = GeometriaDoMotor.Recuo(MolduraPesquisa.ActualHeight / 2,
+                AtalhoPesquisa.ActualHeight / 2, MolduraPesquisa.BorderThickness.Right);
+            if (AtalhoPesquisa.Margin.Right != recuo) AtalhoPesquisa.Margin = new(0, 0, recuo, 0);
+        }
+        MolduraPesquisa.SizeChanged += AlinharAtalhoPesquisa;
+        AtalhoPesquisa.SizeChanged += AlinharAtalhoPesquisa;
         // O realce é uma camada independente. A borda de repouso acompanha o tema
         // inclusive após a perda de foco, sem medir novamente o texto ou o atalho.
         bool sobrePesquisa = false;
@@ -1131,13 +1142,26 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             _ => false,
         };
         MolduraBarras.Opacity = ocultarMoldura ? 0 : 1;
+
+        // Sem a faixa comum, o painel de origem ocupa o canto superior direito.
+        // Os 8 DIP entre os dois contornos já incluem a borda da moldura.
+        var raio = (CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"];
+        if (moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel && Faixa.Visibility == Visibility.Collapsed)
+        {
+            var recuo = Raiz.ColumnDefinitions[3].Width.Value - MolduraBarras.Margin.Right;
+            raio.TopRight = GeometriaDoMotor.RaioExterno(N.PainelOrigem.CornerRadius.TopRight, recuo, 0);
+        }
+        MolduraBarras.CornerRadius = raio;
     }
 
     void AtualizarVisibilidadeDaFaixa()
     {
         // 2026-12-11: o CAD usa a faixa do app como os outros módulos (a página dele não tem mais barra própria).
         var faixaPropria = moduloAtual == Modulo.Despachos && novo != null && N.DocumentoEditavel.Visibility == Visibility.Visible;
-        Faixa.Visibility = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
+        var visibilidade = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
+        if (Faixa.Visibility == visibilidade) return;
+        Faixa.Visibility = visibilidade;
+        AtualizarMolduraDasPaginas();
     }
 
     void MontarModulo(Modulo m, Action? selecionarAjuste = null)

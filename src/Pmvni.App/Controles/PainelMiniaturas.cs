@@ -33,7 +33,9 @@ internal sealed partial class PainelMiniaturas : Grid
         Style = (Style)Application.Current.Resources["PmvniPainelMapa"];
         Width = 132;
         Margin = new Thickness(6);
-        Padding = new Thickness(10, 16, 10, 16);
+        // O traço de 1 e os 4 DIP da seleção (margem do item + realce nativo)
+        // completam os 12 DIP entre a moldura de raio 26 e o item de raio 14.
+        Padding = new Thickness(7);
         Visibility = Visibility.Collapsed;
         // O fundo do item selecionado já identifica a folha. Preserve o foco nativo e a alça de largura.
         lista.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
@@ -109,6 +111,23 @@ internal sealed partial class PainelMiniaturas : Grid
     }
 
     internal void AcionarParaCaptura(int indice) => lista.SelectedIndex = indice;
+
+    internal void ConferirGeometriaParaCaptura()
+    {
+        UpdateLayout();
+        if (lista.ContainerFromIndex(IndiceSelecionado) is not ListViewItem { ContentTemplateRoot: Grid grade } item)
+            throw new InvalidOperationException("A miniatura selecionada não está visível.");
+        var papel = grade.Children.OfType<Border>().Single();
+        var externo = CornerRadius.TopLeft - item.CornerRadius.TopLeft;
+        var interno = item.CornerRadius.TopLeft - papel.CornerRadius.TopLeft;
+        // O realce do ListViewItem começa em 4,2 dentro da área de clique.
+        var origem = papel.TransformToVisual(item).TransformPoint(default);
+        if (Math.Abs(Padding.Left + BorderThickness.Left + item.Margin.Left + 4 - externo) > 1 ||
+            Math.Abs(Padding.Top + BorderThickness.Top + item.Margin.Top + 2 - externo) > 1 ||
+            Math.Abs(origem.X - 4 - interno) > 1.5 || Math.Abs(origem.Y - 2 - interno) > 1.5 ||
+            grade.ActualHeight < 129 || item.ActualHeight < 133)
+            throw new InvalidOperationException($"Miniatura com recuos ou altura incorretos. Papel em {origem}, altura {item.ActualHeight}.");
+    }
 
     internal void Alternar()
     {

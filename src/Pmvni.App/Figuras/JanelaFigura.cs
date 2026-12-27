@@ -726,6 +726,7 @@ internal sealed partial class JanelaFigura : Window
         miniaturas.Alternar();
         for (var i = 0; i < 100 && !miniaturas.TemImagem; i++) await Task.Delay(50);
         if (!miniaturas.TemImagem) throw new InvalidOperationException("A figura não tem miniatura.");
+        miniaturas.ConferirGeometriaParaCaptura();
         if (figurasDaLista.Length < 2) return;
         foreach (var indice in new[] { (atual + 1) % figurasDaLista.Length, atual })
         {

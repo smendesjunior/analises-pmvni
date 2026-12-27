@@ -130,9 +130,17 @@ public sealed partial class MainWindow
                 Grid.GetRowSpan(MolduraBarras) != 2 || origem.X <= 0 || origem.X + AreaPaginas.ActualWidth >= MolduraBarras.ActualWidth ||
                 origem.Y + AreaPaginas.ActualHeight >= MolduraBarras.ActualHeight)
                 throw new InvalidOperationException("A moldura deve envolver o despacho inteiro e deixar o Mica visível.");
+            var painel = N.PainelOrigem.TransformToVisual(MolduraBarras).TransformPoint(default);
+            var direita = MolduraBarras.ActualWidth - painel.X - N.PainelOrigem.ActualWidth;
+            var recuo = MolduraBarras.CornerRadius.TopRight - N.PainelOrigem.CornerRadius.TopRight;
+            if (Math.Abs(direita - recuo) > 1 || Math.Abs(painel.Y - recuo) > 1)
+                throw new InvalidOperationException("A moldura do despacho sem faixa perdeu o alinhamento com o painel de origem.");
 
             PaginaDeNovoDespacho.Visibility = Visibility.Collapsed;
+            Faixa.Visibility = Visibility.Visible;
             AtualizarMolduraDasPaginas();
+            if (MolduraBarras.CornerRadius.TopRight != MolduraBarras.CornerRadius.TopLeft)
+                throw new InvalidOperationException("A moldura da faixa conservou o canto do painel de origem.");
             if (MolduraBarras.Background is null)
                 throw new InvalidOperationException("A lista de despachos perdeu o fundo do tema.");
         }
@@ -318,6 +326,7 @@ public sealed partial class MainWindow
         var trilho = TrilhoModulos;
         var fixado = trilho.Expandido;
         var emPrevia = trilho.EmPrevia;
+        var altura = trilho.Height;
         (double Largura, double X, double Y) Pagina()
         {
             Raiz.UpdateLayout();
@@ -354,9 +363,39 @@ public sealed partial class MainWindow
             trilho.AbrirPrevia();
             if (trilho.FecharPrevia() || Pagina().Largura >= pagina.Largura || !trilho.Expandido || trilho.ActualWidth <= compacta)
                 throw new InvalidOperationException("Sair da barra fixada deve manter os nomes e o espaço reservado.");
+
+            var vidro = (Border)trilho.FindName("Vidro");
+            var lista = (Grid)trilho.FindName("Lista");
+            var destaque = (Border)trilho.FindName("FundoDaSelecao");
+            var primeiro = trilho.Modulos.First(m => !Modulos.Embaixo(m));
+            var topo = trilho.Botao(primeiro)!;
+            var fundo = (Border)((Grid)topo.Content).Children[0];
+            var limite = ((CornerRadius)Application.Current.Resources["PmvniRaioItemTrilho"]).TopLeft;
+            foreach (var medida in new[] { 360d, altura })
+            {
+                trilho.Height = medida;
+                Raiz.UpdateLayout();
+                trilho.Marcar(primeiro);
+                Raiz.UpdateLayout();
+                var raio = Math.Min(limite, Math.Min(topo.ActualWidth, topo.ActualHeight) / 2);
+                if ((medida == 360 && topo.Height != 32) || raio <= 0 ||
+                    Math.Abs(topo.CornerRadius.TopLeft - raio) > .01 ||
+                    Math.Abs(fundo.CornerRadius.TopLeft - raio) > .01 ||
+                    Math.Abs(destaque.CornerRadius.TopLeft - raio) > .01 ||
+                    Math.Abs(vidro.CornerRadius.TopLeft - raio - (lista.Margin.Top - vidro.Margin.Top)) > .01)
+                    throw new InvalidOperationException($"O trilho de {topo.ActualHeight} DIP perdeu a concentricidade do botão, fundo, seleção ou vidro.");
+
+                trilho.Marcar(Modulo.Ajustes);
+                var pe = trilho.Botao(Modulo.Ajustes)!.CornerRadius.BottomLeft;
+                if (destaque.CornerRadius.BottomLeft != pe ||
+                    Math.Abs(vidro.CornerRadius.BottomLeft - pe - (lista.Margin.Bottom - vidro.Margin.Bottom)) > .01)
+                    throw new InvalidOperationException("A seleção de Ajustes perdeu o raio do rodapé ao compactar o trilho.");
+            }
         }
         finally
         {
+            trilho.Height = altura;
+            trilho.Marcar(moduloAtual);
             trilho.FecharPrevia();
             trilho.Expandido = fixado;
             if (emPrevia) trilho.AbrirPrevia();

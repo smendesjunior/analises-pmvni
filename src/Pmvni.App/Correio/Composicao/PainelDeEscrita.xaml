@@ -20,15 +20,18 @@
             <Setter Property="Background" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
         </Style>
         <Style x:Key="CartaoDeAnexo" TargetType="Border">
-            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioTrilho}"/>
             <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
             <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
-            <Setter Property="Padding" Value="8,0,2,0"/>
+            <Setter Property="Padding" Value="3"/>
             <Setter Property="Margin" Value="2,1,4,3"/>
         </Style>
         <Style x:Key="EfeitoDeTexto" TargetType="ToggleButton" BasedOn="{StaticResource PmvniVarEfeitoDeTexto}"/>
         <Style x:Key="AcaoDiscreta" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDiscreta}"/>
+        <Style x:Key="AcaoDeFormato" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDiscreta}">
+            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoEfeitoDeTexto}"/>
+        </Style>
         <Style x:Key="AcaoDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarAcaoDaMensagem}"/>
         <Style x:Key="CopiaDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarCopiaDaMensagem}"/>
         <Style x:Key="EnvioDaMensagem" TargetType="Button" BasedOn="{StaticResource PmvniVarEnvioDaMensagem}"/>
@@ -40,7 +43,7 @@
         <Border x:Name="Fundo" Grid.RowSpan="6" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
         <Grid x:Name="Cabecalho" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Grid x:Name="PosicaoRemetente" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="680">
-                <Border x:Name="Remetente" CornerRadius="{StaticResource PmvniRaioTrilho}" Padding="12,1,2,1"
+                <Border x:Name="Remetente" CornerRadius="{StaticResource PmvniRaioTrilho}" Padding="12,1,1,1"
                         BorderBrush="{ThemeResource TextControlBorderBrush}" BorderThickness="{StaticResource PmvniBorda}"
                         Background="{ThemeResource ControlFillColorDefaultBrush}">
                     <Grid x:Name="LinhaIdentidade" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="6">
@@ -130,7 +133,7 @@
                             Padding="{StaticResource PmvniRecuoFormatacao}" AutomationProperties.Name="Formatação">
                 <Grid ColumnDefinitions="Auto,Auto" HorizontalAlignment="Left">
                     <StackPanel x:Name="Ferramentas" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2"/>
-                    <Button x:Name="MaisFormato" Grid.Column="1" Width="30" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource AcaoDiscreta}"
+                    <Button x:Name="MaisFormato" Grid.Column="1" Width="30" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" Style="{StaticResource AcaoDeFormato}"
                             ToolTipService.ToolTip="Mais opções de formatação" AutomationProperties.Name="Mais opções de formatação">
                         <FontIcon Glyph="{x:Bind app:Glifos.MaisOpcoes, Mode=OneTime}" Style="{StaticResource PmvniIconeAcao}"/>
                         <Button.Flyout><MenuFlyout x:Name="MenuDeFormato"/></Button.Flyout>

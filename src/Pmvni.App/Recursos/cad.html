@@ -27,9 +27,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;b
 #surface :is(#draftBar,#edicaoBarra,.exibir-barra) {
   position:absolute; top:var(--edge)!important; left:var(--edge)!important; right:var(--edge)!important;
   display:flex; align-items:center; flex-wrap:wrap; width:fit-content; max-width:calc(100% - 12px)!important;
-  background:var(--paper); border:1px solid var(--line); border-radius:12px!important;
-  gap:8px!important; padding:8px 10px 8px var(--inset)!important;
+  background:var(--paper); border:1px solid var(--line); border-radius:var(--pmvni-raio-painel,26px)!important;
+  gap:8px!important; padding:var(--recuo-acao) var(--recuo-acao) var(--recuo-acao) var(--inset)!important;
 }
+#surface :is(#draftBar,#edicaoBarra,.exibir-barra) button { min-height:var(--pmvni-altura,32px); border-radius:var(--pmvni-raio-botao,16px) }
 #surface :is(#draftBar,#edicaoBarra,.exibir-barra) > span { color:var(--text); font-weight:600; overflow-wrap:anywhere }
 h2{font-size:15px;margin:0 0 6px}p{margin:5px 0 8px}small,.hint{color:var(--muted)}
 .actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
@@ -73,6 +74,7 @@ dialog .actions button { min-width:min(100%,104px); font-weight:600; flex:1 1 au
    o enquadramento, a seleção e a exportação da vista usarem exatamente os mesmos limites. */
 #workspace {
   --edge:6px; --inset:16px; --default-width:clamp(316px,28%,370px);
+  --recuo-acao:max(0px,calc(var(--pmvni-raio-painel,26px) - var(--pmvni-raio-botao,16px) - 1px));
   /* A alça ocupa os 10 px de recuo após a borda interna do painel (1 px). */
   --grip:10px; --grip-offset:calc(var(--edge) - 1px - var(--grip));
   --side-size:clamp(228px,var(--user-width,var(--default-width)),min(720px,48%));
@@ -105,7 +107,11 @@ dialog .actions button { min-width:min(100%,104px); font-weight:600; flex:1 1 au
   background:var(--paper); border-bottom:1px solid var(--line);
 }
 .aside-topo span { font-size:20px; line-height:26px; font-weight:600 }
-#closeAside { flex:none; min-height:var(--pmvni-altura,32px); width:var(--pmvni-altura,32px); padding:0; border:0; background:transparent; border-radius:var(--pmvni-raio-botao,6px) }
+#closeAside {
+  flex:none; align-self:flex-start; position:relative; top:calc(var(--recuo-acao) - 12px);
+  margin-right:calc(var(--recuo-acao) - var(--inset)); min-height:var(--pmvni-altura,32px);
+  width:var(--pmvni-altura,32px); padding:0; border:0; background:transparent; border-radius:var(--pmvni-raio-botao,16px)
+}
 #closeAside:hover { background:var(--soft); color:var(--accent) }
 #closeAside::before { content:"\E711" / ""; font:400 16px/1 "Segoe Fluent Icons","Segoe MDL2 Assets" }
 #openAside {

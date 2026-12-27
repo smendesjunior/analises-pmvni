@@ -5,9 +5,13 @@
   <!-- Variantes normais. RaioUnico substitui o conjunto antes de carregar os estilos. -->
   <CornerRadius x:Key="PmvniRaioBotaoPadrao">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCabecalho">13</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBotaoProximaDica">14</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoSituacao">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCategoria">6</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoResponsavel">13</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBotaoComandoCartao">13</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBotaoEfeitoDeTexto">15</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBotaoRemoverAnexo">14</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCartao">16</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoDialogo">11</CornerRadius>
   <CornerRadius x:Key="PmvniRaioBotaoCalendario">4</CornerRadius>

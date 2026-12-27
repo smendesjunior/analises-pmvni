@@ -131,7 +131,6 @@ public class PadraoInterfaceTestes
     // Cantos de 9 ou 10 que não são cartão (arquivo + trecho da marcação), com o motivo. Cartão novo com esse raio: corrija para 8.
     static readonly (string Arquivo, string Trecho, string Motivo)[] RaiosAceitos =
     [
-        ("MainWindow.xaml", "x:Name=\"MolduraBarras\"", "moldura da área de trabalho inteira (faixa + páginas), por fora dos cartões de raio 8"),
         ("SeloEstado.xaml", "x:Name=\"SeloOk\"", "selo em pílula: o raio é metade da altura"),
         ("SeloEstado.xaml", "x:Name=\"SeloNeutro\"", "selo em pílula: o raio é metade da altura"),
         ("PaginaRelatorios.xaml", "ContagemVisivel", "contador em pílula ao lado do título da seção: o raio é metade da altura"),

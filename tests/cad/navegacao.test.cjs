@@ -366,6 +366,13 @@ test("CAD · navegação, camadas e seleção", {skip:!chromium && "Requer Playw
     await page.locator("#canvas").focus();
     const medir = async (x,y) => {
       await comando("exibir.medirDistancia");
+      assert.ok(await page.locator(".exibir-barra").evaluate(barra=>{
+        const b=barra.lastElementChild;
+        const raio=e=>parseFloat(getComputedStyle(e).borderBottomRightRadius);
+        const fora=barra.getBoundingClientRect(), dentro=b.getBoundingClientRect();
+        return Math.abs(fora.right-dentro.right-(raio(barra)-raio(b)))<1 &&
+          Math.abs(fora.bottom-dentro.bottom-(raio(barra)-raio(b)))<1;
+      }),"A barra de medição e o último botão devem ter cantos concêntricos.");
       await page.mouse.click(...await ponto(40,0));
       await page.mouse.click(...await ponto(x,y));
       const rotulo = await page.locator(".exibir-barra [data-texto]").innerText();

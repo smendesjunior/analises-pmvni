@@ -186,6 +186,8 @@ public sealed partial class MainWindow
                 var pergunta = await EsperarDialogoAsync() ?? throw new InvalidOperationException("Faltou avisar da fila sem cópia.");
                 if (pergunta.DefaultButton != ContentDialogButton.Close || pergunta.PrimaryButtonText != "Fechar mesmo assim")
                     throw new InvalidOperationException("A saída com risco de perda precisa de confirmação explícita.");
+                await Task.Delay(350);
+                ConferirRodapeDoDialogo(pergunta);
                 pergunta.Hide();
                 if (await saida.WaitAsync(TimeSpan.FromSeconds(15)) || !pendenciasSemCopia || pendentesPlanilha.Count != 1)
                     throw new InvalidOperationException("Voltar deve manter a fila em memória e cancelar a saída.");
@@ -309,6 +311,7 @@ public sealed partial class MainWindow
             AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(400 * Raiz.XamlRoot.RasterizationScale), 900));
             await Task.Delay(450);
             await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-compacto.png"));
+            ConferirRodapeDoDialogo(dlg);
             dlg.Hide();
             await semDeteccao;
             ajustes.AcompanhamentoDetectar = true;
@@ -328,6 +331,7 @@ public sealed partial class MainWindow
                     var comandos = NosDe(dlg).OfType<Grid>().Single(g => g.Name == "CommandSpace");
                     var cancelar = comandos.Children.OfType<Button>().Single(b => b.Name == "CloseButton");
                     var salvar = comandos.Children.OfType<Button>().Single(b => b.Name == "PrimaryButton");
+                    ConferirRodapeDoDialogo(dlg);
                     if (!comandos.Children.OfType<TextBlock>().Any(t => t.Name == "AlteracoesProcesso" && t.ActualWidth > 0) ||
                         Grid.GetColumn(cancelar) >= Grid.GetColumn(salvar) || salvar.ActualWidth > comandos.ActualWidth / 2)
                         throw new InvalidOperationException("Confira contador, ordem e tamanho dos botões no rodapé.");
@@ -425,6 +429,29 @@ public sealed partial class MainWindow
         }
         catch (Exception e) { relato["excecao"] = e.ToString(); RegistroErros.Gravar("captura.editar-processo", e); }
         finally { Gravar(); }
+    }
+
+    static void ConferirRodapeDoDialogo(ContentDialog dialogo)
+    {
+        dialogo.UpdateLayout();
+        var fundo = NosDe(dialogo).OfType<Border>().First(b => b.Name == "BackgroundElement");
+        var comandos = NosDe(dialogo).OfType<Grid>().Single(g => g.Name == "CommandSpace");
+        var ultimo = comandos.Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible && b.ActualWidth > 0)
+            .OrderByDescending(b => b.TransformToVisual(fundo).TransformPoint(new(b.ActualWidth, 0)).X).First();
+        ConferirCantoDoRodape(fundo, fundo.CornerRadius, ultimo);
+    }
+
+    // Medir depois do layout inclui o traço da moldura e eventuais recuos do template do WinUI.
+    static void ConferirCantoDoRodape(FrameworkElement fundo, CornerRadius raio, Button botao)
+    {
+        var canto = botao.TransformToVisual(fundo).TransformPoint(new(botao.ActualWidth, botao.ActualHeight));
+        var direita = fundo.ActualWidth - canto.X;
+        var baseBotao = fundo.ActualHeight - canto.Y;
+        var interno = Math.Min(botao.CornerRadius.BottomRight, Math.Min(botao.ActualWidth, botao.ActualHeight) / 2);
+        var esperado = raio.BottomRight - interno;
+        if (esperado <= 0 || Math.Abs(direita - esperado) > 1 || Math.Abs(baseBotao - esperado) > 1)
+            throw new InvalidOperationException($"Canto de {botao.Name} com raios {raio.BottomRight:F1} e {interno:F1} DIP. " +
+                $"Recuos à direita e na base de {direita:F1} e {baseBotao:F1} DIP, esperados {esperado:F1} DIP.");
     }
 
     async Task<ContentDialog?> EsperarDialogoAsync()

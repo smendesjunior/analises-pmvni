@@ -44,5 +44,10 @@ public sealed partial class PaginaAcompanhamento : UserControl
         }
     }
 
-    public PaginaAcompanhamento() => InitializeComponent();
+    public PaginaAcompanhamento()
+    {
+        InitializeComponent();
+        BarraBusca.Padding = GeometriaDoMotor.RecuoFaixa;
+        BarraBusca.CornerRadius = GeometriaDoMotor.RaioBarra;
+    }
 }

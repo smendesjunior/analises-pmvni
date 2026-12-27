@@ -35,6 +35,31 @@ internal static class VisualDialogos
 {
     internal static Style Estilo(string nome) => (Style)Application.Current.Resources[nome];
 
+    static CornerRadius RaioAcao => (CornerRadius)Application.Current.Resources["PmvniRaioBotaoDialogo"];
+    internal static Thickness RecuoJanela => new(GeometriaDoMotor.Recuo(
+        ((CornerRadius)Application.Current.Resources["PmvniRaioJanelaFlutuante"]).TopLeft,
+        RaioAcao.TopLeft, MotorInterface.Borda.Top));
+
+    // O WinUI separa o rodapé do corpo. Descontar a borda do cartão e a da própria grade
+    // mantém os arcos alinhados sem substituir os botões, as teclas ou o template nativo.
+    internal static void AlinharRodape(ContentDialog dialogo)
+    {
+        if (VisualTreeHelper.GetChildrenCount(dialogo) == 0 ||
+            VisualTreeHelper.GetChild(dialogo, 0) is not FrameworkElement raiz ||
+            raiz.FindName("BackgroundElement") is not Border fundo ||
+            raiz.FindName("CommandSpace") is not Grid rodape) return;
+
+        var externo = fundo.CornerRadius;
+        var interno = RaioAcao;
+        var borda = fundo.BorderThickness;
+        var grade = rodape.BorderThickness;
+        var margem = rodape.Margin;
+        var esquerda = GeometriaDoMotor.Recuo(externo.BottomLeft, interno.BottomLeft, borda.Left + grade.Left + margem.Left);
+        var direita = GeometriaDoMotor.Recuo(externo.BottomRight, interno.BottomRight, borda.Right + grade.Right + margem.Right);
+        var inferior = GeometriaDoMotor.Recuo(externo.BottomRight, interno.BottomRight, borda.Bottom + grade.Bottom + margem.Bottom);
+        rodape.Padding = new Thickness(esquerda, inferior, direita, inferior);
+    }
+
     internal static void Preparar(ContentDialog dialogo, string glifo = Glifos.Sobre)
     {
         var recursos = dialogo.Resources;
@@ -50,7 +75,7 @@ internal static class VisualDialogos
             dialogo.TitleTemplate = (DataTemplate)Application.Current.Resources["PmvniCabecalhoDialogo"];
         }
         if (!recursos.ContainsKey("ContentDialogPadding"))
-            recursos["ContentDialogPadding"] = new Thickness(24, 18, 24, 18);
+            recursos["ContentDialogPadding"] = RecuoJanela;
         // Apenas o corpo de texto sem recuo próprio. Preserve visores com zoom e formulários personalizados.
         if (dialogo.Content is ScrollViewer { Style: null, ZoomMode: ZoomMode.Disabled,
                 HorizontalScrollBarVisibility: ScrollBarVisibility.Disabled, Padding.Right: 0, Margin.Right: 0 } corpo)

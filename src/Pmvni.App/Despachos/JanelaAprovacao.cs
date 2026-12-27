@@ -218,7 +218,8 @@ internal sealed class JanelaAprovacao : Window
             if (destino != indice && !carregando && !fechada)
                 await ExecutarAsync(() => NavegarAsync(destino));
         };
-        var cabecalho = new Grid { ColumnSpacing = 10, Padding = new Thickness(16, 12, 16, 12) };
+        var recuo = MotorInterface.RecuoEditor.Bottom;
+        var cabecalho = new Grid { ColumnSpacing = 10, Padding = new Thickness(recuo) };
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition());
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -229,6 +230,8 @@ internal sealed class JanelaAprovacao : Window
         cabecalho.Children.Add(rotuloPeticao);
         cabecalho.Children.Add(peticao);
         var quadro = PainelPrancha.Cartao();
+        var raioTopo = GeometriaDoMotor.RaioExterno(MotorInterface.RaioCampo.TopLeft, recuo, quadro.BorderThickness.Top);
+        quadro.CornerRadius = new CornerRadius(raioTopo, raioTopo, quadro.CornerRadius.BottomRight, quadro.CornerRadius.BottomLeft);
         quadro.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         quadro.RowDefinitions.Add(new RowDefinition());
         quadro.Children.Add(cabecalho);

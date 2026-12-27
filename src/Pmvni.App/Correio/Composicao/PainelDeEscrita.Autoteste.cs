@@ -103,6 +103,36 @@ public sealed partial class PainelDeEscrita
         await EnsaiarTemaAsync(arquivo, ct);
     }
 
+    void ConferirArcosDeEscrita()
+    {
+        static void Conferir(string alvo, double externo, double interno, double x, double y)
+        {
+            if (Math.Abs(externo - interno - x) > .01 || Math.Abs(externo - interno - y) > .01)
+                throw new InvalidOperationException($"Os cantos de {alvo} não coincidem. Raios {externo} e {interno}, recuos {x} e {y}.");
+        }
+
+        Conferir("remetente", Remetente.CornerRadius.TopRight, De.CornerRadius.TopRight,
+            Remetente.Padding.Right + Remetente.BorderThickness.Right, Remetente.Padding.Top + Remetente.BorderThickness.Top);
+        if (emLinha)
+        {
+            Conferir("fundo da resposta", Fundo.CornerRadius.TopLeft, Folha.CornerRadius.TopLeft, Folha.Margin.Left, Folha.Margin.Top);
+            Conferir("resumo", Folha.CornerRadius.TopRight, Resumo.CornerRadius.TopRight,
+                Envelope.Margin.Right - Folha.Margin.Right, Envelope.Margin.Top - Folha.Margin.Top);
+            Conferir("corpo", Folha.CornerRadius.BottomRight, Corpo.CornerRadius.BottomRight,
+                AreaCorpo.Margin.Right - Folha.Margin.Right, AreaCorpo.Margin.Bottom - Folha.Margin.Bottom);
+            if (Rodape.Visibility != Visibility.Visible)
+                Conferir("barra da resposta", Fundo.CornerRadius.BottomRight, Enviar.CornerRadius.BottomRight,
+                    Barra.Margin.Right + Barra.Padding.Right, Barra.Margin.Bottom + Barra.Padding.Bottom);
+        }
+        else
+        {
+            Conferir("moldura", RaioDaBase, Folha.CornerRadius.BottomRight, Folha.Margin.Right, Folha.Margin.Bottom);
+            Conferir("folha", Folha.CornerRadius.TopRight, MostrarCco.CornerRadius.TopRight,
+                Envelope.Margin.Right + GradeCampos.Padding.Right - Folha.Margin.Right,
+                Envelope.Margin.Top + AtalhosCopia.Margin.Top - Folha.Margin.Top);
+        }
+    }
+
     // Painel temporário com seu próprio rascunho e sem acesso ao transporte.
     // A troca de tema jamais deve repercutir na resposta ou no UID do laboratório.
     async Task EnsaiarTemaAsync(ArquivoDaMensagem imagem, CancellationToken ct)
@@ -132,6 +162,14 @@ public sealed partial class PainelDeEscrita
             Grid.SetRowSpan(painel, Raiz.RowDefinitions.Count);
             Raiz.Children.Add(painel);
             await Task.Delay(100, ct);
+            painel.ConferirArcosDeEscrita();
+            painel.LimitarAltura(135);
+            painel.ConferirArcosDeEscrita();
+            painel.LimitarAltura(184);
+            var opcao = AmostraDeCor(Cor(amostras[0].Rgb));
+            if (opcao.Content is not Border amostra || opcao.Width != opcao.Height ||
+                amostra.CornerRadius.TopLeft + (opcao.Width - amostra.Width) / 2 != opcao.CornerRadius.TopLeft)
+                throw new InvalidOperationException("A amostra de cor saiu do centro do botão.");
             var documento = painel.Corpo.Document;
             documento.SetText(TextSetOptions.None, "Parecer de laboratório");
             var escolhido = Cor(amostras[2].Rgb);
@@ -145,6 +183,10 @@ public sealed partial class PainelDeEscrita
             }
             var primeiro = painel.Anexos.Items[0];
             var ultimo = painel.Anexos.Items[2];
+            if (primeiro is not Border { Child: Grid { Tag: Button retirar } } cartao ||
+                cartao.CornerRadius.TopRight != retirar.CornerRadius.TopRight + cartao.BorderThickness.Right + cartao.Padding.Right ||
+                cartao.Padding.Right != cartao.Padding.Top || retirar.Height != retirar.Width)
+                throw new InvalidOperationException("O botão de remover não acompanha o contorno do anexo.");
             escrita.Edicao.RetirarAnexo(escrita.Edicao.Arquivos[1]);
             painel.AtualizarAnexos();
             await painel.AguardarEdicaoAsync(ct);
@@ -220,6 +262,8 @@ public sealed partial class PainelDeEscrita
             painel.RemoverCitacao();
             if (painel.Anexos.Items.Count != 2 || !ReferenceEquals(ultimo, painel.Anexos.Items[1]))
                 throw new InvalidOperationException("Remover o histórico deixou uma imagem sem referência na faixa.");
+            painel.ModoJanela();
+            painel.ConferirArcosDeEscrita();
         }
         finally
         {

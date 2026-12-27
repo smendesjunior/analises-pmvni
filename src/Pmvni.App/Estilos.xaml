@@ -19,10 +19,10 @@
   </Style>
   <Style x:Key="PmvniEmblema" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSelo}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoDialogo}"/>
     <Setter Property="Width" Value="40"/>
     <Setter Property="Height" Value="40"/>
-    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Top"/>
   </Style>
   <Style x:Key="PmvniResumoFlutuante" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
@@ -81,7 +81,7 @@
     <Setter Property="IsTabStop" Value="False"/>
     <Setter Property="Margin" Value="16"/>
     <Setter Property="MaxWidth" Value="412"/>
-    <Setter Property="Padding" Value="24"/>
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioJanelaFlutuante}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoFlutuante}"/>
     <Setter Property="Template">
@@ -92,7 +92,7 @@
             <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                               CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}"
-                              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"/>
+                              BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="{StaticResource PmvniBorda}"/>
           </Grid>
         </ControlTemplate>
       </Setter.Value>
@@ -908,6 +908,14 @@
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
     <Setter Property="Padding" Value="24"/>
   </Style>
+  <!-- Cartões de relatório com ações nos cantos. O traço de 1 e o recuo de 11
+       completam o raio 28 da moldura com o raio 16 das ações. -->
+  <Thickness x:Key="PmvniRecuoCartaoRelatorio">11</Thickness>
+  <Style x:Key="PmvniCartaoRelatorio" TargetType="Border" BasedOn="{StaticResource PmvniCartaoSecao}">
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPainelGrande}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoCartaoRelatorio}"/>
+  </Style>
   <Style x:Key="PmvniTituloSecao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloLivre}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoSecao}"/>
@@ -1080,9 +1088,9 @@
   <Style x:Key="PmvniJanelaLinha" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMiniatura}"/>
-    <Setter Property="Padding" Value="12"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPainelGrande}"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoCartaoRelatorio}"/>
   </Style>
   <Style x:Key="PmvniJanelaOrientacao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoLegenda}"/>
@@ -1238,8 +1246,10 @@
     <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}"/>
   </Style>
   <DataTemplate x:Key="PmvniMiniaturaFolha">
-    <Grid RowDefinitions="*,Auto" RowSpacing="4" Height="130" Padding="4,6" HorizontalAlignment="Stretch">
-      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource PmvniRaioPreviaFolha}"
+    <!-- O realce nativo recua 4,2. Somado ao padding de 2 do item, o papel
+         fica 3 DIP para dentro do realce nos dois eixos, sem reduzir a altura clicável. -->
+    <Grid RowDefinitions="*,Auto" RowSpacing="4" Height="130" Padding="5,3" HorizontalAlignment="Stretch">
+      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{ThemeResource ControlCornerRadius}"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Padding="3">
         <Image x:Name="Previa" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"/>
       </Border>
@@ -1249,7 +1259,6 @@
   <Style x:Key="PmvniLinhaMiniatura" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
     <Setter Property="Padding" Value="2"/>
     <Setter Property="Margin" Value="0,2"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioLinhaMiniatura}"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
   </Style>
   <Style x:Key="PmvniIndicadorLargura" TargetType="Border">
@@ -1278,7 +1287,7 @@
   <!-- A busca do cabeçalho agrupa entrada, atalho e contagem numa só superfície.
        As buscas de módulo mantêm os estados nativos do TextBox. -->
   <Style x:Key="PmvniMolduraPesquisa" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPesquisa}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniFundoPesquisa}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaPesquisa}"/>
     <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
