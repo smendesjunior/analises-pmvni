@@ -12,6 +12,7 @@ public sealed partial class PaginaLegislacao
     private readonly Dictionary<string, string> pdfsDaConsulta = new();
 
     internal event Action? ConsultaMudou;
+    internal Microsoft.UI.Xaml.Controls.WebView2 NavegadorPortal => Portal;
 
     // A consulta e o acervo compartilham a página. Alternar a vista preserva os dois leitores.
     internal bool ConsultaVisivel
@@ -34,8 +35,9 @@ public sealed partial class PaginaLegislacao
         try
         {
             MostrarEstado("Abrindo o Leis.org…");
-            var ambiente = await CoreWebView2Environment.CreateWithOptionsAsync(string.Empty, Path.Combine(PastaDados.Raiz, "PortalLeis"), null);
-            await Portal.EnsureCoreWebView2Async(ambiente);
+            var perfil = PastaDados.PerfisWeb.Leis;
+            var ambiente = await FabricaWebView2.CriarAmbienteAsync(perfil.Pasta);
+            await Portal.EnsureCoreWebView2Async(ambiente, perfil.Opcoes(ambiente));
             var core = Portal.CoreWebView2;
             core.HistoryChanged += (_, _) => AtualizarNavegacao();
             core.NavigationStarting += (_, _) =>

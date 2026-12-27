@@ -15,7 +15,7 @@ internal sealed record ExtensaoWhatsApp(string Id, string Nome, string Pasta, bo
 internal sealed record ExtensaoDoNavegador(string Navegador, string Id, string Nome, string Versao, string Pasta);
 
 /// <summary>WhatsApp Web (2026-12-11): módulo do trilho com um navegador próprio (WebView2), criado ao abrir o Editor se já houver perfil e mantido enquanto o
-/// app está aberto. O perfil fica em <c>&lt;dados&gt;\WhatsApp</c>, separado do perfil dos sistemas da Prefeitura (<c>&lt;dados&gt;\Sites</c>):
+/// app está aberto. O perfil é separado do perfil dos sistemas da Prefeitura:
 /// o login pelo código QR permanece entre as sessões e as extensões instaladas aqui valem só no WhatsApp.
 /// Extensões do Chrome: a Chrome Web Store não instala num navegador embutido; o app instala a pasta de uma extensão descompactada (com
 /// manifest.json) ou copia uma já instalada no Chrome/Edge do usuário para <c>&lt;dados&gt;\WhatsApp\Extensoes</c> e instala a cópia (a pasta
@@ -58,12 +58,15 @@ public sealed partial class MainWindow
 
     CoreWebView2? NucleoWhatsApp => webWhatsApp?.CoreWebView2;
 
-    /// <summary>O ambiente do WhatsApp: pasta de dados própria (opções diferentes das do relatório exigem outra pasta) e extensões ligadas.</summary>
-    static Task<CoreWebView2Environment> AmbienteWhatsApp()
+    /// <summary>A página e as opções do RX precisam do mesmo perfil. Preserve a vinculação anterior.</summary>
+    static async Task IniciarWebViewWhatsAppAsync(WebView2 web)
     {
+        var perfil = PastaDados.PerfisWeb.WhatsApp;
         if (ambienteWhatsApp is { IsFaulted: true } or { IsCanceled: true }) ambienteWhatsApp = null;   // falhou: a próxima visita tenta de novo
-        return ambienteWhatsApp ??= CoreWebView2Environment.CreateWithOptionsAsync(string.Empty, PastaWhatsApp,
-            new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true }).AsTask();
+        var ambiente = await (ambienteWhatsApp ??= perfil.Nome is not null ? PaginaSites.Ambiente() :
+            CoreWebView2Environment.CreateWithOptionsAsync(string.Empty, perfil.Pasta,
+                new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true }).AsTask());
+        await web.EnsureCoreWebView2Async(ambiente, perfil.Opcoes(ambiente));
     }
 
     void RegistrarComandosWhatsApp()
@@ -260,7 +263,7 @@ public sealed partial class MainWindow
             // antes de iniciar o navegador, sem reinstalar, reativar ou mudar a versão importada.
             await Task.Run(AtualizarScriptRxIncluido);
             if (fechada) { web.Close(); return; }
-            await web.EnsureCoreWebView2Async(await AmbienteWhatsApp());
+            await IniciarWebViewWhatsAppAsync(web);
             var core = web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             if (Autoteste.Ativo) PaginaDeTesteRx(core);
@@ -285,6 +288,7 @@ public sealed partial class MainWindow
                 else if (relogioWhatsApp.IsEnabled && ChegadaWhatsApp.DaPagina(json, MostrarPreviaWhatsApp) is { } chegada)
                 {
                     pendenciasWhatsApp.RecebeAvisosDaPagina = true;
+                    AjustarIntervaloWhatsApp();
                     esperaAvisoWhatsApp.Stop();
                     if (!chegada.Pronta && !WhatsAppEmFoco) EntregarAvisoWhatsApp(chegada);
                 }
@@ -330,6 +334,7 @@ public sealed partial class MainWindow
             };
             if (fechada) { web.Close(); return; }
             webWhatsApp = web;
+            AtualizarMemoriaWeb();
             await AplicarTemaWhatsAppAsync(core);
             if (fechada) return;
             core.Navigate(EnderecoWhatsApp);
@@ -359,6 +364,15 @@ public sealed partial class MainWindow
     bool WhatsAppEmFoco => janelaAtiva && moduloAtual == Modulo.WhatsApp;
     bool MostrarPreviaWhatsApp => ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
 
+    // Título e avisos continuam chegando por evento. Com o observador da página ativo,
+    // a varredura da lista oculta é apenas uma conferência periódica.
+    void AjustarIntervaloWhatsApp()
+    {
+        var oculto = moduloAtual != Modulo.WhatsApp || !JanelaDesenhada();
+        var intervalo = TimeSpan.FromSeconds(oculto && pendenciasWhatsApp.RecebeAvisosDaPagina ? 30 : 4);
+        if (relogioWhatsApp.Interval != intervalo) relogioWhatsApp.Interval = intervalo;
+    }
+
     void ConfigurarAvisosWhatsApp()
     {
         if (fechada || !relogioWhatsApp.IsEnabled || NucleoWhatsApp is not { } core) return;
@@ -384,6 +398,7 @@ public sealed partial class MainWindow
         avisosWhatsApp.Reiniciar();
         ultimaChegadaWhatsApp = null;
         pendenciasWhatsApp.Reiniciar(Environment.TickCount64);
+        if (!fechada) AjustarIntervaloWhatsApp();
         if (!fechada) TrilhoModulos.DefinirSelo(Modulo.WhatsApp, null, null);
     }
 

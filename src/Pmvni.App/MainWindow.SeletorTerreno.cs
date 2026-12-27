@@ -359,7 +359,7 @@ public sealed partial class MainWindow
             {
                 try
                 {
-                    var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+                    var ambiente = await AmbienteDaTelaAsync();
                     if (tokenBusca.IsCancellationRequested) return;
                     hostMapa.Children.Insert(0, web);
                     await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));

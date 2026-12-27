@@ -9,15 +9,7 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     CancellationTokenSource? operacaoGeminiWeb;
-    Task<CoreWebView2Environment>? ambienteGeminiWeb;
     string RaizGeminiWeb => Path.Combine(PastaDados.Raiz, "gemini-web");
-
-    Task<CoreWebView2Environment> AmbienteGeminiWebAsync()
-    {
-        if (ambienteGeminiWeb is { IsFaulted: true } or { IsCanceled: true }) ambienteGeminiWeb = null;
-        return ambienteGeminiWeb ??= CoreWebView2Environment.CreateWithOptionsAsync(string.Empty,
-            Path.Combine(RaizGeminiWeb, "perfil-webview2"), null).AsTask();
-    }
 
     static void ConfigurarWebViewGemini(CoreWebView2 core)
     {
@@ -206,8 +198,8 @@ public sealed partial class MainWindow
         {
             try
             {
-                var ambiente = await AmbienteGeminiWebAsync().WaitAsync(ct);
-                await web.EnsureCoreWebView2Async(ambiente).AsTask().WaitAsync(ct);
+                var ambiente = await AmbienteDaTelaAsync(ct);
+                await web.EnsureCoreWebView2Async(ambiente, PastaDados.PerfisWeb.Gemini.Opcoes(ambiente)).AsTask().WaitAsync(ct);
                 var core = web.CoreWebView2;
                 ConfigurarWebViewGemini(core);
                 core.NavigationStarting += (_, e) => e.Cancel = !Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) || u.Scheme != "https";

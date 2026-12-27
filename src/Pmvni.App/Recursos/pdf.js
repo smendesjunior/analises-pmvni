@@ -31,7 +31,7 @@ function swap(id,c){
 let key='', main, reference, pendingReference, active, pg, vp, renderId=0, pageTask, detailTask, detailTimer;
 let items=[], tool='Retângulo', template, multi=false, snap=false, points=[], gesture, space=false, snapped;
 let pendingScale, vertices=[], snapId=0, searchId=0, thumbObserver, comparison;
-const captures = new Map();
+const captures = new Map(), thumbJobs = new Map();
 const origin = d => d.id ? {reference:d.id,filename:d.filename} : {};
 const here = i => (i.reference||'')===active.id && i.page===active.page;
 const map = (p,v=vp) => v.convertToViewportPoint(...p);
@@ -69,12 +69,10 @@ function stopView(){
   renderId++;
   searchId++;
   snapId++;
-  pageTask?.cancel();
-  detailTask?.cancel();
-  clearTimeout(detailTimer);
-  thumbObserver?.disconnect();
-  thumbObserver=null;
+  stopDraw();
+  stopThumbnails();
   $('thumbs').replaceChildren();
+  release($('sheet'));
   $('warning').close();
   $('compare').close();
   for (const job of captures.values()) job.abort();
@@ -96,8 +94,6 @@ async function open(m){
   tool='Retângulo';
   $('documents').hidden=true;
   $('page').hidden=true;
-  release($('sheet'));
-  release($('detail'));
   const d=main=documentState('',m.filename,location.origin+'/doc/'+key);
   try{
     d.doc=await d.loading.promise;
@@ -106,6 +102,7 @@ async function open(m){
     if (d===main) { sync(); send('opened'); }
   }catch(e){
     if (d!==main) return;
+    stopView();
     dispose(d);
     main=active=null;
     throw friendlyError(e);
@@ -174,9 +171,15 @@ async function activate(d,n=d.page){
 
 function stopDraw(){
   pageTask?.cancel();
+  pageTask=null;
+  stopDetail();
+}
+function stopDetail(){
   detailTask?.cancel();
+  detailTask=null;
   clearTimeout(detailTimer);
   $('detail').hidden=true;
+  release($('detail'));
 }
 function dimensions(v,limit){
   const q=Math.min(devicePixelRatio,Math.sqrt(limit/(v.width*v.height)),12000/Math.max(v.width,v.height));
@@ -203,6 +206,7 @@ async function render(n,mode='',position){
   n=clamp(Math.floor(n)||1,1,d.doc.numPages);
   const id=++renderId;
   const same=pg && pg.pageNumber===n && vp?.rotation===(pg.rotate+d.turn)%360;
+  let buffer;
   stopDraw();
   if (!same){
     cancelGesture();
@@ -241,25 +245,28 @@ async function render(n,mode='',position){
       if (snap) run(loadVertices)();
     }
     const {c,q}=dimensions(vp,10000000);
+    buffer=c;
     d.needDetail=q<devicePixelRatio*.98;
     pageTask=p.render({canvas:c,viewport:vp,transform:[q,0,0,q,0,0]});
     await pageTask.promise;
-    if (id!==renderId) return release(c);
+    if (id!==renderId) return;
     swap('sheet',c);
     scheduleDetail();
   }catch(e){
     if (id===renderId && e.name!=='RenderingCancelledException') throw e;
   }finally{
-    if (id===renderId) $('notice').hidden=true;
+    // Aguarde o término ou cancelamento do PDF.js antes de zerar o canvas fora da tela.
+    if (buffer && !buffer.isConnected) release(buffer);
+    if (id===renderId) { pageTask=null; $('notice').hidden=true; }
   }
 }
 // Em aproximações grandes, renderize novamente apenas a janela visível em resolução nativa.
 function scheduleDetail(){
   clearTimeout(detailTimer);
-  if (vp && active.needDetail) detailTimer=setTimeout(run(detail),130);
+  if (!document.hidden && vp && active.needDetail) detailTimer=setTimeout(run(detail),130);
 }
 async function detail(){
-  if (!vp || !active.needDetail) return;
+  if (document.hidden || !vp || !active.needDetail) return;
   detailTask?.cancel();
   const id=renderId, r=svg.getBoundingClientRect(), s=scroll.getBoundingClientRect();
   const x=Math.max(0,s.left-r.left-64), y=Math.max(0,s.top-r.top-64);
@@ -267,12 +274,16 @@ async function detail(){
   if (width<=0 || height<=0) return;
   const {c,q}=dimensions({width,height},6000000);
   Object.assign(c.style,{left:x+'px',top:y+'px',width:width+'px',height:height+'px'});
-  const t=detailTask=pg.render({canvas:c,viewport:vp,transform:[q,0,0,q,-x*q,-y*q]});
+  let t;
   try{
+    t=detailTask=pg.render({canvas:c,viewport:vp,transform:[q,0,0,q,-x*q,-y*q]});
     await t.promise;
     if (id===renderId && detailTask===t) swap('detail',c);
-    else release(c);
   }catch(e){ if (id===renderId && e.name!=='RenderingCancelledException') throw e; }
+  finally{
+    if (detailTask===t) detailTask=null;
+    if (!c.isConnected) release(c);
+  }
 }
 function magnify(f,x,y){
   if (!vp) return;
@@ -334,49 +345,76 @@ function selectThumb(){
   current?.setAttribute('aria-current','page');
   current?.scrollIntoView({block:'nearest'});
 }
-function thumbnails(){
-  const pane=$('thumbs'),d=active;
+function stopThumbnails(){
   thumbObserver?.disconnect();
-  pane.replaceChildren();
-  if (pane.hidden||!d?.doc) return;
-  const jobs=new Map();
+  thumbObserver=null;
+  for (const job of thumbJobs.values()) job.task?.cancel();
+  thumbJobs.clear();
+  for (const c of $('thumbs').querySelectorAll('canvas')) { release(c); c.remove(); }
+}
+function observeThumbnails(){
+  const pane=$('thumbs'),d=active;
+  if (thumbObserver || pane.hidden || document.hidden || !d?.doc) return;
   const io=thumbObserver=new IntersectionObserver(entries=>{
+    if (thumbObserver!==io) return;
     for (const entry of entries){
       const b=entry.target;
       if (!entry.isIntersecting){
-        jobs.get(b)?.cancel();
-        jobs.delete(b);
-        b.querySelector('canvas')?.remove();
+        thumbJobs.get(b)?.task?.cancel();
+        thumbJobs.delete(b);
+        const c=b.querySelector('canvas');
+        if (c) { release(c); c.remove(); }
         continue;
       }
-      jobs.set(b,null);
+      if (thumbJobs.has(b) || b.querySelector('canvas')) continue;
+      const job={};
+      thumbJobs.set(b,job);
       run(async()=>{
-        const p=await getPage(d,+b.dataset.n);
-        if (thumbObserver!==io || !jobs.has(b)) return;
-        const rotation=(p.rotate+d.turn)%360, base=p.getViewport({scale:1,rotation});
-        const v=p.getViewport({scale:Math.min(176/base.width,204/base.height),rotation});
-        const c=canvas();
-        c.width=Math.ceil(v.width); c.height=Math.ceil(v.height);
-        const t=p.render({canvas:c,viewport:v});
-        jobs.set(b,t);
+        let c;
         try{
-          await t.promise;
-          if (thumbObserver===io && jobs.get(b)===t) b.prepend(c);
-        }catch(e){ if (e.name!=='RenderingCancelledException') b.title='Miniatura indisponível'; }
+          const p=await getPage(d,+b.dataset.n);
+          if (thumbJobs.get(b)!==job) return;
+          const rotation=(p.rotate+d.turn)%360, base=p.getViewport({scale:1,rotation});
+          const v=p.getViewport({scale:Math.min(176/base.width,204/base.height),rotation});
+          c=canvas();
+          c.width=Math.ceil(v.width); c.height=Math.ceil(v.height);
+          job.task=p.render({canvas:c,viewport:v});
+          await job.task.promise;
+          if (thumbJobs.get(b)===job) b.prepend(c);
+        }catch(e){
+          if (thumbJobs.get(b)===job && e.name!=='RenderingCancelledException') b.title='Miniatura indisponível';
+        }finally{
+          if (thumbJobs.get(b)===job) thumbJobs.delete(b);
+          if (c && !c.isConnected) release(c);
+        }
       })();
     }
   },{root:pane,rootMargin:'180px 0px'});
+  for (const b of pane.children) io.observe(b);
+}
+function thumbnails(){
+  const pane=$('thumbs'),d=active;
+  stopThumbnails();
+  pane.replaceChildren();
+  if (pane.hidden||!d?.doc) return;
   const list=document.createDocumentFragment();
   for (let n=1;n<=d.doc.numPages;n++){
     const b=document.createElement('button');
     b.textContent=n; b.dataset.n=n;
     b.setAttribute('aria-label','Ir para página '+n);
     b.onclick=run(()=>render(n,d.fit));
-    list.append(b); io.observe(b);
+    list.append(b);
   }
   pane.append(list);
   selectThumb();
+  observeThumbnails();
 }
+
+// Preserve a folha, as seleções e a rolagem. O detalhe ampliado e as miniaturas podem ser refeitos ao voltar.
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) { stopDetail(); stopThumbnails(); }
+  else { scheduleDetail(); observeThumbnails(); }
+});
 
 // O PDF.js local usa DrawOPS compactados em constructPath. Ignore máscaras,
 // recortes e conteúdo opcional quando não for possível afirmar que o traço é visível.
@@ -1439,6 +1477,8 @@ function resetComparison(){
 }
 function stopComparison(){
   comparison?.job.abort();
+  if (comparison?.a) release(comparison.a);
+  if (comparison?.b) release(comparison.b);
   comparison=null;
   stage.replaceChildren();
 }

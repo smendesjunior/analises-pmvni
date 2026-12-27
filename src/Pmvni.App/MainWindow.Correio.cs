@@ -30,7 +30,7 @@ public sealed partial class MainWindow
     string? falhaCorreio;
 
     internal Task<Microsoft.Web.WebView2.Core.CoreWebView2Environment> AmbienteCorreioAsync(CancellationToken ct) =>
-        ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(40), ct);
+        AmbienteDaTelaAsync(ct, segundos: 40);
 
     async Task IniciarCorreioAsync()
     {

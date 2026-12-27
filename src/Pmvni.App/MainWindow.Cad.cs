@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     readonly record struct EstadoCad(bool Documento, bool Ocupado, bool Principal, bool Revisao, bool Pan, string? Desenho,
         string Layout, string[] Layouts, int Selecao, bool Editavel, bool Movel, bool AreaVazia = false);
 
-    readonly TaskCompletionSource paginaCadPronta = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    TaskCompletionSource paginaCadPronta = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly CancellationTokenSource vidaCad = new();
     readonly SemaphoreSlim operacaoCad = new(1);
     WebView2? webCad;
@@ -154,9 +154,23 @@ public sealed partial class MainWindow
         finally { iniciandoCad = null; }
     }
 
+    // Não mantenha o renderizador da página inicial. Um desenho, mesmo sem alterações,
+    // pode ter seleção, medidas e respostas da IA que só existem na página.
+    void LiberarCadVazio()
+    {
+        if (fechada || moduloAtual == Modulo.Cad || webCad is not { } web || !cadPronto ||
+            documentoCad is not null || cadModificado || cadEmOperacao || estadoCad.Documento || estadoCad.Ocupado ||
+            consultaTerra is not null || consultaIaAssistente is not null || consultaIaConferencia is not null) return;
+        cadPronto = false;
+        paginaCadPronta = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        webCad = null;
+        AreaCad.Children.Remove(web);
+        try { web.Close(); } catch (Exception e) { RegistroErros.Gravar("cad.fechar", e); }
+    }
+
     async Task PrepararCadAsync()
     {
-        var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var ambiente = await AmbienteDaTelaAsync();
         var web = new WebView2();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Desenho e conferência CAD");
         AreaCad.Children.Add(web);
@@ -182,17 +196,21 @@ public sealed partial class MainWindow
             };
             core.NavigationStarting += (_, e) => e.Cancel = e.Uri != EnderecoCad;
             core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.WebMessageReceived += AoReceberCad;
+            core.WebMessageReceived += (sender, e) =>
+            {
+                if (ReferenceEquals(webCad, web)) AoReceberCad(sender, e);
+            };
             // O processo da página caiu: a faixa volta a "carregando" e a página é recarregada; o "pronto" dela devolve o desenho aberto.
             core.ProcessFailed += (remetente, _) =>
             {
-                if (fechada) return;
+                if (fechada || !ReferenceEquals(webCad, web)) return;
                 cadPronto = false;
                 estadoCad = estadoCad with { Documento = false, Ocupado = false, Pan = false, Desenho = null, Selecao = 0, Editavel = false, Movel = false, AreaVazia = false };
                 AtualizarTelaCad();
                 try { remetente.Reload(); } catch (Exception ex) { RegistroErros.Gravar("cad", ex); }
             };
             webCad = web;
+            AtualizarMemoriaWeb();
             AplicarTemaCad();
             core.Navigate(EnderecoCad);
         }
@@ -253,6 +271,7 @@ public sealed partial class MainWindow
                     paginaCadPronta.TrySetResult();
                     if (documentoCad != null) await MostrarDocumentoCadAsync(documentoCad, false, cadModificado);
                     AtualizarTelaCad();
+                    if (moduloAtual != Modulo.Cad) DispatcherQueue.TryEnqueue(LiberarCadVazio);
                     return;
                 // A consulta à IA não prende o desenho: o usuário segue trabalhando e pode cancelá-la.
                 case "terra": await ConsultarTerraAsync(msg); return;
@@ -295,6 +314,8 @@ public sealed partial class MainWindow
                 case "fechar":
                     if (!await ResolverAlteracoesCadAsync()) { EnviarCad(new { tipo = "cancelado" }); break; }
                     documentoCad = null;
+                    planoPendenteCad = null;
+                    planoAplicadoCad = null;
                     nomeRevisaoCad = null;
                     cadModificado = false;
                     EnviarCad(new { tipo = "fechado" });

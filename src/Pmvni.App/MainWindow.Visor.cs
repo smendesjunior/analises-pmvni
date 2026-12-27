@@ -795,7 +795,7 @@ public sealed partial class MainWindow
     async Task<CoreWebView2> GarantirVisorAsync()
     {
         if (CoreVisor is { } pronto) return pronto;
-        var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var ambiente = await AmbienteDaTelaAsync();
         var escuro = Raiz.ActualTheme == ElementTheme.Dark;
         var web = new WebView2 { DefaultBackgroundColor = escuro ? Windows.UI.Color.FromArgb(255, 32, 32, 32) : Windows.UI.Color.FromArgb(255, 243, 243, 243) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Visualizador QGIS");
@@ -808,6 +808,7 @@ public sealed partial class MainWindow
         }
         catch { I.HostVisor.Children.Remove(web); web.Close(); throw; }
         webVisor = web;
+        AtualizarMemoriaWeb();
         var core = web.CoreWebView2!;
         var cfg = core.Settings;
         cfg.AreDefaultContextMenusEnabled = false;

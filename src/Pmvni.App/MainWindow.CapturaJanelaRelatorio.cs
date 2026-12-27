@@ -95,6 +95,8 @@ public sealed partial class MainWindow
         var json = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_DADOS")
             ?? throw new InvalidOperationException("Informe o caminho do dados.json fictício em PMVNI_CAPTURA_DADOS.");
         var pacote = Path.Combine(pasta, "janela-relatorio.rpmvni");
+        if (documento is not null || R.Navegador.CoreWebView2 is not null)
+            throw new InvalidOperationException("O Editor abriu as folhas antes do primeiro relatório.");
         if (!await ImportarParaAsync(json, pacote) || sessao is not { } s)
             throw new InvalidOperationException("O relatório de teste não abriu: " + InfoMensagemAtual.Message);
         var item = itensNavegacao.First(i => !i.Secao && i.Ref is not null && s.Revisao.Projeto.Item(i.Ref)?.Incluido == true).Ref!;
@@ -180,7 +182,7 @@ public sealed partial class MainWindow
         await AlternarReferenciaAsync(false);
         await SalvarAsync();
         if (!await FecharSessaoAsync()) throw new InvalidOperationException("Falha ao fechar o pacote de teste.");
-        if (hostComposicao is not null || documento?.Render is not null || documento?.Config is not null)
+        if (hostComposicao is not null || documento is not null || R.Navegador.CoreWebView2 is not null)
             throw new InvalidOperationException("O relatório fechado continuou carregado na tela ou no host de composição.");
         if (!await AbrirPacoteAsync(pacote)) throw new InvalidOperationException("Falha ao reabrir o pacote de teste.");
         if (TextosDoRelatorio?.GetValueOrDefault(conclusao.Chave)?.Atual != conclusao.Texto)

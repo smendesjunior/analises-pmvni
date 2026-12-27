@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
+using Pmvni.Composicao.Web;
 using Pmvni.Revisao;
 
 namespace Pmvni.App;
@@ -28,10 +29,11 @@ public sealed partial class MainWindow
         AvisoGemini.IsOpen = false;
         try
         {
-            var ambiente = await AmbienteGeminiWebAsync();
+            var ambiente = await AmbienteDaTelaAsync();
             if (fechada || webGemini != web) return;
-            await web.EnsureCoreWebView2Async(ambiente);
+            await web.EnsureCoreWebView2Async(ambiente, PastaDados.PerfisWeb.Gemini.Opcoes(ambiente));
             if (fechada || webGemini != web) return;
+            AtualizarMemoriaWeb();
             var core = web.CoreWebView2;
             ConfigurarWebViewGemini(core);
             if (Autoteste.Ativo) SimularGeminiSemRede(core);

@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Pmvni.App;
 
 /// <summary>Página do módulo Relatórios. Só a parte visual: quem a dirige (abrir, recompor, zoom, exportar) é a janela, pelos
-/// elementos <c>internal</c>. É criada uma vez e trocada por Visibility: o WebView2 nunca é recriado.</summary>
+/// elementos <c>internal</c>. Trocar de módulo mantém as folhas até o fechamento do relatório.</summary>
 public sealed partial class PaginaRelatorios : UserControl
 {
     public PaginaRelatorios()
@@ -18,6 +18,20 @@ public sealed partial class PaginaRelatorios : UserControl
         AtualizarTelaInicial();
         ListaNavegacao.LayoutUpdated += (_, _) => AtualizarRodape();
         foreach (var aba in AbasPainel.Items) FaixaDeOpcoes.AjustarIndicador(aba);
+    }
+
+    // Close é definitivo. O substituto só ganha um controlador quando outro relatório for aberto.
+    internal void FecharFolhas()
+    {
+        var anterior = Navegador;
+        var novo = new WebView2 { DefaultBackgroundColor = anterior.DefaultBackgroundColor, Opacity = 0 };
+        const string fundo = "BrushForThemeBackgroundColor";
+        novo.Resources[fundo] = anterior.Resources[fundo];
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(novo, "Folhas do relatório");
+        AreaCentral.Children[AreaCentral.Children.IndexOf(anterior)] = novo;
+        Navegador = novo;
+        AtualizarTelaInicial();
+        anterior.Close();
     }
 
     void AtualizarTelaInicial()

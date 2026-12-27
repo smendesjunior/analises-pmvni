@@ -333,12 +333,13 @@ public sealed partial class MainWindow
     {
         if (webPdf is null)
         {
-            var ambiente=R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            var ambiente=await AmbienteDaTelaAsync();
             var web=new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Prancha PDF e ferramentas de seleção");
             webPdf=web;
             AreaPdf.Children.Add(web);
             await web.EnsureCoreWebView2Async(ambiente,FabricaWebView2.OpcoesController(ambiente));
+            AtualizarMemoriaWeb();
             TemaPdf();
             var core=web.CoreWebView2;
             await DicasWeb.InstalarAsync(core);

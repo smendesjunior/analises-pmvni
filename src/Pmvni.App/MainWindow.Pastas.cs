@@ -763,7 +763,7 @@ public sealed partial class MainWindow
     /// <summary>Por que um comando de Processos ou Despachos não está disponível (o aviso que aparece ao tentar).</summary>
     string MotivoIndisponivelDasPastas(string id)
     {
-        if (documento is null && id is ComandosApp.ProcessosAbrirRelatorio or ComandosApp.ProcessosImportarAnalise) return "a visualização ainda não está pronta";
+        if (!visualizacaoDisponivel && id is ComandosApp.ProcessosAbrirRelatorio or ComandosApp.ProcessosImportarAnalise) return "a visualização ainda não está pronta";
         if (ocupado && id is ComandosApp.ProcessosAbrirRelatorio or ComandosApp.ProcessosImportarAnalise) return "aguarde a operação em andamento terminar";
         return id switch
         {

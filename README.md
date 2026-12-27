@@ -71,7 +71,11 @@ Em **Ajustes › Geral**, escolha o módulo de abertura ou mantenha **Último us
 
 Em **Ajustes › Geral › Na próxima abertura**, você pode reduzir o uso de memória. Por padrão, os sites municipais abrem sob demanda. O contador do Essencial faz uma consulta temporária a cada cinco minutos quando o site está fechado. Ative **Pré-carregar sites municipais** para antecipar o login e a preparação do GED. O E-mail e o WhatsApp continuam iniciando em segundo plano por padrão. Se desativar uma dessas opções, as contagens e os avisos correspondentes começam quando você abre o módulo. O módulo escolhido como inicial sempre abre.
 
+Os leitores de relatório e de lei só são iniciados ao abrir um documento. Em segundo plano, o Editor pede ao WebView2 que reduza a memória das páginas, mantendo as edições e os avisos do WhatsApp. No PDF, as miniaturas e o detalhe ampliado são refeitos ao voltar. Ao fechar um relatório ou sair do CAD sem desenho aberto, o Editor libera a página. Os navegadores auxiliares de composição, GPI e GED fecham após cerca de um minuto sem uso.
+
 Depois de um minuto fora da tela, o Editor pede ao WebView2 que suspenda a página do portal municipal. O pedido espera o carregamento e o login terminarem e as janelas auxiliares fecharem. Ao voltar, o Editor retoma a página sem recarregá-la. O servidor do portal ainda pode exigir novo login. O WhatsApp e o E-mail ficam fora dessa suspensão.
+
+O WebView2 ainda pode manter vários processos para renderizar sites e documentos. Em novas instalações, há um grupo de processos para documentos, Gemini e Leis.org e outro para sites municipais e WhatsApp, que aceitam extensões. Cada serviço mantém seu perfil e os documentos locais continuam em modo InPrivate. Após uma atualização, o Editor preserva as pastas de sessões anteriores do WhatsApp e do Leis.org, que podem manter grupos adicionais.
 
 Em **E-mail**, use **Ctrl+K** para pesquisar. Por exemplo, `de:ana tem:anexo etiqueta:Urgente` combina remetente, anexo e etiqueta. Os cartões indicam a equipe e as categorias de cada mensagem. O símbolo de elo ou o texto **herdada** identifica o que vem do histórico. Trocar o responsável de uma resposta preserva o original. Use o selo do processo para localizar a pasta e **Salvar no processo** para escolher os arquivos.
 

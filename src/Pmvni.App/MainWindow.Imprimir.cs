@@ -203,7 +203,7 @@ public sealed partial class MainWindow
             if (pastaTemporaria is not null) ApagarPastaDeImpressao(pastaTemporaria);
             return;
         }
-        var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var ambiente = await AmbienteDaTelaAsync();
         var j = JanelaImpressao.Abrir(ambiente, arquivo, titulo, TemaAtual, pastaTemporaria);
         janelasImpressao.Add(j);
         j.Closed += (_, _) => janelasImpressao.Remove(j);

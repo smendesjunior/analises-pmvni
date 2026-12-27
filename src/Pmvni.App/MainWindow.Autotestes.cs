@@ -66,7 +66,10 @@ public sealed partial class MainWindow
                     case "correio-fluxo": await ConferirFluxoCorreioAsync(false); break;
                     case "correio-reinicio": await ConferirFluxoCorreioAsync(true); break;
                     case "correio-documentos": await ConferirVisoresEmailAsync(); break;
-                    case "cad": ConferirHistoricoCad(); break;
+                    case "cad":
+                        ConferirHistoricoCad();
+                        await ConferirCicloDoCadAsync();
+                        break;
                     case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); await ConferirLinhaDaLeiAsync(); break;
                     case "pdf": await ConferirPdfIsoladoAsync(); break;
                     default: throw new ArgumentException("Cenário desconhecido.");
@@ -105,12 +108,22 @@ public sealed partial class MainWindow
                 if (gpiOculto is null) throw new InvalidOperationException("O GPI fechou durante a consulta.");
             }
             finally { LiberarFilaGpi(); }
+            if (ociosoGpi?.Interval != TimeSpan.FromMinutes(1))
+                throw new InvalidOperationException("Prazo incorreto do GPI.");
             EncerrarGpiOcioso();
             if (gpiOculto is not null || criandoGpiOculto is not null || ociosoGpi?.IsEnabled == true)
                 throw new InvalidOperationException("O GPI ficou aberto sem consultas.");
             await GedOcultoAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            FecharGedOculto();
-            if (gedOculto is not null || criandoGedOculto is not null)
+            MarcarUsoDoGed();
+            using (consultaGedAtiva = new CancellationTokenSource())
+            {
+                EncerrarGedOcioso();
+                if (gedOculto is null || ociosoGed?.Interval != TimeSpan.FromMinutes(1))
+                    throw new InvalidOperationException("Proteção ou prazo incorreto do GED.");
+            }
+            consultaGedAtiva = null;
+            EncerrarGedOcioso();
+            if (gedOculto is not null || criandoGedOculto is not null || ociosoGed?.IsEnabled == true)
                 throw new InvalidOperationException("O GED ficou aberto.");
         }
         finally { LimparConsultaGpi(); FecharGedOculto(); }
@@ -141,6 +154,10 @@ public sealed partial class MainWindow
             await manipuladores[ComandosApp.ModuloGemini]();
             await PrepararPaginaGeminiAsync().WaitAsync(TimeSpan.FromSeconds(20));
             var core = SiteAtual ?? throw new InvalidOperationException("O navegador do Gemini não foi criado.");
+            var folhas = R.Navegador.CoreWebView2;
+            if (core.BrowserProcessId != folhas.BrowserProcessId || core.Profile.ProfileName == folhas.Profile.ProfileName ||
+                core.Profile.IsInPrivateModeEnabled || !folhas.Profile.IsInPrivateModeEnabled)
+                throw new InvalidOperationException("Gemini e documentos devem compartilhar o navegador com perfis separados.");
             for (var i = 0; i < 100 && ProgressoGemini.Visibility == Visibility.Visible; i++) await Task.Delay(100);
             if (core.Source != GeminiWebView.Endereco || core.DocumentTitle != "Gemini de teste" ||
                 core.Settings.AreHostObjectsAllowed || core.Settings.IsWebMessageEnabled || AvisoGemini.IsOpen ||
@@ -148,10 +165,12 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A página isolada do Gemini não abriu na faixa esperada.");
             await core.ExecuteScriptAsync("document.querySelector('textarea').value = 'rascunho'");
             await MudarModuloAsync(Modulo.Relatorios);
-            if (AreaGemini.Visibility != Visibility.Collapsed || SiteAtual is not null)
+            if (AreaGemini.Visibility != Visibility.Collapsed || SiteAtual is not null || core.IsSuspended ||
+                core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Low)
                 throw new InvalidOperationException("O Gemini continuou ativo fora da sua página.");
             await MudarModuloAsync(Modulo.Gemini);
-            if (!ReferenceEquals(core, SiteAtual) || await core.ExecuteScriptAsync("document.querySelector('textarea').value") != "\"rascunho\"")
+            if (!ReferenceEquals(core, SiteAtual) || core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Normal ||
+                await core.ExecuteScriptAsync("document.querySelector('textarea').value") != "\"rascunho\"")
                 throw new InvalidOperationException("A troca de módulo perdeu o rascunho do Gemini.");
             if (!DestinoInternoGemini("https://accounts.google.com/") || DestinoInternoGemini("http://gemini.google.com/") ||
                 DestinoInternoGemini("https://gemini.google.com.exemplo.invalid/") || DestinoInternoGemini("file:///C:/"))
@@ -308,6 +327,32 @@ public sealed partial class MainWindow
             P.Leitor.Visibility = Visibility.Visible;
             selecaoNaLei = false;
         }
+    }
+
+    async Task ConferirCicloDoCadAsync()
+    {
+        var anterior = moduloAtual;
+        try
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                await MudarModuloAsync(Modulo.Cad);
+                await EntrarNoCadAsync();
+                var core = webCad?.CoreWebView2 ?? throw new InvalidOperationException("CAD não abriu. " + InfoMensagemAtual.Message);
+                try { await paginaCadPronta.Task.WaitAsync(TimeSpan.FromSeconds(15)); }
+                catch (TimeoutException e)
+                {
+                    var estado = await core.ExecuteScriptAsync("[document.readyState,typeof window.CadChecks,typeof window.chrome?.webview]");
+                    throw new InvalidOperationException($"CAD sem sinal de pronto na abertura {i + 1}. {core.Source} {estado}", e);
+                }
+                if (core.BrowserProcessId != R.Navegador.CoreWebView2.BrowserProcessId || !core.Profile.IsInPrivateModeEnabled)
+                    throw new InvalidOperationException("O CAD não compartilhou o navegador dos documentos em modo privado.");
+                await MudarModuloAsync(Modulo.Relatorios);
+                if (webCad is not null || cadPronto)
+                    throw new InvalidOperationException("O CAD sem desenho ficou aberto ao sair do módulo.");
+            }
+        }
+        finally { await MudarModuloAsync(anterior); }
     }
 
     static void ConferirHistoricoCad()

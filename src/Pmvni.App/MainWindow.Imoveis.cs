@@ -698,7 +698,7 @@ public sealed partial class MainWindow
     /// Contribuintes Manutenção já recarregada (a recarga de ~2 s depois de fechar a ficha deixa de cair no próximo clique).</summary>
     void PrepararGpiEmSegundoPlano(bool aposLeitura = false)
     {
-        if (fechada || Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
+        if (!ajustes.AnteciparSites || fechada || Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
             || TravaDeProgramas.Permitidos is not null || preparandoGpi is { IsCompleted: false }) return;
         preparandoGpi = Preparar();
 
@@ -712,7 +712,7 @@ public sealed partial class MainWindow
                 // Não feche a ficha que o relatório pode usar logo a seguir. Durante a espera a fila fica livre.
                 if (aposLeitura) await Task.Delay(TimeSpan.FromSeconds(30), limite.Token);
                 else await Task.Yield();
-                if (fechada || limite.IsCancellationRequested || !(obteve = await filaFicha.WaitAsync(0))) return;
+                if (!ajustes.AnteciparSites || fechada || limite.IsCancellationRequested || !(obteve = await filaFicha.WaitAsync(0))) return;
                 limite.CancelAfter(TimeSpan.FromSeconds(60));
                 var adaptador = new AdaptadorGpi(this);
                 if (await adaptador.GarantirSessaoAsync(limite.Token)) await adaptador.AbrirManutencaoAsync(limite.Token);
@@ -921,7 +921,7 @@ public sealed partial class MainWindow
 
     async Task<CoreWebView2> CriarLeitorImoveisAsync()
     {
-        var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var ambiente = await AmbienteDaTelaAsync();
         var web = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Relatório do imóvel");
         I.HostLeitor.Children.Add(web);
@@ -929,6 +929,7 @@ public sealed partial class MainWindow
         try { await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente)); }
         catch { I.HostLeitor.Children.Remove(web); web.Close(); throw; }
         leitorImoveis = web;
+        AtualizarMemoriaWeb();
         var core = web.CoreWebView2!;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;

@@ -50,6 +50,24 @@ public sealed partial class MainWindow
         }
         if (!Faixa.RxVisivel || await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
             throw new InvalidOperationException("O RX incluído não se integrou à faixa no perfil novo.");
+        await core.ExecuteScriptAsync("chrome.webview.postMessage({tipo:'pmvni-whatsapp-pronto'})");
+        for (int i = 0; i < 50 && !pendenciasWhatsApp.RecebeAvisosDaPagina; i++) await Task.Delay(50);
+        await MudarModuloAsync(Modulo.Relatorios);
+        if (core.IsSuspended || core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Low ||
+            relogioWhatsApp.Interval != TimeSpan.FromSeconds(30) ||
+            await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
+            throw new InvalidOperationException("O WhatsApp oculto deve economizar memória e continuar recebendo mensagens.");
+        try
+        {
+            var site = await GpiOcultoAsync();
+            if (site.BrowserProcessId != core.BrowserProcessId || site.Profile.ProfileName == core.Profile.ProfileName)
+                throw new InvalidOperationException("O novo WhatsApp deve compartilhar o navegador dos sites com perfil próprio.");
+        }
+        finally { FecharGpiOculto(); }
+        await MudarModuloAsync(Modulo.WhatsApp);
+        if (core.MemoryUsageTargetLevel != CoreWebView2MemoryUsageTargetLevel.Normal || core != NucleoWhatsApp ||
+            relogioWhatsApp.Interval != TimeSpan.FromSeconds(4))
+            throw new InvalidOperationException("O WhatsApp não voltou ao uso normal de memória.");
         var chave = PaginaDeAjustes.AlternarVisualWhatsApp;
         var inicial = ajustes.VisualWhatsApp;
         if (!chave.IsEnabled || chave.IsOn != inicial) throw new InvalidOperationException("A chave de aparência não acompanhou o perfil.");

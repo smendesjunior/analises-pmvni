@@ -101,7 +101,15 @@ public sealed partial class MainWindow
         var descarteHost = DescartarHostComposicaoAsync();
         try
         {
-            if (!fechada && documento is not null) await documento.LiberarRelatorioAsync();
+            // A instalação da ponte pode ter falhado depois de o controlador já ter sido criado.
+            if (!fechada && (documento is not null || R.Navegador.CoreWebView2 is not null))
+            {
+                var anterior = documento;
+                documento = null;
+                if (anterior is not null) anterior.Recebida -= AoReceberDaWeb;
+                try { R.FecharFolhas(); }
+                finally { anterior?.Dispose(); }
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("relatorio.liberar", e); }
         await descarteHost;

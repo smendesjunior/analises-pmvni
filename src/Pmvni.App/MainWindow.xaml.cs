@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     ModeloCarregado? modelo;
     HostOculto? hostComposicao;
     DocumentoWeb? documento;
+    bool visualizacaoDisponivel;
     SessaoEdicao? sessao;
     Modulo moduloAtual = Modulo.Relatorios;
     bool ocupado, fechada, fecharDeVez, fechando;
@@ -277,6 +278,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         };
         Baloes.Instalar(this);
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
+        ObservarMemoriaWeb();
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
         if (ajustes.IniciarCorreio && TravaDeProgramas.Permitidos is null && !UsandoCorreio && Environment.GetCommandLineArgs().Length == 1)
@@ -341,6 +343,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { LimparConsultaGpi(); } catch { }
             try { FecharGedOculto(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
+            try { I.NavegadorGoogleMaps.Close(); } catch { }
+            try { N.DocumentoEditavel.Close(); } catch { }
             FecharPdf();
             vidaCad.Cancel();
             try { webCad?.Close(); } catch { }
@@ -585,16 +589,57 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BarraAbertura.IsIndeterminate = mostrar;
     }
 
-    async Task IniciarAsync()
+    // A lista inicial, a importação sem abertura e a sincronização do correio não precisam de um navegador.
+    // A abertura é serializada por Ocupar. O autoteste também exercita o controlador real e a primeira navegação.
+    async Task PrepararFolhasAsync()
     {
+        if (documento is not null) return;
         var relogioAbertura = DispatcherQueue.CreateTimer();
         relogioAbertura.IsRepeating = false;
         relogioAbertura.Interval = TimeSpan.FromMilliseconds(450);
         relogioAbertura.Tick += (_, _) =>
         {
-            if (!fechada && !ambienteDaTela.Task.IsCompleted) MostrarAbertura(true);
+            if (!fechada && NaTelaDasFolhas) MostrarAbertura(true);
         };
         if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null, CanalEntrega: null }) relogioAbertura.Start();
+        try { await CriarFolhasAsync(); }
+        finally
+        {
+            relogioAbertura.Stop();
+            if (!fechada) MostrarAbertura(false);
+        }
+    }
+
+    async Task CriarFolhasAsync()
+    {
+        var ambiente = await AmbienteDaTelaAsync();
+        if (fechada) throw new OperationCanceledException();
+        Exception? erroController = null;
+        void AoInicializar(WebView2 _, CoreWebView2InitializedEventArgs e) => erroController = e.Exception;
+        R.Navegador.CoreWebView2Initialized += AoInicializar;
+        try
+        {
+            await R.Navegador.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+        }
+        finally { R.Navegador.CoreWebView2Initialized -= AoInicializar; }
+        if (fechada) throw new OperationCanceledException();
+        var core = R.Navegador.CoreWebView2 ??
+            throw new InvalidOperationException("O WebView2 não abriu o controlador da janela do Editor.", erroController);
+        if (Autoteste.Ativo) return;
+        await DicasWeb.InstalarAsync(core);
+        if (fechada) throw new OperationCanceledException();
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.IsPinchZoomEnabled = false;
+        documento = new DocumentoWeb(core);
+        documento.Recebida += AoReceberDaWeb;
+        R.Navegador.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => AgendarCoresDaFolha()), true);
+        R.Navegador.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => AgendarCoresDaFolha()), true);
+        AtualizarMemoriaWeb();
+        AplicarTemaWeb();
+    }
+
+    async Task IniciarAsync()
+    {
         try
         {
             if (FabricaWebView2.VersaoDisponivel() is null)
@@ -604,25 +649,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 AtualizarComandos();
                 return;
             }
-            // Mesma fábrica do host oculto (mesmas opções de ambiente e de controller, InPrivate) e mesma pasta de dados:
-            // as duas instâncias do WebView2 convivem no mesmo processo, e nada do relatório fica gravado no perfil.
-            var ambiente = await FabricaWebView2.CriarAmbienteAsync();
-            Exception? erroController = null;
-            void AoInicializar(Microsoft.UI.Xaml.Controls.WebView2 _, Microsoft.UI.Xaml.Controls.CoreWebView2InitializedEventArgs e)
-                => erroController = e.Exception;
-            R.Navegador.CoreWebView2Initialized += AoInicializar;
-            try
-            {
-                await R.Navegador.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
-                if (R.Navegador.CoreWebView2 is null)
-                    throw new InvalidOperationException("O WebView2 não abriu o controlador da janela do Editor.", erroController);
-            }
-            finally { R.Navegador.CoreWebView2Initialized -= AoInicializar; }
-            relogioAbertura.Stop();
-            MostrarAbertura(false);
-            ambienteDaTela.TrySetResult(ambiente);
+            visualizacaoDisponivel = true;
             if (Autoteste.Ativo)
             {
+                await PrepararFolhasAsync();
+                var ambiente = R.Navegador.CoreWebView2.Environment;
                 R.Navegador.CoreWebView2.NavigationCompleted += async (_, e) =>
                 {
                     if (e.IsSuccess)
@@ -637,12 +668,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 return;
             }
 
-            await DicasWeb.InstalarAsync(R.Navegador.CoreWebView2);
-            documento = new DocumentoWeb(R.Navegador.CoreWebView2); // aplica a sandbox ao controle visível
-            R.Navegador.CoreWebView2.Settings.IsZoomControlEnabled = false; // o zoom é só o da tela do editor (transform), nunca o do navegador
-            R.Navegador.CoreWebView2.Settings.IsPinchZoomEnabled = false;
-            documento.Recebida += AoReceberDaWeb;
-            AplicarTemaWeb();
             AtualizarComandos();
 
             var args = Argumentos.Atual;
@@ -1004,14 +1029,23 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 }
                 else if (Path.GetExtension(arquivo).ToLowerInvariant() is ".dwg" or ".dxf")
                 {
-                    await MudarModuloAsync(Modulo.Cad);
-                    await EntrarNoCadAsync();
-                    await paginaCadPronta.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                    // A abertura pelo Explorer já é uma operação, inclusive enquanto a página carrega.
                     await operacaoCad.WaitAsync();
                     cadEmOperacao = true;
-                    HabilitarFaixaCad();
-                    try { await AbrirDocumentoCadAsync(arquivo, false); }
-                    finally { cadEmOperacao = false; operacaoCad.Release(); HabilitarFaixaCad(); }
+                    try
+                    {
+                        await MudarModuloAsync(Modulo.Cad);
+                        await EntrarNoCadAsync();
+                        await paginaCadPronta.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                        await AbrirDocumentoCadAsync(arquivo, false);
+                    }
+                    finally
+                    {
+                        cadEmOperacao = false;
+                        operacaoCad.Release();
+                        LiberarCadVazio();
+                        HabilitarFaixaCad();
+                    }
                 }
                 else await ImportarComSeletorAsync(arquivo);
             }
@@ -1020,11 +1054,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             if (Autoteste.Ativo) { Autoteste.GravarErro(e.ToString()); Application.Current.Exit(); return; }
             MostrarMensagem(InfoBarSeverity.Error, "Não foi possível iniciar a visualização", Erro(e));
-        }
-        finally
-        {
-            relogioAbertura.Stop();
-            if (!fechada) MostrarAbertura(false);
         }
     }
 
@@ -1051,9 +1080,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AplicarTemaVisor();
     }
 
-    /// <summary>O ambiente do WebView2 da tela, quando ficar pronto (o leitor da Legislação e o extrator esperam por ele, 2026-11-16: abrir o
-    /// app direto na Legislação fazia o leitor nascer antes da tela, falhar e ser trocado por um WebView2 fora do lugar).</summary>
-    readonly TaskCompletionSource<Microsoft.Web.WebView2.Core.CoreWebView2Environment> ambienteDaTela = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    // Só na thread da janela. Pedidos simultâneos de módulos diferentes aguardam a mesma criação.
+    Task<CoreWebView2Environment>? ambienteDaTela;
+    Task<CoreWebView2Environment> AmbienteDaTelaAsync(CancellationToken ct = default, int segundos = 60)
+    {
+        if (ambienteDaTela is { IsFaulted: true } or { IsCanceled: true }) ambienteDaTela = null;
+        return (ambienteDaTela ??= FabricaWebView2.CriarAmbienteAsync()).WaitAsync(TimeSpan.FromSeconds(segundos), ct);
+    }
 
     void AplicarTemaDosAjustes() => Raiz.RequestedTheme = ajustes.Tema switch
     {
@@ -1175,6 +1208,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         if (anterior != m && AvisoDaPagina.IsOpen) AvisoDaPagina.IsOpen = false;
         moduloAtual = m;
+        if (anterior == Modulo.Cad && m != Modulo.Cad) LiberarCadVazio();
+        AtualizarMemoriaWeb();
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
         PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(m));
@@ -1381,7 +1416,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (fechada) return;
         AtualizarComandosDeImoveis();
         AtualizarComandosDoAcompanhamento();
-        var pronto = documento is not null && !ocupado;
+        var pronto = visualizacaoDisponivel && !ocupado;
         var temRelatorio = pronto && sessao?.Atual is not null;
         var folhas = temRelatorio && !novoRelatorioAberto;     // a página Novo relatório esconde as folhas: os comandos delas ficam desabilitados
         // Um verde à vista: com o Novo relatório ou o Novo despacho aberto, o verde é o botão do fluxo (Analisar, Gerar e conferir, Gravar).
@@ -1573,7 +1608,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     internal async Task<bool> ImportarParaAsync(string json, string pmvrel, bool abrir = true, bool entrega = false,
         Action<ImportacaoRecusadaException>? aoRecusar = null)
     {
-        if (ocupado || aplicando || documento is null) { AvisarOcupado(); return false; }
+        if (ocupado || aplicando || !visualizacaoDisponivel) { AvisarOcupado(); return false; }
         Ocupar(OperacaoEditor.Importar);
         try
         {
@@ -1610,7 +1645,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// tela, e começa o diário. Devolve false se falhar (o motivo aparece num InfoBar).</summary>
     internal async Task<bool> AbrirPacoteAsync(string pmvrel, PacoteAberto? recarga = null)
     {
-        if (ocupado || aplicando || documento is null) { AvisarOcupado(); return false; }
+        if (ocupado || aplicando || !visualizacaoDisponivel) { AvisarOcupado(); return false; }
         // Abrir um relatório leva a Relatórios: um despacho em edição pergunta antes de ser descartado.
         if (!await SairDoNovoDespachoAsync()) return false;
         if (sessao is not null && !await FecharSessaoAsync()) return false;
@@ -1628,6 +1663,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             // Diário deixado por uma queda: antes de compor (a recuperação muda o projeto) e antes de começar o diário novo.
             var avisoRecuperacao = await RecuperarSeHouverAsync(nova);
             Ocupar(OperacaoEditor.Compor);
+            await PrepararFolhasAsync();
             zoom = 1;
             modoZoom = "manual";
             var r = await nova.RecomporAsync();

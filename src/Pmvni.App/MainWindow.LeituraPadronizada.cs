@@ -232,6 +232,7 @@ public sealed partial class MainWindow
         AtualizarSelecaoDaLei();
         P.VistaPadronizada.Visibility = padronizada ? Visibility.Visible : Visibility.Collapsed;
         P.Leitor.Visibility = padronizada ? Visibility.Collapsed : Visibility.Visible;
+        AtualizarMemoriaWeb();
     }
 
     void SoltarDocumentoDaLei()

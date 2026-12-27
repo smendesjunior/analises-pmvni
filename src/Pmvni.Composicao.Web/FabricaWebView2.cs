@@ -5,7 +5,7 @@ namespace Pmvni.Composicao.Web;
 /// <summary>Única fábrica do ambiente e das opções de controller do WebView2, para o controle XAML do app e para o
 /// <see cref="HostOculto"/> (as duas instâncias convivem no mesmo processo e precisam das mesmas opções).
 /// Os controllers são InPrivate (D4): o conteúdo do relatório (HTML, imagens, cache, armazenamento) não é gravado no
-/// perfil em <c>&lt;dados&gt;\WebView2</c>; ao fechar, nada dele fica no disco.</summary>
+/// perfil do navegador.</summary>
 public static class FabricaWebView2
 {
     /// <summary>Ambiente com as opções padrão e a pasta de dados <paramref name="pastaDadosUsuario"/> (padrão:
@@ -18,7 +18,16 @@ public static class FabricaWebView2
     {
         ArgumentNullException.ThrowIfNull(ambiente);
         var opcoes = ambiente.CreateCoreWebView2ControllerOptions();
+        opcoes.ProfileName = "Documentos";
         opcoes.IsInPrivateModeEnabled = true;
+        return opcoes;
+    }
+
+    /// <summary>Perfil persistente de um serviço externo, separado dos documentos InPrivate.</summary>
+    public static CoreWebView2ControllerOptions Opcoes(this PerfilWebView2 perfil, CoreWebView2Environment ambiente)
+    {
+        var opcoes = ambiente.CreateCoreWebView2ControllerOptions();
+        if (perfil.Nome is not null) opcoes.ProfileName = perfil.Nome;
         return opcoes;
     }
 

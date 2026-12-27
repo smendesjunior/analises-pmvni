@@ -7,7 +7,7 @@ using Pmvni.Revisao;
 namespace Pmvni.App;
 
 /// <summary>O que a sessão de edição precisa da janela: a tela (WebView2 visível), o host oculto de composição (criado sob demanda e
-/// descartado se cair), as marcas de revisão ligadas ou não e o zoom (depois de aplicar o plano, antes do estado do editor).</summary>
+/// descartado se cair ou ficar ocioso), as marcas de revisão ligadas ou não e o zoom (depois de aplicar o plano, antes do estado do editor).</summary>
 internal interface ITelaEdicao
 {
     DocumentoWeb Tela { get; }
@@ -41,6 +41,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
 {
     readonly ModeloCarregado modelo;
     readonly ITelaEdicao tela;
+    readonly OciosidadeHostComposicao ociosidadeHost = new();
     readonly GravadorPacote gravador;
     readonly string raizDados;
     readonly bool somenteLeituraDoPacote; // esquema mais novo que o conhecido: nunca editável, com ou sem trava
@@ -208,15 +209,14 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     public async Task<bool> BaterAsync()
     {
         if (encerrada) return true;
-        if (trava is not { } t)
-        {
-            await Task.Run(Recompositor.TocarPasta);
-            return true;
-        }
-        var b = Task.Run(() => { Recompositor.TocarPasta(); return t.Bater(); });
+        var t = trava;
+        var b = Task.Run(() => { Recompositor.TocarPasta(); return t?.Bater() ?? true; });
         batendo = b;
         var ok = await b;
-        if (!ok && !encerrada && ReferenceEquals(t, trava)) PerderTrava();
+        if (encerrada) return ok;
+        if (!ok && ReferenceEquals(t, trava)) PerderTrava();
+        // O batimento também ocorre em leitura. A tela continua com o plano e o próximo uso recria só o host oculto.
+        if (ociosidadeHost.DeveDescartar(Environment.TickCount64)) await tela.DescartarHostAsync();
         return ok;
     }
 
@@ -260,10 +260,12 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             await Task.Run(Recompositor.TocarPasta);
             var projeto = Revisao.Projeto;
             var p = preparado ?? await Task.Run(() => Recompositor.Preparar(projeto));
+            ociosidadeHost.IniciarUso();
             var host = await tela.HostAsync();
             ResultadoComposicao c;
             try { c = await Recompositor.ComporAsync(p, host); }
             catch { await tela.DescartarHostAsync(); throw; }
+            ociosidadeHost.ConcluirUso(Environment.TickCount64);
 
             // 2026-11-29: a composição no host oculto leva tempo e o usuário pode ter rolado nesse meio-tempo: a âncora é medida de novo
             // logo antes de trocar a página (a do início fica se esta falhar). Depois a vista é congelada até o estadoEditor (finally).

@@ -382,7 +382,7 @@ public sealed partial class MainWindow
                 (explicacao.Length == 0 ? "" : " " + explicacao));
             return;
         }
-        if (documento is null) motivo = "a visualização ainda não está pronta";
+        if (!visualizacaoDisponivel) motivo = "a visualização ainda não está pronta";
         else if (ocupado) motivo = "aguarde a operação em andamento terminar";
         else if (sessao?.Atual is null) motivo = "abra ou importe um relatório";
         else if (sessao.SomenteLeitura && id is not (ComandosApp.ArquivoSalvarComo or ComandosApp.ArquivoExportarPdf)) motivo = "o relatório está aberto somente para leitura";

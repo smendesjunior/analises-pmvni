@@ -110,7 +110,7 @@ public sealed partial class MainWindow
         };
     }
 
-    /// <summary>Ao abrir o módulo: relê a lista, cria o leitor (uma vez) e refaz em segundo plano os índices que faltam.</summary>
+    /// <summary>Relê a lista e refaz os índices que faltam. O leitor nasce ao abrir a primeira lei.</summary>
     async Task EntrarNaLegislacaoAsync()
     {
         await TentarAsync(async () =>
@@ -118,7 +118,6 @@ public sealed partial class MainWindow
             await AtualizarListaLegislacaoAsync();
             if (reindexacao.IsCompleted && !legislacao.Acervo.SomenteLeitura)
                 reindexacao = legislacao.ReindexarPendentesAsync(cancelarReindexacao.Token);
-            await GarantirLeitorAsync();
             await ReabrirLeiPendenteAsync();
         });
     }
@@ -151,13 +150,14 @@ public sealed partial class MainWindow
 
     async Task<LeitorPdfJs> CriarLeitorAsync()
     {
-        var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var ambiente = await AmbienteDaTelaAsync();
         if (P.Leitor.CoreWebView2 is null) await P.Leitor.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
         var core = P.Leitor.CoreWebView2!;
         var l = await LeitorPdfJs.SobreAsync(core, legislacao.Servidor);
         l.Evento += AoEventoDoLeitor;
         core.ProcessFailed += (_, e) => AoFalharProcessoDoLeitor(l, e);
         leitorPdf = l;
+        AtualizarMemoriaWeb();
         AplicarTemaLeitor();
         return l;
     }

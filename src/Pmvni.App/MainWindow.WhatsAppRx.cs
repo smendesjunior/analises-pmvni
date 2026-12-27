@@ -143,7 +143,7 @@ public sealed partial class MainWindow
                 iniciado = true;
                 try
                 {
-                    await web.EnsureCoreWebView2Async(await AmbienteWhatsApp());
+                    await IniciarWebViewWhatsAppAsync(web);
                     if (fechada || !web.IsLoaded) return;
                     var core = web.CoreWebView2;
                     core.Settings.AreDevToolsEnabled = false;

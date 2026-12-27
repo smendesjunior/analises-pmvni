@@ -128,10 +128,13 @@ public static class PastaDados
             (item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget is not null;
     }
 
-    /// <summary>Pasta de dados do usuário do WebView2 (&lt;raiz&gt;\WebView2), criada se faltar.</summary>
+    static readonly Lazy<PerfisWebView2> perfisWeb = new(() => new(Raiz));
+    public static PerfisWebView2 PerfisWeb => perfisWeb.Value;
+
+    /// <summary>Pasta do navegador sem extensões, criada se faltar.</summary>
     public static string WebView2()
     {
-        var pasta = Path.Combine(Raiz, "WebView2");
+        var pasta = PerfisWeb.Documentos;
         Directory.CreateDirectory(pasta);
         return pasta;
     }

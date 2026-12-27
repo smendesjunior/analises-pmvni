@@ -308,7 +308,7 @@ public sealed partial class MainWindow
 
     void AtualizarComandosNovoRelatorio()
     {
-        Faixa.Habilitar(ComandosApp.RelatoriosNovo, documento is not null);
+        Faixa.Habilitar(ComandosApp.RelatoriosNovo, visualizacaoDisponivel);
         if (fechada) return;
         NR.BotaoExecucoes.Visibility = sessaoNR?.Execucoes.Any(e => !e.Abandonada) == true ? Visibility.Visible : Visibility.Collapsed;
     }

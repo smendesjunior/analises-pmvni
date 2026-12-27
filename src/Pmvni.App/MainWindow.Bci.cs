@@ -21,13 +21,17 @@ public sealed partial class MainWindow
     Task<CoreWebView2>? criandoGpiOculto;
     DispatcherTimer? ociosoGpi;
 
+    // Os navegadores auxiliares do GPI e do GED não guardam formulários do usuário.
+    // Reutilize-os nas consultas seguidas e libere-os um minuto depois do último uso.
+    static readonly TimeSpan TempoOciosoConsulta = TimeSpan.FromMinutes(1);
+
     void LiberarFilaGpi()
     {
         filaFicha.Release();
         if (fechada || gpiOculto is null) return;
         if (ociosoGpi is null)
         {
-            ociosoGpi = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+            ociosoGpi = new DispatcherTimer { Interval = TempoOciosoConsulta };
             ociosoGpi.Tick += (_, _) => EncerrarGpiOcioso();
         }
         ociosoGpi.Stop();

@@ -553,8 +553,6 @@ public sealed partial class MainWindow
             esperaCores.Stop();
             R.CoresDaFolha.Source = null;
         });
-        R.Navegador.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => AgendarCoresDaFolha()), true);
-        R.Navegador.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => AgendarCoresDaFolha()), true);
         R.AreaCentral.SizeChanged += (_, _) =>
         {
             if (!JanelaGrupoAberta) return;

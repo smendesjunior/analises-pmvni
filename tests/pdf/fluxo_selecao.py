@@ -438,7 +438,9 @@ def conferir(page):
     page.locator("#angle").fill("370")
     assert page.locator("#stage canvas").last.evaluate("c=>c.style.transform")==transformacao
     assert page.locator("#factor").input_value()=="100"
+    page.evaluate("()=>{window.recortes=[...document.querySelectorAll('#stage canvas')]}")
     page.locator("#close").click()
+    page.wait_for_function("()=>recortes.length===2 && recortes.every(c=>!c.width && !c.height)",timeout=3000)
     page.set_viewport_size(tamanho)
     atual = captura(scope="Prancha atual")
     assert len(atual["refs"])==2 and all(i["reference"]==ref for i in atual["refs"])
@@ -786,6 +788,57 @@ def conferir(page):
         achados=comando("search","matches",text=termo,exact=True)["items"]
         assert len(achados)==1 and "Rampa" in achados[0]["measure"]
     print("PDF.js OK · código e medida específica sem coincidências parciais")
+    # A folha A0 ampliada gera uma camada extra de detalhe. Ao trocar de módulo,
+    # só a folha base fica pronta para a volta. A seleção ainda pode ser capturada.
+    comando("open","opened",key="memoria",filename="Memória.pdf")
+    selecionar([[50,2200],[230,2200],[230,2350],[50,2350]],page=3)
+    botao("thumb")
+    botao("plus")
+    def aguardar_detalhes():
+        page.wait_for_function("""()=>document.querySelector('#thumbs canvas')?.width &&
+            document.querySelector('#detail:not([hidden])')?.width""",timeout=5000)
+    aguardar_detalhes()
+    antes = captura(scope="Somente seleção")
+    assert page.evaluate("""()=>{
+        const extras=[...document.querySelectorAll('#detail,#thumbs canvas')];
+        Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        return extras.length>=2 && extras.every(c=>!c.width && !c.height) &&
+            document.querySelector('#sheet').width>0;
+    }"""), "A página oculta reteve os buffers auxiliares ou perdeu a folha"
+    assert captura(scope="Somente seleção")==antes
+    page.evaluate("""()=>{
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    aguardar_detalhes()
+    assert page.locator("#num").input_value()=="3" and page.locator("#fit").inner_text()=="125%"
+    assert captura(scope="Somente seleção")==antes
+    botao("out")
+    page.wait_for_function("()=>document.querySelector('#detail').width===0",timeout=3000)
+    botao("thumb")
+    # Interrompa uma renderização antes de ela substituir a folha. O canvas
+    # cancelado deve ser liberado mesmo sem nunca ter entrado no DOM.
+    page.evaluate("""async()=>{
+        const tarefa=pdfjsLib.getDocument({url:location.origin+'/doc/memoria'});
+        const proto=Object.getPrototypeOf(await (await tarefa.promise).getPage(1));
+        await tarefa.destroy();
+        const render=proto.render;
+        proto.render=function(opcoes){
+            proto.render=render;
+            window.cancelado=opcoes.canvas;
+            let cancelar;
+            const promise=new Promise((_,recusar)=>{cancelar=recusar});
+            return {promise,cancel:()=>cancelar(new DOMException('','RenderingCancelledException'))};
+        };
+        window.folhaAnterior=document.querySelector('#sheet');
+        enviar({type:'tool',name:'Zoom'});
+        enviar({type:'tool',name:'Ajustar página'});
+    }""")
+    page.wait_for_function("""()=>window.cancelado && !cancelado.width && !cancelado.height &&
+        document.querySelector('#sheet')!==folhaAnterior && document.querySelector('#sheet').width>0""",timeout=5000)
+    assert captura(scope="Somente seleção")==antes
+    print("PDF.js OK · descarte de desenhos cancelados, detalhes, miniaturas e recortes da comparação")
     assert not erros, erros
 
 if __name__ == "__main__":

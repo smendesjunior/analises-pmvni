@@ -23,6 +23,7 @@
     <Compile Include="..\..\src\Pmvni.App\LimpezaDeTemporarios.cs" Link="LimpezaDeTemporarios.cs" />
     <Compile Include="..\..\src\Pmvni.App\Argumentos.cs" Link="Argumentos.cs" />
     <Compile Include="..\..\src\Pmvni.Composicao.Web\PastaDados.cs" Link="Cad\PastaDados.cs" />
+    <Compile Include="..\..\src\Pmvni.Composicao.Web\PerfisWebView2.cs" Link="Cad\PerfisWebView2.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AgenteFalso\AgenteFalso.csproj" ReferenceOutputAssembly="false" />

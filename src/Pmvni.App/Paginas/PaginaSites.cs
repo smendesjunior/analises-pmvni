@@ -145,7 +145,7 @@ public sealed partial class PaginaSites : Grid
     internal static Task<CoreWebView2Environment> Ambiente()
     {
         if (ambiente is { IsFaulted: true } or { IsCanceled: true }) ambiente = null;   // falhou: a próxima visita tenta de novo
-        return ambiente ??= CoreWebView2Environment.CreateWithOptionsAsync(string.Empty, Path.Combine(Raiz, "Sites"),
+        return ambiente ??= CoreWebView2Environment.CreateWithOptionsAsync(string.Empty, Pmvni.Composicao.Web.PastaDados.PerfisWeb.Sites,
             new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true }).AsTask();
     }
 

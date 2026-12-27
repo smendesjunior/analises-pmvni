@@ -49,6 +49,8 @@ public sealed partial class MainWindow
         }
         await MudarModuloAsync(Modulo.Legislacao);
         await NaFilaAsync(() => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(70));
+        Conferir(P.Leitor.CoreWebView2 is null && R.Navegador.CoreWebView2 is null,
+            "A lista de legislação não abriu leitores de lei ou de relatório.");
         var indice = await legislacao.IndiceAsync().WaitAsync(TimeSpan.FromSeconds(30));
         await lendoEmentas.WaitAsync(TimeSpan.FromSeconds(30));
         await Task.Yield();
@@ -147,7 +149,8 @@ public sealed partial class MainWindow
                 !Faixa.Habilitado(ComandosApp.LegislacaoPaginaProxima), "A faixa acompanha a página do último tópico");
             P.ModoLeitura.SelectedItem = P.ModoPdf;
             await NaFilaAsync(() => Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(35));
-            var paginaVisivel = await P.Leitor.CoreWebView2.ExecuteScriptAsync(
+            var core = P.Leitor.CoreWebView2 ?? throw new InvalidOperationException("Leitor da lei não iniciado.");
+            var paginaVisivel = await core.ExecuteScriptAsync(
                 $"document.querySelector('.page[data-page-number=\"{totalPaginasLei}\"]').getBoundingClientRect().top < document.querySelector('#container').clientHeight");
             Conferir(paginaVisivel == "true" && paginaLei == totalPaginasLei, "A troca para o PDF original acompanha a página do tópico");
             P.ModoLeitura.SelectedItem = P.ModoPadronizado;

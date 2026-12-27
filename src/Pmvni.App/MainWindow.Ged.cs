@@ -20,28 +20,26 @@ public sealed partial class MainWindow
     CancellationTokenSource? preparoGed;
     DispatcherTimer? ociosoGed;
 
-    /// <summary>2026-12-03 (usuário: "Sim, fechar"): sem consulta por 10 minutos, o navegador invisível do GED é fechado para devolver a
-    /// memória (cerca de 100 a 200 MB); a próxima consulta o abre de novo. A lista já consultada continua guardada.</summary>
-    static readonly TimeSpan TempoOciosoGed = TimeSpan.FromMinutes(10);
-
+    /// <summary>O navegador invisível é temporário. A lista já consultada continua guardada depois que ele fecha.</summary>
     void MarcarUsoDoGed()
     {
         // Janela fechada (uma consulta ou preparo que terminou depois do Closed): o relógio não volta a correr sobre a árvore desmontada.
         if (fechada || gedOculto is null) { ociosoGed?.Stop(); return; }
         if (ociosoGed is null)
         {
-            ociosoGed = new DispatcherTimer { Interval = TempoOciosoGed };
-            ociosoGed.Tick += (_, _) =>
-            {
-                if (fechada) { ociosoGed?.Stop(); return; }
-                // Consulta em curso ou documento do GED ainda aberto numa janela auxiliar: tenta de novo no próximo intervalo.
-                if (consultaGedAtiva is not null || preparandoGed is { IsCompleted: false } || JanelaPopupSite.Abertas > 0) return;
-                ociosoGed.Stop();
-                FecharGedOculto();
-            };
+            ociosoGed = new DispatcherTimer { Interval = TempoOciosoConsulta };
+            ociosoGed.Tick += (_, _) => EncerrarGedOcioso();
         }
         ociosoGed.Stop();
         ociosoGed.Start();
+    }
+
+    void EncerrarGedOcioso()
+    {
+        if (fechada) { ociosoGed?.Stop(); return; }
+        // Uma janela do documento ainda pode consultar o protocolo via window.opener.
+        if (consultaGedAtiva is not null || preparandoGed is { IsCompleted: false } || JanelaPopupSite.Abertas > 0) return;
+        FecharGedOculto();
     }
 
     void FecharGedOculto()
@@ -114,7 +112,7 @@ public sealed partial class MainWindow
     void PrepararGedEmSegundoPlano()
     {
         // O roteiro e o autoteste não abrem o Essencial de verdade (mesma trava do GPI invisível).
-        if (fechada || Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
+        if (!ajustes.AnteciparSites || fechada || Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
             || TravaDeProgramas.Permitidos is not null || preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
         var preparo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         preparoGed = preparo;

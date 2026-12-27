@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.17
+
+- O Editor usa menos memória ao iniciar. Os leitores de relatórios e de leis só abrem quando você escolhe um documento. Fechar o relatório ou sair do CAD sem desenho libera o navegador dessa página.
+- As páginas fora da tela pedem menos memória ao Windows. O WhatsApp continua recebendo avisos e o Gemini mantém a conversa. Páginas compatíveis compartilham o navegador com perfis separados.
+- O visor de PDF libera miniaturas e detalhes ampliados enquanto está oculto. O Editor também libera os navegadores auxiliares de composição, GPI e GED após cerca de um minuto sem uso.
+
 ## 9.0.16
 
 - Abra o **Gemini** pelo primeiro botão da barra lateral para conversar sem sair do Editor. A conversa continua aberta quando você troca de módulo. O Editor não envia documentos do processo automaticamente.
