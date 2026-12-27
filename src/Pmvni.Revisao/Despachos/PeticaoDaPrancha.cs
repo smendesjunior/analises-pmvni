@@ -21,9 +21,18 @@ public static class PeticaoDaPrancha
             for (var pasta = arquivo.Directory; pasta is not null; pasta = pasta.Parent)
             {
                 // Use o mesmo prefixo no arquivo e na pasta, inclusive em PROCESSO123 e em identificadores como PROCURA.
-                if (Identificador.IsMatch(pasta.Name))
+                var identidade = Identificador.Match(pasta.Name);
+                if (identidade.Success)
                 {
-                    yield return pasta.Name;
+                    // Em pastas criadas pelo Editor, o código interno representa um protocolo
+                    // literal. Só o leitor de processos confere o marcador e recupera esse texto.
+                    var id = identidade.Groups["n"].Value;
+                    if (id.StartsWith("PMVNI-ID-", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var lido = Processos.Interpretar(pasta.FullName);
+                        if (lido.Identificador != id && lido.Protocolo is { } literal) yield return literal;
+                    }
+                    else yield return pasta.Name;
                     continue;
                 }
                 // A busca livre também interpreta datas, números de revisão e intervalos ("FOLHAS 1-10")

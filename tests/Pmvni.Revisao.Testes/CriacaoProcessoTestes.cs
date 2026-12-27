@@ -9,6 +9,9 @@ public class CriacaoProcessoTestes
     [InlineData("001AB", "001AB/2026")]
     [InlineData("../../001:A", "../../001:A/2026")]
     [InlineData("PROC123", "PROC123/2026")]
+    [InlineData("PROCESSO123", "PROCESSO123/2026")]
+    [InlineData("PROC-ALFA", "PROC-ALFA/2026")]
+    [InlineData("PETIÇÃO_12", "PETIÇÃO_12/2026")]
     [InlineData("procc.123", "procc.123/2026")]
     [InlineData("FINALIZADO-123", "FINALIZADO-123/2026")]
     public void Identificador_reabre_e_identifica_a_prancha(string id, string protocolo)
@@ -28,8 +31,13 @@ public class CriacaoProcessoTestes
         using var t = Ambiente.PastaDeTeste("proc-marcador-em-uso");
         var original = CriacaoProcesso.Criar(t, "AB/33", 2099, "Exemplo").Processo;
         var marcador = Path.Combine(original.Pasta, CriacaoProcesso.ArquivoIdentificador);
+        var folha = Path.Combine(original.Pasta, "DOCUMENTOS", "Folha.pdf");
         using (File.Open(marcador, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Null(PeticaoDaPrancha.Identificar(folha));
             Assert.Throws<IOException>(() => CriacaoProcesso.Criar(t, "AB/33", 2099, "Outro"));
+        }
+        Assert.Equal("AB/33/2099", PeticaoDaPrancha.Identificar(folha));
 
         Assert.Single(Processos.Listar(t, CancellationToken.None).Itens);
         var (processo, criado) = CriacaoProcesso.Criar(t, "AB/33", 2099, "Outro");

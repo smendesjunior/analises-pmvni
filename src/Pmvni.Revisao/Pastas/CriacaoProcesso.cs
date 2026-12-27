@@ -69,7 +69,7 @@ public static class CriacaoProcesso
     // O leitor de pastas antigas remove estes prefixos. Se fazem parte do protocolo
     // informado, conservar o valor literal no marcador, sem alterar os nomes de despacho.
     internal static string ComponenteDaPasta(string id) =>
-        Regex.IsMatch(id, @"^(?:PROCC?(?:\d|\.[\p{L}\p{Nd}])|FINALIZADO-[\p{L}\p{Nd}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        Regex.IsMatch(id, @"^(?:(?:PROCESSO|PROCC?|PETI[ÇC][ÃA]O)(?:\d|[._-][\p{L}\p{Nd}])|FINALIZADO-[\p{L}\p{Nd}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
             ? Codificado(id) : Componente(id);
 
     internal static string Componente(string id)
