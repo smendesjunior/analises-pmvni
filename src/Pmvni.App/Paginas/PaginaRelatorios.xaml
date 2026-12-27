@@ -146,7 +146,7 @@
                 <FontIcon Grid.Column="1" Glyph="{x:Bind IconeSecao}" Visibility="{x:Bind IconeSecaoVisivel, Mode=OneWay}" FontSize="{StaticResource PmvniGlifo16}"/>
                 <TextBlock Grid.Column="1" Text="{x:Bind Numero}" Visibility="{x:Bind NumeroVisivel}" Style="{StaticResource PmvniSecondaryTextStyle}" Margin="0,1,0,0" VerticalAlignment="Top"/>
                 <Button Grid.Column="1" Visibility="{x:Bind ChevronVisivel, Mode=OneWay}" Tag="{x:Bind}" Click="AoClicarChevron"
-                        Width="24" Height="{StaticResource PmvniAlturaControle}" Padding="{StaticResource PmvniSemRecuo}" VerticalAlignment="Top" Style="{StaticResource PmvniBarraButtonStyle}"
+                        Style="{StaticResource PmvniVarSetaSecao}"
                         AutomationProperties.Name="{x:Bind NomeChevron, Mode=OneWay}" local:Dicas.Descricao="Mostra ou esconde os itens desta seção.">
                   <FontIcon Glyph="{x:Bind GlifoChevron, Mode=OneWay}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
                 </Button>

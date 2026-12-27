@@ -113,6 +113,20 @@ public sealed partial class PainelInstantaneas : UserControl
         }
         Posicionar(Alternar, 3);
         Posicionar(Participar, 2);
+        AjustarCantos();
+    }
+
+    void AjustarCantos()
+    {
+        bool salaNoTopo = Participar.Visibility == Visibility.Visible && Grid.GetRow(Participar) == 0;
+        // Sem o botão de sala na primeira linha, a coluna vazia deixaria 6 DIP
+        // à direita da ação compacta, inclusive quando a sala passa à segunda linha.
+        Grid.SetColumn(NovaCompacta, salaNoTopo ? 1 : 2);
+        var normal = MotorInterface.RaioCartao;
+        var raio = GeometriaDoMotor.RaioExterno(Math.Min(MotorInterface.Raio.TopRight, MotorInterface.Altura / 2),
+            Conversa.Padding.Right, Conversa.BorderThickness.Right);
+        bool acaoNoTopo = salaNoTopo || NovaCompacta.Visibility == Visibility.Visible;
+        Conversa.CornerRadius = new(normal.TopLeft, acaoNoTopo ? raio : normal.TopRight, raio, normal.BottomLeft);
     }
 
     void EscolherPerfil(object sender, SelectionChangedEventArgs e)
@@ -154,6 +168,7 @@ public sealed partial class PainelInstantaneas : UserControl
         Mensagens.Visibility = Ver(destino != null);
         Titulo.Text = destino?.Rotulo ?? "Mensagens";
         Participar.Visibility = Ver(destino?.Sala == true);
+        AjustarCantos();
         Participar.Content = destino?.Participando == true ? "Sair da sala" : "Entrar na sala";
         Participar.IsEnabled = Online;
         Texto.IsEnabled = Online && destino != null && (!destino.Sala || destino.Participando);

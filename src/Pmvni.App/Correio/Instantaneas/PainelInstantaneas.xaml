@@ -74,12 +74,12 @@
                     <ComboBox x:Name="Atalhos" HorizontalAlignment="Stretch" Visibility="Collapsed"
                               ItemTemplate="{StaticResource Alvo}" HorizontalContentAlignment="Stretch" PlaceholderText="Pessoas e salas"
                               SelectionChanged="SelecionarContato" AutomationProperties.Name="Pessoas e salas"/>
-                    <Button x:Name="NovaCompacta" Grid.Column="1" Click="NovaConversa" Visibility="Collapsed"
+                    <Button x:Name="NovaCompacta" Grid.Column="1" Click="NovaConversa" Visibility="Collapsed" VerticalAlignment="Top"
                             AutomationProperties.Name="Nova conversa" ToolTipService.ToolTip="Nova conversa">
                         <FontIcon Glyph="{x:Bind app:Glifos.Adicionar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
                     </Button>
                     <Button x:Name="Participar" Grid.Column="2" Content="Entrar na sala" Visibility="Collapsed"
-                            HorizontalAlignment="Stretch"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="Auto"
                             app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Pessoas, Mode=OneTime}"
                             Click="AlternarSala"/>
                 </Grid>
@@ -119,7 +119,7 @@
                     <TextBox x:Name="Texto" MaxLength="4096" KeyDown="Tecla" TextChanged="Digitou"
                              PlaceholderText="Escreva uma mensagem" AutomationProperties.Name="Mensagem instantânea"
                              AutomationProperties.AutomationId="ConversaMensagem"/>
-                    <Button x:Name="Enviar" Grid.Column="1" Content="Enviar" Click="EnviarMensagem"
+                    <Button x:Name="Enviar" Grid.Column="1" Content="Enviar" Click="EnviarMensagem" VerticalAlignment="Bottom" Height="Auto"
                             app:IconeDeAcao.Glifo="{x:Bind app:Glifos.Enviar, Mode=OneTime}"
                             Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.AutomationId="ConversaEnviar"/>
                 </Grid>

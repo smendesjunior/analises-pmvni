@@ -10,7 +10,7 @@
     </Grid>
 
     <StackPanel Grid.Row="1">
-      <Grid Padding="8" Style="{StaticResource PmvniPainelLateral}">
+      <Grid Padding="8" Style="{StaticResource PmvniPainelLateral}" CornerRadius="{StaticResource PmvniRaioBarraBusca}">
         <!-- Os filtros descem quando a largura útil não comporta a pesquisa e podem quebrar entre controles. -->
         <local:LinhaComAcoes LarguraMinimaDoTexto="400">
           <Grid>

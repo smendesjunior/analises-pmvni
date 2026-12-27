@@ -7,6 +7,33 @@ namespace Pmvni.Revisao.Testes;
 public class RaiosDoMotorTestes
 {
     [Theory]
+    [InlineData("FormularioComparativo", "PmvniRaioCartaoComparativo", 2)]
+    [InlineData("PaginaAlvaras", "PmvniRaioBarraBusca", 1)]
+    public void acoes_de_rodape_e_pesquisa_descontam_o_recuo_e_a_borda_do_painel(
+        string pagina, string chave, int quantidade)
+    {
+        var app = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App");
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XElement Recurso(string arquivo, string nome) => XDocument.Load(Path.Combine(app, arquivo))
+            .Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == nome);
+        var interno = (int)Recurso("Interface/FormasDoMotor.xaml", "PmvniRaioBotaoPadrao");
+        var raios = Recurso("Interface/Motor.xaml", chave).Value.Split(',').Select(int.Parse).ToArray();
+        var paineis = XDocument.Load(Path.Combine(app, "Paginas", pagina + ".xaml")).Descendants()
+            .Where(e => (string?)e.Attribute("CornerRadius") == $"{{StaticResource {chave}}}").ToList();
+        Assert.Equal(quantidade, paineis.Count);
+        foreach (var painel in paineis)
+        {
+            var borda = painel.Attribute("Style") is { } estilo
+                ? int.Parse(Recurso("Estilos.xaml", estilo.Value.Split(' ')[1].TrimEnd('}')).Elements()
+                    .Single(e => (string?)e.Attribute("Property") == "BorderThickness").Attribute("Value")!.Value)
+                : 0;
+            var esperado = GeometriaDoMotor.RaioExterno(interno, (int)painel.Attribute("Padding")!, borda);
+            Assert.Equal(esperado, raios[^1]);
+            if (raios.Length == 4) Assert.Equal(esperado, raios[2]);
+        }
+    }
+
+    [Theory]
     [InlineData(16, 4, 1, 21)]
     [InlineData(20, 0, 1, 21)]
     [InlineData(14, 3, 1, 18)]

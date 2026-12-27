@@ -27,6 +27,17 @@
     <Setter Property="Padding" Value="0"/>
   </Style>
 
+  <!-- A seta usa 2 DIP de cada intervalo de 5. Mantém o centro na coluna de 24
+       e deixa 7 DIP entre o botão e o contorno do cartão, à esquerda e acima. -->
+  <Style x:Key="PmvniVarSetaSecao" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Margin" Value="-2,0"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniSemRecuo}"/>
+    <Setter Property="VerticalAlignment" Value="Top"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoSecao}"/>
+  </Style>
+
   <!-- CartaoEmail -->
   <Style x:Key="PmvniVarComandoCartao" TargetType="Button" BasedOn="{StaticResource PmvniBarraButtonStyle}">
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioBotaoComandoCartao}"/>

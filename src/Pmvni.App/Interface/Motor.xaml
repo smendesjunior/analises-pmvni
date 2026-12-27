@@ -153,7 +153,10 @@
   <CornerRadius x:Key="PmvniRaioSeloGravacao">13</CornerRadius>
   <CornerRadius x:Key="PmvniRaioSombraTopoFaixa">4,4,0,0</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelCompacto">22</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioRecentes">21</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainel">24</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioBarraBusca">25</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioCartaoComparativo">16,16,28,28</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelGrande">28</CornerRadius>
   <CornerRadius x:Key="PmvniRaioMarcador">3</CornerRadius>
   <CornerRadius x:Key="PmvniRaioDetalhe">4</CornerRadius>

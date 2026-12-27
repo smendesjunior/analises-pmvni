@@ -112,16 +112,16 @@
         <ColumnDefinition x:Name="ColLista" Width="*"/><ColumnDefinition x:Name="ColDivLista" Width="0"/>
         <ColumnDefinition x:Name="ColLeitura" Width="0"/>
       </Grid.ColumnDefinitions>
-      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioCartao}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
+      <Grid x:Name="Lateral" RowDefinitions="Auto,*,Auto" Padding="0,3" CornerRadius="{StaticResource PmvniRaioAreaBusca}" local:Elevacao.Altura="{StaticResource PmvniElevacaoSutil}"
             Background="{ThemeResource VidroCorreio}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="{StaticResource PmvniBorda}" Style="{StaticResource PmvniSuperficieElevada}">
-        <Button x:Name="VoltarDasPastas" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-            Style="{StaticResource BotaoSimples}" Click="TrocarPastas" Visibility="Collapsed" Margin="4,0,4,2"
+        <Button x:Name="VoltarDasPastas" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            Style="{StaticResource BotaoCantoCorreio}" Click="TrocarPastas" Visibility="Collapsed" Margin="3,0,3,2"
             AutomationProperties.AutomationId="EmailVoltarDasPastas" ToolTipService.ToolTip="Fechar pastas (Esc)">
-          <StackPanel Orientation="Horizontal" Spacing="9">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="1,0">
             <FontIcon Glyph="{x:Bind local:Glifos.Voltar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}" Foreground="{ThemeResource PmvniTonalTexto}"/>
-            <TextBlock x:Name="AcaoDasPastas" Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource PmvniTonalTexto}"/>
-          </StackPanel>
+            <TextBlock x:Name="AcaoDasPastas" Grid.Column="1" TextWrapping="Wrap" Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource PmvniTonalTexto}"/>
+          </Grid>
         </Button>
         <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaPasta}" IsItemClickEnabled="True"
             RightTapped="MenuPasta" AllowDrop="True" DragOver="SobrePasta" Drop="SoltarNaPasta"
@@ -148,13 +148,14 @@
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
-        <Button Grid.Row="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-            Style="{StaticResource BotaoSimples}" Click="AdicionarConta" AutomationProperties.AutomationId="EmailAdicionarConta"
+        <Button Grid.Row="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            Style="{StaticResource BotaoCantoCorreio}" Margin="3,0" Padding="{StaticResource PmvniRecuoLink}"
+            Click="AdicionarConta" AutomationProperties.AutomationId="EmailAdicionarConta"
             AutomationProperties.Name="Adicionar conta">
-          <StackPanel Orientation="Horizontal" Spacing="10">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="2,0">
             <FontIcon Glyph="{x:Bind local:Glifos.Adicionar, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo15}"/>
-            <TextBlock Text="Adicionar conta" Style="{StaticResource PmvniTextoForte}"/>
-          </StackPanel>
+            <TextBlock Grid.Column="1" Text="Adicionar conta" TextWrapping="Wrap" Style="{StaticResource PmvniTextoForte}"/>
+          </Grid>
         </Button>
       </Grid>
       <Grid x:Name="DivPastas" Grid.Column="1" Background="{StaticResource PmvniFundoTransparente}"/>
@@ -344,7 +345,7 @@
           <TextBlock x:Name="ListaVazia" Grid.Row="1" Style="{StaticResource PmvniSecondaryTextStyle}" Margin="18"
              HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           <Button Grid.Row="2" x:Name="Mais" Content="Carregar mais" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Proximo, Mode=OneTime}" Click="ProximaPagina" Visibility="Collapsed"
-                  HorizontalAlignment="Stretch" Style="{StaticResource BotaoSimples}"/>
+                  HorizontalAlignment="Stretch" Margin="3,0,3,3" Style="{StaticResource BotaoCantoCorreio}"/>
         </Grid>
       </Border>
       <Grid x:Name="DivLista" Visibility="Collapsed" Grid.Column="3" Background="{StaticResource PmvniFundoTransparente}"/>
