@@ -234,7 +234,7 @@ public sealed partial class PaginaNovoRelatorio
             "Log" when ArquivoDoDiario is not null => ArquivoDoDiario,
             "Log" => string.Join("|", versaoLogHtml, atividades.Count, HoraUltimoEvento.Text, TituloStatus.Text, emCurso, BotaoEvidenciasPdf.Visibility),
             "Etapas" => ChaveEstruturaEtapas(trilha),
-            "Detalhes" => string.Join("|", ModelosConfigurados, ChaveEtapas(), ErroDetalhes.Text, TextoUltimaMensagem.Text, PainelUltimaMensagem.Visibility,
+            "Detalhes" => string.Join("|", ModelosConfigurados, ChaveEtapas(), TextoUltimaMensagem.Text, PainelUltimaMensagem.Visibility,
                 string.Join(";", detalhesEtapas.Validacoes), string.Join(";", detalhesEtapas.Plano)),
             "Consumo" when MonitorChatGpt is not null || ConsumoDoPlugin is not null => ConsumoDoPlugin?.Texto(),
             "Consumo" => ChaveConsumo(),
@@ -594,9 +594,6 @@ public sealed partial class PaginaNovoRelatorio
                 caixa.Children.Add(new Ellipse { Fill = fundo, Stroke = Estilo<Brush>("MnVerde"), StrokeThickness = 2 });
                 caixa.Children.Add(new Ellipse { Width = 8, Height = 8, Style = Estilo<Style>("MnPontoVerde") });
                 break;
-            case EstadoEtapa.Erro:
-                caixa.Children.Add(new Ellipse { Fill = fundo, Stroke = Estilo<Brush>("SystemFillColorCriticalBrush"), StrokeThickness = 2 });
-                break;
             default:
                 caixa.Children.Add(new Ellipse { Fill = fundo, Stroke = Estilo<Brush>("MnCinzaMedio"), StrokeThickness = 1.5 });
                 break;
@@ -884,12 +881,11 @@ public sealed partial class PaginaNovoRelatorio
         {
             EstadoEtapa.Feita => "MnIconeTile",
             EstadoEtapa.Agora => "MnIconeTileAtivo",
-            EstadoEtapa.Erro => "MnIconeTileErro",
             _ => "MnIconeTileNeutro",
         };
         var icone = IconeEmLadrilho(glifo, estilo, 32);
         if (estado == EstadoEtapa.Agora && ((Border)icone).Child is FontIcon f) f.Foreground = Estilo<Brush>("TextOnAccentFillColorPrimaryBrush");
-        if (estado == EstadoEtapa.Pendente && ((Border)icone).Child is FontIcon fp) fp.Foreground = Estilo<Brush>("TextFillColorSecondaryBrush");
+        if (estado is EstadoEtapa.Pendente or EstadoEtapa.Erro && ((Border)icone).Child is FontIcon fp) fp.Foreground = Estilo<Brush>("TextFillColorSecondaryBrush");
         return icone;
     }
 
@@ -900,7 +896,6 @@ public sealed partial class PaginaNovoRelatorio
         {
             EstadoEtapa.Agora when execucaoAtivaNaBarra && emCurso => TagAoVivo(texto),
             EstadoEtapa.Feita or EstadoEtapa.Agora => Selo(texto, "MnTagSucesso", "MnTagTextoSucesso"),
-            EstadoEtapa.Erro => Selo(texto, "MnTagErro", "MnTagTextoErro"),
             _ => Selo(texto, "MnTag", "MnTagTexto"),
         };
         selo.MinWidth = 110;
@@ -1201,7 +1196,6 @@ public sealed partial class PaginaNovoRelatorio
         foreach (var (titulo, itens, situacao) in new (string, IEnumerable<string>, bool?)[]
         {
             ("Avisos e consertos registrados", detalhesEtapas.Validacoes, null),
-            ("Falha da execução", [ErroDetalhes.Text], null),
             ("Última mensagem", PainelUltimaMensagem.Visibility == Visibility.Visible ? [TextoUltimaMensagem.Text] : [], true),
         })
         {

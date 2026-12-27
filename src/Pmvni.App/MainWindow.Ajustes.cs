@@ -938,12 +938,10 @@ public sealed partial class MainWindow
             if (fechada) return;
             var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" or "sem-confirmacao" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
             MostrarMensagem(severidade, linha is null ? "Atualização do kit" : linha.Componente.Nome, texto);
-            p.TextoResultadoComponentes.Text = texto;
-            if (!fechada && codigo != "3")
+            p.TextoResultadoComponentes.Text = severidade == InfoBarSeverity.Error ? "" : texto;
+            if (!fechada && severidade != InfoBarSeverity.Error && codigo != "3")
             {
-                // Falhas de abertura do instalador podem conter caminhos e dados do processo.
-                var resumo = codigo == "1" ? "Não foi possível atualizar. Veja o motivo no painel Kit PMVNI."
-                    : codigo == "4" ? ComponentesDoKit.TextoDoCodigo("4")
+                var resumo = codigo == "4" ? ComponentesDoKit.TextoDoCodigo("4")
                     : codigo == "10" ? "Há itens a verificar. Confira o andamento no painel Kit PMVNI."
                     : texto;
                 NotificacoesWindows.Mostrar(AssuntoAviso.Kit, linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resumo);
@@ -1429,7 +1427,7 @@ public sealed partial class MainWindow
             aviso.Severity = severidade;
             aviso.Title = titulo;
             aviso.Message = mensagem;
-            aviso.IsOpen = true;
+            aviso.AbrirAviso();
         }
     }
 

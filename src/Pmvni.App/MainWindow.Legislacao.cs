@@ -377,7 +377,7 @@ public sealed partial class MainWindow
                     FalhaExtracao.Invalido => MensagensAnexo.Invalido(anexo.ArquivoOriginal),
                     _ => MensagemDoLeitor(e, anexo.ArquivoOriginal),
                 };
-                P.AvisoErro.IsOpen = true;
+                P.AvisoErro.AbrirAviso();
                 return false;
             }
             if (fechada || !ReferenceEquals(leitorPdf, l)) return false;

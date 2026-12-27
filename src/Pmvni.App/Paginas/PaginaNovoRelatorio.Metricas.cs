@@ -45,7 +45,7 @@ public sealed partial class PaginaNovoRelatorio
             var selo = new Border
             {
                 Style = Estilo(estado switch {
-                    EstadoEtapa.Feita => "PmvniSeloSucesso", EstadoEtapa.Erro => "PmvniSeloErro",
+                    EstadoEtapa.Feita => "PmvniSeloSucesso",
                     EstadoEtapa.Agora => "PmvniSeloAtencao", _ => "PmvniSeloNeutro" }),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock { Text = SituacaoDaEtapa(estado, execucaoAtivaNaBarra), Style = Estilo("PmvniTextoLegenda") }

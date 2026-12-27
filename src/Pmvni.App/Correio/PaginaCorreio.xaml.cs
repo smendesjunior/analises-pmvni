@@ -279,7 +279,8 @@ public sealed partial class PaginaCorreio : UserControl
         if (!Ativa) return;
         Aviso.Message = mensagem;
         Aviso.Severity = gravidade;
-        Aviso.IsOpen = mensagem.Length > 0;
+        if (mensagem.Length > 0) Aviso.AbrirAviso();
+        else Aviso.IsOpen = false;
     }
 
     void Falha(Exception e)

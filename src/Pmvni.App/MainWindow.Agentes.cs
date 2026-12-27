@@ -110,6 +110,10 @@ public sealed partial class MainWindow
             var preservouAcao = ReferenceEquals(AvisoDoModulo.ActionButton, avisoOriginal);
             d["preservou_acao_do_erro"] = preservouAcao;
             NR.AvisoResultado.IsOpen = false;
+            // O teste monta esta ação inclusive na faixa comum quando começa no Correio.
+            // Não deixe a simulação alterar o espaço de trabalho dos cenários seguintes.
+            AvisoDoModulo.IsOpen = false;
+            AvisoDoModulo.ActionButton = null;
             AvisoDoModulo.Severity = InfoBarSeverity.Warning;
             var descarteNaFaixa = ReferenceEquals(Faixa.VagaExtra.Content, NR.AcoesRetomadaFormulario)
                 && NR.AcoesRetomadaFormulario.Children.OfType<Button>().SequenceEqual([NR.BotaoContinuar, NR.BotaoDescartar])

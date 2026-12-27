@@ -1633,7 +1633,6 @@ public sealed partial class MainWindow
         var divisor = Caixa("Divisor do mínimo", "ex.: 8");
         divisor.Text = divisorAtual is { } d ? d.ToString("0.##", Formatos.Cultura) : "";
         var pavimento = Caixa("Pavimento (opcional)", "ex.: Térreo");
-        var erro = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Style = (Style)res["PmvniTextoErroStyle"], TextAlignment = TextAlignment.Left };
         var criar = new Button { Content = "Adicionar", Style = (Style)res["PmvniBotaoPrimarioStyle"], HorizontalAlignment = HorizontalAlignment.Right };
         IconeDeAcao.SetGlifo(criar, Glifos.Adicionar);
         Dicas.Aplicar(criar, "Adicionar ambiente", "Inclui o ambiente no relatório com os dados de área e pavimento informados.");
@@ -1651,11 +1650,10 @@ public sealed partial class MainWindow
         formulario.Children.Add(linhaPisoDivisor);
         formulario.Children.Add(CartoesDePainel.Campo("Pavimento", pavimento));
         formulario.Children.Add(CartoesDePainel.Apoio("Mínimo exigido = área do piso ÷ divisor. Depois de criar, acrescente as janelas e as portas."));
-        formulario.Children.Add(erro);
         formulario.Children.Add(criar);
         var flyout = new Flyout { Content = formulario, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Left };
         botao.Flyout = flyout;
-        flyout.Opened += (_, _) => { erro.Visibility = Visibility.Collapsed; nomeAmb.Focus(FocusState.Programmatic); };
+        flyout.Opened += (_, _) => nomeAmb.Focus(FocusState.Programmatic);
 
         // Enter repetido (ou Enter e clique) enquanto o primeiro espera a fila acrescentaria o mesmo ambiente duas vezes.
         var criando = false;
@@ -1668,10 +1666,9 @@ public sealed partial class MainWindow
         }
         async Task CriarNaVez()
         {
-            void Erro(string texto) { erro.Text = texto; erro.Visibility = Visibility.Visible; }
-            if (nomeAmb.Text.Trim().Length == 0) { Erro("Escreva o nome do ambiente."); nomeAmb.Focus(FocusState.Programmatic); return; }
-            if (RecalculoLinha.LerNumero(piso.Text) is not var (areaPiso, _) || areaPiso <= 0) { Erro("A área do piso tem de ser um número (por exemplo, 3,50)."); piso.Focus(FocusState.Programmatic); return; }
-            if (RecalculoLinha.LerNumero(divisor.Text) is not var (div, _) || div <= 0) { Erro("O divisor tem de ser um número maior que zero (por exemplo, 8)."); divisor.Focus(FocusState.Programmatic); return; }
+            if (nomeAmb.Text.Trim().Length == 0) { RegistroErros.Aviso("ambiente.nomeAmb"); nomeAmb.Focus(FocusState.Programmatic); return; }
+            if (RecalculoLinha.LerNumero(piso.Text) is not var (areaPiso, _) || areaPiso <= 0) { RegistroErros.Aviso("ambiente.piso"); piso.Focus(FocusState.Programmatic); return; }
+            if (RecalculoLinha.LerNumero(divisor.Text) is not var (div, _) || div <= 0) { RegistroErros.Aviso("ambiente.divisor"); divisor.Focus(FocusState.Programmatic); return; }
             if (!Editavel || sessao is not { } s) return;
             string? criado = null;
             await TentarAsync(() => NaFilaAsync(async () =>

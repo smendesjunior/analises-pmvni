@@ -270,7 +270,7 @@ public sealed partial class MainWindow
             try { await Task.Delay(TimeSpan.FromSeconds(10), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { parou = true; throw; }
             throw new InvalidOperationException("O comando de cancelamento não chegou à preparação.");
-        }, [entrada], null);
+        }, [entrada]);
         await andamento.Task.WaitAsync(TimeSpan.FromSeconds(3));
         if (!NR.AnelPartida.IsActive || NR.BotaoCancelarPartida.Visibility != Visibility.Visible)
             throw new InvalidOperationException("Falta a opção de cancelar a preparação.");
@@ -401,8 +401,8 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("O evento nativo repetido virou erro com o campo já salvo.");
         linha.Caixa.Text = "Rascunho";
         AvisarErroInesperado(Nativa(0x80040154));
-        if (!R.AvisoMensagem.IsOpen || pendentes.Texto("protocolo") != "Rascunho" || s.TemAlteracoesNaoGravadas)
-            throw new InvalidOperationException("Falha durante edição pendente ocultada ou rascunho aplicado sem validar.");
+        if (R.AvisoMensagem.IsOpen || ultimoErroInesperado == default || pendentes.Texto("protocolo") != "Rascunho" || s.TemAlteracoesNaoGravadas)
+            throw new InvalidOperationException("A falha deve manter o rascunho pendente, sem exibir a faixa nem aplicar o texto.");
         linha.Caixa.Text = data;
         R.AvisoMensagem.IsOpen = false;
         ultimoErroInesperado = default;
@@ -413,10 +413,8 @@ public sealed partial class MainWindow
         extra.Text = "Fonte de teste";
         await ValidarLinhaDaCapaAsync("quadros/1");
         AvisarErroInesperado(Nativa(0x80004005));
-        if (!R.AvisoMensagem.IsOpen || !R.AvisoMensagem.Message.Contains("histórico", StringComparison.OrdinalIgnoreCase) ||
-            !R.AvisoMensagem.Message.Contains("gravação", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("O aviso não distingue a edição registrada da gravação no arquivo.");
-        R.AvisoMensagem.IsOpen = false;
+        if (R.AvisoMensagem.IsOpen || ultimoErroInesperado == default || extra.Text != "Fonte de teste")
+            throw new InvalidOperationException("A falha interferiu na edição do quadro ou abriu uma faixa.");
         ultimoErroInesperado = default;
         var primeira = Environment.TickCount64 + 8000;
         while (s.Estado != EstadoGravacao.Salvo && Environment.TickCount64 < primeira) await Task.Delay(30);
@@ -452,8 +450,8 @@ public sealed partial class MainWindow
         if (ultimoErroInesperado != default || sessao.Estado != EstadoGravacao.Salvo)
             throw new InvalidOperationException("Aviso nativo de foco em relatório salvo.");
         AvisarErroInesperado(Nativa(0x80004005));
-        if (!R.AvisoMensagem.IsOpen || ultimoErroInesperado == default)
-            throw new InvalidOperationException("Uma exceção desconhecida não foi avisada.");
+        if (R.AvisoMensagem.IsOpen || ultimoErroInesperado == default)
+            throw new InvalidOperationException("Uma exceção desconhecida deve ser detectada sem abrir uma faixa.");
         R.AvisoMensagem.IsOpen = false;
         ultimoErroInesperado = default;
     }

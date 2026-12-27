@@ -59,7 +59,7 @@ public sealed partial class PainelAgenda
             {
                 e.Cancel = true;
                 erro.Message = ex.Message;
-                erro.IsOpen = true;
+                erro.AbrirAviso();
                 erro.StartBringIntoView();
             }
         };

@@ -71,11 +71,6 @@
   </UserControl.Resources>
 
   <Grid Padding="{StaticResource PmvniRecuoPaginaModulo}">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-
     <NavigationView x:Name="Menu" x:FieldModifier="internal" PaneDisplayMode="Left" OpenPaneLength="228" CompactPaneLength="48"
                     IsSettingsVisible="False" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                     SelectionChanged="AoEscolherCategoria" AutomationProperties.Name="Categorias dos ajustes">
@@ -91,9 +86,9 @@
             <TextBlock x:Name="TituloCategoria" MaxLines="1" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
-            <Border x:Name="EstadoSalvoCategoria" Padding="10,4" local:Pilulas.Adaptar="True" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
-                <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource PmvniTextoLegenda}" AutomationProperties.LiveSetting="Polite"/>
-              </Border>
+            <Border x:Name="AvisoDeGravacao" Visibility="Collapsed" Padding="10,4" local:Pilulas.Adaptar="True" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+              <TextBlock TextAlignment="Left" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniTextoLegenda}" AutomationProperties.LiveSetting="Polite"/>
+            </Border>
           </Grid>
           <Grid x:Name="Paginas">
 
@@ -1256,12 +1251,5 @@
       </Grid>
     </NavigationView>
 
-    <!-- O topo já confirma a gravação. Reserve o rodapé para falhas, sem cortar o motivo. -->
-    <Border x:Name="AvisoDeGravacao" Grid.Row="1" Visibility="Collapsed" Padding="24,8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-        <FontIcon Glyph="{x:Bind local:Glifos.Avisos}" FontSize="{StaticResource PmvniGlifo14}" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
-        <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoSalvo" x:FieldModifier="internal" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniAjusteAjuda}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-      </Grid>
-    </Border>
   </Grid>
 </UserControl>

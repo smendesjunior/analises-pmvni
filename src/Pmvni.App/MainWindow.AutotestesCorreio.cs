@@ -98,7 +98,7 @@ public sealed partial class MainWindow
             ((IInvokeProvider)new ButtonAutomationPeer(entrar)).Invoke();
             await Task.Delay(180);
             if (abertura.IsCompleted || endereco.Text != entrada ||
-                !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen))
+                !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen && b.Severity == InfoBarSeverity.Error && b.Visibility == Visibility.Collapsed))
                 throw new InvalidOperationException("A validação do login modificou o endereço ou fechou o diálogo.");
         }
         finally

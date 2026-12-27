@@ -122,7 +122,8 @@ public sealed partial class PaginaCorreio
         }
         else if (linha.Alerta)
         {
-            var alerta = new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = linha.Texto };
+            var alerta = new InfoBar { IsClosable = false, Severity = InfoBarSeverity.Warning, Message = linha.Texto };
+            alerta.AbrirAviso();
             AutomationProperties.SetAutomationId(alerta, "EmailOrganizacaoAlertas");
             suporte.Child = alerta;
         }

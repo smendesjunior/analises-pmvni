@@ -96,7 +96,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
         AvisoMensagem.Severity = severidade;
         AvisoMensagem.Title = titulo;
         AvisoMensagem.Message = mensagem;
-        AvisoMensagem.IsOpen = true;
+        AvisoMensagem.AbrirAviso();
     }
 
     internal void MostrarRecuperacao(DateTimeOffset? gravadoEm)
@@ -149,7 +149,8 @@ public sealed partial class PaginaNovoDespacho : UserControl
     {
         AvisoBloqueio.Title = bloqueios.Count == 1 ? "O despacho não pode ser emitido" : $"O despacho não pode ser emitido ({bloqueios.Count} motivos)";
         AvisoBloqueio.Message = string.Join(Environment.NewLine, bloqueios);
-        AvisoBloqueio.IsOpen = bloqueios.Count > 0;
+        if (bloqueios.Count == 0) AvisoBloqueio.IsOpen = false;
+        else AvisoBloqueio.AbrirAviso();
     }
 
     /// <summary>Cada página do PDF (600 DIP de largura) com a sua caixa "Conferi a página N".</summary>

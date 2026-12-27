@@ -54,7 +54,7 @@ internal sealed class EditorTextoDespacho
     TextBox? instrucao;
     Button? enviarIa, desfazerIa;
     ProgressRing? anelIa;
-    TextBlock? estadoIa, erroIa;
+    TextBlock? estadoIa;
     CancellationTokenSource? esperaIa;
     readonly Stack<(TextoRico Antes, TextoRico Depois)> antesDaIa = new();
 
@@ -255,7 +255,7 @@ internal sealed class EditorTextoDespacho
     public void AvisarPendente()
     {
         aviso.Text = "Há mudanças não inseridas: clique em ✓ para inserir no despacho ou em ✗ para descartar.";
-        aviso.Style = (Style)Application.Current.Resources["PmvniTextoErroStyle"];
+        aviso.Style = (Style)Application.Current.Resources["PmvniTextoDestaqueStyle"];
     }
 
     static StackPanel Rotulado(string glifo, string texto) =>
@@ -309,9 +309,7 @@ internal sealed class EditorTextoDespacho
             Background = (Brush)Application.Current.Resources["ControlFillColorDefaultBrush"],
         };
         estadoIa = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
-        erroIa = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniTextoErroStyle"] };
         AutomationProperties.SetLiveSetting(estadoIa, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        AutomationProperties.SetLiveSetting(erroIa, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         desfazerIa = new Button { Content = Rotulado(Glifos.Desfazer, "Desfazer a IA"), Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(desfazerIa, "Desfazer o ajuste da IA");
         Dicas.Aplicar(desfazerIa, "Desfazer a IA", "Volta o texto de antes do último ajuste com IA.");
@@ -326,13 +324,12 @@ internal sealed class EditorTextoDespacho
             }
             antesDaIa.Pop();
             Carregar(ajuste.Antes);
-            erroIa.Visibility = Visibility.Collapsed;
             desfazerIa.Visibility = antesDaIa.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             estadoIa.Visibility = Visibility.Collapsed;
         };
         desfazerIa.HorizontalAlignment = HorizontalAlignment.Left;
         var situacao = new StackPanel { Spacing = 4, Children = { desfazerIa, estadoIa } };
-        return new StackPanel { Spacing = 6, Children = { pilula, situacao, erroIa } };
+        return new StackPanel { Spacing = 6, Children = { pilula, situacao } };
     }
 
     void AtualizarBotaoIa(bool cancelar)
@@ -367,18 +364,19 @@ internal sealed class EditorTextoDespacho
         }
     }
 
-    async Task PedirIaAsync()
+    async Task<string?> PedirIaAsync()
     {
-        if (pedirIa is null || somenteLeitura) return;
-        if (esperaIa is { } atual) { atual.Cancel(); return; }
-        var pedido = instrucao!.Text.Trim();
-        erroIa!.Visibility = Visibility.Collapsed;
-        if (pedido.Length == 0)
+        if (pedirIa is null || somenteLeitura) return null;
+        if (esperaIa is { } atual) { atual.Cancel(); return null; }
+        string Falha(string origem, Exception? erro = null)
         {
-            erroIa.Text = "Escreva o que a IA deve mudar no texto.";
-            erroIa.Visibility = Visibility.Visible;
-            return;
+            RegistroErros.Aviso(origem);
+            if (erro is not null) RegistroErros.Gravar(origem, erro);
+            estadoIa!.Visibility = Visibility.Collapsed;
+            return origem;
         }
+        var pedido = instrucao!.Text.Trim();
+        if (pedido.Length == 0) return Falha("despacho.ia.instrucao-vazia");
         var antes = Ler();
         var documento = caixa.Document;
         var selecao = documento.Selection;
@@ -402,19 +400,9 @@ internal sealed class EditorTextoDespacho
             cts.Token.ThrowIfCancellationRequested();
             var novoTexto = resposta is null ? null : TextoRicoMarkdown.Ler(resposta, parcial ? TextoRico.DeTexto(selecionado) : antes);
             if (novoTexto is null || string.IsNullOrWhiteSpace(novoTexto.TextoPlano))
-            {
-                erroIa.Text = "A IA não devolveu texto; nada mudou.";
-                erroIa.Visibility = Visibility.Visible;
-                estadoIa!.Visibility = Visibility.Collapsed;
-                return;
-            }
+                return Falha("despacho.ia.resposta-vazia");
             if (GruposNaJanela.RicoMudou(Ler(), antes))
-            {
-                erroIa.Text = "O texto mudou durante a consulta. Confira a edição atual e repita o pedido à IA.";
-                erroIa.Visibility = Visibility.Visible;
-                estadoIa!.Visibility = Visibility.Collapsed;
-                return;
-            }
+                return Falha("despacho.ia.edicao-simultanea");
             caixa.IsReadOnly = false;
             if (parcial)
             {
@@ -437,7 +425,7 @@ internal sealed class EditorTextoDespacho
             {
                 estadoIa!.Text = "A IA manteve o texto. Especifique a alteração desejada.";
                 estadoIa.Visibility = Visibility.Visible;
-                return;
+                return null;
             }
             antesDaIa.Push((antes, depois));
             instrucao.Text = "";
@@ -446,27 +434,21 @@ internal sealed class EditorTextoDespacho
             estadoIa.Visibility = Visibility.Visible;
         }
         catch (OperationCanceledException) { estadoIa!.Visibility = Visibility.Collapsed; }
-        catch (Exception e)
-        {
-            var motivo = MensagensDeErro.ParaUsuario(e);
-            erroIa.Text = (e is InvalidOperationException ? motivo : "A chamada à IA falhou: " + motivo) + (motivo.EndsWith('.') ? "" : ".");
-            erroIa.Visibility = Visibility.Visible;
-            estadoIa!.Visibility = Visibility.Collapsed;
-        }
+        catch (Exception e) { return Falha("despacho.ia.ajuste", e); }
         finally
         {
             esperaIa = null;
             EsperandoIa(false);
         }
+        return null;
     }
 
-    /// <summary>Captura (--captura): escreve a instrução e pede à IA, como o usuário; devolve o erro mostrado (null = ajustou).</summary>
-    internal async Task<string?> PedirIaParaCapturaAsync(string pedido)
+    /// <summary>A captura recebe o identificador de falha diretamente, sem depender da interface.</summary>
+    internal Task<string?> PedirIaParaCapturaAsync(string pedido)
     {
-        if (instrucao is null) return "sem a faixa da IA";
+        if (instrucao is null) return Task.FromResult<string?>("sem a faixa da IA");
         instrucao.Text = pedido;
-        await PedirIaAsync();
-        return erroIa?.Visibility == Visibility.Visible ? erroIa.Text : null;
+        return PedirIaAsync();
     }
 
     /// <summary>Captura (--captura): o mesmo que clicar em ✓.</summary>

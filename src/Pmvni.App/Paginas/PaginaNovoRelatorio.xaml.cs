@@ -170,6 +170,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     readonly System.Collections.ObjectModel.ObservableCollection<ItemAtividade> atividades = [];
     System.Collections.ObjectModel.ObservableCollection<string>? origem;
     bool emCurso;
+    bool falhaNoResumo;
     string? etapaAtual;
     string? provedorAtual;
     (string Nome, EstadoEtapa Estado)[] etapasMostradas = [];
@@ -187,6 +188,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         filtroAchados = null;
         todasEvidencias = false;
         origem = linhas;
+        falhaNoResumo = false;
         atividades.Clear();
         if (linhas is not null)
         {
@@ -209,7 +211,12 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         versaoLogHtml++;
         var noFim = LinhasNoFim();
         if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewItems is { } novos && e.NewStartingIndex == atividades.Count)
-            foreach (string l in novos) atividades.Add(new ItemAtividade(Atividades.DaLinha(l, DateTime.Now)));
+            foreach (string l in novos)
+            {
+                var atividade = Atividades.DaLinha(l, DateTime.Now);
+                if (atividade.Tipo == TipoAtividade.Erro) RegistroErros.Aviso("analise.atividade");
+                atividades.Add(new ItemAtividade(atividade));
+            }
         // Log no limite (2.000 linhas): cada linha nova tira a mais antiga. Antes isso refazia a lista inteira a cada linha (e as horas
         // de chegada das linhas sem horário se perdiam); agora sai só a do índice removido.
         else if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove && e.OldItems is { Count: 1 }
@@ -284,6 +291,14 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         esperaPlugin = emEspera;
         resultadoPlugin = resultado;
         var falhou = !string.IsNullOrWhiteSpace(erro);
+        // O monitor atualiza o mesmo resumo a cada pulso. Registre apenas a entrada no estado de falha.
+        if (falhou && !falhaNoResumo) RegistroErros.Aviso("analise.execucao");
+        falhaNoResumo = falhou;
+        if (falhou)
+        {
+            situacao = null;
+            AtividadeChatGpt = null;
+        }
         var concluida = !falhou && etapas.Count > 0 && etapas.All(x => x.Estado == EstadoEtapa.Feita);
         var pendente = concluida && (conferenciaPendente || MonitorChatGpt is { CoberturaConfirmada: false });
         emCurso = rodando && !falhou && !concluida && !emEspera;
@@ -304,10 +319,10 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             "pausada" => "Análise pausada",
             "cancelada" => "Análise cancelada",
             _ when pendente => AvisoDaEntrega.ConferenciaPendente,
-            _ => falhou ? "Análise com problema" : concluida ? "Análise concluída" : emEspera ? "Análise em espera" : emCurso ? "Análise em andamento" : "Análise parada"
+            _ => falhou ? "Análise não concluída" : concluida ? "Análise concluída" : emEspera ? "Análise em espera" : emCurso ? "Análise em andamento" : "Análise parada"
         };
-        IconeStatus.Glyph = falhou || pendente ? Glifos.Avisos : concluida ? Glifos.Situacao : Glifos.Pausado;
-        IconeStatus.Style = Estilo(falhou ? "PmvniIconeSeloErro" : pendente ? "PmvniIconeSeloAtencao"
+        IconeStatus.Glyph = pendente ? Glifos.Avisos : concluida ? Glifos.Situacao : Glifos.Pausado;
+        IconeStatus.Style = Estilo(falhou ? "PmvniIconeSeloNeutro" : pendente ? "PmvniIconeSeloAtencao"
             : concluida ? "PmvniIconeSeloSucesso" : "PmvniIconeDestaqueStyle");
         SeloAoVivo.Visibility = SeloAtividades.Visibility = SeloLog.Visibility = Visivel(emCurso);
         AtualizarRadares();
@@ -320,8 +335,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         SituacaoDetalhes.Text = string.IsNullOrWhiteSpace(situacao) ? TituloStatus.Text : situacao;
         TextoProximaEtapa.Text = emEspera ? situacao ?? "Aguardando retomada" : falhou || concluida || !emCurso ? "Execução encerrada"
             : !temAtual ? "Aguardando confirmação" : proxima ?? "Última etapa em andamento";
-        ErroDetalhes.Text = erro?.Trim() ?? "";
-        ErroDetalhes.Visibility = Visivel(falhou);
     }
 
     internal ProgressoEtapa? ProgressoAtual { get; private set; }
@@ -550,7 +563,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     {
         EstadoEtapa.Feita => "Concluída",
         EstadoEtapa.Agora => ativa ? "Em andamento" : "Interrompida",
-        EstadoEtapa.Erro => "Com erro",
+        EstadoEtapa.Erro => "Não concluída",
         _ => "Pendente",
     };
 
@@ -730,7 +743,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             var estilo = Estilo(estado switch
             {
                 EstadoEtapa.Feita => "MonitorRotuloSucesso",
-                EstadoEtapa.Erro => "MonitorRotuloErro",
                 _ => atual ? "MonitorRotuloAtivo" : "MonitorLegenda",
             });
             var percentualEtapa = PercentualDaEtapa(nome, estado);
@@ -757,7 +769,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             linha.MarcaTrilha.Text = estado switch
             {
                 EstadoEtapa.Feita => "✓",
-                EstadoEtapa.Erro => "!",
                 _ => atual ? "●" : "○"
             };
             linha.MarcaTrilha.Style = estilo;

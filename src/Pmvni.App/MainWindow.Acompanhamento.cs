@@ -1386,7 +1386,7 @@ public sealed partial class MainWindow
         b.Title = titulo;
         b.Message = mensagem;
         b.ActionButton = acao;
-        b.IsOpen = true;
+        b.AbrirAviso();
     }
 
     // ---------- gravar na planilha ----------
@@ -1678,7 +1678,7 @@ public sealed partial class MainWindow
             Dicas.Aplicar(conferir, "Conferir alteração", "Compara o que está na planilha com a edição que aguarda gravação.");
             conferir.Click += async (_, _) => await ConferirConflitoDaPlanilhaAsync();
             b.ActionButton = conferir;
-            b.IsOpen = true;
+            b.AbrirAviso();
             return;
         }
         b.Message = (motivoPendentes is { } motivo
@@ -1694,7 +1694,7 @@ public sealed partial class MainWindow
         Dicas.Aplicar(tentar, "Gravar agora", "Tenta gravar as alterações pendentes na planilha.");
         tentar.Click += async (_, _) => await GravarPendentesAsync(manual: true);
         b.ActionButton = tentar;
-        b.IsOpen = true;
+        b.AbrirAviso();
         if (tentarPendentes is null)
         {
             tentarPendentes = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
@@ -1932,7 +1932,7 @@ public sealed partial class MainWindow
         b.Severity = s;
         b.Title = titulo;
         b.Message = mensagem;
-        b.IsOpen = true;
+        b.AbrirAviso();
     }
 
     void AbrirPlanilhaNoExcel()

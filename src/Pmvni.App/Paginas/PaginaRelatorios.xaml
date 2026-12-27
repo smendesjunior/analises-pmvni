@@ -44,26 +44,24 @@
     <local:AreaDeAvisos RecuoAberto="0,0,0,12" x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="1">
       <!-- Tarefa 10: conflito na gravação (com as duas saídas), somente leitura (trava de outro, perdida, esquema novo) e diário com falha. -->
       <InfoBar x:Name="AvisoConflito" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
-               Title="Conflito: o arquivo mudou no disco">
-        <InfoBar.Content>
-          <local:PainelQuebra local:AcoesDeAviso.AutoOcultar="True" Espaco="8" EspacoLinhas="8" Margin="0,0,0,12">
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.SalvarComo}" x:Name="BotaoSalvarCopia" x:FieldModifier="internal" Content="Salvar como cópia"
-                    local:Dicas.Descricao="Grava as suas alterações num arquivo novo, sem mexer no arquivo que mudou no disco."/>
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoRecarregar" x:FieldModifier="internal" Content="Recarregar"
-                    local:Dicas.Descricao="Deixa de lado o que está na tela e abre a versão que está no disco."/>
-          </local:PainelQuebra>
-        </InfoBar.Content>
-      </InfoBar>
+               Title="Conflito: o arquivo mudou no disco"/>
+      <Grid Visibility="{x:Bind AvisoConflito.IsOpen, Mode=OneWay}">
+        <local:PainelQuebra local:AcoesDeAviso.AutoOcultar="True" Espaco="8" EspacoLinhas="8" Margin="0,0,0,12">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.SalvarComo}" x:Name="BotaoSalvarCopia" x:FieldModifier="internal" Content="Salvar como cópia"
+                  local:Dicas.Descricao="Grava as suas alterações num arquivo novo, sem mexer no arquivo que mudou no disco."/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoRecarregar" x:FieldModifier="internal" Content="Recarregar"
+                  local:Dicas.Descricao="Deixa de lado o que está na tela e abre a versão que está no disco."/>
+        </local:PainelQuebra>
+      </Grid>
       <!-- Onda 1, item 1: a última alteração está no relatório mas a tela não foi recomposta; a exportação fica bloqueada até recompor. -->
       <InfoBar x:Name="AvisoDesatualizado" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
-               Title="As folhas não mostram a última alteração">
-        <InfoBar.Content>
-          <StackPanel local:AcoesDeAviso.AutoOcultar="True" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoRecompor" x:FieldModifier="internal" Content="Recompor"
-                    local:Dicas.Descricao="Refaz as folhas com a última alteração; depois disso o PDF pode ser exportado."/>
-          </StackPanel>
-        </InfoBar.Content>
-      </InfoBar>
+               Title="As folhas não mostram a última alteração"/>
+      <Grid Visibility="{x:Bind AvisoDesatualizado.IsOpen, Mode=OneWay}">
+        <StackPanel local:AcoesDeAviso.AutoOcultar="True" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoRecompor" x:FieldModifier="internal" Content="Recompor"
+                  local:Dicas.Descricao="Refaz as folhas com a última alteração; depois disso o PDF pode ser exportado."/>
+        </StackPanel>
+      </Grid>
       <InfoBar x:Name="AvisoSomenteLeitura" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="True"
                Title="Somente leitura">
         <InfoBar.ActionButton>

@@ -78,16 +78,15 @@ public sealed partial class PaginaAjustes : UserControl
     bool falhaGravacao;
     void AtualizarEstadoSalvo()
     {
-        EstadoSalvoCategoria.Visibility = falhaGravacao || CategoriaAtual is CategoriasAjustes.Modelos or CategoriasAjustes.Correio
+        AvisoDeGravacao.Visibility = falhaGravacao || CategoriaAtual is CategoriasAjustes.Modelos or CategoriasAjustes.Correio
             ? Visibility.Collapsed : Visibility.Visible;
-        AvisoDeGravacao.Visibility = falhaGravacao ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void InformarGravacao(string? erro)
     {
-        if (falhaGravacao == (erro is not null) && (erro is null || TextoSalvo.Text == erro)) return;
+        if (falhaGravacao == (erro is not null)) return;
         falhaGravacao = erro is not null;
-        TextoSalvo.Text = erro ?? "Alterações salvas automaticamente";
+        if (falhaGravacao) RegistroErros.Aviso("ajustes.gravacao");
         AtualizarEstadoSalvo();
     }
 

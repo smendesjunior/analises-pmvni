@@ -41,10 +41,9 @@ public sealed partial class MainWindow
                 item => item.Assinar(signatario, relogio(), mostrarCertificado, matricula),
                 e => RegistroErros.Gravar("aprovacao.temporario", e)));
         }
-        catch
+        catch (Exception e)
         {
-            NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Emissão de pranchas interrompida",
-                "Confira o aviso no Editor e a pasta de destino antes de repetir a emissão.");
+            RegistroErros.Gravar("aprovacao.emissao", e);
             throw;
         }
         var total = emissao.Itens.Count;

@@ -10,13 +10,16 @@ namespace Pmvni.App;
 public sealed class ItemAtividade(Atividade atividade) : INotifyPropertyChanged
 {
     bool emCurso;
-    public Atividade Atividade { get; } = atividade;
+    // A linha original permanece no diário da execução. A projeção também é usada pela prévia e pela acessibilidade.
+    public Atividade Atividade { get; } = atividade.Tipo == TipoAtividade.Erro
+        ? atividade with { Titulo = "Atividade não concluída", Detalhe = null, Glifo = Glifos.Atividade }
+        : atividade;
     public bool EmCurso { get => emCurso; set { if (emCurso == value) return; emCurso = value; PropertyChanged?.Invoke(this, new(nameof(EmCurso))); } }
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 /// <summary>Uma entrada do log do Monitor, em texto simples (3.3.0, pedido do usuário): "23:36  Título — detalhe" numa linha que quebra se
-/// preciso, sem cartão. A atividade em curso fica na cor de destaque; a de erro, na cor crítica.</summary>
+/// preciso, sem cartão. A atividade em curso fica na cor de destaque.</summary>
 public sealed class LinhaAndamento : Grid
 {
     public static readonly DependencyProperty ItemProperty = DependencyProperty.Register(
@@ -53,7 +56,6 @@ public sealed class LinhaAndamento : Grid
 
     internal static (string Nome, string Estilo) Classificar(Atividade a) => a switch
         {
-            { Tipo: TipoAtividade.Erro } => ("ERRO", "PmvniSeloErro"),
             { Titulo: "Análise concluída" } or { Detalhe: "Etapa concluída." } => ("CONCLUÍDO", "PmvniSeloSucesso"),
             { Titulo: "A revisão identificou pendências" } or { Detalhe: "A revisão identificou pontos que precisam de correção." }
                 or { Detalhe: "A execução foi pausada nesta etapa." } => ("ATENÇÃO", "PmvniSeloAtencao"),
@@ -65,7 +67,7 @@ public sealed class LinhaAndamento : Grid
     void Montar()
     {
         if (Item is not { } a) return;
-        var erro = a.Tipo == TipoAtividade.Erro;
+        var emCurso = EmCurso && a.Tipo != TipoAtividade.Erro;
         var (nome, estilo) = Classificar(a);
         tipo.Style = Estilo(a.Tipo == TipoAtividade.Mensagem ? "PmvniTextoDestaqueStyle" : "PmvniPainelRotulo");
         tipo.Text = nome;
@@ -74,18 +76,18 @@ public sealed class LinhaAndamento : Grid
         ToolTipService.SetToolTip(hora, a.Hora is null ? "Horário não registrado" : a.Hora.Value.ToString("g"));
         texto.Inlines.Clear();
         var titulo = new Microsoft.UI.Xaml.Documents.Run { Text = a.Titulo };
-        texto.Style = Estilo(erro ? "PmvniTextoErroStyle" : EmCurso ? "PmvniTextoDestaqueStyle" : "PmvniTextoCorpo");
+        texto.Style = Estilo(emCurso ? "PmvniTextoDestaqueStyle" : "PmvniTextoCorpo");
         texto.TextWrapping = TextWrapping.Wrap;
         texto.Inlines.Add(titulo);
         if (!string.IsNullOrEmpty(a.Detalhe))
         {
             var detalhe = new Microsoft.UI.Xaml.Documents.Run { Text = " — " + a.Detalhe };
-            if (!erro) detalhe.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            detalhe.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
             texto.Inlines.Add(detalhe);
         }
 
         var textoCompleto = string.IsNullOrEmpty(a.Detalhe) ? a.Titulo : $"{a.Titulo} · {a.Detalhe}";
-        var status = EmCurso ? "Em andamento" : erro ? "Erro" : null;
+        var status = emCurso ? "Em andamento" : null;
         AutomationProperties.SetName(this, string.Join(" · ", new[] { a.Hora is null ? "Horário não registrado" : a.HoraTexto, nome, textoCompleto, status }.Where(s => !string.IsNullOrEmpty(s))));
     }
 }

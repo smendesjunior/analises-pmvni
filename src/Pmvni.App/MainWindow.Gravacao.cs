@@ -343,23 +343,16 @@ public sealed partial class MainWindow
         catch (ConflitoNoDiscoException)
         {
             MostrarConflito();
-            AvisarFalhaSalvamento(s, "O arquivo mudou no disco. Abra o Editor para escolher como preservar as alterações.");
+            falhaSalvamentoNotificada = s;
             return false;
         }
         catch (Exception e)
         {
             MostrarMensagem(InfoBarSeverity.Error, "Não foi possível salvar", Erro(e) + ". O arquivo no disco não foi alterado"
                 + (s.DiarioAtivo ? "; as alterações continuam guardadas no diário de recuperação e o salvamento será tentado de novo." : "."));
-            AvisarFalhaSalvamento(s, s.DiarioAtivo ? "O diário preservou as alterações. O Editor tentará salvar novamente." : "Use Salvar como para preservar as alterações em outra pasta.");
+            falhaSalvamentoNotificada = s;
             return false;
         }
-    }
-
-    void AvisarFalhaSalvamento(SessaoEdicao s, string texto)
-    {
-        if (ReferenceEquals(falhaSalvamentoNotificada, s)) return;
-        falhaSalvamentoNotificada = s;
-        NotificacoesWindows.Mostrar(AssuntoAviso.Gravacao, "O relatório não pôde ser salvo", texto, s.Atual?.Dados.Processo);
     }
 
     // ---------- trava ----------
@@ -398,7 +391,7 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         R.AvisoDiario.Message = motivo.TrimEnd('.') + ". O app tenta gravar o relatório agora e recomeçar o diário no próximo comando; até lá, uma queda do app pode perder as alterações não gravadas.";
-        R.AvisoDiario.IsOpen = true;
+        R.AvisoDiario.AbrirAviso();
         // T10-C2: o que só está na memória vai já para o arquivo. Só com alterações pendentes (uma falha logo depois de gravar não grava de
         // novo, então não há laço). Fora da vez atual da fila: a falha chega no meio de um comando (Registrado) ou de uma gravação, e a
         // gravação tem de esperar a vez deles; o fluxo do contexto (a vez da fila, AsyncLocal) não segue para o callback.
@@ -449,7 +442,7 @@ public sealed partial class MainWindow
             + "Salve as suas alterações numa cópia." + (sessao?.DiarioAtivo == true
                 ? " Se o original ainda estiver na pasta, você também pode recarregá-lo."
                 : " O diário de recuperação está indisponível.");
-        R.AvisoConflito.IsOpen = true;
+        R.AvisoConflito.AbrirAviso();
     }
 
     // Um segundo clique que aguardou a fila não deve atingir a cópia nem outro relatório.

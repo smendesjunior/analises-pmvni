@@ -376,6 +376,8 @@
   }
 
   function toast(message, kind="info") {
+    // O Editor trata o aviso pelo log. O evento não transporta texto da conversa ou da extensão.
+    if (kind === "error" && !document.dispatchEvent(new Event("pmvni-rx-erro", {cancelable:true}))) return;
     let t = document.getElementById("rxwa-toast");
     if (!t) {
       t = document.createElement("div");

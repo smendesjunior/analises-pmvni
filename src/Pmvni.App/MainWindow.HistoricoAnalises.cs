@@ -95,7 +95,7 @@ public sealed partial class MainWindow
                 if (!await ImportarPendenteAsync(new(provedor, item.Processo, item.Registro, doc, item.Pdf, item.Situacao == "para_revisao"))) return;
             }
             else { MostrarMensagem(InfoBarSeverity.Warning, "Relatório indisponível", item.Registro); return; }
-            if (conferencia is not null && !(AvisoDoModulo.IsOpen && AvisoDoModulo.Severity == InfoBarSeverity.Error))
+            if (conferencia is not null)
                 MostrarConferenciaDoHistorico(conferencia, item.Processo.Pasta, item.Registro, preservarAbertura: true);
             return;
         }

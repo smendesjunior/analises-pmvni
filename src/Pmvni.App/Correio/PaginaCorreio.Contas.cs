@@ -23,24 +23,23 @@ public sealed partial class PaginaCorreio
         aviso.Message = mensagem;
         AutomationProperties.SetLiveSetting(aviso, AutomationLiveSetting.Assertive);
         AutomationProperties.SetName(aviso, mensagem);
-        aviso.Visibility = Visibility.Visible;
-        aviso.IsOpen = true;
-        // A expansão do formulário pode terminar depois do clique em Entrar.
-        FrameworkElement alvo = campo is { IsLoaded: false } ? campo : aviso;
+        aviso.AbrirAviso();
+        // O campo deve receber o foco mesmo quando a barra fica oculta.
+        if (campo is null) return;
         void Focar()
         {
-            if (!aviso.IsLoaded || !aviso.IsOpen) return;
-            if (campo?.IsLoaded != true) { aviso.StartBringIntoView(); return; }
+            if (!campo.IsLoaded || !aviso.IsOpen) return;
             campo.Focus(FocusState.Programmatic);
             campo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1, AnimationDesired = false });
         }
+        // A expansão do formulário pode terminar depois do clique em Entrar.
         void Carregou(object sender, RoutedEventArgs args)
         {
-            alvo.Loaded -= Carregou;
-            alvo.DispatcherQueue.TryEnqueue(Focar);
+            campo.Loaded -= Carregou;
+            campo.DispatcherQueue.TryEnqueue(Focar);
         }
-        if (alvo.IsLoaded) alvo.DispatcherQueue.TryEnqueue(Focar);
-        else alvo.Loaded += Carregou;
+        if (campo.IsLoaded) campo.DispatcherQueue.TryEnqueue(Focar);
+        else campo.Loaded += Carregou;
     }
 
     Task<bool> SalvarFormularioContaAsync(string titulo, StackPanel painel, string glifo,

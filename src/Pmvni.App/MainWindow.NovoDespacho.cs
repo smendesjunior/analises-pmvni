@@ -908,7 +908,8 @@ public sealed partial class MainWindow
     {
         if (s is not { SoPdf: false, Salvamento: { } disco, Rascunho: { } r } || s.Gravando) return true;
         var salvo = disco.Salvar(RaizRascunhos, r, s.CaminhoPacote, DateTimeOffset.Now);
-        N.AvisoRascunho.IsOpen = !salvo;
+        if (salvo) N.AvisoRascunho.IsOpen = false;
+        else if (!N.AvisoRascunho.IsOpen) N.AvisoRascunho.AbrirAviso();
         return salvo;
     }
 
@@ -1215,7 +1216,7 @@ public sealed partial class MainWindow
         if (p.Erros.Count > 0)
         {
             n.AvisoErros.Message = string.Join(Environment.NewLine, p.Erros);
-            n.AvisoErros.IsOpen = true;
+            n.AvisoErros.AbrirAviso();
             AtualizarGravar(s);
             return;
         }
@@ -1224,11 +1225,10 @@ public sealed partial class MainWindow
             // 2026-12-07: sem PDF o despacho falha à vista (antes saía só o DOCX, com um aviso fácil de passar despercebido, e a
             // gravação dizia "Despacho gravado"). O motivo fica na página, numa notificação do Windows e no registro desta estação.
             n.AvisoSemPdf.Message = p.MensagemSemPdf ?? "O PDF não foi gerado.";
-            n.AvisoSemPdf.IsOpen = true;
+            n.AvisoSemPdf.AbrirAviso();
             RegistroErros.Gravar("despacho.sem-pdf." + (p.SemPdfMotivo ?? "SEM_MOTIVO") + " · "
                 + (Conversor is ConversorPreferido pref ? pref.Deteccao : Conversor.Versao ?? "sem Word e sem LibreOffice"),
                 new InvalidOperationException(p.SemPdfMotivo));
-            NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, "O PDF do despacho não foi gerado", "Nada foi gravado. Confira a conversão na etapa de conferência.", s.Processo?.Protocolo);
             AtualizarGravar(s);
             return;
         }
@@ -1304,8 +1304,6 @@ public sealed partial class MainWindow
             var local = pastaDestino is null ? "na pasta do processo" : "na pasta escolhida";
             MostrarMensagem(InfoBarSeverity.Error, "O despacho não foi gravado",
                 Erro(x) + $". Nada desta gravação ficou {local}.");
-            NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, "O despacho não foi gravado",
-                $"Os arquivos não foram gravados {local}. Confira o acesso e tente gravar novamente.", s.Processo?.Protocolo);
             if (ReferenceEquals(novo, s)) AtualizarGravar(s);
             return null;
         }

@@ -201,9 +201,6 @@ public sealed partial class PaginaCorreio
             if (expandir) avancado.IsExpanded = true;
             AvisarCampo(erro, painel, campo, texto);
         }
-        // As falhas de conexão chegam com o diálogo fechado. A posição de rolagem
-        // da tentativa anterior pode estar no fim das configurações avançadas.
-        dialogo.Opened += (_, _) => { if (erro.IsOpen) erro.StartBringIntoView(); };
         dialogo.PrimaryButtonClick += (_, e) =>
         {
             e.Cancel = true;

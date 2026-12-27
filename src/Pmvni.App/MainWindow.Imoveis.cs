@@ -547,7 +547,7 @@ public sealed partial class MainWindow
         I.Aviso.Content = null;
         I.Aviso.Title = titulo;
         I.Aviso.Message = mensagem;
-        I.Aviso.IsOpen = true;
+        I.Aviso.AbrirAviso();
     }
 
     /// <summary>A leitura da Ficha do Contribuinte no GPI. <see cref="LidaEm"/> é quando o GPI respondeu (as do cache são de antes).</summary>
@@ -1107,7 +1107,7 @@ public sealed partial class MainWindow
             resultado.Severity = InfoBarSeverity.Error;
             resultado.Title = "A pasta não foi salva";
             resultado.Message = e.Message;
-            resultado.IsOpen = true;
+            resultado.AbrirAviso();
             return;
         }
         if (qgis) InvalidarBaseImoveis();
@@ -1134,7 +1134,7 @@ public sealed partial class MainWindow
             resultado.Title = pasta is null ? "As duas pastas estão indisponíveis"
                 : pasta == pastas.Rede ? "Usando a pasta prioritária" : "Usando a pasta alternativa";
             resultado.Message = pasta ?? "Confira os endereços e o acesso às pastas.";
-            resultado.IsOpen = true;
+            resultado.AbrirAviso();
             if (pasta is null) return;
             if (abrir)
             {
@@ -1161,7 +1161,7 @@ public sealed partial class MainWindow
             resultado.Severity = InfoBarSeverity.Error;
             resultado.Title = "A pasta não está acessível";
             resultado.Message = e.Message + " Tente de novo quando ela estiver disponível.";
-            resultado.IsOpen = true;
+            resultado.AbrirAviso();
         }
         finally
         {
@@ -1175,6 +1175,6 @@ public sealed partial class MainWindow
         b.Severity = s;
         b.Title = titulo;
         b.Message = mensagem;
-        b.IsOpen = true;
+        b.AbrirAviso();
     }
 }

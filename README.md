@@ -73,6 +73,8 @@ Em **Ajustes › Geral › Na próxima abertura**, você pode reduzir o uso de m
 
 Os leitores de relatório e de lei só são iniciados ao abrir um documento. Em segundo plano, o Editor pede ao WebView2 que reduza a memória das páginas, mantendo as edições e os avisos do WhatsApp. No PDF, as miniaturas e o detalhe ampliado são refeitos ao voltar. Ao fechar um relatório ou sair do CAD sem desenho aberto, o Editor libera a página. Os navegadores auxiliares de composição, GPI e GED fecham após cerca de um minuto sem uso.
 
+Os avisos vermelhos de erro ficam no registro técnico em `%LOCALAPPDATA%\EditorRelatoriosPMVNI\logs`. O arquivo `AVISOS.LOG` identifica a operação e a linha do código, sem copiar o conteúdo da tela. Ao atingir 1 MiB, o Editor guarda uma cópia anterior. Os detalhes das exceções continuam em `ERRO-*.TXT`. Confira o estado da gravação antes de fechar um documento. Os bloqueios de validação, as confirmações e os comandos de recuperação continuam ativos.
+
 Depois de um minuto fora da tela, o Editor pede ao WebView2 que suspenda a página do portal municipal. O pedido espera o carregamento e o login terminarem e as janelas auxiliares fecharem. Ao voltar, o Editor retoma a página sem recarregá-la. O servidor do portal ainda pode exigir novo login. O WhatsApp e o E-mail ficam fora dessa suspensão.
 
 O WebView2 ainda pode manter vários processos para renderizar sites e documentos. Em novas instalações, há um grupo de processos para documentos, Gemini e Leis.org e outro para sites municipais e WhatsApp, que aceitam extensões. Cada serviço mantém seu perfil e os documentos locais continuam em modo InPrivate. Após uma atualização, o Editor preserva as pastas de sessões anteriores do WhatsApp e do Leis.org, que podem manter grupos adicionais.

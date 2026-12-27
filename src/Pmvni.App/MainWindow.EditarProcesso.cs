@@ -128,7 +128,7 @@ public sealed partial class MainWindow
                 if (novo && c.Chave == ChaveColuna.Atualizacao) data = hoje;
                 var original = data;
                 var textoOriginal = data is null ? textoAtual : FormularioProcesso.TextoData(data);
-                var (caixa, linhaData, aviso) = CampoDeData(rotulo, textoOriginal, hoje, Mudou);
+                var (caixa, linhaData) = CampoDeData(rotulo, textoOriginal, hoje, Mudou);
                 campos.Add(new(c, antes, () =>
                 {
                     // Texto da planilha que não é data ("s/d") e não foi mexido: fica como está.
@@ -136,11 +136,7 @@ public sealed partial class MainWindow
                     var lida = FormularioProcesso.LerData(caixa.Text, hoje);
                     return lida.Valida ? FormularioProcesso.ValorDaData(original, lida.Data) : null;
                 }, caixa, lapis));
-                var painel = ComRotulo(rotulo, GlifoDoCampo(c.Chave), lapis, caixa, linhaData);
-                painel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(aviso, 2);
-                painel.Children.Add(aviso);
-                return painel;
+                return ComRotulo(rotulo, GlifoDoCampo(c.Chave), lapis, caixa, linhaData);
             }
             var multilinha = c.Chave == ChaveColuna.Observacao || textoAtual.Contains('\n') || textoAtual.Contains('\r');
             // AcceptsReturn antes do texto: com ele desligado, a caixa corta o texto na primeira quebra de linha.
@@ -479,7 +475,7 @@ public sealed partial class MainWindow
             {
                 erro.Title = "Não dá para gravar ainda";
                 erro.Message = problema;
-                erro.IsOpen = true;
+                erro.AbrirAviso();
                 if (!invalido) campoProcesso?.Controle.Focus(FocusState.Programmatic); // o foco volta ao campo do problema
                 e.Cancel = true;
                 return;
@@ -847,13 +843,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Campo de data: caixa de texto (digita "05/11/2026", "5/11/26", "05112026" ou "hoje"; o "x" da caixa apaga a data) e o
-    /// botão do calendário dentro dela, à esquerda. Texto que não é data mostra o aviso embaixo, e o formulário não grava até corrigir.</summary>
-    static (TextBox Caixa, FrameworkElement Linha, TextBlock Aviso) CampoDeData(string rotulo, string texto, DateTime hoje, Action mudou)
+    /// botão do calendário dentro dela, à esquerda. O formulário não grava uma data inválida.</summary>
+    static (TextBox Caixa, FrameworkElement Linha) CampoDeData(string rotulo, string texto, DateTime hoje, Action mudou)
     {
         // O calendário fica dentro da caixa, à esquerda (o "x" de apagar do WinUI continua à direita).
         var caixa = new TextBox { Text = texto, PlaceholderText = "dd/mm/aaaa", MaxLength = 12, Padding = MotorInterface.RecuoBuscaCurta };
         ToolTipService.SetToolTip(caixa, "Digite a data (05/11/2026, 5/11/26 ou \"hoje\") ou escolha no calendário. Apague para deixar em branco.");
-        var aviso = new TextBlock { Text = "Data inválida: use dd/mm/aaaa", Style = Estilo("PmvniTextoErroStyle"), TextAlignment = TextAlignment.Left, Visibility = Visibility.Collapsed };
         var calendario = new CalendarView { SelectionMode = CalendarViewSelectionMode.Single, Language = "pt-BR", FirstDayOfWeek = Windows.Globalization.DayOfWeek.Sunday };
         var janela = new Flyout { Content = calendario, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var botao = new Button
@@ -880,20 +875,18 @@ public sealed partial class MainWindow
             janela.Hide();
             caixa.Focus(FocusState.Programmatic);
         };
-        caixa.TextChanged += (_, _) =>
-        {
-            aviso.Visibility = caixa.Text.Trim() == texto.Trim() || FormularioProcesso.LerData(caixa.Text, hoje).Valida ? Visibility.Collapsed : Visibility.Visible;
-            mudou();
-        };
+        caixa.TextChanged += (_, _) => mudou();
         // Ao sair do campo, a data digitada de outro jeito fica no formato da planilha.
         caixa.LostFocus += (_, _) =>
         {
             if (caixa.Text.Trim() == texto.Trim()) return;
-            if (FormularioProcesso.LerData(caixa.Text, hoje) is { Valida: true, Data: { } d }) caixa.Text = FormularioProcesso.TextoData(d);
+            var data = FormularioProcesso.LerData(caixa.Text, hoje);
+            if (!data.Valida) RegistroErros.Aviso("processo.data");
+            else if (data.Data is { } d) caixa.Text = FormularioProcesso.TextoData(d);
         };
         var linha = new Grid();
         linha.Children.Add(caixa);
         linha.Children.Add(botao);
-        return (caixa, linha, aviso);
+        return (caixa, linha);
     }
 }

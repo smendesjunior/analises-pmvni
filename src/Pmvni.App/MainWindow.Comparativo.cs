@@ -201,9 +201,6 @@ public sealed partial class MainWindow
         if (erro is not null)
         {
             MostrarMensagem(InfoBarSeverity.Error, "O comparativo não pôde ser concluído", Erro(erro));
-            if (erro is not OperationCanceledException)
-                NotificacoesWindows.Mostrar(AssuntoAviso.Comparativo, "Comparação interrompida",
-                    "Nenhum relatório foi gerado. Confira o aviso em Relatórios.", c.Protocolo);
             return;
         }
         if (fim is not { Dados: { } dados })

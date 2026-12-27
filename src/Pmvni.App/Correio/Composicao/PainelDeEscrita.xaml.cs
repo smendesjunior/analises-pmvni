@@ -419,8 +419,9 @@ public sealed partial class PainelDeEscrita : UserControl
         // visível reserva a folga inferior, inclusive durante o envio.
         var fim = margem + recuo;
         bool rodapeAberto = Rodape.Visibility == Visibility.Visible;
+        bool avisoVisivel = Aviso.IsOpen && Aviso.Visibility == Visibility.Visible;
         Barra.Margin = emLinha ? new Thickness(margem, 8, margem, margem) :
-            new Thickness(fim, 6, fim, rodapeAberto || Aviso.IsOpen ? 6 : fim);
+            new Thickness(fim, 6, fim, rodapeAberto || avisoVisivel ? 6 : fim);
         PreviaCartao.Visibility = Visivel(!emLinha && ActualHeight >= 576 && PreviaCartao.Text.Length != 0);
         LegendaCartao.Visibility = Visivel(PreviaCartao.Visibility != Visibility.Visible);
         Resumo.MinHeight = 2 * MotorInterface.RaioRotulo.TopLeft;
@@ -453,7 +454,7 @@ public sealed partial class PainelDeEscrita : UserControl
         Grid.SetRow(Aviso, emLinha ? 1 : 4);
         Grid.SetRowSpan(Aviso, emLinha ? 2 : 1);
         Aviso.VerticalAlignment = VerticalAlignment.Top;
-        Aviso.Margin = !Aviso.IsOpen ? default : emLinha ? new Thickness(8, 2, 8, 2) :
+        Aviso.Margin = !avisoVisivel ? default : emLinha ? new Thickness(8, 2, 8, 2) :
             new Thickness(fim, 2, fim, rodapeAberto ? 6 : fim);
         if (emLinha)
         {
@@ -619,7 +620,7 @@ public sealed partial class PainelDeEscrita : UserControl
         if (encerrado) return;
         Aviso.Severity = tipo;
         Aviso.Message = mensagem;
-        Aviso.IsOpen = true;
+        Aviso.AbrirAviso();
         Dimensionar();
     }
 

@@ -1440,7 +1440,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, ocupado ? "Aguarde a operação em andamento terminar." : "");
         // 2026-11-28 (UI-04): a emissão não depende do relatório, mas espera a operação em andamento (como Abrir e Importar).
         Faixa.Habilitar(ComandosApp.EmitirProcessoAprovado, pronto);
-        R.AvisoDesatualizado.IsOpen = desatualizada;
+        if (!desatualizada) R.AvisoDesatualizado.IsOpen = false;
+        else if (!R.AvisoDesatualizado.IsOpen) R.AvisoDesatualizado.AbrirAviso();
         Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && !novoRelatorioAberto && sessao is not null);
         Faixa.Habilitar(ComandosApp.ArquivoDescartar, pronto && !novoRelatorioAberto && sessao is { TemAlteracoesNaoGravadas: true });
         Faixa.DefinirDica(ComandosApp.ArquivoDescartar, sessao is { TemAlteracoesNaoGravadas: false } ? "Não há alterações desde a última gravação." : "");
@@ -1916,7 +1917,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             R.AvisoEstouro.Title = estouros == 1 ? "Há um bloco maior que a página" : $"Há {estouros} blocos maiores que a página";
             R.AvisoEstouro.Message = string.Join(Environment.NewLine, plano.Estouros.Select(DescreverEstouro));
-            R.AvisoEstouro.IsOpen = emFaixas;
+            if (emFaixas) R.AvisoEstouro.AbrirAviso();
             Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "A exportação está bloqueada: " + string.Join(" ", plano.Estouros.Select(DescreverEstouro))
                 + " Corrija o conteúdo para exportar o PDF.");
         }
@@ -2017,9 +2018,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> PrepararPdfDoRelatorioAsync(string caminhoPdf, DestinoPdfRelatorio destino)
     {
         var recusada = destino.Recusa;
-        void AvisarFalhaNaExportacao(string motivo) => NotificacoesWindows.Mostrar(AssuntoAviso.Exportacao,
-            destino.Notificacao,
-            motivo, sessao?.Atual?.Dados.Processo);
 
         if (sessao?.Atual is null) return (false, null, "Nenhum relatório aberto.", null);
         if (ocupado || aplicando) { AvisarOcupado(); return (false, null, "A janela está ocupada.", null); }
@@ -2030,7 +2028,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             var desatualizada = new ExportacaoDivergenteException(SessaoEdicao.TextoDesatualizada);
             MostrarMensagem(InfoBarSeverity.Error, recusada, desatualizada.Message);
-            AvisarFalhaNaExportacao("O relatório está desatualizado. Confira a versão no disco.");
             return (false, null, desatualizada.Message, desatualizada);
         }
         // Alterações que o arquivo não tem e não pode receber agora (trava perdida, conflito): o PDF viria da memória e o recibo levaria
@@ -2040,7 +2037,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var semGravar = new ExportacaoDivergenteException(TextosGravacao.ExportarSemGravar(sessao.Estado == EstadoGravacao.Conflito));
             if (sessao.Estado == EstadoGravacao.Conflito) MostrarConflito();
             MostrarMensagem(InfoBarSeverity.Error, recusada, semGravar.Message);
-            AvisarFalhaNaExportacao("Há alterações sem salvar. Salve uma cópia do relatório antes de prosseguir.");
             return (false, null, semGravar.Message, semGravar);
         }
         var avisos = r.Preparado.AvisosExportacao;
@@ -2054,7 +2050,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var semGravar = new ExportacaoDivergenteException(TextosGravacao.ExportarSemGravar(sessao.Estado == EstadoGravacao.Conflito));
             if (sessao.Estado == EstadoGravacao.Conflito) MostrarConflito();
             MostrarMensagem(InfoBarSeverity.Error, recusada, semGravar.Message);
-            AvisarFalhaNaExportacao("Há alterações sem salvar. Salve uma cópia do relatório antes de prosseguir.");
             return (false, null, semGravar.Message, semGravar);
         }
         Ocupar(destino == DestinoPdfRelatorio.Anexo ? new OperacaoEditor("Preparando o anexo", "Gerando o PDF do relatório para o e-mail.")
@@ -2082,26 +2077,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             MostrarConflito();
             MostrarMensagem(InfoBarSeverity.Error, recusada, ExportacaoDivergenteException.ArquivoMudou);
-            AvisarFalhaNaExportacao("O arquivo mudou no disco. Resolva o conflito de versões.");
             return (false, null, ExportacaoDivergenteException.ArquivoMudou, e);
         }
         catch (ConferenciaFinalException e)
         {
             MostrarMensagem(InfoBarSeverity.Error, destino.Bloqueio + ": o relatório ainda não está completo", string.Join(Environment.NewLine, e.Erros));
-            AvisarFalhaNaExportacao("A conferência final encontrou pendências. Revise os itens sinalizados.");
             return (false, null, e.Message, e);
         }
         catch (Exception e) when (e is ExportacaoRecusadaException or ExportacaoDivergenteException)
         {
             MostrarMensagem(InfoBarSeverity.Error, recusada, e.Message);
-            AvisarFalhaNaExportacao("Confira os avisos de exportação e a versão do relatório aberto.");
             return (false, null, e.Message, e);
         }
         catch (Exception e)
         {
             var texto = Erro(e);
             MostrarMensagem(InfoBarSeverity.Error, destino.Falha, texto);
-            AvisarFalhaNaExportacao("Confira o acesso à pasta de destino e os avisos em Relatórios.");
             return (false, null, texto, e);
         }
         finally { Liberar(); }
@@ -2387,6 +2378,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     };
 
     internal InfoBar InfoMensagemAtual => AvisoDoModulo;
+    bool TemAvisoNoModulo => AvisoDoModulo is { IsOpen: true, Severity: not InfoBarSeverity.Error };
 
     internal ContextoEdicao? ContextoDaEdicao() => NaTelaDasFolhas && sessao is { } s
         ? new(s.Estado, aplicando, pendentes.Quantidade > 0 || pendentes.GruposGuardados.Count > 0, s.Desatualizada, amostrandoCores)
@@ -2497,8 +2489,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
     }
 
-    /// <summary>Erro que ninguém tratou (auditoria 2026-11-16): o editor continua aberto, com o aviso; o detalhe já foi para o registro.
-    /// Avisos repetidos em menos de 5 s não se empilham.</summary>
+    // App já registrou o erro. Preserve as tentativas de recuperação, os comandos e o aviso atual.
     internal void AvisarErroInesperado(Exception? erro, bool verificarLeitura = true)
     {
         if (fechada) return;
@@ -2509,32 +2500,15 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (erro is System.Runtime.InteropServices.COMException { StackTrace: null or "" } nativa &&
                 contexto is { Aplicando: false, EdicaoPendente: false, PreviaDesatualizada: false } &&
                 JanelaGrupoAberta && sessao is { } atual && RecuperarCampoValidado(atual, nativa.HResult)) return;
-            if ((DateTime.UtcNow - ultimoErroInesperado).TotalSeconds < 5) return;
             ultimoErroInesperado = DateTime.UtcNow;
-            if (contexto is { } edicao && JanelaGrupoAberta && sessao is { } aberta)
-            {
-                // Um erro genérico nunca deve substituir as instruções para recuperar uma gravação que falhou.
-                if (ReferenceEquals(falhaSalvamentoNotificada, aberta) && R.AvisoMensagem.IsOpen &&
-                    R.AvisoMensagem.Severity == InfoBarSeverity.Error) return;
-                // O evento nativo pode chegar depois da validação. O histórico e o arquivo têm estados distintos.
-                var mensagem = edicao switch
-                {
-                    { Gravacao: EstadoGravacao.Conflito } => "O arquivo mudou no disco. Confira o aviso de conflito antes de continuar.",
-                    { PreviaDesatualizada: true } => "A prévia está desatualizada. Use Recompor e confira a alteração.",
-                    { EdicaoPendente: true } => "Há edições sem validação. Confira os campos marcados antes de fechar o relatório.",
-                    { Aplicando: false, Gravacao: EstadoGravacao.NaoSalvo } when aberta.TemAlteracoesNaoGravadas =>
-                        "Há alterações no histórico. Confira o campo e o indicador de gravação antes de fechar o relatório.",
-                    _ => "Confira a alteração no histórico e o indicador de gravação antes de repetir a operação."
-                };
-                MostrarMensagem(InfoBarSeverity.Error, "Erro na interface do relatório", mensagem + " Se o erro se repetir, veja Ajustes › Sistema.");
-            }
-            else MostrarMensagem(InfoBarSeverity.Error, "Erro inesperado", "A última operação falhou e pode não ter sido concluída. O editor continua aberto; se repetir, veja Ajustes › Sistema.");
         }
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("[erro] " + e.Message); }
     }
     DateTime ultimoErroInesperado;
 
-    void MostrarMensagem(InfoBarSeverity severidade, string titulo, string mensagem)
+    void MostrarMensagem(InfoBarSeverity severidade, string titulo, string mensagem,
+        [System.Runtime.CompilerServices.CallerMemberName] string operacao = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int linha = 0)
     {
         if (fechada) return;
         if (moduloAtual == Modulo.Imoveis)
@@ -2547,7 +2521,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         aviso.Severity = severidade;
         aviso.Title = titulo;
         aviso.Message = mensagem;
-        aviso.IsOpen = true;
+        aviso.AbrirAviso(operacao, linha);
     }
 
     /// <summary>O texto de uma falha para um aviso: falha de disco ou de permissão em português (o detalhe técnico só no registro);

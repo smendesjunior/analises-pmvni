@@ -27,6 +27,31 @@ internal static class RegistroErros
 
     public static string Pasta => Path.Combine(PastaDados.Raiz, "logs");
 
+    internal static string ArquivoAvisos => ArquivoGerado.Caminho(Path.Combine(Pasta, "avisos.log"));
+
+    // Não deixar os avisos frequentes expulsarem as pilhas das últimas exceções. Somente
+    // classificações técnicas fixas e a origem no código, sem texto da tela, nomes ou caminhos.
+    internal static void Aviso(string categoria, [System.Runtime.CompilerServices.CallerMemberName] string operacao = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int linha = 0)
+    {
+        try
+        {
+            var entrada = FormattableString.Invariant($"{DateTimeOffset.UtcNow:O} {typeof(RegistroErros).Assembly.GetName().Version} {Environment.ProcessId} {categoria} {operacao}:{linha}");
+            lock (gravacao)
+            {
+                Directory.CreateDirectory(Pasta);
+                var arquivo = new FileInfo(ArquivoAvisos);
+                if (arquivo.Exists && arquivo.Length >= 1024 * 1024)
+                    File.Move(arquivo.FullName, ArquivoGerado.Caminho(Path.Combine(Pasta, "avisos-anterior.log")), overwrite: true);
+                File.AppendAllText(arquivo.FullName, entrada + Environment.NewLine);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine("[avisos] " + ex.GetType().Name);
+        }
+    }
+
     public static void Gravar(string origem, Exception? e) => Gravar(origem, e, null);
 
     internal static void Gravar(string origem, Exception? e, string? contextoNativo)

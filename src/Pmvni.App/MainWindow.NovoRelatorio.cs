@@ -123,7 +123,7 @@ public sealed partial class MainWindow
         }
         return await PartirAsync(async ct => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
             registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit,
-            pastaKitSessao: ajustes.PastaKitEfetiva, cancelarPreparo: ct), enviados, processo.Protocolo);
+            pastaKitSessao: ajustes.PastaKitEfetiva, cancelarPreparo: ct), enviados);
     }
 
     internal string PedidoTexto
@@ -769,7 +769,7 @@ public sealed partial class MainWindow
             var lista = string.Join(", ", abertos);
             aviso.Message = lista.Length <= 200 ? lista + "." : $"{abertos.Count} compactados processados.";
         }
-        aviso.IsOpen = true;
+        aviso.AbrirAviso();
     }
 
     /// <summary>A caixa Destino da linha (começa em 0; o roteiro escolhe pela posição na tela, resolvida na hora).</summary>
@@ -922,7 +922,7 @@ public sealed partial class MainWindow
     }
 
     /// <param name="enviados">Os anexos da lista que foram para esta partida (saem da lista depois dela); null = a lista não muda.</param>
-    async Task<ExecucaoEmCurso?> PartirAsync(Func<CancellationToken, Task<ExecucaoEmCurso?>> partir, IReadOnlyList<AnexoNovo>? enviados, string? protocolo)
+    async Task<ExecucaoEmCurso?> PartirAsync(Func<CancellationToken, Task<ExecucaoEmCurso?>> partir, IReadOnlyList<AnexoNovo>? enviados)
     {
         if (partindoNR || fechada) return null;
         using var cancelar = new CancellationTokenSource();
@@ -955,13 +955,11 @@ public sealed partial class MainWindow
         catch (CopiaInterrompidaException x)
         {
             MostrarMensagem(InfoBarSeverity.Error, "A análise não foi iniciada", FluxoNovoRelatorio.TextoCopiaInterrompida(Erro(x.InnerException!), x.Pasta));
-            NotificacoesWindows.Mostrar(AssuntoAviso.Analise, "Cópia de anexos interrompida", "A análise não começou. Confira o acesso aos anexos antes de tentar novamente.", protocolo);
             return null;
         }
         catch (Exception x)
         {
             MostrarMensagem(InfoBarSeverity.Error, "A análise não foi iniciada", Erro(x) + ". Nada foi iniciado.");
-            NotificacoesWindows.Mostrar(AssuntoAviso.Analise, "Não foi possível iniciar a análise", "Confira o aviso de inicialização em Relatórios antes de tentar novamente.", protocolo);
             return null;
         }
         finally
@@ -1444,7 +1442,7 @@ public sealed partial class MainWindow
                     MostrarMensagem(InfoBarSeverity.Warning, "Confira a identificação do processo",
                         string.IsNullOrWhiteSpace(complemento) ? capa : capa + Environment.NewLine + complemento);
                 }
-                else if (!reauditoria && nestaJanela && fim.AvisoCobertura is { } cobertura && !AvisoDoModulo.IsOpen)
+                else if (!reauditoria && nestaJanela && fim.AvisoCobertura is { } cobertura && !TemAvisoNoModulo)
                     MostrarMensagem(InfoBarSeverity.Warning, AvisoDaEntrega.ConferenciaPendente, cobertura);
                 NotificacoesWindows.Mostrar(AssuntoAviso.Analise, notificacao.Titulo,
                     Provedores.Nome(e.Provedor) + " · " + notificacao.Mensagem, e.Processo.Protocolo);
@@ -1452,18 +1450,12 @@ public sealed partial class MainWindow
             else
             {
                 MostrarResultadoNR(e, fim, continuavel);
-                if (!e.PausaSolicitada && fim.Situacao != "cancelada")
+                if (!e.PausaSolicitada && fim.Situacao is "aguardando_abertura" or "cota_esgotada")
                 {
-                    var titulo = fim.Situacao switch
-                    {
-                        "aguardando_abertura" => "Abertura do relatório pendente",
-                        "cota_esgotada" => "Cota da IA esgotada",
-                        _ when reauditoria => NomeDaEtapaRefeita(e) + " não foi concluída",
-                        "interrompida" => "Análise interrompida",
-                        _ => "A análise não gerou relatório",
-                    };
+                    var abertura = fim.Situacao == "aguardando_abertura";
+                    var titulo = abertura ? "Abertura do relatório pendente" : "Cota da IA esgotada";
                     var proximo = reauditoria ? "O relatório não foi alterado. Consulte o registro da revisão."
-                        : fim.Situacao == "aguardando_abertura" ? "Confira no Editor o local do relatório salvo."
+                        : abertura ? "Confira no Editor o local do relatório salvo."
                         : continuavel ? "Use Retomar análise para continuar o trabalho salvo."
                         : "Confira o registro da análise em Relatórios.";
                     NotificacoesWindows.Mostrar(AssuntoAviso.Analise, titulo,
@@ -1585,7 +1577,7 @@ public sealed partial class MainWindow
             retomadaNoAviso = true;
             NR.BotaoImportarPendente.Visibility = Visibility.Collapsed;
             NR.BotaoMostrarRegistroResultado.Visibility = Visibility.Collapsed;
-            aviso.IsOpen = true;
+            aviso.AbrirAviso();
             if (!PaginaNovoRelatorioVisivel) MostrarAvisoDeRetomada(aviso, processo, pend.Registro);
             break;   // uma de cada vez: a próxima aparece na próxima abertura
         }
@@ -1639,7 +1631,7 @@ public sealed partial class MainWindow
         }
         NR.BotaoImportarPendente.Visibility = Visibility.Collapsed;
         NR.BotaoMostrarRegistroResultado.Visibility = Visibility.Visible;
-        aviso.IsOpen = true;
+        aviso.AbrirAviso();
         if (!PaginaNovoRelatorioVisivel)
         {
             if (continuavelChatGpt) MostrarAvisoDeRetomada(aviso, e.Processo, e.Registro.Pasta);
@@ -1714,7 +1706,7 @@ public sealed partial class MainWindow
                 EstadoPilulaAnalise.Concluida => "Análise concluída",
                 EstadoPilulaAnalise.ConferenciaPendente => f.Titulo,
                 EstadoPilulaAnalise.Pausada => "Análise pausada",
-                _ => "Análise com erro",
+                _ => "Análise",
             }, f.Detalhe, f.Mensagem);
         else MostrarPilulaAnalise(EstadoPilulaAnalise.Inativa, "", "", null);
     }
@@ -1732,7 +1724,7 @@ public sealed partial class MainWindow
             "falhou" or "sem_resultado" => EstadoPilulaAnalise.Erro,
             _ => null,
         };
-        if (estado is null) { fimNaPilula = null; return; }
+        if (estado is null or EstadoPilulaAnalise.Erro) { fimNaPilula = null; return; }
         var titulo = FluxoNovoRelatorio.TituloExecucao(e.Provedor, e.Processo, e.TempoAtivo);
         var corte = titulo.IndexOf(" · ", StringComparison.Ordinal);
         fimNaPilula = (estado.Value, corte < 0 ? FluxoNovoRelatorio.Identificacao(e.Processo) : titulo[(corte + 3)..],
@@ -1769,7 +1761,6 @@ public sealed partial class MainWindow
         IconeAnaliseConcluida.Visibility = Se(estado == EstadoPilulaAnalise.Concluida);
         IconeAnalisePausada.Glyph = estado == EstadoPilulaAnalise.ConferenciaPendente ? Glifos.Avisos : Glifos.Pausado;
         IconeAnalisePausada.Visibility = Se(estado is EstadoPilulaAnalise.Pausada or EstadoPilulaAnalise.ConferenciaPendente);
-        IconeAnaliseErro.Visibility = Se(estado == EstadoPilulaAnalise.Erro);
 
         var nome = estado switch
         {
@@ -1777,7 +1768,6 @@ public sealed partial class MainWindow
             EstadoPilulaAnalise.Concluida => "Análise concluída",
             EstadoPilulaAnalise.ConferenciaPendente => principal,
             EstadoPilulaAnalise.Pausada => "Análise pausada",
-            EstadoPilulaAnalise.Erro => "Análise com erro",
             _ => "Análise",
         };
         var descricao = estado switch
@@ -1938,11 +1928,11 @@ public sealed partial class MainWindow
         NR.BotaoImportarPendente.Visibility = Visibility.Visible;
         retomadaNoAviso = false;
         NR.BotaoMostrarRegistroResultado.Visibility = Visibility.Collapsed;
-        aviso.IsOpen = true;
+        aviso.AbrirAviso();
         if (!PaginaNovoRelatorioVisivel)
         {
             var modulo = AvisoDoModulo;
-            if (modulo.IsOpen && modulo.Severity == InfoBarSeverity.Error) return;
+            if (modulo.IsOpen && modulo.Severity == InfoBarSeverity.Error && modulo.ActionButton != null) return;
             MostrarMensagem(severidade, aviso.Title, mensagem);
             var botao = new Button { Content = acao };
             IconeDeAcao.SetGlifo(botao, Glifos.ImportarAnalise);
@@ -2047,7 +2037,7 @@ public sealed partial class MainWindow
         catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException) { System.Diagnostics.Debug.WriteLine("[registro] " + x.Message); }
         // A fila pode já ter passado para outro relatório quando esta continuação recuperar a janela.
         if (fechada || abriu && (sessao is null || !MesmoRegistro(sessao.Caminho, pmvrel))) return true;
-        if (AvisoDaEntrega.Importacao(imp.Provedor, pmvrel, imp.Pdf, abriu, imp.ParaRevisao, AvisoDoModulo.IsOpen) is { } aviso)
+        if (AvisoDaEntrega.Importacao(imp.Provedor, pmvrel, imp.Pdf, abriu, imp.ParaRevisao, TemAvisoNoModulo) is { } aviso)
         {
             if (abriu) MostrarAvisoDaEntrega(aviso);
             else MostrarRelatorioPronto(aviso, pmvrel);

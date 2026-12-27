@@ -15,11 +15,11 @@ public sealed partial class AreaDeAvisos : Grid
     public static TimeSpan TempoParaFechar { get; set; } = TimeSpan.FromSeconds(8);
     // Na primeira linha, alinhe o aviso às bordas da faixa. O conteúdo seguinte já possui recuo próprio.
     public Thickness RecuoAberto { get; set; } = new Thickness(0, 6, 0, 0);
-    public IReadOnlyList<InfoBar> Abertas => Children.OfType<InfoBar>().Where(i => i.IsOpen).ToList();
+    static bool Exibivel(InfoBar i) => i.IsOpen && i.Severity != InfoBarSeverity.Error;
+    public IReadOnlyList<InfoBar> Abertas => Children.OfType<InfoBar>().Where(Exibivel).ToList();
 
     readonly NavegacaoAvisos<InfoBar> selecao = new(i => i.Severity switch
     {
-        InfoBarSeverity.Error => 2,
         InfoBarSeverity.Warning => 1,
         _ => 0
     });
@@ -112,7 +112,7 @@ public sealed partial class AreaDeAvisos : Grid
 
     void Atualizar(InfoBar? mudou = null)
     {
-        selecao.Atualizar(Abertas, mudou?.IsOpen == true ? mudou : null);
+        selecao.Atualizar(Abertas, mudou != null && Exibivel(mudou) ? mudou : null);
         Exibir(renovar: mudou != null && mudou == selecao.Atual);
     }
 
@@ -165,10 +165,12 @@ public sealed partial class AreaDeAvisos : Grid
     {
         var area = new AreaDeAvisos();
         var aviso = new InfoBar { Title = "Relatório incompleto", Severity = InfoBarSeverity.Warning, IsOpen = true };
+        var erro = new InfoBar { Title = "dado-privado-do-autoteste", Severity = InfoBarSeverity.Error };
         var consulta = new InfoBar { Title = "Consulta à IA cancelada", IsClosable = true, IsOpen = true };
         var progresso = new ProgressBar();
         area.Children.Add(aviso);
         area.Children.Add(consulta);
+        area.Children.Add(erro);
         area.Children.Add(progresso);
         var pagina = new Grid { Children = { area } };
         var janela = new Window { Title = "Autoteste de avisos", Content = pagina };
@@ -177,6 +179,11 @@ public sealed partial class AreaDeAvisos : Grid
             App.MostrarJanela(janela);
             for (int i = 0; i < 60 && (!area.IsLoaded || area.ActualWidth == 0); i++) await Task.Delay(25);
             area.UpdateLayout();
+            erro.AbrirAviso();
+            var registro = File.ReadLines(RegistroErros.ArquivoAvisos).Last();
+            if (!erro.IsOpen || erro.Visibility != Visibility.Collapsed || area.Abertas.Contains(erro) ||
+                !registro.Contains(nameof(ConferirAsync)) || registro.Contains(erro.Title))
+                throw new InvalidOperationException("Uma falha deve gerar apenas um registro técnico e ficar fora da navegação.");
             if (!area.IsLoaded || area.contador.Text != "1 de 2" || aviso.Visibility != Visibility.Visible ||
                 consulta.Visibility != Visibility.Collapsed || area.relogio != null || GetRow(progresso) != 1 ||
                 area.ColumnDefinitions[1].ActualWidth <= 0)
@@ -203,6 +210,15 @@ public sealed partial class AreaDeAvisos : Grid
             consulta.IsOpen = true;
             if (area.relogio != null || consulta.ActionButton != acao || area.selecao.Atual != consulta)
                 throw new InvalidOperationException("O aviso reaberto perdeu a ação ou ganhou um prazo de fechamento.");
+            consulta.Severity = InfoBarSeverity.Error;
+            consulta.AbrirAviso();
+            if (area.Abertas.Count != 0 || consulta.Visibility != Visibility.Collapsed || area.Padding.Top != 0 ||
+                area.navegacao.Visibility == Visibility.Visible || area.relogio != null)
+                throw new InvalidOperationException("Um erro ocupou uma faixa vazia.");
+            consulta.Severity = InfoBarSeverity.Success;
+            consulta.AbrirAviso();
+            if (area.selecao.Atual != consulta || consulta.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("O sucesso seguinte ficou oculto.");
         }
         finally { janela.Close(); }
     }

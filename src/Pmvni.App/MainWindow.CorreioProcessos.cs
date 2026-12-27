@@ -84,7 +84,6 @@ public sealed partial class MainWindow
             SelectedIndex = AnexosDoCorreio.Preferida(subpastas, ajustes.CorreioUltimaSubpasta) };
         var criar = new CheckBox { Content = "Criar nova subpasta", IsChecked = subpastas.Count == 0 };
         var nova = new TextBox { Header = "Nova subpasta no processo", PlaceholderText = @"Ex.: DOCUMENTOS\REVISÃO 02" };
-        var motivo = new TextBlock { Style = (Style)Application.Current.Resources["PmvniTextoErroStyle"], TextAlignment = TextAlignment.Left };
         var painel = new StackPanel { Spacing = 8 };
         if (processo is { Numero: int numero, Ano: int ano })
         {
@@ -95,7 +94,6 @@ public sealed partial class MainWindow
         painel.Children.Add(opcoes);
         painel.Children.Add(criar);
         painel.Children.Add(nova);
-        painel.Children.Add(motivo);
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme, Title = processo.NomePasta, Content = painel,
             PrimaryButtonText = "Salvar", CloseButtonText = "Cancelar" };
         string? Escolhida() => criar.IsChecked == true ? nova.Text.Trim() : opcoes.SelectedItem as string;
@@ -105,8 +103,8 @@ public sealed partial class MainWindow
             opcoes.Visibility = criando ? Visibility.Collapsed : Visibility.Visible;
             nova.Visibility = criando ? Visibility.Visible : Visibility.Collapsed;
             var erro = AnexosDoCorreio.MotivoSubpastaInvalida(Escolhida());
-            motivo.Text = criando && nova.Text.Length > 0 ? erro ?? "" : "";
-            motivo.Visibility = motivo.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (criando && nova.Text.Length > 0 && erro != null && d.IsPrimaryButtonEnabled)
+                RegistroErros.Aviso("correio.subpasta");
             d.IsPrimaryButtonEnabled = erro == null;
         }
         criar.Checked += (_, _) => { Validar(); nova.Focus(FocusState.Programmatic); };

@@ -169,7 +169,7 @@ public sealed partial class MainWindow
         aviso.Severity = severidade;
         aviso.Title = titulo;
         aviso.Message = mensagem;
-        aviso.IsOpen = true;
+        aviso.AbrirAviso();
     }
 
     async Task AplicarTemaWhatsAppAsync(CoreWebView2 core)
@@ -215,6 +215,11 @@ public sealed partial class MainWindow
               folha.replaceSync({{JsonSerializer.Serialize(leitor.ReadToEnd())}});
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, folha];
               let integrado = false;
+              // O script da extensão roda isolado. Apenas o sinal fixo de erro cruza a ponte.
+              if (!rx) document.addEventListener("pmvni-rx-erro", evento => {
+                evento.preventDefault();
+                window.chrome?.webview?.postMessage?.("pmvni-rx-erro");
+              });
               if (!rx) window.chrome?.webview?.addEventListener("message", ({data}) => {
                 if (data?.tipo !== "pmvni-whatsapp-visual" || typeof data.integrado !== "boolean") return;
                 integrado = data.integrado;
@@ -281,7 +286,8 @@ public sealed partial class MainWindow
                 if (fechada || NucleoWhatsApp != core || !PendenciasWhatsApp.EhWhatsApp(e.Source) ||
                     !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
                 var json = e.WebMessageAsJson;
-                if (json == "\"pmvni-rx-alterado\"")
+                if (json == "\"pmvni-rx-erro\"") RegistroErros.Aviso("rx.comando");
+                else if (json == "\"pmvni-rx-alterado\"")
                 {
                     if (moduloAtual == Modulo.WhatsApp) Soltar(AtualizarRxAsync);
                 }

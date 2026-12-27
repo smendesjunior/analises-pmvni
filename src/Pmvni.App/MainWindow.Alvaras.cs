@@ -642,6 +642,6 @@ public sealed partial class MainWindow
         aviso.Severity = severidade;
         aviso.Title = titulo;
         aviso.Message = mensagem;
-        aviso.IsOpen = true;
+        aviso.AbrirAviso();
     }
 }
