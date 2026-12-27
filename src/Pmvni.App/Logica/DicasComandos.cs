@@ -248,6 +248,7 @@ public static class DicasComandos
         [ComandosApp.SiteAtualizar] = "Carrega a página de novo.",
         [ComandosApp.SiteInicio] = "Volta à página inicial do sistema.",
         [ComandosApp.SiteNavegador] = "Abre a página atual no navegador do Windows.",
+        [ComandosApp.ModuloGemini] = "Abre o Gemini para conversar com a IA do Google dentro do Editor.",
         [ComandosApp.ModuloWhatsApp] = "Abre o WhatsApp Web dentro do app, com extensões do Chrome.",
         [ComandosApp.WhatsAppVoltar] = "Volta à página anterior do WhatsApp.",
         [ComandosApp.WhatsAppAvancar] = "Avança para a página seguinte do WhatsApp.",

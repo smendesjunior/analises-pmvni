@@ -17,7 +17,7 @@ namespace Pmvni.App;
 /// <item>Processos: o arquivo escolhido — PDF, imagem ou texto na janela de impressão; Word, Excel e afins pelo programa do Windows
 /// (verbo "print", depois de confirmar); o resto fica desabilitado com o motivo.</item>
 /// <item>Despachos: o PDF do despacho escolhido na lista ou, sem lista, o do último despacho gravado.</item>
-/// <item>Essencial, GPI, Alfresco: a página à vista, pela impressão do próprio navegador embutido.</item>
+/// <item>Essencial, GPI, Alfresco e Gemini: a página à vista, pela impressão do próprio navegador embutido.</item>
 /// </list>
 /// Imóveis tem o seu Imprimir (<see cref="ComandosApp.ImoveisImprimir"/>, em MainWindow.Imoveis.cs); aqui só o Ctrl+P aponta para ele
 /// (<see cref="Atalhos.MapaImoveis"/>). Toda impressão é a do Edge (<see cref="CoreWebView2PrintDialogKind.Browser"/>): lista de
@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             Modulo.Legislacao => ComandosImpressao.MotivoLegislacao(leiAberta is not null && leitorPdf is not null),
             Modulo.Processos => ComandosImpressao.MotivoProcessos(entradaEscolhida?.Tipo, entradaEscolhida?.Caminho),
             Modulo.Despachos => ComandosImpressao.MotivoDespachos(PaginaNovoDespachoVisivel, PdfDoDespachoParaImprimir()),
-            var m when Modulos.EhSite(m) => ComandosImpressao.MotivoSite(PaginaDeSites.Atual is not null),
+            var m when Modulos.EhSite(m) || m == Modulo.Gemini => ComandosImpressao.MotivoSite(SiteAtual is not null),
             _ => "Este módulo não tem documento para imprimir.",
         };
         Faixa.Habilitar(ComandosApp.ArquivoImprimir, motivo is null);
@@ -66,8 +66,8 @@ public sealed partial class MainWindow
             case Modulo.Legislacao: await ImprimirLeiAsync(); break;
             case Modulo.Processos: await ImprimirArquivoAsync(entradaEscolhida?.Caminho); break;
             case Modulo.Despachos: await ImprimirDespachoAsync(); break;
-            case var m when Modulos.EhSite(m):
-                if (PaginaDeSites.Atual is not { } site) return;
+            case var m when Modulos.EhSite(m) || m == Modulo.Gemini:
+                if (SiteAtual is not { } site) return;
                 if (AberturaExterna.Simular) { AberturaExterna.Registradas.Add("imprimir: " + site.Source); return; }
                 site.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
                 break;

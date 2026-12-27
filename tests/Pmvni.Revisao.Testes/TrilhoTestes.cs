@@ -174,7 +174,7 @@ public class TrilhoTestes
         var cadastro = integracao[..integracao.IndexOf("Faixa.Integrar(origem, modulo)", StringComparison.Ordinal)];
         foreach (var m in Enum.GetValues<Modulo>())
         {
-            var temTopo = !Modulos.EhSite(m) && m != Modulo.WhatsApp;
+            var temTopo = !Modulos.EhSite(m) && m is not (Modulo.WhatsApp or Modulo.Gemini);
             Assert.Equal(temTopo, cadastro.Contains($", Modulo.{m})"));
             if (!temTopo) Assert.DoesNotContain(m.ToString(), xaml);
         }
@@ -183,6 +183,37 @@ public class TrilhoTestes
         Assert.Empty(area.Elements());
         Assert.Null(area.Attribute("RowDefinitions"));
         Assert.DoesNotContain("PmvniCabecalhoModulo", File.ReadAllText(Path.Combine(app, "Paginas", "PaginaSites.cs")));
+    }
+
+    [Fact]
+    public void gemini_tem_area_propria_e_abre_sob_demanda_fora_dos_portais_municipais()
+    {
+        Assert.Equal("https://gemini.google.com/app", Modulos.Endereco(Modulo.Gemini));
+        Assert.False(Modulos.EhSite(Modulo.Gemini));
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var area = XDocument.Load(Path.Combine(app, "MainWindow.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Name") == "AreaGemini");
+        Assert.Equal("Collapsed", (string?)area.Attribute("Visibility"));
+        Assert.DoesNotContain(area.Descendants(), e => e.Name.LocalName == "WebView2");
+    }
+
+    [Fact]
+    public void gemini_tem_destaque_proprio_e_respeita_o_alto_contraste()
+    {
+        Assert.Equal(Modulo.Gemini, Faixas.Disponiveis[0]);
+        var temas = Dicionario().Root!.Descendants().Where(e => e.Name.LocalName == "ResourceDictionary" && e.Attribute(X + "Key") != null)
+            .ToDictionary(e => e.Attribute(X + "Key")!.Value);
+        string Cor(string tema, string chave) =>
+            temas[tema].Elements().Single(e => (string?)e.Attribute(X + "Key") == chave).Attribute("Color")!.Value;
+
+        foreach (var tema in new[] { "Light", "Dark" })
+        {
+            Assert.NotEqual(Cor(tema, "PmvniTonalFundo"), Cor(tema, "PmvniGeminiAtivo"));
+            Assert.NotEqual(Cor(tema, "PmvniGeminiFundo"), Cor(tema, "PmvniGeminiAtivo"));
+            Assert.NotEqual(Cor(tema, "PmvniGeminiPressao"), Cor(tema, "PmvniGeminiAtivo"));
+        }
+        Assert.Equal("{ThemeResource SystemColorHighlightColor}", Cor("HighContrast", "PmvniGeminiBorda"));
+        Assert.Equal("{ThemeResource SystemColorButtonTextColor}", Cor("HighContrast", "PmvniGeminiTexto"));
     }
 
     [Fact]
@@ -228,8 +259,8 @@ public class TrilhoTestes
     public void cada_modulo_tem_atalho_e_comando()
     {
         // Os sistemas da Prefeitura (2026-11-16) ficam no trilho sem atalho: Ctrl+1 … Ctrl+5 continuam os mesmos.
-        // E-mail e WhatsApp abrem o trilho. Acompanhamento vem logo depois de Processos.
-        Assert.Equal(new[] { 12, 14, 1, 2, 3, 10, 4, 11, 9, 13, 15, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
+        // Gemini, E-mail e WhatsApp abrem o trilho. Acompanhamento vem logo depois de Processos.
+        Assert.Equal(new[] { 16, 12, 14, 1, 2, 3, 10, 4, 11, 9, 13, 15, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
         Assert.Equal(new[] { Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco }, Faixas.Disponiveis.Where(Modulos.EhSite));
         Assert.All(Faixas.Disponiveis.Where(Modulos.EhSite), m => Assert.StartsWith("http", Modulos.Endereco(m), StringComparison.Ordinal));
         foreach (var m in Faixas.Disponiveis.Where(Modulos.TemAtalho))

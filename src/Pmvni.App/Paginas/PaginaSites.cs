@@ -236,7 +236,7 @@ public sealed partial class PaginaSites : Grid
 
     const double FolgaDaMoldura = 3;
 
-    // Os sites e o WhatsApp ocupam a página inteira abaixo da faixa de comandos.
+    // Os navegadores ocupam a página inteira abaixo da faixa de comandos.
     internal static void MontarMoldura(Grid area)
     {
         var r = Application.Current.Resources;
@@ -571,10 +571,4 @@ public sealed partial class PaginaSites : Grid
         CofreSites.Saiu(Raiz, m) ? "Saiu: entre de novo pelo site" :
         CofreSites.LerCookies(Raiz, m).Count > 0 ? "Login lembrado neste computador" + (CofreSites.TemLogin(Raiz, m) ? " · entra sozinho se o site pedir" : "") :
         CofreSites.TemLogin(Raiz, m) ? "Entra sozinho com o login guardado" : "Ainda não entrou por aqui";
-
-    public void Voltar() { if (Atual is { CanGoBack: true } c) c.GoBack(); }
-    public void Avancar() { if (Atual is { CanGoForward: true } c) c.GoForward(); }
-    public void Atualizar() => Atual?.Reload();
-    public void Inicio() { if (atual is { } m) Atual?.Navigate(Modulos.Endereco(m)); }
-    public string? EnderecoAtual => Atual?.Source;
 }

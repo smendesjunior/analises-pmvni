@@ -356,6 +356,11 @@
         <Grid x:Name="AreaCad" Grid.Row="1"/>
       </Grid>
       <Grid x:Name="AreaWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed"/>
+      <Grid x:Name="AreaGemini" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
+        <ProgressBar x:Name="ProgressoGemini" IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Top"
+                     Margin="12,4" local:Trabalhando.Automatico="False" AutomationProperties.Name="Carregando o Gemini"/>
+        <InfoBar x:Name="AvisoGemini" VerticalAlignment="Top" Margin="12" Severity="Warning" IsOpen="False"/>
+      </Grid>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
       <Grid x:Name="PainelDoCorreio" Grid.RowSpan="2" RowDefinitions="Auto,*" Visibility="Collapsed">

@@ -19,6 +19,14 @@ public sealed partial class MainWindow
             Path.Combine(RaizGeminiWeb, "perfil-webview2"), null).AsTask();
     }
 
+    static void ConfigurarWebViewGemini(CoreWebView2 core)
+    {
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.IsWebMessageEnabled = false;
+        core.Settings.IsPasswordAutosaveEnabled = false;
+        core.Settings.IsGeneralAutofillEnabled = false;
+    }
+
     void IniciarGeminiWebNosAjustes()
     {
         var p = PaginaDeAjustes;
@@ -201,10 +209,7 @@ public sealed partial class MainWindow
                 var ambiente = await AmbienteGeminiWebAsync().WaitAsync(ct);
                 await web.EnsureCoreWebView2Async(ambiente).AsTask().WaitAsync(ct);
                 var core = web.CoreWebView2;
-                core.Settings.AreHostObjectsAllowed = false;
-                core.Settings.IsWebMessageEnabled = false;
-                core.Settings.IsPasswordAutosaveEnabled = false;
-                core.Settings.IsGeneralAutofillEnabled = false;
+                ConfigurarWebViewGemini(core);
                 core.NavigationStarting += (_, e) => e.Cancel = !Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) || u.Scheme != "https";
                 core.NewWindowRequested += (_, e) =>
                 {

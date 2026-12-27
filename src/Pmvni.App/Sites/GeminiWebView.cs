@@ -11,8 +11,7 @@ namespace Pmvni.App;
 /// </summary>
 internal sealed class GeminiWebView
 {
-    internal const string Origem = "https://gemini.google.com";
-    internal const string Endereco = Origem + "/app";
+    internal static string Endereco => Modulos.Endereco(Modulo.Gemini);
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     readonly CoreWebView2 web;

@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 9.0.16
+
+- Abra o **Gemini** pelo primeiro botão da barra lateral para conversar sem sair do Editor. A conversa continua aberta quando você troca de módulo. O Editor não envia documentos do processo automaticamente.
+- O botão tem fundo azul, com tons próprios para os temas claro e escuro. As cores da estrela circulam a cada cinco segundos. Se você desativar as animações do Windows, o ícone fica estático.
+
+## 9.0.15
+
+- Abra **Gemini** na barra lateral para conversar sem sair do Editor. A página usa a sessão do Gemini Web e mantém a conversa aberta enquanto você consulta outros módulos. Nenhum documento do processo é enviado automaticamente.
+
 ## 9.0.14
 
 - A busca no relatório encontra palavras e frases que atravessam trechos em negrito, itálico ou com outras formatações dentro do mesmo parágrafo.

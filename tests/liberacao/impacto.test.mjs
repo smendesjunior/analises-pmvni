@@ -148,6 +148,15 @@ test('só versão, documentação e notas não acionam cenários funcionais', ()
     assert.deepEqual([p.dotnet,p.node,p.python,p.cenarios],[[],[],[],['abertura']]);
 });
 
+test('a página e a sessão do Gemini verificam a navegação e o WebView do Editor', () => {
+    for (const arquivo of ['MainWindow.PaginaGemini.cs', 'MainWindow.GeminiWeb.cs']) {
+        const p = plano('src/Pmvni.App/' + arquivo);
+        assert.ok(p.cenarios.includes('comandos') && p.cenarios.includes('sites'), arquivo);
+        for (const classe of ['FaixasTestes', 'TrilhoTestes', 'PesquisaGeralTestes'])
+            assert.ok(classes(p).includes(classe), arquivo + ' · ' + classe);
+    }
+});
+
 test('WhatsApp e RX verificam barra e tema e dispensam PDF, CAD, kit e mapa', () => {
     const p = plano('src/Pmvni.App/Recursos/tema-whatsapp.css','src/Pmvni.App/Recursos/RXAssistente/content.js');
     assert.deepEqual(p.node,['tests/visor/barra-rx.test.cjs','tests/visor/tema-whatsapp.test.cjs']);

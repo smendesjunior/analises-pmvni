@@ -62,7 +62,10 @@ Use **Miniaturas** para mostrar ou recolher a lista de páginas em **Emitir proj
 | Alvarás | Consultar alvarás |
 | E-mail | Ler, responder, pesquisar, classificar por responsável e salvar anexos em processos com o correio nativo |
 | WhatsApp | Acessar o WhatsApp Web em um perfil separado |
+| Gemini | Conversar com o Google Gemini sem sair do Editor |
 | Ajustes | Preferências do editor, assinatura, pastas, módulos, legislação, e-mail, IA, kit e sistema |
+
+Abra **Gemini** pelo primeiro botão da barra lateral, identificado pela estrela colorida em fundo azul, ou procure por ele com **Ctrl+K**. A página usa a mesma sessão do Google que **Gemini Web** em Ajustes. Se o Google solicitar, entre na sua conta. Você pode visitar outro módulo e voltar à conversa sem recarregar a página. A abertura do Gemini não envia dados do processo nem inicia uma análise. Para gerar um relatório, use **Novo relatório → Analisar com Gemini Web**.
 
 Em **Ajustes › Geral**, escolha o módulo de abertura ou mantenha **Último usado**. Em **Ajustes › Módulos**, você pode inverter a ordem dos arquivos do processo e desativar o preenchimento automático do Acompanhamento. A busca manual continua disponível.
 

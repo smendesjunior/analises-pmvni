@@ -87,6 +87,8 @@ const regras = [
     [/Pmvni\.Legislacao\/TextoPesquisa/, '', {Legislacao:/Indice|LeituraPadronizada/,Web:/LeitorLegislacao/}],
     [/Pmvni\.App\/.*(?:Pesquisa|Atalhos)/i, 'comandos', {Revisao:/PesquisaGeral|Atalhos/}],
     [/\/(?:.*Ajustes|.*ModelosIa|.*ModeloIaAjuste)/i, 'agentes', {Revisao:/Ajustes|ModelosIa|ModeloIa|PaginaIa|PreDefinicoesModelos/}],
+    [/^src\/Pmvni\.App\/MainWindow\.(?:PaginaGemini|GeminiWeb)\.cs$/i, 'comandos sites',
+        {Revisao:/Trilho|Faixas|DicasComandos|PesquisaGeral|AjustesOpcoes|Atalhos/}],
     [/WhatsApp|barra-rx|NotificacoesWindows|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas|PendenciasWhatsApp/}, /whatsapp|rxassistente|barra-rx/i],
     [/Correio|NotificacoesWindows|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/i, 'correio correio-integracao',
         {Correio:/.*/, Revisao:/Correio|ComponentesDoKit|RegrasAtualizacao|NavegacaoAvisos/}, /correio|liberacao\/impacto\.test/i],

@@ -371,6 +371,16 @@
     <Setter Property="BorderBrush" Value="{ThemeResource PmvniTrilhoSelecionadoBorda}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
   </Style>
+  <Style x:Key="PmvniTrilhoGeminiStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniGeminiFundo}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoGeminiAtivoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoAtivoStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniGeminiAtivo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniGeminiBorda}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoGeminiPressionadoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoGeminiAtivoStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniGeminiPressao}"/>
+  </Style>
   <Style x:Key="PmvniTrilhoFundoSobreStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource PmvniItemSobre}"/>
   </Style>
@@ -390,6 +400,9 @@
   <Style x:Key="PmvniTrilhoRotuloAtivoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTrilhoRotuloStyle}">
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoForte}"/>
     <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoRotuloGeminiStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTrilhoRotuloAtivoStyle}">
+    <Setter Property="Foreground" Value="{ThemeResource PmvniGeminiTexto}"/>
   </Style>
   <Style x:Key="PmvniTrilhoGlifoAtivoStyle" TargetType="local:IconeDeModulo" BasedOn="{StaticResource PmvniGlifoModuloStyle}">
     <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>

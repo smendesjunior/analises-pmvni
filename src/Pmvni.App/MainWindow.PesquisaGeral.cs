@@ -425,10 +425,10 @@ public sealed partial class MainWindow
     {
         var linha = (Grid)((DataTemplate)Application.Current.Resources["PmvniResultadoPesquisa"]).LoadContent();
         var icone = (Grid)linha.FindName("Icone");
-        if (item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo.WhatsApp })
+        if (item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo marca } && marca is Modulo.WhatsApp or Modulo.Gemini)
             icone.Children.Add(new IconeDeModulo
             {
-                Modulo = Modulo.WhatsApp, Width = 20, Height = 20,
+                Modulo = marca, Width = 20, Height = 20,
                 Style = (Style)Application.Current.Resources["PmvniGlifoModuloInativoStyle"],
             });
         else

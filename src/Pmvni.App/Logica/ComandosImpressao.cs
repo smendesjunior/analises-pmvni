@@ -13,7 +13,7 @@ public static class ComandosImpressao
 {
     /// <summary>Os módulos com Imprimir na faixa (Imóveis tem o seu, <see cref="ComandosApp.ImoveisImprimir"/>).</summary>
     public static IReadOnlyList<Modulo> Modulos { get; } =
-        [Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco];
+        [Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Gemini];
 
     static readonly HashSet<string> NoVisualizador = new(StringComparer.OrdinalIgnoreCase)
     {

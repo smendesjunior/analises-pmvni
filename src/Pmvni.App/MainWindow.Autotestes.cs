@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Web.WebView2.Core;
 using Pmvni.Legislacao;
 using System.Text.Json;
 using TravaDeProgramas = Pmvni.Revisao.TravaDeProgramas;
@@ -36,6 +37,7 @@ public sealed partial class MainWindow
                     case "sites":
                         ExigirSucesso(await AutotesteJanelas.ConferirAsync(PaginaDeSites));
                         await ConferirNavegadoresDeConsultaAsync();
+                        await ConferirPaginaGeminiAsync();
                         break;
                     case "agentes": ExigirSucesso(AutotesteDosAgentes()); break;
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;
@@ -112,6 +114,54 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("O GED ficou aberto.");
         }
         finally { LimparConsultaGpi(); FecharGedOculto(); }
+    }
+
+    static void SimularGeminiSemRede(CoreWebView2 core)
+    {
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (sender, e) =>
+        {
+            const string pagina = "<!doctype html><title>Gemini de teste</title><textarea></textarea>";
+            e.Response = e.Request.Uri == GeminiWebView.Endereco && e.ResourceContext == CoreWebView2WebResourceContext.Document
+                ? sender.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(pagina)).AsRandomAccessStream(),
+                    200, "OK", "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store")
+                : sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+        };
+    }
+
+    async Task ConferirPaginaGeminiAsync()
+    {
+        var raiz = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(raiz) ||
+            !Path.GetFullPath(Path.Combine(raiz, "gemini-web")).Equals(RaizGeminiWeb, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Use um perfil de autoteste para conferir o Gemini.");
+        var anterior = moduloAtual;
+        try
+        {
+            await manipuladores[ComandosApp.ModuloGemini]();
+            await PrepararPaginaGeminiAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            var core = SiteAtual ?? throw new InvalidOperationException("O navegador do Gemini não foi criado.");
+            for (var i = 0; i < 100 && ProgressoGemini.Visibility == Visibility.Visible; i++) await Task.Delay(100);
+            if (core.Source != GeminiWebView.Endereco || core.DocumentTitle != "Gemini de teste" ||
+                core.Settings.AreHostObjectsAllowed || core.Settings.IsWebMessageEnabled || AvisoGemini.IsOpen ||
+                AreaGemini.Visibility != Visibility.Visible || Faixa.Definicao?.Modulo != Modulo.Gemini)
+                throw new InvalidOperationException("A página isolada do Gemini não abriu na faixa esperada.");
+            await core.ExecuteScriptAsync("document.querySelector('textarea').value = 'rascunho'");
+            await MudarModuloAsync(Modulo.Relatorios);
+            if (AreaGemini.Visibility != Visibility.Collapsed || SiteAtual is not null)
+                throw new InvalidOperationException("O Gemini continuou ativo fora da sua página.");
+            await MudarModuloAsync(Modulo.Gemini);
+            if (!ReferenceEquals(core, SiteAtual) || await core.ExecuteScriptAsync("document.querySelector('textarea').value") != "\"rascunho\"")
+                throw new InvalidOperationException("A troca de módulo perdeu o rascunho do Gemini.");
+            if (!DestinoInternoGemini("https://accounts.google.com/") || DestinoInternoGemini("http://gemini.google.com/") ||
+                DestinoInternoGemini("https://gemini.google.com.exemplo.invalid/") || DestinoInternoGemini("file:///C:/"))
+                throw new InvalidOperationException("Destinos incorretos para navegação no Gemini.");
+        }
+        finally
+        {
+            FecharPaginaGemini();
+            await MudarModuloAsync(anterior);
+        }
     }
 
     void ConferirMolduraDoDespacho()

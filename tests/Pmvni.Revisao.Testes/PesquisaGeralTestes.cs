@@ -43,6 +43,25 @@ public class PesquisaGeralTestes
     }
 
     [Fact]
+    public void pesquisa_por_gemini_encontra_o_comando_do_modulo()
+    {
+        var funcoes = PesquisaGeral.Funcoes();
+        var pagina = Assert.Single(Achados("gemini", funcoes), i => i.Tipo == TipoResultadoGeral.Modulo && i.Modulo == Modulo.Gemini);
+        Assert.Equal("Gemini", pagina.Titulo);
+        var comando = Assert.IsType<string>(pagina.Dado);
+        Assert.Equal("modulo.gemini", comando);
+        Assert.Equal(Modulo.Gemini, Modulos.DoComando(comando));
+    }
+
+    [Fact]
+    public void gemini_preserva_os_destinos_dos_comandos_compartilhados_na_busca()
+    {
+        var funcoes = PesquisaGeral.Funcoes();
+        Assert.Equal(Modulo.Relatorios, Assert.Single(funcoes, i => i.Dado as string == ComandosApp.ArquivoImprimir).Modulo);
+        Assert.Equal(Modulo.Essencial, Assert.Single(funcoes, i => i.Dado as string == ComandosApp.SiteVoltar).Modulo);
+    }
+
+    [Fact]
     public void pesquisa_inclui_as_abas_reais_do_email_e_preserva_a_prioridade_de_imprimir()
     {
         var itens = PesquisaGeral.Funcoes();

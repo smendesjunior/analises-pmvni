@@ -35,7 +35,7 @@ public static class Faixas
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
     /// <summary>Módulos que já funcionam, na ordem do trilho (Ajustes, se presente, embaixo).</summary>
-    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
+    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Gemini, Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
 
     /// <summary>Menu de recentes: <see cref="ComandoFaixa.Itens"/> vazio de propósito; a faixa pede os itens a quem a monta
     /// (<see cref="FaixaDeOpcoes.ItensDinamicos"/>) cada vez que o menu abre, porque eles vêm dos ajustes e dos arquivos que ainda existem.</summary>
@@ -223,7 +223,7 @@ public static class Faixas
         Ajuda,
     ], Primario: AnexarLeis, Secundario: new(ComandosApp.LegislacaoConsultar, "Consultar outras leis", Glifos.Pesquisar));
 
-    /// <summary>Os sistemas da Prefeitura (2026-11-16): a navegação básica do navegador embutido.</summary>
+    /// <summary>Navegação compartilhada pelos sistemas da Prefeitura e pelo Gemini.</summary>
     static readonly AbaFaixa NavegacaoDoSite = new(NomePaginaInicial,
     [
         new(ComandosApp.SiteVoltar, "Voltar", Glifos.Voltar),
@@ -238,6 +238,7 @@ public static class Faixas
     static readonly DefinicaoFaixa SiteEssencial = Site(Modulo.Essencial);
     static readonly DefinicaoFaixa SiteGpi = Site(Modulo.Gpi);
     static readonly DefinicaoFaixa SiteAlfresco = Site(Modulo.Alfresco);
+    static readonly DefinicaoFaixa SiteGemini = Site(Modulo.Gemini);
 
     /// <summary>WhatsApp Web (2026-12-11): a navegação dos sites e as extensões do Chrome do navegador próprio do módulo.</summary>
     static readonly DefinicaoFaixa WhatsApp = new(Modulo.WhatsApp,
@@ -456,6 +457,7 @@ public static class Faixas
         Modulo.Essencial => SiteEssencial,
         Modulo.Gpi => SiteGpi,
         Modulo.Alfresco => SiteAlfresco,
+        Modulo.Gemini => SiteGemini,
         Modulo.WhatsApp => WhatsApp,
         // 2026-12-11 (usuário: uma barra só no e-mail): Novo e-mail e Pesquisar saíram do cabeçalho da página para as vagas do primário
         // e do secundário (visíveis em todas as abas), e Atualizar abre a Página Inicial, também na faixa contextual.

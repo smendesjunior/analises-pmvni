@@ -345,6 +345,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             vidaCad.Cancel();
             try { webCad?.Close(); } catch { }
             FecharWhatsApp();
+            FecharPaginaGemini();
             try { webVisor?.Close(); } catch { }   // 2026-11-28: o Visualizador QGIS e as janelas soltas (boletim, evidência) também
             FecharJanelasSoltas();
             try { R.Navegador.Close(); } catch { }
@@ -1188,6 +1189,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PainelPdf.Visibility = m == Modulo.Pdf ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
         AreaWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
+        AreaGemini.Visibility = m == Modulo.Gemini ? Visibility.Visible : Visibility.Collapsed;
         if (m == Modulo.WhatsApp || anterior == Modulo.WhatsApp) ConfigurarAvisosWhatsApp();
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
@@ -1232,6 +1234,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (m == Modulo.Legislacao) Soltar(() => NaFilaAsync(EntrarNaLegislacaoAsync));
         if (m == Modulo.Cad) Soltar(EntrarNoCadAsync);
         if (m == Modulo.WhatsApp) Soltar(EntrarNoWhatsAppAsync);
+        if (m == Modulo.Gemini) Soltar(EntrarNoGeminiAsync);
         if (m == Modulo.Imoveis) Soltar(EntrarEmImoveisAsync);
         if (m == Modulo.Acompanhamento) Soltar(EntrarNoAcompanhamentoAsync);
         if (m == Modulo.Alvaras) Soltar(EntrarEmAlvarasAsync);
@@ -1244,12 +1247,18 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         RegistrarComandosCad();
         RegistrarPdf();
         RegistrarComandosWhatsApp();
-        // Sistemas da Prefeitura (navegador embutido).
-        manipuladores[ComandosApp.SiteVoltar] = () => { PaginaDeSites.Voltar(); return Task.CompletedTask; };
-        manipuladores[ComandosApp.SiteAvancar] = () => { PaginaDeSites.Avancar(); return Task.CompletedTask; };
-        manipuladores[ComandosApp.SiteAtualizar] = () => { PaginaDeSites.Atualizar(); return Task.CompletedTask; };
-        manipuladores[ComandosApp.SiteInicio] = () => { PaginaDeSites.Inicio(); return Task.CompletedTask; };
-        manipuladores[ComandosApp.SiteNavegador] = () => AbrirPaginaNoNavegadorAsync(PaginaDeSites.EnderecoAtual, moduloAtual);
+        PaginaSites.MontarMoldura(AreaGemini);
+        // A faixa controla somente o navegador do módulo visível.
+        manipuladores[ComandosApp.SiteVoltar] = () => { if (SiteAtual is { CanGoBack: true } c) c.GoBack(); return Task.CompletedTask; };
+        manipuladores[ComandosApp.SiteAvancar] = () => { if (SiteAtual is { CanGoForward: true } c) c.GoForward(); return Task.CompletedTask; };
+        manipuladores[ComandosApp.SiteAtualizar] = () =>
+        {
+            if (moduloAtual == Modulo.Gemini && webGemini is null) return EntrarNoGeminiAsync();
+            SiteAtual?.Reload();
+            return Task.CompletedTask;
+        };
+        manipuladores[ComandosApp.SiteInicio] = () => { SiteAtual?.Navigate(Modulos.Endereco(moduloAtual)); return Task.CompletedTask; };
+        manipuladores[ComandosApp.SiteNavegador] = () => AbrirPaginaNoNavegadorAsync(EnderecoSiteExterno, moduloAtual);
         PaginaDeSites.EstadoMudou += AtualizarComandos;
         manipuladores[ComandosApp.ArquivoImportar] = ImportarPeloSeletorAsync;
         manipuladores[ComandosApp.ArquivoAbrir] = AbrirPeloSeletorAsync;
@@ -1378,11 +1387,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Um verde à vista: com o Novo relatório ou o Novo despacho aberto, o verde é o botão do fluxo (Analisar, Gerar e conferir, Gravar).
         Faixa.DestacarPrimario(!(moduloAtual == Modulo.Relatorios && novoRelatorioAberto) && !(moduloAtual == Modulo.Despachos && PaginaNovoDespachoVisivel));
         Faixa.Habilitar(ComandosApp.ArquivoImportar, pronto);
-        Faixa.Habilitar(ComandosApp.SiteVoltar, PaginaDeSites.Atual?.CanGoBack == true);
-        Faixa.Habilitar(ComandosApp.SiteAvancar, PaginaDeSites.Atual?.CanGoForward == true);
-        Faixa.Habilitar(ComandosApp.SiteAtualizar, PaginaDeSites.Atual is not null);
-        Faixa.Habilitar(ComandosApp.SiteInicio, PaginaDeSites.Atual is not null);
-        Faixa.Habilitar(ComandosApp.SiteNavegador, TravaDeProgramas.Permitidos is null && ConfigSites.DestinoExterno(PaginaDeSites.EnderecoAtual) is not null);
+        var site = SiteAtual;
+        Faixa.Habilitar(ComandosApp.SiteVoltar, site?.CanGoBack == true);
+        Faixa.Habilitar(ComandosApp.SiteAvancar, site?.CanGoForward == true);
+        Faixa.Habilitar(ComandosApp.SiteAtualizar, site is not null || (moduloAtual == Modulo.Gemini && webGemini is null));
+        Faixa.Habilitar(ComandosApp.SiteInicio, site is not null);
+        Faixa.Habilitar(ComandosApp.SiteNavegador, TravaDeProgramas.Permitidos is null && ConfigSites.DestinoExterno(EnderecoSiteExterno) is not null);
         Faixa.Habilitar(ComandosApp.ArquivoAbrir, pronto);
         Faixa.Habilitar(ComandosApp.ArquivoSalvar, folhas && sessao is { SomenteLeitura: false });
         Faixa.Habilitar(ComandosApp.ArquivoSalvarComo, folhas);

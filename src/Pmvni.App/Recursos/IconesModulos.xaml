@@ -119,6 +119,11 @@
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="#F6F9F6"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="#E5F1E9"/>
+      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="#EEF5FF"/>
+      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="#D6E6FF"/>
+      <SolidColorBrush x:Key="PmvniGeminiBorda" Color="#88B1EB"/>
+      <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#174789"/>
+      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#C0D9FF"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="#D4EEDD"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="#0F5132"/>
@@ -342,6 +347,11 @@
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="#202A26"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="#284535"/>
+      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="#192B43"/>
+      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="#234575"/>
+      <SolidColorBrush x:Key="PmvniGeminiBorda" Color="#5984C6"/>
+      <SolidColorBrush x:Key="PmvniGeminiTexto" Color="#D5E7FF"/>
+      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="#30598C"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="Transparent"/>
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="#1F4D33"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="#CFEBD9"/>
@@ -567,6 +577,11 @@
            sistema) e o destaque é a borda na cor de seleção, além da barrinha. -->
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+      <SolidColorBrush x:Key="PmvniGeminiFundo" Color="Transparent"/>
+      <SolidColorBrush x:Key="PmvniGeminiAtivo" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+      <SolidColorBrush x:Key="PmvniGeminiBorda" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="PmvniGeminiTexto" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="PmvniGeminiPressao" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionadoBorda" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="{ThemeResource SystemColorButtonTextColor}"/>
@@ -790,6 +805,9 @@
   </DataTemplate>
   <DataTemplate x:Key="PmvniIconeWhatsApp">
     <Viewbox Stretch="Uniform"><local:IconeDeModulo Modulo="WhatsApp" Foreground="{ThemeResource PmvniIconeVerde}"/></Viewbox>
+  </DataTemplate>
+  <DataTemplate x:Key="PmvniIconeGemini">
+    <Viewbox Stretch="Uniform"><local:IconeDeModulo Modulo="Gemini" Foreground="{ThemeResource PmvniIconeAzul}"/></Viewbox>
   </DataTemplate>
 
   <!-- CAD (2026-12-11): esquadro com régua, o mesmo desenho do glifo de IconeDeModulo. -->

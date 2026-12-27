@@ -179,6 +179,7 @@ public static partial class ComandosApp
     public const string ModuloEssencial = "modulo.essencial";
     public const string ModuloGpi = "modulo.gpi";
     public const string ModuloAlfresco = "modulo.alfresco";
+    public const string ModuloGemini = "modulo.gemini";
     public const string ProcessosAnalisarPdf = "processos.analisarPdf";
     public const string ModuloPdf = "modulo.pdf";
     public const string ModuloCad = "modulo.cad";

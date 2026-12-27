@@ -285,7 +285,7 @@ public static class PesquisaGeral
              or "correio.contas" or "correio.adicionarConta" or "correio.pesquisaAvancada");
 
     /// <summary>Os módulos do trilho e os comandos das faixas (os itens dos menus como "Tipo › Correção"; menus com itens que só a janela
-    /// conhece, como Recentes e Ano, ficam de fora). Um comando que aparece em vários módulos entra uma vez, com o primeiro módulo do trilho.
+    /// conhece, como Recentes e Ano, ficam de fora). Cada comando compartilhado entra uma vez, com seu módulo de origem.
     /// O dado é o id do comando.</summary>
     public static IReadOnlyList<ItemPesquisaGeral> Funcoes()
     {
@@ -300,7 +300,9 @@ public static class PesquisaGeral
         }
         // Complete o catálogo básico com as abas da página de mensagens, preservando a
         // ordem de comandos homônimos como Imprimir e os atalhos das outras páginas.
-        foreach (var f in Faixas.Disponiveis.Select(Faixas.Para).Append(GlifosDoCorreio.Faixa("")))
+        // O Gemini reutiliza a navegação dos sites e a impressão de Relatórios. Preserve esses destinos na busca.
+        var modulos = Faixas.Disponiveis.OrderBy(m => m == Modulo.Gemini);
+        foreach (var f in modulos.Select(Faixas.Para).Append(GlifosDoCorreio.Faixa("")))
         {
             var m = f.Modulo;
             var rotulo = Modulos.Rotulo(m);
@@ -346,6 +348,7 @@ public static class PesquisaGeral
         Modulo.Pdf => "projeto prancha recorte perguntas rampa PDF",
         Modulo.Cad => "dwg desenho projetos cotas escala conferência",
         Modulo.WhatsApp => "zap mensagens conversa chat extensões chrome",
+        Modulo.Gemini => "ia inteligência artificial chat assistente google gemini web",
         Modulo.Imoveis => "qgis cadastro lotes",
         _ => "",
     };

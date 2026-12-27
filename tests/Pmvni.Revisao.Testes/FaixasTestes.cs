@@ -232,7 +232,7 @@ public class FaixasTestes
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
         // Ajustes é módulo do trilho (embaixo) e tem faixa própria, com Página Inicial e Ajuda.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Gemini, Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
         Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre },
             Faixas.Para(Modulo.Ajustes).Abas.Single(a => a.Nome == "Ajuda").Comandos.Select(c => c.Id));
@@ -274,8 +274,8 @@ public class FaixasTestes
     [Fact]
     public void trilho_na_ordem_do_desenho()
     {
-        // E-mail e WhatsApp abrem o trilho. Ajustes fica embaixo.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        // Gemini, E-mail e WhatsApp abrem o trilho. Ajustes fica embaixo.
+        Assert.Equal(new[] { Modulo.Gemini, Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 
@@ -533,10 +533,19 @@ public class FaixasTestes
     }
 
     [Fact]
+    public void gemini_oferece_navegacao_e_impressao_na_faixa()
+    {
+        var inicio = Faixas.Para(Modulo.Gemini).Abas[0];
+        Assert.Equal([ComandosApp.SiteVoltar, ComandosApp.SiteAvancar, ComandosApp.SiteAtualizar,
+            ComandosApp.SiteInicio, ComandosApp.SiteNavegador, ComandosApp.ArquivoImprimir],
+            inicio.Comandos.Select(c => c.Id));
+    }
+
+    [Fact]
     public void imprimir_na_faixa_de_todo_modulo_com_documento()
     {
         // Pedido de 2026-11-17: botão de imprimir (impressoras e Salvar como PDF) na barra de opções de tudo que mostra documento.
-        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco },
+        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Gemini },
             ComandosImpressao.Modulos);
         foreach (var m in ComFaixa())
         {

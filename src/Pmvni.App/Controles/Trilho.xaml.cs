@@ -293,7 +293,8 @@ public sealed partial class Trilho : UserControl
         foreach (var m in modulos)
         {
             var icone = new IconeDeModulo { Modulo = m };
-            icone.Height = icone.Width = 20;
+            icone.Height = icone.Width = m == Modulo.Gemini ? 22 : 20;
+            if (m == Modulo.Gemini) Movimento.MarcaGemini(icone);
             var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle"), Margin = new Thickness(4, 0, 0, 0) };
             var conteudo = new Grid
             {
@@ -385,12 +386,14 @@ public sealed partial class Trilho : UserControl
         var anterior = atual;
         var animar = anterior is not null && anterior != ativo && IsLoaded && Movimento.Permitido;
         atual = ativo;
+        FundoDaSelecao.Style = Estilo(ativo == Modulo.Gemini ? "PmvniTrilhoGeminiAtivoStyle" : "PmvniTrilhoFundoAtivoStyle");
         foreach (var (m, i) in itens)
         {
             if (!reconstruido && anterior != null && m != anterior && m != ativo) continue;
             var sim = m == ativo;
             i.Icone.Style = Estilo(sim ? "PmvniTrilhoGlifoAtivoStyle" : "PmvniGlifoModuloInativoStyle");
-            i.Rotulo.Style = Estilo(sim ? "PmvniTrilhoRotuloAtivoStyle" : "PmvniTrilhoRotuloStyle");
+            i.Rotulo.Style = Estilo(!sim ? "PmvniTrilhoRotuloStyle"
+                : m == Modulo.Gemini ? "PmvniTrilhoRotuloGeminiStyle" : "PmvniTrilhoRotuloAtivoStyle");
             i.Icone.MostrarPreenchido(sim, animar);
             AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
             Pintar(m);
@@ -447,9 +450,18 @@ public sealed partial class Trilho : UserControl
     void Pintar(Modulo m)
     {
         if (!itens.TryGetValue(m, out var i)) return;
-        var chave = pressionados.Contains(m) ? "PmvniTrilhoFundoPressionadoStyle"
-            : i.Botao.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle"
-            : m != atual && sob.Contains(m) ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle";
+        var foco = i.Botao.FocusState == FocusState.Keyboard;
+        var sobre = m != atual && sob.Contains(m);
+        var chave = m switch
+        {
+            Modulo.Gemini when pressionados.Contains(m) => "PmvniTrilhoGeminiPressionadoStyle",
+            Modulo.Gemini when foco || sobre => "PmvniTrilhoGeminiAtivoStyle",
+            Modulo.Gemini when m != atual => "PmvniTrilhoGeminiStyle",
+            _ when pressionados.Contains(m) => "PmvniTrilhoFundoPressionadoStyle",
+            _ when foco => "PmvniTrilhoFundoFocoStyle",
+            _ when sobre => "PmvniTrilhoFundoSobreStyle",
+            _ => "PmvniTrilhoFundoInativoStyle",
+        };
         var estilo = Estilo(chave);
         if (i.Fundo.Style == estilo) return;
         i.Fundo.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;

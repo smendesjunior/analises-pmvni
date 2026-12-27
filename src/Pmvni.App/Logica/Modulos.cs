@@ -5,7 +5,7 @@ namespace Pmvni.App;
 /// Imóveis (consulta à base QGIS, 2026-11-16) e Acompanhamento de processos (2026-11-17) também vêm no fim do enum, sem atalho.
 /// Consulta de alvarás (2026-12-02) entra no fim, sem atalho.
 /// WhatsApp Web (2026-12-11) entra no fim, sem atalho: navegador próprio (perfil e extensões só dele), fora dos sistemas da Prefeitura.
-public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio, Cad, WhatsApp, Pdf }
+public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio, Cad, WhatsApp, Pdf, Gemini }
 
 /// <summary>Rótulo, ícone e atalho de cada módulo no trilho. Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Modulos
@@ -27,6 +27,7 @@ public static class Modulos
         Modulo.Correio => "E-mail",
         Modulo.Alvaras => "Alvarás",
         Modulo.WhatsApp => "WhatsApp",
+        Modulo.Gemini => "Gemini",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -46,6 +47,7 @@ public static class Modulos
         Modulo.Correio => Glifos.Despacho,
         Modulo.Alvaras => Glifos.Certificado,
         Modulo.WhatsApp => Glifos.Comentario,
+        Modulo.Gemini => Glifos.Ia,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -73,6 +75,7 @@ public static class Modulos
         Modulo.Correio => ComandosApp.ModuloCorreio,
         Modulo.Alvaras => ComandosApp.ModuloAlvaras,
         Modulo.WhatsApp => ComandosApp.ModuloWhatsApp,
+        Modulo.Gemini => ComandosApp.ModuloGemini,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -95,6 +98,7 @@ public static class Modulos
         Modulo.Gpi => "https://gpi12.cloud.el.com.br/ServerExec/acessoBase/",
         Modulo.Alfresco => "http://alfresco.vendanova.es.gov.br:8080/share/page/repository#filter=path%7C%2FSites%2Fpmvni%2FdocumentLibrary%2FObras&page=1",
         Modulo.WhatsApp => "https://web.whatsapp.com/",
+        Modulo.Gemini => "https://gemini.google.com/app",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -111,6 +115,7 @@ public static class Modulos
         Modulo.Correio => "Caixa de entrada, mensagens e calendário",
         Modulo.Alvaras => "Alvarás expedidos desde 1978 (lista do cadastro municipal)",
         Modulo.WhatsApp => "Conversas do WhatsApp Web, com extensões do Chrome",
+        Modulo.Gemini => "Conversas com o Google Gemini dentro do Editor",
         _ => "",
     };
 
