@@ -39,6 +39,7 @@
        Menu 4,2 e ComboBox 5,2 + 0,4 da lista. Em Mais comandos o botão da
        faixa mantém o raio 16 e a margem interna é de 4 nos dois eixos. -->
   <Thickness x:Key="PmvniRecuoMenu">3,5</Thickness>
+  <Thickness x:Key="PmvniRecuoMenuNumerico">7</Thickness>
   <Thickness x:Key="PmvniRecuoSeparadorMenu">10,3</Thickness>
   <Thickness x:Key="PmvniRecuoAbertura">28,24</Thickness>
   <Thickness x:Key="PmvniRecuoFormatacao">0,4</Thickness>
@@ -119,6 +120,10 @@
   <Thickness x:Key="PmvniRecuoAnexo">6</Thickness>
   <Thickness x:Key="PmvniRecuoCor">2</Thickness>
   <Thickness x:Key="PmvniRecuoAcaoConversa">14,2</Thickness>
+  <Thickness x:Key="PmvniRecuoEtiquetaCompacta">4</Thickness>
+  <Thickness x:Key="PmvniRecuoLinhaEtiqueta">4,0,8,0</Thickness>
+  <Thickness x:Key="PmvniRecuoEndereco">8,4</Thickness>
+  <Thickness x:Key="PmvniRecuoAcaoMensagem">12,0</Thickness>
   <Thickness x:Key="PmvniSemBorda">0</Thickness>
   <Thickness x:Key="PmvniBordaSuperior">0,1,0,0</Thickness>
   <Thickness x:Key="PmvniBordaInferior">0,0,0,1</Thickness>
@@ -144,6 +149,11 @@
   <CornerRadius x:Key="PmvniRaioTrilho">18</CornerRadius>
   <CornerRadius x:Key="PmvniRaioDestaque">19</CornerRadius>
   <CornerRadius x:Key="PmvniRaioIndicador">2</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioIndicadorSecao">1.5</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioSeloGravacao">13</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioSombraTopoFaixa">4,4,0,0</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioPreviaFolha">5</CornerRadius>
+  <CornerRadius x:Key="PmvniRaioLinhaMiniatura">7</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelCompacto">22</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainel">24</CornerRadius>
   <CornerRadius x:Key="PmvniRaioPainelGrande">28</CornerRadius>
@@ -297,6 +307,9 @@
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
+    <Setter Property="SelectionHighlightColor" Value="{ThemeResource PmvniRealceBusca}"/>
   </Style>
   <Style TargetType="PasswordBox" BasedOn="{StaticResource PmvniBasePasswordBox}"/>
   <Style x:Key="PmvniBaseRichEditBox" TargetType="RichEditBox">
@@ -588,10 +601,21 @@
     <Setter Property="SelectedForeground" Value="{ThemeResource PmvniTonalTexto}"/>
   </Style>
   <Style TargetType="CalendarView" BasedOn="{StaticResource PmvniBaseCalendarView}"/>
+  <!-- O CalendarDatePicker traz seu próprio Flyout. Só o apresentador desenha
+       a superfície. O calendário embutido em páginas mantém o fundo de cartão. -->
+  <Style x:Key="PmvniBaseCalendarViewFlutuante" TargetType="CalendarView" BasedOn="{StaticResource PmvniBaseCalendarView}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Background" Value="{StaticResource PmvniFundoTransparente}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniSemRecuo}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+  </Style>
+  <Style x:Key="PmvniCalendarioMenu" TargetType="FlyoutPresenter" BasedOn="{StaticResource PmvniBaseFlyoutPresenter}">
+    <Setter Property="Padding" Value="{StaticResource PmvniSemRecuo}"/>
+  </Style>
   <Style x:Key="PmvniBaseCalendarDatePicker" TargetType="CalendarDatePicker">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
-    <Setter Property="CalendarViewStyle" Value="{StaticResource PmvniBaseCalendarView}"/>
+    <Setter Property="CalendarViewStyle" Value="{StaticResource PmvniBaseCalendarViewFlutuante}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
     <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
@@ -602,13 +626,41 @@
   <Style x:Key="PmvniBaseDatePicker" TargetType="DatePicker">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
   </Style>
   <Style TargetType="DatePicker" BasedOn="{StaticResource PmvniBaseDatePicker}"/>
   <Style x:Key="PmvniBaseTimePicker" TargetType="TimePicker">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}"/>
+    <Setter Property="FontSize" Value="{StaticResource PmvniTipoCorpo}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource TextControlBackground}"/>
   </Style>
   <Style TargetType="TimePicker" BasedOn="{StaticResource PmvniBaseTimePicker}"/>
+  <Style x:Key="PmvniBaseTimePickerFlyoutPresenter" TargetType="TimePickerFlyoutPresenter">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+  </Style>
+  <Style TargetType="TimePickerFlyoutPresenter" BasedOn="{StaticResource PmvniBaseTimePickerFlyoutPresenter}"/>
+  <Style x:Key="PmvniBaseDatePickerFlyoutPresenter" TargetType="DatePickerFlyoutPresenter" BasedOn="{StaticResource DefaultDatePickerFlyoutPresenterStyle}">
+    <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
+    <Setter Property="Background" Value="{ThemeResource PmvniAcrilicoMenu}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource PmvniBordaMenu}"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMenu}"/>
+    <Setter Property="local:Movimento.Menu" Value="True"/>
+    <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>
+  </Style>
+  <Style TargetType="DatePickerFlyoutPresenter" BasedOn="{StaticResource PmvniBaseDatePickerFlyoutPresenter}"/>
   <Style x:Key="PmvniBaseColorPicker" TargetType="ColorPicker">
     <Setter Property="Opacity" Value="{StaticResource PmvniOpacidadeControle}"/>
     <Setter Property="local:PartesDoMotor.Integrar" Value="True"/>

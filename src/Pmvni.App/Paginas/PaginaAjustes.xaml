@@ -16,7 +16,7 @@
             <TextBlock Text="{x:Bind Numero}" Style="{StaticResource PmvniAjusteAjuda}"/>
           </StackPanel>
           <TextBlock Grid.Row="1" Text="{x:Bind Nome}" Style="{StaticResource PmvniAjusteTitulo}"/>
-          <TextBlock Grid.Row="2" Text="{x:Bind Descricao}" TextWrapping="Wrap" Style="{StaticResource PmvniPainelValor}" LineHeight="{StaticResource PmvniLinha20}"/>
+          <TextBlock Grid.Row="2" Text="{x:Bind Descricao}" VerticalAlignment="Top" TextWrapping="Wrap" Style="{StaticResource PmvniPainelValor}" LineHeight="{StaticResource PmvniLinha20}"/>
           <ContentPresenter Grid.Row="3" Content="{x:Bind Seletores}" HorizontalContentAlignment="Stretch"/>
         </Grid>
       </Border>
@@ -46,7 +46,7 @@
         <TextBlock TextAlignment="Left" Grid.Row="1" Grid.ColumnSpan="2" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource PmvniSecondaryTextStyle}"
                    Text="{x:Bind Detalhe}"/>
         <local:LinhaComAcoes Grid.Row="2" Grid.ColumnSpan="2">
-          <Border VerticalAlignment="Center" HorizontalAlignment="Left" Padding="8,2" CornerRadius="{ThemeResource ControlCornerRadius}"
+          <Border VerticalAlignment="Center" HorizontalAlignment="Left" Padding="8,2" local:Pilulas.Adaptar="True"
                     Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" Visibility="{x:Bind local:PaginaAjustes.VisivelSe(Selo)}">
             <TextBlock TextAlignment="Left" Text="{x:Bind Selo}" Style="{StaticResource PmvniTextoLegenda}"/>
           </Border>
@@ -81,15 +81,15 @@
       <Grid>
         <Grid x:Name="AreaPreferenciasCorreio" x:FieldModifier="internal" Visibility="Collapsed" Margin="{StaticResource PmvniRecuoPainel}">
         </Grid>
-      <ScrollViewer x:Name="Rolagem" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPainel}" HorizontalContentAlignment="Stretch"
+      <ScrollViewer x:Name="Rolagem" x:FieldModifier="internal" HorizontalContentAlignment="Stretch"
                     HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <!-- Os cartões ocupam a largura entre os dois recuos, inclusive ao recolher o menu. -->
-        <StackPanel Spacing="{StaticResource PmvniEspacoModulo}">
+        <!-- O recuo dentro da área rolável reserva espaço para as sombras dos cartões. -->
+        <StackPanel Margin="{StaticResource PmvniRecuoPainel}" Spacing="{StaticResource PmvniEspacoModulo}">
           <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
             <TextBlock x:Name="TituloCategoria" MaxLines="1" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
-            <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="{StaticResource PmvniRaioCartao}" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+            <Border x:Name="EstadoSalvoCategoria" Padding="10,4" local:Pilulas.Adaptar="True" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
                 <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource PmvniTextoLegenda}" AutomationProperties.LiveSetting="Polite"/>
               </Border>
           </Grid>

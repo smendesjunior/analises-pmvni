@@ -61,6 +61,8 @@
       <StaticResource x:Key="MenuFlyoutSubItemChevron" ResourceKey="PmvniContornoAtivo"/>
       <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="PmvniBordaMenu"/>
+      <StaticResource x:Key="NumberBoxPopupBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="NumberBoxPopupBorderBrush" ResourceKey="PmvniBordaMenu"/>
       <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="PmvniContornoAtivo"/>
       <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="PmvniBordaMenu"/>
@@ -283,6 +285,8 @@
       <StaticResource x:Key="MenuFlyoutSubItemChevron" ResourceKey="PmvniContornoAtivo"/>
       <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="PmvniBordaMenu"/>
+      <StaticResource x:Key="NumberBoxPopupBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="NumberBoxPopupBorderBrush" ResourceKey="PmvniBordaMenu"/>
       <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="PmvniContornoAtivo"/>
       <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="PmvniBordaMenu"/>
@@ -504,6 +508,8 @@
       <SolidColorBrush x:Key="MenuFlyoutSubItemChevron" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="PmvniBordaMenu"/>
+      <StaticResource x:Key="NumberBoxPopupBackground" ResourceKey="PmvniAcrilicoMenu"/>
+      <StaticResource x:Key="NumberBoxPopupBorderBrush" ResourceKey="PmvniBordaMenu"/>
       <SolidColorBrush x:Key="ComboBoxItemPillFillBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       <StaticResource x:Key="AutoSuggestBoxSuggestionsListBackground" ResourceKey="PmvniAcrilicoMenu"/>
       <StaticResource x:Key="AutoSuggestBoxSuggestionsListBorderBrush" ResourceKey="PmvniBordaMenu"/>

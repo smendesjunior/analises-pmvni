@@ -96,9 +96,10 @@ internal static class MotorInterface
         RaioCss("item-menu", Recurso<CornerRadius>("PmvniRaioItemMenu"));
         RaioCss("busca", Recurso<CornerRadius>("PmvniRaioPesquisa"));
         RaioCss("painel", Recurso<CornerRadius>("PmvniRaioJanelaFlutuante"));
+        RaioCss("cartao", RaioCartao);
         RaioCss("amostra", RaioMarcador);
         RaioCss("reto", RaioReto);
-        css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;"));
+        css.Append(FormattableString.Invariant($"--pmvni-menu:{Ritmo.Menu}ms;--pmvni-revelar:{Ritmo.Revelar}ms;--pmvni-aba:{Ritmo.Aba}ms;--pmvni-glifo:{Ritmo.Glifo}ms;"));
         css.Append("""
             --pmvni-sombra:0 2px 4px light-dark(#00000014,#0000002e),0 10px 30px light-dark(#00000029,#0000005c)}
             @media (forced-colors:active){:root{--pmvni-sombra:none}}
@@ -157,11 +158,23 @@ internal static class MotorInterface
         if (Movimento.Permitido)
             css += """
                 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-                  :where(button:enabled:not(#mesa *)) { transition:scale var(--pmvni-soltar) var(--pmvni-curva) }
+                  :where(button:enabled:not(#mesa *)) {
+                    transition-property:scale,background-color,border-color,color,box-shadow,filter;
+                    transition-duration:var(--pmvni-soltar);
+                    transition-timing-function:var(--pmvni-curva)
+                  }
                   @media (hover:hover) {
-                    :where(button:enabled:hover:not(#mesa *)) { scale:1.012; transition-duration:var(--pmvni-sobre) }
+                    :where(button:enabled:hover:not(#mesa *)) { scale:var(--pmvni-escala-sobre,1.012); transition-duration:var(--pmvni-sobre) }
                   }
                   :where(button:enabled:active:not(#mesa *)) { scale:.975; transition-duration:var(--pmvni-pressionar) }
+                }
+                """;
+        else if (arquivo == "despacho.html")
+            css += """
+                @media screen {
+                  header,header *,#revisarComIa .contorno::before,.popup,#busca,dialog {
+                    animation:none !important; transition:none !important
+                  }
                 }
                 """;
         css += ControlesHtml(arquivo);
@@ -179,6 +192,7 @@ internal static class Ritmo
     internal const int Faixa = 175, Aba = 180, Lateral = 215, Painel = 190;
     internal const int Abrir = 235, Fechar = 165, Destino = 80;
     internal const int Expandir = 260, Colecao = 285;
+    internal const int Fundo = 83, Elevacao = 167, AcenderBrilho = 160, ApagarBrilho = 220;
     internal const float OpacidadeConteudo = .5f, DuracaoRelativaOpacidade = .85f;
     internal const float RecuoMaximo = .05f, RecuoBordas = 4f;
     internal const float AmpliacaoMaxima = .025f, AmpliacaoBordas = 2.5f, EntradaItem = -2f;

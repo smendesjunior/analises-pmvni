@@ -28,6 +28,39 @@ public class MenusDoMotorTestes
         }
         Assert.Equal("PmvniRaioMenu", (string?)Recurso(motor, "OverlayCornerRadius").Attribute("ResourceKey"));
         Assert.Equal("PmvniRaioItemMenu", (string?)Recurso(motor, "ListViewItemCornerRadius").Attribute("ResourceKey"));
+        Assert.Equal(diferenca, borda + (int)Recurso(motor, "PmvniRecuoMenuNumerico"));
+    }
+
+    [Fact]
+    public void calendario_flutuante_preserva_a_moldura_sem_sobrepor_o_fundo_de_cartao()
+    {
+        var motor = Ler("Interface/Motor.xaml");
+        var painel = Recurso(motor, "PmvniCalendarioMenu");
+        Assert.Equal("{StaticResource PmvniBaseFlyoutPresenter}", (string?)painel.Attribute("BasedOn"));
+        Assert.Equal("{StaticResource PmvniSemRecuo}", Valor(painel, "Padding"));
+        Assert.Equal("{StaticResource PmvniBaseCalendarViewFlutuante}",
+            Valor(Recurso(motor, "PmvniBaseCalendarDatePicker"), "CalendarViewStyle"));
+        var calendario = Recurso(motor, "PmvniBaseCalendarViewFlutuante");
+        Assert.Equal("{StaticResource PmvniBaseCalendarView}", (string?)calendario.Attribute("BasedOn"));
+        Assert.Equal("{StaticResource PmvniRaioMenu}", Valor(calendario, "CornerRadius"));
+        Assert.Equal("{StaticResource PmvniFundoTransparente}", Valor(calendario, "Background"));
+        Assert.Equal("{StaticResource PmvniSemRecuo}", Valor(calendario, "BorderThickness"));
+    }
+
+    [Fact]
+    public void seletores_de_hora_e_data_usam_a_superficie_e_os_comandos_do_menu()
+    {
+        var motor = Ler("Interface/Motor.xaml");
+        foreach (var tipo in new[] { "TimePickerFlyoutPresenter", "DatePickerFlyoutPresenter" })
+        {
+            var estilo = Recurso(motor, "PmvniBase" + tipo);
+            Assert.Equal("{StaticResource PmvniRaioMenu}", Valor(estilo, "CornerRadius"));
+            Assert.Equal("{ThemeResource PmvniAcrilicoMenu}", Valor(estilo, "Background"));
+            Assert.Equal("{ThemeResource PmvniBordaMenu}", Valor(estilo, "BorderBrush"));
+            Assert.Equal("True", Valor(estilo, "local:Movimento.Menu"));
+            Assert.Equal("True", Valor(estilo, "local:PartesDoMotor.Integrar"));
+            Assert.DoesNotContain(estilo.Descendants(), e => e.Name.LocalName == "ControlTemplate");
+        }
     }
 
     [Fact]
@@ -69,7 +102,7 @@ public class MenusDoMotorTestes
     public void superficies_dos_seletores_usam_o_material_de_menu_do_tema(string tema)
     {
         var cores = Ler("Recursos/IconesModulos.xaml").Descendants().Single(e => (string?)e.Attribute(Chave) == tema);
-        foreach (var controle in new[] { "ComboBoxDropDown", "AutoSuggestBoxSuggestionsList" })
+        foreach (var controle in new[] { "ComboBoxDropDown", "AutoSuggestBoxSuggestionsList", "NumberBoxPopup" })
         {
             Assert.Equal("PmvniAcrilicoMenu", (string?)Recurso(cores, controle + "Background").Attribute("ResourceKey"));
             Assert.Equal("PmvniBordaMenu", (string?)Recurso(cores, controle + "BorderBrush").Attribute("ResourceKey"));

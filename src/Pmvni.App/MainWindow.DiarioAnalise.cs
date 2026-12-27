@@ -44,15 +44,10 @@ public sealed partial class MainWindow
             Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 25, 27, 31)),
             Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.WhiteSmoke),
             FontFamily = Tipografia.RegistroMono, FontSize = Tipografia.Detalhe,
-            ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
-                """<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding}" Style="{StaticResource PmvniTextoLogStyle}"/></DataTemplate>""")
+            ItemContainerStyle = (Style)Application.Current.Resources["PmvniVarLinhaDiario"],
+            ItemTemplate = (DataTemplate)Application.Current.Resources["PmvniModeloLinhaDiario"]
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(terminal, "Terminal da análise");
-        var estilo = new Style(typeof(ListViewItem));
-        estilo.Setters.Add(new Setter(Control.MinHeightProperty, 0d));
-        estilo.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)));
-        estilo.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        terminal.ItemContainerStyle = estilo;
         return terminal;
     }
 

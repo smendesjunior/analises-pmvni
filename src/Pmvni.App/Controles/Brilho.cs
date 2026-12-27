@@ -40,9 +40,7 @@ public static class Brilho
     // Margem em volta do botão onde o brilho pode aparecer (o desfoque máximo é 12: o halo some antes dela).
     const float Margem = 24f;
 
-    static readonly UISettings Interface = new();
     static readonly AccessibilitySettings Acessibilidade = new();
-    static bool Animar => Interface.AnimationsEnabled && !Acessibilidade.HighContrast;
 
     static void AoMudarAtivo(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -217,13 +215,13 @@ public static class Brilho
             else { opacidade = escuro ? 0.22f : 0.15f; desfoque = 8f; }               // repouso: um halo discreto
             sombra.Color = Cor();
 
-            if (!animar || !Animar)
+            if (!animar || !botao.IsLoaded || !Movimento.Permitido)
             {
                 sombra.StopAnimation("Opacity"); sombra.StopAnimation("BlurRadius");
                 sombra.Opacity = opacidade; sombra.BlurRadius = desfoque;
                 return;
             }
-            var duracao = TimeSpan.FromMilliseconds(sobre || pressionado ? 160 : 220);
+            var duracao = TimeSpan.FromMilliseconds(sobre || pressionado ? Ritmo.AcenderBrilho : Ritmo.ApagarBrilho);
             var a = c.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(1f, opacidade); a.Duration = duracao;
             var b = c.CreateScalarKeyFrameAnimation(); b.InsertKeyFrame(1f, desfoque); b.Duration = duracao;
             sombra.StartAnimation("Opacity", a);

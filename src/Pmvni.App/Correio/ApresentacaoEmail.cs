@@ -8,7 +8,8 @@ using Windows.UI.Text;
 namespace Pmvni.App;
 
 internal sealed class LinhaPastaEmail(string contaId, string titulo, string glifo, PastaRemota? pasta = null,
-    VistaSalva? vista = null, int nivel = 0, bool cabecalho = false, bool unificada = false, bool recolhida = false)
+    VistaSalva? vista = null, int nivel = 0, bool cabecalho = false, bool unificada = false, bool recolhida = false,
+    Etiqueta? etiqueta = null, bool grupoEtiquetas = false, bool criarEtiqueta = false, string? endereco = null)
     : INotifyPropertyChanged
 {
     public string ContaId { get; } = contaId;
@@ -20,6 +21,10 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
     public bool Cabecalho { get; } = cabecalho;
     public bool Unificada { get; } = unificada;
     public bool Recolhida { get; } = recolhida;
+    public Etiqueta? Etiqueta { get; } = etiqueta;
+    public bool GrupoEtiquetas { get; } = grupoEtiquetas;
+    public bool CriarEtiqueta { get; } = criarEtiqueta;
+    public string? Endereco { get; } = endereco;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public void AtualizarContagem(int? quantidade)
@@ -32,17 +37,27 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
         PropertyChanged?.Invoke(this, new(nameof(Acessivel)));
     }
 
-    public string Acessivel => Titulo + (Cabecalho ? Recolhida ? " · recolhido, expandir" : " · expandido, recolher" : "") +
+    public string Acessivel => Titulo +
+        (Etiqueta == null ? "" : Etiqueta.Tipo == TipoEtiqueta.Responsavel ? " · Analista" : " · Categoria") +
+        (Endereco == null ? "" : " · " + Endereco) +
+        (Cabecalho ? Recolhida ? " · recolhido, expandir" : " · expandido, recolher" : "") +
         (Pasta?.NaoLidas switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
     public string Contagem => Pasta?.NaoLidas is > 0 and var n ? n.ToString() : "";
-    public FontWeight Peso => Cabecalho || Contagem.Length > 0 ? Tipografia.PesoForte : Tipografia.PesoNormal;
+    public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || Contagem.Length > 0
+        ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Visibility TemContagem => Contagem.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    public Thickness Recuo => Cabecalho ? new(8, 7, 5, 4) : new(9 + 9 * Nivel, 3, 7, 3);
+    public Thickness Recuo => GrupoEtiquetas ? new(18, 5, 5, 3) : Cabecalho ? new(8, 7, 5, 4) : new(9 + 9 * Nivel, 3, 7, 3);
     public double Espaco => Cabecalho ? 4 : 7;
     public Thickness Divisoria => new(0, Cabecalho && ContaId != "#favoritos" ? 1 : 0, 0, 0);
     public Visibility Grupo => Cabecalho ? Visibility.Visible : Visibility.Collapsed;
     public string Seta => Recolhida ? Glifos.ExpandirLinha : Glifos.Proximo;
     public double Tamanho => Cabecalho && ContaId != "#favoritos" ? 12 : 13;
+
+    public bool MesmaLinha(LinhaPastaEmail outra) => ReferenceEquals(this, outra) ||
+        ContaId == outra.ContaId && Titulo == outra.Titulo && Glifo == outra.Glifo && Pasta == outra.Pasta &&
+        Vista == outra.Vista && Nivel == outra.Nivel && Cabecalho == outra.Cabecalho && Unificada == outra.Unificada &&
+        Recolhida == outra.Recolhida && Etiqueta == outra.Etiqueta && GrupoEtiquetas == outra.GrupoEtiquetas &&
+        CriarEtiqueta == outra.CriarEtiqueta && Endereco == outra.Endereco;
 }
 
 internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta conta, bool compacta,

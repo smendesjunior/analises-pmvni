@@ -21,6 +21,7 @@ public static class PartesDoMotor
             if (dono is TextBox texto) texto.GotFocus -= AoCarregar;
             if (dono is CommandBar comandos) comandos.Opening -= AoAbrirComandos;
             if (args.NewValue is not true) return;
+            if (dono is TimePickerFlyoutPresenter relogio) PreservarModeloDoRelogio(relogio);
             dono.Loaded += AoCarregar;
             dono.SizeChanged += AoGanharArea;
             dono.ActualThemeChanged += AoTrocarTema;
@@ -32,6 +33,21 @@ public static class PartesDoMotor
     public static bool GetIntegrar(DependencyObject alvo) => (bool)alvo.GetValue(IntegrarProperty);
     public static void SetIntegrar(DependencyObject alvo, bool valor) => alvo.SetValue(IntegrarProperty, valor);
     static void AoCarregar(object sender, RoutedEventArgs _) => Aplicar((FrameworkElement)sender);
+
+    // O WinUI publica o estilo do relógio apenas por tipo. Um estilo implícito novo
+    // cairia no modelo antigo, sem a máscara que contrasta os algarismos na seleção.
+    static void PreservarModeloDoRelogio(TimePickerFlyoutPresenter relogio)
+    {
+        var controles = Application.Current.Resources.MergedDictionaries.OfType<XamlControlsResources>().FirstOrDefault();
+        if (controles?.TryGetValue(typeof(TimePickerFlyoutPresenter), out var valor) != true || valor is not Style nativo)
+            return;
+        foreach (var setter in nativo.Setters.OfType<Setter>())
+            if (setter.Property == Control.TemplateProperty && setter.Value is ControlTemplate modelo)
+            {
+                relogio.Template = modelo;
+                return;
+            }
+    }
 
     // A barra hospeda um botão por comando. Preserve o modelo nativo que mede o ícone
     // e o rótulo. Aplicar o modelo compacto também fixaria sua largura e deslocaria o glifo.
@@ -75,8 +91,16 @@ public static class PartesDoMotor
                     Movimento.SetMenu(painel, true);
                     continue;
                 }
+                // O calendário recebe um Flyout com estilo local. O motor fornece só a
+                // moldura, preservando o calendário, sua âncora e a navegação nativa.
+                if (dono is CalendarDatePicker && filho is Grid raiz &&
+                    FlyoutBase.GetAttachedFlyout(raiz) is Flyout { Content: CalendarView } calendario)
+                    calendario.FlyoutPresenterStyle = (Style)Application.Current.Resources["PmvniCalendarioMenu"];
                 if (dono is NumberBox && filho is Popup { Child: FrameworkElement botoes })
                 {
+                    Movimento.SetMenu(botoes, true);
+                    if (botoes is Grid painelNumerico)
+                        painelNumerico.Padding = (Thickness)Application.Current.Resources["PmvniRecuoMenuNumerico"];
                     Visitar(botoes);
                     continue;
                 }
@@ -100,7 +124,17 @@ public static class PartesDoMotor
                             case "MoreButton":
                                 Ajustar(c, "PmvniRaioBotaoMais");
                                 break;
-                            case "UpSpinButton" or "DownSpinButton" or "PopupUpSpinButton" or "PopupDownSpinButton":
+                            case "PopupUpSpinButton" or "PopupDownSpinButton":
+                            case "UpButton" or "DownButton" when dono is TimePickerFlyoutPresenter or DatePickerFlyoutPresenter:
+                                Ajustar(c, "PmvniRaioItemMenu");
+                                break;
+                            case "AcceptButton" or "DismissButton" when dono is TimePickerFlyoutPresenter or DatePickerFlyoutPresenter:
+                                Ajustar(c, "PmvniRaioBotao");
+                                break;
+                            case "FlyoutButton" when dono is TimePicker or DatePicker:
+                                Ajustar(c, "ControlCornerRadius");
+                                break;
+                            case "UpSpinButton" or "DownSpinButton":
                             case "FlyoutButton" or "TogglePaneButton" or "TopNavOverflowButton":
                             case "ExpanderHeader" or "DeleteButton" or "QueryButton" or "RevealButton":
                                 Ajustar(c);
@@ -114,6 +148,8 @@ public static class PartesDoMotor
                     }
                     else if (c is ScrollViewer && c.Name is "MonthViewScrollViewer" or "YearViewScrollViewer" or "DecadeViewScrollViewer")
                         Ajustar(c);
+                    else if (c is LoopingSelector && dono is TimePickerFlyoutPresenter or DatePickerFlyoutPresenter)
+                        Visitar(c);
                     else if (c is CalendarView)
                         Visitar(c);
                     continue;

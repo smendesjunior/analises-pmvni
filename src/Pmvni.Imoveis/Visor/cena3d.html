@@ -18,7 +18,7 @@
  aside{margin-top:auto;position:relative;overflow:visible;width:var(--largura-painel,322px);flex-shrink:0;
   max-height:min(470px,max(45%,100% - 184px),100vh - var(--fim-lugares,0px) - var(--margem,6px) - var(--reserva-credito,0px));
   display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);padding:16px 10px 16px 16px;
-  border-radius:26px;box-shadow:0 2px 5px #0001,0 8px 22px -4px #0002}
+  border-radius:var(--pmvni-raio-painel,26px);box-shadow:var(--pmvni-sombra,0 2px 5px #0001,0 8px 22px -4px #0002)}
  #conteudoCena{display:flex;flex-direction:column;gap:10px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;padding-right:6px;overscroll-behavior:contain;font:var(--pmvni-detalhe,13px)/1.4 var(--pmvni-fonte,"Segoe UI Variable Text","Segoe UI",sans-serif)}
  #conteudoCena>*{flex:none;min-width:0}
  #conteudoCena svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;color:var(--acento)}
@@ -46,6 +46,7 @@
  #cuboVista .alvo{pointer-events:auto}
  #cuboVista text{pointer-events:none;text-anchor:middle;dominant-baseline:central;fill:#304254;font:600 9px "Segoe UI",sans-serif}
  #cuboVista [role=button]:is(:hover,:focus-visible) .alvo{fill:#bdd8e9;stroke:#185fa5;stroke-width:2}
+ @media(forced-colors:active){#cuboVista [role=button]:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
  #cuboVista .canto .alvo{fill:transparent;stroke:none}
  #cuboVista .rumo .alvo{fill:transparent;stroke:none}
  #cuboVista .rumo text{font-size:13px;font-weight:700;fill:#46596b;paint-order:stroke;stroke:#f4f7fab8;stroke-width:2px}

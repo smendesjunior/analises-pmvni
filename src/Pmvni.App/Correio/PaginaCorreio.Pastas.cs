@@ -88,7 +88,7 @@ public sealed partial class PaginaCorreio
             if (!Vigente() || !central.Ativa(conta.Id) || !ReferenceEquals(consulta.Sessao, central.Sessao(conta.Id))) return;
             // A lista conhecida já está visível. Preserve a seleção e os controles
             // de todas as contas se o servidor apenas confirmou os mesmos dados.
-            if (pastas.TryGetValue(conta.Id, out var atuais) && atuais.SequenceEqual(novas)) return;
+            if (pastas.TryGetValue(conta.Id, out var atuais) && atuais.SequenceEqual(novas) && !CatalogoLateralMudou(Opcoes)) return;
             pastas[conta.Id] = novas;
             MontarPastas();
         }
@@ -104,6 +104,8 @@ public sealed partial class PaginaCorreio
     void MontarPastas()
     {
         if (!Ativa) return;
+        AtualizarCatalogoLateral(Opcoes);
+        AtualizarTitulosDasEtiquetas();
         var itens = new List<LinhaPastaEmail>();
         const string favoritos = "#favoritos";
         itens.Add(new(favoritos, "Favoritos", Glifos.Favoritar, cabecalho: true, recolhida: navegacao.Recolhidas.Contains(favoritos)));
@@ -130,13 +132,20 @@ public sealed partial class PaginaCorreio
             itens.Add(new(conta.Id, conta.Endereco + (pausada ? " · pausada" : offline ? " · offline" : ""),
                 pausada || offline ? Glifos.Alerta : Glifos.Conta, cabecalho: true, recolhida: navegacao.Recolhidas.Contains(conta.Id)));
             if (navegacao.Recolhidas.Contains(conta.Id)) continue;
+            bool grupoAdicionado = false;
             foreach (var p in PastasDe(conta.Id).OrderBy(p => p.Funcao == FuncaoPasta.Comum ? 99 : (int)p.Funcao)
                 .ThenBy(p => p.Nome, StringComparer.CurrentCultureIgnoreCase))
             {
+                if (!grupoAdicionado && p.Funcao == FuncaoPasta.Comum)
+                {
+                    AdicionarGrupoEtiquetas(itens, conta);
+                    grupoAdicionado = true;
+                }
                 int nivel = p.Funcao == FuncaoPasta.Comum ? 1 + Math.Min(4, p.Nome.Count(x => x == p.Delimitador)) : 1;
                 itens.Add(new(conta.Id, NomePasta(p, p.Nome) + (!p.Assinada && p.Funcao == FuncaoPasta.Comum ? " · não assinada" : ""),
                     IconePasta(p.Funcao), p, nivel: nivel));
             }
+            if (!grupoAdicionado) AdicionarGrupoEtiquetas(itens, conta);
         }
         // LIST sem STATUS não traz totais. O monitor pode ter respondido antes
         // da listagem, inclusive quando a página foi recriada ao voltar ao módulo.
@@ -148,8 +157,12 @@ public sealed partial class PaginaCorreio
             else if (!central.Ativa(linha.ContaId))
                 linha.AtualizarContagem(null);
         }
-        Pastas.ItemsSource = itens;
-        Pastas.SelectedItem = pesquisa != null ? itens.FirstOrDefault(i => i.Vista is { } vista &&
+        // Mudar entre duas etiquetas não deve recriar 1.500 linhas nem voltar a rolagem ao topo.
+        if (Pastas.ItemsSource is List<LinhaPastaEmail> anteriores && anteriores.Count == itens.Count &&
+            anteriores.Zip(itens).All(par => par.First.MesmaLinha(par.Second))) itens = anteriores;
+        else Pastas.ItemsSource = itens;
+        Pastas.SelectedItem = pesquisa?.EtiquetaExata is { } exata ? LinhaDaEtiqueta(itens, exata) :
+            pesquisa != null ? itens.FirstOrDefault(i => i.Vista is { } vista &&
             vista.PorAnalista == (pesquisa.Analistas != null) && vista.Consulta == TermoDaPesquisa) :
             itens.LastOrDefault(i => i.ContaId == ContaId && i.Pasta?.Nome == navegacao.Pasta && i.Unificada == navegacao.ListaUnificada);
     }
@@ -159,9 +172,15 @@ public sealed partial class PaginaCorreio
         if (e.ClickedItem is not LinhaPastaEmail linha) return;
         if (linha.Cabecalho)
         {
-            if (!navegacao.Recolhidas.Add(linha.ContaId)) navegacao.Recolhidas.Remove(linha.ContaId);
+            var recolhidas = linha.GrupoEtiquetas ? navegacao.EtiquetasRecolhidas : navegacao.Recolhidas;
+            if (!recolhidas.Add(linha.ContaId)) recolhidas.Remove(linha.ContaId);
             MontarPastas();
+            if (Pastas.ItemsSource is IEnumerable<LinhaPastaEmail> itens &&
+                itens.FirstOrDefault(l => l.Cabecalho && l.ContaId == linha.ContaId && l.GrupoEtiquetas == linha.GrupoEtiquetas) is { } cabecalho)
+                Pastas.ScrollIntoView(cabecalho);
         }
+        else if (linha.Etiqueta != null) Fazer(() => AbrirEtiquetaAsync(linha));
+        else if (linha.CriarEtiqueta) Fazer(() => EditarEtiquetaAsync(linha.ContaId, null));
         else if (linha.Vista is { } v)
         {
             navegacao.Alcance = AlcancePesquisa.Todas;
@@ -182,7 +201,16 @@ public sealed partial class PaginaCorreio
     {
         var menu = new MenuFlyout();
         string id = l.ContaId;
-        if (l.Vista is { } vista)
+        if (l.GrupoEtiquetas || l.CriarEtiqueta || l.Etiqueta != null)
+        {
+            if (l.Etiqueta is { } etiqueta)
+            {
+                menu.Items.Add(Item("Abrir etiqueta", Glifos.Etiqueta, () => AbrirEtiquetaAsync(l), central.Ativa(id)));
+                menu.Items.Add(Item("Editar etiqueta…", Glifos.Editar, () => EditarEtiquetaAsync(id, etiqueta)));
+            }
+            menu.Items.Add(Item("Nova etiqueta…", Glifos.Adicionar, () => EditarEtiquetaAsync(id, null)));
+        }
+        else if (l.Vista is { } vista)
         {
             if (vista.PorAnalista) menu.Items.Add(MenuEscolherAnalista());
             menu.Items.Add(Item("Editar pesquisa salva", Glifos.Editar, () => VistaAsync(vista)));
@@ -214,6 +242,8 @@ public sealed partial class PaginaCorreio
         else if (Opcoes.Contas.FirstOrDefault(c => c.Id == id) is { } conta)
         {
             menu.Items.Add(Item("Configurar conta", Glifos.Conta, () => ContaAsync(conta)));
+            if (l.Cabecalho)
+                menu.Items.Add(Item("Organizar por etiquetas…", Glifos.Pasta, () => OrganizarPorEtiquetasAsync(id), central.Ativa(id)));
             menu.Items.Add(Item("Nova pasta", Glifos.Pasta, () => PastaRemotaAsync(id, null, true), central.Ativa(id)));
         }
         menu.Items.Add(Item("Atualizar pastas", Glifos.Atualizar, () => TrabalharAsync(ct => CarregarPastasAsync(ct, true))));

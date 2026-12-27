@@ -395,15 +395,17 @@ public sealed partial class Trilho : UserControl
             return;
         }
 
-        var altura = fim - topo;
-        var translacao = new Vector3((float)posicao.X, (float)topo, 0);
+        // Ao rolar, só a janela de recorte diminui. Redimensionar o próprio
+        // destaque achataria os arcos do item que cruza uma das bordas.
+        var translacao = new Vector3((float)posicao.X, (float)posicao.Y, 0);
+        var recorte = new Rect(0, topo - posicao.Y, botao.ActualWidth, fim - topo);
         var visivel = DestaqueDaSelecao.Visibility == Visibility.Visible;
-        if (DestaqueDaSelecao.Width != botao.ActualWidth || DestaqueDaSelecao.Height != altura)
+        if (DestaqueDaSelecao.Width != botao.ActualWidth || DestaqueDaSelecao.Height != botao.ActualHeight)
         {
             DestaqueDaSelecao.Width = botao.ActualWidth;
-            DestaqueDaSelecao.Height = altura;
-            recorteDaSelecao.Rect = new Rect(0, 0, botao.ActualWidth, altura);
+            DestaqueDaSelecao.Height = botao.ActualHeight;
         }
+        if (recorteDaSelecao.Rect != recorte) recorteDaSelecao.Rect = recorte;
         if (DestaqueDaSelecao.Translation != translacao)
         {
             DestaqueDaSelecao.TranslationTransition = animar && visivel ? transicaoDaSelecao : null;

@@ -10,6 +10,10 @@ public sealed partial class PaginaLegislacao : UserControl
     public PaginaLegislacao()
     {
         InitializeComponent();
+        PainelPrancha.EstilarComandos(ComandosPortal);
+        FaixaPortal.Padding = GeometriaDoMotor.RecuoFaixa;
+        FaixaPortal.CornerRadius = GeometriaDoMotor.RaioBarra;
+        SombraPortal.Margin = GeometriaDoMotor.MargemSombra(FaixaPortal, SombraPortal);
         AtualizarDicasDoPortal();
         foreach (var aba in AbasPainel.Items) FaixaDeOpcoes.AjustarIndicador(aba);
         foreach (var aba in ModoLeitura.Items) FaixaDeOpcoes.AjustarIndicador(aba);

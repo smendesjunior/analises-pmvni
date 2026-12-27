@@ -312,7 +312,7 @@ public sealed partial class PainelDeEscrita : UserControl
             De.Padding = new Thickness(8, 1, 8, 1);
         }
         Cabecalho.Visibility = Visivel(!emLinha);
-        Grid.SetRowSpan(Folha, emLinha ? 2 : 3);
+        Grid.SetRowSpan(Folha, emLinha ? 2 : 5);
         MaterialDeEscrita(false, new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast);
     }
 
@@ -366,6 +366,11 @@ public sealed partial class PainelDeEscrita : UserControl
         Dimensionar();
     }
 
+    // Enviar, folha e moldura terminam no mesmo centro. O recuo varia
+    // com a largura e a margem externa é a mesma nas três faces livres.
+    internal double RaioDaBase => GeometriaDoMotor.RaioExterno(
+        Folha.CornerRadius.BottomRight, Folha.Margin.Right, 0);
+
     internal void LimitarAltura(double altura)
     {
         alturaEmLinha = altura;
@@ -394,8 +399,12 @@ public sealed partial class PainelDeEscrita : UserControl
         Remetente.Padding = emLinha ? new Thickness(12, 1, 2, 1) :
             contaCurta ? new Thickness(2, 0, 2, 0) : new Thickness(12, 0, 2, 0);
         Barra.Padding = emLinha ? new Thickness(5, 4, 5, 4) : new Thickness(0);
+        // A superfície engloba também o aviso e o rodapé. Só o último item
+        // visível reserva a folga inferior, inclusive durante o envio.
+        var fim = margem + recuo;
+        bool rodapeAberto = Rodape.Visibility == Visibility.Visible;
         Barra.Margin = emLinha ? new Thickness(margem, 4, margem, 0) :
-            new Thickness(margem + recuo, 6, margem + recuo, margem + recuo);
+            new Thickness(fim, 6, fim, rodapeAberto || Aviso.IsOpen ? 6 : fim);
         PreviaCartao.Visibility = Visivel(!emLinha && ActualHeight >= 576 && PreviaCartao.Text.Length != 0);
         LegendaCartao.Visibility = Visivel(PreviaCartao.Visibility != Visibility.Visible);
         Resumo.MinHeight = 0;
@@ -422,6 +431,8 @@ public sealed partial class PainelDeEscrita : UserControl
         Grid.SetRow(Aviso, emLinha ? 1 : 4);
         Grid.SetRowSpan(Aviso, emLinha ? 2 : 1);
         Aviso.VerticalAlignment = VerticalAlignment.Top;
+        Aviso.Margin = !Aviso.IsOpen ? default : emLinha ? new Thickness(8, 2, 8, 2) :
+            new Thickness(fim, 2, fim, rodapeAberto ? 6 : fim);
         if (emLinha && alturaEmLinha < 208) Campos.Visibility = Visibility.Collapsed;
         if (emLinha && alturaEmLinha < 194) formatacaoVisivel = false;
         if (formatacaoVisivel && !Edicao.Simples)
@@ -485,7 +496,7 @@ public sealed partial class PainelDeEscrita : UserControl
             FinalDoTexto.Visibility = Visibility.Visible;
             Aviso.MaxHeight = double.PositiveInfinity;
             Anexos.Visibility = Visivel(Anexos.Items.Count > 0);
-            Rodape.Padding = new Thickness(margem + recuo, 0, margem + recuo, 7);
+            Rodape.Padding = new Thickness(fim, 0, fim, fim);
             Campos.MaxHeight = Math.Clamp(ActualHeight * .42, 86, 224);
             Anexos.MaxHeight = ActualHeight > 520 ? 80 : 40;
         }

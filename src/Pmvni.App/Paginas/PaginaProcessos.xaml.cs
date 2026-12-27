@@ -66,6 +66,10 @@ public sealed partial class PaginaProcessos : UserControl
         ((Grid)sender).ColumnSpacing = estreito ? 0 : 12;
     }
 
+    // Na largura estreita as duas linhas vazias empurrariam os comandos para baixo.
+    public static Visibility IdentidadeVisivel(string? pasta) =>
+        string.IsNullOrEmpty(pasta) ? Visibility.Collapsed : Visibility.Visible;
+
     internal void MostrarProtocolo(string? protocolo)
     {
         TextoProtocolo.Text = protocolo ?? "";

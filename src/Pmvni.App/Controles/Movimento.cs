@@ -13,7 +13,7 @@ using Windows.UI.ViewManagement;
 namespace Pmvni.App;
 
 /// <summary>Transições curtas no compositor, sem redimensionar o layout nem reter o foco.</summary>
-public static class Movimento
+public static partial class Movimento
 {
     static readonly UISettings Preferencias = new();
     static readonly AccessibilitySettings Acessibilidade = new();
@@ -46,7 +46,8 @@ public static class Movimento
     {
         var alvo = (FrameworkElement)sender;
         alvo.Loaded -= AnimarMenu;
-        if (!Permitido || !alvo.IsLoaded || alvo.Visibility != Visibility.Visible) return;
+        // Loaded pode se repetir na mesma abertura. Reserve os três efeitos juntos.
+        if (!PodeEntrar(alvo, Ritmo.Menu)) return;
         var visual = ElementCompositionPreview.GetElementVisual(alvo);
         var c = visual.Compositor;
         var curva = Curva(c);
@@ -56,12 +57,12 @@ public static class Movimento
         zoom.InsertKeyFrame(1, Vector3.One, curva);
         zoom.Duration = TimeSpan.FromMilliseconds(Ritmo.Menu);
         var aparecer = c.CreateScalarKeyFrameAnimation();
-        aparecer.InsertKeyFrame(0, Ritmo.OpacidadeMenu);
+        aparecer.InsertKeyFrame(0, Ritmo.OpacidadeMenu * (float)alvo.Opacity);
         aparecer.InsertKeyFrame(1, (float)alvo.Opacity, curva);
         aparecer.Duration = TimeSpan.FromMilliseconds(Ritmo.Revelar);
         visual.StartAnimation(nameof(Visual.Scale), zoom);
         visual.StartAnimation(nameof(Visual.Opacity), aparecer);
-        Entrar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu);
+        Deslocar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu, c, curva);
     }
 
     public static readonly DependencyProperty ItemMenuProperty = DependencyProperty.RegisterAttached(
@@ -88,7 +89,13 @@ public static class Movimento
     // Um template em desmontagem pode recusar GetElementVisual (E_ACCESSDENIED).
     // Só há algo a restaurar nos botões que de fato foram animados. A chave fraca
     // impede que este registro prolongue a vida de um item virtualizado.
-    static readonly ConditionalWeakTable<ButtonBase, Visual> Escalas = new();
+    sealed class EstadoEscala(Visual visual)
+    {
+        public readonly Visual Visual = visual;
+        public bool MouseSobre;
+        public float Destino = 1;
+    }
+    static readonly ConditionalWeakTable<ButtonBase, EstadoEscala> Escalas = new();
 
     static readonly DependencyProperty RegistroProperty = DependencyProperty.RegisterAttached(
         "Registro", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
@@ -123,21 +130,23 @@ public static class Movimento
 
     static void RestaurarEscala(ButtonBase botao)
     {
-        if (!Escalas.Remove(botao, out var visual)) return;
+        if (!Escalas.Remove(botao, out var estado)) return;
+        var visual = estado.Visual;
         visual.StopAnimation(nameof(Visual.Scale));
         visual.Scale = Vector3.One;
     }
 
     static void ApontarBotao(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is ButtonBase { IsPressed: false } b &&
+        if (sender is ButtonBase b &&
             e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
             EscalarBotao(b, true);
     }
 
     static void SairBotao(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is ButtonBase { IsPressed: false } b) EscalarBotao(b, false);
+        if (sender is ButtonBase b && e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse)
+            EscalarBotao(b, false);
     }
 
     static void HabilitarBotao(object sender, DependencyPropertyChangedEventArgs e)
@@ -154,10 +163,11 @@ public static class Movimento
 
     static void AoPressionar(DependencyObject o, DependencyProperty propriedade)
     {
-        if (o is ButtonBase botao) EscalarBotao(botao, false);
+        // Soltar o botão não é o mesmo que tirar o mouse de cima dele.
+        if (o is ButtonBase botao) EscalarBotao(botao);
     }
 
-    static void EscalarBotao(ButtonBase botao, bool sobre)
+    static void EscalarBotao(ButtonBase botao, bool? mouseSobre = null)
     {
         if (!Permitido || !botao.IsLoaded || !botao.IsEnabled ||
             RaizDoModelo(botao) is not { IsLoaded: true, ActualWidth: > 0 } raiz)
@@ -167,12 +177,20 @@ public static class Movimento
         }
         // O teto em DIP preserva a distância entre os comandos. O botão, sua âncora e o foco ficam parados.
         var visual = ElementCompositionPreview.GetElementVisual(raiz);
-        Escalas.AddOrUpdate(botao, visual);
+        if (!Escalas.TryGetValue(botao, out var estado) || estado.Visual != visual)
+        {
+            estado = new EstadoEscala(visual);
+            Escalas.AddOrUpdate(botao, estado);
+        }
+        if (mouseSobre.HasValue) estado.MouseSobre = mouseSobre.Value;
+        bool sobre = estado.MouseSobre && botao.IsPointerOver;
         var tamanho = raiz.ActualSize;
         visual.CenterPoint = new Vector3(tamanho / 2, 0);
         var lado = Math.Max(tamanho.X, tamanho.Y);
         var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / lado)
             : sobre ? 1 + Math.Min(Ritmo.AmpliacaoMaxima, Ritmo.AmpliacaoBordas / lado) : 1;
+        if (estado.Destino == escala) return;
+        estado.Destino = escala;
         var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
         animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? Ritmo.Pressionar : sobre ? Ritmo.Sobre : Ritmo.Soltar);
         animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
@@ -279,13 +297,15 @@ public static class Movimento
         float inicial = Ritmo.OpacidadeConteudo)
     {
         if (!PodeEntrar(alvo, ms)) return;
-        Deslocar(alvo, x, y, ms);
-        var compositor = CompositionTarget.GetCompositorForCurrentThread();
+        var visual = ElementCompositionPreview.GetElementVisual(alvo);
+        var compositor = visual.Compositor;
+        var curva = Curva(compositor);
+        Deslocar(alvo, x, y, ms, compositor, curva);
         var mostrar = compositor.CreateScalarKeyFrameAnimation();
         mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);
-        mostrar.InsertKeyFrame(1, (float)alvo.Opacity, Curva(compositor));
+        mostrar.InsertKeyFrame(1, (float)alvo.Opacity, curva);
         mostrar.Duration = TimeSpan.FromMilliseconds(ms * Ritmo.DuracaoRelativaOpacidade);
-        ElementCompositionPreview.GetElementVisual(alvo).StartAnimation(nameof(Visual.Opacity), mostrar);
+        visual.StartAnimation(nameof(Visual.Opacity), mostrar);
     }
 
     static bool PodeEntrar(FrameworkElement alvo, int ms)
@@ -300,15 +320,16 @@ public static class Movimento
 
     static void Entrar(FrameworkElement alvo, float x, float y, int ms)
     {
-        if (PodeEntrar(alvo, ms)) Deslocar(alvo, x, y, ms);
+        if (!PodeEntrar(alvo, ms)) return;
+        var compositor = CompositionTarget.GetCompositorForCurrentThread();
+        Deslocar(alvo, x, y, ms, compositor, Curva(compositor));
     }
 
-    static void Deslocar(FrameworkElement alvo, float x, float y, int ms)
+    static void Deslocar(FrameworkElement alvo, float x, float y, int ms,
+        Compositor compositor, CompositionEasingFunction curva)
     {
         // A sombra já usa UIElement.Translation. Misturar essa propriedade com
         // SetIsTranslationEnabled no Visual faz os cliques atravessarem o painel.
-        var compositor = CompositionTarget.GetCompositorForCurrentThread();
-        var curva = Curva(compositor);
         var posicao = alvo.Translation;
         var deslocamento = compositor.CreateVector3KeyFrameAnimation();
         deslocamento.Target = nameof(UIElement.Translation);

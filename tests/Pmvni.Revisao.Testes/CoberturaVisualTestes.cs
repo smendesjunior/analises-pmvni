@@ -8,6 +8,68 @@ public class CoberturaVisualTestes
     static readonly string App = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App");
     static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
     static XElement Ler(string arquivo) => XDocument.Load(Path.Combine(App, arquivo)).Root!;
+    static XElement Recurso(XElement dicionario, string chave) =>
+        dicionario.Elements().Single(e => (string?)e.Attribute(X + "Key") == chave);
+    static string Valor(XElement estilo, string propriedade) =>
+        estilo.Elements().Single(e => (string?)e.Attribute("Property") == propriedade).Attribute("Value")!.Value;
+
+    [Fact]
+    public void controles_de_entrada_compartilham_o_acabamento_do_texto()
+    {
+        var motor = Ler("Interface/Motor.xaml");
+        var texto = Recurso(motor, "PmvniBaseTextBox");
+        foreach (var nome in new[] { "PasswordBox", "RichEditBox", "ComboBox", "CalendarDatePicker", "DatePicker", "TimePicker" })
+        {
+            var estilo = Recurso(motor, "PmvniBase" + nome);
+            foreach (var atributo in new[] { "FontFamily", "FontSize", "BorderBrush", "Background" })
+                Assert.Equal(Valor(texto, atributo), Valor(estilo, atributo));
+            if (nome is "PasswordBox" or "RichEditBox")
+                Assert.Equal(Valor(texto, "SelectionHighlightColor"), Valor(estilo, "SelectionHighlightColor"));
+        }
+    }
+
+    [Fact]
+    public void os_cantos_e_as_elevacoes_dos_controles_vem_de_recursos_ou_do_modelo()
+    {
+        foreach (var arquivo in Directory.EnumerateFiles(App, "*.xaml", SearchOption.AllDirectories))
+        {
+            var caminho = Path.GetRelativePath(App, arquivo).Replace('\\', '/');
+            if (caminho.StartsWith("obj/") || caminho.StartsWith("bin/")) continue;
+            foreach (var e in Ler(caminho).DescendantsAndSelf())
+            {
+                var alvo = (string?)e.Attribute("Property") ?? (string?)e.Attribute("Target") ?? "";
+                foreach (var a in e.Attributes())
+                {
+                    var propriedade = a.Name.LocalName == "Value" ? alvo : a.Name.LocalName;
+                    if (propriedade != "CornerRadius" && !propriedade.Contains("Elevacao.Altura", StringComparison.Ordinal))
+                        continue;
+                    Assert.True(a.Value.StartsWith('{'), $"{caminho} {propriedade} {a.Value}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void monitor_e_correio_resolvem_suas_dependencias_sem_outra_pagina_aberta()
+    {
+        var carga = Ler("App.xaml").Descendants().Single(e => e.Name.LocalName == "ResourceDictionary.MergedDictionaries");
+        var globais = carga.Elements().Select(e => (string?)e.Attribute("Source") ??
+                (e.Name.LocalName == "FormasDoMotor" ? "Interface/FormasDoMotor.xaml" : null))
+            .OfType<string>().SelectMany(a => Ler(a).Elements()).Attributes(X + "Key")
+            .Select(a => a.Value).ToHashSet();
+        foreach (var arquivo in new[] { "Recursos/MonitorNativo.xaml", "Correio/EstiloEmailRecursos.xaml",
+                                       "Correio/Composicao/PainelDeEscrita.xaml" })
+        {
+            var pagina = Ler(arquivo);
+            var locais = pagina.Descendants().Attributes(X + "Key").Select(a => a.Value).ToHashSet();
+            const string inicio = "{StaticResource ";
+            foreach (var a in pagina.Descendants().Attributes().Where(a => a.Value.StartsWith(inicio + "Pmvni", StringComparison.Ordinal)))
+            {
+                var chave = a.Value[inicio.Length..^1];
+                Assert.True(globais.Contains(chave) || locais.Contains(chave), $"{arquivo} depende de {chave}");
+            }
+        }
+    }
 
     [Fact]
     public void familias_da_interface_tem_base_com_propriedades_e_estilo_implicito()

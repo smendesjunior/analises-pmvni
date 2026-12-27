@@ -47,6 +47,14 @@
     </ResourceDictionary.ThemeDictionaries>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
     <Style x:Key="LinhaCheia" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}"/>
+    <Style x:Key="LinhaPasta" TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarLinhaCheia}">
+      <Setter Property="MinHeight" Value="{StaticResource PmvniAlturaControle}"/>
+      <Setter Property="Padding" Value="{StaticResource PmvniRecuoLink}"/>
+    </Style>
+    <Style x:Key="IconeLateralEmail" TargetType="FontIcon">
+      <Setter Property="FontSize" Value="{StaticResource PmvniGlifo15}"/>
+      <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+    </Style>
     <Style x:Key="BotaoSimples" TargetType="Button" BasedOn="{StaticResource PmvniVarBotaoSimples}"/>
     <Style x:Key="TextoLinha" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
       <Setter Property="TextAlignment" Value="Left"/>
@@ -120,17 +128,21 @@
             <TextBlock x:Name="AcaoDasPastas" Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource RealceCorreio}"/>
           </StackPanel>
         </Button>
-        <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaCheia}" IsItemClickEnabled="True"
+        <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaPasta}" IsItemClickEnabled="True"
             RightTapped="MenuPasta" AllowDrop="True" DragOver="SobrePasta" Drop="SoltarNaPasta"
-            SelectionMode="Single" ItemClick="ClicarPasta" AutomationProperties.Name="Pastas e contas" AutomationProperties.AutomationId="EmailPastas">
+            SelectionMode="Single" ItemClick="ClicarPasta" AutomationProperties.Name="Pastas, etiquetas e contas" AutomationProperties.AutomationId="EmailPastas">
+          <ListView.ItemsPanel>
+            <ItemsPanelTemplate><ItemsStackPanel CacheLength="1"/></ItemsPanelTemplate>
+          </ListView.ItemsPanel>
           <ListView.ItemTemplate>
             <DataTemplate>
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{Binding Espaco}" Padding="{Binding Recuo}" MinHeight="27"
                 BorderThickness="{Binding Divisoria}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                 AutomationProperties.Name="{Binding Acessivel}" ToolTipService.ToolTip="{Binding Acessivel}"
                 Background="{StaticResource PmvniFundoTransparente}">
-                <FontIcon FontSize="{StaticResource PmvniGlifo15}" Glyph="{Binding Glifo}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Titulo}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
+                <FontIcon Style="{StaticResource IconeLateralEmail}" Glyph="{Binding Glifo}"
+                          DataContextChanged="PrepararIconeLateral" ActualThemeChanged="TemaIconeLateral"/>
+                <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Acessivel}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
                 <FontIcon Grid.Column="2" FontSize="{StaticResource PmvniGlifo12}" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
                           VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <Border Grid.Column="2" Visibility="{Binding TemContagem}" VerticalAlignment="Center"

@@ -12,6 +12,7 @@ namespace Pmvni.App;
 public sealed partial class PaginaCorreio
 {
     double? larguraPastas;
+    bool pastasCompactas;
 
     void Dimensoes(object sender, SizeChangedEventArgs e)
     {
@@ -34,6 +35,11 @@ public sealed partial class PaginaCorreio
         if (!paineis.PastasTemporarias) exibirPastas = false;
         bool dividirPastas = paineis.Pastas && !paineis.SomentePastas;
         Lateral.Visibility = Ver(paineis.Pastas);
+        if (pastasCompactas != Opcoes.Compacta)
+        {
+            pastasCompactas = Opcoes.Compacta;
+            Pastas.ItemContainerStyle = (Style)Resources[pastasCompactas ? "LinhaCheia" : "LinhaPasta"];
+        }
         VoltarDasPastas.Visibility = Ver(exibirPastas && !paineis.Lista);
         if (VoltarDasPastas.Visibility == Visibility.Visible)
         {

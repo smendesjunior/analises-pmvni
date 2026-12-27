@@ -36,13 +36,16 @@ public class CategoriasAjustesTestes
         var rolagem = Nome("Rolagem");
         Assert.Equal("Stretch", (string?)rolagem.Attribute("HorizontalContentAlignment"));
         Assert.Equal("Disabled", (string?)rolagem.Attribute("HorizontalScrollMode"));
-        var recurso = (string)rolagem.Attribute("Padding")!;
+        // A margem do conteúdo fica dentro da área rolável e não corta as sombras.
+        Assert.Null(rolagem.Attribute("Padding"));
+        var conteudo = Assert.Single(rolagem.Elements());
+        var recurso = (string)conteudo.Attribute("Margin")!;
         Assert.StartsWith("{StaticResource ", recurso);
         var motor = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Interface", "Motor.xaml"));
         var recuos = motor.Root!.Elements().Single(e => (string?)e.Attribute(x + "Key") == recurso[16..^1]).Value.Split(',');
         Assert.Equal(4, recuos.Length);
         Assert.Equal(recuos[0], recuos[2]);
-        Assert.Equal((string?)rolagem.Attribute("Padding"), (string?)Nome("AreaPreferenciasCorreio").Attribute("Margin"));
+        Assert.Equal(recurso, (string?)Nome("AreaPreferenciasCorreio").Attribute("Margin"));
         var grupos = Nome("Paginas");
         Assert.All(grupos.AncestorsAndSelf().TakeWhile(e => e != rolagem), painel =>
         {

@@ -343,7 +343,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     static void AcompanharBarraDeEscrita(Window janela, PainelDeEscrita painel)
     {
         painel.IntegrarTitulo(janela);
-        var moldura = MolduraFlutuante.Acompanhar(janela, painel);
+        var moldura = MolduraFlutuante.Acompanhar(janela, painel, () => painel.RaioDaBase);
         var barra = AppWindowTitleBar.IsCustomizationSupported() ? janela.AppWindow.TitleBar : null;
         MaterialFlutuante.Acompanhar(janela, painel, (acrilico, altoContraste) =>
         {

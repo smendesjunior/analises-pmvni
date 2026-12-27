@@ -1,0 +1,129 @@
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using MimeKit;
+using Pmvni.Composicao.Web;
+using Pmvni.Correio;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    async Task ConferirOrganizacaoCorreioAsync(PaginaCorreio pagina, CentralCorreio central, Resumo parecer,
+        Func<string, Task> fotoAsync, string imagens, List<string> medidas, CancellationToken ct)
+    {
+        // Verifique as DUAS sessões antes de criar a primeira pasta. A central
+        // processará todas as contas, inclusive as que não iniciaram o comando.
+        if (!Autoteste.Ativo || LaboratorioEmail.CarregarSeAutoteste() is not { } lab ||
+            Environment.GetEnvironmentVariable("PMVNI_CENARIOS")?.Split(',', StringSplitOptions.TrimEntries)
+                .Contains("correio-visual") != true ||
+            Environment.GetEnvironmentVariable("PMVNI_LAB_CORREIO") is not { } configuracao ||
+            lab.Host != "127.0.0.1" || lab.Contas is not ["ana@laboratorio.invalid", "bia@laboratorio.invalid"] ||
+            central.Opcoes.Contas.Length != 2)
+            throw new InvalidOperationException("A organização exige as duas contas do laboratório visual.");
+        var sessoes = new[] { central.Sessao("ana"), central.Sessao("bia") };
+        foreach (var sessao in sessoes)
+        {
+            var c = sessao.Conta;
+            if (!central.Opcoes.Contas.Any(ativa => ativa.Id == c.Id && ativa.Endereco == c.Endereco &&
+                ativa.Imap == c.Imap && ativa.Smtp == c.Smtp) || !lab.Contas.Contains(c.Endereco) ||
+                c.Endereco != c.Id + "@laboratorio.invalid" ||
+                c.Imap.Host != lab.Host || c.Imap.Porta != lab.Imap || c.Imap.Usuario != c.Endereco ||
+                c.Smtp.Host != lab.Host || c.Smtp.Porta != lab.Smtp || c.Smtp.Usuario != c.Endereco ||
+                c.Identidades.Any(i => !i.Endereco.EndsWith("@laboratorio.invalid", StringComparison.Ordinal)))
+                throw new InvalidOperationException("Sessão externa ao laboratório de organização.");
+        }
+
+        await pagina.ExecutarAsync(ComandosApp.CorreioEmail);
+        await Task.Delay(300, ct);
+        Raiz.UpdateLayout();
+        var lateral = (Grid)pagina.FindName("Lateral");
+        var area = (Grid)pagina.FindName("Paineis");
+        var pastas = (ListView)pagina.FindName("Pastas");
+        var abas = (TabView)pagina.FindName("Abas");
+        var lista = (ListView)pagina.FindName("Lista");
+        if (lateral.Visibility != Visibility.Visible || Math.Abs(lateral.ActualHeight - area.ActualHeight) > 2 ||
+            pastas.ActualHeight < lateral.ActualHeight - 80 || pastas.ActualHeight <= 0)
+            throw new InvalidOperationException("A lateral de pastas não aproveitou a altura da área de e-mail.");
+        var alvo = pastas.Items.OfType<LinhaPastaEmail>().Single(p =>
+            p.ContaId == "ana" && p.Etiqueta?.Chave == "equipeA");
+        pastas.ScrollIntoView(alvo);
+        await pagina.AbrirEtiquetaAsync(alvo);
+        await fotoAsync("etiqueta-claro");
+        if (abas.SelectedItem is not TabViewItem { Tag: AbaEmail { EtiquetaExata: { ContaId: "ana", Chave: "equipeA" } } } ||
+            pastas.SelectedItem is not LinhaPastaEmail { ContaId: "ana", Etiqueta.Chave: "equipeA" } ||
+            !lista.Items.OfType<LinhaMensagemEmail>().Any(l => l.Conversa.Contem(parecer.Chave)) ||
+            lista.Items.OfType<LinhaMensagemEmail>().Any(l => l.Mensagem.Chave.ContaId != "ana"))
+            throw new InvalidOperationException("A etiqueta da lateral não abriu a consulta exata da primeira conta.");
+        if (pastas.ContainerFromItem(pastas.SelectedItem) is not ListViewItem linha ||
+            linha.ActualHeight < (central.Opcoes.Compacta ? 27 : 32) - 0.8)
+            throw new InvalidOperationException("A etiqueta selecionada perdeu o espaçamento da barra lateral.");
+        medidas.Add($"Lateral · {lateral.ActualHeight:0.#} DIP, pastas {pastas.ActualHeight:0.#} DIP · Equipe A, linha {linha.ActualHeight:0.#} DIP.");
+        await pagina.FecharAbaAtualAsync();
+
+        using var config = JsonDocument.Parse(await File.ReadAllBytesAsync(configuracao, ct));
+        if (!config.RootElement.TryGetProperty("incremental", out var incremental) || incremental.ValueKind != JsonValueKind.True ||
+            config.RootElement.GetProperty("gmail").GetBoolean() || parecer.Anexos.Length < 6)
+        {
+            medidas.Add("Organização não solicitada neste simulador. Use --visual --incremental sem Gmail.");
+            return;
+        }
+        const string nome = "PROCESSOS Equipe A";
+        foreach (var sessao in sessoes)
+            if ((await sessao.PastasAsync(ct)).Any(p => p.Nome == nome))
+                throw new InvalidOperationException("O cenário de organização requer duas caixas novas.");
+        var ids = new Dictionary<string, string>();
+        foreach (var sessao in sessoes)
+        {
+            var conta = sessao.Conta;
+            await sessao.CriarPastaAsync(null, nome, ct);
+            await sessao.AssinarAsync(nome, true, ct);
+            using var mensagem = new MimeMessage
+            {
+                MessageId = $"organizacao-{conta.Id}-{Guid.NewGuid():N}@laboratorio.invalid",
+                Subject = "Organização por etiquetas",
+                Body = new TextPart("plain") { Text = "Mensagem sintética para conferir a Entrada." }
+            };
+            mensagem.From.Add(new MailboxAddress("Laboratório", "origem@laboratorio.invalid"));
+            mensagem.To.Add(new MailboxAddress(conta.Nome, conta.Endereco));
+            ids.Add(conta.Id, mensagem.MessageId);
+            var origem = await sessao.AnexarAsync(nome, mensagem, false, ct)
+                ?? throw new InvalidOperationException("O simulador não confirmou a mensagem de origem.");
+            await sessao.AlterarAsync(origem, new(Adicionar: ["urgente"]), ct);
+        }
+        var tarefa = pagina.OrganizarPorEtiquetasAsync("ana");
+        var d = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A prévia de organização não abriu.");
+        try
+        {
+            await Task.Delay(500, ct);
+            d.UpdateLayout();
+            var fundo = NosDe(d).OfType<Border>().First(b => b.Name == "BackgroundElement");
+            await CapturaXaml.CapturarXamlAsync(fundo, Path.Combine(imagens, "organizacao.png"));
+            var exibidas = NosDe(d).OfType<Border>().Select(b => b.Tag).OfType<PastaOrganizacao>().ToArray();
+            if (AutomationProperties.GetAutomationId(d) != "EmailPreviaOrganizacao" ||
+                d.DefaultButton != ContentDialogButton.Close || exibidas.Length != 2 ||
+                !sessoes.All(s => exibidas.Any(p => p.Conta.Id == s.Conta.Id && p.Pasta.Nome == nome &&
+                    p.Etiqueta.Chave == "equipeA" && p.Quantidade == 1)))
+                throw new InvalidOperationException("A prévia não mostrou as duas pastas sintéticas e as etiquetas esperadas.");
+            var confirmar = NosDe(d).OfType<Button>().Single(b =>
+                AutomationProperties.GetAutomationId(b) == "EmailConfirmarOrganizacao");
+            if (!confirmar.IsEnabled) throw new InvalidOperationException("A prévia não liberou a confirmação com a lista visível.");
+            ((IInvokeProvider)new ButtonAutomationPeer(confirmar)).Invoke();
+            await tarefa.WaitAsync(TimeSpan.FromSeconds(45), ct);
+        }
+        finally { if (d.IsLoaded) d.Hide(); }
+        foreach (var sessao in sessoes)
+        {
+            if ((await sessao.PastasAsync(ct)).Any(p => p.Nome == nome || p.Nome.StartsWith("PMVNI-recuperar-", StringComparison.Ordinal)))
+                throw new InvalidOperationException("A pasta sintética permaneceu no servidor.");
+            var entrada = await sessao.PaginaAsync("INBOX", null, 20, ct);
+            var movida = entrada.Itens.SingleOrDefault(m => m.MessageId == ids[sessao.Conta.Id]);
+            if (movida == null || !movida.Etiquetas.Contains("equipeA") || !movida.Etiquetas.Contains("urgente"))
+                throw new InvalidOperationException("A mensagem não chegou à Entrada com as duas etiquetas.");
+        }
+        medidas.Add("Organização · duas pastas removidas, duas mensagens na Entrada com Equipe A e Urgente.");
+    }
+}

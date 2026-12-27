@@ -156,6 +156,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     void DimensionarTopo(double largura)
     {
         DimensionarRx(largura);
+        DimensionarIdentidade(largura);
         // Reserve espaço para o título de 24 DIP mesmo quando as ações passam à linha de baixo.
         Identidade.MaxWidth = Math.Clamp(largura * .42, 115, 315);
         // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
@@ -163,6 +164,15 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
         Contextos.MaxWidth = topoAtual != null && partes[topoAtual].Modulo == Modulo.Correio
             ? Math.Clamp(largura * .28, 260, 460) : Math.Clamp(largura * .16, 140, 330);
+    }
+
+    void DimensionarIdentidade(double largura)
+    {
+        // Na janela de 600 DIPs o trilho já identifica o módulo. Libere espaço
+        // para a última guia sem encurtar os nomes nem reduzir a área de clique.
+        bool estreita = largura is > 0 and < 550 && Abas.Items.Count >= 5;
+        IconePagina.Visibility = estreita ? Visibility.Collapsed : Visibility.Visible;
+        Identidade.ColumnSpacing = estreita ? 5 : 9;
     }
 
     // O menu compacto da folha usa os mesmos comandos, permissões e recentes da faixa do módulo.
@@ -292,6 +302,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             }
             indiceAba = Math.Clamp(aba, 0, f.Abas.Count - 1);
             Abas.SelectedItem = itens[indiceAba];
+            DimensionarIdentidade(ActualWidth);
             MontarBotoes();
             MontarPrimario();
         }

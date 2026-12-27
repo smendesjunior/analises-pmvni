@@ -18,7 +18,23 @@ internal sealed record AbaEmail(TipoAbaEmail Tipo, string Titulo, string ContaId
     AlcancePesquisa Alcance = AlcancePesquisa.Todas, bool Individual = false)
 {
     public bool MeusProcessos { get; init; }
-    public Pesquisa Consulta(Preferencias opcoes) => Pesquisa.Interpretar(Termo!) with
+    public string Titulo { get; private set; } = Titulo;
+    public EtiquetaAnalista? EtiquetaExata { get; private init; }
+    public bool AtualizarTituloEtiqueta(string titulo)
+    {
+        if (EtiquetaExata == null || Titulo == titulo) return false;
+        Titulo = titulo;
+        return true;
+    }
+    public static AbaEmail DaEtiqueta(Etiqueta etiqueta, string titulo) =>
+        new(TipoAbaEmail.Pesquisa, titulo, etiqueta.ContaId, "INBOX", Alcance: AlcancePesquisa.Conta)
+        {
+            EtiquetaExata = new(etiqueta.ContaId, etiqueta.Chave)
+        };
+
+    public Pesquisa Consulta(Preferencias opcoes) => EtiquetaExata is { } exata
+        ? new Pesquisa(new()) { EtiquetaExata = exata }
+        : Pesquisa.Interpretar(Termo!) with
     {
         Analistas = MeusProcessos ? opcoes.AnalistasDosProcessos : null
     };
@@ -30,7 +46,7 @@ internal sealed record AbaEmail(TipoAbaEmail Tipo, string Titulo, string ContaId
     public HashSet<Chave> Expandidas { get; } = [];
     public bool Mesma(AbaEmail a) => a.Tipo == Tipo && a.ContaId == ContaId && a.Pasta == Pasta &&
         a.Chave == Chave && a.Parte == Parte && a.Termo == Termo && a.Alcance == Alcance &&
-        a.Individual == Individual && a.MeusProcessos == MeusProcessos;
+        a.Individual == Individual && a.MeusProcessos == MeusProcessos && a.EtiquetaExata == EtiquetaExata;
 }
 
 internal sealed class NavegacaoEmail
@@ -46,6 +62,7 @@ internal sealed class NavegacaoEmail
     public Chave? Selecionada { get; set; }
     public Dictionary<string, double> Posicoes { get; } = [];
     public HashSet<string> Recolhidas { get; } = [];
+    public HashSet<string> EtiquetasRecolhidas { get; } = [];
     public EstadoListaEmail? UltimaPasta { get; private set; }
 
     public EstadoListaEmail CapturarLista(double posicao, int carregadas, OrdenacaoListaEmail ordenacao = default) =>
@@ -87,6 +104,7 @@ internal sealed class NavegacaoEmail
         var existente = Abas.FirstOrDefault(a => a.Mesma(nova));
         if (existente != null)
         {
+            existente.AtualizarTituloEtiqueta(nova.Titulo);
             // Reabrir uma mensagem ou anexo por outro caminho deve manter a aba
             // e a posição, mas o comando Voltar pertence à navegação mais recente.
             if (nova.Tipo != TipoAbaEmail.Pesquisa && !ReferenceEquals(nova.Origem, existente))
@@ -97,7 +115,7 @@ internal sealed class NavegacaoEmail
             return existente;
         }
         // Uma consulta inválida não pode abrir uma aba nem interromper a leitura.
-        if (nova.Tipo == TipoAbaEmail.Pesquisa) _ = Pesquisa.Interpretar(nova.Termo!);
+        if (nova is { Tipo: TipoAbaEmail.Pesquisa, EtiquetaExata: null }) _ = Pesquisa.Interpretar(nova.Termo!);
         Abas.Add(nova);
         return nova;
     }

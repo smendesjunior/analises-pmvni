@@ -25,7 +25,7 @@ public sealed partial class PaginaCorreio
                 var item = Abas.TabItems.OfType<TabViewItem>().FirstOrDefault(i => ReferenceEquals(i.Tag, a));
                 if (item == null)
                 {
-                    var glifo = a.Tipo switch { TipoAbaEmail.Pesquisa => Glifos.Pesquisar,
+                    var glifo = a.Tipo switch { TipoAbaEmail.Pesquisa => a.EtiquetaExata == null ? Glifos.Pesquisar : Glifos.Etiqueta,
                         TipoAbaEmail.Anexo => Glifos.Anexar, _ => Glifos.Despacho };
                     var rotulo = RotuloDaAba(a);
                     item = new TabViewItem { Tag = a, IconSource = new FontIconSource { Glyph = glifo },
@@ -33,6 +33,12 @@ public sealed partial class PaginaCorreio
                     AutomationProperties.SetName(item, a.Titulo);
                     ToolTipService.SetToolTip(item, a.Titulo);
                     Abas.TabItems.Add(item);
+                }
+                else if (a.EtiquetaExata != null && item.Header is TextBlock texto && !Equals(texto.Tag, a.Titulo))
+                {
+                    texto.Tag = texto.Text = a.Titulo;
+                    AutomationProperties.SetName(item, a.Titulo);
+                    ToolTipService.SetToolTip(item, a.Titulo);
                 }
                 if (ReferenceEquals(a, abaEmAbertura ?? aba)) selecionar = item;
             }
@@ -332,7 +338,8 @@ public sealed partial class PaginaCorreio
         menu.Items.Add(new MenuFlyoutSeparator());
         Filtro("Mais antigas primeiro", navegacao.AntigasPrimeiro, ligado => { ordemMensagens = OrdemMensagens.Data; navegacao.AntigasPrimeiro = ligado; });
         menu.Items.Add(Item("Busca avançada", Glifos.Inspecionar, BuscaAvancadaAsync));
-        menu.Items.Add(Item("Salvar pesquisa", Glifos.Favoritar, () => VistaAsync(null, TermoDaPesquisa)));
+        if (pesquisa?.EtiquetaExata == null)
+            menu.Items.Add(Item("Salvar pesquisa", Glifos.Favoritar, () => VistaAsync(null, TermoDaPesquisa)));
         MostrarMenu(menu, Filtrar);
     }
 

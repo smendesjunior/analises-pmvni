@@ -84,9 +84,9 @@
           </Grid>
           <ListView x:Name="ListaLeis" x:FieldModifier="internal" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True"
                     Padding="{StaticResource PmvniRecuoListaComTopo}" AutomationProperties.Name="Leis anexadas" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}"/>
-          <TextBlock x:Name="NenhumaLeiFiltro" x:FieldModifier="internal" Grid.Row="3" Margin="14,12" TextWrapping="Wrap" Visibility="Collapsed"
+          <TextBlock x:Name="NenhumaLeiFiltro" x:FieldModifier="internal" Grid.Row="3" Margin="10,12" TextWrapping="Wrap" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
-          <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="14,8" Spacing="10">
+          <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="10,8" Spacing="10">
             <!-- 2026-12-02: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza genérico). -->
             <local:IconeDeModulo Modulo="Legislacao" Width="48" Height="48" HorizontalAlignment="Left"/>
             <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
@@ -146,7 +146,8 @@
     </Grid>
 
     <!-- Rodapé (o mesmo padrão de Relatórios, M4): zoom com ícones e atalhos na dica, "Página n de M" com caixa e a escala. -->
-    <Grid Grid.Row="2" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
+    <Grid Grid.Row="2" Visibility="{x:Bind CaixaPagina.IsEnabled, Mode=OneWay}" Margin="{StaticResource PmvniRecuoPaginaModulo}"
+          Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBordaSuperior}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
@@ -182,10 +183,9 @@
     </Grid>
     <!-- O portal cobre o acervo e o rodapé, mantendo os avisos e o cancelamento de anexos acessíveis. -->
     <Grid x:Name="Consulta" Grid.Row="1" Grid.RowSpan="2" Padding="0,0,0,7" Visibility="Collapsed" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}" RowDefinitions="Auto,Auto,*">
-      <Border Style="{StaticResource PmvniSombraTopoFaixa}" Margin="4,2,4,0"/>
-      <Border Margin="0,6,0,6" Padding="6" CornerRadius="{StaticResource PmvniRaioCartao}" BorderThickness="{StaticResource PmvniBorda}"
-              Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-        <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="{StaticResource PmvniFundoTransparente}" IsDynamicOverflowEnabled="True">
+      <Border x:Name="SombraPortal" Style="{StaticResource PmvniSombraTopoFaixa}" Margin="21,2,21,0"/>
+      <Border x:Name="FaixaPortal" Margin="0,6,0,6" Style="{StaticResource PmvniAjusteGrupo}">
+        <CommandBar x:Name="ComandosPortal" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True">
         <AppBarButton x:Name="VoltarPortal" Label="Voltar" IsEnabled="False" AutomationProperties.Name="Voltar" Click="VoltarNaConsulta">
           <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Voltar}" FontSize="{StaticResource PmvniGlifo16}"/></AppBarButton.Icon>
         </AppBarButton>

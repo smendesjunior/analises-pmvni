@@ -250,7 +250,7 @@ public sealed partial class PaginaSites : Grid
     internal static void EncaixarNaMoldura(Grid area, WebView2 web)
     {
         web.Margin = new Thickness(FolgaDaMoldura);
-        CantosArredondados.Aplicar(web, 8 - FolgaDaMoldura);
+        CantosArredondados.Aplicar(web, Math.Max(0, MotorInterface.RaioCartao.TopLeft - FolgaDaMoldura));
         area.Children.Insert(0, web);
     }
 

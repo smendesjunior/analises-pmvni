@@ -86,8 +86,8 @@ public sealed partial class EtiquetaSituacao : Button
         ponto.Width = ponto.Height = Compacta ? 10 : 7;
         if (Compacta)
         {
-            Padding = new Thickness(4);
-            Background = BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SubtleFillColorTransparentBrush"];
+            Padding = (Thickness)Application.Current.Resources["PmvniRecuoEtiquetaCompacta"];
+            Background = BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PmvniFundoTransparente"];
         }
         else
         {

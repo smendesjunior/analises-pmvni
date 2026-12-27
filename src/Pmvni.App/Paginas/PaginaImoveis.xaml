@@ -46,9 +46,9 @@
           <ToggleButton x:Name="BotaoVistaGoogleMaps" AutomationProperties.Name="Google Maps" local:Dicas.Descricao="Google Maps dentro do app: no lote selecionado no Visualizador QGIS, no centro do mapa ou no município.">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Mapa}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Google Maps"/></StackPanel>
           </ToggleButton>
-        <Button x:Name="BotaoConfigurar" x:FieldModifier="internal" VerticalAlignment="Center" AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Configurar pasta QGIS"/></StackPanel>
-        </Button>
+          <Button x:Name="BotaoConfigurar" x:FieldModifier="internal" VerticalAlignment="Center"
+                  Content="Configurar pasta QGIS" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Engrenagem}"
+                  AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS."/>
         </local:PainelQuebra>
       </Grid>
     </StackPanel>
@@ -68,7 +68,7 @@
       </Grid.RowDefinitions>
 
       <!-- Uma linha só: dois ComboBox e um TextBox livre, e a lupa (Enter também pesquisa). -->
-      <Grid Style="{StaticResource PmvniSuperficieElevada}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
+      <Grid Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="8">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" MaxWidth="280"/><ColumnDefinition Width="1.3*" MinWidth="108" MaxWidth="170"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
@@ -80,10 +80,9 @@
         </Grid>
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparPesquisa" x:FieldModifier="internal" Grid.Column="3" Content="Limpar pesquisa" VerticalAlignment="Center"
                 local:Dicas.Descricao="Limpa os critérios e os resultados para iniciar outra consulta de imóveis."/>
-        <Button x:Name="BotaoPesquisar" VerticalAlignment="Center" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" MinWidth="44"
-                AutomationProperties.Name="Pesquisar" local:Dicas.Titulo="Pesquisar" local:Dicas.Atalho="Enter" local:Dicas.Descricao="Pesquisa no cadastro com o parâmetro, a condição e o valor.">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Pesquisar"/></StackPanel>
-        </Button>
+        <Button x:Name="BotaoPesquisar" VerticalAlignment="Center" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBotaoPrimarioStyle}" MinWidth="44"
+                Content="Pesquisar" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pesquisar}"
+                AutomationProperties.Name="Pesquisar" local:Dicas.Titulo="Pesquisar" local:Dicas.Atalho="Enter" local:Dicas.Descricao="Pesquisa no cadastro com o parâmetro, a condição e o valor."/>
         <Grid Grid.Row="1" Grid.ColumnSpan="2" x:Name="PainelDeteccao" x:FieldModifier="internal" ColumnDefinitions="Auto,*" ColumnSpacing="6" Visibility="Collapsed">
           <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="{StaticResource PmvniGlifo12}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="1" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoDeteccao" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"
@@ -107,7 +106,7 @@
         <local:PainelQuebra Grid.Column="1" HorizontalAlignment="Right" x:Name="ResumoVinculos" x:FieldModifier="internal" Espaco="8" EspacoLinhas="4" Visibility="Collapsed"/></Grid>
       </StackPanel>
 
-      <Grid Grid.Row="2" Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" CornerRadius="{StaticResource PmvniRaioCartao}">
+      <Grid Grid.Row="2" Style="{StaticResource PmvniPainelLateral}">
         <!-- As sete colunas com seus mínimos, espaçamentos e recuos ocupam 1106 DIPs. A lista mantém a rolagem vertical. -->
         <ScrollViewer x:Name="RolagemTabela" Visibility="{Binding Visibility, ElementName=ListaResultados}"
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
@@ -123,13 +122,11 @@
           </Grid>
         </ScrollViewer>
         <StackPanel x:Name="Vazio" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="460" Padding="16">
-          <!-- 2026-12-04: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza de 64 px). -->
-          <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos/imoveis-128.png" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          <local:IconeDeModulo Modulo="Imoveis" Width="48" Height="48" HorizontalAlignment="Center"/>
           <TextBlock x:Name="TextoVazio" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" TextAlignment="Center"/>
           <Button x:Name="BotaoConfigurarVazio" x:FieldModifier="internal" HorizontalAlignment="Center"
-                  AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.">
-            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="{StaticResource PmvniGlifo16}"/><TextBlock Text="Configurar pasta QGIS"/></StackPanel>
-          </Button>
+                  Content="Configurar pasta QGIS" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Engrenagem}"
+                  AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS."/>
         </StackPanel>
       </Grid>
 
@@ -148,8 +145,7 @@
     <!-- ===== Visualizador QGIS (2026-11-28) ===== -->
     <!-- ===== Google Maps (dentro do app, 28/11/2026) ===== -->
     <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="2" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed">
-      <!-- 2026-12-04: raio 8 como os outros cartões; o navegador é recortado por CantosArredondados (PaginaImoveis.xaml.cs), porque o
-           CornerRadius do Border não recorta o WebView2. -->
+      <!-- O recorte do WebView2 acompanha a face interna da moldura em PaginaImoveis.xaml.cs. -->
       <Border CornerRadius="{StaticResource PmvniRaioCartao}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}">
         <controls:WebView2 x:Name="NavegadorGoogleMaps" x:FieldModifier="internal" AutomationProperties.Name="Google Maps"/>
       </Border>

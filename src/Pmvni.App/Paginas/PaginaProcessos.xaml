@@ -121,11 +121,11 @@
         </Grid.RowDefinitions>
         <Grid Grid.Row="0" SizeChanged="AoDimensionarDetalhe" RowDefinitions="Auto,Auto" Padding="12,8" ColumnSpacing="12">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel>
+          <StackPanel Visibility="{x:Bind local:PaginaProcessos.IdentidadeVisivel(TextoPastaDetalhe.Text), Mode=OneWay}">
             <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left" ColumnSpacing="10">
               <TextBlock TextAlignment="Left" x:Name="TextoTituloDetalhe" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                        ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-              <Border x:Name="SeloProtocolo" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,2" CornerRadius="{StaticResource PmvniRaioMiniatura}" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="Collapsed">
+              <Border x:Name="SeloProtocolo" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="8,2" local:Pilulas.Adaptar="True" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="Collapsed">
                 <TextBlock TextAlignment="Center" x:Name="TextoProtocolo" Style="{StaticResource PmvniPainelMarcaTexto}"/>
               </Border>
             </Grid>

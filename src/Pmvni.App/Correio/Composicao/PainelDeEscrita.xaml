@@ -11,12 +11,7 @@
         </Style>
         <!-- O modelo nativo conserva a cor de foco, sem engrossar só a borda de baixo. -->
         <StaticResource x:Key="TextControlBorderThemeThicknessFocused" ResourceKey="PmvniBordaFoco"/>
-        <Style x:Key="Sugestao" TargetType="AutoSuggestBox" BasedOn="{StaticResource PmvniVarSugestao}">
-            <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-            <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
-            <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
-            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
-        </Style>
+        <Style x:Key="Sugestao" TargetType="AutoSuggestBox" BasedOn="{StaticResource PmvniVarSugestao}"/>
         <Style x:Key="EscolhaDeTexto" TargetType="ComboBox" BasedOn="{StaticResource PmvniVarEscolhaDeTexto}"/>
         <Style x:Key="LinhaDoParagrafo" TargetType="Border">
             <Setter Property="Background" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
@@ -81,7 +76,7 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="3" CornerRadius="{StaticResource PmvniRaioTrilho}" IsHitTestVisible="False"
+        <Border x:Name="Folha" Grid.Row="1" Grid.RowSpan="5" CornerRadius="{StaticResource PmvniRaioTrilho}" IsHitTestVisible="False"
                 BorderThickness="{StaticResource PmvniBorda}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 Background="{ThemeResource ControlFillColorSecondaryBrush}"/>
         <Grid x:Name="Envelope" Grid.Row="1" Margin="28,20,28,0" RowDefinitions="Auto,Auto">
@@ -264,7 +259,7 @@
                 </Button>
             </StackPanel>
         </Grid>
-        <InfoBar x:Name="Aviso" Grid.Row="4" Severity="Warning" IsClosable="True" IsOpen="False" Margin="8,2"
+        <InfoBar x:Name="Aviso" Grid.Row="4" Severity="Warning" IsClosable="True" IsOpen="False" Margin="8,0"
                  AutomationProperties.LiveSetting="Polite"/>
         <Grid x:Name="Rodape" Grid.Row="5" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Padding="16,4"
               ColumnSpacing="10">

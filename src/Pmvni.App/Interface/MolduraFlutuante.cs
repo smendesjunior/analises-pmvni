@@ -9,14 +9,14 @@ namespace Pmvni.App;
 /// continua a fazer a medição da legenda, o encaixe e o redimensionamento.</summary>
 internal static class MolduraFlutuante
 {
-    internal static Action Acompanhar(Window janela, FrameworkElement painel)
+    internal static Action Acompanhar(Window janela, FrameworkElement painel, Func<double> raioDaBase)
     {
         var app = janela.AppWindow;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(janela);
         var entrada = InputNonClientPointerSource.GetForWindowId(app.Id);
         var sombra = new SombraDeJanela(hwnd);
         var raio = ((CornerRadius)Application.Current.Resources["PmvniRaioExternoJanela"]).TopLeft;
-        (int L, int A, int R, int X, int Y, int Ltotal, int Atotal)? anterior = null;
+        (int L, int A, int R, int Base, int X, int Y, int Ltotal, int Atotal)? anterior = null;
         bool encerrada = false, aplicando = false;
 
         void Original()
@@ -40,15 +40,19 @@ internal static class MolduraFlutuante
             // As faixas se cruzam nos cantos. Sem alargar a extremidade de cada uma,
             // o arco recortaria a interseção que o Windows usa para o arraste diagonal.
             int c = Math.Min(forma.R / 2, (int)Math.Ceiling(12 * escala));
+            // O arco inferior acompanha a folha e é maior que o do título.
+            // Prolongue a faixa diagonal até a metade de cada raio.
+            int inferior = Math.Min(forma.Base / 2, (int)Math.Ceiling(20 * escala));
             int b = Math.Min(c, (int)Math.Ceiling(5 * escala));
             entrada.SetRegionRects(NonClientRegionKind.LeftBorder,
-                [new(0, 0, c, c), new(0, c, b, h - 2 * c), new(0, h - c, c, c)]);
+                [new(0, 0, c, c), new(0, c, b, h - c - inferior), new(0, h - inferior, inferior, inferior)]);
             entrada.SetRegionRects(NonClientRegionKind.RightBorder,
-                [new(w - c, 0, c, c), new(w - b, c, b, h - 2 * c), new(w - c, h - c, c, c)]);
+                [new(w - c, 0, c, c), new(w - b, c, b, h - c - inferior), new(w - inferior, h - inferior, inferior, inferior)]);
             entrada.SetRegionRects(NonClientRegionKind.TopBorder,
                 [new(0, 0, c, c), new(c, 0, w - 2 * c, b), new(w - c, 0, c, c)]);
             entrada.SetRegionRects(NonClientRegionKind.BottomBorder,
-                [new(0, h - c, c, c), new(c, h - b, w - 2 * c, b), new(w - c, h - c, c, c)]);
+                [new(0, h - inferior, inferior, inferior), new(inferior, h - b, w - 2 * inferior, b),
+                 new(w - inferior, h - inferior, inferior, inferior)]);
         }
 
         void Atualizar()
@@ -76,16 +80,22 @@ internal static class MolduraFlutuante
                 int x = origem.X - total.E, y = origem.Y - total.T;
                 int largura = total.D - total.E, altura = total.B - total.T;
                 double escala = painel.XamlRoot?.RasterizationScale ?? 1;
-                int r = Math.Min(Math.Min(w, h) / 2, (int)Math.Round(raio * escala));
-                if (r < 2 || x < 0 || y < 0 || x + w > largura || y + h > altura ||
-                    !sombra.Posicionar(origem.X, origem.Y, w, h, r, escala, painel.ActualTheme == ElementTheme.Dark))
+                // A legenda estendida deixa um pixel físico nativo antes do XAML.
+                // Recorte e sombra começam na primeira linha do acrílico. As áreas
+                // de entrada permanecem no referencial original da área cliente.
+                int topo = janela.ExtendsContentIntoTitleBar && y == 0 ? 1 : 0;
+                int limite = Math.Min(w, h - topo) / 2;
+                int r = Math.Min(limite, (int)Math.Round(raio * escala));
+                int inferior = Math.Min(limite, (int)Math.Round(raioDaBase() * escala));
+                if (r < 2 || inferior < 2 || x < 0 || y < 0 || x + w > largura || y + h > altura ||
+                    !sombra.Posicionar(origem.X, origem.Y + topo, w, h - topo, r, inferior, escala, painel.ActualTheme == ElementTheme.Dark))
                 {
                     Original();
                     return;
                 }
-                var forma = (w, h, r, x, y, largura, altura);
+                var forma = (w, h, r, inferior, x, y, largura, altura);
                 if (forma == anterior) return;
-                var area = Recorte(w, h, r, x, y);
+                var area = Recorte(w, h - topo, r, inferior, x, y + topo);
                 if (area != 0 && SetWindowRgn(hwnd, area, true) != 0)
                 {
                     anterior = forma; // Windows passa a ser dono do HRGN.
@@ -110,12 +120,15 @@ internal static class MolduraFlutuante
         }
         void AoCarregar(object _, RoutedEventArgs e) => Atualizar();
         void AoAtivar(object _, WindowActivatedEventArgs e) => Atualizar();
+        void AoMedir(object _, SizeChangedEventArgs e) => Atualizar();
+        painel.SizeChanged += AoMedir;
         painel.Loaded += AoCarregar;
         app.Changed += Mover;
         janela.Activated += AoAtivar;
         janela.Closed += (_, _) =>
         {
             encerrada = true;
+            painel.SizeChanged -= AoMedir;
             painel.Loaded -= AoCarregar;
             app.Changed -= Mover;
             janela.Activated -= AoAtivar;
@@ -124,10 +137,10 @@ internal static class MolduraFlutuante
         return Atualizar;
     }
 
-    static nint Recorte(int w, int h, int raio, int x, int y)
+    static nint Recorte(int w, int h, int raio, int inferior, int x, int y)
     {
         // RGNDATA contém as extremidades do arco e uma faixa central.
-        var dados = new int[8 + (2 * raio + 1) * 4];
+        var dados = new int[8 + (raio + inferior + 1) * 4];
         int i = 8;
         void Faixa(int esquerda, int a, int direita, int b)
         {
@@ -135,17 +148,17 @@ internal static class MolduraFlutuante
             dados[i++] = esquerda; dados[i++] = a;
             dados[i++] = direita; dados[i++] = b;
         }
-        int Recuo(int linha) =>
+        static int Recuo(int linha, int raio) =>
             (int)Math.Ceiling(raio - .5 - Math.Sqrt(linha * (2d * raio - 1 - linha)));
         for (int k = 0; k < raio; k++)
         {
-            int d = Recuo(k);
+            int d = Recuo(k, raio);
             Faixa(x + d, y + k, x + w - d, y + k + 1);
         }
-        Faixa(x, y + raio, x + w, y + h - raio);
-        for (int k = raio - 1; k >= 0; k--)
+        Faixa(x, y + raio, x + w, y + h - inferior);
+        for (int k = inferior - 1; k >= 0; k--)
         {
-            int d = Recuo(k);
+            int d = Recuo(k, inferior);
             Faixa(x + d, y + h - k - 1, x + w - d, y + h - k);
         }
         dados[0] = 32; dados[1] = 1;

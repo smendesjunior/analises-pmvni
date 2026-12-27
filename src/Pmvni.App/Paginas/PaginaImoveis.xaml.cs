@@ -15,8 +15,8 @@ public sealed partial class PaginaImoveis : UserControl
         Ligar(BotaoVistaVisor, AbaVisor);
         Ligar(BotaoVistaGoogleMaps, AbaGoogleMaps);
         AbasImoveis.SelectionChanged += (_, _) => Marcar();
-        // O CornerRadius do Border não recorta o WebView2: o recorte é na composição, concêntrico com a moldura de 1 px (raio 8 - 1).
-        CantosArredondados.Aplicar(NavegadorGoogleMaps, 7);
+        // O WebView2 desenha por conta própria. Desconte a borda para manter os arcos concêntricos.
+        CantosArredondados.Aplicar(NavegadorGoogleMaps, Math.Max(0, MotorInterface.RaioCartao.TopLeft - MotorInterface.Borda.Left));
     }
 
     void Ligar(ToggleButton botao, SelectorBarItem aba) =>

@@ -196,12 +196,15 @@ public sealed partial class PaginaCorreio
         Chave[] selecionadas = Lista.SelectionMode == ListViewSelectionMode.Multiple
             ? Lista.SelectedItems.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem.Chave).ToArray() : [];
         var opcoes = Opcoes;
+        bool atualizarEtiquetas = AtualizarCatalogoLateral(opcoes);
         var novas = new List<LinhaMensagemEmail>();
         var funcoes = new Dictionary<(string Conta, string Pasta), FuncaoPasta>();
         var exibidas = resumos.Select(m => m.Chave).ToHashSet();
         var todas = resumos.Concat(contextoMensagens.Values.Where(r => !exibidas.Contains(r.Chave)));
         foreach (var c in Conversas.Agrupar(todas, opcoes.Etiquetas, navegacao.Selecionada, exibidas, referencias: opcoes.ReferenciasEtiquetas))
         {
+            if (etiquetasLaterais.TryGetValue(c.Ultima.Mensagem.Chave.ContaId, out var catalogo))
+                atualizarEtiquetas |= catalogo.Registrar(c);
             if (!opcoes.Exibir(c, pesquisa?.Estado, DateTimeOffset.Now)) continue;
             var conta = opcoes.Contas.FirstOrDefault(t => t.Id == c.Ultima.Mensagem.Chave.ContaId);
             if (conta == null) continue;
@@ -263,6 +266,7 @@ public sealed partial class PaginaCorreio
             pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
             navegacao.Filtro != new FiltroRapido() ? "Nenhuma mensagem com estes filtros. Limpe os filtros ou carregue mais." : "Esta pasta está vazia.";
         AtualizarTotais();
+        if (atualizarEtiquetas) MontarPastas();
         AtualizarFiltrosVisiveis(opcoes);
         AgendarPrevias();
         faixa();

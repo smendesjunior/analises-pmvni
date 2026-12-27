@@ -157,7 +157,7 @@ public sealed partial class PaginaCorreio : UserControl
         get
         {
             var origem = aba?.Tipo == TipoAbaEmail.Pesquisa ? aba : aba?.Origem;
-            return $"{ContaId}\n{navegacao.Pasta}\n{navegacao.ListaUnificada}\n{origem?.Alcance}\n{origem?.MeusProcessos}\n{origem?.Termo}";
+            return $"{ContaId}\n{navegacao.Pasta}\n{navegacao.ListaUnificada}\n{origem?.Alcance}\n{origem?.MeusProcessos}\n{origem?.EtiquetaExata?.Chave}\n{origem?.Termo}";
         }
     }
 

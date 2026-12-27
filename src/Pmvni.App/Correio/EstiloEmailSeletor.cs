@@ -116,6 +116,7 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
         AutomationProperties.SetName(lista, "Responsáveis e categorias");
         AutomationProperties.SetAutomationId(lista, "EmailOpcoesEtiquetas");
         lista.Style = EstiloEmailRecursos.Obter("PainelSeletorEmail");
+        lista.ItemContainerStyle = (Style)Application.Current.Resources["PmvniVarLinhaEtiquetaEmail"];
         lista.ItemTemplate = EstiloEmailRecursos.Modelo("LinhaSeletorEmail");
         lista.Loaded += (_, _) => Movimento.Suspenso(lista);
         lista.ContainerContentChanging += Preparar;
@@ -175,10 +176,6 @@ internal sealed partial class SeletorEtiquetasEmail : StackPanel
             suporte.Child = null;
             return;
         }
-        item.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        item.Padding = new(4, 0, 8, 0);
-        item.MinHeight = 34;
-        item.IsTabStop = false;
         if (e.Item is not Opcao opcao) return;
         var escolha = CriarOpcao(opcao);
         AutomationProperties.SetName(item, AutomationProperties.GetName(escolha));

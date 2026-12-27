@@ -4,6 +4,17 @@
   xmlns:local="using:Pmvni.App">
   <!-- Variações dos padrões. As páginas mantêm uma chave local para preservar o contrato com o código. -->
 
+  <!-- O terminal é escuro também no tema claro. O foco acompanha o texto claro da linha. -->
+  <Style x:Key="PmvniVarLinhaDiario" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="8,0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniIconeBranco}"/>
+  </Style>
+  <DataTemplate x:Key="PmvniModeloLinhaDiario">
+    <TextBlock Text="{Binding}" Style="{StaticResource PmvniTextoLogStyle}"/>
+  </DataTemplate>
+
   <!-- FaixaDeOpcoes -->
   <Style x:Key="PmvniVarFaixaDeOpcoesAppBarButton" TargetType="AppBarButton" BasedOn="{StaticResource PmvniBaseAppBarButton}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
@@ -29,10 +40,7 @@
   <Style x:Key="PmvniVarTextoDeEndereco" TargetType="TextBox" BasedOn="{StaticResource PmvniBaseTextBox}">
     <Setter Property="IsSpellCheckEnabled" Value="False"/>
     <Setter Property="IsTextPredictionEnabled" Value="False"/>
-    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
-    <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoEndereco}"/>
   </Style>
   <Style x:Key="PmvniVarSugestao" TargetType="AutoSuggestBox" BasedOn="{StaticResource PmvniBaseAutoSuggestBox}">
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -40,8 +48,11 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Margin" Value="0,4"/>
     <Setter Property="TextBoxStyle" Value="{StaticResource PmvniVarTextoDeEndereco}"/>
-    <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="Background" Value="Transparent"/>
+    <!-- O modelo nativo propaga a superfície ao TextBox por TemplateBinding. -->
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioCartao}"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}"/>
+    <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
   </Style>
   <Style x:Key="PmvniVarEscolhaDeTexto" TargetType="ComboBox" BasedOn="{StaticResource PmvniBaseComboBox}">
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioPilula}"/>
@@ -72,7 +83,7 @@
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="MinWidth" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotao}"/>
-    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoAcaoMensagem}"/>
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
@@ -94,7 +105,7 @@
     <Setter Property="Height" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="MinWidth" Value="{StaticResource PmvniAlturaControle}"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotao}"/>
-    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoAcaoMensagem}"/>
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
     <Setter Property="local:Movimento.Pressao" Value="True"/>
   </Style>
@@ -183,12 +194,19 @@
     <Setter Property="Padding" Value="5,3,4,3"/>
     <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBotaoCartao}"/>
   </Style>
+  <!-- A linha reciclada mantém o foco no controle de seleção e no botão Cor. -->
+  <Style x:Key="PmvniVarLinhaEtiquetaEmail" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoLinhaEtiqueta}"/>
+    <Setter Property="MinHeight" Value="34"/>
+    <Setter Property="IsTabStop" Value="False"/>
+  </Style>
   <Style x:Key="PmvniVarPainelSeletorEmail" TargetType="ListView" BasedOn="{StaticResource PmvniBaseListView}">
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderThickness" Value="{StaticResource PmvniBorda}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
-    <Setter Property="Padding" Value="4,0,4,4"/>
+    <Setter Property="Padding" Value="{StaticResource PmvniRecuoGrade}"/>
   </Style>
 
   <!-- PainelInstantaneas -->

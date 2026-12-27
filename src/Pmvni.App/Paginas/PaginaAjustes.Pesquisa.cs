@@ -106,7 +106,7 @@ public sealed partial class PaginaAjustes
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (CategoriaAtual != opcao.Categoria || Visibility != Visibility.Visible || alvo.XamlRoot is null) return;
-            alvo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.25, AnimationDesired = true });
+            alvo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.25, AnimationDesired = Movimento.Permitido });
             if (!opcao.EhGrupo && PrimeiroControle(alvo) is { } controle) controle.Focus(FocusState.Keyboard);
         });
     }

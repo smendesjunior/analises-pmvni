@@ -43,7 +43,7 @@ dialog, #workspace > aside {
   backdrop-filter:blur(22px) saturate(140%);
   border:1px solid color-mix(in srgb,var(--text) 16%,transparent); border-radius:var(--pmvni-raio-painel,26px);
   box-shadow:var(--pmvni-sombra,0 8px 32px #00000038, 0 2px 6px #0000001c);
-  font-size:14px; line-height:1.4; overflow-wrap:anywhere;
+  font-size:var(--pmvni-corpo,14px); line-height:1.4; overflow-wrap:anywhere;
 }
 dialog {
   --preferred:440px; width:min(var(--preferred),96%); padding:20px; scrollbar-width:thin;
@@ -105,7 +105,7 @@ dialog .actions button { min-width:min(100%,104px); font-weight:600; flex:1 1 au
   background:var(--paper); border-bottom:1px solid var(--line);
 }
 .aside-topo span { font-size:20px; line-height:26px; font-weight:600 }
-#closeAside { flex:none; min-height:32px; width:32px; padding:0; border:0; background:transparent; border-radius:6px }
+#closeAside { flex:none; min-height:var(--pmvni-altura,32px); width:var(--pmvni-altura,32px); padding:0; border:0; background:transparent; border-radius:var(--pmvni-raio-botao,6px) }
 #closeAside:hover { background:var(--soft); color:var(--accent) }
 #closeAside::before { content:"\E711" / ""; font:400 16px/1 "Segoe Fluent Icons","Segoe MDL2 Assets" }
 #openAside {
@@ -244,7 +244,8 @@ aside textarea::placeholder, aside input::placeholder { color:var(--muted); opac
   #resizeAside::before { background:CanvasText; opacity:1 }
   #resizeAside:is(:hover,:focus-visible,:active)::before { background:Highlight }
   #openEmpty:focus-visible { outline-color:Highlight; outline-offset:-4px }
-  aside button[aria-pressed=true] { border:2px solid Highlight }
+  aside button[aria-pressed=true] { outline:2px solid Highlight; outline-offset:-3px }
+  aside button[aria-pressed=true]:focus-visible { outline:3px double Highlight }
   aside :is(h2,button,summary)::before { color:currentColor }
   aside .exibir-cor, aside .iaConfChip { forced-color-adjust:none; border:1px solid CanvasText }
 }

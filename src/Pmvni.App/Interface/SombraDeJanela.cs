@@ -13,14 +13,14 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
         SWP_NOOWNERZORDER = 0x200, ULW_ALPHA = 2;
 
     nint janela;
-    (int Largura, int Altura, int Raio, double Escala, bool Escuro) textura;
+    (int Largura, int Altura, int Raio, int RaioInferior, double Escala, bool Escuro) textura;
     int esquerda, topo;
     bool visivel, encerrada;
 
     // O Windows pode ter destruído o popup junto com o dono antes de recebermos Closed.
     bool PertenceAoEditor => janela != 0 && hwnd != 0 && GetWindow(janela, 4 /* GW_OWNER */) == hwnd;
 
-    internal bool Posicionar(int x, int y, int largura, int altura, int raio, double escala, bool escuro)
+    internal bool Posicionar(int x, int y, int largura, int altura, int raio, int raioInferior, double escala, bool escuro)
     {
         if (encerrada) return false;
         try
@@ -54,11 +54,13 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
 
             x -= margem;
             y -= margem;
-            raio = Math.Clamp(raio, 0, Math.Min(largura, altura) / 2);
-            var nova = (largura, altura, raio, escala, escuro);
+            int limite = Math.Min(largura, altura) / 2;
+            raio = Math.Clamp(raio, 0, limite);
+            raioInferior = Math.Clamp(raioInferior, 0, limite);
+            var nova = (largura, altura, raio, raioInferior, escala, escuro);
             if (textura != nova)
             {
-                if (!Desenhar(x, y, largura, altura, raio, margem, escala, escuro)) return Falhou();
+                if (!Desenhar(x, y, largura, altura, raio, raioInferior, margem, escala, escuro)) return Falhou();
                 textura = nova;
                 (esquerda, topo) = (x, y); // UpdateLayeredWindow já moveu a superfície.
             }
@@ -97,7 +99,7 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
         janela = 0;
     }
 
-    bool Desenhar(int x, int y, int largura, int altura, int raio, int margem, double escala, bool escuro)
+    bool Desenhar(int x, int y, int largura, int altura, int raio, int raioInferior, int margem, double escala, bool escuro)
     {
         var tamanho = new Par { X = largura + 2 * margem, Y = altura + 2 * margem };
         var info = new CabecalhoBitmap
@@ -112,7 +114,7 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
         {
             bitmap = CreateDIBSection(dc, ref info, 0, out var pixels, 0, 0);
             if (bitmap == 0 || pixels == 0) return false;
-            Preencher(pixels, largura, altura, raio, margem, escala, escuro);
+            Preencher(pixels, largura, altura, raio, raioInferior, margem, escala, escuro);
             anterior = SelectObject(dc, bitmap);
             if (anterior == 0 || anterior == -1) return false;
             var destino = new Par { X = x, Y = y };
@@ -130,10 +132,11 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
 
     // Uma única linha gerenciada. Calcular só o contorno esquerdo e espelhá-lo.
     // Nas laterais retas a mesma linha, com o interior transparente, serve para toda a faixa.
-    static void Preencher(nint pixels, int largura, int altura, int raio, int margem, double escala, bool escuro)
+    static void Preencher(nint pixels, int largura, int altura, int raioSuperior, int raioInferior,
+        int margem, double escala, bool escuro)
     {
-        int passo = largura + 2 * margem, borda = margem + raio;
-        double centro = altura / 2d, reta = centro - raio, deslocamento = 9 * escala;
+        int passo = largura + 2 * margem;
+        double centro = altura / 2d, deslocamento = 9 * escala;
         var linha = ArrayPool<int>.Shared.Rent(passo);
         try
         {
@@ -141,6 +144,10 @@ internal sealed class SombraDeJanela(nint hwnd) : IDisposable
             for (int i = 0; i < altura + 2 * margem; i++)
             {
                 double y = i + .5 - margem - centro;
+                // Cada arco ocupa no máximo meia altura. O trecho reto é comum aos dois.
+                int raio = y < 0 ? raioSuperior : raioInferior;
+                int borda = margem + raio;
+                double reta = centro - raio;
                 double dy = Math.Max(0, Math.Abs(y) - reta);
                 double sombraY = Math.Max(0, Math.Abs(y - deslocamento) - reta);
                 bool lateral = dy == 0 && sombraY == 0 && raio > 0;

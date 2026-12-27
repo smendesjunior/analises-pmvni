@@ -19,7 +19,7 @@
   </Style>
   <Style x:Key="PmvniEmblema" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
-    <Setter Property="CornerRadius" Value="12"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSelo}"/>
     <Setter Property="Width" Value="40"/>
     <Setter Property="Height" Value="40"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -146,7 +146,7 @@
     <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
     <Setter Property="Width" Value="3"/>
     <Setter Property="Height" Value="16"/>
-    <Setter Property="CornerRadius" Value="1.5"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioIndicadorSecao}"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
@@ -199,7 +199,7 @@
     <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
   </Style>
   <Style x:Key="PmvniSeloGravacao" TargetType="Border">
-    <Setter Property="CornerRadius" Value="13"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSeloGravacao}"/>
     <Setter Property="Padding" Value="9,4,12,5"/>
     <Setter Property="BorderThickness" Value="1"/>
   </Style>
@@ -421,7 +421,7 @@
     <Setter Property="IsHitTestVisible" Value="False"/>
     <Setter Property="VerticalAlignment" Value="Top"/>
     <Setter Property="Height" Value="4"/>
-    <Setter Property="CornerRadius" Value="4,4,0,0"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioSombraTopoFaixa}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniGradienteTopoFaixa}"/>
   </Style>
   <Style x:Key="PmvniPainelComandosFaixa" TargetType="Border">
@@ -732,11 +732,11 @@
               </VisualStateGroup>
 
             </VisualStateManager.VisualStateGroups>
-            <Border x:Name="AppBarToggleButtonInnerBorder" Margin="{ThemeResource AppBarButtonInnerBorderMargin}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="{TemplateBinding BackgroundSizing}" Control.IsTemplateFocusTarget="True">
-              <Border.BackgroundTransition>
-                <BrushTransition Duration="0:0:0.083" />
-              </Border.BackgroundTransition>
-            </Border>
+            <Border x:Name="AppBarToggleButtonInnerBorder" Margin="{ThemeResource AppBarButtonInnerBorderMargin}"
+                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                    BackgroundSizing="{TemplateBinding BackgroundSizing}" Control.IsTemplateFocusTarget="True"
+                    local:Movimento.TransicaoFundo="True"/>
             <Grid x:Name="ContentRoot" MinHeight="{ThemeResource AppBarThemeMinHeight}">
 
               <Grid.ColumnDefinitions>
@@ -862,9 +862,9 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <DataTemplate x:Key="PmvniBalao">
-    <Border MaxWidth="300" Padding="13,9,13,10" CornerRadius="10" BorderThickness="1"
-            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
+    <Border MaxWidth="300" Padding="13,9,13,10" CornerRadius="{StaticResource PmvniRaioItemMenu}" BorderThickness="{StaticResource PmvniBorda}"
+            Background="{ThemeResource PmvniAcrilicoMenu}"
+            BorderBrush="{ThemeResource PmvniBordaMenu}" local:Elevacao.Altura="{StaticResource PmvniElevacaoFlutuante}"
             IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
       <Border.Shadow><ThemeShadow/></Border.Shadow>
       <StackPanel Spacing="3">
@@ -918,7 +918,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Width" Value="24"/>
     <Setter Property="Height" Value="24"/>
-    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioAvatar}"/>
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
   </Style>
   <Style x:Key="PmvniNumeroPasso" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
@@ -1082,7 +1082,7 @@
     <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioMiniatura}"/>
     <Setter Property="Padding" Value="12"/>
   </Style>
   <Style x:Key="PmvniJanelaOrientacao" TargetType="TextBlock" BasedOn="{StaticResource PmvniTextoCorpo}">
@@ -1159,7 +1159,7 @@
   </Style>
   <Style x:Key="PmvniSeloStatusSucessoStyle" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}"/>
-    <Setter Property="CornerRadius" Value="11"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBloco}"/>
     <Setter Property="Padding" Value="8,2,10,3"/>
   </Style>
   <Style x:Key="PmvniSeloStatusErroStyle" TargetType="Border" BasedOn="{StaticResource PmvniSeloStatusSucessoStyle}">
@@ -1240,8 +1240,8 @@
   </Style>
   <DataTemplate x:Key="PmvniMiniaturaFolha">
     <Grid RowDefinitions="*,Auto" RowSpacing="4" Height="130" Padding="4,6" HorizontalAlignment="Stretch">
-      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="5"
-              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="3">
+      <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource PmvniRaioPreviaFolha}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource PmvniBorda}" Padding="3">
         <Image x:Name="Previa" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"/>
       </Border>
       <TextBlock x:Name="Numero" Grid.Row="1" HorizontalAlignment="Center" Style="{StaticResource PmvniTextoLegenda}"/>
@@ -1250,13 +1250,13 @@
   <Style x:Key="PmvniLinhaMiniatura" TargetType="ListViewItem" BasedOn="{StaticResource PmvniBaseListViewItem}">
     <Setter Property="Padding" Value="2"/>
     <Setter Property="Margin" Value="0,2"/>
-    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioLinhaMiniatura}"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
   </Style>
   <Style x:Key="PmvniIndicadorLargura" TargetType="Border">
     <Setter Property="Width" Value="3"/>
     <Setter Property="Height" Value="46"/>
-    <Setter Property="CornerRadius" Value="2"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioIndicador}"/>
     <Setter Property="Background" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>

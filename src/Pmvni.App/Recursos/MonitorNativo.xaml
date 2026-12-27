@@ -239,7 +239,7 @@
 
   <!-- Tags (selos) -->
   <Style x:Key="MnTag" TargetType="Border">
-    <Setter Property="CornerRadius" Value="11"/>
+    <Setter Property="CornerRadius" Value="{StaticResource PmvniRaioBloco}"/>
     <Setter Property="Padding" Value="10,3"/>
     <Setter Property="MinHeight" Value="22"/>
     <Setter Property="VerticalAlignment" Value="Center"/>

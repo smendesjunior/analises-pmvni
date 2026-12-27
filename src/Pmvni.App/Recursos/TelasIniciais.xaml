@@ -28,16 +28,10 @@
         <ControlTemplate TargetType="Button">
           <Grid x:Name="Raiz" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
-                local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}">
+                local:Elevacao.Altura="{StaticResource PmvniElevacaoCartao}" local:Movimento.TransicaoFundo="True">
             <Grid.Shadow>
               <ThemeShadow/>
             </Grid.Shadow>
-            <Grid.TranslationTransition>
-              <Vector3Transition Duration="0:0:0.167"/>
-            </Grid.TranslationTransition>
-            <Grid.BackgroundTransition>
-              <BrushTransition Duration="0:0:0.083"/>
-            </Grid.BackgroundTransition>
             <VisualStateManager.VisualStateGroups>
               <VisualStateGroup x:Name="CommonStates">
                 <VisualState x:Name="Normal"/>

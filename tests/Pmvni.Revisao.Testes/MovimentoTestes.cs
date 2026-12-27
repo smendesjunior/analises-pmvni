@@ -6,6 +6,8 @@ namespace Pmvni.Revisao.Testes;
 
 public class MovimentoTestes
 {
+    static string App => Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+
     static long Instante(int ms) => ms * Stopwatch.Frequency / 1000;
 
     [Theory]
@@ -57,13 +59,41 @@ public class MovimentoTestes
     [Fact]
     public void a_troca_de_modulo_preserva_a_area_das_paginas_e_a_opacidade_dos_paineis()
     {
-        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
-        var janela = File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs"));
+        var janela = File.ReadAllText(Path.Combine(App, "MainWindow.xaml.cs"));
         Assert.DoesNotContain("Movimento.Pagina(AreaPaginas)", janela);
         Assert.Contains("Faixa.AnimarTrocaDeModulo()", janela);
-        var movimento = File.ReadAllText(Path.Combine(app, "Controles", "Movimento.cs"));
+        var movimento = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
         var entrada = movimento[movimento.IndexOf("static void Entrar(", StringComparison.Ordinal)..];
         Assert.DoesNotContain("Opacity", entrada);
         Assert.Contains("nameof(UIElement.Translation)", entrada);
+    }
+
+    [Fact]
+    public void menu_tem_uma_unica_entrada_que_respeita_a_opacidade_do_modelo()
+    {
+        var motor = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
+        var menu = motor[motor.IndexOf("static void AnimarMenu(", StringComparison.Ordinal)..
+            motor.IndexOf("public static readonly DependencyProperty ItemMenuProperty", StringComparison.Ordinal)];
+        var reserva = menu.IndexOf("if (!PodeEntrar(alvo, Ritmo.Menu)) return;", StringComparison.Ordinal);
+        Assert.InRange(reserva, 0, menu.IndexOf("visual.StartAnimation(", StringComparison.Ordinal));
+        Assert.Contains("Ritmo.OpacidadeMenu * (float)alvo.Opacity", menu);
+        Assert.DoesNotContain("Entrar(alvo, 0,", menu);
+    }
+
+    [Fact]
+    public void cartoes_e_brilho_obedecem_a_preferencia_comum_de_movimento()
+    {
+        var cartoes = File.ReadAllText(Path.Combine(App, "Recursos", "TelasIniciais.xaml"));
+        Assert.Contains("Movimento.TransicaoFundo=", cartoes);
+        Assert.DoesNotContain("<Vector3Transition", cartoes);
+        Assert.DoesNotContain("<BrushTransition", cartoes);
+        var brilho = File.ReadAllText(Path.Combine(App, "Controles", "Brilho.cs"));
+        Assert.Contains("!Movimento.Permitido", brilho);
+        var fundo = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.Fundo.cs"));
+        Assert.Contains("Aplicar(Permitido)", fundo);
+        Assert.Contains("ColorValuesChanged += AoMudarPreferencia", fundo);
+        Assert.Contains("ColorValuesChanged -= AoMudarPreferencia", fundo);
+        Assert.Contains("fila.TryEnqueue(", fundo);
+        Assert.Contains("AnimationsEnabledChanged -=", fundo);
     }
 }

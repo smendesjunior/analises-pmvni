@@ -302,6 +302,9 @@ public sealed partial class MainWindow
                 await pagina.FecharAbaAtualAsync();
                 ConferirAbaInteira(false);
             }
+            AppWindow.Resize(tamanho);
+            Raiz.RequestedTheme = ElementTheme.Light;
+            await ConferirOrganizacaoCorreioAsync(pagina, central, parecer, FotoAsync, pasta, medidas, ct);
         }
         finally
         {

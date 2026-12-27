@@ -6,7 +6,7 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
-    static bool ConsultaLivre(AbaEmail a) => a.Tipo == TipoAbaEmail.Pesquisa && a.Titulo == "Pesquisa · " + a.Termo;
+    static bool ConsultaLivre(AbaEmail a) => a is { Tipo: TipoAbaEmail.Pesquisa, EtiquetaExata: null } && a.Titulo == "Pesquisa · " + a.Termo;
     static string RotuloDaAba(AbaEmail a)
     {
         if (!ConsultaLivre(a)) return a.Titulo;
@@ -39,7 +39,7 @@ public sealed partial class PaginaCorreio
         bool resultados = aba is { Tipo: TipoAbaEmail.Pesquisa } && alvo == null;
         SeloPesquisa.Visibility = Ver(resultados);
         Situacao.TextWrapping = resultados ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        bool entrada = resultados && aba is { MeusProcessos: false };
+        bool entrada = resultados && aba is { MeusProcessos: false, EtiquetaExata: null };
         BarraPesquisa.Visibility = Ver(entrada);
         var largura = paineis.LarguraLista;
         bool entradaGeral = !resultados && navegacao.Pasta == "INBOX";

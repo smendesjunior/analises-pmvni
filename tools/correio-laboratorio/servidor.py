@@ -129,6 +129,7 @@ class Laboratorio:
         self.falhar_copia = set()
         self.falhar_rascunho = set()
         self.omitir_envelope = set()
+        self.falhas_reorganizacao = {}
         self.alterar_responsavel = set()
         self.colisao_enviados = {}
         self.sem_prefixo = set()
@@ -169,6 +170,10 @@ class Laboratorio:
                 self.falhar_rascunho.add(conta)
             elif acao == "omitir-envelope":
                 self.omitir_envelope.add(id(pasta))
+            elif acao in ("omitir-copyuid", "perder-etiquetas", "cair-apos-move", "receber-no-status",
+                          "trocar-no-status", "ignorar-delete", "copiar-sem-mover",
+                          "receber-no-rename", "recriar-no-rename", "cair-apos-rename", "trocar-no-rename"):
+                self.falhas_reorganizacao[id(pasta)] = acao
             elif acao == "sem-prefixo":
                 self.sem_prefixo.add(conta)
             elif acao in ("sem-ou", "sem-grupo", "sem-acesso-busca"):
@@ -373,7 +378,8 @@ class Imap(Sessao):
             op = op.upper()
             self.lab.estatisticas[op if op in (
                 "LOGIN", "AUTHENTICATE", "LIST", "LSUB", "SELECT", "EXAMINE", "FETCH", "STORE", "COPY",
-                "MOVE", "SEARCH", "IDLE", "APPEND", "NOOP", "STATUS", "EXPUNGE", "LOGOUT") else "outros"] += 1
+                "MOVE", "SEARCH", "IDLE", "APPEND", "NOOP", "STATUS", "EXPUNGE", "DELETE", "RENAME",
+                "SUBSCRIBE", "UNSUBSCRIBE", "LOGOUT") else "outros"] += 1
             try:
                 if op == "LOGOUT":
                     self.enviar("* BYE Fim")
@@ -527,6 +533,13 @@ class Imap(Sessao):
             pasta = pastas.get(args[0])
             if not pasta:
                 return "NO Pasta inexistente"
+            falha = self.lab.falhas_reorganizacao.get(id(pasta))
+            if falha in ("receber-no-status", "trocar-no-status"):
+                del self.lab.falhas_reorganizacao[id(pasta)]
+                if falha == "trocar-no-status":
+                    pasta.validade += 1
+                else:
+                    pasta.receber(carta(self.conta, "chegada", "Nova mensagem", "Exemplo fictício."))
             valores = {"MESSAGES": len(pasta.itens), "UNSEEN": pasta.pendentes, "RECENT": 0,
                        "UIDNEXT": pasta.proximo, "UIDVALIDITY": pasta.validade}
             if self.lab.incremental:
@@ -568,13 +581,35 @@ class Imap(Sessao):
             if args[0].removeprefix(self.lab.prefixo) in ESPECIAIS or args[0] not in pastas:
                 return "NO Nome invalido"
             if op == "DELETE":
+                if "PMVNI-recuperar-" in args[0]:
+                    self.lab.estatisticas["deleteTemporaria"] += 1
+                    if pastas[args[0]].assinada or pastas[args[0]].itens:
+                        self.lab.estatisticas["deleteInseguro"] += 1
+                if self.lab.falhas_reorganizacao.pop(id(pastas[args[0]]), None) == "ignorar-delete":
+                    return "OK DELETE"
                 del pastas[args[0]]
             else:
                 if args[1] in pastas:
                     return "NO Nome existente"
+                pasta = pastas[args[0]]
+                falha = self.lab.falhas_reorganizacao.get(id(pasta))
+                if falha in ("receber-no-rename", "recriar-no-rename", "cair-apos-rename", "trocar-no-rename"):
+                    del self.lab.falhas_reorganizacao[id(pasta)]
+                    if falha == "trocar-no-rename":
+                        pasta.validade += 1
+                    else:
+                        # Entrega externa depois do STATUS e imediatamente antes do RENAME.
+                        pasta.receber(carta(self.conta, "entrega", "Entrega simultânea", "Exemplo fictício."))
+                        pasta.assinada = False
                 for nome in list(pastas):
                     if nome == args[0] or nome.startswith(args[0] + delim):
                         pastas[args[1] + nome[len(args[0]):]] = pastas.pop(nome)
+                if falha == "recriar-no-rename":
+                    self.lab.geracao += 1
+                    pastas[args[0]] = Pasta(1000 + self.lab.geracao)
+                if falha == "cair-apos-rename":
+                    self.request.shutdown(socket.SHUT_RDWR)
+                    raise ConnectionAbortedError()
         elif op == "APPEND":
             if args[0] not in pastas or not literal:
                 return "NO [TRYCREATE] Pasta ou mensagem ausente"
@@ -652,7 +687,17 @@ class Imap(Sessao):
             escolhidos = list(selecionados(self.pasta.itens, args[0], uid))
             novos = [destino.receber(m.dados, m.flags, m.data, m.labels) for n, m in escolhidos]
             if op == "MOVE":
-                self.remover(escolhidos)
+                falha = self.lab.falhas_reorganizacao.pop(id(self.pasta), None)
+                if falha != "copiar-sem-mover":
+                    self.remover(escolhidos)
+                if falha == "omitir-copyuid":
+                    return "OK MOVE"
+                if falha == "perder-etiquetas":
+                    for m in novos:
+                        m.flags = {f for f in m.flags if f.startswith("\\")}
+                if falha == "cair-apos-move":
+                    self.request.shutdown(socket.SHUT_RDWR)
+                    raise ConnectionAbortedError()
             if not self.lab.minimo and novos:
                 antes = ",".join(str(m.uid) for n, m in escolhidos)
                 depois = ",".join(str(m.uid) for m in novos)

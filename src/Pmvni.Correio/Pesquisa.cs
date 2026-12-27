@@ -10,6 +10,9 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
 {
     // null distingue a pesquisa digitada de uma pasta virtual sem analista escolhido.
     public EtiquetaAnalista[]? Analistas { get; init; }
+    // Uma etiqueta da lateral é identificada pela chave remota dentro da conta.
+    // Ela não é uma pesquisa por nome nem muda o filtro de Meus processos.
+    internal EtiquetaAnalista? EtiquetaExata { get; init; }
 
     // Ao editar, mantenha as aspas das palavras livres e os operadores sem
     // campo próprio. Assim "de:ana" continua texto literal ao alterar outro filtro.
@@ -71,6 +74,7 @@ public sealed partial record Pesquisa(ConsultaRemota Remota, string? Pasta = nul
     public bool Aceita(Cartao c)
     {
         var m = c.Mensagem;
+        if (EtiquetaExata is { } exata && !exata.Corresponde(c)) return false;
         if (Analistas is { Length: > 0 } filtros && !filtros.Any(f => f.Corresponde(c))) return false;
         if (Remota.NaoLidas && m.Lida || Remota.Estrela && !m.Estrela) return false;
         if (Anexos && m.Anexos.Length == 0 || Arquivo != null && !m.Anexos.Any(a => Contem(a.Nome, Arquivo))) return false;
@@ -115,10 +119,11 @@ public static class Buscador
         Pesquisa pesquisa, string? pasta, CancellationToken ct, IReadOnlyList<CursorPesquisa>? continuacao, TimeSpan duracao)
     {
         ct.ThrowIfCancellationRequested();
-        var porAnalista = pesquisa.Analistas is { Length: > 0 };
-        var contas = sessoes.Where(s => !porAnalista || pesquisa.Analistas!.Any(a => a.ContaId == s.Conta.Id))
+        EtiquetaAnalista[]? filtros = pesquisa.EtiquetaExata is { } exata ? [exata] : pesquisa.Analistas;
+        var porChave = filtros is { Length: > 0 };
+        var contas = sessoes.Where(s => !porChave || filtros!.Any(a => a.ContaId == s.Conta.Id))
             .DistinctBy(s => s.Conta.Id).ToDictionary(s => s.Conta.Id);
-        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porAnalista)).ToArray())
+        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porChave)).ToArray())
             .Where(c => contas.ContainsKey(c.ContaId)).GroupBy(c => c.ContaId).ToArray();
         // Prazo único para LIST, SEARCH e FETCH em todas as contas. Seu vencimento
         // devolve os lotes concluídos. Cancelar a pesquisa descarta a rodada inteira.
@@ -129,7 +134,8 @@ public static class Buscador
         await Parallel.ForAsync(0, etapas.Length, opcoes, async (i, token) =>
         {
             var grupo = fila[i];
-            etapas[i] = await BuscarNaContaAsync(contas[grupo.Key], grupo, pesquisa, pasta, token, prazo.Token);
+            var chaves = filtros?.Where(a => a.ContaId == grupo.Key).Select(a => a.Chave).Distinct().ToArray();
+            etapas[i] = await BuscarNaContaAsync(contas[grupo.Key], grupo, pesquisa, pasta, chaves, token, prazo.Token);
         }).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         // Uma conta lenta volta ao fim da fila. Para datas iguais a ordem não depende
@@ -141,15 +147,14 @@ public static class Buscador
         {
             Proximas = proximas,
             HerancaLimitada = pesquisa.Etiqueta != null || pesquisa.Responsavel != null ||
-                porAnalista && (proximas.Length != 0 || avisos.Length > 0)
+                porChave && (proximas.Length != 0 || avisos.Length > 0)
         };
     }
 
     static async Task<ResultadoPesquisa> BuscarNaContaAsync(ICorreioRemoto sessao, IGrouping<string, CursorPesquisa> grupo,
-        Pesquisa pesquisa, string? pasta, CancellationToken ct, CancellationToken prazo)
+        Pesquisa pesquisa, string? pasta, string[]? chaves, CancellationToken ct, CancellationToken prazo)
     {
         var conta = sessao.Conta;
-        var chaves = pesquisa.Analistas?.Where(a => a.ContaId == conta.Id).Select(a => a.Chave).Distinct().ToArray();
         var resultados = new List<Resumo>();
         var problemas = new List<string>();
         var restantes = new List<CursorPesquisa>();
@@ -165,7 +170,7 @@ public static class Buscador
                     .OrderBy(p => p.Funcao switch { FuncaoPasta.Entrada => 0, FuncaoPasta.Enviados => 1, _ => 2 })
                     .DistinctBy(p => p.Nome, StringComparer.Ordinal)
                     .Select(p => new CursorPesquisa(conta.Id, p.Nome, p.UidValidity is > 0 ? p.UidValidity : null, null)).ToArray();
-                // Inclua atribuições explícitas antigas e as respostas que só herdam o responsável.
+                // Inclua marcas explícitas antigas e as respostas que só herdam a etiqueta.
                 pastas = chaves is { Length: > 0 } ? todas.Select(c => c with { PorEtiqueta = true }).Concat(todas) : todas;
             }
             catch (Exception) when (!ct.IsCancellationRequested)
@@ -223,9 +228,9 @@ public static class Buscador
         };
     }
 
-    static IEnumerable<CursorPesquisa> Iniciar(string id, string? pasta, bool porAnalista)
+    static IEnumerable<CursorPesquisa> Iniciar(string id, string? pasta, bool porChave)
     {
-        if (pasta != null && porAnalista) yield return new(id, pasta, null, null, true);
+        if (pasta != null && porChave) yield return new(id, pasta, null, null, true);
         yield return new(id, pasta ?? "", null, null);
     }
 

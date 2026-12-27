@@ -363,6 +363,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
                         }
                     }
                     primeiro = pagina.ProximoUid;
+                    if (!Mudou()) await LiberarRetornosAsync(remoto, validade, primeiro, ct).ConfigureAwait(false);
                 }
             }
         }
@@ -372,6 +373,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
 
     async Task ProcessarChegadaAsync(ICorreioRemoto remoto, Resumo mensagem, CancellationToken ct)
     {
+        if (await RetornoDaOrganizacaoAsync(remoto, mensagem, ct).ConfigureAwait(false)) return;
         var atual = mensagem;
         foreach (var regra in Opcoes.Regras.Where(r => r.Aplicavel(atual)))
         {
