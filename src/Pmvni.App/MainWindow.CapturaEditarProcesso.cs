@@ -62,11 +62,16 @@ public sealed partial class MainWindow
             if (Ac.Visibility != Visibility.Visible || Ac.ActualWidth < 1 || Ac.ActualHeight < 1)
                 throw new InvalidOperationException($"A página não está visível. Módulo {moduloAtual}, área {Ac.ActualWidth} × {Ac.ActualHeight}.");
         }
-        foreach (var (largura, altura, tema) in new[] { (1920, 1080, ElementTheme.Light), (1366, 768, ElementTheme.Dark) })
+        // O último comando pode voltar do menu sem o recuo ao alternar os dois modos.
+        foreach (var (largura, altura, tema, captura) in new[]
+        {
+            (1920, 1080, ElementTheme.Light, "claro"), (1366, 768, ElementTheme.Dark, "escuro"),
+            (1920, 1080, ElementTheme.Dark, "restaurada"), (1366, 768, ElementTheme.Light, "compacta")
+        })
         {
             AppWindow.Resize(new Windows.Graphics.SizeInt32(largura, altura));
             Raiz.RequestedTheme = tema;
-            await Capturar(tema == ElementTheme.Light ? "claro" : "escuro");
+            await Capturar(captura);
             // O WinUI mede cada comando pelo rótulo e pode recolhê-lo. Em ambos os modos
             // a linha dos glifos deve coincidir com o centro dos botões, até um pixel de ajuste.
             var centros = new List<double>();
@@ -75,6 +80,9 @@ public sealed partial class MainWindow
                 var icone = NosDe(b).OfType<FrameworkElement>().FirstOrDefault(e =>
                     e.Name == "ContentViewbox" && e.ActualWidth > 0 && e.ActualHeight > 0);
                 if (icone is null) continue;
+                if (!b.IsInOverflow && b.LabelPosition == CommandBarLabelPosition.Collapsed &&
+                    NosDe(b).OfType<TextBlock>().Any(t => t.Name == "TextLabel" && t.Visibility == Visibility.Visible))
+                    throw new InvalidOperationException($"Rótulo de {b.Label} visível na faixa compacta.");
                 var meio = new Windows.Foundation.Point(icone.ActualWidth / 2, icone.ActualHeight / 2);
                 var desvio = icone.TransformToVisual(b).TransformPoint(meio).Y - b.ActualHeight / 2;
                 if (Math.Abs(desvio) > 1)
@@ -83,7 +91,7 @@ public sealed partial class MainWindow
             }
             if (centros.Count < 2 || centros.Max() - centros.Min() > 1)
                 throw new InvalidOperationException($"Confira a linha de ícones da faixa em {largura} × {altura}.");
-            if (tema == ElementTheme.Light)
+            if (captura == "claro")
             {
                 var menu = (MenuFlyout)Ac.BotaoExportar.Flyout;
                 menu.ShowAt(Ac.BotaoExportar);

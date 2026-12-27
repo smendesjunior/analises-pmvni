@@ -240,7 +240,29 @@ public sealed partial class FaixaDeOpcoes : UserControl
     static void DimensionarComando(AppBarButton botao, bool compacto)
     {
         // ClearValue voltaria à largura de 68 do estilo nativo ao reabrir a faixa.
-        botao.Width = compacto && !botao.IsInOverflow ? GeometriaDoMotor.LarguraComando : double.NaN;
+        // Ao retornar do menu o modelo nativo pode conservar o rótulo embaixo
+        // do ícone. Reaplique o estado do comando, inclusive na troca de largura.
+        var soIcone = compacto && !botao.IsInOverflow;
+        botao.LabelPosition = soIcone ? CommandBarLabelPosition.Collapsed : CommandBarLabelPosition.Default;
+        botao.Width = soIcone ? GeometriaDoMotor.LarguraComando : double.NaN;
+        if (botao.IsLoaded) ReaplicarPosicao(botao);
+    }
+
+    static void ReaplicarPosicao(AppBarButton botao)
+    {
+        // O WinUI pode trocar o modelo durante o ajuste do estouro. Aguarde a troca
+        // e corrija o último comando que voltou do menu com o estado FullSize.
+        botao.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!botao.IsLoaded || botao.IsInOverflow) return;
+            var compacto = botao.LabelPosition == CommandBarLabelPosition.Collapsed;
+            VisualStateManager.GoToState(botao, compacto ? "LabelCollapsed" : "LabelOnRight", false);
+            // Sem o recuo local o último glifo mantém a margem zero do menu.
+            if (Descendente(botao, "ContentViewbox") is FrameworkElement icone)
+                icone.Margin = GeometriaDoMotor.MargemIcone(compacto);
+            if (Descendente(botao, "ContentRoot") is FrameworkElement { RenderTransform: TranslateTransform ajuste } raiz)
+                ajuste.Y = compacto ? 0 : Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
+        });
     }
 
     public void Montar(DefinicaoFaixa f, int aba)
@@ -695,7 +717,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
             {
                 var ajuste = new Microsoft.UI.Xaml.Media.TranslateTransform();
                 raiz.RenderTransform = ajuste;
-                void Centralizar() => ajuste.Y = Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
+                void Centralizar() => ajuste.Y = botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed }
+                    ? 0 : Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
                 void AoRedimensionar(object sender, SizeChangedEventArgs args) => Centralizar();
                 void AoDescarregar(object sender, RoutedEventArgs args)
                 {
@@ -755,6 +778,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         b.RegisterPropertyChangedCallback(AppBarButton.IsInOverflowProperty,
             (alvo, _) => DimensionarComando((AppBarButton)alvo, Compacta));
         AlinharRotulo(b);
+        b.Loaded += static (origem, _) => ReaplicarPosicao((AppBarButton)origem);
         if (atalho is not null) b.KeyboardAcceleratorTextOverride = atalho;
         // A dica automática do atalho (só "Ctrl+O") não pode tomar o lugar da dica do app, que já traz o atalho no título.
         b.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;

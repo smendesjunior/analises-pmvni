@@ -38,17 +38,22 @@ internal static class GeometriaDoMotor
     // O alternador usa a mesma caixa, com a mesma compensação vertical.
     internal static Thickness MargemRotulo => new(8, 16, 12, 10);
 
+    internal static Thickness MargemIcone(bool compacto)
+    {
+        var folga = Math.Max(0, (MotorInterface.Altura - Tipografia.Glifo16) / 2);
+        return new Thickness(compacto ? 0 : 8, folga, 0, folga);
+    }
+
     internal static void MedirComandos(CommandBar barra)
     {
         var altura = MotorInterface.Altura;
         var glifo = Tipografia.Glifo16;
-        var folga = Math.Max(0, (altura - glifo) / 2);
         var recursos = barra.Resources;
         recursos["AppBarThemeCompactHeight"] = altura;
         recursos["AppBarButtonInnerBorderMargin"] = MotorInterface.SemRecuo;
         recursos["AppBarButtonContentHeight"] = glifo;
-        recursos["AppBarButtonContentViewboxCollapsedMargin"] = new Thickness(0, folga, 0, folga);
-        recursos["AppBarButtonContentViewboxMargin"] = new Thickness(8, folga, 0, folga);
+        recursos["AppBarButtonContentViewboxCollapsedMargin"] = MargemIcone(true);
+        recursos["AppBarButtonContentViewboxMargin"] = MargemIcone(false);
         recursos["AppBarToggleButtonTextLabelOnRightMargin"] = MargemRotulo;
     }
 }
