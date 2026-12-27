@@ -46,6 +46,24 @@ public sealed partial class FaixaDeOpcoes : UserControl
     internal static void PrepararMaisComandos(CommandBar barra, Action? aoAbrirPopup = null, Action? aoFecharPopup = null)
     {
         GeometriaDoMotor.MedirComandos(barra);
+        // O WinUI move o alternador para o menu ainda fechado. A notificação da
+        // propriedade do botão pode anteceder a troca e manter a leitura anterior.
+        // Releia o conjunto ao fim do layout, mesmo se o botão já saiu da árvore.
+        bool pendente = false;
+        void SincronizarAlternadores()
+        {
+            if (pendente) return;
+            pendente = barra.DispatcherQueue.TryEnqueue(() =>
+            {
+                pendente = false;
+                if (!barra.IsLoaded) return;
+                var compacta = barra.DefaultLabelPosition == CommandBarDefaultLabelPosition.Collapsed;
+                foreach (var alternador in barra.PrimaryCommands.OfType<AppBarToggleButton>())
+                    DimensionarComando(alternador, compacta);
+            });
+        }
+        barra.DynamicOverflowItemsChanging += (_, _) => SincronizarAlternadores();
+        barra.SizeChanged += (_, _) => SincronizarAlternadores();
         void AoAbrir(object? sender, object e) => aoAbrirPopup?.Invoke();
         void AoFechar(object? sender, object e) => aoFecharPopup?.Invoke();
         barra.Loaded += (sender, _) =>
@@ -242,30 +260,41 @@ public sealed partial class FaixaDeOpcoes : UserControl
             if (value == Compacta) return;
             Barra.DefaultLabelPosition = value ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
             foreach (var botao in visiveis.Values) DimensionarComando(botao, value);
+            foreach (var botao in alternaveis.Values) DimensionarComando(botao, value);
         }
     }
 
     // A CommandBar nativa pode ignorar o estilo implícito dos botões dinâmicos.
     // Só o ícone compacto usa largura fixa. O rótulo e o menu medem o próprio texto.
-    internal static void DimensionarComando(AppBarButton botao, bool compacto)
+    internal static void DimensionarComando(Control botao, bool compacto)
     {
         // ClearValue voltaria à largura de 68 do estilo nativo ao reabrir a faixa.
         // Ao retornar do menu o modelo nativo pode conservar o rótulo embaixo
         // do ícone. Reaplique o estado do comando, inclusive na troca de largura.
-        var soIcone = compacto && !botao.IsInOverflow;
-        botao.LabelPosition = soIcone ? CommandBarLabelPosition.Collapsed : CommandBarLabelPosition.Default;
+        var soIcone = compacto && botao is ICommandBarElement { IsInOverflow: false };
+        var posicao = soIcone ? CommandBarLabelPosition.Collapsed : CommandBarLabelPosition.Default;
+        if (botao is AppBarButton comum) comum.LabelPosition = posicao;
+        else if (botao is AppBarToggleButton alternador)
+        {
+            alternador.LabelPosition = posicao;
+            Pilulas.IndicarNaFaixa(alternador);
+        }
+        else return;
         botao.Width = soIcone ? GeometriaDoMotor.LarguraComando : double.NaN;
         if (botao.IsLoaded) ReaplicarPosicao(botao);
     }
 
-    static void ReaplicarPosicao(AppBarButton botao)
+    static bool SemRotulo(Control botao) => botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed }
+        or AppBarToggleButton { LabelPosition: CommandBarLabelPosition.Collapsed };
+
+    static void ReaplicarPosicao(Control botao)
     {
         // O WinUI pode trocar o modelo durante o ajuste do estouro. Aguarde a troca
         // e corrija o último comando que voltou do menu com o estado FullSize.
         botao.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (!botao.IsLoaded || botao.IsInOverflow) return;
-            var compacto = botao.LabelPosition == CommandBarLabelPosition.Collapsed;
+            if (!botao.IsLoaded || botao is ICommandBarElement { IsInOverflow: true }) return;
+            var compacto = SemRotulo(botao);
             VisualStateManager.GoToState(botao, compacto ? "LabelCollapsed" : "LabelOnRight", false);
             // Sem o recuo local o último glifo mantém a margem zero do menu.
             if (Descendente(botao, "ContentViewbox") is FrameworkElement icone)
@@ -273,6 +302,14 @@ public sealed partial class FaixaDeOpcoes : UserControl
             if (Descendente(botao, "ContentRoot") is FrameworkElement { RenderTransform: TranslateTransform ajuste } raiz)
                 ajuste.Y = compacto ? 0 : Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
         });
+    }
+
+    internal static void DimensionarAlternador(AppBarToggleButton botao, CommandBar barra)
+    {
+        void Ajustar(AppBarToggleButton alvo) => DimensionarComando(alvo,
+            barra.DefaultLabelPosition == CommandBarDefaultLabelPosition.Collapsed);
+        Ajustar(botao);
+        botao.Loaded += (origem, _) => Ajustar((AppBarToggleButton)origem);
     }
 
     public void Montar(DefinicaoFaixa f, int aba)
@@ -365,6 +402,19 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         var item = Abas.Items.FirstOrDefault(i => (string)i.Tag == nome);
         if (item is not null) Abas.SelectedItem = item;
+    }
+
+    // Revela o comando da pesquisa sem invocá-lo, inclusive no menu de uma janela estreita.
+    internal string? LocalizarComandoNaAba(string id)
+    {
+        var aba = definicao?.Abas.FirstOrDefault(a => a.Comandos.Any(c => c.Id == id));
+        if (aba is null) return null;
+        EscolherAba(aba.Nome);
+        Barra.UpdateLayout();
+        Control? botao = visiveis.TryGetValue(id, out var comum) ? comum : alternaveis.GetValueOrDefault(id);
+        if (botao is ICommandBarElement { IsInOverflow: true }) Barra.IsOpen = true;
+        if (botao is { IsEnabled: true }) botao.Focus(FocusState.Keyboard);
+        return aba.Nome;
     }
 
     public void Habilitar(string id, bool sim)
@@ -728,7 +778,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             {
                 var ajuste = new Microsoft.UI.Xaml.Media.TranslateTransform();
                 raiz.RenderTransform = ajuste;
-                void Centralizar() => ajuste.Y = botao is AppBarButton { LabelPosition: CommandBarLabelPosition.Collapsed }
+                void Centralizar() => ajuste.Y = SemRotulo(botao)
                     ? 0 : Math.Min(0, (botao.ActualHeight - raiz.ActualHeight) / 2);
                 void AoRedimensionar(object sender, SizeChangedEventArgs args) => Centralizar();
                 void AoDescarregar(object sender, RoutedEventArgs args)
@@ -776,6 +826,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             if (atalho is not null) t.KeyboardAcceleratorTextOverride = atalho;
             t.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
             Pilulas.EstilizarNaFaixa(t);
+            DimensionarAlternador(t, Barra);
             AlinharRotulo(t);
             Dicas.Aplicar(t, dica);
             LigarClique(t, c.Id);

@@ -72,7 +72,11 @@ public sealed partial class MainWindow
                 !selecaoNaLei && !IntervalosDaLei().Any(), "Um único cartão selecionado, com tópicos e sem seleção herdada");
         }
 
+        // Exercita a mesma troca de vista do portal sem abrir uma conexão com o Leis.org.
+        P.ConsultaVisivel = true;
         Conferir(await AbrirLeiAsync(ids[0]).WaitAsync(TimeSpan.FromSeconds(60)), "Abrir a primeira lei");
+        Conferir(!P.ConsultaVisivel && Faixa.Habilitado(ComandosApp.ArquivoImprimir),
+            "Abrir uma lei pela pesquisa geral volta ao acervo e permite imprimir");
         await ConferirLei(ids[0]);
         if (File.Exists(municipal) && File.Exists(federal))
             Conferir(topicosLei.Any(t => t.Bloco is { Tipo: TipoBlocoLei.Titulo, Rotulo: "ANEXO I", Pagina: 3 }) &&
@@ -95,6 +99,14 @@ public sealed partial class MainWindow
         await Aguardar(() => selecaoNaLei && SelecaoPadronizada().Texto.Length > 0, "Selecionar texto na primeira lei");
         await ConferirEventoDeLeituraAsync("texto");
         Conferir(SelecaoPadronizada().Texto.Length > 0, "Preservar a seleção durante o aviso nativo");
+        P.ConsultaVisivel = true;
+        Conferir(!Faixa.Habilitado(ComandosApp.ArquivoImprimir) && !Faixa.Habilitado(ComandosApp.LegislacaoCopiar) &&
+            !Faixa.Habilitado(ComandosApp.LegislacaoCopiarCitacao) && !Faixa.Ligado(ComandosApp.LegislacaoLista),
+            "O portal não oferece impressão ou cópia da lei oculta");
+        await ExecutarComandoAsync(ComandosApp.LegislacaoLista);
+        Conferir(!P.ConsultaVisivel && P.AbasPainel.SelectedItem == P.AbaLeis &&
+            P.Painel.Visibility == Visibility.Visible && Faixa.Ligado(ComandosApp.LegislacaoLista),
+            "Lista de leis retorna à lista visível a partir do portal");
 
         // Aguarde com a fila ocupada para reproduzir dois cliques rápidos e um comando da página anterior.
         var liberar = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -127,10 +139,16 @@ public sealed partial class MainWindow
         await CapturaXaml.CapturarXamlAsync(P, Path.Combine(pasta, "leis.png"));
         await IrPaginaLegislacaoAsync(2).WaitAsync(TimeSpan.FromSeconds(35));
         Conferir(!NaLeituraPadronizada && paginaLei == 2, "Ir à página 2 do PDF original");
+        P.ConsultaVisivel = true;
         await ExecutarComandoAsync(ComandosApp.LegislacaoPaginaAnterior).WaitAsync(TimeSpan.FromSeconds(35));
-        Conferir(paginaLei == 1, "Voltar à primeira página do PDF");
+        Conferir(!P.ConsultaVisivel && paginaLei == 1, "Voltar à primeira página do PDF a partir do portal");
         P.ModoLeitura.SelectedItem = P.ModoPadronizado;
         await Aguardar(() => NaLeituraPadronizada && topicosLei.Count > 0, "Voltar à leitura com o sumário");
+        P.ConsultaVisivel = true;
+        await PesquisarNaLegislacaoAsync(termo, 0);
+        Conferir(P.ConsultaVisivel, "Atualizar a pesquisa em segundo plano mantém o portal");
+        await PesquisarNaLegislacaoAsync(termo, 1);
+        Conferir(!P.ConsultaVisivel, "Enter na pesquisa da legislação revela o acervo");
         if (anexosDoModulo.Any(a => !a.TemTexto))
         {
             await Aguardar(() => !legislacao.PreparandoOcr, "Pesquisa das páginas digitalizadas concluída");

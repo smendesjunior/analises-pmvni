@@ -65,6 +65,9 @@ internal sealed class NavegacaoEmail
     public HashSet<string> EtiquetasRecolhidas { get; } = [];
     public EstadoListaEmail? UltimaPasta { get; private set; }
 
+    // A origem da lista continua intacta ao trabalhar na mensagem de outra conta.
+    public string ContaDaAba(AbaEmail? aba) => aba?.Chave?.ContaId ?? ContaId;
+
     public EstadoListaEmail CapturarLista(double posicao, int carregadas, OrdenacaoListaEmail ordenacao = default) =>
         new(ContaId, Pasta, ListaUnificada, Filtro, AntigasPrimeiro, Selecionada, posicao, carregadas, ordenacao);
 

@@ -44,16 +44,24 @@ public sealed partial class PaginaNovoDespacho
         else OcultarDocumento();
     }
 
-    internal async Task ConcluirDigitacaoAsync()
+    internal async Task<bool> ConcluirDigitacaoAsync()
     {
-        if (!documentoPronto || DocumentoEditavel.Visibility != Visibility.Visible) return;
+        if (!documentoPronto || DocumentoEditavel.Visibility != Visibility.Visible) return true;
         var versao = versaoFolha;
-        var mensagem = await DocumentoEditavel.ExecuteScriptAsync("retirarRenomeacao()");
-        if (versao != versaoFolha || mensagem == "null") return;
+        // Um diálogo HTML não bloqueia os comandos nativos da janela. Não descarte a frase ao gerar ou sair.
+        var mensagem = await DocumentoEditavel.ExecuteScriptAsync("document.querySelector('#edicaoFrase')?.open ? false : retirarRenomeacao()");
+        if (versao != versaoFolha || mensagem == "null") return true;
+        if (mensagem == "false")
+        {
+            MostrarAviso(InfoBarSeverity.Informational, "Parágrafo em edição", "Escolha Aplicar ou Cancelar na folha antes de continuar.");
+            DocumentoEditavel.Focus(FocusState.Programmatic);
+            return false;
+        }
         ReceberDocumento(mensagem);
         // A chave do título contém o nome. Se a operação seguinte não prosseguir (por exemplo
         // se o usuário cancelar a geração), a digitação precisa continuar pela chave nova.
         AtualizarDocumento();
+        return true;
     }
 
     internal IReadOnlyList<ParagrafoPrevia> ParagrafosNaFolha => previa;
@@ -288,6 +296,13 @@ public sealed partial class PaginaNovoDespacho
                     Pendentes.Visibility = faltando > 0 ? Visibility.Visible : Visibility.Collapsed;
                     EstadoCampo.Text = S("campo");
                     BarraRodape.Visibility = Visibility.Visible;
+                    break;
+                case "editarFraseAprovacao" when previa.FirstOrDefault(p => p.Grupo == grupo)?.TrechosOuTexto is
+                    [{ Chave: { } esquerda }, { Chave: ConteudoDespacho.ChaveIntervencao or ConteudoDespacho.ChaveArea }, { Chave: { } direita }]
+                    && TextoRicoJson.Ler(m["antes"]) is { } antes && TextoRicoJson.Ler(m["depois"]) is { } depois:
+                    // A chave e o valor do campo central vêm sempre do rascunho. Só os lados são substituídos.
+                    GrupoEditado?.Invoke([new(esquerda, antes.TextoPlano, antes), new(direita, depois.TextoPlano, depois)]);
+                    AbrirGrupo(grupo, chave);
                     break;
                 case "unirParagrafo" when GruposDespacho.IndiceDoBloco(grupo) is int indice
                     && previa.FirstOrDefault(p => p.Grupo == grupo && p.Modelo == indice) is { } bloco

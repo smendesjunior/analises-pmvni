@@ -174,6 +174,21 @@ public sealed class NavegacaoEmailTestes
     }
 
     [Fact]
+    public void ContaDaMensagemEDoAnexoNaoSubstituiAContaDaLista()
+    {
+        var n = new NavegacaoEmail { ContaId = "ana", ListaUnificada = true };
+        var busca = n.Abrir(Consulta(AlcancePesquisa.Todas));
+        var leitura = n.Abrir(Mensagem(Segunda, busca));
+        var anexo = n.Abrir(new(TipoAbaEmail.Anexo, "croqui.png", "bia", "INBOX", Segunda, "1") { Origem = leitura });
+        Assert.Equal("bia", n.ContaDaAba(leitura));
+        Assert.Equal("bia", n.ContaDaAba(anexo));
+        Assert.Equal("ana", n.ContaDaAba(busca));
+        Assert.Equal("ana", n.ContaDaAba(null));
+        Assert.True(n.ListaUnificada);
+        Assert.Equal("ana", n.ContaId);
+    }
+
+    [Fact]
     public void VoltaDaSegundaContaMantemPastaPrincipalOrdemFiltroEPosicao()
     {
         var filtro = new FiltroRapido(ComAnexos: true);

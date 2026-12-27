@@ -457,7 +457,6 @@
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="FontFamily" Value="{StaticResource PmvniFonteInterface}" />
     <Setter Property="FontWeight" Value="{StaticResource PmvniPesoNormal}" />
-    <Setter Property="Width" Value="{StaticResource PmvniLarguraComandoFaixa}" />
     <Setter Property="UseSystemFocusVisuals" Value="True" />
     <Setter Property="FocusVisualMargin" Value="-3" />
     <Setter Property="AllowFocusOnInteraction" Value="False" />

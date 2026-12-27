@@ -16,7 +16,7 @@ using VirtualKey = Windows.System.VirtualKey;
 namespace Pmvni.App;
 
 /// <summary>Pesquisa geral na caixa da barra de título (2026-11-17). Digitar continua filtrando o módulo à vista como antes (folhas do
-/// relatório, listas de Processos e Despachos, planilha, leis); além disso, abaixo da caixa abre uma lista com o que o app inteiro tem com
+/// relatório, lista de Processos, planilha, leis); além disso, abaixo da caixa abre uma lista com o que o app inteiro tem com
 /// aquele termo, agrupada por tipo: funções da faixa e módulos, ajustes, processos, planilha do Acompanhamento, arquivos (relatórios e
 /// despachos), leis e trechos do texto das leis. ↑/↓ escolhem, Enter abre, Esc fecha (o segundo Esc faz o de sempre). O catálogo e a
 /// comparação são de <see cref="PesquisaGeral"/>; aqui ficam a lista, a leitura em segundo plano (cancelável) e o que cada escolha faz.</summary>
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
     {
         esperaGeral.Stop();
         pesquisaGeralCts?.Cancel();
-        if (CaixaPesquisa.Text.Trim().Length < PesquisaGeral.MinimoDoTermo)
+        if (!PesquisaGeral.PodeSugerir(CaixaPesquisa.Text, CaixaPesquisa.FocusState != FocusState.Unfocused))
         {
             FecharPesquisaGeral();
             return;
@@ -505,6 +505,22 @@ public sealed partial class MainWindow
                 {
                     await MudarModuloAsync(alvo);
                     if (moduloAtual != alvo) return;
+                }
+                if (id.StartsWith("correio.", StringComparison.Ordinal))
+                {
+                    // A primeira entrada ainda mostra o modelo provisório da faixa.
+                    var geracao = geracaoEmail;
+                    if (aberturaEmail is { } abertura) await abertura;
+                    if (fechada || geracaoEmail != geracao || moduloAtual != Modulo.Correio || paginaEmail is null) return;
+                    if (PesquisaGeral.ApenasLocalizarNoCorreio(id))
+                    {
+                        var aba = Faixa.LocalizarComandoNaAba(id);
+                        var mensagem = aba is null
+                            ? "Abra a lista de mensagens para acessar este comando."
+                            : $"Confira a conta e a seleção antes de usar o comando na aba {aba}.";
+                        MostrarMensagem(InfoBarSeverity.Informational, item.Titulo, mensagem);
+                        return;
+                    }
                 }
                 await ExecutarComandoAsync(id);
                 break;

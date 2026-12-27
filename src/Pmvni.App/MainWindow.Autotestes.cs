@@ -21,7 +21,10 @@ public sealed partial class MainWindow
                 switch (nome)
                 {
                     case "abertura": break;
-                    case "comandos": ConferirComandos(); break;
+                    case "comandos":
+                        ConferirComandos();
+                        await ConferirAlternadorDaFaixaAsync();
+                        break;
                     case "imoveis": await ConferirRelatorioImoveisAsync(); break;
                     case "rx": await ConferirRxAsync(); break;
                     case "avisos": await AreaDeAvisos.ConferirAsync(); break;
@@ -395,6 +398,58 @@ public sealed partial class MainWindow
             var html = leitor.ReadToEnd();
             if (!html.Contains("--pmvni-raio:") || !html.Contains("var(--pmvni-raio,") || !html.Contains("var(--pmvni-botao,"))
                 throw new InvalidOperationException($"Sem a medida central dos controles em {arquivo}.");
+        }
+    }
+
+    async Task ConferirAlternadorDaFaixaAsync()
+    {
+        // Use uma faixa isolada para variar o espaço sem redimensionar a janela do usuário.
+        var faixa = new FaixaDeOpcoes { Width = 680, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+        var revisao = Faixas.Para(Modulo.Relatorios).Abas.Single(a => a.Nome == "Revisão");
+        var marcas = revisao.Comandos.Single(c => c.Id == ComandosApp.RevisaoMarcas);
+        var comparar = revisao.Comandos.Single(c => c.Id == ComandosApp.RevisaoComparar);
+        faixa.Ligar(marcas.Id, true);
+        faixa.Montar(new(Modulo.Relatorios, [new(revisao.Nome, [comparar, marcas])]), 0);
+        var barra = (CommandBar)faixa.FindName("Barra");
+        var botao = barra.PrimaryCommands.OfType<AppBarToggleButton>().Single();
+        var icone = (FontIcon)botao.Icon;
+        bool TextoVisivel(string nome) => NosDe(botao).OfType<TextBlock>().Any(t => t.Name == nome &&
+            t.Visibility == Visibility.Visible && t.Text == marcas.Rotulo && t.ActualWidth > 0 && !t.IsTextTrimmed);
+        async Task Conferir(Func<bool> pronto, string etapa)
+        {
+            for (int i = 0; i < 80; i++)
+            {
+                await Task.Delay(25);
+                faixa.UpdateLayout();
+                if (botao.IsChecked == true && pronto()) return;
+            }
+            throw new InvalidOperationException($"Alternador da faixa em {etapa}. Largura {botao.ActualWidth}, menu {botao.IsInOverflow}, posição {botao.LabelPosition}, ligado {botao.IsChecked}, glifo original {icone.Glyph == marcas.Glifo}.");
+        }
+        bool Expandido() => !botao.IsInOverflow && botao.ActualWidth > GeometriaDoMotor.LarguraComando &&
+            TextoVisivel("TextLabel") && icone.Glyph == Glifos.Marca;
+
+        AreaPaginas.Children.Add(faixa);
+        try
+        {
+            await Conferir(Expandido, "faixa expandida");
+            faixa.Compacta = true;
+            await Conferir(() => !botao.IsInOverflow && !TextoVisivel("TextLabel") &&
+                Math.Abs(botao.ActualWidth - GeometriaDoMotor.LarguraComando) <= 1, "faixa compacta");
+            barra.Width = GeometriaDoMotor.LarguraComando * 1.5;
+            await Conferir(() => botao.IsInOverflow && icone.Glyph == marcas.Glifo &&
+                botao.LabelPosition == CommandBarLabelPosition.Default, "entrada no menu");
+            barra.IsOpen = true;
+            await Conferir(() => botao.IsInOverflow && botao.ActualWidth > GeometriaDoMotor.LarguraComando &&
+                TextoVisivel("OverflowTextLabel"), "rótulo do menu");
+            barra.IsOpen = false;
+            faixa.Compacta = false;
+            barra.Width = double.NaN;
+            await Conferir(Expandido, "volta do menu");
+        }
+        finally
+        {
+            barra.IsOpen = false;
+            AreaPaginas.Children.Remove(faixa);
         }
     }
 

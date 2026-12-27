@@ -22,7 +22,13 @@ As edições são salvas neste computador, com um rascunho por processo e tipo. 
 
 ## Editar e revisar um despacho
 
-Clique no campo vermelho e digite na folha. Enter confirma campos curtos, Tab muda de campo e Esc cancela a edição atual. As alterações aceitas chegam ao rascunho durante a edição. Para retomar, use **Rascunhos** na barra de Despachos.
+Clique no texto da folha para editar. Os avisos em vermelho marcam o que ainda falta preencher. Enter confirma campos curtos, Tab muda de campo e Esc cancela a edição atual. As alterações aceitas chegam ao rascunho durante a edição. Para retomar, use **Rascunhos** na barra de Despachos.
+
+No despacho de Aprovação, clique com o botão direito na frase do tipo de obra ou da área total e escolha **Editar parágrafo inteiro**. A marca entre aspas angulares representa o campo obrigatório. Se apagar a marca, posicione o cursor e use o botão de inserção antes de **Aplicar**. Edite o valor na própria folha.
+
+## Editar relatórios de projetos
+
+Clique em um item, linha de tabela, bloco de texto ou figura para abrir a janela do grupo. Para reabrir os campos da seleção, pressione F2 ou use o botão direito na folha. Valide a edição com o botão ✓. Ao fechar o grupo com alterações pendentes, escolha **Validar tudo** para incorporá-las ao relatório. Use **Salvar** para gravar o arquivo `.rpmvni`.
 
 Na aba **Página Inicial**, o botão **Revisar com IA** abre dois comandos para o despacho inteiro. **Revisar com IA** recebe correções pontuais de gramática e ortografia. **Reescrever com IA** permite reformular a redação. Confira o resultado antes de emitir o documento. As observações sobre inconsistências ficam fora do texto. Use **Desfazer** para recuperar a versão anterior.
 

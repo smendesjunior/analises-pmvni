@@ -1689,6 +1689,11 @@ ${CSS_MARCAS}`;
     const campo = el && bloco.el.contains(el) ? el.getAttribute(ATR_CAMPO2) : null;
     return { ref: bloco.ref, campo: campoDoBloco(bloco.ref, campo) ? campo : null };
   }
+  function textoDoModelo(alvo) {
+    if (!(alvo instanceof Element)) return;
+    const texto2 = alvo.closest("[data-texto-modelo]") ?? alvo.closest(".ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row")?.querySelector("[data-texto-modelo]");
+    return texto2?.getAttribute("data-texto-modelo") ?? void 0;
+  }
   function lerTexto(el) {
     let s = "";
     const visitar = (n) => {
@@ -1943,8 +1948,7 @@ ${CSS_MARCAS}`;
         return;
       }
       aplicarSelecao(ref);
-      const textoModelo = e.target instanceof Element ? (e.target.closest("[data-texto-modelo]") ?? e.target.closest(".ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row")?.querySelector("[data-texto-modelo]"))?.getAttribute("data-texto-modelo") : void 0;
-      evento("selecionado", { ref, campo, textoModelo });
+      evento("selecionado", { ref, campo, textoModelo: textoDoModelo(e.target) });
     });
     document.addEventListener("dblclick", (e) => {
       if (!ativo || edicao) return;
@@ -1965,7 +1969,7 @@ ${CSS_MARCAS}`;
       if (edicao) return;
       const { ref, campo } = localizar2(e.target);
       aplicarSelecao(ref);
-      evento("menuContexto", { ref, campo, x: e.clientX, y: e.clientY });
+      evento("menuContexto", { ref, campo, textoModelo: textoDoModelo(e.target), x: e.clientX, y: e.clientY });
     });
     window.addEventListener("keydown", (e) => {
       if (!ativo) return;

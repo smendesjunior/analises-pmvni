@@ -324,15 +324,29 @@ public sealed partial class PainelDeEscrita
             if (dados.Contains(StandardDataFormats.StorageItems)) await AnexarItensAsync(dados);
             else if (dados.Contains(StandardDataFormats.Bitmap)) await ColarImagemAsync(dados);
             else if (!Edicao.Simples && dados.Contains(StandardDataFormats.Html))
-            {
-                string html = HtmlFormatHelper.GetStaticFragment(await dados.GetHtmlFormatAsync());
-                await editor.InserirHtmlAsync(html, false, vida.Token);
-                corpoAlterado = true;
-                Alterar();
-            }
+                await ColarTrechoAsync(async () => HtmlFormatHelper.GetStaticFragment(await dados.GetHtmlFormatAsync()), html: true);
             else if (dados.Contains(StandardDataFormats.Text))
-                editor.InserirTexto(await dados.GetTextAsync());
+                await ColarTrechoAsync(async () => await dados.GetTextAsync(), html: false);
         });
+    }
+
+    async Task ColarTrechoAsync(Func<Task<string>> ler, bool html)
+    {
+        // O modo de leitura ainda deixa mover o cursor durante a conversão.
+        // Cole sempre no intervalo escolhido no momento do comando.
+        var selecao = Corpo.Document.Selection;
+        var destino = (Inicio: selecao.StartPosition, Fim: selecao.EndPosition);
+        var ct = IniciarOperacao("Colando texto…");
+        try
+        {
+            var trecho = await ler().WaitAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            if (html) await editor.InserirHtmlAsync(trecho, false, ct, destino);
+            else editor.InserirTexto(trecho, destino);
+            corpoAlterado = true;
+            Alterar();
+        }
+        finally { FinalizarOperacao(); }
     }
 
     async Task ColarImagemAsync(DataPackageView dados)
@@ -520,7 +534,14 @@ public sealed partial class PainelDeEscrita
         citacao.IsTextSelectionEnabled = true;
         if (await PerguntarAsync("Histórico citado", new ScrollViewer { Content = citacao, MaxHeight = 410 },
             "Remover", "Manter") != ContentDialogResult.Primary) return;
+        RemoverCitacao();
+    }
+
+    void RemoverCitacao()
+    {
         Edicao.Citacao = null;
+        // No modo simples as imagens da citação estavam na faixa de anexos.
+        if (Edicao.Simples) AtualizarAnexos();
         AtualizarRodape();
         Alterar();
     }

@@ -79,11 +79,17 @@ public static class Pilulas
         b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
         if (b.Icon is FontIcon icone)
         {
-            var glifo = icone.Glyph;
-            void Indicar() => Movimento.TrocarGlifo(icone, b.IsChecked == true ? Glifos.Marca : glifo);
-            b.Checked += (_, _) => Indicar();
-            b.Unchecked += (_, _) => Indicar();
-            Indicar();
+            IconeDeAcao.SetGlifo(b, icone.Glyph);
+            b.Checked += static (origem, _) => IndicarNaFaixa((AppBarToggleButton)origem);
+            b.Unchecked += static (origem, _) => IndicarNaFaixa((AppBarToggleButton)origem);
+            IndicarNaFaixa(b);
         }
+    }
+
+    internal static void IndicarNaFaixa(AppBarToggleButton b)
+    {
+        // No menu, o modelo já tem uma coluna para o visto. Mantenha o ícone da ferramenta.
+        if (b.Icon is FontIcon icone && IconeDeAcao.GetGlifo(b) is { } glifo)
+            Movimento.TrocarGlifo(icone, b.IsChecked == true && !b.IsInOverflow ? Glifos.Marca : glifo);
     }
 }

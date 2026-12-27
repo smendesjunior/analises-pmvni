@@ -184,6 +184,33 @@ public sealed partial class MainWindow
         R.CaixaFiltroSecoes.Text = "";
         await Esperar(() => itensNavegacao.Any(i => i.Ref == item), "Limpar pesquisa");
 
+        // A largura mínima do painel e uma janela baixa fazem os filtros ocupar mais que a área das seções.
+        var painelSecoes = R.PainelNavegacao;
+        var limites = (painelSecoes.MaxWidth, painelSecoes.MaxHeight, R.ExpansorSituacoes.IsExpanded);
+        try
+        {
+            painelSecoes.MaxWidth = 220;
+            painelSecoes.MaxHeight = 340;
+            R.ExpansorSituacoes.IsExpanded = true;
+            var filtros = R.PainelFiltros;
+            // A expansão ainda pode alterar a altura enquanto a transição termina.
+            Raiz.UpdateLayout();
+            await Task.Delay(300);
+            await Esperar(() => filtros.ViewportHeight > 0 && filtros.ScrollableHeight > R.ListaNavegacao.ActualHeight &&
+                R.ListaNavegacao.ActualHeight >= MotorInterface.Altura, "A lista continua visível com os filtros abertos");
+            File.AppendAllText(log, $"Filtros {filtros.ExtentHeight:F0} DIP, área visível {filtros.ViewportHeight:F0} DIP, " +
+                $"lista {R.ListaNavegacao.ActualHeight:F0} DIP.{Environment.NewLine}");
+            filtros.ChangeView(null, filtros.ScrollableHeight, null, true);
+            await Esperar(() => filtros.VerticalOffset >= filtros.ScrollableHeight - 1, "Rolar até o último filtro de situação");
+            ConferirAlvo((FrameworkElement)R.BotoesFiltro.Children.Last(), "último filtro de situação");
+        }
+        finally
+        {
+            (painelSecoes.MaxWidth, painelSecoes.MaxHeight, R.ExpansorSituacoes.IsExpanded) = limites;
+            R.PainelFiltros.ChangeView(null, 0, null, true);
+            Raiz.UpdateLayout();
+        }
+
         Clicar(R.BotaoPagina);
         await Esperar(() => modoZoom == "pagina", "Página inteira");
         Raiz.UpdateLayout();
@@ -409,7 +436,7 @@ public sealed partial class MainWindow
                 .GroupBy(t => GruposEspeciais.GrupoParaAbrir(textos, t.Value.Grupo ?? t.Key)).ToList();
             foreach (var bloco in blocos)
             {
-                SelecionarTextoDoModelo(bloco.First().Key, focar: false);
+                SelecionarTextoDoModelo(bloco.First().Key, focar: true);
                 Conferir(JanelaGrupoAberta && textoModeloSelecionado == bloco.Key, "Abrir " + bloco.Key);
                 ConferirCaixas(bloco.Key);
             }
@@ -428,6 +455,7 @@ public sealed partial class MainWindow
         if (FigurasDoMenu(projeto).FirstOrDefault().Id is { } figura)
         {
             SelecionadoNaPagina(figura, null);
+            await ExecutarComandoAsync(ComandosApp.InicioEditarTexto);
             await Esperar(() => JanelaGrupoAberta && figuraSelecionada == figura, "Selecionar figura");
             ConferirCaixas("figura");
             await ExecutarComandoAsync(ComandosApp.FigurasEditar);

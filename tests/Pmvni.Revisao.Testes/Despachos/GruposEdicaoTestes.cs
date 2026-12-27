@@ -211,6 +211,40 @@ public sealed class GruposEdicaoTestes
     }
 
     [Fact]
+    public void aprovacao_recupera_campos_obrigatorios_ocultos_sem_perder_a_edicao()
+    {
+        var c = Cena(TipoDespacho.Aprovacao);
+        const string pedido = "paragrafo:considerando_pedido", area = "paragrafo:considerando_area";
+        c.R.DefinirGrupoVisivel(pedido, false);
+        c.R.DefinirGrupoVisivel(area, false);
+        Assert.True(c.R.GrupoVisivel(pedido));
+        Assert.True(c.R.GrupoVisivel(area));
+        ConteudoDespacho.AplicarEdicao(c.R, ConteudoDespacho.ChaveIntervencao, "");
+        ConteudoDespacho.AplicarEdicao(c.R, ConteudoDespacho.ChaveArea, "");
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(c.R, "corpo:considerando_pedido:0", TextoRico.DeTexto("Aprovo ")));
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(c.R, "corpo:considerando_pedido:2", TextoRico.DeTexto(" conforme projeto.")));
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(c.R, "corpo:considerando_area:0",
+            new TextoRico([new ParagrafoRico([new("Área total: ", Negrito: true)])])));
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(c.R, "corpo:considerando_area:2", TextoRico.DeTexto(".")));
+
+        var antigo = c.R.Salvar().ParaJson();
+        antigo["ocultos"] = new System.Text.Json.Nodes.JsonArray(pedido, area, "paragrafo:encaminho");
+        c.R.RecuperarEdicoes(RascunhoDespacho.Estado.DeJson(antigo));
+        var folha = ConteudoDespacho.Previa(c.Info, c.R, c.Tx);
+        Assert.DoesNotContain(folha, p => p.Grupo == "paragrafo:encaminho");
+        Assert.Equal(c.R.Faltando(), folha.Select(p => p.Faltando).OfType<string>());
+        Assert.Equal(2, c.R.Faltando().Count);
+        Assert.Throws<DespachoIncompletoException>(() => c.R.Congelar(c.Tx));
+        ConteudoDespacho.AplicarEdicao(c.R, ConteudoDespacho.ChaveIntervencao, "reforma");
+        ConteudoDespacho.AplicarEdicao(c.R, ConteudoDespacho.ChaveArea, "1210,52 m²");
+        var (d, docx) = Gerar(c);
+        Assert.Contains("Aprovo reforma conforme projeto.", d.Corpo);
+        Assert.Contains("Área total: 1210,52 m².", d.Corpo);
+        var p = Paragrafos(docx).Single(x => Texto(x) == "Área total: 1210,52 m².");
+        Assert.NotEmpty(p.Descendants(W + "b"));
+    }
+
+    [Fact]
     public void aprovacao_area_formatada_vai_ao_docx()
     {
         var c = Cena(TipoDespacho.Aprovacao);

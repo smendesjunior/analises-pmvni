@@ -390,6 +390,8 @@ public sealed partial class MainWindow
     internal async Task ValidarLinhaDaCapaAsync(string linha)
     {
         if (atualizandoPropriedades || !Editavel || grupoNaJanela != Capa) return;
+        var origem = sessao;
+        var versao = versaoJanelaGrupo;
         var campos = CamposDaLinhaDaCapa(linha).Select(c => (Campo: c, Texto: pendentes.Texto(c))).Where(x => x.Texto is not null).ToList();
         if (campos.Count == 0) return;
         var aplicou = false;
@@ -397,10 +399,12 @@ public sealed partial class MainWindow
         else
         {
             var descricao = linha == LinhaTipoEData ? "Capa: tipo e data" : "Capa: quadro " + (int.Parse(linha.Split('/')[1], Formatos.Cultura) + 1).ToString(Formatos.Cultura);
-            await TentarAsync(async () => aplicou = await NaFilaAsync(() => AplicarAsync(new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao))));
+            // AplicarAsync captura a sessão antes de aguardar a fila. Outra capa pode ter os mesmos campos.
+            var lote = new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao);
+            await TentarAsync(async () => aplicou = await AplicarAsync(lote));
         }
         // 6.1.0: a pendência só sai se a edição entrou (não aplicada sem aviso, a janela avisa e o texto fica na caixa).
-        if (grupoNaJanela != Capa) return;
+        if (!ReferenceEquals(sessao, origem) || versao != versaoJanelaGrupo || grupoNaJanela != Capa) return;
         foreach (var (campo, texto) in campos)
             if (pendentes.Texto(campo) == texto) ConcluirValidacao(campo, aplicou);
         if (sessao?.Revisao.Projeto is { } p) AtualizarEscolhasDaCapa(p, Editavel);

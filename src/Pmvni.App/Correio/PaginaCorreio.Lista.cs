@@ -18,7 +18,8 @@ public sealed partial class PaginaCorreio
             : AbrirPastaAsync(ContaId, "INBOX", Opcoes.Unificada, reiniciar: true);
     }
 
-    internal Task AbrirPastaAsync(string conta, string pasta, bool unificada = false, bool reiniciar = false, Chave? selecionada = null) =>
+    internal Task AbrirPastaAsync(string conta, string pasta, bool unificada = false, bool reiniciar = false,
+        Chave? selecionada = null, EstadoListaEmail? retomada = null) =>
         NavegarAsync(async ct =>
         {
             if (reiniciar || conta != ContaId || pasta != navegacao.Pasta || unificada != navegacao.ListaUnificada)
@@ -26,7 +27,6 @@ public sealed partial class PaginaCorreio
                 navegacao.Filtro = new();
                 navegacao.Selecionada = null;
             }
-            if (selecionada != null) navegacao.Selecionada = selecionada;
             navegacao.ContaId = conta;
             navegacao.Pasta = pasta;
             navegacao.ListaUnificada = unificada;
@@ -34,6 +34,14 @@ public sealed partial class PaginaCorreio
             pesquisa = null;
             MontarAbas();
             LimparLista();
+            if (retomada != null) AplicarEstadoLista(retomada);
+            // Encerrar a seleção múltipla limpa a chave anterior. Só depois
+            // selecione o destino e garanta que a categoria não o esconda.
+            if (selecionada != null)
+            {
+                navegacao.Selecionada = selecionada;
+                if (UsarPrioridade) Prioridades.SelectedItem = Prioridades.Items[0];
+            }
             CampoPesquisa.Text = "";
             Titulo = PastaAtual.Text = unificada ? "Entrada unificada" : NomePasta(PastasDe(conta).FirstOrDefault(p => p.Nome == pasta), pasta);
             ResumoTopo = unificada ? "Todas as contas ativas" : ContaAtual?.Endereco ?? "";
@@ -68,7 +76,8 @@ public sealed partial class PaginaCorreio
                 resumos.Add(localizada);
                 Reagrupar();
             }
-            RestaurarLista(selecionada);
+            if (retomada != null) await ConcluirRetomadaAsync(null, retomada, ct);
+            else RestaurarLista(selecionada);
         });
 
     void LimparLista()
@@ -85,7 +94,8 @@ public sealed partial class PaginaCorreio
         resumos.Clear();
         cursores.Clear();
         proximasPesquisas = [];
-        etiquetaPendente = false;
+        situacaoEtiqueta = null;
+        chegadasNaConsulta = null;
         herancaLimitada = false;
         validades.Clear();
         Mais.Visibility = Visibility.Collapsed;
@@ -266,7 +276,7 @@ public sealed partial class PaginaCorreio
         finally { atualizandoLista = false; }
         AtualizarMarcacao();
         ListaVazia.Text = linhas.Count != 0 ? "" :
-            etiquetaPendente ? "Consultando a etiqueta no servidor…" :
+            situacaoEtiqueta is { } aviso ? aviso :
             pesquisa?.EtiquetaExata != null && navegacao.Filtro == new FiltroRapido() ? "Nenhum e-mail com esta etiqueta." :
             pesquisa != null && proximasPesquisas.Count > 0 ? "Ainda não há resultados. Continue a pesquisa nas próximas pastas." :
             UsarPrioridade && Prioridades.SelectedItem != Prioridades.Items[0] ? "Nenhuma mensagem nesta categoria. Veja Todas ou carregue mais." :
@@ -306,7 +316,7 @@ public sealed partial class PaginaCorreio
             situacao = (linhas.Count == 1 ? "1 e-mail" : $"{linhas.Count:N0} e-mails") + "  ·  " +
                 (naoLidas == 1 ? "1 não lido" : $"{naoLidas:N0} não lidos");
         }
-        if (proximasPesquisas.Count > 0 || etiquetaPendente) situacao += "  ·  pesquisa parcial";
+        if (proximasPesquisas.Count > 0 || situacaoEtiqueta != null) situacao += "  ·  pesquisa parcial";
         if (herancaLimitada) situacao += "  ·  herança das etiquetas limitada às mensagens carregadas";
         if (!carregando && operacao == null) Situacao.Text = situacao;
     }

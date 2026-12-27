@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         string? motivo = moduloAtual switch
         {
             Modulo.Relatorios => ComandosImpressao.MotivoRelatorio(pronto, temRelatorio, novoRelatorioAberto, podeExportar, motivoExportacao),
+            Modulo.Legislacao when P.ConsultaVisivel => "Volte ao acervo para imprimir a lei anexada.",
             Modulo.Legislacao => ComandosImpressao.MotivoLegislacao(leiAberta is not null && leitorPdf is not null),
             Modulo.Processos => ComandosImpressao.MotivoProcessos(entradaEscolhida?.Tipo, entradaEscolhida?.Caminho),
             Modulo.Despachos => ComandosImpressao.MotivoDespachos(PaginaNovoDespachoVisivel, PdfDoDespachoParaImprimir()),
@@ -124,11 +125,11 @@ public sealed partial class MainWindow
     /// título, não o sha da cópia do acervo).</summary>
     async Task ImprimirLeiAsync()
     {
-        if (leiAberta is not { } lei) return;
-        var origem = await Task.Run(() => legislacao.Acervo.CaminhoPdf(lei.Id));
+        if (P.ConsultaVisivel || leiAberta is not { } lei) return;
+        var origem = await Task.Run(() => legislacao.Acervo.CaminhoPdf(lei.Id, lei.Sha256));
         if (origem is null)
         {
-            MostrarMensagem(InfoBarSeverity.Warning, "A lei não foi impressa", "A cópia do PDF desta lei não está mais no acervo. Use Substituir arquivo… em Ajustes › Legislação.");
+            MostrarMensagem(InfoBarSeverity.Warning, "A lei não foi impressa", "A versão aberta não está mais no acervo. Abra a lei novamente. Se faltar o PDF, use Substituir arquivo… em Ajustes › Legislação.");
             return;
         }
         var pasta = NovaPastaDeImpressao();

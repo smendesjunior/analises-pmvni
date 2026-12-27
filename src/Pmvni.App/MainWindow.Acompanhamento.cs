@@ -1403,11 +1403,42 @@ public sealed partial class MainWindow
     int gravacoesSolicitadas;
     bool HaGravacoesDaPlanilha => gravacoesSolicitadas > 0 || pendentesPlanilha.Count > 0;
     bool pendenciasSemCopia;
+    bool GravacaoDaPlanilhaEmCurso => gravacoesSolicitadas > 0 || tentandoPendentes;
+    bool ConferirPlanilhaAoFechar => GravacaoDaPlanilhaEmCurso || pendenciasSemCopia;
+    TaskCompletionSource? fimGravacoesDaPlanilha;
     DispatcherTimer? tentarPendentes;
     string? motivoPendentes;
     ConflitoCelulaException? conflitoCelula;
 
     static string ArquivoPendentes => Path.Combine(PastaDados.Raiz, "acompanhamento", "pendentes.json");
+
+    // Um clique na tabela e as novas tentativas automáticas trabalham fora da fila de comandos.
+    // Aguarde também a atualização da cópia local, inclusive a retirada de pedidos já gravados.
+    void ConcluirEsperaDaPlanilha()
+    {
+        if (GravacaoDaPlanilhaEmCurso) return;
+        fimGravacoesDaPlanilha?.TrySetResult();
+        fimGravacoesDaPlanilha = null;
+    }
+
+    async Task<bool> PodeFecharComPlanilhaAsync()
+    {
+        if (GravacaoDaPlanilhaEmCurso)
+            MostrarMensagem(InfoBarSeverity.Informational, "Aguarde", "O Editor está concluindo a gravação do Acompanhamento antes de fechar.");
+        while (GravacaoDaPlanilhaEmCurso)
+            await (fimGravacoesDaPlanilha ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+        if (!pendenciasSemCopia) return true;
+        GuardarPendentes();
+        MostrarPendentes();
+        if (!pendenciasSemCopia) return true;
+
+        var fila = pendentesPlanilha.ToArray();
+        var aviso = fila.Length == 0
+            ? "Não foi possível remover a cópia local de alterações já resolvidas. Se fechar agora, o Editor poderá tentar gravá-las de novo na próxima abertura."
+            : "Não foi possível guardar a fila de gravação do Acompanhamento neste computador. Se fechar agora, você poderá perder alterações que ainda não entraram na planilha.";
+        return await Perguntas.Atual.ConfirmarAsync("Fechar com pendências no Acompanhamento?", aviso, "Fechar mesmo assim", "Voltar")
+            && !GravacaoDaPlanilhaEmCurso && fila.SequenceEqual(pendentesPlanilha);
+    }
 
     bool PodeEditarPlanilha(PlanilhaLida p) =>
         !fechada && !p.AbaPedidaAusente && planilha is { AbaPedidaAusente: false } atual &&
@@ -1442,7 +1473,7 @@ public sealed partial class MainWindow
         gravacoesSolicitadas++;
         await filaAlteracoesPlanilha.WaitAsync();
         try { return await EnviarAlteracaoAsync(pendente); }
-        finally { gravacoesSolicitadas--; filaAlteracoesPlanilha.Release(); }
+        finally { gravacoesSolicitadas--; filaAlteracoesPlanilha.Release(); ConcluirEsperaDaPlanilha(); }
     }
 
     async Task<IReadOnlyList<int>?> EnviarAlteracaoAsync(PendentePlanilha pendente)
@@ -1558,7 +1589,7 @@ public sealed partial class MainWindow
         if (tentandoPendentes || conflitoCelula is not null) return;
         tentandoPendentes = true;
         try { await GravarPendentesNaVezAsync(manual); }
-        finally { tentandoPendentes = false; }
+        finally { tentandoPendentes = false; ConcluirEsperaDaPlanilha(); }
     }
 
     bool tentandoPendentes;

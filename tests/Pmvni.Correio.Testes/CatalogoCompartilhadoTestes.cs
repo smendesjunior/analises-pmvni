@@ -156,6 +156,34 @@ public sealed class CatalogoCompartilhadoTestes
     }
 
     [Fact]
+    public async Task EditarMarcadorCompartilhadoDoGmailPreservaChaveOcultaDoPerfilAnterior()
+    {
+        PastaRemota[] pastas = [new("INBOX", FuncaoPasta.Entrada) { Gmail = true }];
+        var remoto = new Diario();
+        var casa = Estacao(Casa).ComMarcadores(Casa, pastas);
+        casa = await Sincronizar(CatalogoCompartilhado.Editar(casa, Equipe(Casa)), remoto);
+        var legado = Equipe(Trabalho) with { ImportadaImap = true, Nome = "Referência anterior" };
+        var trabalho = Estacao(Trabalho, legado).ComMarcadores(Trabalho, pastas);
+        trabalho = await Sincronizar(trabalho, remoto);
+        var recebida = Assert.Single(trabalho.Catalogo(Trabalho, []));
+        Assert.False(recebida.ImportadaImap);
+        trabalho = CatalogoCompartilhado.Editar(trabalho, recebida with { Cor = "#112233" }, somenteCor: true);
+        Assert.Contains(legado, trabalho.Etiquetas);
+        Assert.Equal("#112233", Assert.Single(trabalho.Catalogo(Trabalho, [])).Cor);
+        trabalho = await Sincronizar(trabalho, remoto);
+        trabalho = trabalho.ComMarcadores(Trabalho, pastas);
+        PastaRemota[] aplicadas = [.. pastas, new(Chave) { Gmail = true }];
+        trabalho = trabalho.ComMarcadores(Trabalho, aplicadas);
+        Assert.Same(trabalho, trabalho.ComMarcadores(Trabalho, aplicadas));
+        Assert.Contains(legado, trabalho.Etiquetas);
+        var visivel = Assert.Single(trabalho.Catalogo(Trabalho, []));
+        Assert.True(visivel.MarcadorGmail);
+        Assert.Equal("#112233", visivel.Cor);
+        casa = await Sincronizar(casa, remoto);
+        Assert.Equal("#112233", Unica(casa, Casa).Cor);
+    }
+
+    [Fact]
     public async Task CorEscolhidaOfflineSobreviveAoReinicioEPreservaEdicaoRemotaDoNomeTipoEOrdem()
     {
         var remoto = new Diario();
@@ -233,6 +261,75 @@ public sealed class CatalogoCompartilhadoTestes
         Assert.Empty(casa.EdicoesEtiquetas);
         Assert.Equal(inicio + (outraEdicao ? 2 : 1), remoto.Registros.Count);
         Assert.All(remoto.Registros, ConferirMetadados);
+    }
+
+    [Fact]
+    public async Task RecolorirAntesDeRetomarAppendSemRespostaPreservaNomePosteriorDeOutroComputador()
+    {
+        var remoto = new Diario();
+        var casa = await Sincronizar(Estacao(Casa, Equipe(Casa)), remoto);
+        casa = CatalogoCompartilhado.Editar(casa, Unica(casa, Casa) with { Nome = "Em análise" });
+        remoto.PerderConfirmacao = true;
+        await Assert.ThrowsAsync<IOException>(() => Sincronizar(casa, remoto));
+        remoto.PerderConfirmacao = false;
+        var trabalho = await Sincronizar(Estacao(Trabalho), remoto);
+        trabalho = await Sincronizar(CatalogoCompartilhado.Editar(trabalho,
+            Unica(trabalho, Trabalho) with { Nome = "Concluído" }), remoto);
+
+        casa = CatalogoCompartilhado.Editar(Reabrir(casa), Unica(casa, Casa) with { Cor = "#FF1234" }, somenteCor: true);
+        casa = await Sincronizar(Reabrir(casa), remoto);
+        trabalho = await Sincronizar(trabalho, remoto);
+        Assert.Empty(casa.EdicoesEtiquetas);
+        using var documento = JsonDocument.Parse(remoto.Registros.Last());
+        var item = Assert.Single(documento.RootElement.GetProperty("Itens").EnumerateArray());
+        Assert.Equal((int)CamposEtiqueta.Cor, item.GetProperty("Campos").GetInt32());
+        foreach (var etiqueta in new[] { Unica(casa, Casa), Unica(trabalho, Trabalho) })
+        {
+            Assert.Equal("Concluído", etiqueta.Nome);
+            Assert.Equal("#FF1234", etiqueta.Cor);
+        }
+    }
+
+    [Fact]
+    public async Task EdicoesOfflineSobrepostasPreservamSomenteAUltimaEscolhaDeCadaCampo()
+    {
+        var remoto = new Diario();
+        var casa = await Sincronizar(Estacao(Casa, Equipe(Casa)), remoto);
+        casa = CatalogoCompartilhado.Editar(casa, Unica(casa, Casa) with { Nome = "Primeiro", Ordem = 35 });
+        casa = CatalogoCompartilhado.Editar(casa, Unica(casa, Casa) with { Nome = "Último", Cor = "#FEDCBA" });
+        casa = CatalogoCompartilhado.Editar(casa, Unica(casa, Casa) with { Cor = "#102030" }, somenteCor: true);
+        var pendente = Assert.Single(Reabrir(casa).EdicoesEtiquetas);
+        Assert.Equal(CamposEtiqueta.Nome | CamposEtiqueta.Ordem | CamposEtiqueta.Cor, pendente.Campos);
+        Assert.Equal([CamposEtiqueta.Ordem, CamposEtiqueta.Nome, CamposEtiqueta.Cor], pendente.Parcelas().Select(p => p.Campos));
+        casa = await Sincronizar(Reabrir(casa), remoto);
+        Assert.Empty(casa.EdicoesEtiquetas);
+        var trabalho = await Sincronizar(Estacao(Trabalho), remoto);
+        var recebida = Unica(trabalho, Trabalho);
+        Assert.Equal("Último", recebida.Nome);
+        Assert.Equal(35, recebida.Ordem);
+        Assert.Equal("#102030", recebida.Cor);
+        Assert.All(remoto.Registros, ConferirMetadados);
+    }
+
+    [Fact]
+    public async Task FormularioAbertoDuranteSincronizacaoPreservaOsCamposNaoEditados()
+    {
+        var remoto = new Diario();
+        var casa = await Sincronizar(Estacao(Casa, Equipe(Casa) with { Cor = "#abcdef" }), remoto);
+        var aberta = Unica(casa, Casa);
+        var trabalho = await Sincronizar(Estacao(Trabalho), remoto);
+        var remota = Unica(trabalho, Trabalho) with { Cor = "#AB0000", Ordem = 42, Tipo = TipoEtiqueta.Categoria };
+        trabalho = await Sincronizar(CatalogoCompartilhado.Editar(trabalho, remota), remoto);
+        casa = await Sincronizar(casa, remoto);
+
+        var formulario = aberta with { Cor = "#ABCDEF" };
+        Assert.Same(casa, CatalogoCompartilhado.Editar(casa, formulario, aoAbrir: aberta));
+        casa = CatalogoCompartilhado.Editar(casa, formulario with { Nome = "Conferida" }, aoAbrir: aberta);
+        Assert.Equal(CamposEtiqueta.Nome, Assert.Single(casa.EdicoesEtiquetas).Campos);
+        Assert.Equal(remota.Cor, Unica(casa, Casa).Cor);
+        await Sincronizar(casa, remoto);
+        trabalho = await Sincronizar(trabalho, remoto);
+        Assert.Equal(remota with { Nome = "Conferida" }, Unica(trabalho, Trabalho));
     }
 
     [Theory]

@@ -103,6 +103,7 @@ public sealed partial class MainWindow
         AbrirJanelaGrupo(campo);
         await ConferirControlesDoRelatorioAsync(pasta, item);
         await ConferirIaDoRelatorioAsync(pasta);
+        var conclusao = await ConferirTextosDaFolhaAsync(item);
         LinhaDeCampo Linha() => camposNoPainel[campo].Linha;
         var original = Linha().Caixa.Text;
         var vizinho = camposNoPainel.First(par => par.Key != campo);
@@ -142,6 +143,8 @@ public sealed partial class MainWindow
         if (hostComposicao is not null || documento?.Render is not null || documento?.Config is not null)
             throw new InvalidOperationException("O relatório fechado continuou carregado na tela ou no host de composição.");
         if (!await AbrirPacoteAsync(pacote)) throw new InvalidOperationException("Falha ao reabrir o pacote de teste.");
+        if (TextosDoRelatorio?.GetValueOrDefault(conclusao.Chave)?.Atual != conclusao.Texto)
+            throw new InvalidOperationException("O relatório reaberto perdeu a edição da conclusão.");
         await SelecionarAsync(item);
         AbrirJanelaGrupo(campo);
         if (Gravado() != revisado || Linha().Caixa.Text != revisado) throw new InvalidOperationException("O ajuste da IA não sobreviveu à reabertura.");
@@ -157,7 +160,55 @@ public sealed partial class MainWindow
         await ConferirProtocoloAsync(pacote);
         await ConferirRecargaAsync(pacote);
         await ConferirCancelamentoDaPartidaAsync(pasta);
-        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Menu da folha, F2, conclusão, legendas, validação, histórico, reabertura, edição concorrente e protocolo conferidos.");
+    }
+
+    async Task<(string Chave, string Texto)> ConferirTextosDaFolhaAsync(string item)
+    {
+        if (sessao is not { } s || TextosDoRelatorio is not { } textos ||
+            GruposEspeciais.Grupo(textos, GruposEspeciais.Conclusao) is not { } grupo || !await FecharJanelaGrupoAsync())
+            throw new InvalidOperationException("A conclusão do relatório de teste não está disponível.");
+        var chave = GruposEspeciais.Campos(textos, grupo).First().Chave;
+        var anterior = UltimoMenuContexto;
+        await AoEventoDaPaginaAsync(new(1, "menuContexto", "evento-1", JsonSerializer.SerializeToElement(new { textoModelo = chave, x = 80, y = 80 })));
+        if (UltimoMenuContexto is not { } menu || menu == anterior)
+            throw new InvalidOperationException("O botão direito na conclusão não abriu o menu.");
+        try
+        {
+            if (JanelaGrupoAberta || textoModeloSelecionado != grupo || navegacaoCompleta.Any(i => i.Selecionado) ||
+                Faixa.Habilitado(ComandosApp.InicioExcluirRestaurar) || Faixa.Habilitado(ComandosApp.InicioSituacao) ||
+                !menu.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == "Editar texto" && i.IsEnabled))
+                throw new InvalidOperationException("O menu da conclusão manteve as ações do item anterior ou abriu o grupo antes da escolha.");
+        }
+        finally { menu.Hide(); }
+        await AoEventoDaPaginaAsync(new(1, "atalho", "evento-2", JsonSerializer.SerializeToElement(new { tecla = "F2" })));
+        if (!JanelaGrupoAberta || !camposNoPainel.TryGetValue(chave, out var campo) || campo.Caixa.IsReadOnly)
+            throw new InvalidOperationException("F2 não abriu a edição da conclusão.");
+        const string revisado = "Conclusão revista na janela do relatório.";
+        campo.Caixa.Text = revisado;
+        await campo.Linha.ValidarAsync();
+        if (TextosDoRelatorio?.GetValueOrDefault(chave)?.Atual != revisado || pendentes.Quantidade != 0)
+            throw new InvalidOperationException("A edição da conclusão não foi aplicada.");
+
+        var projeto = s.Revisao.Projeto;
+        var figura = (projeto.Figuras ?? CamadaFiguras.Inicial(projeto)).First(f => f.Incluida && f.Marcacoes.Count > 0);
+        var nota = "marcacao/" + figura.Marcacoes.First().Id;
+        await FecharJanelaGrupoAsync();
+        await AoEventoDaPaginaAsync(new(1, "selecionado", "evento-3", JsonSerializer.SerializeToElement(new { @ref = figura.Id })));
+        if (!JanelaGrupoAberta || figuraSelecionada != figura.Id || !Faixa.Habilitado(ComandosApp.InicioEditarTexto))
+            throw new InvalidOperationException("O clique na figura não abriu a edição dos textos.");
+        bool Incluida() => ((StackPanel)camposNoPainel[nota + "/texto"].Linha.Parent).Children.OfType<CheckBox>().Single().IsChecked == true;
+        if (!Incluida() || !await AplicarAsync(new DefinirVisibilidadeDoCampo(figura.Id, nota, false)) || Incluida())
+            throw new InvalidOperationException("Ocultar a legenda não atualizou o cartão da figura.");
+        foreach (var incluir in new[] { true, false, true })
+        {
+            await ExecutarComandoAsync(incluir ? ComandosApp.EditarDesfazer : ComandosApp.EditarRefazer);
+            if (Incluida() != incluir || TextosRevisados.CampoVisivel(projeto, figura.Id, nota) != incluir)
+                throw new InvalidOperationException("A legenda do cartão e a do relatório divergiram ao desfazer ou refazer.");
+        }
+        await SelecionarAsync(item);
+        AbrirJanelaGrupo("titulo");
+        return (chave, revisado);
     }
 
     async Task ConferirCancelamentoDaPartidaAsync(string pasta)
@@ -210,9 +261,26 @@ public sealed partial class MainWindow
         }
         try
         {
-            Perguntas.Atual = new PerguntasDaFaixaDeTeste { ConfirmarRecarga = true };
-            if (!await RecarregarAsync() || sessao is null || ReferenceEquals(sessao, atual) || !sessao.DiarioAtivo)
+            Perguntas.Atual = new PerguntasDaFaixaDeTeste { ConfirmarRecarga = true, Fechamento = RespostaFechamento.Descartar };
+            await SelecionarAsync(Capa);
+            AbrirJanelaGrupo();
+            if (Faixa.Habilitado(ComandosApp.InicioSituacao) || !Faixa.Habilitado(ComandosApp.InicioEditarTexto))
+                throw new InvalidOperationException("A capa deve permitir edição dos textos, sem menu de situação.");
+            caixasDosQuadros["quadros/1/destaque"].Text = "Destaque descartado";
+            caixasDosQuadros["quadros/1/apoio"].Text = "Apoio descartado";
+            if (pendentes.Quantidade != 2) throw new InvalidOperationException("O quadro não registrou os dois campos.");
+            // A recarga já está na fila quando chega o Enter. O lote descartado pertence à sessão anterior.
+            var liberar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var bloqueio = NaFilaAsync(() => liberar.Task);
+            var recarga = RecarregarAsync();
+            var lote = ValidarLinhaDaCapaAsync("quadros/1");
+            liberar.SetResult();
+            await Task.WhenAll(bloqueio, recarga, lote);
+            if (!await recarga || sessao is null || ReferenceEquals(sessao, atual) || !sessao.DiarioAtivo)
                 throw new InvalidOperationException("O pacote restaurado não voltou à edição.");
+            if (sessao.TemAlteracoesNaoGravadas || TabelasRevisao.TextoEfetivo(sessao.Revisao.Projeto, Capa, "quadros/1/destaque") != "Destaque de teste" ||
+                TabelasRevisao.TextoEfetivo(sessao.Revisao.Projeto, Capa, "quadros/1/apoio") != "")
+                throw new InvalidOperationException("Um lote da sessão anterior alterou a capa após a recarga.");
         }
         finally { Perguntas.Atual = perguntas; }
     }

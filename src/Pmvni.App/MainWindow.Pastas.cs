@@ -524,7 +524,7 @@ public sealed partial class MainWindow
             fonte = processoEscolhido is { } p
                 ? fonte.Where(d => d.Processo is { } dp && string.Equals(dp.Pasta, p.Pasta, StringComparison.OrdinalIgnoreCase))
                 : [];
-        var grupos = ListasPastas.OrganizarDespachos(fonte, tipoDespachos, TermoDe(Modulo.Despachos), agrupamentoDespachos, despachosRecentesPrimeiro,
+        var grupos = ListasPastas.OrganizarDespachos(fonte, tipoDespachos, "", agrupamentoDespachos, despachosRecentesPrimeiro,
             linhasProcessos.Select(l => l.Processo).ToList());
         var itens = ListasPastas.Achatar(grupos);
         var quantos = itens.Count(i => i.EhDespacho);
@@ -546,9 +546,8 @@ public sealed partial class MainWindow
         pagina.TextoListaVazia.Visibility = !pastaAusente && despachosLidos && quantos == 0 ? Visibility.Visible : Visibility.Collapsed;
         pagina.TextoListaVazia.Text = despachosDoProcesso && processoEscolhido is null
             ? "Escolha um processo em Processos para ver só os despachos dele."
-            : TermoDe(Modulo.Despachos).Trim().Length > 0 || tipoDespachos != FiltroTipoDespacho.Todos
+            : tipoDespachos != FiltroTipoDespacho.Todos
                 ? "Nenhum despacho combina com o filtro." : "Nenhum despacho foi encontrado nesta pasta.";
-        AtualizarTextoDaPesquisaDeLista();
         AtualizarComandos();
     }
 
@@ -609,23 +608,14 @@ public sealed partial class MainWindow
 
     string TermoDe(Modulo m) => termosPesquisa.TryGetValue(m, out var t) ? t : "";
 
-    /// <summary>Digitou na caixa em Processos ou Despachos: guarda o termo do módulo e filtra a lista (em memória, sem esperar).</summary>
-    void AplicarTermoDeLista(string termo)
-    {
-        termosPesquisa[moduloAtual] = termo;
-        if (moduloAtual == Modulo.Processos) RenderizarProcessos();
-        else if (moduloAtual == Modulo.Despachos) RenderizarDespachos();
-    }
-
     /// <summary>"1 de 4": quantos aparecem de quantos há, enquanto houver termo na caixa (vazio, nada).</summary>
     void AtualizarTextoDaPesquisaDeLista()
     {
-        if (fechada || moduloAtual is not (Modulo.Processos or Modulo.Despachos)) return;
-        var termo = TermoDe(moduloAtual);
+        if (fechada || moduloAtual != Modulo.Processos) return;
+        var termo = TermoDe(Modulo.Processos);
         if (termo.Trim().Length == 0) { TextoPesquisa.Text = ""; return; }
-        var (mostrados, total) = moduloAtual == Modulo.Processos
-            ? (ProcessosMostrados.Count, linhasProcessos.Count)
-            : (DespachosMostrados.Count(i => i.EhDespacho), todosDespachos.Count);
+        var mostrados = ProcessosMostrados.Count;
+        var total = linhasProcessos.Count;
         TextoPesquisa.Text = mostrados == 0 ? "Nenhum resultado"
             : $"{mostrados.ToString(CultureInfo.InvariantCulture)} de {total.ToString(CultureInfo.InvariantCulture)}";
     }

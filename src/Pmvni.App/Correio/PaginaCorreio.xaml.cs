@@ -36,15 +36,25 @@ public sealed partial class PaginaCorreio : UserControl
     int paginaAuxiliar;
     string situacao = "";
     internal TextBox CampoPesquisa { get; set; } = null!;
-    internal string ContextoDaConta => Opcoes.Contas.Length == 0 ? "" :
-        navegacao.ListaUnificada && pesquisa == null && alvo == null && Opcoes.Contas.Count(c => central.Ativa(c.Id)) > 1
-            ? "Todas as contas ativas" : ContaAtual?.Endereco ?? ResumoTopo;
+    internal string ContextoDaConta
+    {
+        get
+        {
+            if (Opcoes.Contas.Length == 0) return "";
+            if (aba?.Chave != null)
+                return Opcoes.Contas.FirstOrDefault(c => c.Id == ContaDaAba)?.Endereco ?? "Conta indisponível";
+            if (aba is { Tipo: TipoAbaEmail.Pesquisa, Alcance: AlcancePesquisa.Todas }) return ResumoTopo;
+            return paginaAuxiliar == 0 && navegacao.ListaUnificada && Opcoes.Contas.Count(c => central.Ativa(c.Id)) > 1
+                ? "Todas as contas ativas" : ContaAtual?.Endereco ?? ResumoTopo;
+        }
+    }
     internal string Categoria { get; private set; } = "";
     internal string Titulo { get; private set; } = "E-mail";
     internal string ResumoTopo { get; private set; } = "Mensagens e conversas";
     internal int TotalHistorico => conversa?.Cartoes.Count ?? 0;
     Preferencias Opcoes => central.Opcoes;
     string ContaId => navegacao.ContaId;
+    string ContaDaAba => navegacao.ContaDaAba(aba);
     Conta? ContaAtual => Opcoes.Contas.FirstOrDefault(c => c.Id == ContaId);
     ICorreioRemoto Sessao(Chave chave) => central.Sessao(chave.ContaId);
     bool Ativa => ativada && !vida.IsCancellationRequested;
@@ -132,9 +142,15 @@ public sealed partial class PaginaCorreio : UserControl
 
     async Task RecolherComSegurancaAsync()
     {
-        try { await compositor.RecolherEmLinhaAsync(); }
+        if (RodapeResposta.Children.Count == 0) return;
+        var exibido = RodapeResposta.Children[0];
+        try { await compositor.RecolherEmLinhaAsync(exibido); }
         catch { if (Ativa) Informar("Confira o rascunho na lista de pendências."); }
-        finally { RodapeResposta.Children.Clear(); }
+        finally
+        {
+            if (RodapeResposta.Children.Count > 0 && ReferenceEquals(RodapeResposta.Children[0], exibido))
+                RodapeResposta.Children.RemoveAt(0);
+        }
     }
 
     void Memorizar()
@@ -206,7 +222,7 @@ public sealed partial class PaginaCorreio : UserControl
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             Falha(e);
-            if (linhas.Count == 0) ListaVazia.Text = "Não foi possível abrir esta pasta. Confira a conexão e use Atualizar.";
+            if (linhas.Count == 0) ListaVazia.Text = situacaoEtiqueta ?? "Não foi possível abrir esta pasta. Confira a conexão e use Atualizar.";
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
         finally
@@ -250,7 +266,9 @@ public sealed partial class PaginaCorreio : UserControl
         Situacao.Text = carregando ? "Carregando…" : operacao != null ? "Processando…" : situacao;
     }
 
-    void CancelarOperacao(object sender, RoutedEventArgs e)
+    void CancelarOperacao(object sender, RoutedEventArgs e) => CancelarEmAndamento();
+
+    internal void CancelarEmAndamento()
     {
         if (operacao != null) operacao.Cancel();
         else if (carregando) transicao?.Cancel();

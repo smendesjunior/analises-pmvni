@@ -100,17 +100,23 @@ public sealed partial class PainelDeEscrita
         var tabela = reaberto.Capturar();
         if (tabela.Html?.Split("<td>").Length != 5 || !tabela.Texto.Contains("Item\t", StringComparison.Ordinal))
             throw new InvalidOperationException("A digitação não preservou a tabela e sua primeira célula.");
-        await EnsaiarTemaAsync(ct);
+        await EnsaiarTemaAsync(arquivo, ct);
     }
 
     // Painel temporário com seu próprio rascunho e sem acesso ao transporte.
     // A troca de tema jamais deve repercutir na resposta ou no UID do laboratório.
-    async Task EnsaiarTemaAsync(CancellationToken ct)
+    async Task EnsaiarTemaAsync(ArquivoDaMensagem imagem, CancellationToken ct)
     {
         uint gravacoes = 0;
+        string? textoModelo = null;
         var local = Servicos with
         {
             SalvarRascunhoAsync = (id, _, _, _, _) => Task.FromResult(new Chave(id, "Ensaio", 1, ++gravacoes)),
+            SalvarModeloAsync = (id, mensagem, _) =>
+            {
+                textoModelo = mensagem.TextBody;
+                return Task.FromResult(new Chave(id, "Modelos", 1, 1));
+            },
             ProtegerAsync = (_, _, _, _) => Task.CompletedTask,
             ApagarAsync = (_, _, _) => Task.CompletedTask,
             EnviarAsync = (_, _, _, _, _) => throw new InvalidOperationException()
@@ -170,6 +176,50 @@ public sealed partial class PainelDeEscrita
             documento.Redo();
             if (painel.editor.Capturar() != escrita.Edicao.Corpo)
                 throw new InvalidOperationException("Refazer não recuperou a formatação original.");
+
+            // Nenhuma espera entre a edição e a ação. A gravação do modelo
+            // não pode confirmar o rascunho, que ainda deve ser salvo à parte.
+            documento.SetText(TextSetOptions.None, "Modelo atualizado");
+            await painel.GravarAsync(modelo: true);
+            if (textoModelo?.Contains("Modelo atualizado", StringComparison.Ordinal) != true || !escrita.Alterada)
+                throw new InvalidOperationException("O modelo perdeu a última edição ou confirmou o rascunho.");
+            await painel.SalvarAsync();
+            if (escrita.Alterada) throw new InvalidOperationException("O rascunho do ensaio não foi salvo.");
+
+            documento.SetText(TextSetOptions.None, "Resposta antes de sair");
+            var saida = painel.ConferirSaidaAsync();
+            if (!painel.Ocupado || !painel.Corpo.IsReadOnly || await painel.ConferirSaidaAsync())
+                throw new InvalidOperationException("A saída aceitou uma segunda ação durante a conferência.");
+            if (!await saida || !escrita.Alterada || painel.Ocupado || painel.Corpo.IsReadOnly ||
+                !await escrita.SalvarAsync(ct) || escrita.Edicao.Corpo.Texto != "Resposta antes de sair")
+                throw new InvalidOperationException("A saída não preservou a última edição da resposta.");
+
+            foreach (bool html in new[] { false, true })
+            {
+                documento.SetText(TextSetOptions.None, "Antes trecho depois");
+                documento.Selection.SetRange(6, 12);
+                var conteudo = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var colagem = painel.ColarTrechoAsync(() => conteudo.Task, html);
+                if (!painel.Ocupado || !painel.Corpo.IsReadOnly || painel.Enviar.IsEnabled || await painel.ConferirSaidaAsync())
+                    throw new InvalidOperationException("A colagem pendente não protegeu a edição.");
+                documento.Selection.SetRange(0, 0);
+                conteudo.SetResult(html ? "<strong>colado</strong>" : "colado");
+                await colagem;
+                if (painel.Ocupado || painel.Corpo.IsReadOnly || painel.editor.Capturar().Texto != "Antes colado depois")
+                    throw new InvalidOperationException("A colagem não preservou a seleção original.");
+            }
+
+            using var dadosImagem = imagem.AbrirLeitura();
+            escrita.Edicao.Arquivos.Add(await ArquivoDaMensagem.CopiarAsync(local.Cofre, dadosImagem, imagem.Nome,
+                imagem.Tipo, imagem.Cid, null, ct));
+            escrita.Edicao.Simples = true;
+            escrita.Edicao.Citacao = new("Citação", $"<img src=\"cid:{imagem.Cid}\">");
+            painel.AtualizarAnexos();
+            if (painel.Anexos.Items.Count != 3)
+                throw new InvalidOperationException("A imagem citada não apareceu entre os anexos de texto simples.");
+            painel.RemoverCitacao();
+            if (painel.Anexos.Items.Count != 2 || !ReferenceEquals(ultimo, painel.Anexos.Items[1]))
+                throw new InvalidOperationException("Remover o histórico deixou uma imagem sem referência na faixa.");
         }
         finally
         {

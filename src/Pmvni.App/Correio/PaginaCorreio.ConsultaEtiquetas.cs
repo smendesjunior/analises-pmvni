@@ -5,19 +5,54 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
-    bool etiquetaPendente;
+    // null indica uma consulta completa. Manter o motivo até a próxima
+    // consulta evita voltar a "Consultando" ao filtrar uma lista incompleta.
+    string? situacaoEtiqueta;
+    const string EtiquetaIncompleta = "Consulta incompleta. Use Atualizar para tentar novamente.";
+    Dictionary<Chave, Resumo>? chegadasNaConsulta;
+
+    void ReceberNaEtiqueta(Resumo mensagem)
+    {
+        if (chegadasNaConsulta is { } pendentes)
+        {
+            if (pendentes.TryGetValue(mensagem.Chave, out var anterior) && anterior.ModSeq > mensagem.ModSeq) return;
+            pendentes[mensagem.Chave] = mensagem;
+            return;
+        }
+        var indice = resumos.FindIndex(m => m.Chave == mensagem.Chave);
+        if (indice < 0) resumos.Add(mensagem);
+        else
+        {
+            var atual = resumos[indice];
+            if (atual == mensagem || atual.ModSeq > mensagem.ModSeq) return;
+            resumos[indice] = mensagem;
+        }
+        Reagrupar();
+    }
 
     async Task CarregarEtiquetaAsync(EtiquetaAnalista marca, CancellationToken ct)
     {
-        var sessao = central.Sessao(marca.ContaId);
-        etiquetaPendente = true;
-        ListaVazia.Text = "Consultando a etiqueta no servidor…";
+        ListaVazia.Text = situacaoEtiqueta = "Consultando a etiqueta no servidor…";
+        var chegadas = chegadasNaConsulta = new Dictionary<Chave, Resumo>();
+        // Uma mensagem entregue por IDLE pode também vir em qualquer página.
+        // Mescle apenas ao concluir a consulta, sem varrer os lotes anteriores a cada página.
+        void IncorporarChegadas()
+        {
+            if (!ReferenceEquals(chegadasNaConsulta, chegadas)) return;
+            chegadasNaConsulta = null;
+            if (chegadas.Count == 0) return;
+            for (int i = 0; i < resumos.Count; i++)
+                if (chegadas.Remove(resumos[i].Chave, out var nova) && nova.ModSeq > resumos[i].ModSeq)
+                    resumos[i] = nova;
+            resumos.AddRange(chegadas.Values);
+        }
         var avisos = new List<string>();
         // Os lotes são incrementais e não repetem chaves. Entregar cedo a primeira
         // página e limitar o custo de reordenar a lista à medida que ela cresce.
         int apresentadas = 0;
         try
         {
+            var sessao = central.Sessao(marca.ContaId);
             await foreach (var lote in ConsultaDeEtiquetas.BuscarAsync(sessao, marca, ct))
             {
                 ct.ThrowIfCancellationRequested();
@@ -34,25 +69,31 @@ public sealed partial class PaginaCorreio
                 }
             }
             ct.ThrowIfCancellationRequested();
-            etiquetaPendente = avisos.Count != 0;
+            IncorporarChegadas();
+            situacaoEtiqueta = avisos.Count == 0 ? null : EtiquetaIncompleta;
             Reagrupar();
-            if (etiquetaPendente)
+            if (situacaoEtiqueta != null)
             {
-                if (linhas.Count == 0) ListaVazia.Text = "Consulta incompleta. Use Atualizar para tentar novamente.";
                 Informar("Resultado parcial. " + string.Join(" ", avisos.Take(2)) + " Use Atualizar para tentar novamente.",
                     InfoBarSeverity.Warning);
             }
             else if (consultadas.GetValueOrDefault(marca.ContaId) is { Contando: false })
                 AgendarContagem(marca.ContaId);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch
         {
             if (Ativa && transicao?.Token == ct)
             {
-                if (linhas.Count == 0) ListaVazia.Text = "Consulta interrompida. Use Atualizar para tentar novamente.";
-                AtualizarTotais();
+                situacaoEtiqueta = ct.IsCancellationRequested
+                    ? "Consulta interrompida. Use Atualizar para tentar novamente." : EtiquetaIncompleta;
+                IncorporarChegadas();
+                Reagrupar();
             }
             throw;
+        }
+        finally
+        {
+            if (ReferenceEquals(chegadasNaConsulta, chegadas)) chegadasNaConsulta = null;
         }
     }
 

@@ -63,7 +63,11 @@ internal static class PainelPrancha
         foreach (var comando in barra.PrimaryCommands)
         {
             if (comando is not Control botao || botao is not (AppBarButton or AppBarToggleButton)) continue;
-            if (botao is AppBarToggleButton alternador) Pilulas.EstilizarNaFaixa(alternador);
+            if (botao is AppBarToggleButton alternador)
+            {
+                Pilulas.EstilizarNaFaixa(alternador);
+                FaixaDeOpcoes.DimensionarAlternador(alternador, barra);
+            }
             botao.Height = MotorInterface.Altura;
             botao.VerticalAlignment = VerticalAlignment.Center;
             botao.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];

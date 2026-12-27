@@ -35,7 +35,7 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
         Documento.ClearUndoRedoHistory();
     }
 
-    internal async Task InserirHtmlAsync(string html, bool substituir, CancellationToken ct)
+    internal async Task InserirHtmlAsync(string html, bool substituir, CancellationToken ct, (int Inicio, int Fim)? destino = null)
     {
         int largura = LarguraTabela;
         bool destacar = DestacarLinks;
@@ -48,7 +48,11 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
             Documento.SetText(TextSetOptions.FormatRtf, rtf.Rtf);
             paleta = rtf.Paleta;
         }
-        else Selecao.SetText(TextSetOptions.FormatRtf, rtf.Rtf);
+        else ComEscrita(() =>
+        {
+            if (destino is { } d) Selecao.SetRange(d.Inicio, d.Fim);
+            Selecao.SetText(TextSetOptions.FormatRtf, rtf.Rtf);
+        });
         foreach (var (marca, cid) in rtf.Imagens)
         {
             ct.ThrowIfCancellationRequested();
@@ -57,7 +61,7 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
             var arquivo = edicao.Arquivos.Find(a => a.Cid == cid && a.Imagem);
             if (arquivo == null)
             {
-                intervalo.Text = "[imagem não disponível]";
+                ComEscrita(() => intervalo.Text = "[imagem não disponível]");
                 continue;
             }
             await InserirImagemAsync(arquivo, ct, intervalo);
@@ -91,12 +95,8 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
         await encoder.FlushAsync();
         ct.ThrowIfCancellationRequested();
         png.Seek(0);
-        // Enquanto há E/S o painel trava a edição. Libere somente a operação
-        // síncrona do RichEdit, na thread da janela, sem uma espera intermediária.
-        var leitura = caixa.IsReadOnly;
-        try
+        ComEscrita(() =>
         {
-            if (leitura) caixa.IsReadOnly = false;
             var alvo = intervalo ?? Selecao;
             int inicio = alvo.StartPosition, fim = alvo.EndPosition;
             Documento.BeginUndoGroup();
@@ -109,6 +109,18 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
                 if (intervalo == null) Selecao.SetRange(inicio + 1, inicio + 1);
             }
             finally { Documento.EndUndoGroup(); }
+        });
+    }
+
+    // Enquanto há E/S o painel trava a edição. Libere somente a operação
+    // síncrona do RichEdit, na thread da janela, sem uma espera intermediária.
+    void ComEscrita(Action aplicar)
+    {
+        var leitura = caixa.IsReadOnly;
+        try
+        {
+            if (leitura) caixa.IsReadOnly = false;
+            aplicar();
         }
         finally { if (leitura) caixa.IsReadOnly = true; }
     }
@@ -131,6 +143,13 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao)
         finally { Documento.EndUndoGroup(); }
         caixa.Focus(FocusState.Programmatic);
     }
+
+    internal void InserirTexto(string valor, (int Inicio, int Fim) destino) =>
+        ComEscrita(() =>
+        {
+            Selecao.SetRange(destino.Inicio, destino.Fim);
+            InserirTexto(valor);
+        });
 
     internal void InserirTexto(string valor)
     {

@@ -58,7 +58,16 @@ public sealed partial class MainWindow
         var alvo = pastas.Items.OfType<LinhaPastaEmail>().Single(p =>
             p.ContaId == "ana" && p.Etiqueta?.Chave == "equipeA");
         pastas.ScrollIntoView(alvo);
-        await pagina.AbrirEtiquetaAsync(alvo);
+        var abertura = pagina.AbrirEtiquetaAsync(alvo);
+        pagina.CancelarEmAndamento();
+        await abertura;
+        pagina.AplicarFiltro(new(Estrela: true));
+        if (pagina.FindName("ListaVazia") is not TextBlock vazio || !vazio.Text.Contains("interrompida") ||
+            !vazio.Text.Contains("Atualizar"))
+            throw new InvalidOperationException("Alterar o filtro ocultou a interrupção da consulta de etiqueta.");
+        pagina.AplicarFiltro(new());
+        await pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
+        medidas.Add("Consulta de etiqueta interrompida, filtro alterado e consulta retomada com Atualizar.");
         if (antiga != null)
         {
             if (pagina.FindName("Mais") is not Button { Visibility: Visibility.Collapsed } ||
@@ -96,6 +105,32 @@ public sealed partial class MainWindow
             linha.ActualHeight < (central.Opcoes.Compacta ? 27 : 32) - 0.8)
             throw new InvalidOperationException("A etiqueta selecionada perdeu o espaçamento da barra lateral.");
         medidas.Add($"Lateral · {lateral.ActualHeight:0.#} DIP, pastas {pastas.ActualHeight:0.#} DIP · Equipe A, linha {linha.ActualHeight:0.#} DIP.");
+        var marcada = lista.Items.OfType<LinhaMensagemEmail>().Single(l => l.Mensagem.Chave == parecer.Chave).Mensagem;
+        var resposta = new Resumo(marcada.Chave with { Uid = uint.MaxValue - 1 }, "Resposta ao parecer",
+            "origem@laboratorio.invalid", marcada.Data.AddMinutes(1))
+        {
+            MessageId = "chegada-etiqueta@laboratorio.invalid", EmRespostaA = marcada.MessageId, Lida = true, ModSeq = 1
+        };
+        var atualizar = pagina.ExecutarAsync(ComandosApp.CorreioAtualizar);
+        pagina.Receber(marcada);
+        pagina.Receber(resposta);
+        await atualizar;
+        var quantidade = lista.Items.Count;
+        if (lista.Items.OfType<LinhaMensagemEmail>().Count(l => l.Mensagem.Chave == marcada.Chave) != 1 ||
+            !lista.Items.OfType<LinhaMensagemEmail>().Any(l => l.Mensagem.Chave == resposta.Chave &&
+                l.Alvo.Marcas.Any(m => m.Herdada && m.Etiqueta.Chave == "equipeA")))
+            throw new InvalidOperationException("A consulta perdeu a resposta recebida durante a busca ou duplicou a origem.");
+        pagina.Receber(resposta with { Estrela = true, ModSeq = 2 });
+        pagina.Receber(resposta);
+        pagina.Receber(resposta with { Chave = resposta.Chave with { ContaId = "bia" }, Etiquetas = ["equipeA"] });
+        var chegada = resposta with { Chave = resposta.Chave with { Uid = uint.MaxValue },
+            MessageId = "nova-etiqueta@laboratorio.invalid", EmRespostaA = "", Etiquetas = ["equipeA"] };
+        pagina.Receber(chegada);
+        if (lista.Items.Count != quantidade + 1 ||
+            !lista.Items.OfType<LinhaMensagemEmail>().Single(l => l.Mensagem.Chave == resposta.Chave).Mensagem.Estrela ||
+            !lista.Items.OfType<LinhaMensagemEmail>().Any(l => l.Mensagem.Chave == chegada.Chave))
+            throw new InvalidOperationException("A etiqueta não distinguiu uma chegada nova de uma repetição ou de outra conta.");
+        medidas.Add("Chegadas na etiqueta durante e depois da consulta, incluindo herança, repetição e isolamento por conta.");
         await pagina.FecharAbaAtualAsync();
 
         using var config = JsonDocument.Parse(await File.ReadAllBytesAsync(configuracao, ct));

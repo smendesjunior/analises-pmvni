@@ -171,6 +171,7 @@ public sealed partial class PaginaCorreio
         var tipo = Escolha("Tipo", ["Categoria", "Responsável"], anterior?.Tipo == TipoEtiqueta.Responsavel ? 1 : 0);
         var posicao = new NumberBox { Header = "Ordem", Value = anterior?.Ordem is >= 0 and < 10000 ? anterior.Ordem :
             Opcoes.Etiquetas.Count(t => t.ContaId == id) + 1, Minimum = 0, Maximum = 9999, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+        var posicaoInicial = posicao.Value;
         IEnumerable<Etiqueta> CatalogoAtual() => Opcoes.Catalogo(id, MensagensDoCatalogo().Concat(selecao ?? []), ChavesDaEntrada(id));
         var cores = new SeletorCorEtiqueta(anterior ?? new(id, "", "Nova etiqueta",
             PaletaEtiquetasEmail.Sugerir(CatalogoAtual()), TipoEtiqueta.Categoria));
@@ -194,17 +195,18 @@ public sealed partial class PaginaCorreio
                 Informar("Confira o nome e a chave. Ela deve ser única na conta e não pode ser um marcador de sistema.", InfoBarSeverity.Warning);
                 return null;
             }
-            var etiqueta = new Etiqueta(id, codigo, titulo, cores.Cor,
-                (TipoEtiqueta)tipo.SelectedIndex, double.IsNaN(posicao.Value) ? 0 : (int)posicao.Value);
-            await SalvarEtiquetaAsync(etiqueta);
+            var ordem = anterior != null && posicao.Value == posicaoInicial ? anterior.Ordem :
+                double.IsNaN(posicao.Value) ? 0 : (int)posicao.Value;
+            var etiqueta = new Etiqueta(id, codigo, titulo, cores.Cor, (TipoEtiqueta)tipo.SelectedIndex, ordem);
+            await SalvarEtiquetaAsync(etiqueta, aoAbrir: anterior);
             return etiqueta;
         }
         return null;
     }
 
-    async Task SalvarEtiquetaAsync(Etiqueta etiqueta, bool somenteCor = false)
+    async Task SalvarEtiquetaAsync(Etiqueta etiqueta, bool somenteCor = false, Etiqueta? aoAbrir = null)
     {
-        await central.AlterarAsync(p => CatalogoCompartilhado.Editar(p, etiqueta, somenteCor), vida.Token);
+        await central.AlterarAsync(p => CatalogoCompartilhado.Editar(p, etiqueta, somenteCor, aoAbrir), vida.Token);
         if (!Ativa) return;
         if (consultadas.TryGetValue(etiqueta.ContaId, out var consulta))
             _ = ConsultarCatalogoAsync(etiqueta.ContaId, consulta, edicao: true);

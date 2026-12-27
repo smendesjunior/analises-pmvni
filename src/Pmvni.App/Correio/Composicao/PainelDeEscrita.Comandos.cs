@@ -45,13 +45,7 @@ public sealed partial class PainelDeEscrita
         Comando("Histórico citado", Glifos.Comentario, ExibirCitacaoAsync, habilitado: () => Edicao.Citacao != null);
         Comando("Conferir anexos", Glifos.Anexar, ConferirAnexosAsync, habilitado: () => Edicao.TemAnexo);
         if (Servicos.SalvarModeloAsync != null)
-            Comando("Salvar em Modelos", Glifos.SalvarComo, async () =>
-            {
-                if (Ocupado || sessao.Bloqueada) return;
-                var ct = IniciarOperacao("Salvando o modelo no servidor…");
-                try { await sessao.SalvarModeloAsync(ct); }
-                finally { FinalizarOperacao(); }
-            });
+            Comando("Salvar em Modelos", Glifos.SalvarComo, () => GravarAsync(modelo: true));
         Comando("Rascunhos pendentes", Glifos.Pendente, () => dono.ExibirPendenciasAsync(Edicao.Conta.Id, vida.Token));
         Comando("Opções", Glifos.Engrenagem, OpcoesAsync, AjustarEnvio);
         Comando("Descartar", Glifos.Excluir, DescartarAsync, DescartarEdicao);

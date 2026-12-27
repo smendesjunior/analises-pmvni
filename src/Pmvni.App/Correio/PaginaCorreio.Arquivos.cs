@@ -15,7 +15,7 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
-    Task PrepararEmailAsync() => ((MainWindow)janela).PrepararDocumentosAsync(Modulo.Correio, ContaId);
+    Task PrepararEmailAsync() => ((MainWindow)janela).PrepararDocumentosAsync(Modulo.Correio, ContaDaAba);
 
     internal Task ProcessoAsync(Resumo m, IReadOnlyList<AnexoRemoto>? anexos) => TrabalharAsync(async ct =>
     {

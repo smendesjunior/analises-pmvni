@@ -23,13 +23,15 @@ public sealed partial class MainWindow
     void SelecionarTextoDoModelo(string chave, bool focar)
     {
         if (TextosDoRelatorio?.ContainsKey(chave) != true) return;
-        selecionado = figuraSelecionada = ultimoCampo = null;
+        selecionado = figuraSelecionada = null;
         if (sessao is { } s) s.Selecao = null;
         textoModeloSelecionado = GruposEspeciais.GrupoParaAbrir(TextosDoRelatorio, TextosDoRelatorio[chave].Grupo ?? chave);
-        AbrirJanelaGrupo();
+        MarcarSelecionadoNaLista();
         AtualizarPropriedades();
-        if (focar && camposNoPainel.TryGetValue(textoModeloSelecionado == chave ? "texto" : chave, out var entrada))
-            DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
+        // O botão direito seleciona o mesmo campo para o menu e o F2 sem abrir a janela.
+        ultimoCampo = camposNoPainel.ContainsKey(chave) ? chave : camposNoPainel.Keys.FirstOrDefault();
+        if (focar) AbrirJanelaGrupo(ultimoCampo);
+        AtualizarComandos();
     }
 
     /// <summary>A visibilidade de agora de um texto do modelo (a janela pode não ter sido remontada depois da marca mudar).</summary>
@@ -70,7 +72,14 @@ public sealed partial class MainWindow
                 var botao = new Button { Content = new TextBlock { Text = nomeDestino, TextWrapping = TextWrapping.Wrap }, HorizontalContentAlignment = HorizontalAlignment.Left };
                 IconeDeAcao.SetGlifo(botao, Glifos.AbrirEmOutraJanela);
                 Dicas.Aplicar(botao, "Abrir " + nomeDestino, "Mostra nesta janela os textos deste bloco.");
-                botao.Click += async (_, _) => { if (await ResolverPendenciasAsync()) { textoModeloSelecionado = destino; AtualizarPropriedades(); } };
+                botao.Click += async (_, _) =>
+                {
+                    if (!await ResolverPendenciasAsync()) return;
+                    textoModeloSelecionado = destino;
+                    ultimoCampo = null;
+                    AbrirJanelaGrupo();
+                    AtualizarComandos();
+                };
                 R.PropCampos.Children.Insert(posicao++, botao);
             }
             MontarHistoricoDoPainel(sessao!.Revisao.Projeto, "modelo");
@@ -113,8 +122,12 @@ public sealed partial class MainWindow
             if (inicial?.Buscar(marca.Id) is null)
                 foreach (var campo in new[] { "elemento", "texto" })
                     if (camposNoPainel.TryGetValue(chave + campo, out var linha)) linha.Linha.Restaurar.IsEnabled = false;
-            if (!marca.Numerada || !camposNoPainel.TryGetValue(chave + "texto", out var entrada) ||
+            if (!camposNoPainel.TryGetValue(chave + "texto", out var entrada) ||
                 entrada.Linha.Parent is not StackPanel corpo) continue;
+            // O cartão permanece montado ao desfazer, refazer ou exibir uma legenda oculta.
+            if (corpo.Children.OfType<CheckBox>().FirstOrDefault() is { } incluir)
+                incluir.IsChecked = TextosRevisados.CampoVisivel(projeto, figura.Id, chave[..^1]);
+            if (!marca.Numerada) continue;
             var previa = corpo.Children.OfType<TextBlock>().FirstOrDefault(t => Equals(t.Tag, chave));
             if (marca.Itens.Length == 0 || !CamadaFiguras.VinculoDoEditor(projeto, marca))
             {

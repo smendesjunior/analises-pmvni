@@ -18,6 +18,7 @@ public sealed record TextosFixos(TipoDespacho Tipo, string Arquivo, string Sha25
 {
     const string Secao = "## Conteúdo na ordem do documento";
     internal const string LacunaIntervencao = "{intervencao}", LacunaArea = "{area}";
+    internal const string Pedido = "considerando_pedido", Area = "considerando_area";
     const string TrechoIntervencao = "obra nova/alteração de obra/ampliação de obra";
 
     static readonly Regex MarcaEstilo = new(@"^<!--\s*estilo:.*-->$", RegexOptions.CultureInvariant);
@@ -107,7 +108,7 @@ public sealed record TextosFixos(TipoDespacho Tipo, string Arquivo, string Sha25
 
         return new List<ParagrafoFixo>
         {
-            new("considerando_pedido", pedido), new("considerando_analise", analise), new("considerando_area", area), new("encaminho", encaminho[0]),
+            new(Pedido, pedido), new("considerando_analise", analise), new(Area, area), new("encaminho", encaminho[0]),
         };
     }
 

@@ -58,7 +58,7 @@ public sealed partial class PaginaCorreio
         if (id == "correio.abrir") return true;
         if (id == "correio.desfazer") return desfazer != null;
         if (id == "correio.pendencias") return ContaAtual != null;
-        if (!central.Ativa(ContaId)) return false;
+        if (!central.Ativa(ContaDaAba)) return false;
         var itens = selecao ?? Selecionadas();
         bool unica = itens.Length == 1, lote = itens.Length > 0 && (unica || itens.All(m => m.Chave.ContaId == itens[0].Chave.ContaId));
         return id switch
@@ -115,7 +115,7 @@ public sealed partial class PaginaCorreio
                 case "correio.adicionarConta": await ContaAsync(null); break;
                 case ComandosApp.CorreioAjustes:
                 case "correio.contas": await AreaAsync(5); break;
-                case ComandosApp.CorreioNovo: await compositor.NovaAsync(ContaId, ct: vida.Token); break;
+                case ComandosApp.CorreioNovo: await compositor.NovaAsync(ContaDaAba, ct: vida.Token); break;
                 case ComandosApp.CorreioAtualizar: await AtualizarAsync(); break;
                 case ComandosApp.CorreioPesquisar: buscar(); break;
                 case ComandosApp.CorreioResponder: await ResponderAsync(itens[0]); break;
@@ -140,9 +140,9 @@ public sealed partial class PaginaCorreio
                 case "correio.imprimir": await ImprimirAsync(itens[0]); break;
                 case "correio.exportar": await ExportarAsync(); break;
                 case "correio.abrir": await AbrirEmlAsync(); break;
-                case "correio.novapasta": await PastaRemotaAsync(ContaId, null, true); break;
-                case "correio.regras": await RegrasAsync(ContaId); break;
-                case "correio.pendencias": await PendenciasAsync(ContaId); break;
+                case "correio.novapasta": await PastaRemotaAsync(ContaDaAba, null, true); break;
+                case "correio.regras": await RegrasAsync(ContaDaAba); break;
+                case "correio.pendencias": await PendenciasAsync(ContaDaAba); break;
                 case "correio.migracao": await MigracaoAsync(); break;
                 case "correio.pesquisaAvancada": await BuscaAvancadaAsync(); break;
                 case "correio.filtros":
@@ -151,7 +151,7 @@ public sealed partial class PaginaCorreio
                     break;
                 case "correio.pastas": await AlternarPastasAsync(); break;
                 case "correio.vistas": await VistasAsync(); break;
-                case "correio.rapidas": await RapidasAsync(ContaId); break;
+                case "correio.rapidas": await RapidasAsync(ContaDaAba); break;
                 case "correio.ampla": case "correio.compacta": case "correio.unificada": case "correio.recentes":
                     await central.AlterarAsync(p => id switch
                     {
@@ -204,11 +204,7 @@ public sealed partial class PaginaCorreio
         {
             Acao("Abrir conversa", Glifos.Comentario, () => AbrirResumoAsync(m));
             Acao("Só esta mensagem", Glifos.Despacho, () => AbrirResumoAsync(m, true));
-            Acao("Localizar na pasta", Glifos.AbrirPasta, async () =>
-            {
-                await ConferirAsync(m, vida.Token);
-                await AbrirPastaAsync(m.Chave.ContaId, m.Chave.Pasta, reiniciar: true, selecionada: m.Chave);
-            });
+            Acao("Localizar na pasta", Glifos.AbrirPasta, () => LocalizarNaPastaAsync(ConferirAsync(m, vida.Token)));
         }
         if (EdicaoDaMensagem(m) is { } edicao)
             Acao(edicao.Menu, Glifos.Editar, () => EditarAsync(m, edicao));
@@ -240,6 +236,17 @@ public sealed partial class PaginaCorreio
         Acao(Funcao(m.Chave) == FuncaoPasta.Lixeira ? "Excluir definitivamente" : "Mover para a Lixeira",
             Glifos.Excluir, () => ExcluirAsync([m]));
         MostrarMenu(menu, elemento, e);
+    }
+
+    internal async Task LocalizarNaPastaAsync(Task<Resumo> conferencia)
+    {
+        var origem = transicao;
+        Resumo mensagem;
+        try { mensagem = await conferencia; }
+        catch (Exception) when (!Ativa || origem != transicao) { return; }
+        if (!Ativa || origem != transicao) return;
+        var chave = mensagem.Chave;
+        await AbrirPastaAsync(chave.ContaId, chave.Pasta, reiniciar: true, selecionada: chave);
     }
 
     void MenuConversa(object sender, RoutedEventArgs e)

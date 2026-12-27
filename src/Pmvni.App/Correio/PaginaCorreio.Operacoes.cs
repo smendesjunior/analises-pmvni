@@ -181,14 +181,10 @@ public sealed partial class PaginaCorreio
     void AtalhoDireto(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: LinhaMensagemEmail { Acao: { } rapida } l }) return;
-        var comparador = l.Mensagem.ComparadorEtiquetas;
-        var chaves = Opcoes.Etiquetas.Where(t => t.ContaId == l.Conta.Id && rapida.Etiquetas.Contains(t.Chave, comparador)).ToArray();
-        if (chaves.Length != rapida.Etiquetas.Length) { Informar("Confira as etiquetas da ação rápida."); return; }
-        var trocas = chaves.Any(t => t.Tipo == TipoEtiqueta.Responsavel) ?
-            Opcoes.Etiquetas.Where(t => t.ContaId == l.Conta.Id && t.Tipo == TipoEtiqueta.Responsavel &&
-                !rapida.Etiquetas.Contains(t.Chave, comparador) && l.Mensagem.Etiquetas.Contains(t.Chave, comparador))
-                .Select(t => t.Chave).ToArray() : [];
-        Fazer(() => AlterarAsync([l.Mensagem], new(Adicionar: rapida.Etiquetas, Remover: trocas)));
+        var mensagem = l.Mensagem;
+        var mudanca = rapida.Preparar(Opcoes, mensagem, resumos, ChavesDaEntrada(l.Conta.Id));
+        if (mudanca == null) { Informar("Confira as etiquetas da ação rápida."); return; }
+        Fazer(() => AlterarAsync([mensagem], mudanca));
     }
 
     MenuFlyoutSubItem MenuOpcoesConversa(Conversa c)

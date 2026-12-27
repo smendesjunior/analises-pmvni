@@ -54,14 +54,18 @@ public sealed partial class PainelDeEscrita
         return pronto.Task.WaitAsync(ct);
     }
 
-    async Task SalvarAsync()
+    Task SalvarAsync() => GravarAsync(modelo: false);
+
+    async Task GravarAsync(bool modelo)
     {
-        if (Ocupado || sessao.Bloqueada) return;
-        var ct = IniciarOperacao("Salvando no servidor…");
+        if (encerrado || Ocupado || sessao.Bloqueada) return;
+        var ct = IniciarOperacao(modelo ? "Salvando o modelo no servidor…" : "Salvando no servidor…");
         try
         {
             await AguardarEdicaoAsync(ct);
-            if (!encerrado && !await sessao.SalvarAsync(ct)) Avisar(sessao.Situacao);
+            if (encerrado) return;
+            if (modelo) await sessao.SalvarModeloAsync(ct);
+            else if (!await sessao.SalvarAsync(ct)) Avisar(sessao.Situacao);
         }
         finally { FinalizarOperacao(); }
     }
@@ -77,6 +81,31 @@ public sealed partial class PainelDeEscrita
         await dono.FecharAsync(sessao, concluida: true);
     }
 
+    // O último TextChanged pode ser a única indicação de que há um rascunho.
+    // Aguarde com o painel ainda conectado, sem aceitar outro comando nesse intervalo.
+    internal async Task<bool> ConferirSaidaAsync()
+    {
+        if (encerrado || Ocupado) return false;
+        if (sessao.Bloqueada) return true;
+        confirmando = true;
+        try
+        {
+            Habilitar(false);
+            await AguardarEdicaoAsync(vida.Token);
+            return !encerrado;
+        }
+        catch (AvisoComposicao aviso)
+        {
+            Avisar(aviso.Message);
+            return false;
+        }
+        finally
+        {
+            confirmando = false;
+            if (!encerrado) Habilitar(!sessao.Bloqueada);
+        }
+    }
+
     internal async Task<bool> PodeFecharAsync()
     {
         if (Ocupado)
@@ -85,6 +114,7 @@ public sealed partial class PainelDeEscrita
                 "Aguarde ou cancele a operação antes de fechar.");
             return false;
         }
+        if (!await ConferirSaidaAsync()) return false;
         if (sessao.Bloqueada || !sessao.Alterada) return true;
         var titulo = string.IsNullOrWhiteSpace(Edicao.Assunto) ? "Mensagem sem assunto" : Edicao.Assunto;
         var resultado = await PerguntarAsync("Salvar o rascunho?", titulo + "\n" + Edicao.Conta.Endereco +

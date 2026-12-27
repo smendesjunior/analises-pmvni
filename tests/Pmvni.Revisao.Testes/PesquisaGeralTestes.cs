@@ -23,6 +23,54 @@ public class PesquisaGeralTestes
         PesquisaGeral.Pesquisar(termo, itens).SelectMany(g => g.Itens).ToList();
 
     [Fact]
+    public void filtro_local_do_acervo_nao_abre_a_lista_geral_ao_sincronizar_o_termo()
+    {
+        Assert.True(PesquisaGeral.TemPesquisaPropria(Modulo.Processos));
+        Assert.False(PesquisaGeral.PodeSugerir("15004", caixaComFoco: false));
+        Assert.True(PesquisaGeral.PodeSugerir("15004", caixaComFoco: true));
+        Assert.False(PesquisaGeral.PodeSugerir("   ", caixaComFoco: true));
+    }
+
+    [Fact]
+    public void despachos_usa_a_pesquisa_geral_sem_reservar_enter_para_a_lista_oculta()
+    {
+        Assert.False(PesquisaGeral.TemPesquisaPropria(Modulo.Despachos));
+        Assert.True(PesquisaGeral.TemPesquisaPropria(Modulo.Relatorios));
+        Assert.True(PesquisaGeral.TemPesquisaPropria(Modulo.Legislacao));
+        Assert.True(PesquisaGeral.TemPesquisaPropria(Modulo.Acompanhamento));
+        var arquivos = PesquisaGeral.DeArquivos([(Path.Combine("DESPACHO 01", "Correção.docx"), null)]);
+        Assert.Equal(TipoResultadoGeral.Despacho, Assert.Single(Achados("correcao", arquivos)).Tipo);
+    }
+
+    [Fact]
+    public void pesquisa_inclui_as_abas_reais_do_email_e_preserva_a_prioridade_de_imprimir()
+    {
+        var itens = PesquisaGeral.Funcoes();
+        foreach (var comando in Faixas.Comandos(GlifosDoCorreio.Faixa("")).Where(c => c.Id.StartsWith("correio.", StringComparison.Ordinal)))
+            Assert.Equal(Modulo.Correio, Assert.Single(itens, i => i.Dado as string == comando.Id).Modulo);
+        Assert.Equal("correio.etiquetas", Achados("etiquetas", itens)[0].Dado);
+        Assert.Equal("correio.pesquisaAvancada", Achados("busca avancada", itens)[0].Dado);
+        Assert.Equal(ComandosApp.ArquivoImprimir, Achados("imprimir", itens)[0].Dado);
+        Assert.Contains("Ctrl+K", Assert.Single(itens, i => i.Dado as string == ComandosApp.CorreioPesquisar).Onde);
+    }
+
+    [Fact]
+    public void pesquisa_apenas_localiza_acoes_sobre_mensagens_e_pastas()
+    {
+        var itens = PesquisaGeral.Funcoes();
+        foreach (var id in new[] { ComandosApp.CorreioExcluir, ComandosApp.CorreioArquivar,
+            "correio.mover", "correio.lida", "correio.spam", "correio.etiquetas", "correio.novapasta" })
+        {
+            Assert.True(PesquisaGeral.ApenasLocalizarNoCorreio(id));
+            Assert.StartsWith("Localizar na faixa · ", Assert.Single(itens, i => i.Dado as string == id).Onde);
+        }
+        Assert.True(PesquisaGeral.ApenasLocalizarNoCorreio("correio.comandoFuturo"));
+        foreach (var id in new[] { ComandosApp.CorreioPesquisar, ComandosApp.CorreioNovo, ComandosApp.CorreioAtualizar,
+            ComandosApp.CorreioAjustes, "correio.pesquisaAvancada", ComandosApp.ArquivoImprimir })
+            Assert.False(PesquisaGeral.ApenasLocalizarNoCorreio(id));
+    }
+
+    [Fact]
     public void normaliza_sem_acento_e_sem_caixa_e_separa_palavras()
     {
         Assert.Equal("relatorios e revisao", PesquisaGeral.Normalizar("Relatórios e Revisão"));

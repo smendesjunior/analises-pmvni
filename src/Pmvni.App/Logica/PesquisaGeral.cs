@@ -109,6 +109,15 @@ public static class PesquisaGeral
     public const string Placeholder = "Pesquisar arquivos, funções, leis e configurações...";
     public const string NomeAcessivel = "Pesquisar no app";
 
+    // Os filtros locais também sincronizam o texto da barra, sem receber as teclas da lista geral.
+    internal static bool PodeSugerir(string termo, bool caixaComFoco) =>
+        caixaComFoco && termo.Trim().Length >= MinimoDoTermo;
+
+    // Só estes módulos usam o termo da barra em uma vista própria. Em Despachos a lista
+    // de arquivos fica oculta e o Enter abre o primeiro resultado da pesquisa geral.
+    internal static bool TemPesquisaPropria(Modulo modulo) =>
+        modulo is Modulo.Relatorios or Modulo.Processos or Modulo.Legislacao or Modulo.Acompanhamento;
+
     // ---------- comparação ----------
 
     /// <summary>Minúsculas e sem acentos ("Relatórios" → "relatorios").</summary>
@@ -253,6 +262,15 @@ public static class PesquisaGeral
 
     // ---------- catálogo: funções, módulos e ajustes ----------
 
+    // A pesquisa pode abrir telas e campos. Ações que dependem da mensagem ou da conta
+    // devem ser confirmadas pelo usuário na faixa, depois de conferir a seleção.
+    internal static bool ApenasLocalizarNoCorreio(string id) =>
+        id.StartsWith("correio.", StringComparison.Ordinal) && id is not
+            (ComandosApp.CorreioPesquisar or ComandosApp.CorreioNovo or ComandosApp.CorreioAtualizar
+             or ComandosApp.CorreioEmail or ComandosApp.CorreioPessoas or ComandosApp.CorreioCalendario
+             or ComandosApp.CorreioTarefas or ComandosApp.CorreioConversa or ComandosApp.CorreioAjustes
+             or "correio.contas" or "correio.adicionarConta" or "correio.pesquisaAvancada");
+
     /// <summary>Os módulos do trilho e os comandos das faixas (os itens dos menus como "Tipo › Correção"; menus com itens que só a janela
     /// conhece, como Recentes e Ano, ficam de fora). Um comando que aparece em vários módulos entra uma vez, com o primeiro módulo do trilho.
     /// O dado é o id do comando.</summary>
@@ -266,17 +284,19 @@ public static class PesquisaGeral
             lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Modulo, Modulos.Rotulo(m), "Módulo" + atalho, Modulos.Glifo(m), "modulo:" + m,
                 [Modulos.Descricao(m), "ir para", "abrir", SinonimosDoModulo(m)], Modulos.Comando(m), m));
         }
-        foreach (var m in Faixas.Disponiveis)
+        // Complete o catálogo básico com as abas da página de mensagens, preservando a
+        // ordem de comandos homônimos como Imprimir e os atalhos das outras páginas.
+        foreach (var f in Faixas.Disponiveis.Select(Faixas.Para).Append(GlifosDoCorreio.Faixa("")))
         {
-            var f = Faixas.Para(m);
+            var m = f.Modulo;
             var rotulo = Modulos.Rotulo(m);
             foreach (var c in new[] { f.Primario, f.Secundario }.OfType<ComandoFaixa>())
-                Acrescentar(c, $"Comando · {rotulo}");
+                Acrescentar(c, rotulo);
             foreach (var aba in f.Abas)
                 foreach (var c in aba.Comandos)
-                    Acrescentar(c, $"Comando · {rotulo} › {aba.Nome}");
+                    Acrescentar(c, $"{rotulo} › {aba.Nome}");
             foreach (var c in Faixas.CartoesDaTelaInicial(m))
-                Acrescentar(c, $"Comando · {rotulo} › Começar");
+                Acrescentar(c, $"{rotulo} › Começar");
 
             void Acrescentar(ComandoFaixa c, string onde)
             {
@@ -292,6 +312,7 @@ public static class PesquisaGeral
             void Item(string id, string titulo, string glifo, string onde, string?[] palavras)
             {
                 if (!ids.Add(id)) return;
+                onde = (ApenasLocalizarNoCorreio(id) ? "Localizar na faixa · " : "Comando · ") + onde;
                 var atalho = DicasComandos.Atalho(id, m);
                 DicasComandos.Descricoes.TryGetValue(id, out var descricao);
                 lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Funcao, titulo, atalho is null ? onde : $"{onde} · {atalho}",

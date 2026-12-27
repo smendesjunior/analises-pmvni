@@ -729,7 +729,9 @@ public sealed partial class MainWindow
         NR.DetalhesAnexos.IsExpanded = recusasNR.Count > 0 && !resumir;
         if (recusasNR.Count == 0 && (abertos.Count == 0 || adicionados == 0))
         {
-            if (aviso.Title == "Confira os anexos") aviso.IsOpen = false;
+            // A barra também exibe avisos da análise. Limpe apenas o resultado da seleção anterior.
+            if (aviso.Title is "Confira os anexos" or "Compactado aberto" or "Compactados abertos")
+                aviso.IsOpen = false;
             return;
         }
 

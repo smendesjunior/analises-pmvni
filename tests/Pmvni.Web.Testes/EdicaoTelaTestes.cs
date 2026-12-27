@@ -909,6 +909,37 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task clique_e_menu_identificam_o_mesmo_texto_do_modelo()
+    {
+        using var a = await AbrirAsync("longo");
+        using var ev = new Eventos(tela.Documento);
+        await EstadoAsync(null, true);
+        var ponto = await Js("""
+            (() => {
+              for (const e of document.querySelectorAll('section.folha pmvni-texto[data-texto-modelo]')) {
+                if (e.closest('.card,.fig,[data-pmvni-linha]') || !e.textContent.trim()) continue;
+                e.scrollIntoView({block:'center'});
+                const r = e.getClientRects()[0];
+                if (!r || r.width < 10) continue;
+                const x = r.left + 5, y = r.top + r.height / 2;
+                if (e.contains(document.elementFromPoint(x,y))) return {x, y, chave:e.dataset.textoModelo};
+              }
+              return null;
+            })()
+            """);
+        Assert.Equal(JsonValueKind.Object, ponto.ValueKind);
+        var x = ponto.GetProperty("x").GetDouble();
+        var y = ponto.GetProperty("y").GetDouble();
+        foreach (var (botao, tipo) in new[] { ("left", "selecionado"), ("right", "menuContexto") })
+        {
+            await ClicarAsync(x, y, 1, botao);
+            var m = await ev.ProximoAsync(tipo);
+            Assert.True(m.Dados.TryGetProperty("textoModelo", out var chave), tipo + " perdeu o texto do modelo");
+            Assert.Equal(ponto.GetProperty("chave").GetString(), chave.GetString());
+        }
+    }
+
+    [Fact]
     public async Task botao_direito_envia_menu_de_contexto()
     {
         using var a = await AbrirAsync("longo");

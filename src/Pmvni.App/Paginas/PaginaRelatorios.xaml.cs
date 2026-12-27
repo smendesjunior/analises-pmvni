@@ -37,6 +37,14 @@ public sealed partial class PaginaRelatorios : UserControl
 
     internal int TotalItensFiltrados { get; set; }
 
+    void AoDimensionarSecoes(object sender, SizeChangedEventArgs e)
+    {
+        // A altura já exclui as abas e o rodapé. A lista conserva espaço para um item com etiqueta.
+        // Em janelas muito baixas, filtros e resultados podem dividir o espaço restante.
+        var altura = e.NewSize.Height;
+        PainelFiltros.MaxHeight = altura - Math.Min(3 * MotorInterface.Altura, altura / 2);
+    }
+
     void AtualizarRodape()
     {
         if (Visibility != Visibility.Visible || ListaNavegacao.ItemsPanelRoot is not ItemsStackPanel painel || ListaNavegacao.Visibility != Visibility.Visible) return;

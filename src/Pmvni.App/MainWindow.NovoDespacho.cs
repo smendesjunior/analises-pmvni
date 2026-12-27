@@ -700,7 +700,11 @@ public sealed partial class MainWindow
     async Task<bool> ResolverJanelaDoDespachoAsync(SessaoNovoDespacho s, bool paraGerar = false)
     {
         if (!ReferenceEquals(novo, s)) return false;
-        await N.ConcluirDigitacaoAsync();
+        if (!await N.ConcluirDigitacaoAsync())
+        {
+            if (ReferenceEquals(novo, s)) PreencherOrigem(s);
+            return false;
+        }
         if (!ReferenceEquals(novo, s)) return false;
         if (GuardarRascunho(s) || paraGerar) return true;
         PreencherOrigem(s);
@@ -1422,8 +1426,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            await N.ConcluirDigitacaoAsync();
-            if (!ReferenceEquals(novo, s)) return false;
+            if (!await N.ConcluirDigitacaoAsync() || !ReferenceEquals(novo, s)) return false;
             if (!GuardarRascunho(s) && !await Perguntas.Atual.ConfirmarAsync("Sair sem salvar as últimas edições?",
                 "O Editor não conseguiu atualizar o rascunho. Se sair agora, as alterações que só estão na tela serão perdidas.",
                 "Sair sem salvar", "Continuar editando", destrutiva: true)) return false;

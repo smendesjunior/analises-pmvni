@@ -92,7 +92,6 @@
       <Grid x:Name="ConteudoNavegacao" Style="{StaticResource PmvniPainelLateral}" Padding="0,8,10,8">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -105,7 +104,11 @@
         </SelectorBar>
         <!-- Painel de navegação (correções 2026-11-15): pesquisa por texto ou situação e filtro rápido dos apontamentos. Os botões do
              filtro são montados pela janela (FiltroNavegacao.Ordem), com a contagem de cada situação. -->
-        <StackPanel x:Name="PainelFiltros" x:FieldModifier="internal" Grid.Row="1" Spacing="8" Margin="16,6,6,8">
+        <Grid Grid.Row="1" RowDefinitions="Auto,*" SizeChanged="AoDimensionarSecoes">
+        <ScrollViewer x:Name="PainelFiltros" x:FieldModifier="internal" MaxHeight="0" HorizontalContentAlignment="Stretch"
+                      Style="{StaticResource PmvniRolagemFlutuante}" Margin="0,0,-8,0" Padding="0,0,14,0"
+                      AutomationProperties.Name="Pesquisa e filtros das seções">
+        <StackPanel Spacing="8" Margin="16,6,0,8">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="{StaticResource PmvniGlifo16}" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
             <TextBlock Grid.Column="1" Text="Seções do relatório" TextWrapping="Wrap" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
@@ -113,11 +116,12 @@
           <TextBlock Text="Navegue pelas folhas e exigências da análise" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
           <Grid><TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaFiltroSecoes" x:FieldModifier="internal" PlaceholderText="Pesquisar seção ou item"
                    AutomationProperties.Name="Pesquisar nas seções e itens"/><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniLupaPesquisa}"/></Grid>
-          <Expander Header="Filtrar por situação" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <Expander x:Name="ExpansorSituacoes" x:FieldModifier="internal" Header="Filtrar por situação" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
             <local:PainelQuebra Espaco="4" EspacoLinhas="5" CentrarNaLinha="True" x:Name="BotoesFiltro" x:FieldModifier="internal" AutomationProperties.Name="Filtro rápido de apontamentos"/>
           </Expander>
         </StackPanel>
-        <ListView x:Name="ListaNavegacao" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
+        </ScrollViewer>
+        <ListView x:Name="ListaNavegacao" x:FieldModifier="internal" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True"
                   Padding="{StaticResource PmvniRecuoLista}" AutomationProperties.Name="Seções e itens do relatório">
           <ListView.ItemContainerStyle>
             <Style TargetType="ListViewItem" BasedOn="{StaticResource PmvniVarPaginaRelatoriosListViewItem}"/>
@@ -172,18 +176,19 @@
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
-        <local:LinhaComAcoes Grid.Row="3" Margin="12,8" LarguraMinimaDoTexto="112" Visibility="{Binding Visibility, ElementName=ListaNavegacao}">
+        </Grid>
+        <local:LinhaComAcoes Grid.Row="2" Margin="12,8" LarguraMinimaDoTexto="112" Visibility="{Binding Visibility, ElementName=ListaNavegacao}">
           <TextBlock x:Name="ContagemNavegacao" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="MaisItens" Content="Ver mais itens" Click="AvancarNavegacao"
                   AutomationProperties.Name="Ver mais itens"/>
         </local:LinhaComAcoes>
         <!-- Excluídos: cada linha com o número original, o título e Restaurar (as linhas são montadas pela janela). -->
-        <ListView x:Name="ListaExcluidos" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
+        <ListView x:Name="ListaExcluidos" x:FieldModifier="internal" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True"
                   Padding="{StaticResource PmvniRecuoLista}" Visibility="Collapsed" AutomationProperties.Name="Itens excluídos"/>
-        <TextBlock x:Name="TextoSemExcluidos" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed" Margin="16,12"
+        <TextBlock x:Name="TextoSemExcluidos" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed" Margin="16,12"
                    Text="Nenhum item excluído." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         <!-- Histórico do pacote (historico.jsonl), mais recente primeiro. -->
-        <ListView x:Name="ListaHistorico" x:FieldModifier="internal" Grid.Row="2" SelectionMode="None" Visibility="Collapsed"
+        <ListView x:Name="ListaHistorico" x:FieldModifier="internal" Grid.Row="1" SelectionMode="None" Visibility="Collapsed"
                   Padding="{StaticResource PmvniRecuoLista}" AutomationProperties.Name="Histórico de alterações">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="x:String">

@@ -166,7 +166,33 @@ public sealed partial class MainWindow
         var coluna = p.Coluna(ChaveColuna.Status)!;
         var origem = p.Linhas.First(l => l.Status is not ("FINALIZADO" or "DESPACHADO"));
         using (new FileStream(copia, FileMode.Open, FileAccess.Read, FileShare.Read))
-            await MudarCampoAsync(origem, coluna, "DESPACHADO");
+        {
+            // Simula rede lenta e, em seguida, indisponibilidade da cópia local.
+            Directory.CreateDirectory(Path.GetDirectoryName(ArquivoPendentes)!);
+            using (new FileStream(ArquivoPendentes + ".tmp", FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await filaPlanilha.WaitAsync();
+                Task gravacao;
+                Task<bool> saida;
+                try
+                {
+                    gravacao = MudarCampoAsync(origem, coluna, "DESPACHADO");
+                    saida = PodeFecharComPlanilhaAsync();
+                    if (!ConferirPlanilhaAoFechar || saida.IsCompleted)
+                        throw new InvalidOperationException("O fechamento não aguardou a alteração da tabela.");
+                }
+                finally { filaPlanilha.Release(); }
+                await gravacao;
+                var pergunta = await EsperarDialogoAsync() ?? throw new InvalidOperationException("Faltou avisar da fila sem cópia.");
+                if (pergunta.DefaultButton != ContentDialogButton.Close || pergunta.PrimaryButtonText != "Fechar mesmo assim")
+                    throw new InvalidOperationException("A saída com risco de perda precisa de confirmação explícita.");
+                pergunta.Hide();
+                if (await saida.WaitAsync(TimeSpan.FromSeconds(15)) || !pendenciasSemCopia || pendentesPlanilha.Count != 1)
+                    throw new InvalidOperationException("Voltar deve manter a fila em memória e cancelar a saída.");
+            }
+            if (!await PodeFecharComPlanilhaAsync() || ConferirPlanilhaAoFechar)
+                throw new InvalidOperationException("O fechamento não recuperou a cópia local depois da liberação.");
+        }
         if (pendentesPlanilha.Count != 1 || !File.Exists(ArquivoPendentes))
             throw new InvalidOperationException("A alteração com a planilha bloqueada não foi guardada.");
         pendentesPlanilha.Clear();
@@ -188,7 +214,7 @@ public sealed partial class MainWindow
         if (conflitoCelula is not null || pendentesPlanilha.Count > 0 || File.Exists(ArquivoPendentes) ||
             LeitorPlanilha.Ler(copia).Linhas.Single(l => l.Linha == origem.Linha).Status != "FINALIZADO")
             throw new InvalidOperationException("Manter planilha não preservou a edição externa ou não liberou a fila.");
-        await File.WriteAllTextAsync(Path.Combine(pasta, "fila-planilha.ok"), "Bloqueio, releitura da fila, conflito e decisão conferidos.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "fila-planilha.ok"), "Bloqueio, fechamento durante a gravação, falha e recuperação da cópia local, conflito e decisão conferidos.");
     }
 
     async Task CapturarEditarProcessoAsync(string pasta)

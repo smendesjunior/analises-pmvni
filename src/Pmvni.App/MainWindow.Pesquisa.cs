@@ -46,8 +46,13 @@ public sealed partial class MainWindow
             // A lista da pesquisa geral (ajustes, funções, arquivos, leis…) acompanha a digitação em qualquer módulo.
             AgendarPesquisaGeral();
             if (!pesquisaDoModuloHabilitada) return;
-            // Processos e Despachos: filtro da lista, em memória (nada de esperar a digitação assentar).
-            if (moduloAtual is Modulo.Processos or Modulo.Despachos) { AplicarTermoDeLista(CaixaPesquisa.Text); return; }
+            // Em Processos, filtra o acervo imediatamente, inclusive ao digitar no campo da lista.
+            if (moduloAtual == Modulo.Processos)
+            {
+                termosPesquisa[Modulo.Processos] = CaixaPesquisa.Text;
+                RenderizarProcessos();
+                return;
+            }
             // Acompanhamento (auditoria 2026-11-17): a pesquisa da barra é a busca da tabela (antes eram duas caixas).
             // A tabela espera a digitação assentar (auditoria APP-14, 2026-11-28).
             if (moduloAtual == Modulo.Acompanhamento) { DigitarNaBuscaDoAcompanhamento(CaixaPesquisa.Text); return; }
@@ -112,8 +117,7 @@ public sealed partial class MainWindow
 
     async Task PesquisarNoModuloAsync(string termo, int passo, int? manter)
     {
-        // Processos e Despachos filtram as listas (a pesquisa nas folhas não tem o que fazer aqui): só confere o texto "N de M".
-        if (moduloAtual is Modulo.Processos or Modulo.Despachos) { AtualizarTextoDaPesquisaDeLista(); return; }
+        if (moduloAtual == Modulo.Processos) { AtualizarTextoDaPesquisaDeLista(); return; }
         if (moduloAtual == Modulo.Acompanhamento) { Ac.CaixaBusca.Text = termo; return; }
         // Legislação: "Nesta lei" (PDFFindController do leitor) ou "Em todas as leis" (índice do app), pelo menu "Pesquisar em".
         if (moduloAtual == Modulo.Legislacao) { await PesquisarNaLegislacaoAsync(termo, passo); return; }
@@ -171,9 +175,8 @@ public sealed partial class MainWindow
 
     void AtualizarPesquisaHabilitada(bool temRelatorio)
     {
-        // Relatórios: o texto das folhas (precisa de um relatório aberto); Processos e Despachos: o filtro da lista; Legislação: a lei
-        // aberta ou todas as leis; Ajustes: nada.
-        var habilitada = moduloAtual switch { Modulo.Relatorios => temRelatorio, _ => TemPesquisaPropria(moduloAtual) };
+        var comPesquisa = PesquisaGeral.TemPesquisaPropria(moduloAtual);
+        var habilitada = moduloAtual == Modulo.Relatorios ? temRelatorio : comPesquisa;
         pesquisaDoModuloHabilitada = habilitada;
         if (pesquisandoNasFolhas != NaTelaDasFolhas)
         {
@@ -193,7 +196,6 @@ public sealed partial class MainWindow
         }
         // Pesquisa geral (2026-11-17): a caixa fica sempre à vista e habilitada (ajustes, funções, arquivos e leis valem em todo módulo).
         CaixaPesquisa.IsEnabled = true;
-        var comPesquisa = TemPesquisaPropria(moduloAtual);
         CaixaPesquisa.Visibility = IconePesquisa.Visibility = Visibility.Visible;
         if (!comPesquisa && TextoPesquisa.Visibility == Visibility.Visible)
         {
@@ -215,7 +217,6 @@ public sealed partial class MainWindow
         {
             Modulo.Relatorios => "Procura também nas folhas do relatório; Enter vai ao próximo resultado.",
             Modulo.Processos => "Também filtra a lista de processos.",
-            Modulo.Despachos => "Também filtra a lista de despachos.",
             Modulo.Acompanhamento => "Também filtra a tabela da planilha.",
             Modulo.Legislacao => "Procura também na lei aberta ou em todas, conforme \"Pesquisar em\".",
             _ => "Enter abre o primeiro resultado.",
@@ -224,19 +225,16 @@ public sealed partial class MainWindow
         Dicas.Aplicar(CaixaPesquisa, PesquisaGeral.NomeAcessivel, $"{geral} {doModulo}", m == Modulo.Correio ? "" : "Ctrl+F / Ctrl+K", string.IsNullOrEmpty(motivo) ? null : motivo);
     }
 
-    /// <summary>Os módulos com pesquisa própria na caixa (Relatórios só com um relatório aberto).</summary>
-    static bool TemPesquisaPropria(Modulo m) => m is Modulo.Relatorios or Modulo.Processos or Modulo.Despachos or Modulo.Legislacao or Modulo.Acompanhamento;
-
     // Ctrl+K pertence à busca de mensagens quando o Correio está em primeiro plano.
     void ExibirAtalhoPesquisa(Modulo modulo, double largura) =>
         AtalhoPesquisa.Visibility = modulo != Modulo.Correio && largura >= 300 && TextoPesquisa.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>Troca o alvo da caixa de pesquisa com o módulo: a dica ("Pesquisar no relatório", "Pesquisar processos", "Pesquisar despachos") e o
+    /// <summary>Troca o alvo da caixa de pesquisa com o módulo: a dica ("Pesquisar no relatório", "Pesquisar processos") e o
     /// termo, que cada módulo guarda para si (voltar a um módulo traz o termo de antes).</summary>
     void TrocarPesquisaDeModulo(Modulo anterior, Modulo novo)
     {
-        if (anterior != novo) termosPesquisa[anterior] = TemPesquisaPropria(anterior) ? CaixaPesquisa.Text : "";
+        if (anterior != novo) termosPesquisa[anterior] = PesquisaGeral.TemPesquisaPropria(anterior) ? CaixaPesquisa.Text : "";
         // AjustarPesquisa adapta o texto de espera à largura. A dica continua específica do módulo.
         dicaDoModulo = DicaDaPesquisaDe(novo);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaixaPesquisa, PesquisaGeral.NomeAcessivel);
@@ -246,7 +244,7 @@ public sealed partial class MainWindow
         esperaPesquisa?.Stop();
         FecharPesquisaGeral();
         definindoPesquisa = true;
-        try { CaixaPesquisa.Text = TemPesquisaPropria(novo) ? TermoDe(novo) : ""; }
+        try { CaixaPesquisa.Text = PesquisaGeral.TemPesquisaPropria(novo) ? TermoDe(novo) : ""; }
         finally { definindoPesquisa = false; }
         if (anterior != novo || novo != Modulo.Relatorios) TextoPesquisa.Text = "";
     }
@@ -255,9 +253,9 @@ public sealed partial class MainWindow
     string DicaDaPesquisaDe(Modulo m) => m switch
     {
         Modulo.Processos => "Pesquisar processos",
-        Modulo.Despachos => "Pesquisar despachos",
+        Modulo.Relatorios => "Pesquisar no relatório",
         Modulo.Acompanhamento => "Pesquisar na planilha",
         Modulo.Legislacao => escopoTodas || leiAberta is null ? "Pesquisar em todas as leis" : "Pesquisar nesta lei",
-        _ => "Pesquisar no relatório",
+        _ => PesquisaGeral.NomeAcessivel,
     };
 }

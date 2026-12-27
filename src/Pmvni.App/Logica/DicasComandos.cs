@@ -36,7 +36,7 @@ public static class DicasComandos
         [ComandosApp.InicioSituacao] = "Muda a situação do item selecionado: atende, não atende, não comprovado, divergência ou decisão do analista.",
         [ComandosApp.InicioNovoItem] = "Cria um item novo depois do selecionado (ou no fim), com os mesmos campos para preencher.",
         [ComandosApp.InicioExcluirRestaurar] = "Tira o item selecionado do relatório; num item já excluído, o traz de volta.",
-        [ComandosApp.InicioEditarTexto] = "Edita o texto do item selecionado direto na folha.",
+        [ComandosApp.InicioEditarTexto] = "Abre a janela do grupo para editar o texto selecionado na folha.",
         [ComandosApp.InicioOriginal] = "Mostra o texto original recebido da IA, sem as suas edições.",
         [ComandosApp.InicioRestaurarOriginal] = "Desfaz as edições do item selecionado e volta ao texto original.",
         [ComandosApp.InicioItemAnterior] = "Seleciona o item anterior do relatório.",
@@ -293,6 +293,7 @@ public static class DicasComandos
     /// <summary>O atalho do comando no módulo, como o usuário lê ("Ctrl+O", "Alt+↑"), ou null.</summary>
     public static string? Atalho(string id, Modulo m)
     {
+        if (m == Modulo.Correio && id == ComandosApp.CorreioPesquisar) return "Ctrl+K ou Ctrl+F";
         // Em Processos, o mesmo Ctrl+O vale para os dois botões de abrir, conforme o tipo selecionado.
         if (m == Modulo.Processos && id == ComandosApp.ProcessosAbrirRelatorio) id = ComandosApp.ProcessosAbrirArquivo;
         return Atalhos.Tecla(id, m) is { } t ? Atalhos.Legivel(t) : null;

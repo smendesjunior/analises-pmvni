@@ -103,7 +103,10 @@ public sealed partial class MainWindow
             LinhaMensagemEmail Parecer(bool segunda) => painel.Items.OfType<LinhaMensagemEmail>().Single(l =>
                 (l.Conta.Id != principal) == segunda && l.Mensagem.MessageId == "parecer@laboratorio.invalid");
             var secundario = Parecer(true).Mensagem;
+            var contaSecundaria = Parecer(true).Conta.Endereco;
             await reaberta.AbrirAlvoAsync(secundario.Chave);
+            if (ResumoPastaCorreio.Text != contaSecundaria || navegacaoEmail.ContaId != principal)
+                throw new InvalidOperationException("O cabeçalho não identificou a conta da mensagem aberta na Entrada unificada.");
             if (!Lendo(secundario.Chave) || abas.SelectedItem is not TabViewItem abaSecundaria ||
                 !reaberta.Habilitado(ComandosApp.CorreioExcluir))
                 throw new InvalidOperationException("A mensagem aberta da segunda conta está sem ações.");
@@ -120,6 +123,8 @@ public sealed partial class MainWindow
             foreach (var arquivo in secundario.Anexos.Where(a => a.Nome is "croqui.png" or "parecer.pdf"))
             {
                 await reaberta.AbrirAnexoAsync(secundario, arquivo);
+                if (ResumoPastaCorreio.Text != contaSecundaria)
+                    throw new InvalidOperationException("A prévia do anexo perdeu a conta da mensagem.");
                 visor |= reaberta.Habilitado(ComandosApp.CorreioExcluir) || reaberta.Habilitado(ComandosApp.CorreioResponder) ||
                     reaberta.Habilitado("correio.etiquetas") || reaberta.Habilitado("correio.salvar");
                 await reaberta.FecharAbaAtualAsync();
@@ -169,9 +174,24 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("Fechar a aba perdeu o lote ou misturou ações de duas contas.");
             Medir("Lote de duas contas mantido apenas na lista ao abrir e fechar a leitura");
 
+            var localizar = Parecer(false).Mensagem;
+            var prioridades = (SelectorBar)reaberta.FindName("Prioridades");
+            prioridades.SelectedItem = prioridades.Items[2];
+            await reaberta.LocalizarNaPastaAsync(Task.FromResult(localizar));
+            if (prioridades.SelectedItem != prioridades.Items[0] || painel.SelectionMode != ListViewSelectionMode.Single ||
+                painel.SelectedItem is not LinhaMensagemEmail encontrada || encontrada.Mensagem.Chave != localizar.Chave)
+                throw new InvalidOperationException("Localizar na pasta deixou o destino oculto ou perdeu a seleção ao encerrar o lote.");
+            Medir("Localizar na pasta mostrou o parecer mesmo com a categoria Outros e a seleção múltipla ativas.");
+
             const string termo = "processo:3210/2026";
+            var conferencia = new TaskCompletionSource<Resumo>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var localizacaoAntiga = reaberta.LocalizarNaPastaAsync(conferencia.Task);
             navegacaoEmail.Alcance = AlcancePesquisa.Conta;
             await reaberta.PesquisarAsync(termo);
+            conferencia.SetResult(secundario);
+            await localizacaoAntiga;
+            if (navegacaoEmail.ContaId != principal || abas.SelectedItem is not TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Pesquisa } })
+                throw new InvalidOperationException("Uma localização antiga substituiu a pesquisa mais recente.");
             Medir("Pesquisa da conta");
             var destaConta = Parecer(false);
             if (destaConta.Unificada || !destaConta.ResultadoPesquisa ||
@@ -183,7 +203,7 @@ public sealed partial class MainWindow
                 throw new InvalidOperationException("A imagem do resultado não abriu em aba.");
             navegacaoEmail.Alcance = AlcancePesquisa.Todas;
             await reaberta.PesquisarAsync(termo);
-            if (!Parecer(true).Unificada || !Parecer(false).Unificada ||
+            if (ResumoPastaCorreio.Text != "Todas as contas ativas" || !Parecer(true).Unificada || !Parecer(false).Unificada ||
                 abas.TabItems.OfType<TabViewItem>().Count(t => t.Tag is AbaEmail { Tipo: TipoAbaEmail.Pesquisa, Termo: termo }) != 2)
                 throw new InvalidOperationException("Consultas de alcance diferente devem ter abas independentes.");
             Medir("Pesquisa nas duas contas e retorno ao anexo");

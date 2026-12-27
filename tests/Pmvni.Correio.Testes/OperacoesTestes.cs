@@ -14,6 +14,33 @@ public class OperacoesTestes
     }
 
     [Fact]
+    public void AtalhoUsaCatalogoDaListaEDaEntradaESubstituiSomenteResponsaveisExplicitos()
+    {
+        var alvo = Colocar(20) with { Etiquetas = ["processos=20ana", "urgente"] };
+        var outra = Colocar(21) with { Etiquetas = ["arquivar"] };
+        var acao = new AcaoRapida("a", "Repassar", ["processos=20bia", "Revisar", "arquivar"]);
+        var alteracao = acao.Preparar(new(), alvo, [outra], ["PROCESSOS=20BIA", "revisar"]);
+        Assert.NotNull(alteracao);
+        Assert.Equal(acao.Etiquetas, alteracao.Adicionar);
+        Assert.Equal(["processos=20ana"], alteracao.Remover ?? []);
+        var categoria = acao with { Etiquetas = ["Revisar"] };
+        Assert.Empty(categoria.Preparar(new(), alvo, [], ["revisar"])!.Remover!);
+    }
+
+    [Fact]
+    public void AtalhoNaoAceitaMarcaDeOutraContaOuGrafiaDiferenteNoGmail()
+    {
+        var alvo = Colocar(20) with { MarcadoresGmail = true };
+        var outra = Colocar(20, "b") with { Etiquetas = ["Equipe/A"] };
+        var acao = new AcaoRapida("a", "Equipe", ["Equipe/A"]);
+        var opcoes = new Preferencias { ContasGmail = ["a"] };
+        Assert.Null(acao.Preparar(opcoes, alvo, [outra], []));
+        Assert.Null(acao.Preparar(opcoes, outra, [], []));
+        Assert.Null(acao.Preparar(opcoes, alvo with { Etiquetas = ["Equipe/a"] }, [], []));
+        Assert.NotNull(acao.Preparar(opcoes, alvo with { Etiquetas = ["Equipe/A"] }, [], []));
+    }
+
+    [Fact]
     public async Task AcaoDeResultadoConfereOcorrenciaExataMesmoComMudancaDeSelecao()
     {
         var primeiro = Colocar(20);

@@ -652,6 +652,42 @@ class DespachoWeb(unittest.TestCase):
         self.assertIn("Ocultar grupo de exigências", itens)
         self.assertNotIn("Ocultar parágrafo", itens)
 
+    def test_paragrafo_da_aprovacao_mantem_o_campo_vinculado(self):
+        for campo, nome in (("area", "área total"), ("intervencao", "tipo de obra")):
+            with self.subTest(campo=campo):
+                self.js("""campo => {
+                    const id = 'paragrafo:considerando_' + (campo === 'area' ? 'area' : 'pedido');
+                    const base = id.replace('paragrafo:', 'corpo:');
+                    const trechos = [
+                        {chave:base + ':0', valor:'Considerando', texto:'Considerando ', direto:true, formatavel:true},
+                        {chave:'aprovacao:' + campo, valor:'', texto:'[preencher]', faltando:campo, curto:true},
+                        {chave:base + ':2', valor:'.', texto:'.', direto:true, formatavel:true}];
+                    receber({tipo:'documento', versao:dados.versao+1,
+                        grupos:[{id, visivel:true, campos:trechos}],
+                        paragrafos:[{grupo:id, formato:dados.paragrafos[0].formato, trechos}]});
+                    escolher(base + ':0');
+                    abrirContexto(120, 120);
+                    mensagens.length = 0;
+                }""", campo)
+                self.assertTrue(self.js("document.querySelector('#vis').hidden"))
+                self.assertNotIn("Ocultar parágrafo", self.page.locator("#contexto button").all_inner_texts())
+                self.page.get_by_role("menuitem", name="Editar parágrafo inteiro").click()
+                self.assertEqual(f"Considerando «{nome}».", self.page.text_content("#textoFrase"))
+                self.page.keyboard.press("Control+a")
+                self.page.keyboard.insert_text("Aprovo ")
+                self.assertTrue(self.page.is_disabled("#aplicarFrase"))
+                self.page.click("#inserirCampo")
+                self.page.keyboard.insert_text(" conforme projeto.")
+                self.page.click("#aplicarFrase")
+                self.assertEqual(["editarFraseAprovacao"], self.js("mensagens.map(m=>m.tipo)"))
+                self.assertEqual(["Aprovo", "conforme projeto."],
+                                 self.js("['antes','depois'].map(k=>mensagens[0][k][0].trechos.map(t=>t.texto).join('').trim())"))
+                self.assertEqual(1, self.js("pendencias().length"))
+                self.js("abrirContexto(120,120)")
+                self.page.get_by_role("menuitem", name="Editar parágrafo inteiro").click()
+                self.page.keyboard.press("Escape")
+                self.assertEqual(1, self.js("mensagens.length"))
+
     def test_troca_de_aba_preserva_a_opacidade_e_respeita_movimento_reduzido(self):
         for reduzir in [False, True]:
             self.page.emulate_media(reduced_motion="reduce" if reduzir else "no-preference")
@@ -1415,6 +1451,45 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual(["novaExigencia"], self.js("mensagens.map(m=>m.tipo)"))
                 self.js("abrir()")
                 self.assertTrue(botao.is_hidden())
+
+    def test_teclado_das_abas_pula_tabela_oculta_e_preserva_campos(self):
+        self.page.locator("[data-tab=inicio]").focus()
+        for tecla, nome in [("ArrowLeft", "exibir"), ("ArrowRight", "inicio"), ("End", "exibir"),
+                            ("Home", "inicio"), ("ArrowRight", "inserir")]:
+            self.page.keyboard.press(tecla)
+            self.assertEqual(nome, self.js("document.activeElement.dataset.tab"))
+            self.assertEqual(nome, self.js("$('.painel.ativa').dataset.painel"))
+            self.assertEqual([nome], self.js("$$('[data-tab]').filter(b=>b.tabIndex===0).map(b=>b.dataset.tab)"))
+        self.page.keyboard.press("Tab")
+        self.assertEqual("escopo", self.js("document.activeElement.id"))
+        self.page.locator("#instrucaoDocumento").focus()
+        self.page.keyboard.press("Home")
+        self.assertEqual("instrucaoDocumento", self.js("document.activeElement.id"))
+        self.assertEqual([], self.js("mensagens"))
+
+    def test_grade_da_tabela_pelo_teclado_cancela_e_insere_no_cursor(self):
+        self._selecionar(13, 13)
+        self.page.click("[data-tab=inserir]")
+        botao = self.page.locator("[data-pop=popTabela]")
+        botao.press("Enter")
+        self.assertTrue(self.js("document.activeElement === $('#grade').firstElementChild"))
+        self.page.keyboard.press("End")
+        self.assertEqual(8, self.page.locator("#grade .sel").count())
+        self.page.keyboard.press("Escape")
+        self.assertTrue(self.page.is_hidden("#popTabela"))
+        self.assertEqual("false", botao.get_attribute("aria-expanded"))
+        self.assertTrue(botao.evaluate("e => document.activeElement === e"))
+        self.assertEqual([], self.js("mensagens"))
+        self.page.keyboard.press("Space")
+        for tecla in ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight", "ArrowRight"]:
+            self.page.keyboard.press(tecla)
+        self.assertEqual(6, self.page.locator("#grade .sel").count())
+        self.assertEqual("true", botao.get_attribute("aria-expanded"))
+        self.page.keyboard.press("Enter")
+        self.assertTrue(self.page.is_hidden("#popTabela"))
+        self.assertTrue(self.js("document.activeElement === ativo && !!celulaAtual()"))
+        self.assertIn("Conferir área", self.js("ativo.textContent"))
+        self.assertEqual([3, 3], self.js("mensagens.at(-1).rico.find(p=>p.tabela).tabela.map(l=>l.length)"))
 
     def test_simbolos_data_e_grade_da_tabela(self):
         self.page.click("[data-tab=inserir]")

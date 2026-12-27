@@ -190,6 +190,14 @@ function localizar(alvo: EventTarget | null): { ref: string | null; campo: strin
   return { ref: bloco.ref, campo: campoDoBloco(bloco.ref, campo) ? campo : null };
 }
 
+/** O menu e o clique simples devem apontar para o mesmo texto, inclusive na margem do bloco. */
+function textoDoModelo(alvo: EventTarget | null): string | undefined {
+  if (!(alvo instanceof Element)) return;
+  const texto = alvo.closest('[data-texto-modelo]') ??
+    alvo.closest('.ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row')?.querySelector('[data-texto-modelo]');
+  return texto?.getAttribute('data-texto-modelo') ?? undefined;
+}
+
 // ---------- edição no A4 ----------
 
 /** Texto de um campo editável, lido como texto: quebras de linha viram espaço (o campo é de uma linha) e o espaço
@@ -479,8 +487,7 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
       return;
     }
     aplicarSelecao(ref);
-    const textoModelo = e.target instanceof Element ? (e.target.closest('[data-texto-modelo]') ?? e.target.closest('.ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row')?.querySelector('[data-texto-modelo]'))?.getAttribute('data-texto-modelo') : undefined;
-    evento('selecionado', { ref, campo, textoModelo });
+    evento('selecionado', { ref, campo, textoModelo: textoDoModelo(e.target) });
   });
 
   document.addEventListener('dblclick', (e) => {
@@ -503,7 +510,7 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
     if (edicao) return;
     const { ref, campo } = localizar(e.target);
     aplicarSelecao(ref);
-    evento('menuContexto', { ref, campo, x: e.clientX, y: e.clientY });
+    evento('menuContexto', { ref, campo, textoModelo: textoDoModelo(e.target), x: e.clientX, y: e.clientY });
   });
 
   // --- teclado ---

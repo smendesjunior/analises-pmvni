@@ -201,7 +201,17 @@ public sealed class RascunhoDespacho
             var valor = textosDoCorpo.GetValueOrDefault(chave, original.Trim());
             var texto = (char.IsWhiteSpace(original[0]) ? " " : "") + valor
                 + (char.IsWhiteSpace(original[^1]) ? " " : "");
-            trechos.Add(new TrechoPrevia(texto, Chave: chave, Valor: valor) { Rico = Rico(chave, valor) });
+            var rico = Rico(chave, valor);
+            if (partes.Length == 3 && textosDoCorpo.ContainsKey(chave))
+            {
+                // Na aprovação o trecho depois do campo pode passar de um ponto a uma frase e vice-versa.
+                // O espaço de separação fica fora do campo editável e sai só uma vez no DOCX.
+                texto = valor;
+                if (valor.Length > 0 && i == 0 && !"([{".Contains(valor[^1])) texto += " ";
+                if (valor.Length > 0 && i == 2 && !".,;:!?…)]}".Contains(valor[0])) texto = " " + texto;
+                rico = rico?.Aparado(semPontoFinal: false);
+            }
+            trechos.Add(new TrechoPrevia(texto, Chave: chave, Valor: valor) { Rico = rico });
         }
         return trechos;
     }
@@ -351,6 +361,9 @@ public sealed class RascunhoDespacho
         DefinirGrupoVisivel(PrefixoCampoCabecalho + chave, visivel);
     }
 
+    bool ObrigatorioNaAprovacao(string grupo) => Tipo == TipoDespacho.Aprovacao &&
+        (grupo == GruposDespacho.Paragrafo(TextosFixos.Pedido) || grupo == GruposDespacho.Paragrafo(TextosFixos.Area));
+
     public bool GrupoVisivel(string grupo)
     {
         ArgumentNullException.ThrowIfNull(grupo);
@@ -372,7 +385,7 @@ public sealed class RascunhoDespacho
             return;
         }
         if (!GruposDespacho.EhParagrafo(grupo) && !grupo.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal)) throw new ArgumentException("Grupo desconhecido: " + grupo, nameof(grupo));
-        if (visivel) ocultos.Remove(grupo); else ocultos.Add(grupo);
+        if (visivel || ObrigatorioNaAprovacao(grupo)) ocultos.Remove(grupo); else ocultos.Add(grupo);
     }
 
     /// <summary>O campo difere do que veio do relatório ou do modelo (texto ou formatação): a janela marca "Alterado" e oferece "Restaurar".</summary>
@@ -576,7 +589,8 @@ public sealed class RascunhoDespacho
         _intervencoes.Clear(); _intervencoes.UnionWith(e.Intervencoes);
         textosDoCorpo.Clear(); foreach (var (k, v) in e.Corpo) textosDoCorpo[k] = v;
         ricos.Clear(); foreach (var (k, v) in e.Ricos) ricos[k] = v;
-        ocultos.Clear(); ocultos.UnionWith(e.Ocultos);
+        // Rascunhos anteriores podiam ocultar os campos obrigatórios sem dispensar o preenchimento.
+        ocultos.Clear(); ocultos.UnionWith(e.Ocultos.Where(g => !ObrigatorioNaAprovacao(g)));
         ExigenciasComBolinhas = e.ExigenciasComBolinhas;
         ResumoIaAplicado = e.ResumoIa;
         substituidos.Clear(); substituidos.UnionWith(e.Substituidos);

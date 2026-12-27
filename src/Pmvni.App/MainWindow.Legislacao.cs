@@ -19,6 +19,8 @@ public sealed partial class MainWindow
     const string AbaLeis = "Leis";
 
     PaginaLegislacao P => PaginaDeLegislacao;
+    bool ListaDeLeisVisivel => !P.ConsultaVisivel && P.Painel.Visibility == Visibility.Visible;
+    bool MarcadoresVisiveis => ListaDeLeisVisivel && P.AbasPainel.SelectedItem == P.AbaMarcadores;
     readonly NavegacaoLegislacao navegacaoLeis = new();
     LeitorPdfJs? leitorPdf;
     Task<LeitorPdfJs>? criacaoLeitor;
@@ -42,6 +44,7 @@ public sealed partial class MainWindow
     {
         IniciarLeituraPadronizada();
         IniciarListaDeLeis();
+        P.ConsultaMudou += AtualizarComandos;
         P.AbasPainel.SelectionChanged += (_, _) => MostrarVistaDoPainel();
         P.FiltroLeis.TextChanged += (_, _) => MontarListaDeLeis();
         P.ListaLeis.ItemClick += async (_, e) =>
@@ -87,12 +90,19 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.LegislacaoPaginaInteira] = () => ZoomLeiNaVezAsync("pagina");
         manipuladores[ComandosApp.LegislacaoMarcadores] = () =>
         {
-            var visiveis = P.Painel.Visibility == Visibility.Visible && P.AbasPainel.SelectedItem == P.AbaMarcadores;
+            var visiveis = MarcadoresVisiveis;
+            P.ConsultaVisivel = false;
             MostrarAbaDaLegislacao(visiveis ? P.AbaLeis : P.AbaMarcadores);
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.LegislacaoLista] = () =>
         {
+            if (P.ConsultaVisivel)
+            {
+                P.ConsultaVisivel = false;
+                MostrarAbaDaLegislacao(P.AbaLeis);
+                return Task.CompletedTask;
+            }
             P.Painel.Visibility = P.Painel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             if (P.Painel.Visibility == Visibility.Visible) Movimento.Lateral(P.Painel, esquerda: true);
             AtualizarComandos();
@@ -275,7 +285,7 @@ public sealed partial class MainWindow
         {
             P.Painel.Visibility = Visibility.Visible;
             Movimento.Lateral(P.Painel, esquerda: true);
-            Faixa.Ligar(ComandosApp.LegislacaoLista, true);
+            Faixa.Ligar(ComandosApp.LegislacaoLista, ListaDeLeisVisivel);
         }
         SelecionarAba(aba);
     }
@@ -296,7 +306,7 @@ public sealed partial class MainWindow
         P.ArvoreMarcadores.Visibility = aba == P.AbaMarcadores ? Visibility.Visible : Visibility.Collapsed;
         P.VistaResultados.Visibility = aba == P.AbaResultados ? Visibility.Visible : Visibility.Collapsed;
         if (mudou && P.Painel.Visibility == Visibility.Visible) Movimento.Faixa(vista);
-        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, P.Painel.Visibility == Visibility.Visible && aba == P.AbaMarcadores);
+        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, MarcadoresVisiveis);
     }
 
     void MontarMarcadores()
@@ -336,6 +346,9 @@ public sealed partial class MainWindow
         {
             if (moduloAtual != Modulo.Legislacao) await MudarModuloAsync(Modulo.Legislacao);
             if (Superado()) return false;
+            // Pesquisa geral e referências no PDF pedem uma lei em primeiro plano.
+            // A recarga automática do anexo substituído não deve fechar o portal.
+            if (pedido.HasValue) P.ConsultaVisivel = false;
             var anexo = (await Task.Run(legislacao.Acervo.Listar)).FirstOrDefault(a => a.Id == id);
             if (Superado()) return false;
             if (anexo is null) { MostrarMensagem(InfoBarSeverity.Warning, "Lei não encontrada", "Esta lei não está mais anexada."); return false; }
@@ -466,7 +479,8 @@ public sealed partial class MainWindow
     // Página, marcadores e escala são comandos do PDF original. O leitor precisa ficar visível antes de navegar.
     void ExibirPdfDaLei()
     {
-        if (!NaLeituraPadronizada) return;
+        if (!P.ConsultaVisivel && !NaLeituraPadronizada) return;
+        P.ConsultaVisivel = false;
         P.ModoLeitura.SelectedItem = P.ModoPdf;
         P.Leitor.UpdateLayout();
     }
@@ -500,6 +514,7 @@ public sealed partial class MainWindow
     {
         if (leiAberta is null || leitorPdf is not { } leitor) return;
         if (NaLeituraPadronizada) await IrPaginaNaVezAsync(paginaLei);
+        else ExibirPdfDaLei();
         if (!ReferenceEquals(leitorPdf, leitor)) return;
         escalaLei = await leitor.ZoomAsync(acao);
         AtualizarRodapeLegislacao();
@@ -531,6 +546,7 @@ public sealed partial class MainWindow
     async Task TrocarEscopoAsync(bool todas)
     {
         if (!todas && leiAberta is null) return;
+        P.ConsultaVisivel = false;
         escopoTodas = todas;
         AtualizarDicaDaPesquisaLegislacao();
         AtualizarComandos();
@@ -549,6 +565,8 @@ public sealed partial class MainWindow
     /// "Em todas as leis", no índice. Caixa vazia volta à aba Leis.</summary>
     async Task PesquisarNaLegislacaoAsync(string termo, int passo)
     {
+        // Enter pede a pesquisa no acervo. Digitação na busca geral e OCR podem ocorrer sobre o portal.
+        if (passo != 0) P.ConsultaVisivel = false;
         if (termo.Length == 0 && P.AbasPainel.SelectedItem == P.AbaResultados) SelecionarAba(P.AbaLeis);
         if (escopoTodas || leiAberta is null) await PesquisarEmTodasNaVezAsync(termo);
         else await ProcurarNaVezAsync(termo, passo);
@@ -557,6 +575,7 @@ public sealed partial class MainWindow
     async Task<string> ProcurarNaVezAsync(string termo, int passo)
     {
         if (leiAberta is null || leitorPdf is null) return "";
+        if (passo != 0) P.ConsultaVisivel = false; // F3 e Shift+F3 também chegam diretamente pela faixa.
         // Nas folhas digitalizadas o PDF.js não tem caracteres para realçar. Mostre as páginas
         // encontradas pelo índice local e abra o PDF original quando o usuário as escolher.
         if (leiAberta.PaginasSemTexto.Count > 0 && termo.Trim().Length >= 2)
@@ -719,17 +738,18 @@ public sealed partial class MainWindow
         if (legislacao is null) return;
         var lei = leiAberta is not null && leitorPdf is not null;
         var pesquisavel = leiAberta is { } anexo && (anexo.TemTexto || indiceDaLista?.TemOcr(anexo) == true);
-        var h = ComandosLegislacao.Habilitados(lei, pesquisavel, selecaoNaLei, marcadoresLei.Count > 0, legislacao.Acervo.SomenteLeitura, escopoTodas,
+        var selecaoVisivel = selecaoNaLei && !P.ConsultaVisivel;
+        var h = ComandosLegislacao.Habilitados(lei, pesquisavel, selecaoVisivel, marcadoresLei.Count > 0, legislacao.Acervo.SomenteLeitura, escopoTodas,
             paginaLei, totalPaginasLei);
         foreach (var id in IdsDaLegislacao) Faixa.Habilitar(id, h.Contains(id));
-        var dicaCopiar = selecaoNaLei ? "Copiar o trecho selecionado (Ctrl+C)" : ComandosLegislacao.DicaSemSelecao;
-        var dicaCitar = selecaoNaLei ? "Copiar o trecho selecionado como citação, com o título e a página (Ctrl+Shift+C)" : ComandosLegislacao.DicaSemSelecao;
+        var dicaCopiar = selecaoVisivel ? "Copiar o trecho selecionado (Ctrl+C)" : ComandosLegislacao.DicaSemSelecao;
+        var dicaCitar = selecaoVisivel ? "Copiar o trecho selecionado como citação, com o título e a página (Ctrl+Shift+C)" : ComandosLegislacao.DicaSemSelecao;
         Faixa.DefinirDica(ComandosApp.LegislacaoCopiar, dicaCopiar);
         Faixa.DefinirDica(ComandosApp.LegislacaoCopiarCitacao, dicaCitar);
         Faixa.MarcarItem(ComandosApp.LegislacaoEscopoLei, !escopoTodas);
         Faixa.MarcarItem(ComandosApp.LegislacaoEscopoTodas, escopoTodas);
-        Faixa.Ligar(ComandosApp.LegislacaoLista, P.Painel.Visibility == Visibility.Visible);
-        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, P.Painel.Visibility == Visibility.Visible && P.AbasPainel.SelectedItem == P.AbaMarcadores);
+        Faixa.Ligar(ComandosApp.LegislacaoLista, ListaDeLeisVisivel);
+        Faixa.Ligar(ComandosApp.LegislacaoMarcadores, MarcadoresVisiveis);
         P.BotaoPaginaAnterior.IsEnabled = lei && paginaLei > 1;
         P.BotaoPaginaProxima.IsEnabled = lei && paginaLei < totalPaginasLei;
         P.BotaoZoomMenos.IsEnabled = Faixa.Habilitado(ComandosApp.LegislacaoZoomMenos);

@@ -188,23 +188,26 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.JanelaRegioes] = AlternarRegiaoAsync;
     }
 
+    static bool LinhaComSituacao(string linha) => linha is not (Capa or EdificacoesDoRelatorio.Linha);
+
     /// <summary>Habilita, liga e rotula os comandos da revisão pelo item selecionado e pelo estado do relatório.</summary>
     void AtualizarComandosRevisao(bool temRelatorio)
     {
         var editavel = temRelatorio && Editavel;
         AtualizarRestauracaoDosExcluidos(editavel);
+        AtualizarComandosFiguras(temRelatorio);
         var it = temRelatorio ? ItemSelecionado : null;
         var linha = temRelatorio ? LinhaSelecionada : null;
-        // Uma linha de tabela se revisa como um item incluído (situação, texto, original), mas não se exclui.
+        var textosDoGrupo = temRelatorio && (textoModeloSelecionado is not null || figuraSelecionada is not null) && camposNoPainel.Count > 0;
         var incluido = it is { Incluido: true } || linha is not null;
-        var podeMudarSituacao = editavel && incluido && linha != EdificacoesDoRelatorio.Linha;
+        var podeMudarSituacao = editavel && incluido && (linha is null || LinhaComSituacao(linha));
         Faixa.Habilitar(ComandosApp.InicioSituacao, podeMudarSituacao);
         foreach (var c in Faixas.OrdemSituacoes) Faixa.Habilitar(ComandosApp.ComandoDaSituacao(c), podeMudarSituacao);
         Faixa.Habilitar(ComandosApp.InicioNovoItem, editavel);
         Faixa.Habilitar(ComandosApp.InicioExcluirRestaurar, editavel && it is not null);
         Faixa.DefinirRotulo(ComandosApp.InicioExcluirRestaurar, it is { Incluido: false } ? "Restaurar item" : "Excluir item");
-        Faixa.Habilitar(ComandosApp.InicioEditarTexto, editavel && incluido);
-        Faixa.Habilitar(ComandosApp.InicioOriginal, temRelatorio && (it is not null || linha is not null));
+        Faixa.Habilitar(ComandosApp.InicioEditarTexto, editavel && (incluido || textosDoGrupo));
+        Faixa.Habilitar(ComandosApp.InicioOriginal, it is not null || linha is not null || textosDoGrupo);
         Faixa.Ligar(ComandosApp.InicioOriginal, mostrarOriginal);
         Faixa.Habilitar(ComandosApp.InicioRestaurarOriginal, editavel && (it is { Criado: false } && TemRevisao(it)
             || linha is not null && TabelasRevisao.Revisada(sessao!.Revisao.Projeto, linha)));
@@ -231,7 +234,6 @@ public sealed partial class MainWindow
         BotaoRefazer.IsEnabled = refazer;
         R.JanelaGrupoDesfazer.IsEnabled = desfazer;
         R.JanelaGrupoRefazer.IsEnabled = refazer;
-        AtualizarComandosFiguras(temRelatorio);
     }
 
     // ---------- o fluxo de um comando ----------
@@ -730,6 +732,8 @@ public sealed partial class MainWindow
         if (!Editavel) { AvisarIndisponivel(ComandosApp.InicioEditarTexto); return Task.CompletedTask; }
         if (ItemSelecionado is not null) AbrirJanelaGrupo(ultimoCampo ?? "verificacao");
         else if (LinhaSelecionada is { } linha) AbrirJanelaGrupo(ultimoCampo ?? TabelasRevisao.CampoPadrao(linha));
+        else if (figuraSelecionada is not null || textoModeloSelecionado is not null)
+            AbrirJanelaGrupo(ultimoCampo ?? camposNoPainel.Keys.FirstOrDefault());
         return Task.CompletedTask;
     }
 
@@ -754,39 +758,35 @@ public sealed partial class MainWindow
         double Numero(string nome) => d.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
         switch (m.Tipo)
         {
+            case "menuContexto":
             case "selecionado":
             {
-                // 28/11/2026: clicar num grupo abre a janela dele; clicar fora fecha. Com edições não validadas noutro grupo, a janela
-                // pergunta antes de trocar; "Voltar" devolve a seleção da folha ao grupo da janela.
+                // Os dois cliques selecionam o mesmo grupo. No botão direito, Editar abre a janela pelo menu.
+                if (sessao is not { } origem) break;
+                var menu = m.Tipo == "menuContexto";
                 var refClicado = Texto("ref");
-                var outroGrupo = GrupoDoClique(refClicado, Texto("campo") is null ? Texto("textoModelo") : null) != grupoNaJanela;
-                if (outroGrupo && !await ResolverPendenciasAsync())
+                var campoClicado = Texto("campo");
+                var modelo = campoClicado is null ? Texto("textoModelo") : null;
+                var grupo = GrupoDoClique(refClicado, modelo);
+                if (grupo != grupoNaJanela && !await ResolverPendenciasAsync())
                 {
-                    if (sessao is not null) await sessao.EnviarEstadoAsync();
+                    if (ReferenceEquals(sessao, origem)) await origem.EnviarEstadoAsync();
                     break;
                 }
-                if (Texto("textoModelo") is { } chave && TextosDoRelatorio?.ContainsKey(chave) == true &&
-                    FiguraDoRef(refClicado) is null && Texto("campo") is null)
+                if (!ReferenceEquals(sessao, origem)) break;
+                if (modelo is not null && TextosDoRelatorio?.ContainsKey(modelo) == true && FiguraDoRef(refClicado) is null)
                 {
-                    // 28/11/2026: um texto da capa abre a janela da capa (docs/esbocos-janela/7-capa.png).
-                    if (GruposEspeciais.NaCapa(TextosDoRelatorio, chave) && sessao is { } s && TabelasRevisao.Existe(s.Revisao.Projeto, TabelasRevisao.ProtocoloCapa))
-                    {
-                        SelecionadoNaPagina(TabelasRevisao.ProtocoloCapa, null);
-                        AbrirJanelaGrupo();
-                        break;
-                    }
-                    // 28/11/2026: um texto da localização (ou a imagem do mapa) abre a janela do mapa (docs/esbocos-janela/10-mapa.png).
-                    if (GruposEspeciais.NaLocalizacao(TextosDoRelatorio, chave) && sessao is { } sl && TabelasRevisao.Existe(sl.Revisao.Projeto, MapaDoRelatorio.Linha))
-                    {
-                        SelecionadoNaPagina(MapaDoRelatorio.Linha, null);
-                        AbrirJanelaGrupo();
-                        break;
-                    }
-                    SelecionarTextoDoModelo(chave, focar: true);
-                    break;
+                    // A capa e a localização têm editores próprios, inclusive para os textos do modelo.
+                    if (grupo == TabelasRevisao.ProtocoloCapa || grupo == MapaDoRelatorio.Linha)
+                        SelecionadoNaPagina(grupo, null);
+                    else SelecionarTextoDoModelo(modelo, focar: !menu);
                 }
-                SelecionadoNaPagina(refClicado, Texto("campo"));
-                if (selecionado is not null || figuraSelecionada is not null) AbrirJanelaGrupo(Texto("campo"));
+                else SelecionadoNaPagina(refClicado, campoClicado);
+                if (menu)
+                {
+                    if (HaGrupoParaJanela) MostrarMenuContexto(new Point(Numero("x"), Numero("y")));
+                }
+                else if (selecionado is not null || figuraSelecionada is not null) AbrirJanelaGrupo(campoClicado);
                 break;
             }
             case "pedirEdicao":
@@ -807,11 +807,6 @@ public sealed partial class MainWindow
                 // Uma mensagem da WebView pode chegar após a navegação para outro módulo ou para o formulário.
                 if (NaTelaDasFolhas && Texto("tecla") is { } tecla && Atalhos.Comando(tecla) is { } id) await ExecutarComandoAsync(id);
                 break;
-            case "menuContexto":
-                if (GrupoDoClique(Texto("ref"), null) != grupoNaJanela && !await ResolverPendenciasAsync()) { if (sessao is not null) await sessao.EnviarEstadoAsync(); break; }
-                SelecionadoNaPagina(Texto("ref"), Texto("campo"));
-                if (Texto("ref") is not null) MostrarMenuContexto(new Point(Numero("x"), Numero("y")));
-                break;
             case "excluidoClicado":
                 if (Texto("id") is { } excl) MostrarFlyoutExcluido(excl, new Point(Numero("x"), Numero("y")));
                 break;
@@ -823,7 +818,6 @@ public sealed partial class MainWindow
         if (sessao is not { } s) return;
         textoModeloSelecionado = null;
         figuraSelecionada = FiguraDoRef(@ref); // clique numa figura (Etapa 4)
-        if (figuraSelecionada is not null) AbrirJanelaGrupo();
         if (@ref is not null && s.Revisao.Projeto.Item(@ref) is null && !TabelasRevisao.Existe(s.Revisao.Projeto, @ref)) @ref = null;
         selecionado = @ref;
         ultimoCampo = @ref is null ? null : campo;
@@ -837,6 +831,17 @@ public sealed partial class MainWindow
     void MostrarMenuContexto(Point ponto)
     {
         if (LinhaSelecionada is { } linha) { MostrarMenuContextoLinha(linha, ponto); return; }
+        if (textoModeloSelecionado is not null || figuraSelecionada is not null)
+        {
+            var grupo = new MenuFlyout();
+            AdicionarVisualizacaoAoMenu(grupo);
+            grupo.Items.Add(ItemDoMenu("Editar texto", Glifos.Editar, ComandosApp.InicioEditarTexto));
+            if (figuraSelecionada is not null)
+                grupo.Items.Add(ItemDoMenu("Editar figura", Glifos.Editar, ComandosApp.FigurasEditar));
+            UltimoMenuContexto = grupo;
+            grupo.ShowAt(R.Navegador, new FlyoutShowOptions { Position = ponto });
+            return;
+        }
         if (ItemSelecionado is not { } it) return;
         var menu = new MenuFlyout();
         var situacao = new MenuFlyoutSubItem { Text = "Situação", Icon = new FontIcon { Glyph = Glifos.Situacao, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] }, IsEnabled = Faixa.Habilitado(ComandosApp.InicioSituacao) };
@@ -929,7 +934,7 @@ public sealed partial class MainWindow
             situacao.Items.Add(i);
         }
         AdicionarVisualizacaoAoMenu(menu);
-        if (linha != EdificacoesDoRelatorio.Linha) menu.Items.Add(situacao);
+        if (LinhaComSituacao(linha)) menu.Items.Add(situacao);
         menu.Items.Add(ItemDoMenu("Editar…", Glifos.Editar, ComandosApp.InicioEditarTexto));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(ItemDoMenu("Restaurar original", Glifos.Desfazer, ComandosApp.InicioRestaurarOriginal));

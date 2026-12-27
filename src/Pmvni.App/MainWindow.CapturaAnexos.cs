@@ -51,6 +51,14 @@ public sealed partial class MainWindow
         await SoltarArquivosAsync([arquivo], DestinoAnexo.ProjetoInicial);
         if (anexosNR.Count != quantidade || recusasNR.Count != 0 || sessaoCompactadosNR is null)
             throw new InvalidOperationException($"Anexos {anexosNR.Count}, recusas {recusasNR.Count}.");
+        if (!NR.AvisoMensagem.IsOpen || NR.AvisoMensagem.Title != "Compactado aberto")
+            throw new InvalidOperationException("Faltou o resultado da abertura do compactado.");
+        var avulso = Path.Combine(pasta, "comprovante-ficticio.txt");
+        await File.WriteAllTextAsync(avulso, "Comprovante de exemplo");
+        await SoltarArquivosAsync([avulso], DestinoAnexo.Bci);
+        if (anexosNR.Count != quantidade + 1 || anexosNR[^1].Destino != DestinoAnexo.Bci || NR.AvisoMensagem.IsOpen)
+            throw new InvalidOperationException("O anexo avulso deve limpar o aviso da abertura anterior.");
+        RemoverAnexo(anexosNR.Count - 1);
         var linha = linhasDeAnexos[DestinoAnexo.ProjetoInicial];
         await Task.Delay(500);
         static IEnumerable<Button> Botoes(DependencyObject raiz)
@@ -109,8 +117,6 @@ public sealed partial class MainWindow
         if (!NR.DetalhesAnexos.IsExpanded || NR.PainelFormulario.ActualHeight <= 0)
             throw new InvalidOperationException("Os avisos de anexos não abriram.");
         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "avisos-anexos.png"));
-        var avulso = Path.Combine(pasta, "comprovante-ficticio.txt");
-        await File.WriteAllTextAsync(avulso, "Comprovante de exemplo");
         await SoltarArquivosAsync([avulso], DestinoAnexo.Bci);
         if (anexosNR.Count != quantidade + 1 || NR.DetalhesAnexos.Visibility != Visibility.Collapsed ||
             NR.AvisoMensagem.IsOpen || anexosNR[^1].Destino != DestinoAnexo.Bci)

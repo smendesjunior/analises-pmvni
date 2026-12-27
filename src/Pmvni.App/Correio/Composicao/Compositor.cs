@@ -24,7 +24,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
 
     internal void RetomarJanela(SessaoDeEscrita sessao)
     {
-        if (abertos.TryGetValue(ChaveDaSessao(sessao), out var espaco) && !espaco.Fechando)
+        if (Localizar(sessao) is { Fechando: false } espaco)
             espaco.Janela?.Activate();
     }
 
@@ -61,6 +61,11 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         ?? throw new AvisoComposicao("Selecione uma conta ativa para escrever.");
 
     static (string Conta, string Id) ChaveDaSessao(SessaoDeEscrita s) => (s.Edicao.Conta.Id, s.Edicao.Id);
+
+    // Reabrir o mesmo rascunho cria outra sessão com a mesma chave. Um evento
+    // atrasado da janela anterior só pode operar na instância que o originou.
+    Espaco? Localizar(SessaoDeEscrita sessao) =>
+        abertos.TryGetValue(ChaveDaSessao(sessao), out var espaco) && ReferenceEquals(espaco.Sessao, sessao) ? espaco : null;
 
     internal async Task NovaAsync(string contaId, string assunto = "", IEnumerable<string>? arquivos = null,
         string para = "", CancellationToken ct = default, string cco = "")
@@ -296,19 +301,24 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         }
     }
 
-    internal async Task RecolherEmLinhaAsync()
+    internal async Task RecolherEmLinhaAsync(UIElement suporte)
     {
         await navegacao.WaitAsync();
-        try { await RecolherAtualAsync(); }
+        try
+        {
+            if (ReferenceEquals(linha?.Suporte, suporte)) await RecolherAtualAsync();
+        }
         finally { navegacao.Release(); }
     }
 
     async Task RecolherAtualAsync()
     {
         if (linha is not { } espaco) return;
+        bool pronta = espaco.Painel == null || await espaco.Painel.ConferirSaidaAsync();
+        if (linha != espaco || Localizar(espaco.Sessao) != espaco) return;
         linha = null;
         if (espaco.Suporte != null) espaco.Suporte.Child = null;
-        if (espaco.Painel?.Ocupado == true)
+        if (!pronta || espaco.Painel?.Ocupado == true)
         {
             // O progresso, o cancelamento e a resposta ficam acessíveis após sair do módulo.
             await AbrirJanelaAsync(espaco, CancellationToken.None);
@@ -333,7 +343,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         await navegacao.WaitAsync();
         try
         {
-            if (abertos.TryGetValue(ChaveDaSessao(sessao), out var espaco))
+            if (Localizar(sessao) is { Fechando: false } espaco)
                 await AbrirJanelaAsync(espaco, CancellationToken.None);
         }
         finally { navegacao.Release(); }
@@ -407,7 +417,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
 
     internal async Task<bool> FecharAsync(SessaoDeEscrita sessao, bool concluida = false)
     {
-        if (!abertos.TryGetValue(ChaveDaSessao(sessao), out var espaco)) return true;
+        if (Localizar(sessao) is not { } espaco) return true;
         if (espaco.Fechando) return false;
         espaco.Fechando = true;
         try
@@ -426,6 +436,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
 
     void Encerrar(Espaco espaco)
     {
+        if (Localizar(espaco.Sessao) != espaco) return;
         var restaurar = linha == espaco || espaco.RetomarRodape ? espaco.Sessao.Edicao.Origem : null;
         if (linha == espaco) linha = null;
         abertos.Remove(ChaveDaSessao(espaco.Sessao));

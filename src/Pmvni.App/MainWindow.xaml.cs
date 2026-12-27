@@ -1663,7 +1663,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// em andamento), grava e fecha; só pergunta se a gravação falhar (<see cref="FecharSessaoAsync"/>).</summary>
     async void AoFecharJanela(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (fecharDeVez || (!cadModificado && !cadEmOperacao && sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
+        if (fechando && !fecharDeVez) { args.Cancel = true; return; }
+        if (fecharDeVez || (!ConferirPlanilhaAoFechar && !cadModificado && !cadEmOperacao && sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
             // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
@@ -1672,12 +1673,19 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 if (correioEncerrado || inicioCorreio == null) return;
                 args.Cancel = true;
                 await EncerrarCorreioEFecharAsync();
+                // Se a saída foi cancelada no rascunho, o próximo pedido deve conferir as edições de novo.
+                if (!correioEncerrado && !encerrandoCorreio) fecharDeVez = sitesGuardados = false;
                 return;
             }
             args.Cancel = true;
             if (fechando) return;
             fechando = true;
-            try { await GuardarSitesAoFecharAsync(); }
+            try
+            {
+                await GuardarSitesAoFecharAsync();
+                if (ConferirPlanilhaAoFechar && !await PodeFecharComPlanilhaAsync()) return;
+            }
+            catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível fechar", Erro(e)); return; }
             finally { fechando = false; }
             fecharDeVez = true;
             if (!fechada) Close();
@@ -1704,7 +1712,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 if (!await PodeFecharComAnalisesAsync(tratadas)) return false;
                 return await FecharSessaoAsync();
             });
-            if (fechar && !fechada) { await GuardarSitesAoFecharAsync(); fecharDeVez = true; Close(); }
+            if (fechar && !fechada)
+            {
+                await GuardarSitesAoFecharAsync();
+                if (!await PodeFecharComPlanilhaAsync() || fechada) return;
+                fecharDeVez = true;
+                Close();
+            }
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível fechar", Erro(e)); }
         finally { fechando = false; }
@@ -2219,7 +2233,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // (Delete, Ctrl+Z, zoom, Ctrl+E…) não fazem nada (2026-11-28, UI-11).
         foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual, novoRelatorioAberto, entradaEscolhida?.Tipo).Where(a => manipuladores.ContainsKey(a.Value)))
         {
-            var rotulo = RotuloDoComando(id);
+            var rotulo = moduloAtual == Modulo.Correio && id == ComandosApp.PesquisaFocar
+                ? "Pesquisar mensagens no e-mail" : RotuloDoComando(id);
             var linha = new Grid { ColumnSpacing = 24 };
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

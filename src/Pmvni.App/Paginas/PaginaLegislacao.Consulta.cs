@@ -10,10 +10,24 @@ public sealed partial class PaginaLegislacao
     private bool portalPronto;
     private readonly Dictionary<string, string> pdfsDaConsulta = new();
 
+    internal event Action? ConsultaMudou;
+
+    // A consulta e o acervo compartilham a página. Alternar a vista preserva os dois leitores.
+    internal bool ConsultaVisivel
+    {
+        get => Consulta.Visibility == Visibility.Visible;
+        set
+        {
+            if (ConsultaVisivel == value) return;
+            AreaAcervo.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            Consulta.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            ConsultaMudou?.Invoke();
+        }
+    }
+
     internal async Task AbrirConsultaAsync()
     {
-        AreaAcervo.Visibility = Visibility.Collapsed;
-        Consulta.Visibility = Visibility.Visible;
+        ConsultaVisivel = true;
         if (portalPronto || iniciandoPortal) return;
         iniciandoPortal = true;
         try
@@ -120,11 +134,7 @@ public sealed partial class PaginaLegislacao
     private void PararConsulta(object s, RoutedEventArgs e) => Portal.CoreWebView2?.Stop();
     private async void AtualizarConsulta(object s, RoutedEventArgs e) { if (portalPronto) Portal.Reload(); else await AbrirConsultaAsync(); }
     private void InicioConsulta(object s, RoutedEventArgs e) { if (portalPronto) Portal.Source = new Uri("https://leis.org/"); }
-    private void FecharConsulta(object s, RoutedEventArgs e)
-    {
-        Consulta.Visibility = Visibility.Collapsed;
-        AreaAcervo.Visibility = Visibility.Visible;
-    }
+    private void FecharConsulta(object s, RoutedEventArgs e) => ConsultaVisivel = false;
 
     private async void SalvarConsulta(object s, RoutedEventArgs e)
     {

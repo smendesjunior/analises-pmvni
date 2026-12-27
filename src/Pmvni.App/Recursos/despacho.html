@@ -874,6 +874,13 @@
       background: var(--realce2);
       border-color: var(--realce);
     }
+    #grade i:focus-visible {
+      outline: 2px solid var(--realce);
+    }
+    @media (forced-colors: active) {
+      #grade i.sel { border-color: Highlight; }
+      #grade i:focus-visible { outline-color: Highlight; }
+    }
 
     /* ---------- Área das folhas ---------- */
     #centro {
@@ -1290,9 +1297,33 @@
     #numeros td:last-child {
       font-weight: 600;
     }
+    #edicaoFrase,
     #verificacao,
     #atalhos {
       width: 564px;
+    }
+    #textoFrase {
+      min-height: 7em;
+      max-height: min(38vh, 320px);
+      overflow: auto;
+      padding: 10px;
+      border: 1px solid var(--borda);
+      border-radius: var(--pmvni-raio, 4px);
+      background: var(--faixa);
+      white-space: pre-wrap;
+      caret-color: currentColor;
+    }
+    #textoFrase:focus {
+      outline: 2px solid var(--realce);
+    }
+    #textoFrase [data-variavel] {
+      background: var(--realce2);
+      color: var(--realce);
+      font-weight: 600;
+      cursor: default;
+    }
+    #ajudaFrase {
+      margin: 0;
     }
     #resumoVerificacao {
       margin: 0;
@@ -1768,7 +1799,8 @@ SOFTWARE.
       <div class="grupo" role="group" aria-label="Tabelas">
         <div class="corpo">
           <button class="grande" data-action="table" data-i="tabela" data-req="bloco" title="Inserir tabela de 2 × 2">Tabela</button>
-          <button class="seta" data-pop="popTabela" data-req="bloco" title="Escolher linhas e colunas" style="height: 62px">▾</button>
+          <button class="seta" data-pop="popTabela" data-req="bloco" aria-controls="popTabela" aria-expanded="false"
+                  title="Escolher linhas e colunas" style="height: 62px">▾</button>
         </div>
         <div class="legenda">Tabelas</div>
       </div>
@@ -1976,7 +2008,7 @@ SOFTWARE.
   </div>
   <div class="popup" id="popTabela" hidden>
     <h4 id="gradeRotulo">Inserir tabela</h4>
-    <div id="grade"></div>
+    <div id="grade" role="group" aria-label="Escolher linhas e colunas com as setas"></div>
   </div>
   <div class="popup" id="popSimbolos" hidden>
     <h4>Símbolos</h4>
@@ -1985,6 +2017,18 @@ SOFTWARE.
   <div class="popup" id="popData" hidden><div class="menu" id="datas"></div></div>
   <div class="popup" id="popContexto" hidden><div class="menu" id="contexto" role="menu" aria-label="Comandos do trecho"></div></div>
 
+  <dialog id="edicaoFrase" aria-labelledby="tituloFrase">
+    <form method="dialog">
+      <h3 class="titulo" id="tituloFrase">Editar parágrafo inteiro</h3>
+      <p id="ajudaFrase"></p>
+      <div id="textoFrase" role="textbox" aria-multiline="true" aria-labelledby="tituloFrase" aria-describedby="ajudaFrase" contenteditable="true" autofocus></div>
+      <div class="acoes">
+        <button type="button" id="inserirCampo"></button>
+        <button type="button" id="aplicarFrase" class="acao">Aplicar</button>
+        <button>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="contagem" aria-labelledby="tituloContagem">
     <form method="dialog">
       <h3 class="titulo" data-i="contar" id="tituloContagem">Contar palavras</h3>
@@ -2347,6 +2391,7 @@ SOFTWARE.
       return el;
     }
     function desenhar(d) {
+      if ($('#edicaoFrase').open) $('#edicaoFrase').close();
       campoEmPreenchimento = null;
       fecharPopups();
       dados = d;
@@ -2506,7 +2551,7 @@ SOFTWARE.
       $('#campos').hidden = !campos.length;
       $('#campos').value = s.dataset.chave || '';
       $('[data-action=restaurar]').disabled = !s.dataset.chave;
-      $('#vis').hidden = !g;
+      $('#vis').hidden = !g || !!campoObrigatorioDaAprovacao(g);
       $('#aparece').checked = g?.id === 'cabecalho' ? !s.closest('.par').classList.contains('fora') : !!g?.visivel;
       $('#situacao').textContent = g?.situacao || '';
       $('#mover').hidden = !g?.id.startsWith('exigencia:');
@@ -2606,6 +2651,70 @@ SOFTWARE.
       if (alvo) cursorEm(alvo, e.clientX, e.clientY);
     });
 
+    // As duas frases da aprovação têm um campo obrigatório entre trechos livres.
+    // A marca só existe neste diálogo. O valor continua sendo editado na folha.
+    function campoObrigatorioDaAprovacao(g) {
+      return g?.campos.find(c => c.chave === 'aprovacao:area' || c.chave === 'aprovacao:intervencao');
+    }
+    function editarFraseAprovacao(g, obrigatorio) {
+      const janela = $('#edicaoFrase'), editor = $('#textoFrase'), inserir = $('#inserirCampo'),
+        aplicar = $('#aplicarFrase'), nome = obrigatorio.chave === 'aprovacao:area' ? 'área total' : 'tipo de obra',
+        campo = buscar(obrigatorio.chave), par = campo.closest('.par'), chave = ativo.dataset.chave;
+      const marca = node('span');
+      marca.contentEditable = 'false';
+      marca.dataset.variavel = obrigatorio.chave;
+      marca.textContent = '«' + nome + '»';
+      editor.replaceChildren();
+      for (const n of par.childNodes) {
+        if (n === campo) editor.append(marca);
+        else if (n.dataset?.chave) editor.append(...[...n.childNodes].map(x => x.cloneNode(true)));
+        else editor.append(n.cloneNode(true));
+      }
+      const original = editor.innerHTML;
+      function atualizar() {
+        const presente = !!editor.querySelector('[data-variavel]');
+        aplicar.disabled = !presente;
+        inserir.disabled = presente;
+        $('#ajudaFrase').textContent = presente
+          ? 'A marca ' + marca.textContent + ' mantém o campo obrigatório. Altere o valor na folha.'
+          : 'Posicione o cursor e insira a marca ' + marca.textContent + ' para aplicar a nova frase.';
+      }
+      inserir.textContent = 'Inserir ' + nome;
+      inserir.onmousedown = e => e.preventDefault();
+      inserir.onclick = () => {
+        editor.focus();
+        const sel = getSelection();
+        if (!editor.contains(sel.focusNode)) cursorNaPonta(editor, true);
+        sel.collapseToEnd();
+        const r = sel.getRangeAt(0);
+        if (r.startContainer.parentElement?.closest('table')) return;
+        r.insertNode(marca);
+        sel.collapse(marca.parentNode, [...marca.parentNode.childNodes].indexOf(marca) + 1);
+        atualizar();
+      };
+      editor.oninput = atualizar;
+      editor.ondrop = e => e.preventDefault();
+      editor.onpaste = e => {
+        e.preventDefault();
+        document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+      };
+      aplicar.onclick = () => {
+        const m = editor.querySelector('[data-variavel]');
+        if (!m) return;
+        const faixa = document.createRange();
+        faixa.selectNodeContents(editor);
+        faixa.setEndBefore(m);
+        const antes = ler(faixa.cloneContents());
+        faixa.selectNodeContents(editor);
+        faixa.setStartAfter(m);
+        const depois = ler(faixa.cloneContents());
+        janela.close();
+        if (original !== editor.innerHTML) enviar('editarFraseAprovacao', { grupo: g.id, chave, antes, depois });
+      };
+      atualizar();
+      janela.showModal();
+    }
+
     /* ================= Botão direito: os comandos do trecho ================= */
     let contextoAberto = null;
     // O WebView2 ainda consulta o elemento sob o ponteiro depois do evento contextmenu.
@@ -2631,6 +2740,7 @@ SOFTWARE.
         campo = vivo?.dataset.chave ? vivo : null,
         g = vivo?.closest('[data-grupo]')?.dataset.grupo || '',
         info = grupos.get(g),
+        obrigatorio = campoObrigatorioDaAprovacao(info),
         fora = !!vivo?.closest('.par')?.classList.contains('fora'),
         comSelecao = !getSelection().isCollapsed,
         rico = campo?.dataset.formatavel === 'true',
@@ -2650,6 +2760,8 @@ SOFTWARE.
       if (campo) item('Selecionar tudo', acoes.selTudo, { tecla: 'Ctrl+A' });
       if (g.startsWith('bloco:') && info?.campos.some((c) => c.chave.startsWith('corpo:form')))
         item('Editar parágrafo inteiro', () => enviar('unirParagrafo', { grupo: g }));
+      if (obrigatorio && campo) item('Editar parágrafo inteiro', () => editarFraseAprovacao(info, obrigatorio),
+        { off: documentoOcupado || !!pendenteIA });
       sep();
       if (campo && celulaAtual()) {
         for (const [rotulo, op] of [
@@ -2669,7 +2781,7 @@ SOFTWARE.
         item(fora ? 'Incluir a exigência no despacho' : 'Ocultar exigência', () => enviar('visibilidade', { incluir: fora }));
         item('Excluir exigência', () => enviar('excluir'), { perigo: true });
         sep();
-      } else if (info && (g !== 'cabecalho' || campo)) {
+      } else if (info && !obrigatorio && (g !== 'cabecalho' || campo)) {
         const que = g === 'cabecalho' ? 'campo' : (g.startsWith('grupo:') || g.startsWith('titulo:')) ? 'grupo de exigências' : 'parágrafo',
           dentro = g === 'cabecalho' ? !fora : !!info.visivel;
         item(dentro ? 'Ocultar ' + que : 'Incluir o ' + que + ' no despacho', () => enviar('visibilidade', { incluir: !dentro }));
@@ -3022,7 +3134,7 @@ SOFTWARE.
         if (
           ['F1', 'F7', 'F8'].includes(e.key) ||
           (ctrl && !e.altKey && ['f', 'h', 'l'].includes(letra)) ||
-          (ctrl && ['z', 'y'].includes(letra) && !e.target.closest?.('input, textarea'))
+          (ctrl && ['z', 'y'].includes(letra) && !e.target.closest?.('input, textarea, #textoFrase'))
         ) e.preventDefault();
         return;
       }
@@ -3664,11 +3776,27 @@ SOFTWARE.
     }
     for (const t of tamanhos) $('#size').add(new Option(String(t).replace('.', ','), t));
     function aba(nome, expandir) {
-      for (const b of $$('#abas [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === nome));
+      for (const b of $$('#abas [data-tab]')) {
+        const selecionada = b.dataset.tab === nome;
+        b.setAttribute('aria-selected', String(selecionada));
+        b.tabIndex = selecionada ? 0 : -1;
+      }
       for (const p of $$('.painel')) p.classList.toggle('ativa', p.dataset.painel === nome);
       if (expandir) $('#faixa').classList.remove('recolhida');
     }
     aba('inicio');
+    $('#abas').addEventListener('keydown', (e) => {
+      if (!e.target.matches('[data-tab]') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const guias = $$('#abas [data-tab]:enabled:not([hidden])'),
+        indice = guias.indexOf(e.target),
+        proxima = e.key === 'Home' ? guias[0] : e.key === 'End' ? guias.at(-1) :
+          guias[(indice + (e.key === 'ArrowRight' ? 1 : -1) + guias.length) % guias.length];
+      fecharPopups();
+      aba(proxima.dataset.tab, true);
+      proxima.focus();
+    });
     let recolhidaAntesDoClique = false;
     $('#abas').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
@@ -3683,6 +3811,7 @@ SOFTWARE.
       contextoAberto = null;
       for (const p of $$('.popup')) p.hidden = true;
       $('#revisarComIa').setAttribute('aria-expanded', 'false');
+      $('[data-pop=popTabela]').setAttribute('aria-expanded', 'false');
     }
     window.addEventListener('resize', () => {
       for (const p of $$('.popup:not([hidden])')) posicionarPopup(p, $('[data-pop="' + p.id + '"]'));
@@ -3695,7 +3824,8 @@ SOFTWARE.
       p.hidden = false;
       p.scrollTop = 0;
       posicionarPopup(p, ancora);
-      if (id === 'popRevisaoIa') ancora.setAttribute('aria-expanded', 'true');
+      if (id === 'popRevisaoIa' || id === 'popTabela') ancora.setAttribute('aria-expanded', 'true');
+      if (id === 'popTabela') $('#grade').firstElementChild.focus({ preventScroll: true });
     }
     const menuRevisao = $('#popRevisaoIa'), botaoRevisao = $('#revisarComIa');
     botaoRevisao.addEventListener('keydown', (e) => {
@@ -3704,16 +3834,22 @@ SOFTWARE.
       if (menuRevisao.hidden) abrirPopup(menuRevisao.id, botaoRevisao);
       (e.key === 'ArrowUp' ? menuRevisao.lastElementChild : menuRevisao.firstElementChild).focus();
     });
-    menuRevisao.addEventListener('keydown', (e) => {
+    function sairDoMenu(e, botao) {
       const sair = e.key === 'Escape' || e.key === 'Tab',
         busca = e.ctrlKey && !e.altKey && !e.shiftKey && ['f', 'l', 'h'].includes(e.key.toLowerCase());
       if (sair || busca || ['F1', 'F7', 'F8'].includes(e.key)) {
         fecharPopups();
         // Ctrl+F1 oculta o botão. Deixe o foco na guia e o atalho seguir até o documento.
-        const destino = e.ctrlKey && e.key === 'F1' ? $('#abas [aria-selected="true"]') : botaoRevisao;
+        const destino = e.ctrlKey && e.key === 'F1' ? $('#abas [aria-selected="true"]') : botao;
         destino.focus({ preventScroll: true });
         if (sair) e.stopPropagation();
-      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+        return true;
+      }
+      return false;
+    }
+    menuRevisao.addEventListener('keydown', (e) => {
+      if (sairDoMenu(e, botaoRevisao)) return;
+      if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
         const primeiro = menuRevisao.firstElementChild, ultimo = menuRevisao.lastElementChild;
         (e.key === 'Home' || (e.key !== 'End' && e.target === ultimo) ? primeiro : ultimo).focus();
@@ -3900,23 +4036,40 @@ SOFTWARE.
         }),
       );
     });
-    for (let i = 0; i < 48; i++) $('#grade').append(node('i'));
-    function gradeEm(alvo) {
-      const i = [...$('#grade').children].indexOf(alvo);
-      return i < 0 ? null : [Math.floor(i / 8) + 1, (i % 8) + 1];
+    const grade = $('#grade'), linhasGrade = 6, colunasGrade = 8;
+    for (let i = 0; i < linhasGrade * colunasGrade; i++) {
+      const celula = node('i'), linha = Math.floor(i / colunasGrade), coluna = i % colunasGrade;
+      celula.tabIndex = -1;
+      celula.setAttribute('role', 'button');
+      celula.setAttribute('aria-label', 'Tabela de ' + (linha + 1) + ' × ' + (coluna + 1) + ' (linhas × colunas)');
+      celula.onmouseover = () => celula.focus({ preventScroll: true });
+      celula.onfocus = () => {
+        [...grade.children].forEach((c, j) => c.classList.toggle('sel',
+          Math.floor(j / colunasGrade) <= linha && j % colunasGrade <= coluna));
+        $('#gradeRotulo').textContent = celula.getAttribute('aria-label');
+      };
+      celula.onclick = () => {
+        fecharPopups();
+        inserirTabela(linha + 1, coluna + 1);
+      };
+      celula.onkeydown = (e) => {
+        if (sairDoMenu(e, $('[data-pop=popTabela]')) || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!e.repeat) celula.click();
+          return;
+        }
+        const destino = {
+          ArrowLeft: coluna ? i - 1 : i, ArrowRight: coluna + 1 < colunasGrade ? i + 1 : i,
+          ArrowUp: linha ? i - colunasGrade : i, ArrowDown: linha + 1 < linhasGrade ? i + colunasGrade : i,
+          Home: i - coluna, End: i - coluna + colunasGrade - 1,
+        }[e.key];
+        if (typeof destino !== 'number') return;
+        e.preventDefault();
+        grade.children[destino].focus();
+      };
+      grade.append(celula);
     }
-    $('#grade').addEventListener('mouseover', (e) => {
-      const g = gradeEm(e.target);
-      if (!g) return;
-      [...$('#grade').children].forEach((c, i) => c.classList.toggle('sel', Math.floor(i / 8) < g[0] && i % 8 < g[1]));
-      $('#gradeRotulo').textContent = 'Tabela de ' + g[0] + ' × ' + g[1] + ' (linhas × colunas)';
-    });
-    $('#grade').addEventListener('click', (e) => {
-      const g = gradeEm(e.target);
-      if (!g) return;
-      fecharPopups();
-      inserirTabela(g[0], g[1]);
-    });
     $('#campos').onchange = (e) => escolher(e.target.value, ativo?.closest('[data-grupo]').dataset.grupo);
     $('#aparece').onchange = () => enviar('visibilidade', { incluir: $('#aparece').checked });
     $('#fonte').onchange = (e) => e.target.value && comando('fontName', e.target.value);

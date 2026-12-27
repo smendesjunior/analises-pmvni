@@ -264,6 +264,8 @@ public sealed partial class PaginaCorreio
     {
         if (!Ativa) return;
         GuardarContexto([mensagem]);
+        if (paginaAuxiliar == 0 && pesquisa?.EtiquetaExata is { } etiqueta && mensagem.Chave.ContaId == etiqueta.ContaId)
+            ReceberNaEtiqueta(mensagem);
         if (paginaAuxiliar == 0 && pesquisa == null && (navegacao.ListaUnificada || mensagem.Chave.ContaId == ContaId) &&
             mensagem.Chave.Pasta == navegacao.Pasta)
         {

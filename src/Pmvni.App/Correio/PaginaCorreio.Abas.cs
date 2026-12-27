@@ -130,19 +130,20 @@ public sealed partial class PaginaCorreio
     {
         // Ao voltar diretamente da leitura, a coleção virtualizada e seus
         // cursores continuam disponíveis. Não refaça a busca ou a LIST.
-        if (consulta != null)
-        {
-            if (!MesmaPesquisa(consulta) || consulta.EtiquetaExata != null && etiquetaPendente ||
-                ReferenceEquals(aba, consulta) && abaEmAbertura == null)
-            {
-                if (!await PrepararAsync(() => PesquisarNaAbaAsync(consulta)) || !ReferenceEquals(aba, consulta)) return;
-            }
-        }
-        else if (estado != null && (pesquisa != null || !navegacao.MesmaPasta(estado) || paginaAuxiliar != 0))
-        {
-            if (!await PrepararAsync(() => AbrirPastaAsync(estado.ContaId, estado.Pasta, estado.Unificada))) return;
-        }
         if (!Ativa || consulta != null && !navegacao.Aberta(consulta)) return;
+        if (consulta != null && (!MesmaPesquisa(consulta) || consulta.EtiquetaExata != null && situacaoEtiqueta != null ||
+            ReferenceEquals(aba, consulta) && abaEmAbertura == null))
+        {
+            // Restaure filtros e posição na própria consulta. Uma segunda
+            // navegação apagaria o aviso de busca parcial ou interrompida.
+            await PesquisarNaAbaAsync(consulta, estado);
+            return;
+        }
+        if (consulta == null && estado != null && (pesquisa != null || !navegacao.MesmaPasta(estado) || paginaAuxiliar != 0))
+        {
+            await AbrirPastaAsync(estado.ContaId, estado.Pasta, estado.Unificada, retomada: estado);
+            return;
+        }
         await NavegarAsync(async ct =>
         {
             aba = consulta;
@@ -157,17 +158,22 @@ public sealed partial class PaginaCorreio
             MontarAbas();
             Dispor();
             Reagrupar();
-            // Uma busca extensa pode levar segundos por lote. A volta solicita
-            // no máximo mais uma página. As demais ficam em Continuar pesquisa.
-            if (estado is { Posicao: > 0 } && resumos.Count < estado.Carregadas && navegacao.MesmaPasta(estado))
-            {
-                if (consulta != null && pesquisa != null && proximasPesquisas.Count != 0)
-                    await PesquisarPaginaAsync(consulta, pesquisa, proximasPesquisas, ct);
-                else if (consulta == null && cursores.Count != 0) await ProximaAsync(ct);
-                ct.ThrowIfCancellationRequested();
-            }
-            RestaurarLista(focar: true);
+            await ConcluirRetomadaAsync(consulta, estado, ct);
         });
+    }
+
+    async Task ConcluirRetomadaAsync(AbaEmail? consulta, EstadoListaEmail? estado, CancellationToken ct)
+    {
+        // Uma busca extensa pode levar segundos por lote. A volta solicita
+        // no máximo mais uma página. As demais ficam em Continuar pesquisa.
+        if (estado is { Posicao: > 0 } && resumos.Count < estado.Carregadas && navegacao.MesmaPasta(estado))
+        {
+            if (consulta != null && pesquisa != null && proximasPesquisas.Count != 0)
+                await PesquisarPaginaAsync(consulta, pesquisa, proximasPesquisas, ct);
+            else if (consulta == null && cursores.Count != 0) await ProximaAsync(ct);
+            ct.ThrowIfCancellationRequested();
+        }
+        RestaurarLista(focar: true);
     }
 
     async Task SelecionarAbaAsync(AbaEmail a)
@@ -241,7 +247,7 @@ public sealed partial class PaginaCorreio
         };
     }
 
-    Task PesquisarNaAbaAsync(AbaEmail a) => NavegarAsync(async ct =>
+    Task PesquisarNaAbaAsync(AbaEmail a, EstadoListaEmail? retomada = null) => NavegarAsync(async ct =>
     {
         var consulta = a.Consulta(Opcoes);
         navegacao.ContaId = a.ContaId;
@@ -256,6 +262,7 @@ public sealed partial class PaginaCorreio
         CampoPesquisa.Text = a.Termo ?? "";
         ResumoTopo = ResumoDaPesquisa(a, consulta);
         LimparLista();
+        if (retomada != null) AplicarEstadoLista(retomada);
         MontarAbas();
         MontarPastas();
         faixa();
@@ -263,7 +270,8 @@ public sealed partial class PaginaCorreio
         if (consulta.EtiquetaExata is { } marca) await CarregarEtiquetaAsync(marca, ct);
         else await PesquisarPaginaAsync(a, consulta, null, ct);
         ct.ThrowIfCancellationRequested();
-        RestaurarLista();
+        if (retomada != null) await ConcluirRetomadaAsync(a, retomada, ct);
+        else RestaurarLista();
     }, destino: a);
 
     IReadOnlyList<CursorPesquisa> proximasPesquisas = [];

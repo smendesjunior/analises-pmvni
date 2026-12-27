@@ -47,7 +47,26 @@ public sealed record RegraLocal(string ContaId, string Nome, string De, string P
         Pesquisa.Contem(m.De, De) && Pesquisa.Contem(m.Para + " " + m.Cc, Para) && Pesquisa.Contem(m.Assunto, Assunto);
     public override string ToString() => Ativa ? Nome : Nome + " (pausada)";
 }
-public sealed record AcaoRapida(string ContaId, string Nome, string[] Etiquetas);
+public sealed record AcaoRapida(string ContaId, string Nome, string[] Etiquetas)
+{
+    internal Alteracao? Preparar(Preferencias opcoes, Resumo mensagem, IEnumerable<Resumo> itens,
+        IEnumerable<string> anunciadas)
+    {
+        if (mensagem.Chave.ContaId != ContaId || Etiquetas.Length == 0) return null;
+        // O seletor também oferece as marcas da lista e as anunciadas pela Entrada.
+        // Uma categoria sem personalização pode não ter registro salvo no perfil.
+        var catalogo = opcoes.Catalogo(ContaId, itens.Prepend(mensagem), anunciadas).ToArray();
+        var comparador = mensagem.ComparadorEtiquetas;
+        var escolhidas = Etiquetas.ToHashSet(comparador);
+        var incluir = catalogo.Where(t => escolhidas.Contains(t.Chave)).ToArray();
+        if (incluir.Length != Etiquetas.Length) return null;
+        var retirar = incluir.Any(t => t.Tipo == TipoEtiqueta.Responsavel)
+            ? catalogo.Where(t => t.Tipo == TipoEtiqueta.Responsavel && !escolhidas.Contains(t.Chave) &&
+                mensagem.Etiquetas.Contains(t.Chave, comparador)).Select(t => t.Chave).ToArray()
+            : [];
+        return new(Adicionar: Etiquetas, Remover: retirar);
+    }
+}
 public sealed record PessoaCorreio(string ContaId, string Nome, string Enderecos, string? Telefone = null,
     string? Empresa = null, string? VCard = null, string? Origem = null)
 {
@@ -172,12 +191,14 @@ public sealed record Preferencias
         var nomes = pastas.Where(p => p.Gmail && !p.Compartilhada && p.Selecionavel && p.Funcao == FuncaoPasta.Comum &&
                 Transporte.CorreioMailKit.ChaveValida(p.Nome, true))
             .Select(p => p.Nome).ToHashSet(StringComparer.Ordinal);
-        var coincidencias = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var e in originais)
+        // Uma chave importada e uma etiqueta compartilhada podem ter o mesmo
+        // texto. Só a etiqueta atual deve receber o marcador listado no Gmail.
+        var coincidencias = new Dictionary<Etiqueta, bool>();
+        foreach (var e in originais.OrderBy(e => e.ImportadaImap))
         {
             bool existe = nomes.Remove(e.Chave);
             if ((e.ImportadaImap || e.OrigemCor == OrigemCorEtiqueta.Local) && e.MarcadorGmail != existe)
-                coincidencias[e.Chave] = existe;
+                coincidencias[e] = existe;
         }
         var marcadores = nomes.Select(nome =>
             {
@@ -192,7 +213,7 @@ public sealed record Preferencias
             ContasGmail = gmail == jaEra ? ContasGmail : gmail ? [.. ContasGmail, contaId] :
                 ContasGmail.Where(id => id != contaId).ToArray(),
             Etiquetas = [.. Etiquetas.Where(e => !Automatica(e)).Select(e => e.ContaId == contaId &&
-                coincidencias.TryGetValue(e.Chave, out bool existe) ? e with { MarcadorGmail = existe } : e), .. marcadores]
+                coincidencias.TryGetValue(e, out bool existe) ? e with { MarcadorGmail = existe } : e), .. marcadores]
         };
     }
 
@@ -201,8 +222,12 @@ public sealed record Preferencias
     internal Preferencias SalvarEtiqueta(Etiqueta exibida, bool somenteCor = false)
     {
         if (!PaletaEtiquetasEmail.Valida(exibida.Cor)) throw new ArgumentException("Confira a cor da etiqueta.");
-        var comparar = ComparadorEtiquetas(exibida.ContaId);
-        int indice = Array.FindIndex(Etiquetas, e => e.ContaId == exibida.ContaId && comparar.Equals(e.Chave, exibida.Chave));
+        bool gmail = UsaMarcadoresGmail(exibida.ContaId);
+        var comparar = Etiqueta.Comparador(gmail);
+        // O catálogo compartilhado pode chegar antes da criação do marcador no
+        // Gmail. Nesse intervalo existe também a chave oculta do perfil antigo.
+        int indice = Array.FindIndex(Etiquetas, e => e.ContaId == exibida.ContaId &&
+            (!gmail || !e.ImportadaImap || e.MarcadorGmail) && comparar.Equals(e.Chave, exibida.Chave));
         var atual = indice < 0 ? exibida : Etiquetas[indice];
         var nova = atual with { Cor = exibida.Cor, OrigemCor = OrigemCorEtiqueta.Local };
         if (!somenteCor) nova = nova with { Nome = exibida.Nome, Tipo = exibida.Tipo, Ordem = exibida.Ordem };
