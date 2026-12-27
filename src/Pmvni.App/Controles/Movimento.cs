@@ -276,17 +276,35 @@ public static class Movimento
     // Só o conteúdo recém-apresentado ganha a transição de opacidade.
     // Painéis persistentes e suas sombras continuam apenas se deslocando.
     internal static void Revelar(FrameworkElement alvo, float x, float y, int ms = Ritmo.Abrir,
-        float inicial = Ritmo.OpacidadeConteudo) => Entrar(alvo, x, y, ms, inicial);
-
-    static void Entrar(FrameworkElement alvo, float x, float y, int ms, float? opacidadeInicial = null)
+        float inicial = Ritmo.OpacidadeConteudo)
     {
-        if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
-        // Seleções rápidas podem trocar o conteúdo do mesmo painel várias vezes. Deixe o
-        // deslocamento em curso terminar, sem voltar ao primeiro quadro ou acumular o recuo.
-        var agora = Stopwatch.GetTimestamp();
-        if (agora < (long)alvo.GetValue(FimDaEntradaProperty)) return;
-        alvo.SetValue(FimDaEntradaProperty, agora + ms * Stopwatch.Frequency / 1000);
+        if (!PodeEntrar(alvo, ms)) return;
+        Deslocar(alvo, x, y, ms);
+        var compositor = CompositionTarget.GetCompositorForCurrentThread();
+        var mostrar = compositor.CreateScalarKeyFrameAnimation();
+        mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);
+        mostrar.InsertKeyFrame(1, (float)alvo.Opacity, Curva(compositor));
+        mostrar.Duration = TimeSpan.FromMilliseconds(ms * Ritmo.DuracaoRelativaOpacidade);
+        ElementCompositionPreview.GetElementVisual(alvo).StartAnimation(nameof(Visual.Opacity), mostrar);
+    }
 
+    static bool PodeEntrar(FrameworkElement alvo, int ms)
+    {
+        if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return false;
+        // Não reiniciar a transição no meio de seleções rápidas.
+        var agora = Stopwatch.GetTimestamp();
+        if (agora < (long)alvo.GetValue(FimDaEntradaProperty)) return false;
+        alvo.SetValue(FimDaEntradaProperty, agora + ms * Stopwatch.Frequency / 1000);
+        return true;
+    }
+
+    static void Entrar(FrameworkElement alvo, float x, float y, int ms)
+    {
+        if (PodeEntrar(alvo, ms)) Deslocar(alvo, x, y, ms);
+    }
+
+    static void Deslocar(FrameworkElement alvo, float x, float y, int ms)
+    {
         // A sombra já usa UIElement.Translation. Misturar essa propriedade com
         // SetIsTranslationEnabled no Visual faz os cliques atravessarem o painel.
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
@@ -298,11 +316,5 @@ public static class Movimento
         deslocamento.InsertKeyFrame(1, posicao, curva);
         deslocamento.Duration = TimeSpan.FromMilliseconds(ms);
         alvo.StartAnimation(deslocamento);
-        if (opacidadeInicial is not { } inicial) return;
-        var mostrar = compositor.CreateScalarKeyFrameAnimation();
-        mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);
-        mostrar.InsertKeyFrame(1, (float)alvo.Opacity, curva);
-        mostrar.Duration = TimeSpan.FromMilliseconds(ms * Ritmo.DuracaoRelativaOpacidade);
-        ElementCompositionPreview.GetElementVisual(alvo).StartAnimation(nameof(Visual.Opacity), mostrar);
     }
 }

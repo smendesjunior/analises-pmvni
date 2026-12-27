@@ -152,9 +152,9 @@ public sealed partial class PaginaCorreio
     async Task AlterarCorEtiquetaAsync(Etiqueta anterior)
     {
         var cores = new SeletorCorEtiqueta(anterior);
-        var painel = Campos(Legenda(anterior.Nome, true), cores,
+        var painel = Campos(cores,
             Legenda("A cor vale para esta etiqueta em toda a conta neste computador. As mensagens permanecem como estão."));
-        if (await PerguntarAsync("Alterar cor", painel, "Salvar cor", glifo: Glifos.Etiqueta, destacarAplicar: true))
+        if (await PerguntarAsync("Alterar cor", painel, "Salvar cor", glifo: Glifos.Etiqueta, padrao: ContentDialogButton.None, destacarAplicar: true))
             await SalvarEtiquetaAsync(anterior with { Cor = cores.Cor }, somenteCor: true);
     }
 
@@ -179,7 +179,7 @@ public sealed partial class PaginaCorreio
         var painel = Campos(nome, cores, tipo, posicao, chave, Legenda(gmail ?
             "O nome de exibição é local. A primeira aplicação pode criar o marcador no Gmail. Editar uma etiqueta existente preserva o nome no servidor." :
             "Uma chave existente mantém o vínculo com as mensagens. Use uma palavra curta, sem espaços, em IMAP comum."));
-        while (await PerguntarAsync(anterior == null ? "Nova etiqueta" : "Editar etiqueta", painel, "Salvar", glifo: Glifos.Etiqueta, destacarAplicar: true))
+        while (await PerguntarAsync(anterior == null ? "Nova etiqueta" : "Editar etiqueta", painel, "Salvar", glifo: Glifos.Etiqueta, padrao: ContentDialogButton.None, destacarAplicar: true))
         {
             string titulo = nome.Text.Trim(), codigo = anterior?.Chave ?? chave.Text.Trim();
             if (codigo == "") codigo = gmail ? titulo : "pmvni-" + Guid.NewGuid().ToString("N")[..12];
