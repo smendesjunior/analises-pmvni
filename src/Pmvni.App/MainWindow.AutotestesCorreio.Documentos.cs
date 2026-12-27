@@ -372,6 +372,11 @@ public sealed partial class MainWindow
         try
         {
             if (dialogo == null) throw new InvalidOperationException("A preparação de documentos não abriu.");
+            // O Popup entra na árvore antes do fim da animação de entrada.
+            // Use os controles realizados, inclusive o botão Cancelar do usuário.
+            await Task.Delay(500, ct);
+            dialogo.UpdateLayout();
+            if (!dialogo.IsLoaded) throw new InvalidOperationException("A preparação de documentos não terminou de abrir.");
             T Campo<T>(string nome) where T : FrameworkElement => NosDe(dialogo).OfType<T>().Single(c =>
                 AutomationProperties.GetAutomationId(c) == "Correio.Documentos." + nome);
             var lista = Campo<ListView>("Lista");
@@ -407,11 +412,16 @@ public sealed partial class MainWindow
             if (assunto.Text != digitado || lista.Items.Count != 3 || lista.SelectedItems.Count != 2 ||
                 !lista.SelectedItems.Contains(memorial) || !lista.SelectedItems.Contains(lista.Items[2]) || !dialogo.IsPrimaryButtonEnabled)
                 throw new InvalidOperationException("O assunto digitado e os dois memoriais de pastas distintas devem ser preservados.");
+            var cancelar = NosDe(dialogo).OfType<Button>().Single(b => b.Name == "CloseButton");
+            if (!cancelar.IsEnabled || !cancelar.IsLoaded)
+                throw new InvalidOperationException("O botão Cancelar da preparação não ficou disponível.");
+            ((IInvokeProvider)new ButtonAutomationPeer(cancelar)).Invoke();
+            await tarefa.WaitAsync(TimeSpan.FromSeconds(5), ct);
         }
         finally
         {
-            if (dialogo?.IsLoaded == true) dialogo.Hide();
-            await tarefa.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            // Não ocultar uma falha da seleção com outro erro ao fechar.
+            if (!tarefa.IsCompleted && dialogo?.IsLoaded == true) dialogo.Hide();
         }
     }
 }
