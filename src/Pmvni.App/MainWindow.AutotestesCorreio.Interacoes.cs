@@ -823,6 +823,16 @@ public sealed partial class MainWindow
             new[] { acompanhar, espera }.All(v => lateral.Items.OfType<LinhaPastaEmail>().Single(i => i.Vista == v).Contagem == total);
         if (!Totais("3")) throw new InvalidOperationException("Contagem incorreta nos favoritos ou no cabeçalho.");
         await Foto(Raiz, "acompanhar-contadores");
+        // O total da primeira vista pode fazê-la ocupar duas linhas. A pílula
+        // de seleção precisa acompanhar a posição da vista que está abaixo.
+        if (lateral.ContainerFromItem(lateral.SelectedItem) is ListViewItem { ContentTemplateRoot: Grid grade } &&
+            grade.FindName("FundoDaPasta") is Border fundo && pagina.FindName("DestaqueDaPasta") is Border destaque &&
+            pagina.FindName("CamadaDasPastas") is Canvas camada)
+        {
+            var y = fundo.TransformToVisual(camada).TransformPoint(default).Y;
+            if (Math.Abs(destaque.Translation.Y - y) > 1 || Math.Abs(destaque.Height - fundo.ActualHeight) > 1)
+                throw new InvalidOperationException($"Seleção de Acompanhar fora da linha após atualizar os totais ({destaque.Translation.Y} / {y}).");
+        }
         if (!NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "DiasNaLista" && t.Text == "1 dia" && t.ActualWidth > 0))
             throw new InvalidOperationException("O contador de dias não aparece na linha da mensagem.");
         var ordenarEspera = (Button)pagina.FindName("OrdenarEspera");

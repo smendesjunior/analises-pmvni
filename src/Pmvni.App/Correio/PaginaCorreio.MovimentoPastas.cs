@@ -25,7 +25,10 @@ public sealed partial class PaginaCorreio
         var fundo = (Border)sender;
         var raio = MedidasDaPilula.Raio(e.NewSize.Width, e.NewSize.Height);
         if (fundo.CornerRadius.TopLeft != raio) fundo.CornerRadius = new(raio);
-        if (fundo.Name == "FundoDaPasta" && fundo.DataContext == Pastas.SelectedItem)
+        // A contagem de uma vista pode fazer o nome quebrar em duas linhas
+        // e deslocar a seleção mesmo que a própria linha selecionada não mude.
+        if (fundo.Name == "FundoDaPasta" && (fundo.DataContext == Pastas.SelectedItem ||
+            fundo.DataContext is LinhaPastaEmail { Vista: not null } && e.PreviousSize.Height != e.NewSize.Height))
             ReposicionarDepoisDoLayout();
     }
 
