@@ -229,33 +229,21 @@ public sealed partial class MainWindow
 
     async Task ConferirCartoesDeAtualizacaoAsync()
     {
-        var pagina = new PaginaAjustes();
-        AreaPaginas.Children.Add(pagina);
-        try
-        {
-            Raiz.UpdateLayout();
-            pagina.MostrarCategoria(CategoriasAjustes.Sobre);
-            Raiz.UpdateLayout();
-            await ConferirAtualizacaoAsync(pagina);
-        }
-        finally { AreaPaginas.Children.Remove(pagina); }
-    }
-
-    async Task ConferirAtualizacaoAsync(PaginaAjustes pagina)
-    {
-        pagina.TextoVersaoInstalada.Text = Atualizador.Versao;
-        pagina.TextoEstadoAtualizacao.Text = "Editor, plugins e e-mail em dia.";
+        await IrParaCategoriaAsync(CategoriasAjustes.Sobre);
+        var pagina = PaginaDeAjustes;
         var notas = pagina.TextoOQueMudou;
         const string amostra = "- **Meus processos** mostra os resultados por conta.\n- Consulte **Acompanhar** nos favoritos.";
-        VisualDialogos.MostrarNovidades(notas, null);
-        VisualDialogos.MostrarNovidades(notas, amostra);
-        VisualDialogos.MostrarNovidades(notas, amostra);
+        var estado = new EstadoAtualizacao(EtapaAtualizacao.EmDia, "Editor, plugins e e-mail em dia.", amostra);
+        MostrarEstadoAtualizacao(estado);
+        MostrarEstadoAtualizacao(estado);
         var trechos = notas.Inlines.OfType<Microsoft.UI.Xaml.Documents.Run>().ToArray();
         if (!trechos.Where(t => t.FontWeight.Weight == Tipografia.PesoNegrito.Weight).Select(t => t.Text)
                 .SequenceEqual(["Meus processos", "Acompanhar"]) || trechos.Any(t => t.Text?.Contains("**") == true))
             throw new InvalidOperationException("Confira os destaques das notas em Sistema.");
         pagina.ExpansorOQueMudou.IsExpanded = true;
         var painel = pagina.CartoesDeAtualizacao;
+        if (painel.Children.OfType<Border>().Count() != 3)
+            throw new InvalidOperationException("Faltam os três cartões de atualização.");
         foreach (var largura in new[] { 880, 420, 880 })
         {
             painel.Width = largura;
@@ -274,11 +262,12 @@ public sealed partial class MainWindow
                     throw new InvalidOperationException($"Texto fora do centro do cartão. Centro {centro}, esperado {cartao.ActualHeight / 2}.");
             }
         }
+        painel.ClearValue(FrameworkElement.WidthProperty);
+        pagina.Rolagem.ChangeView(null, 0, null, true);
+        Raiz.UpdateLayout();
+        await Task.Delay(350);
         if (Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is { Length: > 0 } pasta)
-        {
-            await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(pasta, "cartoes-atualizacao.png"));
-            await CapturaXaml.CapturarXamlAsync(pagina.ExpansorOQueMudou, Path.Combine(pasta, "notas-atualizacao.png"));
-        }
+            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, "cartoes-atualizacao.png"));
     }
 
     void ConferirMolduraDoDespacho()
