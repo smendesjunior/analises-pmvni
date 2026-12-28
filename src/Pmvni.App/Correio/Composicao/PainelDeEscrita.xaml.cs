@@ -37,6 +37,10 @@ public sealed partial class PainelDeEscrita : UserControl
         this.emLinha = emLinha;
         this.preferencias = preferencias;
         InitializeComponent();
+        // O WinUI pode adiar o estilo dos atalhos enquanto os campos estão recolhidos.
+        // A primeira medição da janela já usa a altura e os cantos desses botões.
+        MostrarCc.Height = MostrarCco.Height = MotorInterface.Altura;
+        MostrarCc.CornerRadius = MostrarCco.CornerRadius = MotorInterface.Raio;
         PrepararMoldura();
         Loaded += (_, _) =>
         {
@@ -535,7 +539,7 @@ public sealed partial class PainelDeEscrita : UserControl
         double limiteResumo = (double.IsNaN(Resumo.Height) ? Resumo.MinHeight : Resumo.Height) / 2;
         Resumo.CornerRadius = FormasDoMotor.Botao(new CornerRadius(limiteResumo));
         double topo = emLinha && Resumo.Visibility == Visibility.Visible
-            ? Math.Min(Resumo.CornerRadius.TopRight, limiteResumo) : MotorInterface.RaioCartao.TopRight;
+            ? Math.Min(Resumo.CornerRadius.TopRight, limiteResumo) : MostrarCco.CornerRadius.TopRight;
         double raioTopo = GeometriaDoMotor.RaioExterno(topo, recuo, 0);
         double raioBase = GeometriaDoMotor.RaioExterno(emLinha ? Corpo.CornerRadius.BottomRight : envio, recuo, 0);
         Folha.CornerRadius = new CornerRadius(raioTopo, raioTopo, raioBase, raioBase);

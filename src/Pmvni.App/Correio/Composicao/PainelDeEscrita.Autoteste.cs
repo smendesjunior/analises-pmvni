@@ -263,6 +263,9 @@ public sealed partial class PainelDeEscrita
             if (painel.Anexos.Items.Count != 2 || !ReferenceEquals(ultimo, painel.Anexos.Items[1]))
                 throw new InvalidOperationException("Remover o histórico deixou uma imagem sem referência na faixa.");
             painel.ModoJanela();
+            foreach (var atalho in new[] { painel.MostrarCc, painel.MostrarCco })
+                if (!atalho.CornerRadius.Equals(MotorInterface.Raio) || atalho.Height != MotorInterface.Altura)
+                    throw new InvalidOperationException("Os atalhos de cópia ainda não têm a forma do botão ao abrir a janela.");
             painel.ConferirArcosDeEscrita();
         }
         finally
