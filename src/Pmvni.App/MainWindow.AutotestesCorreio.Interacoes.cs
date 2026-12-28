@@ -104,11 +104,15 @@ public sealed partial class MainWindow
             var principal = navegacaoEmail.ContaId;
             // A restauração da aba e a medida das linhas virtuais terminam
             // depois da primeira página, antes de o usuário começar a rolar.
-            await Task.Delay(300, ct);
-            var rolarLista = NosDe(painel).OfType<ScrollViewer>().First(v => v.ScrollableHeight > 0);
+            var rolarLista = NosDe(painel).OfType<ScrollViewer>().First();
+            for (int i = 0; i < 200 && (!reaberta.PaginacaoPreparada || rolarLista.ScrollableHeight <= 0); i++)
+                await Task.Delay(50, ct);
+            if (!reaberta.PaginacaoPreparada || rolarLista.ScrollableHeight <= 0)
+                throw new InvalidOperationException("A Entrada não habilitou a paginação após a restauração.");
             var tamanhoInicial = painel.Items.Count;
             rolarLista.ChangeView(null, rolarLista.ScrollableHeight / 2, null, true);
-            await Task.Delay(200, ct);
+            for (int i = 0; i < 100 && (rolarLista.VerticalOffset <= 0 ||
+                rolarLista.VerticalOffset >= rolarLista.ScrollableHeight * .85); i++) await Task.Delay(30, ct);
             reaberta.RolarLista(true);
             await Task.Delay(250, ct);
             Medir($"Chegada ao fim · posição {rolarLista.VerticalOffset:0} de {rolarLista.ScrollableHeight:0} · {painel.Items.Count} linhas");
@@ -121,9 +125,10 @@ public sealed partial class MainWindow
                     rolarLista.ChangeView(null, rolarLista.ScrollableHeight, null, true);
                 await Task.Delay(50, ct);
             }
-            if (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate ||
-                painel.Items.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem.Chave).Distinct().Count() != painel.Items.Count)
-                throw new InvalidOperationException("Chegar ao fim da lista não carregou a próxima página sem duplicatas.");
+            int distintas = painel.Items.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem.Chave).Distinct().Count();
+            if (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate || distintas != painel.Items.Count)
+                throw new InvalidOperationException($"Falha ao paginar. Início={tamanhoInicial}, final={painel.Items.Count}, distintas={distintas}, " +
+                    $"carregando={progresso.IsIndeterminate}, preparada={reaberta.PaginacaoPreparada}, posição={rolarLista.VerticalOffset}/{rolarLista.ScrollableHeight}.");
             Medir($"Rolagem até o fim sem clicar em Carregar mais · {tamanhoInicial} para {painel.Items.Count} linhas");
             rolarLista.ChangeView(null, 0, null, true);
             await Task.Delay(100, ct);

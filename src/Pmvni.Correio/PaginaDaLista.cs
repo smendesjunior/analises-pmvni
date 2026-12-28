@@ -4,7 +4,10 @@ namespace Pmvni.Correio;
 // Exija uma descida efetiva e uma nova aproximação antes de pedir outro lote.
 internal sealed class FimDaLista
 {
-    const double Margem = 4;
+    // Ao realizar as últimas linhas, o WinUI recalcula a altura da lista
+    // agrupada. Antecipe o lote na última faixa, limitada a cerca de três linhas.
+    static bool PertoDoFim(double posicao, double limite) =>
+        limite > 0 && posicao > 0 && limite - posicao <= Math.Clamp(limite * .1, 4, 270);
     double anterior;
     bool descendo, solicitado;
 
@@ -12,14 +15,14 @@ internal sealed class FimDaLista
     {
         anterior = posicao;
         descendo = false;
-        solicitado = posicao > 0 && limite - posicao <= Margem;
+        solicitado = PertoDoFim(posicao, limite);
     }
 
     internal bool Chegou(double posicao, double limite, bool intermediaria)
     {
         if (posicao != anterior) descendo = posicao > anterior;
         anterior = posicao;
-        bool noFim = limite > 0 && posicao > 0 && limite - posicao <= Margem;
+        bool noFim = PertoDoFim(posicao, limite);
         if (!noFim) solicitado = false;
         if (intermediaria) return false;
         bool pedir = noFim && descendo && !solicitado;

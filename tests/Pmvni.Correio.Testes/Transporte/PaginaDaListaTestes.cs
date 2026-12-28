@@ -2,6 +2,24 @@ namespace Pmvni.Correio.Testes.Transporte;
 
 public sealed class PaginaDaListaTestes
 {
+    [Theory]
+    [InlineData(2566, 2824)]
+    [InlineData(2582, 2786)]
+    [InlineData(2844, 2844)]
+    public void UmaPaginaQuandoAListaRecalculaAsUltimasLinhas(double posicao, double limite)
+    {
+        var rolagem = new FimDaLista();
+        rolagem.Reiniciar(0, limite);
+        Assert.False(rolagem.Chegou(limite / 2, limite, false));
+        Assert.False(rolagem.Chegou(posicao, limite, true));
+        Assert.True(rolagem.Chegou(posicao, limite, false));
+        Assert.False(rolagem.Chegou(limite, limite, false));
+        rolagem.Reiniciar(posicao, limite);
+        Assert.False(rolagem.Chegou(limite, limite, false));
+        Assert.False(rolagem.Chegou(9000, 10000, false));
+        Assert.True(rolagem.Chegou(9900, 10000, false));
+    }
+
     [Fact]
     public void RolagemSoPedeUmaPaginaAoConcluirADescida()
     {
