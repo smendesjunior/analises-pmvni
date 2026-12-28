@@ -45,6 +45,25 @@ public sealed partial class MainWindow
         }
     }
 
+    async Task<ContentDialog> AguardarLoginCorreioAsync()
+    {
+        // O popup pode aparecer antes de o WinUI montar os campos do formulário.
+        ContentDialog? login = null;
+        for (var i = 0; i < 80; i++)
+        {
+            await Task.Delay(50);
+            login = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot)
+                .Select(p => p.Child).OfType<ContentDialog>()
+                .FirstOrDefault(d => AutomationProperties.GetAutomationId(d) == "EmailLogin");
+            if (login is not { IsLoaded: true }) continue;
+            if (NosDe(login).OfType<TextBox>().Any(t => t.IsLoaded && AutomationProperties.GetAutomationId(t) == "EmailContaEndereco") &&
+                NosDe(login).OfType<TextBlock>().Any(t => t.IsLoaded && AutomationProperties.GetAutomationId(t) == "EmailContaProvedor") &&
+                NosDe(login).OfType<Button>().Any(b => b.IsLoaded && b.Name == "PrimaryButton")) return login;
+        }
+        login?.Hide();
+        throw new InvalidOperationException(login == null ? "O login do e-mail não abriu." : "Os campos de login do e-mail não carregaram.");
+    }
+
     async Task ConferirLoginCorreioAsync(PaginaCorreio pagina)
     {
         var raiz = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!;
@@ -57,7 +76,7 @@ public sealed partial class MainWindow
             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(fotos, "inicio.png"));
         }
         var abertura = pagina.ExecutarAsync("correio.adicionarConta");
-        var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("O login não abriu.");
+        var dialogo = await AguardarLoginCorreioAsync();
         try
         {
             var estado = NosDe(dialogo).OfType<TextBlock>()
@@ -182,7 +201,7 @@ public sealed partial class MainWindow
             var conectar = NosDe(pagina).OfType<Button>().Single(b =>
                 AutomationProperties.GetName(b) == "Conectar conta · " + email);
             ((IInvokeProvider)new ButtonAutomationPeer(conectar)).Invoke();
-            var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A reconexão não abriu em Ajustes.");
+            var dialogo = await AguardarLoginCorreioAsync();
             try
             {
                 var endereco = NosDe(dialogo).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "EmailContaEndereco");
