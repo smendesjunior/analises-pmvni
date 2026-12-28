@@ -101,6 +101,41 @@ public sealed partial class PainelDeEscrita
         var tabela = reaberto.Capturar();
         if (tabela.Html?.Split("<td>").Length != 5 || !tabela.Texto.Contains("Item\t", StringComparison.Ordinal))
             throw new InvalidOperationException("A digitação não preservou a tabela e sua primeira célula.");
+        // A primeira abertura do cartão precede a medição do campo. Passe o
+        // PNG original pela mesma rotina do compositor, sem ativar uma conta real.
+        using var comCartao = new MensagemEmEdicao(Edicao.Conta);
+        origem.Position = 0;
+        var imagem = await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "assinatura.png", "image/png",
+            ArquivoDaMensagem.NovoCid(), null, ct);
+        comCartao.DefinirAssinatura(new("Laboratório", "Equipe"), imagem);
+        var corpoCartao = new RichEditBox();
+        var redator = new EditorNativo(corpoCartao, comCartao, Servicos.Cofre);
+        await redator.PreencherAsync(ct);
+        corpoCartao.Document.Selection.TypeText("Antes da assinatura");
+        comCartao.Corpo = redator.Capturar();
+        using var rascunho = comCartao.Montar(true);
+        if (comCartao.Corpo.Texto != "Antes da assinatura" || comCartao.Assinatura?.Cid != imagem.Cid ||
+            !ArquivoDaMensagem.Referido(rascunho.HtmlBody, imagem.Cid) ||
+            rascunho.HtmlBody?.Contains("height=\"189\"", StringComparison.Ordinal) != true)
+            throw new InvalidOperationException("A assinatura no corpo perdeu a imagem ou a altura de 5 cm.");
+        origem.Position = 0;
+        var segunda = await ArquivoDaMensagem.CopiarAsync(Servicos.Cofre, origem, "assinatura.png", "image/png",
+            ArquivoDaMensagem.NovoCid(), null, ct);
+        comCartao.DefinirAssinatura(new("Revisão", "Outra equipe"), segunda);
+        await redator.AplicarAssinaturaAsync(ct);
+        void ConferirCartao(ArquivoDaMensagem esperado)
+        {
+            comCartao.Corpo = redator.Capturar();
+            using var salvo = comCartao.Montar(true);
+            if (!ArquivoDaMensagem.Referido(salvo.HtmlBody, esperado.Cid) ||
+                salvo.BodyParts.Single(i => i.ContentType.MimeType == "image/png").ContentId != esperado.Cid)
+                throw new InvalidOperationException("A troca de assinatura não conservou o cartão visível no RichEdit.");
+        }
+        ConferirCartao(segunda);
+        corpoCartao.Document.Undo();
+        ConferirCartao(imagem);
+        corpoCartao.Document.Redo();
+        ConferirCartao(segunda);
         await EnsaiarTemaAsync(arquivo, ct);
     }
 

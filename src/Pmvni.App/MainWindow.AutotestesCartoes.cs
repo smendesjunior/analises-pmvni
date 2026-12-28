@@ -1,0 +1,101 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Revisao;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    async Task ConferirCartoesIniciaisAsync()
+    {
+        var anterior = moduloAtual;
+        await tarefaDosModelos;
+        var modelosOriginais = modelos;
+        try
+        {
+            // O perfil de teste não precisa do kit. Habilitar os cartões pela mesma regra do menu.
+            modelos = new ModelosDisponiveis(RegistroModelos.TiposEmitidos
+                .Select(t => new ModeloDespacho(t, "teste", "", "", "", 1, "")).ToList(), new Dictionary<TipoDespacho, string>());
+            await MudarModuloAsync(Modulo.Despachos);
+            AtualizarComandosNovoDespacho();
+            await ConferirCartoesAsync(PaginaDeDespachos.Vazio,
+            [
+                ComandosApp.DespachosNovoCorrecao, ComandosApp.DespachosNovoAprovacao, ComandosApp.DespachosNovoEntrega,
+                ComandosApp.DespachosNovoDevolucao, ComandosApp.DespachosNovoGenerico, ComandosApp.ModuloProcessos,
+            ]);
+
+            await MudarModuloAsync(Modulo.Relatorios);
+            const string recente = @"Exemplo\Relatorio_1234_2026.rpmvni";
+            R.TextoVazio.DefinirRecentes([(Path.GetFileName(recente), recente)]);
+            await ConferirCartoesAsync(R.TextoVazio,
+            [
+                ComandosApp.RelatoriosNovo, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoImportar,
+                ComandosApp.RelatoriosComparar, ComandosApp.EmitirProcessoAprovado, "recente:" + recente,
+            ]);
+        }
+        finally
+        {
+            modelos = modelosOriginais;
+            MostrarRecentesConferidos();
+            await MudarModuloAsync(anterior);
+        }
+    }
+
+    async Task ConferirCartoesAsync(TelaInicial tela, string[] esperados)
+    {
+        var botoes = tela.Clicaveis.ToArray();
+        if (botoes.Length != esperados.Length)
+            throw new InvalidOperationException($"{tela.TextoTitulo}: esperava {esperados.Length} ações, encontrei {botoes.Length}.");
+        for (int i = 0; i < 80; i++)
+        {
+            Raiz.UpdateLayout();
+            if (botoes.All(b => b.IsLoaded && b.ActualWidth > 0 && b.ActualHeight > 0)) break;
+            await Task.Delay(25);
+        }
+
+        // Testar o Click, a assinatura da janela, a fila e a habilitação da faixa. Só a ação
+        // final é trocada por um coletor. O recente tem rota própria, sem comando na faixa.
+        var recebidos = new List<string>();
+        var originais = manipuladores.ToArray();
+        var interceptar = tela.Interceptar;
+        try
+        {
+            foreach (var (id, _) in originais)
+                manipuladores[id] = () => { recebidos.Add(id); return Task.CompletedTask; };
+            var arvore = NosDe(tela).OfType<Button>().ToHashSet();
+            foreach (var (botao, esperado) in botoes.Zip(esperados))
+            {
+                if (!arvore.Contains(botao) || !botao.IsLoaded || !botao.IsEnabled || !botao.IsHitTestVisible ||
+                    botao.ActualWidth <= 0 || botao.ActualHeight <= 0 || !Movimento.GetPressao(botao))
+                    throw new InvalidOperationException($"Cartão sem interação: {esperado}.");
+
+                // Invoke não altera IsPressed e o autoteste desliga as animações gerais.
+                // Exercitar o mesmo motor sobre o template já elevado em cada estado visual.
+                void Estado(string nome, bool pressionado, bool sobre)
+                {
+                    if (!VisualStateManager.GoToState(botao, nome, false) ||
+                        !Movimento.AplicarEscalaBotao(botao, pressionado, sobre))
+                        throw new InvalidOperationException($"Falha na animação de {esperado} em {nome}.");
+                }
+                Estado("PointerOver", false, true);
+                Estado("Pressed", true, true);
+                Estado("PointerOver", false, true);
+                tela.Interceptar = tela.ListaRecentes.Children.Contains(botao) ? recebidos.Add : null;
+                recebidos.Clear();
+                ((IInvokeProvider)new ButtonAutomationPeer(botao)).Invoke();
+                await Task.Yield();
+                for (int i = 0; i < 40 && recebidos.Count == 0; i++) await Task.Delay(25);
+                Estado("Normal", false, false);
+                if (recebidos.Count != 1 || recebidos[0] != esperado)
+                    throw new InvalidOperationException($"Clique em {esperado}: recebeu [{string.Join(", ", recebidos)}].");
+            }
+        }
+        finally
+        {
+            tela.Interceptar = interceptar;
+            foreach (var (id, acao) in originais) manipuladores[id] = acao;
+        }
+    }
+}

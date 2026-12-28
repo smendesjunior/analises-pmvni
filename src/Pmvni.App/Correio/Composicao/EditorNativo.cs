@@ -17,6 +17,8 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
     CartaoInstitucional? assinatura;
     ConteudoEditado? previa;
     bool herdada;
+    bool aplicandoAssinatura;
+    readonly HashSet<string> imagensDosCartoes = [];
     string textoDaPrevia = "";
     int Fim => Math.Max(0, Documento.GetRange(0, 0).StoryLength - 1);
     static int Rgb(Windows.UI.Color cor) => cor.R << 16 | cor.G << 8 | cor.B;
@@ -65,19 +67,32 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         herdada = edicao.AssinaturaHerdada;
         divisao = null;
         previa = null;
-        ComEscrita(() => Documento.GetRange(inicio, Fim).Text = assinatura == null ? "" : "\r\r");
-        if (assinatura != null)
+        // A remoção, o RTF e a substituição dos marcadores de imagem formam
+        // uma única operação de desfazer. As esperas mantêm o painel bloqueado.
+        Documento.BeginUndoGroup();
+        aplicandoAssinatura = true;
+        try
         {
-            int pos = Fim;
-            if (edicao.Simples)
-                ComEscrita(() => Documento.GetRange(pos, pos).Text = assinatura.Texto);
-            else
-                await InserirHtmlAsync(assinatura.CorpoHtml(assinatura.Cid), false, ct, (pos, pos));
-            divisao = Documento.GetRange(pos - 1, pos);
-            textoDaPrevia = Documento.GetRange(pos, Fim).Text;
-            previa = CapturarTrecho(pos, Fim);
+            ComEscrita(() => Documento.GetRange(inicio, Fim).Text = assinatura == null ? "" : "\r\r");
+            if (assinatura != null)
+            {
+                int pos = Fim;
+                if (edicao.Simples)
+                    ComEscrita(() => Documento.GetRange(pos, pos).Text = assinatura.Texto);
+                else
+                    await InserirHtmlAsync(assinatura.CorpoHtml(assinatura.Cid), false, ct, (pos, pos));
+                divisao = Documento.GetRange(pos - 1, pos);
+                textoDaPrevia = Documento.GetRange(pos, Fim).Text;
+                previa = CapturarTrecho(pos, Fim);
+                if (assinatura.Cid is { } cid) imagensDosCartoes.Add(cid);
+            }
+            Selecao.SetRange(a, b);
         }
-        Selecao.SetRange(a, b);
+        finally
+        {
+            aplicandoAssinatura = false;
+            Documento.EndUndoGroup();
+        }
     }
 
     internal async Task InserirHtmlAsync(string html, bool substituir, CancellationToken ct, (int Inicio, int Fim)? destino = null)
@@ -123,6 +138,19 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
             throw new AvisoComposicao("O limite do editor é de 48 imagens incorporadas. Use anexos para as demais.");
         using var origem = arquivo.AbrirLeitura();
         using var stream = origem.AsRandomAccessStream();
+        using var png = new InMemoryRandomAccessStream();
+        if (arquivo.Cid == assinatura?.Cid && CartoesInstitucionais.DimensoesPng(arquivo) is { } cartao)
+        {
+            // A primeira carga acontece antes de o painel ganhar largura. Nesse
+            // momento use os 5 cm completos, sem reduzir a imagem à miniatura.
+            // O RichEdit recebe todos os pixels, inclusive em monitores de alta densidade.
+            double espaco = caixa.ActualWidth - caixa.Padding.Left - caixa.Padding.Right - 8;
+            var medida = CartaoInstitucional.Medida(cartao.Largura, cartao.Altura, espaco);
+            await RandomAccessStream.CopyAsync(stream, png);
+            ct.ThrowIfCancellationRequested();
+            Colocar(medida.Largura, medida.Altura);
+            return;
+        }
         var decoder = await BitmapDecoder.CreateAsync(stream);
         ct.ThrowIfCancellationRequested();
         var original = (W: decoder.OrientedPixelWidth, H: decoder.OrientedPixelHeight);
@@ -134,26 +162,27 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         using var miniatura = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
             new BitmapTransform { ScaledWidth = (uint)w, ScaledHeight = (uint)h, InterpolationMode = BitmapInterpolationMode.Fant },
             ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
-        using var png = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, png);
         encoder.SetSoftwareBitmap(miniatura);
         await encoder.FlushAsync();
         ct.ThrowIfCancellationRequested();
-        png.Seek(0);
-        ComEscrita(() =>
+        Colocar(w, h);
+
+        void Colocar(int larguraDip, int alturaDip) => ComEscrita(() =>
         {
+            png.Seek(0);
             var alvo = intervalo ?? Selecao;
             int inicio = alvo.StartPosition, fim = alvo.EndPosition;
-            Documento.BeginUndoGroup();
+            if (!aplicandoAssinatura) Documento.BeginUndoGroup();
             try
             {
                 // A seleção original só é removida após o WinUI aceitar a imagem.
                 var inserir = Documento.GetRange(inicio, inicio);
-                inserir.InsertImage(w, h, 0, VerticalCharacterAlignment.Baseline, "cid:" + arquivo.Cid, png);
+                inserir.InsertImage(larguraDip, alturaDip, 0, VerticalCharacterAlignment.Baseline, "cid:" + arquivo.Cid, png);
                 if (fim > inicio) Documento.GetRange(inicio + 1, fim + 1).Text = "";
                 if (intervalo == null) Selecao.SetRange(inicio + 1, inicio + 1);
             }
-            finally { Documento.EndUndoGroup(); }
+            finally { if (!aplicandoAssinatura) Documento.EndUndoGroup(); }
         });
     }
 
@@ -268,7 +297,11 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
         // enquanto o autor editar somente a parte superior da mensagem.
         if (atual == previa) edicao.EditarAssinatura(assinatura, herdada);
         else if (string.IsNullOrWhiteSpace(atual.Texto)) edicao.EditarAssinatura(null, false);
-        else edicao.EditarAssinatura(new(assinatura.Nome, atual.Texto, Html: atual.Html, Pronto: true), herdada);
+        else
+        {
+            var cid = imagensDosCartoes.FirstOrDefault(id => ArquivoDaMensagem.Referido(atual.Html, id));
+            edicao.EditarAssinatura(new(assinatura.Nome, atual.Texto, Html: atual.Html, Cid: cid, Pronto: true), herdada);
+        }
         return corpo;
     }
 
@@ -328,8 +361,9 @@ internal sealed class EditorNativo(RichEditBox caixa, MensagemEmEdicao edicao, C
                     if (texto[i] != '\uFFFC') continue;
                     if (i != a) resultado.Adicionar(formato with { Texto = texto[a..i] });
                     Documento.GetRange(pos + i, pos + i + 1).GetText(TextGetOptions.UseObjectText, out string alt);
-                    var arquivo = edicao.Arquivos.Find(f => f.Cid != null && alt == "cid:" + f.Cid)
-                        ?? throw new AvisoComposicao("Uma imagem não está disponível. Remova-a e insira o arquivo novamente.");
+                    if (!alt.StartsWith("cid:", StringComparison.Ordinal) ||
+                        edicao.ImagemDoEditor(alt[4..]) is not { } arquivo)
+                        throw new AvisoComposicao("Uma imagem não está disponível. Remova-a e insira o arquivo novamente.");
                     resultado.Adicionar(formato with { Texto = arquivo.Nome, Cid = arquivo.Cid });
                     a = i + 1;
                 }

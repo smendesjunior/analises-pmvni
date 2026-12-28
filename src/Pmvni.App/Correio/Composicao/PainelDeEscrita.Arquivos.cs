@@ -445,7 +445,7 @@ public sealed partial class PainelDeEscrita
                     c.Pronto ? " · rascunho" : " · institucional")).ToArray() };
         var descricao = Texto("");
         var padrao = new CheckBox { Content = Texto($"Usar como padrão de {Edicao.Identidade.Endereco} neste computador") };
-        var imagem = new Image { MaxWidth = 380, MaxHeight = 155, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };
+        var imagem = new Image { MaxHeight = CartaoInstitucional.AlturaCartao, HorizontalAlignment = HorizontalAlignment.Left, Stretch = Stretch.Uniform };
         escolha.SelectionChanged += async (_, _) =>
         {
             var atual = escolha.SelectedIndex;
@@ -463,7 +463,14 @@ public sealed partial class PainelDeEscrita
                 using var fluxo = original?.AbrirLeitura() ?? (cartao.Imagens.FirstOrDefault() is { } i ?
                     new MemoryStream(i.Dados, writable: false) : null);
                 if (fluxo == null) return;
-                var previa = new BitmapImage { DecodePixelWidth = 440 };
+                var previa = new BitmapImage();
+                if (original != null && CartoesInstitucionais.DimensoesPng(original) is { } dimensoes)
+                    imagem.MaxWidth = CartaoInstitucional.Medida(dimensoes.Largura, dimensoes.Altura).Largura;
+                else
+                {
+                    imagem.MaxWidth = 380;
+                    previa.DecodePixelWidth = 440;
+                }
                 using var entrada = fluxo.AsRandomAccessStream();
                 await previa.SetSourceAsync(entrada);
                 if (escolha.SelectedIndex == atual) imagem.Source = previa;

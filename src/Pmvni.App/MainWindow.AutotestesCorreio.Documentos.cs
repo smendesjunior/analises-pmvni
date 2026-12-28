@@ -184,6 +184,31 @@ public sealed partial class MainWindow
             painel.RequestedTheme = ElementTheme.Dark;
             await Task.Delay(300, ct);
             await CapturaXaml.CapturarXamlAsync(painel, Path.Combine(pasta, "novo-email-escuro.png"));
+            // Troque a conta pelo ComboBox real. O transporte local acima só
+            // emite chaves sintéticas e rejeita qualquer submissão ao SMTP.
+            var seletor = (ComboBox)painel.FindName("De");
+            var anexosOriginais = sessao.Edicao.Anexos.ToArray();
+            foreach (var conta in new[] { central.Sessao("bia").Conta, remoto.Conta })
+            {
+                var idAnterior = sessao.Edicao.Id;
+                seletor.SelectedItem = seletor.Items.Cast<string>().Single(i => i.StartsWith(conta.Endereco + " ·"));
+                await AguardarAsync(() => !painel.Ocupado && sessao.Edicao.Conta.Id == conta.Id,
+                    "O seletor De não aplicou a conta de envio escolhida.");
+                var rodape = conta.Id == "ana" ? assinatura.Texto : conta.Identidades[0].Assinatura;
+                documento.GetText(Microsoft.UI.Text.TextGetOptions.None, out var exibido);
+                if (!exibido.ReplaceLineEndings("\n").Contains(rodape) ||
+                    conta.Id != "ana" && exibido.Contains("Ana Ribeiro") ||
+                    sessao.Edicao.Id == idAnterior || !await sessao.SalvarAsync(ct) ||
+                    sessao.Edicao.Rascunho?.ContaId != conta.Id || sessao.Edicao.Assunto != textoOriginal ||
+                    sessao.Edicao.Para != lab.Contas[1] || sessao.Edicao.Corpo.Texto != corpoSalvo ||
+                    !sessao.Edicao.Anexos.SequenceEqual(anexosOriginais))
+                    throw new InvalidOperationException("A troca de conta perdeu a assinatura ou os dados da mensagem.");
+                using var copia = sessao.Edicao.Montar(true);
+                if (copia.From.Mailboxes.Single().Address != conta.Endereco ||
+                    copia.TextBody?.ReplaceLineEndings("\n").Split(rodape).Length != 2)
+                    throw new InvalidOperationException("O rascunho não corresponde ao remetente escolhido.");
+            }
+            ((InfoBar)painel.FindName("Aviso")).IsOpen = false;
             // Remover pelo próprio cartão e depois pela conferência, nos dois
             // sentidos. A posição não basta para identificar um clique atrasado.
             var removerOutro = Remover(cartoes[2]);

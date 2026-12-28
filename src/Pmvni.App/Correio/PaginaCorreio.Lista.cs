@@ -1,9 +1,12 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Correio;
+using Windows.System;
 
 namespace Pmvni.App;
 
@@ -73,7 +76,8 @@ public sealed partial class PaginaCorreio
             {
                 var localizada = await Sessao(chave).ResumoAsync(chave, ct);
                 ct.ThrowIfCancellationRequested();
-                resumos.Add(localizada);
+                // O complemento de não lidas pode ter chegado durante a consulta.
+                PaginaDaLista.IncluirAusentes(resumos, [localizada]);
                 Reagrupar();
             }
             if (retomada != null) await ConcluirRetomadaAsync(null, retomada, ct);
@@ -86,6 +90,7 @@ public sealed partial class PaginaCorreio
         atualizandoLista = true;
         Lista.SelectedItem = null;
         linhas.Clear();
+        gruposMensagens.Clear();
         TotalPesquisa.Text = "0";
         situacao = "";
         AtualizarMarcacao();
@@ -134,9 +139,10 @@ public sealed partial class PaginaCorreio
     async Task ProximaAsync(CancellationToken ct)
     {
         var pasta = navegacao.Pasta;
+        var conhecidas = resumos.Select(m => m.Chave).ToHashSet();
         var trabalhos = cursores.ToArray().Select(async par =>
         {
-            try { return (par.Key, Pagina: await PaginaDaLista.CarregarAsync(central.Sessao(par.Key), pasta, par.Value, ct)); }
+            try { return (par.Key, Pagina: await PaginaDaLista.CarregarAsync(central.Sessao(par.Key), pasta, par.Value, ct, conhecidas)); }
             catch (Exception) when (!ct.IsCancellationRequested && !Autoteste.Ativo) { return (par.Key, Pagina: (PaginaDaLista?)null); }
         }).ToArray();
         List<string> problemas = [];
@@ -202,8 +208,7 @@ public sealed partial class PaginaCorreio
             cursores[conta] = proxima;
             if (itens.Count == 0) return;
             // Não sobrescrever uma leitura ou marca atualizada enquanto o lote estava em trânsito.
-            var conhecidas = resumos.Select(m => m.Chave).ToHashSet();
-            resumos.AddRange(itens.Where(m => conhecidas.Add(m.Chave)));
+            PaginaDaLista.IncluirAusentes(resumos, itens);
             Reagrupar();
         }
         catch (Exception)
@@ -277,21 +282,14 @@ public sealed partial class PaginaCorreio
         atualizandoLista = true;
         try
         {
-            // Não remonta as linhas que não mudaram, mesmo quando uma nova mensagem entra no topo.
-            var manter = ordenadas.Select(l => l.Mensagem.Chave).ToHashSet();
-            for (int i = linhas.Count - 1; i >= 0; i--)
-                if (!manter.Contains(linhas[i].Mensagem.Chave)) linhas.RemoveAt(i);
+            // O índice plano permite localizar as mensagens visíveis e preservar a
+            // seleção. O ListView observa os grupos, sem títulos nesse índice.
             var existentes = linhas.ToDictionary(l => l.Mensagem.Chave);
-            for (int i = 0; i < ordenadas.Length; i++)
+            linhas.Clear();
+            foreach (var nova in ordenadas)
             {
-                var nova = ordenadas[i];
-                if (i >= linhas.Count || linhas[i].Mensagem.Chave != nova.Mensagem.Chave)
-                {
-                    if (existentes.TryGetValue(nova.Mensagem.Chave, out var antiga)) linhas.Move(linhas.IndexOf(antiga), i);
-                    else { linhas.Insert(i, nova); continue; }
-                }
-                var atual = linhas[i];
-                if (atual.Periodo != nova.Periodo || atual.Mensagem != nova.Mensagem || atual.Compacta != nova.Compacta || atual.MeusProcessos != nova.MeusProcessos ||
+                if (!existentes.TryGetValue(nova.Mensagem.Chave, out var atual) ||
+                    atual.Mensagem != nova.Mensagem || atual.Compacta != nova.Compacta || atual.MeusProcessos != nova.MeusProcessos ||
                     atual.ResultadoPesquisa != nova.ResultadoPesquisa || atual.Edicao != nova.Edicao ||
                     atual.Opcoes with { Vinculos = null } != nova.Opcoes with { Vinculos = null } ||
                     atual.Unificada != nova.Unificada || atual.Acao != nova.Acao || atual.Conta != nova.Conta ||
@@ -300,11 +298,14 @@ public sealed partial class PaginaCorreio
                         .SequenceEqual(nova.Alvo.Ocorrencias.Select(o => o.Chave)) ||
                     !atual.Alvo.Marcas.SequenceEqual(nova.Alvo.Marcas) ||
                     !atual.Conversa.Cartoes.Select(a => a.Mensagem).SequenceEqual(nova.Conversa.Cartoes.Select(a => a.Mensagem)))
-                    linhas[i] = nova;
+                    linhas.Add(nova);
+                else
+                {
+                    atual.Periodo = nova.Periodo;
+                    linhas.Add(atual);
+                }
             }
-            // Entregue o primeiro lote já ordenado, sem um evento nativo por inclusão.
-            // A coleção continua ligada para todos os movimentos e alterações seguintes.
-            if (linhas.Count > 0) Lista.ItemsSource ??= linhas;
+            AtualizarGruposMensagens();
             if (Lista.SelectionMode == ListViewSelectionMode.Multiple)
             {
                 Lista.SelectedItems.Clear();
@@ -370,84 +371,47 @@ public sealed partial class PaginaCorreio
         faixa();
     }
 
-    // O primeiro clique pode fazer a barra de abas aparecer e deslocar a lista.
-    // Registre a posição do ponteiro antes de mudar o layout, sem atrasar a leitura.
-    readonly record struct CliqueMensagem(Chave Chave, Windows.Foundation.Point Posicao, double Topo, long Instante);
-    CliqueMensagem? ultimoClique, toqueNaLista;
-    readonly PointerEventHandler aoPressionarMensagem;
-    CliqueMensagem? cliqueDeslocado;
-    void ReiniciarClique(object sender, KeyRoutedEventArgs e)
+    // A seleção simples, inclusive por setas, só muda o alvo dos comandos.
+    // Os botões internos conservam seus próprios gestos de mouse e teclado.
+    LinhaMensagemEmail? MensagemParaAbrir(object origem)
     {
-        ultimoClique = toqueNaLista = null;
-        cliqueDeslocado = null;
+        static bool Pressionada(VirtualKey tecla) =>
+            InputKeyboardSource.GetKeyStateForCurrentThread(tecla).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (!Ativa || atualizandoLista || Lista.SelectionMode != ListViewSelectionMode.Single ||
+            Pressionada(VirtualKey.Control) || Pressionada(VirtualKey.Shift) || Pressionada(VirtualKey.Menu))
+            return null;
+        if (LinhaDoEvento(Lista, origem) is not { Content: LinhaMensagemEmail linha } item) return null;
+        for (var pai = origem as DependencyObject; pai != null && pai != item; pai = VisualTreeHelper.GetParent(pai))
+            if (pai is ButtonBase) return null;
+        return linha;
     }
 
-    void PressionarMensagem(object sender, PointerRoutedEventArgs e)
+    void TeclarNaLista(object sender, KeyRoutedEventArgs e)
     {
-        cliqueDeslocado = null;
-        var ponto = e.GetCurrentPoint(RaizCorreio);
-        toqueNaLista = ponto.Properties.IsLeftButtonPressed &&
-            ponto.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
-            LinhaDoEvento(Lista, e.OriginalSource) is { Content: LinhaMensagemEmail l }
-            ? new(l.Mensagem.Chave, ponto.Position, ponto.Position.Y - e.GetCurrentPoint(Lista).Position.Y, Environment.TickCount64) : null;
-        if (toqueNaLista == null) ultimoClique = null;
-    }
-
-    void ClicarMensagem(object sender, ItemClickEventArgs e)
-    {
-        if (Lista.SelectionMode == ListViewSelectionMode.Multiple || e.ClickedItem is not LinhaMensagemEmail l) return;
-        if (ManterPrimeiroClique(l)) return;
-        ultimoClique = toqueNaLista;
-        toqueNaLista = null;
-        navegacao.Selecionada = l.Mensagem.Chave;
-        Fazer(() => AbrirResumoAsync(l.Mensagem));
-    }
-
-    // ItemClick e DoubleTapped podem chegar em ordens diferentes. Eles
-    // pertencem à mesma pressão até o próximo toque ou ação de teclado.
-    bool ManterPrimeiroClique(LinhaMensagemEmail linha)
-    {
-        if (cliqueDeslocado is { } gesto && gesto.Chave == linha.Mensagem.Chave &&
-            Environment.TickCount64 - gesto.Instante <= new Windows.UI.ViewManagement.UISettings().DoubleClickTime) return true;
-        if (ultimoClique is not { } a || toqueNaLista is not { } b || b.Chave != linha.Mensagem.Chave ||
-            a.Chave == b.Chave || Math.Abs(a.Topo - b.Topo) <= 2 ||
-            Math.Abs(a.Posicao.X - b.Posicao.X) > 2 || Math.Abs(a.Posicao.Y - b.Posicao.Y) > 2 ||
-            b.Instante - a.Instante > new Windows.UI.ViewManagement.UISettings().DoubleClickTime ||
-            linhas.FirstOrDefault(item => item.Mensagem.Chave == a.Chave) is not { } original) return false;
-        ultimoClique = toqueNaLista = null;
-        cliqueDeslocado = b;
-        // Uma barra de aviso pode sumir antes da resposta IMAP. Acompanhar
-        // a transição original também nesse intervalo, enquanto alvo é nulo.
-        var iniciada = transicao;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (!Ativa || cliqueDeslocado != b || iniciada != transicao || iniciada?.IsCancellationRequested == true ||
-                (alvo != a.Chave && (alvo != null || !carregando)) || Lista.SelectionMode != ListViewSelectionMode.Single ||
-                Lista.SelectedItem is not LinhaMensagemEmail atual || atual.Mensagem.Chave != b.Chave ||
-                linhas.FirstOrDefault(item => item.Mensagem.Chave == a.Chave) is not { } manter) return;
-            Lista.SelectedItem = manter;
-            if (Lista.ContainerFromItem(manter) is ListViewItem recipiente) recipiente.Focus(FocusState.Pointer);
-        });
-        if (original.Edicao is { } edicao) Fazer(() => EditarAsync(original.Mensagem, edicao));
-        return true;
+        if (e.Handled || e.Key != VirtualKey.Enter || MensagemParaAbrir(e.OriginalSource) is not { } linha) return;
+        e.Handled = true;
+        if (!e.KeyStatus.WasKeyDown) AbrirLinha(linha);
     }
 
     void DuploClique(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (LinhaDoEvento(Lista, e.OriginalSource) is not { Content: LinhaMensagemEmail l } ||
-            Lista.SelectionMode == ListViewSelectionMode.Multiple) return;
+        if (e.Handled || MensagemParaAbrir(e.OriginalSource) is not { } linha) return;
         e.Handled = true;
-        if (ManterPrimeiroClique(l)) return;
-        if (l.Edicao is { } edicao)
-            Fazer(() => EditarAsync(l.Mensagem, edicao));
-        else if (alvo != l.Mensagem.Chave) Fazer(() => AbrirResumoAsync(l.Mensagem));
+        AbrirLinha(linha);
+    }
+
+    void AbrirLinha(LinhaMensagemEmail linha)
+    {
+        Lista.SelectedItem = linha;
+        if (linha.Edicao is { } edicao)
+            Fazer(() => EditarAsync(linha.Mensagem, edicao));
+        else if (alvo != linha.Mensagem.Chave) Fazer(() => AbrirResumoAsync(linha.Mensagem));
     }
 
     void SelecionarVarios(object sender, RoutedEventArgs e) => ModoMultiplo(Lista.SelectionMode != ListViewSelectionMode.Multiple);
 
     void ModoMultiplo(bool ativo)
     {
-        Lista.IsItemClickEnabled = !ativo;
         Lista.SelectionMode = ativo ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single;
         if (ativo) Lista.SelectedItems.Clear(); else Lista.SelectedItem = null;
         if (!ativo) navegacao.Selecionada = null;
@@ -495,7 +459,8 @@ public sealed partial class PaginaCorreio
         var abrir = Botao("Abrir processo", "", () => TrabalharAsync(ct =>
             processo($"{p.Numero}/{p.Ano}", null, ct)), true);
         abrir.Margin = new(0, 2, 0, 0);
-        CoresEmail.Processo(abrir, p.Numero, p.Ano, compacto: true);
+        CoresEmail.Processo(abrir, p.Numero, p.Ano);
+        AutomationProperties.SetAutomationId(abrir, "EmailProcessoLista");
         destino.Children.Add(abrir);
     }
 

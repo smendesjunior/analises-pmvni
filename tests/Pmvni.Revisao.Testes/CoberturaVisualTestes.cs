@@ -14,6 +14,19 @@ public class CoberturaVisualTestes
         estilo.Elements().Single(e => (string?)e.Attribute("Property") == propriedade).Attribute("Value")!.Value;
 
     [Fact]
+    public void conversa_seleciona_com_um_clique_e_abre_com_duplo_clique_ou_teclado()
+    {
+        var lista = Ler("Correio/PaginaCorreio.xaml").Descendants()
+            .Single(e => e.Name.LocalName == "ListView" && (string?)e.Attribute(X + "Name") == "Lista");
+        Assert.Equal("Single", (string?)lista.Attribute("SelectionMode"));
+        Assert.Equal("False", (string?)lista.Attribute("IsItemClickEnabled"));
+        Assert.Null(lista.Attribute("ItemClick"));
+        foreach (var evento in new[] { "SelectionChanged", "DoubleTapped", "PreviewKeyDown", "RightTapped", "DragItemsStarting" })
+            Assert.False(string.IsNullOrWhiteSpace((string?)lista.Attribute(evento)), evento);
+        Assert.Contains("Enter", (string?)lista.Attribute("AutomationProperties.HelpText") ?? "");
+    }
+
+    [Fact]
     public void controles_de_entrada_compartilham_o_acabamento_do_texto()
     {
         var motor = Ler("Interface/Motor.xaml");

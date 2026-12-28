@@ -1,0 +1,58 @@
+using System.Xml.Linq;
+using Xunit;
+
+namespace Pmvni.Revisao.Testes;
+
+public sealed class BarraDePastasTestes
+{
+    static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+    static XElement Pagina() => XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src",
+        "Pmvni.App", "Correio", "PaginaCorreio.xaml")).Root!;
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    [InlineData("HighContrast")]
+    public void ContagemDePastasEEtiquetasTemContrasteEComportaVariosDigitos(string tema)
+    {
+        var pagina = Pagina();
+        var pastas = pagina.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Pastas");
+        var texto = pastas.Descendants().Single(e => (string?)e.Attribute("Text") == "{Binding Contagem}");
+        var selo = texto.Parent!;
+        Assert.Equal("{Binding TemContagem}", (string?)selo.Attribute("Visibility"));
+        Assert.Null(selo.Attribute("Width"));
+        Assert.Equal("{ThemeResource ContadorPastasFundo}", (string?)selo.Attribute("Background"));
+        Assert.Equal("{ThemeResource ContadorPastasTexto}", (string?)texto.Attribute("Foreground"));
+        var recursos = pagina.Descendants().First(e => (string?)e.Attribute(X + "Key") == tema);
+        string Cor(string nome) => recursos.Elements()
+            .Single(e => (string?)e.Attribute(X + "Key") == nome).Attribute("Color")!.Value;
+        var fundo = Cor("ContadorPastasFundo");
+        if (tema == "HighContrast")
+        {
+            Assert.Equal("{ThemeResource SystemColorHighlightColor}", fundo);
+            Assert.Equal("{ThemeResource SystemColorHighlightTextColor}", Cor("ContadorPastasTexto"));
+            return;
+        }
+        Assert.Equal("#FFFFFF", Cor("ContadorPastasTexto"));
+        double Canal(int inicio)
+        {
+            double valor = Convert.ToByte(fundo.Substring(inicio, 2), 16) / 255.0;
+            return valor <= .04045 ? valor / 12.92 : Math.Pow((valor + .055) / 1.055, 2.4);
+        }
+        var (r, g, b) = (Canal(1), Canal(3), Canal(5));
+        Assert.True(r > 2 * Math.Max(g, b));
+        Assert.True(1.05 / (.2126 * r + .7152 * g + .0722 * b + .05) >= 4.5);
+    }
+
+    [Fact]
+    public void RealceCompartilhaOEstiloDoTrilhoSemInterferirNosCliques()
+    {
+        var pagina = Pagina();
+        var destaque = pagina.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "DestaqueDaPasta");
+        Assert.Equal("{StaticResource PmvniTrilhoFundoAtivoStyle}", (string?)destaque.Attribute("Style"));
+        Assert.Equal("False", (string?)destaque.Parent!.Attribute("IsHitTestVisible"));
+        var pastas = pagina.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Pastas");
+        Assert.Contains(pastas.Descendants().Attributes(), a =>
+            a.Name.LocalName == "Movimento.TransicaoFundo" && a.Value == "True");
+    }
+}

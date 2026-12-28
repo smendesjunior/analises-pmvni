@@ -48,20 +48,21 @@ public static partial class Movimento
         alvo.Loaded -= AnimarMenu;
         // Loaded pode se repetir na mesma abertura. Reserve os três efeitos juntos.
         if (!PodeEntrar(alvo, Ritmo.Menu)) return;
-        var visual = ElementCompositionPreview.GetElementVisual(alvo);
-        var c = visual.Compositor;
+        var c = CompositionTarget.GetCompositorForCurrentThread();
         var curva = Curva(c);
-        visual.CenterPoint = new Vector3(alvo.ActualSize.X / 2, 0, 0);
+        alvo.CenterPoint = new Vector3(alvo.ActualSize.X / 2, 0, 0);
         var zoom = c.CreateVector3KeyFrameAnimation();
+        zoom.Target = nameof(UIElement.Scale);
         zoom.InsertKeyFrame(0, new Vector3(Ritmo.EscalaMenuX, Ritmo.EscalaMenuY, 1));
         zoom.InsertKeyFrame(1, Vector3.One, curva);
         zoom.Duration = TimeSpan.FromMilliseconds(Ritmo.Menu);
         var aparecer = c.CreateScalarKeyFrameAnimation();
+        aparecer.Target = nameof(UIElement.Opacity);
         aparecer.InsertKeyFrame(0, Ritmo.OpacidadeMenu * (float)alvo.Opacity);
         aparecer.InsertKeyFrame(1, (float)alvo.Opacity, curva);
         aparecer.Duration = TimeSpan.FromMilliseconds(Ritmo.Revelar);
-        visual.StartAnimation(nameof(Visual.Scale), zoom);
-        visual.StartAnimation(nameof(Visual.Opacity), aparecer);
+        alvo.StartAnimation(zoom);
+        alvo.StartAnimation(aparecer);
         Deslocar(alvo, 0, Ritmo.AlturaMenu, Ritmo.Menu, c, curva);
     }
 
@@ -91,12 +92,14 @@ public static partial class Movimento
     public static bool GetAmpliarAoApontar(DependencyObject o) => (bool)o.GetValue(AmpliarAoApontarProperty);
     public static void SetAmpliarAoApontar(DependencyObject o, bool valor) => o.SetValue(AmpliarAoApontarProperty, valor);
 
-    // Um template em desmontagem pode recusar GetElementVisual (E_ACCESSDENIED).
-    // Só há algo a restaurar nos botões que de fato foram animados. A chave fraca
-    // impede que este registro prolongue a vida de um item virtualizado.
-    sealed class EstadoEscala(Visual visual)
+    // A elevação dos cartões já usa UIElement.Translation. No mesmo elemento,
+    // buscar o Visual de composição impede o WinUI de entregar a pressão do botão.
+    sealed class EstadoEscala(FrameworkElement raiz)
     {
-        public readonly Visual Visual = visual;
+        public readonly FrameworkElement Raiz = raiz;
+        public readonly Vector3 Centro = raiz.CenterPoint;
+        public readonly Vector3 Escala = raiz.Scale;
+        public Vector3KeyFrameAnimation? Animacao;
         public bool MouseSobre;
         public float Destino = 1;
     }
@@ -136,10 +139,23 @@ public static partial class Movimento
     static void RestaurarEscala(ButtonBase botao)
     {
         if (!Escalas.Remove(botao, out var estado)) return;
-        var visual = estado.Visual;
-        visual.StopAnimation(nameof(Visual.Scale));
-        visual.Scale = Vector3.One;
+        try
+        {
+            if (estado.Animacao is not null) estado.Raiz.StopAnimation(estado.Animacao);
+            estado.Raiz.Scale = estado.Escala;
+            estado.Raiz.CenterPoint = estado.Centro;
+        }
+        catch (Exception erro) when (ModeloIndisponivel(erro))
+        {
+            Debug.WriteLine(erro);
+        }
     }
+
+    // O WinUI pode trocar ou fechar o modelo durante um evento de ponteiro.
+    // A animação opcional não deve interromper a entrega de Click.
+    static bool ModeloIndisponivel(Exception erro) =>
+        erro is UnauthorizedAccessException or ObjectDisposedException ||
+        erro.HResult == unchecked((int)0x80000013); // RO_E_CLOSED
 
     static void ApontarBotao(object sender, PointerRoutedEventArgs e)
     {
@@ -174,33 +190,57 @@ public static partial class Movimento
 
     static void EscalarBotao(ButtonBase botao, bool? mouseSobre = null)
     {
-        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled ||
-            RaizDoModelo(botao) is not { IsLoaded: true, ActualWidth: > 0 } raiz)
+        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled)
         {
             RestaurarEscala(botao);
             return;
         }
-        // O teto em DIP preserva a distância entre os comandos. O botão, sua âncora e o foco ficam parados.
-        var visual = ElementCompositionPreview.GetElementVisual(raiz);
-        if (!Escalas.TryGetValue(botao, out var estado) || estado.Visual != visual)
+        bool mouse = mouseSobre ?? (Escalas.TryGetValue(botao, out var anterior) && anterior.MouseSobre);
+        AplicarEscalaBotao(botao, botao.IsPressed, mouse && botao.IsPointerOver);
+    }
+
+    internal static bool AplicarEscalaBotao(ButtonBase botao, bool pressionado, bool sobre)
+    {
+        try
         {
-            estado = new EstadoEscala(visual);
-            Escalas.AddOrUpdate(botao, estado);
+            if (RaizDoModelo(botao) is not { IsLoaded: true, ActualWidth: > 0 } raiz ||
+                raiz.ReadLocalValue(UIElement.RenderTransformProperty) is Transform)
+            {
+                RestaurarEscala(botao);
+                return false;
+            }
+            if (!Escalas.TryGetValue(botao, out var estado) || estado.Raiz != raiz)
+            {
+                RestaurarEscala(botao);
+                estado = new EstadoEscala(raiz);
+                Escalas.Add(botao, estado);
+            }
+            estado.MouseSobre = sobre;
+            sobre &= GetAmpliarAoApontar(botao);
+            // O teto em DIP preserva a distância entre os comandos. A âncora e o foco ficam parados.
+            var tamanho = raiz.ActualSize;
+            var lado = Math.Max(tamanho.X, tamanho.Y);
+            var escala = pressionado ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / lado)
+                : sobre ? 1 + Math.Min(Ritmo.AmpliacaoMaxima, Ritmo.AmpliacaoBordas / lado) : 1;
+            if (estado.Destino == escala) return true;
+            var compositor = CompositionTarget.GetCompositorForCurrentThread();
+            var animacao = compositor.CreateVector3KeyFrameAnimation();
+            animacao.Target = nameof(UIElement.Scale);
+            animacao.Duration = TimeSpan.FromMilliseconds(pressionado ? Ritmo.Pressionar : sobre ? Ritmo.Sobre : Ritmo.Soltar);
+            animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
+            animacao.InsertKeyFrame(1, estado.Escala * new Vector3(escala, escala, 1), Curva(compositor));
+            raiz.CenterPoint = new Vector3(tamanho / 2, 0);
+            raiz.StartAnimation(animacao);
+            estado.Animacao = animacao;
+            estado.Destino = escala;
+            return true;
         }
-        if (mouseSobre.HasValue) estado.MouseSobre = mouseSobre.Value;
-        bool sobre = estado.MouseSobre && botao.IsPointerOver && GetAmpliarAoApontar(botao);
-        var tamanho = raiz.ActualSize;
-        visual.CenterPoint = new Vector3(tamanho / 2, 0);
-        var lado = Math.Max(tamanho.X, tamanho.Y);
-        var escala = botao.IsPressed ? 1 - Math.Min(Ritmo.RecuoMaximo, Ritmo.RecuoBordas / lado)
-            : sobre ? 1 + Math.Min(Ritmo.AmpliacaoMaxima, Ritmo.AmpliacaoBordas / lado) : 1;
-        if (estado.Destino == escala) return;
-        estado.Destino = escala;
-        var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
-        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? Ritmo.Pressionar : sobre ? Ritmo.Sobre : Ritmo.Soltar);
-        animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
-        animacao.InsertKeyFrame(1, new Vector3(escala, escala, 1), Curva(visual.Compositor));
-        visual.StartAnimation(nameof(Visual.Scale), animacao);
+        catch (Exception erro) when (ModeloIndisponivel(erro))
+        {
+            Debug.WriteLine(erro);
+            RestaurarEscala(botao);
+            return false;
+        }
     }
 
     static CompositionEasingFunction Curva(Compositor compositor) =>
@@ -301,15 +341,15 @@ public static partial class Movimento
         float inicial = Ritmo.OpacidadeConteudo)
     {
         if (!PodeEntrar(alvo, ms)) return;
-        var visual = ElementCompositionPreview.GetElementVisual(alvo);
-        var compositor = visual.Compositor;
+        var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var curva = Curva(compositor);
         Deslocar(alvo, x, y, ms, compositor, curva);
         var mostrar = compositor.CreateScalarKeyFrameAnimation();
+        mostrar.Target = nameof(UIElement.Opacity);
         mostrar.InsertKeyFrame(0, inicial * (float)alvo.Opacity);
         mostrar.InsertKeyFrame(1, (float)alvo.Opacity, curva);
         mostrar.Duration = TimeSpan.FromMilliseconds(ms * Ritmo.DuracaoRelativaOpacidade);
-        visual.StartAnimation(nameof(Visual.Opacity), mostrar);
+        alvo.StartAnimation(mostrar);
     }
 
     static bool PodeEntrar(FrameworkElement alvo, int ms)

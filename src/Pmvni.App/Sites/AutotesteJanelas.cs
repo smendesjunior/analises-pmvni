@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 
 namespace Pmvni.App;
 
@@ -35,6 +37,16 @@ internal static class AutotesteJanelas
         </script></body></html>
         """;
 
+    static void ConferirRecorte(Border superficie)
+    {
+        var raio = MotorInterface.RaioCartao.TopLeft - superficie.Margin.Left;
+        if (superficie.ActualWidth <= 0 || superficie.ActualHeight <= 0 ||
+            ElementCompositionPreview.GetElementVisual(superficie).Clip is not CompositionGeometricClip { Geometry: CompositionRoundedRectangleGeometry forma } ||
+            Math.Abs(forma.Size.X - superficie.ActualWidth) > .1 || Math.Abs(forma.Size.Y - superficie.ActualHeight) > .1 ||
+            Math.Abs(forma.CornerRadius.X - raio) > .1 || Math.Abs(forma.CornerRadius.Y - raio) > .1)
+            throw new InvalidOperationException("O recorte do site não acompanhou a moldura.");
+    }
+
     public static async Task<Dictionary<string, object?>> ConferirAsync(PaginaSites sites)
     {
         var r = new Dictionary<string, object?> { ["ok"] = false };
@@ -43,7 +55,10 @@ internal static class AutotesteJanelas
         {
             origem = new Window { Title = "Autoteste das janelas dos sites" };
             var web = new WebView2();
-            origem.Content = web;
+            var area = new Grid();
+            PaginaSites.MontarMoldura(area);
+            var superficie = PaginaSites.EncaixarNaMoldura(area, web);
+            origem.Content = area;
             try { origem.AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 320)); } catch (Exception) { }
             App.MostrarJanela(origem);
             // O mesmo ambiente e o mesmo perfil dos sites (como no app de verdade).
@@ -64,7 +79,7 @@ internal static class AutotesteJanelas
                     throw new InvalidOperationException("Não foi possível preparar a saída de teste.");
                 await sites.SairAsync(Modulo.Gpi);
                 var restantes = await gestor.GetCookiesAsync(null);
-                if (sites.TemNavegadores || sites.Children.OfType<WebView2>().Any())
+                if (sites.TemNavegadores || sites.Children.OfType<WebView2>().Any() || sites.Children.OfType<Border>().Any(b => b.Child is WebView2))
                     throw new InvalidOperationException("A saída sem site aberto deixou um navegador aberto.");
                 if (restantes.Any(c => c.Name == "teste_saida"))
                     throw new InvalidOperationException("A saída sem site aberto deixou o cookie do site no perfil.");
@@ -84,6 +99,13 @@ internal static class AutotesteJanelas
             string S(string p) => raiz.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
             var opener = raiz.TryGetProperty("opener", out var o) && o.ValueKind == JsonValueKind.True;
             var titulo = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("document.title")) ?? "";
+            ConferirRecorte(superficie);
+            superficie.Width = 160;
+            superficie.Height = 90;
+            area.UpdateLayout();
+            ConferirRecorte(superficie);
+            superficie.Width = superficie.Height = double.NaN;
+            area.UpdateLayout();
             await core.ExecuteScriptAsync("document.body.innerHTML='<input>'; document.querySelector('input').value='rascunho'");
             var ocupado = true;
             Task esperaAoFechar;
@@ -108,10 +130,15 @@ internal static class AutotesteJanelas
                 navegador.Exibir(true);
                 if (navegador.Indisponivel || core.IsSuspended || await core.ExecuteScriptAsync("document.querySelector('input').value") != "\"rascunho\"")
                     throw new InvalidOperationException("O site não retomou o formulário preenchido.");
+                ConferirRecorte(superficie);
                 esperaAoFechar = navegador.VerificarMudancaAsync(ct => Task.Delay(Timeout.Infinite, ct));
             }
             await esperaAoFechar.WaitAsync(TimeSpan.FromSeconds(2));
             if (FocoWeb.Tentar(web)) throw new InvalidOperationException("O navegador fechado recebeu o foco.");
+            PaginaSites.RetirarDaMoldura(area, web);
+            if (area.Children.Contains(superficie) || superficie.Child is not null)
+                throw new InvalidOperationException("Ao fechar o site, a superfície do navegador ficou na moldura.");
+            r["recorte_dos_sites"] = true;
             r["pedidos_de_janela"] = pedidos;
             r["modelo_preenchido"] = S("nome") == Nome && S("paginas") == "3";
             r["texto_no_visualizador"] = S("nome");

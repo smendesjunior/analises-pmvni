@@ -21,13 +21,14 @@ public sealed partial class PaginaCorreio
         void AoMostrar(FrameworkElement painel, Action animar) =>
             Observar(painel, VisibilityProperty, () => { if (painel.Visibility == Visibility.Visible) animar(); });
 
-        AoMostrar(Lateral, () => Movimento.Lateral(Lateral, esquerda: true));
+        AoMostrar(Lateral, ApresentarPastas);
         AoMostrar(PainelLista, () => Movimento.Lateral(PainelLista, esquerda: true));
         AoMostrar(Leitura, () => Movimento.Lateral(Leitura));
         AoMostrar(CabConversa, ApresentarCabecalho);
         AoMostrar(Auxiliar, () => Movimento.Painel(Auxiliar));
         AoMostrar(Novas, () => Movimento.Painel(Novas));
         Observar(PastaAtual, TextBlock.TextProperty, PrepararPasta);
+        ObservarSelecaoDasPastas();
         Pastas.ItemClick += AoEscolherPasta;
         Observar(Assunto, TextBlock.TextProperty, () =>
         {
@@ -49,7 +50,7 @@ public sealed partial class PaginaCorreio
         Abas.SelectionChanged += AnimarAba;
         RodapeResposta.SizeChanged += AnimarResposta;
         Movimento.Faixa(Navegacao);
-        Movimento.Lateral(Lateral, esquerda: true);
+        ApresentarPastas();
         Movimento.Painel(PainelLista);
         Movimento.Lateral(Leitura);
     }
@@ -60,6 +61,7 @@ public sealed partial class PaginaCorreio
     {
         if (efeitos.Count == 0) return;
         Lista.SelectionChanged -= AoSelecionarNoInicio;
+        SoltarSelecaoDasPastas();
         Pastas.ItemClick -= AoEscolherPasta;
         Lista.ContainerContentChanging -= AoMostrarLista;
         Historico.ContainerContentChanging -= AoMostrarHistorico;

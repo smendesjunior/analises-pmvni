@@ -7,7 +7,7 @@ public sealed class AplicativoAnteriorTestes
     static string Aplicativo(PerfilSintetico ensaio) =>
         Path.Combine(ensaio.Raiz, "Editor-5.7.8-Correio-1", "Correio");
 
-    static CentralCorreio Preparar(PerfilSintetico ensaio, bool online = true)
+    static CentralCorreio Preparar(PerfilSintetico ensaio, bool online = true, Action<Action<AvisoCaixa>>? observar = null)
     {
         ensaio.Preencher();
         var pasta = Directory.CreateDirectory(Aplicativo(ensaio)).FullName;
@@ -21,6 +21,7 @@ public sealed class AplicativoAnteriorTestes
                 Conta = conta,
                 Vigia = (enviar, ct) =>
                 {
+                    observar?.Invoke(enviar);
                     enviar(new(0, 1, 5, online));
                     return Task.Delay(Timeout.Infinite, ct);
                 }
@@ -132,6 +133,33 @@ public sealed class AplicativoAnteriorTestes
         await Assert.ThrowsAsync<InvalidDataException>(() => migrador.ArquivarAplicativoAnteriorAsync(central, default));
         Assert.True(migrador.AplicativoAnteriorPresente);
         Assert.Empty(alvo.EnumerateFileSystemInfos());
+    }
+
+    [Fact]
+    public async Task RetomaComMesmoRelatorioAposDesbloqueioEReconexaoSemReimportar()
+    {
+        using var ensaio = new PerfilSintetico();
+        Action<AvisoCaixa>? avisar = null;
+        await using var central = Preparar(ensaio, observar: enviar => avisar = enviar);
+        var migrador = ensaio.Migrador;
+        var relatorio = await migrador.ImportarAsync(central, null, default);
+        var original = ensaio.Resumo(ensaio.Perfil);
+        await AtivarAsync(central);
+        Assert.NotNull(avisar);
+        Assert.True(MigradorCorreio.PodeArquivarAplicativoAnterior(central, relatorio));
+        using (File.OpenRead(Path.Combine(Aplicativo(ensaio), "thunderbird.exe")))
+            await Assert.ThrowsAsync<IOException>(() => migrador.ArquivarAplicativoAnteriorAsync(central, default));
+
+        avisar(new(0, 1, 5, false));
+        Assert.False(MigradorCorreio.PodeArquivarAplicativoAnterior(central, relatorio));
+        Assert.False(await migrador.ArquivarAplicativoAnteriorAsync(central, default));
+        Assert.True(migrador.AplicativoAnteriorPresente);
+        avisar(new(0, 1, 5, true));
+        Assert.True(MigradorCorreio.PodeArquivarAplicativoAnterior(central, relatorio));
+        Assert.True(await migrador.ArquivarAplicativoAnteriorAsync(central, default));
+        Assert.False(migrador.AplicativoAnteriorPresente);
+        Assert.True(Directory.Exists(Path.Combine(relatorio.Backup, "Thunderbird-PMVNI")));
+        Assert.Equal(original, ensaio.Resumo(ensaio.Perfil));
     }
 
     [Fact]

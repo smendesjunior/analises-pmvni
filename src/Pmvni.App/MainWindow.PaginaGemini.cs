@@ -113,7 +113,7 @@ public sealed partial class MainWindow
     {
         if (webGemini is not { } web) return;
         webGemini = null;
-        AreaGemini.Children.Remove(web);
+        PaginaSites.RetirarDaMoldura(AreaGemini, web);
         try { web.Close(); }
         catch (Exception e) { RegistroErros.Gravar("gemini.fechar", e); }
     }

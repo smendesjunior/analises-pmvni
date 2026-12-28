@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pmvni.Correio;
 using System.Collections.ObjectModel;
@@ -26,7 +25,7 @@ public sealed partial class PaginaCorreio : UserControl
     readonly List<Resumo> resumos = [];
     readonly Dictionary<string, CursorDaLista> cursores = [];
     readonly Dictionary<string, uint> validades = [];
-    readonly ObservableCollection<LinhaMensagemEmail> linhas = [];
+    readonly List<LinhaMensagemEmail> linhas = [];
     readonly ObservableCollection<CartaoVisual> cartoes = [];
     AbaEmail? aba, abaEmAbertura;
     Pesquisa? pesquisa;
@@ -63,8 +62,6 @@ public sealed partial class PaginaCorreio : UserControl
     public PaginaCorreio()
     {
         InitializeComponent();
-        Lista.AddHandler(PointerPressedEvent, aoPressionarMensagem = PressionarMensagem, true);
-        Lista.PreviewKeyDown += ReiniciarClique;
         Lista.Loaded += IniciarPrevias;
         Lista.Loaded += ObservarFimDaLista;
         Lista.SizeChanged += DimensionarPrevias;
@@ -130,11 +127,11 @@ public sealed partial class PaginaCorreio : UserControl
         if (RodapeResposta.Children.Count > 0) _ = RecolherComSegurancaAsync();
         LimparLeitura();
         Auxiliar.Children.Clear();
-        Lista.RemoveHandler(PointerPressedEvent, aoPressionarMensagem);
-        Lista.PreviewKeyDown -= ReiniciarClique;
         Lista.ItemsSource = null;
         Historico.ItemsSource = null;
         Pastas.ItemsSource = null;
+        fonteMensagens = null;
+        gruposMensagens.Clear();
         linhas.Clear();
         resumos.Clear();
         // O TabView é descartado com a página. Esvaziar sua coleção durante

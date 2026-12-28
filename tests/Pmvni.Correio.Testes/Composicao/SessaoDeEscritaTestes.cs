@@ -18,6 +18,133 @@ public class SessaoDeEscritaTestes
             (c, id, _) => { lab.Cofre.Apagar(c + id); return Task.CompletedTask; },
             (_, _) => Task.CompletedTask, _ => { });
 
+    readonly Conta secundaria = new("segunda", "obras@prefeitura.invalid",
+        new("imap.prefeitura.invalid", 993, "obras"), new("smtp.prefeitura.invalid", 465, "obras"))
+    {
+        Nome = "Obras",
+        Identidades = [new("Equipe", "equipe@prefeitura.invalid", "Equipe de projetos")]
+    };
+
+    [Fact]
+    public async Task SeletorDeIncluiOutrasContasMasExigeConexaoEIdentidadeDaContaCorreta()
+    {
+        using var lab = new LaboratorioComposicao();
+        var inativa = secundaria with { Ativa = false };
+        var opcoes = RemetenteDeEscrita.Listar([inativa, conta], conta.Id);
+        Assert.Equal(4, opcoes.Length);
+        Assert.Equal(conta.Id, opcoes[0].ContaId);
+        Assert.Equal(secundaria.Endereco, opcoes[2].Identidade.Endereco);
+        Assert.Contains("Conectar", opcoes[3].Rotulo);
+        Assert.Contains("via " + secundaria.Endereco, opcoes[3].Rotulo);
+        var servicos = Servicos(lab) with { Contas = () => [conta, inativa] };
+        using var sessao = new SessaoDeEscrita(servicos, Nova());
+        var id = sessao.Edicao.Id;
+        await Assert.ThrowsAsync<AvisoComposicao>(() => sessao.MudarRemetenteAsync(opcoes[2] with { Ativa = true }, default));
+        await Assert.ThrowsAsync<AvisoComposicao>(() =>
+            sessao.MudarRemetenteAsync(opcoes[0] with { Identidade = opcoes[3].Identidade }, default));
+        Assert.Equal(conta.Id, sessao.Edicao.Conta.Id);
+        Assert.Equal(id, sessao.Edicao.Id);
+        Assert.False(sessao.Alterada);
+    }
+
+    [Fact]
+    public async Task TrocaDuranteGravacaoPreservaOriginalEUsaContaAssinaturaETransporteEscolhidos()
+    {
+        using var lab = new LaboratorioComposicao();
+        var iniciou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liberar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var destino = new Chave(secundaria.Id, "Rascunhos", 29, 12);
+        var identidade = secundaria.Identidades[0];
+        await PadraoDeAssinatura.SalvarAsync(lab.Cofre, secundaria, identidade,
+            new("Bia", "Bia\nObras"), false, default);
+        List<(string Conta, Chave? Anterior)> gravacoes = [];
+        (string? Conta, Chave? Rascunho, string? De, string? Texto) enviado = default;
+        var servicos = Servicos(lab) with
+        {
+            Contas = () => [conta, secundaria],
+            SegurancaIdentidade = (id, email) => new(id, email, false, false, "", "", "", true, false),
+            SalvarRascunhoAsync = async (id, _, anterior, _, _) =>
+            {
+                gravacoes.Add((id, anterior));
+                if (id != conta.Id) return destino;
+                iniciou.SetResult();
+                await liberar.Task;
+                return Remota();
+            },
+            EnviarAsync = (id, mime, chave, _, _) =>
+            {
+                enviado = (id, chave, mime.From.Mailboxes.Single().Address, mime.TextBody);
+                return Task.FromResult(new ResultadoEnvio(EstadoEnvio.Concluido, "", []));
+            }
+        };
+        using var sessao = new SessaoDeEscrita(servicos, Nova());
+        var edicao = sessao.Edicao;
+        var original = edicao.Id;
+        edicao.Cc = "copia@teste.invalid";
+        edicao.Cco = "oculta@teste.invalid";
+        using var arquivo = new MemoryStream([1, 2, 3]);
+        edicao.Arquivos.Add(await ArquivoDaMensagem.CopiarAsync(lab.Cofre, arquivo, "teste.txt", "text/plain", null, null, default));
+        var salvando = sessao.SalvarAsync();
+        await iniciou.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var selecao = RemetenteDeEscrita.Listar(servicos.Contas(), conta.Id).Last();
+        var troca = sessao.MudarRemetenteAsync(selecao, default);
+        Assert.False(troca.IsCompleted);
+        liberar.SetResult();
+        Assert.True(await salvando);
+        Assert.True(await troca);
+        Assert.Equal(secundaria.Id, edicao.Conta.Id);
+        Assert.NotEqual(original, edicao.Id);
+        Assert.Null(edicao.Rascunho);
+        Assert.Equal(identidade, edicao.Identidade);
+        Assert.Equal(secundaria.Id, edicao.Seguranca?.ContaId);
+        Assert.True(edicao.SolicitarLeitura);
+        Assert.Equal("teste.txt", Assert.Single(edicao.Anexos).Nome);
+        Assert.Equal("copia@teste.invalid", edicao.Cc);
+        Assert.Equal("oculta@teste.invalid", edicao.Cco);
+        Assert.Equal("destino@teste.invalid", edicao.Para);
+        Assert.Equal("Revisão", edicao.Assunto);
+        Assert.Equal(EstadoEnvio.Concluido, (await sessao.EnviarAsync(0, null, null, default)).Estado);
+        Assert.Equal([(conta.Id, (Chave?)null), (secundaria.Id, (Chave?)null)], gravacoes);
+        Assert.Equal(secundaria.Id, enviado.Conta);
+        Assert.Equal(destino, enviado.Rascunho);
+        Assert.Equal(identidade.Endereco, enviado.De);
+        Assert.Contains("Inicial", enviado.Texto);
+        Assert.Contains("Bia", enviado.Texto);
+        Assert.DoesNotContain("Equipe de projetos", enviado.Texto);
+    }
+
+    [Fact]
+    public async Task RespostaPorOutraContaMantemConversaSemGravarChavesDaContaOriginal()
+    {
+        using var lab = new LaboratorioComposicao();
+        using var recebida = new MimeMessage { Body = new TextPart("plain") { Text = "Mensagem recebida" } };
+        recebida.From.Add(MailboxAddress.Parse("autor@teste.invalid"));
+        recebida.To.Add(MailboxAddress.Parse(conta.Endereco));
+        recebida.MessageId = "origem@teste.invalid";
+        var origem = new Chave(conta.Id, "INBOX", 1, 2);
+        var edicao = await MensagemEmEdicao.CarregarAsync(lab.Cofre, conta, origem, recebida, ModoEscrita.Resposta, default);
+        var servicos = Servicos(lab) with
+        {
+            Contas = () => [conta, secundaria],
+            Vinculo = (id, email) => new(id, email, null, [], true, true, false, false),
+            SalvarRascunhoAsync = (_, _, _, _, _) => throw new IOException("offline")
+        };
+        using var sessao = new SessaoDeEscrita(servicos, edicao);
+        Assert.False(await sessao.MudarRemetenteAsync(RemetenteDeEscrita.Listar(servicos.Contas(), conta.Id).Last(), default));
+        Assert.Null(edicao.Assinatura);
+        Assert.False(await sessao.SalvarAsync());
+        var indice = new IndiceDeEdicao(lab.Cofre);
+        Assert.Empty(await indice.ListarAsync(conta.Id));
+        var dados = Assert.Single(await indice.ListarAsync(secundaria.Id));
+        Assert.Null(dados.Origem);
+        Assert.Null(dados.Rascunho);
+        using var copia = await servicos.RecuperarAsync(secundaria.Id, dados.Id, default);
+        Assert.NotNull(copia);
+        Assert.Equal("origem@teste.invalid", copia.InReplyTo);
+        Assert.Contains("Mensagem recebida", copia.TextBody);
+        Assert.Equal("autor@teste.invalid", copia.To.Mailboxes.Single().Address);
+    }
+
     [Fact]
     public async Task GravacaoLentaNaoSobrepoeOutraEdicao()
     {

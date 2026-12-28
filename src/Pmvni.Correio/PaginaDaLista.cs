@@ -35,7 +35,36 @@ internal readonly record struct CursorDaLista(uint? Antes, uint? AntesNaoLidas);
 
 internal sealed record PaginaDaLista(IReadOnlyList<Resumo> Itens, uint UidValidity, CursorDaLista? Proxima)
 {
+    internal static void IncluirAusentes(List<Resumo> resumos, IEnumerable<Resumo> recebidas)
+    {
+        var conhecidas = resumos.Select(m => m.Chave).ToHashSet();
+        resumos.AddRange(recebidas.Where(m => conhecidas.Add(m.Chave)));
+    }
+
     internal static async Task<PaginaDaLista> CarregarAsync(ICorreioRemoto sessao, string pasta,
+        CursorDaLista cursor, CancellationToken ct, IReadOnlySet<Chave>? conhecidas = null)
+    {
+        var pagina = await CarregarLoteAsync(sessao, pasta, cursor, ct).ConfigureAwait(false);
+        if (cursor.Antes == null || conhecidas is not { Count: > 0 }) return pagina;
+
+        // Um lote cronológico inteiro pode já estar na seção de não lidas. Nesse
+        // caso a altura da lista não muda e não haverá nova descida do usuário.
+        // Conferir exige UIDs estritamente menores a cada lote, logo o avanço
+        // fica limitado às chaves conhecidas. Preserve também as marcas atualizadas.
+        List<Resumo>? repetidas = null;
+        while (pagina.Proxima is { } proxima && pagina.Itens.All(m => conhecidas.Contains(m.Chave)))
+        {
+            (repetidas ??= []).AddRange(pagina.Itens);
+            var seguinte = await CarregarLoteAsync(sessao, pasta, proxima, ct).ConfigureAwait(false);
+            if (seguinte.UidValidity != pagina.UidValidity) return seguinte;
+            pagina = seguinte;
+        }
+        if (repetidas == null) return pagina;
+        repetidas.AddRange(pagina.Itens);
+        return pagina with { Itens = repetidas };
+    }
+
+    static async Task<PaginaDaLista> CarregarLoteAsync(ICorreioRemoto sessao, string pasta,
         CursorDaLista cursor, CancellationToken ct)
     {
         // O FETCH da página funciona mesmo quando o servidor recusa SEARCH.

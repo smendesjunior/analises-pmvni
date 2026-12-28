@@ -126,6 +126,20 @@ public sealed partial class MainWindow
         if (Ac.RolagemTabela.HorizontalOffset < 1 || ColunasFixas == 0 ||
             celulasFixas.Any(b => b.RenderTransform is not TranslateTransform t || Math.Abs(t.X - Ac.RolagemTabela.HorizontalOffset) > 1))
             throw new InvalidOperationException("As colunas fixas não acompanharam a rolagem.");
+        var primeira = celulasFixas.Where(b => Grid.GetColumn(b) == 0).ToList();
+        bool Alinhadas(double arraste, int camada) => primeira.Count > 1 && primeira.All(b =>
+            b.RenderTransform is TranslateTransform t && Math.Abs(t.X - Ac.RolagemTabela.HorizontalOffset - arraste) < 1 &&
+            Canvas.GetZIndex(b) == camada);
+        try
+        {
+            origemMovimento = (ChaveColunaAjustes(ColunasVisiveis[0]), 0, 100);
+            MostrarArraste(124);
+            if (!Alinhadas(24, 4)) throw new InvalidOperationException("O arraste desalinhou a primeira coluna fixa.");
+            FixarColunas();
+            if (!Alinhadas(24, 4)) throw new InvalidOperationException("A rolagem apagou o arraste da coluna fixa.");
+        }
+        finally { EncerrarArraste(); }
+        if (!Alinhadas(0, 2)) throw new InvalidOperationException("Cancelar o arraste não restaurou a coluna fixa.");
         Ac.RolagemTabela.ChangeView(0, null, null, disableAnimation: true);
         Ac.CaixaBusca.Focus(FocusState.Programmatic);
         Ac.CaixaBusca.Text = "Fulano";

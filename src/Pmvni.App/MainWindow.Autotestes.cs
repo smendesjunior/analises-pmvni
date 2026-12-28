@@ -33,6 +33,7 @@ public sealed partial class MainWindow
                         ConferirComandos();
                         await ConferirAlternadorDaFaixaAsync();
                         await FaixaDeOpcoes.ConferirCliquesAsync();
+                        await ConferirCartoesIniciaisAsync();
                         break;
                     case "imoveis": await ConferirRelatorioImoveisAsync(); break;
                     case "rx": await ConferirRxAsync(); break;
@@ -589,7 +590,13 @@ public sealed partial class MainWindow
         faixa.Montar(new(Modulo.Relatorios, [new(revisao.Nome, [comparar, marcas])]), 0);
         var barra = (CommandBar)faixa.FindName("Barra");
         var botao = barra.PrimaryCommands.OfType<AppBarToggleButton>().Single();
+        var primeiro = barra.PrimaryCommands.OfType<AppBarButton>().Single();
         var icone = (FontIcon)botao.Icon;
+        static void ConferirRealce(Control comando)
+        {
+            if (Movimento.GetAmpliarAoApontar(comando) || !Movimento.GetPressao(comando))
+                throw new InvalidOperationException($"O comando {comando.Tag ?? comando.Name} deve manter o realce dentro da faixa e reagir ao clique.");
+        }
         bool TextoVisivel(string nome) => NosDe(botao).OfType<TextBlock>().Any(t => t.Name == nome &&
             t.Visibility == Visibility.Visible && t.Text == marcas.Rotulo && t.ActualWidth > 0 && !t.IsTextTrimmed);
         async Task Conferir(Func<bool> pronto, string etapa)
@@ -609,12 +616,15 @@ public sealed partial class MainWindow
         try
         {
             await Conferir(Expandido, "faixa expandida");
+            ConferirRealce(primeiro);
+            ConferirRealce(botao);
             faixa.Compacta = true;
             await Conferir(() => !botao.IsInOverflow && !TextoVisivel("TextLabel") &&
                 Math.Abs(botao.ActualWidth - GeometriaDoMotor.LarguraComando) <= 1, "faixa compacta");
             barra.Width = GeometriaDoMotor.LarguraComando * 1.5;
             await Conferir(() => botao.IsInOverflow && icone.Glyph == marcas.Glifo &&
                 botao.LabelPosition == CommandBarLabelPosition.Default, "entrada no menu");
+            ConferirRealce(NosDe(barra).OfType<Button>().Single(b => b.Name == "MoreButton"));
             barra.IsOpen = true;
             await Conferir(() => botao.IsInOverflow && botao.ActualWidth > GeometriaDoMotor.LarguraComando &&
                 TextoVisivel("OverflowTextLabel"), "rótulo do menu");
@@ -622,6 +632,8 @@ public sealed partial class MainWindow
             faixa.Compacta = false;
             barra.Width = double.NaN;
             await Conferir(Expandido, "volta do menu");
+            ConferirRealce(primeiro);
+            ConferirRealce(botao);
         }
         finally
         {

@@ -16,7 +16,7 @@ public sealed partial class PainelDeEscrita : UserControl
     readonly Compositor dono;
     readonly SessaoDeEscrita sessao;
     readonly EditorNativo editor;
-    readonly IReadOnlyList<Identidade> identidades;
+    RemetenteDeEscrita[] remetentes = [];
     readonly CancellationTokenSource vida = new();
     double alturaEmLinha = 184;
     PreferenciasDeEscrita preferencias;
@@ -55,7 +55,6 @@ public sealed partial class PainelDeEscrita : UserControl
         foreach (var botao in new FrameworkElement[] { Enviar, Fechar, Expandir, Citacao, Cancelar, MostrarCc, MostrarCco, Resumo, ConferirArquivos })
             Movimento.SetPressao(botao, true);
         editor = new(Corpo, Edicao, Servicos.Cofre);
-        identidades = Enderecamento.Identidades(Edicao.Conta);
         IconeEnviar.Glyph = Glifos.Enviar;
         IconeFechar.Glyph = Glifos.Fechar;
         IconeExpandir.Glyph = Glifos.AbrirEmOutraJanela;
@@ -83,35 +82,44 @@ public sealed partial class PainelDeEscrita : UserControl
         Fechar.Click += async (_, _) => await dono.FecharAsync(sessao);
         Citacao.Click += async (_, _) => await ExecutarAsync(ExibirCitacaoAsync);
         ConferirArquivos.Click += async (_, _) => await ExecutarAsync(ConferirAnexosAsync);
+        De.DropDownOpened += (_, _) => { if (!Ocupado && !encerrado) ListarRemetentes(); };
         De.SelectionChanged += async (_, _) =>
         {
             ToolTipService.SetToolTip(De, De.SelectedItem);
-            if (preenchendo || De.SelectedIndex < 0 ||
-                (!Edicao.RevisarIdentidade && identidades[De.SelectedIndex] == Edicao.Identidade)) return;
-            var remetente = identidades[De.SelectedIndex];
+            if (preenchendo || encerrado || De.SelectedIndex < 0 || De.SelectedIndex == RemetenteAtual()) return;
+            var remetente = remetentes[De.SelectedIndex];
             if (Ocupado)
             {
-                De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
+                De.SelectedIndex = RemetenteAtual();
                 return;
             }
-            var ct = IniciarOperacao("Conferindo assinatura…");
+            var ct = IniciarOperacao("Conferindo remetente e assinatura…");
             try
             {
                 await AguardarEdicaoAsync(ct);
-                Capturar();
+                var contaAnterior = Edicao.Conta;
                 var anterior = Edicao.Assinatura;
-                await Edicao.SelecionarRemetenteAsync(Servicos.Cofre, remetente,
-                    Servicos.Vinculo?.Invoke(Edicao.Conta.Id, remetente.Endereco), ct);
-                Edicao.AplicarSeguranca(Servicos.SegurancaIdentidade?.Invoke(Edicao.Conta.Id, Edicao.Identidade.Endereco));
-                if (anterior != Edicao.Assinatura) await AtualizarAssinaturaAsync();
-                Alterar();
+                bool troca = contaAnterior.Id != remetente.ContaId;
+                var opcoes = troca && remetente.Ativa
+                    ? await PreferenciasDeEscrita.LerAsync(Servicos.Cofre, remetente.ContaId, ct) : preferencias;
+                bool salvo = await sessao.MudarRemetenteAsync(remetente, ct);
+                if (troca)
+                {
+                    preferencias = opcoes;
+                    Corpo.IsSpellCheckEnabled = preferencias.Ortografia;
+                    Para.ItemsSource = Cc.ItemsSource = Cco.ItemsSource = null;
+                }
+                if (troca || anterior != Edicao.Assinatura) await AtualizarAssinaturaAsync();
                 if (Edicao.AvisoAssinatura != null) Avisar(Edicao.AvisoAssinatura);
+                else if (salvo)
+                    Avisar($"A versão já salva continua em {contaAnterior.Endereco}. A nova será salva em {Edicao.Conta.Endereco}.",
+                        InfoBarSeverity.Informational);
             }
             catch (Exception erro)
             {
-                De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
+                De.SelectedIndex = RemetenteAtual();
                 if (erro is not OperationCanceledException)
-                    Avisar(erro is InvalidDataException or AvisoComposicao ? erro.Message : "Não foi possível conferir a assinatura da identidade.");
+                    Avisar(erro is InvalidDataException or AvisoComposicao ? erro.Message : "Confira a conta e a assinatura selecionadas.");
             }
             finally { FinalizarOperacao(); }
         };
@@ -235,13 +243,28 @@ public sealed partial class PainelDeEscrita : UserControl
         };
     }
 
+    int RemetenteAtual() => Edicao.RevisarIdentidade ? -1 : Array.FindIndex(remetentes,
+        r => r.ContaId == Edicao.Conta.Id && r.Identidade == Edicao.Identidade);
+
+    void ListarRemetentes()
+    {
+        var opcoes = RemetenteDeEscrita.Listar(Servicos.Contas(), Edicao.Conta.Id);
+        if (remetentes.SequenceEqual(opcoes)) return;
+        bool antes = preenchendo;
+        preenchendo = true;
+        try
+        {
+            remetentes = opcoes;
+            De.ItemsSource = remetentes.Select(r => r.Rotulo).ToArray();
+            De.SelectedIndex = RemetenteAtual();
+        }
+        finally { preenchendo = antes; }
+    }
+
     internal async Task PreencherAsync(CancellationToken ct, ElementTheme tema = ElementTheme.Default)
     {
         preenchendo = true;
-        // Preserve o endereço que distingue contas com o mesmo nome, mesmo em janela estreita.
-        De.ItemsSource = identidades.Select(i => string.IsNullOrWhiteSpace(i.Nome) || i.Nome == i.Endereco
-            ? i.Endereco : $"{i.Endereco} · {i.Nome}").ToArray();
-        De.SelectedIndex = Edicao.RevisarIdentidade ? -1 : identidades.ToList().IndexOf(Edicao.Identidade);
+        ListarRemetentes();
         De.PlaceholderText = "Escolha a identidade remetente";
         Para.Text = Edicao.Para;
         Cc.Text = Edicao.Cc;
@@ -267,7 +290,7 @@ public sealed partial class PainelDeEscrita : UserControl
         AtualizarAnexos();
         AtualizarRodape();
         Dimensionar();
-        if (Edicao.RevisarIdentidade) Avisar("Confira o remetente original. Escolha uma identidade da conta atual.");
+        if (Edicao.RevisarIdentidade) Avisar("Confira o remetente original. Escolha uma identidade de uma conta conectada.");
         else if (Edicao.AvisoAssinatura != null) Avisar(Edicao.AvisoAssinatura);
         else if (Edicao.ExigeOpenPgp) Avisar("Confirme a chave pessoal OpenPGP em Identidades para salvar no servidor ou enviar.");
     }

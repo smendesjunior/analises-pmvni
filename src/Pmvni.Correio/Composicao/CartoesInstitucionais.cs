@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AngleSharp.Html.Parser;
 
 namespace Pmvni.Correio.Composicao;
 
@@ -17,9 +18,40 @@ internal sealed record CartaoInstitucional(string Nome, string Descricao, string
     internal string CorpoHtml(string? cid) => Pronto ? Html ?? WebUtility.HtmlEncode(Descricao).ReplaceLineEndings("<br>") :
         "<div id=\"pmvni-institutional-signature\">Atenciosamente,<br>" +
         (cid != null
-            ? $"<img src=\"cid:{WebUtility.HtmlEncode(cid)}\" alt=\"{WebUtility.HtmlEncode(Descricao.ReplaceLineEndings(" · "))}\" width=\"520\" style=\"display:block;max-width:100%;height:auto\">"
+            ? $"<img src=\"cid:{WebUtility.HtmlEncode(cid)}\" alt=\"{WebUtility.HtmlEncode(Descricao.ReplaceLineEndings(" · "))}\" height=\"{AlturaCartao}\">"
             : Html ?? $"<div style=\"color:#17663A\"><strong>{WebUtility.HtmlEncode(Nome)}</strong><br>{WebUtility.HtmlEncode(Descricao.StartsWith(Nome + "\n", StringComparison.Ordinal) ? Descricao[(Nome.Length + 1)..] : Descricao).ReplaceLineEndings("<br>")}</div>") +
         "</div>";
+
+    // 5 cm a 96 DIPs por polegada. O tamanho de exibição independe da densidade
+    // de pixels do monitor e do PNG fornecido pelo analista.
+    internal const int AlturaCartao = 189;
+
+    internal static (int Largura, int Altura) Medida(int largura, int altura, double disponivel = 0)
+    {
+        double limite = disponivel > 0 ? Math.Min(disponivel, 4096) : 4096;
+        double escala = Math.Min((double)AlturaCartao / altura, limite / largura);
+        return (Math.Max(1, (int)Math.Round(largura * escala)), Math.Max(1, (int)Math.Round(altura * escala)));
+    }
+
+    internal string HtmlDaMensagem(List<ArquivoDaMensagem> arquivos)
+    {
+        var html = CorpoHtml(Cid);
+        if (Cid == null || arquivos.Find(a => a.Cid == Cid) is not { } png ||
+            CartoesInstitucionais.DimensoesPng(png) is not { } original) return html;
+
+        // Ao reabrir um rascunho, o HTML já foi sanitizado e perdeu as medidas.
+        // Recalcule-as pelo próprio PNG, somente no cartão indicado pelo CID.
+        var (largura, altura) = Medida(original.Largura, original.Altura);
+        using var doc = new HtmlParser().ParseDocument(html);
+        foreach (var imagem in doc.QuerySelectorAll("img"))
+        {
+            if (imagem.GetAttribute("src") != "cid:" + Cid) continue;
+            imagem.SetAttribute("width", largura.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            imagem.SetAttribute("height", altura.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            imagem.SetAttribute("style", $"display:block;width:{largura}px;max-width:100%;height:auto");
+        }
+        return doc.Body?.InnerHtml ?? html;
+    }
 
     internal static CartaoInstitucional? DaIdentidade(Identidade identidade)
     {
@@ -138,6 +170,16 @@ public static partial class CartoesInstitucionais
         using var origem = new MemoryStream(bytes, writable: false);
         return await ArquivoDaMensagem.CopiarAsync(cofre, origem, "assinatura.png", "image/png",
             ArquivoDaMensagem.NovoCid(), null, ct).ConfigureAwait(false);
+    }
+
+    internal static (int Largura, int Altura)? DimensoesPng(ArquivoDaMensagem arquivo)
+    {
+        if (arquivo.Tipo != "image/png" || arquivo.Tamanho is < 33 or > Maximo) return null;
+        Span<byte> cabecalho = stackalloc byte[33];
+        using var fluxo = arquivo.AbrirLeitura();
+        fluxo.ReadExactly(cabecalho);
+        if (!PngValido(cabecalho)) return null;
+        return (BinaryPrimitives.ReadInt32BigEndian(cabecalho[16..]), BinaryPrimitives.ReadInt32BigEndian(cabecalho[20..]));
     }
 
     static bool PngValido(ReadOnlySpan<byte> imagem) => imagem.Length is >= 33 and <= Maximo &&

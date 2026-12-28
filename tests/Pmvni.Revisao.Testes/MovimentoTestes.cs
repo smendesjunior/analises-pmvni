@@ -75,9 +75,24 @@ public class MovimentoTestes
         var menu = motor[motor.IndexOf("static void AnimarMenu(", StringComparison.Ordinal)..
             motor.IndexOf("public static readonly DependencyProperty ItemMenuProperty", StringComparison.Ordinal)];
         var reserva = menu.IndexOf("if (!PodeEntrar(alvo, Ritmo.Menu)) return;", StringComparison.Ordinal);
-        Assert.InRange(reserva, 0, menu.IndexOf("visual.StartAnimation(", StringComparison.Ordinal));
+        Assert.InRange(reserva, 0, menu.IndexOf("alvo.StartAnimation(", StringComparison.Ordinal));
+        Assert.DoesNotContain("GetElementVisual", menu);
+        Assert.Contains("nameof(UIElement.Scale)", menu);
         Assert.Contains("Ritmo.OpacidadeMenu * (float)alvo.Opacity", menu);
         Assert.DoesNotContain("Entrar(alvo, 0,", menu);
+    }
+
+    [Fact]
+    public void pressao_e_revelacao_preservam_a_elevacao_xaml()
+    {
+        var motor = File.ReadAllText(Path.Combine(App, "Controles", "Movimento.cs"));
+        var pressao = motor[motor.IndexOf("static void RestaurarEscala(", StringComparison.Ordinal)..
+            motor.IndexOf("static CompositionEasingFunction Curva(", StringComparison.Ordinal)];
+        Assert.DoesNotContain("GetElementVisual", pressao);
+        Assert.Contains("nameof(UIElement.Scale)", pressao);
+        var revelar = motor[motor.IndexOf("internal static void Revelar(", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("GetElementVisual", revelar);
+        Assert.Contains("nameof(UIElement.Opacity)", revelar);
     }
 
     [Fact]

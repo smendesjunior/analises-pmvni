@@ -17,6 +17,8 @@
         <SolidColorBrush x:Key="FundoCorreio" Color="#96FFFFFF"/>
         <AcrylicBrush x:Key="VidroLista" TintColor="#FFFFFF" TintOpacity="0.10" TintLuminosityOpacity="0.35" FallbackColor="#66FFFFFF"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#915809"/>
+        <SolidColorBrush x:Key="ContadorPastasFundo" Color="#C52B24"/>
+        <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="Dark">
         <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#AC303A36"/>
@@ -26,11 +28,15 @@
         <SolidColorBrush x:Key="FundoCorreio" Color="#8A2A3531"/>
         <AcrylicBrush x:Key="VidroLista" TintColor="#27342E" TintOpacity="0.20" TintLuminosityOpacity="0.36" FallbackColor="#722C3934"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="#F9C661"/>
+        <SolidColorBrush x:Key="ContadorPastasFundo" Color="#D32F2F"/>
+        <SolidColorBrush x:Key="ContadorPastasTexto" Color="#FFFFFF"/>
       </ResourceDictionary>
       <ResourceDictionary x:Key="HighContrast">
         <SolidColorBrush x:Key="FundoCorreio" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="VidroLista" Color="{ThemeResource SystemColorWindowColor}"/>
         <SolidColorBrush x:Key="EstrelaCorreio" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        <SolidColorBrush x:Key="ContadorPastasFundo" Color="{ThemeResource SystemColorHighlightColor}"/>
+        <SolidColorBrush x:Key="ContadorPastasTexto" Color="{ThemeResource SystemColorHighlightTextColor}"/>
       </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
     <x:Double x:Key="TabViewItemMaxWidth">600</x:Double>
@@ -127,14 +133,28 @@
             <TextBlock x:Name="AcaoDasPastas" Grid.Column="1" TextWrapping="Wrap" Style="{StaticResource PmvniTextoForte}" Foreground="{ThemeResource PmvniTonalTexto}"/>
           </Grid>
         </Button>
+        <Canvas Grid.Row="1" x:Name="CamadaDasPastas" IsHitTestVisible="False">
+          <Canvas.Clip><RectangleGeometry x:Name="RecorteDasPastas"/></Canvas.Clip>
+          <Border x:Name="DestaqueDaPasta" Style="{StaticResource PmvniTrilhoFundoAtivoStyle}" Visibility="Collapsed"/>
+        </Canvas>
         <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaPasta}" IsItemClickEnabled="True"
+            Background="{StaticResource PmvniFundoTransparente}"
             RightTapped="MenuPasta" AllowDrop="True" DragOver="SobrePasta" Drop="SoltarNaPasta"
             SelectionMode="Single" ItemClick="ClicarPasta" AutomationProperties.Name="Pastas, etiquetas e contas" AutomationProperties.AutomationId="EmailPastas">
+          <ListView.Resources>
+            <!-- A seleção desliza atrás das linhas. O ListView conserva o foco,
+                 a navegação por teclado e o estado pressionado do controle nativo. -->
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent"/>
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent"/>
+          </ListView.Resources>
           <ListView.ItemsPanel>
             <ItemsPanelTemplate><ItemsStackPanel CacheLength="1"/></ItemsPanelTemplate>
           </ListView.ItemsPanel>
           <ListView.ItemTemplate>
             <DataTemplate>
+              <Border Style="{StaticResource PmvniTrilhoFundoInativoStyle}" local:Movimento.TransicaoFundo="True"
+                      PointerEntered="ApontarPasta" PointerExited="DeixarPasta" Unloaded="DeixarPasta">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{Binding Espaco}" Padding="{Binding Recuo}" MinHeight="27"
                 BorderThickness="{Binding Divisoria}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                 AutomationProperties.Name="{Binding Acessivel}" ToolTipService.ToolTip="{Binding Acessivel}"
@@ -144,11 +164,13 @@
                 <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Acessivel}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
                 <FontIcon Grid.Column="2" FontSize="{StaticResource PmvniGlifo12}" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
                           VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <Border Grid.Column="2" Visibility="{Binding TemContagem}" Style="{StaticResource PmvniPilulaVerde}"
-                    BorderThickness="{StaticResource PmvniBorda}" MinWidth="18" Padding="3,0">
-                  <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center" Foreground="{ThemeResource PmvniTonalTexto}"/>
+                <Border Grid.Column="2" Visibility="{Binding TemContagem}" Background="{ThemeResource ContadorPastasFundo}"
+                    VerticalAlignment="Center" CornerRadius="{StaticResource PmvniRaioPilula}" MinWidth="18" MinHeight="18" Padding="4,1">
+                  <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center"
+                             TextLineBounds="Tight" Foreground="{ThemeResource ContadorPastasTexto}"/>
                 </Border>
               </Grid>
+              </Border>
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
@@ -173,9 +195,11 @@
               <FontIcon Glyph="{x:Bind local:Glifos.Painel, Mode=OneTime}" FontSize="{StaticResource PmvniGlifo16}"/>
             </Button>
             <Grid x:Name="CantoSelecao" CornerRadius="{StaticResource PmvniRaioBotaoCabecalho}" Background="{ThemeResource FundoCorreio}">
-              <CheckBox x:Name="MarcarLista" MinWidth="26" Margin="6,0,0,0" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
-                        VerticalAlignment="Center" HorizontalAlignment="Center" ToolTipService.ToolTip="Selecionar mensagens carregadas"
-                        AutomationProperties.Name="Selecionar todas as mensagens carregadas"/>
+              <Viewbox Width="26" Height="32" Margin="6,0,0,0">
+                <CheckBox x:Name="MarcarLista" MinWidth="36" Width="36" Height="40" Padding="{StaticResource PmvniSemRecuo}" Click="MarcarListaInteira"
+                          ToolTipService.ToolTip="Selecionar mensagens carregadas"
+                          AutomationProperties.Name="Selecionar todas as mensagens carregadas"/>
+              </Viewbox>
             </Grid>
             <SelectorBar Grid.Column="2" x:Name="Prioridades" Visibility="Collapsed" VerticalAlignment="Center" Padding="{StaticResource PmvniSemRecuo}"
                          SelectionChanged="MudarPrioridade" AutomationProperties.Name="Exibir mensagens">
@@ -265,29 +289,53 @@
               </Grid>
             </Grid>
           </Grid>
-          <ListView Grid.Row="1" x:Name="Lista" ItemClick="ClicarMensagem" SelectionChanged="MudouSelecao"
+          <ListView Grid.Row="1" x:Name="Lista" PreviewKeyDown="TeclarNaLista" SelectionChanged="MudouSelecao"
             RightTapped="MenuResultado" DoubleTapped="DuploClique" ContainerContentChanging="PrepararLinhaMensagem"
             CanDragItems="True" DragItemsStarting="Arrastar" DragItemsCompleted="TerminouArrasto"
-            SelectionMode="Single" IsItemClickEnabled="True" IsMultiSelectCheckBoxEnabled="False" ItemContainerStyle="{StaticResource LinhaCheia}"
+            SelectionMode="Single" IsItemClickEnabled="False" IsMultiSelectCheckBoxEnabled="False" ItemContainerStyle="{StaticResource LinhaCheia}"
+            AutomationProperties.HelpText="Clique uma vez para selecionar. Para abrir, clique duas vezes ou pressione Enter."
             AutomationProperties.Name="Conversas" AutomationProperties.AutomationId="EmailLista">
             <ListView.ItemsPanel>
               <ItemsPanelTemplate>
-                <ItemsStackPanel CacheLength="1"/>
+                <ItemsStackPanel CacheLength="1" AreStickyGroupHeadersEnabled="False"/>
               </ItemsPanelTemplate>
             </ListView.ItemsPanel>
+            <ListView.GroupStyle>
+              <GroupStyle HidesIfEmpty="True">
+                <GroupStyle.HeaderContainerStyle>
+                  <Style TargetType="ListViewHeaderItem">
+                    <Setter Property="Margin" Value="{StaticResource PmvniSemRecuo}"/>
+                    <Setter Property="MinHeight" Value="0"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ListViewHeaderItem">
+                          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                            HorizontalContentAlignment="Stretch"/>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </GroupStyle.HeaderContainerStyle>
+                <GroupStyle.HeaderTemplate>
+                  <DataTemplate x:DataType="local:GrupoMensagensEmail">
+                    <Border Padding="{x:Bind Recuo}" Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{x:Bind MostrarTitulo}"
+                            BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                      <TextBlock x:Name="TituloPeriodo" Text="{x:Bind Titulo}" Style="{StaticResource PmvniTextoForte}" TextAlignment="Left"/>
+                    </Border>
+                  </DataTemplate>
+                </GroupStyle.HeaderTemplate>
+              </GroupStyle>
+            </ListView.GroupStyle>
             <ListView.ItemTemplate>
               <DataTemplate>
-                <Grid RowDefinitions="Auto,Auto" AutomationProperties.Name="{Binding Acessivel}">
-                  <Border Padding="{Binding RecuoPeriodo}" Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{Binding MostrarPeriodo}"
-                          BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                    <TextBlock Text="{Binding Periodo}" Style="{StaticResource PmvniTextoForte}" TextAlignment="Left"/>
-                  </Border>
-                <Grid Grid.Row="1" ColumnDefinitions="38,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
+                <Grid AutomationProperties.Name="{Binding Acessivel}" ColumnDefinitions="38,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
-                  <CheckBox x:Name="SelecionarMensagem" MinWidth="26" Width="26" Padding="{StaticResource PmvniSemRecuo}"
-                            HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding SelecionadaEmLote, Mode=OneWay}"
-                            Click="MarcarMensagem" DoubleTapped="ConterDuploCliqueDaMarca" ToolTipService.ToolTip="Selecionar mensagem"
-                            AutomationProperties.Name="{Binding RotuloSelecao}" AutomationProperties.AutomationId="EmailSelecionarMensagem"/>
+                  <Viewbox Width="26" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <CheckBox x:Name="SelecionarMensagem" MinWidth="36" Width="36" Height="40" Padding="{StaticResource PmvniSemRecuo}"
+                              IsChecked="{Binding SelecionadaEmLote, Mode=OneWay}"
+                              Click="MarcarMensagem" DoubleTapped="ConterDuploCliqueDaMarca" ToolTipService.ToolTip="Selecionar mensagem"
+                              AutomationProperties.Name="{Binding RotuloSelecao}" AutomationProperties.AutomationId="EmailSelecionarMensagem"/>
+                  </Viewbox>
                   <Border Grid.Column="1" Width="30" Height="30" CornerRadius="{StaticResource PmvniRaioMoldura}"
                           VerticalAlignment="Top" Visibility="{Binding Espacosa}" Margin="0,3,7,0">
                     <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>
@@ -298,6 +346,7 @@
                   <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Autor}" Style="{StaticResource PmvniRequerenteProcesso}"
+                                 FontSize="{StaticResource PmvniTipoSubtitulo}"
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                  x:Name="AutorNaLista" ToolTipService.ToolTip="{Binding Autor}"/>
                       <Grid x:Name="ProtocoloNaLista" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"/>
@@ -348,7 +397,6 @@
                       </Button>
                     </Grid>
                   </Grid>
-                </Grid>
                 </Grid>
               </DataTemplate>
             </ListView.ItemTemplate>

@@ -347,7 +347,7 @@ public sealed partial class MainWindow
         }
         catch
         {
-            AreaWhatsApp.Children.Remove(web);
+            PaginaSites.RetirarDaMoldura(AreaWhatsApp, web);
             try { web.Close(); } catch (Exception) { }
             if (webWhatsApp == web) webWhatsApp = null;
             throw;

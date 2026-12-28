@@ -5,6 +5,27 @@ using MimeKit.Utils;
 
 namespace Pmvni.Correio.Composicao;
 
+internal sealed record RemetenteDeEscrita(string ContaId, string EnderecoConta, Identidade Identidade, bool Ativa)
+{
+    internal string Rotulo
+    {
+        get
+        {
+            var nome = Identidade.Nome;
+            var texto = string.IsNullOrWhiteSpace(nome) || nome == Identidade.Endereco
+                ? Identidade.Endereco : $"{Identidade.Endereco} · {nome}";
+            if (!EnderecoConta.Equals(Identidade.Endereco, StringComparison.OrdinalIgnoreCase))
+                texto += $" · via {EnderecoConta}";
+            return Ativa ? texto : $"Conectar · {texto}";
+        }
+    }
+
+    internal static RemetenteDeEscrita[] Listar(IEnumerable<Conta> contas, string atual) =>
+        [.. contas.OrderByDescending(c => c.Id == atual).ThenByDescending(c => c.Ativa)
+            .SelectMany(c => Enderecamento.Identidades(c).Select(i =>
+                new RemetenteDeEscrita(c.Id, c.Endereco, i, c.Ativa)))];
+}
+
 internal sealed record Enderecamento(MailboxAddress[] Para, MailboxAddress[] Cc, MailboxAddress[] Cco)
 {
     static readonly StringComparer Igual = StringComparer.OrdinalIgnoreCase;

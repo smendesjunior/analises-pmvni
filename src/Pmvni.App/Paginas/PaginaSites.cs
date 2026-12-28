@@ -125,7 +125,7 @@ public sealed partial class PaginaSites : Grid
         atual = null;
         foreach (var web in anteriores)
         {
-            Children.Remove(web.Web);
+            RetirarDaMoldura(this, web.Web);
             try { web.Dispose(); } catch (Exception e) { RegistroErros.Gravar("sites.fechar", e); }
         }
     }
@@ -270,16 +270,28 @@ public sealed partial class PaginaSites : Grid
         area.Children.Insert(0, moldura);
     }
 
-    internal static void EncaixarNaMoldura(Grid area, WebView2 web)
+    internal static Border EncaixarNaMoldura(Grid area, WebView2 web)
     {
-        web.Margin = new Thickness(FolgaDaMoldura);
-        CantosArredondados.Aplicar(web, Math.Max(0, MotorInterface.RaioCartao.TopLeft - FolgaDaMoldura));
-        area.Children.Insert(0, web);
+        // O WebView2 gerencia seu próprio visual. O recorte fica no pai e vale também
+        // para a superfície do navegador criada depois de EnsureCoreWebView2Async.
+        var raio = GeometriaDoMotor.RaioInterno(MotorInterface.RaioCartao.TopLeft, FolgaDaMoldura, 0);
+        var superficie = new Border { Margin = new Thickness(FolgaDaMoldura), Child = web };
+        CantosArredondados.Aplicar(superficie, raio);
+        area.Children.Insert(0, superficie);
+        return superficie;
+    }
+
+    internal static void RetirarDaMoldura(Grid area, WebView2 web)
+    {
+        var superficie = area.Children.OfType<Border>().FirstOrDefault(b => b.Child == web);
+        if (superficie is null) return;
+        superficie.Child = null;
+        area.Children.Remove(superficie);
     }
 
     async Task<CoreWebView2> CriarAsync(Modulo m)
     {
-        if (navegadores.Remove(m, out var velho)) { Children.Remove(velho.Web); try { velho.Dispose(); } catch (Exception) { } }
+        if (navegadores.Remove(m, out var velho)) { RetirarDaMoldura(this, velho.Web); try { velho.Dispose(); } catch (Exception) { } }
         var web = new WebView2 { AllowDrop = true, Visibility = atual == m && janelaVisivel ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         var navegacao = navegacoes[m] = new NavegacaoSite();
@@ -344,7 +356,7 @@ public sealed partial class PaginaSites : Grid
                 criando.Remove(m);
                 navegacoes.Remove(m);
                 navegadores.Remove(m);
-                Children.Remove(web);
+                RetirarDaMoldura(this, web);
                 try { navegador.Dispose(); } catch (Exception erro) { RegistroErros.Gravar("sites.fechar", erro); }
                 MostrarProgresso();
                 if (atual != m) return;
@@ -373,7 +385,7 @@ public sealed partial class PaginaSites : Grid
             navegacoes.Remove(m);
             MostrarProgresso();
             navegadores.Remove(m);
-            Children.Remove(web);
+            RetirarDaMoldura(this, web);
             try { navegador.Dispose(); } catch (Exception) { }
             throw;
         }

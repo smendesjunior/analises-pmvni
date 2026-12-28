@@ -186,7 +186,7 @@ public sealed partial class PaginaCorreio
         var c = grupo ?? conversa;
         var menu = new MenuFlyout();
         void Acao(string rotulo, string glifo, Func<Task> executar) => menu.Items.Add(Item(rotulo, glifo, executar));
-        var etiquetas = Item("Etiquetas…", Glifos.Etiqueta, () => EtiquetarAsync([m]));
+        var etiquetas = Item("Etiquetas desta mensagem…", Glifos.Etiqueta, () => EtiquetarAsync([m]));
         AutomationProperties.SetAutomationId(etiquetas, "EmailMenuEtiquetas");
         AutomationProperties.SetHelpText(etiquetas, "Adicionar ou remover etiquetas desta mensagem");
         menu.Items.Add(etiquetas);
@@ -194,11 +194,17 @@ public sealed partial class PaginaCorreio
         {
             var selecionadas = Selecionadas();
             if (selecionadas.Length > 1 && selecionadas.Any(r => r.Chave == m.Chave))
-                menu.Items.Add(Item($"Etiquetas da seleção ({selecionadas.Length})…", Glifos.Etiqueta,
-                    () => EtiquetarAsync(selecionadas), selecionadas.All(r => r.Chave.ContaId == m.Chave.ContaId)));
+            {
+                bool mesmaConta = selecionadas.All(r => r.Chave.ContaId == m.Chave.ContaId);
+                var lote = Item($"Etiquetas das mensagens marcadas ({selecionadas.Length})…", Glifos.Etiqueta,
+                    () => EtiquetarAsync(selecionadas), mesmaConta);
+                AutomationProperties.SetHelpText(lote, mesmaConta ? "Aplicar às mensagens marcadas" :
+                    "Marque mensagens de uma única conta para alterar as etiquetas em conjunto");
+                menu.Items.Add(lote);
+            }
         }
         if (c != null && c.Cartoes.Count > 1)
-            Acao("Etiquetas da conversa…", Glifos.Comentario, () => EtiquetarConversaAsync(m));
+            Acao("Etiquetas da conversa inteira…", Glifos.Comentario, () => EtiquetarConversaAsync(m));
         menu.Items.Add(new MenuFlyoutSeparator());
         if (grupo != null)
         {
@@ -256,7 +262,7 @@ public sealed partial class PaginaCorreio
         var origem = c.Ultima.Mensagem;
         Task Marcar(bool lida) => NaConversaInteiraAsync(origem, todas => AlterarAsync(todas, new(Lida: lida)));
         menu.Items.Add(MenuOpcoesConversa(c));
-        menu.Items.Add(Item("Etiquetas da conversa…", Glifos.Etiqueta, () => EtiquetarConversaAsync(c.Ultima.Mensagem)));
+        menu.Items.Add(Item("Etiquetas da conversa inteira…", Glifos.Etiqueta, () => EtiquetarConversaAsync(c.Ultima.Mensagem)));
         menu.Items.Add(Item("Marcar conversa como lida", Glifos.Despacho, () => Marcar(true)));
         menu.Items.Add(Item("Marcar conversa como não lida", Glifos.Despacho, () => Marcar(false)));
         menu.Items.Add(Item("Mover conversa", Glifos.Mover, () => NaConversaInteiraAsync(origem, todas => EscolherDestinoAsync(todas, false))));

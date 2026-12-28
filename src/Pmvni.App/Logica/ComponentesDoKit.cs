@@ -227,7 +227,7 @@ public static class ComponentesDoKit
         {
             var anterior = new byte[esperado.Length];
             recibo.ReadExactly(anterior);
-            if (anterior.AsSpan().SequenceEqual(esperado) && PluginsEmDia()) return;
+            if (anterior.AsSpan().SequenceEqual(esperado) && PluginsEmDia() && Compativel(kit)) return;
         }
         if (fonte is null || !await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
             throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins desta entrega.");

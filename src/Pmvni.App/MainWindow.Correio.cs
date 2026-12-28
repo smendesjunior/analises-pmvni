@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     Task preparacaoPerfil = Task.CompletedTask;
     string? etapaPerfil;
     Task? arquivamentoAnterior;
+    bool reavaliarArquivamento, avisouArquivamento;
     RelatorioMigracao? perfilParaArquivar;
     Task? aberturaEmail;
     PaginaCorreio? paginaEmail;
@@ -106,22 +107,44 @@ public sealed partial class MainWindow
     void TentarArquivarAnterior(CentralCorreio central, CancellationToken ct)
     {
         if (ct.IsCancellationRequested || !MigradorCorreio.PodeArquivarAplicativoAnterior(central, perfilParaArquivar)) return;
-        perfilParaArquivar = null;
+        if (arquivamentoAnterior is { IsCompleted: false })
+        {
+            reavaliarArquivamento = true;
+            return;
+        }
         arquivamentoAnterior = ArquivarCorreioAnteriorAsync(central, ct);
     }
 
     async Task ArquivarCorreioAnteriorAsync(CentralCorreio central, CancellationToken ct)
     {
-        try
+        do
         {
-            await new MigradorCorreio(RaizCorreio).ArquivarAplicativoAnteriorAsync(central, ct);
+            reavaliarArquivamento = false;
+            try
+            {
+                if (await new MigradorCorreio(RaizCorreio).ArquivarAplicativoAnteriorAsync(central, ct))
+                {
+                    perfilParaArquivar = null;
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                RegistroErros.Gravar("correio.arquivar", new InvalidOperationException(e.GetType().Name));
+                if (!avisouArquivamento)
+                {
+                    avisouArquivamento = true;
+                    InformarCorreio("O aplicativo de e-mail anterior foi preservado. Feche-o e confira a migração em Ajustes › E-mail.");
+                }
+            }
+            // Agrupar reconexões durante a conferência e no minuto seguinte.
+            // O prazo sozinho nunca dispara outra leitura do inventário.
+            try { await Task.Delay(TimeSpan.FromMinutes(1), ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception e)
-        {
-            RegistroErros.Gravar("correio.arquivar", new InvalidOperationException(e.GetType().Name));
-            InformarCorreio("O aplicativo de e-mail anterior foi preservado. Feche-o e confira a migração em Ajustes › E-mail.");
-        }
+        while (reavaliarArquivamento && !ct.IsCancellationRequested &&
+            MigradorCorreio.PodeArquivarAplicativoAnterior(central, perfilParaArquivar));
     }
 
     static Task<CentralCorreio> AbrirSessaoLocalAsync(LaboratorioEmail? lab, CancellationToken ct) =>
@@ -141,9 +164,12 @@ public sealed partial class MainWindow
         // Basta uma atualização visual pendente por conta. A fila de chegadas
         // e a execução das regras continuam independentes da velocidade da janela.
         var selos = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(1, 4, StringComparer.Ordinal);
+        var quedas = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(1, 4, StringComparer.Ordinal);
         central.EstadoAlterado += estado =>
         {
             string id = estado.ContaId;
+            // Uma queda e o retorno podem chegar antes de a janela atualizar o selo.
+            if (!estado.Aviso.Online) quedas.TryAdd(id, 0);
             if (!selos.TryAdd(id, 0)) return;
             if (!fila.TryEnqueue(() =>
             {
@@ -152,7 +178,12 @@ public sealed partial class MainWindow
                 selos.TryRemove(id, out _);
                 if (fechada || encerrandoCorreio) return;
                 var atual = central.EstadoAtual(id);
-                if (atual?.Aviso.Online == true) TentarArquivarAnterior(central, ct);
+                if (atual?.Aviso.Online == true)
+                {
+                    bool reconectou = quedas.TryRemove(id, out _);
+                    if (arquivamentoAnterior == null || reconectou && perfilParaArquivar?.Contas.Any(c => c.Id == id) == true)
+                        TentarArquivarAnterior(central, ct);
+                }
                 var n = atual?.TotalNaoLidas ?? central.NaoLidas;
                 TrilhoModulos.DefinirSelo(Modulo.Correio, n, n is { } valor ? SeloDePendentes.NaoLidas(valor) : null);
                 if (atual != null) paginaEmail?.EstadoDaCaixa(atual);
@@ -214,7 +245,8 @@ public sealed partial class MainWindow
         if (compositor != null) return compositor;
         var e = central.Entrega;
         var fila = DispatcherQueue;
-        var servicos = new ServicosDeComposicao(central.Cofre, () => central.Opcoes.Contas.Where(c => central.Ativa(c.Id)).ToList(),
+        var servicos = new ServicosDeComposicao(central.Cofre, () => central.Opcoes.Contas
+            .Select(c => central.Ativa(c.Id) ? c : c with { Ativa = false }).ToList(),
             id => central.Opcoes.Pessoas.Where(p => p.Remoto?.Ausente != true && (p.ContaId == id || p.ContaId.Length == 0))
                 .Select(p => new SugestaoDeContato(p.Nome, p.Enderecos)).ToArray(),
             e.SalvarRascunhoAsync, e.EnviarAsync, e.ProtegerAsync, e.RecuperarAsync, e.ApagarAsync,

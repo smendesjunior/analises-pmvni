@@ -77,7 +77,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 if (aoFecharPopup is not null) { overflow.Closed -= AoFechar; overflow.Closed += AoFechar; }
             }
             if (Descendente(presente, "MoreButton") is not Button mais) return;
-            Movimento.SetPressao(mais, true);
+            PrepararRealceNaBarra(mais);
             mais.Height = MotorInterface.Altura;
             mais.Width = GeometriaDoMotor.LarguraComando;
             mais.CornerRadius = MotorInterface.Raio;
@@ -767,9 +767,17 @@ public sealed partial class FaixaDeOpcoes : UserControl
         AutomationProperties.SetItemStatus(botao, ativo ? "Exibindo o original" : "Exibindo a revisão");
     }
 
+    static void PrepararRealceNaBarra(Control botao)
+    {
+        // O recorte nativo da CommandBar coincide com as extremidades dos comandos.
+        // O zoom cortava os cantos da primeira e da última pílula ao passar o mouse.
+        Movimento.SetAmpliarAoApontar(botao, false);
+        Movimento.SetPressao(botao, true);
+    }
+
     internal static void AlinharRotulo(Control controle)
     {
-        Movimento.SetPressao(controle, true);
+        PrepararRealceNaBarra(controle);
         controle.Loaded += static (origem, _) =>
         {
             var botao = (Control)origem;
@@ -809,6 +817,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (c.Id == ComandosApp.EmitirProcessoAprovado)
         {
             botaoEmissao = BotaoDaVaga(c, destaque: primarioEmDestaque);
+            PrepararRealceNaBarra(botaoEmissao);
             return new AppBarElementContainer { Content = botaoEmissao, Tag = c.Id,
                 VerticalContentAlignment = VerticalAlignment.Center, IsTabStop = false };
         }

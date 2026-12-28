@@ -38,6 +38,45 @@ public sealed class PaginaDaListaTestes
 
     [Theory]
     [InlineData(0)]
+    [InlineData(Buscador.PorPagina)]
+    [InlineData(Buscador.PorPagina + 1)]
+    public async Task UmaDescidaAvancaAlemDoLoteJaExibidoComoNaoLido(int antigas)
+    {
+        const int tamanho = Buscador.PorPagina;
+        var caixa = Enumerable.Range(1, antigas + 2 * tamanho)
+            .Select(i => Mensagem((uint)i, i <= antigas || i > antigas + tamanho)).ToArray();
+        await using var servidor = new ServidorEmMemoria
+        {
+            Consultar = (_, _, antes, limite) => new(caixa.Where(m => !m.Lida && m.Chave.Uid < antes)
+                .Reverse().Take(limite).ToArray(), false, 4)
+        };
+        foreach (var m in caixa) servidor.Itens.Add(m.Chave, (m, ""));
+        var primeira = await PaginaDaLista.CarregarAsync(servidor, "INBOX", default, default);
+        var extra = await PaginaDaLista.NaoLidasAnterioresAsync(servidor, "INBOX",
+            Assert.IsType<CursorDaLista>(primeira.Proxima), primeira.UidValidity, default);
+        var conhecidas = primeira.Itens.Concat(extra.Itens).Select(m => m.Chave).ToHashSet();
+        Assert.Equal(2 * tamanho, conhecidas.Count);
+
+        var pagina = await PaginaDaLista.CarregarAsync(servidor, "INBOX", extra.Cursor, default, conhecidas);
+        Assert.Equal(caixa.Take(antigas).Reverse().Take(tamanho),
+            pagina.Itens.Where(m => !conhecidas.Contains(m.Chave)));
+        Assert.Equal(antigas > tamanho, pagina.Proxima.HasValue);
+        if (pagina.Proxima is { } cursor) Assert.Null(cursor.AntesNaoLidas);
+    }
+
+    [Fact]
+    public void LocalizarDuranteComplementoNaoDuplicaNemReverteLeitura()
+    {
+        var localizada = Mensagem(12, false);
+        var atualizada = localizada with { Lida = true };
+        var resumos = new List<Resumo>();
+        PaginaDaLista.IncluirAusentes(resumos, [atualizada]);
+        PaginaDaLista.IncluirAusentes(resumos, [localizada]);
+        Assert.Same(atualizada, Assert.Single(resumos));
+    }
+
+    [Theory]
+    [InlineData(0)]
     [InlineData(1)]
     [InlineData(Buscador.PorPagina)]
     [InlineData(Buscador.PorPagina + 4)]

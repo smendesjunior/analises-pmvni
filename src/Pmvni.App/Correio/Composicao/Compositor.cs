@@ -16,7 +16,7 @@ namespace Pmvni.App.Correio.Composicao;
 internal sealed class Compositor(Window principal, ServicosDeComposicao servicos)
 {
     readonly IndiceDeEdicao indice = new(servicos.Cofre);
-    readonly Dictionary<(string Conta, string Id), Espaco> abertos = [];
+    readonly List<Espaco> abertos = [];
     readonly SemaphoreSlim navegacao = new(1, 1);
     Espaco? linha;
     double alturaResposta = 184;
@@ -60,12 +60,13 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     Conta Encontrar(string contaId) => servicos.Contas().SingleOrDefault(c => c.Id == contaId && c.Ativa)
         ?? throw new AvisoComposicao("Selecione uma conta ativa para escrever.");
 
-    static (string Conta, string Id) ChaveDaSessao(SessaoDeEscrita s) => (s.Edicao.Conta.Id, s.Edicao.Id);
+    // A sessão continua a mesma ao trocar a conta em "De". Conta e Message-ID
+    // mudam juntos e passam a identificar a nova revisão no servidor.
+    Espaco? PorMensagem(string contaId, string id) =>
+        abertos.FirstOrDefault(e => e.Sessao.Edicao.Conta.Id == contaId && e.Sessao.Edicao.Id == id);
 
-    // Reabrir o mesmo rascunho cria outra sessão com a mesma chave. Um evento
-    // atrasado da janela anterior só pode operar na instância que o originou.
     Espaco? Localizar(SessaoDeEscrita sessao) =>
-        abertos.TryGetValue(ChaveDaSessao(sessao), out var espaco) && ReferenceEquals(espaco.Sessao, sessao) ? espaco : null;
+        abertos.FirstOrDefault(e => ReferenceEquals(e.Sessao, sessao));
 
     internal async Task NovaAsync(string contaId, string assunto = "", IEnumerable<string>? arquivos = null,
         string para = "", CancellationToken ct = default, string cco = "")
@@ -153,8 +154,9 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
             try
             {
                 if (origem.ContaId != contaId) throw new AvisoComposicao("O rascunho pertence a outra conta.");
-                var aberto = abertos.Values.FirstOrDefault(e => e.Sessao.Edicao.Rascunho == origem);
-                if (aberto != null || mensagem.MessageId != null && abertos.TryGetValue((contaId, mensagem.MessageId), out aberto))
+                var aberto = abertos.FirstOrDefault(e => e.Sessao.Edicao.Rascunho == origem);
+                if (mensagem.MessageId != null) aberto ??= PorMensagem(contaId, mensagem.MessageId);
+                if (aberto != null)
                 {
                     if (aberto.Sessao.Edicao.Rascunho != origem || !string.IsNullOrEmpty(mensagem.MessageId) &&
                         aberto.Sessao.Edicao.Id != mensagem.MessageId)
@@ -188,11 +190,12 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         if (nova && edicao.Modo != ModoEscrita.Modelo)
             edicao.AplicarVinculo(servicos.Vinculo?.Invoke(edicao.Conta.Id, edicao.Identidade.Endereco));
         var espaco = new Espaco(new(servicos, edicao, pendente)) { AplicarAssinatura = nova && edicao.Modo != ModoEscrita.Modelo };
-        if (!abertos.TryAdd((edicao.Conta.Id, edicao.Id), espaco))
+        if (PorMensagem(edicao.Conta.Id, edicao.Id) != null)
         {
             espaco.Sessao.Dispose();
             throw new AvisoComposicao("Esta mensagem já está aberta.");
         }
+        abertos.Add(espaco);
         return espaco;
     }
 
@@ -231,7 +234,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     async Task<Espaco?> ProcurarAsync(Chave origem, ModoEscrita modo, CancellationToken ct)
     {
         _ = Encontrar(origem.ContaId);
-        var aberto = abertos.Values.FirstOrDefault(e => e.Sessao.Edicao.Origem == origem && e.Sessao.Edicao.Modo == modo);
+        var aberto = abertos.FirstOrDefault(e => e.Sessao.Edicao.Origem == origem && e.Sessao.Edicao.Modo == modo);
         if (aberto != null) return aberto;
         var vinculo = (await indice.ListarAsync(origem.ContaId, ct)).FirstOrDefault(v => v.Origem == origem && v.Modo == modo);
         if (vinculo == null) return null;
@@ -245,7 +248,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
 
     async Task<Espaco> RestaurarAsync(VinculoDeEdicao vinculo, CancellationToken ct)
     {
-        if (abertos.TryGetValue((vinculo.ContaId, vinculo.Id), out var existente)) return existente;
+        if (PorMensagem(vinculo.ContaId, vinculo.Id) is { } existente) return existente;
         using var mensagem = vinculo.Pendente ? await servicos.RecuperarAsync(vinculo.ContaId, vinculo.Id, ct) :
             servicos.AbrirRascunhoAsync != null && vinculo.Rascunho is { } chave ? await servicos.AbrirRascunhoAsync(chave, ct) : null;
         if (mensagem == null || mensagem.MessageId != vinculo.Id)
@@ -439,7 +442,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         if (Localizar(espaco.Sessao) != espaco) return;
         var restaurar = linha == espaco || espaco.RetomarRodape ? espaco.Sessao.Edicao.Origem : null;
         if (linha == espaco) linha = null;
-        abertos.Remove(ChaveDaSessao(espaco.Sessao));
+        abertos.Remove(espaco);
         if (espaco.Suporte != null) espaco.Suporte.Child = null;
         espaco.Painel?.Desconectar();
         espaco.Painel = null;
@@ -454,7 +457,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
         await navegacao.WaitAsync();
         try
         {
-            foreach (var espaco in abertos.Values.ToList())
+            foreach (var espaco in abertos.ToList())
             {
                 espaco.Janela?.Activate();
                 if (!await FecharAsync(espaco.Sessao)) return false;
@@ -467,7 +470,7 @@ internal sealed class Compositor(Window principal, ServicosDeComposicao servicos
     internal async Task AvisarPendenciasAsync(CancellationToken ct = default)
     {
         int pendentes = 0;
-        foreach (var conta in servicos.Contas())
+        foreach (var conta in servicos.Contas().Where(c => c.Ativa))
             pendentes += (await indice.ListarAsync(conta.Id, ct)).Count(v => v.Pendente || v.Agendado != null);
         if (pendentes > 0)
             servicos.Avisar("Há rascunhos pendentes ou agendados para revisar em E-mail. Nenhum será enviado automaticamente.");

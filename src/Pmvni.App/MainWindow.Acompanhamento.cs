@@ -763,7 +763,7 @@ public sealed partial class MainWindow
             : apenas.Children.OfType<Border>().Where(b => b.Tag is int);
         foreach (var b in fixas)
         {
-            if (b.RenderTransform is TranslateTransform t) t.X = x;
+            if (b.RenderTransform is TranslateTransform t) t.X = x + DeslocamentoColuna(Grid.GetColumn(b));
             var ultima = b.Tag is int col && col == ColunasFixas - 1;
             Por(b, Estilo(ultima ? "PmvniCelulaFixaBordaStyle" : "PmvniCelulaFixaStyle"));
             if (b.Child is Border cartao)
@@ -883,17 +883,35 @@ public sealed partial class MainWindow
     (string Chave, int Indice, double X)? origemMovimento;
     readonly List<(FrameworkElement Celula, int Coluna, int Camada)> celulasEmMovimento = [];
     readonly List<(int Coluna, Rect Limites, int Camada)> destinosMovimento = [];
+    float[] deslocamentosColunas = [];
+
+    float DeslocamentoColuna(int coluna) => coluna < deslocamentosColunas.Length ? deslocamentosColunas[coluna] : 0;
+
+    static void PosicionarNoArraste(FrameworkElement celula, double rolagem, float deslocamento)
+    {
+        // Nas fixas o RenderTransform já compensa a rolagem. O WinUI não permite
+        // aplicar UIElement.Translation ao mesmo elemento que usa RenderTransform.
+        if (celula is Border { Tag: int, RenderTransform: TranslateTransform fixa })
+            fixa.X = rolagem + deslocamento;
+        else
+            celula.Translation = celula.Translation with { X = deslocamento };
+    }
 
     void EncerrarArraste()
     {
+        bool arrastou = deslocamentosColunas.Length > 0;
+        deslocamentosColunas = [];
+        var rolagem = arrastou ? Ac.RolagemTabela.HorizontalOffset : 0;
         foreach (var (celula, _, camada) in celulasEmMovimento)
         {
-            celula.Translation = default;
+            PosicionarNoArraste(celula, rolagem, 0);
             Canvas.SetZIndex(celula, camada);
         }
         celulasEmMovimento.Clear();
         destinosMovimento.Clear();
         origemMovimento = null;
+        // Linhas montadas durante a rolagem podem ter recebido o deslocamento em FixarColunas.
+        if (arrastou) FixarColunas();
     }
 
     void MostrarArraste(double x)
@@ -901,6 +919,7 @@ public sealed partial class MainWindow
         if (origemMovimento is not { } origem || (celulasEmMovimento.Count == 0 && Math.Abs(x - origem.X) < 5)) return;
         if (celulasEmMovimento.Count == 0)
         {
+            deslocamentosColunas = new float[ColunasVisiveis.Count];
             foreach (var linha in linhasMontadas.Values.Select(l => l.Grade).Prepend(Ac.CabecalhoTabela))
                 foreach (var celula in linha.Children.OfType<FrameworkElement>())
                 {
@@ -914,13 +933,13 @@ public sealed partial class MainWindow
         var destino = destinosMovimento.FirstOrDefault(d => x >= d.Limites.Left && x <= d.Limites.Right);
         var alvo = destino.Limites.Width > 0 ? destino.Coluna : origem.Indice;
         float largura = (float)(Ac.CabecalhoTabela.ColumnDefinitions[origem.Indice].ActualWidth + Ac.CabecalhoTabela.ColumnSpacing);
-        foreach (var (celula, coluna, _) in celulasEmMovimento)
-        {
-            float deslocamento = coluna == origem.Indice ? (float)(x - origem.X)
+        for (int coluna = 0; coluna < deslocamentosColunas.Length; coluna++)
+            deslocamentosColunas[coluna] = coluna == origem.Indice ? (float)(x - origem.X)
                 : coluna > origem.Indice && coluna <= alvo ? -largura
                 : coluna < origem.Indice && coluna >= alvo ? largura : 0;
-            celula.Translation = new System.Numerics.Vector3(deslocamento, 0, 0);
-        }
+        var rolagem = Ac.RolagemTabela.HorizontalOffset;
+        foreach (var (celula, coluna, _) in celulasEmMovimento)
+            PosicionarNoArraste(celula, rolagem, DeslocamentoColuna(coluna));
     }
 
     void ConfigurarMovimento(CabecalhoMovel superficie, Button botao, Coluna coluna, int indice)

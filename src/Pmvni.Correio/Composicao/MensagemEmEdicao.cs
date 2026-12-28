@@ -12,6 +12,7 @@ internal enum ModoEscrita { Nova, Resposta, Todos, Encaminhar, Rascunho, Modelo 
 internal sealed class MensagemEmEdicao : IDisposable
 {
     readonly HashSet<ArquivoDaMensagem> omitidosNoTexto = [];
+    readonly List<ArquivoDaMensagem> imagensDoHistorico = [];
     MailboxAddress[] remetentesOriginais = [];
 
     internal MensagemEmEdicao(Conta conta) : this(conta, nova: true) { }
@@ -23,7 +24,7 @@ internal sealed class MensagemEmEdicao : IDisposable
         if (nova) Assinatura = CartaoInstitucional.DaIdentidade(Identidade);
     }
 
-    internal Conta Conta { get; }
+    internal Conta Conta { get; private set; }
     internal string Id { get; private set; } = MimeUtils.GenerateMessageId("editor.invalid");
     internal Chave? Origem { get; private set; }
     internal Chave? Rascunho { get; set; }
@@ -124,6 +125,35 @@ internal sealed class MensagemEmEdicao : IDisposable
             _ => true
         };
 
+    // Prepare o cartão completo antes de alterar a mensagem. Cancelamento ou
+    // falha ao ler o cofre deixa todos os dados da conta de origem intactos.
+    internal async Task TrocarContaAsync(CofreCorreio cofre, Conta conta, Identidade identidade,
+        VinculoIdentidade? vinculo, CancellationToken ct)
+    {
+        if (!conta.Ativa || conta.Id == Conta.Id || !Enderecamento.Identidades(conta).Contains(identidade))
+            throw new AvisoComposicao("Confira a conta e a identidade selecionadas.");
+        using var destino = new MensagemEmEdicao(conta, nova: false)
+        {
+            Modo = Modo, Identidade = identidade, Assinatura = CartaoInstitucional.DaIdentidade(identidade)
+        };
+        await destino.SelecionarRemetenteAsync(cofre, identidade, vinculo, ct);
+        ct.ThrowIfCancellationRequested();
+
+        // A nova gravação é independente. O UID e o Message-ID da revisão
+        // anterior nunca podem substituir um rascunho de outra caixa.
+        if (Criptografar) ManterCriptografia = true;
+        Conta = conta;
+        Identidade = identidade;
+        Id = destino.Id;
+        Rascunho = null;
+        RevisarIdentidade = false;
+        remetentesOriginais = [];
+        var imagem = destino.Arquivos.SingleOrDefault();
+        DefinirAssinatura(destino.Assinatura, imagem, herdada: true);
+        destino.Arquivos.Clear();
+        AvisoAssinatura = destino.AvisoAssinatura;
+    }
+
     internal async Task SelecionarRemetenteAsync(CofreCorreio cofre, Identidade identidade,
         VinculoIdentidade? vinculo, CancellationToken ct)
     {
@@ -181,17 +211,33 @@ internal sealed class MensagemEmEdicao : IDisposable
         {
             if (ReferenceEquals(remover, png)) continue;
             Arquivos.Remove(remover);
-            remover.Dispose();
+            // O RichEdit pode restaurar o CID com Ctrl+Z. Separe o temporário
+            // dos anexos e dos recursos ativos até a mensagem ser encerrada.
+            imagensDoHistorico.Add(remover);
         }
         AvisoAssinatura = null;
         AssinaturaHerdada = herdada;
         Assinatura = nova;
         if (png != null && nova != null)
         {
+            imagensDoHistorico.Remove(png);
             if (!Arquivos.Contains(png)) Arquivos.Add(png);
             Assinatura = nova with { Cid = png.Cid };
         }
         ConferirImagensDaAssinatura();
+    }
+
+    // Só uma imagem efetivamente presente no documento do RichEdit pode
+    // voltar do histórico. Ao montar o MIME ainda é necessário o src correspondente.
+    internal ArquivoDaMensagem? ImagemDoEditor(string cid)
+    {
+        if (Arquivos.Find(a => a.Imagem && a.Cid == cid) is { } ativa) return ativa;
+        var indice = imagensDoHistorico.FindLastIndex(a => a.Imagem && a.Cid == cid);
+        if (indice < 0) return null;
+        var imagem = imagensDoHistorico[indice];
+        imagensDoHistorico.RemoveAt(indice);
+        Arquivos.Add(imagem);
+        return imagem;
     }
 
     // O editor usa os mesmos CIDs do MIME. Uma imagem do HTML da identidade pode
@@ -446,7 +492,7 @@ internal sealed class MensagemEmEdicao : IDisposable
 
             var texto = Secoes.Juntar(Corpo.Texto, Assinatura?.Texto, Citacao?.Texto, "\n\n");
             (string Tudo, Secoes Divisoes)? html = Simples ? null :
-                Secoes.Juntar(Corpo.Html ?? ParaHtml(Corpo.Texto), Assinatura?.CorpoHtml(Assinatura.Cid),
+                Secoes.Juntar(Corpo.Html ?? ParaHtml(Corpo.Texto), Assinatura?.HtmlDaMensagem(Arquivos),
                     Citacao is { } c ? c.Html ?? ParaHtml(c.Texto) : null, "<br><br>");
             if (rascunho)
                 new CamposDeRascunho(texto.Divisoes, html?.Divisoes, Assinatura?.Nome, Assinatura?.Cid,
@@ -479,7 +525,9 @@ internal sealed class MensagemEmEdicao : IDisposable
     public void Dispose()
     {
         foreach (var arquivo in Arquivos) arquivo.Dispose();
+        foreach (var arquivo in imagensDoHistorico) arquivo.Dispose();
         Arquivos.Clear();
+        imagensDoHistorico.Clear();
         omitidosNoTexto.Clear();
     }
 }

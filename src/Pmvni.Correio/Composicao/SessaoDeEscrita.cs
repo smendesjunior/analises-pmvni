@@ -96,8 +96,46 @@ internal sealed class SessaoDeEscrita : IDisposable
         if (!encerrada) Mudou?.Invoke();
     }
 
-    VinculoDeEdicao Vinculo(bool pendente) => new(Edicao.Conta.Id, Edicao.Id, Edicao.Origem,
+    // A origem continua disponível para a janela que abriu a resposta. O
+    // índice de recuperação de outra conta não pode carregar uma chave dela.
+    VinculoDeEdicao Vinculo(bool pendente) => new(Edicao.Conta.Id, Edicao.Id,
+        Edicao.Origem?.ContaId == Edicao.Conta.Id ? Edicao.Origem : null,
         Edicao.Modo, Edicao.Rascunho, relogio.GetUtcNow(), pendente, Agendado);
+
+    internal async Task<bool> MudarRemetenteAsync(RemetenteDeEscrita escolha, CancellationToken ct)
+    {
+        // Espere a gravação em andamento confirmar o UID na conta que iniciou
+        // a operação. Nada muda enquanto ela estiver usando os fluxos de anexo.
+        await fila.WaitAsync(ct);
+        try
+        {
+            if (Encerrada || Bloqueada || Enviando)
+                throw new AvisoComposicao("Aguarde o fim da operação antes de trocar o remetente.");
+            var conta = servicos.Contas().SingleOrDefault(c => c.Id == escolha.ContaId &&
+                c.Endereco == escolha.EnderecoConta && c.Ativa);
+            if (conta == null)
+                throw new AvisoComposicao($"Conecte {escolha.EnderecoConta} em Ajustes › E-mail para usar esta conta.");
+            var identidade = escolha.Identidade;
+            if (!Enderecamento.Identidades(conta).Contains(identidade))
+                throw new AvisoComposicao("Esta identidade mudou. Confira o remetente da mensagem.");
+            Capturar?.Invoke();
+            var vinculo = servicos.Vinculo?.Invoke(conta.Id, identidade.Endereco);
+            var seguranca = servicos.SegurancaIdentidade?.Invoke(conta.Id, identidade.Endereco);
+            bool outraConta = conta.Id != Edicao.Conta.Id;
+            bool manteveOriginal = outraConta && (Edicao.Rascunho != null || protegida > 0);
+            if (outraConta)
+            {
+                await Edicao.TrocarContaAsync(servicos.Cofre, conta, identidade, vinculo, ct);
+                revisao = confirmada = protegida = 0;
+            }
+            else
+                await Edicao.SelecionarRemetenteAsync(servicos.Cofre, identidade, vinculo, ct);
+            Edicao.AplicarSeguranca(seguranca);
+            Alterar();
+            return manteveOriginal;
+        }
+        finally { fila.Release(); }
+    }
 
     internal async Task<bool> SalvarAsync(CancellationToken ct = default)
     {

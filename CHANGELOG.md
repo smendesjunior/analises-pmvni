@@ -4,6 +4,10 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- Os cartões de **Despachos** e **Relatórios** voltaram a responder ao clique, inclusive com as animações do Windows ativas. Também foram corrigidos os cantos dos sites, as margens do visualizador QGIS e o realce de **Atalhos**.
+- No **E-mail**, um clique seleciona e dois cliques ou **Enter** abrem a mensagem. Os títulos dos grupos ficam fora da seleção. A lista destaca contato e processo, e a barra de pastas mostra os contadores em vermelho.
+- Em **De**, escolha entre todas as contas e identidades cadastradas. O cartão da assinatura usa a imagem original, com altura de referência de 5 cm e largura proporcional. Ao trocar de conta, o rascunho já salvo na conta anterior continua disponível nela.
+
 - Na janela de escrita, **De** e **Para** ficam juntos no bloco de endereços. A assinatura padrão deste computador aparece no corpo da mensagem. Digite acima dela ou edite a assinatura apenas para o e-mail atual. Os cantos da janela também ficaram mais suaves.
 - Você já pode abrir as caixas configuradas enquanto o Editor copia o perfil anterior. O andamento aparece no E-mail. A lista exibe a primeira página enquanto busca as mensagens antigas ainda não lidas.
 - Marque as caixas ao lado dos contatos para aplicar um comando a várias mensagens. Role até o fim da lista para carregar a próxima página.

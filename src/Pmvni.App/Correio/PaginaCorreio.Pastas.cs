@@ -201,7 +201,10 @@ public sealed partial class PaginaCorreio
             MontarPastas();
             if (Pastas.ItemsSource is IEnumerable<LinhaPastaEmail> itens &&
                 itens.FirstOrDefault(l => l.Cabecalho && l.ContaId == linha.ContaId && l.GrupoEtiquetas == linha.GrupoEtiquetas) is { } cabecalho)
+            {
                 Pastas.ScrollIntoView(cabecalho);
+                ApresentarGrupoDePastas(cabecalho);
+            }
         }
         else if (linha.Etiqueta != null) Fazer(() => AbrirEtiquetaAsync(linha));
         else if (linha.CriarEtiqueta) Fazer(() => EditarEtiquetaAsync(linha.ContaId, null));

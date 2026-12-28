@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Pmvni.Composicao.Web;
 using Pmvni.Imoveis;
 
 namespace Pmvni.App;
@@ -15,9 +16,12 @@ public sealed partial class MainWindow
         try
         {
             I.Visibility = Visibility.Visible;
+            I.VistaPesquisa.Visibility = Visibility.Visible;
+            I.VistaVisor.Visibility = Visibility.Collapsed;
+            await ConferirBarraBuscaImoveisAsync();
             I.VistaPesquisa.Visibility = Visibility.Collapsed;
             I.VistaVisor.Visibility = Visibility.Visible;
-            ConferirDisposicaoDoVisor();
+            await ConferirDisposicaoDoVisorAsync();
             await ConferirFichaDaZonaAsync();
             relatorioAberto = "Ensaio";
             registroAberto = new RegistroCadastro(1, new Dictionary<string, string?>());
@@ -92,8 +96,46 @@ public sealed partial class MainWindow
         }
     }
 
+    static Task CapturarImoveisAsync(FrameworkElement elemento, string nome)
+    {
+        var raiz = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente);
+        if (string.IsNullOrWhiteSpace(raiz)) return Task.CompletedTask;
+        var pasta = Directory.CreateDirectory(Path.Combine(raiz, "visual")).FullName;
+        return CapturaXaml.CapturarXamlAsync(elemento, Path.Combine(pasta, nome + ".png"));
+    }
+
+    async Task ConferirBarraBuscaImoveisAsync()
+    {
+        var barra = I.BarraBusca;
+        var anterior = (barra.Width, I.TextoPasta.Text, I.PainelDeteccao.Visibility, I.TextoDeteccao.Text);
+        try
+        {
+            I.TextoPasta.Text = "Fonte de dados: pasta QGIS configurada";
+            I.TextoDeteccao.Text = "Pesquisa automática por inscrição imobiliária do cadastro municipal";
+            foreach (var largura in new[] { 1080, 500 })
+            {
+                barra.Width = largura;
+                I.PainelDeteccao.Visibility = largura == 500 ? Visibility.Visible : Visibility.Collapsed;
+                Raiz.UpdateLayout();
+                var fonte = I.TextoPasta;
+                var inicio = fonte.TransformToVisual(barra).TransformPoint(default);
+                if (fonte.ActualWidth <= 0 || fonte.IsTextTrimmed || inicio.X is < 16 or > 25 ||
+                    barra.ActualHeight - inicio.Y - fonte.ActualHeight < 8)
+                    throw new InvalidOperationException($"Legenda da pesquisa rente à borda em {largura}. Posição {inicio}.");
+                if (I.PainelDeteccao.Visibility == Visibility.Visible &&
+                    (I.TextoDeteccao.IsTextTrimmed || I.PainelDeteccao.TransformToVisual(barra).TransformPoint(default).Y < inicio.Y + fonte.ActualHeight))
+                    throw new InvalidOperationException("A detecção não passou para outra linha na pesquisa estreita.");
+                await CapturarImoveisAsync(barra, $"imoveis-pesquisa-{largura}");
+            }
+        }
+        finally
+        {
+            (barra.Width, I.TextoPasta.Text, I.PainelDeteccao.Visibility, I.TextoDeteccao.Text) = anterior;
+        }
+    }
+
     // Mede o XAML já disposto pelo WinUI, inclusive a volta da janela baixa para a alta.
-    void ConferirDisposicaoDoVisor()
+    async Task ConferirDisposicaoDoVisorAsync()
     {
         var mapa = I.SuperficieMapaVisor;
         var ficha = I.PainelFichaVisor;
@@ -102,6 +144,11 @@ public sealed partial class MainWindow
         {
             visorPronto = true;
             ficha.Visibility = Visibility.Visible;
+            MostrarFichaNativa(new FichaLote(1, "0101001001001", "01.01.001.001.001", true,
+                [new("Endereço", "(QGis) Rua de exemplo, 120"), new("Bairro", "(QGis) Centro"),
+                 new("Área do terreno", "(QGis) 320,00 m²"), new("Testada", "(QGis) 16,00 m")], 0, 0, 0, 0)
+                { LoteSelecionado = new Feicao(1, null, new Dictionary<string, string?>()) });
+            StatusDaFicha("Consultando GPI…", consultando: true);
             var contraste = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
             foreach (var painel in new[] { ficha, I.PainelCamadasVisor })
             {
@@ -119,6 +166,15 @@ public sealed partial class MainWindow
                 Raiz.UpdateLayout();
                 var layout = new DisposicaoVisor(mapa.ActualWidth, mapa.ActualHeight, true);
                 ConferirAlcaInterna(I.AlcaFichaVisor);
+                var fechar = I.FecharFichaVisor;
+                var canto = fechar.TransformToVisual(ficha).TransformPoint(default);
+                var copiar = I.BotaoCopiarFicha;
+                var fim = copiar.TransformToVisual(ficha).TransformPoint(default);
+                if (fechar.ActualWidth <= 0 || canto.Y < 15 || ficha.ActualWidth - canto.X - fechar.ActualWidth < 15 ||
+                    copiar.ActualWidth <= 0 || fim.X < 15 || ficha.ActualWidth - fim.X - copiar.ActualWidth < 15 ||
+                    (layout.RodapeFixo && ficha.ActualHeight - fim.Y - copiar.ActualHeight < 15))
+                    throw new InvalidOperationException($"Comandos rente à borda da ficha em {largura} × {altura}. Fechar {canto}, copiar {fim}.");
+                if (altura == 820) await CapturarImoveisAsync(ficha, "imoveis-lote");
                 var origem = new Windows.Foundation.Point();
                 var topo = ficha.TransformToVisual(mapa).TransformPoint(origem).Y;
                 if (Math.Abs(mapa.ActualHeight - altura) > 1 || Math.Abs(topo - DisposicaoVisor.Margem) > 1 ||
@@ -139,6 +195,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            MostrarFichaNativa(null);
             (mapa.Width, mapa.Height, ficha.Visibility, visorPronto) = anterior;
             Raiz.UpdateLayout();
             DisporPaineisDoVisor();

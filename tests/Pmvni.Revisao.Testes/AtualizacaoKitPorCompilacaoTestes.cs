@@ -96,6 +96,20 @@ public sealed class AtualizacaoKitPorCompilacaoTestes : IDisposable
     }
 
     [Fact]
+    public async Task Repara_manifesto_do_kit_local_mesmo_com_recibo_valido_e_plugins_instalados()
+    {
+        await Sincronizar();
+        Assert.Equal(1, chamadas);
+        var manifesto = Path.Combine(origens.PastaKitPadrao, "01 - PLUGINS", "plugins", "analise-chatgpt", ".codex-plugin", "plugin.json");
+        File.Delete(manifesto);
+        await Sincronizar(instalar: () => Gravar(manifesto, new { version = plugins.ChatGpt }));
+        Assert.Equal(2, chamadas);
+        Directory.Move(Fonte, Fonte + "-offline");
+        await Sincronizar();
+        Assert.Equal(2, chamadas);
+    }
+
+    [Fact]
     public async Task Outra_janela_nao_repete_a_atualizacao_em_andamento()
     {
         var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

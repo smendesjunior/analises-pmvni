@@ -8,6 +8,30 @@ namespace Pmvni.App;
 
 public sealed partial class MainWindow
 {
+    static void ConferirGruposDeEmail(Conta conta)
+    {
+        LinhaMensagemEmail Linha(uint uid, string periodo)
+        {
+            var resumo = new Resumo(new(conta.Id, "INBOX", 1, uid), "Exemplo", "Equipe", DateTimeOffset.Now);
+            var cartao = new Cartao(resumo, [resumo], []);
+            var conversa = new Conversa(uid.ToString(), [cartao]);
+            return new(conversa, cartao, conta, false, false, new(conversa.Id), null) { Periodo = periodo };
+        }
+
+        var grupos = new System.Collections.ObjectModel.ObservableCollection<GrupoMensagensEmail>();
+        List<LinhaMensagemEmail> linhas = [Linha(1, "Este mês"), Linha(2, "Hoje"), Linha(3, "Este mês")];
+        GrupoMensagensEmail.Sincronizar(grupos, linhas);
+        var iniciais = grupos.ToArray();
+        var fonte = new Microsoft.UI.Xaml.Data.CollectionViewSource { IsSourceGrouped = true, Source = grupos };
+        var lista = new ListView { ItemsSource = fonte.View };
+        linhas.Insert(0, Linha(4, "Não lidos"));
+        linhas.Add(Linha(5, ""));
+        GrupoMensagensEmail.Sincronizar(grupos, linhas);
+        if (iniciais.Length != 3 || !grupos.Skip(1).SequenceEqual(iniciais) ||
+            !lista.Items.Cast<object>().SequenceEqual(linhas))
+            throw new InvalidOperationException("Títulos repetidos mesclaram grupos ou alteraram as mensagens da lista.");
+    }
+
     // O laboratório fornece uma prancha colorida em paisagem e um parecer em retrato
     // com texto no topo. Um retângulo vazio também teria tamanho e Source válidos.
     static bool MiniaturaDoEnsaio(Image imagem, bool pdf)
@@ -45,6 +69,7 @@ public sealed partial class MainWindow
         var s = central.Sessao("ana");
         if (s.Conta.Imap.Host != lab.Host || s.Conta.Imap.Porta != lab.Imap || s.Conta.Endereco != lab.Contas[0])
             throw new InvalidOperationException("Conta fora do laboratório.");
+        ConferirGruposDeEmail(s.Conta);
         var ct = vidaCorreio.Token;
         var raiz = Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)!;
         var pasta = Directory.CreateDirectory(Path.Combine(raiz, "visual")).FullName;
@@ -87,6 +112,12 @@ public sealed partial class MainWindow
                     NosDe(lista).OfType<CheckBox>().FirstOrDefault(c => c.Name == "SelecionarMensagem") is { } linha)
                 {
                     var geral = (CheckBox)pagina.FindName("MarcarLista");
+                    foreach (var caixa in new[] { geral, linha })
+                    {
+                        var areaCaixa = caixa.TransformToVisual(moldura).TransformBounds(new Windows.Foundation.Rect(0, 0, caixa.ActualWidth, caixa.ActualHeight));
+                        if (areaCaixa.Width is < 24 or > 28 || areaCaixa.Height < 24 || areaCaixa.Width / caixa.ActualWidth > 0.76)
+                            throw new InvalidOperationException("Confira a redução da caixa e a área de seleção da mensagem.");
+                    }
                     var esquerda = geral.TransformToVisual(moldura).TransformPoint(default).X;
                     if (Math.Abs(linha.TransformToVisual(moldura).TransformPoint(default).X - esquerda) > 2)
                         throw new InvalidOperationException("As caixas de seleção da lista não estão alinhadas ao cabeçalho.");
@@ -252,6 +283,16 @@ public sealed partial class MainWindow
                     if (guias.Visibility != Visibility.Visible || todas.Length == 0 ||
                         todas.Any(m => m.AlturaMinima < 56 || m.Margem.Top != m.Margem.Bottom))
                         throw new InvalidOperationException("A lista padrão perdeu altura ou as guias da Entrada.");
+                    lista.SelectedItem = todas[0];
+                    lista.UpdateLayout();
+                    if (lista.ContainerFromItem(todas[0]) is not ListViewItem { ContentTemplateRoot: Grid linha } ||
+                        linha.FindName("AutorNaLista") is not TextBlock autor ||
+                        NosDe(lista).OfType<TextBlock>().FirstOrDefault(t => t.Name == "TituloPeriodo" && t.Text == "Não lidos") is not { } titulo ||
+                        Math.Abs(titulo.TransformToVisual(autor).TransformPoint(default).X) > 2 ||
+                        NosDe(linha).OfType<TextBlock>().Any(t => t.Name == "TituloPeriodo"))
+                        throw new InvalidOperationException("O título Não lidos deve ficar alinhado ao contato e fora da seleção.");
+                    await FotoAsync("entrada-selecao");
+                    lista.SelectedItem = null;
                     foreach (var indice in new[] { 1, 2, 0 })
                     {
                         guias.SelectedItem = guias.Items[indice];
