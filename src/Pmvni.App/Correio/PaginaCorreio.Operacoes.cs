@@ -206,7 +206,7 @@ public sealed partial class PaginaCorreio
     async Task PreferirAsync(Conversa c, Func<PreferenciaConversa, PreferenciaConversa> mudar)
     {
         await ConferirAsync(c.Ultima.Mensagem, vida.Token);
-        await central.AlterarAsync(p => p.Alterar(c, mudar), vida.Token);
+        await central.AlterarAsync(p => p.Alterar(c, mudar, encerramentoManual: true), vida.Token);
         Reagrupar();
     }
 

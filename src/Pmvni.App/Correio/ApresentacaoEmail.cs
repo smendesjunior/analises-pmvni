@@ -27,14 +27,14 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
     public string? Endereco { get; } = endereco;
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    int? naoLidasEtiqueta;
-    int? NaoLidas => Pasta?.NaoLidas ?? naoLidasEtiqueta;
+    int? totalLateral;
+    int? Quantidade => Pasta?.NaoLidas ?? totalLateral;
 
     public void AtualizarContagem(int? quantidade)
     {
-        if (NaoLidas == quantidade) return;
+        if (Quantidade == quantidade) return;
         if (Pasta != null) Pasta = Pasta with { NaoLidas = quantidade };
-        else if (Etiqueta != null) naoLidasEtiqueta = quantidade;
+        else if (Etiqueta != null || Vista != null) totalLateral = quantidade;
         else return;
         PropertyChanged?.Invoke(this, new(nameof(Contagem)));
         PropertyChanged?.Invoke(this, new(nameof(TemContagem)));
@@ -46,11 +46,13 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
         (Etiqueta == null ? "" : Etiqueta.Tipo == TipoEtiqueta.Responsavel ? " · Analista" : " · Categoria") +
         (Endereco == null ? "" : " · " + Endereco) +
         (Cabecalho ? Recolhida ? " · recolhido, expandir" : " · expandido, recolher" : "") +
-        (NaoLidas switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
-    public string Contagem => NaoLidas is > 0 and var n ? n.ToString() : "";
-    public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || NaoLidas > 0
+        (Vista != null ? Quantidade switch { 1 => " · 1 conversa", > 1 => $" · {Contagem} conversas", _ => "" } :
+            Quantidade switch { 1 => " · 1 não lida", > 1 => $" · {Contagem} não lidas", _ => "" });
+    public string Contagem => Quantidade is > 0 and var n ? n.ToString() : "";
+    public TextWrapping QuebraTitulo => Vista != null ? TextWrapping.Wrap : TextWrapping.NoWrap;
+    public FontWeight Peso => Cabecalho || Etiqueta?.Tipo == TipoEtiqueta.Responsavel || Vista == null && Quantidade > 0
         ? Tipografia.PesoForte : Tipografia.PesoNormal;
-    public Visibility TemContagem => NaoLidas > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TemContagem => Quantidade > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Thickness Recuo => GrupoEtiquetas ? new(18, 4, 7, 4) : Cabecalho ? new(9, 4, 7, 4) : new(9 + 9 * Nivel, 4, 8, 4);
     public double Espaco => Cabecalho ? 4 : 7;
     public Thickness Divisoria => new(0, Cabecalho && ContaId != "#favoritos" ? 1 : 0, 0, 0);
@@ -67,10 +69,17 @@ internal sealed class LinhaPastaEmail(string contaId, string titulo, string glif
         CriarEtiqueta == outra.CriarEtiqueta && Endereco == outra.Endereco;
 }
 
+internal readonly record struct TempoSemResposta(DateTimeOffset Desde, int Dias, int Uteis)
+{
+    internal static TempoSemResposta Calcular(DateTimeOffset desde, DateTimeOffset agora) =>
+        new(desde, CalendarioDoCorreio.DiasCorridos(desde, agora), CalendarioDoCorreio.DiasUteis(desde, agora));
+}
+
 internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta conta, bool compacta,
     bool unificada, PreferenciaConversa opcoes, AcaoRapida? acao, bool meusProcessos = false,
     IReadOnlyDictionary<Chave, string>? previas = null, bool resultadoPesquisa = false,
-    FuncaoPasta funcaoPasta = FuncaoPasta.Comum, string? pastaEnviados = null) : INotifyPropertyChanged
+    FuncaoPasta funcaoPasta = FuncaoPasta.Comum, string? pastaEnviados = null,
+    DateTimeOffset? instanteDaLista = null) : INotifyPropertyChanged
 {
     readonly (int NaoLidas, bool ComAnexos) indicadores = conversa.Indicadores(alvo, resultadoPesquisa);
     public bool ResultadoPesquisa { get; } = resultadoPesquisa;
@@ -86,7 +95,14 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public bool Compacta { get; } = compacta;
     public bool Unificada { get; } = unificada;
     public PreferenciaConversa Opcoes { get; } = opcoes;
-    internal bool PrazoVencido { get; } = opcoes.PrazoEfetivo is { } prazo && prazo <= DateTimeOffset.Now;
+    internal bool PrazoVencido { get; } = opcoes.PrazoEfetivo is { } prazo && prazo <= (instanteDaLista ?? DateTimeOffset.Now);
+    internal TempoSemResposta? Espera { get; } = opcoes.EmEspera && instanteDaLista is { } agora
+        ? TempoSemResposta.Calcular(opcoes.EnvioAutomatico ?? alvo.Mensagem.Data, agora) : null;
+    public string DiasSemResposta => Espera is { } e ? CalendarioDoCorreio.TextoDiasCorridos(e.Dias) : "";
+    public string DiasUteis => Espera is { } e ? CalendarioDoCorreio.TextoDiasUteis(e.Uteis) : "";
+    public string DescricaoEspera => Espera is { } e
+        ? $"{DiasSemResposta} sem resposta · {DiasUteis} desde {e.Desde.LocalDateTime:dd/MM/yyyy HH:mm}" : "";
+    public Visibility MostrarEspera => Visivel(Espera != null);
     public AcaoRapida? Acao { get; } = acao;
     public bool MeusProcessos { get; } = meusProcessos;
     public Resumo Mensagem => Alvo.Mensagem;
@@ -127,7 +143,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Autor, Assunto, Mensagem.Data.LocalDateTime.ToString("g"), DescricaoContagem, DescricaoLeitura,
         Opcoes.Fixada ? "Fixada" : "", RotuloEdicao,
         Mensagem.Estrela ? "Com estrela" : "", Anexos == Visibility.Visible ? "Com anexos" : "",
-        string.Join(". ", Alvo.Marcas.Select(CoresEmail.Descrever)), Complemento, Previa
+        string.Join(". ", Alvo.Marcas.Select(CoresEmail.Descrever)), DescricaoEspera, Complemento, Previa
     }.Where(s => s.Length > 0));
     public string Assunto => string.IsNullOrWhiteSpace(Mensagem.Assunto) ? "(Sem assunto)" : Mensagem.Assunto;
     // A prévia visual também pode mostrar um endereço ou nome de arquivo.
@@ -179,6 +195,10 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
         Unificada ? Conta.Endereco : "", Opcoes.Silenciada ? "Silenciada" : "",
         Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : ""
     }.Where(s => s.Length > 0));
+    public string Detalhe => instanteDaLista == null ? Complemento : Unificada ? "Conta · " + Conta.Endereco : "";
+    public string PrazoCurto => instanteDaLista != null && Opcoes.PrazoEfetivo is { } limite
+        ? $"{(PrazoVencido ? "Venceu" : "Prazo")} {limite.LocalDateTime:dd/MM HH:mm}" : "";
+    public Visibility MostrarPrazo => Visivel(PrazoCurto.Length > 0);
     public FontWeight Peso => TemNaoLidas ? Tipografia.PesoNegrito : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
     // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
@@ -188,7 +208,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public Visibility NaoLida => Visivel(TemNaoLidas);
     public Visibility Espacosa => Visivel(!Compacta);
     public Visibility MostrarPrevia => Visivel(!Compacta && Previa.Length > 0);
-    public Visibility MostrarComplemento => Visivel(Complemento.Length > 0);
+    public Visibility MostrarComplemento => Visivel(Detalhe.Length > 0);
     public Visibility Anexos => Visivel(indicadores.ComAnexos);
     public Visibility MostrarEdicao => Visivel(Edicao != null);
     public Visibility Fixada => Visivel(Opcoes.Fixada);

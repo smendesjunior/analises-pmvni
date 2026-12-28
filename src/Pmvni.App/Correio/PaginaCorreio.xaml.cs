@@ -272,7 +272,11 @@ public sealed partial class PaginaCorreio : UserControl
     internal void CancelarEmAndamento()
     {
         if (operacao != null) operacao.Cancel();
-        else if (carregando) transicao?.Cancel();
+        else if (carregando)
+        {
+            retomarEspera = false;
+            transicao?.Cancel();
+        }
     }
 
     internal void Informar(string mensagem, InfoBarSeverity gravidade = InfoBarSeverity.Informational)

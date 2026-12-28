@@ -92,12 +92,14 @@ public sealed partial class PaginaCorreio
 
     void LimparLista()
     {
+        if (ordemMensagens == OrdemMensagens.Espera) ordemMensagens = OrdemMensagens.Data;
         if (Lista.SelectionMode == ListViewSelectionMode.Multiple) ModoMultiplo(false);
         atualizandoLista = true;
         Lista.SelectedItem = null;
         linhas.Clear();
         gruposMensagens.Clear();
         TotalPesquisa.Text = "0";
+        SituacaoEspera.Text = "";
         situacao = "";
         AtualizarMarcacao();
         Mais.Content = "Carregar mais";
@@ -105,6 +107,7 @@ public sealed partial class PaginaCorreio
         resumos.Clear();
         cursores.Clear();
         proximasPesquisas = [];
+        retomarEspera = false;
         situacaoEtiqueta = null;
         chegadasNaConsulta = null;
         herancaLimitada = false;
@@ -254,13 +257,27 @@ public sealed partial class PaginaCorreio
             Reagrupar();
     }
 
+    bool ListaDeEspera => pesquisa?.Estado is "prazo" or "aguardando";
+
+    internal void AtualizarDiasSemResposta(DateTimeOffset agora)
+    {
+        if (!Ativa || !ListaDeEspera || carregando || operacao != null || paginaAuxiliar != 0) return;
+        // Use o relógio já ativo na página. Somente uma virada de dia, hora útil
+        // ou vencimento muda as linhas. Esta verificação não exige acesso IMAP.
+        if (linhas.Any(l => l.Espera is { } e && TempoSemResposta.Calcular(e.Desde, agora) != e ||
+                l.PrazoVencido != (l.Opcoes.PrazoEfetivo <= agora)))
+            Reagrupar(agora);
+    }
+
     internal void AtualizarAcompanhamento(IReadOnlyList<Resumo> envios) => Fazer(async () =>
     {
         // Uma navegação ou alteração em curso ainda pode substituir os resumos.
         // Ao terminar, use a consulta então visível e o estado atual da central.
         while (carregando || operacao != null) await Task.Delay(200, vida.Token);
-        if (!Ativa || paginaAuxiliar != 0 || Paineis.Visibility != Visibility.Visible) return;
-        var origem = aba?.Tipo == TipoAbaEmail.Pesquisa ? aba : aba?.Origem;
+        if (!Ativa || paginaAuxiliar != 0) return;
+        // O visor de anexos oculta a lista sem desfazer a consulta de origem.
+        var leitura = aba?.Tipo == TipoAbaEmail.Anexo ? aba.Origem : aba;
+        var origem = leitura?.Tipo == TipoAbaEmail.Pesquisa ? leitura : leitura?.Origem;
         if (envios.Count > 0 && origem is { Tipo: TipoAbaEmail.Pesquisa } &&
             pesquisa is { Estado: "prazo" or "aguardando" } consulta &&
             // Texto, endereços e períodos exigem confirmação no servidor.
@@ -274,10 +291,14 @@ public sealed partial class PaginaCorreio
                 (origem.Alcance != AlcancePesquisa.Pasta || origem.Pasta == m.Chave.Pasta)));
         }
         // Os filtros locais e a seleção continuam com a lista, inclusive durante a leitura.
+        if (Paineis.Visibility != Visibility.Visible) return;
         Reagrupar();
+        AgendarRevisao();
     });
 
-    void Reagrupar()
+    void Reagrupar() => Reagrupar(DateTimeOffset.Now);
+
+    void Reagrupar(DateTimeOffset agora)
     {
         if (!Ativa) return;
         Chave[] selecionadas = Lista.SelectionMode == ListViewSelectionMode.Multiple
@@ -297,7 +318,7 @@ public sealed partial class PaginaCorreio
         {
             if (etiquetasLaterais.TryGetValue(c.Ultima.Mensagem.Chave.ContaId, out var catalogo))
                 atualizarEtiquetas |= catalogo.Registrar(c);
-            if (pesquisa?.EtiquetaExata == null && !opcoes.Exibir(c, pesquisa?.Estado, DateTimeOffset.Now)) continue;
+            if (pesquisa?.EtiquetaExata == null && !opcoes.Exibir(c, pesquisa?.Estado, agora)) continue;
             var conta = opcoes.Contas.FirstOrDefault(t => t.Id == c.Ultima.Mensagem.Chave.ContaId);
             if (conta == null) continue;
             var aceitaveis = c.Cartoes.Where(m => exibidas.Contains(m.Mensagem.Chave) && navegacao.Filtro.Aceita(m) && (pesquisa?.Aceita(m) ?? true));
@@ -306,9 +327,12 @@ public sealed partial class PaginaCorreio
             if (pesquisa == null) aceitaveis = aceitaveis.TakeLast(1);
             // Um novo envio substitui o prazo da mesma conversa. Preserve os demais
             // cartões como contexto de leitura, sem repetir a pendência na lista.
-            else if (pesquisa.Estado is "prazo" or "aguardando" && preferencia.PrazoAutomatico != null &&
-                preferencia.Referencia is { } envio && exibidas.Contains(envio))
-                aceitaveis = aceitaveis.Where(m => m.Ocorrencias.Any(o => o.Chave == envio));
+            else if (ListaDeEspera)
+            {
+                if (preferencia.Referencia is { } envio && exibidas.Contains(envio))
+                    aceitaveis = aceitaveis.Where(m => m.Ocorrencias.Any(o => o.Chave == envio));
+                else aceitaveis = aceitaveis.TakeLast(1);
+            }
             foreach (var item in aceitaveis)
             {
                 var origem = item.Mensagem.Chave;
@@ -317,7 +341,7 @@ public sealed partial class PaginaCorreio
                 novas.Add(new(c, item, conta, opcoes.Compacta, navegacao.ListaUnificada ||
                     pesquisa != null && navegacao.Alcance == AlcancePesquisa.Todas, preferencia, acao,
                     pesquisa?.Analistas != null, previas, resultadoPesquisa: pesquisa != null, funcaoPasta: funcao,
-                    pastaEnviados: enviados[conta.Id]));
+                    pastaEnviados: enviados[conta.Id], instanteDaLista: ListaDeEspera ? agora : null));
             }
         }
         var ordenadas = OrdenarLista(novas);
@@ -333,7 +357,7 @@ public sealed partial class PaginaCorreio
                 if (!existentes.TryGetValue(nova.Mensagem.Chave, out var atual) ||
                     atual.Mensagem != nova.Mensagem || atual.Compacta != nova.Compacta || atual.MeusProcessos != nova.MeusProcessos ||
                     atual.ResultadoPesquisa != nova.ResultadoPesquisa || atual.Edicao != nova.Edicao ||
-                    atual.PrazoVencido != nova.PrazoVencido ||
+                    atual.PrazoVencido != nova.PrazoVencido || atual.Espera != nova.Espera ||
                     atual.Opcoes with { Vinculos = null } != nova.Opcoes with { Vinculos = null } ||
                     atual.Unificada != nova.Unificada || atual.Acao != nova.Acao || atual.Conta != nova.Conta ||
                     atual.PastaEnviados != nova.PastaEnviados || atual.Alvo.Ocorrencias.Count != nova.Alvo.Ocorrencias.Count ||
@@ -359,6 +383,7 @@ public sealed partial class PaginaCorreio
         }
         finally { atualizandoLista = false; }
         AtualizarMarcacao();
+        AtualizarTotaisDeEspera();
         bool vazia = linhas.Count == 0 && proximasPesquisas.Count == 0 && situacaoEtiqueta == null;
         bool semPrazo = vazia && pesquisa?.Estado == "prazo" && !opcoes.Conversas.Any(p => p.PrazoEfetivo != null);
         bool semEspera = vazia && pesquisa?.Estado == "aguardando" && !opcoes.Conversas.Any(p => p.EmEspera);
@@ -367,17 +392,20 @@ public sealed partial class PaginaCorreio
             ? "Ative o acompanhamento automático em Ajustes do e-mail → Meus processos."
             : faltaAnalista
                 ? "Escolha o analista de Meus processos para receber um aviso após 5 dias úteis sem resposta."
-                : "O Editor acompanha seus envios em Meus processos e avisa após 5 dias úteis sem resposta.";
+                : "O Editor acompanha Meus processos e avisa após 5 dias úteis sem resposta.";
+        var conferindo = ListaDeEspera && central.ConferindoHistorico;
         EntradaDoPrazo.Visibility = Ver(semPrazo);
         AnalistaDoPrazo.Visibility = Ver((semPrazo || semEspera) && faltaAnalista);
         ListaVazia.Text = linhas.Count != 0 ? "" :
             situacaoEtiqueta is { } aviso ? aviso :
             pesquisa?.EtiquetaExata != null && navegacao.Filtro == new FiltroRapido() ? "Nenhum e-mail com esta etiqueta." :
             pesquisa != null && proximasPesquisas.Count > 0 ? "Ainda não há resultados. Continue a pesquisa nas próximas pastas." :
+            conferindo && (semEspera || semPrazo) ?
+                $"Conferindo envios anteriores de Meus processos…\nAs conversas sem resposta aparecerão aqui automaticamente.\n{orientacao}" :
             semEspera
                 ? $"Nenhuma conversa aguardando resposta.\n{orientacao}\nPara marcar manualmente, clique com o botão direito em uma mensagem\ne escolha Conversa neste computador → Aguardando resposta." :
             semPrazo
-                ? $"Nenhuma conversa com prazo neste computador.\n{orientacao}\nPara definir seu próprio prazo, abra a Entrada e clique com o botão direito em uma mensagem.\nEscolha Acompanhar com prazo, defina a data e a hora e clique em Acompanhar." :
+                ? $"Nenhum envio pendente ou prazo manual.\n{orientacao}\nPara definir um prazo, clique com o botão direito em uma mensagem e escolha Acompanhar com prazo." :
             UsarPrioridade && Prioridades.SelectedItem != Prioridades.Items[0] ? "Nenhuma mensagem nesta categoria. Veja Todas ou carregue mais." :
             pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
             navegacao.Filtro != new FiltroRapido() ? "Nenhuma mensagem com estes filtros. Limpe os filtros ou carregue mais." : "Esta pasta está vazia.";
@@ -409,7 +437,20 @@ public sealed partial class PaginaCorreio
         TotalPesquisa.Text = linhas.Count.ToString("N0");
         var rotulo = pesquisa == null ? linhas.Count == 1 ? "conversa" : "conversas" : linhas.Count == 1 ? "resultado" : "resultados";
         situacao = $"{linhas.Count} {rotulo}  ·  " + (resumos.Count == 1 ? "1 mensagem carregada" : $"{resumos.Count} mensagens carregadas") + avisos;
-        if (pesquisa?.EtiquetaExata != null)
+        if (ListaDeEspera)
+        {
+            int esperando = linhas.Count(l => l.Espera != null);
+            int vencidas = linhas.Count(l => l.PrazoVencido);
+            situacao = esperando == 1 ? "1 conversa sem resposta" : $"{esperando:N0} conversas sem resposta";
+            if (pesquisa?.Estado == "prazo" && linhas.Count != esperando)
+                situacao += $"  ·  {linhas.Count - esperando:N0} só com prazo manual";
+            var atrasos = vencidas switch { 0 => "", 1 => "1 prazo vencido", _ => $"{vencidas:N0} prazos vencidos" };
+            bool conferindo = central.ConferindoHistorico;
+            SituacaoEspera.Text = conferindo ? "Conferindo envios anteriores…" : atrasos;
+            if (vencidas > 0) situacao += "  ·  " + atrasos;
+            if (conferindo) situacao += "  ·  Conferindo envios anteriores…";
+        }
+        else if (pesquisa?.EtiquetaExata != null)
         {
             var naoLidas = linhas.Count(l => !l.Mensagem.Lida);
             situacao = (linhas.Count == 1 ? "1 e-mail" : $"{linhas.Count:N0} e-mails") + "  ·  " +

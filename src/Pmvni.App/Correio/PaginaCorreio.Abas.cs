@@ -166,7 +166,9 @@ public sealed partial class PaginaCorreio
     {
         // Uma busca extensa pode levar segundos por lote. A volta solicita
         // no máximo mais uma página. As demais ficam em Continuar pesquisa.
-        if (estado is { Posicao: > 0 } && resumos.Count < estado.Carregadas && navegacao.MesmaPasta(estado))
+        if (retomarEspera && ListaDeEspera && consulta != null && pesquisa != null && proximasPesquisas.Count > 0)
+            await PesquisarPaginaAsync(consulta, pesquisa, proximasPesquisas, ct);
+        else if (estado is { Posicao: > 0 } && resumos.Count < estado.Carregadas && navegacao.MesmaPasta(estado))
         {
             if (consulta != null && pesquisa != null && proximasPesquisas.Count != 0)
                 await PesquisarPaginaAsync(consulta, pesquisa, proximasPesquisas, ct);
@@ -262,6 +264,11 @@ public sealed partial class PaginaCorreio
         CampoPesquisa.Text = a.Termo ?? "";
         ResumoTopo = ResumoDaPesquisa(a, consulta);
         LimparLista();
+        if (ListaDeEspera)
+        {
+            ordemMensagens = OrdemMensagens.Espera;
+            ordemInversa = false;
+        }
         if (retomada != null) AplicarEstadoLista(retomada);
         MontarAbas();
         MontarPastas();
@@ -275,6 +282,7 @@ public sealed partial class PaginaCorreio
     }, destino: a);
 
     IReadOnlyList<CursorPesquisa> proximasPesquisas = [];
+    bool retomarEspera;
     bool herancaLimitada;
 
     async Task PesquisarPaginaAsync(AbaEmail a, Pesquisa consulta, IReadOnlyList<CursorPesquisa>? proximas, CancellationToken ct)
@@ -292,6 +300,10 @@ public sealed partial class PaginaCorreio
             {
                 ct.ThrowIfCancellationRequested();
                 proximasPesquisas = resultado.Proximas;
+                // Se a leitura interromper um lote automático, prossiga ao voltar.
+                // Uma falha ou um cancelamento explícito permanece sob controle do usuário.
+                retomarEspera = ListaDeEspera && resultado.ProximaEtapaAutomatica &&
+                    falhas.Count == 0 && resultado.Avisos.Count == 0;
                 herancaLimitada = resultado.HerancaLimitada;
                 falhas.AddRange(resultado.Avisos);
                 Mais.Visibility = Ver(proximasPesquisas.Count > 0);

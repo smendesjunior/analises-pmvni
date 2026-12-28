@@ -33,10 +33,16 @@ public sealed partial class PaginaCorreio
             novas.RemoveAll(l => l.Destaque != destaques);
         }
         // O grupo segue o mesmo indicador da linha: conversa na pasta, mensagem na busca.
-        var ordem = novas.OrderByDescending(l => l.TemNaoLidas).ThenByDescending(l => l.Opcoes.Fixada);
+        // Na fila de espera, não lidas e fixadas não podem ultrapassar os
+        // envios antigos. Prazos manuais sem espera ficam em um grupo próprio.
+        bool porEspera = ordemMensagens == OrdemMensagens.Espera;
+        var ordem = porEspera ? novas.OrderBy(l => l.Espera == null) :
+            novas.OrderByDescending(l => l.TemNaoLidas).ThenByDescending(l => l.Opcoes.Fixada);
         var invertida = ordemMensagens == OrdemMensagens.Data ? navegacao.AntigasPrimeiro : ordemInversa;
         var resultado = (ordemMensagens switch
         {
+            OrdemMensagens.Espera => invertida ? ordem.ThenByDescending(l => l.Espera?.Desde).ThenBy(l => l.Opcoes.Prazo)
+                : ordem.ThenBy(l => l.Espera?.Desde).ThenBy(l => l.Opcoes.Prazo),
             OrdemMensagens.Remetente => invertida ? ordem.ThenByDescending(l => l.Autor, StringComparer.CurrentCultureIgnoreCase)
                 : ordem.ThenBy(l => l.Autor, StringComparer.CurrentCultureIgnoreCase),
             OrdemMensagens.Assunto => invertida ? ordem.ThenByDescending(l => l.Assunto, StringComparer.CurrentCultureIgnoreCase)
@@ -49,7 +55,8 @@ public sealed partial class PaginaCorreio
         bool temNaoLidos = resultado.FirstOrDefault()?.TemNaoLidas == true;
         foreach (var linha in resultado)
         {
-            var periodo = linha.TemNaoLidas ? "Não lidos" :
+            var periodo = porEspera ? linha.Espera is { } tempo ? FaixaDeData(tempo.Desde.LocalDateTime.Date, hoje) : "Prazos manuais" :
+                linha.TemNaoLidas ? "Não lidos" :
                 ordemMensagens != OrdemMensagens.Data ? (temNaoLidos ? "Lidos" : "") :
                 linha.Opcoes.Fixada ? "Fixadas" : FaixaDeData(linha.Mensagem.Data.LocalDateTime.Date, hoje);
             if (anterior != periodo) linha.Periodo = periodo;
@@ -57,8 +64,9 @@ public sealed partial class PaginaCorreio
         }
         RotuloOrdem.Text = ordemMensagens switch
         {
-            OrdemMensagens.Remetente => "Por remetente",
+            OrdemMensagens.Remetente => ListaDeEspera ? "Por contato" : "Por remetente",
             OrdemMensagens.Assunto => "Por assunto",
+            OrdemMensagens.Espera => invertida ? "Menor espera" : "Maior espera",
             _ => "Por data"
         };
         SentidoRemetente.Visibility = Ver(ordemMensagens == OrdemMensagens.Remetente);
@@ -66,11 +74,14 @@ public sealed partial class PaginaCorreio
         SentidoAssunto.Glyph = SentidoRemetente.Glyph = ordemInversa ? Glifos.Proximo : Glifos.Anterior;
         SentidoData.Visibility = Ver(ordemMensagens == OrdemMensagens.Data);
         SentidoData.Glyph = navegacao.AntigasPrimeiro ? Glifos.Anterior : Glifos.Proximo;
-        IrParaData.IsEnabled = resultado.Length > 0 && ordemMensagens == OrdemMensagens.Data;
+        SentidoEspera.Visibility = Ver(porEspera);
+        SentidoEspera.Glyph = invertida ? Glifos.Anterior : Glifos.Proximo;
+        IrParaData.IsEnabled = resultado.Length > 0 && (porEspera || ordemMensagens == OrdemMensagens.Data);
         return resultado;
     }
 
     void OrdenarPorData(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Data);
+    void OrdenarPorEspera(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Espera);
     void OrdenarPorRemetente(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Remetente);
     void OrdenarPorAssunto(object sender, RoutedEventArgs e) => OrdenarPor(OrdemMensagens.Assunto);
 
@@ -89,14 +100,16 @@ public sealed partial class PaginaCorreio
         var menu = new MenuFlyout();
         foreach (var tipo in Enum.GetValues<OrdemMensagens>())
         {
+            if (tipo == OrdemMensagens.Espera && !ListaDeEspera) continue;
             bool mesma = tipo == ordemMensagens;
             var rotulo = tipo switch
             {
                 OrdemMensagens.Data => mesma && !navegacao.AntigasPrimeiro ? "Data · mais antigas primeiro" : "Data · mais recentes primeiro",
-                OrdemMensagens.Remetente => "Remetente",
+                OrdemMensagens.Remetente => ListaDeEspera ? "Contato" : "Remetente",
+                OrdemMensagens.Espera => mesma && !ordemInversa ? "Sem resposta · menor espera primeiro" : "Sem resposta · maior espera primeiro",
                 _ => "Assunto"
             };
-            if (tipo != OrdemMensagens.Data) rotulo += mesma && !ordemInversa ? " · Z a A" : " · A a Z";
+            if (tipo is OrdemMensagens.Assunto or OrdemMensagens.Remetente) rotulo += mesma && !ordemInversa ? " · Z a A" : " · A a Z";
             menu.Items.Add(Item(rotulo, Glifos.Ordenar, () => { OrdenarPor(tipo); return Task.CompletedTask; }));
         }
         MostrarMenu(menu, OrdenarMensagens);

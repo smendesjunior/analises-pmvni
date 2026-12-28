@@ -6,13 +6,30 @@ namespace Pmvni.Correio;
 
 internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOffset Envio, DateTimeOffset Vencimento)
 {
-    // As etiquetas podem estar só em mensagens anteriores da conversa.
-    internal static bool Candidato(Resumo mensagem, Conta conta, string pastaEnviados)
+    // Só consulte um envio sem número se houver vínculo com uma espera automática.
+    // A leitura do histórico ainda precisa confirmar o processo e o analista.
+    internal static bool Candidato(Resumo mensagem, Conta conta, string pastaEnviados, Preferencias? opcoes = null) =>
+        (AnexosDoCorreio.DoAssunto(mensagem.Assunto) != null || Vinculada(mensagem, opcoes)) &&
+        EnvioValido(mensagem, conta, pastaEnviados);
+
+    static bool Vinculada(Resumo mensagem, Preferencias? opcoes)
+    {
+        if (opcoes == null || opcoes.Conversas.Length == 0) return false;
+        if (mensagem.GmailThreadId is { } thread)
+            return opcoes.Conversas.Any(p => p.PrazoAutomatico != null && p.Referencia?.ContaId == mensagem.Chave.ContaId &&
+                p.GmailThreadId == thread);
+        if (mensagem.Referencias.Length == 0 && string.IsNullOrEmpty(mensagem.EmRespostaA)) return false;
+        var referencias = Conversas.Referencias(mensagem).ToHashSet();
+        return opcoes.Conversas.Any(p => p.PrazoAutomatico != null && p.Referencia?.ContaId == mensagem.Chave.ContaId &&
+            p.Vinculos != null && referencias.Overlaps(p.Vinculos));
+    }
+
+    static bool EnvioValido(Resumo mensagem, Conta conta, string pastaEnviados)
     {
         if (mensagem.Chave.ContaId != conta.Id || mensagem.Chave.Pasta != pastaEnviados ||
             string.IsNullOrEmpty(pastaEnviados) || pastaEnviados.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ||
             mensagem.Rascunho || mensagem.Automatica || mensagem.Data <= DateTimeOffset.UnixEpoch ||
-            mensagem.Data.Year == 9999 || AnexosDoCorreio.DoAssunto(mensagem.Assunto) == null) return false;
+            mensagem.Data.Year == 9999) return false;
 
         var id = Conversas.Id(mensagem.MessageId);
         if (mensagem.GmailThreadId is not > 0 && (id.Length is 0 or > 998 || id.Any(char.IsControl))) return false;
@@ -27,20 +44,21 @@ internal sealed record EsperaDeProcesso(PreferenciaConversa Vinculo, DateTimeOff
     {
         // Conversas.Agrupar já ordena e une cópias por IDs. Uma cópia da Entrada
         // pode estar em destaque mesmo quando a ocorrência de Enviados existe.
+        Resumo? ultimo = null;
+        var filtro = new Pesquisa(new()) { Analistas = opcoes.AnalistasDosProcessos };
         for (int i = conversa.Cartoes.Count - 1; i >= 0; i--)
         {
             var cartao = conversa.Cartoes[i];
+            if (Resposta(conta, cartao.Mensagem)) return null;
             var envio = cartao.Ocorrencias.FirstOrDefault(m => m.Chave.Pasta == pastaEnviados);
-            if (envio == null)
-            {
-                if (Resposta(conta, cartao.Mensagem)) return null;
-                continue;
-            }
-            if (!Candidato(envio, conta, pastaEnviados)) continue;
-            var filtro = new Pesquisa(new(), Processo: "*") { Analistas = opcoes.AnalistasDosProcessos };
+            if (envio == null || !EnvioValido(envio, conta, pastaEnviados)) continue;
             if (!filtro.Aceita(cartao)) return null;
-            var vinculo = PreferenciaConversa.Criar(conversa) with { Referencia = envio.Chave };
-            return new(vinculo, envio.Data, CalendarioDoCorreio.Vencimento(envio.Data));
+            // Uma reiteração pode mudar o assunto. Só use sua data se houver
+            // envio do processo na mesma conversa, sem resposta entre os dois.
+            ultimo ??= envio;
+            if (cartao.Processo == null) continue;
+            var vinculo = PreferenciaConversa.Criar(conversa) with { Referencia = ultimo.Chave };
+            return new(vinculo, ultimo.Data, CalendarioDoCorreio.Vencimento(ultimo.Data));
         }
         return null;
     }

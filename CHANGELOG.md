@@ -4,6 +4,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- **Acompanhar** e **Aguardando resposta** mostram os envios de **Meus processos** do mais antigo para o mais recente. A coluna **Sem resposta** conta os dias corridos e úteis. Clique no título para inverter a ordem. Em janelas estreitas, o contador aparece junto à mensagem.
+- O Editor recupera os envios antigos em segundo plano, inclusive os vencidos, e atualiza os totais nos **Favoritos**. Uma nova mensagem sua reinicia a contagem. Uma resposta encerra a espera automática.
+- A barra da lista separa os comandos de seleção, filtro e ordenação. Em **Acompanhar** e **Aguardando resposta**, as opções de busca avançada e de salvar pesquisa estão em **Filtrar**.
 - Os cartões de **Ajustes** centralizam o texto na vertical e mantêm o espaço entre as linhas em janelas estreitas. Em **Sistema › O que mudou**, os destaques aparecem em negrito, sem asteriscos.
 - O menu de uma mensagem marcada e o atalho **Shift+F10** respeitam a seleção da lista. Confira o total de mensagens antes de mover ou copiar. Ao clicar com o botão direito fora da seleção, o comando vale apenas para a linha clicada.
 - **Acompanhar** calcula o prazo dos envios de **Meus processos** e avisa após 5 dias úteis sem resposta. Selecione o analista em **Ajustes › E-mail › Meus processos**. O Editor confere as respostas ao reconectar e antes de avisar. Você pode definir seu próprio prazo pelo menu da mensagem.

@@ -1,8 +1,43 @@
+using System.Collections.Concurrent;
+
 namespace Pmvni.Correio;
 
 // Calendário dos lembretes de e-mail. Pontos facultativos contam como dias úteis.
-internal static class CalendarioDoCorreio
+public static class CalendarioDoCorreio
 {
+    public static string TextoDiasCorridos(int dias) => dias == 1 ? "1 dia" : $"{dias} dias";
+    public static string TextoDiasUteis(int dias) => dias == 1 ? "1 dia útil" : $"{dias} dias úteis";
+
+    public static int DiasCorridos(DateTimeOffset envio, DateTimeOffset agora) =>
+        Math.Max(0, (agora.LocalDateTime.Date - envio.LocalDateTime.Date).Days);
+
+    public static int DiasUteis(DateTimeOffset envio, DateTimeOffset agora)
+    {
+        var inicio = envio.LocalDateTime;
+        var fim = agora.LocalDateTime;
+        if (fim.Date <= inicio.Date) return 0;
+        // O quinto dia útil só se completa na hora local do lembrete.
+        if (fim.TimeOfDay < inicio.TimeOfDay) fim = fim.AddDays(-1);
+        int dias = -Acumulado(inicio.Year)[inicio.DayOfYear];
+        for (int ano = inicio.Year; ano < fim.Year; ano++)
+            dias += Acumulado(ano)[^1];
+        return dias + Acumulado(fim.Year)[fim.DayOfYear];
+    }
+
+    // A lista inteira compartilha os totais por data, inclusive nos próximos recálculos.
+    private static readonly ConcurrentDictionary<int, int[]> totais = new();
+    private static int[] Acumulado(int ano) => totais.GetOrAdd(ano, static ano =>
+    {
+        var primeiro = new DateOnly(ano, 1, 1);
+        var dias = new int[new DateOnly(ano, 12, 31).DayOfYear + 1];
+        for (int i = 1; i < dias.Length; i++)
+            dias[i] = dias[i - 1] + (DiaUtil(primeiro.AddDays(i - 1)) ? 1 : 0);
+        return dias;
+    });
+
+    private static bool DiaUtil(DateOnly dia) =>
+        dia.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !Feriado(dia);
+
     internal static DateTimeOffset Vencimento(DateTimeOffset envio)
     {
         var local = envio.LocalDateTime;
@@ -11,8 +46,7 @@ internal static class CalendarioDoCorreio
         while (restantes > 0)
         {
             dia = dia.AddDays(1);
-            if (dia.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !Feriado(dia))
-                restantes--;
+            if (DiaUtil(dia)) restantes--;
         }
 
         return new DateTimeOffset(dia.ToDateTime(TimeOnly.FromDateTime(local), DateTimeKind.Local));

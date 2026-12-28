@@ -175,7 +175,8 @@ public sealed record Preferencias
 
     internal PreferenciaConversa? Configurada(Conversa c) => Conversas.FirstOrDefault(p => p.Localizar(c));
     public PreferenciaConversa DaConversa(Conversa c) => Configurada(c) ?? new(c.Id, Referencia: c.Ultima.Mensagem.Chave);
-    public Preferencias Alterar(Conversa c, Func<PreferenciaConversa, PreferenciaConversa> alterar)
+    public Preferencias Alterar(Conversa c, Func<PreferenciaConversa, PreferenciaConversa> alterar,
+        bool encerramentoManual = false)
     {
         var existente = DaConversa(c);
         var nova = alterar(existente);
@@ -188,7 +189,15 @@ public sealed record Preferencias
             Vinculos = anteriores.Take(1).Concat(vinculos.Vinculos ?? []).Concat(anteriores).Distinct().Take(64).ToArray() };
         var atuais = Conversas.Where(p => !p.Localizar(c));
         if (nova.Manter) atuais = atuais.Append(nova);
-        return this with { Conversas = atuais.ToArray() };
+        var resultado = this with { Conversas = atuais.ToArray() };
+        // Ao consultar uma mensagem antiga da mesma conversa, o servidor pode
+        // devolver novamente o envio que o usuário acabou de dispensar.
+        if (encerramentoManual && existente.PrazoAutomatico != null && nova.PrazoAutomatico == null &&
+            existente.Referencia is { } chave && EnviosConferidos.TryGetValue(chave.ContaId, out var posicao) &&
+            posicao.Pasta == chave.Pasta && posicao.Validade == chave.UidValidity && !posicao.Encerrados.Contains(chave.Uid))
+            resultado = resultado with { EnviosConferidos = new(EnviosConferidos)
+                { [chave.ContaId] = posicao with { Encerrados = [.. posicao.Encerrados, chave.Uid] } } };
+        return resultado;
     }
 
     internal static bool? CorrespondeAoEstado(PreferenciaConversa? p, string? estado, DateTimeOffset agora) =>

@@ -50,6 +50,7 @@ public sealed partial class PaginaCorreio
         if (paineis.Lista)
         {
             var multipla = Lista.SelectionMode == ListViewSelectionMode.Multiple;
+            RotuloSelecionar.Text = multipla ? "Encerrar seleção" : "Selecionar";
             Movimento.TrocarGlifo(IconeVarios, multipla ? Glifos.Fechar : Glifos.SelecionarTudo);
             RotularAcao(Varios, multipla ? "Encerrar seleção" : "Selecionar várias mensagens", multipla
                 ? "Desmarca as mensagens e volta à seleção individual."

@@ -185,7 +185,8 @@ internal sealed class EstiloEmailAjustes
     {
         preferencias.Children.Add(Cabecalho("Meus processos"));
         const string ajuda = "Escolha as etiquetas do analista em cada conta que deseja acompanhar. " +
-            "O Editor avisa quando um envio seu fica 5 dias úteis sem resposta. Mantenha o Editor aberto para receber o lembrete.";
+            "Em Acompanhar, os envios sem resposta aparecem do mais antigo ao mais recente. " +
+            "Mantenha o Editor aberto para receber o lembrete após 5 dias úteis.";
         acompanhar.OnContent = acompanhar.OffContent = "Acompanhar automaticamente";
         AutomationProperties.SetName(acompanhar, "Acompanhar Meus processos automaticamente");
         AutomationProperties.SetHelpText(acompanhar, ajuda);

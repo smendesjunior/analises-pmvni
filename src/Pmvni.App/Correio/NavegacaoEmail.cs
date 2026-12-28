@@ -3,7 +3,7 @@ using Pmvni.Correio;
 namespace Pmvni.App;
 
 internal enum TipoAbaEmail { Mensagem, Pesquisa, Anexo }
-internal enum OrdemMensagens { Data, Remetente, Assunto }
+internal enum OrdemMensagens { Data, Remetente, Assunto, Espera }
 internal readonly record struct OrdenacaoListaEmail(OrdemMensagens Ordem, bool Inversa, int Prioridade);
 
 // ContaId é a conta da lista. Uma ocorrência da Entrada unificada ou de uma

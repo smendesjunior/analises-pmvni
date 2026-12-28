@@ -734,7 +734,8 @@ public sealed partial class MainWindow
         {
             await pagina.AbrirVistaAsync(vista);
             var aviso = (TextBlock)pagina.FindName("ListaVazia");
-            if (Linhas().Any() || !aviso.Text.Contains("botão direito") || !aviso.Text.Contains(acao))
+            if (Linhas().Any() || !(central.ConferindoHistorico && aviso.Text.Contains("Conferindo envios")) &&
+                (!aviso.Text.Contains("botão direito") || !aviso.Text.Contains(acao)))
                 throw new InvalidOperationException($"Falta a orientação para marcar uma conversa em {vista.Nome}.");
             if (!aviso.Text.Contains("Meus processos") || !aviso.Text.Contains("5 dias úteis"))
                 throw new InvalidOperationException($"Falta a orientação do acompanhamento automático em {vista.Nome}.");
@@ -788,6 +789,78 @@ public sealed partial class MainWindow
         await Foto(Raiz, "acompanhar-lista");
         await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Prazo = null }), ct);
         await ConferirVaziaAsync(acompanhar, "Acompanhar com prazo");
+
+        // Entregas do monitor em ordem inversa, inclusive duplicata e uma
+        // mensagem não lida mais recente. A fila usa o último envio como base.
+        var hoje = DateTimeOffset.Now;
+        Resumo Saida(uint uid, int dias, string para, string assunto) =>
+            new(new("ana", "Sent", 4, uid), assunto, conta.Conta.Endereco, hoje.AddDays(-dias))
+            {
+                MessageId = $"contador-{uid}@laboratorio.invalid", Para = para, Lida = dias > 0,
+                Etiquetas = ["equipeA"]
+            };
+        var envios = new[]
+        {
+            Saida(451, 0, "Lia Souza <lia@laboratorio.invalid>", "Processo 451/2026 · Aprovação de projeto"),
+            Saida(427, 1, "Marcos Lima <marcos@laboratorio.invalid>", "Processo 427/2026 · Documentação complementar"),
+            Saida(318, 12, "Ana Costa <ana.costa@laboratorio.invalid>", "Processo 318/2026 · Revisão da planta")
+        };
+        var pendencias = Conversas.Agrupar(envios, central.Opcoes.Etiquetas);
+        await central.AlterarAsync(p => pendencias.Aggregate(p, (atual, grupo) =>
+        {
+            var data = grupo.Ultima.Mensagem.Data;
+            var limite = CalendarioDoCorreio.Vencimento(data);
+            return atual.Alterar(grupo, x => x with { PrazoAutomatico = limite, EnvioAutomatico = data });
+        }), ct);
+        pagina.AtualizarAcompanhamento([.. envios, envios[0]]);
+        await Aguardar(() => Linhas().Count() == 3, "Faltam pendências do monitor ou houve duplicação.");
+        var ordemEsperada = envios.Reverse().Select(m => m.Chave);
+        if (!Linhas().Select(l => l.Mensagem.Chave).SequenceEqual(ordemEsperada) ||
+            !Linhas().First().Acessivel.Contains("12 dias sem resposta") || !Linhas().Last().Acessivel.Contains("0 dias sem resposta"))
+            throw new InvalidOperationException("A fila precisa mostrar os dias sem resposta com os envios mais antigos primeiro.");
+        var lateral = (ListView)pagina.FindName("Pastas");
+        bool Totais(string total) => ((TextBlock)pagina.FindName("TotalPesquisa")).Text == total &&
+            new[] { acompanhar, espera }.All(v => lateral.Items.OfType<LinhaPastaEmail>().Single(i => i.Vista == v).Contagem == total);
+        if (!Totais("3")) throw new InvalidOperationException("Contagem incorreta nos favoritos ou no cabeçalho.");
+        await Foto(Raiz, "acompanhar-contadores");
+        if (!NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "DiasNaLista" && t.Text == "1 dia" && t.ActualWidth > 0))
+            throw new InvalidOperationException("O contador de dias não aparece na linha da mensagem.");
+        var ordenarEspera = (Button)pagina.FindName("OrdenarEspera");
+        var paineis = (Grid)pagina.FindName("Paineis");
+        var painelLista = (Border)pagina.FindName("PainelLista");
+        var topoLista = (Grid)pagina.FindName("CabecalhoLista");
+        if (topoLista.Parent is not Grid topo || ((Grid)pagina.FindName("BarraPesquisa")).Visibility == Visibility.Visible ||
+            ((TextBlock)pagina.FindName("ColunaContato")).Text != "Contato" || ordenarEspera.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("O cabeçalho deve distinguir as colunas e os comandos de acompanhamento.");
+        await Foto(topo, "acompanhar-cabecalho");
+        var temaDaPagina = pagina.RequestedTheme;
+        try
+        {
+            pagina.RequestedTheme = ElementTheme.Dark;
+            await Foto(painelLista, "acompanhar-escuro");
+        }
+        finally { pagina.RequestedTheme = temaDaPagina; }
+        paineis.Width = 510;
+        await Foto(painelLista, "acompanhar-compacta");
+        if (!NosDe(lista).OfType<TextBlock>().Any(t => t.Name == "RotuloSemResposta" && t.ActualWidth > 0 &&
+                t.Visibility == Visibility.Visible) ||
+            ((Grid)pagina.FindName("ColunasMensagens")).Visibility == Visibility.Visible)
+            throw new InvalidOperationException("A largura estreita deve identificar a espera na própria linha.");
+        paineis.ClearValue(FrameworkElement.WidthProperty);
+        Raiz.UpdateLayout();
+        lista.SelectedItem = Linhas().Last();
+        pagina.AtualizarDiasSemResposta(hoje.AddDays(1));
+        if (lista.SelectedItem is not LinhaMensagemEmail selecionada || selecionada.Mensagem.Chave != envios[0].Chave ||
+            selecionada.DiasSemResposta != "1 dia" || Linhas().First().DiasSemResposta != "13 dias")
+            throw new InvalidOperationException("A passagem do dia perdeu a seleção ou deixou os contadores parados.");
+        pagina.AtualizarDiasSemResposta(hoje);
+        ((IInvokeProvider)new ButtonAutomationPeer(ordenarEspera)).Invoke();
+        await Aguardar(() => Linhas().First().Mensagem.Chave == envios[0].Chave, "A coluna Sem resposta não inverteu a ordem.");
+        await central.AlterarAsync(p => pendencias.Aggregate(p, (atual, grupo) =>
+            atual.Alterar(grupo, x => x with { PrazoAutomatico = null })), ct);
+        pagina.AtualizarAcompanhamento([]);
+        await Aguardar(() => !Linhas().Any() && lateral.Items.OfType<LinhaPastaEmail>().Single(i => i.Vista == acompanhar).Contagem == "",
+            "As conversas respondidas ainda estão no contador.");
 
         var vencido = prazo.AddDays(-3);
         var automatica = new LinhaMensagemEmail(conversa, paraPrazo.Alvo, paraPrazo.Conta, false, true,

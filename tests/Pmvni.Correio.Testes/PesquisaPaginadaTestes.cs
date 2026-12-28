@@ -48,6 +48,132 @@ public class PesquisaPaginadaTestes
         Assert.Empty(outra.Consultas);
     }
 
+    static PreferenciaConversa Acompanhada(Resumo envio) =>
+        new(envio.Chave.Uid.ToString(), Referencia: envio.Chave)
+        {
+            EnvioAutomatico = envio.Data, PrazoAutomatico = envio.Data.AddDays(7)
+        };
+
+    [Theory]
+    [InlineData("prazo")]
+    [InlineData("aguardando")]
+    public async Task AcompanhamentosComecamPelosMaisAntigosEAvancamAteOUltimoEnvio(string estado)
+    {
+        await using var servidor = new ServidorEmMemoria { ListarPastas = _ => throw new IOException() };
+        var itens = Enumerable.Range(1, 153).Select(i => Mensagem("Sent", (uint)i)).ToArray();
+        foreach (var m in itens) servidor.Itens[m.Chave] = (m, "");
+        var opcoes = new Preferencias { Conversas = itens.Reverse().Select(Acompanhada).ToArray() };
+        var busca = Pesquisa.Interpretar("estado:" + estado).ComEstadosDe(opcoes, DateTimeOffset.UtcNow);
+        var lotes = await Buscador.EtapasPesquisaAsync([servidor], busca, null, null, default).ToListAsync();
+        Assert.Equal([75, 75, 3], lotes.Select(l => l.Itens.Count));
+        Assert.Equal(itens.Take(75), lotes[0].Itens);
+        Assert.Equal(itens, lotes.SelectMany(l => l.Itens));
+        Assert.Equal([true, true, false], lotes.Select(l => l.ProximaEtapaAutomatica));
+        Assert.False(lotes[^1].Parcial);
+        Assert.Empty(servidor.Consultas);
+    }
+
+    [Fact]
+    public async Task AcompanhamentosDeOutraContaChegamEnquantoALentaEsperaEAListaRetomaSemRepetir()
+    {
+        using var parar = new CancellationTokenSource();
+        var pendente = new TaskCompletionSource<IReadOnlyList<PastaRemota>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var movida = Mensagem("Arquivo", 99) with { GmailThreadId = 37 };
+        await using var lenta = new ServidorEmMemoria
+        {
+            ListarPastas = _ => pendente.Task,
+            Consultar = (_, busca, _, _) => busca.GmailThreadId == 37 ? new([movida], false, 4) : throw new IOException()
+        };
+        await using var rapida = new ServidorEmMemoria { Conta = lenta.Conta with { Id = "b" } };
+        var itens = Enumerable.Range(1, 76).Select(i => Mensagem("Sent", (uint)i, "b")).ToArray();
+        foreach (var m in itens) rapida.Itens[m.Chave] = (m, "");
+        var opcoes = new Preferencias { Conversas = [Acompanhada(Mensagem("Sent")) with { GmailThreadId = 37 },
+            .. itens.Select(Acompanhada)] };
+        var busca = Pesquisa.Interpretar("estado:prazo").ComEstadosDe(opcoes, DateTimeOffset.UtcNow);
+        await using var lotes = Buscador.EtapasPesquisaAsync([lenta, rapida], busca, null, null, parar.Token)
+            .GetAsyncEnumerator();
+        try
+        {
+            Assert.True(await lotes.MoveNextAsync().AsTask().WaitAsync(prazo));
+            Assert.Equal(itens.Take(75), lotes.Current.Itens);
+            var posicao = lotes.Current.Proximas;
+            parar.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lotes.MoveNextAsync().AsTask());
+            pendente.SetResult([new("Arquivo")]);
+            var fim = await Buscador.EtapasPesquisaAsync([lenta, rapida], busca, null, posicao, default).ToListAsync();
+            Assert.Equal([itens[^1], movida], fim.SelectMany(l => l.Itens).OrderBy(m => m.Data));
+            Assert.False(fim[^1].Parcial);
+        }
+        finally
+        {
+            parar.Cancel();
+            pendente.TrySetResult([]);
+        }
+    }
+
+    [Fact]
+    public async Task FalhaNaLocalizacaoDaMovidaPreservaRetomadaESegueComProximoLoteDireto()
+    {
+        var listagens = 0;
+        var movida = Mensagem("Arquivo", 77) with { GmailThreadId = 42 };
+        await using var servidor = new ServidorEmMemoria
+        {
+            ListarPastas = _ => ++listagens == 1 ? throw new IOException() :
+                Task.FromResult<IReadOnlyList<PastaRemota>>([new("Arquivo")]),
+            Consultar = (_, busca, _, _) => busca.GmailThreadId == 42 ? new([movida], false, 4) : throw new IOException()
+        };
+        var itens = Enumerable.Range(2, 75).Select(i => Mensagem("Sent", (uint)i)).ToArray();
+        foreach (var m in itens) servidor.Itens[m.Chave] = (m, "");
+        var opcoes = new Preferencias { Conversas = [Acompanhada(Mensagem("Sent")) with { GmailThreadId = 42 },
+            .. itens.Select(Acompanhada)] };
+        var busca = Pesquisa.Interpretar("estado:aguardando").ComEstadosDe(opcoes, DateTimeOffset.UtcNow);
+        var lotes = await Buscador.EtapasPesquisaAsync([servidor], busca, null, null, default).ToListAsync();
+        Assert.Equal(itens, lotes.SelectMany(l => l.Itens));
+        Assert.Single(lotes.SelectMany(l => l.Avisos));
+        Assert.Single(lotes[^1].Proximas);
+        Assert.False(lotes[^1].ProximaEtapaAutomatica);
+        Assert.Equal(1, listagens);
+        var fim = await Buscador.EtapasPesquisaAsync([servidor], busca, null, lotes[^1].Proximas, default).ToListAsync();
+        Assert.Equal(movida, Assert.Single(fim.SelectMany(l => l.Itens)));
+        Assert.False(fim[^1].Parcial);
+    }
+
+    [Fact]
+    public async Task ConexaoInterrompidaNaoReiniciaOLoteEmLoopNemDescartaAsReferencias()
+    {
+        int chamadas = 0;
+        var m = Mensagem("Sent");
+        await using var servidor = new ServidorEmMemoria
+        {
+            Atualizacao = _ => ++chamadas == 1 ? throw new IOException() : [m]
+        };
+        var busca = Pesquisa.Interpretar("estado:prazo").ComEstadosDe(
+            new Preferencias { Conversas = [Acompanhada(m)] }, DateTimeOffset.UtcNow);
+        var falha = Assert.Single(await Buscador.EtapasPesquisaAsync([servidor], busca, null, null, default).ToListAsync());
+        Assert.Single(falha.Avisos);
+        Assert.Single(falha.Proximas);
+        Assert.False(falha.ProximaEtapaAutomatica);
+        Assert.Equal(1, chamadas);
+        var fim = Assert.Single(await Buscador.EtapasPesquisaAsync([servidor], busca, null, falha.Proximas, default).ToListAsync());
+        Assert.Equal(m, Assert.Single(fim.Itens));
+        Assert.False(fim.Parcial);
+    }
+
+    [Fact]
+    public async Task FiltroDeRemetenteNoAcompanhamentoPassaPeloServidor()
+    {
+        var opcoes = new Preferencias { Conversas = [Acompanhada(Mensagem("Sent"))] };
+        var busca = Pesquisa.Interpretar("estado:aguardando de:ana").ComEstadosDe(opcoes, DateTimeOffset.UtcNow);
+        await using var servidor = new ServidorEmMemoria
+        {
+            Consultar = (_, _, _, _) => new([], false, 4)
+        };
+        var lote = Assert.Single(await Buscador.EtapasPesquisaAsync([servidor], busca, null, null, default).ToListAsync());
+        Assert.False(lote.Parcial);
+        Assert.NotEmpty(servidor.Consultas);
+        Assert.All(servidor.Consultas, q => Assert.Equal("ana", q.De));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

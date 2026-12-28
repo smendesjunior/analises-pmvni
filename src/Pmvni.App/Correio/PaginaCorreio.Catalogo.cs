@@ -15,6 +15,7 @@ public sealed partial class PaginaCorreio
             while (await relogio.WaitForNextTickAsync(ct))
             {
                 if (!Ativa) break;
+                AtualizarDiasSemResposta(DateTimeOffset.Now);
                 foreach (var (id, consulta) in consultadas.ToArray())
                     if (consulta.Tarefa.IsCompleted && estados.GetValueOrDefault(id)?.Online != false)
                         _ = ConsultarCatalogoAsync(id, consulta);

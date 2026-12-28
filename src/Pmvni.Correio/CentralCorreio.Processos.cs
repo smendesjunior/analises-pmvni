@@ -4,6 +4,18 @@ public sealed partial class CentralCorreio
 {
     public event Action<IReadOnlyList<Resumo>>? AcompanhamentoAlterado;
 
+    // Cada conversa pode exigir várias pesquisas IMAP. Compartilhe a conexão
+    // com a Entrada e publique resultados à medida que ficam disponíveis.
+    const int ConversasPorEtapa = 4;
+    public bool ConferindoHistorico
+    {
+        get
+        {
+            var p = Opcoes;
+            return p.Contas.Any(c => Acompanha(p, c.Id) && p.EnviosConferidos.GetValueOrDefault(c.Id)?.Continuar != false);
+        }
+    }
+
     static bool Acompanha(Preferencias p, string conta) => p.AcompanhamentoAutomatico &&
         p.Contas.Any(c => c.Id == conta && c.Ativa) && p.AnalistasDosProcessos.Any(e => e.ContaId == conta);
 
@@ -21,10 +33,16 @@ public sealed partial class CentralCorreio
             .Select(e => e.ContaId).ToHashSet();
         var alteradas = antes.AnalistasDosProcessos.Select(e => e.ContaId)
             .Where(id => !depois.AcompanhamentoAutomatico || !mantidas.Contains(id)).ToHashSet();
-        if (alteradas.Count == 0) return depois;
+        var ampliadas = depois.AnalistasDosProcessos.Except(antes.AnalistasDosProcessos)
+            .Select(e => e.ContaId).ToHashSet();
+        if (alteradas.Count == 0 && ampliadas.Count == 0) return depois;
         return depois with
         {
-            EnviosConferidos = depois.EnviosConferidos.Where(p => !alteradas.Contains(p.Key)).ToDictionary(),
+            // As dispensas pertencem à geração da pasta, não ao filtro da vez.
+            EnviosConferidos = depois.EnviosConferidos.Where(p => !alteradas.Contains(p.Key) || p.Value.Encerrados.Length > 0)
+                .ToDictionary(p => p.Key, p => alteradas.Contains(p.Key)
+                    ? new PosicaoEnvios(p.Value.Pasta, p.Value.Validade, 0, default) { Encerrados = p.Value.Encerrados }
+                    : ampliadas.Contains(p.Key) ? p.Value with { AntesUid = null } : p.Value),
             Conversas = depois.Conversas.Select(p => p.PrazoAutomatico != null &&
                 p.Referencia is { } r && alteradas.Contains(r.ContaId) ?
                 p with { PrazoAutomatico = null, EnvioAutomatico = null, PrazoAvisado = p.Prazo == null ? null : p.PrazoAvisado }
@@ -36,14 +54,15 @@ public sealed partial class CentralCorreio
     {
         var conta = ciclo.Remoto.Conta.Id;
         var revisar = DateTimeOffset.MinValue;
-        bool avisou = false;
+        bool avisou = false, avancou = false;
         try
         {
             while (!ct.IsCancellationRequested)
             {
                 using var espera = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 if (Acompanha(Opcoes, conta) && AvisoAtual(conta)?.Online == true)
-                    espera.CancelAfter(TimeSpan.FromMinutes(5));
+                    espera.CancelAfter(avancou && Opcoes.EnviosConferidos.GetValueOrDefault(conta)?.Continuar == true
+                        ? TimeSpan.FromSeconds(2) : TimeSpan.FromMinutes(5));
                 bool reconectou = false;
                 try { reconectou = await ciclo.ReverProcessos.Reader.ReadAsync(espera.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
@@ -51,6 +70,7 @@ public sealed partial class CentralCorreio
 
                 var agora = DateTimeOffset.Now;
                 bool completa = false;
+                var inicio = Opcoes.EnviosConferidos.GetValueOrDefault(conta);
                 try
                 {
                     bool rever = reconectou || agora >= revisar;
@@ -58,6 +78,7 @@ public sealed partial class CentralCorreio
                     if (rever) revisar = agora.AddHours(1);
                 }
                 catch (Exception) when (!ct.IsCancellationRequested) { }
+                avancou = inicio != Opcoes.EnviosConferidos.GetValueOrDefault(conta);
                 if (!completa && !avisou && Acompanha(Opcoes, conta))
                     Informar("Nem todos os acompanhamentos puderam ser conferidos. O Editor tentará novamente.");
                 avisou = !completa;
@@ -65,9 +86,6 @@ public sealed partial class CentralCorreio
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
-
-    static bool Venceu(PreferenciaConversa p, DateTimeOffset agora) =>
-        p.Prazo == null && p.PrazoAutomatico <= agora && p.PrazoAutomatico != p.PrazoAvisado;
 
     internal async Task<bool> ConferirProcessosAsync(ICorreioRemoto remoto, bool reconectou,
         DateTimeOffset agora, CancellationToken ct)
@@ -83,8 +101,21 @@ public sealed partial class CentralCorreio
             .Where(p => p.Aceite != AceiteSmtp.Aceito).Select(p => Conversas.Id(p.Id)).ToHashSet();
         var resultados = new List<(Conversa Conversa, EsperaDeProcesso? Espera)>();
         var vistas = new HashSet<Chave>();
-        var revisar = anterior?.Pasta == pasta && anterior.Validade == lote.Posicao.Validade
-            ? anterior.Revisar.ToDictionary(r => r.Uid) : [];
+        var posicao = anterior?.Pasta == pasta && anterior.Validade == lote.Posicao.Validade ? anterior : lote.Posicao;
+        var revisar = posicao.Revisar.ToDictionary(r => r.Uid);
+        var encerrados = posicao.Encerrados.ToHashSet();
+        var antes = posicao.AntesUid;
+        var ultimoRevisto = posicao.UltimoRevisto;
+        uint ultimoUid = lote.Posicao.UltimoUid;
+        // Um envio novo pode entrar durante a varredura, inclusive uma cópia
+        // com data antiga. A consulta incremental já cobriu esse intervalo.
+        if (antes == null && posicao.UltimoUid > 0 && ultimoUid > posicao.UltimoUid)
+            antes = posicao.UltimoUid + 1;
+        // Não dispare lembretes em massa ao recuperar o passado. O início é
+        // persistido para que um prazo vencido durante uma desconexão ainda avise.
+        var inicio = posicao.InicioHistorico ?? (posicao.ConferidoEm == default ? agora : posicao.ConferidoEm);
+        bool Venceu(PreferenciaConversa p) => p.Prazo == null && p.PrazoAutomatico >= inicio &&
+            p.PrazoAutomatico <= agora && p.PrazoAutomatico != p.PrazoAvisado;
         bool completa = true;
         // No Gmail, Todos os e-mails já contém as cópias arquivadas e os marcadores.
         var gmail = lote.Pastas.Where(p => p.Nome == pasta ||
@@ -115,53 +146,96 @@ public sealed partial class CentralCorreio
             if (espera != null)
             {
                 var ultimo = grupo.Cartoes.SelectMany(c => c.Ocorrencias).First(m => m.Chave == espera.Vinculo.Referencia);
+                // Examinar um envio antigo pode revelar outro, mais recente, já
+                // encerrado manualmente durante uma etapa anterior da varredura.
+                if (encerrados.Contains(ultimo.Chave.Uid)) return true;
                 if (incertos.Contains(Conversas.Id(ultimo.MessageId)))
                 {
-                    revisar[ultimo.Chave.Uid] = new(ultimo.Chave.Uid);
+                    revisar[envio.Chave.Uid] = new(envio.Chave.Uid);
                     return true;
                 }
-                // Uma instalação nova não deve gerar uma enxurrada de avisos retroativos.
-                if (anterior == null && espera.Vencimento < agora && inicial.Configurada(grupo)?.PrazoAutomatico == null)
-                    return true;
             }
             // A etiqueta de analista pode chegar depois da cópia de Enviados.
             // Reconfira apenas envios sem resposta e ainda dentro do prazo.
             else if (EsperaDeProcesso.Calcular(grupo, conta, inicial with { AnalistasDosProcessos = [] }, pasta)
-                is { Vinculo.Referencia: { } chave } semFiltro && semFiltro.Vencimento > agora)
-                revisar[chave.Uid] = new(chave.Uid, semFiltro.Vencimento);
+                is { } semFiltro && semFiltro.Vencimento > agora)
+                revisar[envio.Chave.Uid] = new(envio.Chave.Uid, semFiltro.Vencimento);
             resultados.Add((grupo, espera));
             return true;
         }
 
         // Uma falha isolada não deve obrigar a reler os outros envios, nem
         // reabrir um prazo encerrado manualmente. Guarde somente os UIDs faltantes.
-        var anteriores = revisar.Values.Where(r => reconectou || r.AguardarEtiquetaAte == null ||
-                r.AguardarEtiquetaAte <= agora)
+        foreach (var r in posicao.Revisar)
+            if (!r.Pendente && (reconectou || r.AguardarEtiquetaAte <= agora ||
+                r.AguardarEtiquetaAte == null && !posicao.Continuar))
+                revisar[r.Uid] = r with { Pendente = true };
+        var anteriores = revisar.Values.Where(r => r.Pendente).OrderByDescending(r => r.Uid)
+            .Take(ConversasPorEtapa)
             .Select(r => new Chave(id, pasta, lote.Posicao.Validade, r.Uid)).ToArray();
         var candidatos = lote.Envios.AsEnumerable();
-        foreach (var chaves in anteriores.Chunk(Buscador.PorPagina))
+        if (anteriores.Length > 0)
         {
-            var resumos = await remoto.AtualizarResumosAsync(chaves, ct).ConfigureAwait(false);
-            foreach (var chave in chaves) revisar.Remove(chave.Uid);
-            candidatos = candidatos.Concat(resumos.Where(m => chaves.Contains(m.Chave)));
+            var resumos = await remoto.AtualizarResumosAsync(anteriores, ct).ConfigureAwait(false);
+            foreach (var chave in anteriores) revisar.Remove(chave.Uid);
+            candidatos = candidatos.Concat(resumos.Where(m => anteriores.Contains(m.Chave)));
         }
-        foreach (var envio in candidatos.OrderByDescending(m => m.Chave.Uid))
+        int orcamento = ConversasPorEtapa;
+        async Task ExaminarAsync(Resumo envio)
         {
-            if (vistas.Contains(envio.Chave) || !EsperaDeProcesso.Candidato(envio, conta, pasta)) continue;
-            if (anterior == null && CalendarioDoCorreio.Vencimento(envio.Data) < agora) continue;
+            if (vistas.Contains(envio.Chave) || encerrados.Contains(envio.Chave.Uid) ||
+                !EsperaDeProcesso.Candidato(envio, conta, pasta, inicial)) return;
+            if (orcamento == 0)
+            {
+                revisar[envio.Chave.Uid] = new(envio.Chave.Uid, Pendente: true);
+                return;
+            }
             if (incertos.Contains(Conversas.Id(envio.MessageId)))
             {
                 revisar[envio.Chave.Uid] = new(envio.Chave.Uid);
-                continue;
+                return;
             }
+            orcamento--;
             completa &= await VerificarAsync(envio, novo: true).ConfigureAwait(false);
+        }
+        foreach (var envio in candidatos.OrderByDescending(m => m.Chave.Uid))
+            await ExaminarAsync(envio).ConfigureAwait(false);
+
+        // O cursor regressivo só avança até o último UID examinado. Os envios
+        // novos continuam a usar UltimoUid, mesmo no meio de uma pasta grande.
+        var ativos = inicial.Conversas.Where(p => p.PrazoAutomatico != null && p.Referencia?.ContaId == id).ToArray();
+        if (antes != 0 && orcamento > 0)
+        {
+            try
+            {
+                var anterioresDaPasta = await lote.AnterioresAsync(remoto, antes, ct).ConfigureAwait(false);
+                var monitorados = ativos.Select(p => p.Referencia!.Value).ToHashSet();
+                int lidos = 0;
+                foreach (var envio in anterioresDaPasta.Itens)
+                {
+                    if (!revisar.ContainsKey(envio.Chave.Uid) && !monitorados.Contains(envio.Chave))
+                        await ExaminarAsync(envio).ConfigureAwait(false);
+                    antes = envio.Chave.Uid;
+                    ultimoUid = Math.Max(ultimoUid, envio.Chave.Uid);
+                    lidos++;
+                    if (orcamento == 0) break;
+                }
+                if (!anterioresDaPasta.HaMais && lidos == anterioresDaPasta.Itens.Count) antes = 0;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested) { completa = false; }
         }
         // IDLE cobre a Entrada. Confira também respostas recebidas com o Editor fechado
         // ou movidas direto para outra pasta. Nunca avise com histórico incompleto.
-        foreach (var p in inicial.Conversas)
+        // Distribua a revisão dos prazos antigos em rodízio, sem repassar toda
+        // a pasta a cada conexão. Os lembretes devidos têm prioridade.
+        var antigos = ativos.Where(p => !Venceu(p) && !vistas.Contains(p.Referencia!.Value))
+            .OrderBy(p => p.Referencia!.Value.Uid <= ultimoRevisto).ThenBy(p => p.Referencia!.Value.Uid)
+            .Take(ConversasPorEtapa);
+        foreach (var p in ativos.Where(Venceu)
+            .Concat(reconectou || !posicao.Continuar ? antigos : []))
         {
-            if (p.PrazoAutomatico == null || p.Referencia is not { } chave || chave.ContaId != id ||
-                vistas.Contains(chave) || !(reconectou || Venceu(p, agora))) continue;
+            if (p.Referencia is not { } chave || vistas.Contains(chave)) continue;
+            if (!Venceu(p)) ultimoRevisto = chave.Uid;
             try
             {
                 var envio = await remoto.ResumoAsync(chave, ct).ConfigureAwait(false);
@@ -203,16 +277,17 @@ public sealed partial class CentralCorreio
                     novos.Add(grupo.Cartoes.SelectMany(c => c.Ocorrencias).First(m => m.Chave == espera.Vinculo.Referencia));
                     mudou = true;
                 }
-                if (final.Configurada(grupo) is { } vigente && Venceu(vigente, agora)) avisar.Add(vigente);
+                if (final.Configurada(grupo) is { } vigente && Venceu(vigente)) avisar.Add(vigente);
             }
             // Gravar a posição no mesmo registro dos prazos. Sem tráfego novo,
             // basta atualizar o dia de retomada uma vez por dia.
             var pendentes = revisar.Values.OrderBy(r => r.Uid).ToArray();
-            if (anterior == null || anterior.Pasta != pasta || !pendentes.SequenceEqual(anterior.Revisar) ||
-                anterior.Validade != lote.Posicao.Validade || anterior.UltimoUid != lote.Posicao.UltimoUid ||
-                anterior.ConferidoEm.LocalDateTime.Date != agora.LocalDateTime.Date)
+            var proxima = posicao with { AntesUid = antes, UltimoUid = ultimoUid, UltimoRevisto = ultimoRevisto,
+                InicioHistorico = inicio, Revisar = pendentes.SequenceEqual(posicao.Revisar) ? posicao.Revisar : pendentes };
+            if ((anterior?.Continuar ?? true) != proxima.Continuar) mudou = true;
+            if (proxima != anterior || anterior.ConferidoEm.LocalDateTime.Date != agora.LocalDateTime.Date)
                 final = final with { EnviosConferidos = new(final.EnviosConferidos)
-                    { [id] = lote.Posicao with { Revisar = pendentes } } };
+                    { [id] = proxima with { ConferidoEm = agora } } };
             return final;
         }, ct).ConfigureAwait(false);
         if (mudou) AcompanhamentoAlterado?.Invoke(novos);

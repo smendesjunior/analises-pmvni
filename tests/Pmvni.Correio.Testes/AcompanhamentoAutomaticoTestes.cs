@@ -65,7 +65,8 @@ public class AcompanhamentoAutomaticoTestes
     {
         if (pasta == "INBOX")
         {
-            consultasEntrada++;
+            // A expansão das referências da resposta não é uma nova conversa.
+            if (consulta.Historico == null) consultasEntrada++;
             if (falharEntrada) throw new IOException("Entrada indisponível");
         }
         var itens = caixa.Itens.Values.Select(x => x.Resumo).Where(m => m.Chave.Pasta == pasta &&
@@ -157,10 +158,10 @@ public class AcompanhamentoAutomaticoTestes
     }
 
     [Fact]
-    public async Task PrimeiroUsoIncluiSoPrazosFuturosDoAnalistaEReconfereAntesDoUnicoAvisoMesmoAposReinicio()
+    public async Task PrimeiroUsoIncluiVencidosDoAnalistaSemAvisosRetroativosEReconfereAntesDoAvisoFuturo()
     {
         using var perfil = new Temporarios();
-        Enviar(10, envio.AddDays(-10));
+        var antigo = Enviar(10, envio.AddDays(-10));
         Enviar(11, envio.AddHours(-1), "bia");
         var pedido = Enviar(12, envio);
         var conversa = Assert.Single(Conversas.Agrupar([pedido], Configuracao.Etiquetas));
@@ -169,7 +170,10 @@ public class AcompanhamentoAutomaticoTestes
             await IniciarAsync(central);
             Assert.True(central.Opcoes.AcompanhamentoAutomatico);
             Assert.True(await ConferirAsync(central, envio.AddMinutes(1), reconectou: true));
-            var p = Assert.Single(central.Opcoes.Conversas);
+            Assert.Equal(2, central.Opcoes.Conversas.Length);
+            Assert.Contains(central.Opcoes.Conversas, c => c.Referencia == antigo.Chave &&
+                c.PrazoAutomatico == CalendarioDoCorreio.Vencimento(antigo.Data));
+            var p = Assert.Single(central.Opcoes.Conversas, c => c.Referencia == pedido.Chave);
             Assert.Equal(pedido.Chave, p.Referencia);
             Assert.Equal(envio, p.EnvioAutomatico);
             Assert.Equal(vencimento, p.PrazoAutomatico);
@@ -182,7 +186,7 @@ public class AcompanhamentoAutomaticoTestes
         await using (var retomada = Abrir(perfil))
         {
             await retomada.IniciarAsync(default);
-            Assert.Equal(vencimento, Assert.Single(retomada.Opcoes.Conversas).PrazoEfetivo);
+            Assert.Equal(vencimento, Assert.Single(retomada.Opcoes.Conversas, c => c.Referencia == pedido.Chave).PrazoEfetivo);
             Assert.True(await ConferirAsync(retomada, vencimento.AddMinutes(-1), reconectou: true));
             Assert.Empty(avisos);
             var anteriores = consultasEntrada;
@@ -199,6 +203,198 @@ public class AcompanhamentoAutomaticoTestes
         Assert.True(await ConferirAsync(reaberta, vencimento.AddHours(1), reconectou: true));
         Assert.Single(avisos);
         Assert.Equal((0, 0, 0), (caixa.Submissoes, caixa.Alteracoes, caixa.Movimentos));
+    }
+
+    [Fact]
+    public async Task MigracaoDeCursorAnteriorIncluiEnviosVelhosDoAnalistaSemReavisarMasAvisaOFuturoQueVenceuOffline()
+    {
+        using var perfil = new Temporarios();
+        var antigo = Enviar(1, envio.AddYears(-2));
+        Enviar(2, envio.AddMonths(-1), "bia");
+        Responder(Enviar(3, envio.AddMonths(-1)));
+        var recente = Enviar(4, envio);
+        var grupo = Assert.Single(Conversas.Agrupar([recente], Configuracao.Etiquetas));
+        var anterior = Configuracao.Alterar(grupo, p => p with { PrazoAutomatico = vencimento, EnvioAutomatico = envio })
+            with { EnviosConferidos = new() { ["a"] = new("Sent", 4, 4, envio) } };
+        await using var central = Abrir(perfil);
+        await IniciarAsync(central, anterior);
+        Assert.True(await ConferirAsync(central, vencimento.AddDays(2), true));
+        Assert.Equal(2, central.Opcoes.Conversas.Length);
+        Assert.Contains(central.Opcoes.Conversas, p => p.Referencia == antigo.Chave && p.EnvioAutomatico == antigo.Data);
+        Assert.Equal(recente.Chave, Assert.Single(avisos).Destino);
+        Assert.True(await ConferirAsync(central, vencimento.AddDays(3), true));
+        Assert.Single(avisos);
+    }
+
+    [Fact]
+    public async Task MaisDeUmaPaginaRecuperaAntigosAposReinicioIncluindoNovosEnviosSemReabrirEncerrados()
+    {
+        using var perfil = new Temporarios();
+        var antigo = Enviar(1, envio.AddYears(-2));
+        for (uint uid = 2; uid <= Buscador.PorPagina; uid++)
+        {
+            var m = Enviar(uid, envio.AddMonths(-1));
+            caixa.Itens[m.Chave] = (m with { Assunto = "Mensagem sem processo" }, "");
+        }
+        var ultimo = antigo with { Chave = antigo.Chave with { Uid = Buscador.PorPagina + 1 },
+            EmRespostaA = antigo.MessageId, MessageId = "renovado@exemplo.invalid", Data = envio.AddDays(-32) };
+        caixa.Itens.Add(ultimo.Chave, (ultimo, ""));
+        var outro = Enviar(Buscador.PorPagina + 2, envio.AddDays(-25));
+        await using (var central = Abrir(perfil))
+        {
+            await IniciarAsync(central);
+            Assert.True(await ConferirAsync(central, envio, true));
+            Assert.Equal(2, central.Opcoes.Conversas.Length);
+            var grupo = Assert.Single(Conversas.Agrupar([ultimo], Configuracao.Etiquetas));
+            await central.AlterarAsync(p => p.Alterar(grupo, c => c with { PrazoAutomatico = null }, encerramentoManual: true));
+            Assert.Equal(outro.Chave, Assert.Single(central.Opcoes.Conversas).Referencia);
+            Assert.Empty(avisos);
+        }
+        var novo = Enviar(Buscador.PorPagina + 3, envio);
+        await using var retomada = Abrir(perfil);
+        await retomada.IniciarAsync(default);
+        Assert.True(await ConferirAsync(retomada, envio.AddMinutes(5), true));
+        Assert.Equal(2, retomada.Opcoes.Conversas.Length);
+        Assert.Contains(retomada.Opcoes.Conversas, c => c.Referencia == novo.Chave);
+        Assert.Contains(retomada.Opcoes.Conversas, c => c.Referencia == outro.Chave);
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
+    public async Task MonitorPercorreProximaPaginaMesmoSemNovaChegada()
+    {
+        using var perfil = new Temporarios();
+        var agora = DateTimeOffset.Now;
+        var antigo = Enviar(1, agora.AddYears(-2));
+        for (uint uid = 2; uid <= Buscador.PorPagina + 1; uid++)
+        {
+            var m = Enviar(uid, agora.AddMonths(-1));
+            caixa.Itens[m.Chave] = (m with { Assunto = "Sem processo" }, "");
+        }
+        caixa.Vigia = (informar, ct) =>
+        {
+            informar(new(0, 4, 91));
+            return Task.Delay(Timeout.Infinite, ct);
+        };
+        var resultado = new TaskCompletionSource<Chave>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var central = Abrir(perfil);
+        central.AcompanhamentoAlterado += lote =>
+        {
+            foreach (var m in lote) resultado.TrySetResult(m.Chave);
+        };
+        await IniciarAsync(central);
+        Assert.Equal(antigo.Chave, await resultado.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
+    public async Task DevolveLotesPequenosSemReconsultarTodasAsConversasEContinuaComNovaSelecao()
+    {
+        using var perfil = new Temporarios();
+        for (uint i = 1; i <= 10; i++) Enviar(i, envio.AddMinutes(-i));
+        var anterior = Enviar(11, envio.AddMonths(-1), "bia");
+        await using var central = Abrir(perfil);
+        await IniciarAsync(central);
+        Assert.True(central.ConferindoHistorico);
+        Assert.True(await ConferirAsync(central, envio));
+        Assert.InRange(central.Opcoes.Conversas.Length, 1, 4);
+        Assert.True(central.ConferindoHistorico);
+        int maiorLote = 0;
+        caixa.Atualizacao = chaves =>
+        {
+            maiorLote = Math.Max(maiorLote, chaves.Count);
+            return chaves.Select(c => caixa.Itens[c].Resumo).ToArray();
+        };
+        int etapas = 0;
+        while (central.ConferindoHistorico && etapas++ < 10)
+            Assert.True(await ConferirAsync(central, envio));
+        Assert.False(central.ConferindoHistorico);
+        Assert.Equal(10, central.Opcoes.Conversas.Length);
+        Assert.InRange(maiorLote, 1, 4);
+        Assert.Equal(11, consultasEntrada);
+        await central.AlterarAsync(p => p with { AnalistasDosProcessos = [.. p.AnalistasDosProcessos, new("a", "bia")] });
+        Assert.True(central.ConferindoHistorico);
+        Assert.True(await ConferirAsync(central, envio, true));
+        Assert.Contains(central.Opcoes.Conversas, p => p.Referencia == anterior.Chave);
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
+    public async Task FalhaNaPaginaPreservaAFrenteAntigaESalvaOEnvioAtual()
+    {
+        using var perfil = new Temporarios();
+        var antigo = Enviar(1, envio.AddYears(-2));
+        var novo = Enviar(2, envio);
+        caixa.FalhasDePagina = 1;
+        await using var central = Abrir(perfil);
+        await IniciarAsync(central);
+        Assert.False(await ConferirAsync(central, envio));
+        Assert.Equal(novo.Chave, Assert.Single(central.Opcoes.Conversas).Referencia);
+        Assert.True(central.ConferindoHistorico);
+        Assert.True(await ConferirAsync(central, envio.AddMinutes(5)));
+        Assert.False(central.ConferindoHistorico);
+        Assert.Contains(central.Opcoes.Conversas, p => p.Referencia == antigo.Chave);
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
+    public async Task PrimeiraMensagemCopiadaComAtrasoParaPastaAntesVaziaTambemAparece()
+    {
+        using var perfil = new Temporarios();
+        await using var central = Abrir(perfil);
+        await IniciarAsync(central);
+        Assert.True(await ConferirAsync(central, envio));
+        Assert.False(central.ConferindoHistorico);
+        var antigo = Enviar(1, envio.AddMonths(-3));
+        Assert.True(await ConferirAsync(central, envio.AddHours(2)));
+        Assert.Equal(antigo.Chave, Assert.Single(central.Opcoes.Conversas).Referencia);
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
+    public async Task RevisaAntigosEmRodizioEEncerraMesmoQuandoARespostaFoiDesviadaDaEntrada()
+    {
+        using var perfil = new Temporarios();
+        for (uint i = 1; i <= 8; i++) Enviar(i, envio.AddMonths(-1));
+        var ultimo = Enviar(9, envio.AddMonths(-1));
+        await using var central = Abrir(perfil);
+        await IniciarAsync(central);
+        for (int i = 0; i < 3; i++) Assert.True(await ConferirAsync(central, envio));
+        Assert.False(central.ConferindoHistorico);
+        Assert.Equal(9, central.Opcoes.Conversas.Length);
+        var resposta = Responder(ultimo);
+        caixa.Itens.Remove(resposta.Chave);
+        var movida = resposta with { Chave = resposta.Chave with { Pasta = "Drafts" } };
+        caixa.Itens[movida.Chave] = (movida, "");
+        for (int i = 1; i <= 3; i++)
+        {
+            var quantidade = consultasEntrada;
+            Assert.True(await ConferirAsync(central, envio.AddMinutes(5 * i)));
+            Assert.InRange(consultasEntrada - quantidade, 1, 4);
+        }
+        Assert.Equal(8, central.Opcoes.Conversas.Length);
+        Assert.DoesNotContain(central.Opcoes.Conversas, p => p.Referencia == ultimo.Chave);
+        Assert.Empty(avisos);
+    }
+
+    [Fact]
+    public async Task TrocaDeAnalistaNaoReabreUmEnvioEncerradoManualmente()
+    {
+        using var perfil = new Temporarios();
+        var antigo = Enviar(1, envio.AddMonths(-2));
+        var outro = Enviar(2, envio.AddMonths(-1), "bia");
+        await using var central = Abrir(perfil);
+        await IniciarAsync(central);
+        Assert.True(await ConferirAsync(central, envio));
+        var grupo = Assert.Single(Conversas.Agrupar([antigo], Configuracao.Etiquetas));
+        await central.AlterarAsync(p => p.Alterar(grupo, c => c with { PrazoAutomatico = null }, encerramentoManual: true));
+        await central.AlterarAsync(p => p with { AnalistasDosProcessos = [new("a", "bia")] });
+        Assert.True(await ConferirAsync(central, envio, true));
+        Assert.Equal(outro.Chave, Assert.Single(central.Opcoes.Conversas).Referencia);
+        await central.AlterarAsync(p => p with { AnalistasDosProcessos = [new("a", "ana")] });
+        Assert.True(await ConferirAsync(central, envio, true));
+        Assert.Empty(central.Opcoes.Conversas);
+        Assert.Empty(avisos);
     }
 
     [Fact]

@@ -1,14 +1,42 @@
 namespace Pmvni.Correio;
 
-internal sealed record RevisaoEnvio(uint Uid, DateTimeOffset? AguardarEtiquetaAte = null);
+internal sealed record RevisaoEnvio(uint Uid, DateTimeOffset? AguardarEtiquetaAte = null, bool Pendente = false);
 internal sealed record PosicaoEnvios(string Pasta, uint Validade, uint UltimoUid, DateTimeOffset ConferidoEm)
 {
     public RevisaoEnvio[] Revisar { get; init; } = [];
+    // Independente do cursor crescente de envios novos. Perfis anteriores não
+    // possuem esta propriedade e iniciam o histórico pela página mais recente.
+    public uint? AntesUid { get; init; }
+    public DateTimeOffset? InicioHistorico { get; init; }
+    public uint[] Encerrados { get; init; } = [];
+    public uint UltimoRevisto { get; init; }
+    internal bool Continuar => AntesUid != 0 || Revisar.Any(r => r.Pendente);
 }
 
 internal sealed record ConsultaDeEnvios(PosicaoEnvios Posicao, IReadOnlyList<Resumo> Envios,
     IReadOnlyList<PastaRemota> Pastas)
 {
+    // FETCH em vez de SEARCH ALL. No IMAP sem PARTIAL, a busca a cada página
+    // devolveria todos os identificadores da pasta, inclusive em caixas grandes.
+    internal async Task<PaginaRemota> AnterioresAsync(ICorreioRemoto remoto, uint? antes, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var lote = await remoto.PaginaAsync(Posicao.Pasta, antes, Buscador.PorPagina, ct).WaitAsync(ct)
+            .ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (lote.UidValidity != Posicao.Validade || lote.HaMais && lote.Itens.Count == 0)
+            throw new InvalidDataException("A pasta de enviados mudou durante a consulta.");
+        foreach (var item in lote.Itens)
+        {
+            var chave = item.Chave;
+            if (chave.ContaId != remoto.Conta.Id || chave.Pasta != Posicao.Pasta ||
+                chave.UidValidity != Posicao.Validade || chave.Uid == 0 || chave.Uid >= antes)
+                throw new InvalidDataException("O servidor retornou uma sequência inválida de enviados.");
+            antes = chave.Uid;
+        }
+        return lote;
+    }
+
     internal static async Task<ConsultaDeEnvios> BuscarAsync(ICorreioRemoto remoto, PosicaoEnvios? anterior,
         DateTimeOffset agora, CancellationToken ct)
     {
@@ -39,7 +67,11 @@ internal sealed record ConsultaDeEnvios(PosicaoEnvios Posicao, IReadOnlyList<Res
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            var consulta = confirmado == 0 ? new ConsultaRemota(Desde: inicio) :
+            // Em pasta já percorrida e vazia, a primeira cópia também pode
+            // trazer data antiga. Ainda sem UID, o intervalo começa em 1.
+            bool vazia = anterior is { AntesUid: 0, UltimoUid: 0, Validade: > 0 } &&
+                anterior.Pasta == pasta.Nome && (validade == 0 || validade == anterior.Validade);
+            var consulta = confirmado == 0 && !vazia ? new ConsultaRemota(Desde: inicio) :
                 new ConsultaRemota { UidMinimo = confirmado == uint.MaxValue ? uint.MaxValue : confirmado + 1 };
             var lote = await remoto.BuscarAsync(pasta.Nome, consulta, antes, Buscador.PorPagina, ct)
                 .WaitAsync(ct).ConfigureAwait(false);

@@ -125,6 +125,23 @@ public sealed partial class PaginaCorreio
         }
     }
 
+    void AtualizarTotaisDeEspera()
+    {
+        if (Pastas.ItemsSource is not List<LinhaPastaEmail> itens) return;
+        int aguardando = 0, acompanhar = 0;
+        foreach (var p in Opcoes.Conversas)
+        {
+            if (p.Referencia is { } r && !central.Ativa(r.ContaId)) continue;
+            if (p.EmEspera) aguardando++;
+            if (p.PrazoEfetivo != null) acompanhar++;
+        }
+        foreach (var item in itens)
+        {
+            if (item.Vista?.Consulta == "estado:aguardando") item.AtualizarContagem(aguardando);
+            if (item.Vista?.Consulta == "estado:prazo") item.AtualizarContagem(acompanhar);
+        }
+    }
+
     void MontarPastas()
     {
         if (!Ativa) return;
@@ -185,6 +202,7 @@ public sealed partial class PaginaCorreio
         if (Pastas.ItemsSource is List<LinhaPastaEmail> anteriores && anteriores.Count == itens.Count &&
             anteriores.Zip(itens).All(par => par.First.MesmaLinha(par.Second))) itens = anteriores;
         else Pastas.ItemsSource = itens;
+        AtualizarTotaisDeEspera();
         Pastas.SelectedItem = pesquisa?.EtiquetaExata is { } exata ? LinhaDaEtiqueta(itens, exata) :
             pesquisa != null ? itens.FirstOrDefault(i => i.Vista is { } vista &&
             vista.PorAnalista == (pesquisa.Analistas != null) && vista.Consulta == TermoDaPesquisa) :
