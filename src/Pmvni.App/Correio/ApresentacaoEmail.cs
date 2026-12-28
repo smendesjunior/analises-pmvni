@@ -153,6 +153,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public string Complemento => string.Join(" · ", new[]
     {
         Unificada ? Conta.Endereco : "", Opcoes.Silenciada ? "Silenciada" : "",
+        Opcoes.Aguardando ? "Aguardando resposta" : "",
         Opcoes.Adiada is { } quando ? $"Adiada até {quando.LocalDateTime:g}" : "",
         Opcoes.Prazo is { } prazo ? $"Prazo {prazo.LocalDateTime:dd/MM}" : ""
     }.Where(s => s.Length > 0));

@@ -223,7 +223,12 @@ public sealed partial class PaginaCorreio
         var indices = resumos.Select((m, i) => (m.Chave, i)).ToDictionary(p => p.Chave, p => p.i);
         foreach (var item in lote)
         {
-            if (indices.TryGetValue(item.Chave, out int i)) resumos[i] = item;
+            if (indices.TryGetValue(item.Chave, out int i))
+            {
+                // A mesma ocorrência pode voltar na etapa de herança após uma atualização.
+                if (item.ModSeq < resumos[i].ModSeq) continue;
+                resumos[i] = item;
+            }
             else { indices[item.Chave] = resumos.Count; resumos.Add(item); }
         }
     }
@@ -320,8 +325,10 @@ public sealed partial class PaginaCorreio
             situacaoEtiqueta is { } aviso ? aviso :
             pesquisa?.EtiquetaExata != null && navegacao.Filtro == new FiltroRapido() ? "Nenhum e-mail com esta etiqueta." :
             pesquisa != null && proximasPesquisas.Count > 0 ? "Ainda não há resultados. Continue a pesquisa nas próximas pastas." :
+            pesquisa?.Estado == "aguardando" && !opcoes.Conversas.Any(p => p.Aguardando)
+                ? "Nenhuma conversa marcada para aguardar resposta neste computador.\nClique com o botão direito em uma mensagem e escolha Conversa neste computador → Aguardando resposta." :
             pesquisa?.Estado == "prazo" && !opcoes.Conversas.Any(p => p.Prazo != null)
-                ? "Nenhum prazo neste computador. No menu da mensagem, escolha Conversa neste computador → Acompanhar com prazo." :
+                ? "Nenhum prazo definido neste computador.\nClique com o botão direito em uma mensagem e escolha Conversa neste computador → Acompanhar com prazo." :
             UsarPrioridade && Prioridades.SelectedItem != Prioridades.Items[0] ? "Nenhuma mensagem nesta categoria. Veja Todas ou carregue mais." :
             pesquisa != null ? "Nenhum resultado neste conjunto. Revise os termos e o alcance." :
             navegacao.Filtro != new FiltroRapido() ? "Nenhuma mensagem com estes filtros. Limpe os filtros ou carregue mais." : "Esta pasta está vazia.";

@@ -625,7 +625,35 @@ public sealed partial class MainWindow
         await pagina.FecharAbaAtualAsync();
         if (MostraFiltro() || !Linhas().Any(l => l.Mensagem.Chave.ContaId == "bia"))
             throw new InvalidOperationException("A mensagem reaberta não voltou à pesquisa mais recente.");
+
+        var espera = central.Opcoes.Vistas.Single(v => v.Consulta == "estado:aguardando");
+        var acompanhar = central.Opcoes.Vistas.Single(v => v.Consulta == "estado:prazo");
+        async Task ConferirVaziaAsync(VistaSalva vista, string acao)
+        {
+            await pagina.AbrirVistaAsync(vista);
+            var aviso = (TextBlock)pagina.FindName("ListaVazia");
+            if (Linhas().Any() || !aviso.Text.Contains("botão direito") ||
+                !aviso.Text.Contains("Conversa neste computador → " + acao))
+                throw new InvalidOperationException($"Falta a orientação para marcar uma conversa em {vista.Nome}.");
+        }
+        await ConferirVaziaAsync(espera, "Aguardando resposta");
+        await ConferirVaziaAsync(acompanhar, "Acompanhar com prazo");
+        var conversa = Conversas.Agrupar([alvo], []).Single();
+        var prazo = DateTimeOffset.Now.AddDays(1);
+        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Aguardando = true, Prazo = prazo }), ct);
+        await pagina.AbrirVistaAsync(espera);
+        if (Linhas().ToArray() is not [var aguardando] || aguardando.Mensagem.Chave != alvo.Chave ||
+            !aguardando.Complemento.Contains("Aguardando resposta") || !aguardando.Acessivel.Contains("Aguardando resposta"))
+            throw new InvalidOperationException("A conversa marcada não indicou a espera pela resposta.");
+        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Aguardando = false }), ct);
+        await ConferirVaziaAsync(espera, "Aguardando resposta");
+        await pagina.AbrirVistaAsync(acompanhar);
+        if (Linhas().ToArray() is not [var comPrazo] || comPrazo.Mensagem.Chave != alvo.Chave || comPrazo.Opcoes.Prazo != prazo ||
+            !comPrazo.Complemento.Contains("Prazo") || comPrazo.Complemento.Contains("Aguardando resposta"))
+            throw new InvalidOperationException("Remover a espera deve preservar somente o prazo da conversa.");
+        await central.AlterarAsync(p => p.Alterar(conversa, x => x with { Prazo = null }), ct);
+        await ConferirVaziaAsync(acompanhar, "Acompanhar com prazo");
         await File.WriteAllTextAsync(Path.Combine(pasta, "ensaio.txt"),
-            "Menus de pastas e mensagens, responsável entre 20 homônimos, filtro de anexos, Rascunhos, Modelos, seletor, segunda sessão IMAP, duas contas, Meus processos, selo, voltar e pesquisa livre conferidos.", ct);
+            "Menus de pastas e mensagens, responsável entre 20 homônimos, filtro de anexos, Rascunhos, Modelos, seletor, segunda sessão IMAP, duas contas, Meus processos, selo, voltar, pesquisa livre, Aguardando resposta e Acompanhar conferidos.", ct);
     }
 }

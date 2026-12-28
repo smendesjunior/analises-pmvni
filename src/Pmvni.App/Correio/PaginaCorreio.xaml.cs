@@ -261,6 +261,7 @@ public sealed partial class PaginaCorreio : UserControl
     void Indicador()
     {
         Prioridades.IsEnabled = !carregando;
+        Mais.IsEnabled = !carregando;
         Progresso.IsIndeterminate = carregando || operacao != null;
         Progresso.Visibility = Cancelar.Visibility = Ver(Progresso.IsIndeterminate);
         Situacao.Text = carregando ? "Carregando…" : operacao != null ? "Processando…" : situacao;

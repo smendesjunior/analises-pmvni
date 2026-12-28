@@ -117,6 +117,7 @@ public sealed record ResultadoPesquisa(IReadOnlyList<Resumo> Itens, IReadOnlyLis
     public IReadOnlyList<CursorPesquisa> Proximas { get; init; } = [];
     public bool HerancaLimitada { get; init; }
     public bool ConferindoHistorico { get; init; }
+    internal bool ProximaEtapaAutomatica { get; init; }
     public bool Parcial => ConferindoHistorico || HerancaLimitada || Avisos.Count > 0 || Proximas.Count > 0;
 }
 
@@ -124,33 +125,113 @@ public sealed record ResultadoPesquisa(IReadOnlyList<Resumo> Itens, IReadOnlyLis
 public static class Buscador
 {
     public const int PorPagina = 75;
-    const int ContasPorEtapa = 3, ConsultasPorConta = 4, ResumosPorConta = 2 * PorPagina;
+    const int ContasPorEtapa = 3, ConsultasPorConta = 4, ConsultasAutomaticasPorConta = 16, ResumosPorConta = 2 * PorPagina;
+    static readonly TimeSpan PrazoPorPasta = TimeSpan.FromSeconds(30);
+
+    // Cada entrega contém o lote de uma pasta e a posição de todas as contas.
+    // Se o usuário abrir uma mensagem, a volta pode retomar até a pasta em trânsito.
+    internal static async IAsyncEnumerable<ResultadoPesquisa> EtapasPesquisaAsync(IEnumerable<ICorreioRemoto> sessoes,
+        Pesquisa pesquisa, string? pasta, IReadOnlyList<CursorPesquisa>? continuacao,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        if (pesquisa.Analistas is not { } filtros)
+        {
+            yield return await BuscarAsync(sessoes, pesquisa, pasta, ct, continuacao).ConfigureAwait(false);
+            yield break;
+        }
+        ct.ThrowIfCancellationRequested();
+        var (contas, fila) = Preparar(sessoes, pesquisa, pasta, continuacao, filtros);
+        if (fila.Length == 0)
+        {
+            yield return new([], []);
+            yield break;
+        }
+        var pendentes = fila.ToDictionary(g => g.Key, g => (IReadOnlyList<CursorPesquisa>)g.ToArray());
+        var proximas = new Queue<(string Id, int Consultas, int Resumos)>(fila.Select(g => (g.Key, 0, 0)));
+        var ativas = new Dictionary<Task<ResultadoPesquisa>, (string Id, int Consultas, int Resumos)>();
+        using var vida = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        bool falhou = false;
+        try
+        {
+            while (proximas.Count != 0 || ativas.Count != 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                while (ativas.Count < ContasPorEtapa && proximas.TryDequeue(out var vez))
+                {
+                    var chaves = filtros.Where(f => f.ContaId == vez.Id).Select(f => f.Chave).Distinct().ToArray();
+                    var tarefa = BuscarNaContaAsync(contas[vez.Id], pendentes[vez.Id], pesquisa, pasta, chaves,
+                        vida.Token, vida.Token, PrazoPorPasta, maximoConsultas: 1, maximoResumos: ResumosPorConta - vez.Resumos);
+                    ativas.Add(tarefa, vez);
+                }
+                var pronta = await Task.WhenAny(ativas.Keys).ConfigureAwait(false);
+                ativas.Remove(pronta, out var atual);
+                var lote = await pronta.ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                pendentes[atual.Id] = lote.Proximas;
+                falhou |= lote.Avisos.Count != 0;
+
+                // Pastas vazias não devem exigir um clique a cada quatro tentativas.
+                // Limite também o trabalho sem resultados. Uma falha fica para
+                // retomada manual nessa conta, sem interromper as demais.
+                int resumos = atual.Resumos + lote.Itens.Count, consultas = atual.Consultas + 1;
+                if (lote.Avisos.Count == 0 && lote.Proximas.Count > 0 &&
+                    resumos < ResumosPorConta && consultas < ConsultasAutomaticasPorConta)
+                    proximas.Enqueue((atual.Id, consultas, resumos));
+
+                var cursores = pendentes.Values.SelectMany(p => p).ToArray();
+                yield return lote with
+                {
+                    Proximas = cursores,
+                    ProximaEtapaAutomatica = proximas.Count != 0 || ativas.Count != 0,
+                    HerancaLimitada = pesquisa.Etiqueta != null || pesquisa.Responsavel != null ||
+                        filtros.Length > 0 && (cursores.Length != 0 || falhou)
+                };
+            }
+        }
+        finally
+        {
+            // A enumeração também pode terminar por navegação ou troca de conta.
+            vida.Cancel();
+            try { await Task.WhenAll(ativas.Keys).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (vida.IsCancellationRequested) { }
+        }
+    }
 
     public static Task<ResultadoPesquisa> BuscarAsync(IEnumerable<ICorreioRemoto> sessoes,
         Pesquisa pesquisa, string? pasta, CancellationToken ct, IReadOnlyList<CursorPesquisa>? continuacao = null) =>
-        BuscarPaginaAsync(sessoes, pesquisa, pasta, ct, continuacao, TimeSpan.FromSeconds(continuacao == null ? 4 : 15));
+        BuscarPaginaAsync(sessoes, pesquisa, pasta, ct, continuacao,
+            pesquisa.Analistas != null ? PrazoPorPasta : TimeSpan.FromSeconds(continuacao == null ? 4 : 15));
+
+    static (Dictionary<string, ICorreioRemoto> Contas, IGrouping<string, CursorPesquisa>[] Fila) Preparar(
+        IEnumerable<ICorreioRemoto> sessoes, Pesquisa pesquisa, string? pasta, IReadOnlyList<CursorPesquisa>? continuacao,
+        EtiquetaAnalista[]? filtros)
+    {
+        var porChave = filtros is { Length: > 0 };
+        var contas = sessoes.Where(s => pesquisa.IncluiConta(s.Conta.Id) && (!porChave || filtros!.Any(a => a.ContaId == s.Conta.Id)))
+            .DistinctBy(s => s.Conta.Id).ToDictionary(s => s.Conta.Id);
+        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porChave, pesquisa)).ToArray())
+            .Where(c => contas.ContainsKey(c.ContaId)).GroupBy(c => c.ContaId).ToArray();
+        return (contas, fila);
+    }
 
     internal static async Task<ResultadoPesquisa> BuscarPaginaAsync(IEnumerable<ICorreioRemoto> sessoes,
         Pesquisa pesquisa, string? pasta, CancellationToken ct, IReadOnlyList<CursorPesquisa>? continuacao, TimeSpan duracao)
     {
         ct.ThrowIfCancellationRequested();
         EtiquetaAnalista[]? filtros = pesquisa.EtiquetaExata is { } exata ? [exata] : pesquisa.Analistas;
-        var porChave = filtros is { Length: > 0 };
-        var contas = sessoes.Where(s => pesquisa.IncluiConta(s.Conta.Id) && (!porChave || filtros!.Any(a => a.ContaId == s.Conta.Id)))
-            .DistinctBy(s => s.Conta.Id).ToDictionary(s => s.Conta.Id);
-        var fila = (continuacao ?? contas.Keys.SelectMany(id => Iniciar(id, pasta, porChave, pesquisa)).ToArray())
-            .Where(c => contas.ContainsKey(c.ContaId)).GroupBy(c => c.ContaId).ToArray();
-        // Prazo único para LIST, SEARCH e FETCH em todas as contas. Seu vencimento
-        // devolve os lotes concluídos. Cancelar a pesquisa descarta a rodada inteira.
+        var (contas, fila) = Preparar(sessoes, pesquisa, pasta, continuacao, filtros);
+        // A pesquisa livre tem um orçamento por rodada. Em Meus processos a fila
+        // e o LIST de uma conta não podem consumir o prazo das outras pastas.
         using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        prazo.CancelAfter(duracao);
+        if (pesquisa.Analistas == null) prazo.CancelAfter(duracao);
         var etapas = new ResultadoPesquisa[Math.Min(ContasPorEtapa, fila.Length)];
         var opcoes = new ParallelOptions { MaxDegreeOfParallelism = ContasPorEtapa, CancellationToken = ct };
         await Parallel.ForAsync(0, etapas.Length, opcoes, async (i, token) =>
         {
             var grupo = fila[i];
             var chaves = filtros?.Where(a => a.ContaId == grupo.Key).Select(a => a.Chave).Distinct().ToArray();
-            etapas[i] = await BuscarNaContaAsync(contas[grupo.Key], grupo, pesquisa, pasta, chaves, token, prazo.Token);
+            etapas[i] = await BuscarNaContaAsync(contas[grupo.Key], grupo, pesquisa, pasta, chaves, token,
+                prazo.Token, duracao);
         }).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         // Uma conta lenta volta ao fim da fila. Para datas iguais a ordem não depende
@@ -162,13 +243,17 @@ public static class Buscador
         {
             Proximas = proximas,
             HerancaLimitada = pesquisa.Etiqueta != null || pesquisa.Responsavel != null ||
-                porChave && (proximas.Length != 0 || avisos.Length > 0)
+                filtros is { Length: > 0 } && (proximas.Length != 0 || avisos.Length > 0)
         };
     }
 
-    static async Task<ResultadoPesquisa> BuscarNaContaAsync(ICorreioRemoto sessao, IGrouping<string, CursorPesquisa> grupo,
-        Pesquisa pesquisa, string? pasta, string[]? chaves, CancellationToken ct, CancellationToken prazo)
+    static async Task<ResultadoPesquisa> BuscarNaContaAsync(ICorreioRemoto sessao, IEnumerable<CursorPesquisa> grupo,
+        Pesquisa pesquisa, string? pasta, string[]? chaves, CancellationToken ct, CancellationToken prazoDaRodada,
+        TimeSpan duracao, int maximoConsultas = ConsultasPorConta, int maximoResumos = ResumosPorConta)
     {
+        using var porPasta = pesquisa.Analistas == null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct);
+        porPasta?.CancelAfter(duracao);
+        var prazo = porPasta?.Token ?? prazoDaRodada;
         var conta = sessao.Conta;
         var resultados = new List<Resumo>();
         var problemas = new List<string>();
@@ -228,7 +313,7 @@ public static class Buscador
             string nome = cursor.Pasta;
             if (nome.Length == 0 || pasta != null && nome != pasta ||
                 pesquisa.Pasta != null && !Pesquisa.Contem(nome, pesquisa.Pasta)) continue;
-            if (consultas >= ConsultasPorConta || resultados.Count >= ResumosPorConta || prazo.IsCancellationRequested)
+            if (consultas >= maximoConsultas || resultados.Count >= maximoResumos || prazo.IsCancellationRequested)
             {
                 restantes.Add(cursor);
                 continue;
@@ -237,8 +322,14 @@ public static class Buscador
             {
                 consultas++;
                 var criterio = cursor.Conversa ?? (cursor.PorEtiqueta ? pesquisa.Remota with { ChavesEtiquetas = chaves ?? [] } : pesquisa.Remota);
-                int limite = Math.Min(PorPagina, ResumosPorConta - resultados.Count);
-                var lote = await NoPrazoAsync(sessao.BuscarAsync(nome, criterio, cursor.Antes, limite, prazo), prazo);
+                int limite = Math.Min(PorPagina, maximoResumos - resultados.Count);
+                porPasta?.CancelAfter(duracao);
+                // O número do processo é conferido no assunto. Sem outro filtro
+                // remoto, basta a página de resumos, inclusive na fase de herança.
+                var leitura = pesquisa.Analistas != null && criterio == new ConsultaRemota()
+                    ? sessao.PaginaAsync(nome, cursor.Antes, limite, prazo)
+                    : sessao.BuscarAsync(nome, criterio, cursor.Antes, limite, prazo);
+                var lote = await NoPrazoAsync(leitura, prazo);
                 if (lote.UidValidity == 0 || cursor.Validade is { } validade && lote.UidValidity != validade ||
                     lote.Itens.Any(r => r.Chave.ContaId != conta.Id || r.Chave.Pasta != nome ||
                         r.Chave.UidValidity != lote.UidValidity || r.Chave.Uid == 0 || r.Chave.Uid >= cursor.Antes))

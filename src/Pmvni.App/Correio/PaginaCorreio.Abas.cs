@@ -283,10 +283,26 @@ public sealed partial class PaginaCorreio
         var ativas = a.Alcance == AlcancePesquisa.Todas ? central.Ativas.ToArray() : [central.Sessao(ContaId)];
         if (ativas.Length == 0) throw new InvalidOperationException("Ative sua conta para pesquisar no servidor.");
         if (linhas.Count == 0) ListaVazia.Text = "Pesquisando nas pastas…";
-        ResultadoPesquisa resultado;
+        var falhas = new List<string>();
+        var pasta = a.Alcance == AlcancePesquisa.Pasta ? a.Pasta : null;
+        Mais.Content = "Continuar pesquisa";
         try
         {
-            resultado = await Buscador.BuscarAsync(ativas, consulta, a.Alcance == AlcancePesquisa.Pasta ? a.Pasta : null, ct, proximas);
+            await foreach (var resultado in Buscador.EtapasPesquisaAsync(ativas, consulta, pasta, proximas, ct))
+            {
+                ct.ThrowIfCancellationRequested();
+                proximasPesquisas = resultado.Proximas;
+                herancaLimitada = resultado.HerancaLimitada;
+                falhas.AddRange(resultado.Avisos);
+                Mais.Visibility = Ver(proximasPesquisas.Count > 0);
+                if (resultado.Itens.Count > 0) IncorporarLote(resultado.Itens);
+                if (resultado.Itens.Count > 0 || !resultado.ProximaEtapaAutomatica) Reagrupar();
+                if (resultado.ProximaEtapaAutomatica)
+                {
+                    Situacao.Text = $"Pesquisando nas pastas…  ·  {linhas.Count:N0} resultados";
+                    if (linhas.Count == 0) ListaVazia.Text = "Pesquisando nas pastas…";
+                }
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -294,13 +310,6 @@ public sealed partial class PaginaCorreio
             throw;
         }
         ct.ThrowIfCancellationRequested();
-        proximasPesquisas = resultado.Proximas;
-        herancaLimitada = resultado.HerancaLimitada;
-        Mais.Content = "Continuar pesquisa";
-        Mais.Visibility = Ver(proximasPesquisas.Count > 0);
-        IncorporarLote(resultado.Itens);
-        Reagrupar();
-        var falhas = resultado.Avisos.ToList();
         if (a.Alcance == AlcancePesquisa.Todas)
             falhas.AddRange(Opcoes.Contas.Where(c => !central.Ativa(c.Id) && consulta.IncluiConta(c.Id) &&
                 (consulta.Analistas is not { Length: > 0 } selecionados || selecionados.Any(e => e.ContaId == c.Id)))

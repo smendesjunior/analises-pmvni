@@ -4,6 +4,8 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- **Meus processos** mostra os resultados de cada conta à medida que chegam. A demora na Entrada já não reduz o tempo disponível para pesquisar em Enviados. O Editor avança pelas pastas vazias e guarda onde parou para continuar a busca.
+- As listas vazias de **Aguardando resposta** e **Acompanhar** mostram como marcar uma conversa neste computador. A linha da mensagem indica quando você está aguardando resposta.
 - A atualização do kit agora protege arquivos com caminhos longos durante o reparo, inclusive em computadores com a pasta Documentos redirecionada. O instalador confere a cópia de segurança antes de substituir arquivos.
 - Se a cópia do kit apontava para ela mesma, o Editor volta a buscar a atualização na rede da Prefeitura. Em **Ajustes › Kit PMVNI**, o cartão mostra as pastas que divergem e confere a versão do plugin depois do reparo.
 - O WhatsApp avisa sobre novas mensagens no canto do Editor enquanto você usa outro módulo. Em segundo plano, o aviso aparece pelo Windows. O contador ajuda a detectar chegadas mesmo quando o site não envia o alerta.
