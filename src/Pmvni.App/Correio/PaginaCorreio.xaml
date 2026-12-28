@@ -282,20 +282,20 @@
                           BorderThickness="{StaticResource PmvniBordaInferior}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                     <TextBlock Text="{Binding Periodo}" Style="{StaticResource PmvniTextoForte}" TextAlignment="Left"/>
                   </Border>
-                <Grid Grid.Row="1" ColumnDefinitions="28,10,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
+                <Grid Grid.Row="1" ColumnDefinitions="38,Auto,*" MinHeight="{Binding AlturaMinima}" Padding="{Binding Margem}" Background="{StaticResource PmvniFundoTransparente}" BorderThickness="{StaticResource PmvniBordaInferior}"
                       BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
                   <CheckBox x:Name="SelecionarMensagem" MinWidth="26" Width="26" Padding="{StaticResource PmvniSemRecuo}"
                             HorizontalAlignment="Left" VerticalAlignment="Center" IsChecked="{Binding SelecionadaEmLote, Mode=OneWay}"
                             Click="MarcarMensagem" DoubleTapped="ConterDuploCliqueDaMarca" ToolTipService.ToolTip="Selecionar mensagem"
                             AutomationProperties.Name="{Binding RotuloSelecao}" AutomationProperties.AutomationId="EmailSelecionarMensagem"/>
-                  <Border Grid.Column="2" Width="30" Height="30" CornerRadius="{StaticResource PmvniRaioMoldura}"
+                  <Border Grid.Column="1" Width="30" Height="30" CornerRadius="{StaticResource PmvniRaioMoldura}"
                           VerticalAlignment="Top" Visibility="{Binding Espacosa}" Margin="0,3,7,0">
                     <TextBlock local:EstiloEmailAvatar.Nome="{Binding Autor}" Style="{StaticResource RealceEmail}" HorizontalAlignment="Center"/>
                   </Border>
-                  <Border Grid.Column="1" Width="6" Height="6" CornerRadius="{ThemeResource ControlCornerRadius}" HorizontalAlignment="Left" VerticalAlignment="Top"
-                          Margin="0,8,0,0" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
+                  <Border Width="6" Height="6" CornerRadius="{ThemeResource ControlCornerRadius}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                          Margin="28,8,0,0" Background="{ThemeResource PmvniTonalTexto}" Visibility="{Binding NaoLida}"
                           ToolTipService.ToolTip="{Binding DescricaoLeitura}"/>
-                  <Grid x:Name="DadosDaLinha" Grid.Column="3" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
+                  <Grid x:Name="DadosDaLinha" Grid.Column="2" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="24*,48*,28*,136"
                         SizeChanged="RedisporResultado" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Autor}" Style="{StaticResource PmvniRequerenteProcesso}"
                                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
