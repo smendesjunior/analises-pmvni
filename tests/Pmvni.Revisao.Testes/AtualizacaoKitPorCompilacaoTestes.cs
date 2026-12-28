@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pmvni.App;
 using Xunit;
 
@@ -41,9 +42,10 @@ public sealed class AtualizacaoKitPorCompilacaoTestes : IDisposable
         new { plugins = new Dictionary<string, object> { ["analise-claude@pmvni-local"] = new { version = plugins.Claude } } });
 
     Task Sincronizar(string compilacao = Compilacao, Action? instalar = null) =>
-        ComponentesDoKit.SincronizarEntregaAsync(origens, Controle, compilacao, plugins, pasta =>
+        ComponentesDoKit.SincronizarEntregaAsync(origens, Controle, compilacao, plugins, (pasta, fonte) =>
         {
             Assert.Equal(origens.PastaKitPadrao, pasta);
+            Assert.Equal(Fonte, fonte);
             chamadas++;
             instalar?.Invoke();
             return Task.CompletedTask;
@@ -114,7 +116,7 @@ public sealed class AtualizacaoKitPorCompilacaoTestes : IDisposable
     {
         var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var inicio = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var primeira = ComponentesDoKit.SincronizarEntregaAsync(origens, Controle, Compilacao, plugins, _ =>
+        var primeira = ComponentesDoKit.SincronizarEntregaAsync(origens, Controle, Compilacao, plugins, (_, _) =>
         {
             inicio.SetResult();
             return fim.Task;
@@ -126,6 +128,76 @@ public sealed class AtualizacaoKitPorCompilacaoTestes : IDisposable
         }
         finally { fim.SetResult(); await primeira; }
         await Sincronizar();
+        Assert.Equal(0, chamadas);
+    }
+
+    [Fact]
+    public async Task Divergencia_de_fontes_com_plugin_em_dia_atualiza_o_indice_e_a_legislacao()
+    {
+        var plugin = new LinhaComponente(ComponentesDoKit.AnaliseChatGpt, "1.1.26", "1.1.26", SituacaoComponente.EmDia, "", false);
+        var divergencias = new JsonArray(new JsonObject { ["raiz"] = origens.PastaKitPadrao });
+        var reparar = ComponentesDoKit.ConferirFontes(plugin, divergencias);
+        Assert.True(reparar.FontesDivergentes);
+        Assert.Contains(origens.PastaKitPadrao, reparar.Detalhe);
+        Assert.False(reparar.SoPeloTodos);
+        File.WriteAllText(Path.Combine(raiz, "atualizar-kit.ps1"), "# simulado");
+        var aberturas = new List<System.Diagnostics.ProcessStartInfo>();
+        await ComponentesDoKit.AtualizarAsync(reparar, [], raiz, origens.PastaKitPadrao, aberturas.Add,
+            pastaPmvni: origens.PastaPmvni, fonte: Fonte);
+        var argumentos = Assert.Single(aberturas).ArgumentList;
+        Assert.Contains("-Modulo", argumentos);
+        Assert.Contains("modelos", argumentos);
+        Assert.DoesNotContain("-SomentePlugin", argumentos);
+        var leitura = new LeituraDoKit([reparar], Fonte, true, origens.PastaKitPadrao, "");
+        Assert.Equal("10", ComponentesDoKit.CodigoAposConferencia("0", reparar, leitura));
+        Assert.Equal("10", ComponentesDoKit.CodigoAposConferencia("0", null, leitura));
+        Assert.Equal("41", ComponentesDoKit.CodigoAposConferencia("41", reparar, leitura));
+        var conferido = ComponentesDoKit.ConferirFontes(plugin, []);
+        Assert.Same(plugin, conferido);
+        Assert.Equal("0", ComponentesDoKit.CodigoAposConferencia("0", reparar, leitura with { Linhas = [conferido] }));
+        Assert.True(ComponentesDoKit.ConferirFontes(plugin with { Situacao = SituacaoComponente.AtualizacaoDisponivel },
+            divergencias).SoPeloTodos);
+    }
+
+    [Theory]
+    [InlineData(@"Z:\")]
+    [InlineData(@"Z:\Engenharia\")]
+    [InlineData(@"O:\")]
+    [InlineData(@"\\srv-fileserver\PMVNI\Obras\Engenharia\")]
+    public async Task Fonte_da_engenharia_sem_unidade_mapeada_so_tenta_enderecos_oficiais(string prefixo)
+    {
+        const string kit = "KIT DE TREINAMENTO DE IA (PMVNI)";
+        const string nome = @"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\" + kit;
+        const string ip = @"\\172.16.100.210\pmvni\Obras\Engenharia\" + kit;
+        const string motor = @"\00 - INDICE DO KIT\instalador.ps1";
+        var acessos = new List<string>();
+        var origem = await ComponentesDoKit.FontePublicadaAsync(prefixo + kit, p =>
+        {
+            acessos.Add(p);
+            return p == ip + motor;
+        });
+        Assert.Equal(new[] { nome + motor, ip + motor }, acessos);
+        Assert.Equal(ip, origem);
+        Assert.Equal(nome, await ComponentesDoKit.FontePublicadaAsync(prefixo + kit, _ => true));
+        Assert.Null(await ComponentesDoKit.FontePublicadaAsync(prefixo + kit, _ => false));
+        Assert.Equal(Fonte, await ComponentesDoKit.FontePublicadaAsync(Fonte, _ => throw new Exception()));
+        File.WriteAllText(Path.Combine(raiz, "atualizar-kit.ps1"), "# simulado");
+        var automatico = ComponentesDoKit.InicioAutomatico([], raiz, origens.PastaKitPadrao, origens.PastaPmvni, out _, origem);
+        Assert.NotNull(automatico);
+        var avulsos = new List<System.Diagnostics.ProcessStartInfo>();
+        ComponentesDoKit.IniciarAtualizacao("analise-chatgpt", [], raiz, origens.PastaKitPadrao, avulsos.Add, fonte: origem);
+        foreach (var chamada in new[] { automatico, Assert.Single(avulsos) })
+        {
+            Assert.Contains("-ServidorKit", chamada.ArgumentList);
+            Assert.Contains("IP", chamada.ArgumentList);
+        }
+    }
+
+    [Fact]
+    public async Task Versao_incompativel_na_fonte_nao_executa_o_instalador()
+    {
+        Gravar(Path.Combine(Fonte, "01 - PLUGINS", "plugins", "analise-chatgpt", ".codex-plugin", "plugin.json"), new { version = "0.0.1" });
+        await Assert.ThrowsAsync<InvalidDataException>(() => Sincronizar());
         Assert.Equal(0, chamadas);
     }
 

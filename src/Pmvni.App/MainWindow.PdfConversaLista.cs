@@ -10,7 +10,8 @@ public sealed partial class MainWindow
     (HistoricoPdf Documento, int Conversa, int Vista, string Filtro)? vistaExibidaPdf;
     readonly Dictionary<Border, Action> atualizarMarcasPdf = [];
     bool alinhamentoPdfPendente;
-    bool alinhamentoPdfAgendado;
+    readonly DispatcherTimer alinharPdf = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    int tentativasAlinhamentoPdf;
 
     void PrepararConversaPdf()
     {
@@ -42,6 +43,7 @@ public sealed partial class MainWindow
         BotaoDaPrancha(AcoesFiltroConversaPdf, "Limpar", () => Filtrar(""));
 
         // Uma consulta pode terminar quando o assistente está recolhido ou em outra página.
+        alinharPdf.Tick += (_, _) => PosicionarConversaPdf();
         PainelPdf.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AgendarAlinhamentoPdf());
         LateralPdf.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AgendarAlinhamentoPdf());
         RolagemPdf.SizeChanged += (_, _) => AgendarAlinhamentoPdf();
@@ -86,29 +88,61 @@ public sealed partial class MainWindow
 
     void AlinharConversaPdf()
     {
+        tentativasAlinhamentoPdf = 0;
         alinhamentoPdfPendente = true;
         AgendarAlinhamentoPdf();
     }
 
     void AgendarAlinhamentoPdf()
     {
-        if (!alinhamentoPdfPendente || alinhamentoPdfAgendado) return;
-        alinhamentoPdfAgendado = DispatcherQueue.TryEnqueue(() =>
+        if (alinhamentoPdfPendente && !alinharPdf.IsEnabled) alinharPdf.Start();
+    }
+
+    void PosicionarConversaPdf()
+    {
+        if (fechada || !alinhamentoPdfPendente || VistaPdf.SelectedIndex != 0 ||
+            PainelPdf.Visibility != Visibility.Visible || LateralPdf.Visibility != Visibility.Visible ||
+            RolagemPdf.ActualHeight <= 0)
         {
-            alinhamentoPdfAgendado = false;
-            if (fechada || !alinhamentoPdfPendente || VistaPdf.SelectedIndex != 0 ||
-                PainelPdf.Visibility != Visibility.Visible || LateralPdf.Visibility != Visibility.Visible ||
-                RolagemPdf.ActualHeight <= 0) return;
-            alinhamentoPdfPendente = false;
-            // Resolva o destino atual, nunca um contêiner capturado antes da reciclagem.
-            // O formulário vai ao fim. Uma resposta longa começa pela pergunta e pela conclusão.
-            var alvo = RodapeCalculoPdf.Child ?? CartoesConversaPdf.GetOrCreateElement(turnosExibidosPdf.Count - 1);
-            alvo.UpdateLayout();
-            alvo.StartBringIntoView(new BringIntoViewOptions
+            alinharPdf.Stop();
+            return;
+        }
+
+        // O StackLayout ainda estima a altura dos cartões fora da tela. Depois de inserir
+        // várias respostas ele pode reciclar o alvo antes de concluir o BringIntoView.
+        RolagemPdf.UpdateLayout();
+        int ultimo = turnosExibidosPdf.Count - 1;
+        bool formulario = RodapeCalculoPdf.Child != null;
+        if (!formulario && ultimo >= 0 && tentativasAlinhamentoPdf == 0 &&
+            CartoesConversaPdf.TryGetElement(ultimo) == null)
+        {
+            tentativasAlinhamentoPdf++;
+            var cartao = CartoesConversaPdf.GetOrCreateElement(ultimo);
+            cartao.UpdateLayout();
+            cartao.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+            return;
+        }
+
+        // Confira a posição medida no quadro seguinte, sem reter um cartão reciclado.
+        // Vá ao fim para o formulário ou para materializar o último cartão, e ao início
+        // da pergunta quando a resposta for maior que a área de leitura.
+        double destino = RolagemPdf.ScrollableHeight;
+        bool medido = formulario || ultimo < 0;
+        if (!medido && CartoesConversaPdf.TryGetElement(ultimo) is Border { Child: not null, ActualHeight: > 0 } alvo)
+        {
+            double topo = alvo.TransformToVisual(RolagemPdf).TransformPoint(default).Y;
+            destino = Math.Clamp(RolagemPdf.VerticalOffset + topo, 0, destino);
+            medido = topo < RolagemPdf.ViewportHeight && topo + alvo.ActualHeight > 0;
+        }
+        if (!medido || Math.Abs(destino - RolagemPdf.VerticalOffset) >= 2)
+        {
+            if (++tentativasAlinhamentoPdf <= 8)
             {
-                VerticalAlignmentRatio = RodapeCalculoPdf.Child == null ? 0 : 1,
-                AnimationDesired = false
-            });
-        });
+                RolagemPdf.ChangeView(null, destino, null, true);
+                return;
+            }
+        }
+        alinhamentoPdfPendente = false;
+        alinharPdf.Stop();
     }
 }

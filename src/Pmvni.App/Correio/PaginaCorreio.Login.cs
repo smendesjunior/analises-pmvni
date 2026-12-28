@@ -116,16 +116,10 @@ public sealed partial class PaginaCorreio
         var painel = Campos(cartao, erro, email, ajudaSenha, senha, avancado, Legenda(atual != null && central.Ativa(atual.Id)
             ? "Ao entrar, a nova credencial substituirá a anterior para este usuário do Windows."
             : "Ao entrar, a credencial ficará protegida para este usuário do Windows."));
-        var dialogo = new ContentDialog
-        {
-            XamlRoot = XamlRoot, Title = atual == null ? "Adicionar conta" : "Conectar conta",
-            PrimaryButtonText = "Entrar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
-            PrimaryButtonStyle = VisualDialogos.Estilo("PmvniBotaoPrimarioStyle"),
-            Content = new ScrollViewer { Content = painel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                MaxHeight = Math.Clamp(XamlRoot.Size.Height - 255, 145, 540) }
-        };
-        AutomationProperties.SetAutomationId(dialogo, "EmailLogin");
-        const string semCadastro = "Para ativar o acesso pelo Google pela primeira vez, conecte-se à rede da Prefeitura e confira a unidade Z:. Se o problema continuar, peça à TI para conferir o cadastro do Editor.";
+        ContentDialog? dialogo = null;
+        InfoBar? falhaAnterior = null;
+        string? avisoAoVoltar = null;
+        const string semCadastro = "O cadastro para acesso pelo Google não está disponível. Conecte este computador à rede da Prefeitura e tente novamente. Se o problema continuar, peça à TI para conferir o cadastro do Editor.";
         bool separarPorEscolha = false;
         bool ServidoresGoogle() => imap.Text.Trim().Equals("imap.gmail.com", StringComparison.OrdinalIgnoreCase) &&
             smtp.Text.Trim().Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase);
@@ -163,7 +157,7 @@ public sealed partial class PaginaCorreio
             acessoGmail.Visibility = Ver(google);
             clienteGoogle.Visibility = Ver(PeloNavegador());
             ajudaSenha.Visibility = Ver(SenhaDeApp());
-            dialogo.PrimaryButtonText = PeloNavegador() ? "Entrar com o Google" : "Entrar";
+            if (dialogo != null) dialogo.PrimaryButtonText = PeloNavegador() ? "Entrar com o Google" : "Entrar";
             metodo.Visibility = metodoSmtp.Visibility = diferente.Visibility = Ver(!guiado);
             bool distintos = metodo.SelectedIndex != metodoSmtp.SelectedIndex;
             bool separar = !guiado && (distintos || separarPorEscolha);
@@ -182,6 +176,7 @@ public sealed partial class PaginaCorreio
         }
         acessoGmail.SelectionChanged += (_, _) =>
         {
+            if (falhaAnterior != null) falhaAnterior.IsOpen = false;
             erro.IsOpen = false;
             erro.Visibility = Visibility.Collapsed;
             LimparCredenciais();
@@ -238,9 +233,10 @@ public sealed partial class PaginaCorreio
             erro.Severity = PeloNavegador() || SenhaDeApp() ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
             AvisarCampo(erro, painel, campo, texto);
         }
-        dialogo.PrimaryButtonClick += (_, e) =>
+        void Validar(ContentDialog sender, ContentDialogButtonClickEventArgs e)
         {
             e.Cancel = true;
+            if (falhaAnterior != null) falhaAnterior.IsOpen = false;
             if (!EnderecoValido(email.Text)) { Avisar("Informe o endereço completo, sem espaços antes ou depois.", campo: email); return; }
             Sugerir();
             Metodo();
@@ -266,11 +262,7 @@ public sealed partial class PaginaCorreio
             }
             if ((PeloNavegador() || SenhaDeApp()) && usuario.Text != usuarioSmtp.Text)
             { Avisar("Use o mesmo login do Gmail em IMAP e SMTP ou escolha Configuração manual.", true, usuarioSmtp); return; }
-            if (PeloNavegador())
-            {
-                if (Autoteste.Ativo) { Avisar(semCadastro); return; }
-            }
-            else if (SenhaDeApp())
+            if (SenhaDeApp())
             {
                 if (OAuthCorreio.SenhaDeAppGoogle(senha.Password) is not { } limpa)
                 { Avisar("Cole a senha de app de 16 caracteres gerada pelo Google.", campo: senha); return; }
@@ -283,7 +275,7 @@ public sealed partial class PaginaCorreio
                 if (OAuthCorreio.Google(conta) && string.IsNullOrWhiteSpace(renovar.Password))
                 { Avisar("Informe o token de renovação autorizado pelo Google.", true, renovar); return; }
             }
-            else if (senha.Password.Length == 0)
+            else if (!PeloNavegador() && senha.Password.Length == 0)
             {
                 if (metodo.SelectedIndex == 2) Avisar("Informe o token de acesso ou configure a autorização OAuth nas opções avançadas.", true, senha);
                 else Avisar("Informe a senha da conta.", campo: senha);
@@ -291,18 +283,54 @@ public sealed partial class PaginaCorreio
             }
             else if (diferente.IsChecked == true && senhaSmtp.Password.Length == 0)
             { Avisar("Informe a credencial SMTP.", true, senhaSmtp); return; }
-            else if (metodo.SelectedIndex != metodoSmtp.SelectedIndex && senha.Password == senhaSmtp.Password)
+            else if (!PeloNavegador() && metodo.SelectedIndex != metodoSmtp.SelectedIndex && senha.Password == senhaSmtp.Password)
             { Avisar("Os métodos de autenticação são diferentes. Informe uma credencial para cada serviço.", true, senhaSmtp); return; }
-            if (Autoteste.Ativo) { Avisar("O autoteste não conecta contas externas."); return; }
+            if (Autoteste.Ativo && !PeloNavegador()) { Avisar("O autoteste não conecta contas externas."); return; }
             aprovada = conta;
             e.Cancel = false;
-        };
+        }
+
+        // Cada tentativa recebe uma janela nova. Desligar o painel da árvore anterior
+        // conserva os dados não sensíveis sem reabrir um ContentDialog já desmontado.
+        async Task<bool> MostrarLoginAsync()
+        {
+            if (XamlRoot is not { } raiz) return false;
+            var corpo = new StackPanel { Spacing = 10, MaxWidth = 540 };
+            if (avisoAoVoltar != null)
+            {
+                falhaAnterior = new InfoBar { Severity = InfoBarSeverity.Warning, Message = avisoAoVoltar, IsOpen = true };
+                AutomationProperties.SetLiveSetting(falhaAnterior, AutomationLiveSetting.Assertive);
+                AutomationProperties.SetName(falhaAnterior, avisoAoVoltar);
+                corpo.Children.Add(falhaAnterior);
+                avisoAoVoltar = null;
+            }
+            corpo.Children.Add(painel);
+            var novo = new ContentDialog
+            {
+                XamlRoot = raiz, Title = atual == null ? "Adicionar conta" : "Conectar conta",
+                PrimaryButtonText = PeloNavegador() ? "Entrar com o Google" : "Entrar",
+                CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
+                PrimaryButtonStyle = VisualDialogos.Estilo("PmvniBotaoPrimarioStyle"),
+                Content = new ScrollViewer { Content = corpo, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    MaxHeight = Math.Clamp(raiz.Size.Height - 255, 145, 540) }
+            };
+            AutomationProperties.SetAutomationId(novo, "EmailLogin");
+            dialogo = novo;
+            novo.PrimaryButtonClick += Validar;
+            try { return await dialogos.MostrarAsync(novo, "") == ContentDialogResult.Primary; }
+            finally
+            {
+                novo.PrimaryButtonClick -= Validar;
+                corpo.Children.Clear();
+                falhaAnterior = null;
+                dialogo = null;
+            }
+        }
 
         try
         {
             // O envelope já identifica a ação no cartão, sem um segundo emblema no título.
-            while (Ativa && await dialogos.MostrarAsync(dialogo, "") == ContentDialogResult.Primary &&
-                Ativa && aprovada is { } conta)
+            while (Ativa && await MostrarLoginAsync() && Ativa && aprovada is { } conta)
             {
                 aprovada = null;
                 erro.IsOpen = false;
@@ -311,6 +339,7 @@ public sealed partial class PaginaCorreio
                 await TrabalharAsync(async ct =>
                 {
                     bool salvando = false, autorizando = false, cancelouCodigo = false;
+                    string etapa = "confirmacao";
                     async Task<bool> AutorizarAsync(CodigoMicrosoft codigo, CancellationToken token)
                     {
                         cancelouCodigo = !await MostrarCodigoAsync(codigo, token);
@@ -336,13 +365,23 @@ public sealed partial class PaginaCorreio
                         ct.ThrowIfCancellationRequested();
                         autorizando = PeloNavegador() || RenovacaoAutomatica();
                         CadastroGoogle? cadastroGoogle = null;
-                        if (PeloNavegador())
+                        if (PeloNavegador() || Autoteste.Ativo)
                         {
+                            etapa = "cadastro";
                             Situacao.Text = "Preparando o acesso pelo Google…";
-                            cadastroGoogle = await CadastroGoogle.DaEstacaoAsync(clienteGoogle.Text, segredo.Password, ct);
+                            // O ensaio atravessa o fechamento e a reabertura reais do formulário.
+                            // Nunca lê o cadastro da estação nem acessa o navegador ou a rede.
+                            if (Autoteste.Ativo) await Task.Yield();
+                            else cadastroGoogle = await CadastroGoogle.DaEstacaoAsync(clienteGoogle.Text, segredo.Password, ct);
                             ct.ThrowIfCancellationRequested();
-                            if (cadastroGoogle == null) { Avisar(semCadastro); return; }
+                            if (cadastroGoogle == null)
+                            {
+                                if (!Autoteste.Ativo) RegistroErros.Aviso("correio.login.cadastro");
+                                avisoAoVoltar = semCadastro;
+                                return;
+                            }
                         }
+                        etapa = "autorizacao";
                         Situacao.Text = PeloNavegador() ? "Autorize o Gmail no navegador e volte ao Editor…" :
                             autorizando ? "Aguardando autorização do provedor…" : "Entrando na conta…";
                         Autorizacao acesso = cadastroGoogle is { } google
@@ -355,11 +394,13 @@ public sealed partial class PaginaCorreio
                             : ContaProvedor.AcessoManual(conta, senha.Password, separar ? senhaSmtp.Password : null, confirmou);
                         LimparCredenciais();
                         autorizando = false;
+                        etapa = "imap-smtp";
                         Situacao.Text = "Verificando acesso ao IMAP e ao SMTP…";
                         await using (var testar = new CorreioMailKit(conta, (envio, _) => Task.FromResult(envio ? acesso.Smtp : acesso.Imap)))
                             await testar.TestarAsync(ct);
                         ct.ThrowIfCancellationRequested();
                         salvando = true;
+                        etapa = "salvar";
                         Situacao.Text = "Salvando a conta…";
                         await central.SalvarContaAsync(conta, acesso, ct);
                     }
@@ -367,7 +408,10 @@ public sealed partial class PaginaCorreio
                     catch (OperationCanceledException) when (cancelouCodigo) { return; }
                     catch (Exception ex)
                     {
-                        Avisar(ErroDeLogin(ex, autorizando, salvando, PeloNavegador(), SenhaDeApp()), !salvando && !SenhaDeApp() && !PeloNavegador());
+                        RegistroErros.Gravar("correio.login." + etapa, ex);
+                        avisoAoVoltar = etapa == "cadastro" ? semCadastro :
+                            ErroDeLogin(ex, autorizando, salvando, PeloNavegador(), SenhaDeApp());
+                        if (!salvando && !SenhaDeApp() && !PeloNavegador()) avancado.IsExpanded = true;
                         return;
                     }
                     finally { LimparCredenciais(); }
@@ -378,8 +422,13 @@ public sealed partial class PaginaCorreio
                     else await EntradaAsync();
                     if (!Aviso.IsOpen) Informar("Conta conectada.", InfoBarSeverity.Success);
                 });
-                if (!revisar && !erro.IsOpen) break;
+                if (avisoAoVoltar == null && !revisar) break;
             }
+        }
+        catch (Exception ex) when (!Autoteste.Ativo)
+        {
+            RegistroErros.Gravar("correio.login.formulario", ex);
+            if (Ativa) Informar("Não foi possível exibir a janela de acesso. Abra Contas e tente novamente.", InfoBarSeverity.Warning);
         }
         finally { LimparCredenciais(); }
     }
@@ -389,7 +438,8 @@ public sealed partial class PaginaCorreio
     {
         _ when salvando => "O acesso foi aceito, mas não foi possível salvar a conta. Confira o acesso à pasta de dados e tente novamente.",
         UnauthorizedAccessException when navegadorGoogle && autorizando => "A autorização do Gmail não foi concluída. Confira a conta e as permissões no Google.",
-        InvalidOperationException when navegadorGoogle && erro.Message == "Não foi possível abrir o navegador padrão." => erro.Message,
+        InvalidOperationException when navegadorGoogle && erro.Message == "Não foi possível abrir o navegador padrão." =>
+            "Não foi possível abrir o navegador padrão. Confira a configuração do Windows.",
         TimeoutException or OperationCanceledException => "O servidor demorou para responder. Confira a conexão e tente novamente.",
         IOException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException =>
             "Não foi possível alcançar o servidor. Confira a conexão, os endereços e as portas.",

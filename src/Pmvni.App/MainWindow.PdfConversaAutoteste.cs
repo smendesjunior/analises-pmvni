@@ -15,7 +15,9 @@ public sealed partial class MainWindow
         }
         throw new InvalidOperationException($"{erro} Vista {VistaPdf.SelectedIndex}, " +
             $"{atualizarMarcasPdf.Count}/{CartoesConversaPdf.ItemsSourceView.Count} cartões, " +
-            $"rolagem {RolagemPdf.VerticalOffset:0}/{RolagemPdf.ScrollableHeight:0}.");
+            $"rolagem {RolagemPdf.VerticalOffset:0}/{RolagemPdf.ScrollableHeight:0}, " +
+            $"altura {RolagemPdf.ViewportHeight:0}, painel {PainelPdf.Visibility}/{LateralPdf.Visibility}, " +
+            $"alinhamento pendente {alinhamentoPdfPendente}, tentativas {tentativasAlinhamentoPdf}.");
     }
 
     async Task<Border> AguardarCartaoPdfAsync(int indice, bool alinharTopo = false)
@@ -23,6 +25,8 @@ public sealed partial class MainWindow
         // Não use GetOrCreateElement no teste. O próprio leitor deve materializar e posicionar a resposta.
         await AguardarListaPdfAsync(() =>
         {
+            // A próxima rolagem manual só deve começar após o posicionamento automático.
+            if (alinhamentoPdfPendente && VistaPdf.SelectedIndex == 0) return false;
             if (CartoesConversaPdf.TryGetElement(indice) is not Border { Child: not null, ActualHeight: > 0 } cartao) return false;
             double topo = cartao.TransformToVisual(RolagemPdf).TransformPoint(default).Y;
             return alinharTopo ? Math.Abs(topo) < 3 : topo < RolagemPdf.ViewportHeight && topo + cartao.ActualHeight > 0;

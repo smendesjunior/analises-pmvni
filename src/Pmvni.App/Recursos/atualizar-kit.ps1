@@ -1,4 +1,4 @@
-param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$Modulo, [string]$Eventos, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
+param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$Modulo, [string]$Eventos, [ValidateSet('Nome', 'IP')][string]$ServidorKit, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
 $ErrorActionPreference = 'Stop'
 # -Automatico (30/11/2026): a verificação que o Editor faz sozinho ao abrir, sem janela. Não faz perguntas e nunca publica o espelho
 # do kit mestre no servidor (a publicação continua manual ou pela tarefa do espelho).
@@ -18,16 +18,21 @@ function Test-CaminhoComPrazo([string]$caminho, [int]$segundos = 15) {
     try { return [bool]($ps.EndInvoke($espera) | Select-Object -First 1) } finally { $ps.Dispose() }
 }
 
-$instalador = Join-Path $KitLocal '00 - INDICE DO KIT\instalador.ps1'
+$motor = '00 - INDICE DO KIT\instalador.ps1'
+$instalador = [IO.Path]::Combine($KitLocal, $motor)
 # Fora do PC do kit mestre, vale o instalador publicado na fonte (ele conhece a versao nova); sem a fonte, nada e feito.
 $cfgPath = Join-Path $PastaPmvni 'instalacao.json'
 if (!(Test-Path -LiteralPath $cfgPath -PathType Leaf) -and $Automatico) { $extras += @('--kit-local', $KitLocal) }
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
     if ($cfg.modo_kit -notin @('local', 'espelho') -and $cfg.fonte) {
-        $publicado = Join-Path $cfg.fonte '00 - INDICE DO KIT\instalador.ps1'
-        if (-not (Test-CaminhoComPrazo $publicado)) { exit $COD.SEM_FONTE }
-        $instalador = $publicado
+        # O Editor indica a mesma via oficial que conferiu antes da chamada.
+        $fonte = switch ($ServidorKit) {
+            'Nome' { '\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)' }
+            'IP'   { '\\172.16.100.210\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)' }
+            default { [string]$cfg.fonte }
+        }
+        $instalador = [IO.Path]::Combine($fonte, $motor)
     }
 }
 if (-not (Test-CaminhoComPrazo $instalador)) { exit $COD.SEM_FONTE }

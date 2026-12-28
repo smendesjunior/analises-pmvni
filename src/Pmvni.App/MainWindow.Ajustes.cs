@@ -513,7 +513,7 @@ public sealed partial class MainWindow
     Task SincronizarEntregaAsync(string compilacao, ComponentesDaEntrega entrega, Microsoft.UI.Dispatching.DispatcherQueue fila)
     {
         var origens = OrigensDoKitDoComputador();
-        return ComponentesDoKit.SincronizarEntregaAsync(origens, AtualizadorDoKit.BaseLocal, compilacao, entrega, async kit =>
+        return ComponentesDoKit.SincronizarEntregaAsync(origens, AtualizadorDoKit.BaseLocal, compilacao, entrega, async (kit, fonte) =>
         {
             var scripts = await AtualizadorDoKit.ExtrairAsync();
             // O atualizador roda fora da interface. Leia as sessões na fila da janela antes de trocar os plugins.
@@ -528,13 +528,13 @@ public sealed partial class MainWindow
                 catch (Exception e) { consulta.TrySetException(e); }
             })) throw new InvalidOperationException("A janela do Editor já foi fechada.");
             var analises = await consulta.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await SincronizarCopiaDoKitAsync(analises, scripts, kit, origens.PastaPmvni);
+            await SincronizarCopiaDoKitAsync(analises, scripts, kit, origens.PastaPmvni, fonte);
         });
     }
 
-    static async Task SincronizarCopiaDoKitAsync(IReadOnlyList<string> analises, string scripts, string kit, string pastaPmvni)
+    static async Task SincronizarCopiaDoKitAsync(IReadOnlyList<string> analises, string scripts, string kit, string pastaPmvni, string fonte)
     {
-        var inicio = ComponentesDoKit.InicioAutomatico(analises, scripts, kit, pastaPmvni, out var motivo)
+        var inicio = ComponentesDoKit.InicioAutomatico(analises, scripts, kit, pastaPmvni, out var motivo, fonte)
             ?? throw new InvalidDataException(motivo);
         using var processo = TravaDeProgramas.Iniciar(inicio) ?? throw new IOException("Não foi possível iniciar a atualização do kit.");
         await processo.WaitForExitAsync();
@@ -624,6 +624,7 @@ public sealed partial class MainWindow
             foreach (var (componente, dono, daAnalise) in ComponentesDoKit.Plugins)
             {
                 var motivo = ComponentesDoKit.ProblemaDoPlugin(dono, daAnalise, pecasAgentes);
+                JsonArray? divergencias = null;
                 var versao = await Task.Run(() => dono == Provedor.Claude
                     ? PluginsInstalados.NoClaude(pastaClaude, componente.Chave)?.Versao
                     : PluginsInstalados.NoCodex(origens.CodexHome, componente.Chave)?.Versao);
@@ -636,14 +637,13 @@ public sealed partial class MainWindow
                     var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None, provedor: provedor);
                     var raiz = resolucao["fonte"]?["raiz"]?.ToString();
                     fontesAnalise = raiz is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raiz;
-                    if (resolucao["diferem"] is JsonArray { Count: > 0 } divergencias)
-                        motivo = "Origens com fontes divergentes · " + string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
-                    else if (raiz is null && resolucao["avisos"] is JsonArray avisos)
+                    divergencias = resolucao["diferem"] as JsonArray;
+                    if (raiz is null && resolucao["avisos"] is JsonArray avisos)
                         motivo = string.Join(Environment.NewLine, avisos.Select(a => a?["raiz"] + " · " + a?["motivo"]));
                     fontesAnalise += Environment.NewLine + "Plugin em uso · " + skill;
                 }
                 var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
-                linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
+                linhasPlugins.Add(ComponentesDoKit.ConferirFontes(new(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false), divergencias));
             }
             // 2026-12-06: um cartão por módulo do kit, cada um com o próprio botão.
             var lida = leitura;
@@ -748,6 +748,8 @@ public sealed partial class MainWindow
     /// <summary>O texto do botão de cada cartão, pela situação.</summary>
     static string TextoDoBotao(LinhaComponente l) => l.Situacao switch
     {
+        _ when l.SoPeloTodos => l.TextoBotao,
+        _ when l.FontesDivergentes => "Atualizar fontes",
         SituacaoComponente.Ausente => "Instalar",
         SituacaoComponente.EmDia when l.Componente.Id == "pdf" => "Conferir",
         SituacaoComponente.EmDia => "Reinstalar",
@@ -803,7 +805,7 @@ public sealed partial class MainWindow
             var botao = new Button { Content = TextoDoBotao(linha), HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = !atualizandoComponente };
             if (linha.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente) botao.Style = (Style)recursos["PmvniBaseDestaque"];
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, TextoDoBotao(linha) + " " + linha.Componente.Nome);
-            Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte is { } parte
+            Dicas.Aplicar(botao, TextoDoBotao(linha), !linha.SoPeloTodos && linha.Componente.Parte is { } parte
                 ? "Atualiza só " + ComponentesDoKit.NomeDaParte(parte) + ". O andamento aparece neste cartão."
                 : linha.TextoDica);
             botao.Click += async (_, _) => await AtualizarComponenteAsync(linha);
@@ -1000,7 +1002,7 @@ public sealed partial class MainWindow
             try { File.Delete(eventos); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             await VerificarComponentesAsync();
             if (fechada) return;
-            if (codigo == "0" && LeituraDoKitAtual is null) codigo = "10";
+            codigo = ComponentesDoKit.CodigoAposConferencia(codigo, linha, LeituraDoKitAtual);
             var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
                 : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
             Resultado(codigo, resultado);

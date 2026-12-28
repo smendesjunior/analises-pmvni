@@ -11,7 +11,16 @@ internal sealed record CadastroGoogle(string Cliente, string Segredo)
 
     // O Editor configura o acesso diretamente, sem o kit. O binário público só
     // identifica o arquivo aprovado. A primeira leitura é pela unidade interna.
-    const string Fonte = @"Z:\10 - SOFTWARES E INSTALADORES\Editor de Relatorios PMVNI\google-oauth-desktop.json";
+    const string Caminho = @"10 - SOFTWARES E INSTALADORES\Editor de Relatorios PMVNI\google-oauth-desktop.json";
+    // As estações mapeiam a pasta Engenharia diretamente ou a partir de Obras.
+    // A origem é sempre o arquivo aprovado, nunca uma URL ou pasta fornecida pelo remetente.
+    static readonly string[] Fontes =
+    [
+        @"Z:\" + Caminho, @"Z:\Engenharia\" + Caminho, @"O:\" + Caminho,
+        @"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\" + Caminho,
+        @"\\srv-fileserver\PMVNI\Obras\Engenharia\" + Caminho,
+        @"\\172.16.100.210\pmvni\Obras\Engenharia\" + Caminho
+    ];
     const string HashCadastro = "901777CD1D03DA4F45F0159DB342BFF26A733ACB3784E315EA58A6D9CADE13F6";
 
     internal static Task<CadastroGoogle?> DaEstacaoAsync(string idManual, string segredoManual, CancellationToken ct)
@@ -22,13 +31,25 @@ internal sealed record CadastroGoogle(string Cliente, string Segredo)
         var pc = Path.Combine(Pasta(Environment.SpecialFolder.CommonApplicationData), nome);
         var usuario = Path.Combine(local, nome);
         var ambiente = Environment.GetEnvironmentVariable("PMVNI_GOOGLE_CLIENT_ID");
-        if (!string.IsNullOrWhiteSpace(idManual) || !string.IsNullOrWhiteSpace(ambiente) ||
-            File.Exists(pc) || File.Exists(usuario))
-            return Task.FromResult(Resolver(idManual, segredoManual, ambiente, pc, usuario));
-        return IntegradoAsync(Fonte, HashCadastro, Path.Combine(local, "GoogleDesktop"), ct);
+        return CarregarAsync(idManual, segredoManual, ambiente, pc, usuario, Fontes,
+            HashCadastro, Path.Combine(local, "GoogleDesktop"), ct);
     }
 
-    internal static async Task<CadastroGoogle?> IntegradoAsync(string fonte, string hash, string pasta, CancellationToken ct)
+    internal static async Task<CadastroGoogle?> CarregarAsync(string idManual, string segredoManual,
+        string? ambiente, string pc, string usuario, IReadOnlyList<string> fontes, string hash, string pasta, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var indicado = Resolver(idManual, segredoManual, ambiente, pc, usuario);
+        // Uma escolha manual nunca pode ser redirecionada para outro aplicativo.
+        if (!string.IsNullOrWhiteSpace(idManual) || indicado is { Segredo.Length: > 0 }) return indicado;
+        var integrado = await IntegradoAsync(fontes, hash, pasta, ct).ConfigureAwait(false);
+        return indicado == null || integrado?.Cliente == indicado.Cliente ? integrado : indicado;
+    }
+
+    internal static Task<CadastroGoogle?> IntegradoAsync(string fonte, string hash, string pasta, CancellationToken ct) =>
+        IntegradoAsync([fonte], hash, pasta, ct);
+
+    internal static async Task<CadastroGoogle?> IntegradoAsync(IReadOnlyList<string> fontes, string hash, string pasta, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var chave = "google-desktop/" + hash;
@@ -43,27 +64,49 @@ internal sealed record CadastroGoogle(string Cliente, string Segredo)
         }
         catch (Exception ex) when (FalhaLocal(ex)) { /* Repor o cadastro a partir da rede. */ }
 
-        byte[]? dados;
+        // Um mapeamento SMB desconectado pode bloquear a própria abertura.
+        // Escalone os pedidos e use um prazo único, inclusive sem letra de unidade.
+        using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        prazo.CancelAfter(TimeSpan.FromSeconds(8));
+        var token = prazo.Token;
+        async Task<byte[]?> LerFonteAsync(string fonte, int ordem)
+        {
+            try
+            {
+                if (ordem > 0) await Task.Delay(ordem * 150, token).ConfigureAwait(false);
+                return await Task.Run(() =>
+                {
+                    using var entrada = File.OpenRead(fonte);
+                    if (entrada.Length is 0 or > 65536) return null;
+                    var bytes = new byte[(int)entrada.Length];
+                    entrada.ReadExactly(bytes);
+                    return bytes;
+                }, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (FalhaLocal(ex) || ex is OperationCanceledException) { return null; }
+        }
+        var leituras = fontes.Select(LerFonteAsync).ToList();
         try
         {
-            // A abertura de um arquivo SMB pode bloquear mesmo com FileOptions.Asynchronous.
-            dados = await Task.Run(() =>
+            while (leituras.Count != 0)
             {
-                using var entrada = File.OpenRead(fonte);
-                if (entrada.Length is 0 or > 65536) return null;
-                var bytes = new byte[(int)entrada.Length];
-                entrada.ReadExactly(bytes);
-                return bytes;
-            }, ct).WaitAsync(TimeSpan.FromSeconds(8), ct).ConfigureAwait(false);
+                var concluida = await Task.WhenAny(leituras).WaitAsync(token).ConfigureAwait(false);
+                leituras.Remove(concluida);
+                var dados = await concluida.ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                if (dados == null || Conferir(dados) is not { } cadastro) continue;
+                prazo.Cancel();
+                if (cofre != null)
+                {
+                    try { await cofre.GravarAsync(chave, dados, ct).ConfigureAwait(false); }
+                    catch (Exception ex) when (FalhaLocal(ex)) { /* A autorização atual ainda pode prosseguir. */ }
+                }
+                return cadastro;
+            }
         }
-        catch (Exception ex) when (FalhaLocal(ex) || ex is TimeoutException) { return null; }
-        if (dados == null || Conferir(dados) is not { } cadastro) return null;
-        if (cofre != null)
-        {
-            try { await cofre.GravarAsync(chave, dados, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (FalhaLocal(ex)) { /* O acesso atual ainda pode ser autorizado. */ }
-        }
-        return cadastro;
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        finally { prazo.Cancel(); }
+        return null;
 
         CadastroGoogle? Conferir(byte[] bytes)
         {

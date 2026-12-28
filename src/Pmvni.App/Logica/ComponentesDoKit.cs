@@ -27,6 +27,7 @@ public sealed record ComponenteDoKit(string Id, string Nome, string Ajuda, Orige
 /// <summary>Uma linha lida do cartão. <paramref name="SoPeloTodos"/>: o botão "Atualizar" desta linha roda o "Atualizar todos".</summary>
 public sealed record LinhaComponente(ComponenteDoKit Componente, string? Instalada, string? Disponivel, SituacaoComponente Situacao, string Detalhe, bool SoPeloTodos)
 {
+    internal bool FontesDivergentes { get; init; }
     public string TextoSituacao => ComponentesDoKit.TextoSituacao(Situacao);
     public string TextoVersoes => ComponentesDoKit.TextoVersoes(this);
     public string TextoBotao => SoPeloTodos ? "Atualizar (kit completo)" : "Atualizar";
@@ -202,10 +203,74 @@ public static class ComponentesDoKit
         return (Texto(cfg, "fonte") ?? Texto(kit, "fonte"), kitLocal);
     }
 
+    // O resolvedor compara o índice rápido, o PDM e o Código de Obras. Reinstalar só
+    // os plugins não copia esses arquivos, mesmo quando as versões são idênticas.
+    internal static LinhaComponente ConferirFontes(LinhaComponente linha, JsonArray? divergencias)
+    {
+        if (divergencias is not { Count: > 0 }) return linha;
+        var soFontes = linha.Situacao == SituacaoComponente.EmDia;
+        var locais = string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
+        var aviso = "Há diferenças no índice rápido, no PDM ou no Código de Obras. " +
+            (soFontes ? "Atualize as fontes do kit." : "Atualize o kit completo.") + " Confira a pasta " + locais;
+        return linha with
+        {
+            Situacao = SituacaoComponente.ComErro,
+            Detalhe = linha.Situacao == SituacaoComponente.ComErro ? linha.Detalhe + Environment.NewLine + aviso : aviso,
+            Componente = soFontes ? linha.Componente with { Parte = Modelos.Parte } : linha.Componente,
+            SoPeloTodos = !soFontes,
+            FontesDivergentes = true
+        };
+    }
+
+    internal static string CodigoAposConferencia(string codigo, LinhaComponente? pedido, LeituraDoKit? leitura)
+    {
+        if (codigo != "0") return codigo;
+        if (leitura is null || leitura.Linhas.Any(l => l.FontesDivergentes &&
+            (pedido is null || pedido.SoPeloTodos || pedido.Componente.Parte == Modelos.Parte ||
+             pedido.Componente.Id == l.Componente.Id))) return "10";
+        return codigo;
+    }
+
+    // O motor reconhece esses caminhos como a mesma fonte. Uma letra de unidade pode
+    // não existir nesta sessão ou ter sido remapeada para outra pasta. Use só os UNC
+    // oficiais para essa fonte. Outras instalações conservam a origem configurada.
+    const string NomeKit = "KIT DE TREINAMENTO DE IA (PMVNI)";
+    const string Engenharia = @"\pmvni\Obras\Engenharia\" + NomeKit;
+    const string PorNome = @"\\srv-fileserver.PMVNI.PREF" + Engenharia;
+    const string PorIp = @"\\172.16.100.210" + Engenharia;
+    static readonly HashSet<string> OrigensEngenharia = new(StringComparer.OrdinalIgnoreCase)
+    {
+        @"Z:\" + NomeKit, @"Z:\Engenharia\" + NomeKit, @"O:\" + NomeKit,
+        @"\\srv-fileserver" + Engenharia, PorNome, PorIp
+    };
+
+    internal static async Task<string?> FontePublicadaAsync(string? fonte, Func<string, bool>? existe = null)
+    {
+        if (fonte is null || !OrigensEngenharia.Contains(fonte.TrimEnd('\\', '/'))) return fonte;
+        existe ??= File.Exists;
+        foreach (var raiz in new[] { PorNome, PorIp })
+        {
+            var motor = Path.Combine(raiz, "00 - INDICE DO KIT", "instalador.ps1");
+            try
+            {
+                if (await Task.Run(() => existe(motor)).WaitAsync(EsperaDaFonte / 2)) return raiz;
+            }
+            catch (TimeoutException) { }
+        }
+        return null;
+    }
+
+    static void IndicarServidor(System.Diagnostics.ProcessStartInfo inicio, string? fonte)
+    {
+        if (fonte != PorNome && fonte != PorIp) return;
+        inicio.ArgumentList.Add("-ServidorKit");
+        inicio.ArgumentList.Add(fonte == PorNome ? "Nome" : "IP");
+    }
+
     /// <summary>Uma atualização completa por compilação publicada, inclusive ao reabrir depois de uma troca feita por um Editor
     /// antigo. Os plugins podem continuar na mesma versão enquanto o instalador e os demais arquivos do kit mudam.</summary>
     internal static async Task SincronizarEntregaAsync(OrigensDoKit origens, string pastaControle, string compilacao,
-        ComponentesDaEntrega entrega, Func<string, Task> atualizar)
+        ComponentesDaEntrega entrega, Func<string, string, Task> atualizar)
     {
         if (!RegrasAtualizacao.CompilacaoValida(compilacao)) throw new InvalidDataException("Compilação do Editor inválida.");
         var (fonte, kit) = FonteDoKit(origens);
@@ -229,9 +294,11 @@ public static class ComponentesDoKit
             recibo.ReadExactly(anterior);
             if (anterior.AsSpan().SequenceEqual(esperado) && PluginsEmDia() && Compativel(kit)) return;
         }
-        if (fonte is null || !await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
+        fonte = await FontePublicadaAsync(fonte);
+        if (fonte is null) throw new InvalidDataException(TextoDoCodigo("41"));
+        if (!await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
             throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins desta entrega.");
-        await atualizar(kit);
+        await atualizar(kit, fonte);
         if (!Compativel(kit) || !PluginsEmDia())
             throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
 
@@ -251,7 +318,9 @@ public static class ComponentesDoKit
         var acessivel = false;
         if (fonte is not null)
         {
-            try { acessivel = await Task.Run(() => Directory.Exists(fonte)).WaitAsync(EsperaDaFonte); }
+            var publicada = await FontePublicadaAsync(fonte);
+            if (publicada is not null) fonte = publicada;
+            try { acessivel = publicada is not null && await Task.Run(() => Directory.Exists(publicada)).WaitAsync(EsperaDaFonte); }
             catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { acessivel = false; }
         }
         bool? tarefaExiste = null, tarefaAtiva = null;
@@ -310,7 +379,7 @@ public static class ComponentesDoKit
     /// <summary>O clique em Atualizar tudo abre o instalador WinUI. Só a atualização de
     /// um componente avulso roda em segundo plano com o progresso no cartão.</summary>
     public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
-        Action<System.Diagnostics.ProcessStartInfo> iniciar, string? eventos = null, string? pastaPmvni = null)
+        Action<System.Diagnostics.ProcessStartInfo> iniciar, string? eventos = null, string? pastaPmvni = null, string? fonte = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         ArgumentNullException.ThrowIfNull(iniciar);
@@ -357,6 +426,7 @@ public static class ComponentesDoKit
         };
         if (opcoes is null) return "Este componente só se atualiza junto com o kit inteiro. Nada foi iniciado.";
         var inicio = Preparar(script, automatico: false);
+        IndicarServidor(inicio, fonte);
         foreach (var opcao in opcoes) inicio.ArgumentList.Add(opcao);
         inicio.ArgumentList.Add("-KitLocal");
         inicio.ArgumentList.Add(kitLocal);
@@ -380,7 +450,7 @@ public static class ComponentesDoKit
     /// o instalador e para os programas que ele chama). Devolve null, com o motivo, quando não há o que iniciar: análise em andamento, kit ainda não
     /// instalado neste computador (sem o <c>instalacao.json</c>) ou script não extraído.</summary>
     public static System.Diagnostics.ProcessStartInfo? InicioAutomatico(IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
-        string pastaPmvni, out string motivo)
+        string pastaPmvni, out string motivo, string? fonte = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         if (analisesEmAndamento.Count > 0) { motivo = AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento); return null; }
@@ -388,6 +458,7 @@ public static class ComponentesDoKit
         var script = Path.Combine(pastaScripts, "atualizar-kit.ps1");
         if (!File.Exists(script)) { motivo = "O script de atualização do kit não foi extraído (" + script + ")."; return null; }
         var inicio = Preparar(script, automatico: true);
+        IndicarServidor(inicio, fonte);
         foreach (var a in new[] { "-Automatico", "-KitLocal", kitLocal, "-PastaPmvni", pastaPmvni })
             inicio.ArgumentList.Add(a);
         motivo = "";
@@ -432,6 +503,11 @@ public static class ComponentesDoKit
             if (Texto(cfg, "modo_kit") == "copia") candidatos.Insert(0, Path.Combine(pastaPmvni, "KIT"));
             else if (cfg is null) candidatos.Add(Path.Combine(pastaPmvni, "KIT"));
         }
+        if (parte is not null && fonte is not null)
+        {
+            fonte = await FontePublicadaAsync(fonte);
+            if (fonte is null) return TextoDoCodigo("41");
+        }
         if (parte is null && !string.IsNullOrWhiteSpace(fonte)) candidatos.Add(fonte);
         var problemas = new List<string>();
         foreach (var pasta in candidatos.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -441,7 +517,7 @@ public static class ComponentesDoKit
             try
             {
                 texto = await Task.Run(() => IniciarAtualizacao(parte, analisesEmAndamento, pastaScripts, pasta,
-                    p => inicio = p, eventos, pastaPmvni)).WaitAsync(EsperaDaFonte);
+                    p => inicio = p, eventos, pastaPmvni, fonte)).WaitAsync(EsperaDaFonte);
             }
             catch (TimeoutException) { problemas.Add("A pasta do kit (" + pasta + ") não respondeu a tempo."); continue; }
             if (inicio is null) { problemas.Add(texto); continue; }

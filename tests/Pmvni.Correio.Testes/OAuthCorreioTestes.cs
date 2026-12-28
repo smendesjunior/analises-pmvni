@@ -115,6 +115,38 @@ public sealed class OAuthCorreioTestes
     }
 
     [Fact]
+    public async Task GoogleSemUnidadeMapeadaConfereOCadastroAlternativoEReparaAConfiguracao()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var temporarios = new Temporarios();
+        string Caminho(string nome) => Path.Combine(temporarios.Pasta, nome);
+        var local = Caminho("instalacao.json");
+        var servidor = Caminho("servidor.json");
+        var pasta = Caminho("cofre");
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { installed = new
+        {
+            client_id = ClienteGoogle, client_secret = "segredo-ficticio"
+        } });
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        string[] fontes = [Caminho("desconectada"), Caminho("divergente.json"), servidor];
+        Task<CadastroGoogle?> Ler(string id = "", string? ambiente = null) =>
+            CadastroGoogle.CarregarAsync(id, "", ambiente, local, Caminho("perfil.json"), fontes, hash, pasta, default);
+        File.WriteAllText(local, "{");
+        File.WriteAllBytes(fontes[1], [.. bytes, 32]);
+        Assert.Null(await Ler());
+        File.WriteAllBytes(servidor, bytes);
+        var esperado = new CadastroGoogle(ClienteGoogle, "segredo-ficticio");
+        Assert.Equal(esperado, await Ler());
+        File.Delete(servidor);
+        Assert.Equal(esperado, await Ler(ambiente: ClienteGoogle));
+        Assert.Equal(esperado, await Ler(ambiente: "valor-antigo-incompleto"));
+        Assert.Null(await Ler("invalido"));
+        const string outro = "12345-outro.apps.googleusercontent.com";
+        Assert.Equal(new CadastroGoogle(outro, ""), await Ler(outro));
+        Assert.Equal(new CadastroGoogle(outro, ""), await Ler(ambiente: outro));
+    }
+
+    [Fact]
     public void CadastroDesktopUsaConfiguracaoDaEstacaoOuDoUsuarioSemImportarDestinos()
     {
         using var temporarios = new Temporarios();

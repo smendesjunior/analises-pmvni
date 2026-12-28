@@ -6,7 +6,7 @@ O Editor 9 inclui o cliente de e-mail. O kit passa a fornecer somente os cartõe
 
 A fonte de publicação é a árvore física do kit mestre. O programa `INSTALAR_KIT_PMVNI.exe` abre `00 - INDICE DO KIT/instalador.ps1`, conforme `src/Pmvni.Kit/App.xaml.cs`. O gerador oficial `00 - INDICE DO KIT/atualizar-indice.mjs` mantém o inventário `indice_do_kit.json` e as contagens de `INDICE_DO_KIT.md`. Os arquivos são identificados por caminho, tamanho, data e SHA-256. O índice não contém a própria soma. O espelho calcula esse hash separadamente.
 
-O motor auditado é de 13/12/2026. Os hashes das duas fontes estão fixados em `indice.mjs` e `ensaio.ps1`. Se alguma delas mudar, reveja as funções de publicação, cópia, geração e validação antes de atualizar esses valores.
+O motor de 13/12/2026 foi revisto em 28/12/2026 para preservar o modo de cópia e reconhecer os caminhos da Engenharia e a instalação do Codex pela Store. Os hashes das duas fontes estão fixados em `indice.mjs` e `ensaio.ps1`. Se alguma delas mudar, reveja as funções de publicação, cópia, geração e validação antes de atualizar esses valores.
 
 | Mudança no mestre | Resultado |
 |---|---|

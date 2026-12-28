@@ -4,6 +4,8 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- O Editor procura o cadastro do Google na rede da Prefeitura mesmo sem a unidade mapeada. Se o acesso falhar, a janela mantém o endereço e indica a etapa em que parou.
+- Ao detectar diferenças entre as fontes do kit, **Ajustes** oferece a atualização das fontes ou do kit completo e volta a conferir os arquivos.
 - Os cartões de **Despachos** e **Relatórios** voltaram a responder ao clique, inclusive com as animações do Windows ativas. Também foram corrigidos os cantos dos sites, as margens do visualizador QGIS e o realce de **Atalhos**.
 - No **E-mail**, um clique seleciona e dois cliques ou **Enter** abrem a mensagem. Os títulos dos grupos ficam fora da seleção. A lista destaca contato e processo, e a barra de pastas mostra os contadores em vermelho.
 - Em **De**, escolha entre todas as contas e identidades cadastradas. O cartão da assinatura usa a imagem original, com altura de referência de 5 cm e largura proporcional. Ao trocar de conta, o rascunho já salvo na conta anterior continua disponível nela.

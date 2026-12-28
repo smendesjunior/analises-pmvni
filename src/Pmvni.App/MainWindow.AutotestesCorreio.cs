@@ -111,12 +111,7 @@ public sealed partial class MainWindow
             var avancado = NosDe(dialogo).OfType<Expander>().Single(c => AutomationProperties.GetAutomationId(c) == "EmailContaAvancado");
             if (!NosDe(avancado).OfType<TextBox>().Any(c => AutomationProperties.GetAutomationId(c) == "EmailContaClienteGoogle"))
                 throw new InvalidOperationException("O cadastro do aplicativo Google deve ficar nas opções avançadas.");
-            ((IInvokeProvider)new ButtonAutomationPeer(entrar)).Invoke();
-            for (int i = 0; i < 60 && !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen &&
-                b.Message?.Contains("acesso pelo Google") == true); i++) await Task.Delay(25);
-            if (abertura.IsCompleted || !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen && b.Visibility == Visibility.Visible &&
-                b.Message?.Contains("acesso pelo Google") == true))
-                throw new InvalidOperationException("O Gmail não explicou a ausência do cadastro.");
+            dialogo = await ConferirRetornoDoGmailAsync(dialogo, endereco, abertura);
             gmail.SelectedIndex = 1;
             if (senha.Visibility != Visibility.Visible || !Equals(senha.Header, "Senha de app do Google"))
                 throw new InvalidOperationException("O Gmail não ofereceu a senha de app no formulário.");
@@ -129,6 +124,79 @@ public sealed partial class MainWindow
         {
             dialogo.Hide();
             await abertura.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    async Task<ContentDialog> ConferirRetornoDoGmailAsync(ContentDialog dialogo, TextBox endereco, Task? abertura = null)
+    {
+        try
+        {
+            // A autorização falha depois de fechar a janela, como ocorre em uma estação
+            // sem o cadastro local e sem acesso ao servidor. Conferir também a nova tentativa.
+            for (int tentativa = 0; tentativa < 2; tentativa++)
+            {
+                var anterior = dialogo;
+                var conectar = NosDe(anterior).OfType<Button>().First(b => b.Name == "PrimaryButton");
+                ((IInvokeProvider)new ButtonAutomationPeer(conectar)).Invoke();
+                for (int i = 0; i < 100 && abertura?.IsCompleted != true; i++)
+                {
+                    await Task.Delay(50);
+                    var aberto = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot)
+                        .Select(p => p.Child).OfType<ContentDialog>().FirstOrDefault(d => d != anterior &&
+                            AutomationProperties.GetAutomationId(d) == "EmailLogin");
+                    if (aberto == null) continue;
+                    dialogo = aberto;
+                    if (NosDe(aberto).OfType<Button>().Any(b => b.Name == "PrimaryButton" && b.IsLoaded && b.IsEnabled) &&
+                        NosDe(aberto).OfType<InfoBar>().Any(b => b.IsOpen && b.Visibility == Visibility.Visible &&
+                            b.Message?.Contains("acesso pelo Google") == true)) break;
+                }
+                if (abertura?.IsCompleted == true || dialogo == anterior || !NosDe(dialogo).Contains(endereco) ||
+                    endereco.Text != "teste-ficticio@gmail.com" || dialogo.PrimaryButtonText != "Entrar com o Google" ||
+                    !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen && b.Visibility == Visibility.Visible &&
+                        b.Message?.Contains("acesso pelo Google") == true))
+                    throw new InvalidOperationException("O Gmail não reabriu o formulário com a conta e o aviso de cadastro.");
+            }
+            return dialogo;
+        }
+        catch
+        {
+            dialogo.Hide();
+            throw;
+        }
+    }
+
+    async Task ConferirReconexaoImportadaAsync(PaginaCorreio pagina, CentralCorreio central)
+    {
+        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(PastaDados.VariavelAmbiente)) ||
+            central.Opcoes.Contas.Length > 0) return;
+        const string email = "teste-ficticio@gmail.com";
+        var importada = new Conta("perfil-ensaio-gmail", email,
+            new("imap.gmail.com", 993, email, Tls.Direto, Autenticacao.OAuth2),
+            new("smtp.gmail.com", 465, email, Tls.Direto, Autenticacao.OAuth2))
+            { Ativa = false, Identidades = [new("Ensaio", email)] };
+        await central.AlterarAsync(p => p with { Contas = [importada] });
+        try
+        {
+            await pagina.ExecutarAsync("correio.contas");
+            pagina.UpdateLayout();
+            var conectar = NosDe(pagina).OfType<Button>().Single(b =>
+                AutomationProperties.GetName(b) == "Conectar conta · " + email);
+            ((IInvokeProvider)new ButtonAutomationPeer(conectar)).Invoke();
+            var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("A reconexão não abriu em Ajustes.");
+            try
+            {
+                var endereco = NosDe(dialogo).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "EmailContaEndereco");
+                if (!endereco.IsReadOnly || endereco.Text != email || dialogo.PrimaryButtonText != "Entrar com o Google")
+                    throw new InvalidOperationException("A reconexão da conta importada não iniciou pelo Google.");
+                dialogo = await ConferirRetornoDoGmailAsync(dialogo, endereco);
+                if (!endereco.IsReadOnly || central.Ativa(importada.Id) || central.Opcoes.Contas.Single() != importada)
+                    throw new InvalidOperationException("A tentativa sem cadastro alterou a conta importada.");
+            }
+            finally { dialogo.Hide(); }
+        }
+        finally
+        {
+            await central.AlterarAsync(p => p with { Contas = p.Contas.Where(c => c.Id != importada.Id).ToArray() });
         }
     }
 
@@ -159,6 +227,7 @@ public sealed partial class MainWindow
             ajustesEmail.Categoria != "settings" || AreaDeLeituraCorreio.Children.Count != 0)
             throw new InvalidOperationException("Os ajustes do e-mail precisam funcionar mesmo antes de entrar no módulo.");
         var servico = await CentralAsync();
+        await ConferirReconexaoImportadaAsync(ajustesEmail, servico);
         await MudarModuloAsync(Modulo.Correio);
         var painel = await AguardarPaginaAsync();
         if (ReferenceEquals(painel, ajustesEmail) || !ReferenceEquals(servico, await CentralAsync()) ||

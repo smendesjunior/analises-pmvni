@@ -4,7 +4,7 @@
 param([Parameter(Mandatory)][string]$Codigo)
 $ErrorActionPreference = 'Stop'
 $fontes = @{
-    'instalador.ps1' = 'AA229CF0CAA3B776029875C2D92E0D8C152925DB59DA0810975B0E49AD7FD8C3'
+    'instalador.ps1' = '3B7136AA374252F80473AC0C2BD98932549E3F24C51F0B3D69B6EE9A49CA0AED'
     'atualizar-indice.mjs' = '3AEB7114C27C52326F9D6561C7A960241CA6735473AE3315D5A4082428E7092B'
 }
 $temp = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
