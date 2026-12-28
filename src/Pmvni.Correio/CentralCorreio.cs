@@ -212,8 +212,21 @@ public sealed partial class CentralCorreio : IAsyncDisposable
                 {
                     if (!ReferenceEquals(p.Contas.SingleOrDefault(c => c.Id == conta.Id), antiga))
                         throw new InvalidOperationException("A configuração da conta mudou. Confira os dados e tente novamente.");
-                    return p with { Contas = antiga == null ? [.. p.Contas, conta] :
-                        p.Contas.Select(c => c.Id == conta.Id ? conta : c).ToArray() };
+                    // O titular pode escolher senha de app ao reconectar uma conta importada do Gmail.
+                    // Só acompanhar o método confirmado para o mesmo servidor e o mesmo usuário.
+                    var vinculos = p.VinculosIdentidades;
+                    if (antiga != null && autenticacao != null && Transporte.OAuthCorreio.Google(conta) &&
+                        antiga.Smtp.Autenticacao != conta.Smtp.Autenticacao &&
+                        antiga.Smtp with { Autenticacao = conta.Smtp.Autenticacao } == conta.Smtp &&
+                        antiga.Imap with { Autenticacao = conta.Imap.Autenticacao } == conta.Imap)
+                        vinculos = vinculos.Select(v => v.ContaId == conta.Id && !v.RevisarSmtp && v.Smtp == antiga.Smtp
+                            ? v with { Smtp = conta.Smtp } : v).ToArray();
+                    return p with
+                    {
+                        Contas = antiga == null ? [.. p.Contas, conta] :
+                            p.Contas.Select(c => c.Id == conta.Id ? conta : c).ToArray(),
+                        VinculosIdentidades = vinculos
+                    };
                 }, ct).ConfigureAwait(false);
             }
             catch

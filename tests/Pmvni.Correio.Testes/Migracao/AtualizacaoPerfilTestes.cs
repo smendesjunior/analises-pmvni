@@ -87,6 +87,56 @@ public sealed class AtualizacaoPerfilTestes
         Assert.DoesNotContain(prefs.SegurancaIdentidades, v => v.ContaId == existente.Id);
         Assert.All(prefs.Regras, r => { Assert.Equal(id, r.ContaId); Assert.False(r.Ativa); });
         Assert.Equal(0, ensaio.Sessoes);
+        if (caso == "mesma")
+        {
+            await reaberta.AlterarAsync(p => p with
+            {
+                Etiquetas = p.Etiquetas.Select(e => e.Chave == "dono" ? e with { Nome = "EDITADA" } : e).ToArray()
+            });
+            await ensaio.Migrador.RestaurarAsync(reaberta, default);
+            Assert.True(Assert.Single(reaberta.Opcoes.Contas).Ativa);
+            Assert.Equal("EDITADA", Assert.Single(reaberta.Opcoes.Etiquetas).Nome);
+            Assert.Empty(reaberta.Opcoes.Regras);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task GmailImportadoSoAcompanhaMetodoConfirmadoParaMesmoDestino(bool trocarPorta, bool emRevisao)
+    {
+        using var ensaio = new PerfilSintetico();
+        ensaio.Preencher();
+        ensaio.Gravar("user.js", """
+            user_pref("mail.server.server1.hostname", "imap.gmail.com");
+            user_pref("mail.identity.id1.fcc_folder", "imap://ana%40exemplo.invalid@imap.gmail.com/INBOX/Sent");
+            user_pref("mail.smtpserver.smtp1.hostname", "smtp.gmail.com");
+            user_pref("mail.smtpserver.smtp1.authMethod", 10);
+            user_pref("mail.identity.id2.smtpServer", "outro");
+            user_pref("mail.smtpserver.outro.hostname", "outro.exemplo.invalid");
+            user_pref("mail.smtpserver.outro.try_ssl", 3);
+            """);
+        await ensaio.Migrador.PrepararAtualizacaoAsync(default);
+        await using var central = new CentralCorreio(new(Path.Combine(ensaio.Raiz, "Nativo")),
+            (conta, _) => new ServidorEmMemoria { Conta = conta });
+        await central.CarregarAsync(default);
+        var importada = Assert.Single(central.Opcoes.Contas);
+        if (emRevisao) await central.AlterarAsync(p => p with
+        {
+            VinculosIdentidades = p.VinculosIdentidades.Select(v => v with { RevisarSmtp = true }).ToArray()
+        });
+        var gmail = importada with
+        {
+            Ativa = true, Imap = importada.Imap with { Autenticacao = Autenticacao.SenhaDeAplicativo },
+            Smtp = importada.Smtp with { Autenticacao = Autenticacao.SenhaDeAplicativo, Porta = trocarPorta ? 587 : 465 }
+        };
+        await central.SalvarContaAsync(gmail, new("teste", "teste"), default);
+        void Conferir() => central.ConferirIdentidade(gmail, gmail.Endereco, FuncaoPasta.Enviados);
+        if (trocarPorta || emRevisao) Assert.Throws<InvalidOperationException>(Conferir);
+        else Conferir();
+        Assert.Throws<InvalidOperationException>(() =>
+            central.ConferirIdentidade(gmail, "alias@exemplo.invalid", FuncaoPasta.Enviados));
     }
 
     [Fact]

@@ -72,6 +72,9 @@ public sealed partial class MigradorCorreio
         manterConta.UnionWith(atual.Agenda.Select(e => e.ContaId));
         manterConta.UnionWith(atual.Provedores.Select(p => p.ContaId));
         manterConta.UnionWith(atual.Contas.Where(c => c.Ativa).Select(c => c.Id));
+        // Uma caixa que já existia permanece por definição. Sua atividade não impede
+        // retirar regras e etiquetas sem edição que tenham vindo desta importação.
+        manterConta.ExceptWith(antes.Contas.Select(c => c.Id));
 
         T[] Reverter<T>(T[] atuais, T[] inalterados, T[] aplicados, Func<T, string> chave, Func<T, string>? conta = null)
         {
