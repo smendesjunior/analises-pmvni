@@ -292,6 +292,17 @@ public sealed partial class MainWindow
                         NosDe(linha).OfType<TextBlock>().Any(t => t.Name == "TituloPeriodo"))
                         throw new InvalidOperationException("O título Não lidos deve ficar alinhado ao contato e fora da seleção.");
                     await FotoAsync("entrada-selecao");
+                    var pastas = (ListView)pagina.FindName("Pastas");
+                    var fundoPasta = NosDe(pastas).OfType<Border>().First(b => b.Name == "FundoDaPasta" &&
+                        b.DataContext is LinhaPastaEmail { Cabecalho: false } && b.ActualWidth > 0 && b.ActualHeight > 0);
+                    var posicaoPasta = fundoPasta.TransformToVisual(pastas).TransformPoint(default);
+                    var raio = Math.Min(fundoPasta.ActualWidth, fundoPasta.ActualHeight) / 2;
+                    if (Math.Abs(fundoPasta.CornerRadius.TopLeft - raio) > .5 || posicaoPasta.X < 2 ||
+                        pastas.ActualWidth - posicaoPasta.X - fundoPasta.ActualWidth < 14 ||
+                        !Movimento.AplicarEscala(fundoPasta, false, true) ||
+                        Movimento.EscalaDestino(fundoPasta) <= 1)
+                        throw new InvalidOperationException($"Realce da pasta sem espaço ou com cantos deformados ({posicaoPasta.X}, {fundoPasta.ActualWidth} de {pastas.ActualWidth}, raio {fundoPasta.CornerRadius.TopLeft} de {raio}).");
+                    Movimento.RestaurarSalto(fundoPasta);
                     lista.SelectedItem = null;
                     foreach (var indice in new[] { 1, 2, 0 })
                     {

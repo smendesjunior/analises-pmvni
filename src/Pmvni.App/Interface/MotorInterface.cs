@@ -196,7 +196,9 @@ internal static class Ritmo
     internal const int Fundo = 83, Elevacao = 167, AcenderBrilho = 160, ApagarBrilho = 220;
     internal const float OpacidadeConteudo = .5f, DuracaoRelativaOpacidade = .85f;
     internal const float RecuoMaximo = .05f, RecuoBordas = 4f;
-    internal const float AmpliacaoMaxima = .025f, AmpliacaoBordas = 2.5f, EntradaItem = -2f;
+    internal const float AmpliacaoMaxima = .035f, AmpliacaoBordas = 3f, EntradaItem = -2f;
+    // Expansão total nos dois lados. No pico, reserve até 2 DIP em cada ponta.
+    internal const float PicoMaximo = .045f, PicoBordas = 4f;
     internal const float EscalaMenuX = .978f, EscalaMenuY = .965f, OpacidadeMenu = .42f;
     internal const float AlturaMenu = -6, OpacidadeDestino = .40f;
     internal const float CurvaX1 = .22f, CurvaY1 = .08f, CurvaX2 = .24f, CurvaY2 = 1;

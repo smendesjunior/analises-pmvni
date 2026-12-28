@@ -103,7 +103,7 @@ public static partial class Movimento
         public bool MouseSobre;
         public float Destino = 1;
     }
-    static readonly ConditionalWeakTable<ButtonBase, EstadoEscala> Escalas = new();
+    static readonly ConditionalWeakTable<FrameworkElement, EstadoEscala> Escalas = new();
 
     static readonly DependencyProperty RegistroProperty = DependencyProperty.RegisterAttached(
         "Registro", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
@@ -118,6 +118,7 @@ public static partial class Movimento
             botao.SetValue(RegistroProperty, registro);
             botao.PointerEntered += ApontarBotao;
             botao.PointerExited += SairBotao;
+            botao.SizeChanged += RedimensionarBotao;
             botao.IsEnabledChanged += HabilitarBotao;
             botao.Unloaded += DescarregarBotao;
         }
@@ -127,6 +128,7 @@ public static partial class Movimento
             botao.ClearValue(RegistroProperty);
             botao.PointerEntered -= ApontarBotao;
             botao.PointerExited -= SairBotao;
+            botao.SizeChanged -= RedimensionarBotao;
             botao.IsEnabledChanged -= HabilitarBotao;
             botao.Unloaded -= DescarregarBotao;
             RestaurarEscala(botao);
@@ -136,7 +138,7 @@ public static partial class Movimento
     static FrameworkElement? RaizDoModelo(FrameworkElement controle) =>
         VisualTreeHelper.GetChildrenCount(controle) > 0 ? VisualTreeHelper.GetChild(controle, 0) as FrameworkElement : null;
 
-    static void RestaurarEscala(ButtonBase botao)
+    static void RestaurarEscala(FrameworkElement botao)
     {
         if (!Escalas.Remove(botao, out var estado)) return;
         try
@@ -175,6 +177,19 @@ public static partial class Movimento
         if (e.NewValue is false) LimparBotao(sender);
     }
 
+    static void RedimensionarBotao(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is ButtonBase botao && Escalas.TryGetValue(botao, out var estado) &&
+            (estado.MouseSobre || botao.IsPressed))
+        {
+            // O trilho pode expandir sob o ponteiro. Não estique a nova largura
+            // com a escala que havia sido calculada para o ícone recolhido.
+            var sobre = estado.MouseSobre;
+            RestaurarEscala(botao);
+            EscalarBotao(botao, sobre);
+        }
+    }
+
     static void DescarregarBotao(object sender, RoutedEventArgs e) => LimparBotao(sender);
 
     static void LimparBotao(object sender)
@@ -200,23 +215,40 @@ public static partial class Movimento
     }
 
     internal static bool AplicarEscalaBotao(ButtonBase botao, bool pressionado, bool sobre)
+        => AplicarEscala(botao, pressionado, sobre);
+
+    // Nas pastas do correio a linha externa permanece fixa para receber o ponteiro.
+    // A pílula interna compartilha a mesma curva e os limites dos botões.
+    internal static void SaltoLateral(FrameworkElement alvo, bool sobre)
+    {
+        if (Permitido) AplicarEscala(alvo, false, sobre);
+        else RestaurarSalto(alvo);
+    }
+
+    internal static void RestaurarSalto(FrameworkElement alvo) => RestaurarEscala(alvo);
+
+    internal static float EscalaDestino(FrameworkElement elemento) =>
+        Escalas.TryGetValue(elemento, out var estado) ? estado.Destino : 1;
+
+    internal static bool AplicarEscala(FrameworkElement elemento, bool pressionado, bool sobre)
     {
         try
         {
-            if (RaizDoModelo(botao) is not { IsLoaded: true, ActualWidth: > 0 } raiz ||
+            var raiz = elemento is ButtonBase ? RaizDoModelo(elemento) : elemento;
+            if (raiz is not { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 } ||
                 raiz.ReadLocalValue(UIElement.RenderTransformProperty) is Transform)
             {
-                RestaurarEscala(botao);
+                RestaurarEscala(elemento);
                 return false;
             }
-            if (!Escalas.TryGetValue(botao, out var estado) || estado.Raiz != raiz)
+            if (!Escalas.TryGetValue(elemento, out var estado) || estado.Raiz != raiz)
             {
-                RestaurarEscala(botao);
+                RestaurarEscala(elemento);
                 estado = new EstadoEscala(raiz);
-                Escalas.Add(botao, estado);
+                Escalas.Add(elemento, estado);
             }
             estado.MouseSobre = sobre;
-            sobre &= GetAmpliarAoApontar(botao);
+            sobre &= GetAmpliarAoApontar(elemento);
             // O teto em DIP preserva a distância entre os comandos. A âncora e o foco ficam parados.
             var tamanho = raiz.ActualSize;
             var lado = Math.Max(tamanho.X, tamanho.Y);
@@ -228,6 +260,11 @@ public static partial class Movimento
             animacao.Target = nameof(UIElement.Scale);
             animacao.Duration = TimeSpan.FromMilliseconds(pressionado ? Ritmo.Pressionar : sobre ? Ritmo.Sobre : Ritmo.Soltar);
             animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
+            if (sobre && !pressionado)
+            {
+                var pico = 1 + Math.Min(Ritmo.PicoMaximo, Ritmo.PicoBordas / lado);
+                animacao.InsertKeyFrame(.64f, estado.Escala * new Vector3(pico, pico, 1), Curva(compositor));
+            }
             animacao.InsertKeyFrame(1, estado.Escala * new Vector3(escala, escala, 1), Curva(compositor));
             raiz.CenterPoint = new Vector3(tamanho / 2, 0);
             raiz.StartAnimation(animacao);
@@ -238,7 +275,7 @@ public static partial class Movimento
         catch (Exception erro) when (ModeloIndisponivel(erro))
         {
             Debug.WriteLine(erro);
-            RestaurarEscala(botao);
+            RestaurarEscala(elemento);
             return false;
         }
     }

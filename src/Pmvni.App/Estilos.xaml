@@ -348,8 +348,7 @@
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource PmvniBaseButton}">
     <Setter Property="local:Movimento.Pressao" Value="True"/>
-    <!-- A linha já ocupa toda a largura da rolagem. Ampliá-la corta as duas pontas. -->
-    <Setter Property="local:Movimento.AmpliarAoApontar" Value="False"/>
+    <Setter Property="local:Movimento.AmpliarAoApontar" Value="True"/>
     <Setter Property="Height" Value="36"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -388,6 +387,9 @@
   </Style>
   <Style x:Key="PmvniTrilhoFundoSobreStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource PmvniItemSobre}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoFundoSelecionadoSobreStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoFocoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>

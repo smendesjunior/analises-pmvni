@@ -72,8 +72,9 @@
         </Grid>
       </Canvas>
       <!-- Os botões se ajustam à altura. Em alturas extremas, o teclado ainda alcança todos os módulos. -->
-      <ScrollViewer x:Name="Rolagem" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
-        <StackPanel x:Name="Cima" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
+      <!-- Margens opostas mantêm os botões no lugar e afastam o recorte da rolagem do zoom. -->
+      <ScrollViewer x:Name="Rolagem" Margin="-3,-2,-3,-2" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
+        <StackPanel x:Name="Cima" Margin="3,2,3,2" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
       </ScrollViewer>
       <!-- A linha de Ajustes não se move quando o botão de fixar passa para o lado dela. -->
       <Grid Grid.Row="1" RowDefinitions="38,36" ColumnDefinitions="*,Auto" Margin="0,6,0,0" XYFocusKeyboardNavigation="Enabled">

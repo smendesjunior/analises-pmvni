@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- Os comandos dos dois lados do divisor e os itens das barras laterais ganham um pequeno zoom ao passar o mouse. No e-mail, as pastas e os contadores mantêm as pontas arredondadas e deixam espaço para a barra de rolagem.
 - O Editor procura o cadastro do Google na rede da Prefeitura mesmo sem a unidade mapeada. Se o acesso falhar, a janela mantém o endereço e indica a etapa em que parou.
 - Ao detectar diferenças entre as fontes do kit, **Ajustes** oferece a atualização das fontes ou do kit completo e volta a conferir os arquivos.
 - Os cartões de **Despachos** e **Relatórios** voltaram a responder ao clique, inclusive com as animações do Windows ativas. Também foram corrigidos os cantos dos sites, as margens do visualizador QGIS e o realce de **Atalhos**.

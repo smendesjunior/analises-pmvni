@@ -14,15 +14,57 @@ public sealed partial class PaginaCorreio
     readonly Vector3Transition transicaoDaPasta = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
     ScrollViewer? rolagemDasPastas;
     LinhaPastaEmail? grupoEmAbertura;
+    Border? pastaSobPonteiro;
+
+    void AjustarArcosDaPasta(object sender, SizeChangedEventArgs e)
+    {
+        // O raio fixo do trilho é maior que metade da altura de uma pasta compacta.
+        // O WinUI limita os dois eixos separadamente e deixa as pontas elípticas.
+        var fundo = (Border)sender;
+        var raio = MedidasDaPilula.Raio(e.NewSize.Width, e.NewSize.Height);
+        if (fundo.CornerRadius.TopLeft != raio) fundo.CornerRadius = new(raio);
+        if (fundo.Name == "FundoDaPasta" && fundo.DataContext == Pastas.SelectedItem)
+            ReposicionarDepoisDoLayout();
+    }
+
+    void AtualizarFundoDaPasta(Border fundo)
+    {
+        var estilo = fundo != pastaSobPonteiro ? "PmvniTrilhoFundoInativoStyle"
+            : fundo.DataContext == Pastas.SelectedItem ? "PmvniTrilhoFundoSelecionadoSobreStyle"
+            : "PmvniTrilhoFundoSobreStyle";
+        fundo.Style = (Style)Application.Current.Resources[estilo];
+    }
 
     void ApontarPasta(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Border borda && borda.DataContext != Pastas.SelectedItem)
-            borda.Style = (Style)Application.Current.Resources["PmvniTrilhoFundoSobreStyle"];
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
+            sender is not Grid { Children: [Border fundo] }) return;
+        pastaSobPonteiro = fundo;
+        AtualizarFundoDaPasta(fundo);
+        Movimento.SaltoLateral(fundo, true);
     }
 
-    void DeixarPasta(object sender, RoutedEventArgs e) =>
-        ((Border)sender).Style = (Style)Application.Current.Resources["PmvniTrilhoFundoInativoStyle"];
+    void DeixarPasta(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
+            sender is not Grid { Children: [Border fundo] }) return;
+        if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
+        AtualizarFundoDaPasta(fundo);
+        Movimento.SaltoLateral(fundo, false);
+    }
+
+    void DescarregarPasta(object sender, RoutedEventArgs e)
+    {
+        if (sender is Grid grade) RestaurarPasta(grade);
+    }
+
+    void RestaurarPasta(Grid grade)
+    {
+        if (grade.Children is not [Border fundo]) return;
+        if (pastaSobPonteiro == fundo) pastaSobPonteiro = null;
+        AtualizarFundoDaPasta(fundo);
+        Movimento.RestaurarSalto(fundo);
+    }
 
     void ObservarSelecaoDasPastas()
     {
@@ -55,11 +97,17 @@ public sealed partial class PaginaCorreio
         ReposicionarDepoisDoLayout();
     }
 
-    void AoTrocarPasta(object sender, SelectionChangedEventArgs e) => PosicionarDestaqueDaPasta(animar: true);
+    void AoTrocarPasta(object sender, SelectionChangedEventArgs e)
+    {
+        if (pastaSobPonteiro != null) AtualizarFundoDaPasta(pastaSobPonteiro);
+        PosicionarDestaqueDaPasta(animar: true);
+    }
     void AoRolarPastas(object? sender, ScrollViewerViewChangedEventArgs e) => PosicionarDestaqueDaPasta();
     void AoDimensionarPastas(object sender, SizeChangedEventArgs e) => ReposicionarDepoisDoLayout();
     void AoPrepararPasta(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        if (args.InRecycleQueue && args.ItemContainer.ContentTemplateRoot is Grid grade)
+            RestaurarPasta(grade);
         if (args.Item == Pastas.SelectedItem) ReposicionarDepoisDoLayout();
     }
 
@@ -104,22 +152,24 @@ public sealed partial class PaginaCorreio
         var largura = CamadaDasPastas.ActualWidth;
         var altura = CamadaDasPastas.ActualHeight;
         if (largura <= 0 || altura <= 0 || Pastas.SelectedItem is not LinhaPastaEmail { Cabecalho: false, CriarEtiqueta: false } pasta ||
-            Pastas.ContainerFromItem(pasta) is not ListViewItem { IsLoaded: true, ActualWidth: > 8, ActualHeight: > 4 } linha)
+            Pastas.ContainerFromItem(pasta) is not ListViewItem { IsLoaded: true,
+                ContentTemplateRoot: Grid { Children: [Border { ActualWidth: > 0, ActualHeight: > 0 } fundo] } grade })
         {
             DestaqueDaPasta.Visibility = Visibility.Collapsed;
             return;
         }
-        var posicao = linha.TransformToVisual(CamadaDasPastas).TransformPoint(default);
-        var destino = new Vector3((float)posicao.X + 4, (float)posicao.Y + 1, 0);
-        if (destino.Y >= altura || destino.Y + linha.ActualHeight <= 0)
+        // Use o alvo fixo como origem. O salto da pílula não desloca a seleção.
+        var posicao = grade.TransformToVisual(CamadaDasPastas).TransformPoint(default);
+        var destino = new Vector3((float)(posicao.X + fundo.Margin.Left), (float)(posicao.Y + fundo.Margin.Top), 0);
+        if (destino.Y >= altura || destino.Y + fundo.ActualHeight <= 0)
         {
             DestaqueDaPasta.Visibility = Visibility.Collapsed;
             return;
         }
         var recorte = new Rect(0, 0, largura, altura);
         if (RecorteDasPastas.Rect != recorte) RecorteDasPastas.Rect = recorte;
-        if (DestaqueDaPasta.Width != linha.ActualWidth - 8) DestaqueDaPasta.Width = linha.ActualWidth - 8;
-        if (DestaqueDaPasta.Height != linha.ActualHeight - 2) DestaqueDaPasta.Height = linha.ActualHeight - 2;
+        if (DestaqueDaPasta.Width != fundo.ActualWidth) DestaqueDaPasta.Width = fundo.ActualWidth;
+        if (DestaqueDaPasta.Height != fundo.ActualHeight) DestaqueDaPasta.Height = fundo.ActualHeight;
         if (DestaqueDaPasta.Translation != destino)
         {
             bool deslizar = animar && Movimento.Permitido && DestaqueDaPasta.Visibility == Visibility.Visible;

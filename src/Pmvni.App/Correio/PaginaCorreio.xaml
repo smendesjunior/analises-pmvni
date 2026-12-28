@@ -135,7 +135,8 @@
         </Button>
         <Canvas Grid.Row="1" x:Name="CamadaDasPastas" IsHitTestVisible="False">
           <Canvas.Clip><RectangleGeometry x:Name="RecorteDasPastas"/></Canvas.Clip>
-          <Border x:Name="DestaqueDaPasta" Style="{StaticResource PmvniTrilhoFundoAtivoStyle}" Visibility="Collapsed"/>
+          <Border x:Name="DestaqueDaPasta" Style="{StaticResource PmvniTrilhoFundoAtivoStyle}" Visibility="Collapsed"
+                  SizeChanged="AjustarArcosDaPasta"/>
         </Canvas>
         <ListView Grid.Row="1" x:Name="Pastas" ItemContainerStyle="{StaticResource LinhaPasta}" IsItemClickEnabled="True"
             Background="{StaticResource PmvniFundoTransparente}"
@@ -153,24 +154,28 @@
           </ListView.ItemsPanel>
           <ListView.ItemTemplate>
             <DataTemplate>
-              <Border Style="{StaticResource PmvniTrilhoFundoInativoStyle}" local:Movimento.TransicaoFundo="True"
-                      PointerEntered="ApontarPasta" PointerExited="DeixarPasta" Unloaded="DeixarPasta">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{Binding Espaco}" Padding="{Binding Recuo}" MinHeight="27"
-                BorderThickness="{Binding Divisoria}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                AutomationProperties.Name="{Binding Acessivel}" ToolTipService.ToolTip="{Binding Acessivel}"
-                Background="{StaticResource PmvniFundoTransparente}">
-                <FontIcon Style="{StaticResource IconeLateralEmail}" Glyph="{Binding Glifo}"
-                          DataContextChanged="PrepararIconeLateral" ActualThemeChanged="TemaIconeLateral"/>
-                <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Acessivel}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
-                <FontIcon Grid.Column="2" FontSize="{StaticResource PmvniGlifo12}" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
-                          VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <Border Grid.Column="2" Visibility="{Binding TemContagem}" Background="{ThemeResource ContadorPastasFundo}"
-                    VerticalAlignment="Center" CornerRadius="{StaticResource PmvniRaioPilula}" MinWidth="18" MinHeight="18" Padding="4,1">
-                  <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center"
-                             TextLineBounds="Tight" Foreground="{ThemeResource ContadorPastasTexto}"/>
+              <!-- A linha recebe o ponteiro sem se mover. A pílula reserva a faixa da barra de rolagem. -->
+              <Grid Background="{StaticResource PmvniFundoTransparente}" PointerEntered="ApontarPasta"
+                    PointerExited="DeixarPasta" Unloaded="DescarregarPasta">
+                <Border x:Name="FundoDaPasta" Margin="4,0,16,0" SizeChanged="AjustarArcosDaPasta"
+                        Style="{StaticResource PmvniTrilhoFundoInativoStyle}" local:Movimento.TransicaoFundo="True">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{Binding Espaco}" Padding="{Binding Recuo}" MinHeight="27"
+                    BorderThickness="{Binding Divisoria}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                    AutomationProperties.Name="{Binding Acessivel}" ToolTipService.ToolTip="{Binding Acessivel}"
+                    Background="{StaticResource PmvniFundoTransparente}">
+                    <FontIcon Style="{StaticResource IconeLateralEmail}" Glyph="{Binding Glifo}"
+                              DataContextChanged="PrepararIconeLateral" ActualThemeChanged="TemaIconeLateral"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Titulo}" ToolTipService.ToolTip="{Binding Acessivel}" FontSize="{Binding Tamanho}" FontWeight="{Binding Peso}" Style="{StaticResource TextoLinha}"/>
+                    <FontIcon Grid.Column="2" FontSize="{StaticResource PmvniGlifo12}" Glyph="{Binding Seta}" Visibility="{Binding Grupo}"
+                              VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Border Grid.Column="2" Visibility="{Binding TemContagem}" Background="{ThemeResource ContadorPastasFundo}"
+                        VerticalAlignment="Center" SizeChanged="AjustarArcosDaPasta" MinWidth="18" MinHeight="18" Padding="4,1">
+                      <TextBlock Text="{Binding Contagem}" Style="{StaticResource IndicadorEmail}" TextAlignment="Center"
+                                 TextLineBounds="Tight" Foreground="{ThemeResource ContadorPastasTexto}"/>
+                    </Border>
+                  </Grid>
                 </Border>
               </Grid>
-              </Border>
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>

@@ -201,7 +201,7 @@ public class TrilhoTestes
     }
 
     [Fact]
-    public void botoes_do_trilho_recuam_ao_pressionar_sem_ampliar_alem_da_rolagem()
+    public void botoes_do_trilho_ampliam_com_folga_sem_deslocar_a_coluna_de_icones()
     {
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
         var item = XDocument.Load(Path.Combine(app, "Estilos.xaml")).Root!.Elements()
@@ -209,7 +209,18 @@ public class TrilhoTestes
         string Valor(string propriedade) => item.Elements().Single(e =>
             (string?)e.Attribute("Property") == "local:Movimento." + propriedade).Attribute("Value")!.Value;
         Assert.Equal("True", Valor("Pressao"));
-        Assert.Equal("False", Valor("AmpliarAoApontar"));
+        Assert.Equal("True", Valor("AmpliarAoApontar"));
+
+        var trilho = XDocument.Load(Path.Combine(app, "Controles", "Trilho.xaml"));
+        int[] Margens(string nome) => trilho.Descendants().Single(e => (string?)e.Attribute(X + "Name") == nome)
+            .Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+        var recorte = Margens("Rolagem");
+        var botoes = Margens("Cima");
+        Assert.Equal(4, botoes.Length);
+        Assert.Equal(botoes, recorte.Select(v => -v));
+        Assert.All(botoes, margem => Assert.InRange(margem, 2, 3));
+        Assert.Equal(botoes[0], botoes[2]);
+        Assert.Equal(botoes[1], botoes[3]);
     }
 
     [Fact]

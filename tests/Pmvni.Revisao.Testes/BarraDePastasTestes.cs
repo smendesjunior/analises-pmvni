@@ -45,6 +45,27 @@ public sealed class BarraDePastasTestes
     }
 
     [Fact]
+    public void PastasReservamEspacoParaRolagemEUsamAMesmaCurvaParaSelecaoEHover()
+    {
+        var pagina = Pagina();
+        XElement Elemento(string nome) => pagina.Descendants().Single(e => (string?)e.Attribute(X + "Name") == nome);
+        var fundo = Elemento("FundoDaPasta");
+        var alvo = fundo.Parent!;
+        Assert.Equal("Grid", alvo.Name.LocalName);
+        Assert.NotNull(alvo.Attribute("PointerEntered"));
+        Assert.NotNull(alvo.Attribute("PointerExited"));
+        Assert.NotNull(alvo.Attribute("Unloaded"));
+        Assert.Null(fundo.Attribute("PointerEntered"));
+        var margem = fundo.Attribute("Margin")!.Value.Split(',').Select(int.Parse).ToArray();
+        // A ampliação avança até 2 DIP de cada lado e a barra do Windows ocupa a direita.
+        Assert.True(margem[0] > 2 && margem[2] >= 16);
+        var contador = fundo.Descendants().Single(e => (string?)e.Attribute("Text") == "{Binding Contagem}").Parent!;
+        var ajuste = fundo.Attribute("SizeChanged")!.Value;
+        Assert.Equal(ajuste, Elemento("DestaqueDaPasta").Attribute("SizeChanged")?.Value);
+        Assert.Equal(ajuste, contador.Attribute("SizeChanged")?.Value);
+    }
+
+    [Fact]
     public void RealceCompartilhaOEstiloDoTrilhoSemInterferirNosCliques()
     {
         var pagina = Pagina();

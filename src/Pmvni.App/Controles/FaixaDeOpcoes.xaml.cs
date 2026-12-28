@@ -85,11 +85,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
             mais.Padding = MotorInterface.SemRecuo;
             mais.HorizontalContentAlignment = HorizontalAlignment.Center;
             mais.VerticalContentAlignment = VerticalAlignment.Center;
-            // O modelo reserva 2,6,6,6 para o fundo das reticências. Na faixa o
-            // realce ocupa o comando inteiro, inclusive ao abrir o menu pelo teclado.
+            // A mesma reserva dos outros comandos protege as pontas das reticências.
             if (Descendente(mais, "ContentPresenter") is ContentPresenter fundo)
             {
-                fundo.Margin = MotorInterface.SemRecuo;
+                fundo.Margin = GeometriaDoMotor.MargemDoRealce;
                 fundo.CornerRadius = mais.CornerRadius;
             }
             if (Descendente(mais, "EllipsisIcon") is FontIcon elipse)
@@ -769,9 +768,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     static void PrepararRealceNaBarra(Control botao)
     {
-        // O recorte nativo da CommandBar coincide com as extremidades dos comandos.
-        // O zoom cortava os cantos da primeira e da última pílula ao passar o mouse.
-        Movimento.SetAmpliarAoApontar(botao, false);
+        Movimento.SetAmpliarAoApontar(botao, true);
         Movimento.SetPressao(botao, true);
     }
 
@@ -818,6 +815,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         {
             botaoEmissao = BotaoDaVaga(c, destaque: primarioEmDestaque);
             PrepararRealceNaBarra(botaoEmissao);
+            botaoEmissao.Margin = GeometriaDoMotor.MargemDoRealce;
             return new AppBarElementContainer { Content = botaoEmissao, Tag = c.Id,
                 VerticalContentAlignment = VerticalAlignment.Center, IsTabStop = false };
         }

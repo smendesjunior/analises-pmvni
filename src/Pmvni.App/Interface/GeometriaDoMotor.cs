@@ -44,6 +44,8 @@ internal static partial class GeometriaDoMotor
     // O WinUI fixa a margem do botão comum no estado LabelOnRight.
     // O alternador usa a mesma caixa, com a mesma compensação vertical.
     internal static Thickness MargemRotulo => new(8, 16, 12, 10);
+    internal static Thickness MargemDoRealce => new(Ritmo.PicoBordas / 2, Math.Ceiling(MotorInterface.Altura * Ritmo.PicoMaximo / 2),
+        Ritmo.PicoBordas / 2, Math.Ceiling(MotorInterface.Altura * Ritmo.PicoMaximo / 2));
 
     internal static Thickness MargemIcone(bool compacto)
     {
@@ -57,7 +59,8 @@ internal static partial class GeometriaDoMotor
         var glifo = Tipografia.Glifo16;
         var recursos = barra.Resources;
         recursos["AppBarThemeCompactHeight"] = altura;
-        recursos["AppBarButtonInnerBorderMargin"] = MotorInterface.SemRecuo;
+        // Só o fundo recua. O conteúdo, a área de clique e a capacidade da barra são os mesmos.
+        recursos["AppBarButtonInnerBorderMargin"] = MargemDoRealce;
         recursos["AppBarButtonContentHeight"] = glifo;
         recursos["AppBarButtonContentViewboxCollapsedMargin"] = MargemIcone(true);
         recursos["AppBarButtonContentViewboxMargin"] = MargemIcone(false);

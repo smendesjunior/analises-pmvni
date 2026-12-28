@@ -164,7 +164,10 @@ public sealed partial class Trilho : UserControl
         // do acrílico e da sombra enquanto a página ainda estava sendo carregada.
         Vidro.Scale = new Vector3(1 - deslocamento / (float)Vidro.Width, 1, 1);
         Vidro.Opacity = abertura;
-        recorteDaLista.Rect = new Rect(0, 0, larguraLista - deslocamento, Math.Max(0, Raiz.ActualHeight));
+        // A mesma folga da rolagem também protege o realce durante a prévia.
+        var folga = Cima.Margin;
+        recorteDaLista.Rect = new Rect(-folga.Left, -folga.Top,
+            larguraLista - deslocamento + folga.Left + folga.Right, Math.Max(0, Raiz.ActualHeight));
         Alternar.Translation = new Vector3(-deslocamento, -37 * falta, 0);
         var indice = 0;
         foreach (var i in itens.Values)
@@ -242,7 +245,8 @@ public sealed partial class Trilho : UserControl
     void AjustarBotoes()
     {
         if (Cima.Children.Count == 0 || Rolagem.ActualHeight <= 0) return;
-        var alturaUtil = Rolagem.ActualHeight - (Cima.Children.Count - 1) * Cima.Spacing;
+        var alturaUtil = Rolagem.ActualHeight - Cima.Margin.Top - Cima.Margin.Bottom -
+            (Cima.Children.Count - 1) * Cima.Spacing;
         // Manter as linhas no lugar durante a expansão evita trocar o módulo sob o ponteiro.
         var altura = Math.Clamp(Math.Floor((alturaUtil - 4) / Cima.Children.Count), 32, 36);
         foreach (var botao in Cima.Children.OfType<Button>())
@@ -487,6 +491,8 @@ public sealed partial class Trilho : UserControl
             Modulo.Gemini when foco || sob.Contains(m) => "PmvniTrilhoGeminiSobreStyle",
             Modulo.Gemini when m != atual => "PmvniTrilhoGeminiStyle",
             _ when pressionados.Contains(m) => "PmvniTrilhoFundoPressionadoStyle",
+            // A seleção móvel é externa ao botão. Repita a cor no fundo que cresce junto com o ícone.
+            _ when m == atual && sob.Contains(m) => "PmvniTrilhoFundoSelecionadoSobreStyle",
             _ when foco => "PmvniTrilhoFundoFocoStyle",
             _ when sobre => "PmvniTrilhoFundoSobreStyle",
             _ => "PmvniTrilhoFundoInativoStyle",

@@ -592,10 +592,28 @@ public sealed partial class MainWindow
         var botao = barra.PrimaryCommands.OfType<AppBarToggleButton>().Single();
         var primeiro = barra.PrimaryCommands.OfType<AppBarButton>().Single();
         var icone = (FontIcon)botao.Icon;
-        static void ConferirRealce(Control comando)
+        static void ConferirRealce(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase comando)
         {
-            if (Movimento.GetAmpliarAoApontar(comando) || !Movimento.GetPressao(comando))
-                throw new InvalidOperationException($"O comando {comando.Tag ?? comando.Name} deve manter o realce dentro da faixa e reagir ao clique.");
+            var largura = comando.ActualWidth;
+            var altura = comando.ActualHeight;
+            var id = comando.Tag ?? comando.Name;
+            if (!Movimento.GetAmpliarAoApontar(comando) || !Movimento.GetPressao(comando))
+                throw new InvalidOperationException($"O comando {id} perdeu o realce.");
+            var marcado = comando is AppBarToggleButton { IsChecked: true };
+            void Estado(string nome, bool pressionado, bool sobre)
+            {
+                VisualStateManager.GoToState(comando, nome, false);
+                if (!Movimento.AplicarEscalaBotao(comando, pressionado, sobre))
+                    throw new InvalidOperationException($"Não animou {id} em {nome} ({largura} x {altura}).");
+                var escala = Movimento.EscalaDestino(comando);
+                if ((pressionado ? escala >= 1 : sobre ? escala <= 1 || (escala - 1) * largura > Ritmo.PicoBordas : escala != 1)
+                    || largura != comando.ActualWidth || altura != comando.ActualHeight)
+                    throw new InvalidOperationException($"Escala ou medida incorreta em {id} no estado {nome}.");
+            }
+            Estado(marcado ? "CheckedPointerOver" : "PointerOver", false, true);
+            Estado(marcado ? "CheckedPressed" : "Pressed", true, true);
+            Estado(marcado ? "CheckedPointerOver" : "PointerOver", false, true);
+            Estado(marcado ? "Checked" : "Normal", false, false);
         }
         bool TextoVisivel(string nome) => NosDe(botao).OfType<TextBlock>().Any(t => t.Name == nome &&
             t.Visibility == Visibility.Visible && t.Text == marcas.Rotulo && t.ActualWidth > 0 && !t.IsTextTrimmed);
@@ -621,6 +639,7 @@ public sealed partial class MainWindow
             faixa.Compacta = true;
             await Conferir(() => !botao.IsInOverflow && !TextoVisivel("TextLabel") &&
                 Math.Abs(botao.ActualWidth - GeometriaDoMotor.LarguraComando) <= 1, "faixa compacta");
+            ConferirRealce(botao);
             barra.Width = GeometriaDoMotor.LarguraComando * 1.5;
             await Conferir(() => botao.IsInOverflow && icone.Glyph == marcas.Glifo &&
                 botao.LabelPosition == CommandBarLabelPosition.Default, "entrada no menu");
@@ -634,6 +653,20 @@ public sealed partial class MainWindow
             await Conferir(Expandido, "volta do menu");
             ConferirRealce(primeiro);
             ConferirRealce(botao);
+
+            faixa.Montar(PaginaCorreio.FaixaEmail(), 0);
+            var pesquisar = (Button)((ContentControl)faixa.FindName("VagaSecundario")).Content;
+            var atualizar = barra.PrimaryCommands.OfType<AppBarButton>().Single(b => Equals(b.Tag, ComandosApp.CorreioAtualizar));
+            await Conferir(() => pesquisar.IsLoaded && pesquisar.ActualWidth > 0 && atualizar.IsLoaded &&
+                atualizar.ActualWidth > 0 && !atualizar.IsInOverflow, "e-mail nos dois lados do divisor");
+            ConferirRealce(pesquisar);
+            ConferirRealce(atualizar);
+            var rolagem = (ScrollViewer)TrilhoModulos.FindName("Rolagem");
+            var topo = ((StackPanel)TrilhoModulos.FindName("Cima")).Children.OfType<Button>().First();
+            ConferirRealce(topo);
+            var inicio = topo.TransformToVisual(rolagem).TransformPoint(default).X;
+            if (inicio < 2 || rolagem.ActualWidth - topo.ActualWidth - inicio < 2)
+                throw new InvalidOperationException($"Sem folga para o salto no trilho ({inicio}, {topo.ActualWidth}, {rolagem.ActualWidth}).");
         }
         finally
         {
