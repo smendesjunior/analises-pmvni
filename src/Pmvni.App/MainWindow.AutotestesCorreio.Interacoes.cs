@@ -112,11 +112,15 @@ public sealed partial class MainWindow
             reaberta.RolarLista(true);
             await Task.Delay(250, ct);
             Medir($"Chegada ao fim · posição {rolarLista.VerticalOffset:0} de {rolarLista.ScrollableHeight:0} · {painel.Items.Count} linhas");
-            if (painel.Items.Count == tamanhoInicial && !progresso.IsIndeterminate &&
-                rolarLista.ScrollableHeight > rolarLista.VerticalOffset + 1)
-                rolarLista.ChangeView(null, rolarLista.ScrollableHeight, null, true);
             for (int i = 0; i < 200 && (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate); i++)
+            {
+                // A medida das linhas virtuais pode deslocar o fim após ScrollIntoView.
+                // Complete o gesto sem acionar o botão nem solicitar páginas diretamente.
+                if (i < 20 && i % 5 == 0 && painel.Items.Count == tamanhoInicial && !progresso.IsIndeterminate &&
+                    rolarLista.ScrollableHeight > rolarLista.VerticalOffset + 1)
+                    rolarLista.ChangeView(null, rolarLista.ScrollableHeight, null, true);
                 await Task.Delay(50, ct);
+            }
             if (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate ||
                 painel.Items.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem.Chave).Distinct().Count() != painel.Items.Count)
                 throw new InvalidOperationException("Chegar ao fim da lista não carregou a próxima página sem duplicatas.");
@@ -183,23 +187,45 @@ public sealed partial class MainWindow
             Medir("Dois pareceres em abas de leitura independentes e retorno à aba da lista com o mesmo filtro");
 
             var geral = (CheckBox)reaberta.FindName("MarcarLista");
-            async Task MarcarLinhaAsync(LinhaMensagemEmail linha)
+            async Task MarcarLinhaAsync(Chave chave)
             {
-                painel.ScrollIntoView(linha);
-                await Task.Delay(100, ct);
-                painel.UpdateLayout();
-                if (painel.ContainerFromItem(linha) is not ListViewItem { ContentTemplateRoot: Grid raiz } ||
-                    raiz.FindName("SelecionarMensagem") is not CheckBox { Visibility: Visibility.Visible } caixa)
-                    throw new InvalidOperationException("Falta a caixa de seleção da linha.");
-                bool valor = caixa.IsChecked != true;
-                ((IToggleProvider)new CheckBoxAutomationPeer(caixa)).Toggle();
-                await Task.Delay(100, ct);
-                if (!NaLista() || caixa.IsChecked != valor || linha.SelecionadaEmLote != valor ||
-                    painel.SelectedItems.Contains(linha) != valor)
-                    throw new InvalidOperationException("A marca da linha abriu a leitura ou divergiu do lote.");
+                // Após restaurar a aba, o contêiner pode ainda exibir os dados da
+                // linha anterior. Só acione a caixa ligada à mensagem solicitada.
+                LinhaMensagemEmail? Atual() => painel.Items.OfType<LinhaMensagemEmail>().SingleOrDefault(l => l.Mensagem.Chave == chave);
+                CheckBox? Caixa(LinhaMensagemEmail linha) =>
+                    painel.ContainerFromItem(linha) is ListViewItem { ContentTemplateRoot: Grid raiz } item &&
+                    ReferenceEquals(item.Content, linha) &&
+                    raiz.FindName("SelecionarMensagem") is CheckBox { IsLoaded: true, Visibility: Visibility.Visible } caixa &&
+                    ReferenceEquals(caixa.DataContext, linha) ? caixa : null;
+                var inicial = Atual() ?? throw new InvalidOperationException("A mensagem saiu da lista antes da seleção.");
+                bool marcada = inicial.SelecionadaEmLote;
+                bool valor = !marcada;
+                painel.ScrollIntoView(inicial);
+                bool acionada = false;
+                for (int i = 0; i < 100; i++)
+                {
+                    await Task.Delay(40, ct);
+                    if (!NaLista()) throw new InvalidOperationException("A marca da linha abriu a leitura.");
+                    if (progresso.IsIndeterminate || Atual() is not { } linha) continue;
+                    if (Caixa(linha) is not { } caixa)
+                    {
+                        if (i % 10 == 9) painel.ScrollIntoView(linha);
+                        continue;
+                    }
+                    if (!acionada)
+                    {
+                        if (caixa.IsChecked != marcada || linha.SelecionadaEmLote != marcada) continue;
+                        ((IToggleProvider)new CheckBoxAutomationPeer(caixa)).Toggle();
+                        acionada = true;
+                    }
+                    else if (caixa.IsChecked == valor && linha.SelecionadaEmLote == valor &&
+                        painel.SelectedItems.Contains(linha) == valor) return;
+                }
+                throw new InvalidOperationException(acionada ? $"A marca da linha divergiu do lote. Esperado={valor}, modo={painel.SelectionMode}, total={painel.SelectedItems.Count}."
+                    : "A caixa de seleção não recebeu os dados da mensagem na lista restaurada.");
             }
             var dupla = painel.Items.Cast<LinhaMensagemEmail>().GroupBy(l => l.Conta.Id)
-                .First(g => g.Count() >= 2).Take(2).ToArray();
+                .First(g => g.Count() >= 2).Take(2).Select(l => l.Mensagem.Chave).ToArray();
             foreach (var linha in dupla) await MarcarLinhaAsync(linha);
             if (painel.SelectedItems.Count != 2 || geral.IsChecked != null ||
                 !reaberta.Habilitado("correio.lida") || !reaberta.Habilitado("correio.etiquetas") ||

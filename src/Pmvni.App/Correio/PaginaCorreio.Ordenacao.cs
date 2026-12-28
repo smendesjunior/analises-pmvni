@@ -118,8 +118,15 @@ public sealed partial class PaginaCorreio
 
     void MarcarMensagem(object sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { DataContext: LinhaMensagemEmail linha } caixa ||
-            !Ativa || !linhas.Contains(linha)) return;
+        if (sender is not CheckBox { DataContext: LinhaMensagemEmail linha } caixa || !Ativa) return;
+        // Durante a reciclagem, uma caixa ainda pode exibir a mensagem anterior.
+        // Não aplique comandos a outra mensagem que passou a ocupar a mesma posição.
+        if (LinhaDoEvento(Lista, caixa) is not { } item || !ReferenceEquals(item.Content, linha) ||
+            !ReferenceEquals(Lista.ItemFromContainer(item), linha) || !linhas.Contains(linha))
+        {
+            caixa.IsChecked = linha.SelecionadaEmLote;
+            return;
+        }
         var marcar = caixa.IsChecked == true;
         if (marcar)
         {
