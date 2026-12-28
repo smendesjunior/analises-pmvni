@@ -17,6 +17,7 @@ public sealed partial class CentralCorreio : IAsyncDisposable
     {
         internal Task Trabalho { get; set; } = Task.CompletedTask;
         internal SemaphoreSlim Catalogo { get; } = new(1, 1);
+        internal Channel<bool> AtualizarEtiquetas { get; } = Channel.CreateBounded<bool>(1);
     }
     readonly ConcurrentDictionary<string, CicloConta> ciclos = new();
     readonly ConcurrentDictionary<string, AvisoCaixa> estados = new();
@@ -292,7 +293,8 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         var token = ciclo.Fim.Token;
         ciclos[id] = ciclo;
         sessoes[id] = remoto;
-        ciclo.Trabalho = Task.Run(() => Task.WhenAll(MonitorarAsync(remoto, token), RetomarAsync(remoto, token)));
+        ciclo.Trabalho = Task.Run(() => Task.WhenAll(MonitorarAsync(remoto, token), RetomarAsync(remoto, token),
+            AcompanharEtiquetasAsync(ciclo, token)));
     }
 
     async Task RetomarAsync(ICorreioRemoto remoto, CancellationToken ct)
@@ -331,7 +333,10 @@ public sealed partial class CentralCorreio : IAsyncDisposable
         void Publicar(AvisoCaixa aviso)
         {
             if (ct.IsCancellationRequested) return;
+            bool conectou = aviso.Online && estados.GetValueOrDefault(id)?.Online != true;
             estados[id] = aviso;
+            if (conectou && ciclos.TryGetValue(id, out var ciclo) && ReferenceEquals(ciclo.Remoto, remoto))
+                ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
             if (controle.Registrar(aviso) != null && aviso.ProximoUid is { } fim)
                 avisos.Writer.TryWrite((aviso.UidValidity, controle.PrimeiroUid, fim));
             EstadoAlterado?.Invoke(new(id, aviso, NaoLidas));

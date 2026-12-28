@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Pmvni.Agentes;
 using Pmvni.App;
 using Xunit;
@@ -5,7 +6,7 @@ using Xunit;
 namespace Pmvni.Revisao.Testes;
 
 /// <summary>Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise (analise-chatgpt e analise-claude).
-/// As pastas são montadas no temporário; nada é iniciado de verdade (o lançador é falso).</summary>
+/// As pastas e o instalador são fictícios. O teste de integração executa o script do Editor no Windows PowerShell.</summary>
 public sealed class ComponentesDoKitTestes : IDisposable
 {
     [Fact]
@@ -334,6 +335,39 @@ public sealed class ComponentesDoKitTestes : IDisposable
         Assert.Contains("[switch]$Automatico", texto);
         Assert.Contains("@('--nao-interativo', '--sem-espelho')", texto);
         Assert.Contains("atualizar --sem-pausa --pasta-local $PastaPmvni @extras", texto);
+    }
+
+    [Fact]
+    public async Task PowerShell_51_sem_eventos_recebe_so_os_seis_argumentos_da_atualizacao_automatica()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        File.WriteAllText(Path.Combine(Pmvni, "instalacao.json"),
+            JsonSerializer.Serialize(new { modo_kit = "copia", fonte = Fonte, kit_root = KitLocal }));
+        var motor = Directory.CreateDirectory(Path.Combine(Fonte, "00 - INDICE DO KIT"));
+        // Registre a lista inteira, inclusive um eventual argumento nulo após --sem-espelho.
+        File.WriteAllText(Path.Combine(motor.FullName, "instalador.ps1"), """
+            $estado = Join-Path $PSScriptRoot '..\..\PMVNI\estado.json'
+            @{ modo = $args[0]; situacao = 'CONCLUIDO'; argumentos = $args; versao = $PSVersionTable.PSVersion.ToString(2) } |
+                ConvertTo-Json | Set-Content -LiteralPath $estado -Encoding UTF8
+            exit 0
+            """);
+
+        var recursos = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App", "Recursos");
+        var inicio = ComponentesDoKit.InicioAutomatico([], recursos, KitLocal, Pmvni, out var motivo);
+        Assert.True(inicio is not null, motivo);
+        Assert.False(inicio.Environment.ContainsKey("PSModulePath"));
+        inicio.RedirectStandardError = true;
+        using var processo = ProcessoInterno.Iniciar(inicio);
+        var erro = processo.StandardError.ReadToEndAsync();
+        await processo.Processo.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(processo.Processo.ExitCode == 0, await erro);
+        using var resultado = JsonDocument.Parse(File.ReadAllText(Path.Combine(Pmvni, "estado.json")));
+        var estado = resultado.RootElement;
+        Assert.Equal("5.1", estado.GetProperty("versao").GetString());
+        Assert.Equal("atualizar", estado.GetProperty("modo").GetString());
+        Assert.Equal("CONCLUIDO", estado.GetProperty("situacao").GetString());
+        Assert.Equal(new[] { "atualizar", "--sem-pausa", "--pasta-local", Pmvni, "--nao-interativo", "--sem-espelho" },
+            estado.GetProperty("argumentos").EnumerateArray().Select(a => a.GetString()));
     }
 
     [Fact]

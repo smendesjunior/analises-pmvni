@@ -114,9 +114,28 @@ public sealed partial class PaginaCorreio
         if (menu.Items.Count > 0) MostrarMenu(menu, IrParaData);
     }
 
+    void ConterDuploCliqueDaMarca(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e) => e.Handled = true;
+
+    void MarcarMensagem(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: LinhaMensagemEmail linha } caixa ||
+            !Ativa || !linhas.Contains(linha)) return;
+        var marcar = caixa.IsChecked == true;
+        if (marcar)
+        {
+            if (Lista.SelectionMode != ListViewSelectionMode.Multiple) ModoMultiplo(true);
+            if (!Lista.SelectedItems.Contains(linha)) Lista.SelectedItems.Add(linha);
+        }
+        else
+        {
+            Lista.SelectedItems.Remove(linha);
+            if (Lista.SelectedItems.Count == 0) ModoMultiplo(false);
+        }
+    }
+
     void MarcarListaInteira(object sender, RoutedEventArgs e)
     {
-        bool todas = MarcarLista.IsChecked == true;
+        bool todas = Lista.SelectionMode != ListViewSelectionMode.Multiple || Lista.SelectedItems.Count < linhas.Count;
         ModoMultiplo(todas);
         if (todas) Lista.SelectAll();
         AtualizarMarcacao();
@@ -125,7 +144,10 @@ public sealed partial class PaginaCorreio
     void AtualizarMarcacao()
     {
         MarcarLista.IsEnabled = linhas.Count > 0;
-        var quantidade = Lista.SelectionMode == ListViewSelectionMode.Multiple ? Lista.SelectedItems.Count : 0;
+        var lote = Lista.SelectionMode == ListViewSelectionMode.Multiple
+            ? Lista.SelectedItems.OfType<LinhaMensagemEmail>().ToHashSet() : null;
+        var quantidade = lote?.Count ?? 0;
+        foreach (var linha in linhas) linha.MostrarSelecao(lote?.Contains(linha) == true);
         MarcarLista.IsChecked = quantidade == 0 ? false : quantidade == linhas.Count ? true : null;
     }
 }

@@ -80,7 +80,17 @@ public sealed partial class MainWindow
             if (nome.StartsWith("entrada-") || nome.StartsWith("pesquisa-"))
             {
                 var moldura = (Border)pagina.FindName("PainelLista");
-                ConferirCanto(moldura, (Button)pagina.FindName("MostrarPastas"), false, false);
+                var canto = (Grid)pagina.FindName("CantoSelecao");
+                ConferirCanto(moldura, canto.Visibility == Visibility.Visible ? canto :
+                    (Button)pagina.FindName("MostrarPastas"), false, false);
+                if (canto.Visibility == Visibility.Visible &&
+                    NosDe(lista).OfType<CheckBox>().FirstOrDefault(c => c.Name == "SelecionarMensagem") is { } linha)
+                {
+                    var geral = (CheckBox)pagina.FindName("MarcarLista");
+                    var esquerda = geral.TransformToVisual(moldura).TransformPoint(default).X;
+                    if (Math.Abs(linha.TransformToVisual(moldura).TransformPoint(default).X - esquerda) > 2)
+                        throw new InvalidOperationException("As caixas de seleção da lista não estão alinhadas ao cabeçalho.");
+                }
                 ConferirCanto(moldura, (Button)pagina.FindName("MenuConta"), true, false);
             }
             if (nome.StartsWith("conversa-") || nome.StartsWith("leitura-"))

@@ -121,9 +121,11 @@ public sealed partial class PaginaCorreio
         });
     }
 
-    void ProximaPagina(object sender, RoutedEventArgs e)
+    void ProximaPagina(object sender, RoutedEventArgs e) => CarregarMais();
+
+    void CarregarMais()
     {
-        if (carregando) return;
+        if (carregando || Mais.Visibility != Visibility.Visible) return;
         if (pesquisa == null) Fazer(() => NavegarAsync(ProximaAsync, manterLeitura: true));
         else if (proximasPesquisas.Count > 0 && (aba?.Tipo == TipoAbaEmail.Pesquisa ? aba : aba?.Origem) is { } origem)
             Fazer(() => NavegarAsync(ct => PesquisarPaginaAsync(origem, pesquisa, proximasPesquisas, ct), manterLeitura: true));
@@ -158,7 +160,12 @@ public sealed partial class PaginaCorreio
             }
             validades[conta] = pagina.UidValidity;
             IncorporarLote(pagina.Itens);
-            if (pagina.Proxima is { } proxima) cursores[conta] = proxima;
+            if (pagina.Proxima is { } proxima)
+            {
+                cursores[conta] = proxima;
+                if (proxima.AntesNaoLidas > 1)
+                    _ = CompletarNaoLidasAsync(conta, pasta, proxima, pagina.UidValidity, ct);
+            }
             else cursores.Remove(conta);
             if (pendente && pagina.Itens.Count > 0 && trabalhos.Any(t => !t.IsCompleted))
             {
@@ -174,6 +181,35 @@ public sealed partial class PaginaCorreio
             Informar("Sincronização parcial. Use Atualizar para tentar novamente. " + string.Join(" · ", problemas),
                 InfoBarSeverity.Warning);
             if (linhas.Count == 0) ListaVazia.Text = "Não foi possível abrir a pasta. Confira a conexão ou autentique a conta em Ajustes.";
+        }
+    }
+
+    async Task CompletarNaoLidasAsync(string conta, string pasta, CursorDaLista cursor, uint validade, CancellationToken ct)
+    {
+        bool Vigente() => Ativa && !ct.IsCancellationRequested && pesquisa == null && navegacao.Pasta == pasta &&
+            cursores.TryGetValue(conta, out var atual) && atual == cursor && validades.GetValueOrDefault(conta) == validade;
+        try
+        {
+            // A primeira página já pode ser lida. A pesquisa não prende a abertura nem
+            // descarta a página se o servidor estiver lento ou recusar a consulta.
+            await Task.Yield();
+            if (!Vigente()) return;
+            var sessao = central.Sessao(conta);
+            using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            prazo.CancelAfter(TimeSpan.FromSeconds(12));
+            var (itens, proxima) = await PaginaDaLista.NaoLidasAnterioresAsync(sessao, pasta, cursor, validade, prazo.Token);
+            if (!Vigente() || !central.Ativa(conta) || !ReferenceEquals(central.Sessao(conta), sessao)) return;
+            cursores[conta] = proxima;
+            if (itens.Count == 0) return;
+            // Não sobrescrever uma leitura ou marca atualizada enquanto o lote estava em trânsito.
+            var conhecidas = resumos.Select(m => m.Chave).ToHashSet();
+            resumos.AddRange(itens.Where(m => conhecidas.Add(m.Chave)));
+            Reagrupar();
+        }
+        catch (Exception)
+        {
+            if (Vigente()) Informar("Não foi possível conferir os não lidos mais antigos. Use Atualizar ou Carregar mais.",
+                InfoBarSeverity.Warning);
         }
     }
 

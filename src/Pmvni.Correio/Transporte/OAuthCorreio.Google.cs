@@ -1,8 +1,49 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace Pmvni.Correio.Transporte;
+
+internal sealed record CadastroGoogle(string Cliente, string Segredo)
+{
+    public override string ToString() => "[Aplicativo do Google]";
+
+    internal static CadastroGoogle? DaEstacao(string idManual, string segredoManual)
+    {
+        const string nome = "google-oauth-desktop.json";
+        static string Caminho(Environment.SpecialFolder pasta) => Path.Combine(Environment.GetFolderPath(pasta), "PMVNI", nome);
+        return Resolver(idManual, segredoManual, Environment.GetEnvironmentVariable("PMVNI_GOOGLE_CLIENT_ID"),
+            Caminho(Environment.SpecialFolder.CommonApplicationData), Caminho(Environment.SpecialFolder.LocalApplicationData));
+    }
+
+    // O arquivo da estação prevalece sobre o individual. Apenas a identificação do aplicativo
+    // desktop é importada. URLs, portas e redirecionamentos vêm do fluxo local de autorização.
+    internal static CadastroGoogle? Resolver(string idManual, string segredoManual, string? ambiente,
+        string computador, string usuario)
+    {
+        var id = string.IsNullOrWhiteSpace(idManual) ? ambiente?.Trim() : idManual.Trim();
+        if (!string.IsNullOrEmpty(id))
+            return OAuthCorreio.ClienteGoogleValido(id) ? new(id, segredoManual) : null;
+        try
+        {
+            var arquivo = File.Exists(computador) ? computador : usuario;
+            if (!File.Exists(arquivo) || (File.GetAttributes(arquivo) & FileAttributes.ReparsePoint) != 0) return null;
+            using var entrada = File.OpenRead(arquivo);
+            if (entrada.Length is 0 or > 65536) return null;
+            using var json = JsonDocument.Parse(entrada, new JsonDocumentOptions { MaxDepth = 8 });
+            if (json.RootElement.ValueKind != JsonValueKind.Object ||
+                !json.RootElement.TryGetProperty("installed", out var app) || app.ValueKind != JsonValueKind.Object ||
+                !app.TryGetProperty("client_id", out var valor) || valor.ValueKind != JsonValueKind.String ||
+                valor.GetString() is not { } cliente || !OAuthCorreio.ClienteGoogleValido(cliente)) return null;
+            if (!string.IsNullOrWhiteSpace(segredoManual)) return new(cliente, segredoManual);
+            if (!app.TryGetProperty("client_secret", out var segredo)) return new(cliente, "");
+            return segredo.ValueKind == JsonValueKind.String && segredo.GetString() is { Length: <= 1024 } texto &&
+                !texto.Any(char.IsControl) ? new(cliente, texto) : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+}
 
 public static partial class OAuthCorreio
 {

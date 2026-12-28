@@ -84,6 +84,13 @@ internal static class CatalogoCompartilhado
     {
         public readonly Dictionary<string, Item> Atuais = new(Etiqueta.Comparador(gmail));
         public readonly HashSet<Guid> Recebidas = [];
+        readonly HashSet<string> coresEditadas = new(Etiqueta.Comparador(gmail));
+
+        // Os registros v1 não marcam a origem da cor. Só uma semente que
+        // coincide com a sugestão da chave e nunca foi recolorida é automática.
+        public bool CorAutomatica(Item item) => !gmail && item.Id == Guid.Empty &&
+            !coresEditadas.Contains(item.Chave) && string.Equals(item.Cor,
+                PaletaEtiquetasEmail.Automatica(item.Chave, false), StringComparison.OrdinalIgnoreCase);
 
         public void Ler(IReadOnlyList<string> dados)
         {
@@ -101,6 +108,8 @@ internal static class CatalogoCompartilhado
                     if (!Valido(item, gmail) || item.Campos == 0)
                         throw new InvalidDataException("Etiqueta remota inválida.");
                     if (item.Id != Guid.Empty && !Recebidas.Add(item.Id)) continue;
+                    if (item.Id != Guid.Empty && item.Campos.HasFlag(CamposEtiqueta.Cor))
+                        coresEditadas.Add(item.Chave);
                     if (Atuais.TryAdd(item.Chave, item) || item.Id == Guid.Empty) continue;
                     var antiga = Atuais[item.Chave];
                     Atuais[item.Chave] = antiga with
@@ -134,6 +143,14 @@ internal static class CatalogoCompartilhado
             // quando este perfil ainda não escolheu uma cor personalizada.
             bool automatica = local.OrigemCor == OrigemCorEtiqueta.Automatica &&
                 (gmail || local.Tipo != TipoEtiqueta.Responsavel);
+            // A outra estação pode ter conhecido a chave na Entrada antes da
+            // importação do perfil. Completar apenas a cor, sem repetir uma
+            // alteração já confirmada ou desfazer uma edição de outro campo.
+            if (local.OrigemCor is OrigemCorEtiqueta.Importada or OrigemCorEtiqueta.Local &&
+                diario.Atuais.TryGetValue(local.Chave, out var remota) && diario.CorAutomatica(remota) &&
+                !string.Equals(local.Cor, remota.Cor, StringComparison.OrdinalIgnoreCase) &&
+                !fila[local.Chave].Any(p => p.Campos.HasFlag(CamposEtiqueta.Cor)))
+                enviar.Add(remota with { Cor = local.Cor, Campos = CamposEtiqueta.Cor, Id = Guid.NewGuid() });
             foreach (var edicao in fila[local.Chave].DefaultIfEmpty())
             {
                 if (edicao == null && (diario.Atuais.ContainsKey(local.Chave) || automatica) ||
@@ -172,15 +189,17 @@ internal static class CatalogoCompartilhado
             .DistinctBy(x => x.e.Chave, comparar).ToDictionary(x => x.e.Chave, x => x.i, comparar);
         foreach (var item in diario.Atuais.Values)
         {
+            var origem = diario.CorAutomatica(item) ? OrigemCorEtiqueta.Automatica : OrigemCorEtiqueta.Local;
             if (indices.TryGetValue(item.Chave, out var indice))
             {
                 var e = itens[indice];
-                if (e.Nome == item.Nome && e.Cor == item.Cor && e.Tipo == item.Tipo && e.Ordem == item.Ordem) continue;
+                if (e.Nome == item.Nome && e.Cor == item.Cor && e.Tipo == item.Tipo && e.Ordem == item.Ordem &&
+                    (e.OrigemCor == origem || e.OrigemCor == OrigemCorEtiqueta.Importada)) continue;
                 itens[indice] = e with { Nome = item.Nome, Cor = item.Cor, Tipo = item.Tipo, Ordem = item.Ordem,
-                    OrigemCor = OrigemCorEtiqueta.Local };
+                    OrigemCor = origem };
             }
             else itens.Add(new(id, item.Chave, item.Nome, item.Cor, item.Tipo, item.Ordem)
-                { OrigemCor = OrigemCorEtiqueta.Local, MarcadorGmail = gmail });
+                { OrigemCor = origem, MarcadorGmail = gmail });
         }
         if (fila.Count == 0 && itens.SequenceEqual(opcoes.Etiquetas)) return opcoes;
         return opcoes with { Etiquetas = [.. itens], EdicoesEtiquetas = opcoes.EdicoesEtiquetas

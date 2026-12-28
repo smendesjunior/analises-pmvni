@@ -17,6 +17,26 @@ public sealed partial class MigradorCorreio
     static string Identidade(VinculoIdentidade c) => c.ContaId + "\0" + c.Endereco;
     static string Protecao(SegurancaIdentidade c) => c.ContaId + "\0" + c.Endereco;
 
+    static Etiqueta[] MesclarEtiquetas(Preferencias atual, Preferencias importada)
+    {
+        var resultado = atual.Etiquetas.ToList();
+        foreach (var grupo in importada.Etiquetas.GroupBy(e => e.ContaId))
+        {
+            var indices = new Dictionary<string, int>(atual.ComparadorEtiquetas(grupo.Key));
+            for (int i = 0; i < resultado.Count; i++)
+                if (resultado[i].ContaId == grupo.Key) indices.TryAdd(resultado[i].Chave, i);
+            foreach (var anterior in grupo)
+            {
+                if (indices.TryAdd(anterior.Chave, resultado.Count)) resultado.Add(anterior);
+                else if (!atual.UsaMarcadoresGmail(grupo.Key) && anterior.OrigemCor == OrigemCorEtiqueta.Importada &&
+                    resultado[indices[anterior.Chave]] is { OrigemCor: OrigemCorEtiqueta.Automatica } existente)
+                    resultado[indices[anterior.Chave]] = existente with
+                        { Cor = anterior.Cor, OrigemCor = OrigemCorEtiqueta.Importada };
+            }
+        }
+        return [.. resultado];
+    }
+
     static Preferencias Mesclar(Preferencias atual, Preferencias importada, string nome)
     {
         static T[] Adicionar<T>(T[] anteriores, T[] novas, Func<T, string> chave)
@@ -30,7 +50,7 @@ public sealed partial class MigradorCorreio
             ImportacaoCorreio = nome,
             ImportacaoRevertida = false,
             Contas = Adicionar(atual.Contas, importada.Contas, c => c.Id),
-            Etiquetas = Adicionar(atual.Etiquetas, importada.Etiquetas, Tag),
+            Etiquetas = MesclarEtiquetas(atual, importada),
             ReferenciasEtiquetas = Adicionar(atual.ReferenciasEtiquetas, importada.ReferenciasEtiquetas, Referencia),
             Regras = Adicionar(atual.Regras, importada.Regras, Regra),
             Pessoas = Adicionar(atual.Pessoas, importada.Pessoas, Pessoa),
@@ -86,13 +106,19 @@ public sealed partial class MigradorCorreio
         static bool Restaurar(bool agora, bool antes, bool depois) => agora == depois ? antes : agora;
 
         var contas = Reverter(atual.Contas, antes.Contas, depois.Contas, c => c.Id, c => c.Id);
+        var coresAnteriores = antes.Etiquetas.Where(e => e.OrigemCor == OrigemCorEtiqueta.Automatica)
+            .DistinctBy(Tag).ToDictionary(Tag);
+        var aplicadas = depois.Etiquetas.DistinctBy(Tag).ToDictionary(Tag);
+        var etiquetas = Reverter(atual.Etiquetas, antes.Etiquetas, depois.Etiquetas, Tag, e => e.ContaId)
+            .Select(e => coresAnteriores.TryGetValue(Tag(e), out var anterior) &&
+                aplicadas.GetValueOrDefault(Tag(e)) == e ? anterior : e).ToArray();
         return atual with
         {
             ImportacaoCorreio = antes.ImportacaoCorreio,
             ImportacaoRevertida = true,
             Contas = contas,
             ContasGmail = atual.ContasGmail.Where(id => contas.Any(c => c.Id == id)).ToArray(),
-            Etiquetas = Reverter(atual.Etiquetas, antes.Etiquetas, depois.Etiquetas, Tag, e => e.ContaId),
+            Etiquetas = etiquetas,
             ReferenciasEtiquetas = Reverter(atual.ReferenciasEtiquetas, antes.ReferenciasEtiquetas,
                 depois.ReferenciasEtiquetas, Referencia, e => e.ContaId),
             Regras = Reverter(atual.Regras, antes.Regras, depois.Regras, Regra, e => e.ContaId),

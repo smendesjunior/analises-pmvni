@@ -2,16 +2,29 @@ namespace Pmvni.Correio.Migracao;
 
 public sealed partial class MigradorCorreio
 {
+    internal bool TemPerfilAnterior => File.Exists(Resolver(perfil, "prefs.js"));
+
     // Uma sessão breve, só para leitura e gravação locais. A atualização pode ocorrer mesmo
     // com a sincronização em segundo plano desativada. O bloqueio é o mesmo do correio em uso.
     internal async Task<RelatorioMigracao?> PrepararAtualizacaoAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (!File.Exists(Resolver(perfil, "prefs.js"))) return null;
+        if (!TemPerfilAnterior) return null;
         var cofre = new CofreCorreio(Resolver(raiz, "Nativo"));
         await using var central = new CentralCorreio(cofre, (_, _) =>
             throw new InvalidOperationException("A importação do perfil não abre conexões."));
-        var resultado = await ImportarAsync(central, null, automatica: true, ct).ConfigureAwait(false);
+        return await PrepararAtualizacaoAsync(central, null, ct).ConfigureAwait(false);
+    }
+
+    // A janela compartilha a sessão local. Copiar o perfil pode levar minutos e
+    // não deve tomar o bloqueio de uma segunda sessão nem atrasar a caixa nativa.
+    internal async Task<RelatorioMigracao?> PrepararAtualizacaoAsync(CentralCorreio central,
+        IProgress<string>? progresso, CancellationToken ct)
+    {
+        if (!TemPerfilAnterior) return null;
+        if (!central.Cofre.DiretorioPrivado.Equals(Resolver(raiz, "Nativo"), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("O perfil e a sessão de e-mail pertencem a instalações diferentes.");
+        var resultado = await ImportarAsync(central, progresso, automatica: true, ct).ConfigureAwait(false);
         return resultado.Encontrado ? resultado : null;
     }
 

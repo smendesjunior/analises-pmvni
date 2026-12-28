@@ -6,6 +6,8 @@ Abra **E-mail** na barra lateral. Se já usava o correio do Editor, confira as c
 
 Cada perfil sincroniza em uma janela do Editor por vez. Se outra janela já estiver usando o E-mail, trabalhe nela ou feche-a e escolha **Tentar abrir e-mail novamente**. Os demais módulos continuam disponíveis nas outras janelas.
 
+Durante a importação em segundo plano, as contas já configuradas continuam disponíveis. A faixa acima da lista informa o andamento. Para selecionar várias mensagens sem abrir a leitura, marque as caixas ao lado dos contatos. A caixa do cabeçalho seleciona as linhas já carregadas. Para mover, arquivar, excluir ou aplicar etiquetas em conjunto, selecione mensagens da mesma conta. Ao chegar ao fim da lista, a próxima página carrega automaticamente. O botão **Carregar mais** continua disponível.
+
 ### Importar o perfil do Editor
 
 1. Feche a versão anterior do Editor e o cliente de e-mail vinculado a ela. Mantenha o perfil em `%LOCALAPPDATA%\PMVNI\Correio\Perfil`. Não copie o seu perfil pessoal para esse diretório.
@@ -20,7 +22,11 @@ Depois de reconhecer o pacote e confirmar que todas as contas de e-mail importad
 
 Para o domínio municipal, a configuração sugerida usa `email-ssl.com.br`, o endereço completo como login, IMAP 993 e SMTP 465 com TLS direto. Na configuração manual confirme os servidores, as portas e o método de autenticação indicado pelo provedor. Testar a conexão dispensa o envio de uma mensagem. O Editor rejeita certificados inválidos.
 
-No Gmail, informe o endereço e escolha **Acesso ao Gmail**. Em **Entrar com o Google**, autorize a conta no navegador padrão. A TI pode definir `PMVNI_GOOGLE_CLIENT_ID` para o cliente OAuth de desktop do Editor ou informar o ID no formulário. Se o cadastro exigir, preencha o segredo do aplicativo em **Configurações avançadas**. O acesso usa [OAuth para aplicativos de desktop](https://developers.google.com/identity/protocols/oauth2/native-app) com a [permissão de correio IMAP e SMTP](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol). Se a conta permitir, escolha **Senha de app do Google**, clique em **Criar senha de app no Google** e use o código de 16 caracteres. O Google exige [verificação em duas etapas](https://support.google.com/accounts/answer/185833?hl=pt-BR) para essa opção. A senha comum do Gmail não serve.
+Para o Gmail, informe o endereço ou escolha **Conectar conta** em uma conta importada. Clique em **Entrar com o Google**. O navegador padrão abre a página do Google. Escolha a mesma conta, autorize o acesso ao Gmail e volte ao Editor. O Editor verifica o recebimento e o envio antes de salvar a autorização.
+
+Se o Editor avisar que falta o cadastro, a TI precisa configurar o [cliente Google para desktop](https://developers.google.com/identity/protocols/oauth2/native-app) do Editor com a [permissão de correio IMAP e SMTP](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol). Use o JSON de aplicativo para computador baixado do Google Cloud, com o objeto `installed`. Coloque-o em `%ProgramData%\PMVNI\google-oauth-desktop.json` para a estação ou, na ausência desse arquivo, em `%LOCALAPPDATA%\PMVNI\google-oauth-desktop.json` para o usuário atual. Restrinja o acesso ao arquivo. Mantenha-o fora do kit, do Git e das publicações. Se o aplicativo dispensar o segredo, a TI pode definir `PMVNI_GOOGLE_CLIENT_ID` e reabrir o Editor. O cadastro manual em **Configurações avançadas** tem prioridade sobre a variável de ambiente, que tem prioridade sobre os arquivos.
+
+Quando a conta permitir, **Configurações avançadas › Acesso ao Gmail › Senha de app do Google** oferece outra forma de conexão. Clique em **Criar senha de app no Google** e use o código de 16 caracteres. O Google exige [verificação em duas etapas](https://support.google.com/accounts/answer/185833?hl=pt-BR) para essa opção. A senha comum do Gmail não serve.
 
 O fluxo da Microsoft oferece autorização por código de dispositivo. A importação não recupera senhas ou tokens do Thunderbird. O cofre do Editor é protegido para o usuário atual do Windows.
 

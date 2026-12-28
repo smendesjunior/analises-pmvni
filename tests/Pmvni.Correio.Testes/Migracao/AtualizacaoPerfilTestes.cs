@@ -2,6 +2,39 @@ namespace Pmvni.Correio.Testes.Migracao;
 
 public sealed class AtualizacaoPerfilTestes
 {
+    sealed class PausaNaCopia(ManualResetEventSlim continuar) : IProgress<string>
+    {
+        public TaskCompletionSource Copiando { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Report(string etapa)
+        {
+            if (!etapa.StartsWith("Cópia de segurança", StringComparison.Ordinal) || !Copiando.TrySetResult()) return;
+            if (!continuar.Wait(TimeSpan.FromSeconds(20))) throw new TimeoutException();
+        }
+    }
+
+    [Fact]
+    public async Task AbreCaixaEAlteraPreferenciasEnquantoCopiaPerfilSemDisputarSessao()
+    {
+        using var ensaio = new PerfilSintetico();
+        ensaio.Preencher();
+        await using var central = ensaio.Abrir();
+        using var continuar = new ManualResetEventSlim();
+        var progresso = new PausaNaCopia(continuar);
+        var copia = ensaio.Migrador.PrepararAtualizacaoAsync(central, progresso, default);
+        try
+        {
+            await progresso.Copiando.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await central.IniciarAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+            await central.AlterarAsync(p => p with { Unificada = true }).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(copia.IsCompleted);
+        }
+        finally { continuar.Set(); }
+        Assert.NotNull(await copia);
+        Assert.True(central.Opcoes.Unificada);
+        Assert.False(Assert.Single(central.Opcoes.Contas).Ativa);
+        Assert.Equal(0, ensaio.Sessoes);
+    }
+
     [Fact]
     public async Task PerfilAusenteOuSemPreferenciasNaoCriaCofreNemMarcaImportacao()
     {

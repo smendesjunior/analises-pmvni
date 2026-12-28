@@ -51,7 +51,7 @@ public sealed partial class PaginaCorreio
         Grid.SetRow(Prioridades, guiasAbaixo ? 1 : 0);
         Grid.SetColumn(Prioridades, guiasAbaixo ? 0 : 2);
         Grid.SetColumnSpan(Prioridades, guiasAbaixo ? CabecalhoLista.ColumnDefinitions.Count : 1);
-        MarcarLista.Visibility = Ver(largura >= 480);
+        CantoSelecao.Visibility = Ver(largura >= 350);
         TextoBuscaAvancada.Visibility = Ver(largura >= 800);
         TextoSalvarBusca.Visibility = Ver(largura >= 960);
         Grid.SetRow(BarraPesquisa, largura < 440 ? 1 : 0);
@@ -60,9 +60,8 @@ public sealed partial class PaginaCorreio
         IrParaData.Visibility = Ver(largura >= 640);
         OrdenarMensagens.Visibility = Ver(largura >= 480);
         RotuloIrPara.Visibility = RotuloFiltrar.Visibility = RotuloOrdem.Visibility = Ver(largura >= (entrada ? 1020 : 810));
-        var selecao = Lista.SelectionMode == ListViewSelectionMode.Multiple ? 32 : 0;
-        TitulosMensagens.Margin = new Thickness(LinhaMensagemEmail.RecuoAutor(Opcoes.Compacta) + selecao, 0, 6, 0);
-        if (paineis.Lista) DisporColunas(largura - selecao >= 850);
+        TitulosMensagens.Margin = new Thickness(LinhaMensagemEmail.RecuoAutor(Opcoes.Compacta), 0, 6, 0);
+        if (paineis.Lista) DisporColunas(largura - 28 >= 850);
         PastaAtual.TextWrapping = TextWrapping.Wrap;
         PastaAtual.MaxLines = 2;
     }

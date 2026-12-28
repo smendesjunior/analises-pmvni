@@ -100,13 +100,24 @@ public sealed partial class MainWindow
             if (abertura.IsCompleted || endereco.Text != entrada ||
                 !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen && b.Severity == InfoBarSeverity.Error && b.Visibility == Visibility.Collapsed))
                 throw new InvalidOperationException("A validação do login modificou o endereço ou fechou o diálogo.");
-            // Somente alternar os métodos. Nunca iniciar o navegador, nem testar uma conta na rede.
+            // O ensaio simula uma estação sem cadastro e nunca abre o navegador.
             endereco.Text = "teste-ficticio@gmail.com";
             var gmail = NosDe(dialogo).OfType<ComboBox>().Single(c => AutomationProperties.GetAutomationId(c) == "EmailContaAcessoGmail");
             for (int i = 0; i < 60 && gmail.Visibility != Visibility.Visible; i++) await Task.Delay(25);
-            if (gmail.Visibility != Visibility.Visible) throw new InvalidOperationException("O Gmail não ofereceu métodos de acesso.");
-            gmail.SelectedIndex = 1;
             var senha = NosDe(dialogo).OfType<PasswordBox>().Single(c => AutomationProperties.GetAutomationId(c) == "EmailContaSenha");
+            if (gmail.Visibility != Visibility.Visible || gmail.SelectedIndex != 0 || estado.Text != "Gmail" ||
+                dialogo.PrimaryButtonText != "Entrar com o Google" || senha.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("O Gmail não inicia pelo navegador.");
+            var avancado = NosDe(dialogo).OfType<Expander>().Single(c => AutomationProperties.GetAutomationId(c) == "EmailContaAvancado");
+            if (!NosDe(avancado).OfType<TextBox>().Any(c => AutomationProperties.GetAutomationId(c) == "EmailContaClienteGoogle"))
+                throw new InvalidOperationException("O cadastro do aplicativo Google deve ficar nas opções avançadas.");
+            ((IInvokeProvider)new ButtonAutomationPeer(entrar)).Invoke();
+            for (int i = 0; i < 60 && !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen &&
+                b.Message?.Contains("acesso pelo Google") == true); i++) await Task.Delay(25);
+            if (abertura.IsCompleted || !NosDe(dialogo).OfType<InfoBar>().Any(b => b.IsOpen && b.Visibility == Visibility.Visible &&
+                b.Message?.Contains("acesso pelo Google") == true))
+                throw new InvalidOperationException("O Gmail não explicou a ausência do cadastro.");
+            gmail.SelectedIndex = 1;
             if (senha.Visibility != Visibility.Visible || !Equals(senha.Header, "Senha de app do Google"))
                 throw new InvalidOperationException("O Gmail não ofereceu a senha de app no formulário.");
             senha.Password = "ficticia";

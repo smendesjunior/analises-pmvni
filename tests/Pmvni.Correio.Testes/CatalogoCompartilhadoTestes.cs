@@ -86,6 +86,45 @@ public sealed class CatalogoCompartilhadoTestes
     }
 
     [Fact]
+    public async Task CorDoPerfilCompletaSomenteACorAutomaticaJaAnunciadaMesmoDepoisDeFalharAConfirmacao()
+    {
+        var remoto = new Diario();
+        var trabalho = await CatalogoCompartilhado.SincronizarAsync(Estacao(Trabalho), Trabalho, remoto,
+            default, ["processos=20rafaela"]);
+        var automatica = Unica(trabalho, Trabalho);
+        Assert.Equal(OrigemCorEtiqueta.Automatica, automatica.OrigemCor);
+        trabalho = await Sincronizar(CatalogoCompartilhado.Editar(trabalho,
+            automatica with { Nome = "Nome da equipe", Ordem = 5 }), remoto);
+        var cor = Equipe(Casa) with { Chave = "PROCESSOS=20RAFAELA", Cor = "#123456",
+            ImportadaImap = true, OrigemCor = OrigemCorEtiqueta.Importada };
+        var casa = Estacao(Casa, cor);
+        remoto.PerderConfirmacao = true;
+        await Assert.ThrowsAsync<IOException>(() => Sincronizar(casa, remoto));
+        remoto.PerderConfirmacao = false;
+        int gravacoes = remoto.Registros.Count;
+        casa = await Sincronizar(Reabrir(casa), remoto);
+        trabalho = await Sincronizar(Reabrir(trabalho), remoto);
+        Assert.Equal(gravacoes, remoto.Registros.Count);
+        foreach (var e in new[] { Unica(casa, Casa), Unica(trabalho, Trabalho) })
+        {
+            Assert.Equal("#123456", e.Cor);
+            Assert.Equal("Nome da equipe", e.Nome);
+            Assert.Equal(5, e.Ordem);
+        }
+        Assert.Equal(Equipe(Outra).Cor, Unica(trabalho, Outra).Cor);
+        using var doc = JsonDocument.Parse(remoto.Registros.Last());
+        Assert.Equal((int)CamposEtiqueta.Cor, doc.RootElement.GetProperty("Itens")[0].GetProperty("Campos").GetInt32());
+        Assert.All(remoto.Registros, ConferirMetadados);
+
+        // A escolha explícita vale mesmo quando coincide com a sugestão inicial.
+        trabalho = await Sincronizar(CatalogoCompartilhado.Editar(trabalho,
+            Unica(trabalho, Trabalho) with { Cor = automatica.Cor }, somenteCor: true), remoto);
+        casa = await Sincronizar(Estacao(Casa, cor), remoto);
+        Assert.Equal(automatica.Cor, Unica(casa, Casa).Cor);
+        Assert.Equal(gravacoes + 1, remoto.Registros.Count);
+    }
+
+    [Fact]
     public async Task PrimeiraSincronizacaoUneEtiquetasExistentesSemExporContasNemReenviarOCache()
     {
         var remoto = new Diario();

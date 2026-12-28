@@ -4,6 +4,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 9.1.0
 
+- Você já pode abrir as caixas configuradas enquanto o Editor copia o perfil anterior. O andamento aparece no E-mail. A lista exibe a primeira página enquanto busca as mensagens antigas ainda não lidas.
+- Marque as caixas ao lado dos contatos para aplicar um comando a várias mensagens. Role até o fim da lista para carregar a próxima página.
+- As cores das etiquetas acompanham a conta entre computadores, inclusive após importar o perfil ou recuperar a conexão. No Gemini, o brilho se move atrás da estrela para manter o contorno nítido.
 - O Editor aciona o atualizador do kit a cada nova compilação, mesmo quando as versões dos plugins continuam iguais. Se houver uma análise em andamento ou a fonte estiver fora do ar, ele tenta novamente.
 - Na primeira abertura, o Editor importa o perfil do Thunderbird do PMVNI com cópia verificada. As contas já configuradas no E-mail mantêm o acesso. Use **Conectar conta** nas demais. Quando todas as caixas estiverem online, o Editor guarda o programa antigo junto da cópia de segurança.
 - No Gmail, escolha **Entrar com o Google** para autorizar o aplicativo cadastrado pelo navegador ou use uma senha de app se a conta permitir.

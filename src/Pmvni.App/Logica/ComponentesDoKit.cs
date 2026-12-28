@@ -401,6 +401,9 @@ public static class ComponentesDoKit
             UseShellExecute = false, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
             WorkingDirectory = Path.GetDirectoryName(script)!,
         };
+        // O caminho herdado do PowerShell 7 pode ocultar os módulos do Windows
+        // PowerShell 5.1 usados pelo instalador, incluindo Get-FileHash.
+        inicio.Environment.Remove("PSModulePath");
         if (automatico) inicio.ArgumentList.Add("-NonInteractive");
         foreach (var a in new[] { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script })
             inicio.ArgumentList.Add(a);

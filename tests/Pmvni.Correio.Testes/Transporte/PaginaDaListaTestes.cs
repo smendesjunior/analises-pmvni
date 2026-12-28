@@ -2,6 +2,36 @@ namespace Pmvni.Correio.Testes.Transporte;
 
 public sealed class PaginaDaListaTestes
 {
+    [Fact]
+    public void RolagemSoPedeUmaPaginaAoConcluirADescida()
+    {
+        var rolagem = new FimDaLista();
+        rolagem.Reiniciar(0, 0);
+        Assert.False(rolagem.Chegou(0, 0, false));
+        Assert.False(rolagem.Chegou(0, 350, false));
+        Assert.False(rolagem.Chegou(240, 350, false));
+        Assert.False(rolagem.Chegou(350, 350, true));
+        Assert.True(rolagem.Chegou(350, 350, false));
+        Assert.False(rolagem.Chegou(350, 350, false));
+        Assert.False(rolagem.Chegou(349, 350, true));
+        Assert.False(rolagem.Chegou(350, 350, false));
+        rolagem.Reiniciar(350, 1000);
+        Assert.False(rolagem.Chegou(350, 1000, false));
+        Assert.True(rolagem.Chegou(999.75, 1000, false));
+    }
+
+    [Fact]
+    public void RestaurarPosicaoNoFimNaoEncadeiaPaginas()
+    {
+        var rolagem = new FimDaLista();
+        rolagem.Reiniciar(900, 900);
+        Assert.False(rolagem.Chegou(900, 900, false));
+        Assert.False(rolagem.Chegou(899, 899, false));
+        Assert.False(rolagem.Chegou(440, 899, false));
+        Assert.True(rolagem.Chegou(899, 899, false));
+        Assert.False(rolagem.Chegou(0, 0, false));
+    }
+
     static Resumo Mensagem(uint uid, bool lida) =>
         new(new("a", "INBOX", 4, uid), "Projeto", "autor@teste.invalid", DateTimeOffset.UnixEpoch.AddMinutes(uid))
         { Lida = lida };
@@ -12,7 +42,7 @@ public sealed class PaginaDaListaTestes
     [InlineData(Buscador.PorPagina)]
     [InlineData(Buscador.PorPagina + 4)]
     [InlineData(180)]
-    public async Task NaoLidasAntigasVemAntesDasLidasRecentesSemRepetirOuSaltarUids(int quantidade)
+    public async Task ComplementoDeNaoLidasAntigasNaoDeslocaAPaginaCronologica(int quantidade)
     {
         var caixa = Enumerable.Range(1, 180).Select(i => Mensagem((uint)(3 * i), i > quantidade)).ToArray();
         await using var servidor = new ServidorEmMemoria
@@ -20,23 +50,39 @@ public sealed class PaginaDaListaTestes
             Consultar = (pasta, consulta, antes, limite) =>
             {
                 Assert.Equal("INBOX", pasta);
-                Assert.NotEqual(consulta.NaoLidas, consulta.SomenteLidas);
-                var grupo = caixa.Where(m => m.Lida == consulta.SomenteLidas && (antes == null || m.Chave.Uid < antes))
+                Assert.True(consulta.NaoLidas);
+                Assert.NotNull(antes);
+                var grupo = caixa.Where(m => !m.Lida && m.Chave.Uid < antes)
                     .OrderByDescending(m => m.Chave.Uid).ToArray();
                 return new(grupo.Take(limite).ToArray(), grupo.Length > limite, 4);
             }
         };
+        foreach (var m in caixa) servidor.Itens.Add(m.Chave, (m, ""));
         CursorDaLista? cursor = new();
-        var itens = new List<Resumo>();
+        var diretas = new List<Resumo>();
+        var complementares = new List<Resumo>();
         while (cursor.HasValue)
         {
             var pagina = await PaginaDaLista.CarregarAsync(servidor, "INBOX", cursor.Value, default);
             Assert.InRange(pagina.Itens.Count, 1, Buscador.PorPagina);
-            itens.AddRange(pagina.Itens);
-            Assert.True(itens.Count <= caixa.Length);
+            diretas.AddRange(pagina.Itens);
+            Assert.True(diretas.Count <= caixa.Length);
             cursor = pagina.Proxima;
+            if (cursor is not { } proxima) break;
+            var extra = await PaginaDaLista.NaoLidasAnterioresAsync(servidor, "INBOX", proxima, pagina.UidValidity, default);
+            Assert.All(extra.Itens, m =>
+            {
+                Assert.False(m.Lida);
+                Assert.DoesNotContain(m, diretas);
+                Assert.DoesNotContain(m, complementares);
+            });
+            complementares.AddRange(extra.Itens);
+            cursor = extra.Cursor;
+            if (diretas.Count == Buscador.PorPagina && quantidade == 1) Assert.Equal(caixa[0], Assert.Single(extra.Itens));
         }
-        Assert.Equal(caixa.OrderBy(m => m.Lida).ThenByDescending(m => m.Chave.Uid), itens);
+        Assert.Equal(caixa.Reverse(), diretas);
+        Assert.NotEmpty(servidor.Consultas);
+        if (quantidade <= Buscador.PorPagina) Assert.Single(servidor.Consultas);
     }
 
     [Fact]
@@ -44,10 +90,10 @@ public sealed class PaginaDaListaTestes
     {
         await using var servidor = new ServidorEmMemoria
         {
-            Consultar = (_, c, _, _) => c.NaoLidas ? new([Mensagem(1, false)], false, 4) : new([], false, 5)
+            Consultar = (_, _, _, _) => new([], false, 5)
         };
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            PaginaDaLista.CarregarAsync(servidor, "INBOX", default, default));
+            PaginaDaLista.NaoLidasAnterioresAsync(servidor, "INBOX", new(8, 8), 4, default));
     }
 
     [Fact]
@@ -58,11 +104,11 @@ public sealed class PaginaDaListaTestes
             Consultar = (_, _, _, _) => new([Mensagem(21, false)], true, 4)
         };
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            PaginaDaLista.CarregarAsync(servidor, "INBOX", new(false, 21), default));
+            PaginaDaLista.NaoLidasAnterioresAsync(servidor, "INBOX", new(30, 21), 4, default));
     }
 
     [Fact]
-    public async Task CancelarNoPrimeiroLoteDispensaConsultaDasLidas()
+    public async Task CancelarAposConsultaDescartaOComplemento()
     {
         using var fim = new CancellationTokenSource();
         await using var servidor = new ServidorEmMemoria
@@ -74,23 +120,57 @@ public sealed class PaginaDaListaTestes
             }
         };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            PaginaDaLista.CarregarAsync(servidor, "INBOX", default, fim.Token));
+            PaginaDaLista.NaoLidasAnterioresAsync(servidor, "INBOX", new(8, 8), 4, fim.Token));
+        Assert.True(Assert.Single(servidor.Consultas).NaoLidas);
+    }
+
+    [Fact]
+    public async Task PesquisaLentaOuRecusadaNaoBloqueiaAberturaNemContinuacao()
+    {
+        var pendente = new TaskCompletionSource<PaginaRemota>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var servidor = new ServidorEmMemoria { ConsultarComToken = (_, _, _, _, _) => pendente.Task };
+        for (uint i = 1; i <= 10000; i++)
+        {
+            var item = Mensagem(i, true);
+            servidor.Itens.Add(item.Chave, (item, ""));
+        }
+        var pagina = await PaginaDaLista.CarregarAsync(servidor, "INBOX", default, default).WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Empty(servidor.Consultas);
+        Assert.Equal(Buscador.PorPagina, pagina.Itens.Count);
+        var proxima = Assert.IsType<CursorDaLista>(pagina.Proxima);
+        var extra = PaginaDaLista.NaoLidasAnterioresAsync(servidor, "INBOX", proxima, pagina.UidValidity, default);
+        Assert.False(extra.IsCompleted);
+        pendente.SetException(new IOException());
+        await Assert.ThrowsAsync<IOException>(() => extra);
+        var segunda = await PaginaDaLista.CarregarAsync(servidor, "INBOX", proxima, default);
+        Assert.Equal(2 * Buscador.PorPagina, pagina.Itens.Concat(segunda.Itens).DistinctBy(m => m.Chave).Count());
         Assert.True(Assert.Single(servidor.Consultas).NaoLidas);
     }
 
     [ComServidor]
     public async Task PesquisaImapIncluiMensagemMuitoAnteriorAPrimeiraPaginaSemMarcarLeitura()
     {
-        await using var lab = await ServidorDeEnsaio.CriarAsync(quantidade: 160);
+        await ConferirImapAsync("");
+        await ConferirImapAsync("--gmail");
+    }
+
+    static async Task ConferirImapAsync(string modo)
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync(modo, quantidade: 160);
         await using var remoto = lab.Sessao();
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = prazo.Token;
         var antiga = (await remoto.PaginaAsync("INBOX", 6, 1, ct)).Itens.Single();
         await remoto.AlterarAsync(antiga.Chave, new(Lida: false), ct);
+        var antes = await lab.EstatisticasAsync();
         var primeira = await PaginaDaLista.CarregarAsync(remoto, "INBOX", default, ct);
+        Assert.Equal(antes.GetValueOrDefault("SEARCH"), (await lab.EstatisticasAsync()).GetValueOrDefault("SEARCH"));
         Assert.Equal(Buscador.PorPagina, primeira.Itens.Count);
-        Assert.Contains(primeira.Itens.TakeWhile(m => !m.Lida), m => m.Chave == antiga.Chave);
+        Assert.DoesNotContain(primeira.Itens, m => m.Chave == antiga.Chave);
         Assert.Contains(primeira.Itens, m => m.Lida);
+        var extra = await PaginaDaLista.NaoLidasAnterioresAsync(remoto, "INBOX",
+            Assert.IsType<CursorDaLista>(primeira.Proxima), primeira.UidValidity, ct);
+        Assert.Contains(extra.Itens, m => m.Chave == antiga.Chave);
         Assert.False((await remoto.ResumoAsync(antiga.Chave, ct)).Lida);
         Assert.Equal(0, (await lab.EstatisticasAsync()).GetValueOrDefault("corpos"));
     }

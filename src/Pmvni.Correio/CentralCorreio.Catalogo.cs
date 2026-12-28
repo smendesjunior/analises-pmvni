@@ -2,6 +2,44 @@ namespace Pmvni.Correio;
 
 public sealed partial class CentralCorreio
 {
+    // A primeira conexão pode ter ocorrido enquanto o perfil ainda era copiado.
+    // Não iniciar sessões nem exigir que a página do E-mail esteja aberta.
+    internal void SincronizarEtiquetasImportadas()
+    {
+        foreach (var ciclo in ciclos.Values)
+            ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
+    }
+
+    async Task AcompanharEtiquetasAsync(CicloConta ciclo, CancellationToken ct)
+    {
+        if (ciclo.Remoto is not ICatalogoRemoto) return;
+        var id = ciclo.Remoto.Conta.Id;
+        try
+        {
+            await foreach (var _ in ciclo.AtualizarEtiquetas.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            {
+                if (AvisoAtual(id)?.Online != true || (Opcoes.ImportacaoCorreio == null &&
+                    !Opcoes.EdicoesEtiquetas.Any(e => e.ContaId == id))) continue;
+                try
+                {
+                    // LIST identifica contas Gmail antes de publicar qualquer metadado.
+                    // Chaves IMAP antigas sem marcador não pertencem ao catálogo Gmail.
+                    await PastasAsync(id, ct).ConfigureAwait(false);
+                    await SincronizarCatalogoAsync(id, ct, []).ConfigureAwait(false);
+                }
+                catch (Exception) when (ct.IsCancellationRequested) { return; }
+                catch (Exception)
+                {
+                    // A instalação e a leitura de e-mails não dependem de permissões
+                    // de escrita no catálogo. O ciclo da página também tenta novamente.
+                    await Task.Delay(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
+                    ciclo.AtualizarEtiquetas.Writer.TryWrite(true);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
     // A leitura do diário e a confirmação de uma edição da mesma conta são
     // serializadas. Não bloquear as demais preferências durante a espera no IMAP.
     internal async Task<bool> SincronizarCatalogoAsync(string id, CancellationToken ct, IReadOnlyList<string> anunciadas)

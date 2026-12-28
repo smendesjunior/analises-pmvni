@@ -11,6 +11,23 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaCorreio
 {
+    internal void ExibirProgressoPerfil(string? etapa)
+    {
+        ProgressoPerfil.Text = etapa == null ? "" : $"Importando o perfil anterior em segundo plano · {etapa}";
+        ProgressoPerfil.Visibility = Ver(etapa != null);
+    }
+
+    internal void PerfilImportado()
+    {
+        if (!Ativa) return;
+        if (paginaAuxiliar == 6 && Opcoes.Contas.Length > 0) Fazer(EntradaAsync);
+        else
+        {
+            if (paginaAuxiliar == 0) MontarPastas();
+            Informar("Perfil importado. Confira as contas e o relatório em Ajustes › E-mail.");
+        }
+    }
+
     sealed record GrupoMigracao(ResumoContaMigrada Conta, bool Filtros)
     {
         public override string ToString() => (Filtros ? $"Filtros anteriores ({Conta.FiltrosPendentes.Length})" :
@@ -19,6 +36,11 @@ public sealed partial class PaginaCorreio
 
     async Task MigracaoAsync()
     {
+        if (ProgressoPerfil.Visibility == Visibility.Visible)
+        {
+            Informar("A importação já está em andamento. Você pode continuar usando o E-mail.");
+            return;
+        }
         var migrador = new MigradorCorreio(raiz);
         var ct = vida.Token;
         var relatorio = await migrador.UltimoAsync(central, ct);

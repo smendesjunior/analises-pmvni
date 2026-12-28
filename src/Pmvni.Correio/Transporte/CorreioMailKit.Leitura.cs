@@ -287,7 +287,6 @@ public sealed partial class CorreioMailKit
         if (c.Desde is { } desde) filtro = filtro.And(SearchQuery.SentSince(desde.Date));
         if (c.Antes is { } antes) filtro = filtro.And(SearchQuery.SentBefore(antes.Date));
         if (c.NaoLidas) filtro = filtro.And(SearchQuery.NotSeen);
-        if (c.SomenteLidas) filtro = filtro.And(SearchQuery.Seen);
         if (c.Estrela) filtro = filtro.And(SearchQuery.Flagged);
         if (c.ChavesEtiquetas is { } chaves)
         {

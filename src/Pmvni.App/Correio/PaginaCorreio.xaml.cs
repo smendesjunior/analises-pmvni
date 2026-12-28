@@ -66,6 +66,7 @@ public sealed partial class PaginaCorreio : UserControl
         Lista.AddHandler(PointerPressedEvent, aoPressionarMensagem = PressionarMensagem, true);
         Lista.PreviewKeyDown += ReiniciarClique;
         Lista.Loaded += IniciarPrevias;
+        Lista.Loaded += ObservarFimDaLista;
         Lista.SizeChanged += DimensionarPrevias;
         Abas.TabCloseRequested += (_, e) => { if (e.Tab.Tag is AbaEmail a) Fazer(() => FecharAbaAsync(a)); };
         Abas.SelectionChanged += (_, _) =>
@@ -118,6 +119,7 @@ public sealed partial class PaginaCorreio : UserControl
         vida.Cancel();
         SoltarMovimento();
         PararAcompanhamento();
+        SoltarPaginacao();
         SoltarPrevias();
         cacheMiniaturas.Clear();
         contextoMensagens.Clear();
@@ -233,6 +235,7 @@ public sealed partial class PaginaCorreio : UserControl
                 carregando = false;
                 Indicador();
                 Dispor();
+                PrepararPaginacao();
                 AgendarRevisao();
                 AgendarPrevias();
                 faixa();

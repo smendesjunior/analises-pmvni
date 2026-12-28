@@ -222,6 +222,20 @@ public class TrilhoTestes
     }
 
     [Fact]
+    public void gemini_mantem_o_contorno_vetorial_fixo_enquanto_o_halo_pulsa()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var marca = File.ReadAllText(Path.Combine(app, "Controles", "Movimento.Gemini.cs"));
+        Assert.Contains("visual.Clip = ContornoGemini(", marca);
+        Assert.Contains("visual.Brush = cores", marca);
+        Assert.Contains("conjunto.Children.InsertAtBottom(halo)", marca);
+        Assert.Contains("halo.StartAnimation(nameof(halo.Scale)", marca);
+        Assert.DoesNotContain("conjunto.StartAnimation(nameof(conjunto.Scale)", marca);
+        Assert.DoesNotContain("visual.StartAnimation(nameof(visual.Scale)", marca);
+        Assert.Contains("cores.StartAnimation(nameof(cores.RotationAngle)", marca);
+    }
+
+    [Fact]
     public void gemini_tem_destaque_proprio_e_respeita_o_alto_contraste()
     {
         Assert.Equal(Modulo.Gemini, Faixas.Disponiveis[0]);

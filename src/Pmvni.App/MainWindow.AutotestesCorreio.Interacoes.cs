@@ -102,6 +102,17 @@ public sealed partial class MainWindow
                 abas.SelectedItem is TabViewItem { Tag: AbaEmail { Tipo: TipoAbaEmail.Mensagem } a } && a.Chave == chave &&
                 navegacaoEmail.Selecionada == chave && !progresso.IsIndeterminate;
             var principal = navegacaoEmail.ContaId;
+            var rolarLista = NosDe(painel).OfType<ScrollViewer>().First(v => v.ScrollableHeight > 0);
+            var tamanhoInicial = painel.Items.Count;
+            rolarLista.ChangeView(null, rolarLista.ScrollableHeight, null, true);
+            for (int i = 0; i < 200 && (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate); i++)
+                await Task.Delay(50, ct);
+            if (painel.Items.Count <= tamanhoInicial || progresso.IsIndeterminate ||
+                painel.Items.OfType<LinhaMensagemEmail>().Select(l => l.Mensagem.Chave).Distinct().Count() != painel.Items.Count)
+                throw new InvalidOperationException("Chegar ao fim da lista não carregou a próxima página sem duplicatas.");
+            Medir($"Rolagem até o fim sem clicar em Carregar mais · {tamanhoInicial} para {painel.Items.Count} linhas");
+            rolarLista.ChangeView(null, 0, null, true);
+            await Task.Delay(100, ct);
             var filtro = new FiltroRapido(ComAnexos: true);
             reaberta.AplicarFiltro(filtro);
             LinhaMensagemEmail Parecer(bool segunda) => painel.Items.OfType<LinhaMensagemEmail>().Single(l =>
@@ -160,6 +171,34 @@ public sealed partial class MainWindow
                 !ReferenceEquals(painel.SelectedItem, Parecer(true)))
                 throw new InvalidOperationException("A aba da lista perdeu a seleção ou o filtro da Entrada unificada.");
             Medir("Dois pareceres em abas de leitura independentes e retorno à aba da lista com o mesmo filtro");
+
+            var geral = (CheckBox)reaberta.FindName("MarcarLista");
+            async Task MarcarLinhaAsync(LinhaMensagemEmail linha)
+            {
+                painel.ScrollIntoView(linha);
+                await Task.Delay(100, ct);
+                painel.UpdateLayout();
+                if (painel.ContainerFromItem(linha) is not ListViewItem { ContentTemplateRoot: Grid raiz } ||
+                    raiz.FindName("SelecionarMensagem") is not CheckBox { Visibility: Visibility.Visible } caixa)
+                    throw new InvalidOperationException("Falta a caixa de seleção da linha.");
+                bool valor = caixa.IsChecked != true;
+                ((IToggleProvider)new CheckBoxAutomationPeer(caixa)).Toggle();
+                await Task.Delay(100, ct);
+                if (!NaLista() || caixa.IsChecked != valor || linha.SelecionadaEmLote != valor ||
+                    painel.SelectedItems.Contains(linha) != valor)
+                    throw new InvalidOperationException("A marca da linha abriu a leitura ou divergiu do lote.");
+            }
+            var dupla = painel.Items.Cast<LinhaMensagemEmail>().GroupBy(l => l.Conta.Id)
+                .First(g => g.Count() >= 2).Take(2).ToArray();
+            foreach (var linha in dupla) await MarcarLinhaAsync(linha);
+            if (painel.SelectedItems.Count != 2 || geral.IsChecked != null ||
+                !reaberta.Habilitado("correio.lida") || !reaberta.Habilitado("correio.etiquetas") ||
+                !reaberta.Habilitado("correio.mover") || reaberta.Habilitado(ComandosApp.CorreioResponder))
+                throw new InvalidOperationException("Os comandos da faixa não acompanharam o lote.");
+            foreach (var linha in dupla) await MarcarLinhaAsync(linha);
+            if (painel.SelectionMode != ListViewSelectionMode.Single || geral.IsChecked != false)
+                throw new InvalidOperationException("Desmarcar o lote não restaurou a abertura por clique.");
+            Medir("Seleção pelas caixas sem abrir a leitura, comandos em lote e retorno ao clique normal");
 
             var varios = (Button)reaberta.FindName("Varios");
             ((IInvokeProvider)new ButtonAutomationPeer(varios)).Invoke();

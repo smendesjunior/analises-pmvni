@@ -81,6 +81,36 @@ public sealed class OAuthCorreioTestes
         Assert.Equal(esperado, OAuthCorreio.SenhaDeAppGoogle(texto));
 
     [Fact]
+    public void CadastroDesktopUsaConfiguracaoDaEstacaoOuDoUsuarioSemImportarDestinos()
+    {
+        using var temporarios = new Temporarios();
+        var pc = Path.Combine(temporarios.Pasta, "estacao.json");
+        var usuario = Path.Combine(temporarios.Pasta, "usuario.json");
+        CadastroGoogle? Ler(string? ambiente = null) => CadastroGoogle.Resolver("", "", ambiente, pc, usuario);
+        Assert.Null(Ler());
+        File.WriteAllText(usuario, JsonSerializer.Serialize(new { installed = new
+        {
+            client_id = ClienteGoogle, client_secret = "aplicativo-ficticio",
+            token_uri = "https://outro.invalid", redirect_uris = new[] { "https://outro.invalid" }
+        } }));
+        var pessoal = Assert.IsType<CadastroGoogle>(Ler());
+        Assert.Equal(new CadastroGoogle(ClienteGoogle, "aplicativo-ficticio"), pessoal);
+        Assert.DoesNotContain("aplicativo-ficticio", pessoal.ToString());
+        const string outro = "2222222-estacao.apps.googleusercontent.com";
+        File.WriteAllText(pc, JsonSerializer.Serialize(new { installed = new { client_id = outro } }));
+        Assert.Equal(new CadastroGoogle(outro, ""), Ler());
+        Assert.Equal(new CadastroGoogle(ClienteGoogle, ""), Ler(ClienteGoogle));
+        Assert.Equal(new CadastroGoogle(ClienteGoogle, "manual"), CadastroGoogle.Resolver(ClienteGoogle, "manual", outro, pc, usuario));
+        File.WriteAllText(pc, JsonSerializer.Serialize(new { web = new { client_id = outro } }));
+        Assert.Null(Ler());
+        File.WriteAllText(pc, "{");
+        Assert.Null(Ler());
+        File.WriteAllText(pc, new string('a', 65537));
+        Assert.Null(Ler());
+        Assert.Null(Ler("cadastro-invalido"));
+    }
+
+    [Fact]
     public async Task GoogleAutorizaComPkceNoNavegadorERenovaSemSegredosNaUrl()
     {
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(15));

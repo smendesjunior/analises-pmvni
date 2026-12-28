@@ -56,6 +56,34 @@ public sealed class CatalogoImapTestes
     public Task ServidorSemUidPlusNaoRepeteAppend() => DuasSessoes("--minimo");
 
     [ComServidor]
+    public async Task ContaJaConectadaPublicaCorAposImportarSemAbrirPaginaDeEmail()
+    {
+        await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");
+        var pc1 = lab.Sessao();
+        await using var pc2 = lab.Sessao();
+        await using var central = new CentralCorreio(new(Path.Combine(lab.Raiz, "Nativo")), (_, _) => pc1);
+        using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var ct = prazo.Token;
+        await central.SalvarContaAsync(pc1.Conta, new("teste", "teste"), ct);
+        while (central.EstadoAtual(pc1.Conta.Id)?.Aviso.Online != true) await Task.Delay(50, ct);
+        var cor = new Etiqueta(pc1.Conta.Id, "dono", "Equipe", "#008660", TipoEtiqueta.Responsavel)
+            { ImportadaImap = true, OrigemCor = OrigemCorEtiqueta.Importada };
+        await central.AlterarAsync(p => p with { ImportacaoCorreio = "migracao", Etiquetas = [cor] }, ct);
+        central.SincronizarEtiquetasImportadas();
+        while ((await lab.EstatisticasAsync()).GetValueOrDefault("APPEND") == 0) await Task.Delay(50, ct);
+        var segunda = await CatalogoCompartilhado.SincronizarAsync(new(), "caixa", pc2, ct);
+        Assert.Equal(cor.Cor, Assert.Single(segunda.Etiquetas).Cor);
+        segunda = CatalogoCompartilhado.Editar(segunda, segunda.Etiquetas[0] with { Cor = "#454545" }, somenteCor: true);
+        await CatalogoCompartilhado.SincronizarAsync(segunda, "caixa", pc2, ct);
+        central.SincronizarEtiquetasImportadas();
+        while (central.Opcoes.Etiquetas[0].Cor != "#454545") await Task.Delay(50, ct);
+        var dados = await lab.EstatisticasAsync();
+        Assert.Equal(2, dados["APPEND"]);
+        foreach (var comando in new[] { "STORE", "COPY", "MOVE", "DELETE", "EXPUNGE", "SUBSCRIBE", "incompativeis" })
+            Assert.Equal(0, dados.GetValueOrDefault(comando));
+    }
+
+    [ComServidor]
     public async Task MetadadosEditadosEmUmaEstacaoChegamNaOutraPelaMesmaCaixa()
     {
         await using var lab = await ServidorDeEnsaio.CriarAsync("--incremental");

@@ -18,6 +18,12 @@ public sealed partial class PaginaCorreio
                 foreach (var (id, consulta) in consultadas.ToArray())
                     if (consulta.Tarefa.IsCompleted && estados.GetValueOrDefault(id)?.Online != false)
                         _ = ConsultarCatalogoAsync(id, consulta);
+                // Uma falha no primeiro LIST remove a consulta. Retomar também
+                // essas contas quando a conexão voltar, sem reabrir o módulo.
+                foreach (var conta in Opcoes.Contas)
+                    if (central.Ativa(conta.Id) && !consultadas.ContainsKey(conta.Id) &&
+                        estados.GetValueOrDefault(conta.Id)?.Online != false)
+                        await CarregarPastasAsync(ct, false, aguardarRede: false, somente: conta.Id);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

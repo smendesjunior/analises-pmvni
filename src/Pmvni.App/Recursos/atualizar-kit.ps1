@@ -2,7 +2,10 @@ param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(M
 $ErrorActionPreference = 'Stop'
 # -Automatico (30/11/2026): a verificação que o Editor faz sozinho ao abrir, sem janela. Não faz perguntas e nunca publica o espelho
 # do kit mestre no servidor (a publicação continua manual ou pela tarefa do espelho).
-$extras = if ($Automatico) { @('--nao-interativo', '--sem-espelho') } else { @() }
+# No Windows PowerShell, atribuir o resultado de um if que emite @() produz
+# $null. O splatting passaria um argumento nulo ao analisador do instalador.
+$extras = @()
+if ($Automatico) { $extras = @('--nao-interativo', '--sem-espelho') }
 # Codigos de saida (a mesma tabela do instalador do kit, 29/11/2026): 0 concluido, 1 falha, 2 uso incorreto, 3 cancelado,
 # 4 adiado (analise em curso), 10 concluido com pendencias, 41 sem fonte, 42 pacote invalido.
 $COD = @{ OK = 0; FALHA = 1; ADIADO = 4; PENDENCIAS = 10; SEM_FONTE = 41; PACOTE_INVALIDO = 42 }
@@ -28,7 +31,8 @@ if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     }
 }
 if (-not (Test-CaminhoComPrazo $instalador)) { exit $COD.SEM_FONTE }
-$evt = if ($Eventos) { @('--eventos', $Eventos) } else { @() }
+$evt = @()
+if ($Eventos) { $evt = @('--eventos', $Eventos) }
 if ($Modulo) {
     & $instalador $Modulo --sem-pausa --pasta-local $PastaPmvni @evt
     exit $LASTEXITCODE

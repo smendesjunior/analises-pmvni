@@ -90,6 +90,14 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public bool MeusProcessos { get; } = meusProcessos;
     public Resumo Mensagem => Alvo.Mensagem;
     public event PropertyChangedEventHandler? PropertyChanged;
+    public string RotuloSelecao => $"Selecionar mensagem de {Autor}, {Assunto}";
+    public bool SelecionadaEmLote { get; private set; }
+    internal void MostrarSelecao(bool marcada)
+    {
+        if (SelecionadaEmLote == marcada) return;
+        SelecionadaEmLote = marcada;
+        PropertyChanged?.Invoke(this, new(nameof(SelecionadaEmLote)));
+    }
     public void AtualizarPrevia()
     {
         PropertyChanged?.Invoke(this, new(nameof(Previa)));
@@ -151,7 +159,7 @@ internal sealed class LinhaMensagemEmail(Conversa conversa, Cartao alvo, Conta c
     public FontWeight Peso => TemNaoLidas ? Tipografia.PesoForte : Tipografia.PesoNormal;
     public Thickness Margem => new(9, Compacta ? 2 : 8, 6, Compacta ? 2 : 8);
     // Margem, indicador de leitura e, na lista espaçosa, avatar com sua margem direita.
-    internal static double RecuoAutor(bool compacta) => 9 + 10 + (compacta ? 0 : 30 + 7);
+    internal static double RecuoAutor(bool compacta) => 9 + 28 + 10 + (compacta ? 0 : 30 + 7);
     public Thickness RecuoPeriodo => new(RecuoAutor(Compacta), 4, 14, 4);
     public double AlturaMinima => Compacta ? 0 : 56;
     public Visibility NaoLida => Visivel(TemNaoLidas);

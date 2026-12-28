@@ -98,6 +98,9 @@ public sealed partial class MigradorCorreio
                 progresso?.Report("Lendo contas, identidades, etiquetas e regras");
                 var leitor = new LeitorDePerfil(copia, perfil);
                 await leitor.LerContasAsync(somenteInventario: false, ct).ConfigureAwait(false);
+                // A cópia automática pode durar vários minutos. Reconhecer inclusive
+                // uma conta que o usuário conectou durante a cópia.
+                if (automatica) antes = central.Opcoes;
                 leitor.AssociarContasExistentes(antes.Contas);
                 progresso?.Report("Lendo contatos, agenda e tarefas");
                 await leitor.LerDadosAsync(conferidos, ct).ConfigureAwait(false);
@@ -123,6 +126,10 @@ public sealed partial class MigradorCorreio
                 else leitor.Avisar("O perfil não inclui o complemento de cartões. Para usar os cartões institucionais, importe assinaturas.zip do kit ao escrever.");
                 var relatorio = leitor.Relatorio(backup, conferidos);
                 await cofre.GravarAsync(ChaveRelatorio, relatorio, ct).ConfigureAwait(false);
+                // Preservar ações feitas na caixa enquanto o leitor trabalhava. Se
+                // as contas mudaram após a associação, manter a proteção de concorrência.
+                if (automatica && central.Opcoes is var atuais && ReferenceEquals(atuais.Contas, antes.Contas))
+                    antes = atuais;
                 var depois = Mesclar(antes, leitor.Preferencias(), tarefa.Nome);
                 await cofre.GravarAsync(ChaveRevisao, new Revisao(antes, depois), ct).ConfigureAwait(false);
                 progresso?.Report("Concluindo a migração sem ativar as contas");

@@ -59,17 +59,11 @@ public sealed partial class PaginaCorreio
         var segredo = new PasswordBox { Header = "Segredo do aplicativo Google para desktop, se exigido" };
         var oauth = Campos(Legenda("Para renovar o acesso, use o ID do aplicativo registrado. Na Microsoft, autorize pelo código de dispositivo."),
             cliente, renovar);
-        var idGoogle = Environment.GetEnvironmentVariable("PMVNI_GOOGLE_CLIENT_ID")?.Trim();
-        bool cadastrado = OAuthCorreio.ClienteGoogleValido(idGoogle);
-        var acessoGmail = Escolha("Acesso ao Gmail", ["Entrar com o Google", "Senha de app do Google", "Configuração manual"],
-            cadastrado && atual?.Imap.Autenticacao != Autenticacao.SenhaDeAplicativo ? 0 : 1);
+        var acessoGmail = Escolha("Acesso ao Gmail", ["Entrar com o Google", "Senha de app do Google", "Configuração manual"]);
         AutomationProperties.SetAutomationId(acessoGmail, "EmailContaAcessoGmail");
         var clienteGoogle = CampoDeConta("EmailContaClienteGoogle", "ID do cliente Google para desktop",
-            cadastrado ? idGoogle! : "", escopo: InputScopeNameValue.AlphanumericHalfWidth);
-        var navegadorGoogle = Campos(Legenda(cadastrado
-            ? "Autorize o acesso ao Gmail no navegador padrão e volte ao Editor."
-            : "Para entrar pelo navegador, solicite à TI o ID do aplicativo do Editor. Se a sua conta permitir, você também pode usar uma senha de app."),
-            clienteGoogle);
+            escopo: InputScopeNameValue.AlphanumericHalfWidth);
+        clienteGoogle.PlaceholderText = "Usar o cadastro desta estação";
         var criarSenha = new HyperlinkButton { Content = "Criar senha de app no Google",
             NavigateUri = new Uri("https://myaccount.google.com/apppasswords"), Padding = MotorInterface.SemRecuo };
         var ajudaSenha = Campos(Legenda("Com a verificação em duas etapas ativa, gere uma senha de app de 16 caracteres. Não use a senha normal do Google."), criarSenha);
@@ -77,7 +71,7 @@ public sealed partial class PaginaCorreio
         {
             Header = "Configurações avançadas", HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = Campos(nome, metodo, metodoSmtp, diferente, senhaSmtp, oauth, segredo,
+            Content = Campos(acessoGmail, clienteGoogle, nome, metodo, metodoSmtp, diferente, senhaSmtp, oauth, segredo,
                 imap, pi, tlsImap, usuario, smtp, ps, tlsSmtp, usuarioSmtp, copia, limite)
         };
         AutomationProperties.SetAutomationId(avancado, "EmailContaAvancado");
@@ -119,7 +113,7 @@ public sealed partial class PaginaCorreio
         resumo.Children.Add(envelope);
         resumo.Children.Add(descricao);
         var cartao = new Border { Style = VisualDialogos.Estilo("PmvniResumoFlutuante"), Child = resumo };
-        var painel = Campos(cartao, erro, email, acessoGmail, navegadorGoogle, ajudaSenha, senha, avancado, Legenda(atual != null && central.Ativa(atual.Id)
+        var painel = Campos(cartao, erro, email, ajudaSenha, senha, avancado, Legenda(atual != null && central.Ativa(atual.Id)
             ? "Ao entrar, a nova credencial substituirá a anterior para este usuário do Windows."
             : "Ao entrar, a credencial ficará protegida para este usuário do Windows."));
         var dialogo = new ContentDialog
@@ -132,19 +126,25 @@ public sealed partial class PaginaCorreio
         };
         AutomationProperties.SetAutomationId(dialogo, "EmailLogin");
         bool separarPorEscolha = false;
+        CadastroGoogle? cadastroGoogle = null;
         bool ServidoresGoogle() => imap.Text.Trim().Equals("imap.gmail.com", StringComparison.OrdinalIgnoreCase) &&
             smtp.Text.Trim().Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase);
         bool PeloNavegador() => ServidoresGoogle() && acessoGmail.SelectedIndex == 0;
         bool SenhaDeApp() => ServidoresGoogle() && acessoGmail.SelectedIndex == 1;
-        void LimparCredenciais() => senha.Password = senhaSmtp.Password = renovar.Password = segredo.Password = "";
+        void LimparCredenciais()
+        {
+            cadastroGoogle = null;
+            senha.Password = senhaSmtp.Password = renovar.Password = segredo.Password = "";
+        }
         void MostrarProvedor()
         {
             bool valido = email.Text == modelo.Endereco && modelo.Endereco.Length > 0;
             bool manual = valido && (string.IsNullOrWhiteSpace(imap.Text) || string.IsNullOrWhiteSpace(smtp.Text));
             bool sugerido = atual == null && modelo.Imap.Host.Length > 0 && modelo.Imap.Host == imap.Text && modelo.Smtp.Host == smtp.Text;
             string titulo = !valido ? "Conecte seu e-mail" : manual ? "Configuração manual" :
-                sugerido ? "Servidores identificados" : "Servidores da conta";
+                PeloNavegador() ? "Gmail" : sugerido ? "Servidores identificados" : "Servidores da conta";
             string explicacao = !valido ? "Digite seu endereço para identificar o provedor." : manual ? "" :
+                PeloNavegador() ? "O Editor abrirá o Google no navegador padrão. Entre na sua conta, autorize o acesso ao Gmail e volte ao Editor." :
                 imap.Text == smtp.Text ? $"IMAP e SMTP · {imap.Text}" : $"IMAP · {imap.Text}\nSMTP · {smtp.Text}";
             bool mudou = estado.Text != titulo;
             if (!mudou && detalhe.Text == explicacao) return;
@@ -162,7 +162,7 @@ public sealed partial class PaginaCorreio
             bool guiado = PeloNavegador() || SenhaDeApp();
             if (acessoGmail.Visibility != Ver(google)) LimparCredenciais();
             acessoGmail.Visibility = Ver(google);
-            navegadorGoogle.Visibility = Ver(PeloNavegador());
+            clienteGoogle.Visibility = Ver(PeloNavegador());
             ajudaSenha.Visibility = Ver(SenhaDeApp());
             dialogo.PrimaryButtonText = PeloNavegador() ? "Entrar com o Google" : "Entrar";
             metodo.Visibility = metodoSmtp.Visibility = diferente.Visibility = Ver(!guiado);
@@ -181,7 +181,13 @@ public sealed partial class PaginaCorreio
             segredo.Visibility = Ver(PeloNavegador() || google && oauth.Visibility == Visibility.Visible);
             MostrarProvedor();
         }
-        acessoGmail.SelectionChanged += (_, _) => { LimparCredenciais(); Metodo(); };
+        acessoGmail.SelectionChanged += (_, _) =>
+        {
+            erro.IsOpen = false;
+            erro.Visibility = Visibility.Collapsed;
+            LimparCredenciais();
+            Metodo();
+        };
         diferente.Click += (_, _) => { separarPorEscolha = diferente.IsChecked == true; Metodo(); };
         metodo.SelectionChanged += (_, _) => { senha.Password = ""; Metodo(); };
         metodoSmtp.SelectionChanged += (_, _) => { senhaSmtp.Password = ""; Metodo(); };
@@ -228,6 +234,9 @@ public sealed partial class PaginaCorreio
         void Avisar(string texto, bool expandir = false, Control? campo = null)
         {
             if (expandir) avancado.IsExpanded = true;
+            // O estilo geral recolhe as faixas de erro. As instruções para concluir
+            // a autorização do Google precisam permanecer legíveis no formulário.
+            erro.Severity = PeloNavegador() || SenhaDeApp() ? InfoBarSeverity.Warning : InfoBarSeverity.Error;
             AvisarCampo(erro, painel, campo, texto);
         }
         dialogo.PrimaryButtonClick += (_, e) =>
@@ -260,8 +269,12 @@ public sealed partial class PaginaCorreio
             { Avisar("Use o mesmo login do Gmail em IMAP e SMTP ou escolha Configuração manual.", true, usuarioSmtp); return; }
             if (PeloNavegador())
             {
-                if (!OAuthCorreio.ClienteGoogleValido(clienteGoogle.Text.Trim()))
-                { Avisar("Informe o ID do cliente Google para desktop ou escolha Senha de app do Google.", campo: clienteGoogle); return; }
+                cadastroGoogle = Autoteste.Ativo ? null : CadastroGoogle.DaEstacao(clienteGoogle.Text, segredo.Password);
+                if (cadastroGoogle == null)
+                {
+                    Avisar("O acesso pelo Google ainda não está configurado neste computador. Peça à TI para configurar o Editor. Se a conta permitir, há também a opção Senha de app do Google em Configurações avançadas.");
+                    return;
+                }
             }
             else if (SenhaDeApp())
             {
@@ -330,8 +343,8 @@ public sealed partial class PaginaCorreio
                         autorizando = PeloNavegador() || RenovacaoAutomatica();
                         Situacao.Text = PeloNavegador() ? "Autorize o Gmail no navegador e volte ao Editor…" :
                             autorizando ? "Aguardando autorização do provedor…" : "Entrando na conta…";
-                        Autorizacao acesso = PeloNavegador()
-                            ? await OAuthCorreio.GoogleAsync(conta, clienteGoogle.Text.Trim(), segredo.Password,
+                        Autorizacao acesso = cadastroGoogle is { } google
+                            ? await OAuthCorreio.GoogleAsync(conta, google.Cliente, google.Segredo,
                                 async url => await Windows.System.Launcher.LaunchUriAsync(url), ct)
                             : autorizando
                             ? OAuthCorreio.Microsoft(conta)
@@ -352,7 +365,7 @@ public sealed partial class PaginaCorreio
                     catch (OperationCanceledException) when (cancelouCodigo) { return; }
                     catch (Exception ex)
                     {
-                        Avisar(ErroDeLogin(ex, autorizando, salvando, PeloNavegador(), SenhaDeApp()), !salvando && !SenhaDeApp());
+                        Avisar(ErroDeLogin(ex, autorizando, salvando, PeloNavegador(), SenhaDeApp()), !salvando && !SenhaDeApp() && !PeloNavegador());
                         return;
                     }
                     finally { LimparCredenciais(); }
@@ -378,7 +391,7 @@ public sealed partial class PaginaCorreio
         TimeoutException or OperationCanceledException => "O servidor demorou para responder. Confira a conexão e tente novamente.",
         IOException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException =>
             "Não foi possível alcançar o servidor. Confira a conexão, os endereços e as portas.",
-        _ when autorizando && navegadorGoogle => "O Google não autorizou o acesso. Confira o ID e, se exigido, o segredo do aplicativo para desktop em Configurações avançadas.",
+        _ when autorizando && navegadorGoogle => "O Google não autorizou o acesso. Confira as permissões da conta ou solicite à TI a revisão do cadastro do Editor.",
         _ when autorizando => "O provedor não autorizou o acesso. Confira o cadastro do aplicativo e solicite uma nova autorização.",
         MailKit.Security.SslHandshakeException or System.Security.Authentication.AuthenticationException =>
             "Não foi possível estabelecer a conexão segura. Confira os servidores, as portas e os certificados.",

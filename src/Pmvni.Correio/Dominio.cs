@@ -83,7 +83,6 @@ public sealed record ConsultaRemota(string? Texto = null, string? De = null, str
     string? MessageId = null)
 {
     public const int MaximoChavesEtiquetas = 16;
-    internal bool SomenteLidas { get; init; }
     // O dicionário pertence apenas à execução corrente de EtapasHistoricoAsync.
     internal (Chave Alvo, IReadOnlyDictionary<Chave, Resumo> Lidos)? Historico { get; init; }
     // Reserve tag, UID SEARCH, CHARSET, paginação, predicados comuns e parênteses.
